@@ -397,8 +397,9 @@ export async function sendMessage(
       'WHERE conversation_id = ? AND user_id <> ?',
     ).bind(ctx.conversationId, ctx.actorId),
     // Phase 6 hook: durable inbox notification for the other participant
-    // (dedupe per message; push transport via phase6 notifyUser/pushToUser
-    // where env secrets exist, preferences/mutes honored at read/push time).
+    // (dedupe per message, columns pre-0021 compatible; ChatDO then calls
+    // phase6 pushChatMessage for push transport honoring
+    // preferences/mutes/quiet hours, idempotent per message).
     ...loaded.participants.filter((pt) => pt.user_id !== ctx.actorId).map((pt) =>
       ctx.db.prepare(
         'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +

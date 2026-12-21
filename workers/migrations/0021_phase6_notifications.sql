@@ -1,5 +1,10 @@
 -- Phase 6 notifications. Country partition key everywhere; caps enforced in
--- handler (marketing/broadcast/digest 2/day, 5/week per user).
+-- handler (marketing/broadcast/digest 2/day, 5/week per user). Quiet hours
+-- (country-local) defer push transport via notification_deliveries
+-- channel='push' status='deferred_quiet', flushed by cron. Broadcast/digest
+-- fan-out is notification_broadcast_jobs drained in 50-recipient chunks by
+-- the 1-minute Cron Trigger (max 5000 recipients/job): NO Cloudflare Queues
+-- binding yet — that is an owner step, this table is the durable queue.
 ALTER TABLE notifications ADD COLUMN category TEXT NOT NULL DEFAULT 'system';
 ALTER TABLE notifications ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'
   CHECK (priority IN ('low','normal','high'));
@@ -61,7 +66,8 @@ CREATE TABLE notification_schedules (
   body TEXT NOT NULL DEFAULT '',
   segment_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(segment_json)),
   send_at INTEGER NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sent','cancelled','failed')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sending','sent','cancelled','failed')),
+  job_id TEXT,
   created_by TEXT REFERENCES users(id),
   sent_at INTEGER,
   recipients INTEGER NOT NULL DEFAULT 0,
@@ -75,8 +81,8 @@ CREATE TABLE notification_deliveries (
   notification_id TEXT REFERENCES notifications(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   country_code TEXT NOT NULL REFERENCES countries(code),
-  channel TEXT NOT NULL CHECK (channel IN ('inbox','web_push','expo_push')),
-  status TEXT NOT NULL CHECK (status IN ('queued','sent','failed','skipped_cap','skipped_pref','skipped_mute','unconfigured')),
+  channel TEXT NOT NULL CHECK (channel IN ('inbox','web_push','expo_push','push')),
+  status TEXT NOT NULL CHECK (status IN ('queued','sent','failed','skipped_cap','skipped_pref','skipped_mute','unconfigured','deferred_quiet')),
   provider TEXT NOT NULL DEFAULT '',
   error TEXT NOT NULL DEFAULT '',
   attempts INTEGER NOT NULL DEFAULT 0,
@@ -99,3 +105,34 @@ CREATE TABLE inbox_intents (
   expires_at INTEGER
 );
 CREATE INDEX idx_inbox_intents_user ON inbox_intents(user_id, status, created_at DESC);
+
+CREATE TABLE notification_broadcast_jobs (
+  id TEXT PRIMARY KEY,
+  country_code TEXT NOT NULL REFERENCES countries(code),
+  dedupe_prefix TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL DEFAULT 'broadcast' CHECK (kind IN ('broadcast','digest')),
+  template_key TEXT,
+  category TEXT NOT NULL DEFAULT 'broadcast',
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  segment_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(segment_json)),
+  schedule_id TEXT,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','running','done','failed','cancelled')),
+  audience_cap INTEGER NOT NULL DEFAULT 5000 CHECK (audience_cap BETWEEN 1 AND 5000),
+  audience_capped INTEGER NOT NULL DEFAULT 0 CHECK (audience_capped IN (0,1)),
+  processed INTEGER NOT NULL DEFAULT 0,
+  recipients INTEGER NOT NULL DEFAULT 0,
+  skipped INTEGER NOT NULL DEFAULT 0,
+  cursor_created_at INTEGER,
+  cursor_user_id TEXT,
+  claimed_at INTEGER,
+  created_by TEXT REFERENCES users(id),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  completed_at INTEGER
+);
+CREATE INDEX idx_notif_bcast_jobs_due
+  ON notification_broadcast_jobs(status, created_at, id);
+CREATE INDEX idx_notif_deliv_deferred
+  ON notification_deliveries(channel, status, created_at);

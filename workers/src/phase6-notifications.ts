@@ -5,8 +5,13 @@
 // push transport honest: web-push VAPID empty-payload ping (service worker
 // fetches inbox) and Expo push; unconfigured => configured:false / 503,
 // never fake sent. Templates built-in in 6 locales, admin overrides per
-// country. Chat/call hooks: notifyUser() exported for chat-engine callers;
-// existing Phase 4 inbox inserts stay and surface through GET /notifications.
+// country. Quiet hours (country-local) defer push transport only — the
+// inbox row still lands — and a cron flush sends after quiet ends
+// (priority 'high' bypasses). Broadcast/digest fan-out is a durable D1
+// job table drained in bounded chunks by the 1-minute Cron Trigger:
+// NO Cloudflare Queues binding exists yet (owner step later), so chunk
+// size + per-job audience cap below are the free-tier guardrails.
+// ChatDO calls pushChatMessage() after a stored send (best-effort).
 import type { Env } from './env.ts';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { requireActor, isActor, readBody, type Actor } from './listings-routes.ts';
@@ -18,6 +23,49 @@ export const LOCALES = ['ar', 'en', 'ur', 'hi', 'bn', 'fr'] as const;
 export const CAPPED_CATEGORIES = ['marketing', 'broadcast', 'digest', 'promo'];
 export const CAP_PER_DAY = 2;
 export const CAP_PER_WEEK = 5;
+// Broadcast/digest fan-out bounds (free tier, no Queues binding yet):
+// at most BROADCAST_CHUNK_SIZE recipients are processed per invocation
+// (inline first chunk on the admin request, then one chunk per
+// 1-minute cron tick), and one job never exceeds BROADCAST_MAX_AUDIENCE
+// recipients. Worst case a max job is 100 chunks (~100 cron minutes)
+// and ~3 D1 writes per recipient (notification + inbox delivery +
+// push delivery) = ~15k writes, inside the D1 free 100k writes/day
+// documented in docs/country-isolation-scale.md. Push fetches remain
+// bounded per user by the 20-subscription cap in pushToUser; a real
+// Queues binding (owner step) is the upgrade path past these bounds.
+export const BROADCAST_CHUNK_SIZE = 50;
+export const BROADCAST_MAX_AUDIENCE = 5000;
+export const DEFERRED_PUSH_FLUSH_LIMIT = 25;
+// Country-local time zones for quiet hours / digest day keys. Quiet
+// hours are stored as local hours (0-23); there is no per-user zone.
+export const COUNTRY_TIME_ZONES: Record<string, string> = {
+  EG: 'Africa/Cairo', SA: 'Asia/Riyadh', AE: 'Asia/Dubai',
+  KW: 'Asia/Kuwait', QA: 'Asia/Qatar', BH: 'Asia/Bahrain', OM: 'Asia/Muscat',
+};
+export function localHour(country: string, now: number): number {
+  const tz = COUNTRY_TIME_ZONES[country] ?? 'UTC';
+  const part = new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz, hour: 'numeric', hourCycle: 'h23',
+  }).formatToParts(new Date(now)).find((x) => x.type === 'hour');
+  return Number(part?.value ?? 0) % 24;
+}
+export function localDayKey(country: string, now: number): string {
+  const tz = COUNTRY_TIME_ZONES[country] ?? 'UTC';
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date(now));
+}
+/** Quiet window [start, end) in country-local hours; wraps midnight
+ *  (22 -> 7). start === end or either null = quiet hours disabled. */
+export function isQuietHours(
+  prefs: Row | null, country: string, now: number,
+): boolean {
+  if (!prefs) return false;
+  const start = prefs.quiet_start; const end = prefs.quiet_end;
+  if (typeof start !== 'number' || typeof end !== 'number' || start === end) return false;
+  const hour = localHour(country, now);
+  return start < end ? (hour >= start && hour < end) : (hour >= start || hour < end);
+}
 
 // Built-in templates: key -> locale -> [title, body]. {param} substitution.
 export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>> = {
@@ -142,7 +190,7 @@ export async function notifyUser(env: Env, db: D1Database, input: NotifyInput): 
   if ((res.meta?.changes ?? 0) === 0) return { status: 'duplicate', id: null };
   await recordDelivery(db, id, input.userId, input.country, 'inbox', 'sent', 'inbox');
   if (input.push !== false && prefAllows(prefs, category, 'push')) {
-    await pushToUser(env, db, input.userId, input.country, id, input);
+    await pushToUser(env, db, input.userId, input.country, id, { ...input, category });
   }
   return { status: 'sent', id };
 }
@@ -175,10 +223,22 @@ async function vapidJwt(env: Env, audience: string): Promise<string | null> {
   } catch { return null; }
 }
 
-export async function pushToUser(env: Env, db: D1Database, userId: string, country: string, nId: string | null, input?: NotifyInput): Promise<{ sent: number; failed: number; unconfigured: number }> {
+export async function pushToUser(
+  env: Env, db: D1Database, userId: string, country: string, nId: string | null,
+  input?: NotifyInput, opts: { bypassQuiet?: boolean; now?: number } = {},
+): Promise<{ sent: number; failed: number; unconfigured: number; deferred: number }> {
   const subs = await db.prepare('SELECT * FROM push_subscriptions WHERE user_id = ? AND country_code = ? AND revoked_at IS NULL LIMIT 20')
     .bind(userId, country).all<Row>();
   let sent = 0; let failed = 0; let unconfigured = 0;
+  // Quiet hours defer push transport (inbox already landed); the cron
+  // flush re-sends after the window. 'high' priority (calls) bypasses.
+  if ((subs.results ?? []).length > 0 && !opts.bypassQuiet && input?.priority !== 'high') {
+    const prefs = await getPrefs(db, userId);
+    if (isQuietHours(prefs, country, opts.now ?? Date.now())) {
+      await recordDelivery(db, nId, userId, country, 'push', 'deferred_quiet', 'quiet_hours');
+      return { sent: 0, failed: 0, unconfigured: 0, deferred: 1 };
+    }
+  }
   for (const sub of subs.results ?? []) {
     const platform = String(sub.platform);
     if (platform === 'web') {
@@ -230,7 +290,90 @@ export async function pushToUser(env: Env, db: D1Database, userId: string, count
       }
     }
   }
-  return { sent, failed, unconfigured };
+  return { sent, failed, unconfigured, deferred: 0 };
+}
+
+/** ChatDO push hook: the chat-engine batch already inserted the durable
+ *  inbox row(s) deduped as chat-msg:<messageId>:<userId>; this sends the
+ *  push transport for them honoring preferences, mutes and quiet hours.
+ *  Idempotent: a notification that already has any push delivery row is
+ *  never pushed twice. Best-effort by contract — callers catch. */
+export async function pushChatMessage(
+  env: Env, db: D1Database,
+  input: { messageId: string; conversationId: string; fromUserId: string; country: string },
+): Promise<{ pushed: number; skipped: number; deferred: number }> {
+  const rows = await db.prepare(
+    "SELECT * FROM notifications WHERE country_code = ? AND kind = 'chat_message' AND dedupe_key LIKE ? LIMIT 10",
+  ).bind(input.country, `chat-msg:${input.messageId}:%`).all<Row>();
+  let pushed = 0; let skipped = 0; let deferred = 0;
+  for (const row of rows.results ?? []) {
+    const userId = String(row.user_id); const nId = String(row.id);
+    const prior = await db.prepare(
+      "SELECT 1 AS x FROM notification_deliveries WHERE notification_id = ? AND channel IN ('web_push','expo_push','push') LIMIT 1",
+    ).bind(nId).first<Row>();
+    if (prior) { skipped += 1; continue; }
+    const prefs = await getPrefs(db, userId);
+    if (!prefAllows(prefs, 'chat', 'push')) {
+      await recordDelivery(db, nId, userId, input.country, 'push', 'skipped_pref');
+      skipped += 1; continue;
+    }
+    if (await isMuted(db, userId, 'chat_message', {
+      from_user_id: input.fromUserId, conversation_id: input.conversationId,
+    })) {
+      await recordDelivery(db, nId, userId, input.country, 'push', 'skipped_mute');
+      skipped += 1; continue;
+    }
+    const r = await pushToUser(env, db, userId, input.country, nId, {
+      userId, country: input.country, kind: 'chat_message', category: 'chat',
+      deepLink: typeof row.deep_link === 'string' ? row.deep_link : `/chat/${input.conversationId}`,
+      params: { conversation_id: input.conversationId, from_user_id: input.fromUserId, message_id: input.messageId },
+    });
+    deferred += r.deferred;
+    if (r.sent + r.failed + r.unconfigured > 0) pushed += 1; else if (!r.deferred) skipped += 1;
+  }
+  return { pushed, skipped, deferred };
+}
+
+/** Cron flush of quiet-deferred pushes (bounded per invocation). */
+export async function flushDeferredPushes(
+  env: Env, db: D1Database, now = Date.now(),
+): Promise<{ flushed: number; still_quiet: number }> {
+  const rows = await db.prepare(
+    "SELECT * FROM notification_deliveries WHERE channel = 'push' AND status = 'deferred_quiet' ORDER BY created_at LIMIT ?",
+  ).bind(DEFERRED_PUSH_FLUSH_LIMIT).all<Row>();
+  let flushed = 0; let stillQuiet = 0;
+  for (const d of rows.results ?? []) {
+    const userId = String(d.user_id); const country = String(d.country_code);
+    const prefs = await getPrefs(db, userId);
+    if (isQuietHours(prefs, country, now)) { stillQuiet += 1; continue; }
+    const n = d.notification_id
+      ? await db.prepare('SELECT * FROM notifications WHERE id = ? AND country_code = ?')
+        .bind(d.notification_id, country).first<Row>()
+      : null;
+    const category = typeof n?.category === 'string' && n.category !== 'system'
+      ? n.category : (n?.kind === 'chat_message' ? 'chat' : 'system');
+    if (!n || !prefAllows(prefs, category, 'push')
+      || await isMuted(db, userId, String(n.kind), parseJson(n.params_json))) {
+      await db.prepare("UPDATE notification_deliveries SET status = 'skipped_pref', attempts = attempts + 1 WHERE id = ?")
+        .bind(d.id).run();
+      continue;
+    }
+    const r = await pushToUser(env, db, userId, country, String(n.id), {
+      userId, country, kind: String(n.kind), category,
+      deepLink: typeof n.deep_link === 'string' ? n.deep_link : null,
+      params: parseJson(n.params_json),
+      priority: typeof n.priority === 'string' ? n.priority : 'normal',
+    }, { bypassQuiet: true, now });
+    await db.prepare(
+      "UPDATE notification_deliveries SET status = ?, error = ?, attempts = attempts + 1, sent_at = ? WHERE id = ?",
+    ).bind(
+      r.sent + r.failed + r.unconfigured > 0 ? 'sent' : 'failed',
+      r.sent + r.failed + r.unconfigured > 0 ? '' : 'no_subscription',
+      now, d.id,
+    ).run();
+    flushed += 1;
+  }
+  return { flushed, still_quiet: stillQuiet };
 }
 
 // ---- segment / broadcast / digest -------------------------------------------
@@ -264,73 +407,220 @@ function segmentWhere(segment: Row, country: string): { sql: string; binds: unkn
 async function audience(db: D1Database, country: string, segment: Row, limit: number): Promise<string[] | { error: Response }> {
   const w = segmentWhere(segment, country);
   if ('error' in w) return w;
-  const rows = await db.prepare(`SELECT u.id FROM users u WHERE ${w.sql} ORDER BY u.created_at LIMIT ?`)
+  const rows = await db.prepare(`SELECT u.id FROM users u WHERE ${w.sql} ORDER BY u.created_at, u.id LIMIT ?`)
     .bind(...w.binds, limit).all<Row>();
   return (rows.results ?? []).map((r) => String(r.id));
 }
-async function runBroadcast(env: Env, db: D1Database, country: string, opts: {
-  title: string; body: string; category: string; segment: Row; dedupePrefix: string; templateKey?: string | null;
-}): Promise<{ recipients: number; skipped: number; audience: number }> {
-  const ids = await audience(db, country, opts.segment, 5000);
-  if (!Array.isArray(ids)) return { recipients: 0, skipped: 0, audience: 0 };
+export interface BroadcastJobInput {
+  title: string; body: string; category: string; segment: Row;
+  dedupePrefix: string; templateKey?: string | null;
+  kind?: string; scheduleId?: string | null; createdBy?: string | null;
+}
+/** Enqueue (idempotent on dedupe_prefix) a durable broadcast/digest job.
+ *  No Queues binding yet: this D1 table + the 1-minute cron is the queue. */
+export async function enqueueBroadcastJob(
+  db: D1Database, country: string, opts: BroadcastJobInput,
+): Promise<Row | { error: Response }> {
+  const w = segmentWhere(opts.segment, country);
+  if ('error' in w) return w;
+  const now = Date.now();
+  await db.prepare(
+    'INSERT OR IGNORE INTO notification_broadcast_jobs (id, country_code, dedupe_prefix, kind, template_key, category, title, body, segment_json, schedule_id, status, audience_cap, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+  ).bind(crypto.randomUUID(), country, opts.dedupePrefix, opts.kind ?? 'broadcast',
+    opts.templateKey ?? null, opts.category, opts.title, opts.body,
+    JSON.stringify(opts.segment), opts.scheduleId ?? null, 'pending',
+    BROADCAST_MAX_AUDIENCE, opts.createdBy ?? null, now, now).run();
+  const job = await db.prepare('SELECT * FROM notification_broadcast_jobs WHERE dedupe_prefix = ? AND country_code = ?')
+    .bind(opts.dedupePrefix, country).first<Row>();
+  return job ?? { error: errorJson(500, 'broadcast_enqueue_failed', 'broadcast_enqueue_failed') };
+}
+function jobView(job: Row): Row {
+  return {
+    job_id: job.id, status: job.status, processed: job.processed,
+    audience_cap: job.audience_cap, audience_capped: job.audience_capped === 1,
+    chunk_size: BROADCAST_CHUNK_SIZE, max_audience: BROADCAST_MAX_AUDIENCE,
+    queued: job.status !== 'done' && job.status !== 'failed',
+  };
+}
+/** Process ONE bounded chunk of a job (claim-guarded against concurrent
+ *  cron/inline runs; cursor pagination over users.created_at,id). */
+export async function processBroadcastJobChunk(
+  env: Env, db: D1Database, jobId: string, now = Date.now(),
+  budget = BROADCAST_CHUNK_SIZE,
+): Promise<{ processed: number; recipients: number; skipped: number; status: string }> {
+  const limit0 = Math.max(0, Math.min(budget, BROADCAST_CHUNK_SIZE));
+  if (limit0 === 0) return { processed: 0, recipients: 0, skipped: 0, status: 'pending' };
+  const claim = await db.prepare(
+    "UPDATE notification_broadcast_jobs SET status = 'running', claimed_at = ?, updated_at = ? " +
+    "WHERE id = ? AND (status = 'pending' OR (status = 'running' AND COALESCE(claimed_at, 0) < ?))",
+  ).bind(now, now, jobId, now - 5 * 60_000).run();
+  if ((claim.meta?.changes ?? 0) === 0) {
+    const cur = await db.prepare('SELECT status FROM notification_broadcast_jobs WHERE id = ?').bind(jobId).first<Row>();
+    return { processed: 0, recipients: 0, skipped: 0, status: String(cur?.status ?? 'missing') };
+  }
+  const job = await db.prepare('SELECT * FROM notification_broadcast_jobs WHERE id = ?').bind(jobId).first<Row>();
+  if (!job) return { processed: 0, recipients: 0, skipped: 0, status: 'missing' };
+  const country = String(job.country_code);
+  const remaining = Number(job.audience_cap ?? BROADCAST_MAX_AUDIENCE) - Number(job.processed ?? 0);
+  const limit = Math.min(limit0, Math.max(0, remaining));
+  let rows: Row[] = [];
+  if (limit > 0) {
+    const segment = parseJson(job.segment_json);
+    let sql: string; let binds: unknown[];
+    if (job.kind === 'digest') {
+      sql = "SELECT u.id, u.created_at FROM users u LEFT JOIN notification_preferences p ON p.user_id = u.id " +
+        "WHERE u.country_code = ? AND u.status = 'active' AND u.deleted_at IS NULL AND u.role = 'user' " +
+        'AND COALESCE(p.digest_enabled, 1) = 1';
+      binds = [country];
+    } else {
+      const w = segmentWhere(segment, country);
+      if ('error' in w) {
+        await db.prepare("UPDATE notification_broadcast_jobs SET status = 'failed', claimed_at = NULL, updated_at = ?, completed_at = ? WHERE id = ?")
+          .bind(now, now, jobId).run();
+        return { processed: 0, recipients: 0, skipped: 0, status: 'failed' };
+      }
+      sql = `SELECT u.id, u.created_at FROM users u WHERE ${w.sql}`;
+      binds = [...w.binds];
+    }
+    if (job.cursor_user_id !== null && job.cursor_user_id !== undefined) {
+      sql += ' AND (u.created_at > ? OR (u.created_at = ? AND u.id > ?))';
+      binds.push(job.cursor_created_at, job.cursor_created_at, job.cursor_user_id);
+    }
+    sql += ' ORDER BY u.created_at, u.id LIMIT ?';
+    binds.push(limit);
+    const res = await db.prepare(sql).bind(...binds).all<Row>();
+    rows = res.results ?? [];
+  }
   let recipients = 0; let skipped = 0;
-  for (const userId of ids) {
-    const r = await notifyUser(env, db, {
-      userId, country, kind: opts.templateKey ?? 'broadcast', category: opts.category,
-      params: { title: opts.title, body: opts.body },
-      dedupeKey: `${opts.dedupePrefix}:${userId}`,
-    });
-    if (r.status === 'sent') recipients += 1; else skipped += 1;
-  }
-  return { recipients, skipped, audience: ids.length };
-}
-export async function runDailyDigest(env: Env, db: D1Database, country: string, now = Date.now()): Promise<{ sent: number; skipped: number }> {
-  const dayKey = new Date(now).toISOString().slice(0, 10);
-  const users = await db.prepare(
-    "SELECT u.id FROM users u LEFT JOIN notification_preferences p ON p.user_id = u.id " +
-    "WHERE u.country_code = ? AND u.status = 'active' AND u.deleted_at IS NULL AND u.role = 'user' " +
-    'AND COALESCE(p.digest_enabled, 1) = 1 LIMIT 5000',
-  ).bind(country).all<Row>();
-  let sent = 0; let skipped = 0;
-  for (const u of users.results ?? []) {
+  for (const u of rows) {
     const userId = String(u.id);
-    const fresh = await db.prepare(
-      "SELECT COUNT(*) AS n FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL AND created_at >= ? AND seller_id <> ?",
-    ).bind(country, now - DAY, userId).first<{ n: number }>();
-    const saved = await db.prepare('SELECT COUNT(*) AS n FROM saved_searches WHERE user_id = ? AND country_code = ?')
-      .bind(userId, country).first<{ n: number }>();
-    if ((fresh?.n ?? 0) === 0 && (saved?.n ?? 0) === 0) { skipped += 1; continue; }
-    const r = await notifyUser(env, db, {
-      userId, country, kind: 'digest', category: 'digest',
-      params: { new_listings: fresh?.n ?? 0, saved_searches: saved?.n ?? 0 },
-      dedupeKey: `digest:${country}:${dayKey}:${userId}`,
-    });
-    if (r.status === 'sent') sent += 1; else skipped += 1;
+    if (job.kind === 'digest') {
+      const fresh = await db.prepare(
+        "SELECT COUNT(*) AS n FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL AND created_at >= ? AND seller_id <> ?",
+      ).bind(country, now - DAY, userId).first<{ n: number }>();
+      const saved = await db.prepare('SELECT COUNT(*) AS n FROM saved_searches WHERE user_id = ? AND country_code = ?')
+        .bind(userId, country).first<{ n: number }>();
+      if ((fresh?.n ?? 0) === 0 && (saved?.n ?? 0) === 0) { skipped += 1; continue; }
+      const r = await notifyUser(env, db, {
+        userId, country, kind: 'digest', category: 'digest',
+        params: { new_listings: fresh?.n ?? 0, saved_searches: saved?.n ?? 0 },
+        dedupeKey: `${String(job.dedupe_prefix)}:${userId}`,
+      });
+      if (r.status === 'sent') recipients += 1; else skipped += 1;
+    } else {
+      const r = await notifyUser(env, db, {
+        userId, country,
+        kind: typeof job.template_key === 'string' && job.template_key ? job.template_key : 'broadcast',
+        category: String(job.category ?? 'broadcast'),
+        params: { title: String(job.title ?? ''), body: String(job.body ?? '') },
+        dedupeKey: `${String(job.dedupe_prefix)}:${userId}`,
+      });
+      if (r.status === 'sent') recipients += 1; else skipped += 1;
+    }
   }
-  return { sent, skipped };
+  const processedTotal = Number(job.processed ?? 0) + rows.length;
+  const capped = processedTotal >= Number(job.audience_cap ?? BROADCAST_MAX_AUDIENCE);
+  const done = rows.length < limit || capped || limit === 0;
+  const last = rows[rows.length - 1];
+  await db.prepare(
+    'UPDATE notification_broadcast_jobs SET status = ?, claimed_at = NULL, processed = ?, ' +
+    'recipients = recipients + ?, skipped = skipped + ?, audience_capped = ?, ' +
+    'cursor_created_at = ?, cursor_user_id = ?, updated_at = ?, completed_at = ? WHERE id = ?',
+  ).bind(done ? 'done' : 'pending', processedTotal, recipients, skipped,
+    capped ? 1 : Number(job.audience_capped ?? 0),
+    last ? last.created_at : job.cursor_created_at,
+    last ? last.id : job.cursor_user_id,
+    now, done ? now : null, jobId).run();
+  if (job.schedule_id) {
+    const freshJob = await db.prepare('SELECT recipients, skipped FROM notification_broadcast_jobs WHERE id = ?').bind(jobId).first<Row>();
+    await db.prepare(
+      "UPDATE notification_schedules SET status = ?, recipients = ?, skipped = ?, sent_at = COALESCE(sent_at, ?), updated_at = ? WHERE id = ? AND country_code = ?",
+    ).bind(done ? 'sent' : 'sending', freshJob?.recipients ?? 0, freshJob?.skipped ?? 0,
+      done ? now : null, now, job.schedule_id, country).run();
+  }
+  return { processed: rows.length, recipients, skipped, status: done ? 'done' : 'pending' };
 }
-export async function runPhase6Cron(env: Env, now = Date.now()): Promise<void> {
+/** Drain jobs within ONE invocation budget (default one chunk total). */
+export async function processBroadcastJobs(
+  env: Env, db: D1Database, now = Date.now(), budget = BROADCAST_CHUNK_SIZE,
+): Promise<{ processed: number; recipients: number; skipped: number; jobs: number }> {
+  const due = await db.prepare(
+    "SELECT id FROM notification_broadcast_jobs WHERE status = 'pending' " +
+    "OR (status = 'running' AND COALESCE(claimed_at, 0) < ?) ORDER BY created_at, id LIMIT 10",
+  ).bind(now - 5 * 60_000).all<Row>();
+  let left = budget; let processed = 0; let recipients = 0; let skipped = 0; let jobs = 0;
+  for (const j of due.results ?? []) {
+    if (left <= 0) break;
+    const r = await processBroadcastJobChunk(env, db, String(j.id), now, left);
+    if (r.processed > 0 || r.status === 'done' || r.status === 'failed') jobs += 1;
+    processed += r.processed; recipients += r.recipients; skipped += r.skipped;
+    left -= r.processed;
+    if (r.processed === 0 && r.status === 'running') continue;
+  }
+  return { processed, recipients, skipped, jobs };
+}
+export async function runDailyDigest(
+  env: Env, db: D1Database, country: string, now = Date.now(),
+): Promise<{ sent: number; skipped: number; queued: boolean; job_id: string | null; status: string }> {
+  const dayKey = localDayKey(country, now);
+  const job = await enqueueBroadcastJob(db, country, {
+    title: '', body: '', category: 'digest', segment: {}, kind: 'digest',
+    dedupePrefix: `digest:${country}:${dayKey}`,
+  });
+  if ('error' in job) return { sent: 0, skipped: 0, queued: false, job_id: null, status: 'failed' };
+  // One bounded chunk inline; the 1-minute cron drains the rest.
+  const r = await processBroadcastJobChunk(env, db, String(job.id), now);
+  return {
+    sent: r.recipients, skipped: r.skipped,
+    queued: r.status !== 'done', job_id: String(job.id), status: r.status,
+  };
+}
+export async function runPhase6Cron(
+  env: Env, now = Date.now(), opts: { digest?: boolean } = {},
+): Promise<void> {
   const db = env.DB; if (!db) return;
-  const due = await db.prepare("SELECT * FROM notification_schedules WHERE status = 'pending' AND send_at <= ? ORDER BY send_at LIMIT 50")
+  // Due schedules become broadcast jobs (never a synchronous fan-out).
+  const due = await db.prepare("SELECT * FROM notification_schedules WHERE status = 'pending' AND send_at <= ? ORDER BY send_at LIMIT 10")
     .bind(now).all<Row>();
   for (const s of due.results ?? []) {
     const country = String(s.country_code);
     const cdb = dbForCountry(env, country) ?? db;
-    const claim = await cdb.prepare("UPDATE notification_schedules SET status = 'sent', sent_at = ?, updated_at = ? WHERE id = ? AND status = 'pending'")
-      .bind(now, now, s.id).run();
+    const claim = await cdb.prepare("UPDATE notification_schedules SET status = 'sending', updated_at = ? WHERE id = ? AND status = 'pending'")
+      .bind(now, s.id).run();
     if ((claim.meta?.changes ?? 0) === 0) continue;
-    const r = await runBroadcast(env, cdb, country, {
-      title: String(s.title ?? ''), body: String(s.body ?? ''), category: String(s.category ?? 'broadcast'),
+    const job = await enqueueBroadcastJob(cdb, country, {
+      title: String(s.title ?? ''), body: String(s.body ?? ''),
+      category: String(s.category ?? 'broadcast'),
       segment: parseJson(s.segment_json), dedupePrefix: `schedule:${String(s.id)}`,
       templateKey: typeof s.template_key === 'string' ? s.template_key : null,
+      scheduleId: String(s.id),
+      createdBy: typeof s.created_by === 'string' ? s.created_by : null,
     });
-    await cdb.prepare('UPDATE notification_schedules SET recipients = ?, skipped = ? WHERE id = ?')
-      .bind(r.recipients, r.skipped, s.id).run();
+    if ('error' in job) {
+      await cdb.prepare("UPDATE notification_schedules SET status = 'failed', updated_at = ? WHERE id = ?")
+        .bind(now, s.id).run();
+    } else {
+      await cdb.prepare('UPDATE notification_schedules SET job_id = ? WHERE id = ?')
+        .bind(job.id, s.id).run();
+    }
   }
-  // Daily digest once per country per day (dedupe keys make re-runs safe).
-  for (const cc of ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG']) {
-    const cdb = dbForCountry(env, cc);
-    if (cdb) { try { await runDailyDigest(env, cdb, cc, now); } catch { /* tables pending */ } }
+  // One chunk budget per invocation across all jobs on this DB, then a
+  // bounded quiet-deferred push flush.
+  await processBroadcastJobs(env, db, now);
+  await flushDeferredPushes(env, db, now);
+  // Daily digest: enqueue once per country per local day (job dedupe
+  // makes hourly re-runs a single lookup); minute cron drains chunks.
+  if (opts.digest !== false) {
+    for (const cc of ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG']) {
+      const cdb = dbForCountry(env, cc);
+      if (!cdb) continue;
+      try {
+        await enqueueBroadcastJob(cdb, cc, {
+          title: '', body: '', category: 'digest', segment: {}, kind: 'digest',
+          dedupePrefix: `digest:${cc}:${localDayKey(cc, now)}`,
+        });
+      } catch { /* tables pending */ }
+    }
   }
 }
 function cronAuthorized(request: Request, env: Env): Response | null {
@@ -345,7 +635,7 @@ function cronAuthorized(request: Request, env: Env): Response | null {
 }
 function notifView(r: Row): Row {
   return {
-    id: r.id, kind: r.kind, category: r.category ?? 'system', title_key: r.title_key,
+    id: r.id, kind: r.kind, category: (r.category && r.category !== 'system') ? r.category : (r.kind === 'chat_message' ? 'chat' : (r.category ?? 'system')), title_key: r.title_key,
     body_key: r.body_key, params: parseJson(r.params_json), deep_link: r.deep_link,
     read: r.read_at !== null && r.read_at !== undefined, read_at: r.read_at ?? null,
     created_at: r.created_at, country_code: r.country_code,
@@ -567,9 +857,9 @@ export async function handlePhase6Route(request: Request, env: Env, url: URL): P
     if (pathname === '/api/admin/notifications/audience-preview') {
       if (method !== 'POST') return methodNotAllowed(['POST']);
       const segment = (body!.segment && typeof body!.segment === 'object' ? body!.segment : {}) as Row;
-      const ids = await audience(db, country, segment, 5001);
+      const ids = await audience(db, country, segment, BROADCAST_MAX_AUDIENCE + 1);
       if (!Array.isArray(ids)) return ids.error;
-      return jsonNoStore({ country_code: country, audience: Math.min(ids.length, 5000), capped: ids.length > 5000 });
+      return jsonNoStore({ country_code: country, audience: Math.min(ids.length, BROADCAST_MAX_AUDIENCE), capped: ids.length > BROADCAST_MAX_AUDIENCE, chunk_size: BROADCAST_CHUNK_SIZE, max_audience: BROADCAST_MAX_AUDIENCE });
     }
     if (pathname === '/api/admin/notifications/broadcast') {
       if (method !== 'POST') return methodNotAllowed(['POST']);
@@ -578,9 +868,24 @@ export async function handlePhase6Route(request: Request, env: Env, url: URL): P
       if (!title || !CAPPED_CATEGORIES.includes(category)) return bad('broadcast_invalid');
       const segment = (body!.segment && typeof body!.segment === 'object' ? body!.segment : {}) as Row;
       const clientKey = str(body!.client_key, 100) ?? crypto.randomUUID();
-      const r = await runBroadcast(env, db, country, { title, body: text, category, segment, dedupePrefix: `broadcast:${country}:${clientKey}` });
-      await audit(db, country, ctx.actor.user.id, 'notifications.broadcast', clientKey, { ...r, category });
-      return jsonNoStore({ ok: true, country_code: country, ...r, caps: { per_day: CAP_PER_DAY, per_week: CAP_PER_WEEK } });
+      const job = await enqueueBroadcastJob(db, country, {
+        title, body: text, category, segment,
+        dedupePrefix: `broadcast:${country}:${clientKey}`,
+        createdBy: ctx.actor.user.id,
+      });
+      if ('error' in job) return job.error as Response;
+      // First bounded chunk inline; remaining chunks drain via the
+      // 1-minute cron (no Queues binding yet). recipients/skipped are
+      // this chunk's delta; totals ride in total_* / processed.
+      const r = await processBroadcastJobChunk(env, db, String(job.id));
+      const fresh = await db.prepare('SELECT * FROM notification_broadcast_jobs WHERE id = ?').bind(job.id).first<Row>() ?? job;
+      await audit(db, country, ctx.actor.user.id, 'notifications.broadcast', clientKey, { ...r, category, job_id: job.id });
+      return jsonNoStore({
+        ok: true, country_code: country, recipients: r.recipients, skipped: r.skipped,
+        audience: Number(fresh.processed ?? 0),
+        total_recipients: fresh.recipients, total_skipped: fresh.skipped,
+        ...jobView(fresh), caps: { per_day: CAP_PER_DAY, per_week: CAP_PER_WEEK },
+      });
     }
     if (pathname === '/api/admin/notifications/test' || pathname === '/api/admin/digest/test') {
       if (method !== 'POST') return methodNotAllowed(['POST']);
@@ -661,7 +966,7 @@ export async function handlePhase6Route(request: Request, env: Env, url: URL): P
       const existing = await db.prepare('SELECT * FROM notification_schedules WHERE id = ? AND country_code = ?').bind(sid, country).first<Row>();
       if (!existing) return notFoundRow();
       if (method === 'DELETE') {
-        if (existing.status === 'sent') return errorJson(409, 'schedule_already_sent', 'schedule_already_sent');
+        if (existing.status === 'sent' || existing.status === 'sending') return errorJson(409, 'schedule_already_sent', 'schedule_already_sent');
         await db.prepare("UPDATE notification_schedules SET status = 'cancelled', updated_at = ? WHERE id = ? AND country_code = ?")
           .bind(Date.now(), sid, country).run();
         await audit(db, country, ctx.actor.user.id, 'notifications.schedule_cancel', sid);

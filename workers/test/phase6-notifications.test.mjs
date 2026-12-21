@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { handlePhase6Route, notifyUser, runPhase6Cron, BUILTIN_TEMPLATES, LOCALES } from '../src/phase6-notifications.ts';
+import { handlePhase6Route, notifyUser, runPhase6Cron, pushChatMessage, isQuietHours, localHour, BROADCAST_CHUNK_SIZE, BROADCAST_MAX_AUDIENCE, BUILTIN_TEMPLATES, LOCALES } from '../src/phase6-notifications.ts';
 import { normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 
@@ -262,4 +262,108 @@ test('digest cron secret + dedupe + admin test routes + intents', async () => {
   db.prepare("INSERT INTO inbox_intents (id,user_id,country_code,kind,title_key,created_at) VALUES ('i1','u-eg','EG','complete_profile','intents.profile.title',?)").run(Date.now());
   res = await call(db, '/api/inbox/intents', { tok: await userTok() });
   assert.equal(res.json.count, 1);
+});
+
+test('quiet hours: country-local wrap, push deferred then cron flush, high bypass', async () => {
+  // Wrap-midnight window unit check (EG = Africa/Cairo).
+  const at = (utcHour) => Date.UTC(2026, 0, 15, utcHour, 0, 0);
+  const cairoAtUtc0 = localHour('EG', at(0));
+  assert.equal(isQuietHours({ quiet_start: cairoAtUtc0, quiet_end: (cairoAtUtc0 + 2) % 24 }, 'EG', at(0)), true);
+  assert.equal(isQuietHours({ quiet_start: 22, quiet_end: 7 }, 'EG', at(21)), localHour('EG', at(21)) >= 22 || localHour('EG', at(21)) < 7);
+  assert.equal(isQuietHours({ quiet_start: 5, quiet_end: 5 }, 'EG', at(0)), false); // equal = disabled
+  assert.equal(isQuietHours(null, 'EG', at(0)), false);
+
+  const db = makeDb(); const tok = await userTok(); const env = envWith(db);
+  const hour = localHour('EG', Date.now());
+  let res = await call(db, '/api/push/preferences', { method: 'PUT', tok, body: { locale: 'ar', quiet_start: hour, quiet_end: (hour + 1) % 24 } });
+  assert.equal(res.status, 200);
+  res = await call(db, '/api/push/web/subscribe', { method: 'POST', tok, body: { subscription: { endpoint: 'https://push.example/quiet', keys: { p256dh: 'k', auth: 'a' } } } });
+  assert.equal(res.status, 200);
+  const r = await notifyUser(env, d1Shim(db), { userId: 'u-eg', country: 'EG', kind: 'broadcast', category: 'broadcast', dedupeKey: 'quiet1' });
+  assert.equal(r.status, 'sent'); // inbox lands during quiet hours
+  let rows = db.prepare("SELECT channel, status FROM notification_deliveries WHERE notification_id = ? ORDER BY channel").all(r.id);
+  assert.deepEqual(rows.map((x) => `${x.channel}:${x.status}`), ['inbox:sent', 'push:deferred_quiet']);
+  // High priority bypasses quiet (attempted: unconfigured without VAPID).
+  const hi = await notifyUser(env, d1Shim(db), { userId: 'u-eg', country: 'EG', kind: 'missed_call', category: 'call', priority: 'high', dedupeKey: 'quiet-hi' });
+  rows = db.prepare("SELECT channel, status FROM notification_deliveries WHERE notification_id = ?").all(hi.id);
+  assert.ok(rows.some((x) => x.channel === 'web_push' && x.status === 'unconfigured'));
+  // Still quiet: cron flush must not send the deferred push.
+  await runPhase6Cron(env, Date.now());
+  let d = db.prepare("SELECT status FROM notification_deliveries WHERE notification_id = ? AND channel = 'push'").get(r.id);
+  assert.equal(d.status, 'deferred_quiet');
+  // Quiet window moved away: flush sends (unconfigured, never fake sent).
+  res = await call(db, '/api/push/preferences', { method: 'PUT', tok, body: { locale: 'ar', quiet_start: (hour + 2) % 24, quiet_end: (hour + 3) % 24 } });
+  assert.equal(res.status, 200);
+  await runPhase6Cron(env, Date.now());
+  d = db.prepare("SELECT status FROM notification_deliveries WHERE notification_id = ? AND channel = 'push'").get(r.id);
+  assert.equal(d.status, 'sent');
+  rows = db.prepare("SELECT channel, status FROM notification_deliveries WHERE notification_id = ?").all(r.id);
+  assert.ok(rows.some((x) => x.channel === 'web_push' && x.status === 'unconfigured'));
+});
+
+test('broadcast chunking: 50/invocation cap, cron drains, dedupe, max audience', async () => {
+  assert.equal(BROADCAST_CHUNK_SIZE, 50);
+  assert.equal(BROADCAST_MAX_AUDIENCE, 5000);
+  const db = makeDb(); const tok = await adminTok(); const now = Date.now();
+  for (let i = 0; i < 60; i++) {
+    db.prepare('INSERT INTO users (id,country_code,display_name,email,phone_e164,role,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
+      .run(`bulk-${i}`, 'EG', `bulk-${i}`, `bulk${i}@eg.test`, `+20110000${String(i).padStart(4, '0')}`, 'user', now + i + 1, now);
+  }
+  // 4 seeded EG users + 60 bulk = 64 audience; first chunk inline = 50.
+  let res = await call(db, '/api/admin/notifications/broadcast', { method: 'POST', tok, body: { title: 'عرض', body: 'خصم', client_key: 'chunk1' } });
+  assert.equal(res.status, 200);
+  assert.equal(res.json.recipients, 50);
+  assert.equal(res.json.processed, 50);
+  assert.equal(res.json.queued, true);
+  assert.equal(res.json.chunk_size, 50);
+  assert.equal(res.json.max_audience, 5000);
+  assert.ok(res.json.job_id);
+  let n = db.prepare("SELECT COUNT(*) n FROM notifications WHERE kind='broadcast'").get();
+  assert.equal(n.n, 50);
+  // One cron tick drains the remaining 14 and completes the job.
+  await runPhase6Cron(envWith(db), Date.now());
+  n = db.prepare("SELECT COUNT(*) n FROM notifications WHERE kind='broadcast'").get();
+  assert.equal(n.n, 64);
+  const job = db.prepare('SELECT status, processed, recipients FROM notification_broadcast_jobs WHERE id = ?').get(res.json.job_id);
+  assert.equal(job.status, 'done'); assert.equal(job.processed, 64); assert.equal(job.recipients, 64);
+  // Re-run cron + same client_key: no duplicates, delta recipients 0.
+  await runPhase6Cron(envWith(db), Date.now());
+  res = await call(db, '/api/admin/notifications/broadcast', { method: 'POST', tok, body: { title: 'عرض', body: 'خصم', client_key: 'chunk1' } });
+  assert.equal(res.json.recipients, 0);
+  assert.equal(res.json.total_recipients, 64);
+  n = db.prepare("SELECT COUNT(*) n FROM notifications WHERE kind='broadcast'").get();
+  assert.equal(n.n, 64);
+  const sa = db.prepare("SELECT COUNT(*) n FROM notifications WHERE country_code='SA'").get();
+  assert.equal(sa.n, 0);
+});
+
+test('chat push hook: pushChatMessage idempotent, mute honored', async () => {
+  const db = makeDb(); const tok = await userTok(); const env = envWith(db);
+  let res = await call(db, '/api/push/web/subscribe', { method: 'POST', tok, body: { subscription: { endpoint: 'https://push.example/chat', keys: { p256dh: 'k', auth: 'a' } } } });
+  assert.equal(res.status, 200);
+  const now = Date.now();
+  db.prepare('INSERT INTO notifications (id,user_id,country_code,kind,title_key,body_key,params_json,deep_link,dedupe_key,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run('n-chat-1', 'u-eg', 'EG', 'chat_message', 'notifications.chat_message.title', 'notifications.chat_message.body',
+      JSON.stringify({ conversation_id: 'c1', from_user_id: 'u-eg2', message_id: 'm99' }), '/chat/c1', 'chat-msg:m99:u-eg', now);
+  let r = await pushChatMessage(env, d1Shim(db), { messageId: 'm99', conversationId: 'c1', fromUserId: 'u-eg2', country: 'EG' });
+  assert.equal(r.pushed, 1); assert.equal(r.deferred, 0);
+  let rows = db.prepare("SELECT channel, status FROM notification_deliveries WHERE notification_id = 'n-chat-1'").all();
+  assert.deepEqual(rows.map((x) => `${x.channel}:${x.status}`), ['web_push:unconfigured']);
+  r = await pushChatMessage(env, d1Shim(db), { messageId: 'm99', conversationId: 'c1', fromUserId: 'u-eg2', country: 'EG' });
+  assert.equal(r.pushed, 0); assert.equal(r.skipped, 1);
+  rows = db.prepare("SELECT channel, status FROM notification_deliveries WHERE notification_id = 'n-chat-1'").all();
+  assert.equal(rows.length, 1);
+  // Muted conversation: no push attempt, skipped_mute recorded.
+  res = await call(db, '/api/notification-mutes', { method: 'POST', tok, body: { scope: 'conversation', target_id: 'c2' } });
+  assert.equal(res.status, 200);
+  db.prepare('INSERT INTO notifications (id,user_id,country_code,kind,title_key,body_key,params_json,deep_link,dedupe_key,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run('n-chat-2', 'u-eg', 'EG', 'chat_message', 'notifications.chat_message.title', 'notifications.chat_message.body',
+      JSON.stringify({ conversation_id: 'c2', from_user_id: 'u-eg2', message_id: 'm100' }), '/chat/c2', 'chat-msg:m100:u-eg', now);
+  r = await pushChatMessage(env, d1Shim(db), { messageId: 'm100', conversationId: 'c2', fromUserId: 'u-eg2', country: 'EG' });
+  assert.equal(r.pushed, 0); assert.equal(r.skipped, 1);
+  rows = db.prepare("SELECT channel, status FROM notification_deliveries WHERE notification_id = 'n-chat-2'").all();
+  assert.deepEqual(rows.map((x) => `${x.channel}:${x.status}`), ['push:skipped_mute']);
+  // Inbox view maps chat_message to category chat.
+  res = await call(db, '/api/notifications', { tok });
+  assert.ok(res.json.items.every((x) => x.category === 'chat'));
 });

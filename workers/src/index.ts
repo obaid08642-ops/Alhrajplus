@@ -248,8 +248,13 @@ async function cleanupDb(db: D1Database, now: number): Promise<void> {
   }
 }
 
-export async function handleScheduled(env: Env): Promise<void> {
+export async function handleScheduled(env: Env, cron = ''): Promise<void> {
   const now = Date.now();
+  // 1-minute tick (Phase 6): drain ONE bounded broadcast/digest chunk
+  // budget + quiet-deferred pushes per DB only. Cleanup/Phase 5/digest
+  // enqueue stay on the hourly/daily ticks so the minute tick stays
+  // inside free-tier invocation budgets.
+  const minuteTick = cron === '* * * * *';
   const seen = new Set<D1Database>();
   const dbs: D1Database[] = [];
   if (env.DB) dbs.push(env.DB);
@@ -260,9 +265,13 @@ export async function handleScheduled(env: Env): Promise<void> {
   for (const db of dbs) {
     if (seen.has(db)) continue;
     seen.add(db);
-    await cleanupDb(db, now);
-    try { await runPhase5Cron({ ...env, DB: db }, now); } catch { /* phase5 tables not migrated yet */ }
-    try { await runPhase6Cron({ ...env, DB: db }, now); } catch { /* phase6 tables not migrated yet */ }
+    if (!minuteTick) {
+      await cleanupDb(db, now);
+      try { await runPhase5Cron({ ...env, DB: db }, now); } catch { /* phase5 tables not migrated yet */ }
+    }
+    try {
+      await runPhase6Cron({ ...env, DB: db }, now, { digest: !minuteTick });
+    } catch { /* phase6 tables not migrated yet */ }
   }
 }
 
@@ -275,7 +284,7 @@ export default {
       return errorJson(500, 'internal_error', 'internal_error');
     }
   },
-  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
-    await handleScheduled(env);
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    await handleScheduled(env, controller.cron);
   },
 } satisfies ExportedHandler<Env>;
