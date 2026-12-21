@@ -50,11 +50,12 @@ function makeDb() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
   for (const file of [
-    '0001_core.sql',
-    '0002_country_isolation.sql',
-    '0002_mfa.sql',
-    '0004_phase2_listings.sql',
-    '0005_phase2_engagement.sql',
+    '0001_core.sql', '0002_country_isolation.sql', '0002_mfa.sql',
+    '0003_apple_native_replay.sql', '0004_phase2_listings.sql',
+    '0005_phase2_engagement.sql', '0006_phase2_discovery.sql',
+    '0007_phase2_social.sql', '0008_phase2_jobs.sql',
+    '0009_phase2_groupa.sql', '0010_phase2_groupb.sql',
+    '0011_phase2_groupc.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -577,11 +578,10 @@ test('re-review fixes: draft publish flow, reserved segments, malformed id, cate
     method: 'POST', headers: await auth('u-eg', 'EG'),
   }), env);
   assert.equal((await res.json()).status, 'pending_review');
-  // unbuilt legacy sub-resources are route 404s, not listing ids;
-  // stories/recommended are built now (social routes wired in index.ts)
+  // reserved segments are routes, not listing ids; stories/recommended
+  // (social) and trending (group B) are built now
   res = await handleRequest(req('/api/listings/trending?country=EG'), env);
-  assert.equal(res.status, 404, 'trending');
-  assert.equal((await res.json()).code, 'not_found', 'trending');
+  assert.equal(res.status, 200, 'trending');
   for (const seg of ['stories', 'recommended']) {
     res = await handleRequest(req(`/api/listings/${seg}?country=EG`), env);
     assert.equal(res.status, 200, seg);
@@ -724,8 +724,7 @@ test('cursor mode with sort: keyset pages complete, sort-bound signature', async
 });
 
 test('search expansion wiring: DB synonym row widens browse, foreign row does not', async () => {
-  const db = makeDb();
-  db.exec(readFileSync(new URL('../migrations/0006_phase2_discovery.sql', import.meta.url), 'utf8'));
+  const db = makeDb(); // full sequence incl. 0006 discovery (synonyms)
   const env = await envWith(db);
   // Listing title only carries the expansion word; query uses the term.
   seedListing(db, { id: 'syn-1', title: 'ترابيزة خشب' });
