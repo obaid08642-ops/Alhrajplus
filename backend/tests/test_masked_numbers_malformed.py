@@ -36,3 +36,27 @@ def test_well_formed_config_unchanged():
                       "countries": ["SA", "EG"], "available": False}
     assert masked_numbers.masked_status(cfg, "KW")["enabled"] is False
     assert masked_numbers.masked_status({}, "SA")["enabled"] is False
+
+
+def test_malformed_country_code_fails_closed_not_crash():
+    cfg = {"masked_numbers": {"enabled": True, "provider": "p",
+                              "countries": ["SA", "EG"]}}
+    # Huge JSON int: str() raised ValueError (4300-digit limit) on main,
+    # crashing status/call instead of the honest disabled/503 path.
+    for bad in (10 ** 5000, True, ["SA"], {"cc": "SA"}, "S" * 100):
+        status = masked_numbers.masked_status(cfg, bad)
+        assert status["enabled"] is False
+        assert status["available"] is False
+    try:
+        masked_numbers.masked_call(cfg, country_code=10 ** 5000,
+                                   listing_id="L1",
+                                   seller_phone="+966500000000")
+    except masked_numbers.MaskedNumbersUnavailable as exc:
+        assert str(exc) == "masked_numbers_disabled"
+    else:
+        raise AssertionError("malformed country_code must stay unavailable")
+    # Healthy unchanged: real code matches case-insensitively, absent
+    # country keeps the no-filter configured status.
+    assert masked_numbers.masked_status(cfg, " sa ")["enabled"] is True
+    assert masked_numbers.masked_status(cfg)["enabled"] is True
+    assert masked_numbers.masked_status(cfg, "")["enabled"] is True

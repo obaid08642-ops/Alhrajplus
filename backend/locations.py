@@ -782,6 +782,13 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         finds «حي الملقا» and «القاهرة» finds «مدينة القاهرة»."""
         if lang not in SUPPORTED_LANGS:
             lang = "en"
+        # Smoke15-C parity: explicit country is a scope, not a hint
+        # (get/path already enforce this; /children was missed — an
+        # Egypt-scoped cascade could be fed Saudi districts, and an
+        # unsupported country silently fell back to SA roots).
+        explicit = str(country or "").strip().upper()
+        if explicit and explicit not in _CORE_COUNTRIES:
+            raise HTTPException(422, "unsupported country")
         # include_inactive is an admin view: this public endpoint has no
         # admin identity (admins use /admin/nodes), so inactive nodes
         # are stripped for every caller here rather than leaked to
@@ -798,8 +805,9 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         levels = [lv.strip() for lv in (level or "").split(",") if lv.strip()]
         if parent_id:
             parent = index.get(parent_id)
-            if parent is None:
-                # Parent may belong to another country than the default.
+            if parent is None and not explicit:
+                # Parent may belong to another country than the default
+                # (only when the caller did not scope the request).
                 for other in _CORE_COUNTRIES:
                     if other == cc:
                         continue
@@ -812,7 +820,8 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
                 result = []
                 _cache_set(cache_key, result)
                 return result
-            rows = list(index.children.get(parent["_id"], []))
+            rows = [n for n in index.children.get(parent["_id"], [])
+                    if n.get("country") == cc]
         else:
             rows = [n for n in index.nodes if n["country"] == cc]
             if not levels:
