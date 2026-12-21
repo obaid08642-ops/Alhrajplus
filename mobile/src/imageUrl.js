@@ -24,7 +24,11 @@ export function thumbUrl(uri, width = 600) {
   }
   const next = parts[3];
   if (next.includes(",") || _TRANSFORM_SEG.test(next)) return uri;
-  const w = Math.max(80, Math.min(1600, Math.round(width) || 600));
+  // Bool/string widths are malformed (true became w_80, "600" was
+  // coerced); only a finite number sizes the thumb, else default.
+  const w = typeof width === "number" && Number.isFinite(width)
+    ? Math.max(80, Math.min(1600, Math.round(width) || 600))
+    : 600;
   parts.splice(3, 0, `w_${w},c_limit,q_auto,f_auto`);
   parsed.pathname = "/" + parts.join("/");
   return parsed.toString();
