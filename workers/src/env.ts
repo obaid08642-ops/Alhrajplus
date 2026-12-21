@@ -30,7 +30,7 @@ export interface Env {
   DB_EG?: D1Database;
   MEDIA: R2Bucket;
   CHAT_DO: DurableObjectNamespace;
-  // AUCTION_DO arrives in Phase 4; declared then, not stubbed now.
+  AUCTION_DO: DurableObjectNamespace;
 
   // Plain vars.
   ENVIRONMENT?: string; // 'dev' | 'staging' | 'production'

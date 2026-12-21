@@ -1,0 +1,2791 @@
+// Phase 4 remainder group B: inspections, buy-requests, barter,
+// bundle + seller offers, rental + reservations (31 contract routes;
+// the task brief's sub-counts sum to 28 because routes.json actually
+// carries 8 buy-request routes and both bundle-preset routes --
+// every route in these families is implemented here, see
+// PHASE4_TRADE_ROUTES; group B is the single owner of
+// inspection-template + bundle-preset x2 -- group C duplicates were
+// removed at integration).
+//
+//   GET    /api/listings/{id}/inspection-template
+//   POST   /api/listings/{id}/inspections
+//   GET    /api/inspections/mine
+//   GET|PUT /api/inspections/{id}
+//   POST   /api/inspections/{id}/respond
+//   POST|GET /api/buy-requests          GET /api/buy-requests/mine
+//   DELETE /api/buy-requests/{id}       POST .../{id}/respond
+//   GET    /api/buy-requests/{id}/matches
+//   PUT    /api/buy-requests/{id}/alerts
+//   POST   /api/buy-requests/{id}/close
+//   GET    /api/barter/listings (public)  GET /api/barter/matches
+//   GET    /api/barter/swap-chains
+//   POST   /api/bundle-offers           GET /api/bundle-offers/mine
+//   POST   /api/bundle-offers/{id}/respond
+//   GET    /api/seller-offers/mine      POST /api/seller-offers/{id}/respond
+//   PUT    /api/seller/bundle-preset
+//   GET    /api/sellers/{id}/bundle-preset (public)
+//   POST   /api/listings/{id}/rental-requests
+//   GET    /api/rental-requests/mine
+//   POST   /api/rental-requests/{id}/respond|handover|return
+//   GET    /api/reservations/mine       POST /api/reservations/{id}/respond
+//
+// Isolation contract (same as Phase 2/4 chat): private surfaces use
+// the ACCOUNT country; a differing client country is 409
+// country_switch_required, never a silent move; foreign-country or
+// non-party entities are indistinguishable 404s. The two public
+// reads (barter browse, bundle preset) resolve explicit > cf >
+// default and filter by that one country. Guests get 401
+// auth_required on everything else.
+//
+// Owner model: direct classifieds only. Every flow records an
+// agreement/intent for an OFFLINE deal -- no payment, escrow,
+// shipping, deposit-holding or guarantee anywhere (views carry
+// payment: 'offline_between_parties' / deposit_held_by_platform:
+// false where money is mentioned). Money is integer minor units;
+// legacy major-unit fields are mirrored in views for compatibility.
+//
+// Dedupe: creates accept a client_*_id (8..128); a retry with the
+// same id + same payload replays the original row (200,
+// idempotent_replay: true), the same id with a different payload is
+// 409. One-open guards (bundle open_key, buy-response unique,
+// rental period unique, seller-offer pending unique) are database
+// partial uniques, and state transitions are single-statement
+// claims (UPDATE ... WHERE status = <expected>), with rental
+// accept / reservation accept additionally guarded by a NOT EXISTS
+// overlap clause inside the same statement, so concurrent accepts
+// cannot both win.
+import type { Env } from './env.ts';
+import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
+import {
+  dbNotConfigured, isActor, optionalActor, readBody, requireActor,
+  resolveRequestCountry, type Actor,
+} from './listings-routes.ts';
+import { dbForCountry, isSupportedCountry, normalizeArabic } from './logic.mjs';
+import { maskContactInfo } from './jobs.mjs';
+
+export const PHASE4_TRADE_ROUTES: readonly string[] = [
+  'GET /api/listings/{listing_id}/inspection-template',
+  'POST /api/listings/{listing_id}/inspections',
+  'GET /api/inspections/mine',
+  'GET /api/inspections/{inspection_id}',
+  'PUT /api/inspections/{inspection_id}',
+  'POST /api/inspections/{inspection_id}/respond',
+  'POST /api/buy-requests',
+  'GET /api/buy-requests',
+  'GET /api/buy-requests/mine',
+  'DELETE /api/buy-requests/{request_id}',
+  'POST /api/buy-requests/{request_id}/respond',
+  'GET /api/buy-requests/{request_id}/matches',
+  'PUT /api/buy-requests/{request_id}/alerts',
+  'POST /api/buy-requests/{request_id}/close',
+  'GET /api/barter/listings',
+  'GET /api/barter/matches',
+  'GET /api/barter/swap-chains',
+  'POST /api/bundle-offers',
+  'GET /api/bundle-offers/mine',
+  'POST /api/bundle-offers/{bundle_id}/respond',
+  'GET /api/seller-offers/mine',
+  'POST /api/seller-offers/{offer_id}/respond',
+  'PUT /api/seller/bundle-preset',
+  'GET /api/sellers/{seller_id}/bundle-preset',
+  'POST /api/listings/{listing_id}/rental-requests',
+  'GET /api/rental-requests/mine',
+  'POST /api/rental-requests/{rental_id}/respond',
+  'POST /api/rental-requests/{rental_id}/handover',
+  'POST /api/rental-requests/{rental_id}/return',
+  'GET /api/reservations/mine',
+  'POST /api/reservations/{reservation_id}/respond',
+];
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const iso = (ms: number): string => new Date(ms).toISOString();
+const isoOrNull = (ms: number | null): string | null =>
+  ms === null ? null : iso(ms);
+const major = (minor: number | null): number | null =>
+  minor === null ? null : minor / 100;
+
+const validationError = (errors: string[]): Response =>
+  errorJson(422, 'validation_error', 'validation_error', { errors });
+const notFound = (what: string): Response =>
+  errorJson(404, `${what}_not_found`, `${what}_not_found`);
+const conflict = (code: string): Response => errorJson(409, code, code);
+const forbidden = (code: string): Response => errorJson(403, code, code);
+
+function parseJson(raw: string | null | undefined): unknown {
+  if (!raw) return null;
+  try { return JSON.parse(raw) as unknown; } catch { return null; }
+}
+function jsonObject(raw: string | null | undefined): Record<string, unknown> {
+  const parsed = parseJson(raw);
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? parsed as Record<string, unknown> : {};
+}
+function jsonArray(raw: string | null | undefined): unknown[] {
+  const parsed = parseJson(raw);
+  return Array.isArray(parsed) ? parsed : [];
+}
+const str = (v: unknown): string =>
+  typeof v === 'string' ? v.trim() : '';
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Optional client dedupe id: absent -> null, malformed -> 'invalid'. */
+function clientId(body: Record<string, unknown>, field: string): string | null | 'invalid' {
+  const raw = body[field];
+  if (raw === undefined || raw === null || raw === '') return null;
+  if (typeof raw !== 'string' || raw.trim().length < 8 || raw.trim().length > 128) {
+    return 'invalid';
+  }
+  return raw.trim();
+}
+
+/** Masked free text with a length cap; null when over the cap. */
+function maskedText(raw: unknown, max: number): string | null {
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string') return null;
+  const text = raw.replace(/\s+/g, ' ').trim();
+  if (text.length > max) return null;
+  return text === '' ? '' : maskContactInfo(text);
+}
+
+/** Strict integer query param: absent -> fallback, garbage -> 'invalid'. */
+function intParam(
+  url: URL, name: string, fallback: number, min: number, max: number,
+): number | 'invalid' {
+  const raw = url.searchParams.get(name);
+  if (raw === null || raw.trim() === '') return fallback;
+  if (!/^-?\d+$/.test(raw.trim())) return 'invalid';
+  return Math.max(min, Math.min(max, Number(raw)));
+}
+
+function roleParam(url: URL): 'all' | 'buyer' | 'seller' | 'invalid' {
+  const role = (url.searchParams.get('role') ?? 'all').trim().toLowerCase();
+  return role === 'all' || role === 'buyer' || role === 'seller'
+    ? role : 'invalid';
+}
+
+/** Private-surface country law: any client-supplied country that is
+ *  not the account country is an error, never a silent switch. */
+function countrySwitchError(actor: Actor, values: unknown[]): Response | null {
+  for (const raw of values) {
+    if (raw === undefined || raw === null || String(raw).trim() === '') continue;
+    const cc = String(raw).trim().toUpperCase();
+    if (!isSupportedCountry(cc)) {
+      return errorJson(400, 'country_unsupported', 'country_unsupported',
+        { country: cc });
+    }
+    if (cc !== actor.user.country_code) {
+      return errorJson(409, 'country_switch_required',
+        'country_switch_required',
+        { country: cc, account_country: actor.user.country_code });
+    }
+  }
+  return null;
+}
+const queryCountries = (url: URL): string[] =>
+  ['country', 'country_code', 'cc']
+    .flatMap((name) => url.searchParams.getAll(name));
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+interface HistoryEntry { action: string; by: string; at: string }
+function historyOf(raw: string): HistoryEntry[] {
+  return jsonArray(raw).filter(isRecord).map((h) => ({
+    action: String(h.action ?? ''), by: String(h.by ?? ''),
+    at: String(h.at ?? ''),
+  }));
+}
+const appendHistory = (
+  raw: string, action: string, by: string, now: number,
+): string => JSON.stringify(
+  [...historyOf(raw), { action, by, at: iso(now) }]);
+
+/** Inbox notification (Phase 6 delivers); dedupe_key makes a
+ *  retried transition notify once. Never blocks the main write. */
+async function notify(
+  db: D1Database, recipientId: string, country: string, kind: string,
+  entity: string, entityId: string, action: string, actorId: string,
+  title: string, now: number,
+): Promise<void> {
+  try {
+    await db.prepare(
+      'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
+      'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).bind(
+      crypto.randomUUID(), recipientId, country, kind,
+      `notifications.${kind}.title`, `notifications.${kind}.body`,
+      JSON.stringify({ entity, entity_id: entityId, sender_id: actorId, title: title.slice(0, 80) }),
+      '/adjacent', `${entity}:${entityId}:${action}:${recipientId}:${now}`,
+      now,
+    ).run();
+  } catch { /* inbox is best-effort; the row itself is the record */ }
+}
+
+async function blockedBetween(
+  db: D1Database, a: string, b: string, country: string,
+): Promise<boolean> {
+  const row = await db.prepare(
+    'SELECT 1 AS x FROM blocks WHERE country_code = ? AND ' +
+    '((blocker_id = ? AND blocked_id = ?) OR ' +
+    '(blocker_id = ? AND blocked_id = ?))',
+  ).bind(country, a, b, b, a).first<{ x: number }>();
+  return row !== null;
+}
+async function blockedIds(
+  db: D1Database, userId: string, country: string,
+): Promise<Set<string>> {
+  const { results } = await db.prepare(
+    'SELECT blocker_id, blocked_id FROM blocks WHERE country_code = ? ' +
+    'AND (blocker_id = ? OR blocked_id = ?)',
+  ).bind(country, userId, userId)
+    .all<{ blocker_id: string; blocked_id: string }>();
+  const out = new Set<string>();
+  for (const r of results) {
+    out.add(r.blocker_id === userId ? r.blocked_id : r.blocker_id);
+  }
+  return out;
+}
+
+// --- listings ---------------------------------------------------------------
+
+interface ListingRow {
+  id: string; country_code: string; seller_id: string;
+  category_id: string; city_id: string; title: string;
+  description: string; title_norm: string; desc_norm: string;
+  price_minor: number | null; currency_code: string;
+  price_type: string; condition: string | null; status: string;
+  attrs_json: string; expires_at: number | null; deleted_at: number | null;
+  created_at: number; category_slug: string;
+  category_parent_slug: string | null; city_slug: string | null;
+  city_name: string | null;
+}
+const LISTING_SELECT =
+  'SELECT l.id, l.country_code, l.seller_id, l.category_id, l.city_id, ' +
+  'l.title, l.description, l.title_norm, l.desc_norm, l.price_minor, ' +
+  'l.currency_code, l.price_type, l.condition, l.status, l.attrs_json, ' +
+  'l.expires_at, l.deleted_at, l.created_at, c.slug AS category_slug, ' +
+  'pc.slug AS category_parent_slug, loc.slug AS city_slug, ' +
+  'loc.name_ar AS city_name FROM listings l ' +
+  'JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
+  'LEFT JOIN categories pc ON pc.id = c.parent_id AND pc.country_code = l.country_code ' +
+  'LEFT JOIN locations loc ON loc.id = l.city_id AND loc.country_code = l.country_code ';
+
+async function loadListing(
+  db: D1Database, country: string, id: string,
+): Promise<ListingRow | null> {
+  return db.prepare(
+    `${LISTING_SELECT}WHERE l.id = ? AND l.country_code = ?`,
+  ).bind(id, country).first<ListingRow>();
+}
+const isPublicListing = (row: ListingRow, now: number): boolean =>
+  row.status === 'active' && row.deleted_at === null &&
+  (row.expires_at === null || row.expires_at > now);
+const attrsOf = (row: ListingRow): Record<string, unknown> =>
+  jsonObject(row.attrs_json);
+const listingMode = (row: ListingRow): string =>
+  String(attrsOf(row).listing_mode ?? 'standard').toLowerCase();
+/** Top-level category slug + subcategory slug for a listing row. */
+function categoryOf(row: ListingRow): { category: string; subcategory: string | null } {
+  if (row.category_parent_slug) {
+    return { category: row.category_parent_slug, subcategory: row.category_slug };
+  }
+  const sub = attrsOf(row).subcategory;
+  return {
+    category: row.category_slug,
+    subcategory: typeof sub === 'string' && sub.trim() ? sub.trim().toLowerCase() : null,
+  };
+}
+function barterOf(row: ListingRow): Record<string, unknown> {
+  const barter = attrsOf(row).barter;
+  return isRecord(barter) ? barter : {};
+}
+/** Public card: never phone/contact, never seller-private attrs. */
+function listingCard(row: ListingRow): Record<string, unknown> {
+  const { category, subcategory } = categoryOf(row);
+  const barter = barterOf(row);
+  return {
+    id: row.id, country_code: row.country_code, seller_id: row.seller_id,
+    title: row.title, price_minor: row.price_minor,
+    price: major(row.price_minor), currency_code: row.currency_code,
+    category, subcategory, city_id: row.city_id,
+    city: row.city_name ?? row.city_slug, condition: row.condition,
+    listing_mode: listingMode(row),
+    barter: listingMode(row) === 'barter' ? {
+      want_category: typeof barter.want_category === 'string'
+        ? barter.want_category : null,
+      want_subcategory: typeof barter.want_subcategory === 'string'
+        ? barter.want_subcategory : null,
+    } : null,
+    status: row.status, created_at: iso(row.created_at),
+  };
+}
+
+/** Category slug must exist as a top-level category in this country. */
+async function validCategory(
+  db: D1Database, country: string, slug: string,
+): Promise<{ id: string } | null> {
+  if (!slug) return null;
+  return db.prepare(
+    'SELECT id FROM categories WHERE country_code = ? AND slug = ? ' +
+    'AND parent_id IS NULL AND is_active = 1',
+  ).bind(country, slug).first<{ id: string }>();
+}
+async function validSubcategory(
+  db: D1Database, country: string, parentId: string, slug: string,
+): Promise<boolean> {
+  const row = await db.prepare(
+    'SELECT id FROM categories WHERE country_code = ? AND slug = ? ' +
+    'AND parent_id = ? AND is_active = 1',
+  ).bind(country, slug, parentId).first<{ id: string }>();
+  return row !== null;
+}
+
+/** Is there a live reservation hold on this listing by someone else? */
+async function reservedByOther(
+  db: D1Database, country: string, listingId: string, userId: string,
+  now: number,
+): Promise<boolean> {
+  const row = await db.prepare(
+    'SELECT 1 AS x FROM listing_reservations WHERE listing_id = ? ' +
+    "AND country_code = ? AND status = 'reserved' AND expires_at > ? " +
+    'AND buyer_id <> ?',
+  ).bind(listingId, country, now, userId).first<{ x: number }>();
+  return row !== null;
+}
+
+// --- inspections ------------------------------------------------------------
+// Templates ported from legacy novel2.INSPECTION_TEMPLATES (labels are
+// the i18n keys; label_en is the fallback). Deliberately short: a
+// meetup checklist nobody finishes is worse than a short one both
+// parties actually sign.
+type TemplateItem = readonly [key: string, labelAr: string, labelEn: string];
+const INSPECTION_TEMPLATES: Record<string, readonly TemplateItem[]> = {
+  cars: [
+    ['papers_match', 'أوراق السيارة مطابقة للبائع ورقم الهيكل', 'Papers match the seller and VIN'],
+    ['engine_start', 'تشغيل المحرك دون أصوات أو دخان غير طبيعي', 'Engine starts without abnormal noise or smoke'],
+    ['gearbox', 'ناقل الحركة يعمل بسلاسة في كل الغيارات', 'Gearbox shifts smoothly through all gears'],
+    ['body_paint', 'فحص الهيكل والدهان والحوادث الظاهرة', 'Body, paint and visible accident damage checked'],
+    ['tyres_brakes', 'الإطارات والفرامل بحالة آمنة', 'Tyres and brakes in safe condition'],
+    ['ac_electrics', 'المكيف والكهرباء والعدادات تعمل', 'AC, electrics and gauges work'],
+  ],
+  phones: [
+    ['imei_match', 'رقم IMEI مطابق للعلبة أو الفاتورة', 'IMEI matches the box or invoice'],
+    ['screen', 'الشاشة سليمة دون كسور أو بقع', 'Screen intact, no cracks or spots'],
+    ['battery', 'صحة البطارية مقبولة ومعروضة في الإعدادات', 'Battery health acceptable and shown in settings'],
+    ['cameras', 'الكاميرات والسماعات والميكروفون تعمل', 'Cameras, speakers and microphone work'],
+    ['unlocked_reset', 'الهاتف مفتوح وممسوح من حساب المالك', 'Phone unlocked and removed from owner\'s account'],
+  ],
+  electronics: [
+    ['powers_on', 'الجهاز يعمل ويقلع بشكل طبيعي', 'Device powers on and boots normally'],
+    ['screen_display', 'الشاشة والعرض دون عيوب ظاهرة', 'Screen/display has no visible defects'],
+    ['ports_buttons', 'المنافذ والأزرار كلها تعمل', 'All ports and buttons work'],
+    ['accessories', 'الملحقات المتفق عليها موجودة', 'Agreed accessories are present'],
+    ['serial_match', 'الرقم التسلسلي مطابق للفاتورة', 'Serial number matches the invoice'],
+  ],
+  realestate: [
+    ['deed_match', 'الصك أو العقد مطابق للعقار والمالك', 'Deed/contract matches the property and owner'],
+    ['rooms_area', 'الغرف والمساحة مطابقة للإعلان', 'Rooms and area match the listing'],
+    ['water_electric', 'الماء والكهرباء والصرف تعمل', 'Water, electricity and drainage work'],
+    ['leaks_cracks', 'لا تسريبات أو تشققات ظاهرة', 'No visible leaks or cracks'],
+    ['boundaries', 'الحدود والمواقف والمداخل واضحة', 'Boundaries, parking and entrances are clear'],
+  ],
+  furniture: [
+    ['structure', 'الهيكل ثابت دون كسور أو اهتزاز', 'Frame solid, no breaks or wobble'],
+    ['surface', 'السطح والقماش دون بقع أو تمزق ظاهر', 'Surface/fabric has no visible stains or tears'],
+    ['parts_complete', 'كل القطع والبراغي موجودة', 'All parts and fittings present'],
+    ['dimensions', 'المقاسات مطابقة للإعلان', 'Dimensions match the listing'],
+  ],
+  generic: [
+    ['as_described', 'السلعة مطابقة لوصف الإعلان وصوره', 'Item matches the listing description and photos'],
+    ['works', 'السلعة تعمل أو تؤدي غرضها كما هو معلن', 'Item works / serves its stated purpose'],
+    ['no_hidden_damage', 'لا عيوب خفية ظاهرة عند الفحص', 'No hidden defects visible on inspection'],
+    ['accessories', 'الملحقات المتفق عليها موجودة', 'Agreed accessories are present'],
+  ],
+};
+const TEMPLATE_ALIASES: Record<string, string> = {
+  equipment: 'electronics', games: 'electronics', sports: 'generic',
+  kids: 'generic', personal: 'generic', beauty_health: 'generic',
+  livestock: 'generic', business: 'generic', garden: 'generic',
+  books: 'generic', food: 'generic', tickets_events: 'generic',
+  vehicles: 'cars', cars_vehicles: 'cars', mobile: 'phones',
+  mobiles: 'phones', 'real-estate': 'realestate', property: 'realestate',
+};
+const INSPECTION_ANSWERS = ['pass', 'fail', 'na'] as const;
+const INSPECTION_TTL_MS = 14 * DAY_MS;
+const INSPECTION_MAX_OPEN = 10;
+
+function inspectionTemplate(category: string): Record<string, unknown> {
+  const cat = category.trim().toLowerCase();
+  const key = INSPECTION_TEMPLATES[cat] ? cat
+    : TEMPLATE_ALIASES[cat] ?? 'generic';
+  return {
+    category: cat || 'generic', template: key,
+    items: (INSPECTION_TEMPLATES[key] ?? []).map(([k, ar, en]) => ({
+      key: k, label_ar: ar, label_en: en,
+    })),
+    answers: [...INSPECTION_ANSWERS],
+  };
+}
+/** Every template item answered pass/fail/na; unknown keys rejected
+ *  so a client cannot smuggle extra signed text. */
+function validateAnswers(
+  category: string, raw: unknown,
+): Record<string, string> | null {
+  if (!isRecord(raw)) return null;
+  const template = inspectionTemplate(category);
+  const items = template.items as { key: string }[];
+  const allowed = items.map((i) => i.key).sort();
+  if (Object.keys(raw).sort().join(',') !== allowed.join(',')) return null;
+  const out: Record<string, string> = {};
+  for (const key of allowed) {
+    const value = String(raw[key] ?? '').trim().toLowerCase();
+    if (!(INSPECTION_ANSWERS as readonly string[]).includes(value)) return null;
+    out[key] = value;
+  }
+  return out;
+}
+const inspectionHash = (
+  listingId: string, category: string,
+  answers: Record<string, string>, notes: string,
+): Promise<string> => sha256Hex(JSON.stringify({
+  answers, category, listing_id: listingId, notes,
+}));
+
+interface InspectionRow {
+  id: string; country_code: string; listing_id: string;
+  listing_title: string; category_slug: string; seller_id: string;
+  buyer_id: string; creator_id: string; answers_json: string;
+  notes: string; status: string; version: number; content_hash: string;
+  signatures_json: string; client_inspection_id: string | null;
+  history_json: string; completed_at: number | null; expires_at: number;
+  created_at: number; updated_at: number;
+}
+function inspectionView(row: InspectionRow, viewerId: string): Record<string, unknown> {
+  const signatures = jsonObject(row.signatures_json);
+  const publicSigs: Record<string, unknown> = {};
+  for (const [uid, sig] of Object.entries(signatures)) {
+    const s = isRecord(sig) ? sig : {};
+    publicSigs[uid] = { signed_at: s.signed_at ?? null, version: s.version ?? null };
+  }
+  return {
+    id: row.id, country_code: row.country_code, listing_id: row.listing_id,
+    listing_title: row.listing_title, category: row.category_slug,
+    template: inspectionTemplate(row.category_slug),
+    seller_id: row.seller_id, buyer_id: row.buyer_id,
+    creator_id: row.creator_id,
+    role: row.seller_id === viewerId ? 'seller' : 'buyer',
+    answers: jsonObject(row.answers_json), notes: row.notes,
+    status: row.status, version: row.version,
+    content_hash: row.content_hash,
+    signed_by: Object.keys(signatures).sort(),
+    my_signed: viewerId in signatures, signatures: publicSigs,
+    // Honest label: in-app acknowledgement, not a legal e-signature.
+    signature_kind: 'in_app_acknowledgement',
+    history: historyOf(row.history_json),
+    completed_at: isoOrNull(row.completed_at),
+    expires_at: iso(row.expires_at),
+    created_at: iso(row.created_at), updated_at: iso(row.updated_at),
+  };
+}
+async function loadInspection(
+  actor: Actor, id: string,
+): Promise<InspectionRow | null> {
+  const row = await actor.db.prepare(
+    'SELECT * FROM inspection_checklists WHERE id = ? AND country_code = ?',
+  ).bind(id, actor.user.country_code).first<InspectionRow>();
+  if (!row || (row.seller_id !== actor.user.id && row.buyer_id !== actor.user.id)) {
+    return null;
+  }
+  return expireInspection(actor.db, row, Date.now());
+}
+async function expireInspection(
+  db: D1Database, row: InspectionRow, now: number,
+): Promise<InspectionRow> {
+  if (row.status !== 'pending_signatures' || row.expires_at > now) return row;
+  const res = await db.prepare(
+    "UPDATE inspection_checklists SET status = 'expired', " +
+    'version = version + 1, updated_at = ? WHERE id = ? ' +
+    "AND status = 'pending_signatures' AND version = ?",
+  ).bind(now, row.id, row.version).run();
+  return (res.meta.changes ?? 0) > 0
+    ? { ...row, status: 'expired', version: row.version + 1, updated_at: now }
+    : row;
+}
+function signedPatch(
+  row: Pick<InspectionRow, 'seller_id' | 'buyer_id' | 'version' | 'content_hash' | 'signatures_json'>,
+  userId: string, now: number,
+): Promise<{ signaturesJson: string; completed: boolean }> {
+  return sha256Hex(
+    `inspection:${userId}:${row.version}:${row.content_hash}:${iso(now)}`,
+  ).then((signatureHash) => {
+    const signatures = { ...jsonObject(row.signatures_json) };
+    signatures[userId] = {
+      signed_at: iso(now), version: row.version,
+      content_hash: row.content_hash, signature_hash: signatureHash,
+    };
+    return {
+      signaturesJson: JSON.stringify(signatures),
+      completed: row.seller_id in signatures && row.buyer_id in signatures,
+    };
+  });
+}
+
+async function inspectionTemplateRoute(
+  request: Request, env: Env, url: URL, listingId: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'viewings', `/api/listings/${listingId}/inspection-template`);
+  if (!isActor(actor)) return actor.error;
+  const switchError = countrySwitchError(actor, queryCountries(url));
+  if (switchError) return switchError;
+  const listing = await loadListing(actor.db, actor.user.country_code, listingId);
+  const now = Date.now();
+  if (!listing || listing.deleted_at !== null ||
+      !(listing.seller_id === actor.user.id || isPublicListing(listing, now) ||
+        ['active', 'paused', 'sold'].includes(listing.status))) {
+    return notFound('listing');
+  }
+  return jsonNoStore({
+    listing_id: listingId, country_code: actor.user.country_code,
+    ...inspectionTemplate(categoryOf(listing).category),
+  });
+}
+
+async function createInspectionRoute(
+  request: Request, env: Env, listingId: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'viewings', `/api/listings/${listingId}/inspections`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const switchError = countrySwitchError(actor, [body.country_code]);
+  if (switchError) return switchError;
+  const country = actor.user.country_code;
+  const now = Date.now();
+  const client = clientId(body, 'client_inspection_id');
+  if (client === 'invalid') return validationError(['client_inspection_id']);
+  const counterpartyId = str(body.counterparty_id);
+  if (!counterpartyId || counterpartyId.length > 120) {
+    return validationError(['counterparty_id']);
+  }
+  const notes = maskedText(body.notes, 500);
+  if (notes === null) return validationError(['notes']);
+  if (client) {
+    const replay = await actor.db.prepare(
+      'SELECT * FROM inspection_checklists WHERE creator_id = ? ' +
+      'AND client_inspection_id = ? AND country_code = ?',
+    ).bind(actor.user.id, client, country).first<InspectionRow>();
+    if (replay) {
+      const other = replay.seller_id === actor.user.id
+        ? replay.buyer_id : replay.seller_id;
+      if (replay.listing_id !== listingId || other !== counterpartyId) {
+        return conflict('client_inspection_id_conflict');
+      }
+      return jsonNoStore({
+        ...inspectionView(await expireInspection(actor.db, replay, now), actor.user.id),
+        idempotent_replay: true,
+      });
+    }
+  }
+  const listing = await loadListing(actor.db, country, listingId);
+  if (!listing || listing.deleted_at !== null ||
+      !['active', 'paused', 'sold'].includes(listing.status)) {
+    return notFound('listing');
+  }
+  if (listingMode(listing) !== 'standard') {
+    return conflict('inspection_not_applicable');
+  }
+  const category = categoryOf(listing).category;
+  const answers = validateAnswers(category, body.answers ?? {});
+  if (!answers) return validationError(['inspection_answers']);
+  const sellerId = listing.seller_id;
+  let buyerId: string;
+  if (actor.user.id === sellerId) {
+    buyerId = counterpartyId;
+  } else {
+    if (counterpartyId !== sellerId) return validationError(['counterparty_id']);
+    buyerId = actor.user.id;
+  }
+  if (!buyerId || buyerId === sellerId) return validationError(['counterparty_id']);
+  const otherId = actor.user.id === sellerId ? buyerId : sellerId;
+  const other = await actor.db.prepare(
+    'SELECT id FROM users WHERE id = ? AND country_code = ? ' +
+    "AND status = 'active' AND deleted_at IS NULL",
+  ).bind(otherId, country).first<{ id: string }>();
+  if (!other) return notFound('counterparty');
+  if (await blockedBetween(actor.db, sellerId, buyerId, country)) {
+    return forbidden('interaction_blocked');
+  }
+  const open = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM inspection_checklists ' +
+    "WHERE country_code = ? AND status = 'pending_signatures' " +
+    'AND expires_at > ? AND (seller_id = ? OR buyer_id = ?)',
+  ).bind(country, now, actor.user.id, actor.user.id).first<{ n: number }>();
+  if ((open?.n ?? 0) >= INSPECTION_MAX_OPEN) {
+    return errorJson(422, 'inspection_open_limit', 'inspection_open_limit');
+  }
+  const contentHash = await inspectionHash(listingId, category, answers, notes);
+  const row: InspectionRow = {
+    id: crypto.randomUUID(), country_code: country, listing_id: listingId,
+    listing_title: listing.title.slice(0, 120), category_slug: category,
+    seller_id: sellerId, buyer_id: buyerId, creator_id: actor.user.id,
+    answers_json: JSON.stringify(answers), notes,
+    status: 'pending_signatures', version: 1, content_hash: contentHash,
+    signatures_json: '{}', client_inspection_id: client,
+    history_json: JSON.stringify([{ action: 'create', by: actor.user.id, at: iso(now) }]),
+    completed_at: null, expires_at: now + INSPECTION_TTL_MS,
+    created_at: now, updated_at: now,
+  };
+  const signed = await signedPatch(row, actor.user.id, now);
+  row.signatures_json = signed.signaturesJson;
+  try {
+    await actor.db.prepare(
+      'INSERT INTO inspection_checklists (id, country_code, listing_id, ' +
+      'listing_title, category_slug, seller_id, buyer_id, creator_id, ' +
+      'answers_json, notes, status, version, content_hash, signatures_json, ' +
+      'client_inspection_id, history_json, completed_at, expires_at, ' +
+      'created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    ).bind(
+      row.id, country, listingId, row.listing_title, category, sellerId,
+      buyerId, actor.user.id, row.answers_json, notes, row.status, 1,
+      contentHash, row.signatures_json, client, row.history_json, null,
+      row.expires_at, now, now,
+    ).run();
+  } catch {
+    return conflict('inspection_already_exists');
+  }
+  await notify(actor.db, otherId, country, 'inspection_checklist',
+    'inspection_checklist', row.id, 'create', actor.user.id, listing.title, now);
+  return jsonNoStore(inspectionView(row, actor.user.id), 201);
+}
+
+async function myInspectionsRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'viewings', '/api/inspections/mine');
+  if (!isActor(actor)) return actor.error;
+  const switchError = countrySwitchError(actor, queryCountries(url));
+  if (switchError) return switchError;
+  const limit = intParam(url, 'limit', 50, 1, 100);
+  if (limit === 'invalid') return validationError(['limit']);
+  const country = actor.user.country_code;
+  const { results } = await actor.db.prepare(
+    'SELECT * FROM inspection_checklists WHERE country_code = ? ' +
+    'AND (seller_id = ? OR buyer_id = ?) ' +
+    'ORDER BY created_at DESC, id DESC LIMIT ?',
+  ).bind(country, actor.user.id, actor.user.id, limit).all<InspectionRow>();
+  const blocked = await blockedIds(actor.db, actor.user.id, country);
+  const now = Date.now();
+  const items: Record<string, unknown>[] = [];
+  for (const row of results) {
+    const other = row.seller_id === actor.user.id ? row.buyer_id : row.seller_id;
+    if (blocked.has(other)) continue;
+    items.push(inspectionView(await expireInspection(actor.db, row, now), actor.user.id));
+  }
+  return jsonNoStore({ items, country_code: country });
+}
+
+async function getInspectionRoute(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'viewings', `/api/inspections/${id}`);
+  if (!isActor(actor)) return actor.error;
+  const row = await loadInspection(actor, id);
+  if (!row) return notFound('inspection');
+  return jsonNoStore(inspectionView(row, actor.user.id));
+}
+
+async function editInspectionRoute(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'viewings', `/api/inspections/${id}`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const row = await loadInspection(actor, id);
+  if (!row) return notFound('inspection');
+  if (row.status !== 'pending_signatures') {
+    return conflict('inspection_invalid_transition');
+  }
+  const answers = validateAnswers(row.category_slug, body.answers ?? {});
+  if (!answers) return validationError(['inspection_answers']);
+  const notes = maskedText(body.notes, 500);
+  if (notes === null) return validationError(['notes']);
+  const now = Date.now();
+  const contentHash = await inspectionHash(row.listing_id, row.category_slug, answers, notes);
+  // Edit = new version signed only by the editor; the other party's
+  // old signature is discarded, never carried over.
+  const draft = {
+    ...row, version: row.version + 1, content_hash: contentHash,
+    signatures_json: '{}',
+  };
+  const signed = await signedPatch(draft, actor.user.id, now);
+  const history = appendHistory(row.history_json, 'edit', actor.user.id, now);
+  const res = await actor.db.prepare(
+    'UPDATE inspection_checklists SET answers_json = ?, notes = ?, ' +
+    'content_hash = ?, signatures_json = ?, history_json = ?, ' +
+    'version = version + 1, updated_at = ? WHERE id = ? AND country_code = ? ' +
+    "AND status = 'pending_signatures' AND version = ?",
+  ).bind(
+    JSON.stringify(answers), notes, contentHash, signed.signaturesJson,
+    history, now, id, actor.user.country_code, row.version,
+  ).run();
+  if ((res.meta.changes ?? 0) === 0) return conflict('state_changed');
+  const updated: InspectionRow = {
+    ...draft, answers_json: JSON.stringify(answers), notes,
+    signatures_json: signed.signaturesJson, history_json: history,
+    updated_at: now,
+  };
+  const other = row.seller_id === actor.user.id ? row.buyer_id : row.seller_id;
+  await notify(actor.db, other, actor.user.country_code, 'inspection_checklist',
+    'inspection_checklist', id, 'edit', actor.user.id, row.listing_title, now);
+  return jsonNoStore(inspectionView(updated, actor.user.id));
+}
+
+async function respondInspectionRoute(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'viewings', `/api/inspections/${id}/respond`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const action = str(body.action).toLowerCase();
+  if (!['sign', 'reject', 'cancel'].includes(action)) {
+    return validationError(['action']);
+  }
+  const row = await loadInspection(actor, id);
+  if (!row) return notFound('inspection');
+  if (row.status !== 'pending_signatures') {
+    return conflict('inspection_invalid_transition');
+  }
+  const now = Date.now();
+  const signatures = jsonObject(row.signatures_json);
+  let status = row.status;
+  let signaturesJson = row.signatures_json;
+  let completedAt: number | null = row.completed_at;
+  if (action === 'sign') {
+    if (actor.user.id in signatures) {
+      // Idempotent re-sign of the same version.
+      return jsonNoStore({ ...inspectionView(row, actor.user.id), idempotent_replay: true });
+    }
+    // Sign exactly what was shown: version + hash must match.
+    if (body.version !== row.version || body.content_hash !== row.content_hash) {
+      return conflict('inspection_version_changed');
+    }
+    const signed = await signedPatch(row, actor.user.id, now);
+    signaturesJson = signed.signaturesJson;
+    if (signed.completed) { status = 'completed'; completedAt = now; }
+  } else if (action === 'reject') {
+    if (actor.user.id in signatures) return forbidden('inspection_already_signed');
+    status = 'rejected';
+  } else {
+    if (row.creator_id !== actor.user.id) return forbidden('inspection_creator_only');
+    status = 'cancelled';
+  }
+  const history = appendHistory(row.history_json, action, actor.user.id, now);
+  const res = await actor.db.prepare(
+    'UPDATE inspection_checklists SET status = ?, signatures_json = ?, ' +
+    'completed_at = ?, history_json = ?, version = version + 1, ' +
+    'updated_at = ? WHERE id = ? AND country_code = ? ' +
+    "AND status = 'pending_signatures' AND version = ?",
+  ).bind(
+    status, signaturesJson, completedAt, history, now, id,
+    actor.user.country_code, row.version,
+  ).run();
+  if ((res.meta.changes ?? 0) === 0) return conflict('state_changed');
+  const updated: InspectionRow = {
+    ...row, status, signatures_json: signaturesJson,
+    completed_at: completedAt, history_json: history,
+    version: row.version + 1, updated_at: now,
+  };
+  const other = row.seller_id === actor.user.id ? row.buyer_id : row.seller_id;
+  await notify(actor.db, other, actor.user.country_code, 'inspection_checklist',
+    'inspection_checklist', id, action, actor.user.id, row.listing_title, now);
+  return jsonNoStore(inspectionView(updated, actor.user.id));
+}
+
+// --- buy requests -----------------------------------------------------------
+
+interface BuyRequestRow {
+  id: string; country_code: string; user_id: string; title: string;
+  category_slug: string; subcategory_slug: string | null;
+  keywords_json: string; condition: string; description: string;
+  budget_min_minor: number | null; budget_max_minor: number | null;
+  currency_code: string; city_name: string; region_id: string | null;
+  city_id: string | null; district_id: string | null;
+  location_id: string | null; alerts_enabled: number; status: string;
+  client_request_id: string | null; expires_at: number;
+  created_at: number; updated_at: number;
+}
+const buyEffectiveStatus = (row: BuyRequestRow, now: number): string =>
+  row.status === 'open' && row.expires_at <= now ? 'expired' : row.status;
+
+function buyRequestView(
+  row: BuyRequestRow, viewerId: string | null, now: number,
+): Record<string, unknown> {
+  // Allowlist + masking on read too (legacy rows included); the
+  // alert preference is the owner's private setting.
+  const keywords = jsonArray(row.keywords_json)
+    .map((k) => maskContactInfo(String(k))).slice(0, 8);
+  const out: Record<string, unknown> = {
+    id: row.id, user_id: row.user_id,
+    title: maskContactInfo(row.title),
+    category: row.category_slug, subcategory: row.subcategory_slug,
+    keywords, condition: row.condition,
+    description: maskContactInfo(row.description),
+    budget_min_minor: row.budget_min_minor,
+    budget_max_minor: row.budget_max_minor,
+    budget_min: major(row.budget_min_minor),
+    budget_max: major(row.budget_max_minor),
+    currency_code: row.currency_code,
+    city: maskContactInfo(row.city_name),
+    region_id: row.region_id, city_id: row.city_id,
+    district_id: row.district_id, location_id: row.location_id,
+    country_code: row.country_code,
+    status: buyEffectiveStatus(row, now),
+    expires_at: iso(row.expires_at),
+    created_at: iso(row.created_at), updated_at: iso(row.updated_at),
+  };
+  if (viewerId !== null && row.user_id === viewerId) {
+    out.alerts_enabled = row.alerts_enabled === 1;
+  }
+  return out;
+}
+
+/** Money input: *_minor integer wins, else legacy major number. */
+function moneyMinor(
+  body: Record<string, unknown>, minorField: string, majorField: string,
+): number | null | 'invalid' {
+  const minorRaw = body[minorField];
+  if (minorRaw !== undefined && minorRaw !== null) {
+    return typeof minorRaw === 'number' && Number.isInteger(minorRaw) &&
+      minorRaw >= 0 && minorRaw <= 1e14 ? minorRaw : 'invalid';
+  }
+  const majorRaw = body[majorField];
+  if (majorRaw === undefined || majorRaw === null) return null;
+  return typeof majorRaw === 'number' && Number.isFinite(majorRaw) &&
+    majorRaw >= 0 && majorRaw <= 1e12
+    ? Math.round(majorRaw * 100) : 'invalid';
+}
+
+/** Score a listing against a wanted post; null = no match. Hard
+ *  gates mirror legacy wanted_match: same category (+subcategory
+ *  when pinned), budget window, pinned city, known condition,
+ *  at least one keyword hit when keywords are set. */
+function wantedMatch(
+  req: BuyRequestRow, listing: ListingRow,
+): { score: number; hits: string[] } | null {
+  if (listing.seller_id === req.user_id) return null;
+  const { category, subcategory } = categoryOf(listing);
+  if (category !== req.category_slug) return null;
+  if (req.subcategory_slug && subcategory !== req.subcategory_slug) return null;
+  if (req.budget_max_minor !== null &&
+      (listing.price_minor === null || listing.price_minor > req.budget_max_minor)) {
+    return null;
+  }
+  if (req.budget_min_minor !== null && listing.price_minor !== null &&
+      listing.price_minor < req.budget_min_minor) return null;
+  if (req.city_id && listing.city_id !== req.city_id) return null;
+  if (req.condition === 'new' || req.condition === 'used') {
+    const known: Record<string, string> = {
+      new: 'new', used: 'used', refurbished: 'used',
+    };
+    const mapped = listing.condition ? known[listing.condition] : undefined;
+    if (mapped && mapped !== req.condition) return null;
+  }
+  const keywords = jsonArray(req.keywords_json).map(String);
+  const haystack = `${listing.title_norm} ${listing.desc_norm}`;
+  const hits = keywords.filter((k) => {
+    const needle = normalizeArabic(k);
+    return needle.length >= 2 && haystack.includes(needle);
+  });
+  if (keywords.length > 0 && hits.length === 0) return null;
+  let score = 50 + hits.length * 10;
+  if (req.subcategory_slug) score += 10;
+  if (req.city_id) score += 10;
+  if (req.condition !== 'any' && listing.condition) score += 5;
+  return { score, hits };
+}
+
+/** Silent backfill on create: existing inventory shows in /matches
+ *  without a push (only genuinely new listings alert, Phase 6). */
+async function backfillMatches(
+  db: D1Database, req: BuyRequestRow, now: number,
+): Promise<void> {
+  const { results } = await db.prepare(
+    `${LISTING_SELECT}WHERE l.country_code = ? AND l.status = 'active' ` +
+    'AND l.deleted_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+    'AND l.created_at >= ? AND l.seller_id <> ? ' +
+    'ORDER BY l.created_at DESC LIMIT 500',
+  ).bind(req.country_code, now, now - 30 * DAY_MS, req.user_id)
+    .all<ListingRow>();
+  let made = 0;
+  for (const listing of results) {
+    if (made >= 100) break;
+    const match = wantedMatch(req, listing);
+    if (!match) continue;
+    const res = await db.prepare(
+      'INSERT OR IGNORE INTO buy_request_matches (id, country_code, ' +
+      'request_id, owner_id, listing_id, listing_title, price_minor, ' +
+      'score, keyword_hits_json, status, created_at) ' +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)",
+    ).bind(
+      crypto.randomUUID(), req.country_code, req.id, req.user_id,
+      listing.id, listing.title.slice(0, 120), listing.price_minor,
+      match.score, JSON.stringify(match.hits), now,
+    ).run();
+    if ((res.meta.changes ?? 0) > 0) made += 1;
+  }
+}
+
+async function createBuyRequestRoute(
+  request: Request, env: Env,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'publish', '/api/buy-requests');
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const switchError = countrySwitchError(actor, [body.country_code]);
+  if (switchError) return switchError;
+  const country = actor.user.country_code;
+  const now = Date.now();
+  const client = clientId(body, 'client_request_id');
+  if (client === 'invalid') return validationError(['client_request_id']);
+  const titleRaw = str(body.title);
+  if (titleRaw.length < 3 || titleRaw.length > 160) {
+    return validationError(['title']);
+  }
+  const title = maskContactInfo(titleRaw);
+  const categorySlug = str(body.category).toLowerCase();
+  const category = await validCategory(actor.db, country, categorySlug);
+  if (!category) return validationError(['category']);
+  let subcategorySlug: string | null = null;
+  if (str(body.subcategory)) {
+    subcategorySlug = str(body.subcategory).toLowerCase();
+    if (!(await validSubcategory(actor.db, country, category.id, subcategorySlug))) {
+      return validationError(['subcategory']);
+    }
+  }
+  const description = maskedText(body.description, 4000) ?? null;
+  if (description === null) return validationError(['description']);
+  const budgetMin = moneyMinor(body, 'budget_min_minor', 'budget_min');
+  const budgetMax = moneyMinor(body, 'budget_max_minor', 'budget_max');
+  if (budgetMin === 'invalid' || budgetMax === 'invalid') {
+    return validationError(['budget']);
+  }
+  if (budgetMin !== null && budgetMax !== null && budgetMin > budgetMax) {
+    return validationError(['budget_range']);
+  }
+  const condition = str(body.condition || 'any').toLowerCase();
+  if (!['new', 'used', 'any'].includes(condition)) {
+    return validationError(['condition']);
+  }
+  let keywords: string[] = [];
+  if (body.keywords !== undefined) {
+    if (!Array.isArray(body.keywords) || body.keywords.length > 16 ||
+        body.keywords.some((k) => typeof k !== 'string' || k.trim().length > 60)) {
+      return validationError(['keywords']);
+    }
+    keywords = [...new Set(body.keywords
+      .map((k) => maskContactInfo((k as string).trim()))
+      .filter((k) => k.length >= 2))];
+  }
+  const cityName = maskedText(body.city, 120);
+  if (cityName === null) return validationError(['city']);
+  const locationIds: Record<string, string | null> = {};
+  for (const field of ['region_id', 'city_id', 'district_id', 'location_id']) {
+    const value = str(body[field]) || null;
+    if (value) {
+      const loc = await actor.db.prepare(
+        'SELECT id FROM locations WHERE id = ? AND country_code = ? AND is_active = 1',
+      ).bind(value, country).first<{ id: string }>();
+      if (!loc) return validationError([field]);
+    }
+    locationIds[field] = value;
+  }
+  let expiresAt = now + 30 * DAY_MS;
+  if (body.expires_at !== undefined && body.expires_at !== null && body.expires_at !== '') {
+    const parsed = typeof body.expires_at === 'number'
+      ? body.expires_at : Date.parse(String(body.expires_at));
+    if (!Number.isFinite(parsed) || parsed <= now || parsed > now + 90 * DAY_MS) {
+      return validationError(['expires_at']);
+    }
+    expiresAt = parsed;
+  }
+  if (body.alerts_enabled !== undefined && typeof body.alerts_enabled !== 'boolean') {
+    return validationError(['alerts_enabled']);
+  }
+  if (client) {
+    const replay = await actor.db.prepare(
+      'SELECT * FROM buy_requests WHERE user_id = ? AND client_request_id = ? ' +
+      'AND country_code = ?',
+    ).bind(actor.user.id, client, country).first<BuyRequestRow>();
+    if (replay) {
+      if (replay.title !== title || replay.category_slug !== categorySlug) {
+        return conflict('client_request_id_conflict');
+      }
+      return jsonNoStore({
+        ...buyRequestView(replay, actor.user.id, now), idempotent_replay: true,
+      });
+    }
+  }
+  const open = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM buy_requests WHERE user_id = ? ' +
+    "AND country_code = ? AND status = 'open' AND expires_at > ?",
+  ).bind(actor.user.id, country, now).first<{ n: number }>();
+  if ((open?.n ?? 0) >= 20) {
+    return errorJson(422, 'buy_request_open_limit', 'buy_request_open_limit');
+  }
+  const currency = await actor.db.prepare(
+    'SELECT currency_code FROM countries WHERE code = ?',
+  ).bind(country).first<{ currency_code: string }>();
+  const row: BuyRequestRow = {
+    id: crypto.randomUUID(), country_code: country, user_id: actor.user.id,
+    title, category_slug: categorySlug, subcategory_slug: subcategorySlug,
+    keywords_json: JSON.stringify(keywords), condition,
+    description: description ?? '', budget_min_minor: budgetMin,
+    budget_max_minor: budgetMax,
+    currency_code: currency?.currency_code ?? 'XXX',
+    city_name: cityName, region_id: locationIds.region_id ?? null,
+    city_id: locationIds.city_id ?? null,
+    district_id: locationIds.district_id ?? null,
+    location_id: locationIds.location_id ?? null,
+    alerts_enabled: body.alerts_enabled === false ? 0 : 1,
+    status: 'open', client_request_id: client, expires_at: expiresAt,
+    created_at: now, updated_at: now,
+  };
+  try {
+    await actor.db.prepare(
+      'INSERT INTO buy_requests (id, country_code, user_id, title, ' +
+      'category_slug, subcategory_slug, keywords_json, condition, ' +
+      'description, budget_min_minor, budget_max_minor, currency_code, ' +
+      'city_name, region_id, city_id, district_id, location_id, ' +
+      'alerts_enabled, status, client_request_id, expires_at, created_at, ' +
+      'updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    ).bind(
+      row.id, country, row.user_id, title, categorySlug, subcategorySlug,
+      row.keywords_json, condition, row.description, budgetMin, budgetMax,
+      row.currency_code, cityName, row.region_id, row.city_id,
+      row.district_id, row.location_id, row.alerts_enabled, 'open', client,
+      expiresAt, now, now,
+    ).run();
+  } catch {
+    return conflict('buy_request_already_exists');
+  }
+  await backfillMatches(actor.db, row, now);
+  return jsonNoStore(buyRequestView(row, actor.user.id, now), 201);
+}
+
+async function listBuyRequestsRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'publish', '/api/buy-requests');
+  if (!isActor(actor)) return actor.error;
+  const switchError = countrySwitchError(actor, queryCountries(url));
+  if (switchError) return switchError;
+  const limit = intParam(url, 'limit', 50, 1, 200);
+  const offset = intParam(url, 'offset', 0, 0, 10000);
+  if (limit === 'invalid' || offset === 'invalid') {
+    return validationError(['limit_offset']);
+  }
+  const country = actor.user.country_code;
+  const now = Date.now();
+  const clauses = [
+    'country_code = ?', "status = 'open'", 'expires_at > ?',
+  ];
+  const binds: unknown[] = [country, now];
+  const categorySlug = str(url.searchParams.get('category')).toLowerCase();
+  if (categorySlug) {
+    if (!(await validCategory(actor.db, country, categorySlug))) {
+      return validationError(['category']);
+    }
+    clauses.push('category_slug = ?');
+    binds.push(categorySlug);
+  }
+  const city = str(url.searchParams.get('city'));
+  if (city) {
+    clauses.push('(city_name = ? OR city_id = ?)');
+    binds.push(city, city);
+  }
+  const blocked = await blockedIds(actor.db, actor.user.id, country);
+  const { results } = await actor.db.prepare(
+    `SELECT * FROM buy_requests WHERE ${clauses.join(' AND ')} ` +
+    'ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
+  ).bind(...binds, limit, offset).all<BuyRequestRow>();
+  // Legacy shape: bare array.
+  return jsonNoStore(results
+    .filter((r) => !blocked.has(r.user_id))
+    .map((r) => buyRequestView(r, null, now)));
+}
+
+async function myBuyRequestsRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'publish', '/api/buy-requests/mine');
+  if (!isActor(actor)) return actor.error;
+  const switchError = countrySwitchError(actor, queryCountries(url));
+  if (switchError) return switchError;
+  const limit = intParam(url, 'limit', 200, 1, 200);
+  const offset = intParam(url, 'offset', 0, 0, 10000);
+  if (limit === 'invalid' || offset === 'invalid') {
+    return validationError(['limit_offset']);
+  }
+  const now = Date.now();
+  const { results } = await actor.db.prepare(
+    'SELECT * FROM buy_requests WHERE user_id = ? AND country_code = ? ' +
+    'ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
+  ).bind(actor.user.id, actor.user.country_code, limit, offset)
+    .all<BuyRequestRow>();
+  return jsonNoStore(results.map((r) => buyRequestView(r, actor.user.id, now)));
+}
+
+async function loadBuyRequest(
+  actor: Actor, id: string,
+): Promise<BuyRequestRow | null> {
+  return actor.db.prepare(
+    'SELECT * FROM buy_requests WHERE id = ? AND country_code = ?',
+  ).bind(id, actor.user.country_code).first<BuyRequestRow>();
+}
+
+async function deleteBuyRequestRoute(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'publish', `/api/buy-requests/${id}`);
+  if (!isActor(actor)) return actor.error;
+  const res = await actor.db.prepare(
+    'DELETE FROM buy_requests WHERE id = ? AND user_id = ? AND country_code = ?',
+  ).bind(id, actor.user.id, actor.user.country_code).run();
+  if ((res.meta.changes ?? 0) === 0) return notFound('buy_request');
+  // Responses + matches cascade with the request row.
+  return jsonNoStore({ success: true, id });
+}
+
+async function respondBuyRequestRoute(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'publish', `/api/buy-requests/${id}/respond`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const country = actor.user.country_code;
+  const now = Date.now();
+  const client = clientId(body, 'client_response_id');
+  if (client === 'invalid') return validationError(['client_response_id']);
+  const messageRaw = str(body.message);
+  if (messageRaw.length < 1 || messageRaw.length > 2000) {
+    return validationError(['message']);
+  }
+  const message = maskContactInfo(messageRaw);
+  const listingId = str(body.listing_id) || null;
+  if (client) {
+    const replay = await actor.db.prepare(
+      'SELECT * FROM buy_request_responses WHERE responder_id = ? ' +
+      'AND client_response_id = ? AND country_code = ?',
+    ).bind(actor.user.id, client, country).first<Record<string, unknown>>();
+    if (replay) {
+      if (replay.request_id !== id || replay.message !== message) {
+        return conflict('client_response_id_conflict');
+      }
+      return jsonNoStore({
+        id: replay.id, request_id: id, responder_id: actor.user.id,
+        listing_id: replay.listing_id, message: replay.message,
+        country_code: country, status: replay.status,
+        created_at: iso(Number(replay.created_at)), idempotent_replay: true,
+      });
+    }
+  }
+  const req = await loadBuyRequest(actor, id);
+  if (!req) return notFound('buy_request');
+  if (buyEffectiveStatus(req, now) !== 'open') {
+    return conflict('buy_request_not_open');
+  }
+  if (req.user_id === actor.user.id) return validationError(['own_buy_request']);
+  if (await blockedBetween(actor.db, actor.user.id, req.user_id, country)) {
+    return forbidden('interaction_blocked');
+  }
+  if (listingId) {
+    const listing = await loadListing(actor.db, country, listingId);
+    if (!listing || !isPublicListing(listing, now)) return notFound('listing');
+    if (listing.seller_id !== actor.user.id) {
+      return forbidden('listing_not_owned');
+    }
+  }
+  const count = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM buy_request_responses WHERE request_id = ? ' +
+    'AND country_code = ?',
+  ).bind(id, country).first<{ n: number }>();
+  if ((count?.n ?? 0) >= 200) {
+    return errorJson(422, 'buy_request_response_limit', 'buy_request_response_limit');
+  }
+  const responseId = crypto.randomUUID();
+  try {
+    await actor.db.prepare(
+      'INSERT INTO buy_request_responses (id, country_code, request_id, ' +
+      'responder_id, listing_id, message, status, client_response_id, ' +
+      "created_at) VALUES (?, ?, ?, ?, ?, ?, 'sent', ?, ?)",
+    ).bind(responseId, country, id, actor.user.id, listingId, message, client, now).run();
+  } catch {
+    // Unique (request_id, responder_id): one response per responder.
+    return conflict('buy_request_already_responded');
+  }
+  await notify(actor.db, req.user_id, country, 'buy_request_response',
+    'buy_request', id, 'respond', actor.user.id, req.title, now);
+  return jsonNoStore({
+    id: responseId, request_id: id, responder_id: actor.user.id,
+    listing_id: listingId, message, country_code: country,
+    status: 'sent', created_at: iso(now),
+  }, 201);
+}
+
+async function buyRequestMatchesRoute(
+  request: Request, env: Env, url: URL, id: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'publish', `/api/buy-requests/${id}/matches`);
+  if (!isActor(actor)) return actor.error;
+  const switchError = countrySwitchError(actor, queryCountries(url));
+  if (switchError) return switchError;
+  const limit = intParam(url, 'limit', 50, 1, 100);
+  if (limit === 'invalid') return validationError(['limit']);
+  const country = actor.user.country_code;
+  const req = await loadBuyRequest(actor, id);
+  if (!req || req.user_id !== actor.user.id) return notFound('buy_request');
+  const { results } = await actor.db.prepare(
+    'SELECT * FROM buy_request_matches WHERE request_id = ? ' +
+    'AND country_code = ? ORDER BY score DESC, created_at DESC LIMIT ?',
+  ).bind(id, country, limit).all<Record<string, unknown>>();
+  const now = Date.now();
+  const items: Record<string, unknown>[] = [];
+  for (const row of results) {
+    const listing = await loadListing(actor.db, country, String(row.listing_id));
+    // Drop matches whose listing is no longer public in this market.
+    if (!listing || !isPublicListing(listing, now)) continue;
+    items.push({
+      id: row.id, request_id: id, listing_id: row.listing_id,
+      listing_title: row.listing_title,
+      price_minor: row.price_minor, price: major(row.price_minor as number | null),
+      score: row.score, keyword_hits: jsonArray(String(row.keyword_hits_json)),
+      status: row.status, created_at: iso(Number(row.created_at)),
+      listing: listingCard(listing),
+    });
+  }
+  return jsonNoStore({ items, country_code: country });
+}
+
+async function buyRequestAlertsRoute(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'publish', `/api/buy-requests/${id}/alerts`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body || typeof body.alerts_enabled !== 'boolean') {
+    return validationError(['alerts_enabled']);
+  }
+  const switchError = countrySwitchError(actor, [body.country_code]);
+  if (switchError) return switchError;
+  const res = await actor.db.prepare(
+    'UPDATE buy_requests SET alerts_enabled = ?, updated_at = ? ' +
+    'WHERE id = ? AND user_id = ? AND country_code = ?',
+  ).bind(
+    body.alerts_enabled ? 1 : 0, Date.now(), id, actor.user.id,
+    actor.user.country_code,
+  ).run();
+  if ((res.meta.changes ?? 0) === 0) return notFound('buy_request');
+  return jsonNoStore({ id, alerts_enabled: body.alerts_enabled });
+}
+
+async function closeBuyRequestRoute(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'publish', `/api/buy-requests/${id}/close`);
+  if (!isActor(actor)) return actor.error;
+  const body = (await readBody(request)) ?? {};
+  const switchError = countrySwitchError(actor, [body.country_code]);
+  if (switchError) return switchError;
+  const now = Date.now();
+  const res = await actor.db.prepare(
+    "UPDATE buy_requests SET status = 'closed', updated_at = ? " +
+    'WHERE id = ? AND user_id = ? AND country_code = ? ' +
+    "AND status = 'open' AND expires_at > ?",
+  ).bind(now, id, actor.user.id, actor.user.country_code, now).run();
+  if ((res.meta.changes ?? 0) === 0) return notFound('buy_request');
+  return jsonNoStore({ id, status: 'closed' });
+}
+
+// --- barter -----------------------------------------------------------------
+// Read surfaces over listings.attrs_json (listing_mode='barter',
+// barter.want_category / want_subcategory). No barter table: a swap
+// is agreed in chat and completed offline like every other deal.
+
+async function barterListingsRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const resolved = resolveRequestCountry(request, url, env);
+  if ('error' in resolved) return resolved.error;
+  const country = resolved.country;
+  const db = dbForCountry(env, country) ?? env.DB;
+  if (!db) return dbNotConfigured();
+  const limit = intParam(url, 'limit', 20, 1, 20);
+  if (limit === 'invalid') return validationError(['limit']);
+  const have = str(url.searchParams.get('have_category')).toLowerCase();
+  const want = str(url.searchParams.get('want_category')).toLowerCase();
+  const city = str(url.searchParams.get('city'));
+  if (have && !(await validCategory(db, country, have))) {
+    return validationError(['have_category']);
+  }
+  if (want && !(await validCategory(db, country, want))) {
+    return validationError(['want_category']);
+  }
+  const now = Date.now();
+  const { results } = await db.prepare(
+    `${LISTING_SELECT}WHERE l.country_code = ? AND l.status = 'active' ` +
+    'AND l.deleted_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+    'ORDER BY l.created_at DESC, l.id DESC LIMIT 500',
+  ).bind(country, now).all<ListingRow>();
+  const viewer = await optionalActor(request, env);
+  const blocked = viewer && viewer.user.country_code === country
+    ? await blockedIds(db, viewer.user.id, country) : new Set<string>();
+  const items = results
+    .filter((row) => listingMode(row) === 'barter')
+    .filter((row) => !blocked.has(row.seller_id))
+    .filter((row) => !have || categoryOf(row).category === have)
+    .filter((row) => !want ||
+      String(barterOf(row).want_category ?? '').toLowerCase() === want)
+    .filter((row) => !city || row.city_id === city ||
+      row.city_slug === city || row.city_name === city)
+    .slice(0, limit)
+    .map(listingCard);
+  return json(
+    { items, total: items.length, country_code: country }, 200,
+    resolved.explicit
+      ? { 'cache-control': 'public, max-age=60, stale-while-revalidate=300', 'x-country-code': country }
+      : { 'cache-control': 'private, max-age=60', 'x-country-code': country },
+  );
+}
+
+async function barterMatchesRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'publish', '/api/barter/matches');
+  if (!isActor(actor)) return actor.error;
+  const switchError = countrySwitchError(actor, queryCountries(url));
+  if (switchError) return switchError;
+  const limit = intParam(url, 'limit', 20, 1, 20);
+  if (limit === 'invalid') return validationError(['limit']);
+  const country = actor.user.country_code;
+  let have = str(url.searchParams.get('have_category')).toLowerCase();
+  let want = str(url.searchParams.get('want_category')).toLowerCase();
+  const listingId = str(url.searchParams.get('listing_id'));
+  let mySub: string | null = null;
+  let wantSub: string | null = null;
+  let myCity: string | null = null;
+  if (listingId) {
+    const own = await loadListing(actor.db, country, listingId);
+    if (!own || own.seller_id !== actor.user.id || listingMode(own) !== 'barter') {
+      return notFound('listing');
+    }
+    const cats = categoryOf(own);
+    have = cats.category;
+    mySub = cats.subcategory;
+    myCity = own.city_id;
+    const barter = barterOf(own);
+    want = String(barter.want_category ?? '').toLowerCase();
+    wantSub = typeof barter.want_subcategory === 'string'
+      ? barter.want_subcategory.toLowerCase() : null;
+  }
+  if (!(await validCategory(actor.db, country, have)) ||
+      !(await validCategory(actor.db, country, want))) {
+    return validationError(['have_category', 'want_category']);
+  }
+  const now = Date.now();
+  const { results } = await actor.db.prepare(
+    `${LISTING_SELECT}WHERE l.country_code = ? AND l.status = 'active' ` +
+    'AND l.deleted_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+    'AND l.seller_id <> ? ORDER BY l.created_at DESC, l.id DESC LIMIT 500',
+  ).bind(country, now, actor.user.id).all<ListingRow>();
+  const blocked = await blockedIds(actor.db, actor.user.id, country);
+  const scored = results
+    .filter((row) => listingMode(row) === 'barter')
+    .filter((row) => row.id !== listingId && !blocked.has(row.seller_id))
+    .filter((row) => categoryOf(row).category === want)
+    .filter((row) =>
+      String(barterOf(row).want_category ?? '').toLowerCase() === have)
+    .map((row) => {
+      const reasons = ['category_swap'];
+      const barter = barterOf(row);
+      if (wantSub && categoryOf(row).subcategory === wantSub) {
+        reasons.push('want_subcategory_match');
+      }
+      if (mySub && String(barter.want_subcategory ?? '').toLowerCase() === mySub) {
+        reasons.push('have_subcategory_match');
+      }
+      if (myCity && row.city_id === myCity) reasons.push('same_city');
+      return {
+        ...listingCard(row), match_reasons: reasons,
+        match_score: reasons.length, _created: row.created_at,
+      };
+    })
+    .sort((a, b) => b.match_score - a.match_score || b._created - a._created)
+    .slice(0, limit)
+    .map(({ _created, ...rest }) => rest);
+  return jsonNoStore({
+    items: scored, total: scored.length, country_code: country,
+    have_category: have, want_category: want,
+  });
+}
+
+async function barterSwapChainsRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'publish', '/api/barter/swap-chains');
+  if (!isActor(actor)) return actor.error;
+  const switchError = countrySwitchError(actor, queryCountries(url));
+  if (switchError) return switchError;
+  const listingId = str(url.searchParams.get('listing_id'));
+  if (!listingId) return validationError(['listing_id']);
+  const country = actor.user.country_code;
+  const own = await loadListing(actor.db, country, listingId);
+  if (!own || own.seller_id !== actor.user.id) return notFound('listing');
+  const have = categoryOf(own).category;
+  const want = String(barterOf(own).want_category ?? '').toLowerCase();
+  if (listingMode(own) !== 'barter' || !want) {
+    return validationError(['barter_listing']);
+  }
+  const now = Date.now();
+  const { results } = await actor.db.prepare(
+    `${LISTING_SELECT}WHERE l.country_code = ? AND l.status = 'active' ` +
+    'AND l.deleted_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+    'AND l.seller_id <> ? ORDER BY l.created_at DESC LIMIT 500',
+  ).bind(country, now, actor.user.id).all<ListingRow>();
+  const blocked = await blockedIds(actor.db, actor.user.id, country);
+  const rows = results.filter((row) =>
+    listingMode(row) === 'barter' && !blocked.has(row.seller_id) &&
+    String(barterOf(row).want_category ?? '').toLowerCase() !== '');
+  // Triple swap A(me) -> B -> C -> A; direct 2-swaps live on
+  // /barter/matches and are excluded here (legacy novel3 rule).
+  const chains: Record<string, unknown>[] = [];
+  for (const b of rows) {
+    if (categoryOf(b).category !== want) continue;
+    const midWant = String(barterOf(b).want_category).toLowerCase();
+    if (midWant === have) continue;
+    for (const c of rows) {
+      if (c.seller_id === b.seller_id) continue;
+      if (categoryOf(c).category !== midWant) continue;
+      if (String(barterOf(c).want_category).toLowerCase() !== have) continue;
+      chains.push({
+        legs: [
+          { from: 'me', to_listing_id: b.id, category: have },
+          { from_listing_id: b.id, to_listing_id: c.id, category: midWant },
+          { from_listing_id: c.id, to: 'me', category: want },
+        ],
+        listing_ids: [b.id, c.id],
+        listings: [b, c].map((row) => ({
+          id: row.id, title: row.title,
+          category: categoryOf(row).category,
+          city: row.city_name ?? row.city_slug,
+        })),
+        same_city: b.city_id === c.city_id,
+      });
+      if (chains.length >= 20) break;
+    }
+    if (chains.length >= 20) break;
+  }
+  chains.sort((a, b) => Number(b.same_city) - Number(a.same_city));
+  return jsonNoStore({ chains, country_code: country });
+}
+
+// --- bundle offers ----------------------------------------------------------
+
+interface BundleRow {
+  id: string; country_code: string; buyer_id: string; seller_id: string;
+  listing_ids_json: string; items_json: string; currency_code: string;
+  subtotal_minor: number; discount_percent: number;
+  counter_discount_percent: number | null; discount_amount_minor: number;
+  total_minor: number; agreed_total_minor: number | null; message: string;
+  status: string; client_bundle_id: string | null; open_key: string;
+  history_json: string; accepted_at: number | null; expires_at: number;
+  created_at: number; updated_at: number;
+}
+function bundleView(row: BundleRow, viewerId: string): Record<string, unknown> {
+  return {
+    id: row.id, country_code: row.country_code, buyer_id: row.buyer_id,
+    seller_id: row.seller_id,
+    role: row.seller_id === viewerId ? 'seller' : 'buyer',
+    listing_ids: jsonArray(row.listing_ids_json),
+    items: jsonArray(row.items_json).filter(isRecord).map((i) => ({
+      id: i.id, title: i.title,
+      price_minor: i.price_minor, price: major(i.price_minor as number),
+    })),
+    currency_code: row.currency_code,
+    subtotal_minor: row.subtotal_minor, subtotal: major(row.subtotal_minor),
+    discount_percent: row.discount_percent,
+    counter_discount_percent: row.counter_discount_percent,
+    discount_amount_minor: row.discount_amount_minor,
+    discount_amount: major(row.discount_amount_minor),
+    total_minor: row.total_minor, total: major(row.total_minor),
+    agreed_total_minor: row.agreed_total_minor,
+    agreed_total: major(row.agreed_total_minor),
+    message: row.message, status: row.status,
+    expires_at: iso(row.expires_at), accepted_at: isoOrNull(row.accepted_at),
+    history: historyOf(row.history_json),
+    created_at: iso(row.created_at), updated_at: iso(row.updated_at),
+    payment: 'offline_between_parties',
+  };
+}
+async function expireBundle(
+  db: D1Database, row: BundleRow, now: number,
+): Promise<BundleRow> {
+  if (!['pending', 'countered'].includes(row.status) || row.expires_at > now) {
+    return row;
+  }
+  const res = await db.prepare(
+    "UPDATE bundle_offers SET status = 'expired', updated_at = ? " +
+    'WHERE id = ? AND status = ?',
+  ).bind(now, row.id, row.status).run();
+  return (res.meta.changes ?? 0) > 0
+    ? { ...row, status: 'expired', updated_at: now } : row;
+}
+/** (subtotal, discount, total) in minor units; every item needs a
+ *  real price (> 1 major, legacy rule) -- a bundle over unpriced
+ *  listings would invent money. */
+function bundleTotals(
+  pricesMinor: (number | null)[], pct: unknown,
+): { subtotal: number; discount: number; total: number } | null {
+  if (pricesMinor.length < 2 || pricesMinor.length > 10) return null;
+  if (pricesMinor.some((p) => p === null || p <= 100)) return null;
+  if (typeof pct !== 'number' || !Number.isFinite(pct) || pct < 1 || pct > 90) {
+    return null;
+  }
+  const subtotal = pricesMinor.reduce<number>((sum, p) => sum + (p ?? 0), 0);
+  const total = Math.round(subtotal * (100 - pct) / 100);
+  return { subtotal, discount: subtotal - total, total };
+}
+
+async function createBundleRoute(
+  request: Request, env: Env,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'offers', '/api/bundle-offers');
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const switchError = countrySwitchError(actor, [body.country_code]);
+  if (switchError) return switchError;
+  const country = actor.user.country_code;
+  const now = Date.now();
+  if (!Array.isArray(body.listing_ids) ||
+      body.listing_ids.some((i) => typeof i !== 'string' || !i.trim())) {
+    return validationError(['listing_ids']);
+  }
+  const listingIds = (body.listing_ids as string[]).map((i) => i.trim());
+  if (new Set(listingIds).size !== listingIds.length ||
+      listingIds.length < 2 || listingIds.length > 10) {
+    return validationError(['listing_ids']);
+  }
+  const discount = body.discount_percent;
+  if (typeof discount !== 'number' || !Number.isFinite(discount) ||
+      discount < 1 || discount > 90) {
+    return validationError(['discount_percent']);
+  }
+  const expiresInHours = body.expires_in_hours === undefined
+    ? 72 : body.expires_in_hours;
+  if (typeof expiresInHours !== 'number' ||
+      !Number.isInteger(expiresInHours) ||
+      expiresInHours < 1 || expiresInHours > 336) {
+    return validationError(['expires_in_hours']);
+  }
+  const message = maskedText(body.message, 500);
+  if (message === null) return validationError(['message']);
+  const client = clientId(body, 'client_bundle_id');
+  if (client === 'invalid') return validationError(['client_bundle_id']);
+  if (client) {
+    const replay = await actor.db.prepare(
+      'SELECT * FROM bundle_offers WHERE buyer_id = ? AND client_bundle_id = ? ' +
+      'AND country_code = ?',
+    ).bind(actor.user.id, client, country).first<BundleRow>();
+    if (replay) {
+      const sameIds = [...jsonArray(replay.listing_ids_json)].sort().join(',') ===
+        [...listingIds].sort().join(',');
+      if (!sameIds || replay.discount_percent !== discount) {
+        return conflict('client_bundle_id_conflict');
+      }
+      return jsonNoStore({
+        ...bundleView(await expireBundle(actor.db, replay, now), actor.user.id),
+        idempotent_replay: true,
+      });
+    }
+  }
+  const listings: ListingRow[] = [];
+  for (const id of listingIds) {
+    const listing = await loadListing(actor.db, country, id);
+    if (!listing || !isPublicListing(listing, now)) return notFound('listing');
+    listings.push(listing);
+  }
+  const sellerIds = new Set(listings.map((l) => l.seller_id));
+  if (sellerIds.size !== 1) return validationError(['bundle_one_seller']);
+  const sellerId = listings[0]?.seller_id ?? '';
+  if (sellerId === actor.user.id) return validationError(['bundle_own_listings']);
+  if (await blockedBetween(actor.db, actor.user.id, sellerId, country)) {
+    return forbidden('interaction_blocked');
+  }
+  if (listings.some((l) => listingMode(l) !== 'standard')) {
+    return conflict('bundle_standard_only');
+  }
+  for (const listing of listings) {
+    if (await reservedByOther(actor.db, country, listing.id, actor.user.id, now)) {
+      return conflict('listing_reserved');
+    }
+  }
+  if (new Set(listings.map((l) => l.currency_code)).size !== 1) {
+    return validationError(['bundle_currency_mismatch']);
+  }
+  const totals = bundleTotals(listings.map((l) => l.price_minor), discount);
+  if (!totals) return validationError(['bundle_unpriced_listing']);
+  const recent = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM bundle_offers WHERE buyer_id = ? ' +
+    'AND country_code = ? AND created_at >= ?',
+  ).bind(actor.user.id, country, now - DAY_MS).first<{ n: number }>();
+  if ((recent?.n ?? 0) >= 20) {
+    return errorJson(429, 'bundle_daily_limit', 'bundle_daily_limit');
+  }
+  const openKey = await sha256Hex(
+    [actor.user.id, sellerId, country, ...[...listingIds].sort()].join('|'));
+  const row: BundleRow = {
+    id: crypto.randomUUID(), country_code: country, buyer_id: actor.user.id,
+    seller_id: sellerId, listing_ids_json: JSON.stringify(listingIds),
+    items_json: JSON.stringify(listings.map((l) => ({
+      id: l.id, title: l.title.slice(0, 120), price_minor: l.price_minor,
+    }))),
+    currency_code: listings[0]?.currency_code ?? 'XXX',
+    subtotal_minor: totals.subtotal, discount_percent: discount,
+    counter_discount_percent: null, discount_amount_minor: totals.discount,
+    total_minor: totals.total, agreed_total_minor: null, message,
+    status: 'pending', client_bundle_id: client, open_key: openKey,
+    history_json: JSON.stringify([{ action: 'propose', by: actor.user.id, at: iso(now) }]),
+    accepted_at: null, expires_at: now + expiresInHours * HOUR_MS,
+    created_at: now, updated_at: now,
+  };
+  try {
+    await actor.db.prepare(
+      'INSERT INTO bundle_offers (id, country_code, buyer_id, seller_id, ' +
+      'listing_ids_json, items_json, currency_code, subtotal_minor, ' +
+      'discount_percent, counter_discount_percent, discount_amount_minor, ' +
+      'total_minor, agreed_total_minor, message, status, client_bundle_id, ' +
+      'open_key, history_json, accepted_at, expires_at, created_at, ' +
+      'updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    ).bind(
+      row.id, country, row.buyer_id, sellerId, row.listing_ids_json,
+      row.items_json, row.currency_code, totals.subtotal, discount, null,
+      totals.discount, totals.total, null, message, 'pending', client,
+      openKey, row.history_json, null, row.expires_at, now, now,
+    ).run();
+  } catch {
+    // Partial-unique open_key: one open bundle on the same set.
+    return conflict('bundle_already_open');
+  }
+  await notify(actor.db, sellerId, country, 'bundle_offer', 'bundle_offer',
+    row.id, 'propose', actor.user.id, listings[0]?.title ?? '', now);
+  return jsonNoStore(bundleView(row, actor.user.id), 201);
+}
+
+async function myBundlesRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'offers', '/api/bundle-offers/mine');
+  if (!isActor(actor)) return actor.error;
+  const switchError = countrySwitchError(actor, queryCountries(url));
+  if (switchError) return switchError;
+  const role = roleParam(url);
+  if (role === 'invalid') return validationError(['role']);
+  const limit = intParam(url, 'limit', 50, 1, 100);
+  if (limit === 'invalid') return validationError(['limit']);
+  const country = actor.user.country_code;
+  const party = role === 'buyer' ? 'buyer_id = ?'
+    : role === 'seller' ? 'seller_id = ?' : '(buyer_id = ? OR seller_id = ?)';
+  const binds = role === 'all'
+    ? [country, actor.user.id, actor.user.id, limit]
+    : [country, actor.user.id, limit];
+  const { results } = await actor.db.prepare(
+    `SELECT * FROM bundle_offers WHERE country_code = ? AND ${party} ` +
+    'ORDER BY created_at DESC, id DESC LIMIT ?',
+  ).bind(...binds).all<BundleRow>();
+  const blocked = await blockedIds(actor.db, actor.user.id, country);
+  const now = Date.now();
+  const items: Record<string, unknown>[] = [];
+  for (const row of results) {
+    const other = row.buyer_id === actor.user.id ? row.seller_id : row.buyer_id;
+    if (blocked.has(other)) continue;
+    items.push(bundleView(await expireBundle(actor.db, row, now), actor.user.id));
+  }
+  return jsonNoStore({ items, country_code: country });
+}
+
+async function respondBundleRoute(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'offers', `/api/bundle-offers/${id}/respond`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const action = str(body.action).toLowerCase();
+  if (!['accept', 'reject', 'counter', 'cancel'].includes(action)) {
+    return validationError(['action']);
+  }
+  const country = actor.user.country_code;
+  const now = Date.now();
+  let row = await actor.db.prepare(
+    'SELECT * FROM bundle_offers WHERE id = ? AND country_code = ?',
+  ).bind(id, country).first<BundleRow>();
+  if (!row || (row.buyer_id !== actor.user.id && row.seller_id !== actor.user.id)) {
+    return notFound('bundle_offer');
+  }
+  if (await blockedBetween(actor.db, row.buyer_id, row.seller_id, country)) {
+    return forbidden('interaction_blocked');
+  }
+  row = await expireBundle(actor.db, row, now);
+  const isBuyer = row.buyer_id === actor.user.id;
+  const isSeller = row.seller_id === actor.user.id;
+  const table: Record<string, { status: string; allowed: boolean }> = {
+    'pending:accept': { status: 'accepted', allowed: isSeller },
+    'pending:reject': { status: 'rejected', allowed: isSeller },
+    'pending:counter': { status: 'countered', allowed: isSeller },
+    'pending:cancel': { status: 'cancelled', allowed: isBuyer },
+    'countered:accept': { status: 'accepted', allowed: isBuyer },
+    'countered:reject': { status: 'rejected', allowed: isBuyer },
+    'countered:cancel': { status: 'cancelled', allowed: isBuyer },
+  };
+  const hit = table[`${row.status}:${action}`];
+  if (!hit) {
+    return conflict(row.status === 'expired'
+      ? 'bundle_expired' : 'bundle_invalid_transition');
+  }
+  if (!hit.allowed) return forbidden('bundle_forbidden_role');
+  let counterPct: number | null = row.counter_discount_percent;
+  let discountAmount = row.discount_amount_minor;
+  let total = row.total_minor;
+  let expiresAt = row.expires_at;
+  let acceptedAt: number | null = row.accepted_at;
+  let agreedTotal: number | null = row.agreed_total_minor;
+  if (action === 'counter') {
+    const pct = body.counter_discount_percent;
+    if (typeof pct !== 'number' || !Number.isFinite(pct) || pct < 1 || pct > 90) {
+      return validationError(['counter_discount_percent']);
+    }
+    const items = jsonArray(row.items_json).filter(isRecord);
+    const totals = bundleTotals(
+      items.map((i) => i.price_minor as number), pct);
+    if (!totals) return validationError(['counter_discount_percent']);
+    counterPct = pct;
+    discountAmount = totals.discount;
+    total = totals.total;
+    expiresAt = now + 72 * HOUR_MS;
+  }
+  if (action === 'accept') {
+    // Re-verify the bundle still exists as proposed: a sold, paused,
+    // repriced or newly-reserved item voids acceptance instead of
+    // agreeing a total over a changed bundle.
+    const items = jsonArray(row.items_json).filter(isRecord);
+    for (const item of items) {
+      const listing = await loadListing(actor.db, country, String(item.id));
+      if (!listing || !isPublicListing(listing, now) ||
+          listing.seller_id !== row.seller_id ||
+          listing.price_minor !== item.price_minor ||
+          await reservedByOther(actor.db, country, listing.id, row.buyer_id, now)) {
+        return conflict('bundle_listings_changed');
+      }
+    }
+    acceptedAt = now;
+    agreedTotal = total;
+  }
+  const history = appendHistory(row.history_json, action, actor.user.id, now);
+  const res = await actor.db.prepare(
+    'UPDATE bundle_offers SET status = ?, counter_discount_percent = ?, ' +
+    'discount_amount_minor = ?, total_minor = ?, agreed_total_minor = ?, ' +
+    'accepted_at = ?, expires_at = ?, history_json = ?, updated_at = ? ' +
+    'WHERE id = ? AND country_code = ? AND status = ?',
+  ).bind(
+    hit.status, counterPct, discountAmount, total, agreedTotal, acceptedAt,
+    expiresAt, history, now, id, country, row.status,
+  ).run();
+  if ((res.meta.changes ?? 0) === 0) return conflict('state_changed');
+  const updated: BundleRow = {
+    ...row, status: hit.status, counter_discount_percent: counterPct,
+    discount_amount_minor: discountAmount, total_minor: total,
+    agreed_total_minor: agreedTotal, accepted_at: acceptedAt,
+    expires_at: expiresAt, history_json: history, updated_at: now,
+  };
+  const other = isBuyer ? row.seller_id : row.buyer_id;
+  const firstItem = jsonArray(row.items_json).filter(isRecord)[0];
+  await notify(actor.db, other, country, 'bundle_update', 'bundle_offer',
+    id, action, actor.user.id, String(firstItem?.title ?? ''), now);
+  return jsonNoStore(bundleView(updated, actor.user.id));
+}
+
+// --- seller offers (mine/respond; send side is group A/C) -------------------
+
+interface SellerOfferRow {
+  id: string; country_code: string; listing_id: string;
+  listing_title: string; seller_id: string; buyer_id: string;
+  amount_minor: number; asking_price_minor: number | null;
+  discount_percent: number; currency_code: string | null; message: string;
+  status: string; source: string; client_request_id: string | null;
+  history_json: string; expires_at: number; created_at: number;
+  updated_at: number;
+}
+function sellerOfferView(row: SellerOfferRow, viewerId: string): Record<string, unknown> {
+  return {
+    id: row.id, country_code: row.country_code, listing_id: row.listing_id,
+    listing_title: row.listing_title, seller_id: row.seller_id,
+    buyer_id: row.buyer_id,
+    role: row.seller_id === viewerId ? 'seller' : 'buyer',
+    amount_minor: row.amount_minor, amount: major(row.amount_minor),
+    asking_price_minor: row.asking_price_minor,
+    asking_price: major(row.asking_price_minor),
+    discount_percent: row.discount_percent,
+    currency_code: row.currency_code, message: row.message,
+    status: row.status, source: row.source,
+    expires_at: iso(row.expires_at), history: historyOf(row.history_json),
+    created_at: iso(row.created_at), updated_at: iso(row.updated_at),
+    payment: 'offline_between_parties',
+  };
+}
+async function expireSellerOffer(
+  db: D1Database, row: SellerOfferRow, now: number,
+): Promise<SellerOfferRow> {
+  if (row.status !== 'pending' || row.expires_at > now) return row;
+  const res = await db.prepare(
+    "UPDATE seller_offers SET status = 'expired', updated_at = ? " +
+    "WHERE id = ? AND status = 'pending'",
+  ).bind(now, row.id).run();
+  return (res.meta.changes ?? 0) > 0
+    ? { ...row, status: 'expired', updated_at: now } : row;
+}
+
+async function mySellerOffersRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'offers', '/api/seller-offers/mine');
+  if (!isActor(actor)) return actor.error;
+  const switchError = countrySwitchError(actor, queryCountries(url));
+  if (switchError) return switchError;
+  const role = roleParam(url);
+  if (role === 'invalid') return validationError(['role']);
+  const limit = intParam(url, 'limit', 50, 1, 100);
+  if (limit === 'invalid') return validationError(['limit']);
+  const country = actor.user.country_code;
+  const party = role === 'buyer' ? 'buyer_id = ?'
+    : role === 'seller' ? 'seller_id = ?' : '(buyer_id = ? OR seller_id = ?)';
+  const binds = role === 'all'
+    ? [country, actor.user.id, actor.user.id, limit]
+    : [country, actor.user.id, limit];
+  const { results } = await actor.db.prepare(
+    `SELECT * FROM seller_offers WHERE country_code = ? AND ${party} ` +
+    'ORDER BY created_at DESC, id DESC LIMIT ?',
+  ).bind(...binds).all<SellerOfferRow>();
+  const blocked = await blockedIds(actor.db, actor.user.id, country);
+  const now = Date.now();
+  const items: Record<string, unknown>[] = [];
+  for (const row of results) {
+    const other = row.seller_id === actor.user.id ? row.buyer_id : row.seller_id;
+    if (blocked.has(other)) continue;
+    items.push(sellerOfferView(await expireSellerOffer(actor.db, row, now), actor.user.id));
+  }
+  return jsonNoStore({ items, country_code: country });
+}
+
+async function respondSellerOfferRoute(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'offers', `/api/seller-offers/${id}/respond`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const action = str(body.action).toLowerCase();
+  if (!['accept', 'reject', 'cancel'].includes(action)) {
+    return validationError(['action']);
+  }
+  const country = actor.user.country_code;
+  const now = Date.now();
+  let row = await actor.db.prepare(
+    'SELECT * FROM seller_offers WHERE id = ? AND country_code = ?',
+  ).bind(id, country).first<SellerOfferRow>();
+  if (!row || (row.seller_id !== actor.user.id && row.buyer_id !== actor.user.id)) {
+    return notFound('seller_offer');
+  }
+  row = await expireSellerOffer(actor.db, row, now);
+  if (row.status !== 'pending') return conflict('seller_offer_invalid_transition');
+  const isSeller = row.seller_id === actor.user.id;
+  if (action === 'cancel' && !isSeller) return forbidden('seller_offer_seller_only');
+  if (action !== 'cancel' && isSeller) return forbidden('seller_offer_buyer_only');
+  if (await blockedBetween(actor.db, row.seller_id, row.buyer_id, country)) {
+    return forbidden('interaction_blocked');
+  }
+  if (action === 'accept') {
+    const listing = await loadListing(actor.db, country, row.listing_id);
+    if (!listing || !isPublicListing(listing, now)) {
+      return conflict('seller_offer_listing_unavailable');
+    }
+  }
+  const status = { accept: 'accepted', reject: 'rejected', cancel: 'cancelled' }[action] ?? '';
+  const history = appendHistory(row.history_json, action, actor.user.id, now);
+  const res = await actor.db.prepare(
+    'UPDATE seller_offers SET status = ?, history_json = ?, updated_at = ? ' +
+    "WHERE id = ? AND country_code = ? AND status = 'pending'",
+  ).bind(status, history, now, id, country).run();
+  if ((res.meta.changes ?? 0) === 0) return conflict('state_changed');
+  if (action === 'accept') {
+    // Fold into the normal offer ledger as an accepted offer so deal
+    // confirmation / seriousness see one agreed price (legacy). The
+    // listing_offers table is group A's 0014; one accepted row per
+    // buyer+listing from this source, never a duplicate on retry
+    // (the claim above already ran exactly once).
+    const existing = await actor.db.prepare(
+      'SELECT id FROM listing_offers WHERE listing_id = ? AND buyer_id = ? ' +
+      "AND country_code = ? AND status = 'accepted'",
+    ).bind(row.listing_id, row.buyer_id, country).first<{ id: string }>();
+    if (!existing) {
+      try {
+        await actor.db.prepare(
+          'INSERT INTO listing_offers (id, country_code, listing_id, ' +
+          'seller_id, buyer_id, amount_minor, original_amount_minor, ' +
+          'accepted_amount_minor, currency_code, message, status, ' +
+          'decision_at, decision_by, history_json, expires_at, created_at, ' +
+          "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'accepted', " +
+          '?, ?, ?, ?, ?, ?)',
+        ).bind(
+          crypto.randomUUID(), country, row.listing_id, row.seller_id,
+          row.buyer_id, row.amount_minor, row.amount_minor, row.amount_minor,
+          row.currency_code ?? 'XXX', row.message, now, actor.user.id,
+          JSON.stringify([{ action: 'accept_seller_offer', by: actor.user.id, at: iso(now), amount_minor: row.amount_minor }]),
+          row.expires_at, now, now,
+        ).run();
+      } catch { /* ledger fold is best-effort; seller_offers row is the record */ }
+    }
+  }
+  const updated: SellerOfferRow = {
+    ...row, status, history_json: history, updated_at: now,
+  };
+  const other = isSeller ? row.buyer_id : row.seller_id;
+  await notify(actor.db, other, country, 'seller_offer_update', 'seller_offer',
+    id, action, actor.user.id, row.listing_title, now);
+  return jsonNoStore(sellerOfferView(updated, actor.user.id));
+}
+
+// --- bundle preset ----------------------------------------------------------
+
+function validateBundlePreset(raw: unknown): Record<string, number> | null {
+  if (!isRecord(raw) || Object.keys(raw).length === 0) return null;
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const count = Number(key);
+    if (![2, 3, 5].includes(count) || String(count) !== key.trim()) return null;
+    if (typeof value !== 'number' || !Number.isFinite(value) ||
+        value < 1 || value > 90) return null;
+    out[String(count)] = value;
+  }
+  const ordered = Object.keys(out).sort().map((k) => out[k] ?? 0);
+  if (ordered.some((v, i) => i > 0 && v < (ordered[i - 1] ?? 0))) return null;
+  return out;
+}
+
+async function putBundlePresetRoute(
+  request: Request, env: Env,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'offers', '/api/seller/bundle-preset');
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const switchError = countrySwitchError(actor, [body.country_code]);
+  if (switchError) return switchError;
+  const tiers = validateBundlePreset(body.tiers);
+  if (!tiers) return validationError(['tiers']);
+  const country = actor.user.country_code;
+  const now = Date.now();
+  await actor.db.prepare(
+    'INSERT INTO bundle_presets (user_id, country_code, tiers_json, ' +
+    'created_at, updated_at) VALUES (?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(user_id, country_code) DO UPDATE SET ' +
+    'tiers_json = excluded.tiers_json, updated_at = excluded.updated_at',
+  ).bind(actor.user.id, country, JSON.stringify(tiers), now, now).run();
+  return jsonNoStore({ ok: true, country_code: country, tiers });
+}
+
+async function getBundlePresetRoute(
+  request: Request, env: Env, url: URL, sellerId: string,
+): Promise<Response> {
+  const resolved = resolveRequestCountry(request, url, env);
+  if ('error' in resolved) return resolved.error;
+  const country = resolved.country;
+  const db = dbForCountry(env, country) ?? env.DB;
+  if (!db) return dbNotConfigured();
+  const items = intParam(url, 'items', 0, 0, 1000);
+  if (items === 'invalid') return validationError(['items']);
+  const row = await db.prepare(
+    'SELECT tiers_json FROM bundle_presets WHERE user_id = ? AND country_code = ?',
+  ).bind(sellerId, country).first<{ tiers_json: string }>();
+  const tiers = jsonObject(row?.tiers_json);
+  let applicable: number | null = null;
+  if (items > 0) {
+    for (const [key, pct] of Object.entries(tiers)) {
+      if (items >= Number(key) && typeof pct === 'number') {
+        applicable = Math.max(applicable ?? 0, pct);
+      }
+    }
+  }
+  return json({
+    seller_id: sellerId, country_code: country, tiers,
+    applicable_discount_pct: applicable,
+  }, 200, resolved.explicit
+    ? { 'cache-control': 'public, max-age=60, stale-while-revalidate=300', 'x-country-code': country }
+    : { 'cache-control': 'private, max-age=60', 'x-country-code': country });
+}
+
+// --- rental requests --------------------------------------------------------
+
+interface RentalRow {
+  id: string; country_code: string; listing_id: string;
+  listing_title: string; renter_id: string; owner_id: string;
+  start_date: string; end_date: string; days: number;
+  price_per_day_minor: number; total_estimate_minor: number;
+  currency_code: string; deposit_amount_declared_minor: number | null;
+  terms_json: string; message: string; status: string;
+  handover_confirmations_json: string; return_confirmations_json: string;
+  client_rental_id: string | null; history_json: string;
+  created_at: number; updated_at: number;
+}
+function rentalConfirmations(
+  raw: string, row: RentalRow, viewerId: string,
+): Record<string, unknown> {
+  const conf = jsonObject(raw);
+  const mine = isRecord(conf[viewerId]) ? conf[viewerId] : null;
+  const otherId = row.renter_id === viewerId ? row.owner_id : row.renter_id;
+  const other = isRecord(conf[otherId]) ? conf[otherId] : null;
+  const photosOf = (c: Record<string, unknown> | null): string[] =>
+    Array.isArray(c?.photo_urls) ? c.photo_urls.map(String) : [];
+  return {
+    mine_confirmed: mine !== null,
+    other_confirmed: other !== null,
+    // Condition photos are private to the party who took them; the
+    // other side sees count + confirmation only.
+    my_photo_urls: photosOf(mine),
+    other_photo_count: photosOf(other).length,
+  };
+}
+function rentalView(row: RentalRow, viewerId: string): Record<string, unknown> {
+  return {
+    id: row.id, country_code: row.country_code, listing_id: row.listing_id,
+    listing_title: row.listing_title, renter_id: row.renter_id,
+    owner_id: row.owner_id,
+    role: row.owner_id === viewerId ? 'owner' : 'renter',
+    start_date: row.start_date, end_date: row.end_date, days: row.days,
+    price_per_day_minor: row.price_per_day_minor,
+    price_per_day: major(row.price_per_day_minor),
+    total_estimate_minor: row.total_estimate_minor,
+    total_estimate: major(row.total_estimate_minor),
+    currency_code: row.currency_code,
+    deposit_amount_declared_minor: row.deposit_amount_declared_minor,
+    deposit_amount_declared: major(row.deposit_amount_declared_minor),
+    deposit_held_by_platform: false,
+    terms: jsonObject(row.terms_json), message: row.message,
+    status: row.status,
+    handover: rentalConfirmations(row.handover_confirmations_json, row, viewerId),
+    return: rentalConfirmations(row.return_confirmations_json, row, viewerId),
+    history: historyOf(row.history_json),
+    created_at: iso(row.created_at), updated_at: iso(row.updated_at),
+    payment: 'offline_between_parties',
+  };
+}
+/** ISO date/datetime -> YYYY-MM-DD (UTC) or null. */
+function parseDateOnly(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.trim().length < 10) return null;
+  const text = raw.trim();
+  const datePart = text.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return null;
+  const parsed = Date.parse(`${datePart}T00:00:00Z`);
+  if (!Number.isFinite(parsed)) return null;
+  // Reject overflow dates like 2026-02-31 (Date.parse rolls over).
+  return new Date(parsed).toISOString().slice(0, 10) === datePart
+    ? datePart : null;
+}
+const todayUtc = (now: number): string => iso(now).slice(0, 10);
+async function expireRental(
+  db: D1Database, row: RentalRow, now: number,
+): Promise<RentalRow> {
+  if (row.status !== 'requested' || row.start_date >= todayUtc(now)) return row;
+  const res = await db.prepare(
+    "UPDATE rental_requests SET status = 'expired', updated_at = ? " +
+    "WHERE id = ? AND status = 'requested'",
+  ).bind(now, row.id).run();
+  return (res.meta.changes ?? 0) > 0
+    ? { ...row, status: 'expired', updated_at: now } : row;
+}
+async function loadRental(actor: Actor, id: string): Promise<RentalRow | null> {
+  const row = await actor.db.prepare(
+    'SELECT * FROM rental_requests WHERE id = ? AND country_code = ?',
+  ).bind(id, actor.user.country_code).first<RentalRow>();
+  if (!row || (row.renter_id !== actor.user.id && row.owner_id !== actor.user.id)) {
+    return null;
+  }
+  return expireRental(actor.db, row, Date.now());
+}
+const RENTAL_BLOCKING = "('accepted', 'handover_pending', 'active', 'return_pending')";
+
+async function createRentalRoute(
+  request: Request, env: Env, listingId: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'viewings', `/api/listings/${listingId}/rental-requests`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const switchError = countrySwitchError(actor, [body.country_code]);
+  if (switchError) return switchError;
+  const country = actor.user.country_code;
+  const now = Date.now();
+  const client = clientId(body, 'client_rental_id');
+  if (client === 'invalid') return validationError(['client_rental_id']);
+  const startDate = parseDateOnly(body.start_date);
+  const endDate = parseDateOnly(body.end_date);
+  if (!startDate || !endDate || endDate < startDate) {
+    return validationError(['start_date', 'end_date']);
+  }
+  const message = maskedText(body.message, 500);
+  if (message === null) return validationError(['message']);
+  if (client) {
+    const replay = await actor.db.prepare(
+      'SELECT * FROM rental_requests WHERE renter_id = ? AND client_rental_id = ? ' +
+      'AND country_code = ?',
+    ).bind(actor.user.id, client, country).first<RentalRow>();
+    if (replay) {
+      if (replay.listing_id !== listingId ||
+          replay.start_date !== startDate || replay.end_date !== endDate) {
+        return conflict('client_rental_id_conflict');
+      }
+      return jsonNoStore({
+        ...rentalView(await expireRental(actor.db, replay, now), actor.user.id),
+        idempotent_replay: true,
+      });
+    }
+  }
+  const listing = await loadListing(actor.db, country, listingId);
+  if (!listing || !isPublicListing(listing, now) ||
+      listingMode(listing) !== 'rental') {
+    return notFound('listing');
+  }
+  if (listing.seller_id === actor.user.id) {
+    return validationError(['rental_own_listing']);
+  }
+  if (await blockedBetween(actor.db, actor.user.id, listing.seller_id, country)) {
+    return forbidden('interaction_blocked');
+  }
+  const termsRaw = attrsOf(listing).rental_terms;
+  const terms = isRecord(termsRaw) ? termsRaw : {};
+  const days = Math.round(
+    (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / DAY_MS,
+  ) + 1;
+  const minDays = typeof terms.min_days === 'number' ? terms.min_days : 1;
+  const maxDays = typeof terms.max_days === 'number' ? terms.max_days : 365;
+  if (days < minDays || days > maxDays) return validationError(['rental_days']);
+  if (startDate < todayUtc(now)) return validationError(['start_date_past']);
+  if (Date.parse(`${startDate}T00:00:00Z`) > now + 90 * DAY_MS) {
+    return validationError(['start_date_too_far']);
+  }
+  const pricePerDayMinor =
+    typeof terms.price_per_day_minor === 'number' &&
+    Number.isInteger(terms.price_per_day_minor) && terms.price_per_day_minor > 0
+      ? terms.price_per_day_minor
+      : typeof terms.price_per_day === 'number' && terms.price_per_day > 0
+        ? Math.round(terms.price_per_day * 100)
+        : listing.price_minor;
+  if (!pricePerDayMinor || pricePerDayMinor <= 0) {
+    return validationError(['rental_terms']);
+  }
+  const depositMinor =
+    typeof terms.deposit_amount_minor === 'number' &&
+    Number.isInteger(terms.deposit_amount_minor) && terms.deposit_amount_minor >= 0
+      ? terms.deposit_amount_minor
+      : typeof terms.deposit_amount === 'number' && terms.deposit_amount >= 0
+        ? Math.round(terms.deposit_amount * 100) : null;
+  const overlap = await actor.db.prepare(
+    'SELECT 1 AS x FROM rental_requests WHERE listing_id = ? ' +
+    `AND country_code = ? AND status IN ${RENTAL_BLOCKING} ` +
+    'AND start_date <= ? AND end_date >= ?',
+  ).bind(listingId, country, endDate, startDate).first<{ x: number }>();
+  if (overlap) return conflict('rental_period_unavailable');
+  const pending = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM rental_requests WHERE renter_id = ? ' +
+    "AND country_code = ? AND status = 'requested'",
+  ).bind(actor.user.id, country).first<{ n: number }>();
+  if ((pending?.n ?? 0) >= 10) {
+    return errorJson(429, 'rental_pending_limit', 'rental_pending_limit');
+  }
+  const row: RentalRow = {
+    id: crypto.randomUUID(), country_code: country, listing_id: listingId,
+    listing_title: listing.title.slice(0, 120), renter_id: actor.user.id,
+    owner_id: listing.seller_id, start_date: startDate, end_date: endDate,
+    days, price_per_day_minor: pricePerDayMinor,
+    total_estimate_minor: pricePerDayMinor * days,
+    currency_code: listing.currency_code,
+    deposit_amount_declared_minor: depositMinor,
+    terms_json: JSON.stringify(terms), message, status: 'requested',
+    handover_confirmations_json: '{}', return_confirmations_json: '{}',
+    client_rental_id: client,
+    history_json: JSON.stringify([{ action: 'request', by: actor.user.id, at: iso(now) }]),
+    created_at: now, updated_at: now,
+  };
+  try {
+    await actor.db.prepare(
+      'INSERT INTO rental_requests (id, country_code, listing_id, ' +
+      'listing_title, renter_id, owner_id, start_date, end_date, days, ' +
+      'price_per_day_minor, total_estimate_minor, currency_code, ' +
+      'deposit_amount_declared_minor, terms_json, message, status, ' +
+      'handover_confirmations_json, return_confirmations_json, ' +
+      'client_rental_id, history_json, created_at, updated_at) ' +
+      'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    ).bind(
+      row.id, country, listingId, row.listing_title, row.renter_id,
+      row.owner_id, startDate, endDate, days, pricePerDayMinor,
+      row.total_estimate_minor, row.currency_code, depositMinor,
+      row.terms_json, message, 'requested', '{}', '{}', client,
+      row.history_json, now, now,
+    ).run();
+  } catch {
+    return conflict('rental_already_open');
+  }
+  await notify(actor.db, listing.seller_id, country, 'rental_update',
+    'rental_request', row.id, 'request', actor.user.id, listing.title, now);
+  return jsonNoStore(rentalView(row, actor.user.id), 201);
+}
+
+async function myRentalsRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'viewings', '/api/rental-requests/mine');
+  if (!isActor(actor)) return actor.error;
+  const switchError = countrySwitchError(actor, queryCountries(url));
+  if (switchError) return switchError;
+  const limit = intParam(url, 'limit', 50, 1, 100);
+  if (limit === 'invalid') return validationError(['limit']);
+  const country = actor.user.country_code;
+  const { results } = await actor.db.prepare(
+    'SELECT * FROM rental_requests WHERE country_code = ? ' +
+    'AND (renter_id = ? OR owner_id = ?) ' +
+    'ORDER BY created_at DESC, id DESC LIMIT ?',
+  ).bind(country, actor.user.id, actor.user.id, limit).all<RentalRow>();
+  const blocked = await blockedIds(actor.db, actor.user.id, country);
+  const now = Date.now();
+  const items: Record<string, unknown>[] = [];
+  for (const row of results) {
+    const other = row.renter_id === actor.user.id ? row.owner_id : row.renter_id;
+    if (blocked.has(other)) continue;
+    items.push(rentalView(await expireRental(actor.db, row, now), actor.user.id));
+  }
+  return jsonNoStore({ items, country_code: country });
+}
+
+async function respondRentalRoute(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'viewings', `/api/rental-requests/${id}/respond`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const action = str(body.action).toLowerCase();
+  if (!['accept', 'reject', 'cancel'].includes(action)) {
+    return validationError(['action']);
+  }
+  const row = await loadRental(actor, id);
+  if (!row) return notFound('rental_request');
+  const country = actor.user.country_code;
+  const now = Date.now();
+  const isOwner = row.owner_id === actor.user.id;
+  const allowed: Record<string, boolean> = {
+    'requested:accept': isOwner,
+    'requested:reject': isOwner,
+    'requested:cancel': !isOwner,
+    'accepted:cancel': true,
+  };
+  const key = `${row.status}:${action}`;
+  if (!(key in allowed)) return conflict('rental_invalid_transition');
+  if (!allowed[key]) return forbidden('rental_forbidden_role');
+  if (await blockedBetween(actor.db, row.renter_id, row.owner_id, country)) {
+    return forbidden('interaction_blocked');
+  }
+  const status = { accept: 'accepted', reject: 'rejected', cancel: 'cancelled' }[action] ?? '';
+  const history = appendHistory(row.history_json, action, actor.user.id, now);
+  let res: D1Result;
+  if (action === 'accept') {
+    const listing = await loadListing(actor.db, country, row.listing_id);
+    if (!listing || !isPublicListing(listing, now) ||
+        listingMode(listing) !== 'rental') {
+      return conflict('rental_listing_unavailable');
+    }
+    // Atomic accept: the overlap re-check lives inside the claim
+    // statement, so two concurrent accepts for overlapping periods
+    // cannot both pass (legacy needed a lock doc for this).
+    res = await actor.db.prepare(
+      'UPDATE rental_requests SET status = ?, history_json = ?, ' +
+      'updated_at = ? WHERE id = ? AND country_code = ? ' +
+      "AND status = 'requested' AND NOT EXISTS (" +
+      'SELECT 1 FROM rental_requests other WHERE other.listing_id = ? ' +
+      `AND other.country_code = ? AND other.id <> ? AND other.status IN ${RENTAL_BLOCKING} ` +
+      'AND other.start_date <= ? AND other.end_date >= ?)',
+    ).bind(
+      status, history, now, id, country, row.listing_id, country, id,
+      row.end_date, row.start_date,
+    ).run();
+    if ((res.meta.changes ?? 0) === 0) {
+      return conflict('rental_period_unavailable');
+    }
+  } else {
+    res = await actor.db.prepare(
+      'UPDATE rental_requests SET status = ?, history_json = ?, ' +
+      'updated_at = ? WHERE id = ? AND country_code = ? AND status = ?',
+    ).bind(status, history, now, id, country, row.status).run();
+    if ((res.meta.changes ?? 0) === 0) return conflict('state_changed');
+  }
+  const updated: RentalRow = {
+    ...row, status, history_json: history, updated_at: now,
+  };
+  const other = row.renter_id === actor.user.id ? row.owner_id : row.renter_id;
+  await notify(actor.db, other, country, 'rental_update', 'rental_request',
+    id, action, actor.user.id, row.listing_title, now);
+  return jsonNoStore(rentalView(updated, actor.user.id));
+}
+
+async function rentalPhotoStepRoute(
+  request: Request, env: Env, id: string, step: 'handover' | 'return',
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'viewings', `/api/rental-requests/${id}/${step}`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const row = await loadRental(actor, id);
+  if (!row) return notFound('rental_request');
+  const country = actor.user.country_code;
+  const now = Date.now();
+  const terms = jsonObject(row.terms_json);
+  const isHandover = step === 'handover';
+  const fromStatuses = isHandover
+    ? ['accepted', 'handover_pending'] : ['active', 'return_pending'];
+  if (!fromStatuses.includes(row.status)) {
+    return conflict('rental_invalid_transition');
+  }
+  const required = isHandover
+    ? terms.require_handover_photos !== false
+    : terms.require_return_photos !== false;
+  const minPhotos = required
+    ? (typeof terms.min_condition_photos === 'number'
+      ? terms.min_condition_photos : 3)
+    : 0;
+  // Photos: verified media_ids (own, same-country, ready images)
+  // and/or legacy photo_urls. Media ids are stored as media:<id>
+  // refs so the view never invents a public URL for private photos.
+  const photos: string[] = [];
+  if (body.photo_media_ids !== undefined) {
+    if (!Array.isArray(body.photo_media_ids) || body.photo_media_ids.length > 10 ||
+        body.photo_media_ids.some((m) => typeof m !== 'string' || !m.trim())) {
+      return validationError(['photo_media_ids']);
+    }
+    for (const mediaId of body.photo_media_ids as string[]) {
+      const media = await actor.db.prepare(
+        'SELECT id FROM media_assets WHERE id = ? AND owner_id = ? ' +
+        "AND country_code = ? AND kind = 'image' AND status = 'ready' " +
+        'AND deleted_at IS NULL',
+      ).bind(mediaId.trim(), actor.user.id, country).first<{ id: string }>();
+      if (!media) return validationError(['photo_media_ids']);
+      photos.push(`media:${mediaId.trim()}`);
+    }
+  }
+  if (body.photo_urls !== undefined) {
+    if (!Array.isArray(body.photo_urls) || body.photo_urls.length > 10 ||
+        body.photo_urls.some((u) => typeof u !== 'string' ||
+          u.trim().length > 2048 ||
+          !/^(https:\/\/|http:\/\/|\/)/.test(u.trim()))) {
+      return validationError(['photo_urls']);
+    }
+    photos.push(...(body.photo_urls as string[]).map((u) => u.trim()).filter(Boolean));
+  }
+  const uniquePhotos = [...new Set(photos)];
+  if (uniquePhotos.length < minPhotos || uniquePhotos.length > 10) {
+    return validationError(['photo_urls']);
+  }
+  const note = maskedText(body.note, 500);
+  if (note === null) return validationError(['note']);
+  const field = isHandover
+    ? 'handover_confirmations_json' : 'return_confirmations_json';
+  const confirmations = { ...jsonObject(row[field]) };
+  const existing = confirmations[actor.user.id];
+  if (isRecord(existing)) {
+    const existingPhotos = Array.isArray(existing.photo_urls)
+      ? existing.photo_urls.map(String) : [];
+    if (existingPhotos.join(',') === uniquePhotos.join(',')) {
+      return jsonNoStore({ ...rentalView(row, actor.user.id), idempotent_replay: true });
+    }
+    return conflict('rental_step_already_confirmed');
+  }
+  confirmations[actor.user.id] = {
+    photo_urls: uniquePhotos, note, at: iso(now),
+  };
+  const both = row.renter_id in confirmations && row.owner_id in confirmations;
+  const status = both
+    ? (isHandover ? 'active' : 'completed')
+    : (isHandover ? 'handover_pending' : 'return_pending');
+  const history = appendHistory(row.history_json, `${step}_confirm`, actor.user.id, now);
+  // Optimistic claim on the exact confirmations snapshot read, so a
+  // simultaneous confirm by the other party is never overwritten.
+  const res = await actor.db.prepare(
+    `UPDATE rental_requests SET ${field} = ?, status = ?, ` +
+    'history_json = ?, updated_at = ? WHERE id = ? AND country_code = ? ' +
+    `AND status = ? AND ${field} = ?`,
+  ).bind(
+    JSON.stringify(confirmations), status, history, now, id, country,
+    row.status, row[field],
+  ).run();
+  if ((res.meta.changes ?? 0) === 0) return conflict('state_changed');
+  const updated: RentalRow = {
+    ...row, status, history_json: history, updated_at: now,
+    [field]: JSON.stringify(confirmations),
+  } as RentalRow;
+  const other = row.renter_id === actor.user.id ? row.owner_id : row.renter_id;
+  await notify(actor.db, other, country, 'rental_update', 'rental_request',
+    id, `${step}_confirm`, actor.user.id, row.listing_title, now);
+  return jsonNoStore(rentalView(updated, actor.user.id));
+}
+
+// --- reservations (mine/respond over 0010 listing_reservations) --------------
+
+interface ReservationRow {
+  id: string; country_code: string; listing_id: string;
+  listing_title: string; buyer_id: string; seller_id: string;
+  hold_hours: number; message: string; status: string;
+  history_json: string; responded_at: number | null; expires_at: number;
+  created_at: number; updated_at: number;
+}
+function reservationView(row: ReservationRow, viewerId: string): Record<string, unknown> {
+  return {
+    id: row.id, country_code: row.country_code, listing_id: row.listing_id,
+    listing_title: row.listing_title, buyer_id: row.buyer_id,
+    seller_id: row.seller_id,
+    role: row.seller_id === viewerId ? 'seller' : 'buyer',
+    hold_hours: row.hold_hours, message: row.message, status: row.status,
+    requested_at: iso(row.created_at), expires_at: iso(row.expires_at),
+    responded_at: isoOrNull(row.responded_at),
+    history: historyOf(row.history_json),
+    created_at: iso(row.created_at), updated_at: iso(row.updated_at),
+    payment: 'offline_between_parties',
+  };
+}
+const RESERVATION_SELECT =
+  'SELECT r.id, r.country_code, r.listing_id, ' +
+  "COALESCE(NULLIF(r.listing_title, ''), l.title, '') AS listing_title, " +
+  'r.buyer_id, r.seller_id, r.hold_hours, r.message, r.status, ' +
+  'r.history_json, r.responded_at, r.expires_at, r.created_at, ' +
+  'r.updated_at FROM listing_reservations r ' +
+  'LEFT JOIN listings l ON l.id = r.listing_id ' +
+  'AND l.country_code = r.country_code ';
+async function expireReservation(
+  db: D1Database, row: ReservationRow, now: number,
+): Promise<ReservationRow> {
+  if (!['requested', 'reserved'].includes(row.status) || row.expires_at > now) {
+    return row;
+  }
+  const res = await db.prepare(
+    "UPDATE listing_reservations SET status = 'expired', updated_at = ? " +
+    'WHERE id = ? AND status = ?',
+  ).bind(now, row.id, row.status).run();
+  return (res.meta.changes ?? 0) > 0
+    ? { ...row, status: 'expired', updated_at: now } : row;
+}
+
+async function myReservationsRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'viewings', '/api/reservations/mine');
+  if (!isActor(actor)) return actor.error;
+  const switchError = countrySwitchError(actor, queryCountries(url));
+  if (switchError) return switchError;
+  const limit = intParam(url, 'limit', 50, 1, 100);
+  if (limit === 'invalid') return validationError(['limit']);
+  const country = actor.user.country_code;
+  const { results } = await actor.db.prepare(
+    `${RESERVATION_SELECT}WHERE r.country_code = ? ` +
+    'AND (r.buyer_id = ? OR r.seller_id = ?) ' +
+    'ORDER BY r.created_at DESC, r.id DESC LIMIT ?',
+  ).bind(country, actor.user.id, actor.user.id, limit).all<ReservationRow>();
+  const blocked = await blockedIds(actor.db, actor.user.id, country);
+  const now = Date.now();
+  const items: Record<string, unknown>[] = [];
+  for (const row of results) {
+    const other = row.buyer_id === actor.user.id ? row.seller_id : row.buyer_id;
+    if (blocked.has(other)) continue;
+    items.push(reservationView(
+      await expireReservation(actor.db, row, now), actor.user.id));
+  }
+  return jsonNoStore({ items, country_code: country });
+}
+
+async function respondReservationRoute(
+  request: Request, env: Env, id: string,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'viewings', `/api/reservations/${id}/respond`);
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return validationError(['body_object']);
+  const action = str(body.action).toLowerCase();
+  if (!['accept', 'reject', 'cancel', 'release', 'complete'].includes(action)) {
+    return validationError(['action']);
+  }
+  const country = actor.user.country_code;
+  const now = Date.now();
+  let row = await actor.db.prepare(
+    `${RESERVATION_SELECT}WHERE r.id = ? AND r.country_code = ?`,
+  ).bind(id, country).first<ReservationRow>();
+  if (!row || (row.buyer_id !== actor.user.id && row.seller_id !== actor.user.id)) {
+    return notFound('reservation');
+  }
+  row = await expireReservation(actor.db, row, now);
+  const isBuyer = row.buyer_id === actor.user.id;
+  const isSeller = row.seller_id === actor.user.id;
+  const table: Record<string, { status: string; allowed: boolean }> = {
+    'requested:accept': { status: 'reserved', allowed: isSeller },
+    'requested:reject': { status: 'rejected', allowed: isSeller },
+    'requested:cancel': { status: 'cancelled', allowed: isBuyer },
+    'reserved:release': { status: 'released', allowed: isSeller },
+    'reserved:cancel': { status: 'cancelled', allowed: isBuyer },
+    'reserved:complete': { status: 'completed', allowed: isSeller },
+  };
+  const hit = table[`${row.status}:${action}`];
+  if (!hit) return conflict('reservation_invalid_transition');
+  if (!hit.allowed) return forbidden('reservation_forbidden_role');
+  if (await blockedBetween(actor.db, row.buyer_id, row.seller_id, country)) {
+    return forbidden('interaction_blocked');
+  }
+  const history = appendHistory(row.history_json, action, actor.user.id, now);
+  const expiresAt = action === 'accept'
+    ? now + row.hold_hours * HOUR_MS : row.expires_at;
+  let res: D1Result;
+  if (action === 'accept') {
+    // Exactly one live hold per listing, enforced inside the claim:
+    // a racing accept for another buyer cannot also stamp reserved.
+    res = await actor.db.prepare(
+      'UPDATE listing_reservations SET status = ?, expires_at = ?, ' +
+      'history_json = ?, responded_at = ?, updated_at = ? ' +
+      'WHERE id = ? AND country_code = ? ' +
+      "AND status = 'requested' AND NOT EXISTS (" +
+      'SELECT 1 FROM listing_reservations other ' +
+      'WHERE other.listing_id = ? AND other.country_code = ? ' +
+      "AND other.id <> ? AND other.status = 'reserved' " +
+      'AND other.expires_at > ?)',
+    ).bind(
+      hit.status, expiresAt, history, now, now, id, country,
+      row.listing_id, country, id, now,
+    ).run();
+    if ((res.meta.changes ?? 0) === 0) {
+      return conflict('listing_already_reserved');
+    }
+  } else {
+    res = await actor.db.prepare(
+      'UPDATE listing_reservations SET status = ?, history_json = ?, ' +
+      'responded_at = ?, updated_at = ? WHERE id = ? AND country_code = ? ' +
+      'AND status = ?',
+    ).bind(hit.status, history, now, now, id, country, row.status).run();
+    if ((res.meta.changes ?? 0) === 0) return conflict('state_changed');
+  }
+  if (action === 'complete') {
+    // The offline deal happened: the listing is sold (legacy parity).
+    await actor.db.prepare(
+      "UPDATE listings SET status = 'sold', sold_at = ?, updated_at = ? " +
+      "WHERE id = ? AND country_code = ? AND status = 'active'",
+    ).bind(now, now, row.listing_id, country).run();
+  }
+  const updated: ReservationRow = {
+    ...row, status: hit.status, expires_at: expiresAt,
+    history_json: history, responded_at: now, updated_at: now,
+  };
+  const other = isBuyer ? row.seller_id : row.buyer_id;
+  await notify(actor.db, other, country, 'reservation_update', 'reservation',
+    id, action, actor.user.id, row.listing_title, now);
+  return jsonNoStore(reservationView(updated, actor.user.id));
+}
+
+// --- dispatcher -------------------------------------------------------------
+// Returns null for paths outside this slice so index.ts can fall
+// through to the other route groups; a known path with a wrong
+// method is a 405 here (never a fall-through into another group).
+
+export async function handlePhase4TradeRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response | null> {
+  const method = request.method.toUpperCase();
+  const path = url.pathname.length > 1
+    ? url.pathname.replace(/\/+$/, '') : url.pathname;
+  const seg = path.split('/').filter(Boolean).map((s) => {
+    try { return decodeURIComponent(s); } catch { return s; }
+  });
+  // seg[0] is 'api' for every route in this slice.
+  if (seg[0] !== 'api') return null;
+  const id = seg[2] ?? '';
+
+  // /api/listings/{id}/inspection-template|inspections|rental-requests
+  if (seg[1] === 'listings' && seg.length === 4) {
+    if (seg[3] === 'inspection-template') {
+      if (method !== 'GET') return methodNotAllowed(['GET']);
+      return inspectionTemplateRoute(request, env, url, id);
+    }
+    if (seg[3] === 'inspections') {
+      if (method !== 'POST') return methodNotAllowed(['POST']);
+      return createInspectionRoute(request, env, id);
+    }
+    if (seg[3] === 'rental-requests') {
+      if (method !== 'POST') return methodNotAllowed(['POST']);
+      return createRentalRoute(request, env, id);
+    }
+    return null;
+  }
+  // /api/inspections/mine | /api/inspections/{id}[/respond]
+  if (seg[1] === 'inspections') {
+    if (seg.length === 3 && id === 'mine') {
+      if (method !== 'GET') return methodNotAllowed(['GET']);
+      return myInspectionsRoute(request, env, url);
+    }
+    if (seg.length === 3 && id) {
+      if (method === 'GET') return getInspectionRoute(request, env, id);
+      if (method === 'PUT') return editInspectionRoute(request, env, id);
+      return methodNotAllowed(['GET', 'PUT']);
+    }
+    if (seg.length === 4 && seg[3] === 'respond') {
+      if (method !== 'POST') return methodNotAllowed(['POST']);
+      return respondInspectionRoute(request, env, id);
+    }
+    return null;
+  }
+  // /api/buy-requests[/mine|/{id}[/respond|matches|alerts|close]]
+  if (seg[1] === 'buy-requests') {
+    if (seg.length === 2) {
+      if (method === 'POST') return createBuyRequestRoute(request, env);
+      if (method === 'GET') return listBuyRequestsRoute(request, env, url);
+      return methodNotAllowed(['GET', 'POST']);
+    }
+    if (seg.length === 3 && id === 'mine') {
+      if (method !== 'GET') return methodNotAllowed(['GET']);
+      return myBuyRequestsRoute(request, env, url);
+    }
+    if (seg.length === 3 && id) {
+      if (method !== 'DELETE') return methodNotAllowed(['DELETE']);
+      return deleteBuyRequestRoute(request, env, id);
+    }
+    if (seg.length === 4 && id) {
+      if (seg[3] === 'respond') {
+        if (method !== 'POST') return methodNotAllowed(['POST']);
+        return respondBuyRequestRoute(request, env, id);
+      }
+      if (seg[3] === 'matches') {
+        if (method !== 'GET') return methodNotAllowed(['GET']);
+        return buyRequestMatchesRoute(request, env, url, id);
+      }
+      if (seg[3] === 'alerts') {
+        if (method !== 'PUT') return methodNotAllowed(['PUT']);
+        return buyRequestAlertsRoute(request, env, id);
+      }
+      if (seg[3] === 'close') {
+        if (method !== 'POST') return methodNotAllowed(['POST']);
+        return closeBuyRequestRoute(request, env, id);
+      }
+    }
+    return null;
+  }
+  // /api/barter/listings|matches|swap-chains
+  if (seg[1] === 'barter' && seg.length === 3) {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    if (id === 'listings') return barterListingsRoute(request, env, url);
+    if (id === 'matches') return barterMatchesRoute(request, env, url);
+    if (id === 'swap-chains') return barterSwapChainsRoute(request, env, url);
+    return null;
+  }
+  // /api/bundle-offers[/mine|/{id}/respond]
+  if (seg[1] === 'bundle-offers') {
+    if (seg.length === 2) {
+      if (method !== 'POST') return methodNotAllowed(['POST']);
+      return createBundleRoute(request, env);
+    }
+    if (seg.length === 3 && id === 'mine') {
+      if (method !== 'GET') return methodNotAllowed(['GET']);
+      return myBundlesRoute(request, env, url);
+    }
+    if (seg.length === 4 && seg[3] === 'respond') {
+      if (method !== 'POST') return methodNotAllowed(['POST']);
+      return respondBundleRoute(request, env, id);
+    }
+    return null;
+  }
+  // /api/seller-offers/mine | /api/seller-offers/{id}/respond
+  if (seg[1] === 'seller-offers') {
+    if (seg.length === 3 && id === 'mine') {
+      if (method !== 'GET') return methodNotAllowed(['GET']);
+      return mySellerOffersRoute(request, env, url);
+    }
+    if (seg.length === 4 && seg[3] === 'respond') {
+      if (method !== 'POST') return methodNotAllowed(['POST']);
+      return respondSellerOfferRoute(request, env, id);
+    }
+    return null;
+  }
+  // /api/seller/bundle-preset | /api/sellers/{id}/bundle-preset
+  if (seg[1] === 'seller' && seg.length === 3 && id === 'bundle-preset') {
+    if (method !== 'PUT') return methodNotAllowed(['PUT']);
+    return putBundlePresetRoute(request, env);
+  }
+  if (seg[1] === 'sellers' && seg.length === 4 && seg[3] === 'bundle-preset') {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    return getBundlePresetRoute(request, env, url, id);
+  }
+  // /api/rental-requests/mine | /api/rental-requests/{id}/respond|handover|return
+  if (seg[1] === 'rental-requests') {
+    if (seg.length === 3 && id === 'mine') {
+      if (method !== 'GET') return methodNotAllowed(['GET']);
+      return myRentalsRoute(request, env, url);
+    }
+    if (seg.length === 4 && id) {
+      if (method !== 'POST') return methodNotAllowed(['POST']);
+      if (seg[3] === 'respond') return respondRentalRoute(request, env, id);
+      if (seg[3] === 'handover') {
+        return rentalPhotoStepRoute(request, env, id, 'handover');
+      }
+      if (seg[3] === 'return') {
+        return rentalPhotoStepRoute(request, env, id, 'return');
+      }
+    }
+    return null;
+  }
+  // /api/reservations/mine | /api/reservations/{id}/respond
+  if (seg[1] === 'reservations') {
+    if (seg.length === 3 && id === 'mine') {
+      if (method !== 'GET') return methodNotAllowed(['GET']);
+      return myReservationsRoute(request, env, url);
+    }
+    if (seg.length === 4 && seg[3] === 'respond') {
+      if (method !== 'POST') return methodNotAllowed(['POST']);
+      return respondReservationRoute(request, env, id);
+    }
+    return null;
+  }
+  return null;
+}
