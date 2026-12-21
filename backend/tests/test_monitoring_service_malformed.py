@@ -174,3 +174,57 @@ def test_record_generated_id_wins_over_malformed_result_id(monkeypatch):
         db, {"status": "healthy", "checks": [], "id": ["evil"]}))
     inserted = db.monitoring_runs.inserted[0]
     assert isinstance(inserted["id"], str) and inserted["id"].startswith("monitor_")
+
+
+def test_record_huge_detail_notify_string_and_status_mismatch(monkeypatch):
+    # Proven on main 720a02f7: detail={"n": 10**5000} crashed str()
+    # building alert rows (0 rows inserted); notify="false" still
+    # alerted; status="healthy" over a failed check sent recovery;
+    # warning="false" counted, name/detail unbounded, whitespace
+    # key/sender still attempted a send.
+    sent = []
+    fake_resend = types.SimpleNamespace(
+        Emails=types.SimpleNamespace(send=lambda payload: sent.append(payload)))
+    monkeypatch.setattr(mon, "resend", fake_resend)
+    monkeypatch.setenv("ADMIN_EMAIL", "admin@example.com")
+    monkeypatch.delenv("MONITORING_ALERT_EMAIL", raising=False)
+
+    db = _DB(prev={"status": "healthy"})
+    result = asyncio.run(mon.record_monitoring_result(
+        db, {"status": "down", "extra": 10**5000, "checks": [
+            {"name": "x", "ok": False, "detail": {"n": 10**5000}}]},
+        resend_api_key="k", sender_email="s@example.com"))
+    assert result["alert_sent"] is True and len(db.monitoring_runs.inserted) == 1
+    assert "extra" not in db.monitoring_runs.inserted[0]
+
+    sent.clear()
+    db = _DB(prev={"status": "healthy"})
+    result = asyncio.run(mon.record_monitoring_result(
+        db, {"status": "down", "checks": [{"name": "x", "ok": False, "detail": "y"}]},
+        notify="false", resend_api_key="k", sender_email="s@example.com"))
+    assert result["alert_sent"] is False and sent == []
+
+    db = _DB(prev={"status": "down"})
+    result = asyncio.run(mon.record_monitoring_result(
+        db, {"status": "healthy", "checks": [{"name": "x", "ok": False, "detail": "y"}]},
+        resend_api_key="k", sender_email="s@example.com"))
+    assert result["status"] == "down" and result["recovery_sent"] is False
+
+    db = _DB()
+    result = asyncio.run(mon.record_monitoring_result(
+        db, {"status": "degraded", "checks": [{
+            "name": "n" * 5000, "ok": True, "warning": "false",
+            "status_code": 10**5000, "latency_ms": float("inf"),
+            "detail": "d" * 100000}]}, notify=False))
+    check = result["checks"][0]
+    assert len(check["name"]) <= 100 and len(check["detail"]) <= 500
+    assert check["warning"] is False and result["warning_count"] == 0
+    assert check["status_code"] is None and check["latency_ms"] is None
+    assert result["status"] == "healthy"
+
+    sent.clear()
+    db = _DB(prev={"status": "healthy"})
+    asyncio.run(mon.record_monitoring_result(
+        db, {"status": "down", "checks": [{"name": "x", "ok": False, "detail": "y"}]},
+        resend_api_key="  ", sender_email="  "))
+    assert sent == []

@@ -49,6 +49,11 @@ def compute_price_position(price: float, comparable_prices: list[float], scope: 
     below this price plus half the share equal to it, so identical prices
     land mid-pack instead of at an edge.
     """
+    # A bare string iterated per character ("12345678" minted 8 digit
+    # samples and a fabricated summary); None/int crashed uncaught.
+    # Only a real list/tuple of comparables is a sample.
+    if not isinstance(comparable_prices, (list, tuple)):
+        return None
     prices = sorted(
         number
         for number in (_positive_finite(p) for p in comparable_prices)

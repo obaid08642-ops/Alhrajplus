@@ -40,6 +40,13 @@ def _bounded_int(value, default: int, lo: int, hi: int) -> int:
     uncaught OverflowError (int(inf) / timedelta overflow) and
     killed the archive sweep / owner list instead of falling
     back to the bounded default."""
+    # bool is an int subclass and fractional floats truncate: True/1.9
+    # minted a 1-day grace window (archiving 89 days early) instead of
+    # the 90-day default. Integer floats/numeric strings unchanged.
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, float) and not value.is_integer():
+        return default
     try:
         return max(lo, min(int(value), hi))
     except (TypeError, ValueError, OverflowError):
@@ -47,8 +54,9 @@ def _bounded_int(value, default: int, lo: int, hi: int) -> int:
 
 
 def grace_days(env=None) -> int:
-    raw = (env if env is not None else os.environ).get(
-        "LISTING_ARCHIVE_GRACE_DAYS", "")
+    source = env if env is not None else os.environ
+    raw = source.get("LISTING_ARCHIVE_GRACE_DAYS", "") \
+        if hasattr(source, "get") else ""
     return _bounded_int(raw, DEFAULT_GRACE_DAYS, 0, 3650)
 
 

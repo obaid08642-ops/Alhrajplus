@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -91,6 +92,19 @@ _VERSION_ENV_KEYS = ("GIT_SHA", "RENDER_GIT_COMMIT", "SOURCE_VERSION",
 _VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
+def _env_str(env: object, key: str) -> str:
+    """Env value iff env is a mapping and the value is a string.
+
+    A malformed env (bare string/int, or non-string values from a
+    hand-built config dict) must fail closed, never crash the
+    health endpoint / logging setup that consult it.
+    """
+    if not isinstance(env, Mapping):
+        return ""
+    value = env.get(key)
+    return value if isinstance(value, str) else ""
+
+
 def build_version(env: Optional[Mapping[str, str]] = None) -> str:
     """Non-secret build identifier for health payloads.
 
@@ -100,7 +114,7 @@ def build_version(env: Optional[Mapping[str, str]] = None) -> str:
     """
     env = os.environ if env is None else env
     for key in _VERSION_ENV_KEYS:
-        value = (env.get(key) or "").strip()
+        value = _env_str(env, key).strip()
         if value and _VERSION_RE.match(value):
             return value[:12] if len(value) > 12 and all(
                 c in "0123456789abcdefABCDEF" for c in value) else value
@@ -117,7 +131,7 @@ def health_payload(status: str, *, uptime_s: Optional[float] = None,
     """Structured health body; legacy keys (status/checks) preserved."""
     payload = {"status": status, "service": "haraj-plus-backend",
                "version": build_version(env), "time": utc_now_iso()}
-    if uptime_s is not None:
+    if uptime_s is not None and not isinstance(uptime_s, bool):
         try:
             payload["uptime"] = int(uptime_s)
         except (TypeError, ValueError, OverflowError):
@@ -134,6 +148,9 @@ LATENCY_BUCKETS_MS = (10, 25, 50, 100, 250, 500, 1000, 2500, 5000)
 
 
 def status_class(status: int) -> str:
+    if isinstance(status, bool) or (
+            isinstance(status, float) and not status.is_integer()):
+        return "unknown"  # True/200.9 must not mint a status class
     try:
         code = int(status)
     except (TypeError, ValueError, OverflowError):
@@ -142,6 +159,13 @@ def status_class(status: int) -> str:
 
 
 def latency_bucket(duration_ms: float) -> str:
+    if isinstance(duration_ms, bool) or not isinstance(
+            duration_ms, (int, float)) or math.isnan(duration_ms) \
+            or duration_ms < 0:
+        # Garbage/negative/NaN duration: never crash metrics and
+        # never mint a fast bucket; gt_5000 keeps the histogram
+        # key set unchanged and stays visible as slow.
+        return "gt_5000"
     for bound in LATENCY_BUCKETS_MS:
         if duration_ms <= bound:
             return f"le_{bound}"
@@ -206,12 +230,12 @@ def configure_logging(env: Optional[Mapping[str, str]] = None) -> str:
     and test suites must not stack duplicate handlers.
     """
     env = os.environ if env is None else env
-    requested = (env.get("LOG_FORMAT") or "").strip().lower()
+    requested = _env_str(env, "LOG_FORMAT").strip().lower()
     if requested in ("json", "text"):
         fmt_name = requested
     else:
-        runtime = (env.get("APP_ENV") or env.get("ENVIRONMENT")
-                   or "").strip().lower()
+        runtime = (_env_str(env, "APP_ENV")
+                   or _env_str(env, "ENVIRONMENT")).strip().lower()
         fmt_name = "text" if runtime in _DEV_ENVS else "json"
     formatter = (JsonLogFormatter() if fmt_name == "json" else
                  RedactingTextFormatter(

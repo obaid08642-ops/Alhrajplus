@@ -21,7 +21,13 @@ function parseData(notification) {
 
 function internalize(url) {
   if (!url || typeof url !== "string") return "";
-  const value = url.trim();
+  // WHATWG URL parsing strips tab/newline/CR anywhere in the string and
+  // treats backslashes as slashes for special schemes, so "//host",
+  // "/\host", "\\host" and "/<tab>/host" are protocol-relative EXTERNAL
+  // URLs despite the leading slash — never internal paths. Reject them
+  // instead of letting the leading-slash shortcut bypass the host check.
+  const value = url.replace(/[\t\n\r]/g, "").trim();
+  if (/^[/\\][/\\]/.test(value)) return "";
   if (value.startsWith("/")) return value;
   try {
     const parsed = new URL(value, globalThis.location?.origin || SITE_URL);
