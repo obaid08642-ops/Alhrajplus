@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { handleGroupARoute } from '../src/groupa-routes.ts';
 import { handleRequest } from '../src/index.ts';
 import { normalizeArabic } from '../src/logic.mjs';
-import { signSessionJwt } from '../src/auth.mjs';
+import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 import {
   carSummaryView,
   draftExpired,
@@ -54,9 +54,24 @@ function d1Shim(db) {
 const envWith = (db) => ({
   DB: d1Shim(db), SESSION_SIGNING_KEY: KEY, DEFAULT_COUNTRY: 'EG',
 });
+// Real sessions only (#337): phase-2 routes require a sid claim backed
+// by a live, unrevoked sessions row — sid-less tokens are rejected.
+// Harness tokens therefore insert the row, exactly like login does;
+// ghost users (no users row) fail closed with no session row.
+let currentDb = null;
+async function mintSession(sub, country, role = 'user') {
+  const sid = crypto.randomUUID();
+  const now = Date.now();
+  const tok = await signSessionJwt({ sub, country, role, sid }, KEY, { nowMs: now });
+  try {
+    currentDb?.prepare(
+      'INSERT INTO sessions (id,user_id,token_hash,refresh_hash,created_at,last_used_at,expires_at) VALUES (?,?,?,?,?,?,?)',
+    ).run(sid, sub, await sha256Hex(tok), await sha256Hex(tok + ':refresh'), now, now, now + 86400000);
+  } catch { /* ghost user: no session row, auth must fail closed */ }
+  return tok;
+}
 const auth = async (sub, country) => ({
-  authorization: `Bearer ${await signSessionJwt(
-    { sub, country }, KEY, { nowMs: Date.now() })}`,
+  authorization: `Bearer ${await mintSession(sub, country)}`,
   'content-type': 'application/json',
 });
 const body = (value) => JSON.stringify(value);
@@ -70,7 +85,7 @@ function makeDb() {
     '0005_phase2_engagement.sql', '0006_phase2_discovery.sql',
     '0007_phase2_social.sql', '0008_phase2_jobs.sql',
     '0009_phase2_groupa.sql', '0010_phase2_groupb.sql',
-    '0011_phase2_groupc.sql',
+    '0011_phase2_groupc.sql', '0012_gap_review.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url),
       'utf8'));
@@ -100,6 +115,7 @@ function makeDb() {
     ins('INSERT INTO users (id,country_code,display_name,email,phone_e164,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
       id, cc, name, `${id}@example.invalid`, `+20100000010${i}`, now, now);
   });
+  currentDb = db;
   return db;
 }
 
