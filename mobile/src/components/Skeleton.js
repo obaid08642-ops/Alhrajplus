@@ -4,7 +4,45 @@ import { useEffect, useRef } from "react";
 import { Animated, View, StyleSheet, Dimensions, Easing } from "react-native";
 import { colors, radius } from "../theme";
 
-const W = Dimensions.get("window").width;
+
+// Dimensions/counts can arrive malformed from callers or a broken
+// native window metric: count Infinity threw Invalid array length,
+// a huge count allocated unbounded animated rows, and object /
+// Infinity / negative width-height-style values broke layout.
+export function skeletonCountOf(count, fallback) {
+  if (count === undefined) return fallback;
+  const n = typeof count === "number" ? count
+    : (typeof count === "string" && /^\d+$/.test(count.trim())
+      ? Number(count.trim()) : NaN);
+  return Number.isSafeInteger(n) ? Math.max(0, Math.min(24, n)) : fallback;
+}
+export function skeletonDimensionOf(value, fallback) {
+  if (typeof value === "number" && Number.isFinite(value)
+    && value > 0 && value <= 10000) return value;
+  if (typeof value === "string") {
+    const m = value.trim().match(/^(\d+(?:\.\d+)?)%$/);
+    if (m && Number(m[1]) > 0 && Number(m[1]) <= 100) return `${Number(m[1])}%`;
+  }
+  return fallback;
+}
+export function skeletonStyleOf(style) {
+  if (Array.isArray(style)) {
+    return style.slice(0, 10)
+      .filter(s => s && typeof s === "object" && !Array.isArray(s));
+  }
+  return style && typeof style === "object" ? style : undefined;
+}
+export function skeletonCardWidthOf(windowWidth) {
+  const w = typeof windowWidth === "number" && Number.isFinite(windowWidth)
+    ? Math.min(windowWidth, 2000) : NaN;
+  return w > 28 ? (w - 28) / 2 : 166;
+}
+function skeletonPropsOf(props) {
+  return props && typeof props === "object" && !Array.isArray(props) ? props : {};
+}
+function skeletonWindowWidth() {
+  try { return Dimensions.get("window")?.width; } catch (_) { return undefined; }
+}
 
 function usePulse() {
     const val = useRef(new Animated.Value(0.4)).current;
@@ -21,19 +59,27 @@ function usePulse() {
     return val;
 }
 
-export function SkeletonCard({ width = "100%", height = 180, style }) {
+export function SkeletonCard(props) {
+    const { width, height, style } = skeletonPropsOf(props);
     const op = usePulse();
-    return <Animated.View style={[styles.box, { width, height, opacity: op }, style]} />;
+    return <Animated.View style={[styles.box, {
+        width: skeletonDimensionOf(width, "100%"),
+        height: skeletonDimensionOf(height, 180), opacity: op,
+    }, skeletonStyleOf(style)]} />;
 }
 
-export function SkeletonLine({ width = "60%", height = 12, style }) {
+export function SkeletonLine(props) {
+    const { width, height, style } = skeletonPropsOf(props);
     const op = usePulse();
-    return <Animated.View style={[styles.line, { width, height, opacity: op }, style]} />;
+    return <Animated.View style={[styles.line, {
+        width: skeletonDimensionOf(width, "60%"),
+        height: skeletonDimensionOf(height, 12), opacity: op,
+    }, skeletonStyleOf(style)]} />;
 }
 
 // Listing card placeholder (matches ListingCard footprint roughly)
 export function SkeletonListingCard() {
-    const cardW = (W - 28) / 2; // matches HomeScreen 2-col grid
+    const cardW = skeletonCardWidthOf(skeletonWindowWidth()); // matches HomeScreen 2-col grid
     return (
         <View style={[styles.cardWrap, { width: cardW }]} testID="skeleton-listing-card">
             <SkeletonCard height={cardW} style={{ borderRadius: radius.md }} />
@@ -44,7 +90,8 @@ export function SkeletonListingCard() {
 }
 
 // Grid of N listing skeletons — drop-in replacement for ActivityIndicator during feed load
-export function SkeletonListingGrid({ count = 6 }) {
+export function SkeletonListingGrid(props) {
+    const count = skeletonCountOf(skeletonPropsOf(props).count, 6);
     return (
         <View style={styles.grid} testID="skeleton-grid">
             {Array.from({ length: count }).map((_, i) => <SkeletonListingCard key={i} />)}
@@ -53,11 +100,13 @@ export function SkeletonListingGrid({ count = 6 }) {
 }
 
 // Category tile skeleton
-export function SkeletonCategoryGrid({ count = 8 }) {
+export function SkeletonCategoryGrid(props) {
+    const count = skeletonCountOf(skeletonPropsOf(props).count, 8);
+    const cardW = skeletonCardWidthOf(skeletonWindowWidth());
     return (
         <View style={styles.grid} testID="skeleton-cat-grid">
             {Array.from({ length: count }).map((_, i) => (
-                <SkeletonCard key={i} width={(W - 28) / 2} height={84} style={{ borderRadius: radius.md, marginBottom: 8 }} />
+                <SkeletonCard key={i} width={cardW} height={84} style={{ borderRadius: radius.md, marginBottom: 8 }} />
             ))}
         </View>
     );

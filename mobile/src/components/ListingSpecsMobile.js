@@ -19,6 +19,43 @@ const SKIP_KEYS = new Set([
   "reserve_price", "price_mode",
 ]);
 
+
+// Category/custom_fields arrive from the API and stored listing JSON:
+// only plain records, bounded arrays and scalar text may reach rows
+// (a null field, string fields/options_detail, object label/value,
+// "constructor" field key via the legacy map prototype, Infinity
+// numbers, false inside an array shown as Yes, and unbounded
+// rows/parts previously crashed the screen or rendered invented
+// "[object Object]"/"Infinity" spec facts).
+const SPEC_MAX_ROWS = 100;
+const SPEC_MAX_PARTS = 50;
+const SPEC_MAX_TEXT = 500;
+export function specRecordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+export function specListOf(v, cap) {
+  return Array.isArray(v) ? v.slice(0, cap) : [];
+}
+export function specTextOf(v) {
+  if (typeof v === "string") return v.trim().slice(0, SPEC_MAX_TEXT);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  return "";
+}
+export function specKeyOf(v) {
+  if (typeof v !== "string") return "";
+  const key = v.trim();
+  if (!key || key.length > 80 || /[\s\u0000-\u001f\u007f]/.test(key)) return "";
+  if (key === "__proto__" || key === "constructor" || key === "prototype") return "";
+  return key;
+}
+function specStringListOf(v) {
+  return specListOf(v, 100).map(specKeyOf).filter(Boolean);
+}
+function legacyKeysOf(key) {
+  return Object.prototype.hasOwnProperty.call(LEGACY_KEYS, key)
+    ? LEGACY_KEYS[key] : [];
+}
+
 const isEmpty = v => v === undefined || v === null || v === "" || v === false
   || (Array.isArray(v) && !v.length);
 
@@ -43,37 +80,50 @@ const LEGACY_KEYS = {
 // Per-subcategory field variant (web resolveFieldVariant parity):
 // without it mobile showed the merged union label/options/group.
 function resolveVariant(field, subcategory) {
-  if (!field?.variants?.length) return field;
-  if (subcategory) {
-    const match = field.variants.find(
-      v => !v.subcategories?.length || v.subcategories.includes(subcategory));
-    if (match) return match;
+  const base = specRecordOf(field);
+  if (!specKeyOf(base.key)) return null;
+  const variants = specListOf(base.variants, 50)
+    .map(specRecordOf).filter(v => specKeyOf(v.key) || v.label || v.label_ar);
+  if (!variants.length) return base;
+  const sub = specKeyOf(subcategory);
+  if (sub) {
+    const match = variants.find(v => {
+      const subs = specStringListOf(v.subcategories);
+      return !subs.length || subs.includes(sub);
+    });
+    if (match) return { ...base, ...match, key: base.key };
   }
-  return field;
+  return base;
 }
 
 export function buildSpecRows(category, subcategory, customFields, lang) {
-  const cf = customFields || {};
+  const cat = specRecordOf(category);
+  const sub = specKeyOf(subcategory);
+  const langCode = typeof lang === "string" ? lang : "en";
+  const cf = specRecordOf(customFields);
   const rows = [];
   const seen = new Set();
-  const emit = (key, label, raw, field) => {
-    if (isEmpty(raw)) return;
-    const detail = field?.options_detail || [];
+  const emit = (rawKey, rawLabel, raw, field) => {
+    const key = specKeyOf(rawKey);
+    if (!key || rows.length >= SPEC_MAX_ROWS || isEmpty(raw)) return;
+    const label = specTextOf(rawLabel) || key;
+    const detail = specListOf(specRecordOf(field).options_detail, 200)
+      .map(specRecordOf).filter(d => specTextOf(d.key) || specTextOf(d.label) || specTextOf(d.label_ar));
     const nameOf = v => {
-      if (v === null || typeof v === "object") return "";
-      const hit = detail.find(d => String(d.key) === String(v)
-        || d.label_ar === v || d.label === v);
-      if (hit) return hit.label || hit.label_ar || String(v);
-      if (typeof v === "boolean") return lang === "ar" ? "نعم" : "Yes"; // i18n-data: boolean spec value
-      return String(v);
+      if (v === true) return langCode === "ar" ? "نعم" : "Yes"; // i18n-data: boolean spec value
+      const text = specTextOf(v);
+      if (!text) return "";
+      const hit = detail.find(d => specTextOf(d.key) === text
+        || specTextOf(d.label_ar) === text || specTextOf(d.label) === text);
+      if (hit) return specTextOf(hit.label) || specTextOf(hit.label_ar) || text;
+      return text;
     };
-    let parts = (Array.isArray(raw) ? raw : [raw]).map(nameOf).filter(Boolean);
-    const otherRaw = cf[`${key}_other`];
-    const other = (typeof otherRaw === "string"
-      || typeof otherRaw === "number") ? otherRaw : null;
-    if (other && String(other).trim()) {
+    let parts = [...new Set(specListOf(Array.isArray(raw) ? raw : [raw], SPEC_MAX_PARTS)
+      .map(nameOf).filter(Boolean))];
+    const other = specTextOf(cf[`${key}_other`]);
+    if (other) {
       parts = parts.filter(p => p !== "آخر" && p !== "Other"); // i18n-data: stored option label match
-      if (!parts.includes(String(other).trim())) parts.push(String(other).trim());
+      if (!parts.includes(other) && parts.length < SPEC_MAX_PARTS) parts.push(other);
     }
     if (parts.length) {
       // group/prominence/order from the taxonomy field ride along so
@@ -81,10 +131,11 @@ export function buildSpecRows(category, subcategory, customFields, lang) {
       // legacy keys land in "other", last.
       rows.push({
         key, label,
-        value: parts.join(lang === "ar" ? "، " : ", "), // i18n-data: list separator
-        group: field?.group || "other",
-        prominence: field?.prominence || "secondary",
-        order: field?.order ?? 999,
+        value: parts.join(langCode === "ar" ? "، " : ", "), // i18n-data: list separator
+        group: specKeyOf(specRecordOf(field).group) || "other",
+        prominence: specKeyOf(specRecordOf(field).prominence) || "secondary",
+        order: Number.isFinite(specRecordOf(field).order)
+          ? Math.max(-10000, Math.min(10000, specRecordOf(field).order)) : 999,
       });
     }
   };
@@ -92,24 +143,26 @@ export function buildSpecRows(category, subcategory, customFields, lang) {
   // Stale cross-variant values are not facts about this listing
   // (web/backend parity; unknown subcategory keeps the union, a
   // missing controlling value never hides a field).
-  const knownSubs = new Set((category?.subcategories || []).map(x => x.key));
+  const knownSubs = new Set(specListOf(cat.subcategories, 200)
+    .map(x => specKeyOf(specRecordOf(x).key)).filter(Boolean));
   const applicable = f => {
-    if (f.subcategories?.length && knownSubs.has(subcategory)
-      && !f.subcategories.includes(subcategory)) return false;
-    const vw = f.visible_when || {};
-    if (vw.subcategory_in && knownSubs.has(subcategory)
-      && !vw.subcategory_in.includes(subcategory)) return false;
-    if (vw.subcategory_not_in && knownSubs.has(subcategory)
-      && vw.subcategory_not_in.includes(subcategory)) return false;
-    if (vw.field && vw.in) {
-      const controlling = cf[vw.field];
-      if (!isEmpty(controlling)
-        && !vw.in.map(String).includes(String(controlling))) return false;
+    const subs = specStringListOf(f.subcategories);
+    if (subs.length && knownSubs.has(sub) && !subs.includes(sub)) return false;
+    const vw = specRecordOf(f.visible_when);
+    const subIn = specStringListOf(vw.subcategory_in);
+    if (subIn.length && knownSubs.has(sub) && !subIn.includes(sub)) return false;
+    const subNotIn = specStringListOf(vw.subcategory_not_in);
+    if (subNotIn.length && knownSubs.has(sub) && subNotIn.includes(sub)) return false;
+    const vwField = specKeyOf(vw.field);
+    const vwIn = specListOf(vw.in, 100).map(specTextOf).filter(Boolean);
+    if (vwField && vwIn.length) {
+      const controlling = specTextOf(cf[vwField]);
+      if (controlling && !vwIn.includes(controlling)) return false;
     }
     return true;
   };
-  const fields = (category?.fields || [])
-    .map(f => resolveVariant(f, subcategory))
+  const fields = specListOf(cat.fields, 200)
+    .map(f => resolveVariant(f, sub)).filter(Boolean)
     .sort((a, b) => (applicable(a) ? 0 : 1) - (applicable(b) ? 0 : 1));
   const applicableKeys = new Set(fields.filter(applicable).map(f => f.key));
   for (const field of fields) {
@@ -117,16 +170,16 @@ export function buildSpecRows(category, subcategory, customFields, lang) {
     if (!applicable(field)) {
       if (!applicableKeys.has(field.key)) {
         seen.add(field.key);
-        (LEGACY_KEYS[field.key] || []).forEach(k => seen.add(k));
+        legacyKeysOf(field.key).forEach(k => seen.add(k));
       }
       continue;
     }
     seen.add(field.key);
-    (LEGACY_KEYS[field.key] || []).forEach(k => seen.add(k));
-    emit(field.key, field.label || field.label_ar || field.key,
+    legacyKeysOf(field.key).forEach(k => seen.add(k));
+    emit(field.key, specTextOf(field.label) || specTextOf(field.label_ar) || field.key,
       fieldValue(cf, field.key), field);
   }
-  Object.keys(cf).sort().forEach(key => {
+  Object.keys(cf).slice(0, 1000).sort().forEach(key => {
     if (seen.has(key) || SKIP_KEYS.has(key) || key.endsWith("_other")) return;
     seen.add(key);
     emit(key, key.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()), cf[key]);
@@ -134,22 +187,26 @@ export function buildSpecRows(category, subcategory, customFields, lang) {
   return rows;
 }
 
-export default function ListingSpecsMobile({ category, subcategory, customFields, lang, title, countryCode }) {
-  const { t } = useI18n();
+export default function ListingSpecsMobile(props) {
+  const { category, subcategory, customFields, lang, title, countryCode } = specRecordOf(props);
+  const { t } = specRecordOf(useI18n());
   const rows = buildSpecRows(category, subcategory, customFields, lang);
   if (!rows.length) return null;
+  const titleText = specTextOf(title);
   // Grouped per-type sections (identity -> specs -> condition ->
   // commerce -> logistics -> compliance); empty groups never render.
   // A single group needs no sub-heading beyond the section title.
   const sections = buildSpecSections(rows);
   return (
     <View testID="listing-specs">
-      <Text style={s.title}>{title}</Text>
+      {!!titleText && <Text style={s.title}>{titleText}</Text>}
       {sections.map(section => (
         <View key={section.key} testID={`spec-section-${section.key}`}>
           {sections.length > 1 && (
             <Text style={s.groupTitle}>
-              {t(groupTitleKey(category?.key, section.key, countryCode))}
+              {specTextOf(typeof t === "function"
+                ? t(groupTitleKey(specKeyOf(specRecordOf(category).key),
+                  section.key, specTextOf(countryCode) || undefined)) : "")}
             </Text>
           )}
           <View style={s.grid}>
