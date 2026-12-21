@@ -172,3 +172,32 @@ test("closure: legacy category alias, stale variants, dedupe, ranges", () => {
     expect(formatQuickFactValue(
         { key: "kilometers", value: "١٢٠٠٠٠" }, "en")).toBe("120,000 km"); // i18n-data: digit fixture
 });
+
+test("malformed inputs never crash or invent facts", () => {
+    expect(resolveDetailCategoryKey("constructor")).toBe("constructor");
+    expect(resolveDetailCategoryKey("__proto__")).toBe("__proto__");
+    expect(resolveDetailCategoryKey({})).toBe("");
+    expect(buildQuickFacts("cars", [null, "year", { key: "year", prominence: "primary", order: 1 }])
+        .map((f) => f.key)).toEqual(["year"]);
+    expect(buildQuickFacts("cars", "year")).toEqual([]);
+    expect(buildQuickFacts("cars", carRows, 0)).toEqual([]);
+    expect(buildQuickFacts("cars", carRows, NaN)).toHaveLength(8);
+    expect(buildSpecSections([null, { key: "a", group: "specs", prominence: "constructor", order: "z" }]))
+        .toEqual([{ key: "specs", rows: [{ key: "a", group: "specs", prominence: "constructor", order: "z" }] }]);
+    expect(typeof groupTitleKey("cars", "constructor", "EG")).toBe("string");
+    expect(formatQuickFactValue({ key: "kilometers", value: true }, "en")).toBe("");
+    expect(formatQuickFactValue({ key: "kilometers", value: [500] }, "en")).toBe("");
+    expect(formatQuickFactValue({ key: "kilometers", value: "0x10" }, "en")).toBe("0x10");
+    expect(formatQuickFactValue({ key: "kilometers", value: "1e3" }, "en")).toBe("1e3");
+    expect(formatQuickFactValue({ key: "condition", value: {} }, "en")).toBe("");
+    expect(formatQuickFactValue({ key: "application_deadline", value: "2027-02-30" }, "en"))
+        .toBe("2027-02-30");
+    expect(buildSpecRows({ fields: {} }, "x", { a: 1 }, "en").map((r) => r.key)).toEqual(["a"]);
+    expect(buildSpecRows({ fields: [null, { key: "constructor", label: "C" }] },
+        "x", { constructor: "v" }, "en").map((r) => r.key)).toEqual(["constructor"]);
+    expect(buildSpecRows({ subcategories: "cars", fields: [{ key: "a", variants: "x", options_detail: {} }] },
+        "x", { a: "v" }, "en").map((r) => r.key)).toEqual(["a"]);
+    expect(buildSpecRows({ fields: [{ key: "a", options_detail: [null] }] },
+        "x", { a: "v" }, "en")[0].value).toBe("v");
+    expect(buildSpecRows(null, null, "abc", "en")).toEqual([]);
+});

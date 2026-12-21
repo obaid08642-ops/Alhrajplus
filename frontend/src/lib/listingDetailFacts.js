@@ -17,9 +17,21 @@ export const DETAIL_QUICK_FACT_LIMIT = 8;
 // CATEGORY_MIGRATION): detail templates resolve them so a pets /
 // books_courses listing gets its real template, not humanized rows.
 const DETAIL_CATEGORY_ALIASES = { pets: "livestock", books_courses: "books" };
+const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const cleanRows = (rows) => (Array.isArray(rows) ? rows : [])
+    .filter((r) => isRecord(r) && typeof r.key === "string" && r.key !== "");
+const cleanOrder = (v) => {
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim())) {
+        return Number(v.trim());
+    }
+    return 999;
+};
 export function resolveDetailCategoryKey(key) {
-    const k = String(key || "").trim().toLowerCase();
-    return DETAIL_CATEGORY_ALIASES[k] || k || key;
+    if (typeof key !== "string") return "";
+    const k = key.trim().toLowerCase();
+    return hasOwn(DETAIL_CATEGORY_ALIASES, k) ? DETAIL_CATEGORY_ALIASES[k] : k;
 }
 
 export const DETAIL_QUICK_FACT_KEYS = {
@@ -59,26 +71,33 @@ const PROMINENCE_RANK = { primary: 0, secondary: 1, advanced: 2 };
  * number_pattern, ...) reach the strip. Capped, deduped.
  */
 export function buildQuickFacts(categoryKey, rows, limit = DETAIL_QUICK_FACT_LIMIT) {
+    const cap = (typeof limit === "number" && Number.isFinite(limit))
+        ? Math.max(0, Math.trunc(limit)) : DETAIL_QUICK_FACT_LIMIT;
+    if (cap === 0) return [];
+    const clean = cleanRows(rows);
     const byKey = new Map();
-    for (const row of rows || []) {
+    for (const row of clean) {
         if (!byKey.has(row.key)) byKey.set(row.key, row);
     }
     const facts = [];
     const seen = new Set();
-    for (const key of DETAIL_QUICK_FACT_KEYS[resolveDetailCategoryKey(categoryKey)] || []) {
+    const curatedKey = resolveDetailCategoryKey(categoryKey);
+    const curated = hasOwn(DETAIL_QUICK_FACT_KEYS, curatedKey)
+        ? DETAIL_QUICK_FACT_KEYS[curatedKey] : [];
+    for (const key of curated) {
         const row = byKey.get(key);
         if (row && !seen.has(key)) {
             facts.push(row);
             seen.add(key);
         }
-        if (facts.length >= limit) return facts;
+        if (facts.length >= cap) return facts;
     }
-    const primary = (rows || [])
+    const primary = clean
         .filter((r) => r.prominence === "primary" && !seen.has(r.key)
             && !DETAIL_QUICK_FACT_SKIP.has(r.key))
-        .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+        .sort((a, b) => cleanOrder(a.order) - cleanOrder(b.order));
     for (const row of primary) {
-        if (facts.length >= limit) break;
+        if (facts.length >= cap) break;
         facts.push(row);
         seen.add(row.key);
     }
@@ -92,7 +111,7 @@ export function buildQuickFacts(categoryKey, rows, limit = DETAIL_QUICK_FACT_LIM
  */
 export function buildSpecSections(rows) {
     const grouped = new Map();
-    for (const row of rows || []) {
+    for (const row of cleanRows(rows)) {
         const group = DETAIL_SPEC_GROUP_ORDER.includes(row.group)
             ? row.group : "other";
         if (!grouped.has(group)) grouped.set(group, []);
@@ -103,9 +122,11 @@ export function buildSpecSections(rows) {
         .map((group) => ({
             key: group,
             rows: [...grouped.get(group)].sort((a, b) =>
-                (PROMINENCE_RANK[a.prominence] ?? 1)
-                    - (PROMINENCE_RANK[b.prominence] ?? 1)
-                || (a.order ?? 999) - (b.order ?? 999)),
+                (hasOwn(PROMINENCE_RANK, a.prominence)
+                    ? PROMINENCE_RANK[a.prominence] : 1)
+                    - (hasOwn(PROMINENCE_RANK, b.prominence)
+                        ? PROMINENCE_RANK[b.prominence] : 1)
+                || cleanOrder(a.order) - cleanOrder(b.order)),
         }));
 }
 
@@ -157,13 +178,18 @@ const GROUP_TITLE_DIALECT_KEYS = {
 
 export function groupTitleKey(categoryKey, group, countryCode) {
     categoryKey = resolveDetailCategoryKey(categoryKey);
-    const dialect = GROUP_TITLE_DIALECT_KEYS[`${categoryKey}:${group}`];
-    if (dialect && countryCode && dialect[String(countryCode).toUpperCase()]) {
-        return dialect[String(countryCode).toUpperCase()];
+    const g = typeof group === "string" ? group : "";
+    const dialectKey = `${categoryKey}:${g}`;
+    const dialect = hasOwn(GROUP_TITLE_DIALECT_KEYS, dialectKey)
+        ? GROUP_TITLE_DIALECT_KEYS[dialectKey] : null;
+    if (dialect && typeof countryCode === "string") {
+        const cc = countryCode.trim().toUpperCase();
+        if (hasOwn(dialect, cc)) return dialect[cc];
     }
-    return GROUP_TITLE_KEYS_BY_CATEGORY[categoryKey]?.[group]
-        || GROUP_TITLE_KEYS[group]
-        || GROUP_TITLE_KEYS.other;
+    const perCategory = hasOwn(GROUP_TITLE_KEYS_BY_CATEGORY, categoryKey)
+        ? GROUP_TITLE_KEYS_BY_CATEGORY[categoryKey] : null;
+    if (perCategory && hasOwn(perCategory, g)) return perCategory[g];
+    return hasOwn(GROUP_TITLE_KEYS, g) ? GROUP_TITLE_KEYS[g] : GROUP_TITLE_KEYS.other;
 }
 
 /** Every title key the resolver can return (i18n coverage test). */
@@ -184,11 +210,15 @@ export function allGroupTitleKeys() {
  * the already-resolved spec value. Never invents a value.
  */
 export function formatQuickFactValue(row, lang) {
-    const value = String(row?.value ?? "");
+    const rawValue = isRecord(row) ? row.value : "";
+    const value = (typeof rawValue === "string"
+        || (typeof rawValue === "number" && Number.isFinite(rawValue)))
+        ? String(rawValue) : "";
     // Arabic-Indic / Persian digits stored by sellers still format.
     const ascii = value.replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)) // i18n-data: digit alphabet
         .replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)); // i18n-data: digit alphabet
-    const num = Number(ascii.replace(/,/g, ""));
+    const plain = ascii.trim().replace(/,/g, "");
+    const num = /^-?(\d+(\.\d+)?|\.\d+)$/.test(plain) ? Number(plain) : NaN;
     const ar = lang === "ar";
     // Out-of-range stored values stay raw rather than gaining a unit
     // that makes them look measured (battery 850%, negative km).
@@ -203,8 +233,12 @@ export function formatQuickFactValue(row, lang) {
         if (row.key === "age_years") return ar ? `${grouped} سنة` : `${grouped} yr`; // i18n-data: unit suffix
     }
     if (row?.key === "application_deadline" || row?.key === "available_from") {
-        const date = new Date(value);
-        if (!Number.isNaN(date.getTime())) {
+        const iso = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/);
+        const date = iso ? new Date(value.trim()) : new Date(NaN);
+        const validIso = iso && date.getUTCFullYear() === Number(iso[1])
+            && date.getUTCMonth() + 1 === Number(iso[2])
+            && date.getUTCDate() === Number(iso[3]);
+        if (validIso) {
             return date.toLocaleDateString(ar ? "ar" : "en");
         }
     }
@@ -222,12 +256,15 @@ export function formatQuickFactValue(row, lang) {
 // Mirrors TaxonomyFields.resolveFieldVariant (kept local so this pure
 // module pulls no component/API code into the detail page's first paint).
 function resolveVariant(field, subcategory) {
-    if (!field?.variants?.length) return field;
-    if (subcategory) {
-        const match = field.variants.find(
-            (v) => !v.subcategories?.length || v.subcategories.includes(subcategory)
+    if (!isRecord(field) || !Array.isArray(field.variants)) return field;
+    const variants = field.variants.filter(isRecord);
+    if (!variants.length) return field;
+    if (typeof subcategory === "string" && subcategory) {
+        const match = variants.find(
+            (v) => !Array.isArray(v.subcategories) || !v.subcategories.length
+                || v.subcategories.includes(subcategory)
         );
-        if (match) return match;
+        if (match && typeof match.key === "string" && match.key) return match;
     }
     return field;
 }
@@ -257,19 +294,25 @@ const isEmpty = (v) => v === undefined || v === null || v === "" || v === false
     || (Array.isArray(v) && !v.length);
 
 export function buildSpecRows(category, subcategory, customFields, lang) {
-    const cf = customFields || {};
+    const cf = isRecord(customFields) ? customFields : {};
     const rows = [];
     const seen = new Set();
     const emit = (key, label, raw, field) => {
         if (isEmpty(raw)) return;
-        const detail = field?.options_detail || [];
+        const detail = Array.isArray(field?.options_detail)
+            ? field.options_detail.filter(isRecord) : [];
         const nameOf = (v) => {
             // Nested objects are not displayable spec values
             // ("[object Object]" must never render).
             if (v === null || typeof v === "object") return "";
-            const hit = detail.find((d) => String(d.key) === String(v)
+            const hit = detail.find((d) => (typeof d.key === "string"
+                    || typeof d.key === "number") && String(d.key) === String(v)
                 || d.label_ar === v || d.label === v);
-            if (hit) return hit.label || hit.label_ar || String(v);
+            if (hit) {
+                const label = [hit.label, hit.label_ar]
+                    .find((x) => typeof x === "string" && x);
+                return label || String(v);
+            }
             if (typeof v === "boolean") return lang === "ar" ? "نعم" : "Yes"; // i18n-data: boolean spec value
             return String(v);
         };
@@ -288,9 +331,11 @@ export function buildSpecRows(category, subcategory, customFields, lang) {
             rows.push({
                 key, label,
                 value: parts.join(lang === "ar" ? "، " : ", "), // i18n-data: list separator
-                group: field?.group || "other",
-                prominence: field?.prominence || "secondary",
-                order: field?.order ?? 999,
+                group: DETAIL_SPEC_GROUP_ORDER.includes(field?.group)
+                    ? field.group : "other",
+                prominence: hasOwn(PROMINENCE_RANK, field?.prominence)
+                    ? field.prominence : "secondary",
+                order: cleanOrder(field?.order),
             });
         }
     };
@@ -299,24 +344,30 @@ export function buildSpecRows(category, subcategory, customFields, lang) {
     // a seeker post) are not facts about this listing. Unknown/legacy
     // subcategory keeps the union; a missing controlling value never
     // hides a field. Mirrors backend listing_spec_rows.
-    const knownSubs = new Set((category?.subcategories || []).map((x) => x.key));
+    const knownSubs = new Set((Array.isArray(category?.subcategories)
+        ? category.subcategories : [])
+        .filter((x) => isRecord(x) && typeof x.key === "string")
+        .map((x) => x.key));
     const applicable = (f) => {
-        if (f.subcategories?.length && knownSubs.has(subcategory)
+        if (Array.isArray(f.subcategories) && f.subcategories.length
+            && knownSubs.has(subcategory)
             && !f.subcategories.includes(subcategory)) return false;
-        const vw = f.visible_when || {};
-        if (vw.subcategory_in && knownSubs.has(subcategory)
+        const vw = isRecord(f.visible_when) ? f.visible_when : {};
+        if (Array.isArray(vw.subcategory_in) && knownSubs.has(subcategory)
             && !vw.subcategory_in.includes(subcategory)) return false;
-        if (vw.subcategory_not_in && knownSubs.has(subcategory)
+        if (Array.isArray(vw.subcategory_not_in) && knownSubs.has(subcategory)
             && vw.subcategory_not_in.includes(subcategory)) return false;
-        if (vw.field && vw.in) {
+        if (typeof vw.field === "string" && vw.field && Array.isArray(vw.in)) {
             const controlling = cf[vw.field];
             if (!isEmpty(controlling)
                 && !vw.in.map(String).includes(String(controlling))) return false;
         }
         return true;
     };
-    const fields = (category?.fields || [])
+    const fields = (Array.isArray(category?.fields) ? category.fields : [])
+        .filter((f) => isRecord(f) && typeof f.key === "string" && f.key)
         .map((f) => resolveVariant(f, subcategory))
+        .filter((f) => isRecord(f) && typeof f.key === "string" && f.key)
         .sort((a, b) => (applicable(a) ? 0 : 1) - (applicable(b) ? 0 : 1));
     const applicableKeys = new Set(fields.filter(applicable).map((f) => f.key));
     for (const field of fields) {
@@ -324,21 +375,23 @@ export function buildSpecRows(category, subcategory, customFields, lang) {
         if (!applicable(field)) {
             if (!applicableKeys.has(field.key)) {
                 seen.add(field.key);
-                (LEGACY_KEY_FALLBACKS[field.key] || []).forEach((k) => seen.add(k));
+                (hasOwn(LEGACY_KEY_FALLBACKS, field.key) ? LEGACY_KEY_FALLBACKS[field.key] : []).forEach((k) => seen.add(k));
             }
             continue;
         }
         seen.add(field.key);
         // Legacy keys are consumed by the canonical field even when
         // the canonical value exists — no duplicate humanized row.
-        (LEGACY_KEY_FALLBACKS[field.key] || []).forEach((k) => seen.add(k));
+        (hasOwn(LEGACY_KEY_FALLBACKS, field.key) ? LEGACY_KEY_FALLBACKS[field.key] : []).forEach((k) => seen.add(k));
         let raw = cf[field.key];
         if (isEmpty(raw)) {
             for (const legacy of LEGACY_KEY_FALLBACKS[field.key] || []) {
                 if (!isEmpty(cf[legacy])) { raw = cf[legacy]; break; }
             }
         }
-        emit(field.key, field.label || field.label_ar || field.key, raw, field);
+        const fieldLabel = [field.label, field.label_ar]
+            .find((x) => typeof x === "string" && x) || field.key;
+        emit(field.key, fieldLabel, raw, field);
     }
     Object.keys(cf).sort().forEach((key) => {
         if (seen.has(key) || SKIP_KEYS.has(key) || key.endsWith("_other")) return;
