@@ -24,10 +24,89 @@ const DOC_LABELS = {
   passport: "جواز سفر", // i18n-data: t() key
 };
 
+
+// KYC status arrives from the API: only strict booleans may show the
+// badge/form (enabled/badge_active "false" strings were truthy and
+// rendered the badge + withdraw, a string status rendered the panel
+// while disabled, string document_types crashed .map after seeding
+// docType with its first character, "constructor" resolved through
+// the DOC_LABELS prototype into t(), object masked numbers rendered
+// "[object Object]", and an unbounded/non-string picker base64 or a
+// crafted mimeType was interpolated straight into a data URI).
+export function kycRecordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+export function kycTextOf(v, cap) {
+  const max = Number.isSafeInteger(cap) && cap > 0 ? cap : 200;
+  if (typeof v === "string") return v.trim().slice(0, max);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
+  return "";
+}
+export function kycDocTypesOf(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  const scan = Math.min(v.length, 50);
+  for (let i = 0; i < scan && out.length < 12; i++) {
+    const d = v[i];
+    if (typeof d !== "string") continue;
+    const key = d.trim();
+    if (!/^[a-z][a-z0-9_]{0,63}$/.test(key)) continue;
+    if (["constructor", "prototype", "toString", "hasOwnProperty", "valueOf"].includes(key)) continue;
+    if (!out.includes(key)) out.push(key);
+  }
+  return out;
+}
+export function kycStatusOf(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const status = typeof data.status === "string"
+    && /^[a-z_]{1,40}$/.test(data.status.trim()) ? data.status.trim() : "none";
+  const consentVersion = kycTextOf(data.consent_version, 64);
+  return {
+    ...data,
+    enabled: data.enabled === true,
+    badge_active: data.badge_active === true,
+    status,
+    document_types: kycDocTypesOf(data.document_types),
+    document_number_masked: kycTextOf(data.document_number_masked, 64),
+    consent_version: consentVersion || undefined,
+  };
+}
+export function kycDocLabelKeyOf(d) {
+  return Object.prototype.hasOwnProperty.call(DOC_LABELS, d) ? DOC_LABELS[d] : d;
+}
+export function kycCanSubmitOf(status, docType) {
+  const s = kycRecordOf(status);
+  return s.enabled === true && s.badge_active === false
+    && s.status !== "pending"
+    && kycDocTypesOf(s.document_types).includes(docType);
+}
+const KYC_IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+export function kycImageDataUriOf(asset) {
+  const a = kycRecordOf(asset);
+  const b64 = a.base64;
+  if (typeof b64 !== "string" || b64.length < 16 || b64.length > 12000000) return null;
+  if (b64.length % 4 === 1 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return null;
+  const mime = typeof a.mimeType === "string" ? a.mimeType.trim().toLowerCase() : "";
+  return `data:${KYC_IMAGE_MIMES.includes(mime) ? mime : "image/jpeg"};base64,${b64}`;
+}
+export function tr(key) {
+  try {
+    const v = typeof t === "function" ? t(key) : null;
+    if (typeof v === "string" && v.trim()) return v.slice(0, 1000);
+  } catch (_) {}
+  return key;
+}
+function kycColorOf(v) {
+  return typeof v === "string" && v.trim() && v.trim().length <= 64
+    && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : undefined;
+}
+
 export default function KycPanelMobile() {
-  const { t } = useI18n();
-  const { user } = useAuth();
-  const { palette } = useThemeMode();
+  const { t } = kycRecordOf(useI18n());
+  const tr = (key) => kycTextTranslateOf(t, key);
+  const { user } = kycRecordOf(useAuth());
+  const signedIn = Object.keys(kycRecordOf(user)).length > 0;
+  const palette = kycRecordOf(kycRecordOf(useThemeMode()).palette);
   const [status, setStatus] = useState(null);
   const [docType, setDocType] = useState("");
   const [docNumber, setDocNumber] = useState("");
@@ -36,12 +115,14 @@ export default function KycPanelMobile() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    if (!user) { setStatus(null); return; }
+    if (!signedIn) { setStatus(null); return; }
     api.get("/users/me/kyc").then(({ data }) => {
-      setStatus(data);
-      if (data?.document_types?.length) setDocType((prev) => prev || data.document_types[0]);
+      const next = kycStatusOf(data);
+      setStatus(next);
+      const types = next ? next.document_types : [];
+      setDocType((prev) => (types.includes(prev) ? prev : (types[0] || "")));
     }).catch(() => setStatus(null));
-  }, [user]);
+  }, [signedIn]);
   useEffect(() => { load(); }, [load]);
 
   if (!status) return null;
@@ -50,20 +131,20 @@ export default function KycPanelMobile() {
   const pickFront = async () => {
     try {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return;
+    if (!perm || perm.granted !== true) return;
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.8, base64: true,
     });
-    const asset = res?.assets?.[0];
-    if (asset?.base64) {
-      const mime = asset.mimeType || "image/jpeg";
-      setFront(`data:${mime};base64,${asset.base64}`);
-    }
+    const asset = Array.isArray(res?.assets) ? res.assets[0] : null;
+    const uri = kycImageDataUriOf(asset);
+    if (uri) setFront(uri);
     } catch (_) {}
   };
 
   const submit = async () => {
+    if (busy || !kycCanSubmitOf(status, docType) || !front
+      || consent !== true || !docNumber.trim()) return;
     setBusy(true);
     try {
       const { data } = await api.post("/users/me/kyc", {
@@ -73,83 +154,84 @@ export default function KycPanelMobile() {
         consent,
         consent_version: status.consent_version,
       });
-      setStatus(data);
+      setStatus(kycStatusOf(data));
       setDocNumber(""); setFront(null); setConsent(false);
     } catch (e) {
-      Alert.alert(t("خطأ"), formatApiError(e.response?.data?.detail) || t("تعذر إرسال طلب التوثيق"));
+      Alert.alert(tr("خطأ"), kycTextOf(formatApiError(e?.response?.data?.detail), 500) || tr("تعذر إرسال طلب التوثيق"));
     } finally { setBusy(false); }
   };
 
   const withdraw = () => {
-    Alert.alert(t("سحب الموافقة وحذف المستندات"),
-      t("سحب الموافقة يحذف مستنداتك ويلغي الشارة. متابعة؟"), [
-        { text: t("إلغاء"), style: "cancel" },
-        { text: t("تأكيد"), style: "destructive", onPress: async () => {
+    Alert.alert(tr("سحب الموافقة وحذف المستندات"),
+      tr("سحب الموافقة يحذف مستنداتك ويلغي الشارة. متابعة؟"), [
+        { text: tr("إلغاء"), style: "cancel" },
+        { text: tr("تأكيد"), style: "destructive", onPress: async () => {
           try {
             const { data } = await api.delete("/users/me/kyc");
-            setStatus(data);
+            setStatus(kycStatusOf(data));
           } catch (_) {}
         } },
       ]);
   };
 
-  const canSubmit = status.enabled && !status.badge_active && status.status !== "pending";
-  const input = [s.input, { backgroundColor: palette.surfaceElevated || palette.surface,
-    borderColor: palette.border, color: palette.text }];
+  const canSubmit = kycCanSubmitOf(status, docType);
+  const input = [s.input, {
+    backgroundColor: kycColorOf(palette.surfaceElevated) || kycColorOf(palette.surface),
+    borderColor: kycColorOf(palette.border), color: kycColorOf(palette.text) }];
 
   return (
-    <View style={[s.card, shadow.card, { backgroundColor: palette.surface }]} testID="kyc-panel">
+    <View style={[s.card, kycRecordOf(shadow).card, { backgroundColor: kycColorOf(palette.surface) }]} testID="kyc-panel">
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <ShieldCheck size={22} color="#059669" />
-        <Text style={[s.title, { color: palette.text }]}>{t("توثيق الهوية بالمستند")}</Text>
+        <Text style={[s.title, { color: kycColorOf(palette.text) }]}>{tr("توثيق الهوية بالمستند")}</Text>
         {status.badge_active ? <BadgeCheck size={18} color="#059669" testID="kyc-badge-active" /> : null}
       </View>
-      <Text style={[s.body, { color: palette.textMuted }]}>
-        {t("الشارة الخضراء تعني أن فريق المنصة راجع مستند هوية يطابق اسم الحساب وقت المراجعة فقط، وليست ضمانًا للبائع أو لأي تعامل. تُحذف صور المستند بعد ٣٠ يومًا من القرار، ولا يُحفظ رقم المستند كاملًا.")}
+      <Text style={[s.body, { color: kycColorOf(palette.textMuted) }]}>
+        {tr("الشارة الخضراء تعني أن فريق المنصة راجع مستند هوية يطابق اسم الحساب وقت المراجعة فقط، وليست ضمانًا للبائع أو لأي تعامل. تُحذف صور المستند بعد ٣٠ يومًا من القرار، ولا يُحفظ رقم المستند كاملًا.")}
       </Text>
       {status.status === "pending" ? (
-        <Text style={[s.body, { color: palette.text, fontWeight: "800" }]} testID="kyc-status">
-          {t("طلبك بانتظار المراجعة")}{status.document_number_masked ? ` · ${status.document_number_masked}` : ""}
+        <Text style={[s.body, { color: kycColorOf(palette.text), fontWeight: "800" }]} testID="kyc-status">
+          {tr("طلبك بانتظار المراجعة")}{status.document_number_masked ? ` · ${status.document_number_masked}` : ""}
         </Text>
       ) : null}
       {canSubmit ? (
         <View style={{ gap: 10, marginTop: 10 }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {(status.document_types || []).map((d) => (
+            {status.document_types.map((d) => (
               <TouchableOpacity key={d} onPress={() => setDocType(d)}
                 testID={`kyc-doc-type-${d}`}
                 style={[s.chip, docType === d && s.chipActive]}>
                 <Text style={[s.chipText, docType === d && { color: "#fff" }]}>
-                  {t(DOC_LABELS[d] || d)}
+                  {tr(kycDocLabelKeyOf(d))}
                 </Text>
               </TouchableOpacity>
             ))}
           </View>
-          <TextInput value={docNumber} onChangeText={setDocNumber}
-            placeholder={t("رقم المستند")} placeholderTextColor={palette.textMuted}
+          <TextInput value={docNumber} onChangeText={(v) => setDocNumber(typeof v === "string" ? v.slice(0, 40) : "")}
+            placeholder={tr("رقم المستند")} placeholderTextColor={kycColorOf(palette.textMuted)}
             style={input} testID="kyc-doc-number" maxLength={40} />
-          <TouchableOpacity onPress={pickFront} testID="kyc-pick-front" style={[s.btn, { backgroundColor: palette.surfaceElevated || palette.surface }]}>
-            <Text style={[s.btnText, { color: palette.text }]}>
-              {front ? t("تم اختيار صورة المستند") : t("صورة وجه المستند")}
+          <TouchableOpacity onPress={pickFront} testID="kyc-pick-front" style={[s.btn, { backgroundColor: kycColorOf(palette.surfaceElevated) || kycColorOf(palette.surface) }]}>
+            <Text style={[s.btnText, { color: kycColorOf(palette.text) }]}>
+              {front ? tr("تم اختيار صورة المستند") : tr("صورة وجه المستند")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => setConsent(!consent)} testID="kyc-consent"
             accessibilityRole="checkbox" accessibilityState={{ checked: consent }}>
-            <Text style={[s.body, { color: palette.textMuted }]}>
+            <Text style={[s.body, { color: kycColorOf(palette.textMuted) }]}>
               {consent ? "☑ " : "☐ "}
-              {t("أوافق صراحةً على معالجة صورة مستند هويتي ورقمه لغرض مراجعة التوثيق فقط، وأعلم أنه يمكنني سحب الموافقة وحذف المستندات في أي وقت.")}
+              {tr("أوافق صراحةً على معالجة صورة مستند هويتي ورقمه لغرض مراجعة التوثيق فقط، وأعلم أنه يمكنني سحب الموافقة وحذف المستندات في أي وقت.")}
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={submit} disabled={busy || !front || !consent || !docNumber.trim()}
+          <TouchableOpacity onPress={submit} disabled={busy || !canSubmit || !front || !consent || !docNumber.trim()}
             testID="kyc-submit" style={[s.btn, { backgroundColor: "#059669", opacity: busy || !front || !consent ? 0.5 : 1 }]}>
-            <Text style={[s.btnText, { color: "#fff" }]}>{busy ? t("جاري التحميل...") : t("إرسال للمراجعة")}</Text>
+            <Text style={[s.btnText, { color: "#fff" }]}>{busy ? tr("جاري التحميل...") : tr("إرسال للمراجعة")}</Text>
           </TouchableOpacity>
         </View>
       ) : null}
       {(status.status === "pending" || status.badge_active) ? (
         <TouchableOpacity onPress={withdraw} testID="kyc-withdraw" style={{ marginTop: 10 }}>
           <Text style={{ color: "#DC2626", fontWeight: "800", fontSize: 12 }}>
-            {t("سحب الموافقة وحذف المستندات")}
+            {tr("سحب الموافقة وحذف المستندات")}
           </Text>
         </TouchableOpacity>
       ) : null}
@@ -158,13 +240,13 @@ export default function KycPanelMobile() {
 }
 
 const s = StyleSheet.create({
-  card: { borderRadius: radius.lg || 20, padding: 16, marginHorizontal: 16, marginBottom: 14 },
+  card: { borderRadius: (radius && Number.isFinite(radius.lg) && radius.lg > 0 ? radius.lg : 20), padding: 16, marginHorizontal: 16, marginBottom: 14 },
   title: { fontSize: 15, fontWeight: "900" },
   body: { fontSize: 12, lineHeight: 20, marginTop: 8 },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
-  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  chip: { borderWidth: 1, borderColor: kycColorOf(colors?.border), borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   chipActive: { backgroundColor: "#059669", borderColor: "#059669" },
-  chipText: { fontSize: 12, fontWeight: "800", color: colors.text },
+  chipText: { fontSize: 12, fontWeight: "800", color: kycColorOf(colors?.text) },
   btn: { borderRadius: 12, paddingVertical: 12, alignItems: "center" },
   btnText: { fontSize: 13, fontWeight: "900" },
 });
