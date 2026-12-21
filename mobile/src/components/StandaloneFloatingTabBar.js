@@ -34,17 +34,64 @@ function buildBarPath(W, totalH) {
 
 // activeKey: which tab is logically active for this standalone screen (e.g.
 //            pass "Home" when on Map so the home icon stays the highlight).
-export default function StandaloneFloatingTabBar({ activeKey = null }) {
+
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+export function premiumNavigationOf(flags) {
+  const v = isRecord(flags) ? flags.premium_navigation : undefined;
+  return v === undefined || v === true;
+}
+
+export function tabBarGeometryOf(width, bottomInset) {
+  const W = Number.isFinite(width) && width > 0 ? Math.min(width, 10000) : 360;
+  const inset = Number.isFinite(bottomInset)
+    ? Math.max(0, Math.min(bottomInset, 200)) : 0;
+  const barTotalH = BAR_HEIGHT + inset;
+  return { W, barTotalH, fabBottom: barTotalH - FAB_SUBMERGE,
+    barPath: buildBarPath(W, barTotalH) };
+}
+
+export function tabBarColorOf(v) {
+  return typeof v === "string" && v.trim() && v.trim().length <= 64
+    && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : null;
+}
+
+export function tabBarColorsOf(palette, isDark) {
+  const p = isRecord(palette) ? palette : {};
+  const dark = isDark === true;
+  return {
+    isDark: dark,
+    surface: tabBarColorOf(p.navBg) || tabBarColorOf(p.primary) || undefined,
+    activeColor: tabBarColorOf(p.navActive)
+      || tabBarColorOf(dark ? p.text : p.primaryFg) || undefined,
+    inactiveColor: tabBarColorOf(p.navInactive)
+      || (dark ? "rgba(231,238,248,0.78)" : "rgba(255,255,255,0.78)"),
+  };
+}
+
+
+const TAB_KEYS = ["HomeTab", "ReelsTab", "ChatTab", "ProfileTab"];
+
+export function standaloneTabKeyOf(activeKey) {
+  return TAB_KEYS.includes(activeKey) ? activeKey : null;
+}
+
+export default function StandaloneFloatingTabBar({ activeKey: activeKeyProp = null }) {
   const { t } = useI18n();
-  const { isDark, palette } = useThemeMode();
-  const premiumNavigationEnabled = useFeatureFlags().premium_navigation !== false;
+  const theme = useThemeMode();
+  const { isDark, surface, activeColor, inactiveColor } =
+    tabBarColorsOf(theme?.palette, theme?.isDark);
+  const premiumNavigationEnabled = premiumNavigationOf(useFeatureFlags());
+  const activeKey = standaloneTabKeyOf(activeKeyProp);
   const insets = useSafeAreaInsets();
   const nav = useNavigation();
   const fabPress = useRef(new Animated.Value(1)).current;
 
   // Navigate to a tab via the Main stack screen (Tab navigator nested).
   const goToTab = (tabName) => {
-    nav.navigate("Main", { screen: tabName });
+    if (standaloneTabKeyOf(tabName) && typeof nav?.navigate === "function") {
+      nav.navigate("Main", { screen: tabName });
+    }
   };
 
   const TABS_LTR = [
@@ -62,16 +109,11 @@ export default function StandaloneFloatingTabBar({ activeKey = null }) {
       Animated.spring(fabPress, { toValue: 0.86, useNativeDriver: true, speed: 50, bounciness: 0 }),
       Animated.spring(fabPress, { toValue: 1, useNativeDriver: true, speed: 30, bounciness: 10 }),
     ]).start();
-    nav.navigate("Post");
+    if (typeof nav?.navigate === "function") nav.navigate("Post");
   };
 
-  const W = Dimensions.get("window").width;
-  const barTotalH = BAR_HEIGHT + insets.bottom;
-  const barPath = buildBarPath(W, barTotalH);
-  const surface = palette.navBg || palette.primary;
-  const activeColor = palette.navActive || (isDark ? palette.text : palette.primaryFg);
-  const inactiveColor = palette.navInactive || (isDark ? "rgba(231,238,248,0.78)" : "rgba(255,255,255,0.78)");
-  const fabBottom = barTotalH - FAB_SUBMERGE;
+  const { W, barTotalH, barPath, fabBottom } =
+    tabBarGeometryOf(Dimensions.get("window")?.width, insets?.bottom);
 
   return (
     <View pointerEvents="box-none" style={styles.wrap}>

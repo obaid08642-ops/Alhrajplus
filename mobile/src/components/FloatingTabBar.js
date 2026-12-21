@@ -38,14 +38,81 @@ function buildBarPath(W, totalH) {
   ].join(" ");
 }
 
+
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+export function premiumNavigationOf(flags) {
+  const v = isRecord(flags) ? flags.premium_navigation : undefined;
+  return v === undefined || v === true;
+}
+
+export function tabBarGeometryOf(width, bottomInset) {
+  const W = Number.isFinite(width) && width > 0 ? Math.min(width, 10000) : 360;
+  const inset = Number.isFinite(bottomInset)
+    ? Math.max(0, Math.min(bottomInset, 200)) : 0;
+  const barTotalH = BAR_HEIGHT + inset;
+  return { W, barTotalH, fabBottom: barTotalH - FAB_SUBMERGE,
+    barPath: buildBarPath(W, barTotalH) };
+}
+
+export function tabBarColorOf(v) {
+  return typeof v === "string" && v.trim() && v.trim().length <= 64
+    && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : null;
+}
+
+export function tabBarColorsOf(palette, isDark) {
+  const p = isRecord(palette) ? palette : {};
+  const dark = isDark === true;
+  return {
+    isDark: dark,
+    surface: tabBarColorOf(p.navBg) || tabBarColorOf(p.primary) || undefined,
+    activeColor: tabBarColorOf(p.navActive)
+      || tabBarColorOf(dark ? p.text : p.primaryFg) || undefined,
+    inactiveColor: tabBarColorOf(p.navInactive)
+      || (dark ? "rgba(231,238,248,0.78)" : "rgba(255,255,255,0.78)"),
+  };
+}
+
+
+const TAB_NAMES = ["HomeTab", "ReelsTab", "ChatTab", "ProfileTab"];
+
+export function floatingTabViewOf(state, descriptors) {
+  const routes = isRecord(state) && Array.isArray(state.routes) ? state.routes : [];
+  const index = Number.isSafeInteger(state?.index)
+    && state.index >= 0 && state.index < routes.length ? state.index : -1;
+  const current = index >= 0 && isRecord(routes[index]) ? routes[index] : null;
+  const key = current && (typeof current.key === "string"
+    || Number.isSafeInteger(current.key)) ? current.key : null;
+  const entry = key != null && isRecord(descriptors)
+    && Object.prototype.hasOwnProperty.call(descriptors, key)
+    ? descriptors[key] : null;
+  const opts = isRecord(entry) && isRecord(entry.options) ? entry.options : {};
+  const tabIndexes = {};
+  for (const name of TAB_NAMES) {
+    tabIndexes[name] = routes.findIndex((r) => isRecord(r) && r.name === name);
+  }
+  return {
+    index,
+    tabIndexes,
+    currentKey: key,
+    hidden: (isRecord(opts.tabBarStyle) && opts.tabBarStyle.display === "none")
+      || opts.tabBarVisible === false || opts.tabBarVisible === "false",
+  };
+}
+
+export function tabPressAllowedOf(ev) {
+  return !(isRecord(ev) && ev.defaultPrevented === true);
+}
+
 export default function FloatingTabBar({ state, descriptors, navigation }) {
   const { t } = useI18n();
-  const { isDark, palette } = useThemeMode();
-  const premiumNavigationEnabled = useFeatureFlags().premium_navigation !== false;
+  const theme = useThemeMode();
+  const { isDark, surface, activeColor, inactiveColor } =
+    tabBarColorsOf(theme?.palette, theme?.isDark);
+  const premiumNavigationEnabled = premiumNavigationOf(useFeatureFlags());
   const insets = useSafeAreaInsets();
-  const currentRoute = state.routes[state.index];
-  const currentOpts = descriptors?.[currentRoute.key]?.options || {};
-  const hidden = currentOpts.tabBarStyle?.display === "none" || currentOpts.tabBarVisible === false;
+  const view = floatingTabViewOf(state, descriptors);
+  const hidden = view.hidden;
   const fabPress = useRef(new Animated.Value(1)).current;
 
   const TABS_LTR = [
@@ -65,16 +132,15 @@ export default function FloatingTabBar({ state, descriptors, navigation }) {
       Animated.spring(fabPress, { toValue: 0.86, useNativeDriver: true, speed: 50, bounciness: 0 }),
       Animated.spring(fabPress, { toValue: 1, useNativeDriver: true, speed: 30, bounciness: 10 }),
     ]).start();
-    navigation.getParent()?.navigate("Post");
+    try {
+      const parent = typeof navigation?.getParent === "function"
+        ? navigation.getParent() : null;
+      if (typeof parent?.navigate === "function") parent.navigate("Post");
+    } catch (_) {}
   };
 
-  const W = Dimensions.get("window").width;
-  const barTotalH = BAR_HEIGHT + insets.bottom;
-  const barPath = buildBarPath(W, barTotalH);
-  const surface = palette.navBg || palette.primary;
-  const activeColor = palette.navActive || (isDark ? palette.text : palette.primaryFg);
-  const inactiveColor = palette.navInactive || (isDark ? "rgba(231,238,248,0.78)" : "rgba(255,255,255,0.78)");
-  const fabBottom = barTotalH - FAB_SUBMERGE;
+  const { W, barTotalH, barPath, fabBottom } =
+    tabBarGeometryOf(Dimensions.get("window")?.width, insets?.bottom);
 
   return (
     <View pointerEvents="box-none" style={styles.wrap}>
@@ -101,13 +167,24 @@ export default function FloatingTabBar({ state, descriptors, navigation }) {
         <View style={[styles.tabsRow, { height: BAR_HEIGHT, paddingBottom: 0 }]}>
           {TABS.map((tab) => {
             if (tab.name === "_SPACER") return <View key="spacer" style={styles.spacer} />;
-            const routeIndex = state.routes.findIndex((r) => r.name === tab.name);
+            const routeIndex = view.tabIndexes[tab.name] ?? -1;
             if (routeIndex === -1) return <View key={tab.name} style={styles.spacer} />;
-            const focused = state.index === routeIndex;
+            const focused = view.index === routeIndex;
             const Icon = tab.icon;
             const onPress = () => {
-              const ev = navigation.emit({ type: "tabPress", target: state.routes[routeIndex].key, canPreventDefault: true });
-              if (!focused && !ev.defaultPrevented) navigation.navigate(tab.name);
+              let ev = null;
+              try {
+                if (typeof navigation?.emit === "function") {
+                  const route = state.routes[routeIndex];
+                  ev = navigation.emit({ type: "tabPress",
+                    target: isRecord(route) ? route.key : tab.name,
+                    canPreventDefault: true });
+                }
+              } catch (_) { ev = null; }
+              if (!focused && tabPressAllowedOf(ev)
+                && typeof navigation?.navigate === "function") {
+                navigation.navigate(tab.name);
+              }
             };
             return (
               <TouchableOpacity
