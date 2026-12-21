@@ -125,4 +125,5 @@ export interface Env {
   GOOGLE_PLAY_URL?: string;
   SEO_LANDING_MIN?: string;
   SEO_LANDING_MIN_SELLERS?: string;
+  INDEXNOW_KEY?: string; // public IndexNow key (served at /api/seo/indexnow/key)
 }
