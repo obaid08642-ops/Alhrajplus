@@ -38,6 +38,7 @@ import {
   declarationError, disclosureRequired, identifierKindFor,
 } from "../trust";
 import { trackEvent } from "../analytics";
+import { validateAsset } from "../mediaCompression";
 import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
 import LocationPicker, { selectionIds, selectionPathLabel, selectionFromPath, fetchSelectionById, resolveLegacySelection } from "../components/LocationPicker";
 import { allowedPriceModes, buildDraftPayload, contactFormFields, droppedFieldLabels, formFromDraft, fullCustomPhone, generatedDescription, isMeaningfulDraft, makeClientId, normalizeSearchText, preserveCompatibleFields, priceModeOf, readinessItems, sellerTypeDefault, suggestedTitle, validateAiFieldSuggestion } from "../postingJourney";
@@ -637,6 +638,20 @@ export default function PostScreen({
     }
   };
   const queueMedia = (assets, kind) => {
+    // Client caps before upload (mediaCompression mirror of web):
+    // image <=15MB, video <=60MB/60s. Picker quality 0.8 already
+    // re-encodes JPEG; on-device resize/WebP needs a native dep
+    // (expo-image-manipulator), owed, not faked.
+    const valid = (assets || []).filter(asset => {
+      const check = validateAsset(asset, kind);
+      if (!check.ok) {
+        Alert.alert(t("خطأ"), kind === "video"
+          ? t("الفيديو أكبر من 60 ميجابايت أو أطول من 60 ثانية")
+          : t("الصورة أكبر من 15 ميجابايت"));
+      }
+      return check.ok;
+    });
+    assets = valid;
     const current = kind === "video" ? (formRef.current?.videos || []).length : (formRef.current?.images || []).length;
     const cap = kind === "video" ? 5 : 30;
     const room = Math.max(0, cap - current);
