@@ -3,6 +3,19 @@ import api from "@/lib/api";
 
 const ThemeCtx = createContext(null);
 
+// Remote theme colors come from /meta/theme; a malformed payload must
+// never put a non-color into a CSS custom property (an object/array/
+// number/true coerces to garbage text, a blank string wipes the token,
+// and a CSS-injection string rides through var() substitution). Accept
+// only hex, rgb()/rgba()/hsl()/hsla() and plain named colors; anything
+// else leaves the built-in token in place. Mirrors mobile ThemeContext.
+const COLOR_RE = /^(#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgb|rgba|hsl|hsla)\([0-9.,%\s/]+\)|[a-zA-Z]+)$/;
+function remoteColor(value) {
+    if (typeof value !== "string") return null;
+    const trimmed = value.trim();
+    return COLOR_RE.test(trimmed) ? trimmed : null;
+}
+
 function systemPrefersDark() {
     return typeof window !== "undefined" && typeof window.matchMedia === "function"
         ? window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -47,17 +60,21 @@ export function ThemeProvider({ children }) {
     useEffect(() => {
         api.get("/meta/theme").then(({ data }) => {
             setTheme(data);
-            if (data?.primary_color) document.documentElement.style.setProperty("--primary", data.primary_color);
-            if (data?.primary_hover) document.documentElement.style.setProperty("--primary-hover", data.primary_hover);
+            const primaryColor = remoteColor(data?.primary_color);
+            const primaryHover = remoteColor(data?.primary_hover);
+            const secondaryColor = remoteColor(data?.secondary_color);
+            const accentColor = remoteColor(data?.accent_color);
+            if (primaryColor) document.documentElement.style.setProperty("--primary", primaryColor);
+            if (primaryHover) document.documentElement.style.setProperty("--primary-hover", primaryHover);
             // Navigation inherits the primary brand color unless an admin has
-            // explicitly selected an independent value.
-            const navColor = data?.nav_color || data?.primary_color;
+            // explicitly selected an independent (valid) value.
+            const navColor = remoteColor(data?.nav_color) || primaryColor;
             if (navColor) {
                 document.documentElement.style.setProperty("--nav-bg", navColor);
                 document.documentElement.style.setProperty("--nav-active-bg", navColor);
             }
-            if (data?.secondary_color) document.documentElement.style.setProperty("--secondary", data.secondary_color);
-            if (data?.accent_color) document.documentElement.style.setProperty("--accent", data.accent_color);
+            if (secondaryColor) document.documentElement.style.setProperty("--secondary", secondaryColor);
+            if (accentColor) document.documentElement.style.setProperty("--accent", accentColor);
         }).catch(() => {});
     }, []);
 
