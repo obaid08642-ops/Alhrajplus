@@ -12,7 +12,21 @@
 const KEY = "hp_oauth_pending";
 const TTL_MS = 10 * 60 * 1000; // matches the backend state TTL
 
+const SKEW_MS = 60 * 1000; // tolerate a small backward clock adjustment
+
+function isFresh(ts) {
+    if (typeof ts !== "number" || !Number.isFinite(ts)) return false;
+    const age = Date.now() - ts;
+    // A far-future ts would otherwise keep the marker valid forever.
+    return age >= -SKEW_MS && age <= TTL_MS;
+}
+
+function isRecord(value) {
+    return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
 export function markOAuthPending(provider) {
+    if (typeof provider !== "string" || !provider) return;
     try {
         sessionStorage.setItem(KEY, JSON.stringify({ provider, ts: Date.now() }));
     } catch (_) { /* storage unavailable: callback will fail closed */ }
@@ -23,8 +37,10 @@ export function consumeOAuthPending(expectedProvider) {
     try { raw = sessionStorage.getItem(KEY); } catch (_) { return false; }
     if (!raw) return false;
     try {
-        const { provider, ts } = JSON.parse(raw);
-        if (!ts || Date.now() - ts > TTL_MS) {
+        const parsed = JSON.parse(raw);
+        if (!isRecord(parsed)) return false;
+        const { provider, ts } = parsed;
+        if (!isFresh(ts)) {
             try { sessionStorage.removeItem(KEY); } catch (_) {}
             return false;
         }
@@ -44,6 +60,9 @@ export function consumeOAuthPending(expectedProvider) {
 const binderKey = (provider) => `hp_oauth_binder_${provider}`;
 
 export function storeOAuthBinder(provider, state, binder) {
+    if (typeof provider !== "string" || !provider
+        || typeof state !== "string" || !state
+        || typeof binder !== "string" || !binder) return;
     try {
         sessionStorage.setItem(binderKey(provider),
             JSON.stringify({ state, binder, ts: Date.now() }));
@@ -51,18 +70,21 @@ export function storeOAuthBinder(provider, state, binder) {
 }
 
 export function consumeOAuthBinder(provider, expectedState) {
+    if (typeof provider !== "string" || !provider) return null;
     let raw = null;
     try { raw = sessionStorage.getItem(binderKey(provider)); } catch (_) { return null; }
     if (!raw) return null;
     try {
-        const { state, binder, ts } = JSON.parse(raw);
-        if (!ts || Date.now() - ts > TTL_MS) {
+        const parsed = JSON.parse(raw);
+        if (!isRecord(parsed)) return null;
+        const { state, binder, ts } = parsed;
+        if (!isFresh(ts)) {
             try { sessionStorage.removeItem(binderKey(provider)); } catch (_) {}
             return null;
         }
         if (expectedState && state !== expectedState) return null;
         try { sessionStorage.removeItem(binderKey(provider)); } catch (_) {}
-        return binder || null;
+        return typeof binder === "string" && binder ? binder : null;
     } catch (_) {
         return null;
     }

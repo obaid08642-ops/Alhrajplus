@@ -7,8 +7,11 @@
 //   when an HMS marker is present, otherwise they remain "android".
 export function detectPlatform() {
     if (typeof navigator === "undefined") return "unknown";
-    const ua = (navigator.userAgent || navigator.vendor || "").toString();
-    if (/iPad|iPhone|iPod/.test(ua) && !window.MSStream) return "ios";
+    const ua = typeof navigator.userAgent === "string" && navigator.userAgent
+        ? navigator.userAgent
+        : typeof navigator.vendor === "string" ? navigator.vendor : "";
+    const msStream = typeof window !== "undefined" ? window.MSStream : undefined;
+    if (/iPad|iPhone|iPod/.test(ua) && !msStream) return "ios";
     if (/HMSCore|HuaweiBrowser|; HUAWEI|; HONOR/i.test(ua)) return "huawei";
     if (/android/i.test(ua)) return "android";
     return "desktop";
@@ -24,6 +27,10 @@ export function storeUrlFor(platform) {
         huawei: process.env.REACT_APP_APPGALLERY_URL || "",
         desktop: process.env.REACT_APP_LANDING_URL || "",
     };
+    // Own keys only: map["constructor"]/"toString"/"__proto__" would
+    // otherwise return inherited functions/objects as a "store URL".
+    if (typeof platform !== "string"
+        || !Object.prototype.hasOwnProperty.call(map, platform)) return "";
     return map[platform] || "";
 }
 
