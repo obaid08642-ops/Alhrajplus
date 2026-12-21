@@ -1,21 +1,16 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { API_BASE, tokenStore } from "@/lib/api";
-
-const REPLAYABLE_SOCKET_EVENTS = new Set([
-    "read", "call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup",
-]);
+import {
+    enqueueReplayable,
+    isSocketEvent,
+    serializeSocketEvent,
+} from "./chatSocketQueue";
 
 function websocketOriginFromApiBase() {
     const pageOrigin = typeof window !== "undefined" ? window.location.origin : "";
     const absoluteApiBase = /^https?:\/\//i.test(API_BASE) ? API_BASE : `${pageOrigin}${API_BASE}`;
     return absoluteApiBase.replace(/\/api\/?$/, "").replace(/^http/i, "ws");
-}
-
-function queuedEventKey(event) {
-    if (event?.type === "call_ice") return null;
-    if (event?.type === "read") return `read:${event.convo_id || ""}`;
-    return `${event?.type || "event"}:${event?.call_id || ""}:${event?.to || ""}`;
 }
 
 /**
@@ -42,8 +37,10 @@ export function useChatSocket() {
     const [connected, setConnected] = useState(false);
     const userId = user?.id;
     const connectRef = useRef(null);
+    const activeRef = useRef(false);
 
     const dispatch = useCallback((event) => {
+        if (!isSocketEvent(event)) return;
         const set = handlersRef.current.get(event.type);
         if (set) set.forEach((h) => { try { h(event); } catch (_) {} });
         const wildcard = handlersRef.current.get("*");
@@ -51,7 +48,7 @@ export function useChatSocket() {
     }, []);
 
     const scheduleReconnect = useCallback(() => {
-        if (reconnectTimer.current) return;
+        if (!activeRef.current || reconnectTimer.current) return;
         const attempt = Math.min(reconnectAttempt.current + 1, 6);
         reconnectAttempt.current = attempt;
         const delay = Math.min(1000 * 2 ** attempt, 30000); // 2s,4s,8s,16s,30s cap
@@ -62,7 +59,10 @@ export function useChatSocket() {
     }, []);
 
     const connect = useCallback(() => {
-        if (!userId) return;
+        if (!activeRef.current || !userId) return;
+        const existing = wsRef.current;
+        if (existing && (existing.readyState === WebSocket.CONNECTING
+            || existing.readyState === WebSocket.OPEN)) return;
         const token = tokenStore.getAccess();
         if (!token) return;
 
@@ -79,27 +79,35 @@ export function useChatSocket() {
         wsRef.current = ws;
 
         ws.onopen = () => {
+            if (wsRef.current !== ws || !activeRef.current) return;
             setConnected(true);
             reconnectAttempt.current = 0;
             const queued = outboundQueue.current.splice(0, outboundQueue.current.length);
             queued.forEach((event) => {
-                try { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(event)); } catch (_) {}
+                const payload = serializeSocketEvent(event);
+                if (payload === null) return;
+                try { if (ws.readyState === WebSocket.OPEN) ws.send(payload); } catch (_) {}
             });
             // Keep-alive ping every 25s (avoids idle proxies dropping us)
             if (pingTimer.current) clearInterval(pingTimer.current);
             pingTimer.current = setInterval(() => {
-                if (ws.readyState === WebSocket.OPEN) {
+                if (wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
                     try { ws.send(JSON.stringify({ type: "ping" })); } catch (_) {}
                 }
             }, 25000);
         };
         ws.onmessage = (e) => {
+            if (wsRef.current !== ws) return;
             try {
-                const ev = JSON.parse(e.data);
-                dispatch(ev);
+                dispatch(JSON.parse(e.data));
             } catch (_) {}
         };
         ws.onclose = () => {
+            // A stale socket (unmounted, or replaced after a user switch)
+            // must never schedule a reconnect: that orphan socket would
+            // dispatch every chat event a second time.
+            if (wsRef.current !== ws) return;
+            wsRef.current = null;
             setConnected(false);
             if (pingTimer.current) { clearInterval(pingTimer.current); pingTimer.current = null; }
             scheduleReconnect();
@@ -112,31 +120,44 @@ export function useChatSocket() {
     connectRef.current = connect;
 
     useEffect(() => {
+        activeRef.current = true;
         connect();
         return () => {
-            if (pingTimer.current) clearInterval(pingTimer.current);
-            if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
-            try { wsRef.current?.close(); } catch (_) {}
+            activeRef.current = false;
+            if (pingTimer.current) { clearInterval(pingTimer.current); pingTimer.current = null; }
+            if (reconnectTimer.current) { clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
+            reconnectAttempt.current = 0;
+            // Queued signals belong to this user/session; never replay
+            // them under the next account on this device.
+            outboundQueue.current = [];
+            const ws = wsRef.current;
             wsRef.current = null;
+            if (ws) {
+                ws.onopen = null;
+                ws.onmessage = null;
+                ws.onclose = null;
+                ws.onerror = null;
+                try { ws.close(); } catch (_) {}
+            }
+            setConnected(false);
         };
     }, [userId, connect]);
 
     const send = useCallback((obj) => {
+        const payload = serializeSocketEvent(obj);
+        if (payload === null) return false;
         const ws = wsRef.current;
         if (ws && ws.readyState === WebSocket.OPEN) {
-            try { ws.send(JSON.stringify(obj)); return true; } catch (_) {}
+            try { ws.send(payload); return true; } catch (_) {}
         }
         // Text/media chat messages use the idempotent REST endpoint. Retain
         // only control and call signals; ICE candidates must all remain ordered.
-        if (REPLAYABLE_SOCKET_EVENTS.has(obj?.type)) {
-            const key = queuedEventKey(obj);
-            const retained = key ? outboundQueue.current.filter((event) => queuedEventKey(event) !== key) : outboundQueue.current;
-            outboundQueue.current = [...retained, obj].slice(-128);
-        }
+        outboundQueue.current = enqueueReplayable(outboundQueue.current, obj);
         return false;
     }, []);
 
     const subscribe = useCallback((type, handler) => {
+        if (typeof type !== "string" || !type || typeof handler !== "function") return () => {};
         if (!handlersRef.current.has(type)) handlersRef.current.set(type, new Set());
         handlersRef.current.get(type).add(handler);
         return () => {
