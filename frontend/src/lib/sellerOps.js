@@ -142,7 +142,8 @@ export function allSellerOpsLabelKeys() {
 /** Grade from a 0-100 score when the payload carries score only
  *  (mirrors backend QUALITY_GRADES floors). */
 export function gradeForScore(score) {
-    if (typeof score !== "number" || !Number.isFinite(score)) return null;
+    if (typeof score !== "number" || !Number.isFinite(score)
+        || score < 0 || score > 100) return null;
     if (score >= 85) return "excellent";
     if (score >= 70) return "good";
     if (score >= 50) return "fair";
@@ -170,8 +171,12 @@ export function reportSlaState(report) {
     if (!report) return null;
     return {
         targetHours: typeof report.sla_target_hours === "number"
+            && Number.isFinite(report.sla_target_hours)
+            && report.sla_target_hours >= 0
             ? report.sla_target_hours : null,
-        dueAt: report.sla_due_at || null,
+        dueAt: typeof report.sla_due_at === "string"
+            && Number.isFinite(new Date(report.sla_due_at).getTime())
+            ? report.sla_due_at : null,
         overdue: !!report.overdue && !isReportTerminal(report.status),
         terminal: isReportTerminal(report.status),
     };
@@ -187,11 +192,20 @@ export function confirmedAvailableAt(listing, now = Date.now()) {
     if (listing.status && listing.status !== "active") return null;
     if (listing.moderation && listing.moderation !== "approved") return null;
     if (listing.seller_banned || listing.is_demo) return null;
-    if (listing.confirmed_available_at) return listing.confirmed_available_at;
-    if (listing.confirmed_available_at === null
-        && "confirmed_available_at" in listing) return null;
+    if (typeof now !== "number" || !Number.isFinite(now)) return null;
+    if ("confirmed_available_at" in listing) {
+        // Server stamp wins only while it is a real, fresh stamp:
+        // garbage/future/stale values must not badge availability
+        // (mirrors backend confirmed_available_at), and an explicit
+        // null means stale with no fallback revival.
+        const stamp = listing.confirmed_available_at;
+        if (typeof stamp !== "string") return null;
+        const t = new Date(stamp).getTime();
+        if (!Number.isFinite(t) || t > now) return null;
+        return now - t <= 14 * 24 * 3600 * 1000 ? stamp : null;
+    }
     const raw = listing.availability_confirmed_at;
-    if (!raw) return null;
+    if (typeof raw !== "string" || !raw) return null;
     const t = new Date(raw).getTime();
     if (!Number.isFinite(t) || t > now) return null;
     return now - t <= 14 * 24 * 3600 * 1000 ? raw : null;
