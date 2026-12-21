@@ -7,6 +7,52 @@ import { useAuth } from "../AuthContext";
 
 // Mobile mirror of web MyListingPicker: choose from my listings
 // instead of typing a listing_id.
+
+const PICKER_MAX_ROWS = 12;
+const PICKER_MAX_SCAN = 200;
+
+function pickerIdOf(value) {
+    if (typeof value === "string") {
+        const id = value.trim();
+        return id && id.length <= 128 && !/[\s\u0000-\u001f\u007f]/.test(id) ? id : null;
+    }
+    if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) {
+        return String(value);
+    }
+    return null;
+}
+
+export function listingPickerRowsOf(data) {
+    const rows = Array.isArray(data) ? data
+        : (data && typeof data === "object" && Array.isArray(data.items) ? data.items : []);
+    const out = [];
+    const seen = new Set();
+    const scan = Math.min(rows.length, PICKER_MAX_SCAN);
+    for (let i = 0; i < scan && out.length < PICKER_MAX_ROWS; i += 1) {
+        const row = rows[i];
+        if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+        const listing = row.listing && typeof row.listing === "object"
+            && !Array.isArray(row.listing) ? row.listing : row;
+        const id = pickerIdOf(listing.id);
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const title = typeof listing.title === "string" && listing.title.trim()
+            ? listing.title.trim().slice(0, 200) : id;
+        out.push({ id, title });
+    }
+    return out;
+}
+
+export function listingPickerCountryOf(countryCode) {
+    return typeof countryCode === "string" && /^[A-Za-z]{2}$/.test(countryCode.trim())
+        ? countryCode.trim().toUpperCase() : null;
+}
+
+export function listingPickerSelectedOf(value, id) {
+    const selected = pickerIdOf(value);
+    return selected !== null && selected === id;
+}
+
 export default function MyListingPickerMobile({ value, onChange, countryCode }) {
     const { t } = useI18n();
     const { user } = useAuth();
@@ -14,13 +60,19 @@ export default function MyListingPickerMobile({ value, onChange, countryCode }) 
     useEffect(() => {
         if (!user) { setMine([]); return undefined; }
         let alive = true;
-        api.get("/listings/me/mine", {
-            params: countryCode ? { country_code: countryCode } : {},
-        }).then(({ data }) => {
+        const country = listingPickerCountryOf(countryCode);
+        let request;
+        try {
+            request = api.get("/listings/me/mine", {
+                params: country ? { country_code: country } : {},
+            });
+        } catch (_) {
+            setMine([]);
+            return undefined;
+        }
+        Promise.resolve(request).then((response) => {
             if (!alive) return;
-            const rows = Array.isArray(data) ? data
-                : Array.isArray(data?.items) ? data.items : [];
-            setMine(rows.map((r) => r.listing || r).filter((r) => r?.id));
+            setMine(listingPickerRowsOf(response && response.data));
         }).catch(() => { if (alive) setMine([]); });
         return () => { alive = false; };
     }, [countryCode, user]);
@@ -29,19 +81,24 @@ export default function MyListingPickerMobile({ value, onChange, countryCode }) 
         <View testID="my-listing-picker">
             <Text style={s.label}>{t("اختر من إعلاناتك")}</Text>
             <View style={s.row}>
-                {mine.slice(0, 12).map((l) => (
+                {mine.map((l) => {
+                    const selected = listingPickerSelectedOf(value, l.id);
+                    return (
                     <TouchableOpacity key={l.id}
                         accessibilityRole="button"
-                        accessibilityLabel={l.title || l.id}
-                        onPress={() => onChange(l.id)}
-                        style={[s.chip, value === l.id && s.chipActive]}>
+                        accessibilityLabel={l.title}
+                        onPress={() => {
+                            if (typeof onChange === "function") onChange(l.id);
+                        }}
+                        style={[s.chip, selected && s.chipActive]}>
                         <Text style={[s.chipText,
-                            value === l.id && s.chipTextActive]}
+                            selected && s.chipTextActive]}
                             numberOfLines={1}>
-                            {l.title || l.id}
+                            {l.title}
                         </Text>
                     </TouchableOpacity>
-                ))}
+                    );
+                })}
             </View>
         </View>
     );
