@@ -50,6 +50,7 @@ import { handlePhase5CoinsRoute } from './phase5-coins.ts';
 import { handlePhase5TrustRoute } from './phase5-trust.ts';
 import { handlePhase5AdminRoute, runPhase5Cron } from './phase5-admin.ts';
 import { handlePhase6Route, runPhase6Cron } from './phase6-notifications.ts';
+import { handlePhase7Route, runPhase7Cron } from './phase7-seo.ts';
 
 export { ChatDO, AuctionDO } from './chat-do.ts';
 
@@ -164,6 +165,10 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const phase6 = await handlePhase6Route(request, env, url);
   if (phase6 !== null) return phase6;
 
+  // Phase 7 SEO/snapshots/cache (68 owned here; 6 Phase-2-owned return null).
+  const phase7 = await handlePhase7Route(request, env, url);
+  if (phase7 !== null) return phase7;
+
   const listingsResponse = await handleListingsRoute(request, env, url);
   if (listingsResponse !== null) return listingsResponse;
 
@@ -272,6 +277,9 @@ export async function handleScheduled(env: Env, cron = ''): Promise<void> {
     try {
       await runPhase6Cron({ ...env, DB: db }, now, { digest: !minuteTick });
     } catch { /* phase6 tables not migrated yet */ }
+  }
+  if (!minuteTick) {
+    try { await runPhase7Cron(env); } catch { /* phase7 snapshots best-effort */ }
   }
 }
 
