@@ -10,35 +10,147 @@ import api from "../api";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
 
-export default function AuctionPanelMobile({ listing, user, isOwner, onLogin, onLayout }) {
+
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const MAX_MONEY = 1e12;
+
+export function plainAuctionIdOf(v) {
+  if (typeof v === "number" && Number.isSafeInteger(v) && v > 0) return String(v);
+  return typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(v) ? v : null;
+}
+
+export function moneyOf(v) {
+  let n = null;
+  if (typeof v === "number") n = v;
+  else if (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim())) n = Number(v.trim());
+  return n != null && Number.isFinite(n) && n >= 0 && n <= MAX_MONEY ? n : null;
+}
+
+export function auctionCurrencyOf(v) {
+  return typeof v === "string" && v.trim() && v.trim().length <= 12
+    && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : "ر.س"; // i18n-data: source key rendered via tr()/t() or test fixture
+}
+
+export function auctionBidsOf(bids) {
+  if (!Array.isArray(bids)) return [];
+  const seen = new Map();
+  const rows = [];
+  for (const b of bids) {
+    if (!isRecord(b)) continue;
+    const amount = moneyOf(b.amount);
+    if (amount == null) continue;
+    const id = plainAuctionIdOf(b.id);
+    const base = id || "row";
+    const occ = seen.get(base) || 0;
+    seen.set(base, occ + 1);
+    rows.push({
+      key: `${base}-${occ}`,
+      id,
+      name: typeof b.bidder_name === "string" && b.bidder_name.trim()
+        ? b.bidder_name : null,
+      amount,
+      verified: b.verified === true,
+      kind: b.kind === "buy_now" ? "buy_now" : null,
+    });
+  }
+  return rows;
+}
+
+export function auctionEndMsOf(v) {
+  let ms = null;
+  if (typeof v === "number" && Number.isFinite(v)) ms = v;
+  else if (typeof v === "string" && v.trim()) ms = new Date(v).getTime();
+  if (ms == null || !Number.isFinite(ms)) return null;
+  // Reject absurd horizons (year 9999 etc.) instead of rendering huge day counts.
+  if (Math.abs(ms - Date.now()) > 3660 * 86400e3) return null;
+  return ms;
+}
+
+export function auctionRemainingMs(iso, now = Date.now()) {
+  const end = auctionEndMsOf(iso);
+  if (end == null || !Number.isFinite(now)) return null;
+  return Math.max(0, end - now);
+}
+
+export function bidCountOf(v, fallback) {
+  let n = null;
+  if (typeof v === "number") n = v;
+  else if (typeof v === "string" && /^\d+$/.test(v.trim())) n = Number(v.trim());
+  return n != null && Number.isSafeInteger(n) && n >= 0 && n <= 1e9 ? n : fallback;
+}
+
+export function resolveAuctionView(listingProp, stateProp, bidsProp, now = Date.now()) {
+  const listing = isRecord(listingProp) ? listingProp : {};
+  const state = isRecord(stateProp) ? stateProp : {};
+  const bidRows = auctionBidsOf(bidsProp);
+  const starting = moneyOf(state.starting_bid) ?? moneyOf(listing.price) ?? 0;
+  const topAmount = moneyOf(state.current_bid) ?? (bidRows[0]?.amount ?? 0);
+  const minRaw = moneyOf(state.min_increment);
+  const minIncrement = minRaw != null && minRaw > 0 ? minRaw : 1;
+  const custom = isRecord(listing.custom_fields) ? listing.custom_fields : {};
+  const endAt = [state.auction_end_at, listing.auction_end_at, custom.end_time]
+    .find((v) => auctionEndMsOf(v) != null) ?? null;
+  const endMs = auctionEndMsOf(endAt);
+  return {
+    listingId: plainAuctionIdOf(listing.id),
+    currency: auctionCurrencyOf(listing.currency),
+    starting,
+    topAmount,
+    current: topAmount || starting,
+    bidCount: bidCountOf(state.bid_count, bidRows.length),
+    minIncrement,
+    minRequired: (topAmount || starting) + minIncrement,
+    buyNow: moneyOf(state.buy_now_price) ?? 0,
+    endAt,
+    ended: state.ended === true || listing.status === "ended"
+      || (endMs != null && endMs <= now),
+    hasReserve: state.has_reserve === true,
+    reserveMet: state.reserve_met === true,
+    bidRows,
+  };
+}
+
+export function bidAmountOf(amount, minRequired) {
+  if (typeof amount !== "string" || !/^\d+(\.\d+)?$/.test(amount.trim())) return null;
+  const val = Number(amount.trim());
+  return Number.isFinite(val) && val <= MAX_MONEY
+    && Number.isFinite(minRequired) && val >= minRequired ? val : null;
+}
+
+export function auctionErrorDetailOf(error, fallback) {
+  const detail = isRecord(error) ? error.response?.data?.detail : null;
+  return typeof detail === "string" && detail.trim() ? detail : fallback;
+}
+
+export function formatAuctionMoney(n, lang) {
+  return (moneyOf(n) ?? 0).toLocaleString(lang === "ar" ? "ar-SA" : "en-US");
+}
+
+export default function AuctionPanelMobile({ listing: listingProp, user: userProp, isOwner: isOwnerProp, onLogin, onLayout }) {
   const { t, lang } = useI18n();
-  const [state, setState] = useState(listing.auction_state || {});
+  const listing = isRecord(listingProp) ? listingProp : {};
+  const user = isRecord(userProp) ? userProp : null;
+  const isOwner = isOwnerProp === true;
+  const [state, setState] = useState(
+    isRecord(listing.auction_state) ? listing.auction_state : {});
   const [bids, setBids] = useState([]);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
 
-  const currency = listing.currency || "ر.س"; // i18n-data: source key rendered via tr()/t() or test fixture
-  const starting = Number(state.starting_bid ?? listing.price ?? 0) || 0;
-  const topAmount = Number(state.current_bid ?? bids[0]?.amount ?? 0) || 0;
-  const current = topAmount || starting;
-  const bidCount = state.bid_count ?? bids.length;
-  const minIncrement = Number(state.min_increment) || 1;
-  const minRequired = current + minIncrement;
-  const buyNow = Number(state.buy_now_price) || 0;
-  const endAt = state.auction_end_at || listing.auction_end_at
-    || listing.custom_fields?.end_time;
-  const ended = state.ended || listing.status === "ended"
-    || (endAt && new Date(endAt).getTime() <= Date.now());
-  const fmt = (n) => Number(n).toLocaleString(lang === "ar" ? "ar-SA" : "en-US");
+  const view = resolveAuctionView(listing, state, bids);
+  const { listingId, currency, starting, topAmount, current, bidCount,
+    minIncrement, minRequired, buyNow, endAt, ended, bidRows } = view;
+  const fmt = (n) => formatAuctionMoney(n, lang);
 
   useEffect(() => {
     let alive = true;
+    if (!listingId) return () => { alive = false; };
     const load = () => {
-      api.get(`/auctions/${listing.id}/state`)
-        .then(({ data }) => { if (alive && data) setState(data); })
+      api.get(`/auctions/${listingId}/state`)
+        .then(({ data }) => { if (alive && isRecord(data)) setState(data); })
         .catch(() => {});
-      api.get(`/auctions/${listing.id}/bids`)
+      api.get(`/auctions/${listingId}/bids`)
         .then(({ data }) => { if (alive) setBids(Array.isArray(data) ? data : []); })
         .catch(() => {});
     };
@@ -47,29 +159,31 @@ export default function AuctionPanelMobile({ listing, user, isOwner, onLogin, on
     const timer = setInterval(load, 4000);
     return () => { alive = false; clearInterval(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listing.id, ended]);
+  }, [listingId, ended]);
 
   const submitBid = async () => {
-    if (!user) { onLogin?.(); return; }
-    const val = parseFloat(amount);
-    if (!Number.isFinite(val) || val < minRequired) {
+    if (!user) { if (typeof onLogin === "function") onLogin(); return; }
+    if (!listingId) return;
+    const val = bidAmountOf(amount, minRequired);
+    if (val == null) {
       Alert.alert(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${fmt(minRequired)} (${t("زيادة لا تقل عن")} ${fmt(minIncrement)})`);
       return;
     }
     setBusy(true); setNotice("");
     try {
-      await api.post(`/auctions/${listing.id}/bid`, { amount: val });
+      await api.post(`/auctions/${listingId}/bid`, { amount: val });
       setAmount("");
       setNotice(t("تم إيداع مزايدتك — أنت الأعلى الآن"));
-      const { data } = await api.get(`/auctions/${listing.id}/state`);
-      if (data) setState(data);
+      const { data } = await api.get(`/auctions/${listingId}/state`);
+      if (isRecord(data)) setState(data);
     } catch (e) {
-      Alert.alert(t("تنبيه"), e.response?.data?.detail || t("تعذر إيداع المزايدة"));
+      Alert.alert(t("تنبيه"), auctionErrorDetailOf(e, t("تعذر إيداع المزايدة")));
     } finally { setBusy(false); }
   };
 
   const submitBuyNow = () => {
-    if (!user) { onLogin?.(); return; }
+    if (!user) { if (typeof onLogin === "function") onLogin(); return; }
+    if (!listingId) return;
     Alert.alert(
       t("اشتر الآن"),
       `${t("شراء فوري بسعر")} ${fmt(buyNow)} ${currency}؟ ${t("سيُنهي هذا المزاد فورًا وتتفق مع البائع على الدفع مباشرة.")}`,
@@ -80,11 +194,11 @@ export default function AuctionPanelMobile({ listing, user, isOwner, onLogin, on
           onPress: async () => {
             setBusy(true); setNotice("");
             try {
-              await api.post(`/auctions/${listing.id}/buy-now`);
+              await api.post(`/auctions/${listingId}/buy-now`);
               setState((s) => ({ ...s, ended: true, current_bid: buyNow }));
               setNotice(t("مبروك! اشتريت بسعر الشراء الفوري — تواصل مع البائع لإتمام البيع مباشرة"));
             } catch (e) {
-              Alert.alert(t("تنبيه"), e.response?.data?.detail || t("تعذر الشراء الفوري"));
+              Alert.alert(t("تنبيه"), auctionErrorDetailOf(e, t("تعذر الشراء الفوري")));
             } finally { setBusy(false); }
           },
         },
@@ -92,7 +206,7 @@ export default function AuctionPanelMobile({ listing, user, isOwner, onLogin, on
   };
 
   return (
-    <View style={styles.panel} testID="auction-panel" onLayout={onLayout}>
+    <View style={styles.panel} testID="auction-panel" onLayout={typeof onLayout === "function" ? onLayout : undefined}>
       <View style={styles.headRow}>
         <Gavel size={18} color={colors.accent} />
         <Text style={styles.title}>{t("المزاد")}</Text>
@@ -118,13 +232,13 @@ export default function AuctionPanelMobile({ listing, user, isOwner, onLogin, on
         </View>
       </View>
 
-      {state.has_reserve && !ended && (
+      {view.hasReserve && !ended && (
         <View style={styles.reserveRow} testID="auction-reserve">
-          {state.reserve_met
+          {view.reserveMet
             ? <ShieldCheck size={15} color="#059669" />
             : <ShieldAlert size={15} color="#D97706" />}
-          <Text style={[styles.reserveText, { color: state.reserve_met ? "#059669" : "#D97706" }]}>
-            {state.reserve_met ? t("تم بلوغ السعر الاحتياطي") : t("لم يُبلغ السعر الاحتياطي بعد")}
+          <Text style={[styles.reserveText, { color: view.reserveMet ? "#059669" : "#D97706" }]}>
+            {view.reserveMet ? t("تم بلوغ السعر الاحتياطي") : t("لم يُبلغ السعر الاحتياطي بعد")}
           </Text>
         </View>
       )}
@@ -180,13 +294,13 @@ export default function AuctionPanelMobile({ listing, user, isOwner, onLogin, on
       )}
       {!!notice && <Text style={styles.notice} testID="auction-notice">{notice}</Text>}
 
-      {bids.length > 0 && (
+      {bidRows.length > 0 && (
         <View style={{ marginTop: 12 }}>
           <Text style={styles.label}>{t("تاريخ المزايدات")}</Text>
-          {bids.slice(0, 20).map((b, i) => (
-            <View key={b.id || i} style={[styles.bidHistoryRow, i === 0 && styles.bidHistoryTop]}>
+          {bidRows.slice(0, 20).map((b, i) => (
+            <View key={b.key} style={[styles.bidHistoryRow, i === 0 && styles.bidHistoryTop]}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <Text style={styles.bidName}>{b.bidder_name || t("مستخدم")}</Text>
+                <Text style={styles.bidName}>{b.name || t("مستخدم")}</Text>
                 {b.verified && <BadgeCheck size={14} color={colors.primary} />}
                 {i === 0 && <Text style={{ color: colors.primary, fontWeight: "800" }}>{t("(الأعلى)")}</Text>}
                 {b.kind === "buy_now" && <><Zap size={14} color={colors.accent} /><Text style={{ color: colors.accent, fontWeight: "800" }}>{t("شراء فوري")}</Text></>}
@@ -202,16 +316,15 @@ export default function AuctionPanelMobile({ listing, user, isOwner, onLogin, on
 
 function AuctionCountdown({ iso }) {
   const { t } = useI18n();
-  const [remaining, setRemaining] = useState(
-    () => Math.max(0, new Date(iso || 0).getTime() - Date.now()));
+  const [remaining, setRemaining] = useState(() => auctionRemainingMs(iso));
   useEffect(() => {
-    if (!iso) return undefined;
-    const tick = () => setRemaining(Math.max(0, new Date(iso).getTime() - Date.now()));
+    if (auctionEndMsOf(iso) == null) { setRemaining(null); return undefined; }
+    const tick = () => setRemaining(auctionRemainingMs(iso));
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, [iso]);
-  if (!iso) return null;
+  if (remaining == null) return null;
   const totalSeconds = Math.floor(remaining / 1000);
   const days = Math.floor(totalSeconds / 86400);
   const hours = Math.floor((totalSeconds % 86400) / 3600);
