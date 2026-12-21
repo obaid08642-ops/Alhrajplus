@@ -18,25 +18,35 @@ import { Text, StyleSheet } from "react-native";
 import { useI18n } from "../I18nContext";
 import { colors } from "../theme";
 
+const isRecord = v => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+// Only a real number or a plain decimal string is an amount.
+// Number() coercion minted prices from true (-> 1), ["5"] (-> 5)
+// and "0x10" (-> 16), so a malformed payload rendered a fabricated
+// fixed price instead of the honest no-price label.
 const num = v => {
-  const n = Number(v);
-  return Number.isFinite(n) && n > 0 ? n : null;
+  if (typeof v === "number") return Number.isFinite(v) && v > 0 ? v : null;
+  if (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim())) {
+    const n = Number(v.trim());
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  return null;
 };
+const str = v => (typeof v === "string" && v.trim() ? v.trim() : "");
 const fmt = n => Number(n).toLocaleString();
 
 // Pure classification — no i18n, unit-testable in plain node.
 // kind: salary | salary_tbd | service_from | service_on_request | free |
 //       on_request | negotiable | fixed | legacy_som
 export function priceInfo(listing) {
-  const l = listing || {};
-  const cf = l.custom_fields || {};
-  const category = l.category || "";
-  const subcategory = l.subcategory || "";
+  const l = isRecord(listing) ? listing : {};
+  const cf = isRecord(l.custom_fields) ? l.custom_fields : {};
+  const category = str(l.category);
+  const subcategory = str(l.subcategory);
   const isJob = category === "jobs"
     || subcategory === "job_offer" || subcategory === "job_seeker";
-  const currency = (isJob && cf.salary_currency) || l.currency || cf.currency || "";
-  const mode = cf.price_mode || l.price_mode
-    || (cf.negotiable === true || cf.negotiable === "yes" ? "negotiable" : null);
+  const currency = (isJob && str(cf.salary_currency)) || str(l.currency) || str(cf.currency);
+  const mode = str(cf.price_mode) || str(l.price_mode)
+    || (cf.negotiable === true || cf.negotiable === "yes" || cf.negotiable === "true" ? "negotiable" : null);
   const price = num(l.price);
 
   if (isJob) {
@@ -44,10 +54,13 @@ export function priceInfo(listing) {
       ?? num(cf.expected_salary_min) ?? num(cf.expected_salary ?? l.expected_salary)
       ?? price;
     const max = num(cf.salary_max ?? l.salary_max) ?? num(cf.expected_salary_max);
+    // A reversed stored range still renders low – high, never 5,000 – 3,000.
+    const lo = min && max ? Math.min(min, max) : min || max;
+    const hi = min && max && max !== min ? Math.max(min, max) : null;
     if (min || max) {
       return {
-        kind: "salary", amount: min || max, amountMax: min && max && max !== min ? max : null,
-        currency, period: cf.salary_period || l.salary_period || null, hasPrice: true,
+        kind: "salary", amount: lo, amountMax: hi,
+        currency, period: str(cf.salary_period) || str(l.salary_period) || null, hasPrice: true,
       };
     }
     return { kind: "salary_tbd", currency, hasPrice: false };
@@ -61,7 +74,7 @@ export function priceInfo(listing) {
     if (rate) {
       return {
         kind: "service_from", amount: rate, currency,
-        period: cf.pricing_type || null, hasPrice: true,
+        period: str(cf.pricing_type) || null, hasPrice: true,
       };
     }
     return { kind: "service_on_request", currency, hasPrice: false };
@@ -81,11 +94,11 @@ export function priceInfo(listing) {
 // Offer / price-alert actions only make sense on a real numeric price and
 // never on jobs (salary is not an offer target), free or no-price ads.
 export function canOfferOrAlert(listing) {
-  if (!listing || listing.category === "jobs") return false;
+  if (!isRecord(listing) || listing.category === "jobs") return false;
   // Auctions take bids, not offers/alerts — never both at once.
-  const cf = listing.custom_fields || {};
+  const cf = isRecord(listing.custom_fields) ? listing.custom_fields : {};
   if (listing.category === "auctions" || listing.listing_format === "auction"
-    || cf.is_auction === true || cf.is_auction === "yes") return false;
+    || cf.is_auction === true || cf.is_auction === "yes" || cf.is_auction === "true") return false;
   const info = priceInfo(listing);
   return info.hasPrice && ["fixed", "negotiable", "service_from"].includes(info.kind);
 }
@@ -99,12 +112,12 @@ export function priceLabel(listing, t) {
   switch (info.kind) {
     case "salary": {
       const range = info.amountMax ? `${fmt(info.amount)} – ${fmt(info.amountMax)}` : fmt(info.amount);
-      const periodKey = SALARY_PERIOD_KEYS[info.period];
+      const periodKey = Object.prototype.hasOwnProperty.call(SALARY_PERIOD_KEYS, info.period) ? SALARY_PERIOD_KEYS[info.period] : null;
       return `${range} ${cur}${periodKey ? ` ${t(periodKey)}` : ""}`;
     }
     case "salary_tbd": return t("يُحدد بعد المقابلة");
     case "service_from": {
-      const periodKey = SERVICE_PERIOD_KEYS[info.period];
+      const periodKey = Object.prototype.hasOwnProperty.call(SERVICE_PERIOD_KEYS, info.period) ? SERVICE_PERIOD_KEYS[info.period] : null;
       return `${t("يبدأ من")} ${fmt(info.amount)} ${cur}${periodKey ? ` ${t(periodKey)}` : ""}`;
     }
     case "service_on_request": return t("حسب الطلب");
