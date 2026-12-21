@@ -51,3 +51,16 @@ def test_huge_or_nonfinite_stored_prices_dropped_not_crash():
     assert compute_price_position(float("nan"), prices, "city") is None
     # Normal values unchanged.
     assert compute_price_position(5000, prices, "city")["percentile"] == 45.0
+
+def test_malformed_comparable_container_returns_none_not_fabricated():
+    # Bare string iterated per character: "12345678" minted 8 digit
+    # samples and a fabricated fair-band summary before the fix.
+    assert compute_price_position(5, "12345678", "x") is None
+    # None/int crashed uncaught (TypeError) instead of no-summary.
+    assert compute_price_position(5, None, "x") is None
+    assert compute_price_position(5, 123, "x") is None
+    assert compute_price_position(5, {"a": 1}, "x") is None
+    # Healthy list/tuple unchanged.
+    prices = [10, 20, 30, 40, 50, 60, 70, 80]
+    assert compute_price_position(50, prices, "x")["percentile"] == 56.2
+    assert compute_price_position(50, tuple(prices), "x")["samples"] == 8

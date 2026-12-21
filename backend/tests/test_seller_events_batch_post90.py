@@ -392,3 +392,41 @@ def test_malformed_or_huge_config_is_bounded_not_crash(monkeypatch):
     assert (b.flush_ms, b.flush_size, b.max_buffer,
             b.retention_days, b.max_flush_attempts) == (
                 750, 250, 4000, 120, 5)
+
+
+def test_enqueue_malformed_ids_never_crash_or_mint_fake_seller(
+        monkeypatch):
+    """enqueue promises never-raises on the request path: a huge
+    int in seller/listing/kind/event_id/country_code/created_at
+    crashed str() ValueError, bool/list ids were stringified into
+    fake sellers/kinds ('True', "['view']"), and
+    SELLER_EVENTS_COALESCE=False/' false ' still coalesced."""
+    b = seb.SellerEventBatcher(
+        SimpleNamespace(seller_events=FakeColl()))
+    huge = 10 ** 5000
+    assert b.enqueue(huge, "l1", "view", "SA") is False
+    assert b.enqueue("s1", huge, "view", "SA") is False
+    assert b.enqueue("s1", "l1", huge, "SA") is False
+    assert b.enqueue(True, "l1", "view", "SA") is False
+    assert b.enqueue("s1", "l1", ["view"], "SA") is False
+    # Malformed event_id/created_at/country_code degrade, not crash.
+    assert b.enqueue("s1", "l1", "view", huge,
+                     created_at=huge, event_id=huge) is True
+    entry = next(iter(b._buffer.values()))
+    assert entry["country_code"] is None
+    assert entry["seller_id"] == "s1" and entry["kind"] == "view"
+    assert b.enqueue_rows("abc") == 0
+    assert b.enqueue_rows({"seller_id": "s"}) == 0
+    assert b.record_impressions({"id": "l", "user_id": "s"},
+                                "SA") == 0
+    for raw in ("False", " false ", "0", "off"):
+        monkeypatch.setenv("SELLER_EVENTS_COALESCE", raw)
+        assert seb.SellerEventBatcher.from_env(
+            SimpleNamespace(seller_events=FakeColl())
+        ).coalesce is False
+    assert seb.SellerEventBatcher(
+        SimpleNamespace(seller_events=FakeColl()),
+        coalesce="false").coalesce is False
+    # Healthy unchanged: int ids, dedupe, coalesce on.
+    assert b.enqueue(42, 7, "view", "sa", event_id="e1") is True
+    assert b.enqueue(42, 7, "view", "SA", event_id="e1") is False

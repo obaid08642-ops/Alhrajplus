@@ -24,4 +24,28 @@ describe("notificationUrl", () => {
     expect(notificationUrl({ type: "incoming_call", data: { caller_id: "user-2", convo_id: "user-1_user-2" } }))
       .toBe("/chat?to=user-2&convo=user-1_user-2");
   });
+
+  // A notification payload must never navigate off-site: protocol-relative
+  // and backslash/control-char variants resolve to a foreign origin in
+  // browsers despite the leading slash, so they fall back like any other
+  // external URL instead of passing the internal-path shortcut.
+  test.each([
+    "//evil.example/phish",
+    "/\\evil.example/phish",
+    "\\\\evil.example/phish",
+    "///evil.example/phish",
+    "/\t/evil.example/phish",
+    "/\n/evil.example/phish",
+    "https://evil.example/phish",
+  ])("rejects external explicit route %j", (route) => {
+    expect(notificationUrl({ type: "admin_broadcast", data: { route } }))
+      .toBe("/notifications");
+  });
+
+  test("keeps an own-host absolute route as an internal path", () => {
+    expect(notificationUrl({
+      type: "admin_broadcast",
+      data: { route: "https://www.alhraj.online/listing/listing-1?x=1#y" },
+    })).toBe("/listing/listing-1?x=1#y");
+  });
 });

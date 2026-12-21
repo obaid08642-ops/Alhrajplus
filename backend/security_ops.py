@@ -36,9 +36,44 @@ logger = logging.getLogger(__name__)
 
 
 def _env_str(env, key):
-    """Env/config value as str; non-str (stored-config wrong type) -> ''."""
-    value = env.get(key)
+    """Env/config value as str; non-str (stored-config wrong type) -> ''.
+
+    A non-mapping ``env`` (stored config of the wrong shape entirely)
+    also yields '' instead of AttributeError at startup.
+    """
+    if not isinstance(env, Mapping):
+        return ""
+    try:
+        value = env.get(key)
+    except Exception:
+        return ""
     return value if isinstance(value, str) else ""
+
+
+def _valid_day(day) -> bool:
+    """True only for a real YYYY-MM-DD calendar day string.
+
+    A dict/list day would land verbatim in the claim query/update:
+    ``{"$ne": ...}`` turns the equality filter into an operator
+    (matching/burning another holder's claim) and a garbage or
+    unbounded string poisons the singleton claim document.
+    """
+    if not isinstance(day, str) or len(day) != 10:
+        return False
+    try:
+        return datetime.strptime(day, "%Y-%m-%d").date().isoformat() == day
+    except ValueError:
+        return False
+
+
+def _valid_token(token) -> bool:
+    """Fencing token must be a bounded non-empty str.
+
+    A dict token (``{"$ne": ""}``) in the complete/release filter is
+    a Mongo operator, not an equality match -- it would complete or
+    delete ANY running holder's claim, defeating the fencing.
+    """
+    return isinstance(token, str) and 0 < len(token) <= 128
 
 
 def _bounded_int(value, default, lo, hi):
@@ -250,7 +285,7 @@ async def ensure_security_indexes(db: Any, logger: Optional[Any] = None) -> dict
     and counted, never raised — startup must not crash on index work.
     Returns counts: attempted / ok / failed / collections / failures.
     """
-    log = logger or globals()["logger"]
+    log = logger if logger is not None and hasattr(logger, "warning") else globals()["logger"]
     failures = []
     ok = 0
     # Round 8 migration: the pre-existing non-partial unique index on
@@ -348,7 +383,10 @@ def init_error_tracking(env: Optional[Mapping[str, str]] = None) -> dict:
     """
     global _sentry_sdk, _sentry_enabled
     env = os.environ if env is None else env
-    dsn = _env_str(env, "SENTRY_DSN").strip()
+    if not isinstance(env, Mapping):
+        _sentry_sdk, _sentry_enabled = None, False
+        return {"enabled": False, "reason": "invalid_env"}
+    dsn = _env_str(env, "SENTRY_DSN").strip()[:2048]
     if not dsn:
         _sentry_sdk, _sentry_enabled = None, False
         return {"enabled": False, "reason": "no_dsn"}
@@ -363,7 +401,7 @@ def init_error_tracking(env: Optional[Mapping[str, str]] = None) -> dict:
         return {"enabled": False, "reason": "sdk_missing"}
     rate = _bounded_float(env.get("SENTRY_TRACES_SAMPLE_RATE") or 0,
                           0.0, 0.0, 1.0)
-    environment = _env_str(env, "APP_ENV").strip() or "production"
+    environment = _env_str(env, "APP_ENV").strip()[:64] or "production"
     sentry_sdk.init(
         dsn=dsn,
         traces_sample_rate=rate,
@@ -411,6 +449,8 @@ def background_workers_enabled(
     Returns (enabled, human-readable reason).
     """
     env = os.environ if env is None else env
+    if not isinstance(env, Mapping):
+        return False, "invalid env (not a mapping): workers off (fail closed)"
     if env.get("BACKGROUND_WORKER_MODE") is not None and not isinstance(
             env.get("BACKGROUND_WORKER_MODE"), str):
         return False, "unparsable BACKGROUND_WORKER_MODE: workers off (fail closed)"
@@ -489,6 +529,8 @@ async def claim_daily_digest(db: Any, day: str,
     complete (burning the new holder's day) or release (deleting
     the new holder's claim) after the fact.
     """
+    if not _valid_day(day):
+        return False
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
     lease_iso = (now + timedelta(seconds=_bounded_int(
@@ -530,7 +572,7 @@ async def complete_daily_digest(db: Any, day: str,
     reclaimed, however old its lease is. Round16-D: guarded by
     the fencing token — a stale holder (lease reclaimed) or a
     caller without the token cannot complete another run's day."""
-    if not fencing_token:
+    if not _valid_day(day) or not _valid_token(fencing_token):
         return False
     now_iso = datetime.now(timezone.utc).isoformat()
     result = await _collection(db, "settings").update_one(
@@ -556,7 +598,7 @@ async def release_daily_digest(db: Any, day: str,
     the fencing token — a stale holder must not delete the claim
     of the run that reclaimed its expired lease.
     """
-    if not fencing_token:
+    if not _valid_day(day) or not _valid_token(fencing_token):
         return False
     result = await _collection(db, "settings").delete_one(
         {"_key": DIGEST_CLAIM_KEY, "value.day": day,
@@ -572,10 +614,14 @@ def digest_due(now_utc: datetime, hour_utc: int) -> bool:
     today's digest; claim_daily_digest prevents a second run the same day.
     Naive datetimes are treated as UTC.
     """
+    if not isinstance(now_utc, datetime):
+        raise ValueError(f"now_utc must be datetime: {type(now_utc).__name__}")
     hour = _bounded_int(hour_utc, -1, 0, 23)
     if hour < 0 or (isinstance(hour_utc, (int, float))
                     and not isinstance(hour_utc, bool)
-                    and not 0 <= hour_utc <= 23):
+                    and (not 0 <= hour_utc <= 23
+                         or (isinstance(hour_utc, float)
+                             and not hour_utc.is_integer()))):
         raise ValueError(f"hour_utc out of range: {hour_utc!r:.60}")
     if now_utc.tzinfo is None:
         now_utc = now_utc.replace(tzinfo=timezone.utc)
@@ -601,7 +647,7 @@ async def daily_digest_scheduler(
     digest cannot spam partial retries every tick. CancelledError
     propagates for shutdown. ``max_iterations`` exists for tests.
     """
-    log = logger or globals()["logger"]
+    log = logger if logger is not None and hasattr(logger, "warning") else globals()["logger"]
     interval_s = _bounded_float(interval_s, 60.0, 0.0, 3600.0)
     if max_iterations is not None:
         max_iterations = _bounded_int(max_iterations, 0, 0, 10 ** 9)

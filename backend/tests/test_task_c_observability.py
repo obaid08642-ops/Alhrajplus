@@ -160,3 +160,33 @@ def test_nonfinite_status_and_uptime_never_crash():
         payload = obs.health_payload("ok", uptime_s=bad)
         assert "uptime" not in payload
     assert obs.health_payload("ok", uptime_s=12.9)["uptime"] == 12
+
+
+def test_malformed_env_and_metrics_never_crash_or_mint():
+    # Non-mapping env / non-string values crashed build_version,
+    # health_payload and configure_logging with AttributeError.
+    for bad_env in ("junk", 123, [("GIT_SHA", "abc")], True):
+        assert obs.build_version(bad_env) == "unknown"
+        assert obs.health_payload("ok", env=bad_env)["version"] == "unknown"
+    assert obs.build_version({"GIT_SHA": 123}) == "unknown"
+    assert obs.build_version({"GIT_SHA": True}) == "unknown"
+    # A later valid key still wins over an earlier malformed one.
+    assert obs.build_version(
+        {"GIT_SHA": 123, "APP_VERSION": "1.2.3"}) == "1.2.3"
+    assert obs.configure_logging("junk") == "json"
+    assert obs.configure_logging({"LOG_FORMAT": 123}) == "json"
+    assert obs.configure_logging({"APP_ENV": 123}) == "json"
+    obs.configure_logging({"APP_ENV": "test"})  # restore test default
+    # Bool uptime minted 1s; fractional status minted a class;
+    # garbage/NaN/negative latency crashed or minted a fast bucket.
+    assert "uptime" not in obs.health_payload("ok", uptime_s=True)
+    assert obs.status_class(True) == "unknown"
+    assert obs.status_class(200.9) == "unknown"
+    assert obs.status_class(200.0) == "2xx"
+    for bad in ("junk", None, True, float("nan"), -5):
+        assert obs.latency_bucket(bad) == "gt_5000"
+    # Healthy behaviour unchanged.
+    assert obs.build_version({"GIT_SHA": "abc123def4567890"}) == "abc123def456"
+    assert obs.health_payload("ok", uptime_s=61.9)["uptime"] == 61
+    assert obs.latency_bucket(42) == "le_50"
+    assert obs.latency_bucket(float("inf")) == "gt_5000"

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 import uuid
@@ -40,6 +41,65 @@ def monitor_alert_recipient() -> str:
 
 def _safe_check_name(name) -> str:
     return name[:100] if isinstance(name, str) and name else "check"
+
+
+def _safe_detail(detail):
+    """Bounded, BSON/email-safe check detail.
+
+    A stored detail carrying a huge int (10**5000) crashed str() while
+    building the alert rows, before insert_one, so the transition row
+    was lost and every later run re-alerted. Oversized strings also
+    bloated the history row and the alert email without limit.
+    """
+    if isinstance(detail, str):
+        return detail[:500]
+    if isinstance(detail, bool):
+        return detail
+    if isinstance(detail, int):
+        return detail if abs(detail) < 10**15 else "malformed detail"
+    if isinstance(detail, float):
+        return detail if math.isfinite(detail) else "malformed detail"
+    if isinstance(detail, dict):
+        clean = {}
+        for key, value in list(detail.items())[:20]:
+            if not isinstance(key, str):
+                continue
+            if isinstance(value, str):
+                clean[key[:100]] = value[:200]
+            elif isinstance(value, bool) or (isinstance(value, int) and abs(value) < 10**15) or (isinstance(value, float) and math.isfinite(value)):
+                clean[key[:100]] = value
+            else:
+                clean[key[:100]] = "malformed"
+        return clean
+    return "malformed detail"
+
+
+def _clean_check(item) -> dict:
+    detail = item.get("detail") if isinstance(item, dict) else None
+    if not (isinstance(item, dict) and isinstance(item.get("name"), str) and item.get("name") and isinstance(item.get("ok"), bool) and "detail" in item):
+        return {
+            "name": _safe_check_name(item.get("name") if isinstance(item, dict) else None),
+            "ok": False, "warning": False, "status_code": None, "latency_ms": None,
+            "detail": _safe_detail(detail) if isinstance(detail, (str, int, float, dict)) and not isinstance(detail, bool) else "malformed check",
+        }
+    status_code = item.get("status_code")
+    latency = item.get("latency_ms")
+    return {
+        "name": _safe_check_name(item["name"]),
+        "ok": item["ok"],
+        # Only a real True warns: warning="false" used to count as one.
+        "warning": item.get("warning") is True,
+        "status_code": status_code if isinstance(status_code, int) and not isinstance(status_code, bool) and 100 <= status_code <= 599 else None,
+        "latency_ms": round(float(latency), 1) if isinstance(latency, (int, float)) and not isinstance(latency, bool) and math.isfinite(latency) and 0 <= latency <= 3_600_000 else None,
+        "detail": _safe_detail(detail),
+    }
+
+
+def _notify_enabled(notify) -> bool:
+    # notify="false" (env/config string) is truthy and used to alert.
+    if notify is True:
+        return True
+    return isinstance(notify, str) and notify.strip().lower() in ("true", "1", "yes", "on")
 
 
 async def monitor_http_check(client: httpx.AsyncClient, name: str, url: str, required_text: str = "") -> dict:
@@ -165,20 +225,20 @@ async def record_monitoring_result(db, result: dict, notify: bool = True, *, res
         if result["status"] == "healthy":
             result["status"] = "down"
         raw_checks = []
-    checks = []
-    for item in raw_checks[:50]:
-        if isinstance(item, dict) and isinstance(item.get("name"), str) and isinstance(item.get("ok"), bool) and "detail" in item:
-            checks.append(item)
-        else:
-            detail = item.get("detail") if isinstance(item, dict) else None
-            checks.append({
-                "name": _safe_check_name(item.get("name") if isinstance(item, dict) else None),
-                "ok": False, "warning": False, "status_code": None, "latency_ms": None,
-                "detail": str(detail)[:200] if isinstance(detail, (str, int, float)) and not isinstance(detail, bool) else "malformed check",
-            })
-    result["checks"] = checks
-    result["failed_count"] = sum(1 for item in checks if not item["ok"])
-    result["warning_count"] = sum(1 for item in checks if item.get("warning"))
+    checks = [_clean_check(item) for item in raw_checks[:50]]
+    # Whitelist the persisted shape: arbitrary extra keys (e.g. a huge
+    # int) used to reach insert_one and crash the history write.
+    result = {
+        "checked_at": result.get("checked_at"),
+        "status": result["status"],
+        "checks": checks,
+        "failed_count": sum(1 for item in checks if not item["ok"]),
+        "warning_count": sum(1 for item in checks if item["warning"]),
+    }
+    if checks:
+        # The checks are the evidence: a "healthy" label over a failed
+        # check used to send a recovery email and pin a healthy row.
+        result["status"] = "down" if result["failed_count"] else ("degraded" if result["warning_count"] else "healthy")
     result["source"] = source if source in ("manual", "cron") else "cron"
     try:
         _checked = datetime.fromisoformat(
@@ -192,17 +252,19 @@ async def record_monitoring_result(db, result: dict, notify: bool = True, *, res
     previous = await db.monitoring_runs.find_one({}, {"_id": 0, "status": 1}, sort=[("checked_at", -1)])
     if not isinstance(previous, dict):
         previous = None
-    should_alert = bool(notify and result["status"] != "healthy" and previous and previous.get("status") == "healthy")
-    should_recover = bool(notify and result["status"] == "healthy" and previous and previous.get("status") in {"down", "degraded"})
+    should_alert = bool(_notify_enabled(notify) and result["status"] != "healthy" and previous and previous.get("status") == "healthy")
+    should_recover = bool(_notify_enabled(notify) and result["status"] == "healthy" and previous and previous.get("status") in {"down", "degraded"})
     result["alert_sent"] = False
     result["recovery_sent"] = False
     recipient = monitor_alert_recipient()
-    if (should_alert or should_recover) and isinstance(resend_api_key, str) and resend_api_key and isinstance(sender_email, str) and sender_email and recipient:
+    api_key = resend_api_key.strip() if isinstance(resend_api_key, str) else ""
+    sender = sender_email.strip() if isinstance(sender_email, str) else ""
+    if (should_alert or should_recover) and api_key and sender and recipient:
         subject = "🚨 تنبيه مراقبة الحراج بلس" if should_alert else "✅ عادت خدمات الحراج بلس للعمل"
         rows = "".join(f"<li><strong>{html_escape(check['name'])}</strong>: {html_escape(str(check['detail']))}</li>" for check in result["checks"] if not check["ok"] or check.get("warning")) or "<li>جميع الفحوص سليمة.</li>"
         try:
             await asyncio.to_thread(resend.Emails.send, {
-                "from": sender_email, "to": [recipient], "subject": subject,
+                "from": sender, "to": [recipient], "subject": subject,
                 "html": f'<div dir="rtl" style="font-family:Arial,sans-serif"><h2>{subject}</h2><p>الحالة: <strong>{html_escape(result["status"])}</strong></p><ul>{rows}</ul><p>وقت الفحص UTC: {html_escape(result["checked_at"])}</p></div>',
             })
             result["alert_sent"] = should_alert

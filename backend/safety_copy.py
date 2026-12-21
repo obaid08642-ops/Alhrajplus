@@ -31,7 +31,10 @@ LEGAL = {
 
 
 def notice_payload(language: str = "ar") -> dict:
-    lang = str(language or "ar").lower()[:2]
+    # Fail closed on malformed stored/query language values: a non-string
+    # (e.g. a huge JSON int) must not crash str() nor mint a language;
+    # real strings keep the existing behaviour ("en-US" -> "en").
+    lang = language.strip().lower()[:2] if isinstance(language, str) else "ar"
     if lang not in LANGUAGES:
         lang = "ar"
     return {"code": "intermediary_safety_notice", "language": lang,

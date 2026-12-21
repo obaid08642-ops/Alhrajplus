@@ -90,14 +90,42 @@ def _bounded_int(value, default, lo, hi) -> int:
         return default
 
 
+def _clean_id(value) -> str:
+    """Real id/kind text only: str (stripped) or a sane non-bool
+    int. Containers/bools/huge ints are malformed, never
+    stringified into a fake seller/listing/kind ('True',
+    "['view']") and never crash str() on the request path."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, int) and not isinstance(value, bool) \
+            and abs(value) < 10 ** 18:
+        return str(value)
+    return ""
+
+
+def _clean_coalesce(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() not in (
+            "0", "false", "no", "off", "")
+    if isinstance(value, int):
+        return value != 0
+    return bool(value)
+
+
 def _as_utc(value) -> datetime:
-    """Accept datetime / ISO string / None -> aware UTC datetime."""
+    """Accept datetime / ISO string / None -> aware UTC datetime.
+    Anything else is malformed and means now, never a str() crash
+    (huge int) on the enqueue request path."""
     if value is None:
         return datetime.now(timezone.utc)
     if isinstance(value, datetime):
         return value if value.tzinfo else value.replace(
             tzinfo=timezone.utc)
-    text = str(value).strip()
+    if not isinstance(value, str):
+        return datetime.now(timezone.utc)
+    text = value.strip()
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:
@@ -178,7 +206,7 @@ class SellerEventBatcher:
         self.max_flush_attempts = _bounded_int(
             max_flush_attempts, DEFAULT_MAX_FLUSH_ATTEMPTS,
             1, _MAX_FLUSH_ATTEMPTS_CAP)
-        self.coalesce = bool(coalesce)
+        self.coalesce = _clean_coalesce(coalesce)
         self._clock = clock or time.monotonic
         # key -> entry dict {doc fields..., count, attempts, queued_at}
         self._buffer: "OrderedDict[tuple, dict]" = OrderedDict()
@@ -214,7 +242,7 @@ class SellerEventBatcher:
             retention_days=_int("SELLER_EVENTS_RETENTION_DAYS",
                                 DEFAULT_RETENTION_DAYS),
             coalesce=os.environ.get(
-                "SELLER_EVENTS_COALESCE", "1") not in ("0", "false"))
+                "SELLER_EVENTS_COALESCE", "1"))
 
     # ---- enqueue (request path: sync, bounded, never raises) ----
 
@@ -226,19 +254,20 @@ class SellerEventBatcher:
         if self._closed:
             self._stats["dropped_closed"] += 1
             return False
-        seller_id = str(seller_id or "").strip()
-        listing_id = str(listing_id or "").strip()
-        kind = str(kind or "").strip()
+        seller_id = _clean_id(seller_id)
+        listing_id = _clean_id(listing_id)
+        kind = _clean_id(kind)
         if not seller_id or not listing_id or not kind:
             self._stats["rejected"] += 1
             return False
-        event_id = str(event_id or uuid.uuid4())
+        event_id = _clean_id(event_id) or str(uuid.uuid4())
         if event_id in self._seen_ids:
             self._stats["deduped_ids"] += 1
             return False
         when = _as_utc(created_at)
-        cc = str(country_code).strip().upper() \
-            if country_code else None
+        cc = country_code.strip().upper() \
+            if isinstance(country_code, str) \
+            and country_code.strip() else None
         if self.coalesce:
             key = (seller_id, listing_id, kind, cc or "",
                    when.date().isoformat())
@@ -279,14 +308,17 @@ class SellerEventBatcher:
             event_id=row.get("id"))
 
     def enqueue_rows(self, rows) -> int:
-        return sum(1 for row in (rows or [])
-                   if self.enqueue_row(row))
+        if not isinstance(rows, (list, tuple)):
+            return 0
+        return sum(1 for row in rows if self.enqueue_row(row))
 
     def record_impressions(self, items, country_code) -> int:
         """Drop-in for ``_record_impressions``: one impressions
         event per browse item that has both id and user_id."""
         accepted = 0
-        for item in items or []:
+        if not isinstance(items, (list, tuple)):
+            return 0
+        for item in items:
             if isinstance(item, dict) and item.get("id") \
                     and item.get("user_id"):
                 if self.enqueue(item["user_id"], item["id"],
