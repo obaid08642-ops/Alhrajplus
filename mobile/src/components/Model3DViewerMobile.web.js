@@ -2,12 +2,23 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { X } from "lucide-react-native";
 import { useI18n } from "../I18nContext";
 
-export default function Model3DViewerMobileWeb({ onClose }) {
-  const { t } = useI18n();
+
+export function modelTextOf(t, key) {
+  if (typeof t !== "function") return key;
+  try { const v = t(key); return typeof v === "string" && v ? v : key; } catch (_) { return key; }
+}
+export function modelCloseOf(onClose) {
+  return typeof onClose === "function" ? onClose : undefined;
+}
+
+export default function Model3DViewerMobileWeb(props) {
+  const { onClose } = props && typeof props === "object" ? props : {};
+  const i18n = useI18n();
+  const t = i18n && typeof i18n === "object" ? i18n.t : null;
   return <View style={styles.root}>
-    <Text style={styles.title}>{t("نموذج ثلاثي الأبعاد")}</Text>
-    <Text style={styles.text}>{t("عرض النموذج ثلاثي الأبعاد متاح في تطبيق الجوال الأصلي.")}</Text>
-    <TouchableOpacity onPress={onClose} style={styles.close} accessibilityRole="button" accessibilityLabel={t("إغلاق")}><X size={20} color="#FFFFFF" /></TouchableOpacity>
+    <Text style={styles.title}>{modelTextOf(t, "نموذج ثلاثي الأبعاد")}</Text>
+    <Text style={styles.text}>{modelTextOf(t, "عرض النموذج ثلاثي الأبعاد متاح في تطبيق الجوال الأصلي.")}</Text>
+    <TouchableOpacity onPress={modelCloseOf(onClose)} style={styles.close} accessibilityRole="button" accessibilityLabel={modelTextOf(t, "إغلاق")}><X size={20} color="#FFFFFF" /></TouchableOpacity>
   </View>;
 }
 
