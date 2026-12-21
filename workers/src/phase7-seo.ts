@@ -344,7 +344,7 @@ export async function generateSnapshots(env: Env, country: string, base: string,
       `<h1>${esc(r.title)}</h1><p class="price">${esc(priceText(r))}</p><p>${esc(r.description)}</p>`);
     const key = `snapshots/${country.toLowerCase()}${path}.html`;
     const etag = await sha256(body);
-    await env.MEDIA.put(key, body, { httpMetadata: { contentType: 'text/html; charset=utf-8', cacheControl: 'public, max-age=300' } });
+    await env.MEDIA.put(key, body, { httpMetadata: { contentType: 'text/html; charset=utf-8', cacheControl: 'public, max-age=300, stale-while-revalidate=3600' } });
     await db.prepare('INSERT INTO seo_snapshots (country_code, path, r2_key, etag, bytes, generated_at) VALUES (?,?,?,?,?,?) ' +
       'ON CONFLICT(country_code, path) DO UPDATE SET r2_key = excluded.r2_key, etag = excluded.etag, bytes = excluded.bytes, generated_at = excluded.generated_at')
       .bind(country, path, key, etag, new TextEncoder().encode(body).length, Date.now()).run();
@@ -352,12 +352,25 @@ export async function generateSnapshots(env: Env, country: string, base: string,
   }
   return { generated, configured: true };
 }
-export async function runPhase7Cron(env: Env): Promise<void> {
+export interface Phase7CronSummary {
+  configured: boolean;
+  countries: Record<string, { generated: number; configured: boolean; error?: string }>;
+}
+export async function runPhase7Cron(env: Env): Promise<Phase7CronSummary> {
   const base = (env.PUBLIC_SITE_URL ?? '').trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//.test(base)) return; // no public origin yet: honest no-op
+  const summary: Phase7CronSummary = { configured: /^https?:\/\//.test(base), countries: {} };
+  if (!summary.configured) return summary; // no public origin yet: honest no-op
   for (const cc of SUPPORTED_COUNTRIES) {
-    try { await generateSnapshots(env, cc, base, 200); } catch { /* per-country isolation of failures */ }
+    try {
+      summary.countries[cc] = await generateSnapshots(env, cc, base, 200);
+    } catch (err) {
+      // Per-country isolation of failures, but never silent.
+      const error = String((err as Error)?.message ?? err);
+      summary.countries[cc] = { generated: 0, configured: true, error };
+      console.error(JSON.stringify({ event: 'cron.phase7_country_failed', country: cc, error }));
+    }
   }
+  return summary;
 }
 
 export async function handlePhase7Route(request: Request, env: Env, url: URL): Promise<Response | null> {
@@ -630,8 +643,20 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
     const share = await c.db.prepare('SELECT * FROM listing_shares WHERE id = ? AND country_code = ?')
       .bind(m[0], c.country).first<Row>().catch(() => null);
     if (!share) return notFoundPage();
-    await c.db.prepare('INSERT INTO share_opens (id, country_code, share_id, opened_at) VALUES (?,?,?,?)')
-      .bind(crypto.randomUUID(), c.country, m[0], Date.now()).run();
+    // Deduped counted open per visitor (0023): refresh loops cannot inflate
+    // counts or grow the table unboundedly. Hash only, never a raw IP.
+    const shareId = m[0];
+    const ip = request.headers.get('cf-connecting-ip')?.trim();
+    const visitorHash = ip ? await sha256(`share-open:${env.SESSION_SIGNING_KEY ?? ''}:${ip}`) : null;
+    await c.db.prepare(
+      'INSERT INTO share_opens (id, country_code, share_id, opened_at, visitor_hash) VALUES (?,?,?,?,?) ' +
+      'ON CONFLICT(country_code, share_id, visitor_hash) WHERE visitor_hash IS NOT NULL DO NOTHING',
+    ).bind(crypto.randomUUID(), c.country, shareId, Date.now(), visitorHash).run()
+      .catch(async () => {
+        // Pre-0023 deploy: fall back to the original insert shape.
+        await c.db!.prepare('INSERT INTO share_opens (id, country_code, share_id, opened_at) VALUES (?,?,?,?)')
+          .bind(crypto.randomUUID(), c.country, shareId, Date.now()).run();
+      });
     const r = await findListing(c.db, c, String(share.listing_id));
     return jsonNoStore({ opened: true, listing: r ? publicListing(c, r) : null });
   }
@@ -676,6 +701,15 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
   if (path === '/api/seo/indexnow/key') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     const key = (env.INDEXNOW_KEY ?? '').trim();
+    // IndexNow verifies ownership by fetching keyLocation and expecting the
+    // bare key as text/plain — JSON here would fail verification live.
+    // ?format=json keeps the honest configured probe for admin tooling.
+    if (key.length >= 8 && url.searchParams.get('format') !== 'json') {
+      return new Response(request.method === 'HEAD' ? null : key, {
+        headers: { 'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'public, max-age=3600', 'x-country-code': c.country },
+      });
+    }
     return jsonNoStore({ configured: key.length >= 8, key: key.length >= 8 ? key : null,
       key_location: `${c.base}/api/seo/indexnow/key`, country_code: c.country });
   }
@@ -686,6 +720,12 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
     const body = await readBody(request) ?? {};
     const rawCc = typeof body.country === 'string' ? body.country.trim().toUpperCase() : admin.country;
     if (!isSupportedCountry(rawCc)) return errorJson(400, 'country_unsupported', 'country_unsupported');
+    // Admin authority is country-scoped everywhere else; IndexNow is not an
+    // exception (a foreign admin must not submit/queue another country's URLs).
+    if (rawCc !== admin.country) {
+      return errorJson(403, 'country_scope_forbidden', 'country_scope_forbidden',
+        { country: rawCc, account_country: admin.country });
+    }
     const db = dbForCountry(env, rawCc) ?? admin.db;
     const cc2: Ctx = { ...c, country: rawCc, db };
     const rows = await listingCards(db, cc2, '', [], 500);

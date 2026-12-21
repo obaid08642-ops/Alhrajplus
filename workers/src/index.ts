@@ -51,6 +51,7 @@ import { handlePhase5TrustRoute } from './phase5-trust.ts';
 import { handlePhase5AdminRoute, runPhase5Cron } from './phase5-admin.ts';
 import { handlePhase6Route, runPhase6Cron } from './phase6-notifications.ts';
 import { handlePhase7Route, runPhase7Cron } from './phase7-seo.ts';
+import { rateLimitResponse } from './rate-limit.ts';
 
 export { ChatDO, AuctionDO } from './chat-do.ts';
 
@@ -68,12 +69,20 @@ function allowedOrigin(request: Request, env: Env): string | null {
   return null;
 }
 
+function url_isHttps(request: Request): boolean {
+  try { return new URL(request.url).protocol === 'https:'; } catch { return false; }
+}
 function withSecurityHeaders(request: Request, env: Env, res: Response): Response {
   const headers = new Headers(res.headers);
   headers.set('x-content-type-options', 'nosniff');
   headers.set('referrer-policy', 'strict-origin-when-cross-origin');
   headers.set('content-security-policy', "default-src 'none'; sandbox");
   headers.set('x-frame-options', 'DENY');
+  headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  headers.set('cross-origin-opener-policy', 'same-origin');
+  if (url_isHttps(request)) {
+    headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
+  }
   const origin = allowedOrigin(request, env);
   if (origin) {
     headers.set('access-control-allow-origin', origin);
@@ -123,6 +132,54 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
       : handleOtpVerify(request, env);
   }
 
+  // Session verify (Phase 5 gap): cheap, explicit validity probe for
+  // clients/workers. Honest states only — valid / 401 invalid-or-none /
+  // 501 when the signing key or DB is unconfigured (never fake-valid).
+  if (pathname === '/api/auth/session/verify') {
+    if (method !== 'GET' && method !== 'POST') return methodNotAllowed(['GET', 'POST']);
+    const limited = rateLimitResponse(request, 'session-verify', 60, 60_000);
+    if (limited) return limited;
+    const auth = await authenticateRequest(request, env);
+    if (auth.state === 'unverifiable') {
+      return notImplemented(1, 'session_verification');
+    }
+    if (auth.state !== 'valid' || !auth.claims) {
+      return jsonNoStore({ valid: false, error: 'session_invalid' }, 401);
+    }
+    const claims = auth.claims as unknown as Record<string, unknown>;
+    return jsonNoStore({
+      valid: true,
+      user_id: claims.sub ?? null,
+      country_code: claims.country ?? null,
+      role: claims.role ?? null,
+      session_id: claims.sid ?? null,
+      expires_at: typeof claims.exp === 'number'
+        ? new Date(claims.exp * 1000).toISOString() : null,
+    });
+  }
+
+  // Abuse-prone surfaces: per-isolate burst caps (see rate-limit.ts for
+  // the honest scope). Durable caps in D1 remain the real quota.
+  if (method === 'POST' && (
+    pathname === '/api/mcp' || pathname === '/api/listings/discovery-preview' ||
+    /^\/api\/shares\/[^/]+\/open$/.test(pathname)
+  )) {
+    const limited = rateLimitResponse(request, 'public-write', 60, 60_000);
+    if (limited) return limited;
+  }
+  if (method === 'GET' && (pathname === '/api/agent/search' || pathname === '/api/discovery/listings')) {
+    const limited = rateLimitResponse(request, 'agent-search', 120, 60_000);
+    if (limited) return limited;
+  }
+  if (method === 'POST' && (
+    pathname.startsWith('/api/coins/') || pathname.startsWith('/api/wallet/') ||
+    /^\/api\/missions\/[^/]+\/claim$/.test(pathname) ||
+    pathname === '/api/seo/indexnow/resubmit-all'
+  )) {
+    const limited = rateLimitResponse(request, 'coins-write', 30, 60_000);
+    if (limited) return limited;
+  }
+
   const phase1 = await handlePhase1Request(request, env);
   if (phase1) return phase1;
 
@@ -165,7 +222,9 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const phase6 = await handlePhase6Route(request, env, url);
   if (phase6 !== null) return phase6;
 
-  // Phase 7 SEO/snapshots/cache (68 owned here; 6 Phase-2-owned return null).
+  // Phase 7 SEO/snapshots/cache (74 plan routes; 68 owned here, the 6
+  // Phase-2-owned return null). After Phase 6, before listings so the
+  // HTML /listing/{ref} page cannot be swallowed by API listing routes.
   const phase7 = await handlePhase7Route(request, env, url);
   if (phase7 !== null) return phase7;
 
@@ -249,12 +308,32 @@ async function cleanupDb(db: D1Database, now: number): Promise<void> {
         const res = await db.prepare(sql).bind(...binds).run();
         if ((res.meta?.changes ?? 0) === 0) break;
       }
-    } catch { /* table not migrated yet */ }
+    } catch (err) {
+      // Partial deploy (table unmigrated) must not abort the pass, but it
+      // must be visible in logs — silent cron failure hid real breakage.
+      console.error(JSON.stringify({
+        event: 'cron.cleanup_failed',
+        sql: sql.slice(0, 80),
+        error: String((err as Error)?.message ?? err),
+      }));
+    }
   }
 }
 
-export async function handleScheduled(env: Env, cron = ''): Promise<void> {
-  const now = Date.now();
+export interface ScheduledSummary {
+  cron: string;
+  minute_tick: boolean;
+  dbs: number;
+  phase5_errors: string[];
+  phase6_errors: string[];
+  phase7: unknown;
+}
+
+export async function handleScheduled(
+  env: Env, cron = '',
+): Promise<ScheduledSummary> {
+  const started = Date.now();
+  const now = started;
   // 1-minute tick (Phase 6): drain ONE bounded broadcast/digest chunk
   // budget + quiet-deferred pushes per DB only. Cleanup/Phase 5/digest
   // enqueue stay on the hourly/daily ticks so the minute tick stays
@@ -267,20 +346,48 @@ export async function handleScheduled(env: Env, cron = ''): Promise<void> {
     const db = (env as unknown as Record<string, unknown>)[key] as D1Database | undefined;
     if (db) dbs.push(db);
   }
+  const summary: ScheduledSummary = {
+    cron, minute_tick: minuteTick, dbs: 0,
+    phase5_errors: [], phase6_errors: [], phase7: null,
+  };
   for (const db of dbs) {
     if (seen.has(db)) continue;
     seen.add(db);
+    summary.dbs += 1;
     if (!minuteTick) {
       await cleanupDb(db, now);
-      try { await runPhase5Cron({ ...env, DB: db }, now); } catch { /* phase5 tables not migrated yet */ }
+      try {
+        const phase5 = await runPhase5Cron({ ...env, DB: db }, now);
+        for (const [cc, entry] of Object.entries(phase5.countries)) {
+          for (const e of entry.errors) summary.phase5_errors.push(`${cc}:${e}`);
+        }
+      } catch (err) {
+        const error = String((err as Error)?.message ?? err);
+        summary.phase5_errors.push(error);
+        console.error(JSON.stringify({ event: 'cron.phase5_failed', error }));
+      }
     }
     try {
       await runPhase6Cron({ ...env, DB: db }, now, { digest: !minuteTick });
-    } catch { /* phase6 tables not migrated yet */ }
+    } catch (err) {
+      const error = String((err as Error)?.message ?? err);
+      summary.phase6_errors.push(error);
+      console.error(JSON.stringify({ event: 'cron.phase6_failed', error }));
+    }
   }
   if (!minuteTick) {
-    try { await runPhase7Cron(env); } catch { /* phase7 snapshots best-effort */ }
+    try {
+      summary.phase7 = await runPhase7Cron(env);
+    } catch (err) {
+      const error = String((err as Error)?.message ?? err);
+      summary.phase7 = { error };
+      console.error(JSON.stringify({ event: 'cron.phase7_failed', error }));
+    }
   }
+  console.log(JSON.stringify({
+    event: 'cron.completed', ...summary, duration_ms: Date.now() - started,
+  }));
+  return summary;
 }
 
 export default {
