@@ -89,7 +89,7 @@ export function kycImageDataUriOf(asset) {
   const mime = typeof a.mimeType === "string" ? a.mimeType.trim().toLowerCase() : "";
   return `data:${KYC_IMAGE_MIMES.includes(mime) ? mime : "image/jpeg"};base64,${b64}`;
 }
-export function kycTextTranslateOf(t, key) {
+export function tr(key) {
   try {
     const v = typeof t === "function" ? t(key) : null;
     if (typeof v === "string" && v.trim()) return v.slice(0, 1000);
@@ -103,6 +103,7 @@ function kycColorOf(v) {
 
 export default function KycPanelMobile() {
   const { t } = kycRecordOf(useI18n());
+  const tr = (key) => kycTextTranslateOf(t, key);
   const { user } = kycRecordOf(useAuth());
   const signedIn = Object.keys(kycRecordOf(user)).length > 0;
   const palette = kycRecordOf(kycRecordOf(useThemeMode()).palette);
@@ -156,15 +157,15 @@ export default function KycPanelMobile() {
       setStatus(kycStatusOf(data));
       setDocNumber(""); setFront(null); setConsent(false);
     } catch (e) {
-      Alert.alert(kycTextTranslateOf(t, "خطأ"), kycTextOf(formatApiError(e?.response?.data?.detail), 500) || kycTextTranslateOf(t, "تعذر إرسال طلب التوثيق"));
+      Alert.alert(tr("خطأ"), kycTextOf(formatApiError(e?.response?.data?.detail), 500) || tr("تعذر إرسال طلب التوثيق"));
     } finally { setBusy(false); }
   };
 
   const withdraw = () => {
-    Alert.alert(kycTextTranslateOf(t, "سحب الموافقة وحذف المستندات"),
-      kycTextTranslateOf(t, "سحب الموافقة يحذف مستنداتك ويلغي الشارة. متابعة؟"), [
-        { text: kycTextTranslateOf(t, "إلغاء"), style: "cancel" },
-        { text: kycTextTranslateOf(t, "تأكيد"), style: "destructive", onPress: async () => {
+    Alert.alert(tr("سحب الموافقة وحذف المستندات"),
+      tr("سحب الموافقة يحذف مستنداتك ويلغي الشارة. متابعة؟"), [
+        { text: tr("إلغاء"), style: "cancel" },
+        { text: tr("تأكيد"), style: "destructive", onPress: async () => {
           try {
             const { data } = await api.delete("/users/me/kyc");
             setStatus(kycStatusOf(data));
@@ -182,15 +183,15 @@ export default function KycPanelMobile() {
     <View style={[s.card, kycRecordOf(shadow).card, { backgroundColor: kycColorOf(palette.surface) }]} testID="kyc-panel">
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <ShieldCheck size={22} color="#059669" />
-        <Text style={[s.title, { color: kycColorOf(palette.text) }]}>{kycTextTranslateOf(t, "توثيق الهوية بالمستند")}</Text>
+        <Text style={[s.title, { color: kycColorOf(palette.text) }]}>{tr("توثيق الهوية بالمستند")}</Text>
         {status.badge_active ? <BadgeCheck size={18} color="#059669" testID="kyc-badge-active" /> : null}
       </View>
       <Text style={[s.body, { color: kycColorOf(palette.textMuted) }]}>
-        {kycTextTranslateOf(t, "الشارة الخضراء تعني أن فريق المنصة راجع مستند هوية يطابق اسم الحساب وقت المراجعة فقط، وليست ضمانًا للبائع أو لأي تعامل. تُحذف صور المستند بعد ٣٠ يومًا من القرار، ولا يُحفظ رقم المستند كاملًا.")}
+        {tr("الشارة الخضراء تعني أن فريق المنصة راجع مستند هوية يطابق اسم الحساب وقت المراجعة فقط، وليست ضمانًا للبائع أو لأي تعامل. تُحذف صور المستند بعد ٣٠ يومًا من القرار، ولا يُحفظ رقم المستند كاملًا.")}
       </Text>
       {status.status === "pending" ? (
         <Text style={[s.body, { color: kycColorOf(palette.text), fontWeight: "800" }]} testID="kyc-status">
-          {kycTextTranslateOf(t, "طلبك بانتظار المراجعة")}{status.document_number_masked ? ` · ${status.document_number_masked}` : ""}
+          {tr("طلبك بانتظار المراجعة")}{status.document_number_masked ? ` · ${status.document_number_masked}` : ""}
         </Text>
       ) : null}
       {canSubmit ? (
@@ -201,36 +202,36 @@ export default function KycPanelMobile() {
                 testID={`kyc-doc-type-${d}`}
                 style={[s.chip, docType === d && s.chipActive]}>
                 <Text style={[s.chipText, docType === d && { color: "#fff" }]}>
-                  {kycTextTranslateOf(t, kycDocLabelKeyOf(d))}
+                  {tr(kycDocLabelKeyOf(d))}
                 </Text>
               </TouchableOpacity>
             ))}
           </View>
           <TextInput value={docNumber} onChangeText={(v) => setDocNumber(typeof v === "string" ? v.slice(0, 40) : "")}
-            placeholder={kycTextTranslateOf(t, "رقم المستند")} placeholderTextColor={kycColorOf(palette.textMuted)}
+            placeholder={tr("رقم المستند")} placeholderTextColor={kycColorOf(palette.textMuted)}
             style={input} testID="kyc-doc-number" maxLength={40} />
           <TouchableOpacity onPress={pickFront} testID="kyc-pick-front" style={[s.btn, { backgroundColor: kycColorOf(palette.surfaceElevated) || kycColorOf(palette.surface) }]}>
             <Text style={[s.btnText, { color: kycColorOf(palette.text) }]}>
-              {front ? kycTextTranslateOf(t, "تم اختيار صورة المستند") : kycTextTranslateOf(t, "صورة وجه المستند")}
+              {front ? tr("تم اختيار صورة المستند") : tr("صورة وجه المستند")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => setConsent(!consent)} testID="kyc-consent"
             accessibilityRole="checkbox" accessibilityState={{ checked: consent }}>
             <Text style={[s.body, { color: kycColorOf(palette.textMuted) }]}>
               {consent ? "☑ " : "☐ "}
-              {kycTextTranslateOf(t, "أوافق صراحةً على معالجة صورة مستند هويتي ورقمه لغرض مراجعة التوثيق فقط، وأعلم أنه يمكنني سحب الموافقة وحذف المستندات في أي وقت.")}
+              {tr("أوافق صراحةً على معالجة صورة مستند هويتي ورقمه لغرض مراجعة التوثيق فقط، وأعلم أنه يمكنني سحب الموافقة وحذف المستندات في أي وقت.")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={submit} disabled={busy || !canSubmit || !front || !consent || !docNumber.trim()}
             testID="kyc-submit" style={[s.btn, { backgroundColor: "#059669", opacity: busy || !front || !consent ? 0.5 : 1 }]}>
-            <Text style={[s.btnText, { color: "#fff" }]}>{busy ? kycTextTranslateOf(t, "جاري التحميل...") : kycTextTranslateOf(t, "إرسال للمراجعة")}</Text>
+            <Text style={[s.btnText, { color: "#fff" }]}>{busy ? tr("جاري التحميل...") : tr("إرسال للمراجعة")}</Text>
           </TouchableOpacity>
         </View>
       ) : null}
       {(status.status === "pending" || status.badge_active) ? (
         <TouchableOpacity onPress={withdraw} testID="kyc-withdraw" style={{ marginTop: 10 }}>
           <Text style={{ color: "#DC2626", fontWeight: "800", fontSize: 12 }}>
-            {kycTextTranslateOf(t, "سحب الموافقة وحذف المستندات")}
+            {tr("سحب الموافقة وحذف المستندات")}
           </Text>
         </TouchableOpacity>
       ) : null}

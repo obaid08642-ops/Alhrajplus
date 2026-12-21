@@ -74,7 +74,7 @@ export function discoveryCoverOf(item) {
   }
   return null;
 }
-export function discoveryTextOf(t, key) {
+export function tr(key) {
   try {
     const v = typeof t === "function" ? t(key) : null;
     if (typeof v === "string" && v.trim()) return v.slice(0, 500);
@@ -113,6 +113,7 @@ function SectionShell(props) {
   const state = discoveryRecordOf(rawState);
   const items = discoveryItemsOf(state.items);
   const { t } = discoveryRecordOf(useI18n());
+  const tr = (key) => discoveryTextOf(t, key);
   const palette = discoveryRecordOf(discoveryRecordOf(useThemeMode()).palette);
   const IconComp = Icon && (typeof Icon === "function" || typeof Icon === "object") ? Icon : Film;
   const retry = typeof state.load === "function" ? state.load : undefined;
@@ -126,14 +127,14 @@ function SectionShell(props) {
         <ActivityIndicator color={discoveryColorOf(colors?.primary)} style={{ paddingVertical: 22 }} testID={`${testID}-loading`} />
       ) : state.failed === true ? (
         <View style={s.stateRow} testID={`${testID}-error`}>
-          <Text style={[s.stateText, { color: discoveryColorOf(palette.textMuted) }]}>{discoveryTextOf(t, "تعذر تحميل هذا القسم")}</Text>
+          <Text style={[s.stateText, { color: discoveryColorOf(palette.textMuted) }]}>{tr("تعذر تحميل هذا القسم")}</Text>
           <TouchableOpacity onPress={retry} testID={`${testID}-retry`}>
-            <Text style={s.retryText}>{discoveryTextOf(t, "إعادة المحاولة")}</Text>
+            <Text style={s.retryText}>{tr("إعادة المحاولة")}</Text>
           </TouchableOpacity>
         </View>
       ) : items.length === 0 ? (
         <Text style={[s.stateText, s.statePad, { color: discoveryColorOf(palette.textMuted) }]} testID={`${testID}-empty`}>
-          {discoveryTextOf(t, "لا توجد إعلانات هنا بعد")}
+          {tr("لا توجد إعلانات هنا بعد")}
         </Text>
       ) : children}
     </View>
@@ -155,6 +156,7 @@ function ListingRail(props) {
 
 export default function HomeDiscovery() {
   const { t } = discoveryRecordOf(useI18n());
+  const tr = (key) => discoveryTextOf(t, key);
   const { user } = discoveryRecordOf(useAuth());
   const authUser = discoveryRecordOf(user);
   const signedIn = Object.keys(authUser).length > 0;
@@ -182,7 +184,7 @@ export default function HomeDiscovery() {
 
   return (
     <View testID="home-discovery">
-      <SectionShell title={discoveryTextOf(t, "قصص حية")} Icon={Film} iconColor="#EC4899" state={stories} testID="home-stories">
+      <SectionShell title={tr("قصص حية")} Icon={Film} iconColor="#EC4899" state={stories} testID="home-stories">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail}>
           {discoveryItemsOf(stories.items).slice(0, 12).map((item) => {
             const cover = discoveryCoverOf(item);
@@ -211,16 +213,16 @@ export default function HomeDiscovery() {
         </ScrollView>
       </SectionShell>
 
-      <SectionShell title={discoveryTextOf(t, "الأكثر رواجًا")} Icon={Flame} iconColor="#EF4444" state={trending} testID="home-trending">
+      <SectionShell title={tr("الأكثر رواجًا")} Icon={Flame} iconColor="#EF4444" state={trending} testID="home-trending">
         <ListingRail items={trending.items} />
       </SectionShell>
 
-      <SectionShell title={discoveryTextOf(t, "مقترح لك")} Icon={Sparkles} iconColor={discoveryColorOf(colors?.primary)} state={recommended} testID="home-recommended">
+      <SectionShell title={tr("مقترح لك")} Icon={Sparkles} iconColor={discoveryColorOf(colors?.primary)} state={recommended} testID="home-recommended">
         <ListingRail items={recommended.items} />
       </SectionShell>
 
       {signedIn && (
-        <SectionShell title={discoveryTextOf(t, "شاهدت مؤخرًا")} Icon={Clock} iconColor={discoveryColorOf(colors?.primary)} state={recent} testID="home-recent">
+        <SectionShell title={tr("شاهدت مؤخرًا")} Icon={Clock} iconColor={discoveryColorOf(colors?.primary)} state={recent} testID="home-recent">
           <ListingRail items={recent.items} />
         </SectionShell>
       )}
