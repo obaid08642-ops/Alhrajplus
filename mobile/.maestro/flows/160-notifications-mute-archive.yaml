@@ -1,0 +1,48 @@
+appId: com.harajplus.app
+---
+# Notifications mute/archive (auth, STAGING): bell opens notifications,
+# per-item mute exists for listing/search scopes
+# (mobile-mute-${scope}-btn, HideMuteButtonsMobile.js) and chat archive
+# toggle exists (chat-archived-toggle, ChatScreen.js), but notification
+# rows (notif-${id}, MoreScreens.js) have NO mute/archive action testIDs.
+# This flow hard-asserts only what exists today; mute/archive row actions
+# are optional text checks until the README testIDs land. Spec, not proof.
+# Env: E2E_EMAIL/E2E_PASSWORD. Needs >=1 seeded notification.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- extendedWaitUntil:
+    visible:
+      id: "notification-bell-btn"
+    timeout: 60000
+    optional: true
+- tapOn:
+    id: "notification-bell-btn"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: notifications-list
+# Row-level mute/archive (optional until testIDs exist; see README)
+- longPressOn:
+    text: ".*"
+    optional: true
+- assertVisible:
+    text: ".*كتم.*"
+    optional: true
+- assertVisible:
+    text: ".*أرشفة.*|.*أرشف.*"
+    optional: true
+- pressKey: Back
+- waitForAnimationToEnd
+# Chat archive toggle is real today: archived view opens and returns
+- tapOn:
+    id: "tab-ChatTab"
+- waitForAnimationToEnd
+- tapOn:
+    id: "chat-archived-toggle"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chat-archived-view
+- tapOn:
+    id: "chat-archived-toggle"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chat-archive-returned

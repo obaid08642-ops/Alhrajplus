@@ -1,0 +1,49 @@
+appId: com.harajplus.app
+---
+# Chat reply / seen / typing states (auth, STAGING disposable peer):
+# long-press a seeded peer message -> reply action -> reply composer box
+# -> send reply quoting it. Typing ("يكتب الآن...") and seen/delivered
+# ticks exist in ChatScreen.js but have NO testID (icons/text only), so
+# those asserts are optional text checks; needed testIDs in README.
+# testIDs verified: msg-action-reply, chat-send-btn (ChatScreen.js).
+# Env: E2E_EMAIL/E2E_PASSWORD/E2E_SELLER_ID/E2E_SEED_MSG_TEXT (exact text
+# of a message the peer already sent in this thread). Real write: staging.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: ".*${E2E_SEED_MSG_TEXT}.*"
+    timeout: 60000
+- longPressOn:
+    text: ".*${E2E_SEED_MSG_TEXT}.*"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "msg-action-reply"
+    timeout: 60000
+- tapOn:
+    id: "msg-action-reply"
+- waitForAnimationToEnd
+# Reply composer box shows the quoted peer message (text, no testID yet)
+- assertVisible:
+    text: ".*رد على.*"
+    optional: true
+- takeScreenshot: chat-reply-composer
+- tapOn:
+    text: ".*رسالة.*"
+    optional: true
+- inputText: "رد اختبار E2E"
+- hideKeyboard
+- tapOn:
+    id: "chat-send-btn"
+- waitForAnimationToEnd
+- assertVisible:
+    text: ".*رد اختبار E2E.*"
+- takeScreenshot: chat-reply-sent
+# Peer-driven states: only observable while the peer acts; optional here,
+# hard asserts need the README testIDs + a scripted second client.
+- assertVisible:
+    text: ".*يكتب الآن.*"
+    optional: true

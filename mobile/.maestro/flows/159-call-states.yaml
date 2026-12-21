@@ -1,0 +1,45 @@
+appId: com.harajplus.app
+---
+# Call states (auth, STAGING disposable peer): outgoing from chat thread
+# -> ringing/connecting status -> end call -> call history entry.
+# Incoming/missed need a scripted second client ringing this device;
+# their labels exist (NativeVoiceCall.native.js: "مكالمة واردة",
+# accept "قبول" / reject "رفض" accessibility labels) but NO testIDs, so
+# incoming asserts are optional and gated on E2E_INCOMING_CALL=1 runs.
+# testIDs verified: chat-call-btn, chat-call-history-btn (ChatScreen.js),
+# call-history (JourneyScreens.js CallHistoryScreen).
+# Env: E2E_EMAIL/E2E_PASSWORD/E2E_SELLER_ID. Real call: staging only.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- waitForAnimationToEnd
+# Outgoing
+- tapOn:
+    id: "chat-call-btn"
+- waitForAnimationToEnd
+- assertVisible:
+    text: ".*جاري الاتصال.*|.*جاري تجهيز المكالمة.*|.*مكالمة صوتية آمنة.*"
+    optional: true
+- takeScreenshot: call-outgoing
+# End the outgoing call via its real accessibility label
+- tapOn:
+    text: "إنهاء المكالمة"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: call-ended
+# Incoming (only when a second client is ringing this device)
+- assertVisible:
+    text: ".*مكالمة واردة.*"
+    optional: true
+# Missed/outgoing history is recorded
+- tapOn:
+    id: "tab-ChatTab"
+    optional: true
+- tapOn:
+    id: "chat-call-history-btn"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "call-history"
+    optional: true
+- takeScreenshot: call-history

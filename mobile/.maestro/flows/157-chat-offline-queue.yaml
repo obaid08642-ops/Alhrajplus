@@ -1,0 +1,36 @@
+appId: com.harajplus.app
+---
+# Chat offline queue states (auth, STAGING disposable peer only):
+# airplane mode on -> send -> message stays visible queued/failed ->
+# airplane mode off -> outbox flushes (ChatScreen.js AsyncStorage outbox,
+# pending/failed/queued flags on the message object).
+# testIDs verified: chat-send-btn (ChatScreen.js), composer placeholder
+# text. Queued/sending/failed/retry have NO testID in source (failed is a
+# bare "!" glyph, pending a check icon) -> state asserts are text-optional
+# and the needed testIDs are listed in README. Do not invent selectors.
+# Env: E2E_EMAIL/E2E_PASSWORD/E2E_SELLER_ID. Real write: staging only.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- waitForAnimationToEnd
+- toggleAirplaneMode
+- tapOn:
+    text: ".*رسالة.*"
+    optional: true
+- inputText: "رسالة اختبار دون اتصال E2E"
+- hideKeyboard
+- tapOn:
+    id: "chat-send-btn"
+- waitForAnimationToEnd
+# Message must not vanish while offline
+- assertVisible:
+    text: ".*رسالة اختبار دون اتصال E2E.*"
+- takeScreenshot: chat-offline-queued
+# Back online: outbox flush, message remains, no duplicate crash state
+- toggleAirplaneMode
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: ".*رسالة اختبار دون اتصال E2E.*"
+    timeout: 60000
+- takeScreenshot: chat-offline-flushed
