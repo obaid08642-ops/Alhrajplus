@@ -396,6 +396,20 @@ export async function sendMessage(
       'UPDATE conversation_participants SET archived_at = NULL ' +
       'WHERE conversation_id = ? AND user_id <> ?',
     ).bind(ctx.conversationId, ctx.actorId),
+    // Phase 6 hook: durable inbox notification for the other participant
+    // (dedupe per message; push transport via phase6 notifyUser/pushToUser
+    // where env secrets exist, preferences/mutes honored at read/push time).
+    ...loaded.participants.filter((pt) => pt.user_id !== ctx.actorId).map((pt) =>
+      ctx.db.prepare(
+        'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
+        'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(
+        crypto.randomUUID(), pt.user_id, ctx.country, 'chat_message',
+        'notifications.chat_message.title', 'notifications.chat_message.body',
+        JSON.stringify({ conversation_id: ctx.conversationId, from_user_id: ctx.actorId, message_id: id }),
+        `/chat/${ctx.conversationId}`, `chat-msg:${id}:${pt.user_id}`, ctx.now,
+      )),
   ]);
   const row = await ctx.db.prepare('SELECT * FROM messages WHERE id = ?')
     .bind(id).first<MessageRow>();

@@ -49,6 +49,7 @@ import { handlePhase4AssistRoute } from './phase4-assist.ts';
 import { handlePhase5CoinsRoute } from './phase5-coins.ts';
 import { handlePhase5TrustRoute } from './phase5-trust.ts';
 import { handlePhase5AdminRoute, runPhase5Cron } from './phase5-admin.ts';
+import { handlePhase6Route, runPhase6Cron } from './phase6-notifications.ts';
 
 export { ChatDO, AuctionDO } from './chat-do.ts';
 
@@ -158,6 +159,11 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const phase5Admin = await handlePhase5AdminRoute(request, env, url);
   if (phase5Admin !== null) return phase5Admin;
 
+  // Phase 6 notifications (30 plan routes): inbox/mutes/preferences/push,
+  // admin broadcast/schedule/templates, cron daily digest.
+  const phase6 = await handlePhase6Route(request, env, url);
+  if (phase6 !== null) return phase6;
+
   const listingsResponse = await handleListingsRoute(request, env, url);
   if (listingsResponse !== null) return listingsResponse;
 
@@ -256,6 +262,7 @@ export async function handleScheduled(env: Env): Promise<void> {
     seen.add(db);
     await cleanupDb(db, now);
     try { await runPhase5Cron({ ...env, DB: db }, now); } catch { /* phase5 tables not migrated yet */ }
+    try { await runPhase6Cron({ ...env, DB: db }, now); } catch { /* phase6 tables not migrated yet */ }
   }
 }
 
