@@ -15,7 +15,12 @@ import { AlertTriangle, Calculator } from "lucide-react-native";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
 
-const isEG = (countryCode) => String(countryCode || "").toUpperCase() === "EG";
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const own = (obj, key) => typeof key === "string"
+    && Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined;
+// String-only: ["EG"] must not coerce into the EG dialect.
+const isEG = (countryCode) => typeof countryCode === "string"
+    && countryCode.trim().toUpperCase() === "EG";
 
 // Dialect labels mirror backend taxonomy EG wording; other
 // markets keep the standard wording.
@@ -32,7 +37,7 @@ export function decisionLabelKey(field, countryCode) {
         paid_amount: eg ? "المدفوع" : "المدفوع (المسدد)", // i18n-data: t() keys
         takeover_total: "إجمالي المطلوب للتنازل", // i18n-data: t() key
     };
-    return labels[field] || null;
+    return own(labels, field) || null;
 }
 
 export const DECISION_FLAG_LABELS = {
@@ -54,21 +59,28 @@ export const CURRENCY_SYMBOLS = {
 };
 
 export function currencySymbol(code, fallback) {
-    return CURRENCY_SYMBOLS[String(code || "").toUpperCase()]
-        || fallback || code || "";
+    // String-only, own-key: ["SAR"] must not coerce to a symbol and an
+    // object/number code or fallback must never render as a child.
+    const clean = typeof code === "string" ? code.trim() : "";
+    const symbol = own(CURRENCY_SYMBOLS, clean.toUpperCase());
+    if (symbol) return symbol;
+    if (typeof fallback === "string" && fallback.trim()
+        && fallback.trim().length <= 16) return fallback.trim();
+    return clean.length <= 12 ? clean : "";
 }
 
 /** Flags from either contract spelling (`inconsistencies` is what the
  *  backend emits; `flags` tolerated). Unknown/invalid_* codes collapse
  *  to one generic honest warning instead of leaking machine codes. */
 export function decisionFlagLabelKeys(numbers) {
+    if (!isRecord(numbers)) return [];
     const raw = [
         ...(Array.isArray(numbers?.inconsistencies) ? numbers.inconsistencies : []),
         ...(Array.isArray(numbers?.flags) ? numbers.flags : []),
     ];
     const keys = [];
     raw.forEach((flag) => {
-        const key = DECISION_FLAG_LABELS[flag] || GENERIC_FLAG_LABEL;
+        const key = own(DECISION_FLAG_LABELS, flag) || GENERIC_FLAG_LABEL;
         if (!keys.includes(key)) keys.push(key);
     });
     return keys;
@@ -83,11 +95,15 @@ const EMPHASIS = new Set(["total_cost", "takeover_total"]);
 
 /** Ordered display rows; absent numbers stay absent (never zero). */
 export function resolveDecisionRows(numbers) {
-    if (!numbers || typeof numbers !== "object") return [];
+    if (!isRecord(numbers)) return [];
     return ROW_ORDER
         .filter((field) => {
             const v = numbers[field];
-            return typeof v === "number" && Number.isFinite(v) && v > 0;
+            if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return false;
+            // A term is whole months within a sane bound; money figures
+            // beyond a trillion are malformed, not a declared price.
+            return field === "installment_months"
+                ? Number.isInteger(v) && v <= 1200 : v <= 1e12;
         })
         .map((field) => ({
             field,
@@ -122,7 +138,7 @@ function FlagWarnings({ numbers, compact = false }) {
     const { t } = useI18n();
     const keys = decisionFlagLabelKeys(numbers);
     if (!keys.length) return null;
-    if (compact) {
+    if (compact === true) {
         return (
             <View testID="decision-flags-compact" style={s.flagCompactRow}>
                 <AlertTriangle size={11} color={colors.warning} />
@@ -149,7 +165,7 @@ export function DecisionNumbersLineMobile({ numbers, currency, countryCode }) {
     const { t } = useI18n();
     const fmt = useMoneyFormatter();
     const rows = resolveDecisionRows(numbers);
-    currency = currencySymbol(numbers?.currency_code, currency);
+    currency = currencySymbol(isRecord(numbers) ? numbers.currency_code : null, currency);
     if (!rows.length) {
         return decisionFlagLabelKeys(numbers).length
             ? <FlagWarnings numbers={numbers} compact /> : null;
@@ -189,7 +205,7 @@ export default function DecisionNumbersMobile({ numbers, currency, countryCode }
     const { t } = useI18n();
     const fmt = useMoneyFormatter();
     const rows = resolveDecisionRows(numbers);
-    currency = currencySymbol(numbers?.currency_code, currency);
+    currency = currencySymbol(isRecord(numbers) ? numbers.currency_code : null, currency);
     if (!rows.length) {
         return decisionFlagLabelKeys(numbers).length ? (
             <View testID="decision-numbers" style={s.block}>
@@ -220,7 +236,7 @@ export default function DecisionNumbersMobile({ numbers, currency, countryCode }
                 ))}
             </View>
             <FlagWarnings numbers={numbers} />
-            {!!numbers.declared_not_verified && (
+            {numbers.declared_not_verified === true && (
                 <Text style={s.disclaimer}>
                     {t("أرقام معلنة من البائع — غير موثقة، ولا نتلقى مدفوعات")}
                 </Text>
