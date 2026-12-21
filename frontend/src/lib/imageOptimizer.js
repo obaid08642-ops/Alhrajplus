@@ -118,8 +118,11 @@ export function buildSrcSet(url, widths = [320, 480, 768, 1024]) {
     if (!url || typeof url !== "string") return undefined;
     const u = _cloudinaryUrl(url);
     // Without an /upload/ segment optimizeImage cannot resize, so a
-    // srcset would repeat one URL under fake width descriptors.
-    if (!u || !_uploadSegment(u)) return undefined;
+    // srcset would repeat one URL under fake width descriptors. The
+    // same holds for an already-transformed URL: optimizeImage
+    // returns it untouched, so every candidate would be that one
+    // fixed-size image mislabelled with each requested width.
+    if (!u || !_uploadSegment(u) || _alreadyTransformed(u)) return undefined;
     const list = Array.isArray(widths) ? widths : [320, 480, 768, 1024];
     const clean = [...new Set(list.map(_cleanDim).filter(Boolean))]
         .slice(0, 12);
