@@ -69,9 +69,23 @@ const TONE_DOT = {
 
 const isEG = (countryCode) => String(countryCode || "").toUpperCase() === "EG";
 
+const ownKey = (o, k) => typeof k === "string"
+    && Object.prototype.hasOwnProperty.call(o, k);
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+export function conditionGradeOf(grade) {
+    return ownKey(GRADE_LABELS, grade) ? grade : null;
+}
+
 export function conditionBadgeLabelKey(badge, countryCode) {
-    if (isEG(countryCode) && BADGE_LABELS_EG[badge]) return BADGE_LABELS_EG[badge];
-    return BADGE_LABELS[badge] || null;
+    if (typeof badge !== "string") return null;
+    if (isEG(countryCode) && ownKey(BADGE_LABELS_EG, badge)) return BADGE_LABELS_EG[badge];
+    return ownKey(BADGE_LABELS, badge) ? BADGE_LABELS[badge] : null;
+}
+
+export function conditionBadgesOf(block) {
+    if (!isRecord(block) || !Array.isArray(block.badges)) return [];
+    return [...new Set(block.badges.filter((b) => ownKey(BADGE_LABELS, b)))];
 }
 
 /** Every Arabic key this module can render (i18n coverage check). */
@@ -86,13 +100,11 @@ export function allConditionLabelKeys() {
 
 /** Lean card chips: grade first, then top badges (cap 3 total). */
 export function conditionCardChips(block) {
-    if (!block || typeof block !== "object") return [];
+    if (!isRecord(block)) return [];
     const chips = [];
-    if (block.grade && GRADE_LABELS[block.grade]) {
-        chips.push({ kind: "grade", key: block.grade });
-    }
-    (Array.isArray(block.badges) ? block.badges : [])
-        .filter((b) => BADGE_LABELS[b])
+    const grade = conditionGradeOf(block.grade);
+    if (grade) chips.push({ kind: "grade", key: grade });
+    conditionBadgesOf(block)
         .slice(0, chips.length ? 2 : 3)
         .forEach((b) => chips.push({ kind: "badge", key: b }));
     return chips;
@@ -104,31 +116,53 @@ export function conditionCardChips(block) {
  * `labelKey` is set only for the fallback path (needs t()).
  */
 export function resolveConditionRows(block, specRows) {
-    const items = Array.isArray(block?.items) ? block.items : [];
-    const byKey = new Map((specRows || []).map((r) => [r.key, r]));
-    return items.map((item) => {
+    const items = isRecord(block) && Array.isArray(block.items) ? block.items : [];
+    const byKey = new Map((Array.isArray(specRows) ? specRows : [])
+        .filter((r) => isRecord(r) && typeof r.key === "string")
+        .map((r) => [r.key, r]));
+    const seen = new Set();
+    const rows = [];
+    for (const item of items) {
+        if (!isRecord(item) || typeof item.key !== "string"
+            || !/^[a-z][a-z0-9_]*$/.test(item.key) || seen.has(item.key)) continue;
+        seen.add(item.key);
         const spec = byKey.get(item.key);
-        let value = spec?.value;
-        if (value == null || value === "") {
-            value = item.key === "battery_health"
-                ? `${item.value}%`
-                : String(item.value ?? "").replace(/_/g, " ");
-        } else if (item.key === "battery_health" && !String(value).includes("%")) {
-            value = `${value}%`;
+        const specLabel = typeof spec?.label === "string" && spec.label ? spec.label : null;
+        let raw = spec && (typeof spec.value === "string" || typeof spec.value === "number")
+            ? spec.value : null;
+        if (raw == null || raw === "") {
+            raw = (typeof item.value === "string" || typeof item.value === "number")
+                ? item.value : null;
         }
-        return {
+        if (raw == null || raw === ""
+            || (typeof raw === "number" && !Number.isFinite(raw))) continue;
+        let value;
+        if (item.key === "battery_health") {
+            const num = typeof raw === "number" ? raw
+                : (/^\d+(\.\d+)?%?$/.test(String(raw).trim())
+                    ? Number(String(raw).trim().replace(/%$/, "")) : NaN);
+            if (!Number.isFinite(num) || num < 0 || num > 100) continue;
+            value = `${num}%`;
+        } else {
+            value = String(raw).replace(/_/g, " ");
+            if (!value.trim() || value === "[object Object]") continue;
+        }
+        rows.push({
             key: item.key,
-            tone: item.tone,
-            label: spec?.label || null,
-            labelKey: spec?.label ? null : (CONDITION_KEY_LABELS[item.key] || null),
-            value: String(value),
-        };
-    });
+            tone: ownKey(TONE_DOT, item.tone) ? item.tone : "neutral",
+            label: specLabel,
+            labelKey: specLabel ? null
+                : (ownKey(CONDITION_KEY_LABELS, item.key) ? CONDITION_KEY_LABELS[item.key] : null),
+            value,
+        });
+    }
+    return rows;
 }
 
-function GradeChip({ grade, small = false }) {
+function GradeChip({ grade: gradeProp, small = false }) {
     const { t } = useI18n();
-    if (!grade || !GRADE_LABELS[grade]) return null;
+    const grade = conditionGradeOf(gradeProp);
+    if (!grade) return null;
     const tone = GRADE_STYLE[grade];
     return (
         <View testID={`condition-grade-${grade}`}
@@ -179,8 +213,7 @@ export default function ConditionBlockMobile({ block, countryCode, specRows }) {
     const { t } = useI18n();
     const rows = resolveConditionRows(block, specRows);
     if (!rows.length) return null;
-    const badges = (Array.isArray(block.badges) ? block.badges : [])
-        .filter((b) => BADGE_LABELS[b]);
+    const badges = conditionBadgesOf(block);
     return (
         <View testID="condition-block" style={s.block}>
             <View style={s.headRow}>
@@ -201,7 +234,7 @@ export default function ConditionBlockMobile({ block, countryCode, specRows }) {
                     </View>
                 ))}
             </View>
-            {!!block.declared_not_verified && (
+            {(
                 <View testID="condition-disclaimer" style={s.disclaimerRow}>
                     <Info size={14} color={colors.textMuted} />
                     <Text style={s.disclaimer}>
