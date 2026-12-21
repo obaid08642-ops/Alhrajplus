@@ -50,12 +50,28 @@ const ARABIC_DIGIT_MAP = {
     "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9",
 };
 
+function cleanRawPhone(raw) {
+    if (typeof raw === "number") {
+        if (!Number.isFinite(raw)) return "";
+        raw = String(raw);
+    }
+    if (typeof raw !== "string") return "";
+    // A trailing extension ("... ext 123", "... تحويلة 123") is not part of
+    // the subscriber number; concatenating its digits dials a wrong number.
+    const main = raw.replace(/(?:ext\.?|extension|تحويلة|داخلي)\s*[:#]?\s*[0-9٠-٩۰-۹０-９]+\s*$/i, "");
+    // Any remaining letter means this is not a plain phone number
+    // (vanity text, pasted labels); never silently harvest its digits.
+    if (/[A-Za-z\u0621-\u064A\u066E-\u06D3]/.test(main)) return "";
+    return main;
+}
+
 function digitsOnly(input) {
-    let s = String(input || "");
+    let s = input;
     let out = "";
     for (const ch of s) {
         if (ch in ARABIC_DIGIT_MAP) out += ARABIC_DIGIT_MAP[ch];
         else if (ch >= "0" && ch <= "9") out += ch;
+        else if (ch >= "０" && ch <= "９") out += String(ch.charCodeAt(0) - 0xFF10);
     }
     return out;
 }
@@ -68,8 +84,9 @@ function digitsOnly(input) {
  *                                only when the raw number has no detectable dial code.
  */
 export function normalizePhone(raw, countryCode = "") {
-    if (!raw) return "";
-    let digits = digitsOnly(raw);
+    const cleaned = cleanRawPhone(raw);
+    if (!cleaned) return "";
+    let digits = digitsOnly(cleaned);
     if (!digits) return "";
 
     // Step 1: strip international "00" prefix
@@ -106,7 +123,9 @@ export function normalizePhone(raw, countryCode = "") {
 
     // Step 4: if no dial code detected, fall back to the user's country code
     if (!detectedDial && countryCode) {
-        const dc = COUNTRY_DIAL[String(countryCode).toUpperCase()];
+        const dc = typeof countryCode === "string"
+            ? COUNTRY_DIAL[countryCode.trim().toUpperCase()]
+            : undefined;
         if (dc) {
             detectedDial = dc;
             // user typed local-only (with or without leading 0) — keep as is
@@ -116,7 +135,11 @@ export function normalizePhone(raw, countryCode = "") {
     // Step 5: strip leading 0 from the local portion (trunk prefix, not part of E.164)
     while (local.startsWith("0")) local = local.slice(1);
 
-    if (!detectedDial || !local) return "";
+    // Same 6-12 digit subscriber bound the dial-code heuristic uses, plus
+    // the E.164 15-digit ceiling: a 3-digit local or a 40-digit paste must
+    // not become a dialable-looking number.
+    if (!detectedDial || local.length < 6 || local.length > 12) return "";
+    if (detectedDial.length + local.length > 15) return "";
     return "+" + detectedDial + local;
 }
 
@@ -125,7 +148,18 @@ export function whatsappLink(rawPhone, message = "", countryCode = "") {
     const norm = normalizePhone(rawPhone, countryCode);
     if (!norm) return "";
     const digits = norm.replace(/^\+/, "");
-    const m = message ? `?text=${encodeURIComponent(message)}` : "";
+    // Only a real string is a message; a lone surrogate would make
+    // encodeURIComponent throw URIError, so replace unpaired surrogates.
+    const text = typeof message === "string"
+        ? message.replace(/[\uD800-\uDFFF]/g, (ch, offset, whole) => {
+            const code = ch.charCodeAt(0);
+            const paired = code <= 0xDBFF
+                ? whole.charCodeAt(offset + 1) >= 0xDC00 && whole.charCodeAt(offset + 1) <= 0xDFFF
+                : whole.charCodeAt(offset - 1) >= 0xD800 && whole.charCodeAt(offset - 1) <= 0xDBFF;
+            return paired ? ch : "\uFFFD";
+        })
+        : "";
+    const m = text ? `?text=${encodeURIComponent(text)}` : "";
     return `https://wa.me/${digits}${m}`;
 }
 

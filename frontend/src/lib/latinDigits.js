@@ -7,10 +7,15 @@ const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
  * punctuation stay unchanged.
  */
 export function toLatinDigits(value) {
-  return String(value ?? "").replace(/[٠-٩۰-۹]/g, (digit) => {
+  // Presentation helper for text/numbers only: booleans/objects must not
+  // render as "true"/"[object Object]" in numeric UI slots.
+  if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") return "";
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (digit) => {
     const arabicIndex = EASTERN_ARABIC_DIGITS.indexOf(digit);
     if (arabicIndex >= 0) return String(arabicIndex);
-    return String(PERSIAN_DIGITS.indexOf(digit));
+    const persianIndex = PERSIAN_DIGITS.indexOf(digit);
+    if (persianIndex >= 0) return String(persianIndex);
+    return String(digit.charCodeAt(0) - 0xFF10);
   });
 }
 
