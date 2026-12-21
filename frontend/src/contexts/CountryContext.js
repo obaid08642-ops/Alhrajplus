@@ -23,6 +23,18 @@ const COUNTRIES = [
 ];
 
 const STORAGE_KEY = "hp_country";
+
+// Only a trimmed 2-letter string is a country code. Anything else (number,
+// array, object, padded garbage) is malformed and must never be coerced
+// into a supported code or silently move the user to another country.
+function normalizeCountryCode(value) {
+    if (typeof value !== "string") return "";
+    const code = value.trim().toUpperCase();
+    return /^[A-Z]{2}$/.test(code) ? code : "";
+}
+function isSupportedCountry(code) {
+    return COUNTRIES.some((item) => item.code === code);
+}
 const SEEN_PICKER_KEY = "hp_country_picker_seen";
 function deviceRegion() {
     try {
@@ -38,8 +50,13 @@ export function CountryProvider({ children }) {
     const { user } = useAuth();
     const [country, setCountryState] = useState(() => {
         try {
-            const stored = (localStorage.getItem(STORAGE_KEY) || "").toUpperCase();
-            return COUNTRIES.some((item) => item.code === stored) ? stored : "";
+            const raw = localStorage.getItem(STORAGE_KEY) || "";
+            const stored = normalizeCountryCode(raw);
+            if (!isSupportedCountry(stored)) return "";
+            // Canonicalize a padded/lowercase stored choice instead of
+            // discarding it and letting auto-detection overwrite it.
+            if (raw !== stored) { try { localStorage.setItem(STORAGE_KEY, stored); } catch (_) {} }
+            return stored;
         } catch { return ""; }
     });
     const [showPicker, setShowPicker] = useState(false);
@@ -51,12 +68,14 @@ export function CountryProvider({ children }) {
     // would silently snap the UI back to whatever is in the DB.
     useEffect(() => {
         if (!user || user === false) return;
-        const fromUser = (user.country_code || "").toUpperCase();
-        if (!fromUser || fromUser.length !== 2) return;
+        const fromUser = normalizeCountryCode(user.country_code);
+        // Never seed a malformed or unsupported profile code: it would
+        // filter every feed to a country the picker cannot even show.
+        if (!isSupportedCountry(fromUser)) return;
         let stored = "";
-        try { stored = localStorage.getItem(STORAGE_KEY) || ""; } catch (_) {}
-        // Only seed when storage is empty. Never overwrite an existing choice.
-        if (!stored) {
+        try { stored = normalizeCountryCode(localStorage.getItem(STORAGE_KEY) || ""); } catch (_) {}
+        // Only seed when there is no valid stored choice. Never overwrite one.
+        if (!isSupportedCountry(stored)) {
             try { localStorage.setItem(STORAGE_KEY, fromUser); } catch (_) {}
             setCountryState(fromUser);
         }
@@ -77,24 +96,30 @@ export function CountryProvider({ children }) {
             let detected = "";
             try {
                 const { data } = await api.get("/locations/detect-country");
-                detected = (data?.country || "").toUpperCase();
+                detected = normalizeCountryCode(data?.country);
             } catch (_) { /* try legacy */ }
             if (!detected) {
                 try {
                     const { data } = await api.get("/geo/detect-country");
-                    detected = (data?.country || "").toUpperCase();
+                    detected = normalizeCountryCode(data?.country);
                 } catch (_) { /* use device locale below */ }
             }
             if (!detected) {
                 const region = deviceRegion();
-                if (COUNTRIES.some((item) => item.code === region)) detected = region;
+                if (isSupportedCountry(region)) detected = region;
             }
             if (cancelled) return;
+            // A valid choice may have landed while detection was in flight
+            // (profile seed on login, or the user picking manually). It wins:
+            // detection must never overwrite an explicit/stored choice.
+            let chosen = "";
+            try { chosen = normalizeCountryCode(localStorage.getItem(STORAGE_KEY) || ""); } catch (_) {}
+            if (isSupportedCountry(chosen)) { setCountryState(chosen); return; }
             // Only persist countries that the user can actually select. An IP
             // provider may return a valid ISO code (for example UA) that is not
             // configured in this marketplace; that must fall back to SA instead
             // of producing an empty feed for every anonymous visitor.
-            if (detected && COUNTRIES.some((item) => item.code === detected)) {
+            if (detected && isSupportedCountry(detected)) {
                 try { localStorage.setItem(STORAGE_KEY, detected); } catch (_) {}
                 try { localStorage.setItem(SEEN_PICKER_KEY, "1"); } catch (_) {}
                 setCountryState(detected);
@@ -115,8 +140,10 @@ export function CountryProvider({ children }) {
     }, [country]);
 
     const setCountry = useCallback(async (code, opts = {}) => {
-        const requested = (code || "").toUpperCase();
-        const c = COUNTRIES.some((item) => item.code === requested) ? requested : "SA";
+        const c = normalizeCountryCode(code);
+        // A malformed or unsupported request is a no-op: never silently
+        // move the user to SA (and never PUT that invented choice).
+        if (!isSupportedCountry(c)) return;
         try { localStorage.setItem(STORAGE_KEY, c); } catch (_) {}
         setCountryState(c);
         try { localStorage.setItem(SEEN_PICKER_KEY, "1"); } catch (_) {}
