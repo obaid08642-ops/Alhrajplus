@@ -337,10 +337,20 @@ CATEGORY_I18N: Dict[str, Dict[str, str]] = {
 }
 
 
+def _clean_text(text) -> str:
+    return text if isinstance(text, str) else ""
+
+
+def _clean_lang(lang) -> str:
+    return lang if isinstance(lang, str) and lang else "ar"
+
+
 def t_option(text: str, lang: str) -> str:
     """Translate a single dropdown option."""
+    text = _clean_text(text)
     if not text:
         return text
+    lang = _clean_lang(lang)
     if lang == "ar":
         return text
     entry = OPTIONS_I18N.get(text)
@@ -352,8 +362,10 @@ def t_option(text: str, lang: str) -> str:
 def t_category(text: str, lang: str) -> str:
     """Translate a category/subcategory name. Falls back to OPTIONS_I18N for
     subcategory names that overlap with common option strings (like 'عرض وظيفة')."""
-    if not text or lang == "ar":
+    text = _clean_text(text)
+    if not text or _clean_lang(lang) == "ar":
         return text
+    lang = _clean_lang(lang)
     entry = CATEGORY_I18N.get(text) or OPTIONS_I18N.get(text)
     if not entry:
         return text
@@ -425,8 +437,10 @@ FIELDS_I18N: Dict[str, Dict[str, str]] = {
 
 def t_label(text: str, lang: str) -> str:
     """Translate a field label."""
+    text = _clean_text(text)
     if not text:
         return text
+    lang = _clean_lang(lang)
     if lang == "ar":
         return text
     entry = FIELDS_I18N.get(text) or OPTIONS_I18N.get(text)
@@ -454,38 +468,62 @@ def localize_categories(categories: list, lang: str, country: str = None) -> lis
     options) are removed from the payload so posting and filters match;
     country=None returns the full generic payload.
     """
-    if lang not in ("ar", "en", "ur", "hi", "bn", "fr"):
+    if not isinstance(lang, str) or lang not in ("ar", "en", "ur", "hi", "bn", "fr"):
         lang = "ar"
-    country = (country or "").upper().strip() or None
+    country = country.upper().strip() if isinstance(country, str) else ""
+    country = country or None
+    if not isinstance(categories, (list, tuple)):
+        return []
 
     def visible(node):
+        if not isinstance(node, dict):
+            return False
         countries = node.get("countries")
-        return not countries or country is None or country in countries
+        if countries is None or countries == [] or countries == ():
+            return True
+        if not isinstance(countries, (list, tuple, set, frozenset)):
+            return country is None
+        scoped = [c for c in countries if isinstance(c, str)]
+        if not scoped:
+            return country is None
+        return country is None or country in scoped
 
     def display_label(node, labels, fallback_en, fallback_ar):
         if lang == "ar" and country:
-            override = (node.get("label_ar_by_country") or {}).get(country)
-            if override:
+            by_country = node.get("label_ar_by_country")
+            override = by_country.get(country) if isinstance(by_country, dict) else None
+            if isinstance(override, str) and override:
                 return override
-        return labels.get(lang) or fallback_en or fallback_ar
+        labels = labels if isinstance(labels, dict) else {}
+        for value in (labels.get(lang), fallback_en, fallback_ar):
+            if isinstance(value, str) and value:
+                return value
+        return ""
+
+    def dict_list(value):
+        if not isinstance(value, (list, tuple)):
+            return []
+        return [item for item in value if isinstance(item, dict)]
 
     out = []
-    for c in categories:
+    for c in dict_list(categories):
         nc = {**c}
         labels = c.get("labels") or {}
         nc["name"] = display_label(c, labels, c.get("name_en"), c.get("name_ar", ""))
         nc["subcategories"] = [
             {**s, "name": display_label(s, s.get("labels") or {},
                                         s.get("name_en"), s.get("name_ar", ""))}
-            for s in c.get("subcategories", []) if visible(s)
+            for s in dict_list(c.get("subcategories")) if visible(s)
         ]
-        def localize_field(f):
+        def localize_field(f, depth=0):
             nf = {**f}
             flabels = f.get("labels") or {}
             nf["label"] = display_label(f, flabels, f.get("label_en"), f.get("label_ar", ""))
             if isinstance(f.get("options"), list):
-                detail = f.get("options_detail") or []
-                if len(detail) == len(f["options"]):
+                detail = f.get("options_detail")
+                if (isinstance(detail, (list, tuple))
+                        and len(detail) == len(f["options"])
+                        and all(isinstance(d, dict) for d in detail)):
                     pairs = [(d, ar) for d, ar in zip(detail, f["options"])
                              if visible(d)]
                     nf["options_ar"] = [ar for _d, ar in pairs]
@@ -504,11 +542,12 @@ def localize_categories(categories: list, lang: str, country: str = None) -> lis
                     nf["options_ar"] = list(f["options"])
                     nf["options"] = [t_option(opt, lang) for opt in f["options"]]
             if f.get("variants"):
-                nf["variants"] = [localize_field(v) for v in f["variants"]
-                                  if visible(v)]
+                nf["variants"] = ([localize_field(v, depth + 1)
+                                   for v in dict_list(f.get("variants"))
+                                   if visible(v)] if depth < 10 else [])
             return nf
 
-        nc["fields"] = [localize_field(f) for f in c.get("fields", [])
+        nc["fields"] = [localize_field(f) for f in dict_list(c.get("fields"))
                         if visible(f)]
         out.append(nc)
     return out

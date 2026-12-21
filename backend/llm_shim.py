@@ -59,6 +59,10 @@ if not _USING_EMERGENT:
         """Wraps a base64-encoded image so it can be passed to `send_message`."""
 
         def __init__(self, image_base64: str, mime_type: str = "image/jpeg"):
+            if not isinstance(image_base64, str):
+                image_base64 = ""
+            if not isinstance(mime_type, str) or not mime_type:
+                mime_type = "image/jpeg"
             if image_base64.startswith("data:"):
                 try:
                     head, image_base64 = image_base64.split(",", 1)
@@ -73,15 +77,15 @@ if not _USING_EMERGENT:
         """A single turn from the user. May include image attachments."""
 
         def __init__(self, text: str = "", file_contents: Optional[List[ImageContent]] = None):
-            self.text = text or ""
-            self.file_contents = file_contents or []
+            self.text = text if isinstance(text, str) else ""
+            self.file_contents = list(file_contents) if isinstance(file_contents, (list, tuple)) else []
 
     class LlmChat:  # type: ignore[no-redef]
         """Drop-in replacement for the subset of `emergentintegrations.llm.chat.LlmChat`
         actually used in this codebase."""
 
         def __init__(self, api_key: str, session_id: str = "", system_message: str = ""):
-            if not api_key:
+            if not isinstance(api_key, str) or not api_key:
                 raise ValueError("LlmChat: api_key is required")
             if api_key.startswith("sk-emergent-"):
                 # User is on production without emergentintegrations but with an
@@ -93,20 +97,20 @@ if not _USING_EMERGENT:
                     "  2) Set GEMINI_API_KEY to a real key from https://aistudio.google.com/"
                 )
             self.api_key = api_key
-            self.session_id = session_id
-            self.system_message = system_message or ""
+            self.session_id = session_id if isinstance(session_id, str) else ""
+            self.system_message = system_message if isinstance(system_message, str) else ""
             self._provider = "gemini"
             self._model_name = "gemini-2.5-flash"
             self._client: Optional[genai.Client] = None
             self._history: List[genai_types.Content] = []
 
         def with_model(self, provider: str, model: str) -> "LlmChat":
-            if (provider or "").lower() not in ("gemini", "google"):
+            if not isinstance(provider, str) or provider.lower() not in ("gemini", "google"):
                 logger.warning(
                     "LlmChat shim: provider %r unsupported in fallback mode; using gemini",
                     provider,
                 )
-            if model:
+            if isinstance(model, str) and model:
                 self._model_name = model
             return self
 
@@ -117,18 +121,23 @@ if not _USING_EMERGENT:
 
         def _build_parts(self, msg: UserMessage) -> List[genai_types.Part]:
             parts: List[genai_types.Part] = []
-            if msg.text:
+            if isinstance(getattr(msg, "text", None), str) and msg.text:
                 parts.append(genai_types.Part.from_text(text=msg.text))
-            for img in msg.file_contents or []:
+            for img in msg.file_contents if isinstance(getattr(msg, "file_contents", None), (list, tuple)) else []:
                 try:
-                    data = base64.b64decode(img.image_base64)
+                    raw = getattr(img, "image_base64", "")
+                    if not isinstance(raw, str) or not raw:
+                        continue
+                    data = base64.b64decode(raw)
+                    if not data:
+                        continue
                 except Exception as e:
                     logger.warning("LlmChat shim: bad base64 image skipped: %s", e)
                     continue
                 parts.append(
                     genai_types.Part.from_bytes(
                         data=data,
-                        mime_type=img.mime_type or "image/jpeg",
+                        mime_type=img.mime_type if isinstance(getattr(img, "mime_type", None), str) and img.mime_type else "image/jpeg",
                     )
                 )
             return parts

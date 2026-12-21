@@ -166,10 +166,15 @@ _LETTER_MAP = str.maketrans({
 
 
 def normalize_keyword(text) -> str:
-    """Canonical form for cannibalization comparison."""
-    if not text:
+    """Canonical form for cannibalization comparison.
+
+    Non-string stored values (dict/list/huge int from a corrupt
+    evidence row) normalize to "" instead of minting a fake keyword
+    via str() or crashing on the int->str digit limit.
+    """
+    if not isinstance(text, str) or not text:
         return ""
-    s = _TASHKEEL_RE.sub("", str(text))
+    s = _TASHKEEL_RE.sub("", text[:500])
     s = s.translate(_DIGIT_MAP).translate(_LETTER_MAP)
     s = _PUNCT_RE.sub(" ", s)
     return re.sub(r"\s+", " ", s.lower().strip())
@@ -371,7 +376,8 @@ def load_registry(path=EVIDENCE_PATH):
         if not isinstance(row, dict) or row.get("status") == "excluded":
             continue
         key = (normalize_keyword(row.get("keyword_ar")),
-               row.get("country"), row.get("intent"))
+               row.get("country") if isinstance(row.get("country"), str) else None,
+               row.get("intent") if isinstance(row.get("intent"), str) else None)
         claims.setdefault(key, []).append(row)
     kept = []
     for seed in seeds:
@@ -405,7 +411,9 @@ def looks_like_pii(text) -> bool:
     Price/spec numbers stay: كامري 2020 ب5000 (groups 4+4, 8 digits)
     and 20000 إلى 30000 (groups of 5) are demand, not PII.
     """
-    s = str(text or "")
+    if not isinstance(text, str):
+        return True  # fail closed: unshaped query never enters demand
+    s = text[:2000]
     if _EMAIL_RE.search(s) or _URL_RE.search(s):
         return True
     s = s.translate(_DIGIT_MAP)
@@ -432,6 +440,8 @@ def _safe_count(value):
     keyword-evidence report instead of treating the counter as 0.
     Huge ints are capped so one corrupt doc cannot dominate demand.
     """
+    if isinstance(value, bool):
+        return 0  # stored True must not mint a count of 1
     try:
         return max(0, min(int(value or 0), 1_000_000_000))
     except (TypeError, ValueError, OverflowError):
@@ -450,12 +460,28 @@ def internal_search_evidence_rows(search_term_docs, min_count=1):
     ``target_page``/``category_key`` stay None until a human maps the
     term; such rows must not be copied into the evidence file as-is.
     """
+    if isinstance(min_count, bool) or not isinstance(
+            min_count, (int, float)):
+        min_count = 1
+    elif min_count != min_count or min_count == float("inf"):
+        min_count = 1  # nan/inf must not keep-all / drop-all silently
     groups = {}
-    for doc in search_term_docs or []:
-        query = str(doc.get("q") or "").strip()
-        if not query or looks_like_pii(query):
+    if not isinstance(search_term_docs, (list, tuple)):
+        return []
+    for doc in search_term_docs:
+        if not isinstance(doc, dict):
+            continue  # one corrupt doc must not 500 the whole report
+        raw_q = doc.get("q")
+        if not isinstance(raw_q, str):
+            continue  # dict/list q must not mint a fake keyword
+        query = raw_q.strip()
+        if not query or len(query) > 200 or looks_like_pii(query):
             continue
-        country = str(doc.get("country_code") or "").upper() or None
+        raw_country = doc.get("country_code")
+        country = (raw_country.strip().upper()
+                   if isinstance(raw_country, str) else None)
+        if country not in COUNTRIES:
+            country = None  # never invent a market from stored junk
         key = (normalize_keyword(query), country)
         group = groups.get(key)
         if group is None:
@@ -479,7 +505,8 @@ def internal_search_evidence_rows(search_term_docs, min_count=1):
         if count > group["_best"]:
             group["_best"] = count
             group["keyword_ar"] = query
-        last_seen = str(doc.get("last_seen") or "")
+        raw_seen = doc.get("last_seen")
+        last_seen = raw_seen[:32] if isinstance(raw_seen, str) else ""
         if last_seen and (not group["last_seen"]
                           or last_seen > group["last_seen"]):
             group["last_seen"] = last_seen
@@ -714,7 +741,8 @@ def _validate_row(row, where, problems):
     unknown = sorted(set(row) - set(ROW_FIELDS))
     if unknown:
         problems.append(f"{where}: unknown fields {unknown}")
-    if not str(row.get("keyword_ar") or "").strip():
+    if not isinstance(row.get("keyword_ar"), str) \
+            or not row["keyword_ar"].strip():
         problems.append(f"{where}: keyword_ar is required")
     if row.get("country") not in COUNTRIES:
         problems.append(
@@ -762,8 +790,10 @@ def _validate_row(row, where, problems):
     evidence_date = row.get("evidence_date")
     if evidence_date is not None:
         try:
-            parsed = date.fromisoformat(str(evidence_date))
-            if str(evidence_date) != parsed.isoformat():
+            if not isinstance(evidence_date, str):
+                raise ValueError
+            parsed = date.fromisoformat(evidence_date)
+            if evidence_date != parsed.isoformat():
                 raise ValueError
             if parsed > date.today():
                 problems.append(
@@ -778,7 +808,8 @@ def _validate_row(row, where, problems):
             problems.append(
                 f"{where}: {row['status']} row has evidence_class "
                 f"{evidence_class!r}; generated-pending is not publishable")
-        if not str(row.get("evidence_source") or "").strip():
+        if not isinstance(row.get("evidence_source"), str) \
+                or not row["evidence_source"].strip():
             problems.append(
                 f"{where}: {row['status']} row missing evidence_source")
         if not evidence_date:
@@ -808,6 +839,10 @@ def validate_registry(rows, strict_candidates=False):
     problems with ``strict_candidates=True``).
     """
     problems, warnings = [], []
+    if not isinstance(rows, (list, tuple)):
+        return ["registry rows is not a list"], []
+    rows = list(rows)
+
     for i, row in enumerate(rows):
         label = (row.get("keyword_ar") if isinstance(row, dict) else None)
         _validate_row(row, f"row {i} ({label!r})", problems)
@@ -817,8 +852,10 @@ def validate_registry(rows, strict_candidates=False):
     for i, row in enumerate(rows):
         if not isinstance(row, dict):
             continue
-        key = (normalize_keyword(row.get("keyword_ar")), row.get("country"),
-               row.get("intent"), row.get("target_page"))
+        key = (normalize_keyword(row.get("keyword_ar")),
+               row.get("country") if isinstance(row.get("country"), str) else None,
+               row.get("intent") if isinstance(row.get("intent"), str) else None,
+               row.get("target_page") if isinstance(row.get("target_page"), str) else None)
         if key in seen:
             problems.append(
                 f"row {i} ({row.get('keyword_ar')!r}): exact duplicate "
@@ -831,8 +868,9 @@ def validate_registry(rows, strict_candidates=False):
     for row in rows:
         if not isinstance(row, dict) or not row.get("target_page"):
             continue
-        key = (normalize_keyword(row.get("keyword_ar")), row.get("country"),
-               row.get("intent"))
+        key = (normalize_keyword(row.get("keyword_ar")),
+               row.get("country") if isinstance(row.get("country"), str) else None,
+               row.get("intent") if isinstance(row.get("intent"), str) else None)
         by_keyword.setdefault(key, []).append(row)
     for (keyword, country, intent), group in sorted(by_keyword.items()):
         targets = sorted({r["target_page"] for r in group})
@@ -855,15 +893,17 @@ def validate_registry(rows, strict_candidates=False):
         else:
             warnings.append(message + " [candidate resolution queue]")
     excluded_keys = {
-        (normalize_keyword(r.get("keyword_ar")), r.get("country"),
-         r.get("intent"))
+        (normalize_keyword(r.get("keyword_ar")),
+         r.get("country") if isinstance(r.get("country"), str) else None,
+         r.get("intent") if isinstance(r.get("intent"), str) else None)
         for r in rows if isinstance(r, dict)
         and r.get("status") == "excluded"}
     for row in rows:
         if not isinstance(row, dict):
             continue
         key = (normalize_keyword(row.get("keyword_ar")),
-               row.get("country"), row.get("intent"))
+               row.get("country") if isinstance(row.get("country"), str) else None,
+               row.get("intent") if isinstance(row.get("intent"), str) else None)
         if row.get("status") in ("approved", "published") \
                 and key in excluded_keys:
             problems.append(
@@ -876,11 +916,18 @@ def validate_registry(rows, strict_candidates=False):
 
 def registry_summary(rows):
     """Counts for reports/CLI census."""
+    if not isinstance(rows, (list, tuple)):
+        rows = []
+
     def count(field):
         out = {}
         for row in rows:
             if isinstance(row, dict):
-                out[row.get(field)] = out.get(row.get(field), 0) + 1
+                value = row.get(field)
+                if not isinstance(value, (str, int)) \
+                        or isinstance(value, bool):
+                    value = None  # unhashable stored junk, not a bucket
+                out[value] = out.get(value, 0) + 1
         return dict(sorted(out.items(), key=lambda kv: str(kv[0])))
 
     return {

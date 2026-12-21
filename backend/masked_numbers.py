@@ -57,7 +57,18 @@ def masked_status(config: dict, country_code: Optional[str] = None) -> dict:
                     countries.append(code)
     provider = masked.get("provider")
     provider_configured = isinstance(provider, str) and bool(provider.strip())
-    cc = str(country_code or "").strip().upper()
+    # country_code arrives from the request: only a real short string is
+    # a country. Anything else present-but-malformed (huge JSON int —
+    # str() of it raises past the 4300-digit limit — bool, list, dict)
+    # fails closed as a non-matching code, never crashes the status/call
+    # path and never reads as "no country filter" (None/"" only).
+    if country_code is None or (isinstance(country_code, str)
+                                and not country_code.strip()):
+        cc = ""
+    elif isinstance(country_code, str) and len(country_code) <= 16:
+        cc = country_code.strip().upper()
+    else:
+        cc = "\x00invalid"
     configured = bool(masked.get("enabled") is True and provider_configured
                       and (not cc or cc in countries))
     return {

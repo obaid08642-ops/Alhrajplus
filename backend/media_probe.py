@@ -35,13 +35,26 @@ PROBE_TIMEOUT_SECONDS = 5
 _RANGE_BYTES = 2 * 1024 * 1024
 
 
+def _env_flag(env, name) -> str:
+    # Stored/imported env shapes are untrusted: only a real mapping
+    # with real string values counts. str() on a huge int crashes
+    # (4300-digit limit) and a non-mapping has no .get — probing
+    # must never break posting, so anything else is unset.
+    if not isinstance(env, dict):
+        try:
+            env = dict(env)
+        except Exception:
+            return ""
+    value = env.get(name)
+    return value.strip().lower() if isinstance(value, str) else ""
+
+
 def probe_mode(env=None) -> str:
     env = os.environ if env is None else env
-    if str(env.get("SHORT_VIDEO_PROBE") or "").strip().lower() \
-            in ("off", "0", "false", "no"):
+    if _env_flag(env, "SHORT_VIDEO_PROBE") in ("off", "0", "false", "no"):
         return "off"
-    if str(env.get("SHORT_VIDEO_PROBE_REQUIRED") or "").strip() \
-            .lower() in ("1", "true", "yes", "on"):
+    if _env_flag(env, "SHORT_VIDEO_PROBE_REQUIRED") \
+            in ("1", "true", "yes", "on"):
         return "required"
     return "best_effort"
 
@@ -65,7 +78,7 @@ def parse_mp4_duration(data: bytes):
     caller may pass either range); inside moov, scans for mvhd.
     Version 0: 32-bit timescale/duration; version 1: 64-bit.
     """
-    if not data or len(data) < 16:
+    if not isinstance(data, (bytes, bytearray)) or len(data) < 16:
         return None
     idx = data.find(b"mvhd")
     while idx != -1:
@@ -120,7 +133,7 @@ def _ebml_vint(data, pos):
 def parse_webm_duration(data: bytes):
     """Seconds from a WebM/Matroska Segment Info Duration, or
     None. Duration is in TimestampScale units (default 1ms)."""
-    if not data or len(data) < 16:
+    if not isinstance(data, (bytes, bytearray)) or len(data) < 16:
         return None
     scale = 1_000_000  # ns per tick, Matroska default
     duration_ticks = None
@@ -186,8 +199,11 @@ def ffprobe_duration(url, *, runner=None, which=None):
         return None
     try:
         payload = json.loads(proc.stdout or "{}")
-        seconds = float(payload["format"]["duration"])
-    except (ValueError, KeyError, TypeError):
+        raw = payload["format"]["duration"]
+        if isinstance(raw, bool):
+            return None
+        seconds = float(raw)
+    except (ValueError, KeyError, TypeError, OverflowError):
         return None
     return seconds if math.isfinite(seconds) and seconds > 0 else None
 
@@ -260,6 +276,13 @@ def probe_url_duration(url, *, env=None, runner=None, which=None,
     return None, None, "unavailable"
 
 
+def _finite(value) -> bool:
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 def enforce_measured(short_video: dict, *, videos, env=None,
                      probe=None) -> dict:
     """Apply the probe to a validated short_video block.
@@ -271,17 +294,25 @@ def enforce_measured(short_video: dict, *, videos, env=None,
     unless probe mode is "required" (fail closed).
     """
     from adjacent_features import SHORT_VIDEO_MAX_SECONDS
-    if not short_video:
+    if not isinstance(short_video, dict) or not short_video:
         return short_video
     mode = probe_mode(env)
     if mode == "off":
         return {**short_video, "duration_probe": "disabled"}
-    url = next((v for v in (videos or [])
+    # A bare string is one URL, not an iterable of 1-char URLs;
+    # any other non-list/tuple shape simply has no probeable URL.
+    if isinstance(videos, str):
+        videos = [videos]
+    elif not isinstance(videos, (list, tuple)):
+        videos = []
+    url = next((v for v in videos
                 if isinstance(v, str) and v), None)
     probe = probe or (lambda u: probe_url_duration(u, env=env))
     seconds, source, status = probe(url)
-    if status == "measured" and (seconds is None
-                                  or not math.isfinite(seconds)):
+    if status == "measured" and (
+            isinstance(seconds, bool)
+            or not isinstance(seconds, (int, float))
+            or not _finite(seconds)):
         # A non-finite "measurement" is no measurement: never
         # label the declaration measured, never raise the
         # over-limit message for it.
