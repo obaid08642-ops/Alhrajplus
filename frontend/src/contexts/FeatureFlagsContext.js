@@ -12,6 +12,21 @@ export const DEFAULT_FEATURE_FLAGS = Object.freeze({
 
 const FeatureFlagsContext = createContext({ flags: DEFAULT_FEATURE_FLAGS, ready: false });
 
+// Only real booleans may override a default: a malformed payload value such
+// as "false", 0 or null must never flip a flag (above all the KYC gate,
+// which stays off until legal sign-off), and prototype keys are not flags.
+function sanitizeFeatureFlags(payloadFlags) {
+    const flags = { ...DEFAULT_FEATURE_FLAGS };
+    if (!payloadFlags || typeof payloadFlags !== "object" || Array.isArray(payloadFlags)) {
+        return flags;
+    }
+    for (const [name, value] of Object.entries(payloadFlags)) {
+        if (name === "prototype" || name in Object.prototype) continue;
+        if (typeof value === "boolean") flags[name] = value;
+    }
+    return flags;
+}
+
 export function FeatureFlagsProvider({ children }) {
     const [flags, setFlags] = useState(DEFAULT_FEATURE_FLAGS);
     const [ready, setReady] = useState(false);
@@ -20,8 +35,8 @@ export function FeatureFlagsProvider({ children }) {
         let active = true;
         getFeatureFlags()
             .then((payload) => {
-                if (active && payload?.flags && typeof payload.flags === "object") {
-                    setFlags({ ...DEFAULT_FEATURE_FLAGS, ...payload.flags });
+                if (active) {
+                    setFlags(sanitizeFeatureFlags(payload?.flags));
                 }
             })
             .catch(() => {})
@@ -35,7 +50,11 @@ export function FeatureFlagsProvider({ children }) {
 
 export function useFeatureFlag(name) {
     const { flags } = useContext(FeatureFlagsContext);
-    return flags[name] !== false;
+    // Fail closed: only an own boolean true enables a flag, so unknown,
+    // mistyped or prototype names ("toString", "constructor") stay off.
+    return typeof name === "string"
+        && Object.prototype.hasOwnProperty.call(flags, name)
+        && flags[name] === true;
 }
 
 export function useFeatureFlags() {
