@@ -808,6 +808,24 @@ async function deleteListing(request: Request, env: Env, id: string): Promise<Re
   return jsonNoStore({ success: true, id, status: 'deleted' });
 }
 
+// Publish coin hook: first transition to active awards publish_coins once
+// per listing (idempotent in phase5-coins). Dynamic import avoids the
+// listings<->coins module cycle. Never fails the transition itself.
+async function publishCoinHook(
+  env: Env, db: D1Database, sellerId: string, country: string, listingId: string,
+): Promise<{ awarded: number; replayed: boolean; reason: string }> {
+  try {
+    const { awardPublishCoins } = await import('./phase5-coins.ts');
+    return await awardPublishCoins(db, env, { sellerId, country, listingId });
+  } catch (err) {
+    console.error(JSON.stringify({
+      event: 'coins.publish_hook_failed', country, listing_id: listingId,
+      error: String((err as Error)?.message ?? err),
+    }));
+    return { awarded: 0, replayed: false, reason: 'unavailable' };
+  }
+}
+
 async function ownerAction(
   request: Request,
   env: Env,
@@ -854,6 +872,11 @@ async function ownerAction(
     return errorJson(409, 'version_conflict', 'version_conflict');
   }
   const row = await loadListing(actor.db, id);
+  if (to === 'active' && (action === 'publish' || action === 'republish')) {
+    const coins = await publishCoinHook(
+      env, actor.db, actor.user.id, existing.country_code, id);
+    return jsonNoStore({ ...publicListing(row!), coins_awarded: coins.awarded });
+  }
   return jsonNoStore(publicListing(row!));
 }
 
@@ -909,6 +932,11 @@ async function moderateListing(
     return errorJson(409, 'version_conflict', 'version_conflict');
   }
   const updated = await loadListing(actor.db, id);
+  if (to === 'active') {
+    const coins = await publishCoinHook(
+      env, actor.db, row.seller_id, row.country_code, id);
+    return jsonNoStore({ ...publicListing(updated!), coins_awarded: coins.awarded });
+  }
   return jsonNoStore(publicListing(updated!));
 }
 

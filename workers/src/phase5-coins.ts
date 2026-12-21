@@ -305,11 +305,17 @@ function publicLedgerRow(row: LedgerRow): Body {
   };
 }
 
-async function balanceOf(db: D1Database, userId: string): Promise<number> {
+// Balance is PER COUNTRY: a user who switches account country keeps the
+// old country's ledger frozen there; it must never fund spends (or inflate
+// balance_after) in the new country. Every SUM(delta) in this module is
+// therefore country-filtered.
+async function balanceOf(
+  db: D1Database, userId: string, country: string,
+): Promise<number> {
   const row = await db.prepare(
     'SELECT COALESCE(SUM(delta), 0) AS balance FROM coins_ledger ' +
-    'WHERE user_id = ?',
-  ).bind(userId).first<{ balance: number }>();
+    'WHERE user_id = ? AND country_code = ?',
+  ).bind(userId, country).first<{ balance: number }>();
   return row?.balance ?? 0;
 }
 
@@ -384,18 +390,19 @@ async function creditOnce(
       'INSERT INTO coins_ledger (id, user_id, country_code, delta, ' +
       'balance_after, reason, ref_type, ref_id, idempotency_key, created_at) ' +
       'SELECT ?, ?, ?, ?, ' +
-      '(SELECT COALESCE(SUM(delta), 0) FROM coins_ledger WHERE user_id = ?) + ?, ' +
+      '(SELECT COALESCE(SUM(delta), 0) FROM coins_ledger ' +
+      'WHERE user_id = ? AND country_code = ?) + ?, ' +
       '?, ?, ?, ?, ? ' +
       'WHERE (SELECT COALESCE(SUM(delta), 0) FROM coins_ledger ' +
-      'WHERE user_id = ? AND delta > 0 AND created_at >= ? ' +
+      'WHERE user_id = ? AND country_code = ? AND delta > 0 AND created_at >= ? ' +
       "AND reason NOT IN ('migration_opening', 'admin_grant', 'admin_adjust')) " +
       '+ ? <= ? ' +
       'AND NOT EXISTS (SELECT 1 FROM coins_ledger WHERE idempotency_key = ?)',
     ).bind(
       ledgerId, user.id, user.country_code, opts.amount,
-      user.id, opts.amount,
+      user.id, user.country_code, opts.amount,
       opts.reason, opts.refType, opts.refId, opts.idempotencyKey, now,
-      user.id, monthStart, opts.amount, opts.monthlyCap,
+      user.id, user.country_code, monthStart, opts.amount, opts.monthlyCap,
       opts.idempotencyKey,
     ),
     auditStmt(db, actor, opts.action, 'coins_ledger', ledgerId, {
@@ -513,7 +520,7 @@ async function coinsLedger(actor: Actor, url: URL): Promise<Response> {
   return jsonNoStore({
     items,
     transactions: items,
-    balance: await balanceOf(actor.db, actor.user.id),
+    balance: await balanceOf(actor.db, actor.user.id, actor.user.country_code),
     total: total?.n ?? 0,
     limit,
     offset,
@@ -633,7 +640,7 @@ async function spendCoins(
       product_id: product.id,
       kind: product.kind,
       amount: product.cost,
-      balance: await balanceOf(actor.db, actor.user.id),
+      balance: await balanceOf(actor.db, actor.user.id, actor.user.country_code),
       listing_id: listingId,
       boosted_until: listing?.boosted_until
         ? iso(listing.boosted_until) : null,
@@ -663,16 +670,17 @@ async function spendCoins(
       'INSERT INTO coins_ledger (id, user_id, country_code, delta, ' +
       'balance_after, reason, ref_type, ref_id, idempotency_key, created_at) ' +
       'SELECT ?, ?, ?, ?, ' +
-      '(SELECT COALESCE(SUM(delta), 0) FROM coins_ledger WHERE user_id = ?) - ?, ' +
+      '(SELECT COALESCE(SUM(delta), 0) FROM coins_ledger ' +
+      'WHERE user_id = ? AND country_code = ?) - ?, ' +
       '?, ?, ?, ?, ? ' +
       'WHERE (SELECT COALESCE(SUM(delta), 0) FROM coins_ledger ' +
-      'WHERE user_id = ?) >= ? ' +
+      'WHERE user_id = ? AND country_code = ?) >= ? ' +
       'AND NOT EXISTS (SELECT 1 FROM coins_ledger WHERE idempotency_key = ?)',
     ).bind(
       ledgerId, actor.user.id, actor.user.country_code, -product.cost,
-      actor.user.id, product.cost,
+      actor.user.id, actor.user.country_code, product.cost,
       `${product.kind}_spend`, 'listing', listingId, idempotencyKey, now,
-      actor.user.id, product.cost, idempotencyKey,
+      actor.user.id, actor.user.country_code, product.cost, idempotencyKey,
     ),
     // Boost extends from the later of now / current boosted_until, and
     // only when the spend row actually landed in this batch.
@@ -697,12 +705,12 @@ async function spendCoins(
       return jsonNoStore({
         ok: true, replayed: true, product_id: product.id,
         kind: product.kind, amount: product.cost,
-        balance: await balanceOf(actor.db, actor.user.id),
+        balance: await balanceOf(actor.db, actor.user.id, actor.user.country_code),
         listing_id: listingId, ledger: publicLedgerRow(raced),
       });
     }
     return err(403, 'insufficient_coins', {
-      balance: await balanceOf(actor.db, actor.user.id),
+      balance: await balanceOf(actor.db, actor.user.id, actor.user.country_code),
       required: product.cost,
     });
   }
@@ -715,7 +723,7 @@ async function spendCoins(
     kind: product.kind,
     amount: product.cost,
     duration_hours: product.duration_hours,
-    balance: row?.balance_after ?? await balanceOf(actor.db, actor.user.id),
+    balance: row?.balance_after ?? await balanceOf(actor.db, actor.user.id, actor.user.country_code),
     listing_id: listingId,
     is_boosted: true,
     boosted_until: iso(boostedUntil),
@@ -843,7 +851,7 @@ async function missionsList(actor: Actor): Promise<Response> {
   return jsonNoStore({
     coins: 'earned_only_never_money',
     country_code: actor.user.country_code,
-    balance: await balanceOf(actor.db, actor.user.id),
+    balance: await balanceOf(actor.db, actor.user.id, actor.user.country_code),
     items: MISSIONS.map((m) => {
       const done = Math.min(m.progress(progress), m.target);
       const claim = claimed.get(m.key);
@@ -982,7 +990,7 @@ async function qualifyReferrals(
   );
   const capGate =
     '(SELECT COALESCE(SUM(delta), 0) FROM coins_ledger WHERE user_id = ? ' +
-    'AND delta > 0 AND created_at >= ? ' +
+    'AND country_code = ? AND delta > 0 AND created_at >= ? ' +
     "AND reason NOT IN ('migration_opening', 'admin_grant', 'admin_adjust')) " +
     '+ ? <= ?';
   const creditStmt = (
@@ -991,13 +999,15 @@ async function qualifyReferrals(
     'INSERT INTO coins_ledger (id, user_id, country_code, delta, ' +
     'balance_after, reason, ref_type, ref_id, idempotency_key, created_at) ' +
     'SELECT ?, ?, ?, ?, ' +
-    '(SELECT COALESCE(SUM(delta), 0) FROM coins_ledger WHERE user_id = ?) + ?, ' +
+    '(SELECT COALESCE(SUM(delta), 0) FROM coins_ledger ' +
+    'WHERE user_id = ? AND country_code = ?) + ?, ' +
     "'referral', 'referral_event', ?, ?, ? " +
     `WHERE ${capGate} ` +
     'AND NOT EXISTS (SELECT 1 FROM coins_ledger WHERE idempotency_key = ?)',
   ).bind(
-    newId(), userId, country, amount, userId, amount,
-    eventId, key, now, userId, monthStart, amount, cfg.monthly_earn_cap, key,
+    newId(), userId, country, amount, userId, country, amount,
+    eventId, key, now, userId, country, monthStart, amount,
+    cfg.monthly_earn_cap, key,
   );
   for (const event of results) {
     const referrerKey = `referral:${event.id}:referrer`;
@@ -1501,6 +1511,53 @@ const PRIVATE_POST = new Set([
   '/api/coins/claim-welcome-bonus', '/api/wallet/claim-welcome-bonus',
   '/api/coins/spend', '/api/wallet/spend',
 ]);
+
+
+/**
+ * Publish coin hook (Phase 5 gap): award economy_config.publish_coins
+ * exactly once per listing when it first becomes active. Idempotency key
+ * is per listing, so moderate-approve + owner publish/republish races and
+ * retries can never double-pay; the monthly earn cap still applies (a
+ * capped award is skipped, never queued as a debt). Best-effort by design:
+ * callers must not fail a moderation/publish transition because the coins
+ * tables are unmigrated — the return value says honestly what happened.
+ */
+export async function awardPublishCoins(
+  db: D1Database, env: Env,
+  opts: { sellerId: string; country: string; listingId: string },
+): Promise<{ awarded: number; replayed: boolean; reason: string }> {
+  try {
+    const cfg = await loadConfig(db, opts.country, env);
+    if (cfg.publish_coins <= 0) return { awarded: 0, replayed: false, reason: 'disabled' };
+    const actor = {
+      db,
+      user: { id: opts.sellerId, country_code: opts.country },
+    } as unknown as Actor;
+    const result = await creditOnce(actor, {
+      amount: cfg.publish_coins,
+      reason: 'publish_listing',
+      refType: 'listing',
+      refId: opts.listingId,
+      idempotencyKey: `publish:${opts.listingId}`,
+      monthlyCap: cfg.monthly_earn_cap,
+      action: 'coins.publish_award',
+    });
+    if ('error' in result) {
+      return { awarded: 0, replayed: false, reason: 'monthly_earn_cap_reached' };
+    }
+    return {
+      awarded: result.replayed ? 0 : cfg.publish_coins,
+      replayed: result.replayed,
+      reason: result.replayed ? 'already_awarded' : 'awarded',
+    };
+  } catch (err) {
+    console.error(JSON.stringify({
+      event: 'coins.publish_award_failed', country: opts.country,
+      listing_id: opts.listingId, error: String((err as Error)?.message ?? err),
+    }));
+    return { awarded: 0, replayed: false, reason: 'unavailable' };
+  }
+}
 
 export async function handlePhase5CoinsRoute(
   request: Request, env: Env, url: URL,

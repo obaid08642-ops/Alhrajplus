@@ -894,8 +894,9 @@ async function loadViewing(actor: Actor, viewingId: string,
 }
 async function coinBalance(actor: Actor, userId: string): Promise<number> {
   const row = await actor.db.prepare(
-    'SELECT COALESCE(SUM(delta), 0) AS balance FROM coins_ledger WHERE user_id = ?',
-  ).bind(userId).first<{ balance: number }>();
+    'SELECT COALESCE(SUM(delta), 0) AS balance FROM coins_ledger ' +
+    'WHERE user_id = ? AND country_code = ?',
+  ).bind(userId, actor.country).first<{ balance: number }>();
   return row?.balance ?? 0;
 }
 /** Idempotent earned-coin move; returns false if the key already ran. */
