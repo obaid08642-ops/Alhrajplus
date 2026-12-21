@@ -102,3 +102,48 @@ test("gate fallback covers city and country-category", () => {
     expect(landingGate("city", cap(10, 3)).indexable).toBe(true);
     expect(landingGate("country-category", cap(10, 3)).indexable).toBe(true);
 });
+
+test("malformed prices/counts never coerce into facts or gate verdicts", () => {
+    expect(honestPrice(listing({ price: true }))).toBeNull();
+    expect(honestPrice(listing({ price: [500] }))).toBeNull();
+    expect(honestPrice(listing({ price: "0x10" }))).toBeNull();
+    expect(honestPrice(listing({ price: " 50000 " }))).toBe(50000);
+    expect(factCapsule([listing()], true).count).toBe(1);
+    expect(factCapsule([listing()], -5).count).toBe(1);
+    expect(factCapsule([listing()], [42]).count).toBe(1);
+    expect(landingGate("constructor", { count: 100, distinctSellers: 99 }))
+        .toEqual({ state: "indexable", indexable: true, threshold: 8, minSellers: 3 });
+    expect(landingGate("city", { count: true, distinctSellers: true }).indexable)
+        .toBe(false);
+    expect(landingGate("city", { count: "10", distinctSellers: "3" }).indexable)
+        .toBe(true);
+});
+
+test("entryBySlug/pathFromUrl reject malformed and off-site values", () => {
+    expect(entryBySlug("toyota", "toyota")).toBeNull();
+    expect(entryBySlug({ key: "toyota" }, "toyota")).toBeNull();
+    expect(entryBySlug([{ key: "", label: "" }], "")).toBeNull();
+    expect(pathFromUrl("//evil.example/phish")).toBe("");
+    expect(pathFromUrl("/\\evil.example")).toBe("");
+    expect(pathFromUrl("javascript:alert(1)")).toBe("");
+    expect(pathFromUrl({})).toBe("");
+});
+
+test("landingFromEndpoint rejects malformed canonical/count, drops bad hrefs", () => {
+    const base = { gate: { indexable: true } };
+    expect(landingFromEndpoint({ ...base, canonical_path: {}, count: 3 })).toBeNull();
+    expect(landingFromEndpoint({ ...base, canonical_path: "/x", count: true })).toBeNull();
+    const landing = landingFromEndpoint({
+        ...base, canonical_path: "/x", count: 12,
+        price_min: { bad: 1 }, distinct_sellers: "many", labels: ["x"],
+        siblings: { cities: [
+            { label: "a", path: "javascript:alert(1)" },
+            { label: "b", path: "//evil.example/p" },
+            { label: "c", path: "/city/x" },
+        ], models: [], categories: [], sectors: [] },
+    });
+    expect(landing.priceMin).toBeNull();
+    expect(landing.distinctSellers).toBeNull();
+    expect(landing.labels).toEqual({});
+    expect(landing.siblings.cities).toEqual([{ label: "c", href: "/city/x" }]);
+});
