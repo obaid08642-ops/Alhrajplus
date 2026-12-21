@@ -64,9 +64,15 @@ new_sqlite_classes = ["AuctionDO"]
 
 # Cron Triggers (free tier: 5) — enable per phase, do not enable early:
 # Phase 2/5: listing expiry + renewal reminders, counter flush from outbox.
-# Phase 6:   daily digest. Phase 7: browse snapshot rebuild to R2.
+# Phase 6:   daily digest enqueue (hourly/daily ticks, job-deduped per
+#            country-local day) + 1-minute tick draining broadcast/digest
+#            job chunks (50 recipients/invocation, max 5000/job) and
+#            quiet-hours deferred pushes. NO Queues binding yet: the D1
+#            notification_broadcast_jobs table is the durable queue until
+#            the owner enables Cloudflare Queues.
+# Phase 7: browse snapshot rebuild to R2.
 [triggers]
-crons = ["0 * * * *", "0 3 * * *"]
+crons = ["* * * * *", "0 * * * *", "0 3 * * *"]
 
 # Observability on the free tier; keep logs sampled, no PII in log lines.
 [observability]

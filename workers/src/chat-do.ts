@@ -49,6 +49,7 @@ import {
   type EngineEvent,
   type EngineResult,
 } from './chat-engine.ts';
+import { pushChatMessage } from './phase6-notifications.ts';
 
 interface SocketEntry { socket: WebSocket; userId: string }
 
@@ -255,6 +256,23 @@ export class ChatDO extends SerializedRoom {
     } catch { /* presence is best-effort; chat itself must not fail on it */ }
   }
 
+  /** Phase 6: push transport for a newly stored chat message. The
+   *  engine batch already wrote the durable inbox row; this honors
+   *  preferences/mutes/quiet hours and is idempotent per message.
+   *  Best-effort: a push failure (or unmigrated Phase 6 tables) must
+   *  never fail the stored message. Deduped retries do not re-push. */
+  private async pushChatHook(ctx: ChatCtx, result: EngineResult): Promise<void> {
+    try {
+      if (result.status !== 201 || result.body.deduped === true) return;
+      const message = result.body.message as { id?: unknown } | undefined;
+      if (!message || typeof message.id !== 'string') return;
+      await pushChatMessage(this.env, ctx.db, {
+        messageId: message.id, conversationId: ctx.conversationId,
+        fromUserId: ctx.actorId, country: ctx.country,
+      });
+    } catch { /* inbox row is durable; push is best-effort */ }
+  }
+
   private async dispatch(
     ctx: ChatCtx, body: Record<string, unknown>,
   ): Promise<EngineResult> {
@@ -264,17 +282,21 @@ export class ChatDO extends SerializedRoom {
       case 'send': {
         const parsed = validateSend(body.send);
         if ('error' in parsed) return badOp(parsed.error);
-        return sendMessage(ctx, parsed.value, asCreate(body.create));
+        const result = await sendMessage(ctx, parsed.value, asCreate(body.create));
+        await this.pushChatHook(ctx, result);
+        return result;
       }
       case 'share_location': {
         const parsed = validateSend(body.send);
         if ('error' in parsed) return badOp(parsed.error);
-        return shareLocation(ctx, parsed.value, asCreate(body.create), {
+        const result = await shareLocation(ctx, parsed.value, asCreate(body.create), {
           live: body.live === true,
           durationMs: typeof body.duration_ms === 'number'
             ? Math.min(24 * 3600_000, Math.max(60_000, body.duration_ms))
             : 3600_000,
         });
+        await this.pushChatHook(ctx, result);
+        return result;
       }
       case 'update_location_share': {
         if (typeof body.share_id !== 'string') return badOp('share_id_invalid');

@@ -49,6 +49,7 @@ import { handlePhase4AssistRoute } from './phase4-assist.ts';
 import { handlePhase5CoinsRoute } from './phase5-coins.ts';
 import { handlePhase5TrustRoute } from './phase5-trust.ts';
 import { handlePhase5AdminRoute, runPhase5Cron } from './phase5-admin.ts';
+import { handlePhase6Route, runPhase6Cron } from './phase6-notifications.ts';
 
 export { ChatDO, AuctionDO } from './chat-do.ts';
 
@@ -158,6 +159,11 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const phase5Admin = await handlePhase5AdminRoute(request, env, url);
   if (phase5Admin !== null) return phase5Admin;
 
+  // Phase 6 notifications (30 plan routes): inbox/mutes/preferences/push,
+  // admin broadcast/schedule/templates, cron daily digest.
+  const phase6 = await handlePhase6Route(request, env, url);
+  if (phase6 !== null) return phase6;
+
   const listingsResponse = await handleListingsRoute(request, env, url);
   if (listingsResponse !== null) return listingsResponse;
 
@@ -242,8 +248,13 @@ async function cleanupDb(db: D1Database, now: number): Promise<void> {
   }
 }
 
-export async function handleScheduled(env: Env): Promise<void> {
+export async function handleScheduled(env: Env, cron = ''): Promise<void> {
   const now = Date.now();
+  // 1-minute tick (Phase 6): drain ONE bounded broadcast/digest chunk
+  // budget + quiet-deferred pushes per DB only. Cleanup/Phase 5/digest
+  // enqueue stay on the hourly/daily ticks so the minute tick stays
+  // inside free-tier invocation budgets.
+  const minuteTick = cron === '* * * * *';
   const seen = new Set<D1Database>();
   const dbs: D1Database[] = [];
   if (env.DB) dbs.push(env.DB);
@@ -254,8 +265,13 @@ export async function handleScheduled(env: Env): Promise<void> {
   for (const db of dbs) {
     if (seen.has(db)) continue;
     seen.add(db);
-    await cleanupDb(db, now);
-    try { await runPhase5Cron({ ...env, DB: db }, now); } catch { /* phase5 tables not migrated yet */ }
+    if (!minuteTick) {
+      await cleanupDb(db, now);
+      try { await runPhase5Cron({ ...env, DB: db }, now); } catch { /* phase5 tables not migrated yet */ }
+    }
+    try {
+      await runPhase6Cron({ ...env, DB: db }, now, { digest: !minuteTick });
+    } catch { /* phase6 tables not migrated yet */ }
   }
 }
 
@@ -268,7 +284,7 @@ export default {
       return errorJson(500, 'internal_error', 'internal_error');
     }
   },
-  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
-    await handleScheduled(env);
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    await handleScheduled(env, controller.cron);
   },
 } satisfies ExportedHandler<Env>;
