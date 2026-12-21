@@ -11,11 +11,19 @@ async function invokePublicMcpTool(name, argumentsValue) {
             params: { name, arguments: argumentsValue },
         }),
     });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || payload?.error) {
-        throw new Error(payload?.error?.message || "Public marketplace tool request failed");
+    const rawPayload = typeof response?.json === "function"
+        ? await response.json().catch(() => ({}))
+        : {};
+    const payload = rawPayload && typeof rawPayload === "object" ? rawPayload : {};
+    if (!response?.ok || payload.error) {
+        const message = typeof payload.error?.message === "string" && payload.error.message
+            ? payload.error.message
+            : "Public marketplace tool request failed";
+        throw new Error(message);
     }
-    const text = payload?.result?.content?.find?.((item) => item?.type === "text")?.text;
+    const content = Array.isArray(payload.result?.content) ? payload.result.content : [];
+    const found = content.find((item) => item?.type === "text")?.text;
+    const text = typeof found === "string" && found ? found : "";
     if (!text) return payload?.result || {};
     try {
         return JSON.parse(text);
@@ -62,14 +70,23 @@ const PUBLIC_TOOLS = [
  */
 export function registerPublicWebMcp() {
     if (typeof window === "undefined") return undefined;
-    const modelContext = window.navigator?.modelContext;
-    if (!modelContext || typeof modelContext.provideContext !== "function") return undefined;
     try {
-        return modelContext.provideContext({
+        const modelContext = window.navigator?.modelContext;
+        if (!modelContext || typeof modelContext.provideContext !== "function") return undefined;
+        const registered = modelContext.provideContext({
             name: "haraj-plus-public-marketplace",
             description: "Read-only discovery of public, approved Haraj Plus marketplace listings.",
             tools: PUBLIC_TOOLS,
         });
+        // Some implementations register asynchronously: a rejected
+        // promise must be handled exactly like a synchronous throw.
+        if (registered && typeof registered.then === "function") {
+            return registered.catch((error) => {
+                console.info("[webmcp] public tools were not registered", error?.message || error);
+                return undefined;
+            });
+        }
+        return registered;
     } catch (error) {
         // WebMCP is an early-preview capability. A rejected registration must never
         // affect normal browsing or expose the exception to ordinary users.
