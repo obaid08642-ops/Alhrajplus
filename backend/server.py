@@ -11447,9 +11447,10 @@ async def trust_transparency(country_code: Optional[str] = None):
         {"$group": {"_id": None, "avg": {"$avg": "$stars"},
                     "count": {"$sum": 1}}},
     ]).to_list(length=1)
-    blind_count = int(blind_rows[0]["count"]) if blind_rows else 0
-    blind_avg = round(float(blind_rows[0]["avg"]), 2) \
-        if blind_rows else None
+    # Empty markets group to no row (Mongo) or one avg=None row
+    # (mongomock / non-numeric stars): honest 0/None, never 500.
+    blind_count, blind_avg = _tsweep.blind_rating_aggregate(
+        blind_rows)
     viewing_outcomes = await db.viewing_appointments.count_documents({
         "country_code": cc, "updated_at": {"$gte": since},
         "status": {"$in": ["completed", "no_show_reported"]}})
@@ -11470,7 +11471,7 @@ async def trust_transparency(country_code: Optional[str] = None):
         {"$group": {"_id": "$user_id"}},
         {"$count": "sellers"},
     ]).to_list(length=1)
-    active_sellers = int(seller_rows[0]["sellers"]) \
+    active_sellers = int(seller_rows[0].get("sellers") or 0) \
         if seller_rows else 0
     verified_sellers = 0
     if active_sellers:

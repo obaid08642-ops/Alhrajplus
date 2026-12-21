@@ -162,6 +162,76 @@ def test_gated_metric_withholds_below_gate():
     assert big["sample"] == 50
 
 
+def test_blind_rating_aggregate_empty_or_none_avg_is_honest():
+    # Real MongoDB: no row. mongomock / non-numeric stars:
+    # one row whose avg is None (the float(None) 500).
+    assert ts.blind_rating_aggregate([]) == (0, None)
+    assert ts.blind_rating_aggregate(None) == (0, None)
+    assert ts.blind_rating_aggregate(
+        [{"_id": None, "avg": None, "count": 0}]) == (0, None)
+    # Revealed rows exist but carry no numeric stars: the count
+    # stays a fact, the average stays null even past the gate.
+    count, avg = ts.blind_rating_aggregate(
+        [{"_id": None, "avg": None, "count": 9}])
+    assert (count, avg) == (9, None)
+    metric = ts.gated_metric("blind_rating_avg", avg, count)
+    assert metric["available"] is False
+    assert metric["value"] is None and metric["sample"] is None
+    # Malformed stored shapes fail closed, never crash or mint.
+    for rows in ([{}], ["legacy"], [{"avg": "5", "count": "9"}],
+                 [{"avg": True, "count": True}],
+                 [{"avg": float("nan"), "count": 9}],
+                 [{"avg": float("inf"), "count": -1}],
+                 [{"avg": 10 ** 400, "count": 10 ** 400}]):
+        count, avg = ts.blind_rating_aggregate(rows)
+        assert avg is None
+        assert ts.gated_metric(
+            "blind_rating_avg", avg, count)["available"] is False
+    # Healthy behaviour unchanged: count as-is, avg rounded to 2.
+    assert ts.blind_rating_aggregate(
+        [{"_id": None, "avg": 4.567, "count": 7}]) == (7, 4.57)
+    assert ts.blind_rating_aggregate(
+        [{"_id": None, "avg": 5, "count": 5}]) == (5, 5.0)
+
+
+def test_transparency_handler_empty_market_returns_zeros(
+        monkeypatch):
+    # End-to-end on the exact empty mongomock shape that 500'd:
+    # every count is an honest 0, every metric null/unavailable.
+    import asyncio
+
+    from mongomock_motor import AsyncMongoMockClient
+
+    import server
+
+    mock = AsyncMongoMockClient()["transparency_empty"]
+    monkeypatch.setattr(server, "db", mock)
+    out = asyncio.run(server.trust_transparency("SA"))
+    assert out["country_code"] == "SA"
+    assert out["counts"] and all(
+        value == 0 for value in out["counts"].values())
+    assert out["metrics"] and all(
+        metric["available"] is False
+        and metric["value"] is None
+        and metric["sample"] is None
+        for metric in out["metrics"])
+    # Healthy seeded ratings still publish past the gate.
+    now = datetime.now(timezone.utc).isoformat()
+
+    async def seed():
+        await mock.deal_ratings.insert_many([
+            {"country_code": "SA", "status": "revealed",
+             "revealed_at": now, "stars": stars}
+            for stars in (5, 4, 4, 4, 4)])
+
+    asyncio.run(seed())
+    out = asyncio.run(server.trust_transparency("SA"))
+    assert out["counts"]["revealed_blind_ratings"] == 5
+    blind = {m["key"]: m for m in out["metrics"]}["blind_rating_avg"]
+    assert blind["available"] is True
+    assert blind["value"] == 4.2 and blind["sample"] == 5
+
+
 # --- 6. min offer + seller offer ---------------------------------------
 
 def test_min_offer_validation_and_hidden_floor():

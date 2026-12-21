@@ -466,6 +466,41 @@ def gated_metric(key, value, denominator):
     }
 
 
+def blind_rating_aggregate(rows):
+    """(count, avg_or_None) from the transparency $group row.
+
+    An empty market is not one shape: real MongoDB returns no row,
+    mongomock returns one row with avg=None/count=0, and revealed
+    ratings whose stars are missing/non-numeric group to avg=None
+    with a real count. All of those are honest zero/null answers,
+    never a float(None) crash and never an invented average; a
+    malformed count/avg likewise fails closed to 0/None. A healthy
+    numeric average is rounded exactly as before."""
+    if not isinstance(rows, (list, tuple)) or not rows \
+            or not isinstance(rows[0], dict):
+        return 0, None
+    raw_count = rows[0].get("count")
+    if isinstance(raw_count, bool) \
+            or not isinstance(raw_count, (int, float)):
+        count = 0
+    else:
+        try:
+            count = int(raw_count) \
+                if math.isfinite(float(raw_count)) \
+                and raw_count > 0 else 0
+        except OverflowError:
+            count = 0
+    raw_avg = rows[0].get("avg")
+    if isinstance(raw_avg, bool) \
+            or not isinstance(raw_avg, (int, float)):
+        return count, None
+    try:
+        avg = float(raw_avg)
+    except OverflowError:
+        return count, None
+    return count, round(avg, 2) if math.isfinite(avg) else None
+
+
 # --------------------------------- 6. minimum offer / seller offers
 
 MIN_OFFER_VISIBILITY = ("public", "hidden")
