@@ -5,6 +5,18 @@ import { createContext, useContext, useEffect, useState, useCallback } from "rea
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import api from "./api";
+// Country-switch residue purge (see web mirror): previous-country cached
+// browse/feed/search data must never render under the new country.
+const RESIDUE_KEY = /(listing|feed|search|home|discovery|trending|recent|category|catalog|cache)/i;
+const KEEP_KEY = /(token|auth|session|user|lang|theme|hp_country|seen)/i;
+export async function purgeCountryResidue(storage, keepKeys = []) {
+    try {
+        const keys = await storage.getAllKeys();
+        const drop = keys.filter((k) => RESIDUE_KEY.test(k) && !KEEP_KEY.test(k) && !keepKeys.includes(k));
+        if (drop.length) await storage.multiRemove(drop);
+        return drop.length;
+    } catch (_) { return 0; }
+}
 
 const STORAGE_KEY = "hp_country";
 const FALLBACK_COUNTRY_CODES = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"];
@@ -129,6 +141,8 @@ export function CountryProvider({ children }) {
     // the (stale) value in the DB. The user changes country only via
     // setCountry(), which itself persists to both storage AND profile.
 
+
+
     const setCountry = useCallback(async (code) => {
         const requested = normalizeCountryCode(code);
         const supportedCodes = supportedCodesFrom(countries);
@@ -136,6 +150,7 @@ export function CountryProvider({ children }) {
         // it must never silently move the user to another country.
         if (!supportedCodes.includes(requested)) return;
         const c = requested;
+        await purgeCountryResidue(AsyncStorage, [STORAGE_KEY]);
         setCountryState(c);
         setDataVersion((v) => v + 1);
         await AsyncStorage.setItem(STORAGE_KEY, c).catch(() => {});

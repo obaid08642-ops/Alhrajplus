@@ -162,7 +162,7 @@ function seededDb() {
   const now = 1700000000000;
   for (const [code, cur] of [['EG', 'EGP'], ['SA', 'SAR']]) {
     db.prepare(
-      'INSERT INTO countries(code,name_ar,name_en,currency_code,phone_code,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+      'INSERT OR IGNORE INTO countries(code,name_ar,name_en,currency_code,phone_code,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
     ).run(code, code, code, cur, '+20', now, now);
     db.prepare(
       'INSERT INTO categories(id,country_code,slug,name_ar,created_at,updated_at) VALUES (?,?,?,?,?,?)',

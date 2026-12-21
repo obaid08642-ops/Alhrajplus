@@ -20,7 +20,7 @@
 // image-search validate input deterministically, then answer an honest
 // 501 provider_not_configured -- never fabricated AI output.
 import type { Env } from './env.ts';
-import { json, jsonNoStore, errorJson, methodNotAllowed, notImplemented } from './http.ts';
+import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
 import {
   authRequiredBody,
@@ -143,7 +143,7 @@ async function requireActor(
     return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
   }
   if (auth.state === 'unverifiable') {
-    return { error: notImplemented(1, 'session_verification') };
+    return { error: errorJson(503, 'provider_not_configured', 'provider_not_configured') };
   }
   const claimsCountry = parseCountryCode(auth.claims.country);
   const db = claimsCountry !== null && isSupportedCountry(claimsCountry)

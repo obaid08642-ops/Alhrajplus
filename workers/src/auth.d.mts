@@ -118,3 +118,9 @@ export declare function classifyGuestGate(
   method: string,
   pathname: string,
 ): GuestGateClassification;
+export const PASSWORD_MIN_LENGTH: number;
+export const PASSWORD_MAX_LENGTH: number;
+export const PASSWORD_PBKDF2_ITERATIONS: number;
+export function validatePassword(pw: unknown): string | null;
+export function hashPassword(password: string, iterations?: number): Promise<string>;
+export function verifyPassword(password: unknown, stored: unknown): Promise<boolean>;

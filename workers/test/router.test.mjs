@@ -93,7 +93,7 @@ test('guest gate: protected action without session -> 401 auth_required', async 
   assert.equal((await chat.json()).action, 'message');
 });
 
-test('guest gate: a session header is not fake-authenticated (Phase 1 = 501)', async () => {
+test('guest gate: a session header is not fake-authenticated (unconfigured = 503)', async () => {
   const res = await handleRequest(
     req('/api/listings', {
       method: 'POST',
@@ -101,10 +101,9 @@ test('guest gate: a session header is not fake-authenticated (Phase 1 = 501)', a
     }),
     {},
   );
-  assert.equal(res.status, 501);
+  assert.equal(res.status, 503);
   const body = await res.json();
-  assert.equal(body.code, 'not_implemented');
-  assert.equal(body.phase, 1);
+  assert.equal(body.code, 'provider_not_configured');
 });
 
 test('unknown routes 404 in legacy envelope; wrong method 405 with Allow', async () => {

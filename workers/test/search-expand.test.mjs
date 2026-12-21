@@ -145,8 +145,8 @@ function makeDb(withSynonymsTable = true) {
   }
   const now = Date.now();
   const ins = (sql, ...v) => db.prepare(sql).run(...v);
-  ins("INSERT INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);
-  ins("INSERT INTO countries VALUES ('SA','السعودية','Saudi Arabia','SAR','+966',1,0,?,?)", now, now);
+  ins("INSERT OR IGNORE INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);
+  ins("INSERT OR IGNORE INTO countries VALUES ('SA','السعودية','Saudi Arabia','SAR','+966',1,0,?,?)", now, now);
   return db;
 }
 
