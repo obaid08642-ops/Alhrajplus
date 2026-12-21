@@ -25,10 +25,29 @@ export function playNotificationSound(opts = {}) {
     try {
         const ctx = getCtx();
         if (!ctx) return;
-        if (ctx.state === "suspended") { try { ctx.resume(); } catch (_) {} }
-        const vol = Math.min(0.4, Math.max(0, opts.volume ?? 0.18));
+        if (ctx.state === "suspended") {
+            try {
+                const resumed = ctx.resume();
+                if (resumed && typeof resumed.catch === "function") resumed.catch(() => {});
+            } catch (_) {}
+        }
+        const options = opts && typeof opts === "object" && !Array.isArray(opts) ? opts : {};
+        const rawVolume = options.volume;
+        const vol = typeof rawVolume === "number" && Number.isFinite(rawVolume)
+            ? Math.min(0.4, Math.max(0, rawVolume))
+            : 0.18;
+        // exponentialRampToValueAtTime rejects 0/NaN, so a muted volume
+        // skips the tones entirely instead of throwing mid-arpeggio.
+        if (vol <= 0) {
+            try {
+                if (navigator.vibrate && document.visibilityState === "visible") {
+                    navigator.vibrate([40, 60, 40]);
+                }
+            } catch (_) {}
+            return;
+        }
         // E5, A5, C#6 — pleasing major-triad arpeggio.
-        const tones = opts.variant === "alert" ? [659.25, 880, 1108.73] : [659.25, 880, 1108.73];
+        const tones = options.variant === "alert" ? [659.25, 880, 1108.73] : [659.25, 880, 1108.73];
         tones.forEach((freq, i) => {
             const t0 = ctx.currentTime + i * 0.10;
             const o = ctx.createOscillator();
