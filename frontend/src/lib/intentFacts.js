@@ -30,8 +30,35 @@ export const LANDING_MIN_SELLERS = {
 // below it the capsule reports counts only.
 export const CAPSULE_MIN_PRICED = 5;
 
-const sellerKey = (listing) =>
-    listing?.seller_id || listing?.seller?.id || listing?.company_id || null;
+// Counts/prices arrive from API JSON: only real numbers (or plain
+// decimal strings) count. Booleans/arrays/objects/hex strings must
+// never coerce (true -> 1, [500] -> 500, "0x10" -> 16) into a
+// price, a listing count, or an indexable gate verdict.
+const cleanDecimal = (value) => {
+    if (typeof value === "number") {
+        return Number.isFinite(value) ? value : null;
+    }
+    if (typeof value === "string"
+        && /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(value.trim())) {
+        const num = Number(value.trim());
+        return Number.isFinite(num) ? num : null;
+    }
+    return null;
+};
+const cleanCount = (value) => {
+    const num = cleanDecimal(value);
+    return num != null && num >= 0 ? Math.trunc(num) : null;
+};
+const cleanString = (value) => (typeof value === "string" ? value : "");
+const isRecord = (value) => Boolean(value) && typeof value === "object"
+    && !Array.isArray(value);
+
+const sellerKey = (listing) => {
+    const key = listing?.seller_id || listing?.seller?.id
+        || listing?.company_id || null;
+    return typeof key === "string" && key ? key
+        : typeof key === "number" && Number.isFinite(key) ? key : null;
+};
 
 /** Honest sale price only: jobs/services (salary/rate), auctions
  *  (starting bid) and on-request listings never feed a price capsule. */
@@ -43,8 +70,8 @@ export function honestPrice(listing) {
         || listing?.custom_fields?.is_auction === "yes") return null;
     const mode = listing?.custom_fields?.price_mode;
     if (mode === "on_request" || mode === "free") return null;
-    const price = Number(listing?.price);
-    return Number.isFinite(price) && price > 0 ? price : null;
+    const price = cleanDecimal(listing?.price);
+    return price != null && price > 0 ? price : null;
 }
 
 /**
@@ -62,7 +89,8 @@ export function factCapsule(listings, total) {
     for (const item of items) {
         const price = honestPrice(item);
         if (price == null) continue;
-        const cur = item?.currency_code || item?.currency || "";
+        const cur = cleanString(item?.currency_code)
+            || cleanString(item?.currency);
         if (!byCurrency.has(cur)) byCurrency.set(cur, []);
         byCurrency.get(cur).push(price);
     }
@@ -79,15 +107,16 @@ export function factCapsule(listings, total) {
             : Math.round((prices[prices.length / 2 - 1] + prices[prices.length / 2]) / 2))
         : null;
     return {
-        count: Number.isFinite(Number(total)) ? Number(total) : items.length,
+        count: cleanCount(total) ?? items.length,
         sampleSize: items.length,
         distinctSellers: sellers.size,
         pricedCount: prices.length,
         priceMin: median != null ? prices[0] : null,
         priceMax: median != null ? prices[prices.length - 1] : null,
         priceMedian: median,
-        currency: items.find((l) => honestPrice(l) != null
-            && (l?.currency_code || l?.currency || "") === currencyKey)?.currency
+        currency: cleanString(items.find((l) => honestPrice(l) != null
+            && (cleanString(l?.currency_code)
+                || cleanString(l?.currency)) === currencyKey)?.currency)
             || currencyKey || null,
         updatedAt: stamps.length ? new Date(Math.max(...stamps)).toISOString() : null,
     };
@@ -95,13 +124,17 @@ export function factCapsule(listings, total) {
 
 /** empty | thin | indexable — same verdict shape as backend landing_gate. */
 export function landingGate(kind, capsule) {
-    const threshold = LANDING_MIN_LISTINGS[kind] ?? 8;
-    const minSellers = LANDING_MIN_SELLERS[kind] ?? 3;
-    const count = capsule?.count ?? 0;
+    // Own keys only: "constructor"/"__proto__" kinds otherwise
+    // resolved through Object.prototype to a function threshold.
+    const known = typeof kind === "string"
+        && Object.prototype.hasOwnProperty.call(LANDING_MIN_LISTINGS, kind);
+    const threshold = known ? LANDING_MIN_LISTINGS[kind] : 8;
+    const minSellers = known ? LANDING_MIN_SELLERS[kind] : 3;
+    const count = cleanCount(capsule?.count) ?? 0;
     if (count <= 0) return { state: "empty", indexable: false, threshold, minSellers };
     // Sellers unknown (sample carried no seller ids) must not mint an
     // indexable page the bot side would reject: stay thin.
-    const sellersOk = capsule.distinctSellers >= minSellers;
+    const sellersOk = (cleanCount(capsule?.distinctSellers) ?? 0) >= minSellers;
     const indexable = count >= threshold && sellersOk;
     return { state: indexable ? "indexable" : "thin", indexable, threshold, minSellers };
 }
@@ -109,21 +142,29 @@ export function landingGate(kind, capsule) {
 /** Mirror of backend catalog_slug(): make/model URL segments are slugs
  *  of catalog names ('+' -> '-plus' so S24 and S24+ never collide). */
 export function catalogSlug(name) {
-    return String(name || "").toLowerCase().replace(/\+/g, " plus ")
+    const text = typeof name === "string" ? name
+        : typeof name === "number" && Number.isFinite(name) ? String(name) : "";
+    return text.toLowerCase().replace(/\+/g, " plus ")
         .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
 /** Resolve a URL slug back to its catalog entry (key/label/name). */
 export function entryBySlug(entries, slug) {
     const wanted = catalogSlug(slug);
-    return (entries || []).find((e) =>
-        [e?.key, e?.label, e?.label_ar, e?.name].some(
+    if (!wanted || !Array.isArray(entries)) return null;
+    return entries.find((e) => isRecord(e)
+        && [e.key, e.label, e.label_ar, e.name].some(
             (v) => v != null && catalogSlug(v) === wanted)) || null;
 }
 
 export function fillTemplate(template, values) {
-    return String(template || "").replace(/\{(\w+)\}/g, (m, key) =>
-        values && values[key] != null && values[key] !== "" ? String(values[key]) : m);
+    if (typeof template !== "string") return "";
+    return template.replace(/\{(\w+)\}/g, (m, key) => {
+        const value = isRecord(values) ? values[key] : null;
+        return typeof value === "string" && value !== "" ? value
+            : typeof value === "number" && Number.isFinite(value)
+                ? String(value) : m;
+    });
 }
 
 /** Gate/capsule thresholds for every landing type (fallback mirror). */
@@ -139,45 +180,56 @@ export const LANDING_TYPES = Object.keys(LANDING_MIN_LISTINGS);
  * fail-closed: local capsule, noindex).
  */
 export function landingFromEndpoint(data) {
-    if (!data || typeof data !== "object") return null;
-    if (!data.gate || typeof data.gate.indexable !== "boolean") return null;
-    if (!data.canonical_path || !Number.isFinite(Number(data.count))) return null;
+    if (!isRecord(data)) return null;
+    if (!isRecord(data.gate) || typeof data.gate.indexable !== "boolean") return null;
+    const canonicalPath = pathFromUrl(data.canonical_path);
+    const count = cleanCount(data.count);
+    if (!canonicalPath || count == null) return null;
     const alternates = (Array.isArray(data.alternates) ? data.alternates : [])
         .map((alt) => ({
-            lang: alt?.hreflang || alt?.lang || "",
+            lang: cleanString(alt?.hreflang) || cleanString(alt?.lang),
             path: pathFromUrl(alt?.url || alt?.path || ""),
         }))
         .filter((alt) => alt.lang && alt.path);
     return {
-        type: data.type || "",
-        countryCode: data.country_code || "",
-        cityId: data.city_id || null,
-        category: data.category || null,
-        canonicalPath: data.canonical_path,
-        count: Number(data.count),
-        distinctSellers: data.distinct_sellers ?? null,
-        pricedCount: Number(data.priced_count) || 0,
-        sampleSize: Number(data.sample_n) || 0,
-        sampleTruncated: Boolean(data.sample_truncated),
-        priceMin: data.price_min ?? null,
-        priceMedian: data.price_median ?? null,
-        priceMax: data.price_max ?? null,
-        statsKind: data.stats_kind || null,
-        statsPeriod: data.stats_period || null,
-        currency: data.currency || null,
-        updatedAt: data.updated_at || null,
-        capsuleTextAr: data.capsule_text_ar || "",
-        facets: Array.isArray(data.facets) ? data.facets : [],
+        type: cleanString(data.type),
+        countryCode: cleanString(data.country_code),
+        cityId: typeof data.city_id === "string" && data.city_id
+            ? data.city_id
+            : typeof data.city_id === "number"
+                && Number.isFinite(data.city_id) ? data.city_id : null,
+        category: cleanString(data.category) || null,
+        canonicalPath,
+        count,
+        distinctSellers: cleanCount(data.distinct_sellers),
+        pricedCount: cleanCount(data.priced_count) ?? 0,
+        sampleSize: cleanCount(data.sample_n) ?? 0,
+        sampleTruncated: data.sample_truncated === true,
+        priceMin: cleanPrice(data.price_min),
+        priceMedian: cleanPrice(data.price_median),
+        priceMax: cleanPrice(data.price_max),
+        statsKind: cleanString(data.stats_kind) || null,
+        statsPeriod: cleanString(data.stats_period) || null,
+        currency: cleanString(data.currency) || null,
+        updatedAt: cleanString(data.updated_at) || null,
+        capsuleTextAr: cleanString(data.capsule_text_ar),
+        facets: Array.isArray(data.facets)
+            ? data.facets.filter(isRecord) : [],
         gate: {
-            state: data.gate.state || (data.gate.indexable ? "indexable" : "thin"),
-            indexable: Boolean(data.gate.indexable),
-            threshold: data.gate.threshold ?? null,
-            minSellers: data.gate.min_sellers ?? null,
-            reasons: data.gate.reasons || [],
+            state: ["empty", "thin", "indexable"].includes(data.gate.state)
+                ? data.gate.state
+                : (data.gate.indexable ? "indexable" : "thin"),
+            indexable: data.gate.indexable,
+            threshold: cleanCount(data.gate.threshold),
+            minSellers: cleanCount(data.gate.min_sellers),
+            reasons: Array.isArray(data.gate.reasons)
+                ? data.gate.reasons.filter((r) => typeof r === "string") : [],
         },
-        labels: data.labels || {},
+        labels: isRecord(data.labels) ? data.labels : {},
         availableLanguages: Array.isArray(data.available_languages)
-            ? data.available_languages : alternates.map((a) => a.lang),
+            ? data.available_languages.filter(
+                (lang) => typeof lang === "string" && lang)
+            : alternates.map((a) => a.lang),
         alternates,
         siblings: {
             cities: siblingLinks(data.siblings?.cities),
@@ -188,22 +240,33 @@ export function landingFromEndpoint(data) {
     };
 }
 
+const cleanPrice = (value) => {
+    const num = cleanDecimal(value);
+    return num != null && num >= 0 ? num : null;
+};
+
 function siblingLinks(rows) {
     return (Array.isArray(rows) ? rows : [])
         .map((row) => ({
-            label: row?.label || "",
-            href: row?.path || pathFromUrl(row?.url || ""),
+            label: cleanString(row?.label),
+            // path is untrusted too: javascript:/protocol-relative
+            // values must never become a rendered href.
+            href: pathFromUrl(row?.path) || pathFromUrl(row?.url),
         }))
         .filter((row) => row.label && row.href);
 }
 
 /** Site-relative path (+query) from an absolute or relative URL. */
 export function pathFromUrl(url) {
-    const raw = String(url || "");
-    if (!raw) return "";
-    if (raw.startsWith("/")) return raw;
+    if (typeof url !== "string" || !url) return "";
+    // Site-relative only: "//host" and "/\\host" are protocol-
+    // relative open redirects, not local paths.
+    if (url.startsWith("/")) {
+        return url.startsWith("//") || url.startsWith("/\\") ? "" : url;
+    }
     try {
-        const parsed = new URL(raw);
+        const parsed = new URL(url);
+        if (!["http:", "https:"].includes(parsed.protocol)) return "";
         return `${parsed.pathname}${parsed.search}`;
     } catch {
         return "";
