@@ -1,0 +1,451 @@
+// Phase 3 media (R2) pure logic: upload-intent validation, country-scoped
+// keys, SigV4 presigning for direct device -> R2 PUT, public-URL and
+// endpoint hostname guards, delete/cleanup planning.
+//
+// Device compression already shipped in #303 (main image <=1600px WebP q0.8
+// + ~400px thumbnail/poster, JPEG fallback; raw caps 15MB image / 60MB /
+// 60s video). This module is the server half: the Worker never receives
+// media bytes and never transforms images (no Cloudflare image transforms,
+// ever). It issues a short-lived presigned PUT bound to ONE country-scoped
+// key, ONE content type and ONE exact content length, records metadata in
+// D1 (media_assets), and verifies the landed object before marking ready.
+//
+// Country isolation (owner order 2026-12-21): every key starts with the
+// lowercase country prefix '<cc>/media/...'. A key that cannot be proven
+// country-scoped is never built, signed, read or deleted. SUPPORTED_COUNTRIES
+// below MUST stay identical to logic.mjs SUPPORTED_COUNTRIES and the seeded
+// countries table; media.test.mjs pins the list.
+
+// Keep in sync with logic.mjs SUPPORTED_COUNTRIES (closed allowlist).
+export const SUPPORTED_COUNTRIES = Object.freeze(['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG']);
+
+export function parseCountryCode(raw) {
+  if (typeof raw !== 'string') return null;
+  const code = raw.trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(code) ? code : null;
+}
+export function isSupportedCountry(raw) {
+  const code = parseCountryCode(raw);
+  return code !== null && SUPPORTED_COUNTRIES.includes(code);
+}
+
+// Caps mirror #303 device limits. The uploaded (post-compression) image is
+// normally far below the raw cap, but mobile has no on-device resize yet,
+// so the server cap stays at the #303 raw cap instead of breaking mobile.
+export const MEDIA_CAPS = Object.freeze({
+  imageMaxBytes: 15 * 1024 * 1024,
+  videoMaxBytes: 60 * 1024 * 1024,
+  videoMaxDurationMs: 60_000,
+  thumbMaxBytes: 1024 * 1024, // ~400px thumb/poster from #303
+  thumbMaxDim: 800,
+  maxDim: 12_000,
+  presignTtlSeconds: 900,
+  intentTtlMs: 60 * 60 * 1000,
+  cleanupBatchMax: 100,
+});
+
+// mime -> extension, per kind. Anything else (svg, gif, heic, exe renamed,
+// text/html, ...) is rejected at intent time; the presigned PUT also binds
+// content-type, and completion re-checks the stored content type, so a
+// renamed payload cannot become a served object of another type.
+export const IMAGE_MIME_EXT = Object.freeze({
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+});
+export const VIDEO_MIME_EXT = Object.freeze({
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov',
+});
+export const MEDIA_SCOPES = Object.freeze(['listing', 'chat', 'avatar', 'story']);
+export const MEDIA_KINDS = Object.freeze(['image', 'video']);
+
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+const IDEMPOTENCY_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+// Strict integer: rejects booleans, numeric strings, floats, NaN, Infinity.
+function strictInt(v) {
+  return typeof v === 'number' && Number.isSafeInteger(v) ? v : null;
+}
+function fail(code, field) {
+  return { ok: false, code, field: field ?? null };
+}
+
+function validateThumb(raw, kind) {
+  // Thumbnail (image) / poster (video) is device-generated (#303). Optional
+  // because older mobile builds may not produce one yet; when present it is
+  // validated as strictly as the main object and gets its own presigned PUT.
+  if (raw === undefined || raw === null) return { ok: true, thumb: null };
+  if (!isPlainObject(raw)) return fail('thumb_malformed', 'thumb');
+  const mime = typeof raw.mime_type === 'string' ? raw.mime_type.trim().toLowerCase() : '';
+  const ext = IMAGE_MIME_EXT[mime];
+  if (!ext) return fail('thumb_type_unsupported', 'thumb.mime_type');
+  const size = strictInt(raw.size_bytes);
+  if (size === null || size <= 0) return fail('thumb_size_invalid', 'thumb.size_bytes');
+  if (size > MEDIA_CAPS.thumbMaxBytes) return fail('thumb_too_large', 'thumb.size_bytes');
+  const width = raw.width === undefined || raw.width === null ? null : strictInt(raw.width);
+  const height = raw.height === undefined || raw.height === null ? null : strictInt(raw.height);
+  if ((raw.width != null && (width === null || width <= 0 || width > MEDIA_CAPS.thumbMaxDim)) ||
+      (raw.height != null && (height === null || height <= 0 || height > MEDIA_CAPS.thumbMaxDim))) {
+    return fail('thumb_dimensions_invalid', 'thumb.width');
+  }
+  return {
+    ok: true,
+    thumb: { mime_type: mime, ext, size_bytes: size, width, height, role: kind === 'video' ? 'poster' : 'thumb' },
+  };
+}
+
+/**
+ * Validate a presigned-upload intent body. Country is NOT taken from the
+ * body as authority: the route resolves the account country and passes it
+ * in; a body country that differs is a 409 country_switch_required there.
+ * Here `country` must already be a supported code.
+ * Returns { ok:true, intent } or { ok:false, code, field } (HTTP 400).
+ */
+export function validateUploadIntent(body, country) {
+  if (!isSupportedCountry(country)) return fail('country_unsupported', 'country');
+  if (!isPlainObject(body)) return fail('body_malformed', null);
+  const kind = typeof body.kind === 'string' ? body.kind.trim().toLowerCase() : '';
+  if (!MEDIA_KINDS.includes(kind)) return fail('kind_unsupported', 'kind');
+  const scope = typeof body.scope === 'string' ? body.scope.trim().toLowerCase() : 'listing';
+  if (!MEDIA_SCOPES.includes(scope)) return fail('scope_unsupported', 'scope');
+  if (scope === 'avatar' && kind !== 'image') return fail('scope_kind_mismatch', 'scope');
+  const mime = typeof body.mime_type === 'string' ? body.mime_type.trim().toLowerCase() : '';
+  const ext = (kind === 'image' ? IMAGE_MIME_EXT : VIDEO_MIME_EXT)[mime];
+  if (!ext) return fail('type_unsupported', 'mime_type');
+  const size = strictInt(body.size_bytes);
+  if (size === null || size <= 0) return fail('size_invalid', 'size_bytes');
+  const cap = kind === 'image' ? MEDIA_CAPS.imageMaxBytes : MEDIA_CAPS.videoMaxBytes;
+  if (size > cap) return fail(kind === 'image' ? 'image_too_large' : 'video_too_large', 'size_bytes');
+  const width = body.width === undefined || body.width === null ? null : strictInt(body.width);
+  const height = body.height === undefined || body.height === null ? null : strictInt(body.height);
+  if ((body.width != null && (width === null || width <= 0 || width > MEDIA_CAPS.maxDim)) ||
+      (body.height != null && (height === null || height <= 0 || height > MEDIA_CAPS.maxDim))) {
+    return fail('dimensions_invalid', 'width');
+  }
+  let durationMs = null;
+  if (kind === 'video') {
+    durationMs = strictInt(body.duration_ms);
+    if (durationMs === null || durationMs <= 0) return fail('duration_invalid', 'duration_ms');
+    if (durationMs > MEDIA_CAPS.videoMaxDurationMs) return fail('video_too_long', 'duration_ms');
+  } else if (body.duration_ms !== undefined && body.duration_ms !== null) {
+    return fail('duration_not_allowed', 'duration_ms');
+  }
+  let listingId = null;
+  if (body.listing_id !== undefined && body.listing_id !== null) {
+    if (typeof body.listing_id !== 'string' || !ID_RE.test(body.listing_id)) {
+      return fail('listing_id_invalid', 'listing_id');
+    }
+    listingId = body.listing_id;
+  }
+  if (scope !== 'listing' && listingId !== null) return fail('listing_scope_mismatch', 'listing_id');
+  let idempotencyKey = null;
+  if (body.idempotency_key !== undefined && body.idempotency_key !== null) {
+    if (typeof body.idempotency_key !== 'string' || !IDEMPOTENCY_RE.test(body.idempotency_key)) {
+      return fail('idempotency_key_invalid', 'idempotency_key');
+    }
+    idempotencyKey = body.idempotency_key;
+  }
+  let sortOrder = 0;
+  if (body.sort_order !== undefined && body.sort_order !== null) {
+    sortOrder = strictInt(body.sort_order);
+    if (sortOrder === null || sortOrder < 0 || sortOrder > 999) return fail('sort_order_invalid', 'sort_order');
+  }
+  const thumb = validateThumb(body.thumb, kind);
+  if (!thumb.ok) return thumb;
+  return {
+    ok: true,
+    intent: {
+      country_code: parseCountryCode(country),
+      kind, scope, mime_type: mime, ext, size_bytes: size,
+      width, height, duration_ms: durationMs,
+      listing_id: listingId, idempotency_key: idempotencyKey,
+      sort_order: sortOrder, thumb: thumb.thumb,
+    },
+  };
+}
+
+/** Same-payload check for idempotent intent replay. */
+export function intentFingerprint(intent) {
+  return JSON.stringify([
+    intent.country_code, intent.kind, intent.scope, intent.mime_type,
+    intent.size_bytes, intent.width, intent.height, intent.duration_ms,
+    intent.listing_id, intent.sort_order,
+    intent.thumb ? [intent.thumb.mime_type, intent.thumb.size_bytes] : null,
+  ]);
+}
+
+/**
+ * The only media key builder. Shape (matches logic.mjs mediaKey):
+ * '<cc>/media/<scope>/<owner_id>/<media_id>-main.<ext>' and
+ * '<cc>/media/<scope>/<owner_id>/<media_id>-thumb.<ext>'.
+ * Throws on anything that could escape the country prefix.
+ */
+export function mediaObjectKey(country, scope, ownerId, mediaId, role, ext) {
+  if (!isSupportedCountry(country)) throw new Error(`mediaObjectKey: unsupported country ${JSON.stringify(country)}`);
+  if (!MEDIA_SCOPES.includes(scope)) throw new Error(`mediaObjectKey: unknown scope ${JSON.stringify(scope)}`);
+  if (typeof ownerId !== 'string' || !ID_RE.test(ownerId)) throw new Error('mediaObjectKey: unsafe owner id');
+  if (typeof mediaId !== 'string' || !ID_RE.test(mediaId)) throw new Error('mediaObjectKey: unsafe media id');
+  if (role !== 'main' && role !== 'thumb') throw new Error(`mediaObjectKey: unknown role ${JSON.stringify(role)}`);
+  if (!/^[a-z0-9]{2,5}$/.test(ext)) throw new Error('mediaObjectKey: unsafe extension');
+  return `${parseCountryCode(country).toLowerCase()}/media/${scope}/${ownerId}/${mediaId}-${role}.${ext}`;
+}
+
+/** Prefix every key of one country must carry; cleanup/delete fence. */
+export function countryMediaPrefix(country) {
+  if (!isSupportedCountry(country)) throw new Error(`countryMediaPrefix: unsupported country ${JSON.stringify(country)}`);
+  return `${parseCountryCode(country).toLowerCase()}/media/`;
+}
+
+/**
+ * Adversarial key check used before ANY read/delete/sign of a stored or
+ * client-supplied key: exact shape, supported country, and (when given)
+ * the expected country. Rejects '..', '//', backslashes, encoded slashes,
+ * uppercase country, foreign country, and scope/owner escapes.
+ */
+export function parseMediaKey(key, expectedCountry) {
+  if (typeof key !== 'string' || key.length === 0 || key.length > 512) return null;
+  if (/[\\\s\u0000-\u001f%]/.test(key) || key.includes('..') || key.includes('//')) return null;
+  const parts = key.split('/');
+  if (parts.length !== 5) return null;
+  const [cc, media, scope, ownerId, file] = parts;
+  if (media !== 'media' || !MEDIA_SCOPES.includes(scope)) return null;
+  if (!/^[a-z]{2}$/.test(cc) || !isSupportedCountry(cc)) return null;
+  if (expectedCountry !== undefined && parseCountryCode(expectedCountry) !== cc.toUpperCase()) return null;
+  if (!ID_RE.test(ownerId)) return null;
+  const m = /^([A-Za-z0-9][A-Za-z0-9_-]{0,127})-(main|thumb)\.([a-z0-9]{2,5})$/.exec(file);
+  if (!m) return null;
+  return { country_code: cc.toUpperCase(), scope, owner_id: ownerId, media_id: m[1], role: m[2], ext: m[3] };
+}
+
+// ---------------------------------------------------------------------------
+// R2 configuration + hostname-spoof guards. Presigning needs the S3 API
+// credentials (R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_ACCOUNT_ID /
+// R2_BUCKET). The endpoint is DERIVED from the account id; a configured
+// R2_ENDPOINT_URL is accepted only if it is exactly that derived origin —
+// a lookalike host (evil-r2.cloudflarestorage.com.attacker.example,
+// userinfo tricks, ports, paths) makes the config invalid, never signed.
+// ---------------------------------------------------------------------------
+const ACCOUNT_ID_RE = /^[a-f0-9]{32}$/i;
+const BUCKET_RE = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
+
+function present(v) {
+  return typeof v === 'string' && v.trim().length > 0;
+}
+
+export function r2PresignConfig(env = {}) {
+  const accountId = present(env.R2_ACCOUNT_ID) ? env.R2_ACCOUNT_ID.trim() : '';
+  const bucket = present(env.R2_BUCKET) ? env.R2_BUCKET.trim() : '';
+  const accessKeyId = present(env.R2_ACCESS_KEY_ID) ? env.R2_ACCESS_KEY_ID.trim() : '';
+  const secretAccessKey = present(env.R2_SECRET_ACCESS_KEY) ? env.R2_SECRET_ACCESS_KEY : '';
+  const missing = [];
+  if (!ACCOUNT_ID_RE.test(accountId)) missing.push('R2_ACCOUNT_ID');
+  if (!BUCKET_RE.test(bucket)) missing.push('R2_BUCKET');
+  if (!accessKeyId) missing.push('R2_ACCESS_KEY_ID');
+  if (!secretAccessKey) missing.push('R2_SECRET_ACCESS_KEY');
+  if (missing.length) return { ok: false, missing };
+  const endpoint = `https://${accountId.toLowerCase()}.r2.cloudflarestorage.com`;
+  if (present(env.R2_ENDPOINT_URL)) {
+    let parsed;
+    try { parsed = new URL(env.R2_ENDPOINT_URL.trim()); } catch { return { ok: false, missing: ['R2_ENDPOINT_URL_invalid'] }; }
+    if (parsed.origin !== endpoint || parsed.username || parsed.password ||
+        parsed.port || (parsed.pathname !== '/' && parsed.pathname !== '') ||
+        parsed.search || parsed.hash) {
+      return { ok: false, missing: ['R2_ENDPOINT_URL_mismatch'] };
+    }
+  }
+  return { ok: true, accountId: accountId.toLowerCase(), bucket, accessKeyId, secretAccessKey, endpoint };
+}
+
+/**
+ * Public base URL for serving ready media (custom domain or pub-*.r2.dev).
+ * Returns null when unconfigured/invalid — callers then return url:null,
+ * never a fabricated URL. Rejects credentials, non-https, IP literals,
+ * underscore hosts, and the private S3 endpoint host.
+ */
+export function publicBaseUrl(env = {}) {
+  if (!present(env.R2_PUBLIC_BASE_URL)) return null;
+  let parsed;
+  try { parsed = new URL(env.R2_PUBLIC_BASE_URL.trim()); } catch { return null; }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (!host.includes('.') || host.includes('_') || /^\d+\.\d+\.\d+\.\d+$/.test(host) ||
+      host.startsWith('[') || host.endsWith('.r2.cloudflarestorage.com') ||
+      host === 'r2.cloudflarestorage.com') return null;
+  if (parsed.search || parsed.hash) return null;
+  const path = parsed.pathname.replace(/\/+$/, '');
+  if (path.includes('..')) return null;
+  return `https://${host}${parsed.port ? `:${parsed.port}` : ''}${path}`;
+}
+
+export function mediaPublicUrl(env, key) {
+  const base = publicBaseUrl(env);
+  if (!base || !parseMediaKey(key)) return null;
+  return `${base}/${key.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+// ---------------------------------------------------------------------------
+// SigV4 presigned PUT (query-string auth) for R2's S3 API. Signed headers:
+// content-length;content-type;host — the device must PUT exactly the
+// declared bytes with exactly the declared type to exactly this key, so a
+// leaked URL cannot be repurposed for another object, size or type.
+// ---------------------------------------------------------------------------
+const enc = new TextEncoder();
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest('SHA-256', enc.encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function hmac(keyBytes, text) {
+  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
+}
+function uriEncode(segment) {
+  return encodeURIComponent(segment).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+export async function presignR2Put(config, key, { contentType, contentLength, expiresSeconds, nowMs }) {
+  if (!config || config.ok !== true) throw new Error('presignR2Put: unconfigured');
+  if (!parseMediaKey(key)) throw new Error('presignR2Put: refusing to sign non-country-scoped key');
+  const ttl = strictInt(expiresSeconds) ?? MEDIA_CAPS.presignTtlSeconds;
+  if (ttl <= 0 || ttl > 3600) throw new Error('presignR2Put: ttl out of range');
+  const now = new Date(nowMs ?? Date.now());
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const region = 'auto'; // R2 S3 API region is always "auto".
+  const scope = `${dateStamp}/${region}/s3/aws4_request`;
+  const host = new URL(config.endpoint).host;
+  const canonicalUri = `/${config.bucket}/${key.split('/').map(uriEncode).join('/')}`;
+  const params = new URLSearchParams({
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+    'X-Amz-Credential': `${config.accessKeyId}/${scope}`,
+    'X-Amz-Date': amzDate,
+    'X-Amz-Expires': String(ttl),
+    'X-Amz-SignedHeaders': 'content-length;content-type;host',
+  });
+  const canonicalQuery = [...params.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([k, v]) => `${uriEncode(k)}=${uriEncode(v)}`).join('&');
+  const canonicalHeaders =
+    `content-length:${contentLength}\ncontent-type:${contentType}\nhost:${host}\n`;
+  const canonicalRequest = [
+    'PUT', canonicalUri, canonicalQuery, canonicalHeaders,
+    'content-length;content-type;host', 'UNSIGNED-PAYLOAD',
+  ].join('\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, await sha256Hex(canonicalRequest)].join('\n');
+  let signingKey = await hmac(enc.encode(`AWS4${config.secretAccessKey}`), dateStamp);
+  signingKey = await hmac(signingKey, region);
+  signingKey = await hmac(signingKey, 's3');
+  signingKey = await hmac(signingKey, 'aws4_request');
+  const signature = [...await hmac(signingKey, stringToSign)]
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
+  return {
+    url: `${config.endpoint}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`,
+    method: 'PUT',
+    headers: { 'content-type': contentType, 'content-length': String(contentLength) },
+    expires_at: now.getTime() + ttl * 1000,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Completion / delete / cleanup decisions (pure; routes do D1 + R2 I/O).
+// ---------------------------------------------------------------------------
+
+/** Verify a landed R2 object (head result) against the declared intent. */
+export function verifyLandedObject(declared, head) {
+  if (!head) return { ok: false, code: 'upload_not_found' };
+  if (head.size !== declared.size_bytes) return { ok: false, code: 'size_mismatch' };
+  const storedType = typeof head.httpMetadata?.contentType === 'string'
+    ? head.httpMetadata.contentType.trim().toLowerCase() : '';
+  if (storedType !== declared.mime_type) return { ok: false, code: 'type_mismatch' };
+  return { ok: true, size_bytes: head.size, etag: typeof head.etag === 'string' ? head.etag : null };
+}
+
+/** Bytes a delete frees: main + thumb actually recorded, never negative. */
+export function freedBytes(row) {
+  const main = strictInt(row?.size_bytes) ?? 0;
+  const thumb = strictInt(row?.thumb_size_bytes) ?? 0;
+  return Math.max(0, main) + Math.max(0, thumb);
+}
+
+/**
+ * Ownership + country decision for read/complete/delete of one media row.
+ * Foreign-country rows are indistinguishable from missing (404), a
+ * same-country non-owner gets 403 on writes and may read only ready
+ * listing media, admins act only inside an explicitly named country.
+ */
+export function mediaAccessDecision({ row, actorId, actorCountry, actorRole, action, explicitCountry }) {
+  if (!row || !isSupportedCountry(row.country_code)) return { allow: false, status: 404, code: 'media_not_found' };
+  const isAdmin = actorRole === 'admin';
+  if (isAdmin) {
+    if (!explicitCountry || parseCountryCode(explicitCountry) !== row.country_code) {
+      return { allow: false, status: 404, code: 'media_not_found' };
+    }
+    return { allow: true, as: 'admin' };
+  }
+  if (parseCountryCode(actorCountry) !== row.country_code) {
+    return { allow: false, status: 404, code: 'media_not_found' };
+  }
+  if (actorId && row.owner_id === actorId) return { allow: true, as: 'owner' };
+  if (action === 'read' && row.status === 'ready' && row.scope === 'listing' && !row.deleted_at) {
+    return { allow: true, as: 'public' };
+  }
+  return action === 'read'
+    ? { allow: false, status: 404, code: 'media_not_found' }
+    : { allow: false, status: 403, code: 'media_not_owned' };
+}
+
+/**
+ * Cleanup plan for one country: expired unfinished intents and orphan keys
+ * under that country's prefix only. Keys outside the prefix, malformed
+ * keys, and keys still referenced by a live row are never planned.
+ */
+export function planCleanup({ country, nowMs, rows, listedKeys, limit }) {
+  const prefix = countryMediaPrefix(country);
+  const cap = Math.min(strictInt(limit) ?? MEDIA_CAPS.cleanupBatchMax, MEDIA_CAPS.cleanupBatchMax);
+  const liveKeys = new Set();
+  const expiredIntents = [];
+  for (const row of rows ?? []) {
+    if (row.country_code !== parseCountryCode(country)) continue; // foreign rows ignored, never touched
+    const expired = row.status === 'uploading' &&
+      typeof row.intent_expires_at === 'number' && row.intent_expires_at < nowMs;
+    if (expired) expiredIntents.push(row.id);
+    else if (row.status !== 'deleted') {
+      if (row.r2_key) liveKeys.add(row.r2_key);
+      if (row.thumb_r2_key) liveKeys.add(row.thumb_r2_key);
+    }
+  }
+  const orphanKeys = [];
+  for (const key of listedKeys ?? []) {
+    if (typeof key !== 'string' || !key.startsWith(prefix)) continue;
+    if (!parseMediaKey(key, country)) continue;
+    if (liveKeys.has(key)) continue;
+    orphanKeys.push(key);
+    if (orphanKeys.length >= cap) break;
+  }
+  return { country_code: parseCountryCode(country), prefix, expired_intent_ids: expiredIntents.slice(0, cap), orphan_keys: orphanKeys };
+}
+
+/** Public metadata view: never leaks owner internals or presign material. */
+export function mediaView(env, row) {
+  return {
+    id: row.id,
+    country_code: row.country_code,
+    kind: row.kind,
+    scope: row.scope,
+    listing_id: row.listing_id ?? null,
+    status: row.status,
+    mime_type: row.mime_type,
+    size_bytes: row.size_bytes,
+    width: row.width ?? null,
+    height: row.height ?? null,
+    duration_ms: row.duration_ms ?? null,
+    sort_order: row.sort_order ?? 0,
+    url: row.status === 'ready' ? mediaPublicUrl(env, row.r2_key) : null,
+    thumb_url: row.status === 'ready' && row.thumb_r2_key ? mediaPublicUrl(env, row.thumb_r2_key) : null,
+    created_at: row.created_at,
+  };
+}
