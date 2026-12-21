@@ -1,0 +1,902 @@
+// Phase 2 social routes: seller/category follows + following list,
+// recommended + story feeds, comment edit.
+//
+// Legacy routes (contracts/routes.json phase 2, backend/server.py):
+//   POST   /api/sellers/{seller_id}/follow     (toggle / ?following=)
+//   DELETE /api/sellers/{seller_id}/follow
+//   GET    /api/sellers/{seller_id}/follow-status
+//   GET    /api/following                      (categories + sellers)
+//   POST   /api/follow/category/{name}
+//   DELETE /api/follow/category/{name}
+//   GET    /api/listings/recommended           (60% category + trending)
+//   GET    /api/listings/stories               (story-format listings)
+// New routes (no legacy counterpart; task-requested, marked as such):
+//   GET    /api/sellers/{seller_id}/followers  (public follower list)
+//   POST   /api/listings/stories               (create story listing)
+//   DELETE /api/listings/stories/{listing_id}  (owner soft-delete)
+//   POST   /api/listings/stories/{listing_id}/view (deduped view count)
+//   PUT|PATCH /api/listing-comments/{comment_id}  (author-only edit)
+// Wiring note for the parent: register handleSocialRoute BEFORE
+// handleEngagementRoute (engagement 405s PUT/PATCH on listing-comments)
+// and anywhere relative to listings/discovery (reserved segments make
+// recommended/stories fall through; seller sub-paths do not collide).
+//
+// Isolation contract (same as listings/engagement): country is the
+// partition key. Personal routes scope to the account HOME country
+// stamped from the users row; explicit foreign country = 409 switch
+// required. Public feeds resolve ONE browse country and carry a
+// structural country_code predicate on every query. Foreign-country
+// seller/category/listing/comment ids are indistinguishable 404s.
+// Guests may read recommended/stories/followers; follow, story
+// create/delete and comment edit need a session (401 auth_required).
+import type { Env } from './env.ts';
+import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
+import { clampLimit, dbForCountry, filterCountryRows, normalizeArabic, tokenize } from './logic.mjs';
+import { publicListing, validateListingInput, type ListingDbRow } from './listings.mjs';
+import { counterWindowBucket, parseOffset } from './engagement.mjs';
+import {
+  LISTING_COLUMNS,
+  clientCountryMismatch,
+  dbNotConfigured,
+  isActor,
+  listingNotFound,
+  optionalActor,
+  publicCacheHeaders,
+  readBody,
+  requireActor,
+  resolveRequestCountry,
+  type Actor,
+} from './listings-routes.ts';
+import {
+  FOLLOW_MAX_PER_USER,
+  RECOMMENDED_TRENDING_WINDOW_MS,
+  isStoryAttrs,
+  parseCategoryName,
+  parseFeedLimit,
+  parseFollowingParam,
+  recommendedSplit,
+  storyAttrs,
+  validateCommentEditInput,
+} from './social.mjs';
+
+interface SellerRow {
+  id: string; country_code: string; display_name: string;
+  status: string; deleted_at: number | null; created_at: number;
+}
+interface FollowingCategoryRow {
+  category_id: string; category: string; name_ar: string;
+  country_code: string; ts: number;
+}
+interface FollowingSellerRow {
+  seller_id: string; country_code: string; ts: number; seller_name: string;
+}
+interface FollowerRow {
+  id: string; display_name: string; country_code: string; followed_at: number;
+}
+interface CommentRow {
+  id: string; listing_id: string; country_code: string; author_id: string;
+  author_name: string; parent_id: string | null; body: string;
+  status: string; moderation_state: string; seller_id: string;
+  created_at: number; updated_at: number; edited_at: number | null;
+}
+
+const PUBLIC_PREDICATE =
+  "l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL " +
+  'AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+  "AND u.status = 'active' AND u.deleted_at IS NULL";
+const STORY_PREDICATE =
+  "(json_extract(l.attrs_json, '$.listing_format') = 'story' " +
+  "OR (json_extract(l.attrs_json, '$.listing_format') IS NULL " +
+  "AND json_extract(l.attrs_json, '$.is_story') = 1))";
+
+const sellerNotFound = (): Response =>
+  errorJson(404, 'seller_not_found', 'seller_not_found');
+const commentNotFound = (): Response =>
+  errorJson(404, 'comment_not_found', 'comment_not_found');
+
+function safeDecode(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Personal-route country guard (same contract as engagement): an
+ *  explicit country disagreeing with the account home country is a
+ *  409 switch-required, never a silent cross-country read/write. */
+function personalCountryGuard(
+  request: Request, url: URL, env: Env, actor: Actor,
+): Response | null {
+  const resolved = resolveRequestCountry(request, url, env);
+  if ('error' in resolved) return resolved.error;
+  if (resolved.explicit && resolved.country !== actor.user.country_code) {
+    return errorJson(409, 'country_switch_required', 'country_switch_required', {
+      home_country: actor.user.country_code,
+      requested_country: resolved.country,
+    });
+  }
+  return null;
+}
+
+function paging(url: URL): { limit: number; offset: number } | { error: Response } {
+  const offset = parseOffset(url.searchParams.get('offset') ?? url.searchParams.get('skip'));
+  if (offset === null) return { error: errorJson(400, 'offset_invalid', 'offset_invalid') };
+  return { limit: clampLimit(url.searchParams.get('limit')), offset };
+}
+
+async function loadSellerInCountry(
+  db: D1Database, sellerId: string, country: string,
+): Promise<SellerRow | null> {
+  const row = await db
+    .prepare(
+      'SELECT id, country_code, display_name, status, deleted_at, created_at ' +
+      'FROM users WHERE id = ? AND country_code = ?',
+    )
+    .bind(sellerId, country)
+    .first<SellerRow>();
+  return row && row.country_code === country ? row : null;
+}
+
+const isLiveSeller = (row: SellerRow | null): row is SellerRow =>
+  row !== null && row.status === 'active' && row.deleted_at === null;
+
+async function blockedBetween(
+  db: D1Database, a: string, b: string, country: string,
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      'SELECT 1 AS x FROM blocks WHERE country_code = ? AND ' +
+      '((blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?))',
+    )
+    .bind(country, a, b, b, a)
+    .first<{ x: number }>();
+  return row !== null;
+}
+
+async function followerCount(
+  db: D1Database, sellerId: string, country: string,
+): Promise<number> {
+  const row = await db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM follows WHERE target_type = 'seller' " +
+      'AND target_id = ? AND country_code = ?',
+    )
+    .bind(sellerId, country)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+// ---------------------------------------------------------------------------
+// Seller follow / unfollow / status (legacy)
+// ---------------------------------------------------------------------------
+
+async function followSeller(
+  request: Request, env: Env, url: URL, sellerId: string,
+  forced: boolean | null,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal', `/api/sellers/${sellerId}/follow`);
+  if (!isActor(actor)) return actor.error;
+  const guard = personalCountryGuard(request, url, env, actor);
+  if (guard) return guard;
+  const country = actor.user.country_code;
+  if (sellerId === actor.user.id) {
+    return errorJson(400, 'self_follow', 'self_follow');
+  }
+  const desired = forced ?? parseFollowingParam(url.searchParams.get('following'));
+  if (desired === 'invalid') {
+    return errorJson(400, 'following_invalid', 'following_invalid');
+  }
+  const existing = await actor.db
+    .prepare(
+      "SELECT created_at FROM follows WHERE follower_id = ? AND target_type = 'seller' " +
+      'AND target_id = ? AND country_code = ?',
+    )
+    .bind(actor.user.id, sellerId, country)
+    .first<{ created_at: number }>();
+
+  // Unfollow (explicit false, DELETE, or legacy toggle-off): works even
+  // after block/ban when a row exists. No row + no live in-country
+  // seller is a 404 (foreign/missing indistinguishable); no row + live
+  // seller is an idempotent false.
+  if (desired === false || (desired === null && existing)) {
+    if (!existing) {
+      const seller = await loadSellerInCountry(actor.db, sellerId, country);
+      if (!isLiveSeller(seller)) return sellerNotFound();
+    }
+    const removed = await actor.db
+      .prepare(
+        "DELETE FROM follows WHERE follower_id = ? AND target_type = 'seller' " +
+        'AND target_id = ? AND country_code = ?',
+      )
+      .bind(actor.user.id, sellerId, country)
+      .run();
+    return jsonNoStore({
+      following: false, seller_id: sellerId, country_code: country,
+      removed: (removed.meta?.changes ?? 0) > 0,
+      followers: await followerCount(actor.db, sellerId, country),
+    });
+  }
+
+  const seller = await loadSellerInCountry(actor.db, sellerId, country);
+  if (!isLiveSeller(seller)) return sellerNotFound();
+  if (await blockedBetween(actor.db, actor.user.id, sellerId, country)) {
+    return errorJson(403, 'blocked', 'blocked');
+  }
+  if (!existing) {
+    // Atomic cap: the insert only lands while under the legacy limit;
+    // INSERT OR IGNORE makes concurrent/duplicate follows converge.
+    const inserted = await actor.db
+      .prepare(
+        "INSERT OR IGNORE INTO follows (follower_id, target_type, target_id, country_code, created_at) " +
+        "SELECT ?, 'seller', ?, ?, ? WHERE " +
+        '(SELECT COUNT(*) FROM follows WHERE follower_id = ? AND country_code = ?) < ?',
+      )
+      .bind(actor.user.id, sellerId, country, Date.now(),
+        actor.user.id, country, FOLLOW_MAX_PER_USER)
+      .run();
+    if ((inserted.meta?.changes ?? 0) === 0) {
+      const raced = await actor.db
+        .prepare(
+          "SELECT 1 AS x FROM follows WHERE follower_id = ? AND target_type = 'seller' " +
+          'AND target_id = ? AND country_code = ?',
+        )
+        .bind(actor.user.id, sellerId, country)
+        .first<{ x: number }>();
+      if (!raced) return errorJson(429, 'follow_limit', 'follow_limit');
+    }
+  }
+  return jsonNoStore({
+    following: true, seller_id: sellerId, country_code: country,
+    created: !existing,
+    followers: await followerCount(actor.db, sellerId, country),
+  });
+}
+
+async function followStatus(
+  request: Request, env: Env, url: URL, sellerId: string,
+): Promise<Response> {
+  // Legacy requires auth here (guest gate classification in auth.mjs
+  // says public; the handler contract wins: 401 auth_required).
+  const actor = await requireActor(request, env, 'personal', `/api/sellers/${sellerId}/follow-status`);
+  if (!isActor(actor)) return actor.error;
+  const guard = personalCountryGuard(request, url, env, actor);
+  if (guard) return guard;
+  const country = actor.user.country_code;
+  if (sellerId === actor.user.id) {
+    return jsonNoStore({ following: false, country_code: country, exists: true, self: true });
+  }
+  const seller = await loadSellerInCountry(actor.db, sellerId, country);
+  if (!isLiveSeller(seller) ||
+      await blockedBetween(actor.db, actor.user.id, sellerId, country)) {
+    // Legacy: never claim following=true for a deleted/banned/blocked/
+    // foreign seller.
+    return jsonNoStore({ following: false, country_code: country, exists: false });
+  }
+  const row = await actor.db
+    .prepare(
+      "SELECT 1 AS x FROM follows WHERE follower_id = ? AND target_type = 'seller' " +
+      'AND target_id = ? AND country_code = ?',
+    )
+    .bind(actor.user.id, sellerId, country)
+    .first<{ x: number }>();
+  return jsonNoStore({
+    following: row !== null, country_code: country, exists: true,
+    followers: await followerCount(actor.db, sellerId, country),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Following list (legacy) + followers list (new)
+// ---------------------------------------------------------------------------
+
+async function listFollowing(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal', '/api/following');
+  if (!isActor(actor)) return actor.error;
+  const guard = personalCountryGuard(request, url, env, actor);
+  if (guard) return guard;
+  const country = actor.user.country_code;
+  const { results: catRows } = await actor.db
+    .prepare(
+      'SELECT f.target_id AS category_id, c.slug AS category, c.name_ar, ' +
+      'f.country_code, f.created_at AS ts FROM follows f ' +
+      'JOIN categories c ON c.id = f.target_id AND c.country_code = f.country_code ' +
+      "WHERE f.follower_id = ? AND f.target_type = 'category' AND f.country_code = ? " +
+      'ORDER BY f.created_at DESC, f.target_id DESC LIMIT 200',
+    )
+    .bind(actor.user.id, country)
+    .all<FollowingCategoryRow>();
+  const { results: sellerRows } = await actor.db
+    .prepare(
+      'SELECT f.target_id AS seller_id, f.country_code, f.created_at AS ts, ' +
+      'u.display_name AS seller_name FROM follows f ' +
+      'JOIN users u ON u.id = f.target_id AND u.country_code = f.country_code ' +
+      "WHERE f.follower_id = ? AND f.target_type = 'seller' AND f.country_code = ? " +
+      "AND u.status = 'active' AND u.deleted_at IS NULL " +
+      'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = ? AND ' +
+      '  ((b.blocker_id = ? AND b.blocked_id = f.target_id) ' +
+      '   OR (b.blocker_id = f.target_id AND b.blocked_id = ?))) ' +
+      'ORDER BY f.created_at DESC, f.target_id DESC LIMIT 200',
+    )
+    .bind(actor.user.id, country, country, actor.user.id, actor.user.id)
+    .all<FollowingSellerRow>();
+  const categories = filterCountryRows<FollowingCategoryRow>(catRows, country);
+  const sellers = filterCountryRows<FollowingSellerRow>(sellerRows, country).map((row) => ({
+    seller_id: row.seller_id,
+    country_code: row.country_code,
+    ts: row.ts,
+    seller: { id: row.seller_id, name: row.seller_name, display_name: row.seller_name, avatar_url: null },
+  }));
+  return jsonNoStore({ categories, sellers, country_code: country, country });
+}
+
+async function listFollowers(
+  request: Request, env: Env, url: URL, sellerId: string,
+): Promise<Response> {
+  const resolved = resolveRequestCountry(request, url, env);
+  if ('error' in resolved) return resolved.error;
+  const { country, explicit } = resolved;
+  const db = dbForCountry(env, country);
+  if (!db) return dbNotConfigured();
+  const page = paging(url);
+  if ('error' in page) return page.error;
+  const seller = await loadSellerInCountry(db, sellerId, country);
+  if (!isLiveSeller(seller)) return sellerNotFound();
+  const where =
+    "f.target_type = 'seller' AND f.target_id = ? AND f.country_code = ? " +
+    'AND u.country_code = ? ' + "AND u.status = 'active' AND u.deleted_at IS NULL " +
+    'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = ? AND ' +
+    '  ((b.blocker_id = ? AND b.blocked_id = f.follower_id) ' +
+    '   OR (b.blocker_id = f.follower_id AND b.blocked_id = ?)))';
+  const binds = [sellerId, country, country, country, sellerId, sellerId];
+  const totalRow = await db
+    .prepare(`SELECT COUNT(*) AS n FROM follows f JOIN users u ON u.id = f.follower_id WHERE ${where}`)
+    .bind(...binds)
+    .first<{ n: number }>();
+  const { results } = await db
+    .prepare(
+      'SELECT f.follower_id AS id, u.display_name, f.country_code, f.created_at AS followed_at ' +
+      `FROM follows f JOIN users u ON u.id = f.follower_id WHERE ${where} ` +
+      'ORDER BY f.created_at DESC, f.follower_id DESC LIMIT ? OFFSET ?',
+    )
+    .bind(...binds, page.limit, page.offset)
+    .all<FollowerRow>();
+  const items = filterCountryRows<FollowerRow>(results, country).map((row) => ({
+    id: row.id, display_name: row.display_name, avatar_url: null,
+    country_code: row.country_code, followed_at: row.followed_at,
+  }));
+  return json(
+    { items, seller_id: sellerId, country_code: country, country, limit: page.limit, offset: page.offset, total: totalRow?.n ?? 0 },
+    200, publicCacheHeaders(country, explicit),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Category follow / unfollow (legacy)
+// ---------------------------------------------------------------------------
+
+async function resolveCategory(
+  db: D1Database, name: string, country: string,
+): Promise<{ id: string; slug: string; name_ar: string } | null> {
+  return db
+    .prepare(
+      'SELECT id, slug, name_ar FROM categories ' +
+      'WHERE slug = ? AND country_code = ? AND is_active = 1',
+    )
+    .bind(name, country)
+    .first<{ id: string; slug: string; name_ar: string }>();
+}
+
+async function followCategory(
+  request: Request, env: Env, url: URL, rawName: string, follow: boolean,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'personal', `/api/follow/category/${rawName}`);
+  if (!isActor(actor)) return actor.error;
+  const guard = personalCountryGuard(request, url, env, actor);
+  if (guard) return guard;
+  const country = actor.user.country_code;
+  const name = parseCategoryName(rawName);
+  if (name === null) return errorJson(400, 'category_invalid', 'category_invalid');
+  const category = await resolveCategory(actor.db, name, country);
+  if (!follow) {
+    // Legacy unfollow is idempotent even for an unknown category.
+    if (category) {
+      await actor.db
+        .prepare(
+          "DELETE FROM follows WHERE follower_id = ? AND target_type = 'category' " +
+          'AND target_id = ? AND country_code = ?',
+        )
+        .bind(actor.user.id, category.id, country)
+        .run();
+    }
+    return jsonNoStore({ ok: true, following: false, category: name, country_code: country });
+  }
+  // Legacy 422 for a category that does not exist in the active country
+  // (a foreign-only slug is indistinguishable from unknown here).
+  if (!category) return errorJson(422, 'category_invalid', 'category_invalid');
+  const inserted = await actor.db
+    .prepare(
+      "INSERT OR IGNORE INTO follows (follower_id, target_type, target_id, country_code, created_at) " +
+      "SELECT ?, 'category', ?, ?, ? WHERE " +
+      '(SELECT COUNT(*) FROM follows WHERE follower_id = ? AND country_code = ?) < ?',
+    )
+    .bind(actor.user.id, category.id, country, Date.now(),
+      actor.user.id, country, FOLLOW_MAX_PER_USER)
+    .run();
+  if ((inserted.meta?.changes ?? 0) === 0) {
+    const raced = await actor.db
+      .prepare(
+        "SELECT 1 AS x FROM follows WHERE follower_id = ? AND target_type = 'category' " +
+        'AND target_id = ? AND country_code = ?',
+      )
+      .bind(actor.user.id, category.id, country)
+      .first<{ x: number }>();
+    if (!raced) return errorJson(429, 'follow_limit', 'follow_limit');
+  }
+  return jsonNoStore({
+    ok: true, following: true, category: category.slug,
+    category_id: category.id, country_code: country,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Recommended + stories feeds (legacy GETs)
+// ---------------------------------------------------------------------------
+
+interface FeedContext {
+  country: string; explicit: boolean; db: D1Database;
+  viewerId: string | null; limit: number;
+}
+
+async function feedContext(
+  request: Request, env: Env, url: URL,
+): Promise<FeedContext | { error: Response }> {
+  const resolved = resolveRequestCountry(request, url, env);
+  if ('error' in resolved) return resolved;
+  const limit = parseFeedLimit(url.searchParams.get('limit'));
+  if (limit === null) return { error: errorJson(400, 'limit_invalid', 'limit_invalid') };
+  const db = dbForCountry(env, resolved.country);
+  if (!db) return { error: dbNotConfigured() };
+  const viewer = await optionalActor(request, env);
+  // Personalization (hidden/blocked) only for a same-country viewer;
+  // a foreign viewer gets the plain public feed of the browse country.
+  const viewerId = viewer && viewer.user.country_code === resolved.country
+    ? viewer.user.id : null;
+  return { country: resolved.country, explicit: resolved.explicit, db, viewerId, limit };
+}
+
+/** Category filter accepts a category id or slug, resolved inside the
+ *  browse country only. Unknown/foreign resolves to null = no category
+ *  slice (legacy match-values behaviour), never a widened query. */
+async function resolveFeedCategory(
+  db: D1Database, url: URL, country: string,
+): Promise<string | null> {
+  const raw = url.searchParams.get('category_id') ?? url.searchParams.get('category');
+  if (raw === null || raw.trim() === '') return null;
+  if (raw.length > 128 || /[\s\u0000-\u001f]/.test(raw)) return null;
+  const row = await db
+    .prepare(
+      'SELECT id FROM categories WHERE country_code = ? AND is_active = 1 ' +
+      'AND (id = ? OR slug = ?)',
+    )
+    .bind(country, raw, raw.trim().toLowerCase())
+    .first<{ id: string }>();
+  return row?.id ?? null;
+}
+
+function viewerExclusions(ctx: FeedContext, binds: unknown[]): string {
+  if (ctx.viewerId === null) return '';
+  binds.push(ctx.viewerId, ctx.country, ctx.country, ctx.viewerId, ctx.viewerId);
+  return (
+    ' AND NOT EXISTS (SELECT 1 FROM hidden_listings h WHERE h.user_id = ? ' +
+    'AND h.listing_id = l.id AND h.country_code = ?) ' +
+    'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = ? AND ' +
+    '((b.blocker_id = ? AND b.blocked_id = l.seller_id) ' +
+    'OR (b.blocker_id = l.seller_id AND b.blocked_id = ?)))'
+  );
+}
+
+async function feedQuery(
+  ctx: FeedContext, extraWhere: string, extraBinds: unknown[],
+  orderBy: string, limit: number,
+): Promise<ListingDbRow[]> {
+  const binds: unknown[] = [ctx.country, Date.now(), ...extraBinds];
+  const exclusions = viewerExclusions(ctx, binds);
+  binds.push(limit);
+  const { results } = await ctx.db
+    .prepare(
+      `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
+      `WHERE ${PUBLIC_PREDICATE}${extraWhere}${exclusions} ORDER BY ${orderBy} LIMIT ?`,
+    )
+    .bind(...binds)
+    .all<ListingDbRow>();
+  return filterCountryRows<ListingDbRow>(results, ctx.country);
+}
+
+function feedResponse(ctx: FeedContext, items: Record<string, unknown>[]): Response {
+  const headers = ctx.viewerId !== null
+    ? { 'cache-control': 'private, no-cache', 'x-country-code': ctx.country }
+    : publicCacheHeaders(ctx.country, ctx.explicit);
+  return json(
+    { items, total: items.length, country_code: ctx.country, country: ctx.country },
+    200, headers,
+  );
+}
+
+async function recommendedListings(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const ctx = await feedContext(request, env, url);
+  if ('error' in ctx) return ctx.error;
+  const rawCategory = url.searchParams.get('category_id') ?? url.searchParams.get('category');
+  const hasCategory = rawCategory !== null && rawCategory.trim() !== '';
+  const categoryId = hasCategory
+    ? await resolveFeedCategory(ctx.db, url, ctx.country) : null;
+  const split = recommendedSplit(ctx.limit, hasCategory);
+  const items: Record<string, unknown>[] = [];
+  const seen = new Set<string>();
+  if (categoryId !== null && split.category > 0) {
+    const rows = await feedQuery(
+      ctx, ' AND l.category_id = ?', [categoryId],
+      'l.created_at DESC, l.id DESC', split.category,
+    );
+    for (const row of rows) {
+      seen.add(row.id);
+      items.push({ ...publicListing(row), recommended_reason: 'category' });
+    }
+  }
+  const trendLimit = Math.max(0, ctx.limit - items.length);
+  if (trendLimit > 0) {
+    const rows = await feedQuery(
+      ctx, ' AND l.created_at >= ?', [Date.now() - RECOMMENDED_TRENDING_WINDOW_MS],
+      'l.view_count DESC, l.created_at DESC, l.id DESC', trendLimit + seen.size,
+    );
+    for (const row of rows) {
+      if (items.length >= ctx.limit) break;
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      items.push({ ...publicListing(row), recommended_reason: 'trending' });
+    }
+  }
+  return feedResponse(ctx, items.slice(0, ctx.limit));
+}
+
+async function storyFeed(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const ctx = await feedContext(request, env, url);
+  if ('error' in ctx) return ctx.error;
+  const rawCategory = url.searchParams.get('category_id') ?? url.searchParams.get('category');
+  const hasCategory = rawCategory !== null && rawCategory.trim() !== '';
+  const categoryId = hasCategory
+    ? await resolveFeedCategory(ctx.db, url, ctx.country) : null;
+  if (hasCategory && categoryId === null) return feedResponse(ctx, []);
+  const rows = await feedQuery(
+    ctx,
+    ` AND ${STORY_PREDICATE}` + (categoryId ? ' AND l.category_id = ?' : ''),
+    categoryId ? [categoryId] : [],
+    'l.created_at DESC, l.id DESC', ctx.limit,
+  );
+  const items = rows
+    .filter((row) => {
+      try {
+        return isStoryAttrs(JSON.parse(row.attrs_json ?? '{}') as unknown);
+      } catch {
+        return false;
+      }
+    })
+    .map((row) => ({ ...publicListing(row), listing_format: 'story' }));
+  return feedResponse(ctx, items);
+}
+
+// ---------------------------------------------------------------------------
+// Story create / delete / view (new; stories are listings, moderation
+// and lifecycle stay the listings rules)
+// ---------------------------------------------------------------------------
+
+async function createStory(request: Request, env: Env): Promise<Response> {
+  const actor = await requireActor(request, env, 'publish', '/api/listings/stories');
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const country = actor.user.country_code;
+  const mismatch = clientCountryMismatch(body, country);
+  if (mismatch) return mismatch;
+  const { ok, errors, value } = validateListingInput(body);
+  if (!ok) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  const countryRow = await actor.db
+    .prepare('SELECT currency_code FROM countries WHERE code = ? AND is_active = 1')
+    .bind(country)
+    .first<{ currency_code: string }>();
+  if (!countryRow) return dbNotConfigured();
+  if (typeof body.currency_code === 'string' && body.currency_code !== '' &&
+      body.currency_code.toUpperCase() !== countryRow.currency_code) {
+    return errorJson(400, 'currency_mismatch', 'currency_mismatch', {
+      currency_code: countryRow.currency_code,
+    });
+  }
+  const category = await actor.db
+    .prepare('SELECT id FROM categories WHERE id = ? AND country_code = ? AND is_active = 1')
+    .bind(value.category_id!, country)
+    .first<{ id: string }>();
+  if (!category) return errorJson(400, 'category_not_in_country', 'category_not_in_country', { country });
+  const city = await actor.db
+    .prepare(
+      'SELECT id FROM locations WHERE id = ? AND country_code = ? AND is_active = 1 ' +
+      "AND level IN ('city', 'district')",
+    )
+    .bind(value.city_id!, country)
+    .first<{ id: string }>();
+  if (!city) return errorJson(400, 'city_not_in_country', 'city_not_in_country', { country });
+  const now = Date.now();
+  const id = crypto.randomUUID();
+  const slugTokens = tokenize(value.title!).slice(0, 8).join('-').slice(0, 60);
+  const slug = (slugTokens ? slugTokens + '-' : '') + id.slice(0, 8);
+  const status = value.draft ? 'draft' : 'pending_review';
+  await actor.db
+    .prepare(
+      'INSERT INTO listings (id, country_code, seller_id, category_id, city_id, slug, ' +
+      'title, description, title_norm, desc_norm, price_minor, currency_code, ' +
+      'price_type, condition, status, attrs_json, lat, lng, contact_hidden, ' +
+      'show_phone, sort_at, created_at, updated_at) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    )
+    .bind(
+      id, country, actor.user.id, value.category_id, value.city_id, slug,
+      value.title, value.description ?? '',
+      normalizeArabic(value.title!), normalizeArabic(value.description ?? ''),
+      value.price_minor ?? null, countryRow.currency_code,
+      value.price_type ?? 'fixed', value.condition ?? null, status,
+      JSON.stringify(storyAttrs(value.attrs ?? {})), value.lat ?? null,
+      value.lng ?? null, value.contact_hidden ?? 0, value.show_phone ?? 1,
+      now, now, now,
+    )
+    .run();
+  const row = await actor.db
+    .prepare(
+      `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
+      'WHERE l.id = ? AND l.country_code = ? AND l.deleted_at IS NULL',
+    )
+    .bind(id, country)
+    .first<ListingDbRow>();
+  return jsonNoStore({ ...publicListing(row!), listing_format: 'story' }, 201);
+}
+
+async function loadStory(
+  db: D1Database, id: string, country: string,
+): Promise<ListingDbRow | null> {
+  const row = await db
+    .prepare(
+      `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
+      `WHERE l.id = ? AND l.country_code = ? AND l.deleted_at IS NULL AND ${STORY_PREDICATE}`,
+    )
+    .bind(id, country)
+    .first<ListingDbRow>();
+  if (!row || row.country_code !== country) return null;
+  try {
+    return isStoryAttrs(JSON.parse(row.attrs_json ?? '{}') as unknown) ? row : null;
+  } catch {
+    return null;
+  }
+}
+
+async function deleteStory(
+  request: Request, env: Env, url: URL, listingId: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'publish', `/api/listings/stories/${listingId}`);
+  if (!isActor(actor)) return actor.error;
+  const guard = personalCountryGuard(request, url, env, actor);
+  if (guard) return guard;
+  const row = await loadStory(actor.db, listingId, actor.user.country_code);
+  // Non-owner, foreign, non-story and missing are one indistinguishable 404.
+  if (!row || row.seller_id !== actor.user.id) return listingNotFound();
+  const now = Date.now();
+  await actor.db
+    .prepare(
+      "UPDATE listings SET status = 'deleted', deleted_at = ?, updated_at = ?, " +
+      'version = version + 1 WHERE id = ? AND country_code = ? AND seller_id = ?',
+    )
+    .bind(now, now, listingId, actor.user.country_code, actor.user.id)
+    .run();
+  return jsonNoStore({ success: true, id: listingId, status: 'deleted' });
+}
+
+async function viewStory(
+  request: Request, env: Env, url: URL, listingId: string,
+): Promise<Response> {
+  const resolved = resolveRequestCountry(request, url, env);
+  if ('error' in resolved) return resolved.error;
+  const { country } = resolved;
+  const db = dbForCountry(env, country);
+  if (!db) return dbNotConfigured();
+  const row = await loadStory(db, listingId, country);
+  const live = row !== null && row.status === 'active' &&
+    (row.expires_at === null || row.expires_at > Date.now());
+  if (!row || !live) return listingNotFound();
+  const viewer = await optionalActor(request, env);
+  if (viewer && viewer.user.id === row.seller_id) {
+    return jsonNoStore({ ok: true, tracked: false, view_count: row.view_count ?? 0 });
+  }
+  const ip = request.headers.get('cf-connecting-ip') ??
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
+  const actorKey = viewer && viewer.user.country_code === country
+    ? `user:${viewer.user.id}` : `ip:${ip}`;
+  const actorHash = await sha256Hex(actorKey);
+  const bucket = counterWindowBucket('view', Date.now());
+  const inserted = await db
+    .prepare(
+      'INSERT OR IGNORE INTO listing_counter_events ' +
+      '(id, country_code, listing_id, kind, actor_hash, window_bucket, created_at) ' +
+      "VALUES (?, ?, ?, 'view', ?, ?, ?)",
+    )
+    .bind(crypto.randomUUID(), country, listingId, actorHash, bucket, Date.now())
+    .run();
+  const tracked = (inserted.meta?.changes ?? 0) > 0;
+  if (tracked) {
+    await db
+      .prepare('UPDATE listings SET view_count = view_count + 1 WHERE id = ? AND country_code = ?')
+      .bind(listingId, country)
+      .run();
+  }
+  const fresh = await db
+    .prepare('SELECT view_count FROM listings WHERE id = ? AND country_code = ?')
+    .bind(listingId, country)
+    .first<{ view_count: number }>();
+  return jsonNoStore({ ok: true, tracked, view_count: fresh?.view_count ?? row.view_count ?? 0 });
+}
+
+// ---------------------------------------------------------------------------
+// Comment edit (new; author-only, re-moderated, country-scoped)
+// ---------------------------------------------------------------------------
+
+function publicComment(row: CommentRow) {
+  return {
+    id: row.id,
+    listing_id: row.listing_id,
+    country_code: row.country_code,
+    parent_id: row.parent_id,
+    body: row.body,
+    status: row.status,
+    moderation_state: row.moderation_state,
+    author: { id: row.author_id, display_name: row.author_name },
+    is_seller: row.author_id === row.seller_id,
+    edited_at: row.edited_at ?? null,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+async function editComment(
+  request: Request, env: Env, url: URL, commentId: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'comment', `/api/listing-comments/${commentId}`);
+  if (!isActor(actor)) return actor.error;
+  const guard = personalCountryGuard(request, url, env, actor);
+  if (guard) return guard;
+  const country = actor.user.country_code;
+  const row = await actor.db
+    .prepare(
+      'SELECT c.id, c.listing_id, c.country_code, c.author_id, u.display_name AS author_name, ' +
+      'c.parent_id, c.body, c.status, c.moderation_state, l.seller_id, ' +
+      'c.created_at, c.updated_at, c.edited_at ' +
+      'FROM listing_comments c JOIN users u ON u.id = c.author_id ' +
+      'JOIN listings l ON l.id = c.listing_id AND l.country_code = c.country_code ' +
+      'WHERE c.id = ? AND c.country_code = ? AND c.deleted_at IS NULL',
+    )
+    .bind(commentId, country)
+    .first<CommentRow>();
+  // Author-only: seller/moderator/stranger/foreign/missing all 404.
+  if (!row || row.country_code !== country || row.author_id !== actor.user.id) {
+    return commentNotFound();
+  }
+  if (row.status === 'deleted' || row.moderation_state === 'rejected') {
+    return errorJson(409, 'comment_not_editable', 'comment_not_editable', {
+      status: row.status, moderation_state: row.moderation_state,
+    });
+  }
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const mismatch = clientCountryMismatch(body, country);
+  if (mismatch) return mismatch;
+  const { ok, errors, value } = validateCommentEditInput(body);
+  if (!ok || !value) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  const now = Date.now();
+  // Re-moderation on edit: contact-bypass text goes back to pending
+  // (comment_count trigger follows); a moderator-hidden comment stays
+  // hidden. The WHERE re-pins author+country against races.
+  await actor.db
+    .prepare(
+      'UPDATE listing_comments SET body = ?, moderation_state = ?, ' +
+      'edited_at = ?, updated_at = ? ' +
+      'WHERE id = ? AND country_code = ? AND author_id = ? AND deleted_at IS NULL',
+    )
+    .bind(value.body, value.moderation_state, now, now, commentId, country, actor.user.id)
+    .run();
+  const updated = await actor.db
+    .prepare(
+      'SELECT c.id, c.listing_id, c.country_code, c.author_id, u.display_name AS author_name, ' +
+      'c.parent_id, c.body, c.status, c.moderation_state, l.seller_id, ' +
+      'c.created_at, c.updated_at, c.edited_at ' +
+      'FROM listing_comments c JOIN users u ON u.id = c.author_id ' +
+      'JOIN listings l ON l.id = c.listing_id AND l.country_code = c.country_code ' +
+      'WHERE c.id = ? AND c.country_code = ? AND c.deleted_at IS NULL',
+    )
+    .bind(commentId, country)
+    .first<CommentRow>();
+  return jsonNoStore(publicComment(updated!));
+}
+
+// ---------------------------------------------------------------------------
+// Router
+// ---------------------------------------------------------------------------
+
+/** Returns a Response for social routes, or null when not ours. */
+export async function handleSocialRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response | null> {
+  const { pathname } = url;
+  const rawMethod = request.method.toUpperCase();
+  const method = rawMethod === 'HEAD' ? 'GET' : rawMethod;
+
+  if (pathname === '/api/following') {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    return listFollowing(request, env, url);
+  }
+  const categoryFollow = pathname.match(/^\/api\/follow\/category\/([^/]+)$/);
+  if (categoryFollow) {
+    const name = safeDecode(categoryFollow[1]!);
+    if (name === null) return errorJson(400, 'category_invalid', 'category_invalid');
+    if (method === 'POST') return followCategory(request, env, url, name, true);
+    if (method === 'DELETE') return followCategory(request, env, url, name, false);
+    return methodNotAllowed(['POST', 'DELETE']);
+  }
+  const sellerFollow = pathname.match(/^\/api\/sellers\/([^/]+)\/(follow|follow-status|followers)$/);
+  if (sellerFollow) {
+    const id = safeDecode(sellerFollow[1]!);
+    if (id === null) return sellerNotFound();
+    const name = sellerFollow[2]!;
+    if (name === 'follow') {
+      if (method === 'POST') return followSeller(request, env, url, id, null);
+      if (method === 'DELETE') return followSeller(request, env, url, id, false);
+      return methodNotAllowed(['POST', 'DELETE']);
+    }
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    return name === 'follow-status'
+      ? followStatus(request, env, url, id)
+      : listFollowers(request, env, url, id);
+  }
+  if (pathname === '/api/listings/recommended') {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    return recommendedListings(request, env, url);
+  }
+  if (pathname === '/api/listings/stories') {
+    if (method === 'GET') return storyFeed(request, env, url);
+    if (method === 'POST') return createStory(request, env);
+    return methodNotAllowed(['GET', 'POST']);
+  }
+  const storyView = pathname.match(/^\/api\/listings\/stories\/([^/]+)\/view$/);
+  if (storyView) {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    const id = safeDecode(storyView[1]!);
+    return id === null ? listingNotFound() : viewStory(request, env, url, id);
+  }
+  const storyItem = pathname.match(/^\/api\/listings\/stories\/([^/]+)$/);
+  if (storyItem) {
+    if (method !== 'DELETE') return methodNotAllowed(['DELETE']);
+    const id = safeDecode(storyItem[1]!);
+    return id === null ? listingNotFound() : deleteStory(request, env, url, id);
+  }
+  const commentItem = pathname.match(/^\/api\/listing-comments\/([^/]+)$/);
+  if (commentItem && (method === 'PUT' || method === 'PATCH')) {
+    const id = safeDecode(commentItem[1]!);
+    return id === null ? commentNotFound() : editComment(request, env, url, id);
+  }
+  return null;
+}
