@@ -8,7 +8,12 @@ import { useI18n } from "../I18nContext";
 export const SAFETY_NOTICE_AR =
   "تنبيه سلامة: لا تحوّل عربوناً أو أي مبلغ لشخص لا تعرفه أبداً، وادفع فقط عند المقابلة في مكان عام بعد معاينة السلعة. المنصة وسيط لربط الطرفين فقط، وليست طرفاً في البيع ولا تستلم أو تحتفظ بأموال الصفقات ولا تتحمّل مسؤولية الصفقات بين المستخدمين."; // i18n-data: t()/tr() key or canonical copy
 
-export default function SafetyNoticeMobile({ testID = "safety-notice" }) {
+export function safetyTestIdOf(v) {
+  return typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v.trim()) ? v.trim() : "safety-notice";
+}
+
+export default function SafetyNoticeMobile(props) {
+  const testID = safetyTestIdOf(props?.testID);
   const { t } = useI18n();
   const nav = useNavigation();
   return (
@@ -17,7 +22,7 @@ export default function SafetyNoticeMobile({ testID = "safety-notice" }) {
       <View style={{ flex: 1 }}>
         <Text style={styles.text}>{t(SAFETY_NOTICE_AR)}</Text>
         <TouchableOpacity
-          onPress={() => nav.navigate("StaticPage", { slug: "safety" })}
+          onPress={() => { try { const r = nav.navigate("StaticPage", { slug: "safety" }); if (r && typeof r.catch === "function") r.catch(() => {}); } catch (_) {} }}
           testID={`${testID}-centre-link`}>
           <Text style={styles.link}>{t("مركز السلامة")}</Text>
         </TouchableOpacity>
