@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import imageCompression from "browser-image-compression";
+import { compressImageFile, captureVideoPoster, validateVideo } from "@/lib/mediaCompression";
 import api, { formatApiError, API_BASE, tokenStore } from "@/lib/api";
 import TaxonomyFields, { missingRequiredFields, visibleFields } from "@/components/TaxonomyFields";
 import { trackEvent } from "@/lib/analytics";
@@ -531,11 +531,11 @@ export default function PostListing() {
     // Unified dual storage: one upload to our backend, which writes
     // Cloudinary + R2 replicas (or overflows on quota) and returns
     // the primary URL.  XHR keeps per-file progress.
-    const xhrUpload = (file, resourceType, onProgress) =>
+    const xhrUpload = (file, resourceType, onProgress, folder = "listings") =>
         new Promise((resolve, reject) => {
             const fd = new FormData();
             fd.append("file", file);
-            fd.append("folder", "listings");
+            fd.append("folder", folder);
             fd.append("resource_type", resourceType);
             const xhr = new XMLHttpRequest();
             xhr.open("POST", `${API_BASE}/media/upload`);
@@ -553,30 +553,41 @@ export default function PostListing() {
             xhr.send(fd);
         });
 
-    const uploadImage = async (file, onProgress) => {
-        // 1. Validate
+    const uploadImage = async (file, onProgress, onThumb) => {
         if (file.size > MAX_IMAGE_BYTES) throw new Error(tr("الصورة أكبر من 15 ميجابايت"));
-        // 2. Compress (Web Worker → no UI freeze). Output is WebP when possible.
-        let compressed = file;
-        try {
-            compressed = await imageCompression(file, {
-                maxSizeMB: 1.5,
-                maxWidthOrHeight: 1920,
-                useWebWorker: true,
-                fileType: "image/webp",
-                initialQuality: 0.82,
-            });
-        } catch (_) {
-            // Compression failed (e.g., HEIC on some browsers). Fall back to original.
-            compressed = file;
-        }
+        // Client-side compression (mediaCompression): max 1600px
+        // WebP q0.8 + 400px thumbnail, JPEG fallback, EXIF stripped
+        // by re-encode, small WebP skipped, original on failure.
+        // Pre-generated sizes keep us off Cloudflare Image
+        // Transformations (per-unique-image cost) on free R2.
+        const { file: compressed, thumbFile } =
+            await compressImageFile(file);
         const out = await xhrUpload(compressed, "image", onProgress);
+        if (thumbFile && onThumb) {
+            try {
+                const thumb = await xhrUpload(thumbFile, "image",
+                    () => {}, "listings-thumbs");
+                if (thumb.url) onThumb(thumb.url);
+            } catch (_) { /* thumbnail is best-effort */ }
+        }
         return out.url;
     };
 
-    const uploadVideo = async (file, onProgress) => {
+    const uploadVideo = async (file, onProgress, onPoster) => {
         if (file.size > MAX_VIDEO_BYTES) throw new Error(tr("الفيديو أكبر من 60 ميجابايت"));
+        // No client transcode: validate duration, capture a
+        // compressed poster frame, upload the original as-is.
+        const { posterFile, duration } = await captureVideoPoster(file);
+        const check = validateVideo({ size: file.size, duration });
+        if (!check.ok) throw new Error(tr("الفيديو أكبر من 60 ميجابايت"));
         const out = await xhrUpload(file, "video", onProgress);
+        if (posterFile && onPoster) {
+            try {
+                const poster = await xhrUpload(posterFile, "image",
+                    () => {}, "listings-posters");
+                if (poster.url) onPoster(poster.url);
+            } catch (_) { /* poster is best-effort */ }
+        }
         return out.url;
     };
 
@@ -608,9 +619,18 @@ export default function PostListing() {
             const file = arr[idx];
             const setProg = (p) => setUploads((u) => u.map((it) => it.id === seed.id ? { ...it, progress: p } : it));
             try {
+                const collect = (key) => (extraUrl) => setForm((f) => ({
+                    ...f,
+                    custom_fields: { ...f.custom_fields,
+                        [key]: [...(f.custom_fields?.[key] || []),
+                            extraUrl] },
+                }));
                 const url = type === "image"
-                    ? await uploadImage(file, setProg)
-                    : type === "video" ? await uploadVideo(file, setProg) : await uploadModel3D(file, setProg);
+                    ? await uploadImage(file, setProg,
+                        collect("image_thumbnails"))
+                    : type === "video" ? await uploadVideo(file, setProg,
+                        collect("video_posters"))
+                    : await uploadModel3D(file, setProg);
                 setUploads((u) => u.map((it) => it.id === seed.id ? { ...it, progress: 100, status: "done", url } : it));
                 return url;
             } catch (e) {
