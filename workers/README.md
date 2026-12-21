@@ -37,8 +37,9 @@ data. Auth: Google/Apple/Snapchat/X + email/Telegram OTP, password optional.
 ## Run
 
 ```sh
-npm test          # node --test, 19 tests, zero dependencies
-npm run typecheck # tsc --strict when available, node --check fallback
+yarn install --frozen-lockfile # devDependencies only (typescript + workers-types)
+yarn test                      # node --test, 19 tests, zero runtime dependencies
+yarn typecheck                 # tsc --noEmit, strict + exactOptionalPropertyTypes
 ```
 
 ## Owner steps before first deploy (in order)

@@ -69,7 +69,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
 
   if (pathname === '/api/auth/providers') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
-    return jsonNoStore(providerFlags(env as unknown as Record<string, unknown>));
+    return jsonNoStore(providerFlags(env));
   }
 
   if (pathname === '/api/listings' && method === 'GET') {
@@ -103,4 +103,4 @@ export default {
       return errorJson(500, 'internal_error', 'internal_error');
     }
   },
-};
+} satisfies ExportedHandler<Env>;

@@ -1,58 +1,24 @@
 // Environment bindings for the Alhrajplus Worker.
 //
-// No external dependencies: the Cloudflare binding shapes are declared as
-// minimal structural interfaces covering only what this codebase calls, so
-// `tsc --strict` works without @cloudflare/workers-types. Widen these as
-// phases land; never import a types package just for this file.
+// Binding shapes come from @cloudflare/workers-types (devDependency, types
+// only — zero runtime dependencies), so D1/R2/Durable Object calls are
+// checked against the real platform surface instead of hand-rolled
+// structural approximations that can drift from it.
 //
 // Secrets are OPTIONAL strings: an unconfigured provider must report
 // configured=false (see providerFlags in logic.mjs), not crash the Worker.
 // Real secret values are set by the owner via `wrangler secret put` / the
 // secure vault only — never in wrangler.toml, never in chat, never in git.
 
-export interface D1PreparedStatementLike {
-  bind(...values: unknown[]): D1PreparedStatementLike;
-  first<T = Record<string, unknown>>(): Promise<T | null>;
-  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
-  run(): Promise<{ success: boolean; meta: { changes: number } }>;
-}
-
-export interface D1DatabaseLike {
-  prepare(query: string): D1PreparedStatementLike;
-  batch<T = Record<string, unknown>>(
-    statements: D1PreparedStatementLike[],
-  ): Promise<Array<{ results: T[] }>>;
-}
-
-export interface R2ObjectLike {
-  key: string;
-  size: number;
-  httpEtag: string;
-}
-
-export interface R2BucketLike {
-  head(key: string): Promise<R2ObjectLike | null>;
-  delete(key: string): Promise<void>;
-  // Signed direct-to-R2 uploads (Phase 3) use presigned URLs minted with
-  // R2 S3 credentials held as secrets; the binding itself is for
-  // server-side head/delete/orphan cleanup only.
-}
-
-export interface DurableObjectStubLike {
-  fetch(request: Request): Promise<Response>;
-}
-
-export interface DurableObjectNamespaceLike {
-  idFromName(name: string): unknown;
-  get(id: unknown): DurableObjectStubLike;
-}
-
 export interface Env {
   // Bindings (wrangler.toml; ids are OWNER_STEP placeholders until the
   // Cloudflare account, D1 database and R2 bucket exist).
-  DB: D1DatabaseLike;
-  MEDIA: R2BucketLike;
-  CHAT_DO: DurableObjectNamespaceLike;
+  // DB is optional only for the Phase 0 skeleton: guest browse answers an
+  // honest stub page while the D1 binding is unwired. Make it required and
+  // delete the stub branch when Phase 2 lands.
+  DB?: D1Database;
+  MEDIA: R2Bucket;
+  CHAT_DO: DurableObjectNamespace;
   // AUCTION_DO arrives in Phase 4; declared then, not stubbed now.
 
   // Plain vars.

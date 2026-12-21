@@ -11,16 +11,10 @@
 import type { Env } from './env.ts';
 import { notImplemented } from './http.ts';
 
-export class ChatDO {
-  private readonly state: unknown;
-  private readonly env: Env;
-
-  constructor(state: unknown, env: Env) {
-    this.state = state;
-    this.env = env;
-    void this.state;
-    void this.env;
-  }
+export class ChatDO implements DurableObject {
+  // Phase 4 stores state/env as fields when it uses them; the skeleton
+  // only proves the constructor shape the runtime calls.
+  constructor(_state: DurableObjectState, _env: Env) {}
 
   async fetch(_request: Request): Promise<Response> {
     return notImplemented(4, 'chat');
