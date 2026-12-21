@@ -7,16 +7,39 @@ const LISTING_TYPES = new Set([
 
 import { SITE_URL, OWN_HOSTS } from "./siteConfig";
 
+function isRecord(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
 function parseData(notification) {
   const raw = notification?.data;
-  if (raw && typeof raw === "object") return raw;
+  if (isRecord(raw)) return raw;
   if (typeof raw === "string") {
     try {
       const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === "object" ? parsed : {};
+      return isRecord(parsed) ? parsed : {};
     } catch (_) {}
   }
   return {};
+}
+
+// Ids and search text arrive from push bridges that sometimes wrap or
+// corrupt values. Only a non-empty string or a finite number is usable;
+// an object/array/boolean candidate must not shadow a later valid one
+// or stringify into the route as "[object Object]".
+function firstScalar(...candidates) {
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate) return candidate;
+    if (typeof candidate === "number" && Number.isFinite(candidate)) return String(candidate);
+  }
+  return "";
+}
+
+function firstString(...candidates) {
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate) return candidate;
+  }
+  return "";
 }
 
 function internalize(url) {
@@ -32,7 +55,9 @@ function internalize(url) {
   try {
     const parsed = new URL(value, globalThis.location?.origin || SITE_URL);
     const origin = globalThis.location?.origin;
-    if (!origin || parsed.origin === origin || OWN_HOSTS.includes(parsed.hostname)) {
+    // No location origin (SSR/tests) must not internalise every host:
+    // only our own hosts qualify then.
+    if ((origin && parsed.origin === origin) || OWN_HOSTS.includes(parsed.hostname)) {
       return `${parsed.pathname}${parsed.search}${parsed.hash}`;
     }
   } catch (_) {}
@@ -42,21 +67,27 @@ function internalize(url) {
 export function notificationData(notification) {
   const data = parseData(notification);
   // Some push bridges wrap the original payload inside data.payload.
-  if (data.payload && typeof data.payload === "object") return { ...data.payload, ...data };
+  if (isRecord(data.payload)) return { ...data.payload, ...data };
   return data;
 }
 
 export function notificationUrl(notification) {
   const data = notificationData(notification);
-  const type = String(notification?.type || data.type || data.notification_type || "").toLowerCase();
-  const explicit = internalize(data.route || data.url || data.deep_link || data.link || notification?.url);
+  const type = firstString(notification?.type, data.type, data.notification_type).toLowerCase();
+  // A malformed or external first candidate must not shadow a later
+  // valid internal route from another bridge field.
+  let explicit = "";
+  for (const candidate of [data.route, data.url, data.deep_link, data.link, notification?.url]) {
+    explicit = internalize(candidate);
+    if (explicit) break;
+  }
   if (explicit) return explicit;
 
-  const listingId = data.listing_id || data.listingId || data.ad_id || notification?.listing_id;
-  const commentId = data.comment_id || data.commentId || (data.entity === "comment" ? data.entity_id : null);
-  const conversationId = data.conversation_id || data.convo_id || data.conversationId;
-  const senderId = data.sender_id || data.senderId || data.from_user_id || data.caller_id || data.user_id;
-  const query = data.query || data.search_query || data.q || "";
+  const listingId = firstScalar(data.listing_id, data.listingId, data.ad_id, notification?.listing_id);
+  const commentId = firstScalar(data.comment_id, data.commentId, data.entity === "comment" ? data.entity_id : null);
+  const conversationId = firstScalar(data.conversation_id, data.convo_id, data.conversationId);
+  const senderId = firstScalar(data.sender_id, data.senderId, data.from_user_id, data.caller_id, data.user_id);
+  const query = firstScalar(data.query, data.search_query, data.q);
 
   if (["new_message", "message", "chat", "incoming_call", "voice_call"].includes(type)) {
     const params = new URLSearchParams();

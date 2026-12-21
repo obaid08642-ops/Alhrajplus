@@ -32,4 +32,44 @@ describe("registerPublicWebMcp", () => {
         await expect(context.tools[0].execute({ query: "سيارة", country_code: "SA" })).resolves.toEqual({ items: [] });
         expect(global.fetch).toHaveBeenCalledWith("/api/mcp", expect.objectContaining({ method: "POST" }));
     });
+    it("handles an asynchronously rejected registration", async () => {
+        jest.spyOn(console, "info").mockImplementation(() => {});
+        Object.defineProperty(navigator, "modelContext", {
+            configurable: true,
+            value: { provideContext: jest.fn(() => Promise.reject(new Error("no"))) },
+        });
+        await expect(registerPublicWebMcp()).resolves.toBeUndefined();
+    });
+
+    it("handles a throwing modelContext getter", () => {
+        jest.spyOn(console, "info").mockImplementation(() => {});
+        Object.defineProperty(navigator, "modelContext", {
+            configurable: true,
+            get() { throw new Error("getter boom"); },
+        });
+        expect(registerPublicWebMcp()).toBeUndefined();
+    });
+
+    it("survives malformed tool payloads", async () => {
+        let context;
+        Object.defineProperty(navigator, "modelContext", {
+            configurable: true,
+            value: { provideContext: jest.fn((value) => { context = value; return () => {}; }) },
+        });
+        registerPublicWebMcp();
+        global.fetch = jest.fn(async () => ({
+            ok: true,
+            json: async () => ({ result: { content: { find: 1 } } }),
+        }));
+        await expect(context.tools[0].execute({ query: "car" }))
+            .resolves.toEqual({ content: { find: 1 } });
+        global.fetch = jest.fn(async () => ({ ok: true }));
+        await expect(context.tools[0].execute({ query: "car" })).resolves.toEqual({});
+        global.fetch = jest.fn(async () => ({
+            ok: false,
+            json: async () => ({ error: { message: { code: 1 } } }),
+        }));
+        await expect(context.tools[0].execute({ query: "car" }))
+            .rejects.toThrow("Public marketplace tool request failed");
+    });
 });

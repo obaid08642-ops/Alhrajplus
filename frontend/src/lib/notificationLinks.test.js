@@ -42,6 +42,48 @@ describe("notificationUrl", () => {
       .toBe("/notifications");
   });
 
+  test("a malformed or external first route does not shadow a valid later route", () => {
+    expect(notificationUrl({
+      type: "admin_broadcast",
+      data: { route: {}, url: "/listing/listing-9" },
+    })).toBe("/listing/listing-9");
+    expect(notificationUrl({
+      type: "admin_broadcast",
+      data: { route: "https://evil.example/phish", deep_link: "/listing/listing-9" },
+    })).toBe("/listing/listing-9");
+    expect(notificationUrl({
+      type: "admin_broadcast",
+      data: { route: 123, link: "/listing/listing-9" },
+    })).toBe("/listing/listing-9");
+  });
+
+  test("malformed ids and query never stringify into the route", () => {
+    expect(notificationUrl({
+      type: "comment",
+      data: { listing_id: {}, ad_id: "listing-9" },
+    })).toBe("/listing/listing-9#comments");
+    expect(notificationUrl({
+      type: "comment",
+      data: { listing_id: { id: 9 } },
+    })).toBe("/notifications");
+    expect(notificationUrl({
+      type: "new_follower",
+      data: { sender_id: ["user-1", "user-2"] },
+    })).toBe("/profile");
+    expect(notificationUrl({
+      type: "search_alert",
+      data: { query: { q: "car" } },
+    })).toBe("/saved-searches");
+    expect(notificationUrl({
+      type: {},
+      data: { type: "comment", listing_id: "listing-9" },
+    })).toBe("/listing/listing-9#comments");
+    expect(notificationUrl({
+      type: "comment",
+      data: { listing_id: 42 },
+    })).toBe("/listing/42#comments");
+  });
+
   test("keeps an own-host absolute route as an internal path", () => {
     expect(notificationUrl({
       type: "admin_broadcast",
