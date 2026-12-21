@@ -1,7 +1,7 @@
 // NotificationBell — bell icon + red unread-count badge.
 // Polls GET /api/notifications/unread-count when the host screen comes into
 // focus so the badge stays fresh without a websocket.
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { TouchableOpacity, View, Text, StyleSheet } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { Bell } from "lucide-react-native";
@@ -10,17 +10,44 @@ import { useAuth } from "../AuthContext";
 import { onNotificationReceived } from "../notifications";
 import { colors } from "../theme";
 
+
+// Unread count is a badge number, never a coerced guess: only a real
+// non-negative integer (or plain digit string) may mint a badge.
+// true / ["5"] / "0x10" / 2.5 / Infinity from a malformed payload
+// previously rendered as 1 / 5 / 16 / 2.5 / "99+".
+export function unreadCountOf(data) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) return 0;
+    const raw = data.count;
+    const n = typeof raw === "number" ? raw
+        : (typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN);
+    if (!Number.isSafeInteger(n) || n <= 0) return 0;
+    return Math.min(n, 1000000);
+}
+
 export default function NotificationBell({ tintLight = false }) {
     const nav = useNavigation();
     const { user } = useAuth();
     const [count, setCount] = useState(0);
+    const seqRef = useRef(0);
+    const light = tintLight === true;
 
     const refresh = useCallback(() => {
+        const seq = ++seqRef.current;
         if (!user) { setCount(0); return; }
-        api.get("/notifications/unread-count")
-            .then(({ data }) => setCount(Number(data?.count || 0)))
+        let pending;
+        try { pending = api.get("/notifications/unread-count"); } catch { return; }
+        Promise.resolve(pending)
+            .then((res) => {
+                // A stale response (logout / newer refresh) never
+                // resurrects or overwrites the current badge.
+                if (seqRef.current !== seq) return;
+                setCount(unreadCountOf(res && typeof res === "object" ? res.data : null));
+            })
             .catch(() => {});
     }, [user]);
+
+    // Logout clears the badge immediately, not at next focus.
+    useEffect(() => { if (!user) { seqRef.current += 1; setCount(0); } }, [user]);
 
     // Extracted to top-level — never nest a hook inside another hook's argument.
     const onFocusCallback = useCallback(() => { refresh(); }, [refresh]);
@@ -28,19 +55,20 @@ export default function NotificationBell({ tintLight = false }) {
 
     // Live refresh whenever a push notification arrives — no reload needed.
     useEffect(() => {
-        const unsub = onNotificationReceived(() => refresh());
-        return () => unsub();
+        let unsub = null;
+        try { unsub = onNotificationReceived(() => refresh()); } catch { unsub = null; }
+        return () => { if (typeof unsub === "function") { try { unsub(); } catch {} } };
     }, [refresh]);
 
     return (
         <TouchableOpacity
             onPress={() => nav.navigate(user ? "Notifications" : "Login")}
-            style={[styles.btn, tintLight && styles.btnLight]}
+            style={[styles.btn, light && styles.btnLight]}
             testID="notification-bell-btn"
             hitSlop={6}
             activeOpacity={0.8}
         >
-            <Bell size={20} color={tintLight ? "#fff" : colors.text} />
+            <Bell size={20} color={light ? "#fff" : colors.text} />
             {count > 0 && (
                 <View style={styles.badge} testID="notification-bell-badge">
                     <Text style={styles.badgeText}>{count > 99 ? "99+" : count}</Text>
