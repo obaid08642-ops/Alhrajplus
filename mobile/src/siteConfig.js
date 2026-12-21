@@ -9,13 +9,35 @@ import Constants from "expo-constants";
 
 export const FALLBACK_SITE_URL = "https://www.alhraj.online";
 
+// A configured origin must be a real host, not whatever String() made
+// of a malformed config value: true -> "https://true", 12345 ->
+// "https://0.0.48.57" and ["evil.example"] -> that host all minted a
+// bogus origin (share/deep links + support emails) instead of failing
+// closed to the fallback. Only strings count, and the host must be
+// localhost, an IP, or a dotted FQDN with valid labels.
+function isUsableHost(host) {
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return true;
+  if (/^\[[0-9a-f:]+\]$/.test(host)) return true; // IPv6, URL-validated
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true; // IPv4, URL-normalised
+  const labels = host.split(".");
+  if (labels.length < 2) return false;
+  if (/^\d+$/.test(labels[labels.length - 1])) return false;
+  return labels.every((l) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(l));
+}
+
 function normalizeOrigin(raw) {
-  const value = String(raw || "").trim().replace(/\/+$/, "");
-  if (!value) return "";
+  if (typeof raw !== "string") return "";
+  const value = raw.trim().replace(/\/+$/, "");
+  // Whitespace/control/backslash anywhere is malformed config, not an
+  // origin to guess at ("https:\\evil.example" parses as that host).
+  if (!value || /[\s\\\u0000-\u001f\u007f]/.test(value)) return "";
   try {
     const parsed = new URL(value.includes("://") ? value : `https://${value}`);
     if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) return "";
-    let host = parsed.hostname.toLowerCase();
+    // Trailing dot is the same host but breaks OWN_HOSTS/deep-link
+    // prefix matching and mints support@example.com. — canonicalise.
+    let host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+    if (!isUsableHost(host)) return "";
     if (host === "alhraj.online") host = "www.alhraj.online";
     const port = parsed.port ? `:${parsed.port}` : "";
     return `${parsed.protocol}//${host}${port}`;
@@ -24,9 +46,26 @@ function normalizeOrigin(raw) {
   }
 }
 
-const extra = Constants?.expoConfig?.extra || Constants?.manifest?.extra || {};
+function readExtra() {
+  try {
+    const extra = Constants?.expoConfig?.extra || Constants?.manifest?.extra || {};
+    return extra && typeof extra === "object" ? extra : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function readEnvSiteUrl() {
+  try {
+    return typeof process !== "undefined" ? process.env?.EXPO_PUBLIC_SITE_URL : undefined;
+  } catch (_) {
+    return undefined;
+  }
+}
+
+const extra = readExtra();
 export const SITE_URL =
-  normalizeOrigin(process.env.EXPO_PUBLIC_SITE_URL) ||
+  normalizeOrigin(readEnvSiteUrl()) ||
   normalizeOrigin(extra.siteUrl) ||
   FALLBACK_SITE_URL;
 export const SITE_HOST = new URL(SITE_URL).hostname;
@@ -45,6 +84,13 @@ export const SUPPORT_EMAIL = `support@${APEX_HOST}`;
 export const CONTACT_EMAIL = `contact@${APEX_HOST}`;
 
 export function siteUrl(path = "/") {
-  const p = `/${String(path || "/").replace(/^\/+/, "")}`;
+  // Non-string paths used to mint /[object Object], /123, /true share
+  // links; backslashes and control chars reached the URL verbatim.
+  if (typeof path !== "string") return SITE_URL;
+  const clean = path
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/\\/g, "/")
+    .replace(/ /g, "%20");
+  const p = `/${clean.replace(/^\/+/, "")}`;
   return SITE_URL + (p === "/" ? "" : p);
 }
