@@ -32,6 +32,19 @@ const darkColors = {
 // App.js (batch-4: the gate painted white and flashed in dark mode).
 export const GATE_BG = { light: lightColors.bg, dark: darkColors.bg };
 
+
+// Remote theme colors come from /meta/theme; a malformed payload must
+// never put a non-color into the palette (RN color props expect a
+// string, and an object/array/number breaks rendering). Accept only
+// hex, rgb()/rgba()/hsl()/hsla() and plain named colors; anything
+// else keeps the built-in token.
+const COLOR_RE = /^(#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgb|rgba|hsl|hsla)\([0-9.,%\s/]+\)|[a-zA-Z]+)$/;
+function remoteColor(value, fallback) {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  return COLOR_RE.test(trimmed) ? trimmed : fallback;
+}
+
 const Ctx = createContext({ isDark: false, themeMode: "system", palette: lightColors, toggle: () => {}, setThemeMode: () => {} });
 
 export function ThemeModeProvider({ children }) {
@@ -60,9 +73,9 @@ export function ThemeModeProvider({ children }) {
   const isDark = themeMode === "dark" || (themeMode === "system" && systemScheme === "dark");
   const palette = useMemo(() => {
     const base = isDark ? darkColors : lightColors;
-    const primary = remoteTheme?.primary_color || base.primary;
-    const primaryHover = remoteTheme?.primary_hover || base.primaryHover;
-    const accent = remoteTheme?.accent_color || base.accent;
+    const primary = remoteColor(remoteTheme?.primary_color, base.primary);
+    const primaryHover = remoteColor(remoteTheme?.primary_hover, base.primaryHover);
+    const accent = remoteColor(remoteTheme?.accent_color, base.accent);
     return {
       ...base,
       primary,
@@ -70,10 +83,10 @@ export function ThemeModeProvider({ children }) {
       accent,
       // The bottom bar follows the primary color by default, but can be
       // overridden independently by the admin dashboard.
-      navBg: remoteTheme?.nav_color || primary,
+      navBg: remoteColor(remoteTheme?.nav_color, primary),
       navActive: isDark ? base.text : base.navActive,
       navInactive: isDark ? "rgba(231,238,248,0.78)" : base.navInactive,
-      secondary: remoteTheme?.secondary_color || base.secondary,
+      secondary: remoteColor(remoteTheme?.secondary_color, base.secondary),
     };
   }, [isDark, remoteTheme]);
   const setThemeMode = useCallback(async (mode) => {
