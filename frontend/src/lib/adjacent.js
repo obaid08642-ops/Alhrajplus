@@ -64,19 +64,33 @@ export const MATCH_REASON_LABELS = {
 };
 
 export function labelOf(map, code) {
-    return (code && map[code]) || null;
+    // Own keys only: "toString"/"constructor"/"__proto__" must resolve
+    // to null like any unknown code, never an inherited function/object.
+    if (!map || typeof code !== "string"
+        || !Object.prototype.hasOwnProperty.call(map, code)) {
+        return null;
+    }
+    return typeof map[code] === "string" ? map[code] : null;
 }
 
 // Mirror of adjacent_features.bundle_totals for live preview; the
 // server recomputes and is the source of truth.
 export function bundleTotals(prices, discountPercent) {
-    const clean = (prices || []).map(Number);
-    const pct = Number(discountPercent);
-    if (clean.length < 2 || clean.length > 10
-        || clean.some((p) => !Number.isFinite(p) || p <= 1)
-        || !Number.isFinite(pct) || pct < 1 || pct > 90) {
+    // Mirror backend bundle_totals exactly: a real list of real
+    // numbers (never bool/string, which the server 422s) and a real
+    // numeric percent; anything else is no preview, never a crash
+    // or an invented total the server would reject.
+    if (!Array.isArray(prices)
+        || prices.length < 2 || prices.length > 10
+        || prices.some((p) => typeof p !== "number"
+            || !Number.isFinite(p) || p <= 1 || p > 1e12)
+        || typeof discountPercent !== "number"
+        || !Number.isFinite(discountPercent)
+        || discountPercent < 1 || discountPercent > 90) {
         return null;
     }
+    const clean = prices;
+    const pct = discountPercent;
     const subtotal = Math.round(
         clean.reduce((a, b) => a + b, 0) * 100) / 100;
     const total = Math.round(subtotal * (100 - pct)) / 100;
@@ -88,9 +102,19 @@ export function bundleTotals(prices, discountPercent) {
 }
 
 export function rentalDays(startDate, endDate) {
-    const start = new Date(`${startDate}T00:00:00Z`);
-    const end = new Date(`${endDate}T00:00:00Z`);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    // Strict YYYY-MM-DD calendar dates only: Date silently rolls
+    // 2026-02-30 over to March, inventing a rental window the
+    // backend (fromisoformat) rejects.
+    const parseDay = (value) => {
+        if (typeof value !== "string"
+            || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+        const date = new Date(`${value}T00:00:00Z`);
+        return !Number.isNaN(date.getTime())
+            && date.toISOString().slice(0, 10) === value ? date : null;
+    };
+    const start = parseDay(startDate);
+    const end = parseDay(endDate);
+    if (!start || !end) {
         return null;
     }
     const days = Math.round((end - start) / 86400000) + 1;
@@ -101,7 +125,10 @@ export function isReserved(listing) {
     const res = listing?.reservation;
     if (!res || res.status !== "reserved") return false;
     if (!res.expires_at) return true;
-    return new Date(res.expires_at).getTime() > Date.now();
+    const expiry = new Date(res.expires_at).getTime();
+    // An unparseable expiry is unknown, not expired: never free a
+    // held listing on malformed stored data.
+    return Number.isNaN(expiry) || expiry > Date.now();
 }
 
 export function modeOf(listing) {
