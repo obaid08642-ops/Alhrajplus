@@ -10,6 +10,20 @@ export const DEFAULT_FEATURE_FLAGS = Object.freeze({
   kyc_identity_verification: false,
 });
 
+// Only real booleans from the server may override a default. A malformed
+// payload (string "false", 1, 0, null, array, prototype keys) must never
+// flip a flag -- above all the legal-gated KYC flag.
+export function sanitizeFeatureFlags(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const clean = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value !== "boolean") continue;
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    clean[key] = value;
+  }
+  return clean;
+}
+
 export function useFeatureFlags() {
   const [flags, setFlags] = useState(DEFAULT_FEATURE_FLAGS);
 
@@ -18,7 +32,7 @@ export function useFeatureFlags() {
     getFeatureFlags()
       .then((payload) => {
         if (active && payload?.flags && typeof payload.flags === "object") {
-          setFlags({ ...DEFAULT_FEATURE_FLAGS, ...payload.flags });
+          setFlags({ ...DEFAULT_FEATURE_FLAGS, ...sanitizeFeatureFlags(payload.flags) });
         }
       })
       .catch(() => {});
