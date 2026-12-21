@@ -125,9 +125,15 @@ export const DASHBOARD_BUCKET_LABELS = {
     other: "أخرى", // i18n-data: tr() key
 };
 
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
 export function labelKey(map, code) {
-    if (!code || typeof code !== "string") return null;
-    return Object.prototype.hasOwnProperty.call(map, code) ? map[code] : null;
+    // A malformed map/code must resolve to null, never throw (null map)
+    // or leak a non-string (string/array "length", object values)
+    // toward a text renderer.
+    if (!isRecord(map) || !code || typeof code !== "string") return null;
+    if (!Object.prototype.hasOwnProperty.call(map, code)) return null;
+    return typeof map[code] === "string" ? map[code] : null;
 }
 
 export function allSellerOpsLabelKeys() {
@@ -151,14 +157,17 @@ export function gradeForScore(score) {
 }
 
 export function isRejectedListing(listing) {
-    return !!listing && (listing.moderation === "rejected"
+    return isRecord(listing) && (listing.moderation === "rejected"
         || listing.status === "rejected");
 }
 
 /** Appeal is once per rejection: offered only on a rejected listing
  *  with no appeal recorded yet. */
 export function isAppealable(listing) {
-    return isRejectedListing(listing) && !listing.appeal_status;
+    // Only a genuinely absent appeal status offers the appeal; a
+    // malformed recorded value (0/false/{}) must not re-offer it.
+    return isRejectedListing(listing)
+        && (listing.appeal_status == null || listing.appeal_status === "");
 }
 
 export function isReportTerminal(status) {
@@ -168,16 +177,19 @@ export function isReportTerminal(status) {
 /** SLA display state from the server payload (overdue is computed
  *  server-side; the client only formats). */
 export function reportSlaState(report) {
-    if (!report) return null;
+    if (!isRecord(report)) return null;
     return {
         targetHours: typeof report.sla_target_hours === "number"
             && Number.isFinite(report.sla_target_hours)
             && report.sla_target_hours >= 0
+            && report.sla_target_hours <= 24 * 366
             ? report.sla_target_hours : null,
         dueAt: typeof report.sla_due_at === "string"
             && Number.isFinite(new Date(report.sla_due_at).getTime())
             ? report.sla_due_at : null,
-        overdue: !!report.overdue && !isReportTerminal(report.status),
+        // Only a real boolean true is overdue: "false"/1/{} from a
+        // malformed payload must not badge a report as breached.
+        overdue: report.overdue === true && !isReportTerminal(report.status),
         terminal: isReportTerminal(report.status),
     };
 }
@@ -186,12 +198,15 @@ export function reportSlaState(report) {
  *  while fresh (<=14d). Payloads without that field (owner cards)
  *  fall back to the same 14-day rule on availability_confirmed_at. */
 export function confirmedAvailableAt(listing, now = Date.now()) {
-    if (!listing) return null;
+    if (!isRecord(listing)) return null;
     // Never badge a sold/paused/rejected/expired listing as available,
-    // even on raw-stamp fallback payloads (mirrors backend rule).
-    if (listing.status && listing.status !== "active") return null;
-    if (listing.moderation && listing.moderation !== "approved") return null;
-    if (listing.seller_banned || listing.is_demo) return null;
+    // even on raw-stamp fallback payloads (mirrors backend rule). A
+    // present-but-malformed status/moderation ("" / ["active"]) fails
+    // closed; only a real boolean true bans/demos the seller, so a
+    // string "false" cannot hide a genuinely available listing.
+    if (listing.status != null && listing.status !== "active") return null;
+    if (listing.moderation != null && listing.moderation !== "approved") return null;
+    if (listing.seller_banned === true || listing.is_demo === true) return null;
     if (typeof now !== "number" || !Number.isFinite(now)) return null;
     if ("confirmed_available_at" in listing) {
         // Server stamp wins only while it is a real, fresh stamp:
