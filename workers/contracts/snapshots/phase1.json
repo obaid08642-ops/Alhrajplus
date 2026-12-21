@@ -1,0 +1,1915 @@
+{
+ "count": 52,
+ "entries": [
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "API_ROUTE",
+   "path": "/.well-known/oauth-authorization-server",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "agent_auth": {
+      "keys": {
+       "credential_types": {
+        "length": 0,
+        "type": "array"
+       },
+       "notice": {
+        "sample": "OAuth authorization grants are not issued by this deployment. Public MCP and public discovery APIs d",
+        "type": "string"
+       },
+       "registration_status": {
+        "sample": "not_available",
+        "type": "string"
+       },
+       "supported_identity_types": {
+        "length": 0,
+        "type": "array"
+       }
+      },
+      "type": "object"
+     },
+     "grant_types_supported": {
+      "length": 0,
+      "type": "array"
+     },
+     "issuer": {
+      "sample": "https://example.com",
+      "type": "string"
+     },
+     "response_types_supported": {
+      "length": 0,
+      "type": "array"
+     },
+     "scopes_supported": {
+      "length": 0,
+      "type": "array"
+     },
+     "service_documentation": {
+      "sample": "https://example.com/auth.md",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "API_ROUTE",
+   "path": "/.well-known/oauth-protected-resource",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "authorization_servers": {
+      "redacted": true,
+      "type": "array"
+     },
+     "bearer_methods_supported": {
+      "length": 0,
+      "type": "array"
+     },
+     "resource": {
+      "sample": "https://example.com/api/mcp",
+      "type": "string"
+     },
+     "resource_documentation": {
+      "sample": "https://example.com/docs/api",
+      "type": "string"
+     },
+     "resource_name": {
+      "sample": "Haraj Plus public listing discovery",
+      "type": "string"
+     },
+     "scopes_supported": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "API_ROUTE",
+   "path": "/.well-known/openid-configuration",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "error": {
+      "sample": "openid_not_supported",
+      "type": "string"
+     },
+     "notice": {
+      "sample": "Haraj Plus does not issue OIDC/OAuth grants; public discovery needs no credentials. See /.well-known",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": null,
+   "location": "https://example.com/login?error",
+   "method": "POST",
+   "path": "/api/auth/apple/callback",
+   "phase": 1,
+   "response_shape": {
+    "length": 0,
+    "sample": "",
+    "type": "text"
+   },
+   "status": 303
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/apple/native",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Apple Sign-In is not configured on the server",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auth/apple/start",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Apple Sign In غير مُعد على الخادم",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/forgot-password",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "message": {
+      "sample": "إذا كان البريد مسجلاً، فسيتم إرسال رابط إعادة التعيين",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/google",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "تم تحديث طريقة تسجيل الدخول. الرجاء تحديث الصفحة.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 410
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": null,
+   "location": "https://example.com/login?error",
+   "method": "GET",
+   "path": "/api/auth/google/callback",
+   "phase": 1,
+   "response_shape": {
+    "length": 0,
+    "sample": "",
+    "type": "text"
+   },
+   "status": 302
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auth/google/start",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Google OAuth غير مُعد على الخادم",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/login",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "access_token": {
+      "redacted": true,
+      "type": "string"
+     },
+     "mfa_enrollment_required": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "refresh_token": {
+      "redacted": true,
+      "type": "string"
+     },
+     "user": {
+      "keys": {
+       "admin_mfa_required": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "avatar_url": {
+        "type": "null"
+       },
+       "banned": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "bio": {
+        "sample": "",
+        "type": "string"
+       },
+       "city": {
+        "type": "null"
+       },
+       "coins_balance": {
+        "sample": 500,
+        "type": "number"
+       },
+       "coins_device_hash": {
+        "redacted": true,
+        "type": "null"
+       },
+       "coins_level": {
+        "sample": 1,
+        "type": "number"
+       },
+       "coins_network_hash": {
+        "redacted": true,
+        "type": "null"
+       },
+       "country_code": {
+        "sample": "SA",
+        "type": "string"
+       },
+       "created_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "email": {
+        "redacted": true,
+        "type": "string"
+       },
+       "email_verified": {
+        "redacted": true,
+        "type": "boolean"
+       },
+       "id": {
+        "sample": "<seeded>",
+        "type": "string"
+       },
+       "language": {
+        "sample": "ar",
+        "type": "string"
+       },
+       "mfa_session_verified": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "name": {
+        "sample": "Snap Buyer",
+        "type": "string"
+       },
+       "phone": {
+        "redacted": true,
+        "type": "string"
+       },
+       "phone_full": {
+        "redacted": true,
+        "type": "string"
+       },
+       "referral_code": {
+        "redacted": true,
+        "type": "string"
+       },
+       "referred_by": {
+        "type": "null"
+       },
+       "role": {
+        "sample": "user",
+        "type": "string"
+       },
+       "trust_score": {
+        "sample": 50,
+        "type": "number"
+       },
+       "verified": {
+        "sample": false,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "sac3",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/logout",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auth/me",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "admin_mfa_required": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "avatar_url": {
+      "type": "null"
+     },
+     "banned": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "bio": {
+      "sample": "",
+      "type": "string"
+     },
+     "city": {
+      "type": "null"
+     },
+     "coins_balance": {
+      "sample": 500,
+      "type": "number"
+     },
+     "coins_device_hash": {
+      "redacted": true,
+      "type": "null"
+     },
+     "coins_level": {
+      "sample": 1,
+      "type": "number"
+     },
+     "coins_network_hash": {
+      "redacted": true,
+      "type": "null"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "email": {
+      "redacted": true,
+      "type": "string"
+     },
+     "email_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "language": {
+      "sample": "ar",
+      "type": "string"
+     },
+     "mfa_session_verified": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "name": {
+      "sample": "Snap Buyer",
+      "type": "string"
+     },
+     "phone": {
+      "redacted": true,
+      "type": "string"
+     },
+     "phone_full": {
+      "redacted": true,
+      "type": "string"
+     },
+     "referral_code": {
+      "redacted": true,
+      "type": "string"
+     },
+     "referred_by": {
+      "type": "null"
+     },
+     "role": {
+      "sample": "user",
+      "type": "string"
+     },
+     "trust_score": {
+      "sample": 50,
+      "type": "number"
+     },
+     "verified": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/auth/me",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "avatar_url": {
+      "type": "null"
+     },
+     "banned": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "bio": {
+      "sample": "",
+      "type": "string"
+     },
+     "city": {
+      "sample": "الرياض",
+      "type": "string"
+     },
+     "city_id": {
+      "sample": "sa-ruh",
+      "type": "string"
+     },
+     "coins_balance": {
+      "sample": 500,
+      "type": "number"
+     },
+     "coins_level": {
+      "sample": 1,
+      "type": "number"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "email": {
+      "redacted": true,
+      "type": "string"
+     },
+     "email_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "language": {
+      "sample": "ar",
+      "type": "string"
+     },
+     "location_id": {
+      "sample": "sa-ruh",
+      "type": "string"
+     },
+     "name": {
+      "sample": "Snap Buyer",
+      "type": "string"
+     },
+     "phone": {
+      "redacted": true,
+      "type": "string"
+     },
+     "phone_full": {
+      "redacted": true,
+      "type": "string"
+     },
+     "referral_code": {
+      "redacted": true,
+      "type": "string"
+     },
+     "referred_by": {
+      "type": "null"
+     },
+     "region_id": {
+      "sample": "sa-central",
+      "type": "string"
+     },
+     "role": {
+      "sample": "user",
+      "type": "string"
+     },
+     "trust_score": {
+      "sample": 50,
+      "type": "number"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "verified": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auth/me/stats",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "active_listings": {
+      "sample": 2,
+      "type": "number"
+     },
+     "favorites_count": {
+      "sample": 1,
+      "type": "number"
+     },
+     "joined_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "rating_avg": {
+      "sample": 0,
+      "type": "number"
+     },
+     "rating_count": {
+      "sample": 0,
+      "type": "number"
+     },
+     "sold_listings": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total_listings": {
+      "sample": 2,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "sac",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/mfa/disable",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "التحقق الثنائي غير مفعّل",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "sac",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/mfa/enroll",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "expires_in": {
+      "sample": 600,
+      "type": "number"
+     },
+     "otpauth_uri": {
+      "redacted": true,
+      "type": "string"
+     },
+     "secret": {
+      "redacted": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "sac",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/mfa/enroll/verify",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "رمز التحقق غير صحيح",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 400
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/mfa/login/verify",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "رمز التحقق انتهى أو تم استخدامه",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 401
+  },
+  {
+   "actor": "sac",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/mfa/recovery-codes",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "يلزم رمز التحقق الحالي لإنشاء رموز استرداد جديدة",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 401
+  },
+  {
+   "actor": "sac",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auth/mfa/status",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "enabled": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "recovery_codes_remaining": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "external_provider",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/phone-verification/confirm",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "خدمة التحقق عبر الرسائل غير مهيأة حاليًا",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "external_provider",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/phone-verification/start",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "خدمة التحقق عبر الرسائل غير مهيأة حاليًا",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auth/providers",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "apple": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "google": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "snapchat": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "x": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/refresh",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "access_token": {
+      "redacted": true,
+      "type": "string"
+     },
+     "refresh_token": {
+      "redacted": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/register",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "access_token": {
+      "redacted": true,
+      "type": "string"
+     },
+     "refresh_token": {
+      "redacted": true,
+      "type": "string"
+     },
+     "user": {
+      "keys": {
+       "avatar_url": {
+        "type": "null"
+       },
+       "banned": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "bio": {
+        "sample": "",
+        "type": "string"
+       },
+       "city": {
+        "type": "null"
+       },
+       "country_code": {
+        "sample": "SA",
+        "type": "string"
+       },
+       "created_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "email": {
+        "redacted": true,
+        "type": "string"
+       },
+       "email_verified": {
+        "redacted": true,
+        "type": "boolean"
+       },
+       "id": {
+        "sample": "<uuid>",
+        "type": "string"
+       },
+       "language": {
+        "sample": "ar",
+        "type": "string"
+       },
+       "name": {
+        "sample": "Snap New",
+        "type": "string"
+       },
+       "phone": {
+        "redacted": true,
+        "type": "string"
+       },
+       "phone_full": {
+        "redacted": true,
+        "type": "string"
+       },
+       "referral_code": {
+        "redacted": true,
+        "type": "string"
+       },
+       "referred_by": {
+        "type": "null"
+       },
+       "role": {
+        "sample": "user",
+        "type": "string"
+       },
+       "trust_score": {
+        "sample": 50,
+        "type": "number"
+       },
+       "verified": {
+        "sample": false,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "sac",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/request-account-deletion",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "message": {
+      "sample": "تم استلام طلب الحذف",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/resend-verification",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "انتظر <n> ثانية قبل إعادة الإرسال",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 429
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/reset-password",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "رابط غير صالح أو مستخدم",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 400
+  },
+  {
+   "actor": "sac2",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auth/sessions",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "sessions": {
+      "items": {
+       "keys": {
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "current": {
+         "sample": true,
+         "type": "boolean"
+        },
+        "expires_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<uuid>",
+         "type": "string"
+        },
+        "ip": {
+         "sample": "testclient",
+         "type": "string"
+        },
+        "last_seen_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "mfa_verified": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "revoked_at": {
+         "type": "null"
+        },
+        "user_agent": {
+         "sample": "testclient",
+         "type": "string"
+        },
+        "user_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "sac2",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/sessions/logout-all",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Session revoked or expired",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 401
+  },
+  {
+   "actor": "sac2",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/auth/sessions/{session_id}",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "already_revoked": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "current": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": null,
+   "location": "https://example.com/auth/callback?error",
+   "method": "GET",
+   "path": "/api/auth/snapchat/callback",
+   "phase": 1,
+   "response_shape": {
+    "length": 0,
+    "sample": "",
+    "type": "text"
+   },
+   "status": 302
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/snapchat/callback",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Snapchat login غير مفعّل",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": null,
+   "location": "https://example.com/auth/callback?error",
+   "method": "GET",
+   "path": "/api/auth/snapchat/callback-redirect",
+   "phase": 1,
+   "response_shape": {
+    "length": 0,
+    "sample": "",
+    "type": "text"
+   },
+   "status": 302
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auth/snapchat/start",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Snapchat login غير مفعّل",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auth/verify-email",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "رابط غير صالح",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 400
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auth/x/callback",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "X login غير مفعّل",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": null,
+   "location": "https://example.com/login?error",
+   "method": "GET",
+   "path": "/api/auth/x/callback-redirect",
+   "phase": 1,
+   "response_shape": {
+    "length": 0,
+    "sample": "",
+    "type": "text"
+   },
+   "status": 302
+  },
+  {
+   "actor": "guest",
+   "capture_class": "external_provider_oauth",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auth/x/start",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "X login غير مفعّل",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/health",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "db": {
+      "sample": "connected",
+      "type": "string"
+     },
+     "service": {
+      "sample": "haraj-plus-backend",
+      "type": "string"
+     },
+     "status": {
+      "sample": "ok",
+      "type": "string"
+     },
+     "time": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "uptime": {
+      "sample": "<timing>",
+      "type": "number"
+     },
+     "version": {
+      "sample": "unknown",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/health/ready",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "checks": {
+      "keys": {
+       "migration_indexes_failed": {
+        "sample": 0,
+        "type": "number"
+       },
+       "migration_mode": {
+        "sample": "inline",
+        "type": "string"
+       },
+       "mongo": {
+        "sample": "ok",
+        "type": "string"
+       },
+       "redis": {
+        "sample": "missing",
+        "type": "string"
+       },
+       "scale_critical": {
+        "sample": 0,
+        "type": "number"
+       },
+       "scale_finding_codes": {
+        "length": 0,
+        "type": "array"
+       },
+       "security_indexes": {
+        "sample": "ok",
+        "type": "string"
+       },
+       "security_indexes_failed": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "service": {
+      "sample": "haraj-plus-backend",
+      "type": "string"
+     },
+     "status": {
+      "sample": "ready",
+      "type": "string"
+     },
+     "time": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "version": {
+      "sample": "unknown",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/users/me",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "avatar_url": {
+      "type": "null"
+     },
+     "banned": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "bio": {
+      "sample": "",
+      "type": "string"
+     },
+     "chat_privacy": {
+      "keys": {
+       "last_seen": {
+        "sample": "partners",
+        "type": "string"
+       },
+       "online": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "read_receipts": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "typing": {
+        "sample": true,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "city": {
+      "sample": "الرياض",
+      "type": "string"
+     },
+     "city_id": {
+      "sample": "sa-ruh",
+      "type": "string"
+     },
+     "coins_balance": {
+      "sample": 500,
+      "type": "number"
+     },
+     "coins_level": {
+      "sample": 1,
+      "type": "number"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "email": {
+      "redacted": true,
+      "type": "string"
+     },
+     "email_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "language": {
+      "sample": "ar",
+      "type": "string"
+     },
+     "location_id": {
+      "sample": "sa-ruh",
+      "type": "string"
+     },
+     "name": {
+      "sample": "Snap Buyer",
+      "type": "string"
+     },
+     "phone": {
+      "redacted": true,
+      "type": "string"
+     },
+     "phone_full": {
+      "redacted": true,
+      "type": "string"
+     },
+     "referral_code": {
+      "redacted": true,
+      "type": "string"
+     },
+     "referred_by": {
+      "type": "null"
+     },
+     "region_id": {
+      "sample": "sa-central",
+      "type": "string"
+     },
+     "resume": {
+      "keys": {
+       "file_name": {
+        "sample": "resume",
+        "type": "string"
+       },
+       "mime_type": {
+        "sample": "application/pdf",
+        "type": "string"
+       },
+       "updated_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "url": {
+        "sample": "https://example.com/cv.pdf",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "role": {
+      "sample": "user",
+      "type": "string"
+     },
+     "trust_score": {
+      "sample": 50,
+      "type": "number"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "verified": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "upload_multipart",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/users/me/kyc",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "badge_active": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "badge_expires_at": {
+      "type": "null"
+     },
+     "badge_revoked": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "claim": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "consent_version": {
+      "sample": "kyc-consent-v1",
+      "type": "string"
+     },
+     "document_types": {
+      "items": {
+       "sample": "national_id",
+       "type": "string"
+      },
+      "length": 3,
+      "type": "array"
+     },
+     "enabled": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "retention_days_after_decision": {
+      "sample": 30,
+      "type": "number"
+     },
+     "status": {
+      "sample": "none",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "upload_multipart",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/users/me/kyc",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "badge_active": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "badge_expires_at": {
+      "type": "null"
+     },
+     "claim": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "consent_version": {
+      "sample": "kyc-consent-v1",
+      "type": "string"
+     },
+     "document_types": {
+      "items": {
+       "sample": "national_id",
+       "type": "string"
+      },
+      "length": 3,
+      "type": "array"
+     },
+     "enabled": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "retention_days_after_decision": {
+      "sample": 30,
+      "type": "number"
+     },
+     "status": {
+      "sample": "none",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "upload_multipart",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/users/me/kyc",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "kyc_feature_disabled",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 403
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/users/me/licence-declaration",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "email_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "identity_expired": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "identity_expires_at": {
+      "type": "null"
+     },
+     "identity_method": {
+      "type": "null"
+     },
+     "identity_verified": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "identity_verified_at": {
+      "type": "null"
+     },
+     "levels": {
+      "items": {
+       "keys": {
+        "basis": {
+         "type": "null"
+        },
+        "expires_at": {
+         "type": "null"
+        },
+        "key": {
+         "sample": "phone",
+         "type": "string"
+        },
+        "status": {
+         "sample": "missing",
+         "type": "string"
+        },
+        "verified_at": {
+         "type": "null"
+        }
+       },
+       "type": "object"
+      },
+      "length": 4,
+      "type": "array"
+     },
+     "phone_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "tier": {
+      "sample": "none",
+      "type": "string"
+     },
+     "tier_level": {
+      "sample": 0,
+      "type": "number"
+     },
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/users/me/licence-declaration",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "email_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "identity_expired": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "identity_expires_at": {
+      "type": "null"
+     },
+     "identity_method": {
+      "type": "null"
+     },
+     "identity_verified": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "identity_verified_at": {
+      "type": "null"
+     },
+     "levels": {
+      "items": {
+       "keys": {
+        "basis": {
+         "type": "null"
+        },
+        "expires_at": {
+         "type": "null"
+        },
+        "key": {
+         "sample": "phone",
+         "type": "string"
+        },
+        "status": {
+         "sample": "missing",
+         "type": "string"
+        },
+        "verified_at": {
+         "type": "null"
+        }
+       },
+       "type": "object"
+      },
+      "length": 4,
+      "type": "array"
+     },
+     "phone_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "tier": {
+      "sample": "none",
+      "type": "string"
+     },
+     "tier_level": {
+      "sample": 0,
+      "type": "number"
+     },
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/users/me/verification",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "email_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "identity_expired": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "identity_expires_at": {
+      "type": "null"
+     },
+     "identity_method": {
+      "type": "null"
+     },
+     "identity_verified": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "identity_verified_at": {
+      "type": "null"
+     },
+     "levels": {
+      "items": {
+       "keys": {
+        "basis": {
+         "type": "null"
+        },
+        "expires_at": {
+         "type": "null"
+        },
+        "key": {
+         "sample": "phone",
+         "type": "string"
+        },
+        "status": {
+         "sample": "missing",
+         "type": "string"
+        },
+        "verified_at": {
+         "type": "null"
+        }
+       },
+       "type": "object"
+      },
+      "length": 4,
+      "type": "array"
+     },
+     "phone_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "tier": {
+      "sample": "none",
+      "type": "string"
+     },
+     "tier_level": {
+      "sample": 0,
+      "type": "number"
+     },
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/verify/phone",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "found": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/markdown",
+   "method": "API_ROUTE",
+   "path": "/auth.md",
+   "phase": 1,
+   "response_shape": {
+    "length": 1034,
+    "sample": "# Auth.md — Haraj Plus agent authentication\n\n## Public read-only access\n\nThe public listing API and the read-only MCP server are available without credentials. Start with `https://example.com/.well-known/api-catalog` or `https://example.com",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/health",
+   "phase": 1,
+   "response_shape": {
+    "keys": {
+     "service": {
+      "sample": "haraj-plus-backend",
+      "type": "string"
+     },
+     "status": {
+      "sample": "ok",
+      "type": "string"
+     },
+     "time": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "uptime": {
+      "sample": "<timing>",
+      "type": "number"
+     },
+     "version": {
+      "sample": "unknown",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  }
+ ],
+ "phase": 1
+}

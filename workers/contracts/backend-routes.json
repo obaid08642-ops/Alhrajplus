@@ -1,0 +1,3662 @@
+{
+  "generated": "2026-12-21",
+  "source": "AST decorator extraction: backend/server.py (586: app=\"\", api=/api, admin_router=/admin included under api => /api/admin), backend/locations.py (14: router prefix /api/locations), backend/kyc_verification.py (9: kyc_router no prefix included under api => /api)",
+  "note": "609 decorated routes incl. 3 explicit HEAD; API_ROUTE=api_route GET+HEAD, WEBSOCKET=websocket. Regenerate on any backend route change; check-route-map.mjs fails on drift vs routes.json.",
+  "count": 609,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/",
+      "source": "backend/server.py:1858",
+      "handler": "root_index"
+    },
+    {
+      "method": "HEAD",
+      "path": "/",
+      "source": "backend/server.py:1859",
+      "handler": "root_index"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/agent-skills/index.json",
+      "source": "backend/server.py:35825",
+      "handler": "agent_skills_index_well_known"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/agent-skills/public-listing-search/SKILL.md",
+      "source": "backend/server.py:35830",
+      "handler": "public_listing_search_skill_well_known"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/ai-catalog.json",
+      "source": "backend/server.py:35815",
+      "handler": "ai_catalog_well_known"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/api-catalog",
+      "source": "backend/server.py:35810",
+      "handler": "api_catalog_well_known"
+    },
+    {
+      "method": "GET",
+      "path": "/.well-known/apple-app-site-association",
+      "source": "backend/server.py:35987",
+      "handler": "apple_app_site_association_file"
+    },
+    {
+      "method": "GET",
+      "path": "/.well-known/assetlinks.json",
+      "source": "backend/server.py:35979",
+      "handler": "android_asset_links_file"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/did.json",
+      "source": "backend/server.py:35835",
+      "handler": "did_web_well_known"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/mcp/server-card.json",
+      "source": "backend/server.py:35820",
+      "handler": "mcp_server_card_well_known"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/oauth-authorization-server",
+      "source": "backend/server.py:35840",
+      "handler": "oauth_discovery_well_known"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/oauth-protected-resource",
+      "source": "backend/server.py:35860",
+      "handler": "oauth_protected_resource_well_known"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/openid-configuration",
+      "source": "backend/server.py:35845",
+      "handler": "openid_configuration_well_known"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/public-openapi.json",
+      "source": "backend/server.py:35805",
+      "handler": "public_openapi_well_known"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/agent/home.md",
+      "source": "backend/server.py:35865",
+      "handler": "public_home_markdown"
+    },
+    {
+      "method": "GET",
+      "path": "/answer/{kind}/{slug}/{category_key}",
+      "source": "backend/server.py:38238",
+      "handler": "primary_answer_page"
+    },
+    {
+      "method": "GET",
+      "path": "/api/",
+      "source": "backend/server.py:3671",
+      "handler": "root"
+    },
+    {
+      "method": "GET",
+      "path": "/api/_metrics",
+      "source": "backend/server.py:34077",
+      "handler": "_metrics_http_endpoint"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/ads",
+      "source": "backend/server.py:30138",
+      "handler": "admin_list_ads"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/ads",
+      "source": "backend/server.py:30381",
+      "handler": "admin_create_ad"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/ads/{aid}",
+      "source": "backend/server.py:30394",
+      "handler": "admin_delete_ad"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/ads/{aid}",
+      "source": "backend/server.py:30419",
+      "handler": "admin_update_ad"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/ai/config",
+      "source": "backend/server.py:25780",
+      "handler": "get_ai_config"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/ai/config",
+      "source": "backend/server.py:25796",
+      "handler": "update_ai_config"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/ai/usage-report",
+      "source": "backend/server.py:25772",
+      "handler": "admin_ai_usage_report"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/analytics/breakdown",
+      "source": "backend/server.py:27872",
+      "handler": "admin_analytics_breakdown"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/analytics/overview",
+      "source": "backend/server.py:27783",
+      "handler": "admin_analytics_overview"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/analytics/visitors",
+      "source": "backend/server.py:27839",
+      "handler": "admin_analytics_visitors"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/banned-words",
+      "source": "backend/server.py:30311",
+      "handler": "admin_banned_words_remove_body"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/banned-words",
+      "source": "backend/server.py:30267",
+      "handler": "admin_banned_words_list"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/banned-words",
+      "source": "backend/server.py:30287",
+      "handler": "admin_banned_words_add"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/banned-words/{word:path}",
+      "source": "backend/server.py:30322",
+      "handler": "admin_banned_words_remove"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/coins/grant",
+      "source": "backend/server.py:40935",
+      "handler": "coins_grant"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/contact-messages",
+      "source": "backend/server.py:31615",
+      "handler": "admin_contact_messages"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/admin/contact-messages/{message_id}",
+      "source": "backend/server.py:31646",
+      "handler": "admin_contact_message_status"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/controls/{key}",
+      "source": "backend/server.py:3852",
+      "handler": "get_admin_site_control"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/controls/{key}",
+      "source": "backend/server.py:3869",
+      "handler": "update_admin_site_control"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/country-overview",
+      "source": "backend/server.py:28216",
+      "handler": "admin_country_overview"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/data-integrity",
+      "source": "backend/server.py:29888",
+      "handler": "admin_data_integrity"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/data-integrity/fix",
+      "source": "backend/server.py:30056",
+      "handler": "admin_data_integrity_fix"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/data-integrity/repair",
+      "source": "backend/server.py:29914",
+      "handler": "admin_data_integrity_repair"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/data-integrity/rollback",
+      "source": "backend/server.py:29999",
+      "handler": "admin_data_integrity_rollback"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/demo-listings",
+      "source": "backend/server.py:34111",
+      "handler": "admin_delete_demo_listings"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/digest/test",
+      "source": "backend/server.py:34091",
+      "handler": "admin_test_digest"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/economy/config",
+      "source": "backend/server.py:40664",
+      "handler": "update_economy_config"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/feature-flags",
+      "source": "backend/server.py:3777",
+      "handler": "get_admin_feature_flags"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/feature-flags",
+      "source": "backend/server.py:3789",
+      "handler": "update_admin_feature_flags"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/finance/summary",
+      "source": "backend/server.py:30563",
+      "handler": "admin_finance_summary"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/fraud/alerts",
+      "source": "backend/server.py:30468",
+      "handler": "admin_fraud_alerts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/fraud/appeals/{appeal_id}/decide",
+      "source": "backend/server.py:30504",
+      "handler": "admin_fraud_appeal_decide"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/fraud/users/{uid}/trace",
+      "source": "backend/server.py:30484",
+      "handler": "admin_fraud_trace"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/kyc/purge-expired",
+      "source": "backend/kyc_verification.py:580",
+      "handler": "kyc_purge_expired"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/kyc/queue",
+      "source": "backend/kyc_verification.py:426",
+      "handler": "kyc_queue"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/kyc/users/{target_id}/revoke",
+      "source": "backend/kyc_verification.py:550",
+      "handler": "kyc_revoke"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/kyc/{submission_id}",
+      "source": "backend/kyc_verification.py:440",
+      "handler": "kyc_detail"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/kyc/{submission_id}/decision",
+      "source": "backend/kyc_verification.py:480",
+      "handler": "kyc_decision"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/kyc/{submission_id}/document/{side}",
+      "source": "backend/kyc_verification.py:449",
+      "handler": "kyc_document"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/licence-verifications",
+      "source": "backend/server.py:11159",
+      "handler": "admin_licence_queue"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/listing-questions/pending",
+      "source": "backend/server.py:28996",
+      "handler": "admin_pending_questions"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/listing-questions/{question_id}/approve",
+      "source": "backend/server.py:29049",
+      "handler": "admin_approve_question"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/listing-questions/{question_id}/reject",
+      "source": "backend/server.py:29082",
+      "handler": "admin_reject_question"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/listings",
+      "source": "backend/server.py:28407",
+      "handler": "admin_listings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/listings/appeals",
+      "source": "backend/server.py:28609",
+      "handler": "admin_listing_appeals"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/listings/appeals/{appeal_id}/decide",
+      "source": "backend/server.py:28645",
+      "handler": "admin_decide_appeal"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/listings/bulk-delete",
+      "source": "backend/server.py:29374",
+      "handler": "admin_bulk_delete_listings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/listings/lifecycle",
+      "source": "backend/server.py:29307",
+      "handler": "admin_listing_lifecycle"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/listings/pending",
+      "source": "backend/server.py:28395",
+      "handler": "admin_pending"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/listings/{lid}",
+      "source": "backend/server.py:29464",
+      "handler": "admin_delete_listing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/listings/{lid}/approve",
+      "source": "backend/server.py:28476",
+      "handler": "admin_approve"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/listings/{lid}/reject",
+      "source": "backend/server.py:28534",
+      "handler": "admin_reject"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/live-infra",
+      "source": "backend/server.py:11226",
+      "handler": "admin_live_infra_status"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/logs",
+      "source": "backend/server.py:30197",
+      "handler": "admin_list_logs"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/media-cleanup/delete",
+      "source": "backend/server.py:29655",
+      "handler": "admin_media_cleanup_delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/media-cleanup/log",
+      "source": "backend/server.py:29495",
+      "handler": "admin_media_cleanup_log"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/media-cleanup/scan",
+      "source": "backend/server.py:29580",
+      "handler": "admin_media_cleanup_scan"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/meetup-stake-disputes",
+      "source": "backend/server.py:12744",
+      "handler": "admin_list_stake_disputes"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/meetup-stake-disputes/{viewing_id}",
+      "source": "backend/server.py:12779",
+      "handler": "admin_decide_stake_dispute"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/monitoring",
+      "source": "backend/server.py:33913",
+      "handler": "admin_monitoring_status"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/monitoring/run",
+      "source": "backend/server.py:33971",
+      "handler": "admin_run_monitoring"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/notifications/ai-suggest",
+      "source": "backend/server.py:30928",
+      "handler": "ai_suggest_notifications"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/notifications/audience-preview",
+      "source": "backend/server.py:31730",
+      "handler": "admin_audience_preview"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/notifications/broadcast",
+      "source": "backend/server.py:30834",
+      "handler": "broadcast_notification"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/notifications/schedule",
+      "source": "backend/server.py:31672",
+      "handler": "list_scheduled_broadcasts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/notifications/schedule",
+      "source": "backend/server.py:31542",
+      "handler": "create_scheduled_broadcast"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/notifications/schedule/{sid}",
+      "source": "backend/server.py:31695",
+      "handler": "cancel_scheduled_broadcast"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/admin/notifications/schedule/{sid}",
+      "source": "backend/server.py:31876",
+      "handler": "edit_scheduled_broadcast"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/notifications/templates",
+      "source": "backend/server.py:31807",
+      "handler": "list_notification_templates"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/notifications/templates",
+      "source": "backend/server.py:31814",
+      "handler": "create_notification_template"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/notifications/templates/{tid}",
+      "source": "backend/server.py:31847",
+      "handler": "delete_notification_template"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/notifications/templates/{tid}",
+      "source": "backend/server.py:31830",
+      "handler": "update_notification_template"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/notifications/test",
+      "source": "backend/server.py:30893",
+      "handler": "admin_notification_test"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/overview",
+      "source": "backend/server.py:27633",
+      "handler": "admin_overview"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/referrals",
+      "source": "backend/server.py:27894",
+      "handler": "admin_referrals"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/referrals/config",
+      "source": "backend/server.py:27911",
+      "handler": "admin_referral_config"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/referrals/config",
+      "source": "backend/server.py:27920",
+      "handler": "update_admin_referral_config"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports",
+      "source": "backend/server.py:29120",
+      "handler": "admin_reports"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports/center",
+      "source": "backend/server.py:28250",
+      "handler": "admin_reports_center"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports/funnel",
+      "source": "backend/server.py:28130",
+      "handler": "admin_funnel_report"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports/keyword-evidence",
+      "source": "backend/server.py:28093",
+      "handler": "admin_keyword_evidence_report"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports/listing-quality",
+      "source": "backend/server.py:28165",
+      "handler": "admin_listing_quality_report"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports/search",
+      "source": "backend/server.py:28034",
+      "handler": "admin_search_report"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/reports/{rid}/close",
+      "source": "backend/server.py:29256",
+      "handler": "admin_close_report"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/reports/{rid}/status",
+      "source": "backend/server.py:29241",
+      "handler": "admin_report_status"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/seo",
+      "source": "backend/server.py:30586",
+      "handler": "admin_seo_get"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/seo",
+      "source": "backend/server.py:30617",
+      "handler": "admin_seo_save"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/seo/deal-post/{listing_id}",
+      "source": "backend/server.py:36040",
+      "handler": "admin_deal_post"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/seriousness-appeals",
+      "source": "backend/server.py:11043",
+      "handler": "admin_list_seriousness_appeals"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/seriousness-appeals/{appeal_id}",
+      "source": "backend/server.py:11065",
+      "handler": "admin_decide_seriousness_appeal"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/stats",
+      "source": "backend/server.py:27966",
+      "handler": "admin_stats"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/team",
+      "source": "backend/server.py:27677",
+      "handler": "admin_team"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/team/grant-by-email",
+      "source": "backend/server.py:27745",
+      "handler": "admin_grant_by_email"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/team/{uid}/role",
+      "source": "backend/server.py:27695",
+      "handler": "admin_set_role"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/theme",
+      "source": "backend/server.py:30092",
+      "handler": "admin_set_theme"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users",
+      "source": "backend/server.py:28780",
+      "handler": "admin_users"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/users/{target_id}/identity-verification",
+      "source": "backend/server.py:33375",
+      "handler": "admin_set_identity_verification"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/users/{target_id}/licence-verification",
+      "source": "backend/server.py:11235",
+      "handler": "admin_set_licence_verification"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users/{uid}",
+      "source": "backend/server.py:28800",
+      "handler": "admin_user_details"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/users/{uid}/ban",
+      "source": "backend/server.py:28927",
+      "handler": "admin_ban"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/users/{uid}/unban",
+      "source": "backend/server.py:28947",
+      "handler": "admin_unban"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/users/{uid}/verify",
+      "source": "backend/server.py:28967",
+      "handler": "admin_verify"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ads",
+      "source": "backend/server.py:25627",
+      "handler": "public_ads"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ads/{aid}/click",
+      "source": "backend/server.py:25687",
+      "handler": "ad_click"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ads/{aid}/impression",
+      "source": "backend/server.py:25683",
+      "handler": "ad_impression"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agent/search",
+      "source": "backend/server.py:17399",
+      "handler": "agent_search"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/assistant",
+      "source": "backend/server.py:41116",
+      "handler": "ai_assistant"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/ai/assistant/history",
+      "source": "backend/server.py:41293",
+      "handler": "ai_assistant_history_delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ai/assistant/history",
+      "source": "backend/server.py:41271",
+      "handler": "ai_assistant_history"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/image-search",
+      "source": "backend/server.py:25748",
+      "handler": "ai_image_search"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/listing-autofill",
+      "source": "backend/server.py:26052",
+      "handler": "ai_listing_autofill"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ai/price-badge/{listing_id}",
+      "source": "backend/server.py:6936",
+      "handler": "price_badge"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ai/providers/status",
+      "source": "backend/server.py:25767",
+      "handler": "ai_provider_status"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/suggest-category",
+      "source": "backend/server.py:26186",
+      "handler": "ai_suggest_category"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/transcribe",
+      "source": "backend/server.py:41308",
+      "handler": "ai_transcribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/translate",
+      "source": "backend/server.py:26240",
+      "handler": "ai_translate"
+    },
+    {
+      "method": "POST",
+      "path": "/api/analytics/events",
+      "source": "backend/server.py:27537",
+      "handler": "record_analytics_event"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auctions/active",
+      "source": "backend/server.py:19283",
+      "handler": "active_auctions"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auctions/{listing_id}/bid",
+      "source": "backend/server.py:19940",
+      "handler": "place_bid"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auctions/{listing_id}/bids",
+      "source": "backend/server.py:19321",
+      "handler": "auction_bids"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auctions/{listing_id}/buy-now",
+      "source": "backend/server.py:20144",
+      "handler": "auction_buy_now"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auctions/{listing_id}/room",
+      "source": "backend/server.py:9898",
+      "handler": "auction_room"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auctions/{listing_id}/room/live",
+      "source": "backend/server.py:10009",
+      "handler": "auction_room_live"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auctions/{listing_id}/room/messages",
+      "source": "backend/server.py:9949",
+      "handler": "auction_room_message"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auctions/{listing_id}/room/presence",
+      "source": "backend/server.py:9927",
+      "handler": "auction_room_presence"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auctions/{listing_id}/state",
+      "source": "backend/server.py:20114",
+      "handler": "auction_state"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/apple/callback",
+      "source": "backend/server.py:6700",
+      "handler": "apple_oauth_callback"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/apple/native",
+      "source": "backend/server.py:6549",
+      "handler": "apple_native_signin"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/apple/start",
+      "source": "backend/server.py:6649",
+      "handler": "apple_oauth_start"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/forgot-password",
+      "source": "backend/server.py:5191",
+      "handler": "forgot_password"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/google",
+      "source": "backend/server.py:6350",
+      "handler": "google_auth_legacy"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/google/callback",
+      "source": "backend/server.py:6232",
+      "handler": "google_oauth_callback"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/google/start",
+      "source": "backend/server.py:6177",
+      "handler": "google_oauth_start"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "source": "backend/server.py:4343",
+      "handler": "login"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "source": "backend/server.py:4387",
+      "handler": "logout"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "source": "backend/server.py:4430",
+      "handler": "get_me"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/auth/me",
+      "source": "backend/server.py:4455",
+      "handler": "update_me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me/stats",
+      "source": "backend/server.py:4637",
+      "handler": "get_me_stats"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/mfa/disable",
+      "source": "backend/server.py:4817",
+      "handler": "mfa_disable"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/mfa/enroll",
+      "source": "backend/server.py:4682",
+      "handler": "mfa_enroll"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/mfa/enroll/verify",
+      "source": "backend/server.py:4699",
+      "handler": "mfa_enroll_verify"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/mfa/login/verify",
+      "source": "backend/server.py:4757",
+      "handler": "mfa_login_verify"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/mfa/recovery-codes",
+      "source": "backend/server.py:4864",
+      "handler": "mfa_recovery_codes"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/mfa/status",
+      "source": "backend/server.py:4674",
+      "handler": "mfa_status"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/phone-verification/confirm",
+      "source": "backend/server.py:5119",
+      "handler": "confirm_phone_verification"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/phone-verification/start",
+      "source": "backend/server.py:5098",
+      "handler": "start_phone_verification"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/providers",
+      "source": "backend/server.py:4149",
+      "handler": "get_auth_providers"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/refresh",
+      "source": "backend/server.py:4969",
+      "handler": "refresh_token"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/register",
+      "source": "backend/server.py:4239",
+      "handler": "register"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/request-account-deletion",
+      "source": "backend/server.py:25595",
+      "handler": "request_account_deletion"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/resend-verification",
+      "source": "backend/server.py:32887",
+      "handler": "resend_verification"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/reset-password",
+      "source": "backend/server.py:5217",
+      "handler": "reset_password"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/sessions",
+      "source": "backend/server.py:4905",
+      "handler": "auth_sessions"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sessions/logout-all",
+      "source": "backend/server.py:4961",
+      "handler": "auth_sessions_logout_all"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/auth/sessions/{session_id}",
+      "source": "backend/server.py:4924",
+      "handler": "auth_session_revoke"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/snapchat/callback",
+      "source": "backend/server.py:5684",
+      "handler": "snap_oauth_callback_get"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/snapchat/callback",
+      "source": "backend/server.py:5604",
+      "handler": "snap_oauth_callback"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/snapchat/callback-redirect",
+      "source": "backend/server.py:5806",
+      "handler": "snap_oauth_callback_mobile"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/snapchat/start",
+      "source": "backend/server.py:5548",
+      "handler": "snap_oauth_start"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/verify-email",
+      "source": "backend/server.py:32850",
+      "handler": "verify_email"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/x/callback",
+      "source": "backend/server.py:5359",
+      "handler": "x_oauth_callback"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/x/callback-redirect",
+      "source": "backend/server.py:5448",
+      "handler": "x_oauth_callback_mobile"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/x/start",
+      "source": "backend/server.py:5299",
+      "handler": "x_oauth_start"
+    },
+    {
+      "method": "GET",
+      "path": "/api/barter/listings",
+      "source": "backend/server.py:9376",
+      "handler": "barter_listings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/barter/matches",
+      "source": "backend/server.py:9412",
+      "handler": "barter_matches"
+    },
+    {
+      "method": "GET",
+      "path": "/api/barter/swap-chains",
+      "source": "backend/server.py:24643",
+      "handler": "swap_chains"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/blocks/{target_id}",
+      "source": "backend/server.py:20589",
+      "handler": "unblock_user"
+    },
+    {
+      "method": "POST",
+      "path": "/api/blocks/{target_id}",
+      "source": "backend/server.py:20556",
+      "handler": "block_user"
+    },
+    {
+      "method": "GET",
+      "path": "/api/blocks/{target_id}/status",
+      "source": "backend/server.py:20594",
+      "handler": "block_status"
+    },
+    {
+      "method": "POST",
+      "path": "/api/bundle-offers",
+      "source": "backend/server.py:8790",
+      "handler": "create_bundle_offer"
+    },
+    {
+      "method": "GET",
+      "path": "/api/bundle-offers/mine",
+      "source": "backend/server.py:8909",
+      "handler": "my_bundle_offers"
+    },
+    {
+      "method": "POST",
+      "path": "/api/bundle-offers/{bundle_id}/respond",
+      "source": "backend/server.py:8943",
+      "handler": "respond_bundle_offer"
+    },
+    {
+      "method": "GET",
+      "path": "/api/buy-requests",
+      "source": "backend/server.py:23119",
+      "handler": "list_buy_requests"
+    },
+    {
+      "method": "POST",
+      "path": "/api/buy-requests",
+      "source": "backend/server.py:23030",
+      "handler": "create_buy_request"
+    },
+    {
+      "method": "GET",
+      "path": "/api/buy-requests/mine",
+      "source": "backend/server.py:23138",
+      "handler": "my_buy_requests"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/buy-requests/{request_id}",
+      "source": "backend/server.py:23154",
+      "handler": "delete_buy_request"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/buy-requests/{request_id}/alerts",
+      "source": "backend/server.py:23444",
+      "handler": "set_wanted_alerts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/buy-requests/{request_id}/close",
+      "source": "backend/server.py:23461",
+      "handler": "close_wanted"
+    },
+    {
+      "method": "GET",
+      "path": "/api/buy-requests/{request_id}/matches",
+      "source": "backend/server.py:23410",
+      "handler": "wanted_matches"
+    },
+    {
+      "method": "POST",
+      "path": "/api/buy-requests/{request_id}/respond",
+      "source": "backend/server.py:23164",
+      "handler": "respond_buy_request"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cars/{car_id}/report",
+      "source": "backend/server.py:31461",
+      "handler": "public_car_report"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/agreement-summary",
+      "source": "backend/server.py:24872",
+      "handler": "agreement_summary"
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/agreement-summary/confirm",
+      "source": "backend/server.py:24901",
+      "handler": "agreement_confirm"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/conversations",
+      "source": "backend/server.py:22382",
+      "handler": "list_conversations"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/chat/conversations/{convo_id}",
+      "source": "backend/server.py:22557",
+      "handler": "delete_chat_conversation_for_me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/conversations/{convo_id}/search",
+      "source": "backend/server.py:22824",
+      "handler": "search_chat_messages"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/chat/conversations/{convo_id}/state",
+      "source": "backend/server.py:22842",
+      "handler": "set_convo_state"
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/guardian/check",
+      "source": "backend/server.py:24839",
+      "handler": "chat_guardian"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/location-share",
+      "source": "backend/server.py:27435",
+      "handler": "list_location_shares"
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/location-share",
+      "source": "backend/server.py:27308",
+      "handler": "share_live_location"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/location-share/{share_id}",
+      "source": "backend/server.py:27445",
+      "handler": "get_location_share"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/chat/location-share/{share_id}",
+      "source": "backend/server.py:27455",
+      "handler": "update_location_share"
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/location-share/{share_id}/stop",
+      "source": "backend/server.py:27492",
+      "handler": "stop_location_share"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/messages/{convo_id}",
+      "source": "backend/server.py:22482",
+      "handler": "get_messages"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/chat/messages/{message_id}",
+      "source": "backend/server.py:22618",
+      "handler": "delete_chat_message"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/chat/messages/{message_id}",
+      "source": "backend/server.py:22740",
+      "handler": "edit_chat_message"
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/messages/{message_id}/delete-for-me",
+      "source": "backend/server.py:22540",
+      "handler": "delete_chat_message_for_me"
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/messages/{message_id}/react",
+      "source": "backend/server.py:22666",
+      "handler": "react_to_message"
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/messages/{message_id}/report",
+      "source": "backend/server.py:22586",
+      "handler": "report_chat_message"
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/messages/{message_id}/star",
+      "source": "backend/server.py:22793",
+      "handler": "star_chat_message"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/presence/{user_id}",
+      "source": "backend/server.py:21978",
+      "handler": "get_presence"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/privacy",
+      "source": "backend/server.py:22859",
+      "handler": "get_chat_privacy"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/chat/privacy",
+      "source": "backend/server.py:22864",
+      "handler": "set_chat_privacy"
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/safety/appeal",
+      "source": "backend/server.py:22067",
+      "handler": "chat_block_appeal"
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/send",
+      "source": "backend/server.py:22126",
+      "handler": "send_message"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/starred",
+      "source": "backend/server.py:22813",
+      "handler": "list_starred_messages"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cloudinary/signature",
+      "source": "backend/server.py:7610",
+      "handler": "cloudinary_signature"
+    },
+    {
+      "method": "POST",
+      "path": "/api/coins/claim-welcome-bonus",
+      "source": "backend/server.py:40880",
+      "handler": "coins_claim_welcome_bonus"
+    },
+    {
+      "method": "GET",
+      "path": "/api/coins/ledger",
+      "source": "backend/server.py:40863",
+      "handler": "coins_ledger"
+    },
+    {
+      "method": "GET",
+      "path": "/api/coins/me",
+      "source": "backend/server.py:40805",
+      "handler": "coins_me"
+    },
+    {
+      "method": "POST",
+      "path": "/api/coins/spend",
+      "source": "backend/server.py:40907",
+      "handler": "coins_spend"
+    },
+    {
+      "method": "POST",
+      "path": "/api/collections",
+      "source": "backend/server.py:42172",
+      "handler": "create_collection"
+    },
+    {
+      "method": "GET",
+      "path": "/api/collections/mine",
+      "source": "backend/server.py:42189",
+      "handler": "my_collections"
+    },
+    {
+      "method": "POST",
+      "path": "/api/collections/{collection_id}/items",
+      "source": "backend/server.py:42218",
+      "handler": "add_collection_item"
+    },
+    {
+      "method": "POST",
+      "path": "/api/collections/{collection_id}/join",
+      "source": "backend/server.py:42199",
+      "handler": "join_collection"
+    },
+    {
+      "method": "POST",
+      "path": "/api/contact",
+      "source": "backend/server.py:22970",
+      "handler": "submit_contact"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/counters",
+      "source": "backend/server.py:42384",
+      "handler": "cron_counters"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cron/daily-digest",
+      "source": "backend/server.py:2458",
+      "handler": "cron_daily_digest"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/daily-digest",
+      "source": "backend/server.py:2457",
+      "handler": "cron_daily_digest"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/indexing-layers",
+      "source": "backend/server.py:41709",
+      "handler": "cron_indexing_layers"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cron/monitoring",
+      "source": "backend/server.py:34013",
+      "handler": "cron_platform_monitoring"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/monitoring",
+      "source": "backend/server.py:34012",
+      "handler": "cron_platform_monitoring"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/scheduled-renews",
+      "source": "backend/server.py:42401",
+      "handler": "cron_scheduled_renews"
+    },
+    {
+      "method": "GET",
+      "path": "/api/deal-confirmations/mine",
+      "source": "backend/server.py:10217",
+      "handler": "my_deal_confirmations"
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-confirmations/{deal_id}/blind-rating",
+      "source": "backend/server.py:10688",
+      "handler": "submit_blind_rating"
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-confirmations/{deal_id}/delivery-confirm",
+      "source": "backend/server.py:10554",
+      "handler": "confirm_delivery"
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-confirmations/{deal_id}/delivery-pin",
+      "source": "backend/server.py:10511",
+      "handler": "create_delivery_pin"
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-confirmations/{deal_id}/respond",
+      "source": "backend/server.py:10244",
+      "handler": "respond_deal_confirmation"
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-confirmations/{deal_id}/story",
+      "source": "backend/server.py:25135",
+      "handler": "deal_story_create"
+    },
+    {
+      "method": "GET",
+      "path": "/api/deal-ratings/mine",
+      "source": "backend/server.py:10748",
+      "handler": "my_blind_ratings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/deal-receipts/mine",
+      "source": "backend/server.py:23734",
+      "handler": "my_deal_receipts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-receipts/{receipt_id}/cancel",
+      "source": "backend/server.py:23889",
+      "handler": "cancel_deal_receipt"
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-receipts/{receipt_id}/confirm",
+      "source": "backend/server.py:23811",
+      "handler": "confirm_deal_receipt"
+    },
+    {
+      "method": "GET",
+      "path": "/api/deal-stories",
+      "source": "backend/server.py:25171",
+      "handler": "deal_stories_list"
+    },
+    {
+      "method": "GET",
+      "path": "/api/deals/today",
+      "source": "backend/server.py:7267",
+      "handler": "todays_deals"
+    },
+    {
+      "method": "GET",
+      "path": "/api/debug/db-check",
+      "source": "backend/server.py:1873",
+      "handler": "_debug_db_check"
+    },
+    {
+      "method": "GET",
+      "path": "/api/debug/listings-raw",
+      "source": "backend/server.py:1944",
+      "handler": "_debug_listings_raw"
+    },
+    {
+      "method": "GET",
+      "path": "/api/discovery/listings",
+      "source": "backend/server.py:17115",
+      "handler": "discovery_listings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/economy/config",
+      "source": "backend/server.py:40658",
+      "handler": "economy_config"
+    },
+    {
+      "method": "GET",
+      "path": "/api/employers/{employer_id}",
+      "source": "backend/server.py:25475",
+      "handler": "get_employer_profile"
+    },
+    {
+      "method": "GET",
+      "path": "/api/entities/{kind}/{slug}",
+      "source": "backend/server.py:42246",
+      "handler": "entity_page"
+    },
+    {
+      "method": "GET",
+      "path": "/api/favorites",
+      "source": "backend/server.py:20463",
+      "handler": "list_favorites"
+    },
+    {
+      "method": "GET",
+      "path": "/api/favorites/check-batch",
+      "source": "backend/server.py:20451",
+      "handler": "check_favorites_batch"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/favorites/{listing_id}",
+      "source": "backend/server.py:20409",
+      "handler": "delete_favorite"
+    },
+    {
+      "method": "POST",
+      "path": "/api/favorites/{listing_id}",
+      "source": "backend/server.py:20380",
+      "handler": "toggle_favorite"
+    },
+    {
+      "method": "GET",
+      "path": "/api/favorites/{listing_id}/check",
+      "source": "backend/server.py:20421",
+      "handler": "check_favorite"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/feed.atom",
+      "source": "backend/server.py:41667",
+      "handler": "atom_feed"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/feed.xml",
+      "source": "backend/server.py:41642",
+      "handler": "rss_feed"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/follow/category/{name}",
+      "source": "backend/server.py:16540",
+      "handler": "unfollow_category"
+    },
+    {
+      "method": "POST",
+      "path": "/api/follow/category/{name}",
+      "source": "backend/server.py:16525",
+      "handler": "follow_category"
+    },
+    {
+      "method": "GET",
+      "path": "/api/following",
+      "source": "backend/server.py:16555",
+      "handler": "list_following"
+    },
+    {
+      "method": "GET",
+      "path": "/api/geo/detect-country",
+      "source": "backend/server.py:41404",
+      "handler": "geo_detect_country"
+    },
+    {
+      "method": "GET",
+      "path": "/api/geo/reverse",
+      "source": "backend/server.py:41469",
+      "handler": "geo_reverse"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "source": "backend/server.py:523",
+      "handler": "health_api"
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/health",
+      "source": "backend/server.py:524",
+      "handler": "health_api"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health/ready",
+      "source": "backend/server.py:2133",
+      "handler": "readiness_probe"
+    },
+    {
+      "method": "GET",
+      "path": "/api/hidden-listings",
+      "source": "backend/server.py:20682",
+      "handler": "list_hidden_listings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/hidden-listings/check-batch",
+      "source": "backend/server.py:20667",
+      "handler": "check_hidden_listings_batch"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/hidden-listings/{listing_id}",
+      "source": "backend/server.py:20646",
+      "handler": "unhide_listing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/hidden-listings/{listing_id}",
+      "source": "backend/server.py:20609",
+      "handler": "hide_listing"
+    },
+    {
+      "method": "GET",
+      "path": "/api/hidden-listings/{listing_id}/check",
+      "source": "backend/server.py:20656",
+      "handler": "check_hidden_listing"
+    },
+    {
+      "method": "GET",
+      "path": "/api/inbox/intents",
+      "source": "backend/server.py:25039",
+      "handler": "inbox_intents"
+    },
+    {
+      "method": "GET",
+      "path": "/api/inspections/mine",
+      "source": "backend/server.py:24074",
+      "handler": "my_inspections"
+    },
+    {
+      "method": "GET",
+      "path": "/api/inspections/{inspection_id}",
+      "source": "backend/server.py:24101",
+      "handler": "get_inspection"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/inspections/{inspection_id}",
+      "source": "backend/server.py:24115",
+      "handler": "edit_inspection"
+    },
+    {
+      "method": "POST",
+      "path": "/api/inspections/{inspection_id}/respond",
+      "source": "backend/server.py:24159",
+      "handler": "respond_inspection"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/job-applications/{application_id}",
+      "source": "backend/server.py:25470",
+      "handler": "update_job_application"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listing-comments/{comment_id}",
+      "source": "backend/server.py:17979",
+      "handler": "delete_listing_comment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listing-comments/{comment_id}/report",
+      "source": "backend/server.py:17942",
+      "handler": "report_listing_comment"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/listing-offers/{offer_id}",
+      "source": "backend/server.py:14529",
+      "handler": "decide_listing_offer"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listing-questions/{question_id}",
+      "source": "backend/server.py:18359",
+      "handler": "delete_listing_question"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listing-questions/{question_id}/answer",
+      "source": "backend/server.py:18378",
+      "handler": "delete_listing_answer"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listing-questions/{question_id}/answer",
+      "source": "backend/server.py:18273",
+      "handler": "answer_listing_question"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listing-questions/{question_id}/hide",
+      "source": "backend/server.py:18325",
+      "handler": "hide_listing_question"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listing-questions/{question_id}/report",
+      "source": "backend/server.py:18402",
+      "handler": "report_listing_question"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listing-questions/{question_id}/unhide",
+      "source": "backend/server.py:18342",
+      "handler": "unhide_listing_question"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings",
+      "source": "backend/server.py:15480",
+      "handler": "list_listings"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings",
+      "source": "backend/server.py:13647",
+      "handler": "create_listing"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/by-slug/{slug}",
+      "source": "backend/server.py:17581",
+      "handler": "get_listing_by_slug"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/discovery-preview",
+      "source": "backend/server.py:17697",
+      "handler": "listing_discovery_preview"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/map/nearby",
+      "source": "backend/server.py:20256",
+      "handler": "listings_map"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/me/mine",
+      "source": "backend/server.py:19206",
+      "handler": "my_listings"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/quality-score",
+      "source": "backend/server.py:7930",
+      "handler": "listing_quality_score"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/recent",
+      "source": "backend/server.py:16314",
+      "handler": "recent_listings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/recommended",
+      "source": "backend/server.py:16157",
+      "handler": "recommended_listings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/reconfirm-due",
+      "source": "backend/server.py:13101",
+      "handler": "reconfirm_due_listings"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/risk-preview",
+      "source": "backend/server.py:8568",
+      "handler": "listing_risk_preview"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/short-videos",
+      "source": "backend/server.py:9826",
+      "handler": "short_video_feed"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/stories",
+      "source": "backend/server.py:17491",
+      "handler": "story_feed"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/suggest-price",
+      "source": "backend/server.py:25878",
+      "handler": "market_based_price_suggest"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/trending",
+      "source": "backend/server.py:17462",
+      "handler": "trending_listings"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}",
+      "source": "backend/server.py:18472",
+      "handler": "delete_listing"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}",
+      "source": "backend/server.py:17735",
+      "handler": "get_listing"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/listings/{listing_id}",
+      "source": "backend/server.py:26379",
+      "handler": "update_listing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/appeal",
+      "source": "backend/server.py:13275",
+      "handler": "appeal_listing_rejection"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/applications",
+      "source": "backend/server.py:25454",
+      "handler": "list_job_applications"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/applications",
+      "source": "backend/server.py:25431",
+      "handler": "apply_to_job"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}/boost",
+      "source": "backend/server.py:16915",
+      "handler": "unboost_listing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/boost",
+      "source": "backend/server.py:16712",
+      "handler": "boost_listing"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/boost/quote",
+      "source": "backend/server.py:16684",
+      "handler": "boost_quote"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/car-timeline",
+      "source": "backend/server.py:25108",
+      "handler": "car_timeline_get"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/listings/{listing_id}/car-timeline",
+      "source": "backend/server.py:25071",
+      "handler": "car_timeline_put"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/click",
+      "source": "backend/server.py:16238",
+      "handler": "track_click"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/comments",
+      "source": "backend/server.py:17830",
+      "handler": "list_listing_comments"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/comments",
+      "source": "backend/server.py:17860",
+      "handler": "create_listing_comment"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/confirm-availability",
+      "source": "backend/server.py:26337",
+      "handler": "confirm_listing_availability"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/deal-confirmation",
+      "source": "backend/server.py:10134",
+      "handler": "create_deal_confirmation"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/deal-receipt",
+      "source": "backend/server.py:23658",
+      "handler": "create_deal_receipt"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/discovery-profile",
+      "source": "backend/server.py:17712",
+      "handler": "listing_discovery_profile"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/follower-offer",
+      "source": "backend/server.py:25311",
+      "handler": "follower_offer"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}/haggle-rule",
+      "source": "backend/server.py:24543",
+      "handler": "delete_haggle_rule"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/haggle-rule",
+      "source": "backend/server.py:24526",
+      "handler": "get_haggle_rule"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/listings/{listing_id}/haggle-rule",
+      "source": "backend/server.py:24482",
+      "handler": "set_haggle_rule"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/inspection-template",
+      "source": "backend/server.py:24002",
+      "handler": "get_inspection_template"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/inspections",
+      "source": "backend/server.py:24017",
+      "handler": "create_inspection"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/mark-sold",
+      "source": "backend/server.py:27265",
+      "handler": "mark_sold"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/masked-call",
+      "source": "backend/server.py:33431",
+      "handler": "masked_call"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}/moving-mode",
+      "source": "backend/server.py:24719",
+      "handler": "delete_moving_mode"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/moving-mode",
+      "source": "backend/server.py:24703",
+      "handler": "get_moving_mode"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/listings/{listing_id}/moving-mode",
+      "source": "backend/server.py:24677",
+      "handler": "set_moving_mode"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/neighbors",
+      "source": "backend/server.py:17677",
+      "handler": "listing_neighbors"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/no-fee-job",
+      "source": "backend/server.py:24860",
+      "handler": "no_fee_job"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/offer-to-interested",
+      "source": "backend/server.py:11582",
+      "handler": "offer_to_interested"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/offers",
+      "source": "backend/server.py:14478",
+      "handler": "list_listing_offers"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/offers",
+      "source": "backend/server.py:14275",
+      "handler": "create_listing_offer"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/pause",
+      "source": "backend/server.py:27127",
+      "handler": "pause_listing"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}/possession-challenge",
+      "source": "backend/server.py:11411",
+      "handler": "revoke_possession"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/possession-challenge",
+      "source": "backend/server.py:11301",
+      "handler": "start_possession_challenge"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/possession-challenge/complete",
+      "source": "backend/server.py:11344",
+      "handler": "complete_possession_challenge"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}/price-drop-schedule",
+      "source": "backend/server.py:21036",
+      "handler": "delete_price_drop_schedule"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/price-drop-schedule",
+      "source": "backend/server.py:21014",
+      "handler": "get_price_drop_schedule"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/listings/{listing_id}/price-drop-schedule",
+      "source": "backend/server.py:20958",
+      "handler": "set_price_drop_schedule"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/price-drop-schedule/pause",
+      "source": "backend/server.py:21090",
+      "handler": "pause_price_drop_schedule"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/price-drop-schedule/resume",
+      "source": "backend/server.py:21097",
+      "handler": "resume_price_drop_schedule"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/price-position",
+      "source": "backend/server.py:6986",
+      "handler": "listing_price_position"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}/price-vote",
+      "source": "backend/server.py:24331",
+      "handler": "delete_price_vote"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/price-vote",
+      "source": "backend/server.py:24232",
+      "handler": "get_price_vote"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/price-vote",
+      "source": "backend/server.py:24261",
+      "handler": "cast_price_vote"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/price-vote/mine",
+      "source": "backend/server.py:24247",
+      "handler": "my_price_vote"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/questions",
+      "source": "backend/server.py:18117",
+      "handler": "list_listing_questions"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/questions",
+      "source": "backend/server.py:18194",
+      "handler": "create_listing_question"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/reconfirm",
+      "source": "backend/server.py:13127",
+      "handler": "reconfirm_listing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/renew",
+      "source": "backend/server.py:33469",
+      "handler": "renew_listing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/rental-requests",
+      "source": "backend/server.py:9570",
+      "handler": "create_rental_request"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/republish",
+      "source": "backend/server.py:27215",
+      "handler": "republish_listing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/reserve-request",
+      "source": "backend/server.py:9064",
+      "handler": "request_reservation"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/resume",
+      "source": "backend/server.py:27161",
+      "handler": "resume_listing"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/listings/{listing_id}/screening-questions",
+      "source": "backend/server.py:25466",
+      "handler": "set_screening_questions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/share-pack",
+      "source": "backend/server.py:41989",
+      "handler": "listing_share_pack"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/shares",
+      "source": "backend/server.py:40710",
+      "handler": "create_listing_share"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/similar",
+      "source": "backend/server.py:18448",
+      "handler": "similar_listings"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/trade-in",
+      "source": "backend/server.py:42015",
+      "handler": "create_trade_in"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/translate",
+      "source": "backend/server.py:25380",
+      "handler": "translate_listing"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/trust-circle",
+      "source": "backend/server.py:24775",
+      "handler": "listing_trust_circle"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/valuation",
+      "source": "backend/server.py:7176",
+      "handler": "listing_valuation"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/view",
+      "source": "backend/server.py:16266",
+      "handler": "track_view"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/why-we-warn",
+      "source": "backend/server.py:25356",
+      "handler": "why_we_warn"
+    },
+    {
+      "method": "POST",
+      "path": "/api/locations/admin/import",
+      "source": "backend/locations.py:1356",
+      "handler": "admin_import"
+    },
+    {
+      "method": "POST",
+      "path": "/api/locations/admin/import-seed",
+      "source": "backend/locations.py:1344",
+      "handler": "admin_import_seed"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/admin/nodes",
+      "source": "backend/locations.py:1044",
+      "handler": "admin_list_nodes"
+    },
+    {
+      "method": "POST",
+      "path": "/api/locations/admin/nodes",
+      "source": "backend/locations.py:1103",
+      "handler": "admin_create_node"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/locations/admin/nodes/{loc_id}",
+      "source": "backend/locations.py:1309",
+      "handler": "admin_deactivate_node"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/locations/admin/nodes/{loc_id}",
+      "source": "backend/locations.py:1164",
+      "handler": "admin_patch_node"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/admin/overview",
+      "source": "backend/locations.py:1023",
+      "handler": "admin_overview"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/cache/stats",
+      "source": "backend/locations.py:1390",
+      "handler": "cache_stats"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/children",
+      "source": "backend/locations.py:769",
+      "handler": "list_children"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/countries",
+      "source": "backend/locations.py:764",
+      "handler": "list_countries"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/detect-country",
+      "source": "backend/locations.py:963",
+      "handler": "detect_country"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/get/{loc_id}",
+      "source": "backend/locations.py:875",
+      "handler": "get_location"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/locate",
+      "source": "backend/locations.py:901",
+      "handler": "locate"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/path/{loc_id}",
+      "source": "backend/locations.py:884",
+      "handler": "get_path"
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/heat",
+      "source": "backend/server.py:24396",
+      "handler": "market_heat"
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/heat/top",
+      "source": "backend/server.py:24418",
+      "handler": "market_heat_top"
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/price-trend",
+      "source": "backend/server.py:41760",
+      "handler": "price_trend"
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/season",
+      "source": "backend/server.py:24823",
+      "handler": "market_season"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mcp",
+      "source": "backend/server.py:35942",
+      "handler": "public_mcp_endpoint"
+    },
+    {
+      "method": "GET",
+      "path": "/api/media/storage/status",
+      "source": "backend/server.py:7596",
+      "handler": "media_storage_status"
+    },
+    {
+      "method": "POST",
+      "path": "/api/media/upload",
+      "source": "backend/server.py:7511",
+      "handler": "media_upload"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/car-models",
+      "source": "backend/server.py:4088",
+      "handler": "meta_car_models"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/car-trims",
+      "source": "backend/server.py:4095",
+      "handler": "meta_car_trims"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/catalog/{name}",
+      "source": "backend/server.py:4116",
+      "handler": "meta_catalog"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/categories",
+      "source": "backend/server.py:4012",
+      "handler": "get_categories"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/client-contract",
+      "source": "backend/server.py:3702",
+      "handler": "get_client_contract"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/countries",
+      "source": "backend/server.py:4167",
+      "handler": "get_countries"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/feature-flags",
+      "source": "backend/server.py:3747",
+      "handler": "get_feature_flags"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/lifecycle",
+      "source": "backend/server.py:33410",
+      "handler": "lifecycle_meta"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/phone-models",
+      "source": "backend/server.py:4102",
+      "handler": "meta_phone_models"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/phone-variants",
+      "source": "backend/server.py:4109",
+      "handler": "meta_phone_variants"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/taxonomy-legacy-map",
+      "source": "backend/server.py:4141",
+      "handler": "meta_taxonomy_legacy_map"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/theme",
+      "source": "backend/server.py:4213",
+      "handler": "get_theme"
+    },
+    {
+      "method": "GET",
+      "path": "/api/missions",
+      "source": "backend/server.py:25221",
+      "handler": "missions_list"
+    },
+    {
+      "method": "POST",
+      "path": "/api/missions/{key}/claim",
+      "source": "backend/server.py:25241",
+      "handler": "mission_claim"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notification-mutes",
+      "source": "backend/server.py:20830",
+      "handler": "list_notification_mutes"
+    },
+    {
+      "method": "POST",
+      "path": "/api/notification-mutes",
+      "source": "backend/server.py:20767",
+      "handler": "create_notification_mute"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/notification-mutes/{scope}/{target_id}",
+      "source": "backend/server.py:20798",
+      "handler": "delete_notification_mute"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notification-mutes/{scope}/{target_id}",
+      "source": "backend/server.py:20814",
+      "handler": "notification_mute_status"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications",
+      "source": "backend/server.py:31018",
+      "handler": "my_notifications"
+    },
+    {
+      "method": "POST",
+      "path": "/api/notifications/read-all",
+      "source": "backend/server.py:31070",
+      "handler": "mark_all_read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications/unread-count",
+      "source": "backend/server.py:31084",
+      "handler": "notifications_unread_count"
+    },
+    {
+      "method": "POST",
+      "path": "/api/notifications/{nid}/read",
+      "source": "backend/server.py:31051",
+      "handler": "mark_notif_read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/offers/mine",
+      "source": "backend/server.py:14497",
+      "handler": "my_listing_offers"
+    },
+    {
+      "method": "GET",
+      "path": "/api/og/listing/{listing_id}",
+      "source": "backend/server.py:1966",
+      "handler": "_og_listing_share"
+    },
+    {
+      "method": "GET",
+      "path": "/api/price-alerts",
+      "source": "backend/server.py:20536",
+      "handler": "list_price_alerts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/price-alerts/{listing_id}",
+      "source": "backend/server.py:20542",
+      "handler": "delete_price_alert"
+    },
+    {
+      "method": "POST",
+      "path": "/api/price-alerts/{listing_id}",
+      "source": "backend/server.py:20482",
+      "handler": "create_price_alert"
+    },
+    {
+      "method": "GET",
+      "path": "/api/push/preferences",
+      "source": "backend/server.py:6009",
+      "handler": "get_notification_prefs"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/push/preferences",
+      "source": "backend/server.py:6016",
+      "handler": "set_notification_prefs"
+    },
+    {
+      "method": "POST",
+      "path": "/api/push/register",
+      "source": "backend/server.py:5923",
+      "handler": "register_push_token"
+    },
+    {
+      "method": "POST",
+      "path": "/api/push/test",
+      "source": "backend/server.py:6026",
+      "handler": "test_push"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/push/unregister",
+      "source": "backend/server.py:5941",
+      "handler": "unregister_push_token"
+    },
+    {
+      "method": "POST",
+      "path": "/api/push/unregister",
+      "source": "backend/server.py:5954",
+      "handler": "unregister_push_token_body"
+    },
+    {
+      "method": "POST",
+      "path": "/api/push/web/subscribe",
+      "source": "backend/server.py:5977",
+      "handler": "web_push_subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/push/web/unsubscribe",
+      "source": "backend/server.py:6001",
+      "handler": "web_push_unsubscribe"
+    },
+    {
+      "method": "GET",
+      "path": "/api/push/web/vapid-public-key",
+      "source": "backend/server.py:5962",
+      "handler": "get_vapid_public_key"
+    },
+    {
+      "method": "GET",
+      "path": "/api/real-estate/unit-groups",
+      "source": "backend/server.py:25191",
+      "handler": "unit_groups"
+    },
+    {
+      "method": "GET",
+      "path": "/api/referral/leaderboard",
+      "source": "backend/server.py:7358",
+      "handler": "referral_leaderboard"
+    },
+    {
+      "method": "GET",
+      "path": "/api/referral/me",
+      "source": "backend/server.py:7329",
+      "handler": "get_my_referral"
+    },
+    {
+      "method": "POST",
+      "path": "/api/referral/open",
+      "source": "backend/server.py:40698",
+      "handler": "referral_open"
+    },
+    {
+      "method": "GET",
+      "path": "/api/rental-requests/mine",
+      "source": "backend/server.py:9641",
+      "handler": "my_rental_requests"
+    },
+    {
+      "method": "POST",
+      "path": "/api/rental-requests/{rental_id}/handover",
+      "source": "backend/server.py:9808",
+      "handler": "rental_handover"
+    },
+    {
+      "method": "POST",
+      "path": "/api/rental-requests/{rental_id}/respond",
+      "source": "backend/server.py:9677",
+      "handler": "respond_rental_request"
+    },
+    {
+      "method": "POST",
+      "path": "/api/rental-requests/{rental_id}/return",
+      "source": "backend/server.py:9816",
+      "handler": "rental_return"
+    },
+    {
+      "method": "POST",
+      "path": "/api/reports",
+      "source": "backend/server.py:22881",
+      "handler": "submit_report"
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/mine",
+      "source": "backend/server.py:13361",
+      "handler": "my_reports"
+    },
+    {
+      "method": "GET",
+      "path": "/api/reservations/mine",
+      "source": "backend/server.py:9126",
+      "handler": "my_reservations"
+    },
+    {
+      "method": "POST",
+      "path": "/api/reservations/{reservation_id}/respond",
+      "source": "backend/server.py:9153",
+      "handler": "respond_reservation"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/robots.txt",
+      "source": "backend/server.py:36222",
+      "handler": "robots_txt_api"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/empty",
+      "source": "backend/server.py:25009",
+      "handler": "empty_search"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/search/history",
+      "source": "backend/server.py:33840",
+      "handler": "delete_search_history"
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/history",
+      "source": "backend/server.py:33819",
+      "handler": "search_history"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/log",
+      "source": "backend/server.py:33683",
+      "handler": "log_search"
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/multi-location",
+      "source": "backend/server.py:41914",
+      "handler": "multi_location_search"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/save",
+      "source": "backend/server.py:16365",
+      "handler": "save_search"
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/saved",
+      "source": "backend/server.py:16438",
+      "handler": "list_saved_searches"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/search/saved/{sid}",
+      "source": "backend/server.py:16507",
+      "handler": "delete_saved_search"
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/saved/{sid}/run",
+      "source": "backend/server.py:16446",
+      "handler": "run_saved_search"
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/suggest",
+      "source": "backend/server.py:33785",
+      "handler": "search_suggest"
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/trending",
+      "source": "backend/server.py:33772",
+      "handler": "trending_searches"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller-offers/mine",
+      "source": "backend/server.py:11683",
+      "handler": "my_seller_offers"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller-offers/{offer_id}/respond",
+      "source": "backend/server.py:11721",
+      "handler": "respond_seller_offer"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller/analytics",
+      "source": "backend/server.py:42279",
+      "handler": "seller_analytics"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller/auto-reply",
+      "source": "backend/server.py:42079",
+      "handler": "get_auto_reply"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/seller/auto-reply",
+      "source": "backend/server.py:42060",
+      "handler": "set_auto_reply"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/auto-reply/preview",
+      "source": "backend/server.py:42089",
+      "handler": "preview_auto_reply"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/bulk-import/commit",
+      "source": "backend/server.py:41830",
+      "handler": "bulk_import_commit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/bulk-import/preview",
+      "source": "backend/server.py:41806",
+      "handler": "bulk_import_preview"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/seller/bundle-preset",
+      "source": "backend/server.py:41957",
+      "handler": "set_bundle_preset"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller/dashboard",
+      "source": "backend/server.py:13394",
+      "handler": "seller_dashboard"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/scheduled-renew",
+      "source": "backend/server.py:42361",
+      "handler": "schedule_renew"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/showcase",
+      "source": "backend/server.py:42316",
+      "handler": "seller_showcase"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller/trade-ins",
+      "source": "backend/server.py:42043",
+      "handler": "my_trade_ins"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}",
+      "source": "backend/server.py:33109",
+      "handler": "get_seller_profile"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/bundle-preset",
+      "source": "backend/server.py:41974",
+      "handler": "get_bundle_preset"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/sellers/{seller_id}/follow",
+      "source": "backend/server.py:33078",
+      "handler": "unfollow_seller"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sellers/{seller_id}/follow",
+      "source": "backend/server.py:33037",
+      "handler": "follow_seller"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/follow-status",
+      "source": "backend/server.py:33085",
+      "handler": "follow_status"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/listings",
+      "source": "backend/server.py:33547",
+      "handler": "get_seller_listings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/ratings",
+      "source": "backend/server.py:33591",
+      "handler": "get_seller_ratings"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sellers/{seller_id}/ratings",
+      "source": "backend/server.py:33629",
+      "handler": "rate_seller"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/response-time",
+      "source": "backend/server.py:33279",
+      "handler": "seller_response_time"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/seriousness",
+      "source": "backend/server.py:10974",
+      "handler": "seller_seriousness"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/trust",
+      "source": "backend/server.py:33259",
+      "handler": "seller_trust_graph"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/answer",
+      "source": "backend/server.py:38246",
+      "handler": "seo_answer_data"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/compare",
+      "source": "backend/server.py:36003",
+      "handler": "seo_compare_data"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/deep-links",
+      "source": "backend/server.py:35996",
+      "handler": "seo_deep_links"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/guide",
+      "source": "backend/server.py:39433",
+      "handler": "seo_guide_data"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/guides",
+      "source": "backend/server.py:39329",
+      "handler": "seo_guides_data"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/indexing-layers",
+      "source": "backend/server.py:41700",
+      "handler": "indexing_layers"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/indexnow/key",
+      "source": "backend/server.py:36141",
+      "handler": "seo_indexnow_key_view"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seo/indexnow/resubmit-all",
+      "source": "backend/server.py:36212",
+      "handler": "seo_resubmit_all_listings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/landing",
+      "source": "backend/server.py:38336",
+      "handler": "seo_landing_data"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/listing/{listing_id}",
+      "source": "backend/server.py:36663",
+      "handler": "seo_listing_html"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/market-report",
+      "source": "backend/server.py:39111",
+      "handler": "seo_market_report_data"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/price-guides",
+      "source": "backend/server.py:39399",
+      "handler": "seo_price_guides_data"
+    },
+    {
+      "method": "POST",
+      "path": "/api/shares/{share_id}/open",
+      "source": "backend/server.py:40754",
+      "handler": "qualify_listing_share_open"
+    },
+    {
+      "method": "GET",
+      "path": "/api/site/banner",
+      "source": "backend/server.py:3904",
+      "handler": "get_site_banner"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/sitemap.xml",
+      "source": "backend/server.py:36073",
+      "handler": "sitemap_xml_api"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/sitemaps/landings/{page}.xml",
+      "source": "backend/server.py:36092",
+      "handler": "sitemap_landings_xml"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/sitemaps/listings-index/{shard}.xml",
+      "source": "backend/server.py:36106",
+      "handler": "sitemap_listings_index_xml"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/sitemaps/listings/{page}.xml",
+      "source": "backend/server.py:36099",
+      "handler": "sitemap_listings_xml"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/sitemaps/static.xml",
+      "source": "backend/server.py:36085",
+      "handler": "sitemap_static_xml"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sold-prices/history",
+      "source": "backend/server.py:10301",
+      "handler": "sold_price_history"
+    },
+    {
+      "method": "GET",
+      "path": "/api/static-pages/{slug}",
+      "source": "backend/server.py:41043",
+      "handler": "get_static_page"
+    },
+    {
+      "method": "GET",
+      "path": "/api/support/tickets",
+      "source": "backend/server.py:25494",
+      "handler": "list_support_tickets"
+    },
+    {
+      "method": "POST",
+      "path": "/api/support/tickets",
+      "source": "backend/server.py:25481",
+      "handler": "create_support_ticket"
+    },
+    {
+      "method": "GET",
+      "path": "/api/support/tickets/{ticket_id}",
+      "source": "backend/server.py:25528",
+      "handler": "get_support_ticket"
+    },
+    {
+      "method": "POST",
+      "path": "/api/support/tickets/{ticket_id}/replies",
+      "source": "backend/server.py:25540",
+      "handler": "reply_support_ticket"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tools/finance-calculator",
+      "source": "backend/server.py:41747",
+      "handler": "finance_calculator"
+    },
+    {
+      "method": "POST",
+      "path": "/api/trust-circle/vouch",
+      "source": "backend/server.py:24734",
+      "handler": "trust_vouch"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/trust-circle/vouch/{vouched_id}",
+      "source": "backend/server.py:24762",
+      "handler": "trust_unvouch"
+    },
+    {
+      "method": "GET",
+      "path": "/api/trust/transparency",
+      "source": "backend/server.py:11425",
+      "handler": "trust_transparency"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me",
+      "source": "backend/server.py:4454",
+      "handler": "update_me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/cars",
+      "source": "backend/server.py:31363",
+      "handler": "list_car_files"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/cars",
+      "source": "backend/server.py:31352",
+      "handler": "create_car_file"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/me/cars/{car_id}",
+      "source": "backend/server.py:31394",
+      "handler": "delete_car_file"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/cars/{car_id}",
+      "source": "backend/server.py:31373",
+      "handler": "get_car_file"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/cars/{car_id}",
+      "source": "backend/server.py:31383",
+      "handler": "update_car_file"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/cars/{car_id}/records",
+      "source": "backend/server.py:31409",
+      "handler": "add_car_record"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/me/cars/{car_id}/records/{record_id}",
+      "source": "backend/server.py:31420",
+      "handler": "delete_car_record"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/cars/{car_id}/sell-draft",
+      "source": "backend/server.py:31443",
+      "handler": "sell_from_car_file"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/cars/{car_id}/share",
+      "source": "backend/server.py:31432",
+      "handler": "set_car_share"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/job-applicants",
+      "source": "backend/server.py:25462",
+      "handler": "my_job_applicants"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/job-applications",
+      "source": "backend/server.py:25458",
+      "handler": "my_job_applications"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/me/kyc",
+      "source": "backend/kyc_verification.py:391",
+      "handler": "withdraw_kyc"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/kyc",
+      "source": "backend/kyc_verification.py:317",
+      "handler": "my_kyc"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/kyc",
+      "source": "backend/kyc_verification.py:324",
+      "handler": "submit_kyc"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/me/licence-declaration",
+      "source": "backend/server.py:11133",
+      "handler": "delete_licence_declaration"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/licence-declaration",
+      "source": "backend/server.py:11099",
+      "handler": "declare_licence"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/listing-drafts",
+      "source": "backend/server.py:31192",
+      "handler": "list_listing_drafts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/listing-drafts",
+      "source": "backend/server.py:31166",
+      "handler": "create_listing_draft"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/me/listing-drafts/{draft_id}",
+      "source": "backend/server.py:31228",
+      "handler": "discard_listing_draft"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/listing-drafts/{draft_id}",
+      "source": "backend/server.py:31202",
+      "handler": "get_listing_draft"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/listing-drafts/{draft_id}",
+      "source": "backend/server.py:31214",
+      "handler": "autosave_listing_draft"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/listing-drafts/{draft_id}/publish",
+      "source": "backend/server.py:31244",
+      "handler": "publish_listing_draft"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/notifications/settings",
+      "source": "backend/server.py:16583",
+      "handler": "get_notif_settings"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/notifications/settings",
+      "source": "backend/server.py:16588",
+      "handler": "update_notif_settings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/possession-renewals",
+      "source": "backend/server.py:24798",
+      "handler": "possession_renewals"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/price-drop-schedules",
+      "source": "backend/server.py:21104",
+      "handler": "my_price_drop_schedules"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/resume",
+      "source": "backend/server.py:23493",
+      "handler": "get_resume"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/resume",
+      "source": "backend/server.py:23479",
+      "handler": "save_resume"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/search-event",
+      "source": "backend/server.py:31480",
+      "handler": "save_search_event"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/seriousness",
+      "source": "backend/server.py:10941",
+      "handler": "my_seriousness"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/seriousness/appeals",
+      "source": "backend/server.py:11003",
+      "handler": "appeal_seriousness"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/storefront",
+      "source": "backend/server.py:33211",
+      "handler": "update_my_storefront"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/trust",
+      "source": "backend/server.py:33347",
+      "handler": "my_trust"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/me/vacation",
+      "source": "backend/server.py:9354",
+      "handler": "end_vacation"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/vacation",
+      "source": "backend/server.py:9289",
+      "handler": "get_vacation"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/vacation",
+      "source": "backend/server.py:9305",
+      "handler": "set_vacation"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/verification",
+      "source": "backend/server.py:33363",
+      "handler": "my_verification"
+    },
+    {
+      "method": "POST",
+      "path": "/api/valuation",
+      "source": "backend/server.py:7231",
+      "handler": "valuation"
+    },
+    {
+      "method": "GET",
+      "path": "/api/verify/phone",
+      "source": "backend/server.py:5144",
+      "handler": "verify_seller_by_phone"
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings",
+      "source": "backend/server.py:11945",
+      "handler": "propose_viewing"
+    },
+    {
+      "method": "GET",
+      "path": "/api/viewings/mine",
+      "source": "backend/server.py:12049",
+      "handler": "my_viewings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/viewings/safety-tips",
+      "source": "backend/server.py:11908",
+      "handler": "viewing_safety_tips"
+    },
+    {
+      "method": "GET",
+      "path": "/api/viewings/stake-config",
+      "source": "backend/server.py:11919",
+      "handler": "viewing_stake_config"
+    },
+    {
+      "method": "GET",
+      "path": "/api/viewings/{viewing_id}",
+      "source": "backend/server.py:12097",
+      "handler": "get_viewing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/cancel",
+      "source": "backend/server.py:12161",
+      "handler": "cancel_viewing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/check-in",
+      "source": "backend/server.py:12650",
+      "handler": "check_in_viewing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/complete",
+      "source": "backend/server.py:12169",
+      "handler": "complete_viewing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/report-no-show",
+      "source": "backend/server.py:12177",
+      "handler": "report_viewing_no_show"
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/respond",
+      "source": "backend/server.py:12151",
+      "handler": "respond_viewing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/stake",
+      "source": "backend/server.py:12532",
+      "handler": "stake_on_viewing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/stake/code",
+      "source": "backend/server.py:12630",
+      "handler": "regenerate_stake_code"
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/stake/dispute",
+      "source": "backend/server.py:12709",
+      "handler": "dispute_stake_burn"
+    },
+    {
+      "method": "GET",
+      "path": "/api/voice/calls",
+      "source": "backend/server.py:21689",
+      "handler": "voice_call_history"
+    },
+    {
+      "method": "GET",
+      "path": "/api/voice/calls/{call_id}/signals",
+      "source": "backend/server.py:21657",
+      "handler": "voice_call_signals"
+    },
+    {
+      "method": "GET",
+      "path": "/api/voice/ice-servers",
+      "source": "backend/server.py:21327",
+      "handler": "voice_ice_servers"
+    },
+    {
+      "method": "GET",
+      "path": "/api/waitlist",
+      "source": "backend/server.py:24954",
+      "handler": "waitlist_list"
+    },
+    {
+      "method": "POST",
+      "path": "/api/waitlist",
+      "source": "backend/server.py:24930",
+      "handler": "waitlist_create"
+    },
+    {
+      "method": "GET",
+      "path": "/api/waitlist/demand",
+      "source": "backend/server.py:24983",
+      "handler": "waitlist_demand"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/waitlist/{waitlist_id}",
+      "source": "backend/server.py:24968",
+      "handler": "waitlist_delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wallet/claim-welcome-bonus",
+      "source": "backend/server.py:40982",
+      "handler": "wallet_claim_welcome_bonus"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet/me",
+      "source": "backend/server.py:40961",
+      "handler": "wallet_me"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wallet/spend",
+      "source": "backend/server.py:41071",
+      "handler": "wallet_spend"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wallet/topup",
+      "source": "backend/server.py:40973",
+      "handler": "wallet_topup"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet/transactions",
+      "source": "backend/server.py:40967",
+      "handler": "wallet_transactions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/watches",
+      "source": "backend/server.py:32997",
+      "handler": "my_watches"
+    },
+    {
+      "method": "POST",
+      "path": "/api/watches",
+      "source": "backend/server.py:32936",
+      "handler": "add_watch"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/watches/{listing_id}",
+      "source": "backend/server.py:32984",
+      "handler": "remove_watch"
+    },
+    {
+      "method": "WEBSOCKET",
+      "path": "/api/ws/auctions/{listing_id}",
+      "source": "backend/server.py:19598",
+      "handler": "auctions_ws"
+    },
+    {
+      "method": "WEBSOCKET",
+      "path": "/api/ws/chat",
+      "source": "backend/server.py:21717",
+      "handler": "chat_websocket"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/auth.md",
+      "source": "backend/server.py:35922",
+      "handler": "agent_auth_markdown"
+    },
+    {
+      "method": "GET",
+      "path": "/category/{category_key}",
+      "source": "backend/server.py:37364",
+      "handler": "primary_category_page"
+    },
+    {
+      "method": "GET",
+      "path": "/city/{slug}",
+      "source": "backend/server.py:37772",
+      "handler": "primary_city_page"
+    },
+    {
+      "method": "GET",
+      "path": "/city/{slug}/jobs/{sector_key}",
+      "source": "backend/server.py:38103",
+      "handler": "primary_city_jobs_sector_page"
+    },
+    {
+      "method": "GET",
+      "path": "/city/{slug}/market/{category}/{make_slug}/{model_slug}",
+      "source": "backend/server.py:39096",
+      "handler": "primary_city_model_report_page"
+    },
+    {
+      "method": "GET",
+      "path": "/city/{slug}/model/{category}/{make_slug}/{model_slug}",
+      "source": "backend/server.py:38083",
+      "handler": "primary_city_model_page"
+    },
+    {
+      "method": "GET",
+      "path": "/city/{slug}/{category_key}",
+      "source": "backend/server.py:37778",
+      "handler": "primary_city_category_page"
+    },
+    {
+      "method": "GET",
+      "path": "/compare",
+      "source": "backend/server.py:36013",
+      "handler": "compare_page"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/docs/api",
+      "source": "backend/server.py:35890",
+      "handler": "public_api_docs_markdown"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/feed.atom",
+      "source": "backend/server.py:41668",
+      "handler": "atom_feed"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/feed.xml",
+      "source": "backend/server.py:41643",
+      "handler": "rss_feed"
+    },
+    {
+      "method": "GET",
+      "path": "/guides",
+      "source": "backend/server.py:39267",
+      "handler": "primary_guides_page"
+    },
+    {
+      "method": "GET",
+      "path": "/guides/{slug}",
+      "source": "backend/server.py:39295",
+      "handler": "primary_guide_page"
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "source": "backend/server.py:1848",
+      "handler": "health_root"
+    },
+    {
+      "method": "HEAD",
+      "path": "/health",
+      "source": "backend/server.py:1849",
+      "handler": "health_root"
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/{sector_key}",
+      "source": "backend/server.py:38097",
+      "handler": "primary_jobs_sector_page"
+    },
+    {
+      "method": "GET",
+      "path": "/listing/{listing_ref}",
+      "source": "backend/server.py:36725",
+      "handler": "primary_listing_page"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/llms-full.txt",
+      "source": "backend/server.py:35910",
+      "handler": "llms_full_txt"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/llms.txt",
+      "source": "backend/server.py:35896",
+      "handler": "llms_txt"
+    },
+    {
+      "method": "GET",
+      "path": "/market/city/{slug}/{category_key}",
+      "source": "backend/server.py:39056",
+      "handler": "primary_city_category_report_page"
+    },
+    {
+      "method": "GET",
+      "path": "/market/{category}/{make_slug}/{model_slug}",
+      "source": "backend/server.py:39086",
+      "handler": "primary_model_report_page"
+    },
+    {
+      "method": "GET",
+      "path": "/model/{category}/{make_slug}/{model_slug}",
+      "source": "backend/server.py:38074",
+      "handler": "primary_model_page"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/openapi.json",
+      "source": "backend/server.py:35799",
+      "handler": "public_openapi_root"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/robots.txt",
+      "source": "backend/server.py:36229",
+      "handler": "robots_txt_root"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/sitemap.xml",
+      "source": "backend/server.py:36079",
+      "handler": "sitemap_xml_root"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/sitemaps/landings/{page}.xml",
+      "source": "backend/server.py:36093",
+      "handler": "sitemap_landings_xml"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/sitemaps/listings-index/{shard}.xml",
+      "source": "backend/server.py:36107",
+      "handler": "sitemap_listings_index_xml"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/sitemaps/listings/{page}.xml",
+      "source": "backend/server.py:36100",
+      "handler": "sitemap_listings_xml"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/sitemaps/static.xml",
+      "source": "backend/server.py:36086",
+      "handler": "sitemap_static_xml"
+    },
+    {
+      "method": "GET",
+      "path": "/{key}.txt",
+      "source": "backend/server.py:36116",
+      "handler": "indexnow_key_file"
+    }
+  ]
+}

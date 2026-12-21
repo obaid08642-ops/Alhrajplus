@@ -4,8 +4,10 @@
 // credentials), guest browse stub (real D1 query when DB is bound, empty
 // page when it is not), and the guest-first gate (401 auth_required for
 // publish/message/comment/reveal-contact/personal routes without a session).
-// Everything else answers an honest 501 with its phase number — no fake
-// data, no placeholder success. Phases land route groups per the migration
+// Everything else answers an honest 404 not_found (unbuilt /api/* routes
+// included); the only 501 is session_verification for gated routes carrying
+// an Authorization header, until Phase 1 verifies sessions for real — no
+// fake data, no placeholder success. Phases land route groups per the migration
 // plan (1 auth, 2 listings/search, 3 media, 4 chat/auctions/calls,
 // 5 coins/trust/admin, 6 notifications, 7 SEO/snapshots).
 import type { Env } from './env.ts';

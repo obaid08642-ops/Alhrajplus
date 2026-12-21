@@ -1,0 +1,6955 @@
+{
+ "count": 114,
+ "entries": [
+  {
+   "actor": "buyer",
+   "capture_class": "external_provider_ai",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/ai/assistant",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "تعذر الوصول للمساعد الذكي. حاول لاحقاً.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "external_provider_ai",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/ai/assistant/history",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "deleted": {
+      "sample": 0,
+      "type": "number"
+     },
+     "session_id": {
+      "sample": "snap-dummy-id",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "external_provider_ai",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/ai/assistant/history",
+   "phase": 4,
+   "response_shape": {
+    "length": 0,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auctions/active",
+   "phase": 4,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "auction_end_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "auction_state": {
+       "keys": {
+        "auction_end_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "bid_count": {
+         "sample": 0,
+         "type": "number"
+        },
+        "buy_now": {
+         "sample": 98765.0,
+         "type": "number"
+        },
+        "buy_now_price": {
+         "sample": 98765.0,
+         "type": "number"
+        },
+        "currency": {
+         "sample": "ر.س",
+         "type": "string"
+        },
+        "current_bid": {
+         "type": "null"
+        },
+        "ended": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "ended_reason": {
+         "type": "null"
+        },
+        "has_reserve": {
+         "sample": true,
+         "type": "boolean"
+        },
+        "min_increment": {
+         "sample": 100.0,
+         "type": "number"
+        },
+        "reserve_met": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "starting_bid": {
+         "sample": 1000.0,
+         "type": "number"
+        },
+        "status": {
+         "sample": "active",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "availability_confirmed_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "barter": {
+       "type": "null"
+      },
+      "bid_count": {
+       "sample": 0,
+       "type": "number"
+      },
+      "card_facts": {
+       "items": {
+        "sample": "2020",
+        "type": "string"
+       },
+       "length": 3,
+       "type": "array"
+      },
+      "category": {
+       "sample": "cars",
+       "type": "string"
+      },
+      "city": {
+       "sample": "الرياض",
+       "type": "string"
+      },
+      "city_id": {
+       "sample": "sa-ruh",
+       "type": "string"
+      },
+      "confirmed_available_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "currency": {
+       "sample": "ر.س",
+       "type": "string"
+      },
+      "currency_code": {
+       "sample": "SAR",
+       "type": "string"
+      },
+      "custom_fields": {
+       "keys": {
+        "auction_duration": {
+         "sample": "3_days",
+         "type": "string"
+        },
+        "auction_end_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "bid_increment": {
+         "sample": 100.0,
+         "type": "number"
+        },
+        "brand": {
+         "sample": "Toyota",
+         "type": "string"
+        },
+        "buy_now_price": {
+         "sample": 98765.0,
+         "type": "number"
+        },
+        "condition": {
+         "sample": "excellent",
+         "type": "string"
+        },
+        "end_date": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "end_time": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "fuel_type": {
+         "sample": "petrol",
+         "type": "string"
+        },
+        "is_auction": {
+         "sample": true,
+         "type": "boolean"
+        },
+        "min_increment": {
+         "sample": 100.0,
+         "type": "number"
+        },
+        "model": {
+         "sample": "كامري",
+         "type": "string"
+        },
+        "seller_type": {
+         "sample": "individual",
+         "type": "string"
+        },
+        "starting_bid": {
+         "sample": 1000.0,
+         "type": "number"
+        },
+        "transmission": {
+         "sample": "automatic",
+         "type": "string"
+        },
+        "year": {
+         "sample": 2020,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "defects_declaration": {
+       "keys": {
+        "items": {
+         "length": 0,
+         "type": "array"
+        },
+        "status": {
+         "sample": "none_declared",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "defects_declared_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "description": {
+       "sample": "سيارة تويوتا كامري ممتازة بحالة جيدة جداً للقطة المحلية",
+       "type": "string"
+      },
+      "disclosure_incomplete": {
+       "sample": false,
+       "type": "boolean"
+      },
+      "district": {
+       "type": "null"
+      },
+      "district_id": {
+       "type": "null"
+      },
+      "expires_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "favorites": {
+       "sample": 0,
+       "type": "number"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "image_count": {
+       "sample": 0,
+       "type": "number"
+      },
+      "images": {
+       "length": 0,
+       "type": "array"
+      },
+      "lat": {
+       "type": "null"
+      },
+      "listing_format": {
+       "sample": "auction",
+       "type": "string"
+      },
+      "listing_mode": {
+       "sample": "standard",
+       "type": "string"
+      },
+      "lng": {
+       "type": "null"
+      },
+      "location_id": {
+       "sample": "sa-ruh",
+       "type": "string"
+      },
+      "location_path": {
+       "items": {
+        "keys": {
+         "id": {
+          "sample": "sa-central",
+          "type": "string"
+         },
+         "kind": {
+          "sample": "region",
+          "type": "string"
+         },
+         "level": {
+          "sample": "adm1",
+          "type": "string"
+         },
+         "name_ar": {
+          "sample": "المنطقة الوسطى",
+          "type": "string"
+         },
+         "name_en": {
+          "sample": "Central Region",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "length": 2,
+       "type": "array"
+      },
+      "location_path_ids": {
+       "items": {
+        "sample": "sa-central",
+        "type": "string"
+       },
+       "length": 2,
+       "type": "array"
+      },
+      "min_offer_amount": {
+       "type": "null"
+      },
+      "min_offer_visibility": {
+       "sample": "public",
+       "type": "string"
+      },
+      "post_type": {
+       "type": "null"
+      },
+      "price": {
+       "sample": 1000.0,
+       "type": "number"
+      },
+      "price_updated_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "region": {
+       "sample": "الوسطى",
+       "type": "string"
+      },
+      "region_id": {
+       "sample": "sa-central",
+       "type": "string"
+      },
+      "renew_count": {
+       "sample": 0,
+       "type": "number"
+      },
+      "renewed_at": {
+       "type": "null"
+      },
+      "rental_terms": {
+       "type": "null"
+      },
+      "saved_search_alerts_dispatched_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "seller_type": {
+       "sample": "trader",
+       "type": "string"
+      },
+      "seller_type_basis": {
+       "items": {
+        "sample": "active_volume",
+        "type": "string"
+       },
+       "length": 1,
+       "type": "array"
+      },
+      "seller_verification": {
+       "keys": {
+        "levels": {
+         "keys": {
+          "email": {
+           "redacted": true,
+           "type": "string"
+          },
+          "identity": {
+           "sample": "missing",
+           "type": "string"
+          },
+          "licence": {
+           "sample": "missing",
+           "type": "string"
+          },
+          "phone": {
+           "redacted": true,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "tier": {
+         "sample": "none",
+         "type": "string"
+        },
+        "tier_level": {
+         "sample": 0,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "short_video": {
+       "type": "null"
+      },
+      "slug": {
+       "sample": "snap-mzad-kamry-<hex>",
+       "type": "string"
+      },
+      "status": {
+       "sample": "active",
+       "type": "string"
+      },
+      "subcategory": {
+       "sample": "cars_used",
+       "type": "string"
+      },
+      "title": {
+       "sample": "SNAP مزاد كامري",
+       "type": "string"
+      },
+      "top_bid": {
+       "type": "null"
+      },
+      "updated_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "user_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "verified": {
+       "sample": false,
+       "type": "boolean"
+      },
+      "videos": {
+       "length": 0,
+       "type": "array"
+      },
+      "views": {
+       "sample": 0,
+       "type": "number"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auctions/{listing_id}/bid",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "bid": {
+      "keys": {
+       "amount": {
+        "sample": 1500.0,
+        "type": "number"
+       },
+       "currency": {
+        "sample": "ر.س",
+        "type": "string"
+       },
+       "id": {
+        "sample": "<uuid>",
+        "type": "string"
+       },
+       "listing_id": {
+        "sample": "<seeded>",
+        "type": "string"
+       },
+       "ts": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "user_id": {
+        "sample": "<seeded>",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "bid_count": {
+      "sample": 1,
+      "type": "number"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auctions/{listing_id}/bids",
+   "phase": 4,
+   "response_shape": {
+    "length": 0,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auctions/{listing_id}/buy-now",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "bid": {
+      "keys": {
+       "amount": {
+        "sample": 98765.0,
+        "type": "number"
+       },
+       "currency": {
+        "sample": "ر.س",
+        "type": "string"
+       },
+       "id": {
+        "sample": "<uuid>",
+        "type": "string"
+       },
+       "kind": {
+        "sample": "buy_now",
+        "type": "string"
+       },
+       "listing_id": {
+        "sample": "<seeded>",
+        "type": "string"
+       },
+       "ts": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "user_id": {
+        "sample": "<seeded>",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "bid_count": {
+      "sample": 2,
+      "type": "number"
+     },
+     "ended_reason": {
+      "sample": "buy_now",
+      "type": "string"
+     },
+     "status": {
+      "sample": "ended",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auctions/{listing_id}/room",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "auction_state": {
+      "keys": {
+       "auction_end_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "bid_count": {
+        "type": "null"
+       },
+       "buy_now": {
+        "sample": 98765.0,
+        "type": "number"
+       },
+       "buy_now_price": {
+        "sample": 98765.0,
+        "type": "number"
+       },
+       "currency": {
+        "sample": "ر.س",
+        "type": "string"
+       },
+       "current_bid": {
+        "type": "null"
+       },
+       "ended": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "ended_reason": {
+        "type": "null"
+       },
+       "has_reserve": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "min_increment": {
+        "sample": 100.0,
+        "type": "number"
+       },
+       "reserve_met": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "starting_bid": {
+        "sample": 1000.0,
+        "type": "number"
+       },
+       "status": {
+        "sample": "active",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "messages": {
+      "length": 0,
+      "type": "array"
+     },
+     "room": {
+      "keys": {
+       "pinned_message": {
+        "type": "null"
+       },
+       "presence_count": {
+        "sample": 0,
+        "type": "number"
+       },
+       "slow_mode_seconds": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "started_at": {
+        "type": "null"
+       },
+       "status": {
+        "sample": "idle",
+        "type": "string"
+       },
+       "streaming": {
+        "sample": "not_configured",
+        "type": "string"
+       },
+       "title": {
+        "type": "null"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auctions/{listing_id}/room/live",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "room": {
+      "keys": {
+       "ended_at": {
+        "type": "null"
+       },
+       "pinned_message": {
+        "type": "null"
+       },
+       "presence_count": {
+        "sample": 0,
+        "type": "number"
+       },
+       "slow_mode_seconds": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "started_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "status": {
+        "sample": "live",
+        "type": "string"
+       },
+       "streaming": {
+        "sample": "not_configured",
+        "type": "string"
+       },
+       "title": {
+        "sample": "SNAP مزاد كامري",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auctions/{listing_id}/room/messages",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "author_name": {
+      "sample": "S***r",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "is_seller": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "text": {
+      "sample": "نص تجريبي للقطة العقد المحلية بحالة ممتازة",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/auctions/{listing_id}/room/presence",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "presence_count": {
+      "sample": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/auctions/{listing_id}/state",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "auction_end_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "bid_count": {
+      "sample": 0,
+      "type": "number"
+     },
+     "buy_now": {
+      "sample": 98765.0,
+      "type": "number"
+     },
+     "buy_now_price": {
+      "sample": 98765.0,
+      "type": "number"
+     },
+     "currency": {
+      "sample": "ر.س",
+      "type": "string"
+     },
+     "current_bid": {
+      "type": "null"
+     },
+     "ended": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "ended_reason": {
+      "type": "null"
+     },
+     "has_reserve": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "min_increment": {
+      "sample": 100.0,
+      "type": "number"
+     },
+     "reserve_met": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "starting_bid": {
+      "sample": 1000.0,
+      "type": "number"
+     },
+     "status": {
+      "sample": "active",
+      "type": "string"
+     },
+     "top_bid": {
+      "type": "null"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/barter/listings",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "length": 0,
+      "type": "array"
+     },
+     "total": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/barter/matches",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "have_category": {
+      "sample": "furniture",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "auction_end_at": {
+         "type": "null"
+        },
+        "availability_confirmed_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "barter": {
+         "keys": {
+          "cash_difference": {
+           "sample": "none",
+           "type": "string"
+          },
+          "estimated_value": {
+           "type": "null"
+          },
+          "have_category": {
+           "sample": "furniture",
+           "type": "string"
+          },
+          "have_text": {
+           "sample": "SNAP طاولة للمقايضة",
+           "type": "string"
+          },
+          "want_category": {
+           "sample": "furniture",
+           "type": "string"
+          },
+          "want_subcategory": {
+           "type": "null"
+          },
+          "want_text": {
+           "sample": "كنب مجلس",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "card_facts": {
+         "items": {
+          "sample": "ممتاز",
+          "type": "string"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "category": {
+         "sample": "furniture",
+         "type": "string"
+        },
+        "city": {
+         "sample": "الرياض",
+         "type": "string"
+        },
+        "city_id": {
+         "sample": "sa-ruh",
+         "type": "string"
+        },
+        "confirmed_available_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "currency": {
+         "sample": "ر.س",
+         "type": "string"
+        },
+        "currency_code": {
+         "sample": "SAR",
+         "type": "string"
+        },
+        "custom_fields": {
+         "keys": {},
+         "type": "object"
+        },
+        "district": {
+         "type": "null"
+        },
+        "district_id": {
+         "type": "null"
+        },
+        "expires_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "favorites": {
+         "sample": 0,
+         "type": "number"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "image_count": {
+         "sample": 0,
+         "type": "number"
+        },
+        "images": {
+         "length": 0,
+         "type": "array"
+        },
+        "listing_format": {
+         "sample": "standard",
+         "type": "string"
+        },
+        "listing_mode": {
+         "sample": "barter",
+         "type": "string"
+        },
+        "location_id": {
+         "sample": "sa-ruh",
+         "type": "string"
+        },
+        "match_reasons": {
+         "items": {
+          "sample": "category_swap",
+          "type": "string"
+         },
+         "length": 2,
+         "type": "array"
+        },
+        "match_score": {
+         "sample": 2,
+         "type": "number"
+        },
+        "price": {
+         "sample": 850.0,
+         "type": "number"
+        },
+        "region": {
+         "sample": "الوسطى",
+         "type": "string"
+        },
+        "region_id": {
+         "sample": "sa-central",
+         "type": "string"
+        },
+        "rental_terms": {
+         "type": "null"
+        },
+        "seller_type": {
+         "sample": "individual",
+         "type": "string"
+        },
+        "seller_type_basis": {
+         "length": 0,
+         "type": "array"
+        },
+        "seller_verification": {
+         "keys": {
+          "levels": {
+           "keys": {
+            "email": {
+             "redacted": true,
+             "type": "string"
+            },
+            "identity": {
+             "sample": "missing",
+             "type": "string"
+            },
+            "licence": {
+             "sample": "missing",
+             "type": "string"
+            },
+            "phone": {
+             "redacted": true,
+             "type": "string"
+            }
+           },
+           "type": "object"
+          },
+          "tier": {
+           "sample": "none",
+           "type": "string"
+          },
+          "tier_level": {
+           "sample": 0,
+           "type": "number"
+          }
+         },
+         "type": "object"
+        },
+        "short_video": {
+         "type": "null"
+        },
+        "slug": {
+         "sample": "snap-tawlh-llmqaydh-<hex>",
+         "type": "string"
+        },
+        "status": {
+         "sample": "active",
+         "type": "string"
+        },
+        "subcategory": {
+         "sample": "majlis_sofas",
+         "type": "string"
+        },
+        "title": {
+         "sample": "SNAP طاولة للمقايضة",
+         "type": "string"
+        },
+        "user_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "verified": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "videos": {
+         "length": 0,
+         "type": "array"
+        },
+        "views": {
+         "sample": 0,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "total": {
+      "sample": 1,
+      "type": "number"
+     },
+     "want_category": {
+      "sample": "furniture",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/barter/swap-chains",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "chains": {
+      "length": 0,
+      "type": "array"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/blocks/{target_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "blocked": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/blocks/{target_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "blocked": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/blocks/{target_id}/status",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "blocked": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "blocked_by_me": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "target_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/bundle-offers",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "buyer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "counter_discount_percent": {
+      "type": "null"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "currency_code": {
+      "sample": "SAR",
+      "type": "string"
+     },
+     "discount_amount": {
+      "sample": 8500.0,
+      "type": "number"
+     },
+     "discount_percent": {
+      "sample": 10.0,
+      "type": "number"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "history": {
+      "items": {
+       "keys": {
+        "action": {
+         "sample": "propose",
+         "type": "string"
+        },
+        "at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "by": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "price": {
+         "sample": 42000.0,
+         "type": "number"
+        },
+        "title": {
+         "sample": "SNAP سيارة تضحية 2",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 2,
+      "type": "array"
+     },
+     "message": {
+      "sample": "عرض حزمة التقاط",
+      "type": "string"
+     },
+     "payment": {
+      "sample": "offline_between_parties",
+      "type": "string"
+     },
+     "role": {
+      "sample": "buyer",
+      "type": "string"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "pending",
+      "type": "string"
+     },
+     "subtotal": {
+      "sample": 85000.0,
+      "type": "number"
+     },
+     "total": {
+      "sample": 76500.0,
+      "type": "number"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/bundle-offers/mine",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "buyer_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "counter_discount_percent": {
+         "type": "null"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "currency_code": {
+         "sample": "SAR",
+         "type": "string"
+        },
+        "discount_amount": {
+         "sample": 8100.0,
+         "type": "number"
+        },
+        "discount_percent": {
+         "sample": 10.0,
+         "type": "number"
+        },
+        "expires_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "history": {
+         "items": {
+          "keys": {
+           "action": {
+            "sample": "propose",
+            "type": "string"
+           },
+           "at": {
+            "sample": "<datetime>",
+            "type": "string"
+           },
+           "by": {
+            "sample": "<seeded>",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "items": {
+         "items": {
+          "keys": {
+           "id": {
+            "sample": "<seeded>",
+            "type": "string"
+           },
+           "price": {
+            "sample": 40000.0,
+            "type": "number"
+           },
+           "title": {
+            "sample": "SNAP سيارة تضحية 0",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 2,
+         "type": "array"
+        },
+        "message": {
+         "sample": "عرض حزمة",
+         "type": "string"
+        },
+        "payment": {
+         "sample": "offline_between_parties",
+         "type": "string"
+        },
+        "role": {
+         "sample": "buyer",
+         "type": "string"
+        },
+        "seller_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "status": {
+         "sample": "pending",
+         "type": "string"
+        },
+        "subtotal": {
+         "sample": 81000.0,
+         "type": "number"
+        },
+        "total": {
+         "sample": 72900.0,
+         "type": "number"
+        },
+        "updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/bundle-offers/{bundle_id}/respond",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "buyer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "counter_discount_percent": {
+      "type": "null"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "currency_code": {
+      "sample": "SAR",
+      "type": "string"
+     },
+     "discount_amount": {
+      "sample": 8100.0,
+      "type": "number"
+     },
+     "discount_percent": {
+      "sample": 10.0,
+      "type": "number"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "history": {
+      "items": {
+       "keys": {
+        "action": {
+         "sample": "propose",
+         "type": "string"
+        },
+        "at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "by": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 2,
+      "type": "array"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "price": {
+         "sample": 40000.0,
+         "type": "number"
+        },
+        "title": {
+         "sample": "SNAP سيارة تضحية 0",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 2,
+      "type": "array"
+     },
+     "message": {
+      "sample": "عرض حزمة",
+      "type": "string"
+     },
+     "payment": {
+      "sample": "offline_between_parties",
+      "type": "string"
+     },
+     "role": {
+      "sample": "seller",
+      "type": "string"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "accepted",
+      "type": "string"
+     },
+     "subtotal": {
+      "sample": 81000.0,
+      "type": "number"
+     },
+     "total": {
+      "sample": 72900.0,
+      "type": "number"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/buy-requests",
+   "phase": 4,
+   "response_shape": {
+    "length": 0,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/buy-requests",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "alerts_enabled": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "budget_max": {
+      "sample": 70000.0,
+      "type": "number"
+     },
+     "budget_min": {
+      "type": "null"
+     },
+     "category": {
+      "sample": "cars",
+      "type": "string"
+     },
+     "city": {
+      "sample": "",
+      "type": "string"
+     },
+     "city_id": {
+      "type": "null"
+     },
+     "condition": {
+      "sample": "any",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "description": {
+      "sample": "",
+      "type": "string"
+     },
+     "district_id": {
+      "type": "null"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "keywords": {
+      "length": 0,
+      "type": "array"
+     },
+     "location_id": {
+      "type": "null"
+     },
+     "region_id": {
+      "type": "null"
+     },
+     "status": {
+      "sample": "open",
+      "type": "string"
+     },
+     "subcategory": {
+      "type": "null"
+     },
+     "title": {
+      "sample": "أبحث عن هيونداي",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/buy-requests/mine",
+   "phase": 4,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "alerts_enabled": {
+       "sample": true,
+       "type": "boolean"
+      },
+      "budget_max": {
+       "sample": 80000.0,
+       "type": "number"
+      },
+      "budget_min": {
+       "type": "null"
+      },
+      "category": {
+       "sample": "cars",
+       "type": "string"
+      },
+      "city": {
+       "sample": "",
+       "type": "string"
+      },
+      "city_id": {
+       "type": "null"
+      },
+      "condition": {
+       "sample": "any",
+       "type": "string"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "description": {
+       "sample": "",
+       "type": "string"
+      },
+      "district_id": {
+       "type": "null"
+      },
+      "expires_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "keywords": {
+       "length": 0,
+       "type": "array"
+      },
+      "location_id": {
+       "type": "null"
+      },
+      "region_id": {
+       "type": "null"
+      },
+      "status": {
+       "sample": "open",
+       "type": "string"
+      },
+      "subcategory": {
+       "type": "null"
+      },
+      "title": {
+       "sample": "أبحث عن كامري",
+       "type": "string"
+      },
+      "updated_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "user_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/buy-requests/{request_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/buy-requests/{request_id}/alerts",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "alerts_enabled": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/buy-requests/{request_id}/close",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "closed",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/buy-requests/{request_id}/matches",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<uuid>",
+         "type": "string"
+        },
+        "keyword_hits": {
+         "length": 0,
+         "type": "array"
+        },
+        "listing": {
+         "keys": {
+          "category": {
+           "sample": "cars",
+           "type": "string"
+          },
+          "city": {
+           "sample": "الرياض",
+           "type": "string"
+          },
+          "currency": {
+           "sample": "ر.س",
+           "type": "string"
+          },
+          "currency_code": {
+           "sample": "SAR",
+           "type": "string"
+          },
+          "id": {
+           "sample": "<seeded>",
+           "type": "string"
+          },
+          "images": {
+           "length": 0,
+           "type": "array"
+          },
+          "price": {
+           "sample": 53000.0,
+           "type": "number"
+          },
+          "subcategory": {
+           "sample": "cars_used",
+           "type": "string"
+          },
+          "title": {
+           "sample": "SNAP سيارة تضحية 13",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "listing_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "listing_price": {
+         "sample": 53000.0,
+         "type": "number"
+        },
+        "listing_title": {
+         "sample": "SNAP سيارة تضحية 13",
+         "type": "string"
+        },
+        "request_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "score": {
+         "sample": 12,
+         "type": "number"
+        },
+        "status": {
+         "sample": "new",
+         "type": "string"
+        },
+        "user_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 5,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/buy-requests/{request_id}/respond",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Buy request is not open",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/chat/agreement-summary",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "basis": {
+      "sample": "extracted_from_your_messages",
+      "type": "string"
+     },
+     "both_confirmed": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "confirmed_by": {
+      "length": 0,
+      "type": "array"
+     },
+     "disclosed_defects": {
+      "length": 0,
+      "type": "array"
+     },
+     "is_contract": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "last_price_mentioned": {
+      "type": "null"
+     },
+     "place_hints": {
+      "length": 0,
+      "type": "array"
+     },
+     "prices_mentioned": {
+      "length": 0,
+      "type": "array"
+     },
+     "time_hints": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/chat/agreement-summary/confirm",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "both_confirmed": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "confirmed_by": {
+      "items": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "is_contract": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/chat/conversations",
+   "phase": 4,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "archived": {
+       "sample": false,
+       "type": "boolean"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<cursor-or-opaque>",
+       "type": "string"
+      },
+      "last_message": {
+       "sample": "📍 شارك موقعه الحي (30 دقيقة)",
+       "type": "string"
+      },
+      "last_ts": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "listing_id": {
+       "type": "null"
+      },
+      "muted": {
+       "sample": false,
+       "type": "boolean"
+      },
+      "other": {
+       "keys": {
+        "avatar_url": {
+         "type": "null"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "name": {
+         "sample": "Snap Seller",
+         "type": "string"
+        },
+        "verified": {
+         "sample": false,
+         "type": "boolean"
+        }
+       },
+       "type": "object"
+      },
+      "other_avatar": {
+       "type": "null"
+      },
+      "other_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "other_name": {
+       "sample": "Snap Seller",
+       "type": "string"
+      },
+      "other_verified": {
+       "sample": false,
+       "type": "boolean"
+      },
+      "participants": {
+       "items": {
+        "sample": "<seeded>",
+        "type": "string"
+       },
+       "length": 2,
+       "type": "array"
+      },
+      "pinned": {
+       "sample": false,
+       "type": "boolean"
+      },
+      "unread": {
+       "sample": 1,
+       "type": "number"
+      },
+      "unread_<seeded>": {
+       "sample": 1,
+       "type": "number"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/chat/conversations/{convo_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "convo_id": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "scope": {
+      "sample": "self",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/chat/conversations/{convo_id}/search",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "count": {
+      "sample": 0,
+      "type": "number"
+     },
+     "messages": {
+      "length": 0,
+      "type": "array"
+     },
+     "query": {
+      "sample": "كامري",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/chat/conversations/{convo_id}/state",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "archived": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "convo_id": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "muted": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "pinned": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/chat/guardian/check",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "actions": {
+      "length": 0,
+      "type": "array"
+     },
+     "hold_seconds": {
+      "sample": 0,
+      "type": "number"
+     },
+     "patterns": {
+      "length": 0,
+      "type": "array"
+     },
+     "risk": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/chat/location-share",
+   "phase": 4,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "active": {
+       "sample": true,
+       "type": "boolean"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "expires_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "lat": {
+       "sample": 24.7136,
+       "type": "number"
+      },
+      "lng": {
+       "sample": 46.6753,
+       "type": "number"
+      },
+      "receiver_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "sender_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/chat/location-share",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "active": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "lat": {
+      "sample": 24.7136,
+      "type": "number"
+     },
+     "lng": {
+      "sample": 46.6753,
+      "type": "number"
+     },
+     "receiver_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "sender_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/chat/location-share/{share_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "active": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "lat": {
+      "sample": 24.7136,
+      "type": "number"
+     },
+     "lng": {
+      "sample": 46.6753,
+      "type": "number"
+     },
+     "receiver_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "sender_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PATCH",
+   "path": "/api/chat/location-share/{share_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "active": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "lat": {
+      "sample": 24.7136,
+      "type": "number"
+     },
+     "lng": {
+      "sample": 46.6753,
+      "type": "number"
+     },
+     "receiver_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "sender_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/chat/location-share/{share_id}/stop",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/chat/messages/{convo_id}",
+   "phase": 4,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "client_message_id": {
+       "type": "null"
+      },
+      "convo_id": {
+       "sample": "<cursor-or-opaque>",
+       "type": "string"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "delivered": {
+       "sample": false,
+       "type": "boolean"
+      },
+      "delivered_at": {
+       "type": "null"
+      },
+      "forwarded_from": {
+       "type": "null"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "image": {
+       "type": "null"
+      },
+      "listing_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "location": {
+       "type": "null"
+      },
+      "read": {
+       "sample": false,
+       "type": "boolean"
+      },
+      "read_at": {
+       "type": "null"
+      },
+      "receiver_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "reply_to": {
+       "type": "null"
+      },
+      "safety_warning_codes": {
+       "length": 0,
+       "type": "array"
+      },
+      "safety_warnings": {
+       "length": 0,
+       "type": "array"
+      },
+      "sender_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "text": {
+       "sample": "مرحبًا، هل الإعلان متاح؟",
+       "type": "string"
+      },
+      "ts": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "voice": {
+       "type": "null"
+      },
+      "voice_duration_ms": {
+       "type": "null"
+      }
+     },
+     "type": "object"
+    },
+    "length": 3,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/chat/messages/{message_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "deleted_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "message_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PATCH",
+   "path": "/api/chat/messages/{message_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "client_message_id": {
+      "type": "null"
+     },
+     "convo_id": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "delivered": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "delivered_at": {
+      "type": "null"
+     },
+     "edit_count": {
+      "sample": 1,
+      "type": "number"
+     },
+     "edited_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "forwarded_from": {
+      "type": "null"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "image": {
+      "type": "null"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "location": {
+      "type": "null"
+     },
+     "read": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "read_at": {
+      "type": "null"
+     },
+     "receiver_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "reply_to": {
+      "type": "null"
+     },
+     "safety_warning_codes": {
+      "length": 0,
+      "type": "array"
+     },
+     "safety_warnings": {
+      "length": 0,
+      "type": "array"
+     },
+     "sender_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "text": {
+      "sample": "نص تجريبي للقطة العقد المحلية بحالة ممتازة",
+      "type": "string"
+     },
+     "ts": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "voice": {
+      "type": "null"
+     },
+     "voice_duration_ms": {
+      "type": "null"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/chat/messages/{message_id}/delete-for-me",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "message_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "scope": {
+      "sample": "self",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/chat/messages/{message_id}/react",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "reactions": {
+      "keys": {
+       "snap": {
+        "items": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "length": 1,
+        "type": "array"
+       }
+      },
+      "type": "object"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "third",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/chat/messages/{message_id}/report",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "غير مصرح",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 403
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/chat/messages/{message_id}/star",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "message_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "starred": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/chat/presence/{user_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "last_seen": {
+      "type": "null"
+     },
+     "online": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/chat/privacy",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "last_seen": {
+      "sample": "partners",
+      "type": "string"
+     },
+     "online": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "read_receipts": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "typing": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/chat/privacy",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "last_seen": {
+      "sample": "partners",
+      "type": "string"
+     },
+     "online": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "read_receipts": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "typing": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/chat/safety/appeal",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "appeal_needed": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "blocked": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "message_ar": {
+      "sample": "الرسالة لا تحتوي محتوى محظورًا ويمكن إرسالها",
+      "type": "string"
+     },
+     "message_en": {
+      "sample": "This message contains nothing blocked and can be sent",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/chat/send",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "client_message_id": {
+      "type": "null"
+     },
+     "convo_id": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "delivered": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "delivered_at": {
+      "type": "null"
+     },
+     "forwarded_from": {
+      "type": "null"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "image": {
+      "type": "null"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "location": {
+      "type": "null"
+     },
+     "read": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "read_at": {
+      "type": "null"
+     },
+     "receiver_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "reply_to": {
+      "type": "null"
+     },
+     "safety_warning_codes": {
+      "length": 0,
+      "type": "array"
+     },
+     "safety_warnings": {
+      "length": 0,
+      "type": "array"
+     },
+     "sender": {
+      "keys": {
+       "avatar_url": {
+        "type": "null"
+       },
+       "id": {
+        "sample": "<seeded>",
+        "type": "string"
+       },
+       "name": {
+        "sample": "Snap Buyer",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "sender_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "text": {
+      "sample": "رسالة التقاط تجريبية",
+      "type": "string"
+     },
+     "ts": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "voice": {
+      "type": "null"
+     },
+     "voice_duration_ms": {
+      "type": "null"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/chat/starred",
+   "phase": 4,
+   "response_shape": {
+    "length": 0,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/deal-confirmations/mine",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "asking_price": {
+         "sample": 75000.0,
+         "type": "number"
+        },
+        "buyer_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "category": {
+         "sample": "cars",
+         "type": "string"
+        },
+        "city": {
+         "sample": "الرياض",
+         "type": "string"
+        },
+        "confirmed_at": {
+         "type": "null"
+        },
+        "consent_public": {
+         "keys": {
+          "<seeded>": {
+           "sample": false,
+           "type": "boolean"
+          }
+         },
+         "type": "object"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "currency_code": {
+         "sample": "SAR",
+         "type": "string"
+        },
+        "delivery": {
+         "type": "null"
+        },
+        "expires_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "final_price": {
+         "sample": 70000.0,
+         "type": "number"
+        },
+        "history": {
+         "items": {
+          "keys": {
+           "action": {
+            "sample": "propose",
+            "type": "string"
+           },
+           "at": {
+            "sample": "<datetime>",
+            "type": "string"
+           },
+           "by": {
+            "sample": "<seeded>",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "initiator_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "listing_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "listing_title": {
+         "sample": "SNAP تويوتا كامري 2020",
+         "type": "string"
+        },
+        "public_display": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "role": {
+         "sample": "buyer",
+         "type": "string"
+        },
+        "seller_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "status": {
+         "sample": "pending",
+         "type": "string"
+        },
+        "subcategory": {
+         "sample": "cars_used",
+         "type": "string"
+        },
+        "updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/deal-confirmations/{deal_id}/blind-rating",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "الصفقة غير مؤكدة من الطرفين بعد",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/deal-confirmations/{deal_id}/delivery-confirm",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "الصفقة غير مؤكدة من الطرفين بعد",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/deal-confirmations/{deal_id}/delivery-pin",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "الصفقة غير مؤكدة من الطرفين بعد",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/deal-confirmations/{deal_id}/respond",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "الطرف الآخر فقط يؤكد السعر أو يرفضه",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 403
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/deal-confirmations/{deal_id}/story",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "القصة بعد تأكيد الطرفين فقط",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/deal-ratings/mine",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "awaiting_my_rating": {
+      "length": 0,
+      "type": "array"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/deal-receipts/mine",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "asking_price": {
+         "sample": 75000.0,
+         "type": "number"
+        },
+        "buyer_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "category": {
+         "sample": "cars",
+         "type": "string"
+        },
+        "city": {
+         "sample": "الرياض",
+         "type": "string"
+        },
+        "code_locked": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "condition": {
+         "sample": "excellent",
+         "type": "string"
+        },
+        "confirmed_at": {
+         "type": "null"
+        },
+        "confirmed_by": {
+         "length": 0,
+         "type": "array"
+        },
+        "consent_public": {
+         "keys": {
+          "<seeded>": {
+           "sample": false,
+           "type": "boolean"
+          }
+         },
+         "type": "object"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "currency_code": {
+         "sample": "SAR",
+         "type": "string"
+        },
+        "deal_confirmation_id": {
+         "type": "null"
+        },
+        "expires_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "final_price": {
+         "sample": 70000.0,
+         "type": "number"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "initiator_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "listing_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "listing_title": {
+         "sample": "SNAP تويوتا كامري 2020",
+         "type": "string"
+        },
+        "my_confirmed": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "payment": {
+         "sample": "offline_between_parties",
+         "type": "string"
+        },
+        "public_display": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "role": {
+         "sample": "buyer",
+         "type": "string"
+        },
+        "seller_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "status": {
+         "sample": "pending",
+         "type": "string"
+        },
+        "updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/deal-receipts/{receipt_id}/cancel",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "asking_price": {
+      "sample": 75000.0,
+      "type": "number"
+     },
+     "buyer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "category": {
+      "sample": "cars",
+      "type": "string"
+     },
+     "city": {
+      "sample": "الرياض",
+      "type": "string"
+     },
+     "code_locked": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "condition": {
+      "sample": "excellent",
+      "type": "string"
+     },
+     "confirmed_at": {
+      "type": "null"
+     },
+     "confirmed_by": {
+      "length": 0,
+      "type": "array"
+     },
+     "consent_public": {
+      "keys": {
+       "<seeded>": {
+        "sample": false,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "currency_code": {
+      "sample": "SAR",
+      "type": "string"
+     },
+     "deal_confirmation_id": {
+      "type": "null"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "final_price": {
+      "sample": 70000.0,
+      "type": "number"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "initiator_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_title": {
+      "sample": "SNAP تويوتا كامري 2020",
+      "type": "string"
+     },
+     "my_confirmed": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "payment": {
+      "sample": "offline_between_parties",
+      "type": "string"
+     },
+     "public_display": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "role": {
+      "sample": "buyer",
+      "type": "string"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "cancelled",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/deal-receipts/{receipt_id}/confirm",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "receipt_invalid_transition",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/deal-stories",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "items": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/deals/today",
+   "phase": 4,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "auction_end_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "availability_confirmed_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "barter": {
+       "type": "null"
+      },
+      "card_facts": {
+       "items": {
+        "sample": "2020",
+        "type": "string"
+       },
+       "length": 3,
+       "type": "array"
+      },
+      "category": {
+       "sample": "cars",
+       "type": "string"
+      },
+      "city": {
+       "sample": "الرياض",
+       "type": "string"
+      },
+      "city_id": {
+       "sample": "sa-ruh",
+       "type": "string"
+      },
+      "confirmed_available_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "currency": {
+       "sample": "ر.س",
+       "type": "string"
+      },
+      "currency_code": {
+       "sample": "SAR",
+       "type": "string"
+      },
+      "custom_fields": {
+       "keys": {
+        "is_auction": {
+         "sample": true,
+         "type": "boolean"
+        }
+       },
+       "type": "object"
+      },
+      "discount_pct": {
+       "sample": 97,
+       "type": "number"
+      },
+      "district": {
+       "type": "null"
+      },
+      "district_id": {
+       "type": "null"
+      },
+      "expires_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "favorites": {
+       "sample": 0,
+       "type": "number"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "image_count": {
+       "sample": 0,
+       "type": "number"
+      },
+      "images": {
+       "length": 0,
+       "type": "array"
+      },
+      "listing_format": {
+       "sample": "auction",
+       "type": "string"
+      },
+      "listing_mode": {
+       "sample": "standard",
+       "type": "string"
+      },
+      "location_id": {
+       "sample": "sa-ruh",
+       "type": "string"
+      },
+      "market_median": {
+       "sample": 47000,
+       "type": "number"
+      },
+      "price": {
+       "sample": 1000.0,
+       "type": "number"
+      },
+      "region": {
+       "sample": "الوسطى",
+       "type": "string"
+      },
+      "region_id": {
+       "sample": "sa-central",
+       "type": "string"
+      },
+      "rental_terms": {
+       "type": "null"
+      },
+      "savings": {
+       "sample": 46000,
+       "type": "number"
+      },
+      "seller_type": {
+       "sample": "trader",
+       "type": "string"
+      },
+      "seller_type_basis": {
+       "items": {
+        "sample": "active_volume",
+        "type": "string"
+       },
+       "length": 1,
+       "type": "array"
+      },
+      "seller_verification": {
+       "keys": {
+        "levels": {
+         "keys": {
+          "email": {
+           "redacted": true,
+           "type": "string"
+          },
+          "identity": {
+           "sample": "missing",
+           "type": "string"
+          },
+          "licence": {
+           "sample": "missing",
+           "type": "string"
+          },
+          "phone": {
+           "redacted": true,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "tier": {
+         "sample": "none",
+         "type": "string"
+        },
+        "tier_level": {
+         "sample": 0,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "short_video": {
+       "type": "null"
+      },
+      "slug": {
+       "sample": "snap-mzad-kamry-<hex>",
+       "type": "string"
+      },
+      "status": {
+       "sample": "active",
+       "type": "string"
+      },
+      "subcategory": {
+       "sample": "cars_used",
+       "type": "string"
+      },
+      "title": {
+       "sample": "SNAP مزاد كامري",
+       "type": "string"
+      },
+      "user_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "verified": {
+       "sample": false,
+       "type": "boolean"
+      },
+      "videos": {
+       "length": 0,
+       "type": "array"
+      },
+      "views": {
+       "sample": 0,
+       "type": "number"
+      }
+     },
+     "type": "object"
+    },
+    "length": 2,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/inbox/intents",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "basis": {
+      "sample": "keyword_classification",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "convo_id": {
+         "sample": "<cursor-or-opaque>",
+         "type": "string"
+        },
+        "intent": {
+         "sample": "general",
+         "type": "string"
+        },
+        "last_ts": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "listing_id": {
+         "type": "null"
+        },
+        "unread": {
+         "sample": 0,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/inspections/mine",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "answers": {
+         "keys": {
+          "ac_electrics": {
+           "sample": "pass",
+           "type": "string"
+          },
+          "body_paint": {
+           "sample": "pass",
+           "type": "string"
+          },
+          "engine_start": {
+           "sample": "pass",
+           "type": "string"
+          },
+          "gearbox": {
+           "sample": "pass",
+           "type": "string"
+          },
+          "papers_match": {
+           "sample": "pass",
+           "type": "string"
+          },
+          "tyres_brakes": {
+           "sample": "pass",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "buyer_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "category": {
+         "sample": "cars",
+         "type": "string"
+        },
+        "completed_at": {
+         "type": "null"
+        },
+        "content_hash": {
+         "redacted": true,
+         "type": "string"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "creator_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "expires_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "listing_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "listing_title": {
+         "sample": "SNAP تويوتا كامري 2020",
+         "type": "string"
+        },
+        "my_signed": {
+         "sample": true,
+         "type": "boolean"
+        },
+        "notes": {
+         "sample": "طلب فحص تجريبي",
+         "type": "string"
+        },
+        "role": {
+         "sample": "buyer",
+         "type": "string"
+        },
+        "seller_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "signature_kind": {
+         "sample": "in_app_acknowledgement",
+         "type": "string"
+        },
+        "signatures": {
+         "keys": {
+          "<seeded>": {
+           "keys": {
+            "signed_at": {
+             "sample": "<datetime>",
+             "type": "string"
+            },
+            "version": {
+             "sample": 1,
+             "type": "number"
+            }
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        },
+        "signed_by": {
+         "items": {
+          "sample": "<seeded>",
+          "type": "string"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "status": {
+         "sample": "pending_signatures",
+         "type": "string"
+        },
+        "template": {
+         "redacted": true,
+         "type": "object"
+        },
+        "updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "version": {
+         "sample": 1,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/inspections/{inspection_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "answers": {
+      "keys": {
+       "ac_electrics": {
+        "sample": "pass",
+        "type": "string"
+       },
+       "body_paint": {
+        "sample": "pass",
+        "type": "string"
+       },
+       "engine_start": {
+        "sample": "pass",
+        "type": "string"
+       },
+       "gearbox": {
+        "sample": "pass",
+        "type": "string"
+       },
+       "papers_match": {
+        "sample": "pass",
+        "type": "string"
+       },
+       "tyres_brakes": {
+        "sample": "pass",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "buyer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "category": {
+      "sample": "cars",
+      "type": "string"
+     },
+     "completed_at": {
+      "type": "null"
+     },
+     "content_hash": {
+      "redacted": true,
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "creator_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_title": {
+      "sample": "SNAP تويوتا كامري 2020",
+      "type": "string"
+     },
+     "my_signed": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "notes": {
+      "sample": "طلب فحص تجريبي",
+      "type": "string"
+     },
+     "role": {
+      "sample": "buyer",
+      "type": "string"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "signature_kind": {
+      "sample": "in_app_acknowledgement",
+      "type": "string"
+     },
+     "signatures": {
+      "keys": {
+       "<seeded>": {
+        "keys": {
+         "signed_at": {
+          "sample": "<datetime>",
+          "type": "string"
+         },
+         "version": {
+          "sample": 1,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "object"
+     },
+     "signed_by": {
+      "items": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "status": {
+      "sample": "pending_signatures",
+      "type": "string"
+     },
+     "template": {
+      "redacted": true,
+      "type": "object"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "version": {
+      "sample": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/inspections/{inspection_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "inspection_answers_incomplete",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 422
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/inspections/{inspection_id}/respond",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "تغيّرت قائمة الفحص — راجع النسخة الحالية قبل التوقيع",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PATCH",
+   "path": "/api/listing-offers/{offer_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "accepted_amount": {
+      "sample": 65000.0,
+      "type": "number"
+     },
+     "action_history": {
+      "items": {
+       "keys": {
+        "action": {
+         "sample": "create",
+         "type": "string"
+        },
+        "amount": {
+         "sample": 65000.0,
+         "type": "number"
+        },
+        "at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "by": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 2,
+      "type": "array"
+     },
+     "client_action_id": {
+      "type": "null"
+     },
+     "decision_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "decision_by": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "decision_message": {
+      "sample": "",
+      "type": "string"
+     },
+     "offer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "accepted",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listings/{listing_id}/deal-confirmation",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "asking_price": {
+      "sample": 51000.0,
+      "type": "number"
+     },
+     "buyer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "category": {
+      "sample": "cars",
+      "type": "string"
+     },
+     "city": {
+      "sample": "الرياض",
+      "type": "string"
+     },
+     "confirmed_at": {
+      "type": "null"
+     },
+     "consent_public": {
+      "keys": {
+       "<seeded>": {
+        "sample": false,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "currency_code": {
+      "sample": "SAR",
+      "type": "string"
+     },
+     "delivery": {
+      "type": "null"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "final_price": {
+      "sample": 69000.0,
+      "type": "number"
+     },
+     "history": {
+      "items": {
+       "keys": {
+        "action": {
+         "sample": "propose",
+         "type": "string"
+        },
+        "at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "by": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "initiator_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_title": {
+      "sample": "SNAP سيارة تضحية 11",
+      "type": "string"
+     },
+     "public_display": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "role": {
+      "sample": "buyer",
+      "type": "string"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "pending",
+      "type": "string"
+     },
+     "subcategory": {
+      "sample": "cars_used",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listings/{listing_id}/deal-receipt",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "asking_price": {
+      "sample": 51000.0,
+      "type": "number"
+     },
+     "buyer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "category": {
+      "sample": "cars",
+      "type": "string"
+     },
+     "city": {
+      "sample": "الرياض",
+      "type": "string"
+     },
+     "code": {
+      "redacted": true,
+      "type": "string"
+     },
+     "code_locked": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "condition": {
+      "sample": "excellent",
+      "type": "string"
+     },
+     "confirmed_at": {
+      "type": "null"
+     },
+     "confirmed_by": {
+      "length": 0,
+      "type": "array"
+     },
+     "consent_public": {
+      "keys": {
+       "<seeded>": {
+        "sample": false,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "currency_code": {
+      "sample": "SAR",
+      "type": "string"
+     },
+     "deal_confirmation_id": {
+      "type": "null"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "final_price": {
+      "sample": 69000.0,
+      "type": "number"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "initiator_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_title": {
+      "sample": "SNAP سيارة تضحية 11",
+      "type": "string"
+     },
+     "my_confirmed": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "payment": {
+      "sample": "offline_between_parties",
+      "type": "string"
+     },
+     "public_display": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "qr_payload": {
+      "sample": "alhrajplus://deal-receipt/<uuid>?code=<code>",
+      "type": "string"
+     },
+     "role": {
+      "sample": "buyer",
+      "type": "string"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "pending",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listings/{listing_id}/follower-offer",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "followers_notified": {
+      "sample": 1,
+      "type": "number"
+     },
+     "offer": {
+      "keys": {
+       "country_code": {
+        "sample": "SA",
+        "type": "string"
+       },
+       "created_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "discount_pct": {
+        "sample": 3.0,
+        "type": "number"
+       },
+       "expires_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "hours": {
+        "sample": 24,
+        "type": "number"
+       },
+       "id": {
+        "sample": "<uuid>",
+        "type": "string"
+       },
+       "listing_id": {
+        "sample": "<seeded>",
+        "type": "string"
+       },
+       "seller_id": {
+        "sample": "<seeded>",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/listings/{listing_id}/haggle-rule",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "enabled": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/listings/{listing_id}/haggle-rule",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "enabled": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/listings/{listing_id}/haggle-rule",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "auto_counter": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "enabled": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "floor_price": {
+      "sample": 62050.0,
+      "type": "number"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "max_discount_pct": {
+      "sample": 15.0,
+      "type": "number"
+     },
+     "mode": {
+      "sample": "pct",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/listings/{listing_id}/inspection-template",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "answers": {
+      "items": {
+       "sample": "pass",
+       "type": "string"
+      },
+      "length": 3,
+      "type": "array"
+     },
+     "category": {
+      "sample": "cars",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "key": {
+         "sample": "papers_match",
+         "type": "string"
+        },
+        "label_ar": {
+         "sample": "أوراق السيارة مطابقة للبائع ورقم الهيكل",
+         "type": "string"
+        },
+        "label_en": {
+         "sample": "Papers match the seller and VIN",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 6,
+      "type": "array"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "template": {
+      "redacted": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listings/{listing_id}/inspections",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "inspection_answers_incomplete",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 422
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "external_provider",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listings/{listing_id}/masked-call",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "البائع أخفى وسيلة الاتصال",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 403
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listings/{listing_id}/offer-to-interested",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "amount": {
+      "sample": 65700.0,
+      "type": "number"
+     },
+     "discount_percent": {
+      "sample": 10.0,
+      "type": "number"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "payment": {
+      "sample": "offline_between_parties",
+      "type": "string"
+     },
+     "sent": {
+      "sample": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/listings/{listing_id}/offers",
+   "phase": 4,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "action_history": {
+       "items": {
+        "keys": {
+         "action": {
+          "sample": "create",
+          "type": "string"
+         },
+         "amount": {
+          "sample": 65000.0,
+          "type": "number"
+         },
+         "at": {
+          "sample": "<datetime>",
+          "type": "string"
+         },
+         "by": {
+          "sample": "<seeded>",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "length": 1,
+       "type": "array"
+      },
+      "amount": {
+       "sample": 65000.0,
+       "type": "number"
+      },
+      "buyer_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "client_offer_id": {
+       "type": "null"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "currency": {
+       "sample": "ر.س",
+       "type": "string"
+      },
+      "decision_at": {
+       "type": "null"
+      },
+      "decision_by": {
+       "type": "null"
+      },
+      "expires_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "listing_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "message": {
+       "sample": "عرض شراء تجريبي",
+       "type": "string"
+      },
+      "original_amount": {
+       "sample": 65000.0,
+       "type": "number"
+      },
+      "seller_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "status": {
+       "sample": "pending",
+       "type": "string"
+      },
+      "updated_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "third",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listings/{listing_id}/offers",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "action_history": {
+      "items": {
+       "keys": {
+        "action": {
+         "sample": "create",
+         "type": "string"
+        },
+        "amount": {
+         "sample": 64000.0,
+         "type": "number"
+        },
+        "at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "by": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "amount": {
+      "sample": 64000.0,
+      "type": "number"
+     },
+     "buyer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "client_offer_id": {
+      "type": "null"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "currency": {
+      "sample": "ر.س",
+      "type": "string"
+     },
+     "decision_at": {
+      "type": "null"
+     },
+     "decision_by": {
+      "type": "null"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "message": {
+      "sample": "عرض التقاط",
+      "type": "string"
+     },
+     "original_amount": {
+      "sample": 64000.0,
+      "type": "number"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "pending",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listings/{listing_id}/rental-requests",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "days: الحد الأدنى للإيجار 2 يوم",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 422
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/offers/mine",
+   "phase": 4,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "action_history": {
+       "items": {
+        "keys": {
+         "action": {
+          "sample": "create",
+          "type": "string"
+         },
+         "amount": {
+          "sample": 65000.0,
+          "type": "number"
+         },
+         "at": {
+          "sample": "<datetime>",
+          "type": "string"
+         },
+         "by": {
+          "sample": "<seeded>",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "length": 1,
+       "type": "array"
+      },
+      "amount": {
+       "sample": 65000.0,
+       "type": "number"
+      },
+      "buyer_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "client_offer_id": {
+       "type": "null"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "currency": {
+       "sample": "ر.س",
+       "type": "string"
+      },
+      "decision_at": {
+       "type": "null"
+      },
+      "decision_by": {
+       "type": "null"
+      },
+      "expires_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "is_seller": {
+       "sample": false,
+       "type": "boolean"
+      },
+      "listing": {
+       "keys": {
+        "currency": {
+         "sample": "ر.س",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "images": {
+         "length": 0,
+         "type": "array"
+        },
+        "price": {
+         "sample": 75000.0,
+         "type": "number"
+        },
+        "status": {
+         "sample": "active",
+         "type": "string"
+        },
+        "title": {
+         "sample": "SNAP تويوتا كامري 2020",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "listing_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "message": {
+       "sample": "عرض شراء تجريبي",
+       "type": "string"
+      },
+      "original_amount": {
+       "sample": 65000.0,
+       "type": "number"
+      },
+      "seller_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "status": {
+       "sample": "pending",
+       "type": "string"
+      },
+      "updated_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/rental-requests/mine",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "currency_code": {
+         "sample": "SAR",
+         "type": "string"
+        },
+        "days": {
+         "sample": 3,
+         "type": "number"
+        },
+        "deposit_amount_declared": {
+         "sample": 500.0,
+         "type": "number"
+        },
+        "deposit_held_by_platform": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "end_date": {
+         "sample": "<date>",
+         "type": "string"
+        },
+        "handover": {
+         "keys": {
+          "mine_confirmed": {
+           "sample": false,
+           "type": "boolean"
+          },
+          "my_photo_urls": {
+           "length": 0,
+           "type": "array"
+          },
+          "other_confirmed": {
+           "sample": false,
+           "type": "boolean"
+          },
+          "other_photo_count": {
+           "sample": 0,
+           "type": "number"
+          }
+         },
+         "type": "object"
+        },
+        "history": {
+         "items": {
+          "keys": {
+           "action": {
+            "sample": "request",
+            "type": "string"
+           },
+           "at": {
+            "sample": "<datetime>",
+            "type": "string"
+           },
+           "by": {
+            "sample": "<seeded>",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "listing_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "listing_title": {
+         "sample": "SNAP كنب للإيجار",
+         "type": "string"
+        },
+        "message": {
+         "sample": "لمناسبة عائلية",
+         "type": "string"
+        },
+        "owner_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "payment": {
+         "sample": "offline_between_parties",
+         "type": "string"
+        },
+        "price_per_day": {
+         "sample": 100.0,
+         "type": "number"
+        },
+        "renter_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "return": {
+         "keys": {
+          "mine_confirmed": {
+           "sample": false,
+           "type": "boolean"
+          },
+          "my_photo_urls": {
+           "length": 0,
+           "type": "array"
+          },
+          "other_confirmed": {
+           "sample": false,
+           "type": "boolean"
+          },
+          "other_photo_count": {
+           "sample": 0,
+           "type": "number"
+          }
+         },
+         "type": "object"
+        },
+        "role": {
+         "sample": "renter",
+         "type": "string"
+        },
+        "start_date": {
+         "sample": "<date>",
+         "type": "string"
+        },
+        "status": {
+         "sample": "requested",
+         "type": "string"
+        },
+        "terms": {
+         "keys": {
+          "deposit_amount": {
+           "sample": 500.0,
+           "type": "number"
+          },
+          "deposit_held_by_platform": {
+           "sample": false,
+           "type": "boolean"
+          },
+          "id_check_at_handover_declared": {
+           "sample": false,
+           "type": "boolean"
+          },
+          "max_days": {
+           "sample": 10,
+           "type": "number"
+          },
+          "min_condition_photos": {
+           "sample": 2,
+           "type": "number"
+          },
+          "min_days": {
+           "sample": 2,
+           "type": "number"
+          },
+          "price_per_day": {
+           "sample": 100.0,
+           "type": "number"
+          },
+          "require_handover_photos": {
+           "sample": true,
+           "type": "boolean"
+          },
+          "require_return_photos": {
+           "sample": true,
+           "type": "boolean"
+          }
+         },
+         "type": "object"
+        },
+        "total_estimate": {
+         "sample": 300.0,
+         "type": "number"
+        },
+        "updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/rental-requests/{rental_id}/handover",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "rental_invalid_transition",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/rental-requests/{rental_id}/respond",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "currency_code": {
+      "sample": "SAR",
+      "type": "string"
+     },
+     "days": {
+      "sample": 3,
+      "type": "number"
+     },
+     "deposit_amount_declared": {
+      "sample": 500.0,
+      "type": "number"
+     },
+     "deposit_held_by_platform": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "end_date": {
+      "sample": "<date>",
+      "type": "string"
+     },
+     "handover": {
+      "keys": {
+       "mine_confirmed": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "my_photo_urls": {
+        "length": 0,
+        "type": "array"
+       },
+       "other_confirmed": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "other_photo_count": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "history": {
+      "items": {
+       "keys": {
+        "action": {
+         "sample": "request",
+         "type": "string"
+        },
+        "at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "by": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 2,
+      "type": "array"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_title": {
+      "sample": "SNAP كنب للإيجار",
+      "type": "string"
+     },
+     "message": {
+      "sample": "لمناسبة عائلية",
+      "type": "string"
+     },
+     "owner_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "payment": {
+      "sample": "offline_between_parties",
+      "type": "string"
+     },
+     "price_per_day": {
+      "sample": 100.0,
+      "type": "number"
+     },
+     "renter_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "return": {
+      "keys": {
+       "mine_confirmed": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "my_photo_urls": {
+        "length": 0,
+        "type": "array"
+       },
+       "other_confirmed": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "other_photo_count": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "role": {
+      "sample": "owner",
+      "type": "string"
+     },
+     "start_date": {
+      "sample": "<date>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "accepted",
+      "type": "string"
+     },
+     "terms": {
+      "keys": {
+       "deposit_amount": {
+        "sample": 500.0,
+        "type": "number"
+       },
+       "deposit_held_by_platform": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "id_check_at_handover_declared": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "max_days": {
+        "sample": 10,
+        "type": "number"
+       },
+       "min_condition_photos": {
+        "sample": 2,
+        "type": "number"
+       },
+       "min_days": {
+        "sample": 2,
+        "type": "number"
+       },
+       "price_per_day": {
+        "sample": 100.0,
+        "type": "number"
+       },
+       "require_handover_photos": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "require_return_photos": {
+        "sample": true,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "total_estimate": {
+      "sample": 300.0,
+      "type": "number"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/rental-requests/{rental_id}/return",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "rental_invalid_transition",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/reservations/mine",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "buyer_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "expires_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "history": {
+         "items": {
+          "keys": {
+           "action": {
+            "sample": "request",
+            "type": "string"
+           },
+           "at": {
+            "sample": "<datetime>",
+            "type": "string"
+           },
+           "by": {
+            "sample": "<seeded>",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "hold_hours": {
+         "sample": 24,
+         "type": "number"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "listing_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "listing_title": {
+         "sample": "SNAP سيارة تضحية 1",
+         "type": "string"
+        },
+        "message": {
+         "sample": "طلب حجز تجريبي",
+         "type": "string"
+        },
+        "requested_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "role": {
+         "sample": "buyer",
+         "type": "string"
+        },
+        "seller_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "status": {
+         "sample": "requested",
+         "type": "string"
+        },
+        "updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/reservations/{reservation_id}/respond",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "buyer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "history": {
+      "items": {
+       "keys": {
+        "action": {
+         "sample": "request",
+         "type": "string"
+        },
+        "at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "by": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 2,
+      "type": "array"
+     },
+     "hold_hours": {
+      "sample": 24,
+      "type": "number"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_title": {
+      "sample": "SNAP سيارة تضحية 1",
+      "type": "string"
+     },
+     "message": {
+      "sample": "طلب حجز تجريبي",
+      "type": "string"
+     },
+     "requested_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "role": {
+      "sample": "seller",
+      "type": "string"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "reserved",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/seller-offers/mine",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/seller-offers/{offer_id}/respond",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "العرض غير موجود",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/seller/bundle-preset",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "tiers": {
+      "keys": {
+       "2": {
+        "sample": 5.0,
+        "type": "number"
+       },
+       "3": {
+        "sample": 10.0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/sellers/{seller_id}/bundle-preset",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "applicable_discount_pct": {
+      "type": "null"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "tiers": {
+      "keys": {},
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/viewings",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "buyer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "conversation_id": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "history": {
+      "items": {
+       "keys": {
+        "action": {
+         "sample": "propose",
+         "type": "string"
+        },
+        "at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "by": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "is_proposer": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_title": {
+      "sample": "SNAP سيارة تضحية 0",
+      "type": "string"
+     },
+     "no_show_reported_by": {
+      "length": 0,
+      "type": "array"
+     },
+     "note": {
+      "sample": "معاينة التقاط",
+      "type": "string"
+     },
+     "place_name": {
+      "sample": "حي الياسمين، الرياض",
+      "type": "string"
+     },
+     "proposed_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "proposer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "role": {
+      "sample": "buyer",
+      "type": "string"
+     },
+     "safety": {
+      "keys": {
+       "safety_url": {
+        "sample": "/safety",
+        "type": "string"
+       },
+       "tip_codes": {
+        "items": {
+         "sample": "meet_public_place",
+         "type": "string"
+        },
+        "length": 10,
+        "type": "array"
+       }
+      },
+      "type": "object"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "stake": {
+      "type": "null"
+     },
+     "status": {
+      "sample": "proposed",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/viewings/mine",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "buyer_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "conversation_id": {
+         "sample": "<cursor-or-opaque>",
+         "type": "string"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "history": {
+         "items": {
+          "keys": {
+           "action": {
+            "sample": "propose",
+            "type": "string"
+           },
+           "at": {
+            "sample": "<datetime>",
+            "type": "string"
+           },
+           "by": {
+            "sample": "<seeded>",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "is_proposer": {
+         "sample": true,
+         "type": "boolean"
+        },
+        "listing_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "listing_title": {
+         "sample": "SNAP تويوتا كامري 2020",
+         "type": "string"
+        },
+        "no_show_reported_by": {
+         "length": 0,
+         "type": "array"
+        },
+        "note": {
+         "sample": "أرغب بمعاينة السيارة",
+         "type": "string"
+        },
+        "place_name": {
+         "sample": "حي الياسمين، الرياض",
+         "type": "string"
+        },
+        "proposed_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "proposer_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "role": {
+         "sample": "buyer",
+         "type": "string"
+        },
+        "safety": {
+         "keys": {
+          "safety_url": {
+           "sample": "/safety",
+           "type": "string"
+          },
+          "tip_codes": {
+           "items": {
+            "sample": "meet_public_place",
+            "type": "string"
+           },
+           "length": 10,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        },
+        "seller_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "stake": {
+         "type": "null"
+        },
+        "status": {
+         "sample": "proposed",
+         "type": "string"
+        },
+        "updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/viewings/safety-tips",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "legal_ar": {
+      "sample": "دور المنصة وحدود مسؤوليتها: المنصة وسيط إلكتروني لعرض الإعلانات وربط البائعين بالمشترين فقط، وليست ط",
+      "type": "string"
+     },
+     "legal_en": {
+      "sample": "Role of the platform and limits of its responsibility: the platform is an electronic intermediary th",
+      "type": "string"
+     },
+     "notice": {
+      "keys": {
+       "code": {
+        "redacted": true,
+        "type": "string"
+       },
+       "language": {
+        "sample": "ar",
+        "type": "string"
+       },
+       "safety_url": {
+        "sample": "/safety",
+        "type": "string"
+       },
+       "text": {
+        "sample": "تنبيه سلامة: لا تحوّل عربوناً أو أي مبلغ لشخص لا تعرفه أبداً، وادفع فقط عند المقابلة في مكان عام بعد",
+        "type": "string"
+       },
+       "text_ar": {
+        "sample": "تنبيه سلامة: لا تحوّل عربوناً أو أي مبلغ لشخص لا تعرفه أبداً، وادفع فقط عند المقابلة في مكان عام بعد",
+        "type": "string"
+       },
+       "text_en": {
+        "sample": "Safety notice: never transfer a deposit or any money to a stranger, and pay only at a public meeting",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "safety_url": {
+      "sample": "/safety",
+      "type": "string"
+     },
+     "tips": {
+      "items": {
+       "keys": {
+        "code": {
+         "redacted": true,
+         "type": "string"
+        },
+        "text_ar": {
+         "sample": "قابل الطرف الآخر في مكان عام ومضاء، ويفضل نهارًا",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 10,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/viewings/stake-config",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "balance": {
+      "sample": 500,
+      "type": "number"
+     },
+     "burn_destination": {
+      "sample": "community_pool",
+      "type": "string"
+     },
+     "checkin_early_minutes": {
+      "sample": 30,
+      "type": "number"
+     },
+     "checkin_grace_minutes": {
+      "sample": 60,
+      "type": "number"
+     },
+     "community_pool_burned_total": {
+      "sample": 0,
+      "type": "number"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "dispute_window_hours": {
+      "sample": 48,
+      "type": "number"
+     },
+     "tiers": {
+      "items": {
+       "sample": 5,
+       "type": "number"
+      },
+      "length": 3,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/viewings/{viewing_id}",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "buyer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "conversation_id": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "history": {
+      "items": {
+       "keys": {
+        "action": {
+         "sample": "propose",
+         "type": "string"
+        },
+        "at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "by": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "is_proposer": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_title": {
+      "sample": "SNAP تويوتا كامري 2020",
+      "type": "string"
+     },
+     "no_show_reported_by": {
+      "length": 0,
+      "type": "array"
+     },
+     "note": {
+      "sample": "أرغب بمعاينة السيارة",
+      "type": "string"
+     },
+     "place_name": {
+      "sample": "حي الياسمين، الرياض",
+      "type": "string"
+     },
+     "proposed_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "proposer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "role": {
+      "sample": "buyer",
+      "type": "string"
+     },
+     "safety": {
+      "keys": {
+       "safety_url": {
+        "sample": "/safety",
+        "type": "string"
+       },
+       "tip_codes": {
+        "items": {
+         "sample": "meet_public_place",
+         "type": "string"
+        },
+        "length": 10,
+        "type": "array"
+       }
+      },
+      "type": "object"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "stake": {
+      "type": "null"
+     },
+     "status": {
+      "sample": "proposed",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/viewings/{viewing_id}/cancel",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "buyer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "conversation_id": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "history": {
+      "items": {
+       "keys": {
+        "action": {
+         "sample": "propose",
+         "type": "string"
+        },
+        "at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "by": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 2,
+      "type": "array"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "is_proposer": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_title": {
+      "sample": "SNAP تويوتا كامري 2020",
+      "type": "string"
+     },
+     "no_show_reported_by": {
+      "length": 0,
+      "type": "array"
+     },
+     "note": {
+      "sample": "أرغب بمعاينة السيارة",
+      "type": "string"
+     },
+     "place_name": {
+      "sample": "حي الياسمين، الرياض",
+      "type": "string"
+     },
+     "proposed_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "proposer_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "role": {
+      "sample": "buyer",
+      "type": "string"
+     },
+     "safety": {
+      "keys": {
+       "safety_url": {
+        "sample": "/safety",
+        "type": "string"
+       },
+       "tip_codes": {
+        "items": {
+         "sample": "meet_public_place",
+         "type": "string"
+        },
+        "length": 10,
+        "type": "array"
+       }
+      },
+      "type": "object"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "stake": {
+      "type": "null"
+     },
+     "status": {
+      "sample": "cancelled",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/viewings/{viewing_id}/check-in",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "stake_none",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/viewings/{viewing_id}/complete",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "viewing_not_accepted",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/viewings/{viewing_id}/report-no-show",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "viewing_not_accepted",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/viewings/{viewing_id}/respond",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "viewing_not_proposed",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/viewings/{viewing_id}/stake",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "stake_requires_accepted_viewing",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/viewings/{viewing_id}/stake/code",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "stake_not_held",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/viewings/{viewing_id}/stake/dispute",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "stake_dispute_not_open",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/voice/calls",
+   "phase": 4,
+   "response_shape": {
+    "length": 0,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/voice/calls/{call_id}/signals",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "المكالمة غير موجودة",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/voice/ice-servers",
+   "phase": 4,
+   "response_shape": {
+    "keys": {
+     "ice_servers": {
+      "items": {
+       "keys": {
+        "urls": {
+         "sample": "stun:stun.l.google.com:19302",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "relay_configured": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "turn_config_error": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "accepted": true,
+   "actor": "buyer",
+   "capture_class": "websocket",
+   "content_type": null,
+   "first_frame_shape": {
+    "keys": {
+     "auction_end_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "bid_count": {
+      "sample": 2,
+      "type": "number"
+     },
+     "buy_now": {
+      "sample": 98765.0,
+      "type": "number"
+     },
+     "buy_now_price": {
+      "sample": 98765.0,
+      "type": "number"
+     },
+     "currency": {
+      "sample": "ر.س",
+      "type": "string"
+     },
+     "ended": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "has_reserve": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "live_room": {
+      "keys": {
+       "ended_at": {
+        "type": "null"
+       },
+       "pinned_message": {
+        "type": "null"
+       },
+       "presence_count": {
+        "sample": 0,
+        "type": "number"
+       },
+       "slow_mode_seconds": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "started_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "status": {
+        "sample": "live",
+        "type": "string"
+       },
+       "streaming": {
+        "sample": "not_configured",
+        "type": "string"
+       },
+       "title": {
+        "sample": "SNAP مزاد كامري",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "min_increment": {
+      "sample": 100.0,
+      "type": "number"
+     },
+     "reserve_met": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "seq": {
+      "sample": 4,
+      "type": "number"
+     },
+     "starting_bid": {
+      "sample": 1000.0,
+      "type": "number"
+     },
+     "starting_price": {
+      "sample": 1000.0,
+      "type": "number"
+     },
+     "status": {
+      "sample": "ended",
+      "type": "string"
+     },
+     "top": {
+      "keys": {
+       "amount": {
+        "sample": 98765.0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "top_bid": {
+      "keys": {
+       "amount": {
+        "sample": 98765.0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "type": {
+      "sample": "snapshot",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "method": "WEBSOCKET",
+   "path": "/api/ws/auctions/{listing_id}",
+   "phase": 4,
+   "status": 101
+  },
+  {
+   "accepted": true,
+   "actor": "buyer",
+   "capture_class": "websocket",
+   "content_type": null,
+   "first_frame": "none_within_3s",
+   "method": "WEBSOCKET",
+   "path": "/api/ws/chat",
+   "phase": 4,
+   "status": 101
+  }
+ ],
+ "phase": 4
+}

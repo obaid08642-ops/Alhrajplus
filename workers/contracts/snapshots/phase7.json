@@ -1,0 +1,3400 @@
+{
+ "count": 82,
+ "entries": [
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "docs": {
+      "sample": "/docs/api",
+      "type": "string"
+     },
+     "service": {
+      "sample": "haraj-plus-backend",
+      "type": "string"
+     },
+     "status": {
+      "sample": "ok",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "HEAD",
+   "path": "/",
+   "phase": 7,
+   "response_shape": {
+    "length": 0,
+    "sample": "",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "API_ROUTE",
+   "path": "/.well-known/agent-skills/index.json",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "$schema": {
+      "sample": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+      "type": "string"
+     },
+     "skills": {
+      "items": {
+       "keys": {
+        "description": {
+         "sample": "Search and retrieve public, approved Haraj Plus listings using read-only tools.",
+         "type": "string"
+        },
+        "digest": {
+         "sample": "sha256:<hex>",
+         "type": "string"
+        },
+        "name": {
+         "sample": "public-listing-search",
+         "type": "string"
+        },
+        "type": {
+         "sample": "skill-md",
+         "type": "string"
+        },
+        "url": {
+         "sample": "/.well-known/agent-skills/public-listing-search/SKILL.md",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/markdown",
+   "method": "API_ROUTE",
+   "path": "/.well-known/agent-skills/public-listing-search/SKILL.md",
+   "phase": 7,
+   "response_shape": {
+    "length": 830,
+    "sample": "---\nname: public-listing-search\ndescription: Search and retrieve public, approved Haraj Plus listings. Use only for read-only marketplace discovery; never use it for private account data, messages, promotion, purchases, bids, or administrat",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "API_ROUTE",
+   "path": "/.well-known/ai-catalog.json",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "entries": {
+      "items": {
+       "keys": {
+        "displayName": {
+         "sample": "Haraj Plus public listings API",
+         "type": "string"
+        },
+        "id": {
+         "sample": "urn:air:example.com:api:public-listings",
+         "type": "string"
+        },
+        "identifier": {
+         "sample": "urn:air:example.com:api:public-listings",
+         "type": "string"
+        },
+        "representativeQueries": {
+         "items": {
+          "sample": "Search public used cars in Riyadh",
+          "type": "string"
+         },
+         "length": 3,
+         "type": "array"
+        },
+        "type": {
+         "sample": "application/linkset+json",
+         "type": "string"
+        },
+        "url": {
+         "sample": "https://example.com/.well-known/api-catalog",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 3,
+      "type": "array"
+     },
+     "host": {
+      "keys": {
+       "displayName": {
+        "sample": "Haraj Plus",
+        "type": "string"
+       },
+       "identifier": {
+        "sample": "did:web:example.com",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "specVersion": {
+      "sample": "1.0",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/linkset+json",
+   "method": "API_ROUTE",
+   "path": "/.well-known/api-catalog",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "linkset": {
+      "items": {
+       "keys": {
+        "anchor": {
+         "sample": "https://example.com/.well-known/api-catalog",
+         "type": "string"
+        },
+        "item": {
+         "items": {
+          "keys": {
+           "href": {
+            "sample": "https://example.com/api/agent/search",
+            "type": "string"
+           },
+           "title": {
+            "sample": "Agent search (read-only, ends in listing links)",
+            "type": "string"
+           },
+           "type": {
+            "sample": "application/json",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 5,
+         "type": "array"
+        },
+        "service-desc": {
+         "items": {
+          "keys": {
+           "href": {
+            "sample": "https://example.com/openapi.json",
+            "type": "string"
+           },
+           "title": {
+            "sample": "Public OpenAPI description",
+            "type": "string"
+           },
+           "type": {
+            "sample": "application/vnd.oai.openapi+json;version=3.1",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "service-doc": {
+         "items": {
+          "keys": {
+           "href": {
+            "sample": "https://example.com/docs/api",
+            "type": "string"
+           },
+           "title": {
+            "sample": "Public API documentation",
+            "type": "string"
+           },
+           "type": {
+            "sample": "text/markdown",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "status": {
+         "items": {
+          "keys": {
+           "href": {
+            "sample": "https://example.com/api/health",
+            "type": "string"
+           },
+           "title": {
+            "sample": "Service health",
+            "type": "string"
+           },
+           "type": {
+            "sample": "application/json",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 1,
+         "type": "array"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/.well-known/apple-app-site-association",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "iOS Universal Links are not configured",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/.well-known/assetlinks.json",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Android App Links are not configured",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "API_ROUTE",
+   "path": "/.well-known/did.json",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "@context": {
+      "items": {
+       "sample": "https://www.w3.org/ns/did/v1",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "alsoKnownAs": {
+      "items": {
+       "sample": "https://example.com",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "id": {
+      "sample": "did:web:example.com",
+      "type": "string"
+     },
+     "service": {
+      "items": {
+       "keys": {
+        "id": {
+         "sample": "did:web:example.com#api-catalog",
+         "type": "string"
+        },
+        "serviceEndpoint": {
+         "sample": "https://example.com/.well-known/api-catalog",
+         "type": "string"
+        },
+        "type": {
+         "sample": "ApiCatalog",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 2,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "API_ROUTE",
+   "path": "/.well-known/mcp/server-card.json",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "authentication": {
+      "keys": {
+       "notice": {
+        "sample": "Public read-only tools; no credentials accepted or needed.",
+        "type": "string"
+       },
+       "required": {
+        "sample": false,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "capabilities": {
+      "keys": {
+       "tools": {
+        "keys": {
+         "listChanged": {
+          "sample": false,
+          "type": "boolean"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "object"
+     },
+     "description": {
+      "sample": "Read-only discovery of public, approved Haraj Plus listings. No private, financial, messaging, promo",
+      "type": "string"
+     },
+     "protocolVersion": {
+      "sample": "<date>",
+      "type": "string"
+     },
+     "serverInfo": {
+      "keys": {
+       "name": {
+        "sample": "haraj-plus-public-listings",
+        "type": "string"
+       },
+       "version": {
+        "sample": "2026.08.23",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "tools": {
+      "items": {
+       "sample": "search_public_listings",
+       "type": "string"
+      },
+      "length": 2,
+      "type": "array"
+     },
+     "transport": {
+      "keys": {
+       "type": {
+        "sample": "streamable-http",
+        "type": "string"
+       },
+       "url": {
+        "sample": "https://example.com/api/mcp",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "API_ROUTE",
+   "path": "/.well-known/public-openapi.json",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "info": {
+      "keys": {
+       "description": {
+        "sample": "Read-only public discovery endpoints. Private account, chat, wallet, promotion, bidding, and adminis",
+        "type": "string"
+       },
+       "title": {
+        "sample": "Haraj Plus Public Discovery API",
+        "type": "string"
+       },
+       "version": {
+        "sample": "2026.08.23",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "openapi": {
+      "sample": "3.1.0",
+      "type": "string"
+     },
+     "paths": {
+      "keys": {
+       "/agent/search": {
+        "keys": {
+         "get": {
+          "keys": {
+           "parameters": {
+            "items": {
+             "keys": {
+              "in": {
+               "sample": "query",
+               "type": "string"
+              },
+              "name": {
+               "sample": "q",
+               "type": "string"
+              },
+              "schema": {
+               "key_count": 2,
+               "keys_truncated": true,
+               "type": "object"
+              }
+             },
+             "type": "object"
+            },
+            "length": 9,
+            "type": "array"
+           },
+           "responses": {
+            "keys": {
+             "200": {
+              "keys": {
+               "description": {
+                "sample": "Public listing collection with canonical URLs",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             },
+             "400": {
+              "keys": {
+               "description": {
+                "sample": "Unsupported country_code, sort, or price range",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             },
+             "429": {
+              "keys": {
+               "description": {
+                "sample": "Rate limit exceeded; see Retry-After and X-RateLimit-* headers",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            },
+            "type": "object"
+           },
+           "summary": {
+            "sample": "Search public listings for AI agents (read-only, ends in listing URLs, no payment/checkout/contact)",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       },
+       "/health": {
+        "keys": {
+         "get": {
+          "keys": {
+           "responses": {
+            "keys": {
+             "200": {
+              "keys": {
+               "description": {
+                "sample": "Service is responding",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            },
+            "type": "object"
+           },
+           "summary": {
+            "sample": "Service health",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       },
+       "/listings": {
+        "keys": {
+         "get": {
+          "keys": {
+           "parameters": {
+            "items": {
+             "keys": {
+              "in": {
+               "sample": "query",
+               "type": "string"
+              },
+              "name": {
+               "sample": "q",
+               "type": "string"
+              },
+              "schema": {
+               "key_count": 2,
+               "keys_truncated": true,
+               "type": "object"
+              }
+             },
+             "type": "object"
+            },
+            "length": 2,
+            "type": "array"
+           },
+           "responses": {
+            "keys": {
+             "200": {
+              "keys": {
+               "description": {
+                "sample": "Public listing collection",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            },
+            "type": "object"
+           },
+           "summary": {
+            "sample": "Search public approved listings",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       },
+       "/listings/{listing_id}": {
+        "keys": {
+         "get": {
+          "keys": {
+           "parameters": {
+            "items": {
+             "keys": {
+              "in": {
+               "sample": "path",
+               "type": "string"
+              },
+              "name": {
+               "sample": "listing_id",
+               "type": "string"
+              },
+              "required": {
+               "sample": true,
+               "type": "boolean"
+              },
+              "schema": {
+               "key_count": 2,
+               "keys_truncated": true,
+               "type": "object"
+              }
+             },
+             "type": "object"
+            },
+            "length": 2,
+            "type": "array"
+           },
+           "responses": {
+            "keys": {
+             "200": {
+              "keys": {
+               "description": {
+                "sample": "Public listing",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             },
+             "404": {
+              "keys": {
+               "description": {
+                "sample": "Not found",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            },
+            "type": "object"
+           },
+           "summary": {
+            "sample": "Get one public approved listing",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       },
+       "/meta/categories": {
+        "keys": {
+         "get": {
+          "keys": {
+           "responses": {
+            "keys": {
+             "200": {
+              "keys": {
+               "description": {
+                "sample": "Categories",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            },
+            "type": "object"
+           },
+           "summary": {
+            "sample": "Public category taxonomy",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       },
+       "/meta/countries": {
+        "keys": {
+         "get": {
+          "keys": {
+           "responses": {
+            "keys": {
+             "200": {
+              "keys": {
+               "description": {
+                "sample": "Countries",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            },
+            "type": "object"
+           },
+           "summary": {
+            "sample": "Supported marketplace countries",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "object"
+     },
+     "servers": {
+      "items": {
+       "keys": {
+        "url": {
+         "sample": "https://example.com/api",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "x-rate-limit": {
+      "keys": {
+       "agent_search_and_mcp_per_ip_per_minute": {
+        "sample": 10000,
+        "type": "number"
+       },
+       "headers": {
+        "items": {
+         "sample": "X-RateLimit-Limit",
+         "type": "string"
+        },
+        "length": 3,
+        "type": "array"
+       }
+      },
+      "type": "object"
+     },
+     "x-service-info": {
+      "keys": {
+       "categories": {
+        "items": {
+         "sample": "search",
+         "type": "string"
+        },
+        "length": 2,
+        "type": "array"
+       },
+       "docs": {
+        "keys": {
+         "apiReference": {
+          "sample": "https://example.com/docs/api",
+          "type": "string"
+         },
+         "homepage": {
+          "sample": "https://example.com",
+          "type": "string"
+         },
+         "llms": {
+          "sample": "https://example.com/llms.txt",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/markdown",
+   "method": "API_ROUTE",
+   "path": "/agent/home.md",
+   "phase": 7,
+   "response_shape": {
+    "length": 847,
+    "sample": "---\ntitle: Haraj Plus\ndescription: Arabic-first classified marketplace for public listings across seven country-isolated markets (Saudi Arabia, UAE, Kuwait, Qatar, Bahrain, Oman, Egypt).\nurl: https://example.com/\ncontent_signal: ai-train=no",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/answer/{kind}/{slug}/{category_key}",
+   "phase": 7,
+   "response_shape": {
+    "length": 8463,
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"noindex, follow\" />\n<title>أرخص السيارات في الرياض | الحراج بلس</",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "app": {
+      "sample": "haraj_plus",
+      "type": "string"
+     },
+     "client_contract_version": {
+      "sample": "2026.08.19.1",
+      "type": "string"
+     },
+     "status": {
+      "sample": "ok",
+      "type": "string"
+     },
+     "version": {
+      "sample": "1.0",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/seo",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "meta_keywords": {
+      "sample": "حراج, بيع, شراء, السعودية, الخليج, إعلانات",
+      "type": "string"
+     },
+     "og_image": {
+      "sample": "/logo-haraj.png",
+      "type": "string"
+     },
+     "robots_txt": {
+      "sample": "# Content Signals express the publisher's preferences for public content.\n# Search and retrieval/gro",
+      "type": "string"
+     },
+     "site_description": {
+      "sample": "أكبر سوق رقمي للخليج العربي - بيع، اشترِ، استأجر، وظّف",
+      "type": "string"
+     },
+     "site_title": {
+      "sample": "الحراج بلس | بيع و اشتري | جديد أو مستعمل",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/seo",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/seo/deal-post/{listing_id}",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "auto_posting": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "channel": {
+      "sample": "whatsapp",
+      "type": "string"
+     },
+     "image": {
+      "sample": "https://example.com/og-image.png",
+      "type": "string"
+     },
+     "lang": {
+      "sample": "ar",
+      "type": "string"
+     },
+     "manual_only": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "share_intents": {
+      "keys": {
+       "facebook": {
+        "sample": "https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fexample.com%2Flisting%2Fsnap-twywta-kamry",
+        "type": "string"
+       },
+       "telegram": {
+        "sample": "https://t.me/share/url?url=https%3A%2F%2Fexample.com%2Flisting%2Fsnap-twywta-kamry-2020-<hex>%3Futm_",
+        "type": "string"
+       },
+       "whatsapp": {
+        "sample": "https://wa.me/?text=%F0%9F%94%A5%20SNAP%20%D8%AA%D9%88%D9%8A%D9%88%D8%AA%D8%A7%20%D9%83%D8%A7%D9%85%",
+        "type": "string"
+       },
+       "x": {
+        "sample": "https://twitter.com/intent/tweet?text=%F0%9F%94%A5%20SNAP%20%D8%AA%D9%88%D9%8A%D9%88%D8%AA%D8%A7%20%",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "text": {
+      "sample": "🔥 SNAP تويوتا كامري 2020\n75,000 SAR • الرياض\nالتفاصيل والصور والتواصل مع البائع:\nhttps://example.com",
+      "type": "string"
+     },
+     "url": {
+      "sample": "https://example.com/listing/snap-twywta-kamry-2020-<hex>?utm_source=whatsapp&utm_medium=social&utm_c",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/agent/search",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "count": {
+      "sample": 5,
+      "type": "number"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "has_more": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "availability": {
+         "sample": "active",
+         "type": "string"
+        },
+        "available_languages": {
+         "items": {
+          "sample": "ar",
+          "type": "string"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "category": {
+         "sample": "cars",
+         "type": "string"
+        },
+        "city": {
+         "sample": "الرياض",
+         "type": "string"
+        },
+        "content_language": {
+         "sample": "ar",
+         "type": "string"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "currency": {
+         "sample": "ر.س",
+         "type": "string"
+        },
+        "currency_code": {
+         "sample": "SAR",
+         "type": "string"
+        },
+        "custom_fields": {
+         "keys": {
+          "brand": {
+           "sample": "Toyota",
+           "type": "string"
+          },
+          "condition": {
+           "sample": "excellent",
+           "type": "string"
+          },
+          "fuel_type": {
+           "sample": "petrol",
+           "type": "string"
+          },
+          "model": {
+           "sample": "كامري",
+           "type": "string"
+          },
+          "seller_type": {
+           "sample": "individual",
+           "type": "string"
+          },
+          "transmission": {
+           "sample": "automatic",
+           "type": "string"
+          },
+          "year": {
+           "sample": 2020,
+           "type": "number"
+          }
+         },
+         "type": "object"
+        },
+        "description": {
+         "sample": "سيارة تويوتا كامري ممتازة بحالة جيدة جداً للقطة المحلية",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "images": {
+         "length": 0,
+         "type": "array"
+        },
+        "price": {
+         "sample": 60000.0,
+         "type": "number"
+        },
+        "price_text_ar": {
+         "sample": "60,000 ر.س",
+         "type": "string"
+        },
+        "slug": {
+         "sample": "snap-syarh-almshtry-<hex>",
+         "type": "string"
+        },
+        "subcategory": {
+         "sample": "cars_used",
+         "type": "string"
+        },
+        "title": {
+         "sample": "SNAP سيارة المشتري",
+         "type": "string"
+        },
+        "updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "url": {
+         "sample": "https://example.com/listing/snap-syarh-almshtry-<hex>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 5,
+      "type": "array"
+     },
+     "next_cursor": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "read_only": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "sort": {
+      "sample": "newest",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "cron",
+   "capture_class": "cron",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/cron/indexing-layers",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "bing": {
+      "keys": {
+       "reason": {
+        "sample": "BING_WEBMASTER_API_KEY not set",
+        "type": "string"
+       },
+       "status": {
+        "sample": "disabled",
+        "type": "string"
+       },
+       "submitted": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "candidates": {
+      "sample": 21,
+      "type": "number"
+     },
+     "google_jobs_only": {
+      "keys": {
+       "reason": {
+        "sample": "GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON not set",
+        "type": "string"
+       },
+       "status": {
+        "sample": "disabled",
+        "type": "string"
+       },
+       "submitted": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "job_candidates": {
+      "sample": 1,
+      "type": "number"
+     },
+     "yandex": {
+      "keys": {
+       "reason": {
+        "sample": "YANDEX_WEBMASTER_* env not set",
+        "type": "string"
+       },
+       "status": {
+        "sample": "disabled",
+        "type": "string"
+       },
+       "submitted": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/discovery/listings",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "count": {
+      "sample": 5,
+      "type": "number"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "availability": {
+         "sample": "active",
+         "type": "string"
+        },
+        "available_languages": {
+         "items": {
+          "sample": "ar",
+          "type": "string"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "category": {
+         "sample": "cars",
+         "type": "string"
+        },
+        "city": {
+         "sample": "الرياض",
+         "type": "string"
+        },
+        "content_language": {
+         "sample": "ar",
+         "type": "string"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "currency": {
+         "sample": "ر.س",
+         "type": "string"
+        },
+        "currency_code": {
+         "sample": "SAR",
+         "type": "string"
+        },
+        "custom_fields": {
+         "keys": {
+          "brand": {
+           "sample": "Toyota",
+           "type": "string"
+          },
+          "condition": {
+           "sample": "excellent",
+           "type": "string"
+          },
+          "fuel_type": {
+           "sample": "petrol",
+           "type": "string"
+          },
+          "model": {
+           "sample": "كامري",
+           "type": "string"
+          },
+          "seller_type": {
+           "sample": "individual",
+           "type": "string"
+          },
+          "transmission": {
+           "sample": "automatic",
+           "type": "string"
+          },
+          "year": {
+           "sample": 2020,
+           "type": "number"
+          }
+         },
+         "type": "object"
+        },
+        "description": {
+         "sample": "سيارة تويوتا كامري ممتازة بحالة جيدة جداً للقطة المحلية",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "images": {
+         "length": 0,
+         "type": "array"
+        },
+        "price": {
+         "sample": 60000.0,
+         "type": "number"
+        },
+        "slug": {
+         "sample": "snap-syarh-almshtry-<hex>",
+         "type": "string"
+        },
+        "subcategory": {
+         "sample": "cars_used",
+         "type": "string"
+        },
+        "title": {
+         "sample": "SNAP سيارة المشتري",
+         "type": "string"
+        },
+        "updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "url": {
+         "sample": "https://example.com/listing/snap-syarh-almshtry-<hex>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 5,
+      "type": "array"
+     },
+     "next_cursor": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "read_only": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/entities/{kind}/{slug}",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "لا إعلانات لهذا الكيان في هذه الدولة",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/atom+xml",
+   "method": "API_ROUTE",
+   "path": "/api/feed.atom",
+   "phase": 7,
+   "response_shape": {
+    "length": 6539,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\"><title>الحراج بلس — أحدث الإعلانات (SA)</title><link href=\"https://example.com\"/><id>https://example.com/feed.atom</id><entry><title>SNAP كنب للإيجار</title><li",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/rss+xml",
+   "method": "API_ROUTE",
+   "path": "/api/feed.xml",
+   "phase": 7,
+   "response_shape": {
+    "length": 7099,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>الحراج بلس — أحدث الإعلانات (SA)</title><link>https://example.com</link><description>أحدث الإعلانات المنشورة في دولتك</description><item><title>SNAP كنب للإيجار</title",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "HEAD",
+   "path": "/api/health",
+   "phase": 7,
+   "response_shape": {
+    "length": 0,
+    "sample": "",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listings/discovery-preview",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "available_languages": {
+      "items": {
+       "sample": "ar",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "facts": {
+      "length": 0,
+      "type": "array"
+     },
+     "keywords": {
+      "length": 0,
+      "type": "array"
+     },
+     "missing": {
+      "items": {
+       "sample": "title_present",
+       "type": "string"
+      },
+      "length": 7,
+      "type": "array"
+     },
+     "preview": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "quality_score": {
+      "sample": 0,
+      "type": "number"
+     },
+     "source_language": {
+      "sample": "ar",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/listings/{listing_id}/discovery-profile",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "available_languages": {
+      "items": {
+       "sample": "ar",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "facts": {
+      "items": {
+       "keys": {
+        "label": {
+         "sample": "category",
+         "type": "string"
+        },
+        "value": {
+         "sample": "cars",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 7,
+      "type": "array"
+     },
+     "keywords": {
+      "items": {
+       "sample": "SNAP",
+       "type": "string"
+      },
+      "length": 9,
+      "type": "array"
+     },
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "missing": {
+      "items": {
+       "sample": "image_present",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "quality_score": {
+      "sample": 86,
+      "type": "number"
+     },
+     "source_language": {
+      "sample": "ar",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/market/heat",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "available": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "category": {
+      "sample": "cars",
+      "type": "string"
+     },
+     "city": {
+      "sample": "الرياض",
+      "type": "string"
+     },
+     "city_id": {
+      "type": "null"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "gate": {
+      "keys": {
+       "basis": {
+        "sample": "saved_searches_and_wanted_posts",
+        "type": "string"
+       },
+       "min_distinct_users": {
+        "sample": 10,
+        "type": "number"
+       },
+       "window_days": {
+        "sample": 30,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "reason": {
+      "sample": "insufficient_demand_sample",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/market/heat/top",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "city": {
+      "sample": "الرياض",
+      "type": "string"
+     },
+     "city_id": {
+      "type": "null"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "gate": {
+      "keys": {
+       "min_distinct_users": {
+        "sample": 10,
+        "type": "number"
+       },
+       "window_days": {
+        "sample": 30,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "items": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/market/price-trend",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "basis": {
+      "sample": "asking_prices",
+      "type": "string"
+     },
+     "category": {
+      "sample": "cars",
+      "type": "string"
+     },
+     "change_pct_first_to_last_published": {
+      "type": "null"
+     },
+     "city": {
+      "sample": "الرياض",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "gate": {
+      "keys": {
+       "min_distinct_sellers": {
+        "sample": 3,
+        "type": "number"
+       },
+       "min_listings_per_month": {
+        "sample": 5,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "label": {
+      "sample": "وسيط أسعار الإعلانات المعلنة — ليست أسعار بيع مؤكدة",
+      "type": "string"
+     },
+     "series": {
+      "items": {
+       "keys": {
+        "distinct_sellers": {
+         "sample": 0,
+         "type": "number"
+        },
+        "gated": {
+         "sample": true,
+         "type": "boolean"
+        },
+        "median_price": {
+         "type": "null"
+        },
+        "month": {
+         "sample": "2026-01",
+         "type": "string"
+        },
+        "sample_size": {
+         "sample": 0,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 12,
+      "type": "array"
+     },
+     "subcategory": {
+      "sample": "cars_used",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/market/season",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "categories": {
+      "items": {
+       "sample": "electronics",
+       "type": "string"
+      },
+      "length": 3,
+      "type": "array"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "key": {
+      "sample": "year_end",
+      "type": "string"
+     },
+     "label_ar": {
+      "sample": "نهاية العام وتجديد الأجهزة",
+      "type": "string"
+     },
+     "source": {
+      "sample": "gregorian_fixed",
+      "type": "string"
+     },
+     "templates": {
+      "redacted": true,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/mcp",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "id": {
+      "sample": 1,
+      "type": "number"
+     },
+     "jsonrpc": {
+      "sample": "2.0",
+      "type": "string"
+     },
+     "result": {
+      "keys": {
+       "tools": {
+        "items": {
+         "keys": {
+          "description": {
+           "sample": "Search public, approved Haraj Plus listings. Read-only; no contact, payment, promotion, messaging, b",
+           "type": "string"
+          },
+          "inputSchema": {
+           "keys": {
+            "additionalProperties": {
+             "sample": false,
+             "type": "boolean"
+            },
+            "properties": {
+             "keys": {
+              "category": {
+               "key_count": 3,
+               "keys_truncated": true,
+               "type": "object"
+              },
+              "city": {
+               "key_count": 3,
+               "keys_truncated": true,
+               "type": "object"
+              },
+              "country_code": {
+               "key_count": 3,
+               "keys_truncated": true,
+               "type": "object"
+              },
+              "limit": {
+               "key_count": 4,
+               "keys_truncated": true,
+               "type": "object"
+              },
+              "max_price": {
+               "key_count": 2,
+               "keys_truncated": true,
+               "type": "object"
+              },
+              "min_price": {
+               "key_count": 2,
+               "keys_truncated": true,
+               "type": "object"
+              },
+              "query": {
+               "key_count": 4,
+               "keys_truncated": true,
+               "type": "object"
+              },
+              "sort": {
+               "key_count": 3,
+               "keys_truncated": true,
+               "type": "object"
+              }
+             },
+             "type": "object"
+            },
+            "required": {
+             "items": {
+              "sample": "query",
+              "type": "string"
+             },
+             "length": 1,
+             "type": "array"
+            },
+            "type": {
+             "sample": "object",
+             "type": "string"
+            }
+           },
+           "type": "object"
+          },
+          "name": {
+           "sample": "search_public_listings",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "length": 2,
+        "type": "array"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/api/og/listing/{listing_id}",
+   "phase": 7,
+   "response_shape": {
+    "length": 4959,
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n  <meta name=\"theme-color\" content=\"#4FB6E6\" />\n  \n  <title>SNAP تويوتا كامري 2020 — 75,00",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/plain",
+   "method": "API_ROUTE",
+   "path": "/api/robots.txt",
+   "phase": 7,
+   "response_shape": {
+    "length": 11159,
+    "sample": "# Content Signals express the publisher's preferences for public content.\n# Search and retrieval/grounding are allowed; model training is not.\nUser-agent: *\nContent-Signal: ai-train=no, search=yes, ai-input=yes\nAllow: /\nDisallow: /admin\nDis",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/seo/answer",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Unknown answer kind",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/seo/compare",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "disclaimer": {
+      "sample": "أسماء المنصات الأخرى وعلاماتها ملك لأصحابها، وذكرها هنا للمقارنة التحريرية فقط دون أي ارتباط أو تأيي",
+      "type": "string"
+     },
+     "intro": {
+      "sample": "مقارنة واقعية مؤرخة بين الحراج بلس ومنصات إعلانات مبوبة معروفة، مبنية فقط على ما تعلنه كل منصة في صف",
+      "type": "string"
+     },
+     "lang": {
+      "sample": "ar",
+      "type": "string"
+     },
+     "path": {
+      "sample": "/compare",
+      "type": "string"
+     },
+     "platforms": {
+      "items": {
+       "keys": {
+        "key": {
+         "sample": "alhrajplus",
+         "type": "string"
+        },
+        "name": {
+         "sample": "الحراج بلس",
+         "type": "string"
+        },
+        "source": {
+         "type": "null"
+        }
+       },
+       "type": "object"
+      },
+      "length": 4,
+      "type": "array"
+     },
+     "reviewed_at": {
+      "sample": "<date>",
+      "type": "string"
+     },
+     "rows": {
+      "items": {
+       "keys": {
+        "feature": {
+         "sample": "إعلانات مبوبة (سيارات، عقار، أجهزة، أثاث…)",
+         "type": "string"
+        },
+        "note": {
+         "type": "null"
+        },
+        "values": {
+         "keys": {
+          "alhrajplus": {
+           "sample": "متوفر",
+           "type": "string"
+          },
+          "dubizzle": {
+           "sample": "متوفر",
+           "type": "string"
+          },
+          "haraj": {
+           "sample": "متوفر",
+           "type": "string"
+          },
+          "opensooq": {
+           "sample": "متوفر",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       },
+       "type": "object"
+      },
+      "length": 11,
+      "type": "array"
+     },
+     "title": {
+      "sample": "مقارنة منصات الإعلانات المبوبة",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<date>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/seo/deep-links",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "android_app_links_configured": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "final_domain_blocked": {
+      "sample": "association files only verify on the final production domain over HTTPS; domain/name decision (S0) i",
+      "type": "string"
+     },
+     "ios_universal_links_configured": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "missing_env": {
+      "items": {
+       "sample": "<cursor-or-opaque>",
+       "type": "string"
+      },
+      "length": 2,
+      "type": "array"
+     },
+     "routes": {
+      "items": {
+       "keys": {
+        "app_path": {
+         "sample": "listing/:id",
+         "type": "string"
+        },
+        "app_screen": {
+         "sample": "ListingDetail",
+         "type": "string"
+        },
+        "ios_component": {
+         "sample": "/listing/*",
+         "type": "string"
+        },
+        "web": {
+         "sample": "/listing/:id",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 10,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/seo/guide",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Guide not found",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/seo/guides",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "guides": {
+      "items": {
+       "keys": {
+        "categories": {
+         "items": {
+          "sample": "cars",
+          "type": "string"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "description_ar": {
+         "sample": "كيف تفحص سيارة مستعملة قبل دفع أي مبلغ: مطابقة الأوراق وأرقام الهيكل، فحص الهيكل والدهان، المحرك ونا",
+         "type": "string"
+        },
+        "path": {
+         "sample": "/guides/car-inspection",
+         "type": "string"
+        },
+        "slug": {
+         "sample": "car-inspection",
+         "type": "string"
+        },
+        "title_ar": {
+         "sample": "فحص سيارة مستعملة قبل الشراء: دليل عملي خطوة بخطوة",
+         "type": "string"
+        },
+        "updated": {
+         "sample": "<date>",
+         "type": "string"
+        },
+        "url": {
+         "sample": "https://example.com/guides/car-inspection",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 5,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/seo/indexing-layers",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "layers": {
+      "keys": {
+       "bing_submit_url_batch": {
+        "keys": {
+         "configured": {
+          "sample": false,
+          "type": "boolean"
+         },
+         "env": {
+          "sample": "BING_WEBMASTER_API_KEY",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "google_indexing_jobs_only": {
+        "keys": {
+         "configured": {
+          "sample": false,
+          "type": "boolean"
+         },
+         "env": {
+          "sample": "GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON",
+          "type": "string"
+         },
+         "scope": {
+          "sample": "JobPosting pages only — never marketplace listings (Google policy)",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "indexnow": {
+        "keys": {
+         "configured": {
+          "sample": true,
+          "type": "boolean"
+         },
+         "note": {
+          "sample": "key minted/stored server-side",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "yandex_recrawl": {
+        "keys": {
+         "configured": {
+          "sample": false,
+          "type": "boolean"
+         },
+         "env": {
+          "sample": "YANDEX_WEBMASTER_TOKEN + _USER_ID + _HOST_ID",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "object"
+     },
+     "note": {
+      "sample": "configured means an env key exists; submission acceptance is not indexing",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/seo/indexnow/key",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "key": {
+      "sample": "<hex>",
+      "type": "string"
+     },
+     "verification_url": {
+      "sample": "https://example.com/<hex>.txt",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "external_provider",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/seo/indexnow/resubmit-all",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "google": {
+      "sample": "sitemap_only",
+      "type": "string"
+     },
+     "indexnow_event_id": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "queued": {
+      "sample": 22,
+      "type": "number"
+     },
+     "total": {
+      "sample": 22,
+      "type": "number"
+     },
+     "total_listings": {
+      "sample": 20,
+      "type": "number"
+     },
+     "truncated": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/seo/landing",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Unknown landing type",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/api/seo/listing/{listing_id}",
+   "phase": 7,
+   "response_shape": {
+    "length": 7064,
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"index, follow, max-image-preview:large, max-snippet:-1\" />\n<title",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/seo/market-report",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Unknown report type",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/seo/price-guides",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "area_guides": {
+      "length": 0,
+      "type": "array"
+     },
+     "as_of": {
+      "sample": "<date>",
+      "type": "string"
+     },
+     "car_price_guides": {
+      "length": 0,
+      "type": "array"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "gate": {
+      "keys": {
+       "min_priced": {
+        "sample": 20,
+        "type": "number"
+       },
+       "min_sellers": {
+        "sample": 5,
+        "type": "number"
+       },
+       "window_days": {
+        "sample": 90,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "model_price_guides": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/shares/{share_id}/open",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "qualified": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "reason": {
+      "sample": "self_open",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/xml",
+   "method": "API_ROUTE",
+   "path": "/api/sitemap.xml",
+   "phase": 7,
+   "response_shape": {
+    "length": 323,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n<sitemap><loc>https://example.com/sitemaps/static.xml</loc><lastmod><date></lastmod></sitemap>\n<sitemap><loc>https://example.com/sitem",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/xml",
+   "method": "API_ROUTE",
+   "path": "/api/sitemaps/landings/{page}.xml",
+   "phase": 7,
+   "response_shape": {
+    "length": 214,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n</urlset>",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "API_ROUTE",
+   "path": "/api/sitemaps/listings-index/{shard}.xml",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Sitemap page not found",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/xml",
+   "method": "API_ROUTE",
+   "path": "/api/sitemaps/listings/{page}.xml",
+   "phase": 7,
+   "response_shape": {
+    "length": 8746,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n<url><loc>https://example.com/listi",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/xml",
+   "method": "API_ROUTE",
+   "path": "/api/sitemaps/static.xml",
+   "phase": 7,
+   "response_shape": {
+    "length": 3869,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n<url><loc>https://example.com/</loc",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/sold-prices/history",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "aggregate": {
+      "type": "null"
+     },
+     "available": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "category": {
+      "sample": "cars",
+      "type": "string"
+     },
+     "city": {
+      "sample": "الرياض",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "gate": {
+      "keys": {
+       "basis": {
+        "sample": "both_parties_confirmed",
+        "type": "string"
+       },
+       "min_deals": {
+        "sample": 5,
+        "type": "number"
+       },
+       "min_distinct_sellers": {
+        "sample": 3,
+        "type": "number"
+       },
+       "window_days": {
+        "sample": 180,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "subcategory": {
+      "sample": "cars_used",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/static-pages/{slug}",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "body": {
+      "sample": "أهلاً بك في الحراج بلس. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:\n\nآخر تحديث: <date>\n\nدور",
+      "type": "string"
+     },
+     "lang": {
+      "sample": "ar",
+      "type": "string"
+     },
+     "slug": {
+      "sample": "terms",
+      "type": "string"
+     },
+     "title": {
+      "sample": "الشروط والأحكام",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/tools/finance-calculator",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "annual_rate_pct": {
+      "sample": 0.0,
+      "type": "number"
+     },
+     "down_payment": {
+      "sample": 0.0,
+      "type": "number"
+     },
+     "fees": {
+      "sample": 0.0,
+      "type": "number"
+     },
+     "financed_amount": {
+      "sample": 50000.0,
+      "type": "number"
+     },
+     "illustrative": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "label": {
+      "sample": "حساب توضيحي بأرقام أدخلتها بنفسك — ليس عرض تمويل ولا موافقة من أي جهة",
+      "type": "string"
+     },
+     "monthly_payment": {
+      "sample": 4166.67,
+      "type": "number"
+     },
+     "months": {
+      "sample": 12,
+      "type": "number"
+     },
+     "price": {
+      "sample": 50000.0,
+      "type": "number"
+     },
+     "total_cost": {
+      "sample": 50000.0,
+      "type": "number"
+     },
+     "total_interest": {
+      "sample": 0.0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/category/{category_key}",
+   "phase": 7,
+   "response_shape": {
+    "length": 7964,
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"noindex, follow\" />\n<title>إعلانات السيارات في السعودية | الحراج ",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/city/{slug}",
+   "phase": 7,
+   "response_shape": {
+    "length": 9132,
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"noindex, follow\" />\n<title>إعلانات الرياض | الحراج بلس</title>\n<m",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/city/{slug}/jobs/{sector_key}",
+   "phase": 7,
+   "response_shape": {
+    "length": 4081,
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"noindex, follow\" />\n<title>وظائف مبيعات وتجزئة في الرياض | الحراج",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/city/{slug}/market/{category}/{make_slug}/{model_slug}",
+   "phase": 7,
+   "response_shape": {
+    "length": 50,
+    "sample": "<h1>تقرير أسعار سيارات Toyota Camry في الرياض</h1>",
+    "type": "text"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/city/{slug}/model/{category}/{make_slug}/{model_slug}",
+   "phase": 7,
+   "response_shape": {
+    "length": 44,
+    "sample": "<h1>سيارات Toyota Camry للبيع في الرياض</h1>",
+    "type": "text"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/city/{slug}/{category_key}",
+   "phase": 7,
+   "response_shape": {
+    "length": 8637,
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"noindex, follow\" />\n<title>إعلانات السيارات في الرياض | الحراج بل",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/compare",
+   "phase": 7,
+   "response_shape": {
+    "length": 5857,
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"index, follow, max-snippet:-1\" />\n<title>مقارنة منصات الإعلانات ا",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/markdown",
+   "method": "API_ROUTE",
+   "path": "/docs/api",
+   "phase": 7,
+   "response_shape": {
+    "length": 1857,
+    "sample": "# Haraj Plus Public API\n\nHaraj Plus publishes a read-only public discovery surface for listings, categories, countries, and service health. It is suitable for search, retrieval, and grounding. It must not be used to access account data, cha",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/atom+xml",
+   "method": "API_ROUTE",
+   "path": "/feed.atom",
+   "phase": 7,
+   "response_shape": {
+    "length": 6539,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\"><title>الحراج بلس — أحدث الإعلانات (SA)</title><link href=\"https://example.com\"/><id>https://example.com/feed.atom</id><entry><title>SNAP كنب للإيجار</title><li",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/rss+xml",
+   "method": "API_ROUTE",
+   "path": "/feed.xml",
+   "phase": 7,
+   "response_shape": {
+    "length": 7099,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>الحراج بلس — أحدث الإعلانات (SA)</title><link>https://example.com</link><description>أحدث الإعلانات المنشورة في دولتك</description><item><title>SNAP كنب للإيجار</title",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/guides",
+   "phase": 7,
+   "response_shape": {
+    "length": 6338,
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"index, follow, max-snippet:-1\" />\n<title>أدلة الشراء الآمن | الحر",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/guides/{slug}",
+   "phase": 7,
+   "response_shape": {
+    "length": 14430,
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"index, follow, max-snippet:-1\" />\n<title>فحص سيارة مستعملة قبل ال",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "HEAD",
+   "path": "/health",
+   "phase": 7,
+   "response_shape": {
+    "length": 0,
+    "sample": "",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/jobs/{sector_key}",
+   "phase": 7,
+   "response_shape": {
+    "length": 3801,
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"noindex, follow\" />\n<title>وظائف مبيعات وتجزئة في السعودية | الحر",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/listing/{listing_ref}",
+   "phase": 7,
+   "response_shape": {
+    "length": 7064,
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"index, follow, max-image-preview:large, max-snippet:-1\" />\n<title",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/markdown",
+   "method": "API_ROUTE",
+   "path": "/llms-full.txt",
+   "phase": 7,
+   "response_shape": {
+    "length": 8524,
+    "sample": "# Haraj Plus (الحراج بلس) — full agent guide\n\n> Arabic-first classified marketplace with country-isolated public\n> listings. This file expands the [llms.txt](https://example.com/llms.txt) guide for\n> agents and answer engines. Public conten",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/markdown",
+   "method": "API_ROUTE",
+   "path": "/llms.txt",
+   "phase": 7,
+   "response_shape": {
+    "length": 4732,
+    "sample": "# Haraj Plus (الحراج بلس)\n\n> Arabic-first classified marketplace: public user listings (cars, real\n> estate, phones, jobs, services and more) across seven country-isolated\n> markets. Each market has its own inventory and currency; listings ",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/market/city/{slug}/{category_key}",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "حدث خطأ داخلي، حاول مرة أخرى لاحقًا",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 500
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/market/{category}/{make_slug}/{model_slug}",
+   "phase": 7,
+   "response_shape": {
+    "length": 52,
+    "sample": "<h1>تقرير أسعار سيارات Toyota Camry في السعودية</h1>",
+    "type": "text"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/html",
+   "method": "GET",
+   "path": "/model/{category}/{make_slug}/{model_slug}",
+   "phase": 7,
+   "response_shape": {
+    "length": 46,
+    "sample": "<h1>سيارات Toyota Camry للبيع في السعودية</h1>",
+    "type": "text"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "API_ROUTE",
+   "path": "/openapi.json",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "info": {
+      "keys": {
+       "description": {
+        "sample": "Read-only public discovery endpoints. Private account, chat, wallet, promotion, bidding, and adminis",
+        "type": "string"
+       },
+       "title": {
+        "sample": "Haraj Plus Public Discovery API",
+        "type": "string"
+       },
+       "version": {
+        "sample": "2026.08.23",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "openapi": {
+      "sample": "3.1.0",
+      "type": "string"
+     },
+     "paths": {
+      "keys": {
+       "/agent/search": {
+        "keys": {
+         "get": {
+          "keys": {
+           "parameters": {
+            "items": {
+             "keys": {
+              "in": {
+               "sample": "query",
+               "type": "string"
+              },
+              "name": {
+               "sample": "q",
+               "type": "string"
+              },
+              "schema": {
+               "key_count": 2,
+               "keys_truncated": true,
+               "type": "object"
+              }
+             },
+             "type": "object"
+            },
+            "length": 9,
+            "type": "array"
+           },
+           "responses": {
+            "keys": {
+             "200": {
+              "keys": {
+               "description": {
+                "sample": "Public listing collection with canonical URLs",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             },
+             "400": {
+              "keys": {
+               "description": {
+                "sample": "Unsupported country_code, sort, or price range",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             },
+             "429": {
+              "keys": {
+               "description": {
+                "sample": "Rate limit exceeded; see Retry-After and X-RateLimit-* headers",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            },
+            "type": "object"
+           },
+           "summary": {
+            "sample": "Search public listings for AI agents (read-only, ends in listing URLs, no payment/checkout/contact)",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       },
+       "/health": {
+        "keys": {
+         "get": {
+          "keys": {
+           "responses": {
+            "keys": {
+             "200": {
+              "keys": {
+               "description": {
+                "sample": "Service is responding",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            },
+            "type": "object"
+           },
+           "summary": {
+            "sample": "Service health",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       },
+       "/listings": {
+        "keys": {
+         "get": {
+          "keys": {
+           "parameters": {
+            "items": {
+             "keys": {
+              "in": {
+               "sample": "query",
+               "type": "string"
+              },
+              "name": {
+               "sample": "q",
+               "type": "string"
+              },
+              "schema": {
+               "key_count": 2,
+               "keys_truncated": true,
+               "type": "object"
+              }
+             },
+             "type": "object"
+            },
+            "length": 2,
+            "type": "array"
+           },
+           "responses": {
+            "keys": {
+             "200": {
+              "keys": {
+               "description": {
+                "sample": "Public listing collection",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            },
+            "type": "object"
+           },
+           "summary": {
+            "sample": "Search public approved listings",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       },
+       "/listings/{listing_id}": {
+        "keys": {
+         "get": {
+          "keys": {
+           "parameters": {
+            "items": {
+             "keys": {
+              "in": {
+               "sample": "path",
+               "type": "string"
+              },
+              "name": {
+               "sample": "listing_id",
+               "type": "string"
+              },
+              "required": {
+               "sample": true,
+               "type": "boolean"
+              },
+              "schema": {
+               "key_count": 2,
+               "keys_truncated": true,
+               "type": "object"
+              }
+             },
+             "type": "object"
+            },
+            "length": 2,
+            "type": "array"
+           },
+           "responses": {
+            "keys": {
+             "200": {
+              "keys": {
+               "description": {
+                "sample": "Public listing",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             },
+             "404": {
+              "keys": {
+               "description": {
+                "sample": "Not found",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            },
+            "type": "object"
+           },
+           "summary": {
+            "sample": "Get one public approved listing",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       },
+       "/meta/categories": {
+        "keys": {
+         "get": {
+          "keys": {
+           "responses": {
+            "keys": {
+             "200": {
+              "keys": {
+               "description": {
+                "sample": "Categories",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            },
+            "type": "object"
+           },
+           "summary": {
+            "sample": "Public category taxonomy",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       },
+       "/meta/countries": {
+        "keys": {
+         "get": {
+          "keys": {
+           "responses": {
+            "keys": {
+             "200": {
+              "keys": {
+               "description": {
+                "sample": "Countries",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            },
+            "type": "object"
+           },
+           "summary": {
+            "sample": "Supported marketplace countries",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "object"
+     },
+     "servers": {
+      "items": {
+       "keys": {
+        "url": {
+         "sample": "https://example.com/api",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "x-rate-limit": {
+      "keys": {
+       "agent_search_and_mcp_per_ip_per_minute": {
+        "sample": 10000,
+        "type": "number"
+       },
+       "headers": {
+        "items": {
+         "sample": "X-RateLimit-Limit",
+         "type": "string"
+        },
+        "length": 3,
+        "type": "array"
+       }
+      },
+      "type": "object"
+     },
+     "x-service-info": {
+      "keys": {
+       "categories": {
+        "items": {
+         "sample": "search",
+         "type": "string"
+        },
+        "length": 2,
+        "type": "array"
+       },
+       "docs": {
+        "keys": {
+         "apiReference": {
+          "sample": "https://example.com/docs/api",
+          "type": "string"
+         },
+         "homepage": {
+          "sample": "https://example.com",
+          "type": "string"
+         },
+         "llms": {
+          "sample": "https://example.com/llms.txt",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/plain",
+   "method": "API_ROUTE",
+   "path": "/robots.txt",
+   "phase": 7,
+   "response_shape": {
+    "length": 11159,
+    "sample": "# Content Signals express the publisher's preferences for public content.\n# Search and retrieval/grounding are allowed; model training is not.\nUser-agent: *\nContent-Signal: ai-train=no, search=yes, ai-input=yes\nAllow: /\nDisallow: /admin\nDis",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/xml",
+   "method": "API_ROUTE",
+   "path": "/sitemap.xml",
+   "phase": 7,
+   "response_shape": {
+    "length": 323,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n<sitemap><loc>https://example.com/sitemaps/static.xml</loc><lastmod><date></lastmod></sitemap>\n<sitemap><loc>https://example.com/sitem",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/xml",
+   "method": "API_ROUTE",
+   "path": "/sitemaps/landings/{page}.xml",
+   "phase": 7,
+   "response_shape": {
+    "length": 214,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n</urlset>",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "API_ROUTE",
+   "path": "/sitemaps/listings-index/{shard}.xml",
+   "phase": 7,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Sitemap page not found",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/xml",
+   "method": "API_ROUTE",
+   "path": "/sitemaps/listings/{page}.xml",
+   "phase": 7,
+   "response_shape": {
+    "length": 8746,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n<url><loc>https://example.com/listi",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/xml",
+   "method": "API_ROUTE",
+   "path": "/sitemaps/static.xml",
+   "phase": 7,
+   "response_shape": {
+    "length": 3869,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n<url><loc>https://example.com/</loc",
+    "type": "text"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "text/plain",
+   "method": "GET",
+   "path": "/{key}.txt",
+   "phase": 7,
+   "response_shape": {
+    "length": 9,
+    "sample": "Not Found",
+    "type": "text"
+   },
+   "status": 404
+  }
+ ],
+ "phase": 7
+}

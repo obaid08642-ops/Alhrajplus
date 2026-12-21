@@ -59,4 +59,68 @@ export interface Env {
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
   R2_ACCOUNT_ID?: string;
+
+  // Gate-fix additions (2026-12-21): every keep/rename name from
+  // docs/env-disposition.md not already declared above. All optional;
+  // phase = first migration phase that needs it. No values in git.
+  // Phase 1 auth/account (JWT_SECRET renamed to SESSION_SIGNING_KEY above;
+  // SENDER_EMAIL renamed to EMAIL_OTP_FROM above).
+  MFA_ENCRYPTION_KEY?: string; // secret
+  MFA_ISSUER?: string;
+  KYC_DOC_ENCRYPTION_KEY?: string; // secret
+  ADMIN_EMAIL?: string;
+  ADMIN_PASSWORD?: string; // secret, seed only
+  ADMIN_MFA_REQUIRED?: string;
+  APPLE_BUNDLE_ID?: string;
+  CORS_ORIGINS?: string;
+  CORS_ORIGIN_REGEX?: string;
+  // Phase 2 listings/search/AI aids.
+  GEMINI_API_KEY?: string; // secret
+  EMERGENT_LLM_KEY?: string; // secret
+  AI_PROVIDER_ORDER?: string;
+  AUTOFILL_USER_MAX_PER_HOUR?: string;
+  POSSESSION_OCR_URL?: string;
+  POSSESSION_OCR_TOKEN?: string; // secret
+  POSSESSION_OCR_REQUIRED?: string;
+  // Phase 3 media (R2 + transitional Cloudinary).
+  R2_BUCKET?: string;
+  R2_ENDPOINT_URL?: string;
+  R2_PUBLIC_BASE_URL?: string;
+  MEDIA_PRIMARY_PROVIDER?: string;
+  MEDIA_STORAGE_MODE?: string;
+  MEDIA_DUAL_FOLDERS?: string;
+  CLOUDINARY_CLOUD_NAME?: string;
+  CLOUDINARY_API_KEY?: string; // secret
+  CLOUDINARY_API_SECRET?: string; // secret
+  // Phase 4 calls.
+  TURN_ICE_SERVERS_JSON?: string; // secret (contains TURN credentials)
+  // Phase 5 coins/trust/admin/ops.
+  CRON_SECRET?: string; // secret
+  AI_USAGE_PRICES_JSON?: string;
+  WELCOME_COINS_BONUS?: string;
+  MONITORING_ALERT_EMAIL?: string;
+  SENTRY_DSN?: string;
+  SENTRY_TRACES_SAMPLE_RATE?: string;
+  // Phase 6 notifications/push.
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string; // secret
+  VAPID_CLAIM_EMAIL?: string;
+  EXPO_ACCESS_TOKEN?: string; // secret
+  // Phase 7 SEO/snapshots/app-links (SITE_URL/BACKEND_PUBLIC_URL/
+  // SEO_FRONTEND_SHELL_URL renamed to PUBLIC_SITE_URL).
+  PUBLIC_SITE_URL?: string;
+  GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON?: string; // secret
+  BING_WEBMASTER_API_KEY?: string; // secret
+  YANDEX_WEBMASTER_TOKEN?: string; // secret
+  YANDEX_WEBMASTER_USER_ID?: string;
+  YANDEX_WEBMASTER_HOST_ID?: string;
+  ANDROID_APP_LINK_PACKAGE?: string;
+  ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS?: string;
+  IOS_BUNDLE_ID?: string;
+  IOS_UNIVERSAL_LINK_APP_IDS?: string;
+  CONTACT_EMAIL?: string;
+  SUPPORT_EMAIL?: string;
+  GOOGLE_PLAY_URL?: string;
+  SEO_LANDING_MIN?: string;
+  SEO_LANDING_MIN_SELLERS?: string;
 }
