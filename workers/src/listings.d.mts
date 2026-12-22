@@ -135,3 +135,6 @@ export interface PublicListing {
   version: number;
 }
 export declare function publicListing(row: ListingDbRow): PublicListing;
+export declare const CONTACT_ATTR_KEYS: readonly string[];
+export declare function stripContactAttrs<T>(value: T): T;
+export declare function contactPhoneFromAttrs(attrsJson: string | null | undefined): string | null;
