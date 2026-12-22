@@ -12,6 +12,8 @@ import { useI18n } from "../I18nContext";
 import { validatePhone, phoneExampleFor } from "../phoneValidator";
 import { toLatinDigits } from "../latinDigits";
 import { trackEvent } from "../analytics";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { PENDING_ACTION_KEY, parsePendingAction, pendingActionRoute, isAuthenticated } from "../guestGate";
 
 // Helper: navigate to the main tabs in a way that clears the auth stack so
 // the user cannot accidentally swipe back into the login screen post-login.
@@ -32,6 +34,49 @@ function goHome(navigation) {
   } catch (_) {}
   // Strategy 3: plain navigate
   try { navigation.navigate("Main"); } catch (_) {}
+}
+
+// Resume-after-login consumer for the guest gate: a gated action
+// (contact/publish/comment/reveal) stashed hp_pending_guest_action
+// before sending the guest here. Consume it exactly once after a real
+// sign-in and land back on the original target; expired/malformed or
+// absent pending actions fall back to the normal home navigation.
+// Never consume while still a guest (social/MFA may not have produced
+// a user yet) so the stash survives until authentication completes.
+let pendingResumeInFlight = null;
+let lastResumeKey = null;
+let lastResumeAt = 0;
+async function resumeOrHome(navigation, user) {
+  if (!navigation) return;
+  if (!isAuthenticated(user)) { goHome(navigation); return; }
+  const key = String(user.id ?? user.user_id);
+  const now = Date.now();
+  // Explicit submit handlers and the user-state effect both fire for
+  // one sign-in; the second call must not undo the first navigation.
+  if (lastResumeKey === key && now - lastResumeAt < 5000) return;
+  lastResumeKey = key;
+  lastResumeAt = now;
+  if (!pendingResumeInFlight) {
+    pendingResumeInFlight = (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(PENDING_ACTION_KEY);
+        if (raw == null) return null;
+        await AsyncStorage.removeItem(PENDING_ACTION_KEY);
+        return pendingActionRoute(parsePendingAction(raw), user);
+      } catch (_) { return null; }
+    })();
+  }
+  let route = null;
+  try { route = await pendingResumeInFlight; } finally { pendingResumeInFlight = null; }
+  if (route) {
+    try {
+      const routes = route.name === "Main" ? [route] : [{ name: "Main" }, route];
+      navigation.reset({ index: routes.length - 1, routes });
+      return;
+    } catch (_) {}
+    try { navigation.navigate(route.name, route.params); return; } catch (_) {}
+  }
+  goHome(navigation);
 }
 
 // Top header for auth screens — RIGHT: back-to-home, LEFT: language picker pill.
@@ -91,8 +136,8 @@ function SocialButtons({
         startMfaChallenge(result.challenge_id);
         return;
       }
-      await onSuccess?.();
-      goHome(navigation);
+      const fresh = await onSuccess?.();
+      await resumeOrHome(navigation, fresh && fresh.id ? fresh : null);
     } catch (e) {
       if (!String(e?.message || "").includes(t("إلغاء")) && !String(e?.message || "").toLowerCase().includes("cancel")) {
         Alert.alert(t("خطأ"), e.message || `${t("حدث خطأ. حاول مرة أخرى.")} (${provider})`);
@@ -156,7 +201,7 @@ export function LoginScreen({
   // (e.g., social OAuth deep-link returns a token), navigate to Main
   // immediately so we never get stuck on this screen.
   useEffect(() => {
-    if (user && user.id) goHome(navigation);
+    if (user && user.id) resumeOrHome(navigation, user);
   }, [user, navigation]);
   useEffect(() => {
     (async () => {
@@ -174,8 +219,8 @@ export function LoginScreen({
         if (creds?.email && creds?.password) {
           setBusy(true);
           try {
-            await login(creds.email, creds.password);
-            goHome(navigation);
+            const signedIn = await login(creds.email, creds.password);
+            await resumeOrHome(navigation, signedIn);
           } catch (_) {} finally {
             setBusy(false);
           }
@@ -193,7 +238,7 @@ export function LoginScreen({
       // the user never gets stranded on this screen. The biometric enrollment
       // prompt (if available) is shown AFTER navigation via Alert.alert so
       // it never blocks the redirect.
-      goHome(navigation);
+      await resumeOrHome(navigation, result);
       try {
         const enabled = await isBiometricEnabled();
         if (!enabled && bioAvailable) {
@@ -218,7 +263,7 @@ export function LoginScreen({
   };
   const submitMfa = async () => {
     setErr(""); setBusy(true);
-    try { await verifyMfa(mfaCode); goHome(navigation); }
+    try { const signedIn = await verifyMfa(mfaCode); await resumeOrHome(navigation, signedIn); }
     catch (e) { setErr(formatApiError(e) || t("حدث خطأ. حاول مرة أخرى.")); }
     finally { setBusy(false); }
   };
@@ -236,8 +281,8 @@ export function LoginScreen({
     try {
       const creds = await tryBiometricLogin();
       if (creds?.email && creds?.password) {
-        await login(creds.email, creds.password);
-        goHome(navigation);
+        const signedIn = await login(creds.email, creds.password);
+        await resumeOrHome(navigation, signedIn);
       } else {
         setErr(t("حدث خطأ. حاول مرة أخرى."));
       }
@@ -320,9 +365,10 @@ export function RegisterScreen({
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  // Mirror LoginScreen: if user becomes truthy (e.g., social auth), bail to home.
+  // Mirror LoginScreen: if user becomes truthy (e.g., social auth),
+  // resume any stashed guest action, else bail to home.
   useEffect(() => {
-    if (user && user.id) goHome(navigation);
+    if (user && user.id) resumeOrHome(navigation, user);
   }, [user, navigation]);
   // D4: funnel entry — reaching the register screen starts a signup.
   useEffect(() => { trackEvent("signup_started", { path: "/register" }); }, []);
@@ -344,11 +390,11 @@ export function RegisterScreen({
         setBusy(false);
         return;
       }
-      await register({
+      const signedIn = await register({
         ...form,
         phone: v.normalized
       });
-      goHome(navigation);
+      await resumeOrHome(navigation, signedIn);
     } catch (e) {
       setErr(formatApiError(e) || t("حدث خطأ. حاول مرة أخرى."));
     } finally {

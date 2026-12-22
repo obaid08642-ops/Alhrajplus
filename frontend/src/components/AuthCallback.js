@@ -5,6 +5,7 @@ import { tr } from "@/contexts/I18nContext";
 import { TriangleAlert } from "lucide-react";
 import { tokenStore } from "@/lib/api";
 import { consumeOAuthPending } from "@/lib/oauthPending";
+import { PENDING_ACTION_KEY, parsePendingAction, resolvePendingAction } from "@/lib/guestGate";
 
 /**
  * OAuth callback handler.
@@ -92,9 +93,18 @@ export default function AuthCallback() {
         // 4. Fetch user profile to confirm token works, then redirect
         (async () => {
             try {
-                await refresh();
+                const signedIn = await refresh();
+                // Resume a stashed guest action (chat contact etc.)
+                // exactly once; expired/malformed stashes land home.
+                let destination = "/";
+                try {
+                    const pending = parsePendingAction(
+                        window.localStorage.getItem(PENDING_ACTION_KEY));
+                    window.localStorage.removeItem(PENDING_ACTION_KEY);
+                    destination = resolvePendingAction(pending, signedIn)?.returnTo || "/";
+                } catch (_) {}
                 // Small delay so the user sees the success state briefly
-                setTimeout(() => nav("/", { replace: true }), 250);
+                setTimeout(() => nav(destination, { replace: true }), 250);
             } catch (e) {
                 // Tokens saved but /me failed — could be cold start.
                 // Still navigate home; AuthContext will retry there.

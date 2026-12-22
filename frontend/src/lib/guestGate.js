@@ -144,3 +144,37 @@ export function resolvePendingAction(pending, user, now = Date.now()) {
         listingId: cleanContextId(pending.listingId ?? pending.listing_id),
     };
 }
+
+// Storage key shared by the guest-gate stash (Chat screens) and the
+// resume-after-login consumers (auth screens, web + mobile).
+export const PENDING_ACTION_KEY = "hp_pending_guest_action";
+
+// Parse a stashed pending action from storage. Accepts the JSON string
+// written by the stash side or an already-parsed object; anything else
+// (corrupt JSON, arrays, primitives) is null so resume fails closed.
+export function parsePendingAction(raw) {
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw;
+    if (typeof raw !== "string" || !raw.trim()) return null;
+    try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+            ? parsed : null;
+    } catch (_) { return null; }
+}
+
+// Mobile navigation target for a resumed pending action, or null when
+// the pending action does not resolve (guest/expired/malformed) so the
+// caller falls back to its normal post-login home navigation.
+// Contact/comment/reveal land back on the listing (the seller/chat
+// entry lives there; no seller id is stashed, so inventing a chat
+// thread would be wrong). Publish lands on the post screen.
+export function pendingActionRoute(pending, user, now = Date.now()) {
+    const resolved = resolvePendingAction(pending, user, now);
+    if (!resolved) return null;
+    if (resolved.action === "publish") return { name: "Post", params: {} };
+    if (resolved.listingId) {
+        return { name: "ListingDetail", params: { id: resolved.listingId } };
+    }
+    if (resolved.action === "contact") return { name: "Main", params: { screen: "ChatTab" } };
+    return null;
+}
