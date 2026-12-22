@@ -1,11 +1,14 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { X } from "lucide-react-native";
-import { useI18n } from "../I18nContext";
+import { useI18n, tr as globalTr } from "../I18nContext";
 
 
-export function tr(key) {
+export function modelTextOf(t, key) {
   if (typeof t !== "function") return key;
   try { const v = t(key); return typeof v === "string" && v ? v : key; } catch (_) { return key; }
+}
+export function tr(key) {
+  return modelTextOf(globalTr, key);
 }
 export function modelCloseOf(onClose) {
   return typeof onClose === "function" ? onClose : undefined;

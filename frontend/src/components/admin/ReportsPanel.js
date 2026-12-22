@@ -221,8 +221,8 @@ export default function ReportsPanel({ country = "ALL" }) {
                                 <div><b>{tr("المُبلِّغ ID:")}</b> {String(r.reporter_id || "").slice(0, 12)}…</div>
                                 <div><b>{tr("الهدف ID:")}</b> {r.target_id}</div>
                                 <ReportTimeline report={timelineReport} />
-                                {r.target_type === "listing" && (
-                                    <Link to={`/listing/${r.target_id}`} target="_blank" rel="noreferrer"
+                                {r.target_type === "listing" && r.target_id && (
+                                    <Link to={`/listing/${r.target_id}`} target="_blank" rel="noopener noreferrer"
                                         className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold">
                                         <Link2 className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("فتح الإعلان")}
                                     </Link>

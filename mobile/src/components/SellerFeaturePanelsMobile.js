@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import api from "../api";
 import { colors, shadow } from "../theme";
-import { useI18n } from "../I18nContext";
+import { useI18n, tr as globalTr } from "../I18nContext";
 import MyListingPickerMobile from "./MyListingPickerMobile";
 
 // Phase1 feature audit (mobile mirror of web SellerFeaturePanels):
@@ -63,9 +63,12 @@ export function sfProfileOf(v) {
   const missing = sfMissingOf(r.missing);
   return score === null && missing.length === 0 ? null : { quality_score: score, missing };
 }
-export function tr(key) {
+export function sfTranslateOf(t, key) {
   if (typeof t !== "function") return key;
   try { const v = t(key); return typeof v === "string" && v ? v : key; } catch (_) { return key; }
+}
+export function tr(key) {
+  return sfTranslateOf(globalTr, key);
 }
 function sfGet(path, params) {
   try { return Promise.resolve(api.get(path, params ? { params } : undefined)); }
