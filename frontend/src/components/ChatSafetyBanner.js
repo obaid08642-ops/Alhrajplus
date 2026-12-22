@@ -27,7 +27,8 @@ export function safetyWarningCodes(message) {
         : (Array.isArray(message.safety_warnings)
             ? message.safety_warnings.map((w) => w?.code)
             : []);
-    return codes.filter((c) => WARNING_LABELS[c]);
+    return codes.filter((c) => typeof c === "string"
+        && Object.hasOwn(WARNING_LABELS, c));
 }
 
 export default function ChatSafetyBanner({ messages, currentUserId }) {
@@ -36,7 +37,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
     const [busy, setBusy] = useState(false);
 
     const flagged = useMemo(() => {
-        const incoming = (messages || []).filter(
+        const incoming = (Array.isArray(messages) ? messages : []).filter(
             (m) => m && m.sender_id !== currentUserId
                 && safetyWarningCodes(m).length > 0);
         if (!incoming.length) return null;
@@ -45,16 +46,22 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
         return { latest: incoming[incoming.length - 1], codes };
     }, [messages, currentUserId]);
 
-    if (!flagged || dismissedFor === flagged.latest.id) return null;
+    const latestId = (typeof flagged?.latest?.id === "string"
+        && flagged.latest.id)
+        || (typeof flagged?.latest?.id === "number"
+            && Number.isFinite(flagged.latest.id))
+        ? flagged.latest.id : null;
+    const flagKey = latestId ?? flagged?.codes?.join(",");
+    if (!flagged || dismissedFor === flagKey) return null;
 
     const report = async () => {
-        if (busy || reportedFor === flagged.latest.id) return;
+        if (busy || latestId === null || reportedFor === latestId) return;
         setBusy(true);
         try {
             await api.post(
-                `/chat/messages/${flagged.latest.id}/report`,
+                `/chat/messages/${encodeURIComponent(latestId)}/report`,
                 { reason: `scam_safety_warning:${flagged.codes.join(",")}` });
-            setReportedFor(flagged.latest.id);
+            setReportedFor(latestId);
             toast.success(tr("تم استلام بلاغك"));
         } catch (_) {
             toast.error(tr("تعذر إرسال البلاغ"));
@@ -93,7 +100,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                         <button
                             type="button"
                             onClick={report}
-                            disabled={busy || reportedFor === flagged.latest.id}
+                            disabled={busy || latestId === null || reportedFor === latestId}
                             data-testid="chat-safety-report-btn"
                             className="inline-flex items-center gap-1.5 rounded-full bg-red-600 text-white text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
                         >
@@ -111,7 +118,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                 </div>
                 <button
                     type="button"
-                    onClick={() => setDismissedFor(flagged.latest.id)}
+                    onClick={() => setDismissedFor(flagKey)}
                     aria-label={tr("إخفاء التحذير")}
                     data-testid="chat-safety-dismiss-btn"
                     className="text-[var(--text-muted)] shrink-0"
@@ -142,14 +149,21 @@ const BLOCK_LABELS = {
 
 export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss }) {
     const [appealState, setAppealState] = useState(null);
-    if (!blocked) return null;
+    if (!blocked || typeof blocked !== "object") return null;
+    const blockedCodes = [...new Set(
+        (Array.isArray(blocked.blocked_codes)
+            ? blocked.blocked_codes : [])
+            .filter((c) => typeof c === "string" && c))];
     const appeal = async () => {
         if (appealState === "busy" || appealState === "sent") return;
         setAppealState("busy");
         try {
             await api.post("/chat/safety/appeal", {
-                text: draftText || "",
-                receiver_id: receiverId || null,
+                text: typeof draftText === "string" ? draftText : "",
+                receiver_id: (typeof receiverId === "string" && receiverId)
+                    || (typeof receiverId === "number"
+                        && Number.isFinite(receiverId))
+                    ? receiverId : null,
             });
             setAppealState("sent");
             toast.success(tr("تم إرسال طلب المراجعة — لم تُرسل الرسالة"));
@@ -174,13 +188,14 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                         {tr("عدّل الرسالة في خانة الكتابة دون المحتوى المحظور ثم أعد الإرسال.")}
                     </p>
                     <div className="flex flex-wrap gap-1.5 mt-2">
-                        {(blocked.blocked_codes || []).map((code) => (
+                        {blockedCodes.map((code) => (
                             <span
                                 key={code}
                                 data-testid={`chat-blocked-code-${code}`}
                                 className="text-[11px] font-arabic font-bold rounded-full bg-red-500/15 text-red-700 dark:text-red-300 px-2 py-0.5"
                             >
-                                {BLOCK_LABELS[code] ? BLOCK_LABELS[code]() : code}
+                                {Object.hasOwn(BLOCK_LABELS, code)
+                                ? BLOCK_LABELS[code]() : code}
                             </span>
                         ))}
                     </div>
