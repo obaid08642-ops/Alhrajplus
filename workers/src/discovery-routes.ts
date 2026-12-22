@@ -14,12 +14,8 @@ import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
 import {
   authRequiredBody,
-  clampLimit,
   dbForCountry,
-  filterCountryRows,
   isSupportedCountry,
-  parseCountryCode,
-  resolveCountry,
 } from './logic.mjs';
 import { publicListing, type ListingDbRow } from './listings.mjs';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
@@ -50,6 +46,96 @@ interface UserRow {
 interface Actor { user: UserRow; db: D1Database }
 type CountryResult = { country: string; explicit: boolean } | { error: Response };
 
+// --- Malformed-input containment helpers (2026-12-22 hardening) ---
+// DB rows, write results, env bindings and auth claims are untrusted
+// shapes at runtime: a garbage row must fail closed (404/400/500 with a
+// generic code), never leak another country's data, fake a success, or
+// throw out of the handler with an internal message.
+const MAX_BODY_BYTES = 65536;
+const CONTROL_OR_BIDI_RE =
+  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+const TEXT_CONTROL_RE =
+  /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+const SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const CURRENCY_RE = /^[A-Z]{3}$/;
+const COUNTRY_RE = /^[A-Za-z]{2}$/;
+const ROLES = ['user', 'moderator', 'admin'];
+const PRICE_TYPES = ['fixed', 'negotiable', 'free', 'auction', 'on_request'];
+const CONDITIONS = ['new', 'used', 'refurbished'];
+const MAX_TS = 4102444800000; // 2100-01-01
+
+class RouteError extends Error {
+  status: number; code: string; extra: Record<string, unknown>;
+  constructor(status: number, code: string, extra: Record<string, unknown> = {}) {
+    super(code); this.status = status; this.code = code; this.extra = extra;
+  }
+}
+function fail(status: number, code: string, extra?: Record<string, unknown>): never {
+  throw new RouteError(status, code, extra);
+}
+function isRow(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+function cleanId(v: unknown): v is string {
+  return typeof v === 'string' && ID_RE.test(v) && !/^\.+$/.test(v);
+}
+function cleanSlug(v: unknown): v is string {
+  return typeof v === 'string' && SLUG_RE.test(v) && !v.includes('..');
+}
+function cleanText(v: unknown, min: number, max: number, allowNewline = false): v is string {
+  return typeof v === 'string' && v.length >= min && v.length <= max &&
+    !(allowNewline ? TEXT_CONTROL_RE : CONTROL_OR_BIDI_RE).test(v);
+}
+function cleanInt(v: unknown, min: number, max: number): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
+}
+const cleanTs = (v: unknown): v is number => cleanInt(v, 0, MAX_TS);
+const cleanTsOrNull = (v: unknown): v is number | null => v === null || cleanTs(v);
+function metaChanges(result: unknown): number | null {
+  if (!isRow(result) || !isRow(result.meta)) return null;
+  return cleanInt(result.meta.changes, 0, 1000000000) ? result.meta.changes : null;
+}
+function dbOk(db: unknown): db is D1Database {
+  return !!db && typeof (db as D1Database).prepare === 'function';
+}
+function dbFor(env: Env, country: string): D1Database | null {
+  try {
+    const db = dbForCountry(env, country);
+    return dbOk(db) ? db : null;
+  } catch { return null; }
+}
+function internalError(): Response {
+  return errorJson(500, 'internal_error', 'internal_error');
+}
+// all() shape: a non-array results is a malformed DB answer, never a
+// silently-empty page. Rows are capped at the route's own limit so a
+// garbage result set cannot fan out into unbounded work.
+function rowsOf(result: unknown, cap: number): Record<string, unknown>[] {
+  if (!isRow(result) || !Array.isArray(result.results)) fail(500, 'internal_error');
+  return (result.results as unknown[]).slice(0, cap)
+    .filter((r): r is Record<string, unknown> => isRow(r));
+}
+// first() shape: row, null (absent), or undefined (garbage shape).
+function firstRow(result: unknown): Record<string, unknown> | null | undefined {
+  if (result === null || result === undefined) return null;
+  return isRow(result) ? result : undefined;
+}
+function countOf(row: Record<string, unknown> | null | undefined): number {
+  if (!row || !cleanInt(row.n, 0, 1000000000)) fail(500, 'internal_error');
+  return row.n;
+}
+// One query param, exactly once: duplicates/padding are never silently
+// resolved to the first/trimmed value.
+function singleParam(url: URL, name: string, code: string): string | null {
+  const values = url.searchParams.getAll(name);
+  if (values.length > 1) fail(400, code);
+  return values[0] ?? null;
+}
+function exactCountry(raw: unknown): string | null {
+  return typeof raw === 'string' && COUNTRY_RE.test(raw) ? raw.toUpperCase() : null;
+}
+
 const LISTING_COLUMNS =
   'l.id, l.country_code, l.seller_id, l.category_id, l.city_id, ' +
   'l.region_id, l.district_id, l.slug, ' +
@@ -63,45 +149,71 @@ const PUBLIC_PREDICATE =
   "l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL " +
   'AND (l.expires_at IS NULL OR l.expires_at > ?)';
 
-function resolveRequestCountry(request: Request, url: URL, env: Env): CountryResult {
-  const explicitValues: string[] = [];
+function queryCountries(url: URL): string[] {
+  const out: string[] = [];
   for (const name of ['country', 'country_code', 'cc']) {
-    for (const value of url.searchParams.getAll(name)) {
-      if (value.trim() !== '') explicitValues.push(value);
+    const values = url.searchParams.getAll(name);
+    if (values.length > 1) fail(400, 'country_conflict');
+    if (values.length === 1) {
+      const cc = exactCountry(values[0]);
+      if (cc === null) fail(400, 'country_unsupported', { country: null });
+      out.push(cc);
     }
   }
-  const distinct = [...new Set(explicitValues.map((v) => v.trim().toUpperCase()))];
+  return out;
+}
+function bodyCountries(body: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const name of ['country', 'country_code', 'cc']) {
+    if (name in body) {
+      const cc = exactCountry(body[name]);
+      if (cc === null) fail(400, 'country_unsupported', { country: null });
+      out.push(cc);
+    }
+  }
+  return out;
+}
+function distinctCountries(values: string[]): string | null {
+  const distinct = [...new Set(values)];
   if (distinct.length > 1) {
-    return { error: errorJson(400, 'country_conflict', 'country_conflict', { countries: distinct }) };
+    fail(400, 'country_conflict', { countries: distinct });
   }
+  return distinct[0] ?? null;
+}
+function fallbackCountry(request: Request, env: Env): string {
   const cf = (request as unknown as { cf?: { country?: unknown } }).cf;
-  const resolved = resolveCountry({
-    explicit: distinct[0],
-    detected: typeof cf?.country === 'string' ? cf.country : undefined,
-    fallback: env.DEFAULT_COUNTRY ?? 'EG',
-  });
-  if (resolved.country === null) {
-    return { error: errorJson(400, 'country_unsupported', 'country_unsupported', { country: distinct[0] ?? null }) };
+  const detected = exactCountry(cf?.country);
+  if (detected !== null && isSupportedCountry(detected)) return detected;
+  const fallback = (env as unknown as Record<string, unknown> | null)?.DEFAULT_COUNTRY;
+  if (fallback === undefined) return 'EG';
+  const cc = exactCountry(fallback);
+  if (cc === null || !isSupportedCountry(cc)) {
+    fail(400, 'country_unsupported', { country: null });
   }
-  return { country: resolved.country, explicit: resolved.source === 'explicit' };
+  return cc;
+}
+function resolveExplicitCountry(values: string[], request: Request, env: Env): CountryResult {
+  const explicit = distinctCountries(values);
+  if (explicit !== null) {
+    if (!isSupportedCountry(explicit)) {
+      return { error: errorJson(400, 'country_unsupported', 'country_unsupported', { country: explicit }) };
+    }
+    return { country: explicit, explicit: true };
+  }
+  return { country: fallbackCountry(request, env), explicit: false };
+}
+function resolveRequestCountry(request: Request, url: URL, env: Env): CountryResult {
+  return resolveExplicitCountry(queryCountries(url), request, env);
 }
 
-/** Body-carried country (POST helpers): explicit unsupported = 400,
- *  absent = cf/default resolution like the query path. */
-function resolveBodyCountry(request: Request, env: Env, raw: unknown): CountryResult {
-  if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
-    const cc = String(raw).trim().toUpperCase();
-    if (!isSupportedCountry(cc)) {
-      return { error: errorJson(400, 'country_unsupported', 'country_unsupported', { country: cc }) };
-    }
-    return { country: cc, explicit: true };
-  }
-  const cf = (request as unknown as { cf?: { country?: unknown } }).cf;
-  const resolved = resolveCountry({
-    detected: typeof cf?.country === 'string' ? cf.country : undefined,
-    fallback: env.DEFAULT_COUNTRY ?? 'EG',
-  });
-  return { country: resolved.country ?? 'EG', explicit: false };
+/** Body-carried country (POST helpers): every alias present must be an
+ *  exact supported code and agree with the query country; absent =
+ *  cf/default resolution like the query path. */
+function resolveBodyCountry(
+  request: Request, env: Env, body: Record<string, unknown>, url?: URL,
+): CountryResult {
+  const values = [...bodyCountries(body), ...(url ? queryCountries(url) : [])];
+  return resolveExplicitCountry(values, request, env);
 }
 
 function publicCacheHeaders(country: string, explicit: boolean): Record<string, string> {
@@ -115,86 +227,253 @@ const sellerNotFound = (): Response => errorJson(404, 'seller_not_found', 'selle
 const collectionNotFound = (): Response =>
   errorJson(404, 'collection_not_found', 'collection_not_found');
 
+function hasDuplicateTopLevelKeys(text: string): boolean {
+  const seen = new Set<string>();
+  let depth = 0;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < text.length) {
+        if (text[j] === '\\') j += 2;
+        else if (text[j] === '"') break;
+        else j++;
+      }
+      if (depth === 1) {
+        let k = j + 1;
+        while (k < text.length && ' \t\n\r'.includes(text[k] ?? '')) k++;
+        if (text[k] === ':') {
+          let key: unknown;
+          try { key = JSON.parse(text.slice(i, j + 1)); } catch { return true; }
+          if (typeof key !== 'string' || seen.has(key)) return true;
+          seen.add(key);
+        }
+      }
+      i = j + 1;
+      continue;
+    }
+    if (ch === '{' || ch === '[') depth++;
+    else if (ch === '}' || ch === ']') depth--;
+    i++;
+  }
+  return false;
+}
+
+async function readBodyText(request: Request): Promise<string | null> {
+  const contentType = request.headers.get('content-type');
+  const media = contentType?.split(';')[0]?.trim().toLowerCase();
+  if (media !== 'application/json' && !(media ?? '').endsWith('+json')) return null;
+  // Stream with a hard byte cap: text.length counts UTF-16 code units,
+  // so a multibyte body could exceed 65,536 bytes while passing a
+  // character check, and an unbounded read buffers the whole upload.
+  const stream = request.body;
+  if (stream && typeof stream.getReader === 'function') {
+    const reader = stream.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+    const buf = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  }
+  const text = await request.text();
+  return new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES ? null : text;
+}
+
+function parseBodyText(text: string): Record<string, unknown> | null {
+  if (hasDuplicateTopLevelKeys(text)) return null;
+  const parsed: unknown = JSON.parse(text);
+  if (!isRow(parsed)) return null;
+  const keys = Object.keys(parsed);
+  if (keys.length > 100) return null;
+  if (keys.some((k) => k === '__proto__' || k === 'constructor' || k === 'prototype')) return null;
+  return parsed;
+}
+
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
   try {
-    // Read-then-cap: content-length alone is bypassed by chunked bodies.
-    const text = await request.text();
-    if (text.length > 65536) return null;
-    const parsed: unknown = JSON.parse(text);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>) : null;
+    const text = await readBodyText(request);
+    return text === null ? null : parseBodyText(text);
+  } catch { return null; }
+}
+
+/** Optional body (join / AI helpers): absent/empty = {}, present but
+ *  malformed = null. Never decided by the content-length header, which
+ *  chunked bodies do not carry. */
+async function readBodyOptional(request: Request): Promise<Record<string, unknown> | null> {
+  try {
+    if (!request.body) return {};
+    const text = await readBodyText(request);
+    if (text === null) return null;
+    return text.trim() === '' ? {} : parseBodyText(text);
   } catch { return null; }
 }
 
 async function requireActor(
   request: Request, env: Env, action: string, pathname: string,
 ): Promise<Actor | { error: Response }> {
-  const auth = await authenticateRequest(request, env);
+  const auth: unknown = await authenticateRequest(request, env);
+  if (!isRow(auth)) return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
   if (auth.state === 'none' || auth.state === 'invalid') {
     return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
   }
   if (auth.state === 'unverifiable') {
     return { error: errorJson(503, 'provider_not_configured', 'provider_not_configured') };
   }
-  const claimsCountry = parseCountryCode(auth.claims.country);
-  const db = claimsCountry !== null && isSupportedCountry(claimsCountry)
-    ? dbForCountry(env, claimsCountry) : env.DB;
-  if (!db) return { error: dbNotConfigured() };
-  const user = await db.prepare(
-    'SELECT id, country_code, display_name, role, status, deleted_at, ' +
-    'created_at, email_verified_at, phone_verified_at FROM users WHERE id = ?',
-  ).bind(auth.claims.sub).first<UserRow>();
-  if (!user || user.deleted_at !== null) {
+  if (auth.state !== 'valid' || !isRow(auth.claims) ||
+      !cleanId(auth.claims.sub) ||
+      typeof auth.claims.country !== 'string' ||
+      !isSupportedCountry(auth.claims.country) ||
+      exactCountry(auth.claims.country) !== auth.claims.country ||
+      typeof auth.claims.role !== 'string' || !ROLES.includes(auth.claims.role)) {
     return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
   }
-  if (user.status !== 'active') {
+  const claims = auth.claims as { sub: string; country: string; role: string };
+  const db = dbFor(env, claims.country);
+  if (!db) return { error: dbNotConfigured() };
+  const row = firstRow(await db.prepare(
+    'SELECT id, country_code, display_name, role, status, deleted_at, ' +
+    'created_at, email_verified_at, phone_verified_at FROM users WHERE id = ?',
+  ).bind(claims.sub).first());
+  if (!row || row.id !== claims.sub || row.deleted_at !== null) {
+    return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
+  }
+  if (row.status !== 'active') {
     return { error: errorJson(403, 'account_not_active', 'account_not_active') };
   }
-  if (!isSupportedCountry(user.country_code)) {
+  if (typeof row.country_code !== 'string' || !isSupportedCountry(row.country_code) ||
+      exactCountry(row.country_code) !== row.country_code) {
     return { error: errorJson(403, 'account_country_unsupported', 'account_country_unsupported') };
   }
-  return { user, db: dbForCountry(env, user.country_code) ?? db };
+  if (typeof row.role !== 'string' || !ROLES.includes(row.role) ||
+      !cleanText(row.display_name, 1, 500) || !cleanTs(row.created_at)) {
+    return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
+  }
+  const user = row as unknown as UserRow;
+  return { user, db: dbFor(env, user.country_code) ?? db };
 }
 const isActor = (v: Actor | { error: Response }): v is Actor => !('error' in v);
 
 async function currencyFor(db: D1Database, country: string): Promise<string | null> {
-  const row = await db.prepare(
-    'SELECT currency_code FROM countries WHERE code = ? AND is_active = 1',
-  ).bind(country).first<{ currency_code: string }>();
-  return row?.currency_code ?? null;
+  const row = firstRow(await db.prepare(
+    'SELECT code, currency_code, is_active FROM countries WHERE code = ? AND is_active = 1',
+  ).bind(country).first());
+  if (!row || row.code !== country || row.is_active !== 1 ||
+      typeof row.currency_code !== 'string' || !CURRENCY_RE.test(row.currency_code)) {
+    return null;
+  }
+  return row.currency_code;
 }
 
 /** Category/city ids, when supplied, must exist in the resolved
- *  country; a foreign id is a 400, never a silent widening. */
+ *  country; a foreign id is a 400, never a silent widening. The row
+ *  itself is verified, not just its existence. */
 async function validateScopedIds(
   db: D1Database, country: string,
   categoryId: string | null, cityId: string | null,
 ): Promise<Response | null> {
   if (categoryId) {
-    const row = await db.prepare(
-      'SELECT id FROM categories WHERE id = ? AND country_code = ? AND is_active = 1',
-    ).bind(categoryId, country).first();
-    if (!row) return errorJson(400, 'category_not_in_country', 'category_not_in_country');
+    const row = firstRow(await db.prepare(
+      'SELECT id, country_code FROM categories WHERE id = ? AND country_code = ? AND is_active = 1',
+    ).bind(categoryId, country).first());
+    if (!row || row.id !== categoryId || row.country_code !== country) {
+      return errorJson(400, 'category_not_in_country', 'category_not_in_country');
+    }
   }
   if (cityId) {
-    const row = await db.prepare(
-      'SELECT id FROM locations WHERE id = ? AND country_code = ? AND is_active = 1',
-    ).bind(cityId, country).first();
-    if (!row) return errorJson(400, 'city_not_in_country', 'city_not_in_country');
+    const row = firstRow(await db.prepare(
+      'SELECT id, country_code FROM locations WHERE id = ? AND country_code = ? AND is_active = 1',
+    ).bind(cityId, country).first());
+    if (!row || row.id !== cityId || row.country_code !== country) {
+      return errorJson(400, 'city_not_in_country', 'city_not_in_country');
+    }
   }
   return null;
+}
+
+const flagOk = (v: unknown): boolean =>
+  v === null || v === undefined || v === 0 || v === 1 || v === true || v === false;
+const countFieldOk = (v: unknown): boolean =>
+  v === null || v === undefined || cleanInt(v, 0, 1000000000);
+const coordOk = (v: unknown, bound: number): boolean =>
+  v === null || (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= bound);
+const idOrNullOk = (v: unknown): boolean => v === null || v === undefined || cleanId(v);
+
+/** A listing row is served only if every echoed field is a clean,
+ *  bounded scalar, it belongs to the resolved country, and it is
+ *  actually public (active, not deleted, not expired). */
+function cleanListingRow(
+  row: Record<string, unknown>, country: string, expectedId?: string,
+): boolean {
+  if (!cleanId(row.id) || (expectedId !== undefined && row.id !== expectedId)) return false;
+  if (row.country_code !== country || row.status !== 'active' || row.deleted_at !== null) return false;
+  if (!cleanTsOrNull(row.expires_at) ||
+      (row.expires_at !== null && (row.expires_at as number) <= Date.now())) return false;
+  if (!cleanId(row.seller_id) || !idOrNullOk(row.category_id) || !idOrNullOk(row.city_id) ||
+      !idOrNullOk(row.region_id) || !idOrNullOk(row.district_id)) return false;
+  if (!(row.slug === null || row.slug === undefined || cleanSlug(row.slug))) return false;
+  if (!cleanText(row.title, 1, 500) || !cleanText(row.description, 0, 5000, true)) return false;
+  if (!(row.price_minor === null || cleanInt(row.price_minor, 0, 1000000000000))) return false;
+  if (typeof row.currency_code !== 'string' || !CURRENCY_RE.test(row.currency_code)) return false;
+  if (typeof row.price_type !== 'string' || !PRICE_TYPES.includes(row.price_type)) return false;
+  if (!(row.condition === null || row.condition === undefined ||
+        (typeof row.condition === 'string' && CONDITIONS.includes(row.condition)))) return false;
+  if (!(row.attrs_json === null || row.attrs_json === undefined ||
+        (typeof row.attrs_json === 'string' && row.attrs_json.length <= 20000))) return false;
+  if (!coordOk(row.lat, 90) || !coordOk(row.lng, 180)) return false;
+  if ((row.lat === null) !== (row.lng === null)) return false;
+  if (!countFieldOk(row.view_count) || !countFieldOk(row.favorite_count) ||
+      !countFieldOk(row.comment_count)) return false;
+  if (!flagOk(row.contact_hidden) || !flagOk(row.show_phone) ||
+      !flagOk(row.seller_has_phone)) return false;
+  if (!cleanTs(row.sort_at) || !cleanTsOrNull(row.published_at) ||
+      !cleanTsOrNull(row.renewed_at) || !cleanTs(row.created_at) ||
+      !cleanTs(row.updated_at)) return false;
+  if (!(row.version === null || row.version === undefined ||
+        cleanInt(row.version, 0, 1000000000))) return false;
+  return true;
+}
+
+function publicItems(
+  result: unknown, country: string, cap: number, excludeId?: string,
+): Record<string, unknown>[] {
+  const items: Record<string, unknown>[] = [];
+  for (const row of rowsOf(result, cap)) {
+    if (!cleanListingRow(row, country)) continue;
+    if (excludeId !== undefined && row.id === excludeId) continue;
+    const item = publicListing(row as unknown as ListingDbRow);
+    if (isRow(item)) items.push(item as Record<string, unknown>);
+  }
+  return items;
 }
 
 async function loadPublicListing(
   db: D1Database, country: string, id: string,
 ): Promise<(ListingDbRow & { city_name_ar?: string; category_name_ar?: string }) | null> {
-  return db.prepare(
+  const row = firstRow(await db.prepare(
     `SELECT ${LISTING_COLUMNS}, loc.name_ar AS city_name_ar, cat.name_ar AS category_name_ar ` +
     'FROM listings l JOIN users u ON u.id = l.seller_id ' +
     'LEFT JOIN locations loc ON loc.id = l.city_id AND loc.country_code = l.country_code ' +
     'LEFT JOIN categories cat ON cat.id = l.category_id AND cat.country_code = l.country_code ' +
     `WHERE l.id = ? AND ${PUBLIC_PREDICATE}`,
-  ).bind(id, country, Date.now()).first();
+  ).bind(id, country, Date.now()).first());
+  if (!row || !cleanListingRow(row, country, id)) return null;
+  return {
+    ...row,
+    city_name_ar: cleanText(row.city_name_ar, 1, 200) ? row.city_name_ar : undefined,
+    category_name_ar: cleanText(row.category_name_ar, 1, 200) ? row.category_name_ar : undefined,
+  } as ListingDbRow & { city_name_ar?: string; category_name_ar?: string };
 }
 
 // --- Map / nearby -------------------------------------------------------
@@ -202,15 +481,32 @@ async function mapNearby(request: Request, env: Env, url: URL): Promise<Response
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   const { country, explicit } = resolved;
-  const parsed = parseMapBounds(url.searchParams);
+  const boundParams = new URLSearchParams();
+  for (const name of ['min_lat', 'max_lat', 'min_lng', 'max_lng']) {
+    const value = singleParam(url, name, 'bounds_invalid');
+    if (value !== null) {
+      if (value === '' || value !== value.trim()) fail(400, 'bounds_invalid');
+      boundParams.set(name, value);
+    }
+  }
+  const parsed = parseMapBounds(boundParams);
   if ('error' in parsed) return errorJson(400, parsed.error, parsed.error);
-  const limit = parseMapLimit(url.searchParams.get('limit'));
+  const limitRaw = singleParam(url, 'limit', 'limit_invalid');
+  if (limitRaw !== null && (limitRaw === '' || limitRaw !== limitRaw.trim())) {
+    fail(400, 'limit_invalid');
+  }
+  const limit = parseMapLimit(limitRaw);
   if (limit === null) return errorJson(400, 'limit_invalid', 'limit_invalid');
-  const q = url.searchParams.get('q');
-  if (q !== null && q.length > 200) return errorJson(400, 'q_too_long', 'q_too_long');
-  const categoryId = url.searchParams.get('category_id') || null;
-  const cityId = url.searchParams.get('city_id') || null;
-  const db = dbForCountry(env, country);
+  const q = singleParam(url, 'q', 'q_invalid');
+  if (q !== null && (q.length > 200 || CONTROL_OR_BIDI_RE.test(q) || q.trim() === '')) {
+    return errorJson(400, q !== null && q.length > 200 ? 'q_too_long' : 'q_invalid',
+      q !== null && q.length > 200 ? 'q_too_long' : 'q_invalid');
+  }
+  const categoryId = singleParam(url, 'category_id', 'category_id_invalid');
+  const cityId = singleParam(url, 'city_id', 'city_id_invalid');
+  if (categoryId !== null && !cleanId(categoryId)) fail(400, 'category_id_invalid');
+  if (cityId !== null && !cleanId(cityId)) fail(400, 'city_id_invalid');
+  const db = dbFor(env, country);
   if (!db) return dbNotConfigured();
   const scopedError = await validateScopedIds(db, country, categoryId, cityId);
   if (scopedError) return scopedError;
@@ -220,10 +516,11 @@ async function mapNearby(request: Request, env: Env, url: URL): Promise<Response
     'SELECT l.id, l.country_code, l.slug, l.title, l.price_minor, ' +
     'l.currency_code, l.category_id, l.city_id, l.lat, l.lng, l.sort_at ' +
     'FROM listings l ';
-  const fts = q && q.trim() !== ''
+  const fts = q
     ? expandedFtsQuery(q, { country, synonyms: await loadSynonymMap(db, country) })
     : null;
-  if (q && q.trim() !== '' && fts === null) {
+  if (fts !== null && (typeof fts !== 'string' || fts.length > 2000)) fail(500, 'internal_error');
+  if (q && fts === null) {
     // A query with no searchable tokens matches nothing; it must never
     // widen into an unfiltered country map.
     return json({ items: [], country, count: 0 }, 200,
@@ -244,46 +541,77 @@ async function mapNearby(request: Request, env: Env, url: URL): Promise<Response
   if (cityId) { sql += 'AND l.city_id = ? '; binds.push(cityId); }
   sql += 'ORDER BY l.sort_at DESC, l.id DESC LIMIT ?';
   binds.push(limit);
-  const { results } = await db.prepare(sql).bind(...binds)
-    .all<Record<string, unknown> & { lat: number; lng: number; country_code: string }>();
-  const pins = (filterCountryRows(results, country) as typeof results).map((r) => ({
-    id: r.id, slug: r.slug ?? null, title: r.title,
-    price_minor: r.price_minor, currency_code: r.currency_code,
-    category_id: r.category_id, city_id: r.city_id,
-    country_code: country, lat: roundCoord(r.lat), lng: roundCoord(r.lng),
-  }));
+  const result: unknown = await db.prepare(sql).bind(...binds).all();
+  const pins = rowsOf(result, limit)
+    .filter((r) => r.country_code === country && cleanId(r.id) &&
+      cleanText(r.title, 1, 500) &&
+      (r.price_minor === null || cleanInt(r.price_minor, 0, 1000000000000)) &&
+      typeof r.currency_code === 'string' && CURRENCY_RE.test(r.currency_code) &&
+      idOrNullOk(r.category_id) && idOrNullOk(r.city_id) &&
+      typeof r.lat === 'number' && Number.isFinite(r.lat) && Math.abs(r.lat) <= 90 &&
+      typeof r.lng === 'number' && Number.isFinite(r.lng) && Math.abs(r.lng) <= 180 &&
+      cleanTs(r.sort_at))
+    .map((r) => ({
+      id: r.id, slug: cleanSlug(r.slug) ? r.slug : null, title: r.title,
+      price_minor: r.price_minor, currency_code: r.currency_code,
+      category_id: r.category_id ?? null, city_id: r.city_id ?? null,
+      country_code: country,
+      lat: roundCoord(r.lat as number), lng: roundCoord(r.lng as number),
+    }));
   return json({ items: pins, country, count: pins.length }, 200,
     publicCacheHeaders(country, explicit));
 }
 
 // --- Seller public profile + listings -----------------------------------
+function foldDigits(str: string): string {
+  return str.replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (c) => {
+    const cp = c.codePointAt(0) ?? 0;
+    const zero = cp >= 0xff10 ? 0xff10 : cp >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(cp - zero);
+  });
+}
+function strictLimit(url: URL, fallback: number, max: number): number {
+  const raw = singleParam(url, 'limit', 'limit_invalid');
+  if (raw === null) return fallback;
+  const folded = foldDigits(raw);
+  if (!/^[0-9]{1,10}$/.test(folded)) fail(400, 'limit_invalid');
+  const n = Number(folded);
+  if (!Number.isSafeInteger(n) || n < 1) fail(400, 'limit_invalid');
+  return Math.min(n, max);
+}
+const verifiedAt = (v: unknown): boolean => cleanTs(v) && v > 0;
+
 async function sellerProfile(request: Request, env: Env, url: URL, sellerId: string): Promise<Response> {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   const { country, explicit } = resolved;
-  const db = dbForCountry(env, country);
+  const db = dbFor(env, country);
   if (!db) return dbNotConfigured();
   // Country-scoped: a seller whose home country differs is a 404,
-  // indistinguishable from missing/suspended/deleted.
-  const seller = await db.prepare(
+  // indistinguishable from missing/suspended/deleted. The returned row
+  // is verified too, so a query bug cannot relabel a foreign seller.
+  const seller = firstRow(await db.prepare(
     'SELECT id, country_code, display_name, created_at, ' +
     'email_verified_at, phone_verified_at FROM users ' +
     "WHERE id = ? AND country_code = ? AND status = 'active' AND deleted_at IS NULL",
-  ).bind(sellerId, country).first<UserRow>();
-  if (!seller) return sellerNotFound();
-  const countRow = await db.prepare(
+  ).bind(sellerId, country).first());
+  if (!seller || seller.id !== sellerId || seller.country_code !== country ||
+      !cleanText(seller.display_name, 1, 500) || !cleanTs(seller.created_at)) {
+    return sellerNotFound();
+  }
+  const countRow = firstRow(await db.prepare(
     "SELECT COUNT(*) AS n FROM listings WHERE country_code = ? AND seller_id = ? " +
     "AND status = 'active' AND deleted_at IS NULL " +
     'AND (expires_at IS NULL OR expires_at > ?)',
-  ).bind(country, sellerId, Date.now()).first<{ n: number }>();
+  ).bind(country, sellerId, Date.now()).first());
   return json({
     id: seller.id,
     display_name: seller.display_name,
     country_code: country,
     member_since: seller.created_at,
-    email_verified: seller.email_verified_at !== null,
-    phone_verified: seller.phone_verified_at !== null,
-    active_listings: countRow?.n ?? 0,
+    email_verified: verifiedAt(seller.email_verified_at),
+    phone_verified: verifiedAt(seller.phone_verified_at),
+    active_listings: countOf(countRow),
     // Ratings/followers land with slice A; honest nulls, never fake 0.
     rating_avg: null, rating_count: null, followers: null,
   }, 200, publicCacheHeaders(country, explicit));
@@ -293,74 +621,98 @@ async function sellerListings(request: Request, env: Env, url: URL, sellerId: st
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   const { country, explicit } = resolved;
-  const db = dbForCountry(env, country);
+  const limit = strictLimit(url, 20, 60);
+  const db = dbFor(env, country);
   if (!db) return dbNotConfigured();
-  const seller = await db.prepare(
-    "SELECT id FROM users WHERE id = ? AND country_code = ? " +
+  const seller = firstRow(await db.prepare(
+    "SELECT id, country_code FROM users WHERE id = ? AND country_code = ? " +
     "AND status = 'active' AND deleted_at IS NULL",
-  ).bind(sellerId, country).first();
-  if (!seller) return sellerNotFound();
-  const limit = clampLimit(url.searchParams.get('limit'), 20, 60);
+  ).bind(sellerId, country).first());
+  if (!seller || seller.id !== sellerId || seller.country_code !== country) {
+    return sellerNotFound();
+  }
   const now = Date.now();
-  const totalRow = await db.prepare(
+  const totalRow = firstRow(await db.prepare(
     "SELECT COUNT(*) AS n FROM listings WHERE country_code = ? AND seller_id = ? " +
     "AND status = 'active' AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)",
-  ).bind(country, sellerId, now).first<{ n: number }>();
-  const { results } = await db.prepare(
+  ).bind(country, sellerId, now).first());
+  const total = countOf(totalRow);
+  const result: unknown = await db.prepare(
     `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
     `WHERE ${PUBLIC_PREDICATE} AND l.seller_id = ? ` +
     'ORDER BY l.sort_at DESC, l.id DESC LIMIT ?',
-  ).bind(country, now, sellerId, limit).all<ListingDbRow>();
-  const items = (filterCountryRows(results, country) as ListingDbRow[]).map((r) => publicListing(r));
-  return json({ items, total: totalRow?.n ?? 0, country }, 200,
+  ).bind(country, now, sellerId, limit).all();
+  const items = publicItems(result, country, limit);
+  return json({ items, total, country }, 200,
     publicCacheHeaders(country, explicit));
 }
 
 // --- Collections ----------------------------------------------------------
-interface CollectionRow {
-  id: string; country_code: string; owner_id: string; title: string;
-  created_at: number; updated_at: number;
+function cleanCollectionRow(
+  row: Record<string, unknown> | null | undefined, country: string, expectedId?: string,
+): row is Record<string, unknown> {
+  return !!row && cleanId(row.id) &&
+    (expectedId === undefined || row.id === expectedId) &&
+    row.country_code === country && cleanId(row.owner_id) &&
+    cleanText(row.title, 1, 80) && cleanTs(row.created_at) && cleanTs(row.updated_at);
 }
 
-async function collectionView(db: D1Database, row: CollectionRow): Promise<Record<string, unknown>> {
-  const { results: members } = await db.prepare(
+async function collectionView(
+  db: D1Database, row: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const country = row.country_code as string;
+  const membersResult: unknown = await db.prepare(
     'SELECT user_id FROM collection_members WHERE collection_id = ? AND country_code = ? ' +
-    'ORDER BY joined_at ASC, user_id ASC',
-  ).bind(row.id, row.country_code).all<{ user_id: string }>();
-  const { results: items } = await db.prepare(
+    'ORDER BY joined_at ASC, user_id ASC LIMIT ?',
+  ).bind(row.id, country, COLLECTION_MAX_MEMBERS).all();
+  const memberIds: string[] = [];
+  for (const m of rowsOf(membersResult, COLLECTION_MAX_MEMBERS)) {
+    if (cleanId(m.user_id) && !memberIds.includes(m.user_id)) memberIds.push(m.user_id);
+  }
+  const itemsResult: unknown = await db.prepare(
     `SELECT ${LISTING_COLUMNS} FROM collection_items ci ` +
     'JOIN listings l ON l.id = ci.listing_id JOIN users u ON u.id = l.seller_id ' +
     'WHERE ci.collection_id = ? AND ci.country_code = ? AND ' +
     PUBLIC_PREDICATE.replaceAll('l.country_code = ?', 'l.country_code = ci.country_code') +
     ' ORDER BY ci.added_at ASC, l.id ASC LIMIT ?',
-  ).bind(row.id, row.country_code, Date.now(), COLLECTION_MAX_ITEMS).all<ListingDbRow>();
+  ).bind(row.id, country, Date.now(), COLLECTION_MAX_ITEMS).all();
   return {
     id: row.id, title: row.title, owner_id: row.owner_id,
-    country_code: row.country_code, created_at: row.created_at,
-    member_ids: members.map((m) => m.user_id),
-    member_count: members.length,
-    listings: (filterCountryRows(items, row.country_code) as ListingDbRow[]).map((r) => publicListing(r)),
+    country_code: country, created_at: row.created_at,
+    member_ids: memberIds,
+    member_count: memberIds.length,
+    listings: publicItems(itemsResult, country, COLLECTION_MAX_ITEMS),
     note: 'مجموعة مشتركة للتنسيق فقط — الشراء والدفع خارج المنصة مباشرة مع البائع',
   };
 }
 
-function actorCountryMismatch(body: Record<string, unknown>, actor: Actor): Response | null {
-  const raw = body.country_code ?? body.country;
-  if (raw !== undefined && raw !== null && String(raw).trim() !== '' &&
-      String(raw).trim().toUpperCase() !== actor.user.country_code) {
+function actorCountryMismatch(
+  body: Record<string, unknown>, actor: Actor, url?: URL,
+): Response | null {
+  const values = [...bodyCountries(body), ...(url ? queryCountries(url) : [])];
+  const explicit = distinctCountries(values);
+  if (explicit !== null && explicit !== actor.user.country_code) {
     return errorJson(409, 'country_switch_required', 'country_switch_required',
       { account_country: actor.user.country_code });
   }
   return null;
 }
 
-async function createCollection(request: Request, env: Env): Promise<Response> {
+async function createCollection(request: Request, env: Env, url: URL): Promise<Response> {
   const actor = await requireActor(request, env, 'personal', '/api/collections');
   if (!isActor(actor)) return actor.error;
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-  const mismatch = actorCountryMismatch(body, actor);
+  const mismatch = actorCountryMismatch(body, actor, url);
   if (mismatch) return mismatch;
+  if (typeof body.title === 'string' && CONTROL_OR_BIDI_RE.test(body.title)) {
+    return errorJson(400, 'title_invalid', 'title_invalid');
+  }
+  if (Array.isArray(body.listing_ids) &&
+      body.listing_ids.some((id) => typeof id === 'string' &&
+        (id !== id.trim() || !cleanId(id)))) {
+    return errorJson(400, 'listing_ids_invalid', 'listing_ids_invalid');
+  }
   const valid = validateCollectionInput(body);
   if ('error' in valid) return errorJson(400, valid.error, valid.error);
   const country = actor.user.country_code;
@@ -373,123 +725,192 @@ async function createCollection(request: Request, env: Env): Promise<Response> {
   }
   const now = Date.now();
   const id = crypto.randomUUID();
-  const created = await actor.db.prepare(
+  const created: unknown = await actor.db.prepare(
     'INSERT INTO shared_collections (id, country_code, owner_id, title, created_at, updated_at) ' +
     'SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM shared_collections WHERE owner_id = ?) < 50',
   ).bind(id, country, actor.user.id, valid.title, now, now, actor.user.id).run();
-  if ((created.meta?.changes ?? 0) === 0) {
+  const createdChanges = metaChanges(created);
+  if (createdChanges === 0) {
     return errorJson(429, 'collection_limit', 'collection_limit');
   }
-  await actor.db.batch([
-    actor.db.prepare(
-      'INSERT INTO collection_members (collection_id, country_code, user_id, joined_at) VALUES (?, ?, ?, ?)',
-    ).bind(id, country, actor.user.id, now),
-    ...valid.listingIds.map((listingId) => actor.db.prepare(
-      'INSERT INTO collection_items (collection_id, country_code, listing_id, added_by, added_at) ' +
-      'VALUES (?, ?, ?, ?, ?)',
-    ).bind(id, country, listingId, actor.user.id, now)),
-  ]);
-  const row = await actor.db.prepare(
+  if (createdChanges !== 1) fail(500, 'internal_error');
+  try {
+    const batchResult: unknown = await actor.db.batch([
+      actor.db.prepare(
+        'INSERT INTO collection_members (collection_id, country_code, user_id, joined_at) VALUES (?, ?, ?, ?)',
+      ).bind(id, country, actor.user.id, now),
+      ...valid.listingIds.map((listingId) => actor.db.prepare(
+        'INSERT INTO collection_items (collection_id, country_code, listing_id, added_by, added_at) ' +
+        'VALUES (?, ?, ?, ?, ?)',
+      ).bind(id, country, listingId, actor.user.id, now)),
+    ]);
+    if (!Array.isArray(batchResult) ||
+        batchResult.length !== 1 + valid.listingIds.length ||
+        batchResult.some((r) => metaChanges(r) !== 1)) {
+      fail(500, 'internal_error');
+    }
+  } catch (e) {
+    // The collection row exists but its members/items do not: remove
+    // the orphan instead of reporting a half-created collection.
+    try {
+      await actor.db.prepare(
+        'DELETE FROM shared_collections WHERE id = ? AND country_code = ?',
+      ).bind(id, country).run();
+    } catch { /* containment response below stands */ }
+    throw e;
+  }
+  const row = firstRow(await actor.db.prepare(
     'SELECT * FROM shared_collections WHERE id = ? AND country_code = ?',
-  ).bind(id, country).first<CollectionRow>();
-  return jsonNoStore(await collectionView(actor.db, row!), 201);
+  ).bind(id, country).first());
+  if (!cleanCollectionRow(row, country, id) || row.owner_id !== actor.user.id) {
+    fail(500, 'internal_error');
+  }
+  return jsonNoStore(await collectionView(actor.db, row), 201);
 }
 
-async function myCollections(request: Request, env: Env): Promise<Response> {
+async function myCollections(request: Request, env: Env, url: URL): Promise<Response> {
   const actor = await requireActor(request, env, 'personal', '/api/collections/mine');
   if (!isActor(actor)) return actor.error;
+  const mismatch = actorCountryMismatch({}, actor, url);
+  if (mismatch) return mismatch;
   const country = actor.user.country_code;
-  const { results } = await actor.db.prepare(
+  const result: unknown = await actor.db.prepare(
     'SELECT c.* FROM shared_collections c ' +
     'JOIN collection_members m ON m.collection_id = c.id AND m.country_code = c.country_code ' +
     'WHERE m.user_id = ? AND c.country_code = ? ORDER BY c.created_at DESC, c.id DESC LIMIT 50',
-  ).bind(actor.user.id, country).all<CollectionRow>();
+  ).bind(actor.user.id, country).all();
   const items = [];
-  for (const row of filterCountryRows(results, country) as CollectionRow[]) {
+  for (const row of rowsOf(result, 50)) {
+    if (!cleanCollectionRow(row, country)) continue;
     items.push(await collectionView(actor.db, row));
   }
   return jsonNoStore({ country_code: country, items });
 }
 
-async function joinCollection(request: Request, env: Env, collectionId: string): Promise<Response> {
+async function joinCollection(
+  request: Request, env: Env, url: URL, collectionId: string,
+): Promise<Response> {
   const actor = await requireActor(request, env, 'personal', '/api/collections');
   if (!isActor(actor)) return actor.error;
+  const body = await readBodyOptional(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const mismatch = actorCountryMismatch(body, actor, url);
+  if (mismatch) return mismatch;
   const country = actor.user.country_code;
-  const row = await actor.db.prepare(
+  const row = firstRow(await actor.db.prepare(
     'SELECT * FROM shared_collections WHERE id = ? AND country_code = ?',
-  ).bind(collectionId, country).first<CollectionRow>();
-  if (!row) return collectionNotFound();
-  const existing = await actor.db.prepare(
-    'SELECT user_id FROM collection_members WHERE collection_id = ? AND user_id = ?',
-  ).bind(collectionId, actor.user.id).first();
+  ).bind(collectionId, country).first());
+  if (!cleanCollectionRow(row, country, collectionId)) return collectionNotFound();
+  const existing = firstRow(await actor.db.prepare(
+    'SELECT user_id, country_code FROM collection_members ' +
+    'WHERE collection_id = ? AND user_id = ? AND country_code = ?',
+  ).bind(collectionId, actor.user.id, country).first());
+  if (existing !== null &&
+      (existing === undefined || existing.user_id !== actor.user.id ||
+       existing.country_code !== country)) {
+    fail(500, 'internal_error');
+  }
   if (!existing) {
-    const countRow = await actor.db.prepare(
+    const countRow = firstRow(await actor.db.prepare(
       'SELECT COUNT(*) AS n FROM collection_members WHERE collection_id = ? AND country_code = ?',
-    ).bind(collectionId, country).first<{ n: number }>();
-    if ((countRow?.n ?? 0) >= COLLECTION_MAX_MEMBERS) {
+    ).bind(collectionId, country).first());
+    if (countOf(countRow) >= COLLECTION_MAX_MEMBERS) {
       return errorJson(409, 'collection_full', 'collection_full');
     }
-    const joined = await actor.db.prepare(
+    const joined: unknown = await actor.db.prepare(
       'INSERT INTO collection_members (collection_id, country_code, user_id, joined_at) ' +
       'SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM collection_members WHERE collection_id = ? AND country_code = ?) < ?',
     ).bind(collectionId, country, actor.user.id, Date.now(), collectionId, country, COLLECTION_MAX_MEMBERS).run();
-    if ((joined.meta?.changes ?? 0) === 0) {
+    const changes = metaChanges(joined);
+    if (changes === 0) {
       return errorJson(409, 'collection_full', 'collection_full');
     }
+    if (changes !== 1) fail(500, 'internal_error');
   }
   return jsonNoStore(await collectionView(actor.db, row));
 }
 
-async function addCollectionItem(request: Request, env: Env, collectionId: string): Promise<Response> {
+async function addCollectionItem(
+  request: Request, env: Env, url: URL, collectionId: string,
+): Promise<Response> {
   const actor = await requireActor(request, env, 'personal', '/api/collections');
   if (!isActor(actor)) return actor.error;
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const mismatch = actorCountryMismatch(body, actor, url);
+  if (mismatch) return mismatch;
+  if (typeof body.listing_id === 'string' &&
+      (body.listing_id !== body.listing_id.trim() || !cleanId(body.listing_id))) {
+    return errorJson(400, 'listing_id_invalid', 'listing_id_invalid');
+  }
   const listingId = validateListingIdInput(body);
   if (!listingId) return errorJson(400, 'listing_id_invalid', 'listing_id_invalid');
   const country = actor.user.country_code;
-  const row = await actor.db.prepare(
+  const row = firstRow(await actor.db.prepare(
     'SELECT c.* FROM shared_collections c ' +
     'JOIN collection_members m ON m.collection_id = c.id AND m.country_code = c.country_code ' +
     'WHERE c.id = ? AND c.country_code = ? AND m.user_id = ?',
-  ).bind(collectionId, country, actor.user.id).first<CollectionRow>();
-  if (!row) return collectionNotFound();
+  ).bind(collectionId, country, actor.user.id).first());
+  if (!cleanCollectionRow(row, country, collectionId)) return collectionNotFound();
   if (!(await loadPublicListing(actor.db, country, listingId))) {
     return errorJson(404, 'listing_not_found', 'listing_not_found');
   }
-  const existing = await actor.db.prepare(
-    'SELECT listing_id FROM collection_items WHERE collection_id = ? AND listing_id = ?',
-  ).bind(collectionId, listingId).first();
+  const existing = firstRow(await actor.db.prepare(
+    'SELECT listing_id, country_code FROM collection_items ' +
+    'WHERE collection_id = ? AND listing_id = ? AND country_code = ?',
+  ).bind(collectionId, listingId, country).first());
+  if (existing !== null &&
+      (existing === undefined || existing.listing_id !== listingId ||
+       existing.country_code !== country)) {
+    fail(500, 'internal_error');
+  }
   if (!existing) {
-    const countRow = await actor.db.prepare(
+    const countRow = firstRow(await actor.db.prepare(
       'SELECT COUNT(*) AS n FROM collection_items WHERE collection_id = ? AND country_code = ?',
-    ).bind(collectionId, country).first<{ n: number }>();
-    if ((countRow?.n ?? 0) >= COLLECTION_MAX_ITEMS) {
+    ).bind(collectionId, country).first());
+    if (countOf(countRow) >= COLLECTION_MAX_ITEMS) {
       return errorJson(409, 'collection_full', 'collection_full');
     }
-    const added = await actor.db.prepare(
+    const added: unknown = await actor.db.prepare(
       'INSERT INTO collection_items (collection_id, country_code, listing_id, added_by, added_at) ' +
       'SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM collection_items WHERE collection_id = ? AND country_code = ?) < ?',
     ).bind(collectionId, country, listingId, actor.user.id, Date.now(), collectionId, country, COLLECTION_MAX_ITEMS).run();
-    if ((added.meta?.changes ?? 0) === 0) {
+    const changes = metaChanges(added);
+    if (changes === 0) {
       return errorJson(409, 'collection_full', 'collection_full');
     }
+    if (changes !== 1) fail(500, 'internal_error');
   }
   return jsonNoStore(await collectionView(actor.db, row));
 }
 
 // --- Share-pack + neighbors ----------------------------------------------
+function safeSiteUrl(env: Env, url: URL): string {
+  const raw = (env as unknown as Record<string, unknown> | null)?.PUBLIC_SITE_URL;
+  if (typeof raw === 'string' && raw.trim() !== '' && raw === raw.trim() &&
+      !CONTROL_OR_BIDI_RE.test(raw) && !raw.includes(' ')) {
+    try {
+      const parsed = new URL(raw);
+      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+          !parsed.username && !parsed.password && !parsed.search && !parsed.hash &&
+          /^[A-Za-z0-9._~/-]*$/.test(parsed.pathname) &&
+          !parsed.pathname.includes('..')) {
+        return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+      }
+    } catch { /* fall through to request origin */ }
+  }
+  return url.origin;
+}
+
 async function listingSharePack(request: Request, env: Env, url: URL, id: string): Promise<Response> {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   const { country, explicit } = resolved;
-  const db = dbForCountry(env, country);
+  const db = dbFor(env, country);
   if (!db) return dbNotConfigured();
   const row = await loadPublicListing(db, country, id);
   if (!row) return listingNotFound();
-  const siteUrl = env.PUBLIC_SITE_URL && env.PUBLIC_SITE_URL.trim() !== ''
-    ? env.PUBLIC_SITE_URL : url.origin;
-  return json(sharePack({ siteUrl, listing: row }), 200,
+  return json(sharePack({ siteUrl: safeSiteUrl(env, url), listing: row }), 200,
     publicCacheHeaders(country, explicit));
 }
 
@@ -497,72 +918,105 @@ async function listingNeighbors(request: Request, env: Env, url: URL, id: string
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   const { country, explicit } = resolved;
-  const db = dbForCountry(env, country);
+  const db = dbFor(env, country);
   if (!db) return dbNotConfigured();
   const current = await loadPublicListing(db, country, id);
-  if (!current) return listingNotFound();
+  if (!current || !cleanId(current.category_id) || !cleanId(current.city_id) ||
+      !cleanTs(current.sort_at)) {
+    return listingNotFound();
+  }
   const now = Date.now();
-  const brief = (r: ListingDbRow | null) => (r
-    ? { id: r.id, slug: r.slug ?? null, title: r.title, country_code: country }
-    : null);
+  const brief = (row: Record<string, unknown> | null | undefined) => (
+    row && cleanListingRow(row, country) && row.id !== id
+      ? { id: row.id, slug: cleanSlug(row.slug) ? row.slug : null,
+          title: row.title, country_code: country }
+      : null);
   // Neighbors/related are same country + same city + same category;
   // never widened to another city or country when the city is empty.
-  const newer = await db.prepare(
+  const newer = firstRow(await db.prepare(
     `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
     `WHERE ${PUBLIC_PREDICATE} AND l.category_id = ? AND l.city_id = ? AND l.id <> ? ` +
     'AND (l.sort_at > ? OR (l.sort_at = ? AND l.id > ?)) ' +
     'ORDER BY l.sort_at ASC, l.id ASC LIMIT 1',
   ).bind(country, now, current.category_id, current.city_id, id,
-    current.sort_at, current.sort_at, id).first<ListingDbRow>();
-  const older = await db.prepare(
+    current.sort_at, current.sort_at, id).first());
+  const older = firstRow(await db.prepare(
     `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
     `WHERE ${PUBLIC_PREDICATE} AND l.category_id = ? AND l.city_id = ? AND l.id <> ? ` +
     'AND (l.sort_at < ? OR (l.sort_at = ? AND l.id < ?)) ' +
     'ORDER BY l.sort_at DESC, l.id DESC LIMIT 1',
   ).bind(country, now, current.category_id, current.city_id, id,
-    current.sort_at, current.sort_at, id).first<ListingDbRow>();
-  const { results: related } = await db.prepare(
+    current.sort_at, current.sort_at, id).first());
+  const relatedResult: unknown = await db.prepare(
     `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
     `WHERE ${PUBLIC_PREDICATE} AND l.category_id = ? AND l.city_id = ? AND l.id <> ? ` +
     'ORDER BY l.sort_at DESC, l.id DESC LIMIT 12',
-  ).bind(country, now, current.category_id, current.city_id, id).all<ListingDbRow>();
+  ).bind(country, now, current.category_id, current.city_id, id).all();
   return json({
     next: brief(newer), previous: brief(older),
-    related: (filterCountryRows(related, country) as ListingDbRow[]).map((r) => publicListing(r)),
+    related: publicItems(relatedResult, country, 12, id),
     country_code: country, category_id: current.category_id, city_id: current.city_id,
   }, 200, publicCacheHeaders(country, explicit));
 }
 
 // --- Honest AI helpers -----------------------------------------------------
 async function aiHelper(
-  request: Request, env: Env, kind: 'price' | 'valuation' | 'description',
+  request: Request, env: Env, url: URL, kind: 'price' | 'valuation' | 'description',
   listingId: string | null = null,
 ): Promise<Response> {
-  let body: Record<string, unknown> = {};
-  if (request.method === 'POST') {
-    body = (await readBody(request)) ?? {};
-    if (Object.keys(body).length === 0 && request.headers.get('content-length') &&
-        Number(request.headers.get('content-length')) > 0) {
-      return errorJson(400, 'body_invalid', 'body_invalid');
+  const body = await readBodyOptional(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  // Raw-field strictness the shared validator does not cover: padded /
+  // control-laden / null known fields and conflicting aliases are
+  // rejected, never trimmed or silently resolved to one alias.
+  for (const key of ['category', 'category_id', 'subcategory', 'subcategory_id', 'city', 'city_id']) {
+    if (key in body && (typeof body[key] !== 'string' ||
+        (body[key] as string) !== (body[key] as string).trim() ||
+        CONTROL_OR_BIDI_RE.test(body[key] as string))) {
+      return errorJson(400, `${key}_invalid`, `${key}_invalid`);
+    }
+  }
+  for (const key of ['title', 'description', 'text']) {
+    if (key in body && (typeof body[key] !== 'string' ||
+        (key === 'title' ? CONTROL_OR_BIDI_RE : TEXT_CONTROL_RE)
+          .test(body[key] as string))) {
+      return errorJson(400, `${key}_invalid`, `${key}_invalid`);
+    }
+  }
+  if ('price' in body && (typeof body.price !== 'number' ||
+      !Number.isFinite(body.price) || body.price < 0 || body.price > 1000000000000)) {
+    return errorJson(400, 'price_invalid', 'price_invalid');
+  }
+  for (const [label, idKey] of [['category', 'category_id'],
+                                ['subcategory', 'subcategory_id'],
+                                ['city', 'city_id']] as const) {
+    if (label in body && idKey in body && body[label] !== body[idKey]) {
+      return errorJson(400, `${label}_conflict`, `${label}_conflict`);
     }
   }
   const valid = validateAiInput(body);
   if ('error' in valid) return errorJson(400, valid.error, valid.error);
-  const resolved = resolveBodyCountry(request, env, body.country_code ?? body.country);
+  const resolved = resolveBodyCountry(request, env, body, url);
   if ('error' in resolved) return resolved.error;
   const { country } = resolved;
-  const db = dbForCountry(env, country);
-  const categoryId = (valid.value.category_id ?? valid.value.category ?? null) as string | null;
-  const cityId = (valid.value.city_id ?? valid.value.city ?? null) as string | null;
+  const db = dbFor(env, country);
   // Scoped-id validation only for id-shaped values present in DB seed;
   // legacy slug-shaped category/city strings are accepted as labels
-  // (no estimate is produced either way in this slice).
-  if (db && categoryId && valid.value.category_id) {
-    const scopedError = await validateScopedIds(db, country, categoryId, null);
-    if (scopedError) return scopedError;
+  // (no estimate is produced either way in this slice). An id that
+  // cannot be checked because no DB is wired fails closed, never
+  // silently accepted.
+  const scopedIds: [string, string][] = [];
+  for (const [kind2, key] of [['category', 'category_id'],
+                              ['category', 'subcategory_id'],
+                              ['city', 'city_id']] as const) {
+    const v = valid.value[key];
+    if (typeof v === 'string' && v !== '') scopedIds.push([kind2, v]);
   }
-  if (db && cityId && valid.value.city_id) {
-    const scopedError = await validateScopedIds(db, country, null, cityId);
+  if (scopedIds.length > 0 && !db) return dbNotConfigured();
+  for (const [kind2, scopedId] of scopedIds) {
+    const scopedError = await validateScopedIds(
+      db!, country, kind2 === 'category' ? scopedId : null,
+      kind2 === 'city' ? scopedId : null);
     if (scopedError) return scopedError;
   }
   const currency = db ? await currencyFor(db, country) : null;
@@ -575,7 +1029,7 @@ async function listingValuation(request: Request, env: Env, url: URL, id: string
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   const { country } = resolved;
-  const db = dbForCountry(env, country);
+  const db = dbFor(env, country);
   if (!db) return dbNotConfigured();
   const row = await loadPublicListing(db, country, id);
   if (!row) return listingNotFound();
@@ -584,15 +1038,29 @@ async function listingValuation(request: Request, env: Env, url: URL, id: string
 
 // --- Router ------------------------------------------------------------------
 function safeDecode(segment: string): string | null {
-  try { return decodeURIComponent(segment); } catch { return null; }
+  try {
+    const decoded = decodeURIComponent(segment);
+    return cleanId(decoded) ? decoded : null;
+  } catch { return null; }
 }
 
-/** Returns a Response for slice B routes, or null when not ours. */
-export async function handleDiscoveryRoute(
+const DISCOVERY_PATHS = new Set([
+  '/api/listings/map/nearby', '/api/listings/suggest-price', '/api/valuation',
+  '/api/ai/listing-autofill', '/api/ai/providers/status',
+  '/api/geo/detect-country', '/api/geo/reverse',
+  '/api/collections', '/api/collections/mine',
+]);
+const COLLECTION_ACTION_RE = /^\/api\/collections\/([^/]+)\/(join|items)$/;
+const SELLER_LISTINGS_RE = /^\/api\/sellers\/([^/]+)\/listings$/;
+const SELLER_RE = /^\/api\/sellers\/([^/]+)$/;
+const LISTING_SUB_RE = /^\/api\/listings\/([^/]+)\/(share-pack|neighbors|valuation)$/;
+
+async function routeDiscovery(
   request: Request, env: Env, url: URL,
 ): Promise<Response | null> {
   const { pathname } = url;
-  const rawMethod = request.method.toUpperCase();
+  const rawMethod = typeof request.method === 'string'
+    ? request.method.toUpperCase() : '';
   const method = rawMethod === 'HEAD' ? 'GET' : rawMethod;
 
   if (pathname === '/api/listings/map/nearby') {
@@ -601,17 +1069,19 @@ export async function handleDiscoveryRoute(
   }
   if (pathname === '/api/listings/suggest-price') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
-    return aiHelper(request, env, 'price');
+    return aiHelper(request, env, url, 'price');
   }
   if (pathname === '/api/valuation') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
-    return aiHelper(request, env, 'valuation');
+    return aiHelper(request, env, url, 'valuation');
   }
   if (pathname === '/api/ai/listing-autofill') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     const actor = await requireActor(request, env, 'publish', pathname);
     if (!isActor(actor)) return actor.error;
-    return aiHelper(request, env, 'description');
+    const mismatch = actorCountryMismatch({}, actor, url);
+    if (mismatch) return mismatch;
+    return aiHelper(request, env, url, 'description');
   }
   if (pathname === '/api/ai/providers/status') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
@@ -623,49 +1093,59 @@ export async function handleDiscoveryRoute(
   if (pathname === '/api/geo/detect-country') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
     const cf = (request as unknown as { cf?: { country?: unknown } }).cf;
-    // Per-visitor answer: never shared-cacheable.
-    return jsonNoStore(geoDetectBody(cf?.country));
+    // Per-visitor answer: never shared-cacheable. Only an exact
+    // two-letter cf value is echoed; garbage is never reflected.
+    const cfCountry = exactCountry(cf?.country);
+    return jsonNoStore(geoDetectBody(cfCountry ?? undefined));
   }
   if (pathname === '/api/geo/reverse') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
-    const parsed = parseReverseParams(url.searchParams);
+    const params = new URLSearchParams();
+    for (const name of ['lat', 'lng', 'lang']) {
+      const value = singleParam(url, name, name === 'lang' ? 'lang_invalid' : 'lat_lng_invalid');
+      if (value !== null) {
+        if (value === '' || value !== value.trim()) {
+          fail(400, name === 'lang' ? 'lang_invalid' : 'lat_lng_invalid');
+        }
+        params.set(name, value);
+      }
+    }
+    const parsed = parseReverseParams(params);
     if ('error' in parsed) return errorJson(400, parsed.error, parsed.error);
     return jsonNoStore(geoReverseBody());
   }
   if (pathname === '/api/collections') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
-    return createCollection(request, env);
+    return createCollection(request, env, url);
   }
   if (pathname === '/api/collections/mine') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
-    return myCollections(request, env);
+    return myCollections(request, env, url);
   }
-  const collectionAction = pathname.match(/^\/api\/collections\/([^/]+)\/(join|items)$/);
+  const collectionAction = pathname.match(COLLECTION_ACTION_RE);
   if (collectionAction) {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     const id = safeDecode(collectionAction[1]!);
     if (id === null) return collectionNotFound();
     return collectionAction[2] === 'join'
-      ? joinCollection(request, env, id)
-      : addCollectionItem(request, env, id);
+      ? joinCollection(request, env, url, id)
+      : addCollectionItem(request, env, url, id);
   }
-  const sellerListingsMatch = pathname.match(/^\/api\/sellers\/([^/]+)\/listings$/);
+  const sellerListingsMatch = pathname.match(SELLER_LISTINGS_RE);
   if (sellerListingsMatch) {
     if (method !== 'GET') return methodNotAllowed(['GET']);
     const id = safeDecode(sellerListingsMatch[1]!);
     if (id === null) return sellerNotFound();
     return sellerListings(request, env, url, id);
   }
-  const sellerMatch = pathname.match(/^\/api\/sellers\/([^/]+)$/);
+  const sellerMatch = pathname.match(SELLER_RE);
   if (sellerMatch) {
     if (method !== 'GET') return methodNotAllowed(['GET']);
     const id = safeDecode(sellerMatch[1]!);
     if (id === null) return sellerNotFound();
     return sellerProfile(request, env, url, id);
   }
-  const listingSub = pathname.match(
-    /^\/api\/listings\/([^/]+)\/(share-pack|neighbors|valuation)$/,
-  );
+  const listingSub = pathname.match(LISTING_SUB_RE);
   if (listingSub) {
     if (method !== 'GET') return methodNotAllowed(['GET']);
     const id = safeDecode(listingSub[1]!);
@@ -675,4 +1155,23 @@ export async function handleDiscoveryRoute(
     return listingValuation(request, env, url, id);
   }
   return null;
+}
+
+/** Returns a Response for slice B routes, or null when not ours.
+ *  Containment: any throw inside our routes becomes a generic 500;
+ *  internal messages never leave the handler. */
+export async function handleDiscoveryRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response | null> {
+  const pathname = typeof url?.pathname === 'string' ? url.pathname : '';
+  const ours = DISCOVERY_PATHS.has(pathname) ||
+    COLLECTION_ACTION_RE.test(pathname) || SELLER_LISTINGS_RE.test(pathname) ||
+    SELLER_RE.test(pathname) || LISTING_SUB_RE.test(pathname);
+  if (!ours) return null;
+  try {
+    return await routeDiscovery(request, env, url);
+  } catch (e) {
+    if (e instanceof RouteError) return errorJson(e.status, e.code, e.code, e.extra);
+    return internalError();
+  }
 }
