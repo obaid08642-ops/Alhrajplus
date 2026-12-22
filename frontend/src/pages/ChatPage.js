@@ -22,6 +22,7 @@ import { compressImageFile } from "@/lib/mediaCompression";
 import { playNotificationSound } from "@/lib/notificationSound";
 import "@/styles/chat.css";
 import { toast } from "sonner";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 /** Format a timestamp into "اليوم"، "أمس"، or "DD/MM/YYYY". */
 function dateLabel(iso, lang = "ar") {
@@ -84,7 +85,7 @@ function linkify(text) {
 
 
 /** Single message bubble — memoised so list updates don't rerender history. */
-const Bubble = ({ m, mine, myId, firstOfRun, onReply, onImageClick, onTranslate, translation, isTranslating, onReact, onDelete, onDeleteForMe, onRetry, onStopLiveShare, onEdit, onStar, onForward }) => {
+const Bubble = ({ m, mine, myId, firstOfRun, onReply, onImageClick, onTranslate, translation, isTranslating, onReact, onDelete, onDeleteForMe, onRetry, onStopLiveShare, onEdit, onStar, onForward, onPin, isPinned }) => {
     const call = m.system_type === "call" ? m.call : null;
     const liveShare = m.location?.live_share_id;
     // Swipe-to-reply touch handler — simple horizontal drag detection
@@ -163,6 +164,13 @@ const Bubble = ({ m, mine, myId, firstOfRun, onReply, onImageClick, onTranslate,
                                     className="text-[11px] text-[var(--text-muted)] hover:underline px-1.5"
                                     data-testid={`star-${m.id}`}
                                 >{(m.starred_by || []).includes(myId) ? tr("إلغاء التمييز") : tr("تمييز بنجمة")}</button>
+                            )}
+                            {!m.deleted && !String(m.id).startsWith("tmp_") && (
+                                <button
+                                    onClick={(e) => { e.stopPropagation(); onPin?.(m); setShowReactStrip(false); }}
+                                    className="text-[11px] text-[var(--text-muted)] hover:underline px-1.5"
+                                    data-testid={`pin-${m.id}`}
+                                >{isPinned ? tr("إلغاء تثبيت الرسالة") : tr("تثبيت الرسالة")}</button>
                             )}
                             {!m.deleted && !String(m.id).startsWith("tmp_") && (
                                 <button
@@ -263,6 +271,7 @@ const Bubble = ({ m, mine, myId, firstOfRun, onReply, onImageClick, onTranslate,
                         <Languages className="inline w-3 h-3" /> {isTranslating ? "..." : tr("ترجم")}
                     </button>
                 )}
+                {isPinned && <Pin className="inline w-3 h-3 text-[var(--primary)]" data-testid={`pinned-${m.id}`} />}
                 {(m.starred_by || []).includes(myId) && <Star className="inline w-3 h-3 text-amber-500 fill-current" data-testid={`starred-${m.id}`} />}
                 {m.edited_at && <span className="italic" data-testid={`edited-${m.id}`}>{tr("تم التعديل")}</span>}
                 <span>{new Date(m.ts).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}</span>
@@ -330,6 +339,31 @@ export default function ChatPage() {
             const { data } = await api.get("/chat/starred");
             setStarred(Array.isArray(data) ? data : (data?.items || []));
         } catch (_) { setStarred([]); }
+    };
+    const [pinnedMsgs, setPinnedMsgs] = useState([]);
+    useEffect(() => {
+        if (!activeConvoId) { setPinnedMsgs([]); return undefined; }
+        let cancelled = false;
+        api.get(`/chat/conversations/${activeConvoId}/pinned`)
+            .then(({ data }) => { if (!cancelled) setPinnedMsgs(Array.isArray(data?.messages) ? data.messages : []); })
+            .catch(() => { if (!cancelled) setPinnedMsgs([]); });
+        return () => { cancelled = true; };
+    }, [activeConvoId]);
+    const togglePin = async (msg) => {
+        const isPinned = pinnedMsgs.some((x) => x.id === msg.id);
+        try {
+            const { data } = await api.post(`/chat/messages/${msg.id}/pin`, { pinned: !isPinned });
+            const ids = Array.isArray(data?.pinned_message_ids) ? data.pinned_message_ids : null;
+            setPinnedMsgs((prev) => {
+                const next = data?.pinned ? [msg, ...prev.filter((x) => x.id !== msg.id)]
+                    : prev.filter((x) => x.id !== msg.id);
+                return ids ? next.filter((x) => ids.includes(x.id))
+                    .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)) : next;
+            });
+        } catch (e) {
+            toast.error(e?.response?.status === 409
+                ? tr("الحد الأقصى 5 رسائل مثبتة") : tr("تعذر تثبيت الرسالة"));
+        }
     };
     const [privacy, setPrivacy] = useState(null);
     const [showPrivacy, setShowPrivacy] = useState(false);
@@ -426,11 +460,13 @@ export default function ChatPage() {
     // localStorage outbox. Flush on open and on browser "online";
     // blocked messages are never enqueued (see send()).
     useEffect(() => {
-        if (!user || !activeConvoId || typeof window === "undefined") return undefined;
+        const queueConvoId = activeConvoId
+            || (activeOther?.id ? `new_${activeOther.id}_${initialListing || "direct"}` : null);
+        if (!user || !queueConvoId || typeof window === "undefined") return undefined;
         const screenQueue = createScreenQueue({
             storage: window.localStorage,
             countryCode: country || user.country_code,
-            convoId: activeConvoId,
+            convoId: queueConvoId,
             isOnline: () => navigator.onLine,
             send: async (payload) => {
                 const { data } = await api.post("/chat/send", {
@@ -444,10 +480,26 @@ export default function ChatPage() {
         });
         screenQueueRef.current = screenQueue;
         if (!screenQueue) return undefined;
+        // Restore queued bubbles after reload so offline sends are
+        // visible (not just silently flushed), deduped by client id.
+        screenQueue.pending().then((items) => {
+            if (!items?.length) return;
+            setMessages((prev) => {
+                const known = new Set(prev.map((x) => x.client_message_id).filter(Boolean));
+                const restored = items.filter((i) => !known.has(i.client_msg_id)).map((i) => ({
+                    id: `tmp_${i.client_msg_id}`, client_message_id: i.client_msg_id,
+                    sender_id: user.id, receiver_id: i.receiver_id, listing_id: i.listing_id,
+                    text: i.text, reply_to: i.reply_to ? { id: i.reply_to } : null,
+                    ts: i.created_at ? new Date(i.created_at).toISOString() : new Date().toISOString(),
+                    pending: true, queued: true,
+                }));
+                return restored.length ? [...prev, ...restored] : prev;
+            });
+        }).catch(() => {});
         screenQueue.flush().catch(() => {});
         const unbind = screenQueue.bindOnline(window);
         return () => { unbind(); if (screenQueueRef.current === screenQueue) screenQueueRef.current = null; };
-    }, [user, activeConvoId, country]);
+    }, [user, activeConvoId, activeOther?.id, initialListing, country]);
 
     // ----------- Scrolling helpers -----------
     const handleScroll = () => {
@@ -755,6 +807,19 @@ export default function ChatPage() {
         setTimeout(() => scrollToBottom(true), 20);
         setTimeout(() => inputRef.current?.focus(), 30);
 
+        if (text && !extra.image && !extra.voice && !extra.location
+            && typeof navigator !== "undefined" && !navigator.onLine
+            && screenQueueRef.current) {
+            const item = await screenQueueRef.current.queue.enqueue({
+                receiver_id: activeOther.id, listing_id: initialListing || null,
+                text, reply_to: replySnapshot?.id || null,
+                client_message_id: clientMessageId,
+            }).catch(() => null);
+            setMessages((m) => m.map((x) => x.id === tmpId
+                ? (item ? { ...x, pending: true, queued: true, failed: false }
+                        : { ...x, pending: false, failed: true }) : x));
+            return;
+        }
         try {
             const { data: msg } = await api.post("/chat/send", {
                 receiver_id: activeOther.id,
@@ -857,10 +922,10 @@ export default function ChatPage() {
             }
         } catch (_) { toast.error(tr("فشل الرفع")); }
     };
-    const sendLiveLocation = () => {
+    const sendLiveLocation = async () => {
         if (!activeOther?.id) return;
         if (!navigator.geolocation) { toast.error(tr("المتصفح لا يدعم تحديد الموقع")); return; }
-        if (!window.confirm(tr("شارك موقعك الحي لمدة 15 دقيقة. هل تريد المتابعة؟"))) return;
+        if (!await confirmDialog(tr("شارك موقعك الحي لمدة 15 دقيقة. هل تريد المتابعة؟"))) return;
         navigator.geolocation.getCurrentPosition(
             async (pos) => {
                 try {
@@ -945,9 +1010,9 @@ export default function ChatPage() {
             toast.success(tr("تم إيقاف مشاركة الموقع الحي"));
         } catch (_) { toast.error(tr("تعذر إيقاف مشاركة الموقع الحي")); }
     };
-    const sendLocation = () => {
+    const sendLocation = async () => {
         if (!navigator.geolocation) { toast.error(tr("المتصفح لا يدعم تحديد الموقع")); return; }
-        if (!window.confirm(tr("شارك موقعك فقط بعد الاتفاق على الصفقة. هل تريد المتابعة؟"))) return;
+        if (!await confirmDialog(tr("شارك موقعك فقط بعد الاتفاق على الصفقة. هل تريد المتابعة؟"))) return;
         navigator.geolocation.getCurrentPosition(
             (pos) => send({ text: "📍 موقعي", location: { lat: pos.coords.latitude, lng: pos.coords.longitude } }),
             () => toast.error(tr("تعذر الوصول للموقع"))
@@ -1160,7 +1225,7 @@ export default function ChatPage() {
                                 <button onClick={() => { setStartVideo(true); setStartCall(true); }} className="w-9 h-9 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة فيديو")} data-testid="video-call-btn">
                                     <Video className="w-4 h-4" />
                                 </button>
-                                <button onClick={async () => { if (!window.confirm(tr("سيتم حذف هذه المحادثة لديك فقط. متابعة؟"))) return; try { await api.delete(`/chat/conversations/${activeConvoId}`); setConvos(prev => prev.filter(c => c.id !== activeConvoId)); setMessages([]); setActiveConvoId(null); setActiveOther(null); } catch (_) { toast.error(tr("تعذر حذف المحادثة")); } }} className="w-9 h-9 rounded-full bg-red-500/10 text-red-600 hover:bg-red-500/20 flex items-center justify-center shrink-0" aria-label={tr("حذف المحادثة لدي")} data-testid="delete-conversation-for-me-btn"><Trash2 className="w-4 h-4" /></button>
+                                <button onClick={async () => { if (!await confirmDialog(tr("سيتم حذف هذه المحادثة لديك فقط. متابعة؟"))) return; try { await api.delete(`/chat/conversations/${activeConvoId}`); setConvos(prev => prev.filter(c => c.id !== activeConvoId)); setMessages([]); setActiveConvoId(null); setActiveOther(null); } catch (_) { toast.error(tr("تعذر حذف المحادثة")); } }} className="w-9 h-9 rounded-full bg-red-500/10 text-red-600 hover:bg-red-500/20 flex items-center justify-center shrink-0" aria-label={tr("حذف المحادثة لدي")} data-testid="delete-conversation-for-me-btn"><Trash2 className="w-4 h-4" /></button>
                             </div>
 
                             {/* Listing context card — shown when chat was opened from a listing */}
@@ -1210,6 +1275,18 @@ export default function ChatPage() {
                                     )}
                                 </div>
                             )}
+                            {pinnedMsgs.length > 0 && (
+                                <div className="mx-3 mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3 space-y-1" data-testid="chat-pinned-messages">
+                                    <p className="flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)]"><Pin className="w-3.5 h-3.5" /> {tr("رسائل مثبتة")} ({pinnedMsgs.length})</p>
+                                    {pinnedMsgs.map((pm) => (
+                                        <button key={pm.id} type="button" data-testid={`pinned-jump-${pm.id}`}
+                                            onClick={() => document.querySelector(`[data-testid="msg-${pm.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                                            className="block w-full text-start text-sm truncate hover:underline">
+                                            {pm.text || (pm.image ? tr("صورة") : pm.voice ? tr("رسالة صوتية") : tr("رسالة"))}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                             <div className="px-3 pt-3"><BlockStatusBanner userId={activeOther.id} onStatus={setPeerBlocked} /></div>
                             <ChatSafetyBanner messages={messages} currentUserId={user.id} />
                             <ChatBlockedNotice blocked={chatBlocked?.verdict} draftText={chatBlocked?.draft} receiverId={activeOther?.id} onDismiss={() => setChatBlocked(null)} />
@@ -1243,7 +1320,7 @@ export default function ChatPage() {
                                 ) : (
                                     <Bubble
                                         key={row.id} m={row.m} mine={row.m.sender_id === user.id} myId={user.id} firstOfRun={row.firstOfRun}
-                                        onForward={setForwardSrc} onEdit={(msg) => { setEditing(msg); setReplyTo(null); setInput(msg.text || ""); setTimeout(() => inputRef.current?.focus(), 30); }} onStar={toggleStar}
+                                        onForward={setForwardSrc} onPin={togglePin} isPinned={pinnedMsgs.some((x) => x.id === row.m.id)} onEdit={(msg) => { setEditing(msg); setReplyTo(null); setInput(msg.text || ""); setTimeout(() => inputRef.current?.focus(), 30); }} onStar={toggleStar}
                                         onReply={setReplyTo} onImageClick={setImgPreview}
                                         onTranslate={translateMsg} translation={translations[row.m.id]} isTranslating={translating === row.m.id}
                                         onDelete={async (msg) => {

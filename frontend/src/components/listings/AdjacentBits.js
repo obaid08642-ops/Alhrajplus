@@ -12,6 +12,7 @@ import {
     CASH_DIFFERENCE_LABELS, MODE_LABELS, bundleTotals, isReserved,
     labelOf, modeOf,
 } from "@/lib/adjacent";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // Final sweep Phase A web bits: mode badges/blocks for cards and
 // detail, reserve/rental/bundle/deal actions, and the live auction
@@ -634,8 +635,8 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
                         </button>
                     )}
                     <button type="button" disabled={busy}
-                        onClick={() => {
-                            const pinned = window.prompt(
+                        onClick={async () => {
+                            const pinned = await promptDialog(
                                 tr("الرسالة المثبتة (فارغة للإزالة)"),
                                 room.pinned_message || "");
                             if (pinned !== null) {

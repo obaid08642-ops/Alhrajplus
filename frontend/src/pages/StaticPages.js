@@ -9,6 +9,7 @@ import { APEX_HOST, CONTACT_EMAIL, SUPPORT_EMAIL } from "@/lib/siteConfig";
 import NotificationsPanel from "@/components/NotificationsPanel";
 import { SessionsPanel, ResendVerificationButton } from "@/components/account/AccountPanels";
 import { toast } from "sonner";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 function MfaSecurityPanel() {
     const { tr } = useI18n();
@@ -53,7 +54,7 @@ export function SettingsPage() {
     ];
 
     const deleteAccount = async () => {
-        if (!window.confirm(tr("سيتم تعطيل حسابك. هل أنت متأكد؟"))) return;
+        if (!await confirmDialog(tr("سيتم تعطيل حسابك. هل أنت متأكد؟"))) return;
         try {
             await api.post("/auth/request-account-deletion");
             toast.success(tr("تم استلام طلب حذف الحساب. سيتم مراجعته من قبل الإدارة خلال 48 ساعة."));

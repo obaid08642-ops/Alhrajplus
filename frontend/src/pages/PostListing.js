@@ -32,6 +32,8 @@ import {
     selectionToIds, selectionNames, selectionCoords,
     fetchSelectionById, resolveLegacySelection,
 } from "@/lib/locationSelection";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import { stashPendingAction } from "@/lib/guestGate";
 
 export default function PostListing() {
     const nav = useNavigate();
@@ -138,7 +140,7 @@ export default function PostListing() {
     const originalDisclosureRef = useRef(null);
 
     useEffect(() => {
-        if (!loading && !user) nav("/login");
+        if (!loading && !user) { stashPendingAction(window.localStorage, "publish", {}); nav("/login?returnTo=%2Fpost"); }
     }, [loading, user, nav]);
 
     useEffect(() => {
@@ -201,7 +203,7 @@ export default function PostListing() {
     // Category change (closure items 1/12): preserve every compatible
     // typed field + media/location/contact/title/price; confirm with the
     // dropped-field list only when something would actually be lost.
-    const chooseCategory = (categoryKey, subcategoryKey = "", extraFields = {}, opts = {}) => {
+    const chooseCategory = async (categoryKey, subcategoryKey = "", extraFields = {}, opts = {}) => {
         const current = formRef.current || form;
         const { fields: kept, dropped } = preserveCompatibleFields({
             categories: safeCategories, categoryKey, subcategoryKey,
@@ -210,7 +212,7 @@ export default function PostListing() {
         if (dropped.length && current.category && current.category !== categoryKey
             && !opts.skipConfirm) {
             const labels = droppedFieldLabels(dropped, safeCategories, pickLabel);
-            const ok = window.confirm(
+            const ok = await confirmDialog(
                 `${tr("تغيير الفئة سيحذف هذه الحقول غير المتوافقة:")} ${labels.join("، ")}\n${tr("سيتم الاحتفاظ بالصور والموقع والتواصل وبقية الحقول. متابعة؟")}`);
             if (!ok) return false;
         }
@@ -1124,7 +1126,7 @@ export default function PostListing() {
     // Discard the CURRENT draft (stage 2, with confirm): create flow
     // resets to a blank form; edit flow reverts to the live listing.
     const discardCurrentDraft = async () => {
-        if (!window.confirm(tr("هل تريد حذف المسودة الحالية نهائيًا؟"))) return;
+        if (!await confirmDialog(tr("هل تريد حذف المسودة الحالية نهائيًا؟"))) return;
         const id = draftMetaRef.current?.id;
         try { if (id) await api.delete(`/users/me/listing-drafts/${id}`); } catch (_) {}
         try { if (localDraftKey) localStorage.removeItem(localDraftKey); } catch (_) {}
@@ -1401,10 +1403,10 @@ export default function PostListing() {
             return r;
         });
     };
-    const applyAiSuggestion = (kind, payload) => {
+    const applyAiSuggestion = async (kind, payload) => {
         if (kind === "category") {
             // Preserve compatible typed fields; warn only on real loss.
-            const ok = chooseCategory(payload.category, payload.subcategory || "",
+            const ok = await chooseCategory(payload.category, payload.subcategory || "",
                 { ...(form.custom_fields?.is_story ? { is_story: true } : {}),
                   ...(form.custom_fields?.is_auction ? { is_auction: true } : {}) });
             if (ok) setAiReview((r) => r ? { ...r, category_key: "", subcategory_key: "" } : r);
@@ -1864,7 +1866,7 @@ export default function PostListing() {
                                         </div>
                                     </button>
                                     <span className="text-[11px] font-arabic font-bold text-[var(--primary)]">{tr("استئناف")}</span>
-                                    <button type="button" data-testid={`draft-discard-${d.id}`} onClick={() => { if (window.confirm(tr("هل تريد حذف المسودة الحالية نهائيًا؟"))) discardDraft(d); }} className="p-1.5 text-[var(--danger)]" aria-label={tr("حذف المسودة")}>
+                                    <button type="button" data-testid={`draft-discard-${d.id}`} onClick={async () => { if (await confirmDialog(tr("هل تريد حذف المسودة الحالية نهائيًا؟"))) discardDraft(d); }} className="p-1.5 text-[var(--danger)]" aria-label={tr("حذف المسودة")}>
                                         <Trash2 className="w-4 h-4" />
                                     </button>
                                 </div>
