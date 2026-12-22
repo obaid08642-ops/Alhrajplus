@@ -8,7 +8,7 @@ import { handlePhase6Route, notifyUser, runPhase6Cron, pushChatMessage, isQuietH
 import { normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 
-const KEY = 'test-signing-key-phase6';
+const KEY = 'test-signing-key-phase6-notifications';
 let currentDb = null;
 
 function d1Shim(db) {

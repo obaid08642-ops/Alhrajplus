@@ -7,7 +7,7 @@ import { handlePhase5CoinsRoute, awardPublishCoins } from '../src/phase5-coins.t
 import { normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 
-const KEY = 'test-signing-key-groupc57-coins';
+const KEY = 'test-signing-key-groupc57-coins-coins';
 function d1Shim(db) {
   return { prepare(sql) { const stmt = db.prepare(sql);
     const wrap = (v) => ({ bind: (...m) => wrap([...v, ...m]),

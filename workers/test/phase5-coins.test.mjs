@@ -17,7 +17,7 @@ import {
 import { normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 
-const KEY = 'test-signing-key-phase5-coins';
+const KEY = 'test-signing-key-phase5-coins-coins-suite';
 const DAY = 86400_000;
 const req = (path, init) => new Request(`https://api.invalid${path}`, init);
 const call = (db, path, init, extraEnv = {}) => handlePhase5CoinsRoute(

@@ -19,7 +19,7 @@ import {
   recommendedSplit, storyAttrs, validateCommentEditInput,
 } from '../src/social.mjs';
 
-const KEY = 'test-signing-key-phase2-social';
+const KEY = 'test-signing-key-phase2-social-social';
 
 let currentDb = null;
 async function mintSession(sub, country, role = 'user') {

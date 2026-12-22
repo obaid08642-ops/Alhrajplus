@@ -11,7 +11,7 @@ import { rateLimit } from '../src/rate-limit.ts';
 import { normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 
-const KEY = 'test-signing-key-groupc57';
+const KEY = 'test-signing-key-groupc57-gaps-suite';
 function d1Shim(db) {
   return { prepare(sql) { const stmt = db.prepare(sql);
     const wrap = (v) => ({ bind: (...m) => wrap([...v, ...m]),

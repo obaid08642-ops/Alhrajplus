@@ -12,7 +12,7 @@ import {
 import { normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 
-const KEY = 'test-signing-key-phase4-offers';
+const KEY = 'test-signing-key-phase4-offers-offers';
 const req = (path, init) => new Request(`https://api.invalid${path}`, init);
 
 function d1Shim(db) {

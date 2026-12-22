@@ -21,7 +21,7 @@ import {
   validateSavedSearchInput,
 } from '../src/engagement.mjs';
 
-const KEY = 'test-signing-key-phase2-sliceA';
+const KEY = 'test-signing-key-phase2-sliceA-engagement';
 
 let currentDb = null;
 async function mintSession(sub, country, role = 'user') {
