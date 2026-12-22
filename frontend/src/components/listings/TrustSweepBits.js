@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BadgeCheck, Camera, HandCoins, ShieldCheck } from "lucide-react";
+import { Camera, HandCoins, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
@@ -8,9 +8,11 @@ import {
     labelOf, possessionFresh,
 } from "@/lib/trustSweep";
 
-// Final sweep Phase B detail bits: fresh possession badge (honest
-// basis), public minimum-offer floor, seller verification levels,
-// and owner actions (possession challenge, offer to interested).
+// Final sweep Phase B detail bits: public minimum-offer floor, seller
+// verification levels, and owner actions (possession challenge, offer
+// to interested). PossessionBadge lives in PossessionBadge.js (split
+// for first-paint weight) and is re-exported here for compatibility.
+export { PossessionBadge } from "@/components/listings/PossessionBadge";
 
 const fmtDate = (iso) => {
     if (!iso) return "";
@@ -22,15 +24,6 @@ const inputCls = "w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 borde
 const primaryBtn = "w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60 min-h-11";
 const ghostBtn = "w-full border border-[var(--border)] text-[var(--text)] rounded-xl py-2.5 font-black disabled:opacity-60 min-h-11";
 
-export function PossessionBadge({ listing }) {
-    if (!possessionFresh(listing)) return null;
-    return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-black font-arabic">
-            <BadgeCheck className="w-3 h-3" />
-            {tr("صورة حيازة حديثة")}
-        </span>
-    );
-}
 
 export function TrustDetailBlocks({ listing }) {
     const possession = possessionFresh(listing)
