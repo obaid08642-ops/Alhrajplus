@@ -7,7 +7,12 @@
 // providers/DB/signing key answer honest 503, never fake success.
 import type { Env } from './env.ts';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
-import { bearerToken, parseSupportedCountry, sha256Hex, normalizeEmail, validatePassword, hashPassword, verifyPassword } from './auth.mjs';
+import {
+  bearerToken, parseSupportedCountry, sha256Hex, normalizeEmail,
+  validatePassword, hashPassword, verifyPassword, passwordAuthMode,
+  DUMMY_PASSWORD_HASH, normalizePhoneE164, normalizeIdentifier,
+  createOtpChallenge, OTP_TTL_MS,
+} from './auth.mjs';
 import {
   handleSocialAuthRequest, verifyIdToken, normalizeProfile, resolveAccountPlan,
   type SocialProfile, type AccountPlan,
@@ -25,7 +30,7 @@ import {
   type RecoveryCodeRecord,
 } from './mfa.mjs';
 import { mfaGateResponse, mfaGateBody, handleMfaLoginVerify } from './mfa-gate.ts';
-import { verifyOtpChallenge } from './auth.mjs';
+import { verifyOtpChallenge, maskDestination } from './auth.mjs';
 
 type Body = Record<string, unknown>;
 const present = (v: string | undefined): v is string =>
@@ -396,6 +401,51 @@ async function sendAuthEmail(env: Env, to: string, subject: string, text: string
     return res.ok;
   } catch { return false; }
 }
+// --- Group A hardening (2026-12-22) ---------------------------------------
+// Rate events store hashed keys only. Password mode gate: default
+// otp_only (Workers Free CPU) answers an honest 503 with OTP/social
+// alternatives; local_pbkdf2 needs Paid CPU; external delegates to
+// PASSWORD_VERIFIER_URL (POST {action,email,password} + bearer key,
+// expects {ok:boolean}). No weak hashing in any mode.
+const DIAL_CODES: Record<string, string> = {
+  SA: '966', AE: '971', KW: '965', QA: '974', BH: '973', OM: '968', EG: '20',
+};
+async function rateCount(env: Env, kind: string, keyHash: string, windowMs: number): Promise<number> {
+  const row = await env.DB!.prepare(
+    'SELECT COUNT(*) AS n FROM auth_rate_events WHERE kind = ? AND key_hash = ? AND created_at > ?',
+  ).bind(kind, keyHash, Date.now() - windowMs).first<{ n: number }>()
+    .catch(() => null);
+  return row?.n ?? 0;
+}
+async function rateRecord(env: Env, kind: string, keyHash: string, country: string | null): Promise<void> {
+  await env.DB!.prepare(
+    'INSERT INTO auth_rate_events (id,kind,key_hash,country_code,created_at) VALUES (?,?,?,?,?)',
+  ).bind(crypto.randomUUID(), kind, keyHash, country, Date.now()).run().catch(() => null);
+}
+async function ipKeyHash(request: Request, env: Env): Promise<string> {
+  const ip = request.headers.get('cf-connecting-ip') ?? 'no-ip';
+  return sha256Hex('ip:' + (env.SESSION_SIGNING_KEY ?? '') + ':' + ip);
+}
+function passwordModeGate(env: Env): Response | null {
+  if (passwordAuthMode(env as unknown as Record<string, string | undefined>) !== 'otp_only') return null;
+  return errorJson(503, 'password_auth_not_enabled', 'password_auth_not_enabled',
+    { alternatives: ['email_otp', 'telegram_otp', 'social'],
+      note: 'Password is optional; enable PASSWORD_AUTH_MODE=local_pbkdf2 (Paid) or external verifier.' });
+}
+async function externalPassword(env: Env, action: string, email: string, password: string): Promise<boolean | null> {
+  if (!present(env.PASSWORD_VERIFIER_URL) || !present(env.PASSWORD_VERIFIER_KEY)) return null;
+  try {
+    const res = await fetch(env.PASSWORD_VERIFIER_URL, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.PASSWORD_VERIFIER_KEY}`,
+        'content-type': 'application/json' },
+      body: JSON.stringify({ action, email, password }),
+    });
+    if (!res.ok) return null;
+    const body = await res.json() as { ok?: unknown };
+    return body.ok === true;
+  } catch { return null; }
+}
 async function mintAuthToken(env: Env, userId: string, purpose: string): Promise<string> {
   const token = [...crypto.getRandomValues(new Uint8Array(32))]
     .map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -427,20 +477,15 @@ async function issueForUser(env: Env, d: SessionAccountDeps, user: UserRow): Pro
 }
 async function handleLegacyAuth(request: Request, env: Env, path: string, method: string): Promise<Response | null> {
   const legacy = ['/api/auth/login','/api/auth/register','/api/auth/forgot-password',
-    '/api/auth/reset-password','/api/auth/verify-email','/api/auth/resend-verification',
-    '/api/auth/phone-verification/start','/api/auth/phone-verification/confirm'];
+    '/api/auth/reset-password','/api/auth/verify-email','/api/auth/resend-verification'];
   if (!legacy.includes(path)) return null;
-  if (path.startsWith('/api/auth/phone-verification/')) {
-    if (method !== 'POST') return methodNotAllowed(['POST']);
-    // No SMS provider wired (expensive; owner decision). Telegram/email OTP
-    // is the free path -- say so honestly instead of faking a send.
-    return errorJson(503, 'provider_not_configured', 'provider_not_configured',
-      { alternative: 'telegram_or_email_otp' });
-  }
   if (path === '/api/auth/verify-email') {
-    if (method !== 'GET') return methodNotAllowed(['GET']);
+    if (method !== 'GET' && method !== 'POST') return methodNotAllowed(['GET', 'POST']);
     const d = deps(env); if (!d) return notConfigured();
-    const userId = await consumeAuthToken(env, new URL(request.url).searchParams.get('token'), 'verify_email');
+    const tokenRaw = method === 'GET'
+      ? new URL(request.url).searchParams.get('token')
+      : (await readBody(request))?.token;
+    const userId = await consumeAuthToken(env, tokenRaw, 'verify_email');
     if (!userId) return errorJson(400, 'invalid_token', 'invalid_token');
     await env.DB!.prepare('UPDATE users SET email_verified_at = ?, updated_at = ? WHERE id = ?')
       .bind(Date.now(), Date.now(), userId).run();
@@ -452,27 +497,56 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
   const d = deps(env); if (!d) return notConfigured();
   const db = env.DB!;
   if (path === '/api/auth/reset-password') {
+    const gate = passwordModeGate(env); if (gate) return gate;
     const pw = body.new_password ?? body.password;
     const bad = validatePassword(pw);
     if (bad) return errorJson(400, bad, bad);
+    // Hash BEFORE consuming the single-use token: a hashing failure must
+    // not burn the token and strand the account.
+    const mode = passwordAuthMode(env as unknown as Record<string, string | undefined>);
+    const hash = mode === 'local_pbkdf2' ? await hashPassword(pw as string) : null;
     const userId = await consumeAuthToken(env, body.token, 'reset_password');
     if (!userId) return errorJson(400, 'invalid_token', 'invalid_token');
-    const hash = await hashPassword(pw as string);
     const now = Date.now();
-    await db.prepare(
-      `INSERT INTO identities (id,user_id,provider,provider_subject,password_hash,password_algo,linked_at,last_used_at)
-       VALUES (?,?, 'password', ?, ?, 'pbkdf2-sha256', ?, ?)
-       ON CONFLICT(provider,provider_subject) DO UPDATE SET password_hash = excluded.password_hash, password_algo = excluded.password_algo`,
-    ).bind(crypto.randomUUID(), userId, userId, hash, now, now).run();
-    await db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
-      .bind(now, userId).run();
+    if (mode === 'external') {
+      const owner = await db.prepare('SELECT email FROM users WHERE id = ?')
+        .bind(userId).first<{ email: string | null }>();
+      const okExt = owner?.email
+        ? await externalPassword(env, 'reset', owner.email, pw as string) : null;
+      if (okExt !== true) return errorJson(503, 'provider_not_configured', 'provider_not_configured');
+    } else {
+      // Replace every password identity of the user (legacy rows may key
+      // provider_subject by email): exactly one survives, subject=user id.
+      await db.batch([
+        db.prepare("DELETE FROM identities WHERE provider = 'password' AND user_id = ?").bind(userId),
+        db.prepare(
+          `INSERT INTO identities (id,user_id,provider,provider_subject,password_hash,password_algo,linked_at,last_used_at)
+           VALUES (?,?, 'password', ?, ?, 'pbkdf2-sha256', ?, ?)`,
+        ).bind(crypto.randomUUID(), userId, userId, hash, now, now),
+      ]);
+    }
+    await db.batch([
+      db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+        .bind(now, userId),
+      db.prepare("UPDATE auth_tokens SET consumed_at = ? WHERE user_id = ? AND purpose = 'reset_password' AND consumed_at IS NULL")
+        .bind(now, userId),
+      db.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').bind(userId),
+    ]).catch(() => null);
     return jsonNoStore({ success: true, message: 'password_reset' });
   }
   const email = normalizeEmail(body.email);
   if (!email) return errorJson(400, 'invalid_email', 'invalid_email');
   if (path === '/api/auth/forgot-password' || path === '/api/auth/resend-verification') {
+    const kind = path.endsWith('forgot-password') ? 'forgot' : 'resend';
+    const keyHash = await sha256Hex(kind + ':' + email);
+    const ipHash = await ipKeyHash(request, env);
+    if (await rateCount(env, kind, keyHash, 3600000) >= 3 ||
+        await rateCount(env, kind, ipHash, 3600000) >= 20) {
+      return errorJson(429, 'rate_limited', 'rate_limited', { retry_after_seconds: 3600 });
+    }
+    await rateRecord(env, kind, keyHash, null);
+    await rateRecord(env, kind, ipHash, null);
     const user = await d.store.findUserByEmail(email);
-    let sent = false;
     if (user && user.status === 'active') {
       const purpose = path.endsWith('forgot-password') ? 'reset_password' : 'verify_email';
       const recent = await db.prepare(
@@ -481,20 +555,27 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
       if ((recent?.n ?? 0) < 3 && (purpose === 'reset_password' || user.email_verified_at == null)) {
         const token = await mintAuthToken(env, user.id, purpose);
         const base = (env.PUBLIC_SITE_URL ?? '').replace(/\/$/, '');
-        sent = await sendAuthEmail(env, email, 'Alhrajplus',
+        await sendAuthEmail(env, email, 'Alhrajplus',
           `${base}${purpose === 'reset_password' ? '/reset-password' : '/api/auth/verify-email'}?token=${token}`);
       }
     }
-    // Generic answer either way: no account enumeration.
-    return jsonNoStore({ success: true, message: 'if_account_exists_email_sent', email_sent: sent });
+    // Generic answer either way: no account enumeration (send success
+    // is never reported -- it would reveal the account exists).
+    return jsonNoStore({ success: true, message: 'if_account_exists_email_sent' });
   }
   if (path === '/api/auth/register') {
     if (body.password === undefined || body.password === null || body.password === '') {
       return errorJson(422, 'password_optional_use_otp', 'password_optional_use_otp',
         { alternatives: ['email_otp', 'telegram_otp', 'social'] });
     }
+    const gate = passwordModeGate(env); if (gate) return gate;
     const bad = validatePassword(body.password);
     if (bad) return errorJson(400, bad, bad);
+    const regIp = await ipKeyHash(request, env);
+    if (await rateCount(env, 'register', regIp, 3600000) >= 10) {
+      return errorJson(429, 'rate_limited', 'rate_limited', { retry_after_seconds: 3600 });
+    }
+    await rateRecord(env, 'register', regIp, null);
     const countryRaw = body.country ?? body.country_code;
     const country = countryRaw == null ? null : parseSupportedCountry(countryRaw);
     if (!country) return errorJson(400, 'country_required', 'country_required');
@@ -504,27 +585,50 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
     if (await d.store.findUserByEmail(email)) {
       return errorJson(409, 'email_already_registered', 'email_already_registered');
     }
+    // Phone optional in the OTP era; when given it must belong to the
+    // chosen country (dial-code prefix), never silently re-homed.
+    let phoneE164: string | null = null;
+    if (typeof body.phone === 'string' && body.phone.trim()) {
+      phoneE164 = normalizePhoneE164(body.phone, DIAL_CODES[country]);
+      if (!phoneE164 || !phoneE164.startsWith('+' + DIAL_CODES[country])) {
+        return errorJson(400, 'phone_country_mismatch', 'phone_country_mismatch');
+      }
+      const phoneOwner = await db.prepare(
+        'SELECT id FROM users WHERE phone_e164 = ? AND deleted_at IS NULL',
+      ).bind(phoneE164).first();
+      if (phoneOwner) return errorJson(409, 'phone_already_registered', 'phone_already_registered');
+    }
+    const mode = passwordAuthMode(env as unknown as Record<string, string | undefined>);
+    if (mode === 'external') {
+      const okExt = await externalPassword(env, 'register', email, body.password as string);
+      if (okExt !== true) return errorJson(503, 'provider_not_configured', 'provider_not_configured');
+    }
+    const pwHash = mode === 'local_pbkdf2'
+      ? await hashPassword(body.password as string) : null;
     const now = Date.now();
     const user = {
       id: crypto.randomUUID(), country_code: country,
       display_name: typeof body.name === 'string' ? body.name.slice(0, 80)
         : typeof body.display_name === 'string' ? body.display_name.slice(0, 80) : '',
-      email, phone_e164: null, locale: 'ar', role: 'user', status: 'active',
+      email, phone_e164: phoneE164, locale: 'ar', role: 'user', status: 'active',
       email_verified_at: null, phone_verified_at: null,
       presence_visibility: 'everyone', created_at: now, updated_at: now, deleted_at: null,
     } as UserRow;
     try {
-      await db.prepare(
-        `INSERT INTO users (id,country_code,display_name,email,phone_e164,locale,role,status,
-           email_verified_at,phone_verified_at,last_seen_at,created_at,updated_at)
-         VALUES (?,?,?,?,NULL,'ar','user','active',NULL,NULL,?,?,?)`,
-      ).bind(user.id, country, user.display_name, email, now, now, now).run();
+      // User + identity in one batch: no orphan account if identity fails.
+      await db.batch([
+        db.prepare(
+          `INSERT INTO users (id,country_code,display_name,email,phone_e164,locale,role,status,
+             email_verified_at,phone_verified_at,last_seen_at,created_at,updated_at)
+           VALUES (?,?,?,?,?,'ar','user','active',NULL,NULL,?,?,?)`,
+        ).bind(user.id, country, user.display_name, email, phoneE164, now, now, now),
+        db.prepare(
+          `INSERT INTO identities (id,user_id,provider,provider_subject,email,password_hash,password_algo,linked_at,last_used_at)
+           VALUES (?,?, 'password', ?, ?, ?, ?, ?, ?)`,
+        ).bind(crypto.randomUUID(), user.id, user.id, email, pwHash,
+          mode === 'local_pbkdf2' ? 'pbkdf2-sha256' : 'external', now, now),
+      ]);
     } catch { return errorJson(409, 'email_already_registered', 'email_already_registered'); }
-    await db.prepare(
-      `INSERT INTO identities (id,user_id,provider,provider_subject,email,password_hash,password_algo,linked_at,last_used_at)
-       VALUES (?,?, 'password', ?, ?, ?, 'pbkdf2-sha256', ?, ?)`,
-    ).bind(crypto.randomUUID(), user.id, user.id, email,
-      await hashPassword(body.password as string), now, now).run();
     const token = await mintAuthToken(env, user.id, 'verify_email');
     const base = (env.PUBLIC_SITE_URL ?? '').replace(/\/$/, '');
     const sent = await sendAuthEmail(env, email, 'Alhrajplus',
@@ -533,17 +637,226 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
     const payload = await res.json() as Record<string, unknown>;
     return jsonNoStore({ ...payload, verification_sent: sent }, res.status);
   }
-  // login
+  // login (legacy lockout: 5 failures / 15 min per account + per IP)
+  const gate = passwordModeGate(env); if (gate) return gate;
+  const idHash = await sha256Hex('login:' + email);
+  const ipHash = await ipKeyHash(request, env);
+  if (await rateCount(env, 'login_fail', idHash, 900000) >= 5 ||
+      await rateCount(env, 'login_fail', ipHash, 900000) >= 20) {
+    return errorJson(429, 'rate_limited', 'rate_limited', { retry_after_seconds: 900 });
+  }
   const user = await d.store.findUserByEmail(email);
   const identity = user ? await db.prepare(
     "SELECT password_hash FROM identities WHERE provider = 'password' AND user_id = ?",
   ).bind(user.id).first<{ password_hash: string | null }>() : null;
-  const ok = identity?.password_hash
-    ? await verifyPassword(body.password, identity.password_hash) : false;
+  const mode = passwordAuthMode(env as unknown as Record<string, string | undefined>);
+  let ok = false;
+  if (mode === 'external') {
+    ok = (await externalPassword(env, 'login', email,
+      typeof body.password === 'string' ? body.password : '')) === true;
+  } else {
+    // Dummy verify for unknown / passwordless accounts: same cost and
+    // same generic error, no enumeration by timing or shape.
+    ok = await verifyPassword(body.password,
+      identity?.password_hash ?? DUMMY_PASSWORD_HASH) && !!identity?.password_hash;
+  }
   if (!user || !ok || user.status !== 'active' || user.deleted_at != null) {
+    await rateRecord(env, 'login_fail', idHash, user?.country_code ?? null);
+    await rateRecord(env, 'login_fail', ipHash, null);
     return errorJson(401, 'invalid_credentials', 'invalid_credentials');
   }
+  await db.prepare(
+    "DELETE FROM auth_rate_events WHERE kind = 'login_fail' AND key_hash = ?",
+  ).bind(idHash).run().catch(() => null);
   return issueForUser(env, d, user);
+}
+
+// Phone verification without SMS (owner decision: no Twilio): an OTP is
+// sent to a channel the account already controls -- linked Telegram or
+// verified email (or an explicit channel+identifier in the body) -- and
+// confirming it claims the phone for the account's own country only.
+async function sendOtpText(env: Env, channel: string, destination: string, code: string): Promise<boolean> {
+  const text = 'Your Alhrajplus verification code is ' + code +
+    '. It expires in ' + Math.round(OTP_TTL_MS / 60000) + ' minutes.';
+  if (channel === 'email') return sendAuthEmail(env, destination, 'Alhrajplus code', text);
+  if (!present(env.TELEGRAM_BOT_TOKEN)) return false;
+  try {
+    const res = await fetch(
+      'https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage',
+      { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ chat_id: destination, text }) });
+    return res.ok;
+  } catch { return false; }
+}
+async function handlePhoneVerification(
+  request: Request, env: Env, auth: { user: UserRow }, action: string,
+): Promise<Response> {
+  const db = env.DB!;
+  const user = auth.user;
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
+  const requested = body.country_code ?? body.country;
+  if (requested != null && parseSupportedCountry(requested) !== user.country_code) {
+    return errorJson(409, 'country_mismatch', 'country_mismatch',
+      { account_country: user.country_code });
+  }
+  const phone = typeof body.phone === 'string'
+    ? normalizePhoneE164(body.phone, DIAL_CODES[user.country_code]) : null;
+  if (!phone || !phone.startsWith('+' + DIAL_CODES[user.country_code])) {
+    return errorJson(400, 'phone_country_mismatch', 'phone_country_mismatch');
+  }
+  if (action === 'start') {
+    const keyHash = await sha256Hex('phone_start:' + user.id);
+    if (await rateCount(env, 'phone_start', keyHash, 900000) >= 3) {
+      return errorJson(429, 'rate_limited', 'rate_limited', { retry_after_seconds: 900 });
+    }
+    // Destination: explicit channel+identifier, else linked telegram,
+    // else verified email. No channel = honest 422, never a fake send.
+    let channel: 'telegram' | 'email' | null = body.channel === 'telegram' || body.channel === 'email'
+      ? body.channel : null;
+    let destination = channel
+      ? normalizeIdentifier(channel, body.identifier) : null;
+    if (!channel || !destination) {
+      const tg = await db.prepare(
+        "SELECT provider_subject FROM identities WHERE provider = 'telegram_otp' AND user_id = ?",
+      ).bind(user.id).first<{ provider_subject: string }>();
+      if (tg) { channel = 'telegram'; destination = tg.provider_subject; }
+      else if (user.email && user.email_verified_at != null) {
+        channel = 'email'; destination = user.email;
+      }
+    }
+    if (!channel || !destination) {
+      return errorJson(422, 'otp_channel_required', 'otp_channel_required',
+        { alternatives: ['telegram_otp', 'email_otp'],
+          note: 'No SMS: link Telegram or verify email first, or pass channel+identifier.' });
+    }
+    const owner = await db.prepare(
+      'SELECT id FROM users WHERE phone_e164 = ? AND deleted_at IS NULL AND id <> ?',
+    ).bind(phone, user.id).first();
+    if (owner) return errorJson(409, 'phone_already_registered', 'phone_already_registered');
+    const now = Date.now();
+    const challenge = await createOtpChallenge(
+      { channel, destination, nowMs: now, purpose: 'verify_contact' });
+    await db.batch([
+      db.prepare(
+        'UPDATE otp_challenges SET consumed_at = ? WHERE channel = ? AND destination = ? AND purpose = ? AND consumed_at IS NULL',
+      ).bind(now, channel, destination, 'verify_contact'),
+      db.prepare(
+        `INSERT INTO otp_challenges (id,channel,destination,code_hash,purpose,attempts,max_attempts,expires_at,consumed_at,ip_hash,created_at)
+         VALUES (?,?,?,?,?,0,?,?,NULL,?,?)`,
+      ).bind(challenge.id, channel, destination, challenge.codeHash,
+        'verify_contact', challenge.maxAttempts, challenge.expiresAtMs,
+        await ipKeyHash(request, env), now),
+      db.prepare('DELETE FROM phone_verifications WHERE user_id = ?').bind(user.id),
+      db.prepare(
+        `INSERT INTO phone_verifications (id,user_id,country_code,phone_e164,channel,destination,challenge_id,expires_at,created_at)
+         VALUES (?,?,?,?,?,?,?,?,?)`,
+      ).bind(crypto.randomUUID(), user.id, user.country_code, phone,
+        channel, destination, challenge.id, challenge.expiresAtMs, now),
+    ]);
+    const sent = await sendOtpText(env, channel, destination, challenge.code);
+    if (!sent) {
+      await db.batch([
+        db.prepare('UPDATE otp_challenges SET consumed_at = ? WHERE id = ?')
+          .bind(Date.now(), challenge.id),
+        db.prepare('DELETE FROM phone_verifications WHERE user_id = ?').bind(user.id),
+      ]).catch(() => null);
+      return errorJson(502, 'provider_send_failed', 'provider_send_failed', { channel });
+    }
+    await rateRecord(env, 'phone_start', keyHash, user.country_code);
+    return jsonNoStore({
+      sent: true, channel,
+      destination_masked: maskDestination(channel, destination),
+      phone_last4: phone.slice(-4),
+      expires_in: Math.round(OTP_TTL_MS / 1000),
+    });
+  }
+  // confirm
+  const pending = await db.prepare(
+    'SELECT * FROM phone_verifications WHERE user_id = ? AND phone_e164 = ? AND country_code = ?',
+  ).bind(user.id, phone, user.country_code).first<{
+    id: string; channel: string; destination: string;
+    challenge_id: string; expires_at: number;
+  }>();
+  if (!pending || pending.expires_at <= Date.now()) {
+    return errorJson(400, 'invalid_code', 'invalid_code');
+  }
+  const row = await db.prepare(
+    'SELECT id,channel,destination,purpose,code_hash,attempts,max_attempts,expires_at,consumed_at FROM otp_challenges WHERE id = ?',
+  ).bind(pending.challenge_id).first<{
+    id: string; channel: string; destination: string; purpose: string;
+    code_hash: string; attempts: number; max_attempts: number;
+    expires_at: number; consumed_at: number | null;
+  }>();
+  const verdict = await verifyOtpChallenge(
+    row ? { channel: row.channel, destination: row.destination,
+      codeHash: row.code_hash, attempts: row.attempts,
+      maxAttempts: row.max_attempts, expiresAtMs: row.expires_at,
+      consumedAtMs: row.consumed_at } : null,
+    body.code, Date.now());
+  if (!verdict.ok || !row) {
+    if (row && verdict.attempts > row.attempts) {
+      await db.prepare(
+        'UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ? AND consumed_at IS NULL AND attempts < max_attempts',
+      ).bind(row.id).run();
+    }
+    return errorJson(400, 'invalid_code', 'invalid_code',
+      { attempts_remaining: verdict.attemptsRemaining });
+  }
+  const consumed = await db.prepare(
+    'UPDATE otp_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL',
+  ).bind(Date.now(), row.id).run();
+  if (consumed.meta.changes !== 1) return errorJson(400, 'invalid_code', 'invalid_code');
+  const now = Date.now();
+  try {
+    await db.batch([
+      db.prepare(
+        'UPDATE users SET phone_e164 = ?, phone_verified_at = ?, updated_at = ? WHERE id = ?',
+      ).bind(phone, now, now, user.id),
+      db.prepare('DELETE FROM phone_verifications WHERE user_id = ?').bind(user.id),
+    ]);
+  } catch {
+    return errorJson(409, 'phone_already_registered', 'phone_already_registered');
+  }
+  const fresh = await db.prepare('SELECT * FROM users WHERE id = ?')
+    .bind(user.id).first<UserRow>();
+  return jsonNoStore({ verified: true, user: presentMe(fresh ?? user) });
+}
+
+// Public coarse seller check (legacy /api/verify/phone): country-scoped,
+// minimal fields, unknown number = same coarse shape, rate-limited.
+async function handleVerifyPhone(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const cc = parseSupportedCountry(url.searchParams.get('country_code') ?? url.searchParams.get('country'));
+  if (!cc) return errorJson(422, 'country_unsupported', 'country_unsupported');
+  const phoneRaw = url.searchParams.get('phone') ?? '';
+  const phone = normalizePhoneE164(phoneRaw, DIAL_CODES[cc]);
+  if (!phone || !phone.startsWith('+' + DIAL_CODES[cc])) {
+    return errorJson(422, 'phone_invalid', 'phone_invalid');
+  }
+  if (!env.DB) return notConfigured();
+  const ipHash = await ipKeyHash(request, env);
+  if (await rateCount(env, 'verify_phone', ipHash, 3600000) >= 30) {
+    return errorJson(429, 'rate_limited', 'rate_limited', { retry_after_seconds: 3600 });
+  }
+  await rateRecord(env, 'verify_phone', ipHash, cc);
+  const row = await env.DB.prepare(
+    `SELECT phone_verified_at, created_at FROM users
+      WHERE phone_e164 = ? AND country_code = ? AND status = 'active' AND deleted_at IS NULL`,
+  ).bind(phone, cc).first<{ phone_verified_at: number | null; created_at: number }>();
+  if (!row) return jsonNoStore({ found: false });
+  const kyc = await env.DB.prepare(
+    `SELECT 1 AS ok FROM kyc_submissions ks JOIN users u ON u.id = ks.user_id
+      WHERE u.phone_e164 = ? AND ks.country_code = ? AND ks.status = 'approved'
+        AND (ks.badge_expires_at IS NULL OR ks.badge_expires_at > ?) LIMIT 1`,
+  ).bind(phone, cc, Date.now()).first().catch(() => null);
+  return jsonNoStore({
+    found: true,
+    phone_verified: row.phone_verified_at != null,
+    identity_verified: !!kyc && env.KYC_ENABLED === 'true',
+    member_since: String(new Date(row.created_at).getUTCFullYear()),
+    country_code: cc,
+  });
 }
 
 // Returns null when the path is not a Phase 1 route (router falls through).
@@ -553,6 +866,10 @@ export async function handlePhase1Request(
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
+  if (path === '/api/verify/phone') {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    return handleVerifyPhone(request, env);
+  }
   if (!path.startsWith('/api/auth/') && path !== '/api/users/me/kyc') return null;
   const legacyRes = await handleLegacyAuth(request, env, path, method);
   if (legacyRes) return legacyRes;
@@ -590,19 +907,27 @@ export async function handlePhase1Request(
     return handleMfa(request, env, auth, action);
   }
 
+  if (path === '/api/auth/phone-verification/start' ||
+      path === '/api/auth/phone-verification/confirm') {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    return handlePhoneVerification(request, env, auth,
+      path.endsWith('/start') ? 'start' : 'confirm');
+  }
   if (path === '/api/auth/me/stats') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
     const db = env.DB!;
+    const cc = auth.user.country_code;
     const one = async (sql: string) =>
-      (await db.prepare(sql).bind(auth.user.id).first<{ n: number }>())?.n ?? 0;
+      (await db.prepare(sql).bind(auth.user.id, cc).first<{ n: number }>())?.n ?? 0;
     const rating = await db.prepare(
-      'SELECT COALESCE(AVG(stars),0) AS avg, COUNT(*) AS n FROM seller_ratings WHERE seller_id = ?',
-    ).bind(auth.user.id).first<{ avg: number; n: number }>().catch(() => null);
+      "SELECT COALESCE(AVG(stars),0) AS avg, COUNT(*) AS n FROM seller_ratings WHERE seller_id = ? AND country_code = ? AND status = 'visible'",
+    ).bind(auth.user.id, cc).first<{ avg: number; n: number }>().catch(() => null);
     return jsonNoStore({
-      total_listings: await one('SELECT COUNT(*) AS n FROM listings WHERE seller_id = ?'),
-      active_listings: await one("SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? AND status = 'active'"),
-      sold_listings: await one("SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? AND status = 'sold'"),
-      favorites_count: await one('SELECT COUNT(*) AS n FROM favorites WHERE user_id = ?'),
+      country_code: cc,
+      total_listings: await one('SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? AND country_code = ?'),
+      active_listings: await one("SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? AND country_code = ? AND status = 'active'"),
+      sold_listings: await one("SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? AND country_code = ? AND status = 'sold'"),
+      favorites_count: await one('SELECT COUNT(*) AS n FROM favorites WHERE user_id = ? AND country_code = ?'),
       rating_avg: rating?.avg ?? 0, rating_count: rating?.n ?? 0,
       joined_at: auth.user.created_at,
     });
@@ -621,7 +946,9 @@ export async function handlePhase1Request(
     const shape = {
       enabled,
       status: latest?.status ?? 'none',
-      badge_active: enabled && latest?.status === 'approved',
+      badge_active: enabled && latest?.status === 'approved' &&
+        (latest?.badge_expires_at == null ||
+          Number(latest.badge_expires_at) > Date.now()),
       badge_expires_at: latest?.badge_expires_at ?? null,
       claim: 'identity_document_reviewed_not_platform_guarantee',
       consent_version: 'v1',
@@ -630,10 +957,13 @@ export async function handlePhase1Request(
     };
     if (method === 'GET') return jsonNoStore(shape);
     if (method === 'DELETE') {
-      await db.prepare(
-        "UPDATE kyc_submissions SET status = 'withdrawn', updated_at = ? WHERE user_id = ? AND status = 'pending'",
+      const res = await db.prepare(
+        "UPDATE kyc_submissions SET status = 'withdrawn', badge_expires_at = NULL, updated_at = ? WHERE user_id = ? AND status IN ('pending','approved')",
       ).bind(now, auth.user.id).run().catch(() => null);
-      return jsonNoStore({ ...shape, status: 'withdrawn', badge_revoked: true });
+      const changed = res?.meta?.changes ?? 0;
+      return jsonNoStore({ ...shape,
+        status: changed > 0 ? 'withdrawn' : shape.status,
+        badge_active: false, badge_revoked: changed > 0 });
     }
     if (method !== 'POST') return methodNotAllowed(['GET', 'POST', 'DELETE']);
     if (!enabled) return errorJson(403, 'kyc_disabled', 'kyc_disabled');
@@ -642,7 +972,23 @@ export async function handlePhase1Request(
     if (!shape.document_types.includes(docType)) {
       return errorJson(400, 'document_type_invalid', 'document_type_invalid');
     }
-    const key = (v: unknown) => typeof v === 'string' && v.startsWith(`${auth.user.country_code}/`) ? v : null;
+    if (body?.consent !== true && body?.consent_version !== 'v1') {
+      return errorJson(400, 'consent_required', 'consent_required',
+        { consent_version: 'v1' });
+    }
+    // Media keys are country-prefixed lowercase (eg/kyc/...); a foreign
+    // or unprefixed key is rejected, never stored.
+    const prefix = auth.user.country_code.toLowerCase() + '/';
+    const key = (v: unknown) => typeof v === 'string' &&
+      v.startsWith(prefix) && !v.includes('..') && v.length <= 512 ? v : null;
+    if (!key(body?.front_key)) {
+      return errorJson(400, 'front_document_required', 'front_document_required',
+        { key_prefix: prefix });
+    }
+    const pending = await db.prepare(
+      "SELECT id FROM kyc_submissions WHERE user_id = ? AND status = 'pending'",
+    ).bind(auth.user.id).first().catch(() => null);
+    if (pending) return errorJson(409, 'kyc_already_pending', 'kyc_already_pending');
     await db.prepare(
       `INSERT INTO kyc_submissions (id,user_id,country_code,document_type,front_key,back_key,selfie_key,status,consent_version,created_at,updated_at)
        VALUES (?,?,?,?,?,?,?,'pending','v1',?,?)`,

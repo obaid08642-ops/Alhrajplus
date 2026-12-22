@@ -496,14 +496,28 @@ export function classifyGuestGate(method, pathname) {
 
 // ---------------------------------------------------------------------------
 // Optional password (never required). PBKDF2-HMAC-SHA256 via WebCrypto,
-// 210k iterations, 16-byte random salt, constant-time compare. Honest
-// limit: on Workers Free (10ms CPU) this may exceed budget; it is NOT
-// weakened to fit -- owner enables password login on Paid/external or
-// keeps OTP/social. Stored format: pbkdf2-sha256$iter$saltB64$hashB64.
+// 100k iterations (the Workers WebCrypto deriveBits ceiling -- 210k
+// throws on the platform, it does not merely run slow), 16-byte random
+// salt, constant-time compare. Honest limits: 100k is below the OWASP
+// 600k recommendation and still exceeds the Workers Free 10ms CPU
+// budget, so local mode is opt-in (PASSWORD_AUTH_MODE=local_pbkdf2 on
+// Paid) and the default is OTP/social, with 'external' delegating to a
+// verifier service. It is never weakened below 100k to fit a budget.
+// Stored format: pbkdf2-sha256$iter$saltB64$hashB64.
 // ---------------------------------------------------------------------------
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
-export const PASSWORD_PBKDF2_ITERATIONS = 210000;
+export const PASSWORD_PBKDF2_ITERATIONS = 100000;
+// Fixed dummy stored-hash for timing-equalized unknown-account logins.
+export const DUMMY_PASSWORD_HASH =
+  'pbkdf2-sha256$100000$AAAAAAAAAAAAAAAAAAAAAA==$' +
+  'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+export function passwordAuthMode(env) {
+  const mode = typeof env?.PASSWORD_AUTH_MODE === 'string'
+    ? env.PASSWORD_AUTH_MODE.trim().toLowerCase() : '';
+  if (mode === 'local_pbkdf2' || mode === 'external') return mode;
+  return 'otp_only';
+}
 const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export function validatePassword(pw) {

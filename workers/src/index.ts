@@ -221,24 +221,42 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   }
 
 
+  if (pathname === '/auth.md') {
+    if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD']);
+    const md = '# Alhrajplus authentication\n\n' +
+      'Guest-first browsing; an account is required only to publish, ' +
+      'contact a seller, comment, or reveal a seller number.\n\n' +
+      '- Social: Google, Apple, Snapchat, X\n' +
+      '- OTP: email or Telegram (one is enough; no SMS)\n' +
+      '- Password: optional, never required\n' +
+      '- Country isolation is strict: one country per request.\n';
+    return new Response(method === 'HEAD' ? null : md, {
+      status: 200,
+      headers: { 'content-type': 'text/markdown; charset=utf-8',
+        'cache-control': 'public, max-age=3600' } });
+  }
   if (pathname === '/.well-known/oauth-authorization-server' ||
       pathname === '/.well-known/openid-configuration' ||
       pathname === '/.well-known/oauth-protected-resource' ||
       pathname === '/.well-known/ai-catalog.json' ||
       pathname === '/.well-known/api-catalog') {
     if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD']);
-    const site = (env.PUBLIC_SITE_URL ?? '').replace(/\/$/, '');
+    let site = '';
+    try {
+      const u = new URL(env.PUBLIC_SITE_URL ?? '');
+      if (u.protocol === 'https:') site = u.origin;
+    } catch { site = ''; } // malformed owner URL must not 500 discovery
     const cache = { 'cache-control': 'public, max-age=3600' };
     if (pathname.endsWith('ai-catalog.json') || pathname.endsWith('api-catalog')) {
-      return json({ name: 'alhrajplus', url: site || null, apis: [
+      return json({ name: 'alhrajplus', ...(site ? { url: site } : {}), apis: [
         { name: 'public-listing-search', path: '/api/listings',
           auth: 'guest_browse_account_to_publish_or_contact' }] }, 200, cache);
     }
     if (pathname.endsWith('oauth-protected-resource')) {
-      return json({ resource: site || null, authorization_servers: [],
+      return json({ ...(site ? { resource: site } : {}), authorization_servers: [],
         scopes_supported: [] }, 200, cache);
     }
-    return json({ issuer: site || null, grant_types_supported: [],
+    return json({ ...(site ? { issuer: site } : {}), grant_types_supported: [],
       response_types_supported: [], scopes_supported: [],
       registration_status: 'not_available',
       notice: 'OAuth authorization grants are not issued by this deployment.' }, 200, cache);

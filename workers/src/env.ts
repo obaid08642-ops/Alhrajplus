@@ -70,6 +70,13 @@ export interface Env {
   MFA_ISSUER?: string;
   KYC_DOC_ENCRYPTION_KEY?: string; // secret
   KYC_ENABLED?: string; // 'true' only; badge activation owner/legal gated, default off
+  // Optional password mode (plan Phase 1): unset/'otp_only' (default on
+  // Workers Free) = password routes answer 503 with OTP/social
+  // alternatives; 'local_pbkdf2' = PBKDF2-100k in-Worker (Paid CPU);
+  // 'external' = delegate to PASSWORD_VERIFIER_URL with bearer key.
+  PASSWORD_AUTH_MODE?: string;
+  PASSWORD_VERIFIER_URL?: string;
+  PASSWORD_VERIFIER_KEY?: string; // secret
   ADMIN_EMAIL?: string;
   ADMIN_PASSWORD?: string; // secret, seed only
   ADMIN_MFA_REQUIRED?: string;
