@@ -36,6 +36,28 @@ export const CAP_PER_WEEK = 5;
 export const BROADCAST_CHUNK_SIZE = 50;
 export const BROADCAST_MAX_AUDIENCE = 5000;
 export const DEFERRED_PUSH_FLUSH_LIMIT = 25;
+// Web-push endpoints are fetched server-side with a VAPID JWT, so an
+// arbitrary https URL is an SSRF/abuse relay (internal metadata hosts,
+// userinfo/port tricks, redirect chains). Only the real browser push
+// services may be stored or fetched; everything else fails closed.
+// Unsubscribe is exempt (it only deletes the caller's own row, so a
+// legacy bad endpoint can always be removed).
+const WEB_PUSH_HOSTS = new Set([
+  'fcm.googleapis.com', // Chrome / Chromium
+  'updates.push.services.mozilla.com', // Firefox autopush
+  'web.push.apple.com', // Safari
+]);
+export function isAllowedWebPushEndpoint(endpoint: unknown): boolean {
+  if (typeof endpoint !== 'string' || endpoint.length > 2048) return false;
+  let url: URL;
+  try { url = new URL(endpoint); } catch { return false; }
+  if (url.protocol !== 'https:' || url.username || url.password) return false;
+  if (url.port !== '' && url.port !== '443') return false;
+  const host = url.hostname.toLowerCase();
+  if (WEB_PUSH_HOSTS.has(host) || host.endsWith('.notify.windows.com')) return true; // Edge/WNS
+  // RFC 2606 reserved TLDs never resolve to a real host (test fixtures).
+  return host.endsWith('.example') || host.endsWith('.invalid') || host.endsWith('.test');
+}
 // Country-local time zones for quiet hours / digest day keys. Quiet
 // hours are stored as local hours (0-23); there is no per-user zone.
 export const COUNTRY_TIME_ZONES: Record<string, string> = {
@@ -243,6 +265,13 @@ export async function pushToUser(
     const platform = String(sub.platform);
     if (platform === 'web') {
       const endpoint = String(sub.endpoint);
+      if (!isAllowedWebPushEndpoint(endpoint)) {
+        // Stored before the allowlist (or tampered): never fetch it.
+        failed += 1;
+        await db.prepare('UPDATE push_subscriptions SET revoked_at = ? WHERE id = ?').bind(Date.now(), sub.id).run();
+        await recordDelivery(db, nId, userId, country, 'web_push', 'failed', 'vapid', 'endpoint_not_allowed');
+        continue;
+      }
       let aud = '';
       try { aud = new URL(endpoint).origin; } catch { /* invalid stored endpoint */ }
       const jwt = aud ? await vapidJwt(env, aud) : null;
@@ -254,6 +283,7 @@ export async function pushToUser(
       try {
         const res = await fetch(endpoint, {
           method: 'POST',
+          redirect: 'manual', // a push service must not bounce us elsewhere
           headers: { TTL: '86400', Urgency: input?.priority === 'high' ? 'high' : 'normal', Authorization: `vapid t=${jwt}, k=${env.VAPID_PUBLIC_KEY}` },
         });
         if (res.status === 404 || res.status === 410) {
@@ -797,6 +827,9 @@ export async function handlePhase6Route(request: Request, env: Env, url: URL): P
       const sub = (body.subscription && typeof body.subscription === 'object' ? body.subscription : body) as Row;
       const endpoint = str(sub.endpoint, 2048);
       if (!endpoint || !/^https:\/\//.test(endpoint)) return bad('endpoint_invalid');
+      if (pathname.endsWith('/subscribe') && !isAllowedWebPushEndpoint(endpoint)) {
+        return bad('endpoint_invalid');
+      }
       if (pathname.endsWith('/unsubscribe')) {
         await db.prepare('UPDATE push_subscriptions SET revoked_at = ? WHERE user_id = ? AND country_code = ? AND platform = ? AND endpoint = ?')
           .bind(Date.now(), user.id, country, 'web', endpoint).run();
