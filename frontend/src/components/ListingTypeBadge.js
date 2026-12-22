@@ -61,9 +61,9 @@ export default function ListingTypeBadge({ listing, className = "", size = "sm" 
             iconKind = "jobs";
         }
         tone = "offer";
-    } else if (pt && POST_TYPE[pt]) {
+    } else if (typeof pt === "string" && Object.hasOwn(POST_TYPE, pt) && POST_TYPE[pt]) {
         [label, tone, iconKind] = POST_TYPE[pt];
-    } else if (dt && DEAL_TYPE[dt]) {
+    } else if (typeof dt === "string" && Object.hasOwn(DEAL_TYPE, dt)) {
         [label, tone] = DEAL_TYPE[dt];
         iconKind = "realestate";
     } else {
