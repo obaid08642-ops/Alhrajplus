@@ -8,6 +8,17 @@
 // then forward the operation to the DO -- they never write these tables
 // directly. Cross-country or non-participant access is an
 // indistinguishable 404 everywhere below.
+//
+// Malformed-input guards (2026-12-22 audit): ctx, operation inputs,
+// helper results and DB row shapes are never trusted verbatim. Caps
+// preserve valid traffic (ids are uuid/slug sized, text/room/payload
+// caps mirror chat.mjs + migration CHECKs); anything malformed fails
+// closed (400/404/409/422/500) instead of being bound, echoed, or
+// acted on, and every exported operation is contained so a throwing
+// DB/helper can never leak or crash the Durable Object. Direct
+// classifieds only: chat, calls and auctions record intent between
+// the two parties; no payment, escrow, shipping or guarantee is
+// added or implied.
 import { errorBody } from './logic.mjs';
 import {
   CALL_RING_TIMEOUT_MS,
@@ -25,7 +36,6 @@ import {
   nextCallState,
   syncPlan,
   validateBid,
-  type SafetyWarning,
   type SendValue,
   type SignalValue,
 } from './chat.mjs';
@@ -60,15 +70,237 @@ const ok = (body: Record<string, unknown>, events: EngineEvent[] = [], status = 
   ({ status, body, events });
 const err = (
   status: number, code: string, extra: Record<string, unknown> = {},
-): EngineResult => ({ status, body: errorBody(code, code, extra), events: [] });
+): EngineResult => {
+  let body: Record<string, unknown>;
+  try {
+    const raw: unknown = errorBody(code, code, extra);
+    body = isPlainObj(raw) && typeof raw.detail === 'string'
+      && raw.detail.length <= 128 ? raw : { detail: code, code, ...extra };
+  } catch { body = { detail: code, code, ...extra }; }
+  return { status, body, events: [] };
+};
 const notFound = (what: string): EngineResult => err(404, `${what}_not_found`);
+const internalError = (): EngineResult => err(500, 'internal_error');
+
+const INVISIBLE_RE =
+  /[\u0000-\u0020\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+// Text keeps tab/newline/carriage-return; every other control,
+// zero-width and bidi-override character is stripped before storage.
+const TEXT_CTRL_RE =
+  /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
+const cleanId = (raw: unknown, max = 128): string | null =>
+  typeof raw === 'string' && raw.length >= 1 && raw.length <= max &&
+  !INVISIBLE_RE.test(raw) && !raw.includes('/') && !raw.includes('\\')
+    ? raw : null;
+const clientIdOk = (raw: unknown): raw is string =>
+  typeof raw === 'string' && raw.length >= 8 && raw.length <= 128 &&
+  cleanId(raw) !== null;
+const COUNTRY_RE = /^[A-Z]{2}$/;
+const CURRENCY_RE = /^[A-Z]{3}$/;
+const isPlainObj = (raw: unknown): raw is Record<string, unknown> =>
+  raw !== null && typeof raw === 'object' && !Array.isArray(raw);
+const boundedStr = (raw: unknown, max: number): raw is string =>
+  typeof raw === 'string' && raw.length <= max;
+const intRange = (raw: unknown, min: number, max: number): raw is number =>
+  typeof raw === 'number' && Number.isInteger(raw) && raw >= min && raw <= max;
+const tsOk = (raw: unknown): raw is number => intRange(raw, 0, 4102444800000);
+const optTsOk = (raw: unknown): boolean =>
+  raw === null || raw === undefined || tsOk(raw);
+const seqOk = (raw: unknown): raw is number => intRange(raw, 0, 1e12);
+const moneyOk = (raw: unknown): raw is number => intRange(raw, 0, 9e15);
+const optMoneyOk = (raw: unknown): boolean =>
+  raw === null || raw === undefined || moneyOk(raw);
+const optCleanId = (raw: unknown): boolean =>
+  raw === null || raw === undefined || cleanId(raw) !== null;
+const stripText = (text: string): string => text.replace(TEXT_CTRL_RE, '');
+const cleanText = (raw: unknown): string =>
+  typeof raw === 'string' ? stripText(raw) : '';
+const idOrEmpty = (raw: unknown): string => cleanId(raw) ?? '';
+const optIdOrNull = (raw: unknown): string | null =>
+  raw === null || raw === undefined ? null : cleanId(raw);
+const tsOrNull = (raw: unknown): number | null => (tsOk(raw) ? raw : null);
+
+/** Deep-clean a JSON-ish payload: bounded depth/width/strings, finite
+ *  numbers only, control/bidi stripped. Returns null when the value
+ *  cannot be represented safely (circular, BigInt, function, ...). */
+function cleanValue(raw: unknown, depth = 0, maxStr = 1000): unknown {
+  if (raw === null || typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  if (typeof raw === 'string') {
+    return raw.length <= maxStr ? stripText(raw) : null;
+  }
+  if (depth >= 5) return null;
+  if (Array.isArray(raw)) {
+    if (raw.length > 200) return null;
+    const out: unknown[] = [];
+    for (const v of raw) {
+      const c = cleanValue(v, depth + 1, maxStr);
+      if (c === null && v !== null) return null;
+      out.push(c);
+    }
+    return out;
+  }
+  if (isPlainObj(raw)) {
+    const entries = Object.entries(raw);
+    if (entries.length > 64) return null;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of entries) {
+      if (k.length > 128 || INVISIBLE_RE.test(k)) return null;
+      const c = cleanValue(v, depth + 1, maxStr);
+      if (c === null && v !== null) return null;
+      out[k] = c;
+    }
+    return out;
+  }
+  return null;
+}
+function payloadOf(raw: unknown, maxBytes = 16384): Record<string, unknown> | null {
+  if (!isPlainObj(raw)) return null;
+  const cleaned = cleanValue(raw);
+  if (!isPlainObj(cleaned)) return null;
+  try {
+    return JSON.stringify(cleaned).length <= maxBytes ? cleaned : null;
+  } catch { return null; }
+}
+
+const WARNING_CODES = new Set([
+  'payment_link', 'qr_code', 'otp_code', 'advance_payment',
+  'off_platform_early',
+]);
+function warningsSafe(raw: unknown): { code: string; severity: string }[] | null {
+  if (!Array.isArray(raw) || raw.length > 10) return null;
+  const out: { code: string; severity: string }[] = [];
+  for (const w of raw) {
+    if (!isPlainObj(w) || typeof w.code !== 'string'
+      || !WARNING_CODES.has(w.code)) return null;
+    out.push({ code: w.code,
+      severity: boundedStr(w.severity, 32) ? w.severity : 'high' });
+  }
+  return out;
+}
+const reactionsSafe = (
+  raw: unknown,
+): { user_id: string; emoji: string }[] => {
+  if (!Array.isArray(raw)) return [];
+  const out: { user_id: string; emoji: string }[] = [];
+  const seen = new Set<string>();
+  for (const r of raw.slice(0, 200)) {
+    if (!isPlainObj(r) || cleanId(r.user_id) === null
+      || !boundedStr(r.emoji, 16) || r.emoji.length < 1
+      || INVISIBLE_RE.test(r.emoji) || seen.has(r.user_id as string)) continue;
+    seen.add(r.user_id as string);
+    out.push({ user_id: r.user_id as string, emoji: r.emoji });
+  }
+  return out;
+};
+
+const dbShapeOk = (db: unknown): boolean =>
+  isPlainObj(db) &&
+  typeof (db as { prepare?: unknown }).prepare === 'function' &&
+  typeof (db as { batch?: unknown }).batch === 'function';
+const hostsOk = (raw: unknown): boolean =>
+  Array.isArray(raw) && raw.length <= 32 && raw.every((h) =>
+    boundedStr(h, 253) && h.length >= 1 && !INVISIBLE_RE.test(h));
+type CtxVerdict = 'notfound' | 'internal' | null;
+function chatCtxVerdict(ctx: ChatCtx): CtxVerdict {
+  if (!isPlainObj(ctx)) return 'internal';
+  if (cleanId(ctx.actorId) === null || cleanId(ctx.conversationId) === null
+    || typeof ctx.country !== 'string' || !COUNTRY_RE.test(ctx.country)) {
+    return 'notfound';
+  }
+  if (!dbShapeOk(ctx.db) || !tsOk(ctx.now) || ctx.now <= 0
+    || !hostsOk(ctx.allowedHosts)) return 'internal';
+  return null;
+}
+function auctionCtxVerdict(ctx: AuctionCtx): CtxVerdict {
+  if (!isPlainObj(ctx)) return 'internal';
+  if (cleanId(ctx.actorId) === null || cleanId(ctx.listingId) === null
+    || typeof ctx.country !== 'string' || !COUNTRY_RE.test(ctx.country)) {
+    return 'notfound';
+  }
+  if (!dbShapeOk(ctx.db) || !tsOk(ctx.now) || ctx.now <= 0
+    || !hostsOk(ctx.allowedHosts)) return 'internal';
+  return null;
+}
+/** Final containment: a malformed result shape or any throw becomes a
+ *  clean 500 instead of leaking into the Durable Object / socket. */
+function resultOk(r: unknown): r is EngineResult {
+  if (!isPlainObj(r) || !intRange(r.status, 100, 599)
+    || !isPlainObj(r.body) || !Array.isArray(r.events)
+    || r.events.length > 1000) return false;
+  for (const e of r.events as unknown[]) {
+    if (!isPlainObj(e) || !isPlainObj(e.event)
+      || !(e.to === 'all' || e.to === 'others' || cleanId(e.to) !== null)) {
+      return false;
+    }
+  }
+  try {
+    return JSON.stringify(r.body).length <= 4_000_000
+      && JSON.stringify(r.events).length <= 4_000_000;
+  } catch { return false; }
+}
+function contain<A extends unknown[]>(
+  fn: (...args: A) => Promise<EngineResult>,
+): (...args: A) => Promise<EngineResult> {
+  return async (...args: A) => {
+    try {
+      const r = await fn(...args);
+      return resultOk(r) ? r : internalError();
+    } catch { return internalError(); }
+  };
+}
+/** checkChatBlock verdict with shape containment; null = helper lied. */
+function blockVerdict(
+  text: string, allowedHosts: string[],
+): { blocked: boolean; codes: string[];
+  raw: Parameters<typeof blockErrorDetail>[0] } | null {
+  const raw: unknown = checkChatBlock(text, allowedHosts);
+  if (!isPlainObj(raw) || typeof raw.blocked !== 'boolean'
+    || !Array.isArray(raw.codes) || raw.codes.length > 3
+    || !raw.codes.every((c) => typeof c === 'string'
+      && ['external_link', 'phone_number', 'otp_code'].includes(c))) {
+    return null;
+  }
+  if (raw.blocked && raw.codes.length === 0) return null;
+  return { blocked: raw.blocked, codes: raw.codes as string[],
+    raw: raw as unknown as Parameters<typeof blockErrorDetail>[0] };
+}
+function blockedResult(
+  verdict: { blocked: boolean; codes: string[];
+    raw: Parameters<typeof blockErrorDetail>[0] },
+): EngineResult {
+  let detail: Record<string, unknown> = {};
+  try {
+    const raw: unknown = blockErrorDetail(verdict.raw);
+    if (isPlainObj(raw)) {
+      const cleaned = payloadOf(raw, 8192);
+      if (cleaned) detail = cleaned;
+    }
+  } catch { detail = {}; }
+  return {
+    status: 422,
+    body: err(422, 'chat_message_blocked', detail).body,
+    events: [],
+  };
+}
 
 async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 const parseJson = <T>(raw: string | null, fallback: T): T => {
+  if (typeof raw !== 'string' || raw.length > 131072) return fallback;
   try { return raw ? (JSON.parse(raw) as T) : fallback; } catch { return fallback; }
+};
+const payloadJsonSafe = (raw: unknown): Record<string, unknown> => {
+  const parsed: unknown = parseJson(
+    typeof raw === 'string' ? raw : null, {});
+  return payloadOf(parsed) ?? {};
+};
+const warningsJsonSafe = (raw: unknown): { code: string; severity: string }[] => {
+  const parsed: unknown = parseJson(
+    typeof raw === 'string' ? raw : null, []);
+  return warningsSafe(parsed) ?? [];
 };
 
 // --- Row shapes -------------------------------------------------------------
@@ -111,78 +343,188 @@ export interface AuctionRow {
   created_at: number; updated_at: number;
 }
 
+const MESSAGE_KINDS = new Set([
+  'text', 'image', 'video', 'audio', 'document', 'location', 'system',
+]);
+const CALL_STATES = new Set([
+  'ringing', 'accepted', 'rejected', 'missed', 'cancelled', 'ended',
+  'failed',
+]);
+const AUCTION_STATUSES = new Set([
+  'scheduled', 'live', 'ended', 'sold', 'cancelled',
+]);
+function convoOk(r: unknown): r is ConversationRow {
+  return isPlainObj(r) && cleanId(r.id) !== null
+    && typeof r.country_code === 'string' && COUNTRY_RE.test(r.country_code)
+    && optCleanId(r.listing_id)
+    && boundedStr(r.kind, 32) && seqOk(r.last_seq)
+    && optTsOk(r.last_message_at)
+    && boundedStr(r.safety_warnings_json, 16384)
+    && intRange(r.safety_warning_count, 0, 1e9)
+    && tsOk(r.created_at) && tsOk(r.updated_at)
+    && (r.dedupe_key === null || r.dedupe_key === undefined
+      || boundedStr(r.dedupe_key, 256));
+}
+function participantOk(r: unknown): r is ParticipantRow {
+  return isPlainObj(r) && cleanId(r.conversation_id) !== null
+    && cleanId(r.user_id) !== null && boundedStr(r.role, 32)
+    && seqOk(r.last_delivered_seq) && seqOk(r.last_read_seq)
+    && optTsOk(r.muted_until) && optTsOk(r.archived_at)
+    && optTsOk(r.pinned_at) && seqOk(r.cleared_before_seq)
+    && tsOk(r.joined_at) && optTsOk(r.left_at);
+}
+function messageOk(r: unknown): r is MessageRow {
+  return isPlainObj(r) && cleanId(r.id) !== null
+    && cleanId(r.conversation_id) !== null
+    && typeof r.country_code === 'string' && COUNTRY_RE.test(r.country_code)
+    && cleanId(r.sender_id) !== null && cleanId(r.client_msg_id) !== null
+    && intRange(r.seq, 1, 1e12)
+    && typeof r.kind === 'string' && MESSAGE_KINDS.has(r.kind)
+    && boundedStr(r.body, 4000)
+    && optCleanId(r.media_id) && optCleanId(r.reply_to_id)
+    && optCleanId(r.forwarded_from_id)
+    && boundedStr(r.payload_json, 131072)
+    && boundedStr(r.safety_warnings_json, 16384)
+    && optTsOk(r.edited_at) && optTsOk(r.deleted_for_all_at)
+    && tsOk(r.created_at);
+}
+function callOk(r: unknown): r is CallRow {
+  return isPlainObj(r) && cleanId(r.id) !== null
+    && typeof r.country_code === 'string' && COUNTRY_RE.test(r.country_code)
+    && cleanId(r.conversation_id) !== null && optCleanId(r.listing_id)
+    && cleanId(r.caller_id) !== null && cleanId(r.callee_id) !== null
+    && (r.kind === 'audio' || r.kind === 'video')
+    && typeof r.state === 'string' && CALL_STATES.has(r.state)
+    && cleanId(r.client_call_id) !== null && seqOk(r.last_signal_seq)
+    && (r.end_reason === null || r.end_reason === undefined
+      || boundedStr(r.end_reason, 64))
+    && tsOk(r.created_at) && optTsOk(r.answered_at) && optTsOk(r.ended_at);
+}
+function auctionOk(r: unknown): r is AuctionRow {
+  return isPlainObj(r) && cleanId(r.id) !== null
+    && cleanId(r.listing_id) !== null
+    && typeof r.country_code === 'string' && COUNTRY_RE.test(r.country_code)
+    && cleanId(r.seller_id) !== null
+    && moneyOk(r.start_price_minor)
+    && intRange(r.min_increment_minor, 1, 9e15)
+    && optMoneyOk(r.buy_now_price_minor)
+    && optMoneyOk(r.reserve_price_minor)
+    && typeof r.currency_code === 'string'
+    && CURRENCY_RE.test(r.currency_code)
+    && optMoneyOk(r.current_price_minor) && optCleanId(r.current_winner_id)
+    && seqOk(r.bid_count)
+    && typeof r.status === 'string' && AUCTION_STATUSES.has(r.status)
+    && tsOk(r.starts_at) && tsOk(r.ends_at) && optTsOk(r.extended_until)
+    && intRange(r.extension_count, 0, 1000)
+    && (r.room_live === 0 || r.room_live === 1)
+    && seqOk(r.last_room_seq) && tsOk(r.created_at) && tsOk(r.updated_at);
+}
+
 export function messageView(
   row: MessageRow,
   reactions: { user_id: string; emoji: string }[] = [],
   status: string | null = null,
 ): Record<string, unknown> {
-  const deleted = row.deleted_for_all_at !== null;
+  const r: Record<string, unknown> = isPlainObj(row) ? row : {};
+  const deleted = tsOk(r.deleted_for_all_at);
   return {
-    id: row.id,
-    conversation_id: row.conversation_id,
-    country_code: row.country_code,
-    sender_id: row.sender_id,
-    client_msg_id: row.client_msg_id,
-    seq: row.seq,
-    kind: row.kind,
-    text: deleted ? '' : row.body,
-    media_id: deleted ? null : row.media_id,
-    reply_to_id: row.reply_to_id,
-    forwarded_from_id: row.forwarded_from_id,
-    payload: deleted ? {} : parseJson(row.payload_json, {}),
-    safety_warnings: parseJson(row.safety_warnings_json, []),
-    reactions,
-    edited_at: row.edited_at,
+    id: idOrEmpty(r.id),
+    conversation_id: idOrEmpty(r.conversation_id),
+    country_code: typeof r.country_code === 'string'
+      && COUNTRY_RE.test(r.country_code) ? r.country_code : '',
+    sender_id: idOrEmpty(r.sender_id),
+    client_msg_id: idOrEmpty(r.client_msg_id),
+    seq: intRange(r.seq, 0, 1e12) ? r.seq : 0,
+    kind: typeof r.kind === 'string' && MESSAGE_KINDS.has(r.kind)
+      ? r.kind : 'text',
+    text: deleted ? '' : cleanText(r.body).slice(0, 4000),
+    media_id: deleted ? null : optIdOrNull(r.media_id),
+    reply_to_id: optIdOrNull(r.reply_to_id),
+    forwarded_from_id: optIdOrNull(r.forwarded_from_id),
+    payload: deleted ? {} : payloadJsonSafe(r.payload_json),
+    safety_warnings: warningsJsonSafe(r.safety_warnings_json),
+    reactions: reactionsSafe(reactions),
+    edited_at: tsOrNull(r.edited_at),
     deleted_for_all: deleted,
-    status,
-    created_at: row.created_at,
+    status: status === 'sent' || status === 'delivered'
+      || status === 'seen' ? status : null,
+    created_at: tsOrNull(r.created_at) ?? 0,
   };
 }
 
 export function callView(row: CallRow, viewerId: string): Record<string, unknown> {
+  const r: Record<string, unknown> = isPlainObj(row) ? row : {};
+  const viewer = cleanId(viewerId);
+  const answered = tsOrNull(r.answered_at);
+  const ended = tsOrNull(r.ended_at);
   return {
-    id: row.id,
-    country_code: row.country_code,
-    conversation_id: row.conversation_id,
-    listing_id: row.listing_id,
-    caller_id: row.caller_id,
-    callee_id: row.callee_id,
-    direction: row.caller_id === viewerId ? 'outgoing' : 'incoming',
-    kind: row.kind,
-    state: row.state,
-    missed: row.state === 'missed' && row.callee_id === viewerId,
-    end_reason: row.end_reason,
-    created_at: row.created_at,
-    answered_at: row.answered_at,
-    ended_at: row.ended_at,
-    duration_ms: row.answered_at !== null && row.ended_at !== null
-      ? row.ended_at - row.answered_at : null,
+    id: idOrEmpty(r.id),
+    country_code: typeof r.country_code === 'string'
+      && COUNTRY_RE.test(r.country_code) ? r.country_code : '',
+    conversation_id: idOrEmpty(r.conversation_id),
+    listing_id: optIdOrNull(r.listing_id),
+    caller_id: idOrEmpty(r.caller_id),
+    callee_id: idOrEmpty(r.callee_id),
+    direction: viewer !== null && r.caller_id === viewer
+      ? 'outgoing' : 'incoming',
+    kind: r.kind === 'video' ? 'video' : 'audio',
+    state: typeof r.state === 'string' && CALL_STATES.has(r.state)
+      ? r.state : 'failed',
+    missed: r.state === 'missed' && viewer !== null
+      && r.callee_id === viewer,
+    end_reason: boundedStr(r.end_reason, 64)
+      ? stripText(r.end_reason) : null,
+    created_at: tsOrNull(r.created_at) ?? 0,
+    answered_at: answered,
+    ended_at: ended,
+    duration_ms: answered !== null && ended !== null && ended >= answered
+      ? ended - answered : null,
   };
 }
 
 export function auctionView(row: AuctionRow, now: number): Record<string, unknown> {
-  const state = auctionViewState(row, now);
+  const r: Record<string, unknown> = isPlainObj(row) ? row : {};
+  const safeNow = tsOk(now) ? now : 0;
+  let state: Record<string, unknown> | null = null;
+  try {
+    const raw: unknown = auctionViewState(row, safeNow);
+    if (isPlainObj(raw)) state = raw;
+  } catch { state = null; }
+  const rowStatus = typeof r.status === 'string'
+    && AUCTION_STATUSES.has(r.status) ? r.status : 'cancelled';
+  const moneyOrNull = (v: unknown): number | null =>
+    moneyOk(v) ? v : null;
   return {
-    id: row.id,
-    listing_id: row.listing_id,
-    country_code: row.country_code,
-    seller_id: row.seller_id,
-    status: state?.status ?? row.status,
-    ended: state?.ended ?? false,
-    reserve_met: state?.reserve_met ?? true,
-    seconds_left: state?.seconds_left ?? 0,
-    currency_code: row.currency_code,
-    start_price_minor: row.start_price_minor,
-    min_increment_minor: row.min_increment_minor,
-    buy_now_price_minor: row.buy_now_price_minor,
-    current_price_minor: row.current_price_minor,
-    current_winner_id: row.current_winner_id,
-    bid_count: row.bid_count,
-    room_live: row.room_live === 1,
-    starts_at: row.starts_at,
-    ends_at: row.ends_at,
-    extended_until: row.extended_until,
-    extension_count: row.extension_count,
+    id: idOrEmpty(r.id),
+    listing_id: idOrEmpty(r.listing_id),
+    country_code: typeof r.country_code === 'string'
+      && COUNTRY_RE.test(r.country_code) ? r.country_code : '',
+    seller_id: idOrEmpty(r.seller_id),
+    status: state && typeof state.status === 'string'
+      && AUCTION_STATUSES.has(state.status) ? state.status : rowStatus,
+    ended: state && typeof state.ended === 'boolean'
+      ? state.ended : rowStatus === 'ended' || rowStatus === 'sold'
+        || rowStatus === 'cancelled',
+    reserve_met: state && typeof state.reserve_met === 'boolean'
+      ? state.reserve_met : true,
+    seconds_left: state && intRange(state.seconds_left, 0, 1e9)
+      ? state.seconds_left : 0,
+    currency_code: typeof r.currency_code === 'string'
+      && CURRENCY_RE.test(r.currency_code) ? r.currency_code : '',
+    start_price_minor: moneyOk(r.start_price_minor)
+      ? r.start_price_minor : 0,
+    min_increment_minor: intRange(r.min_increment_minor, 0, 9e15)
+      ? r.min_increment_minor : 0,
+    buy_now_price_minor: moneyOrNull(r.buy_now_price_minor),
+    current_price_minor: moneyOrNull(r.current_price_minor),
+    current_winner_id: optIdOrNull(r.current_winner_id),
+    bid_count: seqOk(r.bid_count) ? r.bid_count : 0,
+    room_live: r.room_live === 1,
+    starts_at: tsOrNull(r.starts_at) ?? 0,
+    ends_at: tsOrNull(r.ends_at) ?? 0,
+    extended_until: tsOrNull(r.extended_until),
+    extension_count: intRange(r.extension_count, 0, 1000)
+      ? r.extension_count : 0,
   };
 }
 
@@ -194,10 +536,21 @@ async function loadConversation(
     'SELECT * FROM conversations WHERE id = ? AND country_code = ?',
   ).bind(conversationId, country).first<ConversationRow>();
   if (!convo) return null;
-  const { results } = await db.prepare(
+  if (!convoOk(convo) || convo.id !== conversationId
+    || convo.country_code !== country) return null;
+  const raw: unknown = await db.prepare(
     'SELECT * FROM conversation_participants WHERE conversation_id = ?',
   ).bind(conversationId).all<ParticipantRow>();
-  return { convo, participants: results };
+  if (!isPlainObj(raw) || !Array.isArray(raw.results)) {
+    throw new Error('internal_error');
+  }
+  const seen = new Set<string>();
+  const participants = (raw.results as unknown[])
+    .filter((p): p is ParticipantRow => participantOk(p)
+      && p.conversation_id === conversationId
+      && !seen.has(p.user_id) && (seen.add(p.user_id), true))
+    .slice(0, 100);
+  return { convo, participants };
 }
 
 const participantOf = (
@@ -212,7 +565,8 @@ async function blockedBetween(
     'SELECT 1 AS x FROM blocks WHERE country_code = ? AND ' +
     '((blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?))',
   ).bind(country, a, b, b, a).first<{ x: number }>();
-  return row !== null;
+  // Fail closed: any non-null row (even a malformed one) means blocked.
+  return row !== null && row !== undefined;
 }
 
 export interface CreateConvoSpec {
@@ -226,12 +580,24 @@ export interface CreateConvoSpec {
 /** Create the conversation + participants if this DO's conversation does
  *  not exist yet (first send / first call). Idempotent: the id and the
  *  dedupe_key are both deterministic, and this runs serialized. */
+type LoadedConvo = { convo: ConversationRow; participants: ParticipantRow[] };
+function createSpecOk(ctx: ChatCtx, create: unknown): create is CreateConvoSpec {
+  return isPlainObj(create) && cleanId(create.otherId) !== null
+    && create.otherId !== ctx.actorId && optCleanId(create.listingId)
+    && boundedStr(create.actorRole, 32) && create.actorRole.length >= 1
+    && !INVISIBLE_RE.test(create.actorRole)
+    && boundedStr(create.otherRole, 32) && create.otherRole.length >= 1
+    && !INVISIBLE_RE.test(create.otherRole)
+    && boundedStr(create.dedupeKey, 256) && create.dedupeKey.length >= 1
+    && !INVISIBLE_RE.test(create.dedupeKey);
+}
 async function ensureConversation(
   ctx: ChatCtx, create: CreateConvoSpec | null,
-): Promise<{ convo: ConversationRow; participants: ParticipantRow[] } | null> {
+): Promise<LoadedConvo | null | 'invalid_create'> {
   const existing = await loadConversation(ctx.db, ctx.country, ctx.conversationId);
   if (existing) return existing;
   if (!create) return null;
+  if (!createSpecOk(ctx, create)) return 'invalid_create';
   await ctx.db.batch([
     ctx.db.prepare(
       'INSERT INTO conversations (id, country_code, listing_id, kind, last_seq, ' +
@@ -247,16 +613,57 @@ async function ensureConversation(
       'VALUES (?, ?, ?, ?)',
     ).bind(ctx.conversationId, create.otherId, create.otherRole, ctx.now),
   ]);
-  return loadConversation(ctx.db, ctx.country, ctx.conversationId);
+  const loaded = await loadConversation(ctx.db, ctx.country, ctx.conversationId);
+  if (!loaded) throw new Error('internal_error');
+  return loaded;
 }
 
 // --- Send -------------------------------------------------------------------
-export async function sendMessage(
+async function sendMessageImpl(
   ctx: ChatCtx,
-  send: SendValue,
+  sendRaw: SendValue,
   create: CreateConvoSpec | null,
 ): Promise<EngineResult> {
+  const verdictCtx = chatCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('conversation');
+  if (verdictCtx === 'internal') return internalError();
+  if (!isPlainObj(sendRaw) || !clientIdOk(sendRaw.client_msg_id)
+    || typeof sendRaw.kind !== 'string' || sendRaw.kind === 'system'
+    || !MESSAGE_KINDS.has(sendRaw.kind)
+    || typeof sendRaw.text !== 'string' || sendRaw.text.length > 4000
+    || !optCleanId(sendRaw.media_id) || !optCleanId(sendRaw.reply_to_id)
+    || !optCleanId(sendRaw.forwarded_from_id)) {
+    return err(400, 'send_invalid');
+  }
+  const payloadClean = payloadOf(sendRaw.payload);
+  if (!payloadClean) return err(400, 'send_invalid');
+  // Server-derived payload keys can never be spoofed by the client.
+  delete payloadClean.reply_quote;
+  delete payloadClean.forwarded_from_name;
+  const send: SendValue = {
+    client_msg_id: sendRaw.client_msg_id,
+    kind: sendRaw.kind,
+    text: stripText(sendRaw.text),
+    media_id: sendRaw.media_id ?? null,
+    reply_to_id: sendRaw.reply_to_id ?? null,
+    forwarded_from_id: sendRaw.forwarded_from_id ?? null,
+    payload: payloadClean,
+  } as SendValue;
+  if (['image', 'video', 'audio', 'document'].includes(send.kind)
+    && !send.media_id) return err(400, 'send_invalid');
+  if (send.kind === 'text' && !send.text.trim()
+    && !send.forwarded_from_id) return err(400, 'send_invalid');
+  if (send.kind === 'location') {
+    const lat = send.payload.lat;
+    const lng = send.payload.lng;
+    if (typeof lat !== 'number' || !Number.isFinite(lat)
+      || lat < -90 || lat > 90 || typeof lng !== 'number'
+      || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      return err(400, 'send_invalid');
+    }
+  }
   const loaded = await ensureConversation(ctx, create);
+  if (loaded === 'invalid_create') return err(400, 'create_invalid');
   if (!loaded) return notFound('conversation');
   const { convo, participants } = loaded;
   const me = participantOf(participants, ctx.actorId);
@@ -269,6 +676,10 @@ export async function sendMessage(
     'SELECT * FROM messages WHERE sender_id = ? AND client_msg_id = ?',
   ).bind(ctx.actorId, send.client_msg_id).first<MessageRow>();
   if (existing) {
+    if (!messageOk(existing) || existing.sender_id !== ctx.actorId
+      || existing.client_msg_id !== send.client_msg_id) {
+      return err(409, 'client_msg_id_conflict');
+    }
     const same = existing.conversation_id === ctx.conversationId
       && existing.country_code === ctx.country
       && existing.kind === send.kind
@@ -284,7 +695,8 @@ export async function sendMessage(
 
   // Hard guard: external links / phone numbers / OTP never persist.
   if (send.text) {
-    const verdict = checkChatBlock(send.text, ctx.allowedHosts);
+    const verdict = blockVerdict(send.text, ctx.allowedHosts);
+    if (!verdict) return internalError();
     if (verdict.blocked) {
       await ctx.db.prepare(
         'INSERT INTO chat_block_events (id, country_code, sender_id, receiver_id, ' +
@@ -294,13 +706,7 @@ export async function sendMessage(
         ctx.conversationId, JSON.stringify(verdict.codes),
         await sha256Hex(send.text), ctx.now,
       ).run();
-      return {
-        status: 422,
-        body: errorBody('chat_message_blocked', 'chat_message_blocked', {
-          ...blockErrorDetail(verdict),
-        }),
-        events: [],
-      };
+      return blockedResult(verdict);
     }
   }
 
@@ -311,7 +717,9 @@ export async function sendMessage(
       'WHERE id = ? AND country_code = ? AND owner_id = ? AND deleted_at IS NULL',
     ).bind(send.media_id, ctx.country, ctx.actorId)
       .first<{ id: string; kind: string; scope: string; status: string }>();
-    if (!media) return notFound('media');
+    if (!media || !isPlainObj(media) || media.id !== send.media_id
+      || !boundedStr(media.kind, 32) || !boundedStr(media.scope, 32)
+      || !boundedStr(media.status, 32)) return notFound('media');
     if (media.scope !== 'chat') return err(422, 'media_scope_invalid');
     if (media.status !== 'ready') return err(409, 'media_not_ready');
     if (media.kind !== send.kind) return err(422, 'media_kind_mismatch');
@@ -323,7 +731,10 @@ export async function sendMessage(
     const target = await ctx.db.prepare(
       'SELECT * FROM messages WHERE id = ? AND conversation_id = ? AND country_code = ?',
     ).bind(send.reply_to_id, ctx.conversationId, ctx.country).first<MessageRow>();
-    if (!target || target.deleted_for_all_at !== null) return notFound('reply_target');
+    if (!target || !messageOk(target) || target.id !== send.reply_to_id
+      || target.conversation_id !== ctx.conversationId
+      || target.country_code !== ctx.country
+      || target.deleted_for_all_at !== null) return notFound('reply_target');
     replyQuote = {
       id: target.id, seq: target.seq, sender_id: target.sender_id,
       kind: target.kind, text: target.body.slice(0, 200),
@@ -345,26 +756,37 @@ export async function sendMessage(
       'WHERE h.message_id = m.id AND h.user_id = ?)',
     ).bind(ctx.actorId, send.forwarded_from_id, ctx.country, ctx.actorId)
       .first<MessageRow & { sender_name: string }>();
-    if (!source) return notFound('forward_source');
-    forwardedName = source.sender_name;
+    if (!source || !messageOk(source) || source.id !== send.forwarded_from_id
+      || source.country_code !== ctx.country
+      || source.deleted_for_all_at !== null
+      || !boundedStr(source.sender_name, 200)) {
+      return notFound('forward_source');
+    }
+    forwardedName = stripText(source.sender_name);
     if (!send.text && source.body) {
-      const verdict = checkChatBlock(source.body, ctx.allowedHosts);
+      const verdict = blockVerdict(source.body, ctx.allowedHosts);
+      if (!verdict) return internalError();
       if (verdict.blocked) return err(422, 'forward_blocked_content');
     }
   }
 
-  const warnings: SafetyWarning[] = send.text
+  const warningsRaw: unknown = send.text
     ? detectSafetyWarnings(send.text, convo.last_seq) : [];
+  const warnings = warningsSafe(warningsRaw);
+  if (!warnings) return internalError();
   const seq = convo.last_seq + 1;
+  if (!seqOk(seq)) return internalError();
   const id = crypto.randomUUID();
   const payload = {
     ...send.payload,
     ...(replyQuote ? { reply_quote: replyQuote } : {}),
     ...(forwardedName !== null ? { forwarded_from_name: forwardedName } : {}),
   };
-  const mergedWarnings = mergeSafetyWarnings(
-    parseJson(convo.safety_warnings_json, []), warnings,
+  const mergedRaw: unknown = mergeSafetyWarnings(
+    warningsJsonSafe(convo.safety_warnings_json), warnings,
   );
+  const mergedWarnings = warningsSafe(mergedRaw);
+  if (!mergedWarnings) return internalError();
   await ctx.db.batch([
     ctx.db.prepare(
       'INSERT INTO messages (id, conversation_id, country_code, sender_id, ' +
@@ -414,52 +836,88 @@ export async function sendMessage(
   ]);
   const row = await ctx.db.prepare('SELECT * FROM messages WHERE id = ?')
     .bind(id).first<MessageRow>();
-  const view = messageView(row as MessageRow, [], 'sent');
+  if (!row || !messageOk(row) || row.id !== id
+    || row.conversation_id !== ctx.conversationId
+    || row.country_code !== ctx.country
+    || row.sender_id !== ctx.actorId) return internalError();
+  const view = messageView(row, [], 'sent');
   return ok({ message: view, deduped: false }, [
     { to: 'all', event: { type: 'message', message: view } },
   ], 201);
 }
 
 // --- Sync / receipts --------------------------------------------------------
-export async function syncMessages(
+async function syncMessagesImpl(
   ctx: ChatCtx,
-  input: { afterSeq: number; beforeSeq: number | null; limit: number },
+  inputRaw: { afterSeq: number; beforeSeq: number | null; limit: number },
   typingUserIds: string[],
 ): Promise<EngineResult> {
+  const verdictCtx = chatCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('conversation');
+  if (verdictCtx === 'internal') return internalError();
+  if (!isPlainObj(inputRaw)) return err(400, 'sync_invalid');
+  const input = {
+    afterSeq: seqOk(inputRaw.afterSeq) ? inputRaw.afterSeq : 0,
+    beforeSeq: intRange(inputRaw.beforeSeq, 1, 1e12)
+      ? inputRaw.beforeSeq : null,
+    limit: typeof inputRaw.limit === 'number'
+      && Number.isFinite(inputRaw.limit)
+      ? Math.min(200, Math.max(1, Math.floor(inputRaw.limit)))
+      : inputRaw.limit === Number.POSITIVE_INFINITY ? 200 : 100,
+  };
   const loaded = await loadConversation(ctx.db, ctx.country, ctx.conversationId);
   if (!loaded) return notFound('conversation');
   const me = participantOf(loaded.participants, ctx.actorId);
   if (!me) return notFound('conversation');
   const other = loaded.participants.find((p) => p.user_id !== ctx.actorId);
-  const limit = Math.min(200, Math.max(1, input.limit || 100));
-  const floor = Math.max(input.afterSeq || 0, me.cleared_before_seq);
-  const rows = input.beforeSeq !== null
+  const limit = input.limit;
+  const floor = Math.max(input.afterSeq, me.cleared_before_seq);
+  const rawRows: unknown = input.beforeSeq !== null
     ? (await ctx.db.prepare(
       'SELECT * FROM messages WHERE conversation_id = ? AND country_code = ? ' +
       'AND seq > ? AND seq < ? AND NOT EXISTS (SELECT 1 FROM message_hidden h ' +
       'WHERE h.message_id = messages.id AND h.user_id = ?) ' +
       'ORDER BY seq DESC LIMIT ?',
     ).bind(ctx.conversationId, ctx.country, me.cleared_before_seq,
-      input.beforeSeq, ctx.actorId, limit).all<MessageRow>()).results.reverse()
+      input.beforeSeq, ctx.actorId, limit).all<MessageRow>())
     : (await ctx.db.prepare(
       'SELECT * FROM messages WHERE conversation_id = ? AND country_code = ? ' +
       'AND seq > ? AND NOT EXISTS (SELECT 1 FROM message_hidden h ' +
       'WHERE h.message_id = messages.id AND h.user_id = ?) ' +
       'ORDER BY seq ASC LIMIT ?',
     ).bind(ctx.conversationId, ctx.country, floor, ctx.actorId, limit)
-      .all<MessageRow>()).results;
+      .all<MessageRow>());
+  if (!isPlainObj(rawRows) || !Array.isArray(rawRows.results)) {
+    return internalError();
+  }
+  const rowList = (rawRows.results as unknown[]).slice(0, 200);
+  const rows = (input.beforeSeq !== null ? [...rowList].reverse() : rowList)
+    .filter((r): r is MessageRow => messageOk(r)
+      && r.conversation_id === ctx.conversationId
+      && r.country_code === ctx.country);
 
   const reactions = new Map<string, { user_id: string; emoji: string }[]>();
   if (rows.length) {
     const placeholders = rows.map(() => '?').join(',');
-    const { results } = await ctx.db.prepare(
+    const rawReactions: unknown = await ctx.db.prepare(
       `SELECT message_id, user_id, emoji FROM message_reactions ` +
       `WHERE message_id IN (${placeholders})`,
     ).bind(...rows.map((r) => r.id))
       .all<{ message_id: string; user_id: string; emoji: string }>();
-    for (const r of results) {
+    if (!isPlainObj(rawReactions) || !Array.isArray(rawReactions.results)) {
+      return internalError();
+    }
+    const rowIds = new Set(rows.map((r) => r.id));
+    for (const r of (rawReactions.results as unknown[]).slice(0, 2000)) {
+      if (!isPlainObj(r) || typeof r.message_id !== 'string'
+        || !rowIds.has(r.message_id)) continue;
+      const clean = reactionsSafe([r])[0];
+      if (!clean) continue;
       const list = reactions.get(r.message_id) ?? [];
-      list.push({ user_id: r.user_id, emoji: r.emoji });
+      if (list.length < 100
+        && !list.some((x) => x.user_id === clean.user_id)) {
+        list.push(clean);
+      }
       reactions.set(r.message_id, list);
     }
   }
@@ -470,16 +928,28 @@ export async function syncMessages(
     const privacy = await ctx.db.prepare(
       'SELECT read_receipts_enabled FROM users WHERE id = ?',
     ).bind(other.user_id).first<{ read_receipts_enabled: number }>();
-    if (privacy && privacy.read_receipts_enabled === 0) otherRead = 0;
+    // Fail closed on privacy: only an explicit 1 shows seen receipts.
+    if (privacy && (!isPlainObj(privacy)
+      || privacy.read_receipts_enabled !== 1)) otherRead = 0;
   }
-  const plan = syncPlan(floor, loaded.convo.last_seq, limit);
+  const planRaw: unknown = syncPlan(floor, loaded.convo.last_seq, limit);
+  const plan = isPlainObj(planRaw) && seqOk(planRaw.from)
+    && seqOk(planRaw.to) && typeof planRaw.hasMore === 'boolean'
+    && seqOk(planRaw.missing)
+    ? { from: planRaw.from, to: planRaw.to,
+      hasMore: planRaw.hasMore, missing: planRaw.missing }
+    : { from: floor, to: floor, hasMore: false, missing: 0 };
   return ok({
     conversation_id: ctx.conversationId,
     country_code: ctx.country,
     messages: rows.map((r) => messageView(
       r, reactions.get(r.id) ?? [],
       r.sender_id === ctx.actorId
-        ? messageStatus(r.seq, other?.last_delivered_seq ?? 0, otherRead)
+        ? (() => {
+          const s: unknown = messageStatus(
+            r.seq, other?.last_delivered_seq ?? 0, otherRead);
+          return s === 'seen' || s === 'delivered' ? s : 'sent';
+        })()
         : null,
     )),
     last_seq: loaded.convo.last_seq,
@@ -488,27 +958,46 @@ export async function syncMessages(
     other_delivered_seq: other?.last_delivered_seq ?? 0,
     other_read_seq: otherRead,
     unread_count: Math.max(0, loaded.convo.last_seq - me.last_read_seq),
-    typing_user_ids: typingUserIds.filter((u) => u !== ctx.actorId),
+    typing_user_ids: [...new Set((Array.isArray(typingUserIds)
+      ? typingUserIds : [])
+      .filter((u): u is string => cleanId(u) !== null
+        && u !== ctx.actorId))].slice(0, 100),
     has_more: input.beforeSeq !== null ? rows.length === limit : plan.hasMore,
     sync: plan,
   });
 }
 
-export async function advanceReceipts(
+async function advanceReceiptsImpl(
   ctx: ChatCtx,
-  input: { deliveredSeq?: number; readSeq?: number },
+  inputRaw: { deliveredSeq?: number; readSeq?: number },
 ): Promise<EngineResult> {
+  const verdictCtx = chatCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('conversation');
+  if (verdictCtx === 'internal') return internalError();
+  if (!isPlainObj(inputRaw)) return err(400, 'receipts_invalid');
+  const input = {
+    deliveredSeq: seqOk(inputRaw.deliveredSeq)
+      ? inputRaw.deliveredSeq : undefined,
+    readSeq: seqOk(inputRaw.readSeq) ? inputRaw.readSeq : undefined,
+  };
   const loaded = await loadConversation(ctx.db, ctx.country, ctx.conversationId);
   if (!loaded) return notFound('conversation');
   const me = participantOf(loaded.participants, ctx.actorId);
   if (!me) return notFound('conversation');
   const last = loaded.convo.last_seq;
-  let delivered = advanceWatermark(
+  const deliveredRaw: unknown = advanceWatermark(
     me.last_delivered_seq, input.deliveredSeq ?? me.last_delivered_seq, last,
   );
-  const read = advanceWatermark(
+  const readRaw: unknown = advanceWatermark(
     me.last_read_seq, input.readSeq ?? me.last_read_seq, last,
   );
+  if (!seqOk(deliveredRaw) || !seqOk(readRaw)
+    || deliveredRaw < me.last_delivered_seq || deliveredRaw > Math.max(last, me.last_delivered_seq)
+    || readRaw < me.last_read_seq || readRaw > Math.max(last, me.last_read_seq)) {
+    return internalError();
+  }
+  let delivered = deliveredRaw;
+  const read = readRaw;
   delivered = Math.max(delivered, read); // seen implies delivered
   await ctx.db.prepare(
     'UPDATE conversation_participants SET last_delivered_seq = ?, last_read_seq = ? ' +
@@ -523,7 +1012,8 @@ export async function advanceReceipts(
   const privacy = await ctx.db.prepare(
     'SELECT read_receipts_enabled FROM users WHERE id = ?',
   ).bind(ctx.actorId).first<{ read_receipts_enabled: number }>();
-  const shownRead = privacy?.read_receipts_enabled === 0 ? 0 : read;
+  const shownRead = privacy && (!isPlainObj(privacy)
+    || privacy.read_receipts_enabled !== 1) ? 0 : read;
   return ok(
     { delivered_seq: delivered, read_seq: read, last_seq: last },
     [{
@@ -540,10 +1030,15 @@ export async function advanceReceipts(
 async function loadOwnMessage(
   ctx: ChatCtx, messageId: string,
 ): Promise<{ row: MessageRow } | { error: EngineResult }> {
+  if (cleanId(messageId) === null) return { error: notFound('message') };
   const row = await ctx.db.prepare(
     'SELECT * FROM messages WHERE id = ? AND conversation_id = ? AND country_code = ?',
   ).bind(messageId, ctx.conversationId, ctx.country).first<MessageRow>();
-  if (!row) return { error: notFound('message') };
+  if (!row || !messageOk(row) || row.id !== messageId
+    || row.conversation_id !== ctx.conversationId
+    || row.country_code !== ctx.country) {
+    return { error: notFound('message') };
+  }
   const loaded = await loadConversation(ctx.db, ctx.country, ctx.conversationId);
   if (!loaded || !participantOf(loaded.participants, ctx.actorId)) {
     return { error: notFound('message') };
@@ -551,51 +1046,60 @@ async function loadOwnMessage(
   return { row };
 }
 
-export async function editMessage(
-  ctx: ChatCtx, messageId: string, text: string,
+async function editMessageImpl(
+  ctx: ChatCtx, messageId: string, textRaw: string,
 ): Promise<EngineResult> {
+  const verdictCtx = chatCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('message');
+  if (verdictCtx === 'internal') return internalError();
+  if (typeof textRaw !== 'string' || textRaw.length > 8000) {
+    return err(400, 'text_invalid');
+  }
+  const text = stripText(textRaw);
   const loaded = await loadOwnMessage(ctx, messageId);
   if ('error' in loaded) return loaded.error;
   const { row } = loaded;
   if (row.sender_id !== ctx.actorId) return err(403, 'not_message_sender');
   if (row.deleted_for_all_at !== null) return err(409, 'message_deleted');
   if (row.kind !== 'text') return err(422, 'message_not_editable');
-  if (!canEditMessage(row.created_at, ctx.now)) return err(409, 'edit_window_expired');
+  const canEdit: unknown = canEditMessage(row.created_at, ctx.now);
+  if (typeof canEdit !== 'boolean') return internalError();
+  if (!canEdit) return err(409, 'edit_window_expired');
   if (!text.trim()) return err(400, 'text_required');
   if (text.length > 4000) return err(400, 'text_too_long');
-  const verdict = checkChatBlock(text, ctx.allowedHosts);
-  if (verdict.blocked) {
-    return {
-      status: 422,
-      body: errorBody('chat_message_blocked', 'chat_message_blocked', {
-        ...blockErrorDetail(verdict),
-      }),
-      events: [],
-    };
-  }
-  const warnings = detectSafetyWarnings(text, row.seq - 1);
+  const verdict = blockVerdict(text, ctx.allowedHosts);
+  if (!verdict) return internalError();
+  if (verdict.blocked) return blockedResult(verdict);
+  const warnings = warningsSafe(detectSafetyWarnings(text, row.seq - 1));
+  if (!warnings) return internalError();
   await ctx.db.prepare(
     'UPDATE messages SET body = ?, edited_at = ?, safety_warnings_json = ? WHERE id = ?',
   ).bind(text.trim(), ctx.now, JSON.stringify(warnings), messageId).run();
   const updated = await ctx.db.prepare('SELECT * FROM messages WHERE id = ?')
     .bind(messageId).first<MessageRow>();
-  const view = messageView(updated as MessageRow);
+  if (!updated || !messageOk(updated) || updated.id !== messageId
+    || updated.conversation_id !== ctx.conversationId
+    || updated.country_code !== ctx.country) return internalError();
+  const view = messageView(updated);
   return ok({ message: view }, [
     { to: 'all', event: { type: 'message_edited', message: view } },
   ]);
 }
 
-export async function deleteMessageForAll(
+async function deleteMessageForAllImpl(
   ctx: ChatCtx, messageId: string,
 ): Promise<EngineResult> {
+  const verdictCtx = chatCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('message');
+  if (verdictCtx === 'internal') return internalError();
   const loaded = await loadOwnMessage(ctx, messageId);
   if ('error' in loaded) return loaded.error;
   const { row } = loaded;
   if (row.sender_id !== ctx.actorId) return err(403, 'not_message_sender');
   if (row.deleted_for_all_at !== null) return ok({ deleted: true, already: true });
-  if (!canDeleteForAll(row.created_at, ctx.now)) {
-    return err(409, 'delete_window_expired');
-  }
+  const canDelete: unknown = canDeleteForAll(row.created_at, ctx.now);
+  if (typeof canDelete !== 'boolean') return internalError();
+  if (!canDelete) return err(409, 'delete_window_expired');
   await ctx.db.prepare(
     "UPDATE messages SET deleted_for_all_at = ?, body = '', media_id = NULL, " +
     "payload_json = '{}' WHERE id = ?",
@@ -609,9 +1113,18 @@ export async function deleteMessageForAll(
   }]);
 }
 
-export async function reactToMessage(
-  ctx: ChatCtx, messageId: string, emoji: string | null,
+async function reactToMessageImpl(
+  ctx: ChatCtx, messageId: string, emojiRaw: string | null,
 ): Promise<EngineResult> {
+  const verdictCtx = chatCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('message');
+  if (verdictCtx === 'internal') return internalError();
+  const emoji = emojiRaw === null ? null
+    : typeof emojiRaw === 'string' ? emojiRaw.trim() : '';
+  if (emoji !== null && (!emoji || emoji.length > 16
+    || INVISIBLE_RE.test(emoji) || /[a-zA-Z0-9]/.test(emoji))) {
+    return err(400, 'reaction_invalid');
+  }
   const loaded = await loadOwnMessage(ctx, messageId);
   if ('error' in loaded) return loaded.error;
   if (loaded.row.deleted_for_all_at !== null) return err(409, 'message_deleted');
@@ -626,9 +1139,13 @@ export async function reactToMessage(
       'emoji = excluded.emoji, created_at = excluded.created_at',
     ).bind(messageId, ctx.actorId, emoji, ctx.now).run();
   }
-  const { results } = await ctx.db.prepare(
+  const rawResults: unknown = await ctx.db.prepare(
     'SELECT user_id, emoji FROM message_reactions WHERE message_id = ? ORDER BY created_at',
   ).bind(messageId).all<{ user_id: string; emoji: string }>();
+  if (!isPlainObj(rawResults) || !Array.isArray(rawResults.results)) {
+    return internalError();
+  }
+  const results = reactionsSafe(rawResults.results);
   return ok({ message_id: messageId, reactions: results }, [{
     to: 'all',
     event: {
@@ -638,39 +1155,75 @@ export async function reactToMessage(
   }]);
 }
 
-export const typingEvent = (ctx: ChatCtx, isTypingNow: boolean): EngineEvent => ({
-  to: 'others',
-  event: {
-    type: 'typing', conversation_id: ctx.conversationId,
-    user_id: ctx.actorId, typing: isTypingNow,
-    expires_at: isTypingNow ? ctx.now + TYPING_TTL_MS : ctx.now,
-  },
-});
+export const typingEvent = (ctx: ChatCtx, isTypingNow: boolean): EngineEvent => {
+  const typing = isTypingNow === true;
+  const now = isPlainObj(ctx) && tsOk(ctx.now) ? ctx.now : 0;
+  const ttl = intRange(TYPING_TTL_MS, 0, 60000) ? TYPING_TTL_MS : 4000;
+  return {
+    to: 'others',
+    event: {
+      type: 'typing',
+      conversation_id: isPlainObj(ctx) ? idOrEmpty(ctx.conversationId) : '',
+      user_id: isPlainObj(ctx) ? idOrEmpty(ctx.actorId) : '',
+      typing,
+      expires_at: typing ? now + ttl : now,
+    },
+  };
+};
 
 // --- Location shares ----------------------------------------------------------
-export async function shareLocation(
+async function shareLocationImpl(
   ctx: ChatCtx,
   send: SendValue,
   create: CreateConvoSpec | null,
   input: { live: boolean; durationMs: number },
 ): Promise<EngineResult> {
+  const verdictCtx = chatCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('conversation');
+  if (verdictCtx === 'internal') return internalError();
+  if (!isPlainObj(input) || typeof input.live !== 'boolean'
+    || !intRange(input.durationMs, 0, 24 * 3600_000)
+    || !isPlainObj(send) || !isPlainObj(send.payload)) {
+    return err(400, 'location_invalid');
+  }
+  const latIn = send.payload.lat;
+  const lngIn = send.payload.lng;
+  const labelIn = send.payload.label;
+  if (typeof latIn !== 'number' || !Number.isFinite(latIn)
+    || latIn < -90 || latIn > 90 || typeof lngIn !== 'number'
+    || !Number.isFinite(lngIn) || lngIn < -180 || lngIn > 180
+    || (labelIn !== undefined && labelIn !== null
+      && !boundedStr(labelIn, 200))) {
+    return err(400, 'location_invalid');
+  }
   const sent = await sendMessage(ctx, send, create);
   if (sent.status >= 400) return sent;
-  const message = sent.body.message as { id: string };
+  const messageRaw: unknown = sent.body.message;
+  if (!isPlainObj(messageRaw) || cleanId(messageRaw.id) === null) {
+    return internalError();
+  }
+  const message = messageRaw as { id: string };
   const existing = await ctx.db.prepare(
     'SELECT * FROM location_shares WHERE message_id = ?',
-  ).bind(message.id).first<{ id: string }>();
-  if (existing) return ok({ share_id: existing.id, message, deduped: true });
+  ).bind(message.id).first<{ id: string; message_id?: string }>();
+  if (existing) {
+    if (!isPlainObj(existing) || cleanId(existing.id) === null
+      || (existing.message_id !== undefined
+        && existing.message_id !== message.id)) {
+      return internalError();
+    }
+    return ok({ share_id: existing.id, message, deduped: true });
+  }
   const shareId = crypto.randomUUID();
-  const lat = Number(send.payload.lat);
-  const lng = Number(send.payload.lng);
+  const lat = latIn;
+  const lng = lngIn;
   await ctx.db.prepare(
     'INSERT INTO location_shares (id, country_code, conversation_id, message_id, ' +
     'sender_id, lat, lng, label, live, expires_at, created_at, updated_at) ' +
     'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   ).bind(
     shareId, ctx.country, ctx.conversationId, message.id, ctx.actorId, lat, lng,
-    typeof send.payload.label === 'string' ? send.payload.label : null,
+    typeof labelIn === 'string' ? stripText(labelIn) : null,
     input.live ? 1 : 0, ctx.now + input.durationMs, ctx.now, ctx.now,
   ).run();
   return ok(
@@ -679,16 +1232,66 @@ export async function shareLocation(
   );
 }
 
-export async function updateLocationShare(
+function shareView(raw: unknown): Record<string, unknown> | null {
+  if (!isPlainObj(raw) || cleanId(raw.id) === null
+    || typeof raw.country_code !== 'string'
+    || !COUNTRY_RE.test(raw.country_code)
+    || cleanId(raw.conversation_id) === null
+    || !optCleanId(raw.message_id) || cleanId(raw.sender_id) === null
+    || typeof raw.lat !== 'number' || !Number.isFinite(raw.lat)
+    || raw.lat < -90 || raw.lat > 90
+    || typeof raw.lng !== 'number' || !Number.isFinite(raw.lng)
+    || raw.lng < -180 || raw.lng > 180
+    || (raw.label !== null && raw.label !== undefined
+      && !boundedStr(raw.label, 200))
+    || (raw.live !== 0 && raw.live !== 1)
+    || !tsOk(raw.expires_at) || !optTsOk(raw.stopped_at)
+    || !tsOk(raw.created_at) || !tsOk(raw.updated_at)) return null;
+  return {
+    id: raw.id, country_code: raw.country_code,
+    conversation_id: raw.conversation_id,
+    message_id: raw.message_id ?? null, sender_id: raw.sender_id,
+    lat: raw.lat, lng: raw.lng,
+    label: typeof raw.label === 'string' ? stripText(raw.label) : null,
+    live: raw.live, expires_at: raw.expires_at,
+    stopped_at: raw.stopped_at ?? null,
+    created_at: raw.created_at, updated_at: raw.updated_at,
+  };
+}
+async function updateLocationShareImpl(
   ctx: ChatCtx,
   shareId: string,
   input: { lat?: number; lng?: number; stop?: boolean },
 ): Promise<EngineResult> {
+  const verdictCtx = chatCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('location_share');
+  if (verdictCtx === 'internal') return internalError();
+  if (cleanId(shareId) === null) return notFound('location_share');
+  if (!isPlainObj(input)
+    || (input.stop !== undefined && typeof input.stop !== 'boolean')) {
+    return err(400, 'location_invalid');
+  }
+  if (!input.stop
+    && (typeof input.lat !== 'number' || !Number.isFinite(input.lat)
+      || input.lat < -90 || input.lat > 90
+      || typeof input.lng !== 'number' || !Number.isFinite(input.lng)
+      || input.lng < -180 || input.lng > 180)) {
+    return err(400, 'location_invalid');
+  }
   const share = await ctx.db.prepare(
     'SELECT * FROM location_shares WHERE id = ? AND country_code = ? AND conversation_id = ?',
   ).bind(shareId, ctx.country, ctx.conversationId)
-    .first<{ id: string; sender_id: string; stopped_at: number | null; expires_at: number }>();
-  if (!share) return notFound('location_share');
+    .first<{ id: string; sender_id: string; stopped_at: number | null; expires_at: number;
+      country_code?: string; conversation_id?: string }>();
+  if (!share || !isPlainObj(share) || share.id !== shareId
+    || cleanId(share.sender_id) === null || !optTsOk(share.stopped_at)
+    || !tsOk(share.expires_at)
+    || (share.country_code !== undefined
+      && share.country_code !== ctx.country)
+    || (share.conversation_id !== undefined
+      && share.conversation_id !== ctx.conversationId)) {
+    return notFound('location_share');
+  }
   const loaded = await loadConversation(ctx.db, ctx.country, ctx.conversationId);
   if (!loaded || !participantOf(loaded.participants, ctx.actorId)) {
     return notFound('location_share');
@@ -704,10 +1307,14 @@ export async function updateLocationShare(
     }
     await ctx.db.prepare(
       'UPDATE location_shares SET lat = ?, lng = ?, updated_at = ? WHERE id = ?',
-    ).bind(input.lat ?? 0, input.lng ?? 0, ctx.now, shareId).run();
+    ).bind(input.lat, input.lng, ctx.now, shareId).run();
   }
-  const updated = await ctx.db.prepare('SELECT * FROM location_shares WHERE id = ?')
+  const updatedRaw = await ctx.db.prepare('SELECT * FROM location_shares WHERE id = ?')
     .bind(shareId).first<Record<string, unknown>>();
+  const updated = shareView(updatedRaw);
+  if (!updated || updated.id !== shareId
+    || updated.conversation_id !== ctx.conversationId
+    || updated.country_code !== ctx.country) return internalError();
   return ok({ share: updated }, [{
     to: 'others',
     event: { type: 'location_share', share: updated },
@@ -715,15 +1322,73 @@ export async function updateLocationShare(
 }
 
 // --- Calls --------------------------------------------------------------------
+function safeCallRow(raw: unknown): CallRow {
+  const r: Record<string, unknown> = isPlainObj(raw) ? raw : {};
+  return {
+    id: idOrEmpty(r.id),
+    country_code: typeof r.country_code === 'string'
+      && COUNTRY_RE.test(r.country_code) ? r.country_code : '',
+    conversation_id: idOrEmpty(r.conversation_id),
+    listing_id: optIdOrNull(r.listing_id),
+    caller_id: idOrEmpty(r.caller_id), callee_id: idOrEmpty(r.callee_id),
+    kind: r.kind === 'video' ? 'video' : 'audio',
+    state: typeof r.state === 'string' && CALL_STATES.has(r.state)
+      ? r.state : 'failed',
+    client_call_id: idOrEmpty(r.client_call_id),
+    last_signal_seq: seqOk(r.last_signal_seq) ? r.last_signal_seq : 0,
+    end_reason: boundedStr(r.end_reason, 64)
+      ? stripText(r.end_reason) : null,
+    created_at: tsOrNull(r.created_at) ?? 0,
+    answered_at: tsOrNull(r.answered_at), ended_at: tsOrNull(r.ended_at),
+  };
+}
+function safeAuctionRow(raw: unknown): AuctionRow {
+  const r: Record<string, unknown> = isPlainObj(raw) ? raw : {};
+  const moneyOrNull = (v: unknown): number | null =>
+    moneyOk(v) ? v : null;
+  return {
+    id: idOrEmpty(r.id), listing_id: idOrEmpty(r.listing_id),
+    country_code: typeof r.country_code === 'string'
+      && COUNTRY_RE.test(r.country_code) ? r.country_code : '',
+    seller_id: idOrEmpty(r.seller_id),
+    start_price_minor: moneyOk(r.start_price_minor)
+      ? r.start_price_minor : 0,
+    min_increment_minor: intRange(r.min_increment_minor, 0, 9e15)
+      ? r.min_increment_minor : 0,
+    buy_now_price_minor: moneyOrNull(r.buy_now_price_minor),
+    reserve_price_minor: moneyOrNull(r.reserve_price_minor),
+    currency_code: typeof r.currency_code === 'string'
+      && CURRENCY_RE.test(r.currency_code) ? r.currency_code : '',
+    current_price_minor: moneyOrNull(r.current_price_minor),
+    current_winner_id: optIdOrNull(r.current_winner_id),
+    bid_count: seqOk(r.bid_count) ? r.bid_count : 0,
+    status: typeof r.status === 'string'
+      && AUCTION_STATUSES.has(r.status) ? r.status : 'cancelled',
+    starts_at: tsOrNull(r.starts_at) ?? 0,
+    ends_at: tsOrNull(r.ends_at) ?? 0,
+    extended_until: tsOrNull(r.extended_until),
+    extension_count: intRange(r.extension_count, 0, 1000)
+      ? r.extension_count : 0,
+    room_live: r.room_live === 1 ? 1 : 0,
+    last_room_seq: seqOk(r.last_room_seq) ? r.last_room_seq : 0,
+    created_at: tsOrNull(r.created_at) ?? 0,
+    updated_at: tsOrNull(r.updated_at) ?? 0,
+  };
+}
 /** Lazy ring timeout: a ringing call older than the timeout is missed.
  *  Returns the (possibly updated) row; inserts the missed-call inbox
  *  notification once (dedupe_key). */
 export async function sweepCall(
   db: D1Database, call: CallRow, now: number,
 ): Promise<CallRow> {
-  if (call.state !== 'ringing' || now - call.created_at <= CALL_RING_TIMEOUT_MS) {
-    return call;
-  }
+  try {
+    if (!callOk(call) || !tsOk(now) || !dbShapeOk(db)) return safeCallRow(call);
+    const timeout = intRange(CALL_RING_TIMEOUT_MS, 0, 3600_000)
+      ? CALL_RING_TIMEOUT_MS : 45000;
+    if (call.state !== 'ringing' || now - call.created_at <= timeout) {
+      return call;
+    }
+  } catch { return safeCallRow(call); }
   await db.batch([
     db.prepare(
       "UPDATE calls SET state = 'missed', ended_at = ?, end_reason = 'ring_timeout' " +
@@ -742,15 +1407,25 @@ export async function sweepCall(
   ]);
   const updated = await db.prepare('SELECT * FROM calls WHERE id = ?')
     .bind(call.id).first<CallRow>();
-  return updated ?? call;
+  return updated && callOk(updated) && updated.id === call.id
+    ? updated : call;
 }
 
-export async function startCall(
+async function startCallImpl(
   ctx: ChatCtx,
   input: { kind: string; clientCallId: string; listingId: string | null },
   create: CreateConvoSpec | null,
 ): Promise<EngineResult> {
+  const verdictCtx = chatCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('conversation');
+  if (verdictCtx === 'internal') return internalError();
+  if (!isPlainObj(input)
+    || (input.kind !== 'audio' && input.kind !== 'video')
+    || !clientIdOk(input.clientCallId) || !optCleanId(input.listingId)) {
+    return err(400, 'call_invalid');
+  }
   const loaded = await ensureConversation(ctx, create);
+  if (loaded === 'invalid_create') return err(400, 'create_invalid');
   if (!loaded) return notFound('conversation');
   if (!participantOf(loaded.participants, ctx.actorId)) return notFound('conversation');
   const other = loaded.participants.find((p) => p.user_id !== ctx.actorId);
@@ -760,6 +1435,10 @@ export async function startCall(
     'SELECT * FROM calls WHERE caller_id = ? AND client_call_id = ?',
   ).bind(ctx.actorId, input.clientCallId).first<CallRow>();
   if (deduped) {
+    if (!callOk(deduped) || deduped.caller_id !== ctx.actorId
+      || deduped.client_call_id !== input.clientCallId) {
+      return err(409, 'client_call_id_conflict');
+    }
     if (deduped.conversation_id !== ctx.conversationId
       || deduped.country_code !== ctx.country || deduped.kind !== input.kind) {
       return err(409, 'client_call_id_conflict');
@@ -775,7 +1454,9 @@ export async function startCall(
   const ringing = await ctx.db.prepare(
     "SELECT * FROM calls WHERE conversation_id = ? AND country_code = ? AND state = 'ringing'",
   ).bind(ctx.conversationId, ctx.country).first<CallRow>();
-  if (ringing) {
+  if (ringing && callOk(ringing)
+    && ringing.conversation_id === ctx.conversationId
+    && ringing.country_code === ctx.country) {
     const swept = await sweepCall(ctx.db, ringing, ctx.now);
     if (swept.state === 'ringing') {
       return err(409, 'call_already_ringing', { call_id: swept.id });
@@ -792,33 +1473,51 @@ export async function startCall(
   ).run();
   const row = await ctx.db.prepare('SELECT * FROM calls WHERE id = ?')
     .bind(id).first<CallRow>();
-  const view = callView(row as CallRow, ctx.actorId);
+  if (!row || !callOk(row) || row.id !== id
+    || row.conversation_id !== ctx.conversationId
+    || row.country_code !== ctx.country
+    || row.caller_id !== ctx.actorId) return internalError();
+  const view = callView(row, ctx.actorId);
   return ok({ call: view, deduped: false }, [{
     to: other.user_id,
-    event: { type: 'call_incoming', call: callView(row as CallRow, other.user_id) },
+    event: { type: 'call_incoming', call: callView(row, other.user_id) },
   }], 201);
 }
 
 async function loadCallForActor(
   ctx: ChatCtx, callId: string,
 ): Promise<{ call: CallRow } | { error: EngineResult }> {
+  if (cleanId(callId) === null) return { error: notFound('call') };
   const call = await ctx.db.prepare(
     'SELECT * FROM calls WHERE id = ? AND country_code = ? AND conversation_id = ?',
   ).bind(callId, ctx.country, ctx.conversationId).first<CallRow>();
-  if (!call || (call.caller_id !== ctx.actorId && call.callee_id !== ctx.actorId)) {
+  if (!call || !callOk(call) || call.id !== callId
+    || call.country_code !== ctx.country
+    || call.conversation_id !== ctx.conversationId
+    || (call.caller_id !== ctx.actorId && call.callee_id !== ctx.actorId)) {
     return { error: notFound('call') };
   }
   return { call: await sweepCall(ctx.db, call, ctx.now) };
 }
 
-export async function respondCall(
+async function respondCallImpl(
   ctx: ChatCtx, callId: string, action: string,
 ): Promise<EngineResult> {
+  const verdictCtx = chatCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('call');
+  if (verdictCtx === 'internal') return internalError();
+  if (!['accept', 'reject', 'cancel', 'end', 'fail', 'timeout']
+    .includes(action)) return err(400, 'call_action_invalid');
   const loaded = await loadCallForActor(ctx, callId);
   if ('error' in loaded) return loaded.error;
   const { call } = loaded;
   const actor = call.caller_id === ctx.actorId ? 'caller' : 'callee';
-  const next = nextCallState(call.state, action, actor);
+  const nextRaw: unknown = nextCallState(call.state, action, actor);
+  if (nextRaw !== null
+    && (typeof nextRaw !== 'string' || !CALL_STATES.has(nextRaw))) {
+    return internalError();
+  }
+  const next = nextRaw as string | null;
   if (!next) {
     return err(409, 'call_state_conflict', { state: call.state, action });
   }
@@ -830,26 +1529,61 @@ export async function respondCall(
   ).bind(next, answeredAt, endedAt, action, callId).run();
   const updated = await ctx.db.prepare('SELECT * FROM calls WHERE id = ?')
     .bind(callId).first<CallRow>();
+  if (!updated || !callOk(updated) || updated.id !== callId
+    || updated.conversation_id !== ctx.conversationId
+    || updated.country_code !== ctx.country) return internalError();
   const otherId = actor === 'caller' ? call.callee_id : call.caller_id;
-  return ok({ call: callView(updated as CallRow, ctx.actorId) }, [{
+  return ok({ call: callView(updated, ctx.actorId) }, [{
     to: otherId,
     event: {
-      type: 'call_state', call: callView(updated as CallRow, otherId),
+      type: 'call_state', call: callView(updated, otherId),
     },
   }]);
 }
 
-export async function signalCall(
-  ctx: ChatCtx, callId: string, signal: SignalValue,
+const SIGNAL_TYPES = new Set([
+  'offer', 'answer', 'ice', 'renegotiate', 'hangup', 'mute',
+  'video_toggle',
+]);
+async function signalCallImpl(
+  ctx: ChatCtx, callId: string, signalRaw: SignalValue,
 ): Promise<EngineResult> {
+  const verdictCtx = chatCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('call');
+  if (verdictCtx === 'internal') return internalError();
+  if (!isPlainObj(signalRaw) || typeof signalRaw.type !== 'string'
+    || !SIGNAL_TYPES.has(signalRaw.type)
+    || !clientIdOk(signalRaw.client_signal_id)) {
+    return err(400, 'signal_invalid');
+  }
+  const payloadClean = (() => {
+    if (!isPlainObj(signalRaw.payload)) return null;
+    const cleaned = cleanValue(signalRaw.payload, 0, 65536);
+    if (!isPlainObj(cleaned)) return null;
+    try {
+      return JSON.stringify(cleaned).length <= 65536 ? cleaned : null;
+    } catch { return null; }
+  })();
+  if (!payloadClean) return err(400, 'signal_invalid');
+  const signal: SignalValue = {
+    type: signalRaw.type,
+    client_signal_id: signalRaw.client_signal_id,
+    payload: payloadClean,
+  };
   const loaded = await loadCallForActor(ctx, callId);
   if ('error' in loaded) return loaded.error;
   const { call } = loaded;
   const existing = await ctx.db.prepare(
     'SELECT * FROM call_signals WHERE call_id = ? AND client_signal_id = ?',
   ).bind(callId, signal.client_signal_id)
-    .first<{ id: string; seq: number; from_user_id: string; type: string }>();
+    .first<{ id: string; call_id?: string; seq: number;
+      from_user_id: string; type: string }>();
   if (existing) {
+    if (!isPlainObj(existing) || cleanId(existing.id) === null
+      || !intRange(existing.seq, 1, 1e12)
+      || (existing.call_id !== undefined && existing.call_id !== callId)) {
+      return err(409, 'client_signal_id_conflict');
+    }
     if (existing.from_user_id !== ctx.actorId || existing.type !== signal.type) {
       return err(409, 'client_signal_id_conflict');
     }
@@ -885,22 +1619,27 @@ export async function signalCall(
 
 // --- Auctions -------------------------------------------------------------------
 async function loadAuction(ctx: AuctionCtx): Promise<AuctionRow | null> {
-  return ctx.db.prepare(
+  const row = await ctx.db.prepare(
     'SELECT * FROM auctions WHERE listing_id = ? AND country_code = ?',
   ).bind(ctx.listingId, ctx.country).first<AuctionRow>();
+  if (!row || !auctionOk(row) || row.listing_id !== ctx.listingId
+    || row.country_code !== ctx.country) return null;
+  return row;
 }
 
 /** Lazy end: a live auction past ends_at is ended (winner stands). */
 export async function sweepAuction(
   db: D1Database, auction: AuctionRow, now: number,
 ): Promise<AuctionRow> {
+  if (!auctionOk(auction) || !tsOk(now) || !dbShapeOk(db)) return safeAuctionRow(auction);
   if (auction.status !== 'live' || now < auction.ends_at) return auction;
   await db.prepare(
     "UPDATE auctions SET status = 'ended', updated_at = ? WHERE id = ? AND status = 'live'",
   ).bind(now, auction.id).run();
   const updated = await db.prepare('SELECT * FROM auctions WHERE id = ?')
     .bind(auction.id).first<AuctionRow>();
-  return updated ?? auction;
+  return updated && auctionOk(updated) && updated.id === auction.id
+    ? updated : auction;
 }
 
 async function recordBid(
@@ -911,8 +1650,16 @@ async function recordBid(
   const existing = await ctx.db.prepare(
     'SELECT * FROM bids WHERE bidder_id = ? AND client_bid_id = ?',
   ).bind(ctx.actorId, input.clientBidId)
-    .first<{ id: string; auction_id: string; amount_minor: number; seq: number; kind: string }>();
+    .first<{ id: string; auction_id: string; bidder_id?: string;
+      amount_minor: number; seq: number; kind: string }>();
   if (existing) {
+    if (!isPlainObj(existing) || cleanId(existing.id) === null
+      || !intRange(existing.seq, 1, 1e12)
+      || !moneyOk(existing.amount_minor)
+      || (existing.bidder_id !== undefined
+        && existing.bidder_id !== ctx.actorId)) {
+      return err(409, 'client_bid_id_conflict');
+    }
     if (existing.auction_id !== auction.id
       || existing.amount_minor !== input.amountMinor
       || existing.kind !== input.kind) {
@@ -923,13 +1670,23 @@ async function recordBid(
       auction: auctionView(auction, ctx.now), deduped: true,
     });
   }
-  const previousWinner = auction.current_winner_id;
+  const previousWinner = cleanId(auction.current_winner_id);
   const seq = auction.bid_count + 1;
+  if (!seqOk(seq) || !moneyOk(input.amountMinor)
+    || input.amountMinor <= 0 || !clientIdOk(input.clientBidId)) {
+    return err(400, 'bid_invalid');
+  }
   const bidId = crypto.randomUUID();
   const isBuyNow = input.kind === 'buy_now';
-  const newEnds = isBuyNow
+  const newEndsRaw: unknown = isBuyNow
     ? ctx.now
     : extendedEndsAt(auction.ends_at, ctx.now, auction.extension_count);
+  if (!tsOk(newEndsRaw)
+    || (!isBuyNow && newEndsRaw < auction.ends_at)
+    || newEndsRaw > ctx.now + 7 * 24 * 3600_000) {
+    return internalError();
+  }
+  const newEnds = newEndsRaw;
   const extended = newEnds !== auction.ends_at;
   const statements = [
     ctx.db.prepare(
@@ -964,7 +1721,8 @@ async function recordBid(
   }
   await ctx.db.batch(statements);
   const updated = await loadAuction(ctx);
-  const view = auctionView(updated as AuctionRow, ctx.now);
+  if (!updated) return internalError();
+  const view = auctionView(updated, ctx.now);
   return ok({
     bid: { id: bidId, seq, amount_minor: input.amountMinor, kind: input.kind },
     auction: view, deduped: false, extended,
@@ -978,10 +1736,16 @@ async function recordBid(
   }], 201);
 }
 
-export async function placeBid(
+async function placeBidImpl(
   ctx: AuctionCtx,
   input: { amountMinor: number; clientBidId: string },
 ): Promise<EngineResult> {
+  const verdictCtx = auctionCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('auction');
+  if (verdictCtx === 'internal') return internalError();
+  if (!isPlainObj(input) || !clientIdOk(input.clientBidId)) {
+    return err(400, 'bid_invalid');
+  }
   let auction = await loadAuction(ctx);
   if (!auction) return notFound('auction');
   auction = await sweepAuction(ctx.db, auction, ctx.now);
@@ -1000,16 +1764,23 @@ export async function placeBid(
     ).bind(ctx.now, auction.id).run();
     auction = { ...auction, status: 'live' };
   }
-  const verdict = validateBid({
+  const verdictRaw: unknown = validateBid({
     amountMinor: input.amountMinor,
     currentPriceMinor: auction.current_price_minor,
     startPriceMinor: auction.start_price_minor,
     minIncrementMinor: auction.min_increment_minor,
     endsAt: auction.ends_at, nowMs: ctx.now, status: auction.status,
   });
-  if ('error' in verdict) {
+  if (!isPlainObj(verdictRaw)) return internalError();
+  const verdict = verdictRaw as {
+    error?: unknown; minimum_minor?: unknown; value?: unknown;
+  };
+  if (verdict.error !== undefined) {
+    if (typeof verdict.error !== 'string'
+      || !['amount_invalid', 'auction_not_live', 'auction_ended',
+        'bid_too_low'].includes(verdict.error)) return internalError();
     return err(422, verdict.error, {
-      ...(verdict.minimum_minor !== undefined
+      ...(moneyOk(verdict.minimum_minor)
         ? { minimum_minor: verdict.minimum_minor } : {}),
       auction: auctionView(auction, ctx.now),
     });
@@ -1017,10 +1788,16 @@ export async function placeBid(
   return recordBid(ctx, auction, { ...input, kind: 'bid' });
 }
 
-export async function buyNow(
+async function buyNowImpl(
   ctx: AuctionCtx,
   input: { clientBidId: string },
 ): Promise<EngineResult> {
+  const verdictCtx = auctionCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('auction');
+  if (verdictCtx === 'internal') return internalError();
+  if (!isPlainObj(input) || !clientIdOk(input.clientBidId)) {
+    return err(400, 'bid_invalid');
+  }
   let auction = await loadAuction(ctx);
   if (!auction) return notFound('auction');
   auction = await sweepAuction(ctx.db, auction, ctx.now);
@@ -1044,33 +1821,52 @@ export async function buyNow(
   });
 }
 
-export async function roomMessage(
+async function roomMessageImpl(
   ctx: AuctionCtx,
-  input: { clientMsgId: string; body: string },
+  inputRaw: { clientMsgId: string; body: string },
 ): Promise<EngineResult> {
+  const verdictCtx = auctionCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('auction');
+  if (verdictCtx === 'internal') return internalError();
+  if (!isPlainObj(inputRaw) || !clientIdOk(inputRaw.clientMsgId)
+    || typeof inputRaw.body !== 'string') {
+    return err(400, 'room_message_invalid');
+  }
+  const body = stripText(inputRaw.body).trim();
+  if (!body || body.length > 1000) {
+    return err(400, 'room_message_invalid');
+  }
+  const input = { clientMsgId: inputRaw.clientMsgId, body };
   const auction = await loadAuction(ctx);
   if (!auction) return notFound('auction');
   const existing = await ctx.db.prepare(
     'SELECT * FROM auction_room_messages WHERE auction_id = ? AND client_msg_id = ?',
   ).bind(auction.id, input.clientMsgId)
-    .first<{ id: string; seq: number; sender_id: string; body: string }>();
+    .first<{ id: string; auction_id?: string; seq: number;
+      sender_id: string; client_msg_id?: string; body: string;
+      created_at?: number }>();
   if (existing) {
-    if (existing.sender_id !== ctx.actorId || existing.body !== input.body) {
+    if (!isPlainObj(existing) || cleanId(existing.id) === null
+      || !intRange(existing.seq, 1, 1e12)
+      || (existing.auction_id !== undefined
+        && existing.auction_id !== auction.id)
+      || existing.sender_id !== ctx.actorId
+      || existing.body !== input.body) {
       return err(409, 'client_msg_id_conflict');
     }
-    return ok({ message: existing, deduped: true });
+    return ok({ message: {
+      id: existing.id, auction_id: auction.id, seq: existing.seq,
+      sender_id: existing.sender_id,
+      client_msg_id: input.clientMsgId, body: input.body,
+      ...(tsOk(existing.created_at)
+        ? { created_at: existing.created_at } : {}),
+    }, deduped: true });
   }
-  const verdict = checkChatBlock(input.body, ctx.allowedHosts);
-  if (verdict.blocked) {
-    return {
-      status: 422,
-      body: errorBody('chat_message_blocked', 'chat_message_blocked', {
-        ...blockErrorDetail(verdict),
-      }),
-      events: [],
-    };
-  }
+  const verdict = blockVerdict(input.body, ctx.allowedHosts);
+  if (!verdict) return internalError();
+  if (verdict.blocked) return blockedResult(verdict);
   const seq = auction.last_room_seq + 1;
+  if (!seqOk(seq)) return internalError();
   const id = crypto.randomUUID();
   await ctx.db.batch([
     ctx.db.prepare(
@@ -1095,7 +1891,10 @@ export async function roomMessage(
   ], 201);
 }
 
-export async function roomPresence(ctx: AuctionCtx): Promise<EngineResult> {
+async function roomPresenceImpl(ctx: AuctionCtx): Promise<EngineResult> {
+  const verdictCtx = auctionCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('auction');
+  if (verdictCtx === 'internal') return internalError();
   const auction = await loadAuction(ctx);
   if (!auction) return notFound('auction');
   await ctx.db.prepare(
@@ -1107,18 +1906,24 @@ export async function roomPresence(ctx: AuctionCtx): Promise<EngineResult> {
     'SELECT COUNT(*) AS n FROM auction_room_presence ' +
     'WHERE auction_id = ? AND country_code = ? AND last_seen_at > ?',
   ).bind(auction.id, ctx.country, ctx.now - 30_000).first<{ n: number }>();
-  return ok({ listing_id: ctx.listingId, online_count: row?.n ?? 0 }, [{
+  const onlineCount = isPlainObj(row) && intRange(row.n, 0, 1e9)
+    ? row.n : 0;
+  return ok({ listing_id: ctx.listingId, online_count: onlineCount }, [{
     to: 'all',
     event: {
       type: 'room_presence', listing_id: ctx.listingId,
-      online_count: row?.n ?? 0,
+      online_count: onlineCount,
     },
   }]);
 }
 
-export async function roomLive(
+async function roomLiveImpl(
   ctx: AuctionCtx, live: boolean,
 ): Promise<EngineResult> {
+  const verdictCtx = auctionCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('auction');
+  if (verdictCtx === 'internal') return internalError();
+  if (typeof live !== 'boolean') return err(400, 'room_live_invalid');
   let auction = await loadAuction(ctx);
   if (!auction) return notFound('auction');
   if (auction.seller_id !== ctx.actorId) return err(403, 'not_auction_seller');
@@ -1129,17 +1934,22 @@ export async function roomLive(
     'UPDATE auctions SET room_live = ?, status = ?, updated_at = ? WHERE id = ?',
   ).bind(live ? 1 : 0, status, ctx.now, auction.id).run();
   const updated = await loadAuction(ctx);
-  const view = auctionView(updated as AuctionRow, ctx.now);
+  if (!updated) return internalError();
+  const view = auctionView(updated, ctx.now);
   return ok({ auction: view }, [
     { to: 'all', event: { type: 'room_live', listing_id: ctx.listingId, auction: view } },
   ]);
 }
 
 /** Open (create if needed) a conversation without sending. */
-export async function openConversation(
+async function openConversationImpl(
   ctx: ChatCtx, create: CreateConvoSpec | null,
 ): Promise<EngineResult> {
+  const verdictCtx = chatCtxVerdict(ctx);
+  if (verdictCtx === 'notfound') return notFound('conversation');
+  if (verdictCtx === 'internal') return internalError();
   const loaded = await ensureConversation(ctx, create);
+  if (loaded === 'invalid_create') return err(400, 'create_invalid');
   if (!loaded) return notFound('conversation');
   if (!participantOf(loaded.participants, ctx.actorId)) {
     return notFound('conversation');
@@ -1151,3 +1961,24 @@ export async function openConversation(
     last_seq: loaded.convo.last_seq,
   });
 }
+
+// Contained public surface: every operation above runs through
+// contain(), so malformed inputs/rows/helpers and throwing DB calls
+// surface as clean EngineResults, never as DO-crashing exceptions.
+export const sendMessage = contain(sendMessageImpl);
+export const syncMessages = contain(syncMessagesImpl);
+export const advanceReceipts = contain(advanceReceiptsImpl);
+export const editMessage = contain(editMessageImpl);
+export const deleteMessageForAll = contain(deleteMessageForAllImpl);
+export const reactToMessage = contain(reactToMessageImpl);
+export const shareLocation = contain(shareLocationImpl);
+export const updateLocationShare = contain(updateLocationShareImpl);
+export const startCall = contain(startCallImpl);
+export const respondCall = contain(respondCallImpl);
+export const signalCall = contain(signalCallImpl);
+export const placeBid = contain(placeBidImpl);
+export const buyNow = contain(buyNowImpl);
+export const roomMessage = contain(roomMessageImpl);
+export const roomPresence = contain(roomPresenceImpl);
+export const roomLive = contain(roomLiveImpl);
+export const openConversation = contain(openConversationImpl);
