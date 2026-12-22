@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-    ArrowLeftRight, CalendarClock, Camera, Film, HandCoins,
+    ArrowLeftRight, CalendarClock, Camera, HandCoins,
     Lock, Package, Palmtree, Pin, Radio, ShieldCheck, Timer,
     Users,
 } from "lucide-react";
@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import {
-    CASH_DIFFERENCE_LABELS, MODE_LABELS, bundleTotals, isReserved,
+    CASH_DIFFERENCE_LABELS, bundleTotals, isReserved,
     labelOf, modeOf,
 } from "@/lib/adjacent";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
@@ -25,38 +25,7 @@ const fmtDate = (iso) => {
     return Number.isNaN(d.getTime()) ? "" : d.toLocaleString();
 };
 
-export function ModeBadge({ listing }) {
-    const mode = modeOf(listing);
-    if (mode === "standard" && !isReserved(listing)
-        && !listing?.short_video?.enabled) return null;
-    return (
-        <span className="flex flex-wrap gap-1">
-            {mode !== "standard" && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-2 py-0.5 text-[10px] font-black font-arabic">
-                    {mode === "barter"
-                        ? <ArrowLeftRight className="w-3 h-3" />
-                        : <CalendarClock className="w-3 h-3" />}
-                    {tr(MODE_LABELS[mode])}
-                </span>
-            )}
-            {isReserved(listing) && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[10px] font-black font-arabic">
-                    <Lock className="w-3 h-3" /> {tr("محجوز")}
-                </span>
-            )}
-            {listing?.short_video?.enabled && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] px-2 py-0.5 text-[10px] font-black font-arabic">
-                    <Film className="w-3 h-3" /> {tr("فيديو قصير")}
-                </span>
-            )}
-            {listing?.live_room?.status === "live" && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-red-600 text-white px-2 py-0.5 text-[10px] font-black font-arabic">
-                    <Radio className="w-3 h-3" /> {tr("غرفة مزاد مباشرة")}
-                </span>
-            )}
-        </span>
-    );
-}
+export { ModeBadge } from "@/components/listings/ModeBadge";
 
 function Block({ icon, title, children }) {
     return (
