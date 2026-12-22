@@ -4,16 +4,18 @@
 // re-encode JPEG/WebP in pure JS at production quality, so the encode
 // step needs the native expo-image-manipulator module. This file is
 // the safe path either way:
-//  - manipulator present (after the gated dependency change in
-//    README-RAISE: `npx expo install expo-image-manipulator`, which
-//    writes package.json + yarn.lock together): full resize/WebP/thumb.
-//  - manipulator absent: NEVER fakes compression; returns
+//  - manipulator present (expo-image-manipulator ~14.0.8, the SDK 54
+//    bundled version, is in package.json + yarn.lock): full
+//    resize/WebP/thumb in any binary rebuilt with the dependency.
+//  - manipulator absent (older dev-client/store binary that predates
+//    the dependency — JS alone cannot add a native module): NEVER
+//    fakes compression; returns
 //    { ok:false, error:"manipulator_unavailable", degraded:true } and
 //    the caller falls back to existing picker quality-0.8 + caps in
 //    mediaCompression.js, flagged in UI/analytics as unresized.
 // The manipulator is injected/lazily required so unit tests run in
-// plain Node and Metro never hard-fails on a missing optional module
-// before the dependency lands... (static require in try/catch).
+// plain Node and an older binary without the native module degrades
+// honestly instead of hard-failing (static require in try/catch).
 import { planImage, MAX_IMAGE_DIM, THUMB_DIM, IMAGE_QUALITY } from "./mediaCompression.js";
 import { normalizeCountry } from "./chatClientState.js";
 

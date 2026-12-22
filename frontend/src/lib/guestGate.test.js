@@ -5,6 +5,9 @@ import {
   guestGate,
   isAuthenticated,
   resolvePendingAction,
+  parsePendingAction,
+  pendingActionRoute,
+  PENDING_ACTION_KEY,
   sanitizeReturnTo,
   PENDING_ACTION_TTL_MS,
 } from "./guestGate";
@@ -103,5 +106,40 @@ describe("guestGate return-to-action", () => {
     expect(resolvePendingAction({ action: "publish" }, member, 2000)).toBeNull();
     expect(createPendingAction("browse")).toBeNull();
     expect(createPendingAction("nope")).toBeNull();
+  });
+});
+
+describe("guestGate resume-after-login consumers", () => {
+  test("storage key matches the chat guest-gate stash", () => {
+    expect(PENDING_ACTION_KEY).toBe("hp_pending_guest_action");
+  });
+
+  test("parsePendingAction accepts the stashed JSON, fails closed otherwise", () => {
+    const pending = createPendingAction("contact", { listingId: "lst_9" }, 1000);
+    expect(parsePendingAction(JSON.stringify(pending))).toEqual(pending);
+    expect(parsePendingAction(pending)).toEqual(pending);
+    for (const bad of ["{broken", "[]", "42", '"x"', "", null, undefined, 42, []]) {
+      expect(parsePendingAction(bad)).toBeNull();
+    }
+  });
+
+  test("pendingActionRoute maps resumed actions to mobile screens", () => {
+    const contact = createPendingAction("contact", { listingId: "lst_9" }, 1000);
+    expect(pendingActionRoute(contact, member, 2000))
+      .toEqual({ name: "ListingDetail", params: { id: "lst_9" } });
+    const publish = createPendingAction("publish", {}, 1000);
+    expect(pendingActionRoute(publish, member, 2000))
+      .toEqual({ name: "Post", params: {} });
+    const bareContact = createPendingAction("contact", {}, 1000);
+    expect(pendingActionRoute(bareContact, member, 2000))
+      .toEqual({ name: "Main", params: { screen: "ChatTab" } });
+  });
+
+  test("pendingActionRoute is null for guests, expired, and malformed", () => {
+    const pending = createPendingAction("contact", { listingId: "lst_9" }, 1000);
+    expect(pendingActionRoute(pending, guest, 2000)).toBeNull();
+    expect(pendingActionRoute(pending, member, 1000 + PENDING_ACTION_TTL_MS + 1)).toBeNull();
+    expect(pendingActionRoute(parsePendingAction("{broken"), member, 2000)).toBeNull();
+    expect(pendingActionRoute(null, member, 2000)).toBeNull();
   });
 });

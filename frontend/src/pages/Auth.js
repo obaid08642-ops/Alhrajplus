@@ -8,7 +8,7 @@ import api, { API_BASE, formatApiError } from "@/lib/api";
 import { markOAuthPending, storeOAuthBinder } from "@/lib/oauthPending";
 import { toast } from "sonner";
 import { toLatinDigits } from "@/lib/latinDigits";
-import { sanitizeReturnTo } from "@/lib/guestGate";
+import { sanitizeReturnTo, PENDING_ACTION_KEY, parsePendingAction, resolvePendingAction } from "@/lib/guestGate";
 
 // Register phone input: Arabic/Persian digits must survive (\D alone
 // strips them), and a pasted international form (+966…, 00966…)
@@ -177,6 +177,23 @@ function SocialLoginButtons() {
     );
 }
 
+// Resume-after-login consumer for the guest gate: gated actions stash
+// hp_pending_guest_action before sending the guest to /login (chat
+// guest gate). An explicit ?returnTo= wins; otherwise a valid,
+// unexpired pending action decides the landing page. The stash is
+// consumed exactly once on a completed sign-in so a stale action can
+// never hijack a later login; expired/malformed stashes land home.
+function postAuthDestination(explicitReturnTo, user) {
+    let pending = null;
+    try {
+        pending = parsePendingAction(window.localStorage.getItem(PENDING_ACTION_KEY));
+        window.localStorage.removeItem(PENDING_ACTION_KEY);
+    } catch (_) {}
+    if (explicitReturnTo && explicitReturnTo !== "/") return explicitReturnTo;
+    const resumed = resolvePendingAction(pending, user);
+    return resumed?.returnTo || explicitReturnTo || "/";
+}
+
 export function LoginPage() {
     const { login, mfaChallenge, verifyMfa, clearMfaChallenge } = useAuth();
     const { t, tr } = useI18n();
@@ -199,7 +216,7 @@ export function LoginPage() {
         setErr(""); setBusy(true);
         try {
             const result = await login(email, password);
-            if (!result?.mfaRequired) nav(returnTo);
+            if (!result?.mfaRequired) nav(postAuthDestination(returnTo, result));
         } catch (e) {
             setErr(formatApiError(e.response?.data?.detail) || e.message);
         } finally { setBusy(false); }
@@ -207,7 +224,7 @@ export function LoginPage() {
     const submitMfa = async (e) => {
         e.preventDefault();
         setErr(""); setBusy(true);
-        try { await verifyMfa(mfaCode); nav(returnTo); }
+        try { const signedIn = await verifyMfa(mfaCode); nav(postAuthDestination(returnTo, signedIn)); }
         catch (e) { setErr(formatApiError(e.response?.data?.detail) || e.message); }
         finally { setBusy(false); }
     };
@@ -245,7 +262,7 @@ export function LoginPage() {
                 </form><SocialLoginButtons /></>}
 
                 <div className="text-center mt-5 text-sm font-arabic-body text-[var(--text-muted)]">
-                    {t("no_account")} <Link to="/register" data-testid="goto-register" className="text-[var(--primary)] font-bold">{t("register")}</Link>
+                    {t("no_account")} <Link to={returnTo !== "/" ? `/register?returnTo=${encodeURIComponent(returnTo)}` : "/register"} data-testid="goto-register" className="text-[var(--primary)] font-bold">{t("register")}</Link>
                 </div>
             </div>
         </div>
@@ -327,8 +344,8 @@ export function RegisterPage() {
         if (s.label === "ضعيفة جداً") { setErr("كلمة المرور ضعيفة جداً. استخدم أحرف كبيرة وصغيرة وأرقام."); return; }
         setBusy(true);
         try {
-            await register(form);
-            nav(returnTo);
+            const signedIn = await register(form);
+            nav(postAuthDestination(returnTo, signedIn));
         } catch (e) {
             setErr(formatApiError(e.response?.data?.detail) || e.message);
         } finally { setBusy(false); }
@@ -391,7 +408,7 @@ export function RegisterPage() {
                 <SocialLoginButtons />
 
                 <div className="text-center mt-5 text-sm font-arabic-body text-[var(--text-muted)]">
-                    {t("already_have_account")} <Link to="/login" data-testid="goto-login" className="text-[var(--primary)] font-bold">{t("login")}</Link>
+                    {t("already_have_account")} <Link to={returnTo !== "/" ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login"} data-testid="goto-login" className="text-[var(--primary)] font-bold">{t("login")}</Link>
                 </div>
             </div>
         </div>

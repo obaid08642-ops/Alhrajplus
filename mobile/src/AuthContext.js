@@ -28,13 +28,15 @@ export function AuthProvider({ children }) {
             // restore, so never block first frame on the network.
             if (!(await hasStoredSession())) {
                 setUser(false);
-                return;
+                return false;
             }
             const { data } = await api.get("/auth/me");
             setUser(data);
             syncLanguageIfNeeded(data);
+            return data;
         } catch {
             setUser(false);
+            return false;
         } finally {
             setLoading(false);
         }
