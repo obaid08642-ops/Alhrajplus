@@ -78,11 +78,18 @@ export function buildReturnTo(action, context = {}) {
     const explicit = sanitizeReturnTo(ctx.returnTo ?? ctx.path);
     if (explicit) return explicit;
     const listingId = cleanContextId(ctx.listingId ?? ctx.listing_id);
+    const sellerId = cleanContextId(ctx.sellerId ?? ctx.seller_id);
     switch (normalizeGuestAction(action)) {
         case "publish": return "/post";
-        case "contact": return listingId ? `/listing/${listingId}` : "/messages";
-        case "comment": return listingId ? `/listing/${listingId}#comments` : "/";
-        case "reveal_number": return listingId ? `/listing/${listingId}` : "/";
+        // Resume the actual action after sign-in, not just the page:
+        // contact lands in the chat thread when the seller is known;
+        // comment/reveal carry ?resume= so the listing page reopens
+        // the comment box / phone number exactly once.
+        case "contact":
+            if (listingId && sellerId) return `/chat?to=${sellerId}&listing=${listingId}`;
+            return listingId ? `/listing/${listingId}?resume=contact` : "/messages";
+        case "comment": return listingId ? `/listing/${listingId}?resume=comment#comments` : "/";
+        case "reveal_number": return listingId ? `/listing/${listingId}?resume=reveal_number` : "/";
         default: return "/";
     }
 }
@@ -177,4 +184,17 @@ export function pendingActionRoute(pending, user, now = Date.now()) {
     }
     if (resolved.action === "contact") return { name: "Main", params: { screen: "ChatTab" } };
     return null;
+}
+
+// Stash a pending action in injected storage (localStorage on web,
+// AsyncStorage adapter on mobile). Returns the pending action or null;
+// storage failures never block the sign-in navigation.
+export function stashPendingAction(storage, action, context = {}, now = Date.now()) {
+    const pending = createPendingAction(action, context, now);
+    if (!pending || !storage?.setItem) return null;
+    try {
+        const written = storage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending));
+        if (written?.catch) written.catch(() => {});
+    } catch (_) { return null; }
+    return pending;
 }
