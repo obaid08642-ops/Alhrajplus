@@ -463,6 +463,7 @@ function ChatThread({
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherActivity, setOtherActivity] = useState("typing");
   const [editing, setEditing] = useState(null);
+  const [pinnedIds, setPinnedIds] = useState([]); // message pins (#391 backend)
   const [chatBlocked, setChatBlocked] = useState(null); // Task B hard-block verdict + draft
   const [guardian, setGuardian] = useState(null); // Novel3 guardian hold
   const [guardianLeft, setGuardianLeft] = useState(0);
@@ -588,6 +589,12 @@ function ChatThread({
       } = await api.get(`/chat/messages/${convoId}`);
       const list = Array.isArray(data) ? data : (Array.isArray(data?.messages) ? data.messages : (Array.isArray(data?.items) ? data.items : []));
       setMessages(list);
+      // Message pins: participant-only list; old backend without the
+      // endpoint degrades to no pins, never blocks history.
+      try {
+        const { data: pinData } = await api.get(`/chat/conversations/${convoId}/pinned`);
+        setPinnedIds(Array.isArray(pinData?.pinned_message_ids) ? pinData.pinned_message_ids.map(String) : []);
+      } catch (_) { setPinnedIds([]); }
       // Mark conversation as read
       wsSend({
         type: "read",
@@ -1363,6 +1370,10 @@ function ChatThread({
                 {threadSearch.results?.slice(0, 5).map(r => <Text key={r.id} numberOfLines={1} style={{ fontSize: 12, color: colors.text }}>{r.text}</Text>)}
             </View>
 
+            {pinnedIds.length ? <View testID="chat-pinned-bar" style={{ paddingHorizontal: 12, paddingVertical: 6, backgroundColor: palette?.surface || "#fff", borderBottomWidth: 1, borderBottomColor: colors.border }}>
+                <Text numberOfLines={1} style={{ fontSize: 12, color: colors.text }}>📌 {t("مثبتة")} ({pinnedIds.length}): {(messages.find(m => pinnedIds.includes(String(m.id)))?.text || "").slice(0, 80)}</Text>
+            </View> : null}
+
             {/* Messages */}
             {loading ? <View style={{
       flex: 1,
@@ -1516,6 +1527,9 @@ function ChatThread({
                         </View>
                         <TouchableOpacity onPress={() => { setReplyTo(longPressMsg); setLongPressMsg(null); }} style={s.lpRow} testID="msg-action-reply">
                             <Reply size={18} color={colors.text} /><Text style={s.lpText}>{t("الرد")}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={async () => { const message = longPressMsg; const nextPinned = !pinnedIds.includes(String(message.id)); setLongPressMsg(null); try { const { data } = await api.post(`/chat/messages/${message.id}/pin`, { pinned: nextPinned }); if (Array.isArray(data?.pinned_message_ids)) setPinnedIds(data.pinned_message_ids.map(String)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر تحديث المحادثة")); } }} style={s.lpRow} testID="msg-action-pin">
+                            <Text style={s.lpText}>{pinnedIds.includes(String(longPressMsg.id)) ? t("إلغاء تثبيت الرسالة") : t("تثبيت الرسالة")}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => { setForwardSrc(longPressMsg); setLongPressMsg(null); }} style={s.lpRow} testID="msg-action-forward">
                             <Forward size={18} color={colors.text} /><Text style={s.lpText}>{t("إعادة توجيه")}</Text>

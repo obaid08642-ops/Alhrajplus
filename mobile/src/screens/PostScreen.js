@@ -39,6 +39,8 @@ import {
 } from "../trust";
 import { trackEvent } from "../analytics";
 import { validateAsset } from "../mediaCompression";
+import { resizeImageAsset } from "../mediaResize";
+import { createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
 import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
 import LocationPicker, { selectionIds, selectionPathLabel, selectionFromPath, fetchSelectionById, resolveLegacySelection } from "../components/LocationPicker";
 import { allowedPriceModes, buildDraftPayload, contactFormFields, droppedFieldLabels, formFromDraft, fullCustomPhone, generatedDescription, isMeaningfulDraft, makeClientId, normalizeSearchText, preserveCompatibleFields, priceModeOf, readinessItems, sellerTypeDefault, suggestedTitle, validateAiFieldSuggestion } from "../postingJourney";
@@ -475,7 +477,7 @@ export default function PostScreen({
   if (!user) {
     return <View style={s.guestWrap} testID="post-guest">
                 <Text style={s.guestTitle}>{t("سجّل دخولك للنشر")}</Text>
-                <TouchableOpacity onPress={() => navigation.navigate("Login")} style={s.guestBtn} testID="post-guest-login-btn">
+                <TouchableOpacity onPress={() => { const pending = createPendingAction("publish", {}); if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {}); navigation.navigate("Login"); }} style={s.guestBtn} testID="post-guest-login-btn">
                     <Text style={s.guestBtnText}>{t("تسجيل الدخول")}</Text>
                 </TouchableOpacity>
             </View>;
@@ -617,10 +619,24 @@ export default function PostScreen({
       const isVideo = job.kind === "video";
       const fd = new FormData();
       const ext = (job.asset.uri.split(".").pop() || (isVideo ? "mp4" : "jpg")).toLowerCase();
+      // Native compression (expo-image-manipulator, #397): listing
+      // photos resize to 1600px WebP q0.8 + EXIF stripped on device,
+      // same as chat. Honest degraded fallback to the picker asset
+      // when the native module is absent (older binary) — never
+      // claims compression happened.
+      let uploadUri = job.asset.uri;
+      let isWebp = false;
+      if (!isVideo) {
+        const resized = await resizeImageAsset(job.asset);
+        if (resized.ok && resized.main?.uri) {
+          uploadUri = resized.main.uri;
+          isWebp = true;
+        }
+      }
       fd.append("file", {
-        uri: job.asset.uri,
-        type: isVideo ? `video/${ext === "mov" ? "quicktime" : "mp4"}` : "image/jpeg",
-        name: `${isVideo ? "vid" : "img"}_${Date.now()}.${isVideo ? ext : "jpg"}`,
+        uri: uploadUri,
+        type: isVideo ? `video/${ext === "mov" ? "quicktime" : "mp4"}` : (isWebp ? "image/webp" : "image/jpeg"),
+        name: `${isVideo ? "vid" : "img"}_${Date.now()}.${isVideo ? ext : (isWebp ? "webp" : "jpg")}`,
       });
       fd.append("folder", "listings");
       fd.append("resource_type", isVideo ? "video" : "image");
@@ -639,9 +655,8 @@ export default function PostScreen({
   };
   const queueMedia = (assets, kind) => {
     // Client caps before upload (mediaCompression mirror of web):
-    // image <=15MB, video <=60MB/60s. Picker quality 0.8 already
-    // re-encodes JPEG; on-device resize/WebP needs a native dep
-    // (expo-image-manipulator), owed, not faked.
+    // image <=15MB, video <=60MB/60s. Images then resize to 1600px
+    // WebP in runMediaJob via expo-image-manipulator (#397).
     const valid = (assets || []).filter(asset => {
       const check = validateAsset(asset, kind);
       if (!check.ok) {

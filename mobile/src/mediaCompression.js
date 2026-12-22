@@ -8,12 +8,10 @@
 // decision logic is exported for tests; browser encode functions
 // fail safe to the original file (existing upload flow behaviour).
 // Mobile mirror of frontend/src/lib/mediaCompression.js pure logic.
-// Honest limit: no expo-image-manipulator in the bundle, so there is
-// no on-device resize/re-encode yet; expo-image-picker quality 0.8
-// re-encodes JPEG (stripping EXIF) at capture/pick time, and the
-// caps below reject oversize media before upload. Adding the
-// manipulator for 1600px WebP + thumbnails is a native-dep decision
-// (package.json + yarn.lock together), owed, not faked here.
+// expo-image-manipulator ~14.0.8 is in package.json + yarn.lock
+// (#397); mediaResize.js performs the 1600px WebP + thumbnail
+// encode in any binary rebuilt with it, and degrades honestly
+// (picker quality 0.8, caps below) in older binaries.
 
 export const MAX_IMAGE_DIM = 1600;
 export const THUMB_DIM = 400;

@@ -1,0 +1,30 @@
+appId: com.harajplus.app
+---
+# Chat message pin (auth, STAGING disposable peer): long-press a seeded
+# peer message -> pin action -> pinned bar appears. Backend:
+# POST /chat/messages/{id}/pin + GET /chat/conversations/{id}/pinned
+# (#391). testIDs: msg-action-pin, chat-pinned-bar (ChatScreen.js).
+# Env: E2E_EMAIL/E2E_PASSWORD/E2E_SELLER_ID/E2E_SEED_MSG_TEXT.
+# Real write: staging only. Spec until a staging run proves it.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: ".*${E2E_SEED_MSG_TEXT}.*"
+    timeout: 60000
+- longPressOn:
+    text: ".*${E2E_SEED_MSG_TEXT}.*"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "msg-action-pin"
+    timeout: 60000
+- tapOn:
+    id: "msg-action-pin"
+- extendedWaitUntil:
+    visible:
+      id: "chat-pinned-bar"
+    timeout: 60000
+- takeScreenshot: chat-pinned-bar
