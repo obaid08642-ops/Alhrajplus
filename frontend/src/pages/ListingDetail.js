@@ -232,14 +232,14 @@ export default function ListingDetail() {
     }, [comments, location.search]);
 
     const toggleFollow = async () => {
-        if (!user) return nav("/login");
+        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
         try {
             const { data } = await api.post(`/sellers/${listing.user_id}/follow`);
             setFollowing(!!data.following);
         } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
     };
     const toggleWatch = async () => {
-        if (!user) return nav("/login");
+        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
         try {
             if (watching) {
                 await api.delete(`/watches/${listing.id}`);
@@ -267,7 +267,7 @@ export default function ListingDetail() {
     const ts = new Date(listing.created_at);
 
     const startChat = () => {
-        if (!user) return nav("/login");
+        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
         trackEvent("chat_started", { listing_id: listing.id, category: listing.category, country_code: listing.country_code });
         nav(`/chat?to=${listing.user_id}&listing=${listing.id}`);
     };
@@ -275,7 +275,7 @@ export default function ListingDetail() {
     const isOwner = user && user.id === listing.user_id;
 
     const toggleFav = async () => {
-        if (!user) return nav("/login");
+        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
         try {
             const { data } = await api.post(`/favorites/${listing.id}`);
             setFav(!!data.favorited);
@@ -291,7 +291,7 @@ export default function ListingDetail() {
     };
     const submitComment = async (e) => {
         e.preventDefault();
-        if (!user) return nav("/login");
+        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
         const text = commentText.trim();
         if (!text) return;
         setCommentBusy(true); setCommentError("");
@@ -331,7 +331,7 @@ export default function ListingDetail() {
 
     const submitReport = async (e) => {
         e.preventDefault();
-        if (!user) { nav("/login"); return; }
+        if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); return; }
         setReportBusy(true);
         setReportMessage("");
         try {
@@ -345,7 +345,7 @@ export default function ListingDetail() {
 
     const submitOffer = async (e) => {
         e.preventDefault();
-        if (!user) return nav("/login");
+        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
         const amount = Number(offerAmount);
         if (!Number.isFinite(amount) || amount <= 0) return toast.error(tr("أدخل قيمة عرض صحيحة"));
         setOfferSaving(true);
@@ -526,7 +526,7 @@ export default function ListingDetail() {
                     </>
                 )}
                 {!isOwner && canPriceActions && modeOf(listing) === "standard" && !isReserved(listing) && (
-                    <button data-testid={`make-offer-btn-${variant}`} onClick={() => { if (!user) return nav("/login"); setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); }} className="w-full bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
+                    <button data-testid={`make-offer-btn-${variant}`} onClick={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); }} className="w-full bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
                         <Tag className="w-4 h-4" /> {tr("قدم عرض سعر")}
                     </button>
                 )}
@@ -534,24 +534,24 @@ export default function ListingDetail() {
                     <MessageCircle className="w-4 h-4" /> {isSeekerListing(listing) ? tr("تواصل") : isJobListing(listing) ? tr("تواصل مع جهة التوظيف") : t("chat_inapp")}
                 </button>
                 {!isOwner && !isJobListing(listing) && (
-                    <button data-testid={variant === "desktop" ? "propose-viewing-btn" : "propose-viewing-btn-mobile"} onClick={() => { if (!user) return nav("/login"); setShowViewing(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2.5 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic transition-colors">
+                    <button data-testid={variant === "desktop" ? "propose-viewing-btn" : "propose-viewing-btn-mobile"} onClick={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); setShowViewing(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2.5 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic transition-colors">
                         <CalendarClock className="w-4 h-4 text-[var(--primary)]" /> {tr("اقترح موعد معاينة")}
                     </button>
                 )}
                 {!isOwner && modeOf(listing) === "standard" && !isAuction && listing.status === "active" && !isReserved(listing) && !isJobListing(listing) && (
-                    <ReserveAction listing={listing} user={user} onLogin={() => nav("/login")} />
+                    <ReserveAction listing={listing} user={user} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} />
                 )}
                 {!isOwner && modeOf(listing) === "standard" && listing.status === "active" && (
-                    <BundleAction listing={listing} user={user} onLogin={() => nav("/login")} />
+                    <BundleAction listing={listing} user={user} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} />
                 )}
                 {!isOwner && modeOf(listing) === "rental" && listing.status === "active" && (
-                    <RentalAction listing={listing} user={user} onLogin={() => nav("/login")} />
+                    <RentalAction listing={listing} user={user} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} />
                 )}
                 {modeOf(listing) === "standard" && ["active", "paused", "sold"].includes(listing.status) && (
-                    <DealConfirmAction listing={listing} user={user} isOwner={isOwner} onLogin={() => nav("/login")} />
+                    <DealConfirmAction listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} />
                 )}
                 {!isOwner && (
-                    <button data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { nav("/login"); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-red-50 dark:hover:bg-red-900/20 text-[var(--text-muted)] hover:text-red-600 rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
+                    <button data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-red-50 dark:hover:bg-red-900/20 text-[var(--text-muted)] hover:text-red-600 rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
                         <Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن الإعلان")}
                     </button>
                 )}
@@ -722,10 +722,10 @@ export default function ListingDetail() {
 
                     {/* Auction inside the page (4D-4): bid without leaving */}
                     {isAuction && (
-                        <AuctionPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav("/login")} />
+                        <AuctionPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} />
                     )}
                     {isAuction && (
-                        <AuctionRoomPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav("/login")} />
+                        <AuctionRoomPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} />
                     )}
                 </div>
 
@@ -755,7 +755,7 @@ export default function ListingDetail() {
 
                     {isJobListing(listing) && (
                         <JobDetailSections listing={listing} category={cat}
-                            onApply={() => { if (!user) return nav("/login"); setShowApply(true); }} />
+                            onApply={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); setShowApply(true); }} />
                     )}
 
                     {/* Phase 5 (5A): owner-reported car-file trust block */}
@@ -848,7 +848,7 @@ export default function ListingDetail() {
                     {/* Public comments */}
                     <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
                         <div className="flex items-center justify-between mb-4"><h2 className="font-arabic font-bold text-lg text-[var(--text)]">{tr("التعليقات")}</h2><span className="text-xs text-[var(--text-muted)] font-latin">{comments.length}</span></div>
-                        {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{replyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {replyTo.author?.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={commentText} onChange={(e) => setCommentText(e.target.value)} maxLength={1000} placeholder={replyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button data-testid="listing-comment-submit" disabled={commentBusy || !commentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{commentError && <div className="mb-3 text-xs text-red-600 font-arabic-body flex justify-between gap-2"><span>{commentError}</span><button onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button onClick={() => nav("/login")} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
+                        {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{replyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {replyTo.author?.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={commentText} onChange={(e) => setCommentText(e.target.value)} maxLength={1000} placeholder={replyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button data-testid="listing-comment-submit" disabled={commentBusy || !commentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{commentError && <div className="mb-3 text-xs text-red-600 font-arabic-body flex justify-between gap-2"><span>{commentError}</span><button onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button onClick={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
                         {comments.length === 0 ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تعليقات بعد")}</p> : <div className="space-y-3">{comments.filter((comment) => !comment.parent_id).map((comment) => <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${new URLSearchParams(window.location.search).get("comment") === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}><CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={setReplyTo} onDelete={deleteComment} onReport={reportComment} />{comments.filter((reply) => reply.parent_id === comment.id).map((reply) => <div key={reply.id} id={`comment-${reply.id}`} className={`mt-2 ms-4 border-s-2 border-[var(--primary)]/30 ps-3 ${new URLSearchParams(window.location.search).get("comment") === reply.id ? "rounded-xl ring-2 ring-[var(--primary)]" : ""}`}><CommentCard comment={reply} user={user} lang={lang} tr={tr} onReply={setReplyTo} onDelete={deleteComment} onReport={reportComment} /></div>)}</div>)}</div>}
                     </div>
 
@@ -917,7 +917,7 @@ export default function ListingDetail() {
                         {isJobListing(listing) && !isSeekerListing(listing) ? (
                             <button
                                 data-testid="listing-sticky-apply-btn"
-                                onClick={() => { if (!user) { nav("/login"); return; } setShowApply(true); }}
+                                onClick={() => { if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); return; } setShowApply(true); }}
                                 className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-4 rounded-2xl font-arabic font-black text-base shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
                             >
                                 <Send className="w-5 h-5" /> {tr("قدّم الآن")}
@@ -934,7 +934,7 @@ export default function ListingDetail() {
                             <button
                                 data-testid="listing-sticky-contact-btn"
                                 onClick={() => {
-                                    if (!user) { nav("/login"); return; }
+                                    if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); return; }
                                     nav(`/chat?to=${listing.seller.id}&listing_id=${listing.id}`);
                                 }}
                                 className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-4 rounded-2xl font-arabic font-black text-base shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"

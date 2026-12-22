@@ -67,11 +67,20 @@ export function ViewingsScreen({ navigation, route }) {
             .catch(() => setTips(null));
     }, [country?.code]);
 
+    // Literal api.post per action (web mirror): a dynamic
+    // `/viewings/${id}/${path}` suffix hid all four routes from the
+    // wiring guard / linking matrix.
     const act = async (viewing, path, body, successKey) => {
         setBusyId(viewing.id);
         try {
-            const { data } = await api.post(
-                `/viewings/${viewing.id}/${path}`, body || {});
+            const post = {
+                respond: () => api.post(`/viewings/${viewing.id}/respond`, body || {}),
+                cancel: () => api.post(`/viewings/${viewing.id}/cancel`, body || {}),
+                complete: () => api.post(`/viewings/${viewing.id}/complete`, body || {}),
+                "report-no-show": () => api.post(`/viewings/${viewing.id}/report-no-show`, body || {}),
+            }[path];
+            if (!post) return;
+            const { data } = await post();
             Alert.alert(t(successKey));
             if (path === "report-no-show" && data?.report?.id) {
                 navigation.navigate("MyReports");

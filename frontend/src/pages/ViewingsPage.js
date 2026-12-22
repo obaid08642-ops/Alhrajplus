@@ -71,11 +71,20 @@ export default function ViewingsPage() {
             .catch(() => setTips(null));
     }, [activeCountry]);
 
+    // Literal api.post per action (not `/viewings/${id}/${path}`) so
+    // the wiring guard and the linking matrix can see every route
+    // this screen calls; a dynamic suffix masked all four actions.
     const act = async (viewing, path, body, successKey) => {
         setBusyId(viewing.id);
         try {
-            const { data } = await api.post(
-                `/viewings/${viewing.id}/${path}`, body || {});
+            const post = {
+                respond: () => api.post(`/viewings/${viewing.id}/respond`, body || {}),
+                cancel: () => api.post(`/viewings/${viewing.id}/cancel`, body || {}),
+                complete: () => api.post(`/viewings/${viewing.id}/complete`, body || {}),
+                "report-no-show": () => api.post(`/viewings/${viewing.id}/report-no-show`, body || {}),
+            }[path];
+            if (!post) return;
+            const { data } = await post();
             toast.success(tr(successKey));
             if (path === "report-no-show" && data?.report?.id) {
                 nav("/my-reports");
