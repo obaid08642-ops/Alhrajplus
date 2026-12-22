@@ -696,6 +696,45 @@ async function handleMessageAction(
     }
     return jsonNoStore({ message_id: messageId, starred });
   }
+  if (action === 'pin') {
+    // Message pin (group B client togglePinned): per-conversation,
+    // shared by participants, cap 5 newest-first. Participant + country
+    // already enforced by messageConversation above; a foreign-country
+    // or non-participant message is an indistinguishable 404.
+    const body = await readBody(request) ?? {};
+    const existing = await actor.db.prepare(
+      'SELECT 1 AS x FROM message_pins WHERE message_id = ? AND conversation_id = ?',
+    ).bind(messageId, conversationId).first<{ x: number }>();
+    const pinned = typeof body.pinned === 'boolean' ? body.pinned : existing === null;
+    if (pinned && existing === null) {
+      const msg = await actor.db.prepare(
+        'SELECT deleted_for_all_at FROM messages WHERE id = ? AND country_code = ?',
+      ).bind(messageId, actor.user.country_code)
+        .first<{ deleted_for_all_at: number | null }>();
+      if (!msg || msg.deleted_for_all_at !== null) return notFound('message');
+      // Atomic cap: insert only while under 5 pins in this conversation.
+      const inserted = await actor.db.prepare(
+        'INSERT OR IGNORE INTO message_pins ' +
+        '(message_id, conversation_id, country_code, pinned_by, created_at) ' +
+        'SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM message_pins ' +
+        'WHERE conversation_id = ? AND country_code = ?) < 5',
+      ).bind(messageId, conversationId, actor.user.country_code,
+        actor.user.id, Date.now(), conversationId, actor.user.country_code).run();
+      if ((inserted.meta?.changes ?? 0) === 0) {
+        return errorJson(409, 'pin_limit', 'pin_limit');
+      }
+    } else if (!pinned) {
+      await actor.db.prepare(
+        'DELETE FROM message_pins WHERE message_id = ? AND conversation_id = ? ' +
+        'AND country_code = ?',
+      ).bind(messageId, conversationId, actor.user.country_code).run();
+    }
+    const ids = await pinnedMessageIds(actor, conversationId);
+    return jsonNoStore({
+      message_id: messageId, conversation_id: conversationId, pinned,
+      pinned_message_ids: ids,
+    });
+  }
   if (action === 'report') {
     const body = await readBody(request) ?? {};
     const reason = typeof body.reason === 'string' ? body.reason : 'other';
@@ -743,6 +782,42 @@ async function handleMessageAction(
     });
   }
   return methodNotAllowed(['PATCH', 'DELETE', 'POST']);
+}
+
+async function pinnedMessageIds(
+  actor: Actor, conversationId: string,
+): Promise<string[]> {
+  const { results } = await actor.db.prepare(
+    'SELECT p.message_id AS message_id FROM message_pins p ' +
+    'JOIN messages m ON m.id = p.message_id AND m.country_code = p.country_code ' +
+    'WHERE p.conversation_id = ? AND p.country_code = ? ' +
+    'AND m.deleted_for_all_at IS NULL ORDER BY p.created_at DESC, p.message_id DESC LIMIT 5',
+  ).bind(conversationId, actor.user.country_code)
+    .all<{ message_id: string }>();
+  return results.map((r) => r.message_id);
+}
+
+async function handlePinnedMessages(
+  request: Request, env: Env, conversationId: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'message', '/api/chat/conversations');
+  if (!isActor(actor)) return actor.error;
+  const mine = await myParticipant(actor, conversationId);
+  if (!mine) return notFound('conversation');
+  const { results } = await actor.db.prepare(
+    'SELECT m.* FROM message_pins p JOIN messages m ON m.id = p.message_id ' +
+    'WHERE p.conversation_id = ? AND p.country_code = ? AND m.country_code = ? ' +
+    'AND m.deleted_for_all_at IS NULL ' +
+    'AND NOT EXISTS (SELECT 1 FROM message_hidden h ' +
+    'WHERE h.message_id = m.id AND h.user_id = ?) ' +
+    'ORDER BY p.created_at DESC, p.message_id DESC LIMIT 5',
+  ).bind(conversationId, actor.user.country_code, actor.user.country_code,
+    actor.user.id).all<MessageRow>();
+  return jsonNoStore({
+    conversation_id: conversationId,
+    pinned_message_ids: results.map((r) => r.id),
+    messages: results.map((r) => messageView(r)),
+  });
 }
 
 async function handleStarred(request: Request, env: Env): Promise<Response> {
@@ -1382,6 +1457,11 @@ export async function handlePhase4Route(
     if (rest.length === 3 && rest[0] === 'conversations' && rest[2] === 'search') {
       return method === 'GET'
         ? handleSearchConversation(request, env, url, rest[1] as string)
+        : methodNotAllowed(['GET']);
+    }
+    if (rest.length === 3 && rest[0] === 'conversations' && rest[2] === 'pinned') {
+      return method === 'GET'
+        ? handlePinnedMessages(request, env, rest[1] as string)
         : methodNotAllowed(['GET']);
     }
     if (rest.length === 3 && rest[0] === 'conversations' && rest[2] === 'state') {
