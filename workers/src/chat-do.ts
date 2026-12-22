@@ -54,34 +54,72 @@ import { DO_QUEUE_MAX_PENDING, WS_MESSAGE_MAX_BYTES } from './scale-guard.mjs';
 
 interface SocketEntry { socket: WebSocket; userId: string }
 
-// Malformed-input bounds (2026-12-22 audit): the DO trust boundary is
+// Malformed-input bounds (2026-12-22 audits): the DO trust boundary is
 // internal, but every header/body/socket field is still validated
 // fail-closed so a buggy or hostile caller cannot smuggle unbounded
 // ids/hosts, arbitrary participant roles, non-finite numbers, or
 // oversized frames into the engine/D1. Caps preserve valid traffic:
-// signal payloads may reach 65,536 chars, so the frame cap is 131,072.
-const MAX_FRAME_CHARS = 131_072;
+// signal payloads may reach 65,536 chars, so the frame cap is 131,072
+// BYTES -- which is why the socket cap is the max of the scale-guard
+// 65,536-byte default and the frame cap (a 65,536 cap silently drops
+// every maximal valid call_signal frame, envelope included).
+const MAX_FRAME_BYTES = 131_072;
+const WS_FRAME_CAP = Math.max(
+  Number.isSafeInteger(WS_MESSAGE_MAX_BYTES) && WS_MESSAGE_MAX_BYTES > 0
+    ? WS_MESSAGE_MAX_BYTES : 0,
+  MAX_FRAME_BYTES,
+);
+const QUEUE_CAP = Number.isSafeInteger(DO_QUEUE_MAX_PENDING)
+  && DO_QUEUE_MAX_PENDING > 0 ? DO_QUEUE_MAX_PENDING : 100;
 const MAX_ID_CHARS = 128;
 const MAX_DEDUPE_CHARS = 256;
 const MAX_HOSTS = 16;
 const MAX_EDIT_CHARS = 4_000;
+const MAX_SOCKETS = 1_024;
+const MAX_TYPING_ACTORS = 512;
+const MAX_EVENTS = 128;
+const MAX_RESULT_BODY_CHARS = 1_048_576;
 const INVISIBLE_RE =
-  /[\u0000-\u0020\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+  /[\u0000-\u0020\u007f-\u009f\u00a0\u00ad\u061c\u1680\u180e\u2000-\u200f\u2028\u2029\u202a-\u202e\u202f\u205f\u2060-\u2064\u2066-\u206f\u3000\ufeff]/;
+const INVISIBLE_ALL_RE = new RegExp(INVISIBLE_RE.source, 'g');
+// Ids are opaque tokens: no whitespace/invisible, no URL/header
+// separators (a comma is how duplicate headers combine), and no lone
+// surrogates (which D1/JSON round-trips mangle or reject downstream).
 const cleanId = (raw: unknown, max = MAX_ID_CHARS): string | null => {
   if (typeof raw !== 'string') return null;
-  return raw.length >= 1 && raw.length <= max && !INVISIBLE_RE.test(raw)
-    ? raw : null;
+  if (raw.length < 1 || raw.length > max || INVISIBLE_RE.test(raw)
+    || /[,/?#\\]/.test(raw)) return null;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const next = raw.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return null;
+      i++;
+    } else if (c >= 0xdc00 && c <= 0xdfff) return null;
+  }
+  return raw;
 };
 const HOST_RE =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 const sanitizeHosts = (raw: unknown): string[] => {
+  // Bounded scan: an oversized header/meta value fails closed empty
+  // instead of splitting/iterating unbounded attacker-controlled data.
+  // 16 hosts of <=253 chars need <4,100 chars; 8,192 is generous.
+  if (typeof raw === 'string' && raw.length > 8_192) return [];
   const parts = typeof raw === 'string' ? raw.split(',')
-    : Array.isArray(raw) ? raw : [];
+    : Array.isArray(raw) ? raw.slice(0, 64) : [];
   const out: string[] = [];
   for (const part of parts) {
     if (typeof part !== 'string') continue;
     const host = part.trim().toLowerCase();
-    if (host.length <= 253 && HOST_RE.test(host) && !out.includes(host)) {
+    // Public DNS names only: no IP literals (127.0.0.1, metadata IPs),
+    // no .local/.internal suffixes, no all-numeric TLD.
+    if (host.length > 253 || !HOST_RE.test(host)) continue;
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)
+      || host.endsWith('.local') || host.endsWith('.internal')
+      || host.endsWith('.home.arpa')
+      || /\.\d+$/.test(host)) continue;
+    if (!out.includes(host)) {
       out.push(host);
       if (out.length >= MAX_HOSTS) break;
     }
@@ -91,27 +129,97 @@ const sanitizeHosts = (raw: unknown): string[] => {
 const safeSeq = (raw: unknown): number | null =>
   typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0
     ? raw : null;
-const safeResult = (result: EngineResult): EngineResult => {
-  const r = result as unknown as Record<string, unknown> | null;
-  const status = r && typeof r.status === 'number'
-    && Number.isInteger(r.status) && r.status >= 100 && r.status <= 599
-    ? r.status : 500;
-  let body: Record<string, unknown> = { detail: 'internal_error', code: 'internal_error' };
-  if (r && r.body && typeof r.body === 'object' && !Array.isArray(r.body)) {
-    try {
-      JSON.stringify(r.body);
-      body = r.body as Record<string, unknown>;
-    } catch { /* keep internal_error body */ }
+/** Reject duplicate keys and prototype-polluting keys at any depth. */
+const hasBadKeys = (text: string): boolean => {
+  const stack: Array<{ obj: boolean; keys: Set<string>; expectKey: boolean }> = [];
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i] as string;
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length) {
+        if (text[j] === '\\') j += 2;
+        else if (text[j] === '"') break;
+        else j++;
+      }
+      const top = stack[stack.length - 1];
+      if (top?.obj && top.expectKey) {
+        let key: unknown;
+        try { key = JSON.parse(text.slice(i, j + 1)); } catch { return true; }
+        if (typeof key !== 'string' || key === '__proto__'
+          || key === 'constructor' || key === 'prototype'
+          || top.keys.has(key)) return true;
+        top.keys.add(key);
+        top.expectKey = false;
+      }
+      i = j + 1;
+      continue;
+    }
+    if (c === '{') stack.push({ obj: true, keys: new Set(), expectKey: true });
+    else if (c === '[') stack.push({ obj: false, keys: new Set(), expectKey: false });
+    else if (c === '}' || c === ']') stack.pop();
+    else if (c === ',') {
+      const top = stack[stack.length - 1];
+      if (top?.obj) top.expectKey = true;
+    }
+    i++;
   }
-  const events = r && Array.isArray(r.events) ? r.events.filter((e) => {
-    if (!e || typeof e !== 'object') return false;
-    const ev = e as Record<string, unknown>;
-    if (typeof ev.to !== 'string' || !ev.event
-      || typeof ev.event !== 'object') return false;
-    try { JSON.stringify(ev.event); return true; } catch { return false; }
-  }) as EngineEvent[] : [];
-  return { status, body, events };
+  return false;
 };
+const parseOpText = (text: string): Record<string, unknown> | null => {
+  if (hasBadKeys(text)) return null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>) : null;
+  } catch { return null; }
+};
+// A malformed engine result is an internal error, never a fake
+// success: bad status/body drops the events too (nothing is
+// broadcast for a mutation the caller is told failed). Counts and
+// payload sizes are capped so one result cannot amplify into an
+// unbounded broadcast. Getter/toJSON throws are contained.
+const safeResult = (result: EngineResult): EngineResult => {
+  const internal: EngineResult = {
+    status: 500,
+    body: { detail: 'internal_error', code: 'internal_error' },
+    events: [],
+  };
+  try {
+    const r = result as unknown as Record<string, unknown> | null;
+    if (!r || typeof r !== 'object') return internal;
+    const status = r.status;
+    if (typeof status !== 'number' || !Number.isInteger(status)
+      || status < 200 || status > 599
+      || status === 204 || status === 205 || status === 304) {
+      return internal;
+    }
+    if (!r.body || typeof r.body !== 'object' || Array.isArray(r.body)) {
+      return internal;
+    }
+    const bodyText = JSON.stringify(r.body);
+    if (bodyText.length > MAX_RESULT_BODY_CHARS) return internal;
+    const rawEvents = Array.isArray(r.events) ? r.events : [];
+    const events: EngineEvent[] = [];
+    for (const e of rawEvents.slice(0, MAX_EVENTS)) {
+      if (!e || typeof e !== 'object') continue;
+      const ev = e as Record<string, unknown>;
+      const to = ev.to;
+      if (to !== 'all' && to !== 'others' && !cleanId(to)) continue;
+      if (!ev.event || typeof ev.event !== 'object') continue;
+      try {
+        if (JSON.stringify(ev.event).length > MAX_FRAME_BYTES) continue;
+      } catch { continue; }
+      events.push(e as EngineEvent);
+    }
+    return { status, body: r.body as Record<string, unknown>, events };
+  } catch { return internal; }
+};
+// Only the queue itself may raise this; an engine error whose message
+// happens to be 'room_busy' must not be mislabelled as backpressure.
+class RoomBusyError extends Error {
+  constructor() { super('room_busy'); this.name = 'RoomBusyError'; }
+}
 
 abstract class SerializedRoom {
   protected state: DurableObjectState;
@@ -131,8 +239,8 @@ abstract class SerializedRoom {
     // Backpressure: a hot room/auction is single-threaded by design;
     // past the cap, fail fast (429-shaped for EngineResult callers via
     // queueFullResult) instead of queueing unbounded work/memory.
-    if (this.pending >= DO_QUEUE_MAX_PENDING) {
-      return Promise.reject(new Error('room_busy'));
+    if (this.pending >= QUEUE_CAP) {
+      return Promise.reject(new RoomBusyError());
     }
     this.pending += 1;
     const run = this.queue.then(fn, fn);
@@ -144,6 +252,8 @@ abstract class SerializedRoom {
   }
 
   registerSocket(socket: WebSocket, userId: string): void {
+    if (!socket || !cleanId(userId)) return;
+    if (!this.sockets.has(socket) && this.sockets.size >= MAX_SOCKETS) return;
     this.sockets.set(socket, userId);
   }
   unregisterSocket(socket: WebSocket): void {
@@ -153,41 +263,58 @@ abstract class SerializedRoom {
     return this.allSockets().length;
   }
 
-  private allSockets(): SocketEntry[] {
+  protected allSockets(): SocketEntry[] {
     const seen = new Set<WebSocket>();
     const out: SocketEntry[] = [];
     for (const [socket, userId] of this.sockets) {
+      if (!cleanId(userId)) continue;
       seen.add(socket);
       out.push({ socket, userId });
+      if (out.length >= MAX_SOCKETS) return out;
     }
     // Hibernated sockets survive DO eviction; recover them (with their
     // user-id tags) so broadcasts after a wake still reach everyone.
-    const getWebSockets = (this.state as {
-      getWebSockets?: (tag?: string) => WebSocket[];
-    }).getWebSockets;
-    if (typeof getWebSockets === 'function') {
-      try {
-        for (const socket of getWebSockets.call(this.state)) {
-          if (seen.has(socket)) continue;
-          const tags = (this.state as {
-            getTags?: (ws: WebSocket) => string[];
-          }).getTags?.(socket) ?? [];
-          out.push({ socket, userId: tags[0] ?? '' });
+    // A socket whose tag is missing/garbage is never a broadcast
+    // recipient ('all' must not reach an unidentified socket), and a
+    // throwing runtime accessor must not break the mutation response.
+    try {
+      const getWebSockets = (this.state as {
+        getWebSockets?: (tag?: string) => WebSocket[];
+      }).getWebSockets;
+      if (typeof getWebSockets === 'function') {
+        const recovered = getWebSockets.call(this.state);
+        if (Array.isArray(recovered)) {
+          for (const socket of recovered.slice(0, MAX_SOCKETS)) {
+            if (!socket || seen.has(socket)) continue;
+            let tags: unknown;
+            try {
+              tags = (this.state as {
+                getTags?: (ws: WebSocket) => string[];
+              }).getTags?.(socket);
+            } catch { continue; }
+            const userId = cleanId(Array.isArray(tags) ? tags[0] : null);
+            if (!userId) continue;
+            seen.add(socket);
+            out.push({ socket, userId });
+            if (out.length >= MAX_SOCKETS) break;
+          }
         }
-      } catch { /* non-hibernation runtime (tests): registry only */ }
-    }
+      }
+    } catch { /* non-hibernation runtime (tests): registry only */ }
     return out;
   }
 
   protected broadcast(events: EngineEvent[], actorId: string): void {
     if (!Array.isArray(events) || !events.length) return;
     const entries = this.allSockets();
-    for (const entry of events) {
+    for (const entry of events.slice(0, MAX_EVENTS)) {
       if (!entry || typeof entry !== 'object') continue;
       const { to, event } = entry;
-      if (typeof to !== 'string' || !event || typeof event !== 'object') continue;
+      if ((to !== 'all' && to !== 'others' && !cleanId(to))
+        || !event || typeof event !== 'object') continue;
       let payload: string;
       try { payload = JSON.stringify(event); } catch { continue; }
+      if (payload.length > MAX_FRAME_BYTES) continue;
       for (const { socket, userId } of entries) {
         if (to === 'others' && userId === actorId) continue;
         if (to !== 'all' && to !== 'others' && userId !== to) continue;
@@ -200,9 +327,17 @@ abstract class SerializedRoom {
     }
   }
 
-  protected upgrade(request: Request, actorId: string): Response {
+  protected upgrade(
+    request: Request, actorId: string, roomTags: string[] = [],
+  ): Response {
+    if (request.method !== 'GET') {
+      return errorJson(405, 'method_not_allowed', 'method_not_allowed');
+    }
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
       return errorJson(426, 'websocket_upgrade_required', 'websocket_upgrade_required');
+    }
+    if (this.socketCount() >= MAX_SOCKETS) {
+      return errorJson(503, 'room_full', 'room_full');
     }
     const Pair = (globalThis as { WebSocketPair?: unknown }).WebSocketPair as
       (new () => { 0: WebSocket; 1: WebSocket }) | undefined;
@@ -214,7 +349,12 @@ abstract class SerializedRoom {
       const accept = (this.state as {
         acceptWebSocket?: (ws: WebSocket, tags?: string[]) => void;
       }).acceptWebSocket;
-      if (typeof accept === 'function') accept.call(this.state, server, [actorId]);
+      // Tags bind the socket to its actor AND room (country + room id)
+      // so a hibernated message can be checked against stored meta
+      // instead of trusting whichever meta was written last.
+      if (typeof accept === 'function') {
+        accept.call(this.state, server, [actorId, ...roomTags]);
+      }
       else (server as { accept?: () => void }).accept?.();
       this.registerSocket(server, actorId);
       return new Response(null, { status: 101, webSocket: client });
@@ -223,15 +363,39 @@ abstract class SerializedRoom {
     }
   }
 
+  // Strict op body: JSON content type, exact-digit content-length,
+  // streaming BYTE cap (never buffer-then-measure), fatal UTF-8, and
+  // no duplicate/prototype keys -- same contract as the route layer.
   protected async readOp(request: Request): Promise<Record<string, unknown> | null> {
     try {
-      const declared = Number(request.headers.get('content-length'));
-      if (Number.isFinite(declared) && declared > MAX_FRAME_CHARS) return null;
-      const text = await request.text();
-      if (text.length > MAX_FRAME_CHARS) return null;
-      const parsed: unknown = JSON.parse(text);
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>) : null;
+      const contentType = request.headers.get('content-type') ?? '';
+      if (!/^application\/json\s*(;.*)?$/i.test(contentType)) return null;
+      const rawLength = request.headers.get('content-length');
+      if (rawLength !== null) {
+        if (!/^\d{1,10}$/.test(rawLength)) return null;
+        if (Number(rawLength) > MAX_FRAME_BYTES) return null;
+      }
+      if (!request.body) return null;
+      const reader = request.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_FRAME_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          return null;
+        }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(total);
+      let off = 0;
+      for (const chunk of chunks) { bytes.set(chunk, off); off += chunk.byteLength; }
+      let text: string;
+      try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+      catch { return null; }
+      return parseOpText(text);
     } catch { return null; }
   }
 
@@ -249,32 +413,41 @@ abstract class SerializedRoom {
 function internalCtx(request: Request): {
   actorId: string; country: string; allowedHosts: string[];
 } | null {
-  const actorId = cleanId(request.headers.get('x-actor-id'));
-  const country = (request.headers.get('x-country') ?? '').toUpperCase();
-  if (!actorId || !isSupportedCountry(country)) return null;
-  const allowedHosts = sanitizeHosts(request.headers.get('x-allowed-hosts') ?? '');
-  return { actorId, country, allowedHosts };
+  try {
+    const actorId = cleanId(request.headers.get('x-actor-id'));
+    const rawCountry = request.headers.get('x-country') ?? '';
+    if (!/^[A-Za-z]{2}$/.test(rawCountry)) return null;
+    const country = rawCountry.toUpperCase();
+    if (!actorId || !isSupportedCountry(country)) return null;
+    const allowedHosts = sanitizeHosts(request.headers.get('x-allowed-hosts') ?? '');
+    return { actorId, country, allowedHosts };
+  } catch { return null; }
 }
 
 const CREATE_ROLES = new Set(['buyer', 'seller', 'member']);
-const asCreate = (raw: unknown): CreateConvoSpec | null => {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+// Absent create (undefined/null) is a legitimate no-create op; a
+// PRESENT but malformed create is a 400, never silently downgraded
+// to no-create (which hid role/id smuggling behind a 404/no-op).
+type CreateParse = { spec: CreateConvoSpec | null } | { invalid: true };
+const asCreate = (raw: unknown, actorId: string): CreateParse => {
+  if (raw === undefined || raw === null) return { spec: null };
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { invalid: true };
   const r = raw as Record<string, unknown>;
   const otherId = cleanId(r.otherId);
   const dedupeKey = cleanId(r.dedupeKey, MAX_DEDUPE_CHARS);
-  if (!otherId || !dedupeKey) return null;
+  if (!otherId || !dedupeKey || otherId === actorId) return { invalid: true };
   let listingId: string | null = null;
   if (r.listingId !== undefined && r.listingId !== null) {
     listingId = cleanId(r.listingId);
-    if (!listingId) return null;
+    if (!listingId) return { invalid: true };
   }
   const role = (v: unknown): string | null =>
     v === undefined ? 'member'
       : typeof v === 'string' && CREATE_ROLES.has(v) ? v : null;
   const actorRole = role(r.actorRole);
   const otherRole = role(r.otherRole);
-  if (!actorRole || !otherRole) return null;
-  return { otherId, listingId, actorRole, otherRole, dedupeKey };
+  if (!actorRole || !otherRole) return { invalid: true };
+  return { spec: { otherId, listingId, actorRole, otherRole, dedupeKey } };
 };
 
 const badOp = (code: string): EngineResult => ({
@@ -294,30 +467,59 @@ export class ChatDO extends SerializedRoom {
   }
 
   async fetch(request: Request): Promise<Response> {
+    try {
+      return await this.fetchInner(request);
+    } catch (err) {
+      if (err instanceof RoomBusyError) {
+        return errorJson(429, 'room_busy', 'room_busy');
+      }
+      return errorJson(500, 'internal_error', 'internal_error');
+    }
+  }
+
+  private async fetchInner(request: Request): Promise<Response> {
     const base = internalCtx(request);
-    const conversationId = cleanId(request.headers.get('x-conversation-id')) ?? '';
+    let conversationId = '';
+    try {
+      conversationId = cleanId(request.headers.get('x-conversation-id')) ?? '';
+    } catch { conversationId = ''; }
     if (!base || !conversationId) {
       return errorJson(400, 'internal_context_invalid', 'internal_context_invalid');
     }
+    const url = new URL(request.url);
+    if (url.pathname !== '/__ws' && url.pathname !== '/__op') {
+      return errorJson(404, 'not_found', 'not_found');
+    }
     const db = dbForCountry(this.env, base.country);
     if (!db) return errorJson(503, 'db_not_configured', 'db_not_configured');
-    const url = new URL(request.url);
     const ctx: ChatCtx = {
       db, country: base.country, actorId: base.actorId, conversationId,
       now: Date.now(), allowedHosts: base.allowedHosts,
     };
 
-    // Persist room meta so hibernated socket messages (which arrive
-    // without the internal headers) still know their country/room.
-    try {
-      await this.state.storage.put('meta', {
-        country: base.country, conversationId,
-        allowedHosts: base.allowedHosts,
-      });
-    } catch { /* storage unavailable in some test harnesses */ }
     if (url.pathname === '/__ws') {
-      const upgraded = this.upgrade(request, base.actorId);
+      if (request.method !== 'GET') {
+        return errorJson(405, 'method_not_allowed', 'method_not_allowed');
+      }
+      if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
+        return errorJson(426, 'websocket_upgrade_required', 'websocket_upgrade_required');
+      }
+      // Persist room meta so hibernated socket messages (which arrive
+      // without the internal headers) still know their country/room.
+      // On upgrade a storage failure fails closed instead of leaving
+      // stale meta in place for the new socket.
+      try {
+        await this.state.storage.put('meta', {
+          country: base.country, conversationId,
+          allowedHosts: base.allowedHosts,
+        });
+      } catch {
+        return errorJson(503, 'storage_unavailable', 'storage_unavailable');
+      }
+      const upgraded = this.upgrade(
+        request, base.actorId, [base.country, conversationId]);
       if (upgraded.status === 101) {
+        ctx.now = Date.now();
         await this.heartbeat(ctx);
         this.broadcast([{
           to: 'others',
@@ -330,23 +532,36 @@ export class ChatDO extends SerializedRoom {
       return upgraded;
     }
 
+    if (request.method !== 'POST') {
+      return errorJson(405, 'method_not_allowed', 'method_not_allowed');
+    }
     const body = await this.readOp(request);
     if (!body || typeof body.op !== 'string') {
       return errorJson(400, 'op_invalid', 'op_invalid');
     }
-    try {
-      return await this.runExclusive(async () => {
-        ctx.now = Date.now();
-        try {
-          const result = await this.dispatch(ctx, body);
-          return this.finish(result, base.actorId);
-        } catch {
-          return errorJson(500, 'internal_error', 'internal_error');
-        }
-      });
-    } catch {
-      return errorJson(429, 'room_busy', 'room_busy');
+    // Seed/repair room meta on a known op (a socket may exist without
+    // a fresh upgrade in some flows); an unknown/malformed op must
+    // not overwrite it. Existing tagged sockets are additionally
+    // bound to their room by tag, so a meta rewrite cannot move them.
+    if (['ensure', 'send', 'share_location', 'update_location_share',
+      'sync', 'receipts', 'typing', 'edit', 'delete_for_all', 'react',
+      'call_start', 'call_respond', 'call_signal'].includes(body.op)) {
+      try {
+        await this.state.storage.put('meta', {
+          country: base.country, conversationId,
+          allowedHosts: base.allowedHosts,
+        });
+      } catch { /* op itself does not need meta; upgrade fails closed */ }
     }
+    return this.runExclusive(async () => {
+      ctx.now = Date.now();
+      try {
+        const result = await this.dispatch(ctx, body);
+        return this.finish(result, base.actorId);
+      } catch {
+        return errorJson(500, 'internal_error', 'internal_error');
+      }
+    });
   }
 
   private async heartbeat(ctx: ChatCtx): Promise<void> {
@@ -370,9 +585,10 @@ export class ChatDO extends SerializedRoom {
       if (!result || result.status !== 201 || !result.body
         || result.body.deduped === true) return;
       const message = result.body.message as { id?: unknown } | undefined;
-      if (!message || typeof message.id !== 'string') return;
+      const messageId = cleanId(message?.id);
+      if (!messageId) return;
       await pushChatMessage(this.env, ctx.db, {
-        messageId: message.id, conversationId: ctx.conversationId,
+        messageId, conversationId: ctx.conversationId,
         fromUserId: ctx.actorId, country: ctx.country,
       });
     } catch { /* inbox row is durable; push is best-effort */ }
@@ -382,22 +598,37 @@ export class ChatDO extends SerializedRoom {
     ctx: ChatCtx, body: Record<string, unknown>,
   ): Promise<EngineResult> {
     switch (body.op) {
-      case 'ensure':
-        return openConversation(ctx, asCreate(body.create));
+      case 'ensure': {
+        const create = asCreate(body.create, ctx.actorId);
+        if ('invalid' in create) return badOp('create_invalid');
+        return openConversation(ctx, create.spec);
+      }
       case 'send': {
         const parsed = validateSend(body.send);
         if ('error' in parsed) return badOp(parsed.error);
-        const result = await sendMessage(ctx, parsed.value, asCreate(body.create));
+        const create = asCreate(body.create, ctx.actorId);
+        if ('invalid' in create) return badOp('create_invalid');
+        const result = await sendMessage(ctx, parsed.value, create.spec);
         await this.pushChatHook(ctx, result);
         return result;
       }
       case 'share_location': {
         const parsed = validateSend(body.send);
         if ('error' in parsed) return badOp(parsed.error);
-        const result = await shareLocation(ctx, parsed.value, asCreate(body.create), {
+        const create = asCreate(body.create, ctx.actorId);
+        if ('invalid' in create) return badOp('create_invalid');
+        if (body.live !== undefined && typeof body.live !== 'boolean') {
+          return badOp('live_invalid');
+        }
+        if (body.duration_ms !== undefined
+          && (typeof body.duration_ms !== 'number'
+            || !Number.isFinite(body.duration_ms)
+            || body.duration_ms <= 0)) {
+          return badOp('duration_invalid');
+        }
+        const result = await shareLocation(ctx, parsed.value, create.spec, {
           live: body.live === true,
           durationMs: typeof body.duration_ms === 'number'
-            && Number.isFinite(body.duration_ms)
             ? Math.min(24 * 3600_000, Math.max(60_000, Math.round(body.duration_ms)))
             : 3600_000,
         });
@@ -412,6 +643,13 @@ export class ChatDO extends SerializedRoom {
         const lngOk = body.lng === undefined || (typeof body.lng === 'number'
           && Number.isFinite(body.lng) && body.lng >= -180 && body.lng <= 180);
         if (!latOk || !lngOk) return badOp('location_invalid');
+        if (body.stop !== undefined && typeof body.stop !== 'boolean') {
+          return badOp('stop_invalid');
+        }
+        if (body.lat === undefined && body.lng === undefined
+          && body.stop !== true) {
+          return badOp('location_update_empty');
+        }
         return updateLocationShare(ctx, shareId, {
           ...(typeof body.lat === 'number' ? { lat: body.lat } : {}),
           ...(typeof body.lng === 'number' ? { lng: body.lng } : {}),
@@ -419,16 +657,40 @@ export class ChatDO extends SerializedRoom {
         });
       }
       case 'sync': {
-        const limitRaw = safeSeq(body.limit);
+        // Present-but-wrong-type is malformed (400); negative integers
+        // keep the historical clamp because the route layer forwards
+        // intParam() query values verbatim.
+        const seqField = (raw: unknown): number | null | 'invalid' => {
+          if (raw === undefined) return null;
+          if (typeof raw !== 'number' || !Number.isSafeInteger(raw)) {
+            return 'invalid';
+          }
+          return raw;
+        };
+        const after = seqField(body.after_seq);
+        const before = seqField(body.before_seq);
+        const limit = seqField(body.limit);
+        if (after === 'invalid' || before === 'invalid'
+          || limit === 'invalid') return badOp('sync_invalid');
         return syncMessages(ctx, {
-          afterSeq: safeSeq(body.after_seq) ?? 0,
-          beforeSeq: safeSeq(body.before_seq),
-          limit: limitRaw === null ? 100 : Math.min(200, Math.max(1, limitRaw)),
+          afterSeq: after === null || after < 0 ? 0 : after,
+          beforeSeq: before === null || before < 0 ? null : before,
+          limit: limit === null || limit < 0
+            ? 100 : Math.min(200, Math.max(1, limit)),
         }, this.typingUserIds(ctx.now));
       }
       case 'receipts': {
-        const deliveredSeq = safeSeq(body.delivered_seq);
-        const readSeq = safeSeq(body.read_seq);
+        const seqField = (raw: unknown): number | null | 'invalid' => {
+          if (raw === undefined) return null;
+          const seq = safeSeq(raw);
+          return seq === null ? 'invalid' : seq;
+        };
+        const deliveredSeq = seqField(body.delivered_seq);
+        const readSeq = seqField(body.read_seq);
+        if (deliveredSeq === 'invalid' || readSeq === 'invalid'
+          || (deliveredSeq === null && readSeq === null)) {
+          return badOp('receipts_invalid');
+        }
         return advanceReceipts(ctx, {
           ...(deliveredSeq !== null ? { deliveredSeq } : {}),
           ...(readSeq !== null ? { readSeq } : {}),
@@ -439,8 +701,17 @@ export class ChatDO extends SerializedRoom {
           return badOp('typing_invalid');
         }
         const isTypingNow = body.typing !== false;
-        if (isTypingNow) this.typing.set(ctx.actorId, ctx.now + TYPING_TTL_MS);
-        else this.typing.delete(ctx.actorId);
+        if (isTypingNow) {
+          // Bounded ephemeral state: prune expired, evict oldest past
+          // the cap so distinct-actor floods cannot grow the map.
+          this.typingUserIds(ctx.now);
+          if (!this.typing.has(ctx.actorId)
+            && this.typing.size >= MAX_TYPING_ACTORS) {
+            const oldest = this.typing.keys().next().value;
+            if (oldest !== undefined) this.typing.delete(oldest);
+          }
+          this.typing.set(ctx.actorId, ctx.now + TYPING_TTL_MS);
+        } else this.typing.delete(ctx.actorId);
         return {
           status: 200,
           body: { typing: isTypingNow, expires_at: ctx.now + TYPING_TTL_MS },
@@ -449,8 +720,11 @@ export class ChatDO extends SerializedRoom {
       }
       case 'edit': {
         const messageId = cleanId(body.message_id);
+        // Same visible-text rule as validateSend: an edit must not
+        // blank a message with empty/invisible-only text.
         if (!messageId || typeof body.text !== 'string'
-          || body.text.length > MAX_EDIT_CHARS) {
+          || body.text.length > MAX_EDIT_CHARS
+          || !body.text.replace(INVISIBLE_ALL_RE, '').trim()) {
           return badOp('edit_invalid');
         }
         return editMessage(ctx, messageId, body.text);
@@ -478,9 +752,11 @@ export class ChatDO extends SerializedRoom {
           listingId = cleanId(body.listing_id);
           if (!listingId) return badOp('listing_id_invalid');
         }
+        const create = asCreate(body.create, ctx.actorId);
+        if ('invalid' in create) return badOp('create_invalid');
         return startCall(ctx, {
           kind, clientCallId, listingId,
-        }, asCreate(body.create));
+        }, create.spec);
       }
       case 'call_respond': {
         const callId = cleanId(body.call_id);
@@ -508,57 +784,106 @@ export class ChatDO extends SerializedRoom {
    *  so WebSocket is never a guard bypass. Actor comes from the socket
    *  tag; country/room from the meta stored at upgrade time. */
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    let tags: string[] = [];
+    const ack = (op: unknown, status: number, code: string): void => {
+      // Echo only a bounded op token; never reflect an unbounded
+      // attacker-controlled string back into the socket.
+      const safeOp = typeof op === 'string' && /^[a-z_]{1,64}$/.test(op)
+        ? op : 'unknown';
+      try {
+        ws.send(JSON.stringify({
+          type: 'ack', op: safeOp, status,
+          body: { detail: code, code },
+        }));
+      } catch { /* socket gone */ }
+    };
+    // Type + size first, before any storage/DB work: only the two
+    // documented frame types, capped in BYTES (a multibyte string
+    // frame is measured by its encoded size, not char count).
+    let raw: string;
+    try {
+      if (typeof message === 'string') {
+        if (message.length > WS_FRAME_CAP
+          || new TextEncoder().encode(message).byteLength > WS_FRAME_CAP) {
+          ack(null, 400, 'frame_too_large');
+          return;
+        }
+        raw = message;
+      } else if (message instanceof ArrayBuffer) {
+        if (message.byteLength > WS_FRAME_CAP) {
+          ack(null, 400, 'frame_too_large');
+          return;
+        }
+        raw = new TextDecoder('utf-8', { fatal: true }).decode(message);
+      } else {
+        ack(null, 400, 'frame_invalid');
+        return;
+      }
+    } catch {
+      ack(null, 400, 'frame_invalid');
+      return;
+    }
+    const parsed = parseOpText(raw);
+    if (!parsed || typeof parsed.op !== 'string') {
+      ack(null, 400, 'op_invalid');
+      return;
+    }
+    // Documented socket ops only; destructive/call-start ops stay on
+    // the authenticated HTTP path.
+    if (!['typing', 'receipts', 'send', 'call_signal'].includes(parsed.op)) {
+      ack(parsed.op, 400, 'op_invalid');
+      return;
+    }
+    let tags: unknown;
     try {
       tags = (this.state as { getTags?: (s: WebSocket) => string[] })
-        .getTags?.(ws) ?? [];
-    } catch { tags = []; }
-    const actorId = cleanId(Array.isArray(tags) ? tags[0] : null)
+        .getTags?.(ws);
+    } catch { tags = undefined; }
+    const tagList = Array.isArray(tags) ? tags : [];
+    const actorId = cleanId(tagList[0])
       ?? cleanId(this.sockets.get(ws)) ?? '';
     let rawMeta: unknown;
     try {
       rawMeta = await this.state.storage.get('meta');
-    } catch { rawMeta = undefined; }
+    } catch {
+      ack(parsed.op, 500, 'internal_error');
+      return;
+    }
     const metaRec = rawMeta && typeof rawMeta === 'object'
       && !Array.isArray(rawMeta)
       ? rawMeta as Record<string, unknown> : null;
     const metaCountry = typeof metaRec?.country === 'string'
+      && /^[A-Za-z]{2}$/.test(metaRec.country)
       ? metaRec.country.toUpperCase() : '';
     const metaConversation = cleanId(metaRec?.conversationId);
     if (!actorId || !metaRec || !metaConversation
-      || !isSupportedCountry(metaCountry)) return;
-    if (typeof message !== 'string' && message.byteLength > WS_MESSAGE_MAX_BYTES) return;
-    if (typeof message === 'string' && message.length > WS_MESSAGE_MAX_BYTES) return;
+      || !isSupportedCountry(metaCountry)) {
+      ack(parsed.op, 400, 'internal_context_invalid');
+      return;
+    }
+    // Sockets upgraded by current code carry [actor, country, room]
+    // tags; when present they must match the stored meta, so a meta
+    // overwrite can never move an existing socket to another room.
+    // (Pre-tag hibernated sockets have only the actor tag.)
+    if (tagList.length >= 3
+      && (tagList[1] !== metaCountry || tagList[2] !== metaConversation)) {
+      ack(parsed.op, 400, 'internal_context_invalid');
+      return;
+    }
     const meta = {
       country: metaCountry, conversationId: metaConversation,
       allowedHosts: sanitizeHosts(metaRec.allowedHosts),
     };
-    let parsed: Record<string, unknown> | null = null;
+    let db: ReturnType<typeof dbForCountry>;
     try {
-      if (typeof message !== 'string'
-        && message.byteLength > MAX_FRAME_CHARS) return;
-      const raw = typeof message === 'string'
-        ? message : new TextDecoder().decode(message);
-      if (raw.length > MAX_FRAME_CHARS) return;
-      const value: unknown = JSON.parse(raw);
-      if (value && typeof value === 'object' && !Array.isArray(value)) {
-        parsed = value as Record<string, unknown>;
-      }
-    } catch { parsed = null; }
-    if (!parsed || typeof parsed.op !== 'string') return;
-    // Documented socket ops only; destructive/call-start ops stay on
-    // the authenticated HTTP path.
-    if (!['typing', 'receipts', 'send', 'call_signal'].includes(parsed.op)) {
-      try {
-        ws.send(JSON.stringify({
-          type: 'ack', op: parsed.op, status: 400,
-          body: { detail: 'op_invalid', code: 'op_invalid' },
-        }));
-      } catch { /* socket gone */ }
+      db = dbForCountry(this.env, meta.country);
+    } catch {
+      ack(parsed.op, 500, 'internal_error');
       return;
     }
-    const db = dbForCountry(this.env, meta.country);
-    if (!db) return;
+    if (!db) {
+      ack(parsed.op, 503, 'db_not_configured');
+      return;
+    }
     const ctx: ChatCtx = {
       db, country: meta.country, actorId,
       conversationId: meta.conversationId, now: Date.now(),
@@ -572,13 +897,8 @@ export class ChatDO extends SerializedRoom {
         return this.dispatch(ctx, opBody);
       }));
     } catch (err) {
-      if (err instanceof Error && err.message === 'room_busy') {
-        try {
-          ws.send(JSON.stringify({
-            type: 'ack', op: opBody.op, status: 429,
-            body: { detail: 'room_busy', code: 'room_busy' },
-          }));
-        } catch { /* socket gone */ }
+      if (err instanceof RoomBusyError) {
+        ack(opBody.op, 429, 'room_busy');
         return;
       }
       result = {
@@ -587,7 +907,9 @@ export class ChatDO extends SerializedRoom {
         events: [],
       };
     }
-    this.broadcast(result.events, actorId);
+    try {
+      this.broadcast(result.events, actorId);
+    } catch { /* broadcast is best-effort; ack still owed */ }
     try {
       ws.send(JSON.stringify({
         type: 'ack', op: opBody.op, status: result.status, body: result.body,
@@ -595,26 +917,64 @@ export class ChatDO extends SerializedRoom {
     } catch { /* socket gone; ack is best-effort, state is in D1 */ }
   }
 
-  async webSocketClose(ws: WebSocket): Promise<void> {
+  private dropSocket(ws: WebSocket): void {
+    let actorId = cleanId(this.sockets.get(ws));
+    if (!actorId) {
+      try {
+        const tags = (this.state as { getTags?: (s: WebSocket) => string[] })
+          .getTags?.(ws);
+        actorId = cleanId(Array.isArray(tags) ? tags[0] : null);
+      } catch { actorId = null; }
+    }
     this.unregisterSocket(ws);
+    // Last socket for the actor gone: typing state must not linger.
+    if (actorId
+      && !this.allSockets().some((entry) => entry.userId === actorId)) {
+      this.typing.delete(actorId);
+    }
+  }
+
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    this.dropSocket(ws);
   }
   async webSocketError(ws: WebSocket): Promise<void> {
-    this.unregisterSocket(ws);
+    this.dropSocket(ws);
   }
 }
 
 export class AuctionDO extends SerializedRoom {
   async fetch(request: Request): Promise<Response> {
+    try {
+      return await this.fetchInner(request);
+    } catch (err) {
+      if (err instanceof RoomBusyError) {
+        return errorJson(429, 'room_busy', 'room_busy');
+      }
+      return errorJson(500, 'internal_error', 'internal_error');
+    }
+  }
+
+  private async fetchInner(request: Request): Promise<Response> {
     const base = internalCtx(request);
-    const listingId = cleanId(request.headers.get('x-listing-id')) ?? '';
+    let listingId = '';
+    try {
+      listingId = cleanId(request.headers.get('x-listing-id')) ?? '';
+    } catch { listingId = ''; }
     if (!base || !listingId) {
       return errorJson(400, 'internal_context_invalid', 'internal_context_invalid');
     }
+    const url = new URL(request.url);
+    if (url.pathname !== '/__ws' && url.pathname !== '/__op') {
+      return errorJson(404, 'not_found', 'not_found');
+    }
     const db = dbForCountry(this.env, base.country);
     if (!db) return errorJson(503, 'db_not_configured', 'db_not_configured');
-    const url = new URL(request.url);
     if (url.pathname === '/__ws') {
-      return this.upgrade(request, base.actorId);
+      return this.upgrade(
+        request, base.actorId, [base.country, listingId]);
+    }
+    if (request.method !== 'POST') {
+      return errorJson(405, 'method_not_allowed', 'method_not_allowed');
     }
     const body = await this.readOp(request);
     if (!body || typeof body.op !== 'string') {
@@ -624,60 +984,65 @@ export class AuctionDO extends SerializedRoom {
       db, country: base.country, actorId: base.actorId, listingId,
       now: Date.now(), allowedHosts: base.allowedHosts,
     };
-    try {
-      return await this.runExclusive(async () => {
+    return this.runExclusive(async () => {
       ctx.now = Date.now();
       let result: EngineResult;
       try {
-      switch (body.op) {
-        case 'bid': {
-          const clientBidId = validateClientMsgId(body.client_bid_id);
-          if (!clientBidId) { result = badOp('client_bid_id_required'); break; }
-          if (typeof body.amount_minor !== 'number'
-            || !Number.isSafeInteger(body.amount_minor)
-            || body.amount_minor <= 0) {
-            result = badOp('amount_invalid'); break;
+        switch (body.op) {
+          case 'bid': {
+            const clientBidId = validateClientMsgId(body.client_bid_id);
+            if (!clientBidId) { result = badOp('client_bid_id_required'); break; }
+            if (typeof body.amount_minor !== 'number'
+              || !Number.isSafeInteger(body.amount_minor)
+              || body.amount_minor <= 0) {
+              result = badOp('amount_invalid'); break;
+            }
+            result = await placeBid(ctx, {
+              amountMinor: body.amount_minor, clientBidId,
+            });
+            break;
           }
-          result = await placeBid(ctx, {
-            amountMinor: body.amount_minor, clientBidId,
-          });
-          break;
-        }
-        case 'buy_now': {
-          const clientBidId = validateClientMsgId(body.client_bid_id);
-          if (!clientBidId) { result = badOp('client_bid_id_required'); break; }
-          result = await buyNow(ctx, { clientBidId });
-          break;
-        }
-        case 'room_message': {
-          const clientMsgId = validateClientMsgId(body.client_msg_id);
-          if (!clientMsgId) { result = badOp('client_msg_id_required'); break; }
-          if (typeof body.body !== 'string' || !body.body.trim()
-            || body.body.length > 1000) {
-            result = badOp('room_message_invalid'); break;
+          case 'buy_now': {
+            const clientBidId = validateClientMsgId(body.client_bid_id);
+            if (!clientBidId) { result = badOp('client_bid_id_required'); break; }
+            result = await buyNow(ctx, { clientBidId });
+            break;
           }
-          result = await roomMessage(ctx, {
-            clientMsgId, body: body.body.trim(),
-          });
-          break;
+          case 'room_message': {
+            const clientMsgId = validateClientMsgId(body.client_msg_id);
+            if (!clientMsgId) { result = badOp('client_msg_id_required'); break; }
+            if (typeof body.body !== 'string'
+              || !body.body.replace(INVISIBLE_ALL_RE, '').trim()
+              || body.body.length > 1000) {
+              result = badOp('room_message_invalid'); break;
+            }
+            result = await roomMessage(ctx, {
+              clientMsgId, body: body.body.trim(),
+            });
+            break;
+          }
+          case 'room_presence':
+            result = await roomPresence(ctx);
+            break;
+          case 'room_live': {
+            if (typeof body.live !== 'boolean') {
+              result = badOp('live_invalid'); break;
+            }
+            result = await roomLive(ctx, body.live);
+            break;
+          }
+          default:
+            result = badOp('op_unknown');
         }
-        case 'room_presence':
-          result = await roomPresence(ctx);
-          break;
-        case 'room_live':
-          result = await roomLive(ctx, body.live === true);
-          break;
-        default:
-          result = badOp('op_unknown');
-      }
       } catch {
         return errorJson(500, 'internal_error', 'internal_error');
       }
-      return this.finish(result, base.actorId);
-      });
-    } catch {
-      return errorJson(429, 'room_busy', 'room_busy');
-    }
+      try {
+        return this.finish(result, base.actorId);
+      } catch {
+        return errorJson(500, 'internal_error', 'internal_error');
+      }
+    });
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {

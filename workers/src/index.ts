@@ -1,5 +1,12 @@
 // Alhrajplus Workers entry point — Phase 0 skeleton + Phase 2 batch.
 //
+// Malformed-input hardening (2026-12-22): the router is the containment
+// boundary for every route group, so garbage env/request/handler/auth/
+// cache/cron shapes must never throw past it, never reflect an
+// unvalidated Origin/claims/path, and never let a cached or coalesced
+// response carry another origin's CORS headers or another country's
+// variant. Valid inputs keep their existing behavior.
+//
 // Live now: health, auth provider flags (all false until the owner wires
 // credentials), OTP request/verify, and the Phase 2 route groups wired
 // below in order: listings (CRUD, Arabic FTS5 search with per-country
@@ -67,31 +74,213 @@ const limiter = new TokenBucketLimiter();
 // In-flight coalescing for cacheable anonymous GETs: a cold-cache
 // stampede (50 concurrent misses measured in the local load probe)
 // collapses to one origin render per isolate; waiters get a clone.
-const inflightPublic = new Map<string, Promise<{
-  status: number; statusText: string; headers: Headers; body: string;
-}>>();
+interface SharedResponse {
+  status: number; statusText: string; headers: Headers;
+  body: ArrayBuffer | null; tooLarge: boolean;
+}
+const inflightPublic = new Map<string, Promise<SharedResponse>>();
+const MAX_INFLIGHT = 1000;
+const MAX_SHARED_BYTES = 2 * 1024 * 1024;
+const MAX_URL_LENGTH = 8192;
+const BAD_TEXT = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/;
+const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+const ROLES = new Set(['user', 'moderator', 'admin']);
+const AUTH_STATES = new Set(['valid', 'invalid', 'none', 'unverifiable']);
+const NULL_BODY_STATUSES = new Set([204, 205, 304]);
+// Headers a route response must not smuggle past the router: CORS is
+// recomputed here from the validated Origin, framing/hop-by-hop headers
+// would desync the re-wrapped body.
+const DROP_RESPONSE_HEADERS = new Set([
+  'content-length', 'transfer-encoding', 'connection', 'keep-alive',
+  'te', 'trailer', 'upgrade', 'host',
+]);
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+function safeGet(obj: unknown, key: string): unknown {
+  try {
+    return (typeof obj === 'object' && obj !== null)
+      ? (obj as Record<string, unknown>)[key] : undefined;
+  } catch { return undefined; }
+}
+function safeEnv(env: unknown): Env {
+  return (typeof env === 'object' && env !== null ? env : {}) as Env;
+}
+function envString(env: Env, key: string, max: number): string | undefined {
+  const v = safeGet(env, key);
+  return typeof v === 'string' && v.length <= max ? v : undefined;
+}
+function headerGet(request: Request, name: string): string | null {
+  try {
+    const v = request.headers.get(name);
+    return typeof v === 'string' ? v : null;
+  } catch { return null; }
+}
+function internalErrorResponse(): Response {
+  return errorJson(500, 'internal_error', 'internal_error');
+}
+/** One route-group call: a throw or a non-Response/non-null return is a
+ *  contained generic 500, never a fallthrough to another owner and never
+ *  an uncaught throw leaking internals. */
+async function dispatch(
+  fn: () => Promise<Response | null> | Response | null,
+): Promise<Response | null> {
+  let res: unknown;
+  try { res = await fn(); } catch { return internalErrorResponse(); }
+  if (res === null) return null;
+  return res instanceof Response ? res : internalErrorResponse();
+}
+async function dispatchRequired(
+  fn: () => Promise<Response> | Response,
+): Promise<Response> {
+  const res = await dispatch(fn);
+  return res ?? internalErrorResponse();
+}
+interface SafeClaims {
+  sub: string; country: string; role: string;
+  sid: string | null; exp: number | null;
+}
+function safeClaims(claims: unknown): SafeClaims | null {
+  if (!isRecord(claims)) return null;
+  const sub = safeGet(claims, 'sub');
+  const country = safeGet(claims, 'country');
+  const role = safeGet(claims, 'role');
+  const sid = safeGet(claims, 'sid');
+  const exp = safeGet(claims, 'exp');
+  if (typeof sub !== 'string' || !ID_RE.test(sub)) return null;
+  if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) return null;
+  if (typeof role !== 'string' || !ROLES.has(role)) return null;
+  if (sid !== undefined && sid !== null
+      && (typeof sid !== 'string' || !ID_RE.test(sid))) return null;
+  if (exp !== undefined && exp !== null
+      && (typeof exp !== 'number' || !Number.isInteger(exp)
+        || exp <= 0 || exp > 4102444800)) return null;
+  return {
+    sub, country, role,
+    sid: typeof sid === 'string' ? sid : null,
+    exp: typeof exp === 'number' ? exp : null,
+  };
+}
+type SafeAuth =
+  | { state: 'valid'; claims: SafeClaims }
+  | { state: 'invalid' | 'none' | 'unverifiable' }
+  | { state: 'malformed' };
+async function safeAuthenticate(request: Request, env: Env): Promise<SafeAuth> {
+  let auth: unknown;
+  try { auth = await authenticateRequest(request, env); }
+  catch { return { state: 'malformed' }; }
+  if (!isRecord(auth)) return { state: 'malformed' };
+  const state = safeGet(auth, 'state');
+  if (typeof state !== 'string' || !AUTH_STATES.has(state)) {
+    return { state: 'malformed' };
+  }
+  if (state !== 'valid') {
+    return { state: state as 'invalid' | 'none' | 'unverifiable' };
+  }
+  const claims = safeClaims(safeGet(auth, 'claims'));
+  return claims ? { state: 'valid', claims } : { state: 'malformed' };
+}
+function safeRateLimit(
+  request: Request, scope: string, limit: number, windowMs: number,
+): Response | null {
+  try {
+    const res: unknown = rateLimitResponse(request, scope, limit, windowMs);
+    if (res === null) return null;
+    return res instanceof Response ? res : internalErrorResponse();
+  } catch { return internalErrorResponse(); }
+}
+function copyHeaders(from: Headers, drop: Set<string>): Headers {
+  const out = new Headers();
+  try {
+    for (const [name, value] of from.entries()) {
+      const lower = name.toLowerCase();
+      if (drop.has(lower) || lower.startsWith('access-control-')) continue;
+      if (lower === 'set-cookie') continue; // handled below, uncombined
+      out.append(name, value);
+    }
+    const cookies = (from as { getSetCookie?: () => string[] }).getSetCookie?.();
+    if (Array.isArray(cookies)) {
+      for (const cookie of cookies.slice(0, 16)) {
+        if (typeof cookie === 'string' && cookie.length <= 8192
+            && !BAD_TEXT.test(cookie)) out.append('set-cookie', cookie);
+      }
+    } else {
+      const single = from.get('set-cookie');
+      if (single && !drop.has('set-cookie')) out.append('set-cookie', single);
+    }
+  } catch { /* a garbage header set degrades to no copied headers */ }
+  return out;
+}
+function safeStatusText(statusText: unknown): string {
+  return typeof statusText === 'string' && statusText.length <= 128
+    && /^[\u0020-\u007e]*$/.test(statusText) ? statusText : '';
+}
+/** Re-wrap a response with new headers; null-body statuses and garbage
+ *  status/statusText can never make the constructor throw. */
+function rewrapResponse(
+  res: Response, headers: Headers, body?: BodyInit | null,
+): Response {
+  const status = Number.isInteger(res.status) && res.status >= 200
+    && res.status <= 599 ? res.status : 500;
+  const useBody = body !== undefined ? body
+    : (NULL_BODY_STATUSES.has(status) || status !== res.status ? null : res.body);
+  try {
+    return new Response(useBody, {
+      status, statusText: safeStatusText(res.statusText), headers,
+    });
+  } catch {
+    return new Response(
+      JSON.stringify({ detail: 'internal_error', code: 'internal_error' }),
+      { status: 500, headers: { 'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store' } },
+    );
+  }
+}
 
 export { ChatDO, AuctionDO } from './chat-do.ts';
 
+function validOrigin(origin: unknown): origin is string {
+  // Only a canonical serialized origin (what browsers actually send):
+  // no 'null', path, credentials, trailing slash or default-port forms
+  // can ever be reflected back with allow-credentials.
+  if (typeof origin !== 'string' || !origin || origin.length > 2048
+      || BAD_TEXT.test(origin) || origin.includes(' ')) return false;
+  try {
+    const u = new URL(origin);
+    return (u.protocol === 'https:' || u.protocol === 'http:')
+      && !u.username && !u.password && u.origin === origin;
+  } catch { return false; }
+}
 function allowedOrigin(request: Request, env: Env): string | null {
-  const origin = request.headers.get('origin');
-  if (!origin) return null;
-  const exact = (env.CORS_ORIGINS ?? '')
-    .split(',').map((s) => s.trim()).filter(Boolean);
+  const origin = headerGet(request, 'origin');
+  if (!validOrigin(origin)) return null;
+  const exact = (envString(env, 'CORS_ORIGINS', 8192) ?? '')
+    .split(',').map((v) => v.trim()).filter(validOrigin);
   if (exact.includes(origin)) return origin;
-  if (env.CORS_ORIGIN_REGEX) {
+  const pattern = envString(env, 'CORS_ORIGIN_REGEX', 512);
+  if (pattern) {
     try {
-      if (new RegExp(env.CORS_ORIGIN_REGEX).test(origin)) return origin;
+      // Anchored: an owner pattern is a full-origin match, never a
+      // substring that an attacker host can contain.
+      if (new RegExp(`^(?:${pattern})$`).test(origin)) return origin;
     } catch { /* invalid owner regex: fail closed */ }
   }
   return null;
 }
 
 function url_isHttps(request: Request): boolean {
-  try { return new URL(request.url).protocol === 'https:'; } catch { return false; }
+  try {
+    const u = safeGet(request, 'url');
+    return typeof u === 'string' && new URL(u).protocol === 'https:';
+  } catch { return false; }
 }
 function withSecurityHeaders(request: Request, env: Env, res: Response): Response {
-  const headers = new Headers(res.headers);
+  if (!(res instanceof Response)) res = internalErrorResponse();
+  // WebSocket upgrade: the 101 response carries the socket and cannot be
+  // re-wrapped (constructing one without it throws / drops the upgrade).
+  if (res.status === 101 && safeGet(res, 'webSocket')) return res;
+  const headers = copyHeaders(res.headers, DROP_RESPONSE_HEADERS);
   headers.set('x-content-type-options', 'nosniff');
   headers.set('referrer-policy', 'strict-origin-when-cross-origin');
   headers.set('content-security-policy', "default-src 'none'; sandbox");
@@ -101,113 +290,286 @@ function withSecurityHeaders(request: Request, env: Env, res: Response): Respons
   if (url_isHttps(request)) {
     headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
   }
+  // Route/cache/coalesced CORS headers were stripped in copyHeaders;
+  // only a validated allowed Origin earns them back, for THIS request.
   const origin = allowedOrigin(request, env);
   if (origin) {
     headers.set('access-control-allow-origin', origin);
     headers.set('access-control-allow-credentials', 'true');
-    headers.append('vary', 'Origin');
+    const vary = (headers.get('vary') ?? '').split(',')
+      .map((v) => v.trim()).filter((v) => v && v !== '*');
+    if (!vary.some((v) => v.toLowerCase() === 'origin')) vary.push('Origin');
+    headers.set('vary', vary.join(', '));
   }
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  return rewrapResponse(res, headers);
+}
+function containedError(request: unknown, env: Env, res: Response): Response {
+  try {
+    return withSecurityHeaders(request as Request, env, res);
+  } catch { return res; }
 }
 
 export async function handleRequest(
   request: Request, env: Env, ctx?: ExecutionContext,
 ): Promise<Response> {
-  const url0 = new URL(request.url);
-  const ip = request.headers.get('cf-connecting-ip');
-  if (ip && url0.pathname !== '/health' && url0.pathname !== '/api/health') {
-    const cls = rateClass(request.method, url0.pathname);
-    const verdict = limiter.take(`${cls}:${ip}`, rateLimitFor(env, cls), Date.now());
-    if (!verdict.allowed) {
-      const limited = errorJson(429, 'rate_limited', 'rate_limited');
-      const headers = new Headers(limited.headers);
-      headers.set('retry-after', String(verdict.retryAfterSeconds));
-      return withSecurityHeaders(request, env, new Response(limited.body, {
-        status: 429, headers,
-      }));
+  const safe = safeEnv(env);
+  try {
+    return await handleRequestChecked(request, safe, ctx);
+  } catch {
+    return containedError(request, safe, internalErrorResponse());
+  }
+}
+
+function explicitCountry(url: URL): string | null {
+  // Exactly one country alias, exactly a 2-letter code: duplicate or
+  // conflicting aliases must never make a response shareable, because
+  // the downstream owner may resolve them differently than the cache key.
+  const found: string[] = [];
+  for (const [key, value] of url.searchParams.entries()) {
+    if (key === 'country' || key === 'country_code' || key === 'cc') {
+      found.push(value);
     }
   }
-  if (bodyTooLarge(url0.pathname, request.headers)) {
-    return withSecurityHeaders(request, env, errorJson(413, 'body_too_large', 'body_too_large'));
+  return found.length === 1 && /^[A-Za-z]{2}$/.test(found[0] ?? '')
+    ? (found[0] as string).toUpperCase() : null;
+}
+function varyIsShareable(headers: Headers): boolean {
+  const vary = headers.get('vary');
+  if (!vary) return true;
+  return vary.split(',').map((v) => v.trim().toLowerCase())
+    .every((v) => v === 'origin' || v === 'accept-encoding');
+}
+function shareableResponse(res: Response): boolean {
+  try {
+    return res.status === 200
+      && cacheableResponse(res.status, res.headers) === true
+      && varyIsShareable(res.headers)
+      && !res.headers.get('set-cookie')
+      && !(res.headers.get('content-encoding')
+        && res.headers.get('content-encoding') !== 'identity');
+  } catch { return false; }
+}
+
+async function handleRequestChecked(
+  request: Request, env: Env, ctx?: ExecutionContext,
+): Promise<Response> {
+  const rawUrl = safeGet(request, 'url');
+  const rawMethod = safeGet(request, 'method');
+  const headersObj = safeGet(request, 'headers');
+  if (typeof rawUrl !== 'string' || typeof rawMethod !== 'string'
+      || !/^[A-Za-z]{1,16}$/.test(rawMethod)
+      || !headersObj || typeof safeGet(headersObj, 'get') !== 'function') {
+    return containedError(request, env,
+      errorJson(400, 'bad_request', 'bad_request'));
   }
-  // Edge cache: anonymous public GETs only (country explicit in URL =
-  // country-scoped key). A HIT never touches D1, which is what makes
-  // mass browsing survivable on the free request/read caps.
-  const cache = cacheableRequest(request.method, request.headers)
-    ? (globalThis as { caches?: CacheStorage }).caches?.default
-    : undefined;
-  if (cache) {
+  if (rawUrl.length > MAX_URL_LENGTH) {
+    return containedError(request, env,
+      errorJson(414, 'uri_too_long', 'uri_too_long'));
+  }
+  let url0: URL;
+  try { url0 = new URL(rawUrl); } catch {
+    return containedError(request, env,
+      errorJson(400, 'bad_request', 'bad_request'));
+  }
+  if (url0.protocol !== 'https:' && url0.protocol !== 'http:') {
+    return containedError(request, env,
+      errorJson(400, 'bad_request', 'bad_request'));
+  }
+  const method = rawMethod.toUpperCase();
+  const ipRaw = headerGet(request, 'cf-connecting-ip');
+  if (ipRaw && url0.pathname !== '/health' && url0.pathname !== '/api/health') {
+    // A garbage IP header shares one fail-closed bucket instead of
+    // minting unbounded limiter keys (or bypassing by rotation).
+    const ip = ipRaw.length <= 64 && /^[0-9A-Fa-f:.%]+$/.test(ipRaw.trim())
+      ? ipRaw.trim() : 'invalid-ip';
     try {
-      const hit = await cache.match(request);
-      if (hit) {
-        const headers = new Headers(hit.headers);
-        headers.set('x-cache', 'HIT');
-        return withSecurityHeaders(request, env, new Response(hit.body, {
-          status: hit.status, statusText: hit.statusText, headers,
+      const cls = rateClass(method, url0.pathname);
+      const verdict: unknown = limiter.take(
+        `${cls}:${ip}`, rateLimitFor(env, cls), Date.now());
+      if (isRecord(verdict) && verdict.allowed === false) {
+        const retry = typeof verdict.retryAfterSeconds === 'number'
+          && Number.isFinite(verdict.retryAfterSeconds)
+          ? Math.min(3600, Math.max(1, Math.ceil(verdict.retryAfterSeconds)))
+          : 60;
+        const limited = errorJson(429, 'rate_limited', 'rate_limited');
+        const headers = new Headers(limited.headers);
+        headers.set('retry-after', String(retry));
+        return withSecurityHeaders(request, env, new Response(limited.body, {
+          status: 429, headers,
         }));
       }
+    } catch { /* limiter failure must not take routing down */ }
+  }
+  if (headerGet(request, 'content-length') !== null
+      && headerGet(request, 'transfer-encoding') !== null) {
+    return containedError(request, env,
+      errorJson(400, 'bad_request', 'bad_request'));
+  }
+  let tooLarge: unknown;
+  try { tooLarge = bodyTooLarge(url0.pathname, request.headers); }
+  catch {
+    return containedError(request, env,
+      errorJson(400, 'bad_request', 'bad_request'));
+  }
+  if (tooLarge === true) {
+    return withSecurityHeaders(request, env, errorJson(413, 'body_too_large', 'body_too_large'));
+  }
+  // Edge cache + coalescing: anonymous GETs only (HEAD/range/conditional
+  // variants are never shared), country explicit and unambiguous in the
+  // URL and uncontradicted by country headers, so the URL is a safe
+  // country-scoped key. Stored/shared copies carry no CORS or cookie
+  // headers; each request recomputes its own in withSecurityHeaders.
+  const country = explicitCountry(url0);
+  const countryHeader = headerGet(request, 'x-country-code')
+    ?? headerGet(request, 'cf-ipcountry');
+  let cacheable = false;
+  try {
+    cacheable = method === 'GET' && rawUrl.length <= 4096 && country !== null
+      && (countryHeader === null
+        || countryHeader.trim().toUpperCase() === country)
+      && headerGet(request, 'range') === null
+      && cacheableRequest(method, request.headers) === true;
+  } catch { cacheable = false; }
+  let cache: Cache | undefined;
+  if (cacheable) {
+    try {
+      const candidate = (globalThis as { caches?: CacheStorage }).caches?.default;
+      if (candidate && typeof candidate.match === 'function'
+          && typeof candidate.put === 'function') cache = candidate;
+    } catch { cache = undefined; }
+  }
+  if (cache) {
+    try {
+      const hit: unknown = await cache.match(request);
+      if (hit instanceof Response && shareableResponse(hit)) {
+        const headers = copyHeaders(hit.headers,
+          new Set([...DROP_RESPONSE_HEADERS, 'set-cookie', 'x-cache']));
+        headers.set('x-cache', 'HIT');
+        return withSecurityHeaders(request, env, rewrapResponse(hit, headers));
+      }
+      // A poisoned/garbage cache entry is ignored, never served.
     } catch { /* cache unavailable: fall through to origin */ }
   }
   let res: Response;
-  // Coalesce only when the country is explicit in the URL: an implicit
-  // (IP/header) country variant must never be shared across visitors.
-  const explicitCountry = url0.searchParams.has('country')
-    || url0.searchParams.has('country_code') || url0.searchParams.has('cc');
-  if (cache && explicitCountry) {
-    const key = request.url;
-    const pending = inflightPublic.get(key);
+  const acceptLanguage = headerGet(request, 'accept-language') ?? '';
+  const accept = headerGet(request, 'accept') ?? '';
+  const acceptEncoding = headerGet(request, 'accept-encoding') ?? '';
+  const coalesceKey = cache && acceptLanguage.length <= 512
+    && accept.length <= 512 && acceptEncoding.length <= 256
+    ? `${rawUrl}\n${acceptLanguage}\n${accept}\n${acceptEncoding}` : null;
+  if (coalesceKey) {
+    const pending = inflightPublic.get(coalesceKey);
     if (pending) {
-      const shared = await pending;
-      const headers = new Headers(shared.headers);
-      headers.set('x-cache', 'COALESCED');
-      return withSecurityHeaders(request, env, new Response(shared.body, {
-        status: shared.status, statusText: shared.statusText, headers,
-      }));
-    }
-    const origin = handleRequestRouted(request, env);
-    inflightPublic.set(key, origin.then(async (r) => ({
-      status: r.status, statusText: r.statusText,
-      headers: new Headers(r.headers), body: await r.clone().text(),
-    })));
-    try {
-      res = await origin;
-    } finally {
-      inflightPublic.delete(key);
+      let shared: SharedResponse | null = null;
+      try { shared = await pending; } catch { shared = null; }
+      if (shared && !shared.tooLarge
+          && Number.isInteger(shared.status)
+          && shared.status >= 200 && shared.status <= 599) {
+        const headers = copyHeaders(shared.headers,
+          new Set([...DROP_RESPONSE_HEADERS, 'set-cookie', 'x-cache']));
+        headers.set('x-cache', 'COALESCED');
+        const sharedRes = new Response(
+          NULL_BODY_STATUSES.has(shared.status) ? null : shared.body,
+          { status: shared.status,
+            statusText: safeStatusText(shared.statusText), headers });
+        return withSecurityHeaders(request, env, sharedRes);
+      }
+      // Oversized/failed shared render: this waiter renders its own.
+      res = await handleRequestRouted(request, env);
+    } else if (inflightPublic.size < MAX_INFLIGHT) {
+      const origin = handleRequestRouted(request, env);
+      const sharedPromise: Promise<SharedResponse> = origin.then(async (r) => {
+        const headers = copyHeaders(r.headers,
+          new Set([...DROP_RESPONSE_HEADERS, 'set-cookie', 'x-cache']));
+        let body: ArrayBuffer | null = null;
+        let tooLargeBody = false;
+        try {
+          body = await r.clone().arrayBuffer();
+          if (body.byteLength > MAX_SHARED_BYTES) {
+            tooLargeBody = true; body = null;
+          }
+        } catch { tooLargeBody = true; }
+        return {
+          status: r.status, statusText: r.statusText, headers,
+          body, tooLarge: tooLargeBody,
+        };
+      });
+      // Waiters observe failures themselves; no unhandled rejection
+      // when nobody coalesced onto this render.
+      sharedPromise.catch(() => undefined);
+      inflightPublic.set(coalesceKey, sharedPromise);
+      try {
+        res = await origin;
+      } finally {
+        if (inflightPublic.get(coalesceKey) === sharedPromise) {
+          inflightPublic.delete(coalesceKey);
+        }
+      }
+    } else {
+      res = await handleRequestRouted(request, env);
     }
   } else {
     res = await handleRequestRouted(request, env);
   }
-  if (cache && cacheableResponse(res.status, res.headers)) {
+  if (cache && shareableResponse(res)) {
     try {
-      const stored = res.clone();
-      if (ctx) ctx.waitUntil(cache.put(request, stored));
-      else await cache.put(request, stored);
+      const storedHeaders = copyHeaders(res.headers,
+        new Set([...DROP_RESPONSE_HEADERS, 'set-cookie', 'x-cache']));
+      const stored = rewrapResponse(res.clone(), storedHeaders);
+      const put = cache.put(request, stored);
+      if (ctx && typeof safeGet(ctx, 'waitUntil') === 'function') {
+        ctx.waitUntil(Promise.resolve(put).catch(() => undefined));
+      } else {
+        await put;
+      }
     } catch { /* best-effort: serving must not fail on cache write */ }
-    const headers = new Headers(res.headers);
+    const headers = copyHeaders(res.headers, DROP_RESPONSE_HEADERS);
     headers.set('x-cache', 'MISS');
-    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+    return withSecurityHeaders(request, env, rewrapResponse(res, headers));
   }
   return res;
 }
 
 async function handleRequestRouted(request: Request, env: Env): Promise<Response> {
-  if (request.method.toUpperCase() === 'OPTIONS') {
-    const origin = allowedOrigin(request, env);
-    if (!origin) return withSecurityHeaders(request, env, errorJson(403, 'origin_not_allowed', 'origin_not_allowed'));
-    return withSecurityHeaders(request, env, new Response(null, {
-      status: 204,
-      headers: {
-        'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-        // Intersect, never echo: arbitrary requested headers must not
-        // be reflected back alongside allow-credentials.
-        'access-control-allow-headers':
-          corsAllowHeaders(request.headers.get('access-control-request-headers')),
-        'access-control-max-age': '600',
-        'cache-control': 'no-store',
-      },
-    }));
+  try {
+    const method = request.method.toUpperCase();
+    const originRaw = headerGet(request, 'origin');
+    const requestMethod = headerGet(request, 'access-control-request-method');
+    if (method === 'OPTIONS' && originRaw && requestMethod) {
+      // A real CORS preflight only: plain OPTIONS falls through to the
+      // route owners / 405 instead of a fake 204 or a blanket 403.
+      const origin = allowedOrigin(request, env);
+      const allowedMethods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
+      const requestedHeaders = headerGet(request, 'access-control-request-headers');
+      if (!origin || requestMethod.length > 16
+          || !allowedMethods.includes(requestMethod.toUpperCase())
+          || (requestedHeaders !== null && requestedHeaders.length > 2048)) {
+        return withSecurityHeaders(request, env, errorJson(403, 'origin_not_allowed', 'origin_not_allowed'));
+      }
+      let allowHeaders = 'authorization, content-type';
+      try {
+        const computed: unknown = corsAllowHeaders(requestedHeaders);
+        if (typeof computed === 'string' && computed.length <= 512
+            && !BAD_TEXT.test(computed)) allowHeaders = computed;
+      } catch { /* keep the safe default */ }
+      const preflight = withSecurityHeaders(request, env, new Response(null, {
+        status: 204,
+        headers: { 'cache-control': 'no-store' },
+      }));
+      const headers = new Headers(preflight.headers);
+      headers.set('access-control-allow-methods', allowedMethods.join(', '));
+      // Intersect, never echo: arbitrary requested headers must not
+      // be reflected back alongside allow-credentials.
+      headers.set('access-control-allow-headers', allowHeaders);
+      headers.set('access-control-max-age', '600');
+      return rewrapResponse(preflight, headers, null);
+    }
+    const inner = await handleRequestInner(request, env);
+    return withSecurityHeaders(request, env,
+      inner instanceof Response ? inner : internalErrorResponse());
+  } catch {
+    return containedError(request, env, internalErrorResponse());
   }
-  return withSecurityHeaders(request, env, await handleRequestInner(request, env));
 }
 
 async function handleRequestInner(request: Request, env: Env): Promise<Response> {
@@ -217,7 +579,9 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
 
   if (pathname === '/health' || pathname === '/api/health') {
     if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD']);
-    return jsonNoStore(healthBody());
+    const health = jsonNoStore(healthBody());
+    return method === 'HEAD'
+      ? rewrapResponse(health, new Headers(health.headers), null) : health;
   }
 
 
@@ -243,35 +607,53 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
     if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD']);
     let site = '';
     try {
-      const u = new URL(env.PUBLIC_SITE_URL ?? '');
-      if (u.protocol === 'https:') site = u.origin;
+      const rawSite = envString(env, 'PUBLIC_SITE_URL', 2048);
+      const u = new URL(rawSite ?? '');
+      if (u.protocol === 'https:' && !u.username && !u.password) site = u.origin;
     } catch { site = ''; } // malformed owner URL must not 500 discovery
     const cache = { 'cache-control': 'public, max-age=3600' };
+    let discovery: Response;
     if (pathname.endsWith('ai-catalog.json') || pathname.endsWith('api-catalog')) {
-      return json({ name: 'alhrajplus', ...(site ? { url: site } : {}), apis: [
+      discovery = json({ name: 'alhrajplus', ...(site ? { url: site } : {}), apis: [
         { name: 'public-listing-search', path: '/api/listings',
           auth: 'guest_browse_account_to_publish_or_contact' }] }, 200, cache);
-    }
-    if (pathname.endsWith('oauth-protected-resource')) {
-      return json({ ...(site ? { resource: site } : {}), authorization_servers: [],
+    } else if (pathname.endsWith('oauth-protected-resource')) {
+      discovery = json({ ...(site ? { resource: site } : {}), authorization_servers: [],
         scopes_supported: [] }, 200, cache);
+    } else {
+      discovery = json({ ...(site ? { issuer: site } : {}), grant_types_supported: [],
+        response_types_supported: [], scopes_supported: [],
+        registration_status: 'not_available',
+        notice: 'OAuth authorization grants are not issued by this deployment.' }, 200, cache);
     }
-    return json({ ...(site ? { issuer: site } : {}), grant_types_supported: [],
-      response_types_supported: [], scopes_supported: [],
-      registration_status: 'not_available',
-      notice: 'OAuth authorization grants are not issued by this deployment.' }, 200, cache);
+    return method === 'HEAD'
+      ? rewrapResponse(discovery, new Headers(discovery.headers), null)
+      : discovery;
   }
 
   if (pathname === '/api/auth/providers') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
-    return jsonNoStore(providerFlags(env));
+    let flags: unknown;
+    try { flags = providerFlags(env); } catch { return internalErrorResponse(); }
+    if (!isRecord(flags)) return internalErrorResponse();
+    // Rebuilt from known boolean keys only: a garbage flags object can
+    // never smuggle extra fields (or secrets) into this public answer.
+    return jsonNoStore({
+      google: safeGet(flags, 'google') === true,
+      apple: safeGet(flags, 'apple') === true,
+      x: safeGet(flags, 'x') === true,
+      snapchat: safeGet(flags, 'snapchat') === true,
+      email_otp: safeGet(flags, 'email_otp') === true,
+      telegram_otp: safeGet(flags, 'telegram_otp') === true,
+      password_optional: safeGet(flags, 'password_optional') === true,
+    });
   }
 
   if (pathname === '/api/auth/otp/request' || pathname === '/api/auth/otp/verify') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
-    return pathname.endsWith('/request')
+    return dispatchRequired(() => pathname.endsWith('/request')
       ? handleOtpRequest(request, env)
-      : handleOtpVerify(request, env);
+      : handleOtpVerify(request, env));
   }
 
   // Session verify (Phase 5 gap): cheap, explicit validity probe for
@@ -279,24 +661,24 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   // 501 when the signing key or DB is unconfigured (never fake-valid).
   if (pathname === '/api/auth/session/verify') {
     if (method !== 'GET' && method !== 'POST') return methodNotAllowed(['GET', 'POST']);
-    const limited = rateLimitResponse(request, 'session-verify', 60, 60_000);
+    const limited = safeRateLimit(request, 'session-verify', 60, 60_000);
     if (limited) return limited;
-    const auth = await authenticateRequest(request, env);
+    const auth = await safeAuthenticate(request, env);
+    if (auth.state === 'malformed') return internalErrorResponse();
     if (auth.state === 'unverifiable') {
       return notImplemented(1, 'session_verification');
     }
-    if (auth.state !== 'valid' || !auth.claims) {
+    if (auth.state !== 'valid') {
       return jsonNoStore({ valid: false, error: 'session_invalid' }, 401);
     }
-    const claims = auth.claims as unknown as Record<string, unknown>;
     return jsonNoStore({
       valid: true,
-      user_id: claims.sub ?? null,
-      country_code: claims.country ?? null,
-      role: claims.role ?? null,
-      session_id: claims.sid ?? null,
-      expires_at: typeof claims.exp === 'number'
-        ? new Date(claims.exp * 1000).toISOString() : null,
+      user_id: auth.claims.sub,
+      country_code: auth.claims.country,
+      role: auth.claims.role,
+      session_id: auth.claims.sid,
+      expires_at: auth.claims.exp !== null
+        ? new Date(auth.claims.exp * 1000).toISOString() : null,
     });
   }
 
@@ -306,11 +688,11 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
     pathname === '/api/mcp' || pathname === '/api/listings/discovery-preview' ||
     /^\/api\/shares\/[^/]+\/open$/.test(pathname)
   )) {
-    const limited = rateLimitResponse(request, 'public-write', 60, 60_000);
+    const limited = safeRateLimit(request, 'public-write', 60, 60_000);
     if (limited) return limited;
   }
   if (method === 'GET' && (pathname === '/api/agent/search' || pathname === '/api/discovery/listings')) {
-    const limited = rateLimitResponse(request, 'agent-search', 120, 60_000);
+    const limited = safeRateLimit(request, 'agent-search', 120, 60_000);
     if (limited) return limited;
   }
   if (method === 'POST' && (
@@ -318,17 +700,17 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
     /^\/api\/missions\/[^/]+\/claim$/.test(pathname) ||
     pathname === '/api/seo/indexnow/resubmit-all'
   )) {
-    const limited = rateLimitResponse(request, 'coins-write', 30, 60_000);
+    const limited = safeRateLimit(request, 'coins-write', 30, 60_000);
     if (limited) return limited;
   }
 
-  const phase1 = await handlePhase1Request(request, env);
+  const phase1 = await dispatch(() => handlePhase1Request(request, env));
   if (phase1) return phase1;
 
   // Phase 3 media (R2): owns /api/media/*, /api/cloudinary/signature,
   // /api/admin/media-cleanup/*, /api/og/listing/*; returns null for
   // short-videos/image-search/meta/search-log (group C keeps them).
-  const mediaResponse = await handleMediaRoute(request, env, url);
+  const mediaResponse = await dispatch(() => handleMediaRoute(request, env, url));
   if (mediaResponse !== null) return mediaResponse;
 
   // Phase 4 (114/114 contract routes) before listings: chat/auctions/
@@ -336,54 +718,54 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   // follower-offer/offer-to-interested/deal-confirmation/deal-receipt),
   // trade (31, single owner of inspection-template + bundle-preset x2),
   // assist (AI only, 3). Per-listing sub-resources listings does not know.
-  const phase4Response = await handlePhase4Route(request, env, url);
+  const phase4Response = await dispatch(() => handlePhase4Route(request, env, url));
   if (phase4Response !== null) return phase4Response;
 
-  const offersResponse = await handlePhase4OffersRoute(request, env, url);
+  const offersResponse = await dispatch(() => handlePhase4OffersRoute(request, env, url));
   if (offersResponse !== null) return offersResponse;
 
-  const tradeResponse = await handlePhase4TradeRoute(request, env, url);
+  const tradeResponse = await dispatch(() => handlePhase4TradeRoute(request, env, url));
   if (tradeResponse !== null) return tradeResponse;
 
-  const assistResponse = await handlePhase4AssistRoute(request, env, url);
+  const assistResponse = await dispatch(() => handlePhase4AssistRoute(request, env, url));
   if (assistResponse !== null) return assistResponse;
 
   // Phase 5 (137 plan routes): coins earned-only/wallet aliases/missions/
   // referral/ads/analytics, trust/fraud/reports/support/waitlist, and
   // admin/cron/meta. Each returns null outside its routes; already-owned
   // meta/blocks/car-report paths fall through to their earlier owners.
-  const phase5Coins = await handlePhase5CoinsRoute(request, env, url);
+  const phase5Coins = await dispatch(() => handlePhase5CoinsRoute(request, env, url));
   if (phase5Coins !== null) return phase5Coins;
-  const phase5Trust = await handlePhase5TrustRoute(request, env, url);
+  const phase5Trust = await dispatch(() => handlePhase5TrustRoute(request, env, url));
   if (phase5Trust !== null) return phase5Trust;
-  const phase5Admin = await handlePhase5AdminRoute(request, env, url);
+  const phase5Admin = await dispatch(() => handlePhase5AdminRoute(request, env, url));
   if (phase5Admin !== null) return phase5Admin;
 
   // Phase 6 notifications (30 plan routes): inbox/mutes/preferences/push,
   // admin broadcast/schedule/templates, cron daily digest.
-  const phase6 = await handlePhase6Route(request, env, url);
+  const phase6 = await dispatch(() => handlePhase6Route(request, env, url));
   if (phase6 !== null) return phase6;
 
   // Phase 7 SEO/snapshots/cache (74 plan routes; 68 owned here, the 6
   // Phase-2-owned return null). After Phase 6, before listings so the
   // HTML /listing/{ref} page cannot be swallowed by API listing routes.
-  const phase7 = await handlePhase7Route(request, env, url);
+  const phase7 = await dispatch(() => handlePhase7Route(request, env, url));
   if (phase7 !== null) return phase7;
 
-  const listingsResponse = await handleListingsRoute(request, env, url);
+  const listingsResponse = await dispatch(() => handleListingsRoute(request, env, url));
   if (listingsResponse !== null) return listingsResponse;
 
   // Social before engagement: engagement 405s PUT/PATCH on
   // /api/listing-comments/{id}, which social owns (comment edit).
-  const socialResponse = await handleSocialRoute(request, env, url);
+  const socialResponse = await dispatch(() => handleSocialRoute(request, env, url));
   if (socialResponse !== null) return socialResponse;
 
-  const engagementResponse = await handleEngagementRoute(request, env, url);
+  const engagementResponse = await dispatch(() => handleEngagementRoute(request, env, url));
   if (engagementResponse !== null) return engagementResponse;
-  const discoveryResponse = await handleDiscoveryRoute(request, env, url);
+  const discoveryResponse = await dispatch(() => handleDiscoveryRoute(request, env, url));
   if (discoveryResponse !== null) return discoveryResponse;
 
-  const jobsResponse = await handleJobsRoute(request, env, url);
+  const jobsResponse = await dispatch(() => handleJobsRoute(request, env, url));
   if (jobsResponse !== null) return jobsResponse;
 
   // Phase 2 remainder, in group order. No dispatcher swallows another's
@@ -397,22 +779,33 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   // /api/cars/{id}/report is distinct from A's /api/users/me/cars.
   // Engagement (above) passes DELETE listing-questions/{id}/answer
   // through to group C instead of 405ing it.
-  const groupAResponse = await handleGroupARoute(request, env, url);
+  const groupAResponse = await dispatch(() => handleGroupARoute(request, env, url));
   if (groupAResponse !== null) return groupAResponse;
 
-  const groupBResponse = await handleGroupBRoute(request, env, url);
+  const groupBResponse = await dispatch(() => handleGroupBRoute(request, env, url));
   if (groupBResponse !== null) return groupBResponse;
 
-  const groupCResponse = await handleGroupCRoute(request, env, url);
+  const groupCResponse = await dispatch(() => handleGroupCRoute(request, env, url));
   if (groupCResponse !== null) return groupCResponse;
 
   // Guest-first gate: protected actions without a session get a machine-
   // readable 401 the client turns into a sign-in sheet + return-to-action.
-  const gate = classifyGuestGate(method, pathname);
-  if (gate.access === 'auth') {
-    const auth = await authenticateRequest(request, env);
+  let gate: unknown;
+  try { gate = classifyGuestGate(method, pathname); }
+  catch { return internalErrorResponse(); }
+  if (!isRecord(gate)
+      || (safeGet(gate, 'access') !== 'auth' && safeGet(gate, 'access') !== 'guest')) {
+    return internalErrorResponse();
+  }
+  if (safeGet(gate, 'access') === 'auth') {
+    const action = safeGet(gate, 'action');
+    if (typeof action !== 'string' || !/^[a-z][a-z_]{0,63}$/.test(action)) {
+      return internalErrorResponse();
+    }
+    const auth = await safeAuthenticate(request, env);
+    if (auth.state === 'malformed') return internalErrorResponse();
     if (auth.state === 'none' || auth.state === 'invalid') {
-      return jsonNoStore(authRequiredBody(gate.action, pathname), 401);
+      return jsonNoStore(authRequiredBody(action, pathname), 401);
     }
     if (auth.state === 'unverifiable') {
       // Bearer present but no signing key configured: do not fake-verify.
@@ -423,12 +816,39 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   }
 
   if (pathname.startsWith('/api/')) {
-    return errorJson(404, 'not_found', 'not_found', { path: pathname });
+    const path = pathname.length <= 2048 && !BAD_TEXT.test(pathname)
+      ? pathname : '';
+    return errorJson(404, 'not_found', 'not_found', { path });
   }
   return notFound(pathname);
 }
 
 const COUNTRY_DB_KEYS = ['DB_SA', 'DB_AE', 'DB_KW', 'DB_QA', 'DB_BH', 'DB_OM', 'DB_EG'] as const;
+// wrangler.toml triggers, plus '' for a direct/manual full pass. Any
+// other cron value is malformed and runs nothing (fail closed, never a
+// surprise full cleanup from a garbage controller).
+const KNOWN_CRONS = new Set(['', '* * * * *', '0 * * * *', '0 3 * * *']);
+
+function isDb(v: unknown): v is D1Database {
+  return typeof v === 'object' && v !== null
+    && typeof safeGet(v, 'prepare') === 'function';
+}
+function envWithDb(env: Env, db: D1Database): Env {
+  try { return { ...env, DB: db }; } catch {
+    const copy: Record<string, unknown> = {};
+    try {
+      for (const key of Object.keys(env).slice(0, 256)) {
+        const value = safeGet(env, key);
+        if (value !== undefined) copy[key] = value;
+      }
+    } catch { /* keep whatever copied cleanly */ }
+    copy.DB = db;
+    return copy as unknown as Env;
+  }
+}
+function logCron(fields: Record<string, unknown>): void {
+  try { console.error(JSON.stringify(fields)); } catch { /* logging is best-effort */ }
+}
 
 async function cleanupDb(db: D1Database, now: number): Promise<void> {
   const day = 24 * 60 * 60 * 1000;
@@ -447,17 +867,31 @@ async function cleanupDb(db: D1Database, now: number): Promise<void> {
       // Bounded batches; a missing table in a partial deploy must not
       // abort the rest of the retention pass.
       for (let i = 0; i < 20; i += 1) {
-        const res = await db.prepare(sql).bind(...binds).run();
-        if ((res.meta?.changes ?? 0) === 0) break;
+        const stmt: unknown = db.prepare(sql);
+        if (!isRecord(stmt) && typeof stmt !== 'object') throw new Error('stmt');
+        const bindFn = safeGet(stmt, 'bind');
+        if (typeof bindFn !== 'function') throw new Error('stmt');
+        const bound: unknown = (bindFn as (...a: unknown[]) => unknown)
+          .call(stmt, ...binds);
+        const runFn = safeGet(bound, 'run');
+        if (typeof runFn !== 'function') throw new Error('stmt');
+        const res: unknown = await (runFn as () => Promise<unknown>).call(bound);
+        const changes = isRecord(res) && isRecord(safeGet(res, 'meta'))
+          ? safeGet(safeGet(res, 'meta'), 'changes') : undefined;
+        // A garbage changes value stops this statement: looping on it
+        // would re-run the same delete 20 times on a fake signal.
+        if (typeof changes !== 'number' || !Number.isSafeInteger(changes)
+            || changes < 0) {
+          logCron({ event: 'cron.cleanup_malformed_result', sql: sql.slice(0, 80) });
+          break;
+        }
+        if (changes === 0) break;
       }
-    } catch (err) {
+    } catch {
       // Partial deploy (table unmigrated) must not abort the pass, but it
       // must be visible in logs — silent cron failure hid real breakage.
-      console.error(JSON.stringify({
-        event: 'cron.cleanup_failed',
-        sql: sql.slice(0, 80),
-        error: String((err as Error)?.message ?? err),
-      }));
+      // Generic code only: raw DB error text can carry binding secrets.
+      logCron({ event: 'cron.cleanup_failed', sql: sql.slice(0, 80) });
     }
   }
 }
@@ -466,6 +900,7 @@ export interface ScheduledSummary {
   cron: string;
   minute_tick: boolean;
   dbs: number;
+  errors: string[];
   phase5_errors: string[];
   phase6_errors: string[];
   phase7: unknown;
@@ -476,22 +911,35 @@ export async function handleScheduled(
 ): Promise<ScheduledSummary> {
   const started = Date.now();
   const now = started;
+  const safe = safeEnv(env);
+  const summary: ScheduledSummary = {
+    cron: typeof cron === 'string' && KNOWN_CRONS.has(cron) ? cron : '',
+    minute_tick: cron === '* * * * *', dbs: 0, errors: [],
+    phase5_errors: [], phase6_errors: [], phase7: null,
+  };
+  if (typeof cron !== 'string' || !KNOWN_CRONS.has(cron)) {
+    summary.errors.push('unknown_cron');
+    try {
+      console.log(JSON.stringify({
+        event: 'cron.completed', ...summary,
+        duration_ms: Date.now() - started,
+      }));
+    } catch { /* summary is sanitized; logging stays best-effort */ }
+    return summary;
+  }
   // 1-minute tick (Phase 6): drain ONE bounded broadcast/digest chunk
   // budget + quiet-deferred pushes per DB only. Cleanup/Phase 5/digest
   // enqueue stay on the hourly/daily ticks so the minute tick stays
   // inside free-tier invocation budgets.
-  const minuteTick = cron === '* * * * *';
+  const minuteTick = summary.minute_tick;
   const seen = new Set<D1Database>();
   const dbs: D1Database[] = [];
-  if (env.DB) dbs.push(env.DB);
-  for (const key of COUNTRY_DB_KEYS) {
-    const db = (env as unknown as Record<string, unknown>)[key] as D1Database | undefined;
-    if (db) dbs.push(db);
+  for (const key of ['DB', ...COUNTRY_DB_KEYS]) {
+    const db = safeGet(safe, key);
+    if (db === undefined || db === null) continue;
+    if (!isDb(db)) { summary.errors.push(`db_malformed:${key}`); continue; }
+    dbs.push(db);
   }
-  const summary: ScheduledSummary = {
-    cron, minute_tick: minuteTick, dbs: 0,
-    phase5_errors: [], phase6_errors: [], phase7: null,
-  };
   for (const db of dbs) {
     if (seen.has(db)) continue;
     seen.add(db);
@@ -499,36 +947,53 @@ export async function handleScheduled(
     if (!minuteTick) {
       await cleanupDb(db, now);
       try {
-        const phase5 = await runPhase5Cron({ ...env, DB: db }, now);
-        for (const [cc, entry] of Object.entries(phase5.countries)) {
-          for (const e of entry.errors) summary.phase5_errors.push(`${cc}:${e}`);
+        const phase5: unknown = await runPhase5Cron(envWithDb(safe, db), now);
+        const countries = isRecord(phase5) ? safeGet(phase5, 'countries') : undefined;
+        if (!isRecord(countries)) {
+          summary.phase5_errors.push('phase5_summary_malformed');
+        } else {
+          for (const [cc, entry] of Object.entries(countries).slice(0, 32)) {
+            const errors = isRecord(entry) ? safeGet(entry, 'errors') : undefined;
+            if (!/^[A-Z]{2}$/.test(cc) || !Array.isArray(errors)) {
+              summary.phase5_errors.push('phase5_summary_malformed');
+              continue;
+            }
+            for (const e of errors.slice(0, 50)) {
+              if (summary.phase5_errors.length >= 200) break;
+              summary.phase5_errors.push(
+                typeof e === 'string' && /^[a-z0-9_:-]{1,128}$/i.test(e)
+                  ? `${cc}:${e}` : `${cc}:phase5_error_malformed`);
+            }
+          }
         }
-      } catch (err) {
-        const error = String((err as Error)?.message ?? err);
-        summary.phase5_errors.push(error);
-        console.error(JSON.stringify({ event: 'cron.phase5_failed', error }));
+      } catch {
+        summary.phase5_errors.push('phase5_failed');
+        logCron({ event: 'cron.phase5_failed' });
       }
     }
     try {
-      await runPhase6Cron({ ...env, DB: db }, now, { digest: !minuteTick });
-    } catch (err) {
-      const error = String((err as Error)?.message ?? err);
-      summary.phase6_errors.push(error);
-      console.error(JSON.stringify({ event: 'cron.phase6_failed', error }));
+      await runPhase6Cron(envWithDb(safe, db), now, { digest: !minuteTick });
+    } catch {
+      summary.phase6_errors.push('phase6_failed');
+      logCron({ event: 'cron.phase6_failed' });
     }
   }
   if (!minuteTick) {
     try {
-      summary.phase7 = await runPhase7Cron(env);
-    } catch (err) {
-      const error = String((err as Error)?.message ?? err);
-      summary.phase7 = { error };
-      console.error(JSON.stringify({ event: 'cron.phase7_failed', error }));
+      const phase7: unknown = await runPhase7Cron(safe);
+      const serialized = isRecord(phase7) ? JSON.stringify(phase7) : null;
+      summary.phase7 = serialized !== null && serialized.length <= 16384
+        ? phase7 : { error: 'phase7_summary_malformed' };
+    } catch {
+      summary.phase7 = { error: 'phase7_failed' };
+      logCron({ event: 'cron.phase7_failed' });
     }
   }
-  console.log(JSON.stringify({
-    event: 'cron.completed', ...summary, duration_ms: Date.now() - started,
-  }));
+  try {
+    console.log(JSON.stringify({
+      event: 'cron.completed', ...summary, duration_ms: Date.now() - started,
+    }));
+  } catch { /* summary is sanitized; logging stays best-effort */ }
   return summary;
 }
 
@@ -537,11 +1002,18 @@ export default {
     try {
       return await handleRequest(request, env, ctx);
     } catch {
-      // Never leak stack traces or binding errors to clients.
-      return errorJson(500, 'internal_error', 'internal_error');
+      // Never leak stack traces or binding errors to clients, and the
+      // last-resort 500 still carries the security/CORS headers.
+      return containedError(request, safeEnv(env), internalErrorResponse());
     }
   },
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
-    await handleScheduled(env, controller.cron);
+    try {
+      const cron = safeGet(controller, 'cron');
+      await handleScheduled(env,
+        typeof cron === 'string' ? cron : 'malformed-controller');
+    } catch {
+      logCron({ event: 'cron.scheduled_failed' });
+    }
   },
 } satisfies ExportedHandler<Env>;
