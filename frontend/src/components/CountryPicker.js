@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { X, Globe } from "lucide-react";
@@ -17,6 +17,16 @@ export default function CountryPicker() {
     const { COUNTRIES, country, setCountry, showPicker, dismissPicker } = useCountry();
     const [selected, setSelected] = useState(country || "SA");
     const [saving, setSaving] = useState(false);
+
+    // Mounted once in App (renders null until showPicker), so the initial
+    // useState captures the country at first mount — before detection may
+    // resolve, and stale after the country changes elsewhere. Re-sync on
+    // every open so تطبيق never silently reverts to an old selection.
+    useEffect(() => {
+        if (!showPicker) return;
+        const valid = COUNTRIES.some(c => c.code === country);
+        setSelected(valid ? country : (COUNTRIES[0]?.code || "SA"));
+    }, [showPicker, country, COUNTRIES]);
 
     if (!showPicker) return null;
 
@@ -57,6 +67,7 @@ export default function CountryPicker() {
                         <button
                             key={c.code}
                             data-testid={`country-opt-${c.code}`}
+                            aria-pressed={selected === c.code}
                             onClick={() => setSelected(c.code)}
                             className={`flex items-center gap-2 p-3 rounded-xl border text-start transition-all ${
                                 selected === c.code
