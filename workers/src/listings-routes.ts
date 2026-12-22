@@ -31,6 +31,7 @@ import {
   moderatorTransition,
   nextExpiryMs,
   ownerTransition,
+  contactPhoneFromAttrs,
   publicListing,
   statusAfterEdit,
   suggestFtsQuery,
@@ -1303,7 +1304,7 @@ async function revealContact(
   const row = await db
     .prepare(
       'SELECT l.id, l.country_code, l.seller_id, l.status, l.contact_hidden, ' +
-        'l.show_phone, l.expires_at, u.phone_e164 AS seller_phone, u.status AS seller_status, u.deleted_at AS seller_deleted_at ' +
+        'l.show_phone, l.expires_at, l.attrs_json, u.phone_e164 AS seller_phone, u.status AS seller_status, u.deleted_at AS seller_deleted_at ' +
         'FROM listings l JOIN users u ON u.id = l.seller_id ' +
         'WHERE l.id = ? AND l.country_code = ? AND l.deleted_at IS NULL',
     )
@@ -1311,7 +1312,7 @@ async function revealContact(
     .first<{
       id: string; country_code: string; seller_id: string; status: string;
       contact_hidden: number; show_phone: number; expires_at: number | null;
-      seller_phone: string | null; seller_status: string; seller_deleted_at: number | null;
+      seller_phone: string | null; attrs_json: string; seller_status: string; seller_deleted_at: number | null;
     }>();
   if (!row || typeof row !== 'object' || row.id !== id ||
       row.country_code !== country || cleanId(row.seller_id) === null ||
@@ -1344,8 +1345,11 @@ async function revealContact(
       (row.show_phone as unknown) !== 1 && (row.show_phone as unknown) !== true)) {
     return errorJson(403, 'contact_hidden', 'contact_hidden');
   }
-  if (typeof row.seller_phone !== 'string' ||
-      !/^\+[0-9]{7,15}$/.test(row.seller_phone)) {
+  // Per-listing number (attrs.contact_phone, stripped from every public
+  // payload) wins over the account number; both leave only here, after
+  // auth + country isolation + the audited reveal insert below.
+  const phone = contactPhoneFromAttrs(row.attrs_json) ?? row.seller_phone;
+  if (typeof phone !== 'string' || !/^\+[0-9]{7,15}$/.test(phone)) {
     return errorJson(404, 'contact_unavailable', 'contact_unavailable');
   }
   if (!isOwner) {
@@ -1370,7 +1374,7 @@ async function revealContact(
   return jsonNoStore({
     listing_id: id,
     country_code: country,
-    phone: row.seller_phone,
+    phone,
   });
 }
 
