@@ -126,4 +126,9 @@ export interface Env {
   SEO_LANDING_MIN?: string;
   SEO_LANDING_MIN_SELLERS?: string;
   INDEXNOW_KEY?: string; // public IndexNow key (served at /api/seo/indexnow/key)
+  // Scale guard (2026-12-22): per-IP per-minute per-isolate buckets;
+  // unset = scale-guard defaults, '0' disables that class.
+  RATE_LIMIT_READ_PER_MIN?: string;
+  RATE_LIMIT_WRITE_PER_MIN?: string;
+  RATE_LIMIT_AUTH_PER_MIN?: string;
 }
