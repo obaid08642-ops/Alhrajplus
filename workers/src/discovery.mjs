@@ -9,10 +9,34 @@ export const COLLECTION_MAX_ITEMS = 100;
 export const COLLECTION_MAX_MEMBERS = 50;
 export const MAP_MAX_LIMIT = 200;
 
+// Fold Arabic-Indic (U+0660-0669), Eastern Arabic (U+06F0-06F9) and
+// fullwidth (U+FF10-FF19) digits 1:1 to ASCII: Egypt/Gulf clients may
+// send coordinates/limits typed with local digits.
+function foldDigits(str) {
+  return str.replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (c) => {
+    const cp = c.codePointAt(0);
+    const zero = cp >= 0xff10 ? 0xff10 : cp >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(cp - zero);
+  });
+}
+
+const DECIMAL_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+// Strict decimal only: Number() also accepts hex (0x10), booleans and
+// single-element arrays, none of which are coordinates or limits.
+function parseDecimal(raw) {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 'invalid';
+  if (typeof raw !== 'string') return 'invalid';
+  const folded = foldDigits(raw.trim());
+  if (!DECIMAL_RE.test(folded)) return 'invalid';
+  const n = Number(folded);
+  return Number.isFinite(n) ? n : 'invalid';
+}
+
 function parseCoord(raw, bound) {
-  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
-  const n = Number(raw);
-  if (!Number.isFinite(n) || Math.abs(n) > bound) return 'invalid';
+  if (raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')) return null;
+  const n = parseDecimal(raw);
+  if (n === 'invalid' || Math.abs(n) > bound) return 'invalid';
   return n;
 }
 
@@ -21,7 +45,7 @@ function parseCoord(raw, bound) {
  *  (ignoring would widen the query). Bounds may cross a border; the
  *  country predicate in SQL is what isolates, not the bbox. */
 export function parseMapBounds(params) {
-  const get = (k) => (typeof params.get === 'function' ? params.get(k) : params[k] ?? null);
+  const get = (k) => (!params ? null : typeof params.get === 'function' ? params.get(k) : params[k] ?? null);
   const out = {};
   for (const [name, bound] of [['lat', 90], ['lng', 180]]) {
     const lo = parseCoord(get(`min_${name}`), bound);
@@ -38,16 +62,16 @@ export function parseMapBounds(params) {
 }
 
 export function parseMapLimit(raw) {
-  if (raw === null || raw === undefined || String(raw).trim() === '') return 200;
-  const n = Number(raw);
-  if (!Number.isInteger(n) || n < 1) return null;
+  if (raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')) return 200;
+  const n = parseDecimal(raw);
+  if (n === 'invalid' || !Number.isInteger(n) || n < 1) return null;
   return Math.min(n, MAP_MAX_LIMIT);
 }
 
 /** Map pins are rounded to ~110m: exact seller coordinates never leave
  *  through the map surface. */
 export function roundCoord(n) {
-  return n === null || n === undefined ? null : Math.round(n * 1000) / 1000;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 1000) / 1000 : null;
 }
 
 export function validateCollectionInput(body) {
@@ -63,7 +87,8 @@ export function validateCollectionInput(body) {
       if (typeof id !== 'string' || id.trim() === '' || id.length > 128) {
         return { error: 'listing_ids_invalid' };
       }
-      if (!listingIds.includes(id)) listingIds.push(id);
+      const trimmed = id.trim();
+      if (!listingIds.includes(trimmed)) listingIds.push(trimmed);
     }
   }
   return { title, listingIds };
@@ -72,7 +97,7 @@ export function validateCollectionInput(body) {
 export function validateListingIdInput(body) {
   const id = body && typeof body === 'object' ? body.listing_id : null;
   if (typeof id !== 'string' || id.trim() === '' || id.length > 128) return null;
-  return id;
+  return id.trim();
 }
 
 /** Canonical share URL always carries the listing country in the path
@@ -82,8 +107,14 @@ export function sharePack({ siteUrl, listing }) {
   const base = String(siteUrl || '').replace(/\/+$/, '');
   const cc = String(listing.country_code).toLowerCase();
   const key = listing.slug || listing.id;
-  const url = `${base}/${cc}/listings/${encodeURIComponent(key)}`;
-  const priceText = listing.price_minor === null || listing.price_minor === undefined
+  // encodeURIComponent leaves '.'/'..' bare: a dot-segment key would
+  // normalize out of /listings/ when a browser resolves the share URL.
+  const keySegment = key === '.' || key === '..'
+    ? encodeURIComponent(key).replace(/\./g, '%2E')
+    : encodeURIComponent(key);
+  const url = `${base}/${cc}/listings/${keySegment}`;
+  const priceValid = Number.isInteger(listing.price_minor) && listing.price_minor >= 0;
+  const priceText = !priceValid
     ? ''
     : `${formatMinor(listing.price_minor)} ${listing.currency_code}`.trim();
   const description = [priceText, listing.city_name_ar, listing.category_name_ar]
@@ -102,13 +133,14 @@ export function sharePack({ siteUrl, listing }) {
       'og:url': url,
       'og:image': null,
       'og:locale': 'ar',
-      'product:price:amount': listing.price_minor == null ? null : formatMinor(listing.price_minor),
+      'product:price:amount': priceValid ? formatMinor(listing.price_minor) : null,
       'product:price:currency': listing.currency_code,
     },
   };
 }
 
 export function formatMinor(minor) {
+  if (!Number.isInteger(minor) || minor < 0) return '';
   const major = minor / 100;
   return Number.isInteger(major) ? String(major) : major.toFixed(2);
 }
@@ -188,12 +220,13 @@ export function geoDetectBody(cfCountry) {
 }
 
 export function parseReverseParams(params) {
-  const lat = parseCoord(params.get('lat'), 90);
-  const lng = parseCoord(params.get('lng'), 180);
+  const get = (k) => (!params ? null : typeof params.get === 'function' ? params.get(k) : params[k] ?? null);
+  const lat = parseCoord(get('lat'), 90);
+  const lng = parseCoord(get('lng'), 180);
   if (lat === null || lng === null || lat === 'invalid' || lng === 'invalid') {
     return { error: 'lat_lng_invalid' };
   }
-  const lang = params.get('lang') ?? 'ar';
+  const lang = get('lang') ?? 'ar';
   if (lang !== 'ar' && lang !== 'en') return { error: 'lang_invalid' };
   return { lat, lng, lang };
 }
@@ -209,6 +242,15 @@ export function geoReverseBody() {
 
 // --- Seed pack validation (mirrors scripts/generate_seed.py) ----------
 const LOCATION_LEVELS = new Set(['adm1', 'adm2', 'adm3', 'city', 'district']);
+// Documented real-seed exception (counted 2026-12-22): 1174 EG nodes
+// carry legacy governorate-head ids instead of eg-; all other countries
+// are fully <cc>-prefixed. Explicit heads only -- a foreign prefix or
+// a new head still fails. Mirror of generate_seed.py.
+const LEGACY_EG_ID_HEADS = new Set([
+  'ba', 'jsn', 'lux', 'luxor', 'mat', 'matrouh', 'new', 'north',
+  'sharqiya', 'shr', 'sin', 'south', 'suez', 'suz', 'wad',
+]);
+const PARENT_LEVEL = { adm1: null, adm2: 'adm1', adm3: 'adm2', city: 'adm3', district: 'adm2' };
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]*$/;
 
 /** Validate one per-country seed pack (import format v1). Returns a
@@ -216,7 +258,13 @@ const SLUG_RE = /^[a-z0-9][a-z0-9_-]*$/;
  *  unique ids/slugs per country, parents exist in the same pack (hence
  *  same country), acyclic category/location trees, coordinate ranges,
  *  Arabic labels present (dialect label already resolved per country
- *  by the generator, e.g. bicycles = سياكل Gulf / دراجة (عجلة) EG). */
+ *  by the generator, e.g. bicycles = سياكل Gulf / دراجة (عجلة) EG),
+ *  location hierarchy (adm1 root, adm2 city under adm1 or declared
+ *  needs_parent orphan, adm3/district under adm2, EG village under
+ *  adm3), country id prefix (documented EG legacy heads aside),
+ *  slug == id, coords paired and never (0,0), is_active in {0,1},
+ *  merged/former targets inside the pack, active child of an active
+ *  parent. Mirror of validate_pack in scripts/generate_seed.py. */
 export function validateSeedPack(pack) {
   const errors = [];
   if (!pack || typeof pack !== 'object' || Array.isArray(pack)) return ['pack_not_object'];
@@ -243,13 +291,15 @@ export function validateSeedPack(pack) {
       }
     }
     for (const row of rows) {
+      if (!row || typeof row !== 'object' || typeof row.id !== 'string' || row.id === '') continue;
       if (row.parent_id !== null && row.parent_id !== undefined && !ids.has(row.parent_id)) {
         errors.push(`${kind}_parent_missing:${row.id}->${row.parent_id}`);
       }
     }
     // Cycle check via visited walk.
-    const parentOf = new Map(rows.map((r) => [r.id, r.parent_id ?? null]));
+    const parentOf = new Map(rows.filter((r) => r && typeof r === 'object' && typeof r.id === 'string' && r.id !== '').map((r) => [r.id, r.parent_id ?? null]));
     for (const row of rows) {
+      if (!row || typeof row !== 'object' || typeof row.id !== 'string' || row.id === '') continue;
       const seen = new Set();
       let cur = row.id;
       while (cur !== null && cur !== undefined) {
@@ -261,12 +311,73 @@ export function validateSeedPack(pack) {
   };
   checkTree(pack.categories, 'category');
   checkTree(pack.locations, 'location');
+  const byId = new Map(pack.locations.filter((r) => r && typeof r === 'object' && typeof r.id === 'string').map((r) => [r.id, r]));
+  const cc = String(pack.country).toLowerCase();
   for (const loc of pack.locations) {
-    if (!LOCATION_LEVELS.has(loc.level)) errors.push(`location_level_invalid:${loc.id}`);
+    if (!loc || typeof loc !== 'object' || typeof loc.id !== 'string') continue;
+    const lid = loc.id;
+    if (!LOCATION_LEVELS.has(loc.level)) errors.push(`location_level_invalid:${lid}`);
+    if (!lid.startsWith(`${cc}-`) &&
+        !(cc === 'eg' && LEGACY_EG_ID_HEADS.has(lid.split('-')[0]))) {
+      errors.push(`location_id_country_prefix:${lid}`);
+    }
+    if (loc.slug !== lid) errors.push(`location_slug_id_mismatch:${lid}`);
+    if (typeof loc.name_en !== 'string' || loc.name_en.trim() === '') {
+      errors.push(`location_name_en_missing:${lid}`);
+    }
+    if (loc.is_active !== 0 && loc.is_active !== 1) {
+      errors.push(`location_is_active_invalid:${lid}`);
+    }
+    if (!Number.isInteger(loc.sort_order)) {
+      errors.push(`location_sort_order_invalid:${lid}`);
+    }
+    const needsParent = loc.needs_parent ?? 0;
+    if (needsParent !== 0 && needsParent !== 1) {
+      errors.push(`location_needs_parent_invalid:${lid}`);
+    }
+    if (loc.aliases !== undefined &&
+        (!Array.isArray(loc.aliases) || loc.aliases.some((a) => typeof a !== 'string'))) {
+      errors.push(`location_aliases_invalid:${lid}`);
+    }
+    const lat = loc.lat ?? null;
+    const lng = loc.lng ?? null;
+    if ((lat === null) !== (lng === null)) errors.push(`location_coords_pair:${lid}`);
+    else if (lat === 0 && lng === 0) errors.push(`location_coords_zero:${lid}`);
     for (const [key, bound] of [['lat', 90], ['lng', 180]]) {
       const v = loc[key];
       if (v !== null && v !== undefined && (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > bound)) {
-        errors.push(`location_${key}_invalid:${loc.id}`);
+        errors.push(`location_${key}_invalid:${lid}`);
+      }
+    }
+    const parentId = loc.parent_id ?? null;
+    const parent = parentId ? byId.get(parentId) : undefined;
+    if (Object.hasOwn(PARENT_LEVEL, loc.level)) {
+      const want = PARENT_LEVEL[loc.level];
+      if (want === null) {
+        if (parentId) errors.push(`location_parent_level:${lid}`);
+      } else if (!parentId) {
+        if (!(loc.level === 'adm2' && needsParent === 1)) {
+          errors.push(`location_parent_level:${lid}`);
+        }
+      } else if (parent && parent.level !== want) {
+        errors.push(`location_parent_level:${lid}`);
+      }
+    }
+    if (loc.is_active === 1 && parent && parent.is_active === 0) {
+      errors.push(`location_parent_inactive:${lid}`);
+    }
+    if (loc.merged_into_id) {
+      const keeper = byId.get(loc.merged_into_id);
+      if (!keeper || loc.merged_into_id === lid || loc.is_active !== 0 ||
+          keeper.is_active !== 1 || keeper.merged_into_id) {
+        errors.push(`location_merged_target:${lid}`);
+      }
+    }
+    for (const field of ['former_parent_id', 'former_grandparent_id']) {
+      const target = loc[field];
+      if (target && (!byId.has(target) || target === lid)) {
+        errors.push(`location_former_target:${lid}`);
+        break;
       }
     }
   }

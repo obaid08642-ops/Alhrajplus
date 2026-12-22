@@ -38,6 +38,7 @@ export interface ListingInputValue {
   description?: string;
   category_id?: string;
   city_id?: string;
+  district_id?: string | null;
   price_type?: string;
   price_minor?: number | null;
   condition?: string | null;
@@ -72,6 +73,8 @@ export interface ListingDbRow {
   seller_id: string;
   category_id: string;
   city_id: string;
+  region_id?: string | null;
+  district_id?: string | null;
   slug: string | null;
   title: string;
   description: string;
@@ -105,6 +108,8 @@ export interface PublicListing {
   seller_id: string;
   category_id: string;
   city_id: string;
+  region_id?: string | null;
+  district_id?: string | null;
   slug: string | null;
   title: string;
   description: string;

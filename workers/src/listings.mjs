@@ -5,6 +5,14 @@
 // ASCII-clean like the other src/*.mjs modules.
 import { normalizeArabic, tokenize, parseCountryCode, SUPPORTED_COUNTRIES } from './logic.mjs';
 
+const ZERO_WIDTH = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function stripZeroWidth(v) { return v.replace(ZERO_WIDTH, ''); }
+function safeGet(obj, key) {
+  try { return obj[key]; } catch { return undefined; }
+}
+function truthyFlag(v) { return v === true || v === 1 || v === '1' || v === 'true'; }
+
 export const LISTING_TTL_MS = 24 * 60 * 60 * 1000; // free listing, renewed 24h
 export const REVEAL_LIMIT_PER_HOUR = 30;
 export const LISTING_STATUSES = Object.freeze([
@@ -75,6 +83,8 @@ export const SYNONYM_GROUPS = Object.freeze(
  * Unknown country -> identity only (fail narrow, never widen).
  */
 export function expandTokenForCountry(token, country) {
+  if (typeof token !== 'string' || token.trim().length === 0) return [];
+  token = token.trim();
   const code = parseCountryCode(country);
   const out = new Set([token]);
   if (code === null || !SUPPORTED_COUNTRIES.includes(code)) return [...out];
@@ -134,7 +144,16 @@ function b64urlDecode(text) {
   return new TextDecoder().decode(bytes);
 }
 
-export function encodeCursor({ kind, country, sig, key, id, sort, boost }) {
+export function encodeCursor(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const { kind, country, sig, key, id, sort, boost } = input;
+  for (const v of [kind, country, sig]) {
+    if (typeof v !== 'string' || v.length === 0 || v.length > 64) return null;
+  }
+  if (typeof key !== 'number' || !Number.isFinite(key) || Math.abs(key) > 1e15) return null;
+  if (typeof id !== 'string' || id.length === 0 || id.length > 128) return null;
+  if (sort !== undefined && (typeof sort !== 'number' || !Number.isFinite(sort))) return null;
+  if (boost !== undefined && boost !== 0 && boost !== 1) return null;
   const payload = { v: 1, kind, country, sig, key, id };
   if (typeof sort === 'number') payload.sort = sort;
   // Boosted-first browse ordering: the flag is part of the keyset tuple.
@@ -143,7 +162,8 @@ export function encodeCursor({ kind, country, sig, key, id, sort, boost }) {
 }
 
 /** Returns the cursor object or null for anything malformed/mismatched. */
-export function decodeCursor(raw, { kind, country, sig }) {
+export function decodeCursor(raw, opts) {
+  const { kind, country, sig } = (opts && typeof opts === 'object') ? opts : {};
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 512) return null;
   let parsed;
   try {
@@ -151,11 +171,11 @@ export function decodeCursor(raw, { kind, country, sig }) {
   } catch {
     return null;
   }
-  if (!parsed || typeof parsed !== 'object') return null;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
   if (parsed.v !== 1 || parsed.kind !== kind) return null;
   if (parsed.country !== country || parsed.sig !== sig) return null;
-  if (typeof parsed.id !== 'string' || parsed.id.length === 0) return null;
-  if (typeof parsed.key !== 'number' || !Number.isFinite(parsed.key)) return null;
+  if (typeof parsed.id !== 'string' || parsed.id.length === 0 || parsed.id.length > 128) return null;
+  if (typeof parsed.key !== 'number' || !Number.isFinite(parsed.key) || Math.abs(parsed.key) > 1e15) return null;
   if (parsed.sort !== undefined &&
       (typeof parsed.sort !== 'number' || !Number.isFinite(parsed.sort))) return null;
   if (parsed.boost !== undefined && parsed.boost !== 0 && parsed.boost !== 1) return null;
@@ -165,7 +185,10 @@ export function decodeCursor(raw, { kind, country, sig }) {
 /** Short stable signature for a filter set (not a security MAC; the country
  *  predicate in SQL is the isolation, this only stops cursor confusion). */
 export function filterSignature(parts) {
-  const text = parts.map((p) => String(p ?? '')).join('|');
+  const list = Array.isArray(parts) ? parts : [];
+  const text = list.map((p) =>
+    (typeof p === 'string' || typeof p === 'number' ||
+     typeof p === 'boolean' || typeof p === 'bigint') ? String(p) : '').join('|');
   let h = 5381;
   for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) >>> 0;
   return h.toString(36);
@@ -184,15 +207,25 @@ function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
-export function validateListingInput(body, { partial = false } = {}) {
+export function validateListingInput(rawBody, opts) {
+  const partial = Boolean(opts && typeof opts === 'object' && opts.partial);
   const errors = [];
   const value = {};
-  if (!isPlainObject(body)) return { ok: false, errors: ['body_not_object'], value };
-
+  if (!isPlainObject(rawBody)) return { ok: false, errors: ['body_not_object'], value };
+  // Snapshot known fields getter-safely: a throwing getter is malformed
+  // input (field absent/invalid), never a 500.
+  const body = {};
+  for (const k of ['title', 'description', 'category_id', 'city_id', 'price_type',
+    'price_minor', 'condition', 'attrs', 'lat', 'lng', 'contact_hidden',
+    'show_phone', 'draft', 'client_id', 'district_id']) {
+    try {
+      if (Object.prototype.hasOwnProperty.call(rawBody, k)) body[k] = rawBody[k];
+    } catch { body[k] = undefined; }
+  }
   const has = (k) => Object.prototype.hasOwnProperty.call(body, k) && body[k] !== undefined;
 
   if (has('title') || !partial) {
-    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    const title = typeof body.title === 'string' ? stripZeroWidth(body.title).trim() : '';
     if (title.length < 3 || title.length > 200) errors.push('title_length');
     else value.title = title;
   }
@@ -200,7 +233,7 @@ export function validateListingInput(body, { partial = false } = {}) {
     const description = body.description === undefined ? '' : body.description;
     if (typeof description !== 'string' || description.length > 5000) {
       errors.push('description_length');
-    } else value.description = description.trim();
+    } else value.description = stripZeroWidth(description).trim();
   }
   for (const field of ['category_id', 'city_id']) {
     if (has(field) || !partial) {
@@ -209,6 +242,16 @@ export function validateListingInput(body, { partial = false } = {}) {
         errors.push(field + '_required');
       } else value[field] = v.trim();
     }
+  }
+  // Optional district (adm3 / EG village under the adm2 city); null
+  // clears it on edit. Chain/country/level are checked server-side
+  // against the locations table, never trusted from the client.
+  // region_id is NOT read: it is derived from the city chain.
+  if (has('district_id')) {
+    const v = body.district_id;
+    if (v !== null && (typeof v !== 'string' || v.trim().length === 0 || v.length > 128)) {
+      errors.push('district_id_invalid');
+    } else value.district_id = v === null ? null : v.trim();
   }
   if (has('price_type') || !partial) {
     const priceType = body.price_type === undefined ? 'fixed' : body.price_type;
@@ -236,10 +279,16 @@ export function validateListingInput(body, { partial = false } = {}) {
     } else value.condition = body.condition;
   }
   if (has('attrs')) {
-    if (!isPlainObject(body.attrs) || Object.keys(body.attrs).length > 50 ||
-        JSON.stringify(body.attrs).length > 8192) {
+    let attrsJson = null;
+    try {
+      if (isPlainObject(body.attrs) && Object.keys(body.attrs).length <= 50 &&
+          !Object.keys(body.attrs).some((k) => DANGEROUS_KEYS.has(k))) {
+        attrsJson = JSON.stringify(body.attrs);
+      }
+    } catch { attrsJson = null; }
+    if (attrsJson === null || attrsJson.length > 8192) {
       errors.push('attrs_invalid');
-    } else value.attrs = body.attrs;
+    } else value.attrs = JSON.parse(attrsJson);
   }
   for (const [field, min, max] of [['lat', -90, 90], ['lng', -180, 180]]) {
     if (has(field)) {
@@ -288,37 +337,53 @@ const MODERATOR_TRANSITIONS = {
 };
 
 export function ownerTransition(status, action) {
+  if (typeof action !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(OWNER_TRANSITIONS, action)) return null;
   const rule = OWNER_TRANSITIONS[action];
-  return rule && rule.from.includes(status) ? rule.to : null;
+  return rule.from.includes(status) ? rule.to : null;
 }
 export function moderatorTransition(status, decision) {
+  if (typeof decision !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(MODERATOR_TRANSITIONS, decision)) return null;
   const rule = MODERATOR_TRANSITIONS[decision];
-  return rule && rule.from.includes(status) ? rule.to : null;
+  return rule.from.includes(status) ? rule.to : null;
 }
 export function isEditableStatus(status) {
   return ['draft', 'pending_review', 'active', 'paused', 'expired', 'rejected'].includes(status);
 }
-/** Editing title/description/category/city of a live listing re-moderates
+/** Editing title/description/category/city/district of a live listing re-moderates
  *  (bait-and-switch guard); other edits keep the current status. */
 export function statusAfterEdit(status, changedFields) {
   if (status === 'rejected' || status === 'expired') return 'pending_review';
   if (status === 'active' &&
-      changedFields.some((f) =>
-        ['title', 'description', 'category_id', 'city_id'].includes(f))) {
+      (!Array.isArray(changedFields) || changedFields.some((f) =>
+        ['title', 'description', 'category_id', 'city_id', 'district_id'].includes(f)))) {
     return 'pending_review';
   }
   return status;
 }
 export function nextExpiryMs(nowMs) {
-  return nowMs + LISTING_TTL_MS;
+  return (typeof nowMs === 'number' && Number.isFinite(nowMs))
+    ? nowMs + LISTING_TTL_MS : NaN;
 }
 export function isExpiredAt(row, nowMs) {
-  return row.expires_at !== null && row.expires_at !== undefined && row.expires_at <= nowMs;
+  if (!row || typeof row !== 'object') return true;
+  const exp = safeGet(row, 'expires_at');
+  if (exp === null || exp === undefined) return false;
+  // A present-but-malformed expiry (NaN/string) must fail closed: the
+  // listing is treated as expired, never publicly visible forever.
+  if (typeof exp !== 'number' || !Number.isFinite(exp)) return true;
+  if (typeof nowMs !== 'number' || !Number.isFinite(nowMs)) return true;
+  return exp <= nowMs;
 }
 /** Publicly visible = approved/active, not deleted, not past 24h expiry.
  *  The SQL carries the same predicate; this mirrors it for tests/guards. */
 export function isPubliclyVisible(row, nowMs) {
-  return row.status === 'active' && !row.deleted_at && !isExpiredAt(row, nowMs);
+  if (!row || typeof row !== 'object') return false;
+  const deleted = safeGet(row, 'deleted_at');
+  const isDeleted = deleted !== null && deleted !== undefined &&
+    deleted !== false && deleted !== 0 && deleted !== '0' && deleted !== 'false' && deleted !== '';
+  return safeGet(row, 'status') === 'active' && !isDeleted && !isExpiredAt(row, nowMs);
 }
 
 // ---------------------------------------------------------------------------
@@ -326,43 +391,59 @@ export function isPubliclyVisible(row, nowMs) {
 // and moderation internals never leave through browse/detail.
 // ---------------------------------------------------------------------------
 export function publicListing(row) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+  const get = (k) => safeGet(row, k);
+  const scalar = (v) => (typeof v === 'string' ||
+    (typeof v === 'number' && Number.isFinite(v))) ? v : null;
+  const count = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0)
+    ? Math.floor(v) : 0;
+  const coord = (v, min, max) => (typeof v === 'number' && Number.isFinite(v) &&
+    v >= min && v <= max) ? Math.round(v * 1000) / 1000 : null;
   let attrs = {};
   try {
-    const parsed = JSON.parse(row.attrs_json ?? '{}');
-    if (isPlainObject(parsed)) attrs = parsed;
+    const rawAttrs = get('attrs_json');
+    const parsed = JSON.parse(typeof rawAttrs === 'string' ? rawAttrs : '{}');
+    if (isPlainObject(parsed)) {
+      for (const [k, v] of Object.entries(parsed)) {
+        if (!DANGEROUS_KEYS.has(k)) attrs[k] = v;
+      }
+    }
   } catch {
     attrs = {};
   }
   return {
-    id: row.id,
-    country_code: row.country_code,
-    seller_id: row.seller_id,
-    category_id: row.category_id,
-    city_id: row.city_id,
-    slug: row.slug ?? null,
-    title: row.title,
-    description: row.description,
-    price_minor: row.price_minor,
-    currency_code: row.currency_code,
-    price_type: row.price_type,
-    condition: row.condition ?? null,
-    status: row.status,
+    id: scalar(get('id')),
+    country_code: scalar(get('country_code')),
+    seller_id: scalar(get('seller_id')),
+    category_id: scalar(get('category_id')),
+    city_id: scalar(get('city_id')),
+    region_id: scalar(get('region_id')),
+    district_id: scalar(get('district_id')),
+    slug: scalar(get('slug')),
+    title: scalar(get('title')),
+    description: scalar(get('description')),
+    price_minor: scalar(get('price_minor')),
+    currency_code: scalar(get('currency_code')),
+    price_type: scalar(get('price_type')),
+    condition: scalar(get('condition')),
+    status: scalar(get('status')),
     attrs,
     // ~110m rounding on every public surface, not just the map: exact
-    // seller coordinates are a safety leak.
-    lat: row.lat === null || row.lat === undefined ? null : Math.round(row.lat * 1000) / 1000,
-    lng: row.lng === null || row.lng === undefined ? null : Math.round(row.lng * 1000) / 1000,
-    view_count: row.view_count ?? 0,
-    favorite_count: row.favorite_count ?? 0,
-    comment_count: row.comment_count ?? 0,
-    click_count: row.click_count ?? 0,
-    contact_hidden: Boolean(row.contact_hidden),
-    has_phone: Boolean(row.seller_has_phone),
-    published_at: row.published_at ?? null,
-    renewed_at: row.renewed_at ?? null,
-    expires_at: row.expires_at ?? null,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    version: row.version,
+    // seller coordinates are a safety leak. Non-numeric/out-of-range
+    // coordinates become null, never coerced or NaN.
+    lat: coord(get('lat'), -90, 90),
+    lng: coord(get('lng'), -180, 180),
+    view_count: count(get('view_count')),
+    favorite_count: count(get('favorite_count')),
+    comment_count: count(get('comment_count')),
+    click_count: count(get('click_count')),
+    contact_hidden: truthyFlag(get('contact_hidden')),
+    has_phone: truthyFlag(get('seller_has_phone')),
+    published_at: scalar(get('published_at')),
+    renewed_at: scalar(get('renewed_at')),
+    expires_at: scalar(get('expires_at')),
+    created_at: scalar(get('created_at')),
+    updated_at: scalar(get('updated_at')),
+    version: scalar(get('version')),
   };
 }

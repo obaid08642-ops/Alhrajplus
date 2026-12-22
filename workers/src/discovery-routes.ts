@@ -51,7 +51,8 @@ interface Actor { user: UserRow; db: D1Database }
 type CountryResult = { country: string; explicit: boolean } | { error: Response };
 
 const LISTING_COLUMNS =
-  'l.id, l.country_code, l.seller_id, l.category_id, l.city_id, l.slug, ' +
+  'l.id, l.country_code, l.seller_id, l.category_id, l.city_id, ' +
+  'l.region_id, l.district_id, l.slug, ' +
   'l.title, l.description, l.price_minor, l.currency_code, l.price_type, ' +
   'l.condition, l.status, l.attrs_json, l.lat, l.lng, l.view_count, ' +
   'l.favorite_count, l.comment_count, l.contact_hidden, l.show_phone, ' +

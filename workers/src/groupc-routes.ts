@@ -209,7 +209,8 @@ async function optionalViewerId(request: Request, env: Env): Promise<string | nu
 }
 
 const LISTING_COLUMNS =
-  'l.id, l.country_code, l.seller_id, l.category_id, l.city_id, l.slug, ' +
+  'l.id, l.country_code, l.seller_id, l.category_id, l.city_id, ' +
+  'l.region_id, l.district_id, l.slug, ' +
   'l.title, l.description, l.price_minor, l.currency_code, l.price_type, ' +
   'l.condition, l.status, l.attrs_json, l.lat, l.lng, l.view_count, ' +
   'l.favorite_count, l.comment_count, l.contact_hidden, l.show_phone, ' +
@@ -312,6 +313,7 @@ async function previewAutoReply(request: Request, env: Env): Promise<Response> {
 interface ResolvedBulkRow extends BulkRow {
   category_id: string | null;
   city_id: string | null;
+  region_id: string | null;
   existing_listing_id: string | null;
   existing_status: string | null;
   planned: string;
@@ -329,16 +331,24 @@ async function prepareBulkRows(
   ).bind(country).all<{ id: string; parent_id: string | null; slug: string }>();
   const catBySlug = new Map(categories.map((c) => [c.slug, c]));
   const catById = new Map(categories.map((c) => [c.id, c]));
+  // Bulk city resolves to adm2 cities only (real seed levels); a
+  // region/district/village name must not pose as the listing city.
   const { results: locations } = await actor.db.prepare(
-    'SELECT id, slug, name_ar, name_en FROM locations ' +
-    'WHERE country_code = ? AND is_active = 1 LIMIT 20000',
-  ).bind(country).all<{ id: string; slug: string; name_ar: string; name_en: string | null }>();
+    'SELECT c.id, c.slug, c.name_ar, c.name_en, c.parent_id, ' +
+    'p.level AS parent_level FROM locations c ' +
+    'LEFT JOIN locations p ON p.id = c.parent_id ' +
+    'AND p.country_code = c.country_code ' +
+    "WHERE c.country_code = ? AND c.is_active = 1 AND c.level = 'adm2' LIMIT 20000",
+  ).bind(country).all<{ id: string; slug: string; name_ar: string;
+    name_en: string | null; parent_id: string | null; parent_level: string | null }>();
   const locByKey = new Map<string, string>();
+  const regionByCity = new Map<string, string | null>();
   for (const loc of locations) {
     locByKey.set(loc.id, loc.id);
     locByKey.set(loc.slug, loc.id);
     locByKey.set(normalizeArabic(loc.name_ar).trim(), loc.id);
     if (loc.name_en) locByKey.set(loc.name_en.toLowerCase(), loc.id);
+    regionByCity.set(loc.id, loc.parent_level === 'adm1' ? loc.parent_id : null);
   }
   const externalIds = preview.rows.map((r) => r.external_id).filter(Boolean);
   const existingByExternal = new Map<string, { id: string; status: string }>();
@@ -379,6 +389,7 @@ async function prepareBulkRows(
       valid: errors.length === 0,
       category_id: categoryId,
       city_id: cityId,
+      region_id: cityId ? (regionByCity.get(cityId) ?? null) : null,
       existing_listing_id: existing?.id ?? null,
       existing_status: existing?.status ?? null,
       planned: row.action === 'delete' ? 'delete' : existing ? 'update' : 'create',
@@ -468,7 +479,8 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
         if (row.images.length) attrs.images = row.images;
         await actor.db.prepare(
           'UPDATE listings SET title = ?, description = ?, title_norm = ?, desc_norm = ?, ' +
-          'price_minor = ?, price_type = ?, category_id = ?, city_id = ?, attrs_json = ?, ' +
+          'price_minor = ?, price_type = ?, category_id = ?, city_id = ?, ' +
+          'region_id = ?, district_id = NULL, attrs_json = ?, ' +
           'status = ?, updated_at = ?, version = version + 1 ' +
           'WHERE id = ? AND seller_id = ? AND country_code = ? AND deleted_at IS NULL',
         ).bind(
@@ -476,7 +488,7 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
           normalizeArabic(row.title), normalizeArabic(row.description),
           row.price === null ? null : Math.round(row.price * 100),
           row.price === null ? 'on_request' : 'fixed',
-          row.category_id, row.city_id, JSON.stringify(attrs),
+          row.category_id, row.city_id, row.region_id, JSON.stringify(attrs),
           nextStatus, now, row.existing_listing_id, actor.user.id, country,
         ).run();
         entry.status = 'updated';
@@ -490,13 +502,14 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
         if (row.images.length) attrs.images = row.images;
         if (row.district) attrs.district = row.district;
         await actor.db.prepare(
-          'INSERT INTO listings (id, country_code, seller_id, category_id, city_id, slug, ' +
+          'INSERT INTO listings (id, country_code, seller_id, category_id, city_id, ' +
+          'region_id, slug, ' +
           'title, description, title_norm, desc_norm, price_minor, currency_code, ' +
           'price_type, status, attrs_json, contact_hidden, show_phone, sort_at, ' +
           'bulk_external_id, created_at, updated_at) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)',
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)',
         ).bind(
-          id, country, actor.user.id, row.category_id, row.city_id, slug,
+          id, country, actor.user.id, row.category_id, row.city_id, row.region_id, slug,
           row.title, row.description,
           normalizeArabic(row.title), normalizeArabic(row.description),
           row.price === null ? null : Math.round(row.price * 100),
