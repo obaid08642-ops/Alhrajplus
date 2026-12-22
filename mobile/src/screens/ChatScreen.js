@@ -28,7 +28,7 @@ import { randomUUID } from "expo-crypto";
 import AudioModuleDefault from "expo-audio/build/AudioModule";
 import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from "expo-audio";
 const AudioRecorder = AudioModuleDefault?.AudioRecorder;
-import { Send, Camera, MapPin, Mic, Search, ChevronLeft, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, MoreVertical, X, Play, Pause, Reply, Forward, Copy, Trash2, Flag, Star, Pencil, Pin, BellOff, Archive } from "lucide-react-native";
+import { Send, Camera, MapPin, Mic, Search, ChevronLeft, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, Video, MoreVertical, X, Play, Pause, Reply, Forward, Copy, Trash2, Flag, Star, Pencil, Pin, BellOff, Archive } from "lucide-react-native";
 import api from "../api";
 import { SITE_URL } from "../siteConfig";
 import { useAuth } from "../AuthContext";
@@ -36,6 +36,11 @@ import { useChatSocket } from "../useChatSocket";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import NativeVoiceCall from "../components/NativeVoiceCall";
+import { useCountry } from "../CountryContext";
+import { createScreenQueue } from "../chatQueueWiring";
+import { guestGate, createPendingAction } from "../guestGate";
+import { resizeImageAsset } from "../mediaResize";
+import { pickerOptions, validateAsset } from "../mediaCompression";
 import PriceDisplay, { priceLabel } from "../components/PriceDisplay";
 import { thumbUrl } from "../imageUrl";
 import ChatSafetyBannerMobile, { ChatBlockedNoticeMobile, parseChatBlocked } from "../components/ChatSafetyBannerMobile";
@@ -301,7 +306,7 @@ export default function ChatScreen() {
                 </View>
                 <Text style={s.guestTitle}>{t("الرسائل")}</Text>
                 <Text style={s.guestSub}>{t("سجّل دخولك للتواصل مع البائعين والمشترين")}</Text>
-                <TouchableOpacity onPress={() => nav.navigate("Login")} style={s.guestBtn} testID="chat-guest-login-btn">
+                <TouchableOpacity onPress={() => { const gate = guestGate("contact", user, { listingId: initialListing }); if (gate.requiresAuth) { const pending = createPendingAction("contact", { listingId: initialListing }); if (pending) AsyncStorage.setItem("hp_pending_guest_action", JSON.stringify(pending)).catch(() => {}); } nav.navigate("Login"); }} style={s.guestBtn} testID="chat-guest-login-btn">
                     <Text style={s.guestBtnText}>{t("تسجيل الدخول")}</Text>
                 </TouchableOpacity>
             </View>;
@@ -472,6 +477,8 @@ function ChatThread({
   const [recording, setRecording] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [voiceCallVisible, setVoiceCallVisible] = useState(false);
+  const [callVideo, setCallVideo] = useState(false);
+  const { country } = useCountry();
   const [incomingCall, setIncomingCall] = useState(null);
   const [incomingCallAccepted, setIncomingCallAccepted] = useState(false);
   const [outgoingCall, setOutgoingCall] = useState(null);
@@ -504,7 +511,33 @@ function ChatThread({
   const lastTypingSentRef = useRef(0);
   const outboxKey = `hp_chat_outbox_${convoId}`;
 
+  // Offline queue wiring (chatQueueWiring): country+convo scoped
+  // AsyncStorage outbox, same client_message_id on retry. Falls back to
+  // the legacy unscoped outbox only when the country is unknown, so no
+  // queued message is ever silently dropped.
+  const screenQueue = useMemo(() => createScreenQueue({
+    storage: AsyncStorage,
+    countryCode: country || user?.country_code,
+    convoId,
+    isOnline: () => true,
+    send: async (payload) => {
+      const { data } = await api.post("/chat/send", {
+        ...payload,
+        reply_to: payload.reply_to ? { id: payload.reply_to } : null,
+      });
+      setMessages(prev => prev.map(m => m.client_message_id === payload.client_message_id
+        ? { ...data, pending: false, queued: false, failed: false } : m));
+      return true;
+    },
+  }), [country, user?.country_code, convoId]);
+
   const queueForRetry = useCallback(async (item) => {
+    if (screenQueue) {
+      const queued = await screenQueue.queue.enqueue({
+        ...item, reply_to: item.reply_to?.id || null,
+      }).catch(() => null);
+      if (queued) return;
+    }
     try {
       const parsed = JSON.parse(await AsyncStorage.getItem(outboxKey) || "[]");
       const existing = Array.isArray(parsed)
@@ -512,12 +545,12 @@ function ChatThread({
       const next = [...existing.filter(x => x.client_message_id !== item.client_message_id), item].slice(-50);
       await AsyncStorage.setItem(outboxKey, JSON.stringify(next));
     } catch (_) {}
-  }, [outboxKey]);
+  }, [outboxKey, screenQueue]);
 
   const flushOutbox = useCallback(async () => {
-    // Messages are persisted through REST, not through WebSocket. Retrying
-    // only while the socket is connected left an entire conversation stuck
-    // whenever a network/proxy blocked WS upgrades but HTTPS still worked.
+    // Country-scoped queue first, then drain any legacy unscoped items
+    // queued by older builds (migration, never another country's).
+    if (screenQueue) { try { await screenQueue.flush(); } catch (_) {} }
     let queued = [];
     try {
       const parsed = JSON.parse(await AsyncStorage.getItem(outboxKey) || "[]");
@@ -539,7 +572,7 @@ function ChatThread({
       } catch (_) { remaining.push(item); }
     }
     try { await AsyncStorage.setItem(outboxKey, JSON.stringify(remaining)); } catch (_) {}
-  }, [outboxKey]);
+  }, [outboxKey, screenQueue]);
 
   useEffect(() => {
     flushOutbox();
@@ -661,6 +694,7 @@ function ChatThread({
   useEffect(() => {
     const offInvite = subscribe("call_invite", event => {
       if (event?.convo_id !== convoId || event.from !== other.id || !event.call_id) return;
+      setCallVideo(Boolean(event.data?.video));
       setIncomingCallAccepted(false);
       setIncomingCall(event);
       setActiveCallSignal(event);
@@ -968,17 +1002,28 @@ function ChatThread({
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.85,
+        ...pickerOptions("image"),
         allowsMultipleSelection: false
       });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
+      if (!validateAsset(asset, "image").ok) {
+        Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
+        return;
+      }
+      // Media compression wiring: 1600px WebP + thumb via
+      // expo-image-manipulator when installed; honest degraded
+      // fallback to the picker-quality asset until that dependency
+      // lands (never claims compression happened).
+      const resized = await resizeImageAsset(asset);
+      const uploadUri = resized.ok && resized.main?.uri ? resized.main.uri : asset.uri;
+      const isWebp = resized.ok && resized.main?.uri;
       setUploading(true);
       const fd = new FormData();
       fd.append("file", {
-        uri: asset.uri,
-        type: "image/jpeg",
-        name: `chat_${Date.now()}.jpg`
+        uri: uploadUri,
+        type: isWebp ? "image/webp" : "image/jpeg",
+        name: `chat_${Date.now()}.${isWebp ? "webp" : "jpg"}`
       });
       fd.append("folder", "chat");
       fd.append("resource_type", "image");
@@ -1185,8 +1230,11 @@ function ChatThread({
                         {blocked ? t("هذا المستخدم محظور") : otherTyping ? (otherActivity === "recording" ? t("يسجل رسالة صوتية...") : t("يكتب الآن...")) : presenceText}
                     </Text>
                 </View>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة صوتية")} onPress={() => { setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); setOutgoingCall({ call_id: randomUUID() }); setVoiceCallVisible(true); }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة صوتية")} onPress={() => { setCallVideo(false); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); setOutgoingCall({ call_id: randomUUID() }); setVoiceCallVisible(true); }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
                     <Phone size={20} color="#fff" />
+                </TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة فيديو")} onPress={() => { setCallVideo(true); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); setOutgoingCall({ call_id: randomUUID() }); setVoiceCallVisible(true); }} style={s.headBtn} hitSlop={8} testID="chat-video-call-btn">
+                    <Video size={20} color="#fff" />
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("خيارات")} onPress={() => {
         Alert.alert(t("خيارات"), `${other.name || t("المستخدم")}`, [{
@@ -1491,7 +1539,7 @@ function ChatThread({
 
             {/* Forward contact picker */}
             {forwardSrc && <ForwardPicker src={forwardSrc} onClose={() => setForwardSrc(null)} currentUser={user} onForwarded={() => { setForwardSrc(null); }} />}
-            <NativeVoiceCall visible={voiceCallVisible} role={incomingCall ? "receiver" : "caller"} to={incomingCall?.from || other.id} convoId={convoId} callId={incomingCall?.call_id || outgoingCall?.call_id} signalingEvents={nativeCallSignals} name={other.name} incomingAccepted={incomingCallAccepted} onAcceptIncoming={() => { try { incomingRingtone.pause(); } catch (_) {} setIncomingCallAccepted(true); }} onRejectIncoming={() => { const activeCall = incomingCall; if (activeCall?.call_id) wsSend({ type: "call_reject", to: activeCall.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); endNativeCall(activeCall?.call_id, "local"); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} onSignal={wsSend} onClose={({ signalAlreadySent = false } = {}) => { const activeCall = incomingCall || outgoingCall; if (activeCall?.call_id) endNativeCall(activeCall.call_id, signalAlreadySent ? "local" : "remote"); if (!signalAlreadySent && activeCall?.call_id) wsSend({ type: "call_hangup", to: incomingCall?.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setOutgoingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} />
+            <NativeVoiceCall visible={voiceCallVisible} video={callVideo} role={incomingCall ? "receiver" : "caller"} to={incomingCall?.from || other.id} convoId={convoId} callId={incomingCall?.call_id || outgoingCall?.call_id} signalingEvents={nativeCallSignals} name={other.name} incomingAccepted={incomingCallAccepted} onAcceptIncoming={() => { try { incomingRingtone.pause(); } catch (_) {} setIncomingCallAccepted(true); }} onRejectIncoming={() => { const activeCall = incomingCall; if (activeCall?.call_id) wsSend({ type: "call_reject", to: activeCall.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); endNativeCall(activeCall?.call_id, "local"); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} onSignal={wsSend} onClose={({ signalAlreadySent = false } = {}) => { const activeCall = incomingCall || outgoingCall; if (activeCall?.call_id) endNativeCall(activeCall.call_id, signalAlreadySent ? "local" : "remote"); if (!signalAlreadySent && activeCall?.call_id) wsSend({ type: "call_hangup", to: incomingCall?.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setOutgoingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} />
         </KeyboardAvoidingView>;
 }
 

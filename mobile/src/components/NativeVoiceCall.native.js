@@ -4,6 +4,7 @@ import { Mic, MicOff, Phone, PhoneOff, ShieldCheck, Volume2 } from "lucide-react
 import { mediaDevices, RTCPeerConnection, RTCIceCandidate, RTCSessionDescription } from "react-native-webrtc";
 import { setAudioModeAsync } from "expo-audio";
 import api from "../api";
+import VideoCallPanel from "./VideoCallPanel";
 import { useI18n } from "../I18nContext";
 import {
   endNativeCall,
@@ -37,6 +38,7 @@ function signalPayload(type, to, convoId, callId, data = {}) {
  */
 export default function NativeVoiceCall({
   visible,
+  video = false,
   role = "caller",
   to,
   convoId,
@@ -63,6 +65,11 @@ export default function NativeVoiceCall({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [relayConfigured, setRelayConfigured] = useState(null);
   const [quality, setQuality] = useState("good");
+  const [cameraOn, setCameraOn] = useState(true);
+  const [facing, setFacing] = useState("user");
+  const [localStreamUrl, setLocalStreamUrl] = useState(null);
+  const [remoteStreamUrl, setRemoteStreamUrl] = useState(null);
+  const [iceResponse, setIceResponse] = useState(null);
   const iceRestartsRef = useRef(0);
   const isIncomingPending = role === "receiver" && !incomingAccepted;
   const nativeCallLabels = useMemo(() => ({
@@ -87,6 +94,8 @@ export default function NativeVoiceCall({
     peerRef.current = null;
     pendingIceRef.current = [];
     setPeerReady(false);
+    setLocalStreamUrl(null);
+    setRemoteStreamUrl(null);
   }, []);
 
   const resetAudioMode = useCallback(() => {
@@ -208,6 +217,7 @@ export default function NativeVoiceCall({
           : DEFAULT_ICE_SERVERS;
         if (!active) return;
         setRelayConfigured(data?.relay_configured === true);
+        setIceResponse(data || null);
         await setAudioModeAsync({
           allowsRecording: true,
           playsInSilentMode: true,
@@ -216,6 +226,10 @@ export default function NativeVoiceCall({
         const peer = new RTCPeerConnection({ iceServers });
         peerRef.current = peer;
         setPeerReady(true);
+        peer.ontrack = (event) => {
+          const [remote] = event.streams || [];
+          if (remote?.toURL) setRemoteStreamUrl(remote.toURL());
+        };
         peer.onicecandidate = ({ candidate }) => {
           if (!candidate) return;
           emit("call_ice", typeof candidate.toJSON === "function" ? candidate.toJSON() : candidate);
@@ -241,18 +255,19 @@ export default function NativeVoiceCall({
             else setState("reconnecting");
           }
         };
-        const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+        const stream = await mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: "user" } : false });
         if (!active) {
           stream.getTracks().forEach(track => track.stop());
           return;
         }
         streamRef.current = stream;
+        if (video && stream.toURL) setLocalStreamUrl(stream.toURL());
         stream.getTracks().forEach(track => peer.addTrack(track, stream));
 
         if (role === "caller") {
           showOutgoingNativeCall({ callId, calleeName: name, handle: "Haraj Plus", labels: nativeCallLabels }).catch(() => {});
-          emit("call_invite", { caller_name: name || "Haraj Plus" });
-          const offer = await peer.createOffer({ offerToReceiveAudio: true });
+          emit("call_invite", { caller_name: name || "Haraj Plus", video: Boolean(video) });
+          const offer = await peer.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: Boolean(video) });
           await peer.setLocalDescription(offer);
           emit("call_offer", peer.localDescription);
           setState("ringing");
@@ -271,7 +286,7 @@ export default function NativeVoiceCall({
         resetAudioMode();
       }
     };
-  }, [callId, emit, isIncomingPending, name, nativeCallLabels, resetAudioMode, role, stopMedia, visible]);
+  }, [callId, emit, isIncomingPending, name, nativeCallLabels, resetAudioMode, role, stopMedia, visible, video]);
 
   useEffect(() => {
     if (state !== "connected" && state !== "reconnecting") return undefined;
@@ -315,6 +330,17 @@ export default function NativeVoiceCall({
     setMuted(nextMuted);
   };
 
+  const toggleCamera = () => {
+    const next = !cameraOn;
+    streamRef.current?.getVideoTracks?.().forEach(track => { track.enabled = next; });
+    setCameraOn(next);
+  };
+
+  const switchCamera = () => {
+    const track = streamRef.current?.getVideoTracks?.()[0];
+    try { track?._switchCamera?.(); setFacing(facing === "user" ? "environment" : "user"); } catch (_) {}
+  };
+
   const toggleSpeaker = () => {
     const next = !speakerEnabled;
     setSpeakerEnabled(next);
@@ -337,6 +363,29 @@ export default function NativeVoiceCall({
     failed: t("تعذر الاتصال"),
     ended: t("انتهت المكالمة"),
   }[isIncomingPending ? "incoming" : state] || t("جاري تجهيز المكالمة");
+
+  if (video) {
+    const panelStatus = isIncomingPending ? "incoming"
+      : state === "ringing" || state === "preparing" || state === "idle" ? (role === "caller" ? "outgoing" : "connecting")
+      : state;
+    return <Modal visible={visible} animationType="slide" onRequestClose={() => closeLocal(true)} statusBarTranslucent>
+      <View style={styles.page}>
+        <VideoCallPanel
+          call={{ status: panelStatus, video: true, muted, cameraOn, facing }}
+          iceResponse={iceResponse}
+          localStreamUrl={localStreamUrl}
+          remoteStreamUrl={remoteStreamUrl}
+          onAccept={onAcceptIncoming}
+          onReject={onRejectIncoming}
+          onHangup={() => closeLocal(true)}
+          onToggleMute={toggleMute}
+          onToggleCamera={toggleCamera}
+          onSwitchCamera={switchCamera}
+        />
+        {relayConfigured === false && <Text style={styles.warning}>{t("قد تمنع بعض الشبكات الاتصال المباشر. يلزم TURN لاتصال موثوق على جميع الشبكات.")}</Text>}
+      </View>
+    </Modal>;
+  }
 
   return <Modal visible={visible} animationType="slide" onRequestClose={() => closeLocal(true)} statusBarTranslucent>
     <View style={styles.page}>
