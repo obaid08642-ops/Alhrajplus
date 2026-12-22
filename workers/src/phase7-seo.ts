@@ -52,6 +52,11 @@ const esc = (v: unknown): string => stripBad(String(v ?? '')).replace(/[&<>"']/g
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const dec = (s: string): string | null => { try { return decodeURIComponent(s); } catch { return null; } };
 const slugOk = (s: string): boolean => /^[a-z0-9][a-z0-9\-_]{0,119}$/i.test(s);
+// slugOk admits '_', a LIKE single-char wildcard: a model segment like
+// 'corol_a' must match literally, never as a pattern over other models
+// (duplicate-content SEO landings). Escape like searchListings does.
+const likeContains = (term: string): string =>
+  `%${normalizeArabic(term).replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 // Listing/share refs: bounded, no whitespace/control/bidi/traversal/URL
 // metacharacters. Arabic slugs stay valid; ':' is refused so a stored
 // slug can never smuggle a scheme (javascript:) into a canonical.
@@ -772,8 +777,8 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!city || !slugOk(m[1]) || !slugOk(m[2]) || !slugOk(m[3])) return notFoundPage();
     return htmlListingList(request, c, `${m[2]} ${m[3]} — ${String(city.name_ar)}`,
       `/city/${encodeURIComponent(m[0])}/${path.includes('/market/') ? 'market' : 'model'}/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}/${encodeURIComponent(m[3])}`,
-      'AND loc.slug = ? AND c.slug = ? AND (l.title_norm LIKE ? OR l.desc_norm LIKE ?)',
-      [m[0], m[1], `%${normalizeArabic(m[3])}%`, `%${normalizeArabic(m[3])}%`]);
+      "AND loc.slug = ? AND c.slug = ? AND (l.title_norm LIKE ? ESCAPE '\\' OR l.desc_norm LIKE ? ESCAPE '\\')",
+      [m[0], m[1], likeContains(m[3]), likeContains(m[3])]);
   }
   m = seg(/^\/city\/([^/]+)\/([^/]+)$/);
   if (m) {
@@ -801,8 +806,8 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!slugOk(m[0]) || !slugOk(m[1]) || !slugOk(m[2])) return notFoundPage();
     return htmlListingList(request, c, `${m[1]} ${m[2]}`,
       `/${path.startsWith('/market/') ? 'market' : 'model'}/${encodeURIComponent(m[0])}/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}`,
-      'AND c.slug = ? AND (l.title_norm LIKE ? OR l.desc_norm LIKE ?)',
-      [m[0], `%${normalizeArabic(m[2])}%`, `%${normalizeArabic(m[2])}%`]);
+      "AND c.slug = ? AND (l.title_norm LIKE ? ESCAPE '\\' OR l.desc_norm LIKE ? ESCAPE '\\')",
+      [m[0], likeContains(m[2]), likeContains(m[2])]);
   }
   m = seg(/^\/market\/city\/([^/]+)\/([^/]+)$/);
   if (m) {
