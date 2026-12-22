@@ -1841,16 +1841,45 @@ async function handleAdminKyc(request: Request, env: Env, url: URL): Promise<Res
   const doc = pathname.match(/^\/api\/admin\/kyc\/([^/]+)\/document\/(front|back|selfie)$/);
   if (doc && method === 'GET') {
     const docId = cleanId(safeDecode(doc[1]!));
-    if (docId === null) return errorJson(404, 'document_not_found', 'document_not_found');
+    if (docId === null) return errorJson(404, 'kyc_document_not_found', 'kyc_document_not_found');
     const row = await db.prepare(
       'SELECT front_key,back_key,selfie_key FROM kyc_submissions WHERE id = ? AND country_code = ?',
     ).bind(docId, country).first<Record<string, unknown>>().catch(() => null);
     const key = isPlainObj(row) ? row[`${doc[2]}_key`] : null;
     if (!boundedStr(key, 512) || key === '' || CTRL_RE.test(key) ||
         key.includes('\\')) {
-      return errorJson(404, 'document_not_found', 'document_not_found');
+      return errorJson(404, 'kyc_document_not_found', 'kyc_document_not_found');
     }
-    return jsonNoStore({ key, country_code: country, note: 'fetch via signed R2 URL route' });
+    // Serve the document itself to the reviewing admin; the raw R2 key
+    // is never returned (it was, with a note pointing at a signed-URL
+    // route that does not exist). No-store, nosniff, attachment-free
+    // inline image/pdf only by stored content type.
+    if (!env.MEDIA || typeof env.MEDIA.get !== 'function') {
+      return errorJson(503, 'media_not_configured', 'media_not_configured');
+    }
+    const object = await env.MEDIA.get(key).catch(() => null);
+    if (!object || !object.body) {
+      return errorJson(404, 'kyc_document_not_found', 'kyc_document_not_found');
+    }
+    const contentType = object.httpMetadata?.contentType;
+    const safeType = typeof contentType === 'string' &&
+      /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(contentType)
+      ? contentType : 'application/octet-stream';
+    await db.prepare(
+      'INSERT INTO audit_log (id, country_code, actor_id, actor_kind, action, ' +
+      'target_type, target_id, details_json, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    ).bind(crypto.randomUUID(), country, actor.user.id, 'admin',
+      'admin.kyc.document.view', 'kyc_submission', docId,
+      JSON.stringify({ side: doc[2] }), now).run().catch(() => null);
+    return new Response(object.body, {
+      status: 200,
+      headers: {
+        'content-type': safeType,
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+        'content-disposition': 'inline',
+      },
+    });
   }
   const decision = pathname.match(/^\/api\/admin\/kyc\/([^/]+)\/decision$/);
   if (decision && method === 'POST') {
