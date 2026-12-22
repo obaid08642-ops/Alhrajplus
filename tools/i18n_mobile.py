@@ -3,17 +3,15 @@
 
 The web table (frontend/src/auto_translations.json, guarded by
 tools/i18n_source.py) is the single source of truth. The mobile app
-(mobile/src/I18nContext.js) historically kept hand-copied subsets that
-drifted: of the keys both sides share, dozens of values no longer
-match the canonical text. Both mobile tables are covered:
-
-  STRINGS            per-language blocks (en/hi/ur/bn/fr -> key -> text)
-  SHARED_UI_STRINGS  key -> {lang: text} for cross-channel labels
+historically kept hand-copied subsets inside I18nContext.js that
+drifted; the dictionaries now live one file per language
+(mobile/src/i18n/<lang>.js, merged former STRINGS + SHARED_UI_STRINGS
+projection) and I18nContext lazy-requires only the active language.
 
 Modes:
   check  Report drift only (exit 1 when shared keys differ or a table
          contains duplicate keys, which JS silently resolves last-wins).
-  sync   Rewrite the mobile tables in place: shared keys take the
+  sync   Rewrite the mobile dictionaries in place: shared keys take the
          canonical value, mobile-only keys are preserved verbatim,
          duplicate keys collapse to one entry, canonical-only keys are
          reported but NOT added (the app bundle should not carry
@@ -35,7 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CANONICAL = ROOT / "frontend" / "src" / "auto_translations.json"
-MOBILE = ROOT / "mobile" / "src" / "I18nContext.js"
+MOBILE_DIR = ROOT / "mobile" / "src" / "i18n"
 LANGS = ["en", "ur", "hi", "bn", "fr"]
 
 
@@ -58,20 +56,15 @@ def _parse_entries(body: str, label: str) -> tuple[dict, list[str]]:
     return entries, duplicates
 
 
-def extract_block(src: str, lang: str) -> tuple[dict, tuple[int, int], list[str]]:
-    m = re.search(rf"\n    {lang}: \{{(.*?)\n    \}}", src, re.DOTALL)
-    if not m:
-        raise SystemExit(f"language block not found: {lang}")
-    entries, duplicates = _parse_entries(m.group(1), f"{lang} block")
-    return entries, (m.start(1), m.end(1)), duplicates
-
-
-def extract_shared(src: str) -> tuple[dict, tuple[int, int], list[str]]:
-    m = re.search(r"const SHARED_UI_STRINGS = \{(.*?)\n\};", src, re.DOTALL)
-    if not m:
-        raise SystemExit("SHARED_UI_STRINGS table not found")
-    entries, duplicates = _parse_entries(m.group(1), "SHARED_UI_STRINGS")
-    return entries, (m.start(1), m.end(1)), duplicates
+def extract_dictionary(lang: str) -> tuple[dict, list[str]]:
+    """Parse mobile/src/i18n/<lang>.js (one `"key": "value",` per line)."""
+    path = MOBILE_DIR / f"{lang}.js"
+    if not path.exists():
+        raise SystemExit(f"mobile dictionary not found: {path}")
+    body = path.read_text(encoding="utf-8")
+    if "module.exports = {" not in body:
+        raise SystemExit(f"dictionary table not found in {path}")
+    return _parse_entries(body, f"{lang} dictionary")
 
 
 def placeholders(s: str | None) -> set:
@@ -99,16 +92,13 @@ def main() -> int:
         print(__doc__)
         return 2
     canonical = json.loads(CANONICAL.read_text(encoding="utf-8"))
-    src = MOBILE.read_text(encoding="utf-8")
 
     total_drift = 0
     total_conflicts = 0
     total_duplicates = 0
-    # (start, end, replacement body) applied back-to-front so offsets stay valid.
-    replacements: list[tuple[int, int, str]] = []
 
     for lang in LANGS:
-        entries, (start, end), duplicates = extract_block(src, lang)
+        entries, duplicates = extract_dictionary(lang)
         drift = 0
         conflicts: list[str] = []
         merged = {}
@@ -117,7 +107,7 @@ def main() -> int:
             drift += drifted
         shared = sum(1 for k in entries if k in canonical)
         canonical_only = sum(1 for k in canonical if k not in entries)
-        broken = sum(1 for k in entries if "�" in k)
+        broken = sum(1 for k in entries if "\ufffd" in k)
         print(f"{lang}: {len(entries)} keys, {shared} shared, {drift} drifted, "
               f"{len(conflicts)} placeholder conflicts, {canonical_only} canonical-only (not added)"
               + (f", {len(duplicates)} duplicate keys" if duplicates else "")
@@ -126,47 +116,17 @@ def main() -> int:
         total_conflicts += len(conflicts)
         total_duplicates += len(duplicates)
         if mode == "sync" and (drift or duplicates):
-            body = "".join(
-                f"\n        {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)},"
+            path = MOBILE_DIR / f"{lang}.js"
+            header = path.read_text(encoding="utf-8").split("module.exports = {")[0]
+            body = header + "module.exports = {\n" + "".join(
+                f"    {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)},\n"
                 for k, v in merged.items()
-            ) + "\n    "
-            replacements.append((start, end, body))
-
-    entries, (start, end), duplicates = extract_shared(src)
-    drift = 0
-    conflicts = []
-    merged_shared = {}
-    for key, lang_map in entries.items():
-        merged_map = {}
-        for lang, value in lang_map.items():
-            merged_map[lang], drifted = _sync_value(canonical, key, lang, value, conflicts)
-            drift += drifted
-        merged_shared[key] = merged_map
-    shared = sum(1 for k in entries if k in canonical)
-    broken = sum(1 for k in entries if "�" in k)
-    print(f"SHARED_UI_STRINGS: {len(entries)} keys, {shared} shared, {drift} drifted, "
-          f"{len(conflicts)} placeholder conflicts, {len(entries) - shared} mobile-only (preserved)"
-          + (f", {len(duplicates)} duplicate keys" if duplicates else "")
-          + (f", {broken} keys contain U+FFFD" if broken else ""))
-    total_drift += drift
-    total_conflicts += len(conflicts)
-    total_duplicates += len(duplicates)
-    if mode == "sync" and (drift or duplicates):
-        body = "".join(
-            f"\n    {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)},"
-            for k, v in merged_shared.items()
-        ) + "\n"
-        replacements.append((start, end, body))
+            ) + "};\n"
+            path.write_text(body, encoding="utf-8")
+            print(f"synced: rewrote {path.relative_to(ROOT)}")
 
     if mode == "sync":
-        new_src = src
-        for start, end, body in sorted(replacements, key=lambda r: -r[0]):
-            new_src = new_src[:start] + body + new_src[end:]
-        if new_src != src:
-            MOBILE.write_text(new_src, encoding="utf-8")
-            print(f"synced: rewrote mobile tables ({total_drift} values updated, "
-                  f"{total_duplicates} duplicate keys collapsed)")
-        else:
+        if not (total_drift or total_duplicates):
             print("synced: already up to date")
         return 0
     print(f"check: {total_drift} drifted values, {total_conflicts} conflicts, "
