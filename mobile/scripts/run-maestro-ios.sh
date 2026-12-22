@@ -161,6 +161,7 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/148-guest-listing-percentile-question-gate.yaml
   mobile/.maestro/flows/149-guest-home-negatives-later-tab-chips.yaml
   mobile/.maestro/flows/162-guest-ai-reset.yaml
+  mobile/.maestro/flows/163-guest-verify-seller-empty-disabled.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
   mobile/.maestro/flows/154-country-switch-eg-sa-residue.yaml
   mobile/.maestro/flows/156-guest-reveal-number-gate.yaml
