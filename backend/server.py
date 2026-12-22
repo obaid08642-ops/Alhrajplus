@@ -25071,22 +25071,44 @@ async def car_timeline_put(listing_id: str, body: CarTimelineIn,
         user, body.country_code, action="خط زمني السيارة")
     listing = await _n3_listing(active_cc, listing_id,
                                 owner_id=user["id"])
+    def _clean_entry(entry):
+        # Entries were stored verbatim: a list/dict odometer_km crashed
+        # the dedupe set (unhashable -> 500), negative/huge/string km
+        # and garbage or future dates persisted, and appends had no
+        # stored cap. Rebuild {date, odometer_km, kind} only.
+        if not isinstance(entry, dict):
+            return None
+        _dt = _novel3.parse_dt(entry.get("date"))
+        _km = entry.get("odometer_km")
+        if (_dt is None
+                or _dt > datetime.now(timezone.utc) + timedelta(days=1)
+                or isinstance(_km, bool)
+                or not isinstance(_km, (int, float))
+                or not 0 <= _km <= 2_000_000
+                or not math.isfinite(_km)):
+            return None
+        return {"date": _dt.date().isoformat(),
+                "odometer_km": float(_km),
+                "kind": str(entry.get("kind") or "service")[:32]}
+
     clean = []
     for entry in body.entries:
-        if not isinstance(entry, dict):
-            continue
-        clean.append({
-            "date": str(entry.get("date") or "")[:32],
-            "odometer_km": entry.get("odometer_km"),
-            "kind": str(entry.get("kind") or "service")[:32]})
+        _row = _clean_entry(entry)
+        if _row is None:
+            raise HTTPException(422, "قراءة عداد غير صالحة")
+        clean.append(_row)
     _existing = await db.car_timelines.find_one(
         {"listing_id": listing_id, "country_code": active_cc},
         {"_id": 0, "entries": 1}) or {}
-    _seen = {(e.get("date"), e.get("odometer_km"))
-             for e in _existing.get("entries") or []}
-    clean = list(_existing.get("entries") or []) + [
+    _kept = [row for row in
+             (_clean_entry(e) for e in _existing.get("entries") or [])
+             if row is not None]
+    _seen = {(e["date"], e["odometer_km"]) for e in _kept}
+    clean = _kept + [
         e for e in clean
-        if (e.get("date"), e.get("odometer_km")) not in _seen]
+        if (e["date"], e["odometer_km"]) not in _seen]
+    if len(clean) > 200:
+        raise HTTPException(422, "الخط الزمني ممتلئ")
     await db.car_timelines.update_one(
         {"listing_id": listing_id},
         {"$set": {"listing_id": listing_id,
