@@ -9,15 +9,19 @@ import { I18nProvider, useI18n, tr } from "@/contexts/I18nContext";
 import { trackEvent, trackSessionHeartbeat } from "@/lib/analytics";
 import { registerPublicWebMcp } from "@/lib/webMcp";
 import { adminMfaEnrollmentRequired, canAccessAdmin } from "@/lib/accessControl";
-import { CountryProvider } from "@/contexts/CountryContext";
+import { CountryProvider, useCountry } from "@/contexts/CountryContext";
 import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 import TopBar from "@/components/layout/TopBar";
 import BottomNav from "@/components/layout/BottomNav";
 import Footer from "@/components/layout/Footer";
 import SplashScreen from "@/components/SplashScreen";
-import SmartAppBanner from "@/components/SmartAppBanner";
 import SiteBanner from "@/components/SiteBanner";
-import CountryPicker from "@/components/CountryPicker";
+import { detectPlatform } from "@/lib/platform";
+// CountryPicker renders null until showPicker (only set by a user click
+// via openPicker), and SmartAppBanner renders null on desktop/unknown —
+// lazy + gated below so first paint pays for neither chunk.
+const CountryPicker = lazy(() => import("@/components/CountryPicker"));
+const SmartAppBanner = lazy(() => import("@/components/SmartAppBanner"));
 import HomePage from "@/pages/HomePage";
 // Auth screens lazy: entry visitors (home/SEO landings) should not pay for them.
 const AuthModule = () => import("@/pages/Auth");
@@ -158,10 +162,15 @@ function AdminRoute({ children }) {
 
 function Layout({ children, hideNav = false }) {
     const { isRTL } = useI18n();
+    // Same platforms SmartAppBanner itself shows on; desktop/unknown never
+    // mount it, so its chunk is never fetched there.
+    const appBannerPlatform = detectPlatform();
     return (
         <div className="min-h-screen bg-[var(--bg)] pb-24 lg:pb-0" dir={isRTL ? "rtl" : "ltr"}>
             {!hideNav && <SiteBanner />}
-            {!hideNav && <SmartAppBanner />}
+            {!hideNav && ["ios", "android", "huawei"].includes(appBannerPlatform) && (
+                <Suspense fallback={null}><SmartAppBanner /></Suspense>
+            )}
             {!hideNav && <TopBar />}
             {children}
             {!hideNav && <Footer />}
@@ -179,6 +188,7 @@ function AppRouter() {
     // language chunk lands (or after a language switch) until navigation.
     // Re-rendering the router recreates route elements (state preserved).
     useI18n();
+    const { showPicker } = useCountry();
     // Detect any OAuth callback hash (legacy Emergent #session_id= AND new Google #access_token=)
     // This catch-all is critical: even if the URL is "/" or "/foo", if hash contains tokens,
     // we route to AuthCallback so they get captured before being lost.
@@ -187,7 +197,9 @@ function AppRouter() {
     }
     return (
         <Suspense fallback={<PageFallback />}>
-        <CountryPicker />
+        {showPicker && (
+            <Suspense fallback={null}><CountryPicker /></Suspense>
+        )}
         <Routes>
             <Route path="/login" element={<><NoIndexSEO /><LoginPage /></>} />
             <Route path="/register" element={<><NoIndexSEO /><RegisterPage /></>} />
