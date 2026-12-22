@@ -32,52 +32,129 @@ const PREF_KEYS = [
     { key: "jobs", label: "تحديثات الوظائف" }, // i18n-data: source key rendered via tr(p.label) below
 ];
 
+const KNOWN_STATUSES = ["default", "subscribed", "denied", "granted-unsubscribed"];
+
+function isPlainObject(value) {
+    return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+// Server prefs are booleans when healthy. A malformed payload (string,
+// array, "false"/"0" flag values) must not render every switch as on or
+// spread into a corrupt object on toggle.
+function isPrefOn(value) {
+    if (value === true || value === 1) return true;
+    return typeof value === "string" && ["true", "1", "yes", "on"].includes(value.trim().toLowerCase());
+}
+
+function normalizePrefs(data) {
+    if (!isPlainObject(data)) return null;
+    const next = { ...data };
+    for (const { key } of PREF_KEYS) {
+        if (key in next) next[key] = isPrefOn(next[key]);
+    }
+    return next;
+}
+
+// Push helpers may resolve with a malformed result or reject outright;
+// neither may strand the panel in its busy state or render an unbounded
+// raw reason (control/bidi text) into the settings page.
+function safePushResult(result) {
+    return isPlainObject(result) ? result : { ok: false, reason: "" };
+}
+
+function safeReason(reason) {
+    return String(reason ?? "")
+        .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "")
+        .slice(0, 120);
+}
+
+function unsupportedReasonLabel(reason) {
+    return Object.prototype.hasOwnProperty.call(UNSUPPORTED_REASONS, reason)
+        ? UNSUPPORTED_REASONS[reason]
+        : null;
+}
+
+function safeSupported() {
+    try { return !!isWebPushSupported(); } catch (_) { return false; }
+}
+
 export default function NotificationsPanel() {
-    const supported = isWebPushSupported();
+    const supported = safeSupported();
     const [status, setStatus] = useState("default");
     const [busy, setBusy] = useState(false);
     const [prefs, setPrefs] = useState(null);
     const [msg, setMsg] = useState("");
 
-    const refreshStatus = async () => setStatus(await getWebPushStatus());
+    const refreshStatus = async (isCancelled) => {
+        try {
+            const next = await getWebPushStatus();
+            if (!isCancelled?.()) setStatus(KNOWN_STATUSES.includes(next) ? next : "default");
+        } catch (_) {
+            if (!isCancelled?.()) setStatus("default");
+        }
+    };
 
     useEffect(() => {
-        if (supported) refreshStatus();
-        api.get("/push/preferences").then(({ data }) => setPrefs(data)).catch(() => {});
+        let cancelled = false;
+        if (supported) refreshStatus(() => cancelled);
+        api.get("/push/preferences")
+            .then(({ data }) => { if (!cancelled) setPrefs(normalizePrefs(data)); })
+            .catch(() => {});
+        return () => { cancelled = true; };
     }, [supported]);
 
     const enable = async () => {
         setBusy(true); setMsg("");
-        const r = await subscribeWebPush();
-        if (r.ok) setMsg(tr("✅ تم تفعيل الإشعارات على هذا المتصفح"));
-        else if (r.reason === "denied") setMsg(tr("❌ تم رفض الإذن — فعّلها من إعدادات المتصفح"));
-        else if (r.reason === "unsupported") setMsg(tr("❌ المتصفح لا يدعم Web Push"));
-        else setMsg(tr("❌ تعذّر التفعيل: ") + (r.reason || ""));
-        await refreshStatus();
-        setBusy(false);
+        try {
+            const r = safePushResult(await subscribeWebPush());
+            if (r.ok) setMsg(tr("✅ تم تفعيل الإشعارات على هذا المتصفح"));
+            else if (r.reason === "denied") setMsg(tr("❌ تم رفض الإذن — فعّلها من إعدادات المتصفح"));
+            else if (r.reason === "unsupported") setMsg(tr("❌ المتصفح لا يدعم Web Push"));
+            else setMsg(tr("❌ تعذّر التفعيل: ") + safeReason(r.reason));
+            await refreshStatus();
+        } catch (err) {
+            setMsg(tr("❌ تعذّر التفعيل: ") + safeReason(err?.message));
+        } finally {
+            setBusy(false);
+        }
     };
 
     const disable = async () => {
         setBusy(true); setMsg("");
-        await unsubscribeWebPush();
-        setMsg(tr("تم إيقاف الإشعارات على هذا المتصفح"));
-        await refreshStatus();
-        setBusy(false);
+        try {
+            await unsubscribeWebPush();
+            setMsg(tr("تم إيقاف الإشعارات على هذا المتصفح"));
+            await refreshStatus();
+        } catch (_) {
+            setMsg(tr("تعذر حفظ التفضيل — حاول مجدداً"));
+        } finally {
+            setBusy(false);
+        }
     };
 
     const testIt = async () => {
         setBusy(true); setMsg("");
-        const r = await sendTestPush();
-        setMsg(r.ok ? tr("📤 تم إرسال إشعار تجريبي — تحقق خلال ثوانٍ") : tr("❌ تعذّر الإرسال: ") + (r.reason || ""));
-        setBusy(false);
+        try {
+            const r = safePushResult(await sendTestPush());
+            setMsg(r.ok ? tr("📤 تم إرسال إشعار تجريبي — تحقق خلال ثوانٍ") : tr("❌ تعذّر الإرسال: ") + safeReason(r.reason));
+        } catch (err) {
+            setMsg(tr("❌ تعذّر الإرسال: ") + safeReason(err?.message));
+        } finally {
+            setBusy(false);
+        }
     };
 
     const togglePref = async (key) => {
-        const prev = prefs;
-        const next = { ...prefs, [key]: !prefs[key] };
-        setPrefs(next);
-        try { await api.put("/push/preferences", { [key]: next[key] }); }
-        catch (_) { setPrefs(prev); setMsg(tr("تعذر حفظ التفضيل — حاول مجدداً")); }
+        if (!isPlainObject(prefs) || !PREF_KEYS.some((p) => p.key === key)) return;
+        const prevValue = !!prefs[key];
+        const nextValue = !prevValue;
+        setPrefs((cur) => (isPlainObject(cur) ? { ...cur, [key]: nextValue } : cur));
+        try { await api.put("/push/preferences", { [key]: nextValue }); }
+        catch (_) {
+            // Revert only this key so a concurrent toggle is not clobbered.
+            setPrefs((cur) => (isPlainObject(cur) ? { ...cur, [key]: prevValue } : cur));
+            setMsg(tr("تعذر حفظ التفضيل — حاول مجدداً"));
+        }
     };
 
     return (
@@ -97,8 +174,10 @@ export default function NotificationsPanel() {
                                 <>
                                     <XCircle className="w-3.5 h-3.5 text-[var(--danger)]" />
                                     {(() => {
-                                        const reason = getWebPushUnsupportedReason();
-                                        return tr(UNSUPPORTED_REASONS[reason] || "غير مدعوم في هذا المتصفح");
+                                        let reason = "";
+                                        try { reason = getWebPushUnsupportedReason(); } catch (_) { reason = ""; }
+                                        const label = unsupportedReasonLabel(reason);
+                                        return label ? tr(label) : tr("غير مدعوم في هذا المتصفح");
                                     })()}
                                 </>
                             )}
