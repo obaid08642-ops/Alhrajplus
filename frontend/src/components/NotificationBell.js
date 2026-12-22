@@ -106,17 +106,27 @@ export default function NotificationBell() {
     }, [open]);
 
     const markAllRead = async () => {
+        const prevItems = items;
+        const prevUnread = unread;
+        setItems((xs) => xs.map((n) => ({ ...n, read: true })));
+        setUnread(0);
         try {
             await api.post("/notifications/read-all");
-            setItems((xs) => xs.map((n) => ({ ...n, read: true })));
-            setUnread(0);
-        } catch (_) {}
+        } catch (_) {
+            // Roll back the optimistic read state: a failed request must
+            // not silently mark everything read only on this device.
+            setItems(prevItems);
+            setUnread(prevUnread);
+        }
     };
 
     const markOneRead = async (id) => {
         setItems((xs) => xs.map((n) => n.id === id ? { ...n, read: true } : n));
         setUnread((u) => Math.max(0, u - 1));
-        try { await api.post(`/notifications/${id}/read`); } catch (_) {}
+        try { await api.post(`/notifications/${id}/read`); } catch (_) {
+            setItems((xs) => xs.map((n) => n.id === id ? { ...n, read: false } : n));
+            setUnread((u) => u + 1);
+        }
     };
 
     if (!user || user === false) return null;
