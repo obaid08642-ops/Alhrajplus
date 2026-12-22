@@ -13,7 +13,7 @@ import {
   geoDetectBody, parseMapBounds, sharePack, validateSeedPack,
 } from '../src/discovery.mjs';
 
-const KEY = 'test-signing-key-phase2-sliceB';
+const KEY = 'test-signing-key-phase2-sliceB-discovery';
 
 let currentDb = null;
 async function mintSession(sub, country, role = 'user') {

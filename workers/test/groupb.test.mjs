@@ -18,7 +18,7 @@ import {
   priceVoteAggregate, qualityScore, reconfirmDue, validatePriceDropInput,
 } from '../src/groupb.mjs';
 
-const KEY = 'test-signing-key-phase2-groupb';
+const KEY = 'test-signing-key-phase2-groupb-groupb';
 const DAY = 86400_000;
 const req = (path, init) => new Request(`https://api.invalid${path}`, init);
 const call = (db, path, init, extraEnv = {}) => handleGroupBRoute(

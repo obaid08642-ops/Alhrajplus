@@ -19,7 +19,7 @@ import {
   validateListingInput,
 } from '../src/listings.mjs';
 
-const KEY = 'test-signing-key-phase2';
+const KEY = 'test-signing-key-phase2-listings-suite';
 
 let currentDb = null;
 async function mintSession(sub, country, role = 'user') {

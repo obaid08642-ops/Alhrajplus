@@ -8,7 +8,7 @@ import { handlePhase5AdminRoute, runPhase5Cron } from '../src/phase5-admin.ts';
 import { normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 
-const KEY = 'test-signing-key-phase5-admin';
+const KEY = 'test-signing-key-phase5-admin-admin-suite';
 let currentDb = null;
 
 function d1Shim(db) {

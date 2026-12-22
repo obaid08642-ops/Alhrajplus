@@ -26,7 +26,7 @@ import {
   validateSchedule,
 } from '../src/groupc.mjs';
 
-const KEY = 'test-signing-key-phase2-groupc';
+const KEY = 'test-signing-key-phase2-groupc-groupc';
 const req = (path, init) => new Request(`https://api.invalid${path}`, init);
 const call = (db, path, init) =>
   handleGroupCRoute(req(path, init), envWith(db), new URL(`https://api.invalid${path}`));

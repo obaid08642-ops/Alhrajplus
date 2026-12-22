@@ -22,7 +22,7 @@ import {
   validateVacationInput,
 } from '../src/groupa.mjs';
 
-const KEY = 'test-signing-key-phase2-groupa';
+const KEY = 'test-signing-key-phase2-groupa-groupa';
 const req = (path, init) => new Request(`https://api.invalid${path}`, init);
 const call = (db, path, init) =>
   handleGroupARoute(req(path, init), envWith(db),

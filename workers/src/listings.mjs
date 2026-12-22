@@ -390,6 +390,46 @@ export function isPubliclyVisible(row, nowMs) {
 // Public projection: explicit allowlist. Phone, normalized search columns
 // and moderation internals never leave through browse/detail.
 // ---------------------------------------------------------------------------
+// Contact secrecy: listing payloads (list/detail/search/discovery and
+// every surface built on publicListing) must never carry a phone/email,
+// for guests or signed-in viewers alike -- a UI gate is not secrecy.
+// attrs is seller-supplied (draft publish merges custom_fields+attrs,
+// incl. legacy contact_phone), so contact keys are stripped recursively
+// here, at the single public projection. The only way out is the
+// authenticated, audited, rate-limited reveal-contact endpoint.
+export const CONTACT_ATTR_KEYS = Object.freeze([
+  'contact_phone', 'contact_phone_source', 'seller_phone', 'phone',
+  'phone_number', 'phone_e164', 'mobile', 'mobile_number', 'telephone',
+  'tel', 'whatsapp', 'whatsapp_number', 'contact_whatsapp', 'email',
+  'contact_email', 'seller_email',
+]);
+const CONTACT_KEY_SET = new Set(CONTACT_ATTR_KEYS);
+export function stripContactAttrs(value) {
+  if (Array.isArray(value)) return value.map(stripContactAttrs);
+  if (!isPlainObject(value)) return value;
+  const out = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (CONTACT_KEY_SET.has(key.trim().toLowerCase())) continue;
+    out[key] = stripContactAttrs(entry);
+  }
+  return out;
+}
+/** Per-listing contact number stored in attrs (legacy contact_phone).
+ *  Server-side only: reveal-contact returns it after auth+audit; it is
+ *  stripped from every listing payload by stripContactAttrs above. */
+export function contactPhoneFromAttrs(attrsJson) {
+  try {
+    const parsed = JSON.parse(attrsJson ?? '{}');
+    if (!isPlainObject(parsed)) return null;
+    for (const key of ['contact_phone', 'seller_phone', 'phone', 'whatsapp']) {
+      const v = parsed[key];
+      if (typeof v === 'string' && v.trim().length >= 5 && v.trim().length <= 40) {
+        return v.trim();
+      }
+    }
+  } catch { /* malformed attrs: no per-listing number */ }
+  return null;
+}
 export function publicListing(row) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
   const get = (k) => safeGet(row, k);
@@ -408,6 +448,7 @@ export function publicListing(row) {
         if (!DANGEROUS_KEYS.has(k)) attrs[k] = v;
       }
     }
+    attrs = stripContactAttrs(attrs);
   } catch {
     attrs = {};
   }

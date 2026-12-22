@@ -12,7 +12,7 @@ import { handlePhase4AssistRoute, PHASE4_ASSIST_ROUTES } from '../src/phase4-ass
 import { normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 
-const KEY = 'test-signing-key-phase4-assist';
+const KEY = 'test-signing-key-phase4-assist-assist';
 const req = (path, init) => new Request(`https://api.invalid${path}`, init);
 
 function d1Shim(db) {

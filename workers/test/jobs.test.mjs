@@ -25,7 +25,7 @@ import {
   validateResumeUrl,
 } from '../src/jobs.mjs';
 
-const KEY = 'test-signing-key-phase2-jobs';
+const KEY = 'test-signing-key-phase2-jobs-jobs-suite';
 
 let currentDb = null;
 async function mintSession(sub, country, role = 'user') {

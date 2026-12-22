@@ -7,7 +7,7 @@ import { handlePhase4Route } from '../src/chat-routes.ts';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 import { normalizeArabic } from '../src/logic.mjs';
 
-const KEY = 'test-signing-key-taskc';
+const KEY = 'test-signing-key-taskc-auction-terms';
 function d1Shim(db) {
   const wrapStmt = (sql) => {
     const stmt = db.prepare(sql);

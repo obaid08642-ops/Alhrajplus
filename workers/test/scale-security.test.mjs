@@ -163,10 +163,10 @@ test('DO queue cap constant is wired in chat-do', () => {
   assert.match(src, /WS_MESSAGE_MAX_BYTES/);
 });
 
-test('migration 0027 applies after 0001..0026 and indexes exist', () => {
+test('migration 0028 applies after 0001..0027 and indexes exist', () => {
   const dir = new URL('../migrations/', import.meta.url);
   const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
-  assert.equal(files[files.length - 1], '0027_scale_indexes.sql');
+  assert.equal(files[files.length - 1], '0028_message_pins.sql');
   const db = new DatabaseSync(':memory:');
   for (const f of files) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   const names = db.prepare(

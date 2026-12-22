@@ -25,7 +25,7 @@ import {
   validateSend,
 } from '../src/chat.mjs';
 
-const KEY = 'test-signing-key-phase4';
+const KEY = 'test-signing-key-phase4-chat-suite';
 const req = (path, init) => new Request(`https://api.invalid${path}`, init);
 
 function d1Shim(db) {

@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { handlePhase7Route, generateSnapshots, PHASE7_ROUTES } from '../src/phase7-seo.ts';
 import { normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
-const KEY = 'test-signing-key-phase7';
+const KEY = 'test-signing-key-phase7-seo-suite';
 let currentDb = null;
 function d1Shim(db) {
   return { prepare(sql) { const stmt = db.prepare(sql);
