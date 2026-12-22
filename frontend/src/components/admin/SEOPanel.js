@@ -12,7 +12,7 @@ export default function SEOPanel() {
             site_title: "الحراج بلس | بيع و اشتري", // i18n-data: stored site content default, admin-editable
             site_description: "أكبر سوق رقمي للخليج العربي", // i18n-data: stored site content default, admin-editable
             meta_keywords: "حراج, بيع, شراء, السعودية, الخليج", // i18n-data: stored site content default, admin-editable
-            og_image: "/logo-haraj.png",
+            og_image: "/logo-haraj-512.png",
             sitemap_url: "/sitemap.xml",
             robots_txt: "User-agent: *\nAllow: /",
         }));

@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 /*
- * Generate logo-haraj-72.png and logo-haraj-320.png from logo-haraj.png.
+ * Generate logo-haraj-72/320/512.png from logo-haraj.png (850 KB, 1254px).
+ * Variants are palette-quantized (octree, <=256 colours) with
+ * per-row PNG filters: the flat-colour logo drops from ~68 KB (320px
+ * truecolour, filter-none) to single-digit KB with no visible loss.
+ * The 512px variant serves og:image / JSON-LD logo so crawlers and
+ * social scrapers never pull the 850 KB original.
  *
  * Why this exists: TopBar/Footer/HomePage/SplashScreen/StaticPages reference
  * the 72px and 320px variants, but only the 1254px original ever reached
@@ -23,7 +28,7 @@ const zlib = require('zlib');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const SOURCE = path.join(PUBLIC_DIR, 'logo-haraj.png');
-const VARIANTS = [72, 320];
+const VARIANTS = [72, 320, 512];
 
 // --- CRC32 (PNG chunk checksums) -------------------------------------------
 const CRC_TABLE = (() => {
@@ -150,25 +155,141 @@ function downscale(img, target) {
   return out;
 }
 
+// --- Quantize (octree palette, opaque images only) ---------------------------
+// The logo is flat-colour RGB; an octree palette (<=256 colours, exact
+// flat colours preserved, gradient colours merged by colour-cube prefix
+// so indices stay spatially coherent) is visually near-lossless and
+// ~10x smaller than truecolour. Images with real transparency skip
+// quantization (palette alpha would need tRNS) and keep truecolour.
+function quantize(pixels, channels, maxColors = 256) {
+  const count = pixels.length / channels;
+  const root = { children: new Map(), count: 0, sum: [0, 0, 0], leaf: false };
+  let leaves = 0;
+  const reducible = Array.from({ length: 8 }, () => new Set());
+  for (let i = 0; i < count; i++) {
+    const o = i * channels;
+    if (channels === 4 && pixels[o + 3] < 255) return null;
+    const r = pixels[o]; const g = pixels[o + 1]; const b = pixels[o + 2];
+    let node = root;
+    for (let depth = 0; depth < 8; depth++) {
+      const bit = 7 - depth;
+      const key = (((r >> bit) & 1) << 2) | (((g >> bit) & 1) << 1) | ((b >> bit) & 1);
+      let child = node.children.get(key);
+      if (!child) {
+        child = { children: new Map(), count: 0, sum: [0, 0, 0], leaf: depth === 7 };
+        node.children.set(key, child);
+        if (child.leaf) leaves++;
+        else reducible[depth + 1].add(child);
+      }
+      node = child;
+      node.count++; node.sum[0] += r; node.sum[1] += g; node.sum[2] += b;
+      if (node.leaf) break;
+    }
+  }
+  // Merge deepest, least-populated internal nodes until within budget.
+  while (leaves > maxColors) {
+    let merged = false;
+    for (let depth = 7; depth >= 1 && !merged; depth--) {
+      let victim = null;
+      for (const node of reducible[depth]) {
+        if (!node.leaf && node.children.size &&
+            (!victim || node.count < victim.count)) victim = node;
+      }
+      if (!victim) continue;
+      let removed = 0;
+      const stack = [...victim.children.values()];
+      while (stack.length) {
+        const n = stack.pop();
+        if (n.leaf) removed++;
+        else stack.push(...n.children.values());
+      }
+      victim.children.clear();
+      victim.leaf = true;
+      leaves -= removed - 1;
+      merged = true;
+    }
+    if (!merged) break;
+  }
+  const paletteNodes = [];
+  const stack = [root];
+  while (stack.length) {
+    const n = stack.pop();
+    if (n.leaf) { n.index = paletteNodes.length; paletteNodes.push(n); }
+    else stack.push(...n.children.values());
+  }
+  const palette = Buffer.from(paletteNodes.flatMap((n) =>
+    n.sum.map((v) => Math.round(v / Math.max(1, n.count)))));
+  const indices = Buffer.alloc(count);
+  for (let i = 0; i < count; i++) {
+    const o = i * channels;
+    const r = pixels[o]; const g = pixels[o + 1]; const b = pixels[o + 2];
+    let node = root;
+    for (let depth = 0; depth < 8 && !node.leaf; depth++) {
+      const bit = 7 - depth;
+      const key = (((r >> bit) & 1) << 2) | (((g >> bit) & 1) << 1) | ((b >> bit) & 1);
+      node = node.children.get(key) || node;
+      if (!node.children.size) break;
+    }
+    indices[i] = node.index ?? 0;
+  }
+  return { palette, indices };
+}
+
 // --- Encode -----------------------------------------------------------------
-function encodePng(width, height, channels, colorType, pixels) {
+// Per-row filter choice (None/Sub/Up/Paeth, minimum sum of absolute
+// signed bytes) instead of filter-none everywhere.
+function filterRows(width, height, channels, pixels, types = [0, 1, 2, 4]) {
   const stride = width * channels;
   const raw = Buffer.alloc((stride + 1) * height);
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a); const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
   for (let y = 0; y < height; y++) {
-    raw[y * (stride + 1)] = 0; // filter: none
-    pixels.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
+    const row = y * stride;
+    const prev = row - stride;
+    let bestType = 0; let bestScore = Infinity; let bestBytes = null;
+    for (const type of types) {
+      const bytes = Buffer.alloc(stride);
+      let score = 0;
+      for (let x = 0; x < stride; x++) {
+        const left = x >= channels ? pixels[row + x - channels] : 0;
+        const up = y > 0 ? pixels[prev + x] : 0;
+        const upLeft = y > 0 && x >= channels ? pixels[prev + x - channels] : 0;
+        const pred = type === 0 ? 0 : type === 1 ? left : type === 2 ? up
+          : paeth(left, up, upLeft);
+        const v = (pixels[row + x] - pred) & 0xff;
+        bytes[x] = v;
+        score += v < 128 ? v : 256 - v;
+      }
+      if (score < bestScore) { bestScore = score; bestType = type; bestBytes = bytes; }
+    }
+    raw[y * (stride + 1)] = bestType;
+    bestBytes.copy(raw, y * (stride + 1) + 1);
   }
+  return raw;
+}
+
+function encodePng(width, height, channels, colorType, pixels) {
+  const q = quantize(pixels, channels);
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8; // bit depth
-  ihdr[9] = colorType;
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', zlib.deflateSync(raw, { level: 9 })),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
+  const parts = [Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])];
+  if (q) {
+    ihdr[9] = 3; // palette
+    parts.push(chunk('IHDR', ihdr), chunk('PLTE', q.palette),
+      chunk('IDAT', zlib.deflateSync(filterRows(width, height, 1, q.indices, [0, 2]), { level: 9 })));
+  } else {
+    ihdr[9] = colorType;
+    parts.push(chunk('IHDR', ihdr),
+      chunk('IDAT', zlib.deflateSync(filterRows(width, height, channels, pixels), { level: 9 })));
+  }
+  parts.push(chunk('IEND', Buffer.alloc(0)));
+  return Buffer.concat(parts);
 }
 
 function main() {
@@ -193,4 +314,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { decodePng, downscale, encodePng };
+module.exports = { decodePng, downscale, encodePng, quantize, filterRows };

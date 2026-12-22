@@ -295,7 +295,7 @@ def test_similar_query_same_category_country_public(monkeypatch):
 def test_site_schema_graph():
     org, website = seo.site_schema(SITE)
     assert org["@type"] == "Organization" and org["name"] == "الحراج بلس"
-    assert org["logo"] == f"{SITE}/logo-haraj.png"
+    assert org["logo"] == f"{SITE}/logo-haraj-512.png"
     assert len(org["areaServed"]) == 7
     assert "sameAs" not in org and "sameAs" not in website
     # No SearchAction: sitelinks search box retired Nov 2024 and

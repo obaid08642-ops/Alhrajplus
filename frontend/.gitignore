@@ -25,3 +25,4 @@ yarn-error.log*
 # generated at build time by scripts/generate-logo-variants.js
 /public/logo-haraj-72.png
 /public/logo-haraj-320.png
+/public/logo-haraj-512.png
