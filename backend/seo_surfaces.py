@@ -823,7 +823,7 @@ def site_schema(site: str) -> list:
         "name": "الحراج بلس",
         "alternateName": "Haraj Plus",
         "url": f"{site}/",
-        "logo": f"{site}/logo-haraj.png",
+        "logo": f"{site}/logo-haraj-512.png",
         "areaServed": [
             {"@type": "Country", "name": COUNTRY_NAMES_EN[cc],
              "identifier": cc}
