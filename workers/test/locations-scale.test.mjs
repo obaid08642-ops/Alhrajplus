@@ -86,7 +86,7 @@ function seededDb() {
   db.exec('PRAGMA foreign_keys = ON');
   for (const f of ['0001_core.sql', '0002_country_isolation.sql',
                    '0004_phase2_listings.sql',
-                   '0025_locations_completeness.sql']) {
+                   '0026_locations_completeness.sql']) {
     db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
   }
   const now = 1700000000000;
@@ -109,13 +109,13 @@ function seededDb() {
   return { db, now };
 }
 
-test('schema 0025: country immutable, links same-country, chain enforced', () => {
+test('schema 0026: country immutable, links same-country, chain enforced', () => {
   const { db, now } = seededDb();
   // Moving a location to another country aborts.
   assert.throws(() => db.prepare(
     "UPDATE locations SET country_code='SA' WHERE id='eg-c-01'").run(),
     /country_isolation/);
-  // Foreign parent aborts (0002) and foreign merged target aborts (0025).
+  // Foreign parent aborts (0002) and foreign merged target aborts (0026).
   assert.throws(() => db.prepare(
     `INSERT INTO locations(id,country_code,parent_id,level,slug,name_ar,created_at,updated_at)
      VALUES ('eg-x','EG','sa-ruh','adm3','eg-x','س',?,?)`).run(now, now),

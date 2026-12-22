@@ -104,7 +104,7 @@ function makeDb() {
     '0005_phase2_engagement.sql', '0006_phase2_discovery.sql',
     '0007_phase2_social.sql', '0008_phase2_jobs.sql',
     '0009_phase2_groupa.sql', '0010_phase2_groupb.sql',
-    '0011_phase2_groupc.sql', '0012_gap_review.sql', '0025_locations_completeness.sql',
+    '0011_phase2_groupc.sql', '0012_gap_review.sql', '0026_locations_completeness.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }

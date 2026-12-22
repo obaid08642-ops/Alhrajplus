@@ -80,7 +80,7 @@ function makeDb() {
   }
   // Gap-review migration (renumbered 0012, after #334's 0009-0011).
   db.exec(readFileSync(new URL('../migrations/0012_gap_review.sql', import.meta.url), 'utf8'));
-  db.exec(readFileSync(new URL('../migrations/0025_locations_completeness.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0026_locations_completeness.sql', import.meta.url), 'utf8'));
   const now = Date.now();
   const ins = (sql, ...v) => db.prepare(sql).run(...v);
   ins("INSERT OR IGNORE INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);

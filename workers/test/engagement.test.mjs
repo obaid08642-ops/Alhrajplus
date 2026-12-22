@@ -75,7 +75,7 @@ function makeDb() {
     '0002_country_isolation.sql',
     '0002_mfa.sql',
     '0004_phase2_listings.sql',
-    '0005_phase2_engagement.sql', '0012_gap_review.sql', '0025_locations_completeness.sql',
+    '0005_phase2_engagement.sql', '0012_gap_review.sql', '0026_locations_completeness.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
