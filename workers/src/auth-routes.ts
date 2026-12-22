@@ -73,10 +73,109 @@ function present(v: string | undefined): v is string {
   return typeof v === 'string' && v.trim().length > 0;
 }
 
+// --- Malformed-input containment helpers (2026-12-22 hardening) ---
+// DB rows, write results and env bindings are untrusted shapes at runtime:
+// a garbage row must fail closed, never mint a session, fake a success, or
+// throw out of the handler (leaking internals / breaking JSON encoding).
+const MAX_BODY_BYTES = 65536;
+const CONTROL_OR_BIDI_RE = /[\u0000-\u0020\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/;
+const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+const ROLES = ['user', 'moderator', 'admin'];
+const PURPOSES = ['login', 'register', 'verify_contact'];
+
+function isRow(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+function cleanId(v: unknown): v is string {
+  return typeof v === 'string' && ID_RE.test(v);
+}
+function cleanInt(v: unknown, min: number, max: number): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
+}
+// Strict D1 write result: meta.changes must be a real non-negative integer.
+// String/BigInt/NaN/missing changes are malformed, never a fake success.
+function metaChanges(result: unknown): number | null {
+  if (!isRow(result) || !isRow(result.meta)) return null;
+  return cleanInt(result.meta.changes, 0, 1000000000) ? result.meta.changes : null;
+}
+function dbOk(db: unknown): db is D1Database {
+  return !!db && typeof (db as D1Database).prepare === 'function';
+}
+// A short/control-laden signing key is not a configured key (MFA gate
+// already requires >= 32 chars); never sign or verify with a weak key.
+function signingKeyOk(v: string | undefined): v is string {
+  return present(v) && v.length >= 32 && !/[\u0000-\u001f\u007f]/.test(v);
+}
+function internalError(): Response {
+  return errorJson(500, 'internal_error', 'internal_error');
+}
+
+// Duplicate top-level JSON keys: JSON.parse silently keeps the last value,
+// so {"channel":"email","channel":"telegram"} would smuggle a second,
+// conflicting instruction past validation. Reject any repeated key.
+function hasDuplicateTopLevelKeys(text: string): boolean {
+  const seen = new Set<string>();
+  let depth = 0;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < text.length) {
+        if (text[j] === '\\') j += 2;
+        else if (text[j] === '"') break;
+        else j++;
+      }
+      if (depth === 1) {
+        let k = j + 1;
+        while (k < text.length && ' \t\n\r'.includes(text[k] ?? '')) k++;
+        if (text[k] === ':') {
+          let key: unknown;
+          try { key = JSON.parse(text.slice(i, j + 1)); } catch { return true; }
+          if (typeof key !== 'string' || seen.has(key)) return true;
+          seen.add(key);
+        }
+      }
+      i = j + 1;
+      continue;
+    }
+    if (ch === '{' || ch === '[') depth++;
+    else if (ch === '}' || ch === ']') depth--;
+    i++;
+  }
+  return false;
+}
+
 async function readBody(request: Request): Promise<OtpBody | null> {
   try {
-    const text = await request.text();
-    if (text.length > 65536) return null;
+    // Stream with a hard byte cap: text.length counts UTF-16 code units,
+    // so a multibyte body could exceed 65,536 bytes while passing a
+    // character check, and an unbounded read buffers the whole upload.
+    let text: string;
+    const stream = request.body;
+    if (stream && typeof stream.getReader === 'function') {
+      const reader = stream.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_BODY_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          return null;
+        }
+        chunks.push(value);
+      }
+      const buf = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
+      text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    } else {
+      text = await request.text();
+      if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return null;
+    }
+    if (hasDuplicateTopLevelKeys(text)) return null;
     const parsed: unknown = JSON.parse(text);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return parsed as OtpBody;
@@ -87,6 +186,15 @@ async function readBody(request: Request): Promise<OtpBody | null> {
   }
 }
 
+// normalizeIdentifier trims/lowercases but its email pattern admits
+// control, bidi-override and zero-width characters inside the address;
+// those must never be stored as an identity or sent to a provider.
+function cleanDestination(channel: OtpChannel, raw: unknown): string | null {
+  const destination = normalizeIdentifier(channel, raw);
+  if (!destination || CONTROL_OR_BIDI_RE.test(destination)) return null;
+  return destination;
+}
+
 function parseChannel(raw: unknown): OtpChannel | null {
   return typeof raw === 'string' && (OTP_CHANNELS as readonly string[]).includes(raw)
     ? (raw as OtpChannel)
@@ -94,11 +202,28 @@ function parseChannel(raw: unknown): OtpChannel | null {
 }
 
 // Explicit country must be supported (400, never silent substitution);
-// absent country falls back to the deployment default, then EG.
-function resolveCountry(body: OtpBody, env: Env): string | null {
-  const explicit = body.country ?? body.country_code;
-  if (explicit !== undefined && explicit !== null) return parseSupportedCountry(explicit);
-  return parseSupportedCountry(env.DEFAULT_COUNTRY) ?? 'EG';
+// absent country falls back to the deployment default, then EG. Every
+// explicit spelling (body country / country_code, query country /
+// country_code / cc) must agree: a conflicting or unsupported alias is
+// rejected, never silently ignored in favour of another value, and an
+// explicit null is malformed rather than a silent default.
+function resolveCountry(body: OtpBody, env: Env, request?: Request): string | null {
+  const explicit: unknown[] = [];
+  if (body.country !== undefined) explicit.push(body.country);
+  if (body.country_code !== undefined) explicit.push(body.country_code);
+  if (request) {
+    let params: URLSearchParams;
+    try { params = new URL(request.url).searchParams; } catch { return null; }
+    for (const name of ['country', 'country_code', 'cc']) {
+      const values = params.getAll(name);
+      if (values.length > 1) return null;
+      if (values.length === 1) explicit.push(values[0]);
+    }
+  }
+  if (explicit.length === 0) return parseSupportedCountry(env.DEFAULT_COUNTRY) ?? 'EG';
+  const parsed = explicit.map((v) => parseSupportedCountry(v));
+  if (parsed.some((v) => v === null)) return null;
+  return new Set(parsed).size === 1 ? (parsed[0] ?? null) : null;
 }
 
 async function ipHash(request: Request, env: Env): Promise<string | null> {
@@ -112,10 +237,17 @@ async function ipHash(request: Request, env: Env): Promise<string | null> {
 }
 
 function providerConfigured(channel: OtpChannel, env: Env): boolean {
+  // Config values are interpolated into an Authorization header / a URL
+  // path; whitespace, control characters or path/query separators in them
+  // are a malformed deployment, answered honestly as not configured.
+  const cleanSecret = (v: string | undefined): v is string =>
+    present(v) && !/[\s\u0000-\u001f\u007f]/.test(v);
   if (channel === 'email') {
-    return present(env.EMAIL_OTP_FROM) && (present(env.RESEND_API_KEY) || present(env.EMAIL_API_KEY));
+    return present(env.EMAIL_OTP_FROM) &&
+      !/[\u0000-\u001f\u007f]/.test(env.EMAIL_OTP_FROM) &&
+      (cleanSecret(env.RESEND_API_KEY) || cleanSecret(env.EMAIL_API_KEY));
   }
-  return present(env.TELEGRAM_BOT_TOKEN);
+  return cleanSecret(env.TELEGRAM_BOT_TOKEN) && !/[/?#\\]/.test(env.TELEGRAM_BOT_TOKEN);
 }
 
 function notConfigured(channel: OtpChannel): Response {
@@ -165,20 +297,28 @@ async function sendOtpCode(
 }
 
 export async function handleOtpRequest(request: Request, env: Env): Promise<Response> {
+  try {
+    return await handleOtpRequestInner(request, env);
+  } catch {
+    return internalError();
+  }
+}
+
+async function handleOtpRequestInner(request: Request, env: Env): Promise<Response> {
   const body = await readBody(request);
   if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
   const channel = parseChannel(body.channel);
   if (!channel) return errorJson(400, 'invalid_channel', 'invalid_channel');
-  const destination = normalizeIdentifier(channel, body.identifier);
+  const destination = cleanDestination(channel, body.identifier);
   if (!destination) return errorJson(400, 'invalid_identifier', 'invalid_identifier');
-  if (resolveCountry(body, env) === null) {
+  if (resolveCountry(body, env, request) === null) {
     return errorJson(400, 'country_unsupported', 'country_unsupported');
   }
   const purpose = body.purpose === undefined ? 'login' : body.purpose;
   if (purpose !== 'login' && purpose !== 'register' && purpose !== 'verify_contact') {
     return errorJson(400, 'invalid_purpose', 'invalid_purpose');
   }
-  if (!env.DB || !providerConfigured(channel, env) || !present(env.SESSION_SIGNING_KEY)) {
+  if (!dbOk(env.DB) || !providerConfigured(channel, env) || !signingKeyOk(env.SESSION_SIGNING_KEY)) {
     return notConfigured(channel);
   }
 
@@ -202,10 +342,20 @@ export async function handleOtpRequest(request: Request, env: Env): Promise<Resp
         .bind(hashedIp, hourAgoMs)
         .first<{ n: number }>()
     : null;
+  // Rate-limit rows are trusted for a security decision, so their shape
+  // is validated strictly: a garbage count/timestamp must not coerce to
+  // NaN and silently bypass the cooldown or hourly ceilings.
+  const lastOk = last === null || last === undefined ||
+    (isRow(last) && cleanInt(last.created_at, 0, nowMs + 5 * 60 * 1000));
+  const countOk = (row: unknown): row is { n: number } =>
+    isRow(row) && cleanInt(row.n, 0, 1000000);
+  if (!lastOk || !countOk(byIdentifier) || (hashedIp !== null && !countOk(byIp))) {
+    return internalError();
+  }
   const decision = otpRequestDecision({
     nowMs,
     lastCreatedAtMs: last?.created_at ?? null,
-    countLastHourForIdentifier: byIdentifier?.n ?? 0,
+    countLastHourForIdentifier: byIdentifier.n,
     countLastHourForIp: byIp?.n ?? 0,
   });
   if (!decision.allowed) {
@@ -248,7 +398,9 @@ export async function handleOtpRequest(request: Request, env: Env): Promise<Resp
       hashedIp, hashedIp, hourAgoMs, OTP_MAX_PER_IP_PER_HOUR,
     )
     .run();
-  if ((inserted.meta?.changes ?? 0) !== 1) {
+  const insertedChanges = metaChanges(inserted);
+  if (insertedChanges === null) return internalError();
+  if (insertedChanges !== 1) {
     return json(
       { detail: 'rate_limited', code: 'rate_limited', reason: 'concurrent_request',
         retry_after_seconds: Math.round(OTP_RESEND_COOLDOWN_MS / 1000) },
@@ -259,18 +411,34 @@ export async function handleOtpRequest(request: Request, env: Env): Promise<Resp
   }
   // A fresh code supersedes every earlier unconsumed code for this
   // destination: otherwise consuming the newest resurrects an older
-  // still-valid code as a second login (replay chain).
-  await env.DB.prepare(
-    'UPDATE otp_challenges SET consumed_at = ? WHERE channel = ? AND destination = ? AND consumed_at IS NULL AND id <> ?',
-  ).bind(nowMs, channel, destination, challenge.id).run();
+  // still-valid code as a second login (replay chain). If superseding
+  // cannot be proven, do not send: invalidate the fresh challenge
+  // (best effort) and fail closed instead of leaving two live codes.
+  let superseded: number | null = null;
+  try {
+    superseded = metaChanges(await env.DB.prepare(
+      'UPDATE otp_challenges SET consumed_at = ? WHERE channel = ? AND destination = ? AND consumed_at IS NULL AND id <> ?',
+    ).bind(nowMs, channel, destination, challenge.id).run());
+  } catch { superseded = null; }
+  if (superseded === null) {
+    try {
+      await env.DB.prepare('UPDATE otp_challenges SET consumed_at = ? WHERE id = ?')
+        .bind(Date.now(), challenge.id).run();
+    } catch { /* best effort; the code was never sent */ }
+    return internalError();
+  }
 
   const sent = await sendOtpCode(channel, destination, challenge.code, env);
   if (!sent) {
     // Invalidate the challenge so an undelivered code can never be used,
     // and say so honestly instead of reporting a success that did not happen.
-    await env.DB.prepare('UPDATE otp_challenges SET consumed_at = ? WHERE id = ?')
-      .bind(Date.now(), challenge.id)
-      .run();
+    let invalidated: number | null = null;
+    try {
+      invalidated = metaChanges(await env.DB.prepare(
+        'UPDATE otp_challenges SET consumed_at = ? WHERE id = ?',
+      ).bind(Date.now(), challenge.id).run());
+    } catch { invalidated = null; }
+    if (invalidated !== 1) return internalError();
     return errorJson(502, 'provider_send_failed', 'provider_send_failed', { channel });
   }
 
@@ -292,7 +460,37 @@ type IdentityLookup =
   | { kind: 'user'; user: UserDbRow }
   | { kind: 'blocked'; status: string }
   | { kind: 'unverified_email_conflict' }
+  | { kind: 'malformed' }
   | { kind: 'none' };
+
+// A user row that will be signed into a session JWT and echoed as JSON
+// must have exactly the stored shapes: supported country, known role,
+// plain string/null contact fields. Garbage (BigInt/object/unsupported
+// country/invented role) fails closed instead of being minted or
+// crashing JSON encoding after the session row was already written.
+function cleanUserRow(v: unknown): UserDbRow | null {
+  if (!isRow(v) || !cleanId(v.id)) return null;
+  if (typeof v.country_code !== 'string' ||
+      parseSupportedCountry(v.country_code) !== v.country_code) return null;
+  if (typeof v.display_name !== 'string' || v.display_name.length > 500 ||
+      CONTROL_OR_BIDI_RE.test(v.display_name.replace(/ /g, ''))) return null;
+  if (!(v.email === null || (typeof v.email === 'string' && v.email.length <= 254 &&
+      !CONTROL_OR_BIDI_RE.test(v.email)))) return null;
+  if (!(v.phone_e164 === null || (typeof v.phone_e164 === 'string' &&
+      /^\+[1-9]\d{6,14}$/.test(v.phone_e164)))) return null;
+  if (typeof v.role !== 'string' || !ROLES.includes(v.role)) return null;
+  if (v.status !== 'active') return null;
+  return {
+    id: v.id, country_code: v.country_code, display_name: v.display_name,
+    email: v.email as string | null, phone_e164: v.phone_e164 as string | null,
+    role: v.role, status: v.status,
+  };
+}
+function cleanIdentityRow(v: unknown): { user_id: string } | null | 'malformed' {
+  if (v === null || v === undefined) return null;
+  if (!isRow(v) || !cleanId(v.user_id)) return 'malformed';
+  return { user_id: v.user_id };
+}
 
 async function findUserForIdentity(
   db: D1Database,
@@ -300,20 +498,25 @@ async function findUserForIdentity(
   destination: string,
 ): Promise<IdentityLookup> {
   const provider = channel === 'email' ? 'email_otp' : 'telegram_otp';
-  const identity = await db
+  const identity = cleanIdentityRow(await db
     .prepare('SELECT user_id FROM identities WHERE provider = ? AND provider_subject = ?')
     .bind(provider, destination)
-    .first<{ user_id: string }>();
+    .first<{ user_id: string }>());
+  if (identity === 'malformed') return { kind: 'malformed' };
   if (identity) {
-    const user = await db
+    const rawUser: unknown = await db
       .prepare(`SELECT ${USER_COLUMNS}, deleted_at FROM users WHERE id = ?`)
       .bind(identity.user_id)
       .first<UserDbRow & { deleted_at: number | null }>();
     // Retained identity of a deleted/banned account must never fork a
     // fresh account on every login, nor resurrect the old one.
-    if (!user || user.deleted_at !== null || user.status !== 'active') {
-      return { kind: 'blocked', status: user?.status ?? 'deleted' };
+    if (!isRow(rawUser) || rawUser.deleted_at !== null || rawUser.status !== 'active') {
+      return { kind: 'blocked',
+        status: isRow(rawUser) && typeof rawUser.status === 'string' ? rawUser.status : 'deleted' };
     }
+    const user = cleanUserRow(rawUser);
+    // The row must be the identity's own user, never a different account.
+    if (!user || user.id !== identity.user_id) return { kind: 'malformed' };
     return { kind: 'user', user };
   }
   if (channel === 'email') {
@@ -321,35 +524,57 @@ async function findUserForIdentity(
     // email is already verified. An unverified email on an account
     // created through another identity is a pre-hijack vector: proving
     // mailbox ownership must not hand over (or be handed) that account.
-    const user = await db
+    const rawUser: unknown = await db
       .prepare(
         `SELECT ${USER_COLUMNS}, email_verified_at FROM users WHERE email = ? AND deleted_at IS NULL`,
       )
       .bind(destination)
       .first<UserDbRow & { email_verified_at: number | null }>();
-    if (!user) return { kind: 'none' };
-    if (user.status !== 'active') return { kind: 'blocked', status: user.status };
-    if (user.email_verified_at === null) return { kind: 'unverified_email_conflict' };
+    if (rawUser === null || rawUser === undefined) return { kind: 'none' };
+    if (!isRow(rawUser)) return { kind: 'malformed' };
+    if (rawUser.status !== 'active') {
+      return { kind: 'blocked',
+        status: typeof rawUser.status === 'string' ? rawUser.status : 'deleted' };
+    }
+    // Only a real verification timestamp counts as verified; garbage in
+    // that column is unverified, never a pre-hijack link.
+    if (!cleanInt(rawUser.email_verified_at, 1, 253402300799999)) {
+      return { kind: 'unverified_email_conflict' };
+    }
+    const user = cleanUserRow(rawUser);
+    if (!user || user.email !== destination) return { kind: 'malformed' };
     return { kind: 'user', user };
   }
   return { kind: 'none' };
 }
 
 export async function handleOtpVerify(request: Request, env: Env): Promise<Response> {
+  try {
+    return await handleOtpVerifyInner(request, env);
+  } catch {
+    return internalError();
+  }
+}
+
+async function handleOtpVerifyInner(request: Request, env: Env): Promise<Response> {
   const body = await readBody(request);
   if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
   const channel = parseChannel(body.channel);
   if (!channel) return errorJson(400, 'invalid_channel', 'invalid_channel');
-  const destination = normalizeIdentifier(channel, body.identifier);
+  const destination = cleanDestination(channel, body.identifier);
   if (!destination) return errorJson(400, 'invalid_identifier', 'invalid_identifier');
-  const country = resolveCountry(body, env);
+  const country = resolveCountry(body, env, request);
   if (country === null) return errorJson(400, 'country_unsupported', 'country_unsupported');
-  if (!env.DB || !present(env.SESSION_SIGNING_KEY)) return notConfigured(channel);
+  if (body.platform !== undefined && body.platform !== 'web' &&
+      body.platform !== 'android' && body.platform !== 'ios') {
+    return errorJson(400, 'invalid_platform', 'invalid_platform');
+  }
+  if (!dbOk(env.DB) || !signingKeyOk(env.SESSION_SIGNING_KEY)) return notConfigured(channel);
   const db = env.DB;
   const signingKey = env.SESSION_SIGNING_KEY;
   const nowMs = Date.now();
 
-  const row = await db
+  const rawRow: unknown = await db
     .prepare(
       `SELECT id, channel, destination, purpose, code_hash, attempts, max_attempts,
               expires_at, consumed_at
@@ -359,6 +584,27 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
     )
     .bind(channel, destination)
     .first<ChallengeDbRow>();
+  // The stored row decides lockout/expiry, so validate it strictly and
+  // bind it to THIS channel+destination: a mismatched or garbage row
+  // (string/negative attempts, huge max_attempts, Infinity expiry,
+  // object id) is one generic invalid_code, never a session and never
+  // an attempt increment against a garbage id.
+  const row: ChallengeDbRow | null =
+    rawRow === null || rawRow === undefined ? null
+    : isRow(rawRow) && cleanId(rawRow.id) &&
+        rawRow.channel === channel && rawRow.destination === destination &&
+        typeof rawRow.purpose === 'string' && PURPOSES.includes(rawRow.purpose) &&
+        typeof rawRow.code_hash === 'string' && rawRow.code_hash.length >= 1 &&
+        rawRow.code_hash.length <= 512 && !CONTROL_OR_BIDI_RE.test(rawRow.code_hash) &&
+        cleanInt(rawRow.max_attempts, 1, 20) &&
+        cleanInt(rawRow.attempts, 0, rawRow.max_attempts) &&
+        cleanInt(rawRow.expires_at, 1, nowMs + 24 * 60 * 60 * 1000) &&
+        rawRow.consumed_at === null
+      ? (rawRow as unknown as ChallengeDbRow)
+      : null;
+  if (rawRow !== null && rawRow !== undefined && row === null) {
+    return errorJson(400, 'invalid_code', 'invalid_code', { attempts_remaining: 0 });
+  }
   const verdict = await verifyOtpChallenge(
     row
       ? {
@@ -380,12 +626,16 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
     if (row && !purposeMismatch && verdict.attempts > row.attempts) {
       // Atomic increment: concurrent guesses each count, so parallel
       // requests cannot race past max_attempts on a stale read.
-      await db
+      const incremented = metaChanges(await db
         .prepare(
           'UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ? AND consumed_at IS NULL AND attempts < max_attempts',
         )
         .bind(row.id)
-        .run();
+        .run());
+      // An uncounted guess is a brute-force hole: if the increment did
+      // not provably land, fail closed instead of reporting a remaining
+      // count that was never persisted.
+      if (incremented !== 1) return internalError();
     }
     // One generic error: expired vs locked vs wrong is not distinguishable.
     return errorJson(400, 'invalid_code', 'invalid_code', {
@@ -394,6 +644,7 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
   }
 
   const lookup = await findUserForIdentity(db, channel, destination);
+  if (lookup.kind === 'malformed') return internalError();
   if (lookup.kind === 'blocked') {
     return errorJson(403, 'account_not_active', 'account_not_active');
   }
@@ -404,11 +655,11 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
   if (!user) {
     // users.country_code FKs into countries; if the country is not seeded
     // yet, say so (503) BEFORE consuming the code so it stays usable.
-    const seeded = await db
+    const seeded: unknown = await db
       .prepare('SELECT code FROM countries WHERE code = ? AND is_active = 1')
       .bind(country)
       .first<{ code: string }>();
-    if (!seeded) {
+    if (!isRow(seeded) || seeded.code !== country) {
       return errorJson(503, 'country_not_configured', 'country_not_configured', { country });
     }
   }
@@ -418,7 +669,9 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
     .prepare('UPDATE otp_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL')
     .bind(nowMs, row.id)
     .run();
-  if (consumed.meta.changes !== 1) return errorJson(400, 'invalid_code', 'invalid_code');
+  const consumedChanges = metaChanges(consumed);
+  if (consumedChanges === null) return internalError();
+  if (consumedChanges !== 1) return errorJson(400, 'invalid_code', 'invalid_code');
 
   if (!user) {
     const newUser: UserDbRow = {
@@ -431,7 +684,7 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
       status: 'active',
     };
     try {
-      await db
+      const userInserted = metaChanges(await db
         .prepare(
           `INSERT INTO users
              (id, country_code, display_name, email, phone_e164, locale, role,
@@ -449,11 +702,13 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
           nowMs,
           nowMs,
         )
-        .run();
+        .run());
+      if (userInserted !== 1) throw new Error('user_insert_not_applied');
       user = newUser;
     } catch {
       // Unique-email race: another request created/linked the account first.
       const raced = await findUserForIdentity(db, channel, destination);
+      if (raced.kind === 'malformed') return internalError();
       user = raced.kind === 'user' ? raced.user : null;
       if (!user) return errorJson(500, 'internal_error', 'internal_error');
     }
@@ -464,16 +719,17 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
   }
 
   const provider = channel === 'email' ? 'email_otp' : 'telegram_otp';
-  const existingIdentity = await db
+  const existingIdentity = cleanIdentityRow(await db
     .prepare('SELECT user_id FROM identities WHERE provider = ? AND provider_subject = ?')
     .bind(provider, destination)
-    .first<{ user_id: string }>();
+    .first<{ user_id: string }>());
+  if (existingIdentity === 'malformed') return internalError();
   if (existingIdentity && existingIdentity.user_id !== user.id) {
     return errorJson(409, 'identity_already_linked', 'identity_already_linked');
   }
   if (!existingIdentity) {
     try {
-      await db
+      const identityInserted = metaChanges(await db
         .prepare(
           `INSERT INTO identities
              (id, user_id, provider, provider_subject, email, phone_e164,
@@ -489,24 +745,26 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
           nowMs,
           nowMs,
         )
-        .run();
+        .run());
+      if (identityInserted !== 1) throw new Error('identity_insert_not_applied');
     } catch {
-      const raced = await db
+      const raced = cleanIdentityRow(await db
         .prepare('SELECT user_id FROM identities WHERE provider = ? AND provider_subject = ?')
         .bind(provider, destination)
-        .first<{ user_id: string }>();
-      if (!raced || raced.user_id !== user.id) {
+        .first<{ user_id: string }>());
+      if (!raced || raced === 'malformed' || raced.user_id !== user.id) {
         return errorJson(409, 'identity_already_linked', 'identity_already_linked');
       }
     }
   }
-  await db
+  const identityTouched = metaChanges(await db
     .prepare(
       'UPDATE identities SET last_used_at = ? WHERE provider = ? AND provider_subject = ? AND user_id = ?',
     )
     .bind(nowMs, provider, destination, user.id)
-    .run();
-  await db
+    .run());
+  if (identityTouched !== 1) return internalError();
+  const userTouched = metaChanges(await db
     .prepare(
       `UPDATE users
           SET last_seen_at = ?, updated_at = ?,
@@ -515,10 +773,14 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
         WHERE id = ?`,
     )
     .bind(nowMs, nowMs, channel, nowMs, user.id)
-    .run();
+    .run());
+  if (userTouched !== 1) return internalError();
 
   const mfaGate = await mfaGateResponse(env, db, user);
-  if (mfaGate) return mfaGate;
+  if (mfaGate !== null && mfaGate !== undefined) {
+    if (!(mfaGate instanceof Response)) return internalError();
+    return mfaGate;
+  }
 
   const sessionId = crypto.randomUUID();
   const accessToken = await signSessionJwt(
@@ -535,7 +797,7 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
     body.platform === 'web' || body.platform === 'android' || body.platform === 'ios'
       ? body.platform
       : null;
-  await db
+  const sessionInserted = metaChanges(await db
     .prepare(
       `INSERT INTO sessions
          (id, user_id, token_hash, refresh_hash, device_label, platform,
@@ -553,7 +815,11 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
       nowMs,
       nowMs + SESSION_REFRESH_TTL_SECONDS * 1000,
     )
-    .run();
+    .run());
+  // Never hand out tokens for a session row that was not provably
+  // stored: authenticateRequest would reject them anyway, and reporting
+  // success would be a fake login.
+  if (sessionInserted !== 1) return internalError();
 
   // Legacy login/register shape: { user, access_token, refresh_token }.
   return jsonNoStore({
@@ -583,9 +849,19 @@ export type AuthState =
 // no signing key configured) is distinct from 'invalid' so the router can
 // answer an honest 501 instead of pretending the token was checked.
 export async function authenticateRequest(request: Request, env: Env): Promise<AuthState> {
+  try {
+    return await authenticateRequestInner(request, env);
+  } catch {
+    // Containment: a DB/crypto failure is never a valid session and
+    // never throws into the router.
+    return { state: 'invalid' };
+  }
+}
+
+async function authenticateRequestInner(request: Request, env: Env): Promise<AuthState> {
   const token = bearerToken(request.headers.get('authorization'));
   if (!token) return { state: 'none' };
-  if (!present(env.SESSION_SIGNING_KEY)) return { state: 'unverifiable' };
+  if (!signingKeyOk(env.SESSION_SIGNING_KEY)) return { state: 'unverifiable' };
   const verdict = await verifySessionJwt(token, env.SESSION_SIGNING_KEY, {
     nowMs: Date.now(),
     expectedType: 'access',
@@ -595,15 +871,26 @@ export async function authenticateRequest(request: Request, env: Env): Promise<A
   // deletion must kill the access token immediately, on Phase 2 routes
   // exactly as on Phase 1 routes (session-account authenticate()).
   const claims = verdict.claims;
-  if (typeof claims.sid !== 'string' || !claims.sid) return { state: 'invalid' };
+  // Every token this system mints carries clean sub/sid, a supported
+  // country and a known role; anything else is malformed, not a session
+  // with silently-null country/role for downstream isolation checks.
+  if (!cleanId(claims.sid) || !cleanId(claims.sub)) return { state: 'invalid' };
   const country = parseSupportedCountry(
     typeof claims.country === 'string' ? claims.country : null,
   );
-  const db =
-    (country ? (env as unknown as Record<string, D1Database | undefined>)[`DB_${country}`] : undefined) ??
-    env.DB;
-  if (!db) return { state: 'unverifiable' };
-  const session = await db
+  if (!country || claims.country !== country) return { state: 'invalid' };
+  if (typeof claims.role !== 'string' || !ROLES.includes(claims.role)) {
+    return { state: 'invalid' };
+  }
+  const countryDb = (env as unknown as Record<string, unknown>)[`DB_${country}`];
+  // A configured-but-malformed country DB is unverifiable; falling back
+  // to the default DB would break country isolation.
+  if (countryDb !== undefined && countryDb !== null && !dbOk(countryDb)) {
+    return { state: 'unverifiable' };
+  }
+  const db = dbOk(countryDb) ? countryDb : env.DB;
+  if (!dbOk(db)) return { state: 'unverifiable' };
+  const session: unknown = await db
     .prepare(
       'SELECT user_id, token_hash, expires_at, revoked_at FROM sessions WHERE id = ?',
     )
@@ -612,10 +899,12 @@ export async function authenticateRequest(request: Request, env: Env): Promise<A
       user_id: string; token_hash: string; expires_at: number; revoked_at: number | null;
     }>();
   if (
-    !session ||
+    !isRow(session) ||
     session.user_id !== claims.sub ||
     session.revoked_at !== null ||
+    !cleanInt(session.expires_at, 1, 253402300799999) ||
     session.expires_at <= Date.now() ||
+    typeof session.token_hash !== 'string' ||
     session.token_hash !== (await sha256Hex(token))
   ) {
     return { state: 'invalid' };
