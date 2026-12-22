@@ -1,0 +1,15 @@
+# WRITTEN, NOT RUN. EG seed listing must never appear under SA and
+# vice versa; picked photo uploads as 1600 WebP + 400 thumb.
+appId: com.alhrajplus.app
+---
+- launchApp
+- tapOn: { id: "country-picker" }
+- tapOn: "مصر"
+- assertVisible: "إعلان بذرة مصر"
+- tapOn: { id: "country-picker" }
+- tapOn: "السعودية"
+- assertNotVisible: "إعلان بذرة مصر"
+- assertVisible: "إعلان بذرة السعودية"
+- tapOn: { id: "tab-post" }
+- tapOn: { id: "post-pick-image" }
+- assertVisible: { id: "post-image-thumb" }

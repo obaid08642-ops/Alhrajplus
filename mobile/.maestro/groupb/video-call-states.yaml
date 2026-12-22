@@ -1,0 +1,16 @@
+# WRITTEN, NOT RUN. Two-device harness; TURN note must show while
+# ice-servers returns STUN-only (honest unconfigured state).
+appId: com.alhrajplus.app
+---
+- launchApp
+- tapOn: { id: "tab-chat" }
+- tapOn: { id: "chat-convo-first" }
+- tapOn: { id: "video-call-btn" }
+- assertVisible: { id: "video-call-panel" }
+- assertVisible: { id: "video-call-status" }
+- assertVisible: { id: "video-call-turn-note" }
+- tapOn: { id: "video-call-mute" }
+- tapOn: { id: "video-call-camera" }
+- tapOn: { id: "video-call-switch" }
+- tapOn: { id: "video-call-hangup" }
+- assertNotVisible: { id: "video-call-panel" }

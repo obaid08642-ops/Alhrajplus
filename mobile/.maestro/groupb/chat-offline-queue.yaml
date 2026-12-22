@@ -1,0 +1,15 @@
+# WRITTEN, NOT RUN (group B gate). Requires logged-in seed convo.
+appId: com.alhrajplus.app
+---
+- launchApp
+- tapOn: { id: "tab-chat" }
+- tapOn: { id: "chat-convo-first" }
+- tapOn: { id: "chat-input" }
+- inputText: "رسالة أوفلاين للاختبار"
+# Harness: enable airplane mode before send, then disable after.
+- tapOn: { id: "chat-send" }
+- assertVisible: { id: "chat-msg-queued" }
+- assertVisible: "في الانتظار"
+# Harness: disable airplane mode; queued msg flushes exactly once.
+- assertVisible: { id: "chat-msg-sent" }
+- assertNotVisible: { id: "chat-msg-queued" }
