@@ -124,3 +124,7 @@ export const PASSWORD_PBKDF2_ITERATIONS: number;
 export function validatePassword(pw: unknown): string | null;
 export function hashPassword(password: string, iterations?: number): Promise<string>;
 export function verifyPassword(password: unknown, stored: unknown): Promise<boolean>;
+export const DUMMY_PASSWORD_HASH: string;
+export declare function passwordAuthMode(
+  env: Record<string, string | undefined> | null | undefined,
+): 'otp_only' | 'local_pbkdf2' | 'external';
