@@ -58,6 +58,7 @@ import { handlePhase5TrustRoute } from './phase5-trust.ts';
 import { handlePhase5AdminRoute, runPhase5Cron } from './phase5-admin.ts';
 import { handlePhase6Route, runPhase6Cron } from './phase6-notifications.ts';
 import { handlePhase7Route, runPhase7Cron } from './phase7-seo.ts';
+import { handleGapRoute } from './gap-routes.ts';
 import { rateLimitResponse } from './rate-limit.ts';
 import {
   TokenBucketLimiter, bodyTooLarge, cacheableRequest, cacheableResponse,
@@ -751,6 +752,13 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   // HTML /listing/{ref} page cannot be swallowed by API listing routes.
   const phase7 = await dispatch(() => handlePhase7Route(request, env, url));
   if (phase7 !== null) return phase7;
+
+  // Gap routes (2026-12-22 re-audit): users/me update, price-alerts,
+  // watches, licence/trust/verification/seriousness, risk-preview,
+  // notification settings, locations admin. Before listings so
+  // /api/listings/risk-preview is never read as a listing id.
+  const gapResponse = await dispatch(() => handleGapRoute(request, env, url));
+  if (gapResponse !== null) return gapResponse;
 
   const listingsResponse = await dispatch(() => handleListingsRoute(request, env, url));
   if (listingsResponse !== null) return listingsResponse;
