@@ -71,7 +71,7 @@ function safeReason(reason) {
 function unsupportedReasonLabel(reason) {
     return Object.prototype.hasOwnProperty.call(UNSUPPORTED_REASONS, reason)
         ? UNSUPPORTED_REASONS[reason]
-        : "غير مدعوم في هذا المتصفح";
+        : null;
 }
 
 function safeSupported() {
@@ -176,7 +176,8 @@ export default function NotificationsPanel() {
                                     {(() => {
                                         let reason = "";
                                         try { reason = getWebPushUnsupportedReason(); } catch (_) { reason = ""; }
-                                        return tr(unsupportedReasonLabel(reason));
+                                        const label = unsupportedReasonLabel(reason);
+                                        return label ? tr(label) : tr("غير مدعوم في هذا المتصفح");
                                     })()}
                                 </>
                             )}
