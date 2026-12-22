@@ -55,6 +55,8 @@ import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 import { trackEvent, getAnalyticsIds } from "@/lib/analytics";
 import { toast } from "sonner";
 import SafetyNotice from "@/components/SafetyNotice";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import { guestGate, stashPendingAction } from "@/lib/guestGate";
 
 
 function buildLocationIcon() {
@@ -231,6 +233,31 @@ export default function ListingDetail() {
         return () => window.clearTimeout(timer);
     }, [comments, location.search]);
 
+    // Guest return-to-action: stash the gated action (OAuth path) and
+    // carry its resume target in ?returnTo= (password path), so after
+    // sign-in the original action resumes instead of just the page.
+    const goLoginForAction = (action) => {
+        const ctx = { listingId: id, sellerId: listing?.user_id };
+        stashPendingAction(window.localStorage, action, ctx);
+        const target = guestGate(action, null, ctx).returnTo || `/listing/${id}`;
+        return nav(`/login?returnTo=${encodeURIComponent(target)}`);
+    };
+    useEffect(() => {
+        if (!user || !listing) return;
+        const resume = new URLSearchParams(location.search).get("resume");
+        if (!resume) return;
+        window.history.replaceState({}, "", `/listing/${id}`);
+        if (resume === "reveal_number") setShowPhone(true);
+        else if (resume === "contact" && listing.user_id && listing.user_id !== user.id) {
+            nav(`/chat?to=${listing.user_id}&listing=${listing.id}`);
+        } else if (resume === "comment") {
+            setTimeout(() => document.querySelector('[data-testid="listing-comment-input"]')
+                ?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+            setTimeout(() => document.querySelector('[data-testid="listing-comment-input"]')?.focus(), 450);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user, listing?.id]);
+
     const toggleFollow = async () => {
         if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
         try {
@@ -267,7 +294,7 @@ export default function ListingDetail() {
     const ts = new Date(listing.created_at);
 
     const startChat = () => {
-        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
+        if (!user) return goLoginForAction("contact");
         trackEvent("chat_started", { listing_id: listing.id, category: listing.category, country_code: listing.country_code });
         nav(`/chat?to=${listing.user_id}&listing=${listing.id}`);
     };
@@ -291,7 +318,7 @@ export default function ListingDetail() {
     };
     const submitComment = async (e) => {
         e.preventDefault();
-        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
+        if (!user) return goLoginForAction("comment");
         const text = commentText.trim();
         if (!text) return;
         setCommentBusy(true); setCommentError("");
@@ -323,7 +350,7 @@ export default function ListingDetail() {
         catch (e) { setCommentError(e.response?.data?.detail || tr("تعذر حذف التعليق")); }
     };
     const reportComment = async (commentId) => {
-        const reason = window.prompt(tr("سبب الإبلاغ عن التعليق"));
+        const reason = await promptDialog(tr("سبب الإبلاغ عن التعليق"));
         if (!reason?.trim()) return;
         try { await api.post(`/listing-comments/${commentId}/report`, { reason: reason.trim() }); }
         catch (e) { setCommentError(e.response?.data?.detail || tr("تعذر إرسال البلاغ")); }
@@ -362,7 +389,7 @@ export default function ListingDetail() {
     };
 
     const handleRepublish = async () => {
-        if (!confirm(tr("سيتم إعادة نشر الإعلان في أعلى القائمة. متابعة؟"))) return;
+        if (!await confirmDialog(tr("سيتم إعادة نشر الإعلان في أعلى القائمة. متابعة؟"))) return;
         try {
             const { data } = await api.post(`/listings/${listing.id}/republish`);
             toast.success(data.message || tr("تم التجديد"));
@@ -374,7 +401,7 @@ export default function ListingDetail() {
     };
 
     const handleMarkSold = async () => {
-        if (!confirm(tr("هل تم بيع المنتج فعلاً؟ سيتم إخفاء الإعلان من القائمة العامة."))) return;
+        if (!await confirmDialog(tr("هل تم بيع المنتج فعلاً؟ سيتم إخفاء الإعلان من القائمة العامة."))) return;
         try {
             await api.post(`/listings/${listing.id}/mark-sold`);
             toast.success(tr("✅ تم تحديد الإعلان كمباع. شكراً لاستخدامك الحراج بلس!"));
@@ -385,7 +412,7 @@ export default function ListingDetail() {
     };
 
     const handleDelete = async () => {
-        const sold = confirm(tr("هل تم بيع المنتج؟ اختر OK = تم البيع، Cancel = حذف فقط"));
+        const sold = await confirmDialog(tr("هل تم بيع المنتج؟ اختر OK = تم البيع، Cancel = حذف فقط"));
         try {
             if (sold) {
                 await api.post(`/listings/${listing.id}/mark-sold`);
@@ -415,7 +442,7 @@ export default function ListingDetail() {
         const msg = isPaused
             ? tr("سيتم استئناف الإعلان وإظهاره مجدداً للمشترين. متابعة؟")
             : tr("سيتم إيقاف الإعلان مؤقتاً (لن يظهر في القوائم) لكنه لن يُحذف. تستطيع استئنافه أي وقت. متابعة؟");
-        if (!window.confirm(msg)) return;
+        if (!await confirmDialog(msg)) return;
         try {
             await api.post(`/listings/${listing.id}/${isPaused ? "resume" : "pause"}`);
             const r = await api.get(`/listings/${listing.id}`);
@@ -516,7 +543,7 @@ export default function ListingDetail() {
                             <Phone className="w-4 h-4" /> {showPhone ? normalizePhone(phone, phoneCc) : tr("اتصال مباشر")}
                         </a>
                         {!showPhone && (
-                            <button data-testid={variant === "desktop" ? "show-phone-btn" : "show-phone-btn-mobile"} onClick={() => setShowPhone(true)} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic">
+                            <button data-testid={variant === "desktop" ? "show-phone-btn" : "show-phone-btn-mobile"} onClick={() => { if (!user) return goLoginForAction("reveal_number"); setShowPhone(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic">
                                 <Eye className="w-3.5 h-3.5" /> {tr("إظهار رقم الجوال")}
                             </button>
                         )}
@@ -848,7 +875,7 @@ export default function ListingDetail() {
                     {/* Public comments */}
                     <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
                         <div className="flex items-center justify-between mb-4"><h2 className="font-arabic font-bold text-lg text-[var(--text)]">{tr("التعليقات")}</h2><span className="text-xs text-[var(--text-muted)] font-latin">{comments.length}</span></div>
-                        {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{replyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {replyTo.author?.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={commentText} onChange={(e) => setCommentText(e.target.value)} maxLength={1000} placeholder={replyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button data-testid="listing-comment-submit" disabled={commentBusy || !commentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{commentError && <div className="mb-3 text-xs text-red-600 font-arabic-body flex justify-between gap-2"><span>{commentError}</span><button onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button onClick={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
+                        {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{replyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {replyTo.author?.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={commentText} onChange={(e) => setCommentText(e.target.value)} maxLength={1000} placeholder={replyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button data-testid="listing-comment-submit" disabled={commentBusy || !commentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{commentError && <div className="mb-3 text-xs text-red-600 font-arabic-body flex justify-between gap-2"><span>{commentError}</span><button onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button onClick={() => goLoginForAction("comment")} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
                         {comments.length === 0 ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تعليقات بعد")}</p> : <div className="space-y-3">{comments.filter((comment) => !comment.parent_id).map((comment) => <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${new URLSearchParams(window.location.search).get("comment") === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}><CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={setReplyTo} onDelete={deleteComment} onReport={reportComment} />{comments.filter((reply) => reply.parent_id === comment.id).map((reply) => <div key={reply.id} id={`comment-${reply.id}`} className={`mt-2 ms-4 border-s-2 border-[var(--primary)]/30 ps-3 ${new URLSearchParams(window.location.search).get("comment") === reply.id ? "rounded-xl ring-2 ring-[var(--primary)]" : ""}`}><CommentCard comment={reply} user={user} lang={lang} tr={tr} onReply={setReplyTo} onDelete={deleteComment} onReport={reportComment} /></div>)}</div>)}</div>}
                     </div>
 

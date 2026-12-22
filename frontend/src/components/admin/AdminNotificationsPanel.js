@@ -3,6 +3,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
 import { Bell, Sparkles, CheckCircle2, Clock, Target, X } from "lucide-react";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 export default function AdminNotificationsPanel() {
     const [form, setForm] = useState({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, user_id: "", url: "", image: "" });
@@ -66,7 +67,7 @@ export default function AdminNotificationsPanel() {
         } catch (e) { toast.error(e.response?.data?.detail || tr("تعذر حفظ القالب")); }
     };
     const deleteTemplate = async (t) => {
-        if (!window.confirm(`${tr("حذف القالب؟")} ${t.name}`)) return;
+        if (!await confirmDialog(`${tr("حذف القالب؟")} ${t.name}`)) return;
         try {
             await api.delete(`/admin/notifications/templates/${t.id}`);
             if (editingTemplateId === t.id) resetForm();
@@ -133,7 +134,7 @@ export default function AdminNotificationsPanel() {
     };
 
     const cancelSchedule = async (sid) => {
-        if (!window.confirm(tr("إلغاء هذا الإشعار المجدول؟"))) return;
+        if (!await confirmDialog(tr("إلغاء هذا الإشعار المجدول؟"))) return;
         try {
             await api.delete(`/admin/notifications/schedule/${sid}`);
             await loadSchedules();
@@ -142,7 +143,7 @@ export default function AdminNotificationsPanel() {
 
     const send = async () => {
         if (!form.title || !form.body) { toast.error(tr("املأ العنوان والنص")); return; }
-        if (!window.confirm(`${tr("سيتم إرسال هذا الإشعار للمستخدمين")} (${form.target}). ${tr("متابعة؟")}`)) return;
+        if (!await confirmDialog(`${tr("سيتم إرسال هذا الإشعار للمستخدمين")} (${form.target}). ${tr("متابعة؟")}`)) return;
         setBusy(true);
         try {
             const { data } = await api.post("/admin/notifications/broadcast", { ...payload(), idempotency_key: `bcast-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` });

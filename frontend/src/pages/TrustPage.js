@@ -13,6 +13,7 @@ import {
     VERIFICATION_LEVEL_LABELS, VERIFICATION_STATUS_LABELS,
     VERIFICATION_TIER_LABELS, labelOf,
 } from "@/lib/trustSweep";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // Final sweep Phase B hub: blind ratings after delivery PIN,
 // seriousness record + appeal, tiered verification levels,
@@ -343,8 +344,8 @@ export default function TrustPage() {
                                     && event.weight < 0 ? (
                                     <button className={btn}
                                         disabled={busyId === event.key}
-                                        onClick={() => {
-                                            const reason = window.prompt(
+                                        onClick={async () => {
+                                            const reason = await promptDialog(
                                                 tr("سبب الاعتراض على هذا الحدث"));
                                             if (reason) {
                                                 act(event.key, () => api.post(

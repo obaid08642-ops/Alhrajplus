@@ -9,16 +9,23 @@ import { I18nProvider, useI18n, tr } from "@/contexts/I18nContext";
 import { trackEvent, trackSessionHeartbeat } from "@/lib/analytics";
 import { registerPublicWebMcp } from "@/lib/webMcp";
 import { adminMfaEnrollmentRequired, canAccessAdmin } from "@/lib/accessControl";
-import { CountryProvider } from "@/contexts/CountryContext";
+import { CountryProvider, useCountry } from "@/contexts/CountryContext";
 import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 import TopBar from "@/components/layout/TopBar";
-import BottomNav from "@/components/layout/BottomNav";
-import Footer from "@/components/layout/Footer";
 import SplashScreen from "@/components/SplashScreen";
-import SmartAppBanner from "@/components/SmartAppBanner";
-import SiteBanner from "@/components/SiteBanner";
-import AuthCallback from "@/components/AuthCallback";
-import CountryPicker from "@/components/CountryPicker";
+import { detectPlatform } from "@/lib/platform";
+// CountryPicker renders null until showPicker (only set by a user click
+// via openPicker), and SmartAppBanner renders null on desktop/unknown —
+// lazy + gated below so first paint pays for neither chunk.
+const CountryPicker = lazy(() => import("@/components/CountryPicker"));
+const SmartAppBanner = lazy(() => import("@/components/SmartAppBanner"));
+// SiteBanner renders null until GET /site/banner returns text (disabled
+// by default), and Footer is hidden below lg and below the fold on
+// desktop: neither belongs in the entry chunk. Footer is additionally
+// desktop-gated in Layout so phones never fetch its chunk at all.
+const SiteBanner = lazy(() => import("@/components/SiteBanner"));
+const Footer = lazy(() => import("@/components/layout/Footer"));
+const BottomNav = lazy(() => import("@/components/layout/BottomNav"));
 import HomePage from "@/pages/HomePage";
 // Auth screens lazy: entry visitors (home/SEO landings) should not pay for them.
 const AuthModule = () => import("@/pages/Auth");
@@ -26,7 +33,7 @@ const LoginPage = lazy(() => AuthModule().then((m) => ({ default: m.LoginPage })
 const RegisterPage = lazy(() => AuthModule().then((m) => ({ default: m.RegisterPage })));
 const ForgotPasswordPage = lazy(() => AuthModule().then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => AuthModule().then((m) => ({ default: m.ResetPasswordPage })));
-import { NoIndexSEO } from "@/components/SEO";
+import { NoIndexSEO } from "@/components/NoIndexSEO"; // split from SEO.js: entry must not pull ListingSEO/PageSEO (~18.4KB source)
 
 // Heavy pages — lazy loaded for faster initial bundle (saves ~300KB from main chunk)
 const ListingDetail = lazy(() => import("@/pages/ListingDetail"));
@@ -46,6 +53,7 @@ const WalletPage = lazy(() => import("@/pages/WalletPage"));
 const AIAssistantWidget = lazy(() => import("@/components/AIAssistantWidget"));
 const VerifyEmailPage = lazy(() => import("@/pages/VerifyEmailPage"));
 const NotificationsPage = lazy(() => import("@/pages/NotificationsPage"));
+const AuthCallback = lazy(() => import("@/components/AuthCallback"));
 const XAuthCallback = lazy(() => import("@/pages/XAuthCallback"));
 const SnapAuthCallback = lazy(() => import("@/pages/SnapAuthCallback"));
 const StaticPagesModule = () => import("@/pages/StaticPages");
@@ -158,14 +166,39 @@ function AdminRoute({ children }) {
 
 function Layout({ children, hideNav = false }) {
     const { isRTL } = useI18n();
+    // Same platforms SmartAppBanner itself shows on; desktop/unknown never
+    // mount it, so its chunk is never fetched there.
+    const appBannerPlatform = detectPlatform();
+    // Footer is `hidden lg:block` and BottomNav is `lg:hidden`: only mount
+    // (and fetch) each on its side of 1024px — desktop also skips BottomNav's
+    // 15s unread polling, which previously ran while CSS-hidden.
+    // tracking viewport changes so rotation/resize across the breakpoint
+    // still shows/hides it exactly like the CSS did.
+    const [isDesktop, setIsDesktop] = useState(
+        () => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches
+    );
+    useEffect(() => {
+        const mq = window.matchMedia("(min-width: 1024px)");
+        const onChange = (e) => setIsDesktop(e.matches);
+        mq.addEventListener("change", onChange);
+        return () => mq.removeEventListener("change", onChange);
+    }, []);
     return (
         <div className="min-h-screen bg-[var(--bg)] pb-24 lg:pb-0" dir={isRTL ? "rtl" : "ltr"}>
-            {!hideNav && <SiteBanner />}
-            {!hideNav && <SmartAppBanner />}
+            {!hideNav && (
+                <Suspense fallback={null}><SiteBanner /></Suspense>
+            )}
+            {!hideNav && ["ios", "android", "huawei"].includes(appBannerPlatform) && (
+                <Suspense fallback={null}><SmartAppBanner /></Suspense>
+            )}
             {!hideNav && <TopBar />}
             {children}
-            {!hideNav && <Footer />}
-            {!hideNav && <BottomNav />}
+            {!hideNav && isDesktop && (
+                <Suspense fallback={null}><Footer /></Suspense>
+            )}
+            {!hideNav && !isDesktop && (
+                <Suspense fallback={null}><BottomNav /></Suspense>
+            )}
         </div>
     );
 }
@@ -179,15 +212,18 @@ function AppRouter() {
     // language chunk lands (or after a language switch) until navigation.
     // Re-rendering the router recreates route elements (state preserved).
     useI18n();
+    const { showPicker } = useCountry();
     // Detect any OAuth callback hash (legacy Emergent #session_id= AND new Google #access_token=)
     // This catch-all is critical: even if the URL is "/" or "/foo", if hash contains tokens,
     // we route to AuthCallback so they get captured before being lost.
     if (location.hash?.includes("access_token=") || location.hash?.includes("session_id=")) {
-        return <><NoIndexSEO /><AuthCallback /></>;
+        return <Suspense fallback={<PageFallback />}><NoIndexSEO /><AuthCallback /></Suspense>;
     }
     return (
         <Suspense fallback={<PageFallback />}>
-        <CountryPicker />
+        {showPicker && (
+            <Suspense fallback={null}><CountryPicker /></Suspense>
+        )}
         <Routes>
             <Route path="/login" element={<><NoIndexSEO /><LoginPage /></>} />
             <Route path="/register" element={<><NoIndexSEO /><RegisterPage /></>} />

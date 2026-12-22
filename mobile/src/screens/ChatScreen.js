@@ -501,6 +501,33 @@ function ChatThread({
   const [longPressMsg, setLongPressMsg] = useState(null);
   // Forward picker: when set to a message object, shows the contact picker modal
   const [forwardSrc, setForwardSrc] = useState(null);
+  const [pinnedMsgs, setPinnedMsgs] = useState([]);
+  const [pendingImage, setPendingImage] = useState(null); // {asset} preview-before-send
+  const [imageCaption, setImageCaption] = useState("");
+  useEffect(() => {
+    if (!convoId) { setPinnedMsgs([]); return undefined; }
+    let cancelled = false;
+    api.get(`/chat/conversations/${convoId}/pinned`)
+      .then(({ data }) => { if (!cancelled) setPinnedMsgs(Array.isArray(data?.messages) ? data.messages : []); })
+      .catch(() => { if (!cancelled) setPinnedMsgs([]); });
+    return () => { cancelled = true; };
+  }, [convoId]);
+  const togglePin = async (message) => {
+    const isPinned = pinnedMsgs.some(x => x.id === message.id);
+    try {
+      const { data } = await api.post(`/chat/messages/${message.id}/pin`, { pinned: !isPinned });
+      const ids = Array.isArray(data?.pinned_message_ids) ? data.pinned_message_ids : null;
+      setPinnedMsgs(prev => {
+        const next = data?.pinned ? [message, ...prev.filter(x => x.id !== message.id)]
+          : prev.filter(x => x.id !== message.id);
+        return ids ? next.filter(x => ids.includes(x.id))
+          .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)) : next;
+      });
+    } catch (e) {
+      Alert.alert(t("خطأ"), e?.response?.status === 409
+        ? t("الحد الأقصى 5 رسائل مثبتة") : t("تعذر تثبيت الرسالة"));
+    }
+  };
   // Lightbox state — when set to an image URL, shows full-screen image modal.
   // Missing useState caused "Property 'lightbox' doesn't exist" crash.
   const [lightbox, setLightbox] = useState(null);
@@ -1011,6 +1038,19 @@ function ChatThread({
         Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
         return;
       }
+      // Preview before send: nothing uploads until the user confirms.
+      setImageCaption("");
+      setPendingImage(asset);
+      return;
+    } catch (_) {
+      Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
+    }
+  };
+  const confirmSendImage = async () => {
+    const asset = pendingImage;
+    if (!asset) return;
+    setPendingImage(null);
+    try {
       // Media compression wiring: 1600px WebP + thumb via
       // expo-image-manipulator when installed; honest degraded
       // fallback to the picker-quality asset until that dependency
@@ -1036,7 +1076,7 @@ function ChatThread({
           receiver_id: other.id,
           listing_id: listing?.id || null,
           image: out.url,
-          text: null
+          text: imageCaption.trim() || null
         });
         setMessages(m => [...m, data]);
       }
@@ -1363,6 +1403,17 @@ function ChatThread({
                 {threadSearch.results?.slice(0, 5).map(r => <Text key={r.id} numberOfLines={1} style={{ fontSize: 12, color: colors.text }}>{r.text}</Text>)}
             </View>
 
+            {pinnedMsgs.length > 0 ? (
+              <View testID="chat-pinned-messages" style={{ margin: 12, marginBottom: 0, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: palette?.surfaceElevated || "#F8FAFC" }}>
+                <Text style={{ fontWeight: "900", color: colors.primary, fontSize: 12 }}>{t("رسائل مثبتة")} ({pinnedMsgs.length})</Text>
+                {pinnedMsgs.map(pm => (
+                  <TouchableOpacity key={pm.id} testID={`pinned-jump-${pm.id}`} style={{ minHeight: 44, justifyContent: "center" }}
+                    onPress={() => { const idx = messages.findIndex(m => m.id === pm.id); if (idx >= 0) listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 }); }}>
+                    <Text numberOfLines={1} style={{ color: colors.text, fontSize: 14 }}>{pm.text || (pm.image ? t("صورة") : pm.voice ? t("رسالة صوتية") : t("رسالة"))}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
             {/* Messages */}
             {loading ? <View style={{
       flex: 1,
@@ -1385,7 +1436,7 @@ function ChatThread({
                     const showDay = !prev || fmtDay(prevTs) !== fmtDay(itemTs);
                     return <>
                               {showDay && <View style={s.dayChip}><Text style={s.dayChipText}>{fmtDay(itemTs)}</Text></View>}
-                              <MessageBubble m={item} myId={user.id} isMine={item.sender_id === user.id} onImagePress={setLightbox} onLongPress={setLongPressMsg} onSwipeReply={setReplyTo} />
+                              <MessageBubble m={item} myId={user.id} isPinned={pinnedMsgs.some(x => x.id === item.id)} isMine={item.sender_id === user.id} onImagePress={setLightbox} onLongPress={setLongPressMsg} onSwipeReply={setReplyTo} />
                           </>;
                   }} ListFooterComponent={otherTyping ? <TypingIndicator /> : null} onContentSizeChange={() => {
                     if (isAtBottomRef.current || !didInitialScrollRef.current) {
@@ -1530,12 +1581,34 @@ function ChatThread({
                         {longPressMsg.text ? <TouchableOpacity onPress={() => { const m = longPressMsg; setLongPressMsg(null); translateMsg(m); }} style={s.lpRow} testID="msg-action-translate"><Copy size={18} color={colors.text} /><Text style={s.lpText}>{t("ترجمة")}</Text></TouchableOpacity> : null}
                         {longPressMsg.sender_id === user?.id && longPressMsg.text && Date.now() - new Date(longPressMsg.ts || longPressMsg.created_at).getTime() < 15 * 60 * 1000 ? <TouchableOpacity onPress={() => { setEditing(longPressMsg); setReplyTo(null); setInput(longPressMsg.text || ""); setLongPressMsg(null); }} style={s.lpRow} testID="msg-action-edit"><Pencil size={18} color={colors.text} /><Text style={s.lpText}>{t("تعديل")}</Text></TouchableOpacity> : null}
                         <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { const { data } = await api.post(`/chat/messages/${message.id}/star`); setMessages(prev => prev.map(m => m.id === message.id ? { ...m, starred_by: data.starred ? [...new Set([...(m.starred_by || []), user.id])] : (m.starred_by || []).filter(id => id !== user.id) } : m)); } catch (_) {} }} style={s.lpRow} testID="msg-action-star"><Star size={18} color={colors.text} /><Text style={s.lpText}>{(longPressMsg.starred_by || []).includes(user?.id) ? t("إلغاء التمييز") : t("تمييز بنجمة")}</Text></TouchableOpacity>
+                        {!String(longPressMsg.id).startsWith("tmp_") ? <TouchableOpacity onPress={() => { const message = longPressMsg; setLongPressMsg(null); togglePin(message); }} style={s.lpRow} testID="msg-action-pin"><Pin size={18} color={colors.text} /><Text style={s.lpText}>{pinnedMsgs.some(x => x.id === longPressMsg.id) ? t("إلغاء تثبيت الرسالة") : t("تثبيت الرسالة")}</Text></TouchableOpacity> : null}
                         <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${message.id}/delete-for-me`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-for-me"><Trash2 size={18} color={colors.text} /><Text style={s.lpText}>{t("حذف لدي")}</Text></TouchableOpacity>
                         {longPressMsg.sender_id === user?.id ? <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.delete(`/chat/messages/${message.id}`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-all"><Trash2 size={18} color="#DC2626" /><Text style={[s.lpText, { color: "#DC2626" }]}>{t("حذف لدى الجميع")}</Text></TouchableOpacity> : null}
                         <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${message.id}/report`, { reason: "inappropriate_content" }); Alert.alert(t("تم"), t("تم استلام بلاغك")); } catch (_) { Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ")); } }} style={s.lpRow} testID="msg-action-report"><Flag size={18} color={colors.text} /><Text style={s.lpText}>{t("إبلاغ عن الرسالة")}</Text></TouchableOpacity>
                     </View>
                 </TouchableOpacity>
             </Modal>}
+
+            {/* Image preview before send */}
+            {pendingImage ? <Modal visible transparent animationType="fade" onRequestClose={() => setPendingImage(null)}>
+                <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", padding: 16 }} testID="chat-image-preview">
+                    <Image source={{ uri: pendingImage.uri }} style={{ width: "100%", height: "62%", borderRadius: 16 }} resizeMode="contain" />
+                    <TextInput value={imageCaption} onChangeText={setImageCaption} testID="chat-image-caption"
+                        accessibilityLabel={t("تعليق على الصورة")} placeholder={t("تعليق على الصورة")}
+                        placeholderTextColor="#94A3B8" maxLength={1000}
+                        style={{ marginTop: 14, borderWidth: 1, borderColor: "#334155", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: "#fff" }} />
+                    <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+                        <TouchableOpacity onPress={() => setPendingImage(null)} testID="chat-image-preview-cancel"
+                            style={{ flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: "#475569", alignItems: "center", justifyContent: "center" }}>
+                            <Text style={{ color: "#fff", fontWeight: "800" }}>{t("إلغاء")}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={confirmSendImage} disabled={uploading} testID="chat-image-preview-send"
+                            style={{ flex: 1, minHeight: 48, borderRadius: 12, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", opacity: uploading ? 0.5 : 1 }}>
+                            <Text style={{ color: "#fff", fontWeight: "900" }}>{t("إرسال")}</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal> : null}
 
             {/* Forward contact picker */}
             {forwardSrc && <ForwardPicker src={forwardSrc} onClose={() => setForwardSrc(null)} currentUser={user} onForwarded={() => { setForwardSrc(null); }} />}
@@ -1593,6 +1666,7 @@ function ForwardPicker({ src, onClose, currentUser, onForwarded }) {
 function MessageBubble({
   m,
   myId,
+  isPinned,
   isMine,
   onImagePress,
   onLongPress,
@@ -1789,6 +1863,7 @@ function MessageBubble({
         paddingHorizontal: 8,
         paddingBottom: 4
       }]}>
+                    {isPinned ? <Pin size={11} color={colors.primary} /> : null}
                     {(m.starred_by || []).includes(myId) ? <Star size={11} color="#F59E0B" fill="#F59E0B" /> : null}
                     {m.edited_at ? <Text style={[s.metaTime, isMine && { color: "rgba(255,255,255,0.85)" }]}>{t("تم التعديل")}</Text> : null}
                     <Text style={[s.metaTime, isMine && {

@@ -5,6 +5,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // Phase 4 slice 4W-web: account surfaces for backend routes that had no
 // web UI (price alerts, sessions, referral leaderboard, voice-call
@@ -94,7 +95,7 @@ export function SessionsPanel() {
         finally { setBusy(""); }
     };
     const logoutAll = async () => {
-        if (!window.confirm(tr("تسجيل الخروج من كل الأجهزة"))) return;
+        if (!await confirmDialog(tr("تسجيل الخروج من كل الأجهزة"))) return;
         setBusy("all");
         try { await api.post("/auth/sessions/logout-all"); await logout(); window.location.href = "/login"; }
         catch (e) { toast.error(errText(e, tr("تعذر إنهاء الجلسة"))); setBusy(""); }
@@ -414,7 +415,7 @@ export function BlockToggleButton({ userId }) {
     }, [user, userId]);
     if (!user || !userId || user.id === userId || blocked === null) return null;
     const toggle = async () => {
-        if (!blocked && !window.confirm(tr("حظر هذا المستخدم"))) return;
+        if (!blocked && !await confirmDialog(tr("حظر هذا المستخدم"))) return;
         setBusy(true);
         try {
             if (blocked) { await api.delete(`/blocks/${userId}`); toast.success(tr("تم إلغاء الحظر")); }

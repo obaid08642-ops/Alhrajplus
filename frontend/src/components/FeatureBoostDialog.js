@@ -13,8 +13,58 @@ import { fill, featureProducts, quoteBlock } from "@/lib/coinsEconomy";
 // scarcity price is never charged without that explicit confirmation.
 // Coins are earned only: there is no buy/top-up path from here, the
 // insufficient-balance state points at how to earn instead.
+
+// Malformed-payload guards: a quote/product/id field arriving as an
+// object/array must never crash React, print "undefined"/"[object
+// Object]", stick the dialog on the spinner, or reach confirm as
+// expected_cost. Mirror coinsEconomy strictInt (integer numeric
+// strings accepted, bool/fraction/NaN rejected).
+function strictInt(value) {
+    if (typeof value === "boolean") return null;
+    if (typeof value === "number") return Number.isInteger(value) ? value : null;
+    if (typeof value === "string" && /^[+-]?\d+$/.test(value.trim())) {
+        const n = Number(value.trim());
+        return Number.isSafeInteger(n) ? n : null;
+    }
+    return null;
+}
+function nonNegInt(value) {
+    const n = strictInt(value);
+    return n !== null && n >= 0 ? n : 0;
+}
+function validId(value) {
+    return (typeof value === "string" && value.trim() !== "")
+        || (typeof value === "number" && Number.isFinite(value));
+}
+function safeQuote(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const base = strictInt(raw.base_cost);
+    const final = strictInt(raw.final_cost);
+    const balance = strictInt(raw.balance);
+    if (base === null || base < 0 || final === null || final < 0
+        || balance === null || balance < 0) return null;
+    const discounted = strictInt(raw.discounted_cost);
+    return {
+        ...raw,
+        base_cost: base,
+        final_cost: final,
+        balance,
+        discounted_cost: discounted !== null && discounted >= 0 ? discounted : base,
+        discount_pct: nonNegInt(raw.discount_pct),
+        scarcity_markup_pct: nonNegInt(raw.scarcity_markup_pct),
+        concurrent_current: nonNegInt(raw.concurrent_current),
+        concurrent_limit: nonNegInt(raw.concurrent_limit),
+        level: nonNegInt(raw.level),
+    };
+}
+
 export default function FeatureBoostDialog({ listingId, products, onClose, onDone }) {
-    const options = featureProducts(products);
+    const seenIds = new Set();
+    const options = featureProducts(products).filter((p) => {
+        if (!validId(p.id) || seenIds.has(String(p.id))) return false;
+        seenIds.add(String(p.id));
+        return true;
+    });
     const [productId, setProductId] = useState(options[0]?.id || "");
     const [quote, setQuote] = useState(null);
     const [already, setAlready] = useState(false);
@@ -23,14 +73,19 @@ export default function FeatureBoostDialog({ listingId, products, onClose, onDon
     const [error, setError] = useState("");
 
     useEffect(() => {
-        if (!listingId || !productId) return;
+        if (!validId(listingId) || !validId(productId)) {
+            setQuote(null);
+            setLoading(false);
+            setError(tr("تعذر تحميل سعر التمييز؛ حاول مرة أخرى."));
+            return;
+        }
         let active = true;
         setLoading(true);
         setError("");
-        api.get(`/listings/${listingId}/boost/quote`, { params: { product_id: productId } })
+        api.get(`/listings/${encodeURIComponent(listingId)}/boost/quote`, { params: { product_id: productId } })
             .then(({ data }) => {
                 if (!active) return;
-                setQuote(data?.quote || null);
+                setQuote(safeQuote(data?.quote));
                 setAlready(!!data?.already_featured);
             })
             .catch((e) => {
@@ -48,12 +103,12 @@ export default function FeatureBoostDialog({ listingId, products, onClose, onDon
         : hours === 2 ? tr("ساعتان") : fill(tr("{n} ساعة"), { n: hours });
 
     const confirm = async () => {
-        if (!quote || block) return;
+        if (!quote || block || !validId(listingId) || !validId(productId)) return;
         setBusy(true);
         setError("");
         try {
             const key = `boost_${listingId}_${productId}_${Date.now()}`;
-            const { data } = await api.post(`/listings/${listingId}/boost`, {
+            const { data } = await api.post(`/listings/${encodeURIComponent(listingId)}/boost`, {
                 product_id: productId,
                 idempotency_key: key,
                 expected_cost: quote.final_cost,
@@ -64,7 +119,7 @@ export default function FeatureBoostDialog({ listingId, products, onClose, onDon
             const detail = e?.response?.data?.detail;
             if (detail && typeof detail === "object" && detail.quote) {
                 // Price/limit state moved: show the fresh quote, charge nothing.
-                setQuote(detail.quote);
+                setQuote(safeQuote(detail.quote));
                 setError(tr("تغيّر سعر التمييز أو حدّه؛ راجع السعر النهائي الجديد وأكّده إن وافقت."));
             } else if (detail && typeof detail === "object" && detail.code === "already_featured") {
                 setAlready(true);

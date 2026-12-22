@@ -19,6 +19,12 @@ function makeCallId() {
     return `call_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
+// Server/user payloads are not trusted shapes: a non-string name rendered
+// directly crashes React, so names degrade to empty instead.
+function safeText(v) {
+    return typeof v === "string" && v.trim() ? v : "";
+}
+
 function CallControl({ label, onClick, children, tone = "neutral", disabled = false }) {
     const tones = {
         neutral: "bg-white/10 text-white hover:bg-white/15",
@@ -26,7 +32,8 @@ function CallControl({ label, onClick, children, tone = "neutral", disabled = fa
         accept: "bg-emerald-500 text-white hover:bg-emerald-400",
         end: "bg-red-500 text-white hover:bg-red-400",
     };
-    return <button type="button" onClick={onClick} disabled={disabled} className={`h-20 rounded-[22px] ${tones[tone]} disabled:opacity-40 transition-colors flex flex-col items-center justify-center gap-1.5 shadow-lg`} aria-label={label}>
+    const handler = typeof onClick === "function" ? onClick : undefined;
+    return <button type="button" onClick={handler} disabled={disabled || !handler} className={`h-20 rounded-[22px] ${tones[tone] || tones.neutral} disabled:opacity-40 transition-colors flex flex-col items-center justify-center gap-1.5 shadow-lg`} aria-label={label}>
         {children}
         <span className="text-[11px] font-semibold">{label}</span>
     </button>;
@@ -40,7 +47,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     const [elapsed, setElapsed] = useState(0);
     const [minimized, setMinimized] = useState(false);
     const [speakerEnabled, setSpeakerEnabled] = useState(true);
-    const [quality, setQuality] = useState("good");
+    const [quality, setQuality] = useState(null);
     const [cameraOn, setCameraOn] = useState(true);
     const [facing, setFacing] = useState("user");
     const [sharing, setSharing] = useState(false);
@@ -121,7 +128,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         setElapsed(0);
         setMinimized(false);
         setSpeakerEnabled(true);
-        setQuality("good");
+        setQuality(null);
         roleRef.current = null;
         iceRestartsRef.current = 0;
         callRef.current = null;
@@ -168,7 +175,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
                         rtt = r.currentRoundTripTime * 1000;
                     }
                 });
-                if (!cancelled) setQuality(classifyCallQuality(loss, jitter, rtt));
+                if (!cancelled && (loss !== null || jitter !== null || rtt !== null)) setQuality(classifyCallQuality(loss, jitter, rtt));
             } catch (_) {}
         };
         sample();
@@ -239,7 +246,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
 
     const startOutgoing = useCallback(async () => {
         if (!other?.id || !convoId || !user?.id) return;
-        const callInfo = { call_id: makeCallId(), convo_id: convoId, peer_id: other.id, peer_name: other.name, video: Boolean(video) };
+        const callInfo = { call_id: makeCallId(), convo_id: convoId, peer_id: other.id, peer_name: safeText(other.name), video: Boolean(video) };
         roleRef.current = "caller";
         callRef.current = callInfo;
         setCall(callInfo);
@@ -249,7 +256,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         onActiveChange?.(true);
         try {
             const pc = await buildPeer(callInfo);
-            socket?.send({ type: "call_invite", to: other.id, convo_id: convoId, call_id: callInfo.call_id, data: { caller_name: user.name, video: Boolean(video) } });
+            socket?.send({ type: "call_invite", to: other.id, convo_id: convoId, call_id: callInfo.call_id, data: { caller_name: safeText(user.name), video: Boolean(video) } });
             const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: Boolean(video) });
             await pc.setLocalDescription(offer);
             socket?.send({ type: "call_offer", to: other.id, convo_id: convoId, call_id: callInfo.call_id, data: offer });
@@ -270,7 +277,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         if (!socket?.subscribe || !user?.id) return undefined;
         const acceptEvent = (event) => {
             if (!event || event.from === user.id || (convoId && event.convo_id !== convoId)) return;
-            const info = { call_id: event.call_id, convo_id: event.convo_id, peer_id: event.from, peer_name: other?.name || tr("مكالمة واردة"), video: event.type === "call_invite" ? Boolean(event.data?.video) : Boolean(call?.video) };
+            const info = { call_id: event.call_id, convo_id: event.convo_id, peer_id: event.from, peer_name: safeText(other?.name) || tr("مكالمة واردة"), video: event.type === "call_invite" ? Boolean(event.data?.video) : Boolean(call?.video) };
             if (event.type === "call_invite") {
                 roleRef.current = "receiver";
                 callRef.current = info;
@@ -408,6 +415,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             : status === "failed" ? tr("فشلت المكالمة")
                 : status === "ended" ? tr("انتهت المكالمة")
                     : tr("جاري الاتصال");
+    const peerName = safeText(other?.name) || safeText(call?.peer_name);
     const duration = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;
 
     if (!call && status === "idle") return null;
@@ -428,7 +436,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
                     onToggleMute={toggleMute}
                     onToggleCamera={toggleCamera}
                     onSwitchCamera={switchCamera}
-                    peerName={other?.name || call.peer_name}
+                    peerName={peerName}
                     duration={duration}
                     quality={quality}
                     speakerEnabled={speakerEnabled}
@@ -449,7 +457,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             <audio ref={audioRef} autoPlay playsInline />
             <div className="flex items-center gap-2">
                 <button type="button" onClick={() => setMinimized(false)} className="min-w-0 flex-1 text-start px-2 py-1" aria-label={tr("العودة إلى المكالمة")}>
-                    <span className="block truncate text-sm font-bold">{other?.name || call.peer_name || tr("مكالمة صوتية")}</span>
+                    <span className="block truncate text-sm font-bold">{peerName || tr("مكالمة صوتية")}</span>
                     <span className="block text-xs text-[#8bd9f4]">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</span>
                 </button>
                 <button type="button" onClick={toggleMute} className={`h-10 w-10 rounded-xl grid place-items-center ${muted ? "bg-[#8bd9f4] text-[#07152f]" : "bg-white/10 text-white"}`} aria-label={muted ? tr("تشغيل الميكروفون") : tr("كتم الميكروفون")}>{muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}</button>
@@ -466,14 +474,14 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             <div className="relative w-full max-w-sm text-center py-8 px-5">
                 <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs text-slate-200"><ShieldCheck className="w-4 h-4 text-[#8bd9f4]" />{tr("مكالمة صوتية آمنة")}</div>
                 <div className={`w-32 h-32 rounded-full mx-auto my-8 grid place-items-center bg-white/10 ring-1 ring-[#8bd9f4]/55 shadow-[0_0_0_18px_rgba(79,182,230,.09),0_0_40px_rgba(79,182,230,.22)] ${status === "calling" || status === "incoming" ? "animate-pulse" : ""}`}><UserRound className="w-14 h-14 text-[#8bd9f4]" /></div>
-                <h2 className="text-2xl font-bold tracking-tight">{other?.name || call?.peer_name || tr("مكالمة صوتية")}</h2>
+                <h2 className="text-2xl font-bold tracking-tight">{peerName || tr("مكالمة صوتية")}</h2>
                 <p className="text-sm text-slate-300 mt-2">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</p>
                 {(status === "connected" || status === "reconnecting") && <div className="mt-4 flex items-center justify-center gap-2">
                     <span className="inline-flex items-center gap-2 rounded-full border border-[#2edca2]/35 bg-[#2edca2]/10 px-3 py-1.5 text-xs text-[#8cf0c6]"><span className="h-2 w-2 rounded-full bg-[#35e39e]" />{tr("اتصال محمي")}</span>
-                    <span data-testid="call-quality" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${quality === "poor" ? "border-red-400/40 bg-red-500/10 text-red-200" : quality === "fair" ? "border-amber-400/40 bg-amber-500/10 text-amber-200" : "border-white/15 bg-white/5 text-slate-200"}`}>
+                    {quality && <span data-testid="call-quality" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${quality === "poor" ? "border-red-400/40 bg-red-500/10 text-red-200" : quality === "fair" ? "border-amber-400/40 bg-amber-500/10 text-amber-200" : "border-white/15 bg-white/5 text-slate-200"}`}>
                         <span className={`h-2 w-2 rounded-full ${quality === "poor" ? "bg-red-400" : quality === "fair" ? "bg-amber-400" : "bg-[#35e39e]"}`} />
                         {quality === "poor" ? tr("جودة الاتصال ضعيفة") : quality === "fair" ? tr("جودة الاتصال متوسطة") : tr("جودة الاتصال جيدة")}
-                    </span>
+                    </span>}
                 </div>}
                 {error && <p className="text-xs text-red-200 mt-4">{error}</p>}
                 {status === "incoming" ? <div className="grid grid-cols-2 gap-4 mt-10 max-w-[300px] mx-auto">

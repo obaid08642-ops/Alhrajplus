@@ -70,9 +70,10 @@ describe("guestGate authentication detection", () => {
 describe("guestGate return-to-action", () => {
   test("return targets point back at the original action", () => {
     expect(buildReturnTo("publish")).toBe("/post");
-    expect(buildReturnTo("contact", { listingId: "lst_9" })).toBe("/listing/lst_9");
-    expect(buildReturnTo("comment", { listingId: "lst_9" })).toBe("/listing/lst_9#comments");
-    expect(buildReturnTo("reveal_number", { listingId: "lst_9" })).toBe("/listing/lst_9");
+    expect(buildReturnTo("contact", { listingId: "lst_9" })).toBe("/listing/lst_9?resume=contact");
+    expect(buildReturnTo("contact", { listingId: "lst_9", sellerId: "u_2" })).toBe("/chat?to=u_2&listing=lst_9");
+    expect(buildReturnTo("comment", { listingId: "lst_9" })).toBe("/listing/lst_9?resume=comment#comments");
+    expect(buildReturnTo("reveal_number", { listingId: "lst_9" })).toBe("/listing/lst_9?resume=reveal_number");
     expect(buildReturnTo("contact", { returnTo: "/messages/abc" })).toBe("/messages/abc");
   });
 
@@ -82,7 +83,7 @@ describe("guestGate return-to-action", () => {
       expect(sanitizeReturnTo(bad)).toBeNull();
     }
     expect(buildReturnTo("contact", { returnTo: "//evil.example", listingId: "lst_9" }))
-      .toBe("/listing/lst_9");
+      .toBe("/listing/lst_9?resume=contact");
   });
 
   test("malformed listing ids never reach the return path", () => {
@@ -94,7 +95,7 @@ describe("guestGate return-to-action", () => {
     const pending = createPendingAction("contact", { listingId: "lst_9" }, 1000);
     expect(pending.action).toBe("contact");
     const resumed = resolvePendingAction(pending, member, 2000);
-    expect(resumed).toEqual({ action: "contact", returnTo: "/listing/lst_9", listingId: "lst_9" });
+    expect(resumed).toEqual({ action: "contact", returnTo: "/listing/lst_9?resume=contact", listingId: "lst_9" });
   });
 
   test("pending action does not resume for guests, when expired, or malformed", () => {

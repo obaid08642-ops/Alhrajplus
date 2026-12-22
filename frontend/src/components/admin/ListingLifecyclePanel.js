@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 export default function ListingLifecyclePanel() {
     const [ageDays, setAgeDays] = useState(180);
@@ -21,7 +22,7 @@ export default function ListingLifecyclePanel() {
     const remove = async () => {
         const explicit = Array.from(selected);
         const label = explicit.length ? `${explicit.length} ${tr("إعلان محدد")}` : `${tr("كل الإعلانات الأقدم من")} ${ageDays} ${tr("يومًا")}`;
-        if (!window.confirm(`${tr("سيتم حذف")} ${label} ${tr("نهائيًا من قاعدة البيانات وجدولة حذف الصور والفيديوهات من Cloudinary. هل أنت متأكد؟")}`)) return;
+        if (!await confirmDialog(`${tr("سيتم حذف")} ${label} ${tr("نهائيًا من قاعدة البيانات وجدولة حذف الصور والفيديوهات من Cloudinary. هل أنت متأكد؟")}`)) return;
         setBusy(true);
         try { const { data } = await api.post("/admin/listings/bulk-delete", explicit.length ? { ids: explicit, dry_run: false, confirm: "DELETE_LISTINGS" } : { older_than_days: ageDays, status, dry_run: false, confirm: "DELETE_LISTINGS" }); toast.success(`${tr("تم حذف")} ${data.deleted} ${tr("إعلان")}. ${tr("تمت جدولة")} ${data.media_queued} ${tr("وسيط")}.`); await load(); } catch (e) { toast.error(e.response?.data?.detail || tr("تعذر الحذف الجماعي")); } finally { setBusy(false); }
     };

@@ -9,7 +9,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from "reac
 import * as ImagePicker from "expo-image-picker";
 import { BadgeCheck, ShieldCheck } from "lucide-react-native";
 import api, { formatApiError } from "../api";
-import { useI18n } from "../I18nContext";
+import { useI18n, tr as globalTr } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
@@ -89,12 +89,15 @@ export function kycImageDataUriOf(asset) {
   const mime = typeof a.mimeType === "string" ? a.mimeType.trim().toLowerCase() : "";
   return `data:${KYC_IMAGE_MIMES.includes(mime) ? mime : "image/jpeg"};base64,${b64}`;
 }
-export function tr(key) {
+export function kycTextTranslateOf(t, key) {
   try {
     const v = typeof t === "function" ? t(key) : null;
     if (typeof v === "string" && v.trim()) return v.slice(0, 1000);
   } catch (_) {}
   return key;
+}
+export function tr(key) {
+  return kycTextTranslateOf(globalTr, key);
 }
 function kycColorOf(v) {
   return typeof v === "string" && v.trim() && v.trim().length <= 64

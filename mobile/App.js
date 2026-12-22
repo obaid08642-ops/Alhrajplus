@@ -42,35 +42,67 @@ import { I18nProvider } from "./src/I18nContext";
 import { CountryProvider } from "./src/CountryContext";
 import { ThemeModeProvider, useThemeMode, GATE_BG } from "./src/ThemeContext";
 import HomeScreen from "./src/screens/HomeScreen";
-import { LoginScreen, RegisterScreen } from "./src/screens/AuthScreens";
-import { ForgotPasswordScreen, ResetPasswordScreen } from "./src/screens/PasswordReset";
-import { CategoriesScreen, CategoryListingsScreen, NotificationsScreen, SettingsScreen, StaticPageScreen, NotifSettingsScreen, SavedSearchesScreen, SavedSearchResultsScreen, FollowingScreen, MfaSecurityScreen } from "./src/screens/MoreScreens";
-import SearchScreen from "./src/screens/SearchScreen";
-import SellerProfileScreen from "./src/screens/SellerProfile";
-import OffersScreen from "./src/screens/OffersScreen";
-import PhoneVerificationScreen from "./src/screens/PhoneVerificationScreen";
-import ListingDetailScreen from "./src/screens/ListingDetailScreen";
-import ProfileScreen from "./src/screens/ProfileScreen";
-import PostScreen from "./src/screens/PostScreen";
-import ChatScreen from "./src/screens/ChatScreen";
-import MapScreen from "./src/screens/MapScreen";
-import ReelsScreen from "./src/screens/ReelsScreen";
-import { FavoritesScreen, WatchlistScreen, MyListingsScreen, DealsScreen } from "./src/screens/OtherScreens";
-import AuctionsScreen from "./src/screens/AuctionsScreen";
-import FlightsScreen from "./src/screens/FlightsScreen";
-import WalletScreen from "./src/screens/WalletScreen";
-import AIAssistantScreen from "./src/screens/AIAssistantScreen";
-import AdminDashboardScreen from "./src/screens/AdminDashboardScreen";
-import { BuyRequestsScreen, SupportTicketsScreen } from "./src/screens/WorkflowScreens";
-import { MyApplicationsScreen, CompanyScreen } from "./src/screens/JobsScreens";
-import { MyCarsScreen } from "./src/screens/MyCarsScreen";
-import { SellerDashboardScreen, MyReportsScreen } from "./src/screens/SellerOpsScreens";
-import { ViewingsScreen, GuidesScreen } from "./src/screens/TrustScreens";
-import { AdjacentScreen } from "./src/screens/AdjacentScreens";
-import { ReauditGapsScreen } from "./src/screens/ReauditGapsScreen";
-import { HiddenListingsScreen, VerifySellerScreen, CompareScreen, MarketReportScreen, CarReportScreen } from "./src/screens/ParityScreens";
-import { TrustSweepScreen } from "./src/screens/TrustSweepScreens";
-import { PriceAlertsScreen, SessionsScreen, SupportTicketDetailScreen, ReferralLeaderboardScreen, CallHistoryScreen, StorefrontSettingsScreen } from "./src/screens/JourneyScreens";
+// Lazy screen loading (first-paint): only HomeScreen is imported eagerly.
+// Every other screen module is required on first navigation via
+// React Navigation getComponent, so its module body (and screen-only
+// imports) does not evaluate during cold start. Deep links still work:
+// getComponent is called when the linked route mounts.
+const getLoginScreen = () => require("./src/screens/AuthScreens").LoginScreen;
+const getRegisterScreen = () => require("./src/screens/AuthScreens").RegisterScreen;
+const getForgotPasswordScreen = () => require("./src/screens/PasswordReset").ForgotPasswordScreen;
+const getResetPasswordScreen = () => require("./src/screens/PasswordReset").ResetPasswordScreen;
+const getCategoriesScreen = () => require("./src/screens/MoreScreens").CategoriesScreen;
+const getCategoryListingsScreen = () => require("./src/screens/MoreScreens").CategoryListingsScreen;
+const getNotificationsScreen = () => require("./src/screens/MoreScreens").NotificationsScreen;
+const getSettingsScreen = () => require("./src/screens/MoreScreens").SettingsScreen;
+const getStaticPageScreen = () => require("./src/screens/MoreScreens").StaticPageScreen;
+const getNotifSettingsScreen = () => require("./src/screens/MoreScreens").NotifSettingsScreen;
+const getSavedSearchesScreen = () => require("./src/screens/MoreScreens").SavedSearchesScreen;
+const getSavedSearchResultsScreen = () => require("./src/screens/MoreScreens").SavedSearchResultsScreen;
+const getFollowingScreen = () => require("./src/screens/MoreScreens").FollowingScreen;
+const getMfaSecurityScreen = () => require("./src/screens/MoreScreens").MfaSecurityScreen;
+const getSearchScreen = () => require("./src/screens/SearchScreen").default;
+const getSellerProfileScreen = () => require("./src/screens/SellerProfile").default;
+const getOffersScreen = () => require("./src/screens/OffersScreen").default;
+const getPhoneVerificationScreen = () => require("./src/screens/PhoneVerificationScreen").default;
+const getListingDetailScreen = () => require("./src/screens/ListingDetailScreen").default;
+const getProfileScreen = () => require("./src/screens/ProfileScreen").default;
+const getPostScreen = () => require("./src/screens/PostScreen").default;
+const getChatScreen = () => require("./src/screens/ChatScreen").default;
+const getMapScreen = () => require("./src/screens/MapScreen").default;
+const getReelsScreen = () => require("./src/screens/ReelsScreen").default;
+const getFavoritesScreen = () => require("./src/screens/OtherScreens").FavoritesScreen;
+const getWatchlistScreen = () => require("./src/screens/OtherScreens").WatchlistScreen;
+const getMyListingsScreen = () => require("./src/screens/OtherScreens").MyListingsScreen;
+const getDealsScreen = () => require("./src/screens/OtherScreens").DealsScreen;
+const getAuctionsScreen = () => require("./src/screens/AuctionsScreen").default;
+const getFlightsScreen = () => require("./src/screens/FlightsScreen").default;
+const getWalletScreen = () => require("./src/screens/WalletScreen").default;
+const getAIAssistantScreen = () => require("./src/screens/AIAssistantScreen").default;
+const getAdminDashboardScreen = () => require("./src/screens/AdminDashboardScreen").default;
+const getBuyRequestsScreen = () => require("./src/screens/WorkflowScreens").BuyRequestsScreen;
+const getSupportTicketsScreen = () => require("./src/screens/WorkflowScreens").SupportTicketsScreen;
+const getMyApplicationsScreen = () => require("./src/screens/JobsScreens").MyApplicationsScreen;
+const getCompanyScreen = () => require("./src/screens/JobsScreens").CompanyScreen;
+const getMyCarsScreen = () => require("./src/screens/MyCarsScreen").MyCarsScreen;
+const getSellerDashboardScreen = () => require("./src/screens/SellerOpsScreens").SellerDashboardScreen;
+const getMyReportsScreen = () => require("./src/screens/SellerOpsScreens").MyReportsScreen;
+const getViewingsScreen = () => require("./src/screens/TrustScreens").ViewingsScreen;
+const getGuidesScreen = () => require("./src/screens/TrustScreens").GuidesScreen;
+const getAdjacentScreen = () => require("./src/screens/AdjacentScreens").AdjacentScreen;
+const getReauditGapsScreen = () => require("./src/screens/ReauditGapsScreen").ReauditGapsScreen;
+const getHiddenListingsScreen = () => require("./src/screens/ParityScreens").HiddenListingsScreen;
+const getVerifySellerScreen = () => require("./src/screens/ParityScreens").VerifySellerScreen;
+const getCompareScreen = () => require("./src/screens/ParityScreens").CompareScreen;
+const getMarketReportScreen = () => require("./src/screens/ParityScreens").MarketReportScreen;
+const getCarReportScreen = () => require("./src/screens/ParityScreens").CarReportScreen;
+const getTrustSweepScreen = () => require("./src/screens/TrustSweepScreens").TrustSweepScreen;
+const getPriceAlertsScreen = () => require("./src/screens/JourneyScreens").PriceAlertsScreen;
+const getSessionsScreen = () => require("./src/screens/JourneyScreens").SessionsScreen;
+const getSupportTicketDetailScreen = () => require("./src/screens/JourneyScreens").SupportTicketDetailScreen;
+const getReferralLeaderboardScreen = () => require("./src/screens/JourneyScreens").ReferralLeaderboardScreen;
+const getCallHistoryScreen = () => require("./src/screens/JourneyScreens").CallHistoryScreen;
+const getStorefrontSettingsScreen = () => require("./src/screens/JourneyScreens").StorefrontSettingsScreen;
 import { theme, colors } from "./src/theme";
 import { registerForNotifications, setNotificationNavigationRef } from "./src/notifications";
 import { useI18n } from "./src/I18nContext";
@@ -106,11 +138,11 @@ function TabsNavigator() {
             <Tab.Screen name="HomeTab" component={HomeScreen} />
             <Tab.Screen
               name="ReelsTab"
-              component={ReelsScreen}
+              getComponent={getReelsScreen}
               options={{ tabBarStyle: { display: "none" } }}
             />
-            <Tab.Screen name="ChatTab" component={ChatScreen} />
-            <Tab.Screen name="ProfileTab" component={ProfileScreen} />
+            <Tab.Screen name="ChatTab" getComponent={getChatScreen} />
+            <Tab.Screen name="ProfileTab" getComponent={getProfileScreen} />
         </Tab.Navigator>
     );
 }
@@ -266,63 +298,63 @@ function Navigation() {
             >
                 {/* Main tabs are accessible to guests too — auth-required actions push Login */}
                 <Stack.Screen name="Main" component={TabsNavigator} options={{ headerShown: false }} />
-                <Stack.Screen name="ListingDetail" component={ListingDetailScreen} options={{ title: t("تفاصيل الإعلان") }} />
-                <Stack.Screen name="Post" component={PostScreen} options={{ headerShown: false }} />
-                <Stack.Screen name="Favorites" component={FavoritesScreen} options={{ title: t("المفضلة") }} />
-                <Stack.Screen name="Watchlist" component={WatchlistScreen} options={{ title: t("قائمة المتابعة") }} />
-                <Stack.Screen name="MyListings" component={MyListingsScreen} options={{ title: t("إعلاناتي") }} />
-                <Stack.Screen name="SellerDashboard" component={SellerDashboardScreen} options={{ title: t("لوحة البائع") }} />
-                <Stack.Screen name="MyReports" component={MyReportsScreen} options={{ title: t("بلاغاتي") }} />
-                <Stack.Screen name="Viewings" component={ViewingsScreen} options={{ title: t("مواعيد المعاينة") }} />
-                <Stack.Screen name="Adjacent" component={AdjacentScreen} options={{ title: t("الحزم والحجز والإيجار والمقايضة") }} />
-                <Stack.Screen name="SellerTools" component={ReauditGapsScreen} options={{ title: t("أدوات البائع والبحث") }} />
-                <Stack.Screen name="Trust" component={TrustSweepScreen} options={{ title: t("مركز الثقة — التقييم الأعمى والجدية والتوثيق") }} />
-                <Stack.Screen name="Guides" component={GuidesScreen} options={{ title: t("أدلة الشراء الآمن") }} />
-                <Stack.Screen name="Chat" component={ChatScreen} options={{ headerShown: false }} />
-                <Stack.Screen name="Search" component={SearchScreen} options={{ headerShown: false }} />
-                <Stack.Screen name="Categories" component={CategoriesScreen} options={{ title: t("التصنيفات") }} />
-                <Stack.Screen name="CategoryListings" component={CategoryListingsScreen} options={({ route }) => ({ title: route.params?.name || "" })} />
-                <Stack.Screen name="CityCategory" component={CategoryListingsScreen} options={({ route }) => ({ title: route.params?.name || "" })} />
-                <Stack.Screen name="CitySearch" component={SearchScreen} options={{ headerShown: false }} />
-                <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t("الإشعارات") }} />
-                <Stack.Screen name="NotifSettings" component={NotifSettingsScreen} options={{ title: t("إعدادات الإشعارات") }} />
-                <Stack.Screen name="SavedSearches" component={SavedSearchesScreen} options={{ title: t("الأبحاث المحفوظة") }} />
-                <Stack.Screen name="SavedSearchResults" component={SavedSearchResultsScreen} options={({ route }) => ({ title: route.params?.title || t("نتائج البحث") })} />
-                <Stack.Screen name="Following" component={FollowingScreen} options={{ title: t("متابعاتي") }} />
-                <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: t("الإعدادات") }} />
-                <Stack.Screen name="MfaSecurity" component={MfaSecurityScreen} options={{ title: t("التحقق بخطوتين") }} />
-                <Stack.Screen name="StaticPage" component={StaticPageScreen} options={{ title: "" }} />
-                <Stack.Screen name="SellerProfile" component={SellerProfileScreen} options={{ title: t("الملف الشخصي للبائع") }} />
-                <Stack.Screen name="Offers" component={OffersScreen} options={{ title: t("العروض والمفاوضات") }} />
-                <Stack.Screen name="PhoneVerification" component={PhoneVerificationScreen} options={{ title: t("توثيق رقم الهاتف") }} />
-                <Stack.Screen name="Map" component={MapScreen} options={{ title: t("الخريطة") }} />
-                <Stack.Screen name="Deals" component={DealsScreen} options={{ title: t("صفقات اليوم") }} />
-                <Stack.Screen name="Auctions" component={AuctionsScreen} options={{ title: t("المزادات") }} />
-                <Stack.Screen name="Flights" component={FlightsScreen} options={{ title: t("حجز الطيران") }} />
-                <Stack.Screen name="Wallet" component={WalletScreen} options={{ title: t("محفظتي") }} />
-                <Stack.Screen name="AIAssistant" component={AIAssistantScreen} options={{ title: t("المساعد الذكي") }} />
-                <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} options={{ title: t("لوحة الإدارة") }} />
-                <Stack.Screen name="BuyRequests" component={BuyRequestsScreen} options={{ title: t("طلبات الشراء") }} />
-                <Stack.Screen name="Support" component={SupportTicketsScreen} options={{ title: t("الدعم والمساعدة") }} />
-                <Stack.Screen name="SupportTicketDetail" component={SupportTicketDetailScreen} options={{ title: t("تفاصيل تذكرة الدعم") }} />
-                <Stack.Screen name="PriceAlerts" component={PriceAlertsScreen} options={{ title: t("تنبيهات الأسعار") }} />
-                <Stack.Screen name="Sessions" component={SessionsScreen} options={{ title: t("جلسات تسجيل الدخول") }} />
-                <Stack.Screen name="ReferralLeaderboard" component={ReferralLeaderboardScreen} options={{ title: t("لوحة صدارة الإحالات") }} />
-                <Stack.Screen name="CallHistory" component={CallHistoryScreen} options={{ title: t("سجل المكالمات الصوتية") }} />
-                <Stack.Screen name="StorefrontSettings" component={StorefrontSettingsScreen} options={{ title: t("إعدادات واجهة المتجر") }} />
-                <Stack.Screen name="MyApplications" component={MyApplicationsScreen} options={{ title: t("تقديماتي") }} />
-                <Stack.Screen name="MyCars" component={MyCarsScreen} options={{ title: t("ملف سيارتي") }} />
-                <Stack.Screen name="Company" component={CompanyScreen} options={{ title: t("جهة التوظيف") }} />
-                <Stack.Screen name="HiddenListings" component={HiddenListingsScreen} options={{ title: t("الإعلانات المخفية") }} />
-                <Stack.Screen name="VerifySeller" component={VerifySellerScreen} options={{ title: t("التحقق من البائع") }} />
-                <Stack.Screen name="Compare" component={CompareScreen} options={{ title: t("مقارنة منصات الإعلانات المبوبة") }} />
-                <Stack.Screen name="MarketReport" component={MarketReportScreen} options={{ title: t("تقرير أسعار السوق") }} />
-                <Stack.Screen name="CarReport" component={CarReportScreen} options={{ title: t("تقرير تاريخ السيارة") }} />
+                <Stack.Screen name="ListingDetail" getComponent={getListingDetailScreen} options={{ title: t("تفاصيل الإعلان") }} />
+                <Stack.Screen name="Post" getComponent={getPostScreen} options={{ headerShown: false }} />
+                <Stack.Screen name="Favorites" getComponent={getFavoritesScreen} options={{ title: t("المفضلة") }} />
+                <Stack.Screen name="Watchlist" getComponent={getWatchlistScreen} options={{ title: t("قائمة المتابعة") }} />
+                <Stack.Screen name="MyListings" getComponent={getMyListingsScreen} options={{ title: t("إعلاناتي") }} />
+                <Stack.Screen name="SellerDashboard" getComponent={getSellerDashboardScreen} options={{ title: t("لوحة البائع") }} />
+                <Stack.Screen name="MyReports" getComponent={getMyReportsScreen} options={{ title: t("بلاغاتي") }} />
+                <Stack.Screen name="Viewings" getComponent={getViewingsScreen} options={{ title: t("مواعيد المعاينة") }} />
+                <Stack.Screen name="Adjacent" getComponent={getAdjacentScreen} options={{ title: t("الحزم والحجز والإيجار والمقايضة") }} />
+                <Stack.Screen name="SellerTools" getComponent={getReauditGapsScreen} options={{ title: t("أدوات البائع والبحث") }} />
+                <Stack.Screen name="Trust" getComponent={getTrustSweepScreen} options={{ title: t("مركز الثقة — التقييم الأعمى والجدية والتوثيق") }} />
+                <Stack.Screen name="Guides" getComponent={getGuidesScreen} options={{ title: t("أدلة الشراء الآمن") }} />
+                <Stack.Screen name="Chat" getComponent={getChatScreen} options={{ headerShown: false }} />
+                <Stack.Screen name="Search" getComponent={getSearchScreen} options={{ headerShown: false }} />
+                <Stack.Screen name="Categories" getComponent={getCategoriesScreen} options={{ title: t("التصنيفات") }} />
+                <Stack.Screen name="CategoryListings" getComponent={getCategoryListingsScreen} options={({ route }) => ({ title: route.params?.name || "" })} />
+                <Stack.Screen name="CityCategory" getComponent={getCategoryListingsScreen} options={({ route }) => ({ title: route.params?.name || "" })} />
+                <Stack.Screen name="CitySearch" getComponent={getSearchScreen} options={{ headerShown: false }} />
+                <Stack.Screen name="Notifications" getComponent={getNotificationsScreen} options={{ title: t("الإشعارات") }} />
+                <Stack.Screen name="NotifSettings" getComponent={getNotifSettingsScreen} options={{ title: t("إعدادات الإشعارات") }} />
+                <Stack.Screen name="SavedSearches" getComponent={getSavedSearchesScreen} options={{ title: t("الأبحاث المحفوظة") }} />
+                <Stack.Screen name="SavedSearchResults" getComponent={getSavedSearchResultsScreen} options={({ route }) => ({ title: route.params?.title || t("نتائج البحث") })} />
+                <Stack.Screen name="Following" getComponent={getFollowingScreen} options={{ title: t("متابعاتي") }} />
+                <Stack.Screen name="Settings" getComponent={getSettingsScreen} options={{ title: t("الإعدادات") }} />
+                <Stack.Screen name="MfaSecurity" getComponent={getMfaSecurityScreen} options={{ title: t("التحقق بخطوتين") }} />
+                <Stack.Screen name="StaticPage" getComponent={getStaticPageScreen} options={{ title: "" }} />
+                <Stack.Screen name="SellerProfile" getComponent={getSellerProfileScreen} options={{ title: t("الملف الشخصي للبائع") }} />
+                <Stack.Screen name="Offers" getComponent={getOffersScreen} options={{ title: t("العروض والمفاوضات") }} />
+                <Stack.Screen name="PhoneVerification" getComponent={getPhoneVerificationScreen} options={{ title: t("توثيق رقم الهاتف") }} />
+                <Stack.Screen name="Map" getComponent={getMapScreen} options={{ title: t("الخريطة") }} />
+                <Stack.Screen name="Deals" getComponent={getDealsScreen} options={{ title: t("صفقات اليوم") }} />
+                <Stack.Screen name="Auctions" getComponent={getAuctionsScreen} options={{ title: t("المزادات") }} />
+                <Stack.Screen name="Flights" getComponent={getFlightsScreen} options={{ title: t("حجز الطيران") }} />
+                <Stack.Screen name="Wallet" getComponent={getWalletScreen} options={{ title: t("محفظتي") }} />
+                <Stack.Screen name="AIAssistant" getComponent={getAIAssistantScreen} options={{ title: t("المساعد الذكي") }} />
+                <Stack.Screen name="AdminDashboard" getComponent={getAdminDashboardScreen} options={{ title: t("لوحة الإدارة") }} />
+                <Stack.Screen name="BuyRequests" getComponent={getBuyRequestsScreen} options={{ title: t("طلبات الشراء") }} />
+                <Stack.Screen name="Support" getComponent={getSupportTicketsScreen} options={{ title: t("الدعم والمساعدة") }} />
+                <Stack.Screen name="SupportTicketDetail" getComponent={getSupportTicketDetailScreen} options={{ title: t("تفاصيل تذكرة الدعم") }} />
+                <Stack.Screen name="PriceAlerts" getComponent={getPriceAlertsScreen} options={{ title: t("تنبيهات الأسعار") }} />
+                <Stack.Screen name="Sessions" getComponent={getSessionsScreen} options={{ title: t("جلسات تسجيل الدخول") }} />
+                <Stack.Screen name="ReferralLeaderboard" getComponent={getReferralLeaderboardScreen} options={{ title: t("لوحة صدارة الإحالات") }} />
+                <Stack.Screen name="CallHistory" getComponent={getCallHistoryScreen} options={{ title: t("سجل المكالمات الصوتية") }} />
+                <Stack.Screen name="StorefrontSettings" getComponent={getStorefrontSettingsScreen} options={{ title: t("إعدادات واجهة المتجر") }} />
+                <Stack.Screen name="MyApplications" getComponent={getMyApplicationsScreen} options={{ title: t("تقديماتي") }} />
+                <Stack.Screen name="MyCars" getComponent={getMyCarsScreen} options={{ title: t("ملف سيارتي") }} />
+                <Stack.Screen name="Company" getComponent={getCompanyScreen} options={{ title: t("جهة التوظيف") }} />
+                <Stack.Screen name="HiddenListings" getComponent={getHiddenListingsScreen} options={{ title: t("الإعلانات المخفية") }} />
+                <Stack.Screen name="VerifySeller" getComponent={getVerifySellerScreen} options={{ title: t("التحقق من البائع") }} />
+                <Stack.Screen name="Compare" getComponent={getCompareScreen} options={{ title: t("مقارنة منصات الإعلانات المبوبة") }} />
+                <Stack.Screen name="MarketReport" getComponent={getMarketReportScreen} options={{ title: t("تقرير أسعار السوق") }} />
+                <Stack.Screen name="CarReport" getComponent={getCarReportScreen} options={{ title: t("تقرير تاريخ السيارة") }} />
                 {/* Auth screens — always available so guests can sign up */}
-                <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
-                <Stack.Screen name="Register" component={RegisterScreen} options={{ title: t("إنشاء حساب") }} />
-                <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ title: t("نسيت كلمة المرور؟") }} />
-                <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} options={{ title: t("إعادة تعيين كلمة المرور") }} />
+                <Stack.Screen name="Login" getComponent={getLoginScreen} options={{ headerShown: false }} />
+                <Stack.Screen name="Register" getComponent={getRegisterScreen} options={{ title: t("إنشاء حساب") }} />
+                <Stack.Screen name="ForgotPassword" getComponent={getForgotPasswordScreen} options={{ title: t("نسيت كلمة المرور؟") }} />
+                <Stack.Screen name="ResetPassword" getComponent={getResetPasswordScreen} options={{ title: t("إعادة تعيين كلمة المرور") }} />
             </Stack.Navigator>
             {/* Global floating AI assistant — draggable, closable, persists position.
                 Receives the container ref so it can navigate without using

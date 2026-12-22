@@ -8,6 +8,7 @@ import ListingCard from "@/components/listings/ListingCard";
 import { MuteButton } from "@/components/listings/HideMuteButtons";
 import TrustBadge, { TRUST_TIER_LABELS, TRUST_CRITERION_LABELS } from "@/components/listings/TrustBadge";
 import { AppealBlock, QualitySummary, ReconfirmPrompt } from "@/components/seller/SellerOpsBits";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 const views = {
   "/favorites": { key: "favorites", title: "المفضلة", icon: Heart },
@@ -71,7 +72,7 @@ export default function AccountCollectionPage() {
   const decide = (offer, action) => perform(`${offer.id}-${action}`, async () => {
     let counter_amount;
     if (action === "counter") {
-      const proposed = window.prompt(t("أدخل قيمة العرض المضاد"), String(offer.amount || ""));
+      const proposed = await promptDialog(t("أدخل قيمة العرض المضاد"), String(offer.amount || ""));
       counter_amount = Number(proposed);
       if (!Number.isFinite(counter_amount) || counter_amount <= 0) throw new Error(t("قيمة العرض غير صالحة"));
     }

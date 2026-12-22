@@ -41,6 +41,62 @@ const TYPE_ICONS = {
     rental_request: { Icon: Bell, color: "text-indigo-500" },
 };
 
+// Malformed-payload guards: API rows/counts are not trusted shapes.
+// Healthy values pass through unchanged; malformed pieces degrade to
+// empty/zero instead of crashing render or freezing the badge.
+const isRecord = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const safeId = (v) => {
+    if (typeof v === "string") return v.trim() ? v : "";
+    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+    return "";
+};
+const safeText = (v) => {
+    if (typeof v === "string") return v;
+    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+    return "";
+};
+const safeCount = (v, fallback) => {
+    const n = typeof v === "string" && v.trim() ? Number(v) : v;
+    if (typeof n === "number" && Number.isFinite(n) && n >= 0) return Math.floor(n);
+    return fallback;
+};
+const safeRows = (list) => {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    const rows = [];
+    for (const n of list) {
+        if (!isRecord(n)) continue;
+        const id = safeId(n.id);
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        rows.push({
+            ...n,
+            id,
+            title: safeText(n.title),
+            body: safeText(n.body),
+            type: typeof n.type === "string" ? n.type : "",
+            read: Boolean(n.read),
+        });
+    }
+    return rows;
+};
+const safeDateLabel = (v, locale) => {
+    if (typeof v !== "string" && typeof v !== "number") return "";
+    const d = new Date(v);
+    if (Number.isNaN(d.getTime())) return "";
+    try { return d.toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }); }
+    catch (_) { return ""; }
+};
+const iconMeta = (type) => (
+    typeof type === "string" && Object.prototype.hasOwnProperty.call(TYPE_ICONS, type)
+        ? TYPE_ICONS[type]
+        : { Icon: Bell, color: "text-[var(--primary)]" }
+);
+const userKeyOf = (user) => {
+    if (!isRecord(user)) return "";
+    return safeId(user.id) || safeId(user.user_id) || safeText(user.email);
+};
+
 export default function NotificationBell() {
     const { user } = useAuth();
     const nav = useNavigate();
@@ -53,20 +109,28 @@ export default function NotificationBell() {
     const [loading, setLoading] = useState(false);
     const ref = useRef(null);
     const lastUnreadRef = useRef(null);
+    const fetchSeqRef = useRef(0);
+    const ownerRef = useRef(null);
     const { subscribe } = useChatSocket();
 
     const fetchList = useCallback(async () => {
-        if (!user || user === false) { setItems([]); setUnread(0); return; }
+        const seq = ++fetchSeqRef.current;
+        if (!user || user === false) { setItems([]); setUnread(0); lastUnreadRef.current = null; return; }
+        const owner = userKeyOf(user);
         setLoading(true);
         try {
             const [{ data }, countRes] = await Promise.all([
                 api.get("/notifications", { params: { limit: 20 } }),
                 api.get("/notifications/unread-count").catch(() => ({ data: null })),
             ]);
-            const list = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
-            const nextUnread = Number.isFinite(countRes?.data?.count)
-                ? countRes.data.count
-                : list.filter((n) => !n.read).length;
+            // A slower earlier fetch (or the previous account's fetch after
+            // a logout/login) must never overwrite newer state.
+            if (seq !== fetchSeqRef.current || owner !== ownerRef.current) return;
+            const list = safeRows(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []));
+            const nextUnread = safeCount(
+                isRecord(countRes?.data) ? countRes.data.count : null,
+                list.filter((n) => !n.read).length
+            );
             // Ping the user when unread count goes UP — never on initial load
             // or when the user just marked some read.
             if (lastUnreadRef.current != null && nextUnread > lastUnreadRef.current) {
@@ -76,25 +140,38 @@ export default function NotificationBell() {
             setItems(list);
             setUnread(nextUnread);
         } catch (_) { /* keep previous state */ }
-        finally { setLoading(false); }
+        finally { if (seq === fetchSeqRef.current) setLoading(false); }
     }, [user]);
 
     // Initial + periodic
     useEffect(() => {
+        const owner = user ? userKeyOf(user) : "";
+        if (ownerRef.current !== owner) {
+            // Account changed: never show the previous account's badge
+            // or rows while the new account's fetch is in flight.
+            ownerRef.current = owner;
+            lastUnreadRef.current = null;
+            setItems([]);
+            setUnread(0);
+        }
         if (!user) return;
         fetchList();
         const id = setInterval(fetchList, 60000);
-        return () => clearInterval(id);
+        return () => { clearInterval(id); fetchSeqRef.current += 1; };
     }, [user, fetchList]);
 
     // Real-time refresh on WS message events
     useEffect(() => {
         if (!user) return;
         const refresh = () => fetchList();
-        const offMessage = subscribe("message", refresh);
-        const offOffer = subscribe("listing_offer", refresh);
-        const offOfferUpdate = subscribe("listing_offer_update", refresh);
-        return () => { offMessage?.(); offOffer?.(); offOfferUpdate?.(); };
+        const offs = [];
+        for (const event of ["message", "listing_offer", "listing_offer_update"]) {
+            try {
+                const off = subscribe(event, refresh);
+                if (typeof off === "function") offs.push(off);
+            } catch (_) { /* polling still refreshes */ }
+        }
+        return () => { for (const off of offs) { try { off(); } catch (_) {} } };
     }, [user, subscribe, fetchList]);
 
     // Click outside to close
@@ -106,17 +183,36 @@ export default function NotificationBell() {
     }, [open]);
 
     const markAllRead = async () => {
+        const seq = fetchSeqRef.current;
+        const prevUnread = unread;
+        const changedIds = new Set(items.filter((n) => !n.read).map((n) => n.id));
+        if (changedIds.size === 0 && unread === 0) return;
+        setItems((xs) => xs.map((n) => ({ ...n, read: true })));
+        setUnread(0);
         try {
             await api.post("/notifications/read-all");
-            setItems((xs) => xs.map((n) => ({ ...n, read: true })));
-            setUnread(0);
-        } catch (_) {}
+        } catch (_) {
+            // Roll back only the rows this call changed, and only if no
+            // fresher fetch landed meanwhile (its state wins). A failed
+            // request must not silently mark everything read locally.
+            if (seq !== fetchSeqRef.current) return;
+            setItems((xs) => xs.map((n) => changedIds.has(n.id) ? { ...n, read: false } : n));
+            setUnread(prevUnread);
+        }
     };
 
     const markOneRead = async (id) => {
-        setItems((xs) => xs.map((n) => n.id === id ? { ...n, read: true } : n));
+        const safe = safeId(id);
+        const row = items.find((n) => n.id === safe);
+        if (!safe || !row || row.read) return;
+        const seq = fetchSeqRef.current;
+        setItems((xs) => xs.map((n) => n.id === safe ? { ...n, read: true } : n));
         setUnread((u) => Math.max(0, u - 1));
-        try { await api.post(`/notifications/${id}/read`); } catch (_) {}
+        try { await api.post(`/notifications/${encodeURIComponent(safe)}/read`); } catch (_) {
+            if (seq !== fetchSeqRef.current) return;
+            setItems((xs) => xs.map((n) => n.id === safe ? { ...n, read: false } : n));
+            setUnread((u) => u + 1);
+        }
     };
 
     if (!user || user === false) return null;
@@ -156,7 +252,7 @@ export default function NotificationBell() {
                                 {tr("لا توجد إشعارات بعد")}
                             </div>
                         ) : items.map((n) => {
-                            const meta = TYPE_ICONS[n.type] || { Icon: Bell, color: "text-[var(--primary)]" };
+                            const meta = iconMeta(n.type);
                             const Icon = meta.Icon;
                             return (
                                 <Link
@@ -172,7 +268,7 @@ export default function NotificationBell() {
                                     <div className="flex-1 min-w-0">
                                         <div className="font-arabic font-bold text-sm text-[var(--text)] truncate min-w-0">{n.title}</div>
                                         {n.body && <div className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2 mt-0.5">{n.body}</div>}
-                                        <div className="text-[10px] text-[var(--text-muted)] mt-1">{new Date(n.created_at || n.ts).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" })}</div>
+                                        <div className="text-[10px] text-[var(--text-muted)] mt-1">{safeDateLabel(n.created_at || n.ts, locale)}</div>
                                     </div>
                                     {!n.read && <span className="w-2 h-2 rounded-full bg-[var(--primary)] mt-2 shrink-0" />}
                                 </Link>

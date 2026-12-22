@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
 import { Check, X, RefreshCw, Flag, HelpCircle } from "lucide-react";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // Public Replies moderation queue: pending buyer questions and pending
 // seller answers on listings, oldest first. The API
@@ -66,7 +67,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
 
     const act = async (row, action) => {
         const target = row.pending_target === "answer" ? "answer" : "question";
-        if (action === "reject" && !confirm(tr("هل تريد الرفض؟ لن يظهر هذا المحتوى للمستخدمين."))) return;
+        if (action === "reject" && !await confirmDialog(tr("هل تريد الرفض؟ لن يظهر هذا المحتوى للمستخدمين."))) return;
         setBusy(`${row.id}:${action}`);
         try {
             if (action === "approve") {

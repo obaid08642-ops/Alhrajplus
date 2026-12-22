@@ -63,10 +63,16 @@ function AppealRow({ appeal, onDone }) {
                             {appeal.country_code || listing.country_code || ""} · {fmt(appeal.created_at, true)}
                         </span>
                     </div>
-                    <Link to={`/listing/${appeal.listing_id}`} target="_blank" rel="noreferrer"
-                        className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] block truncate">
-                        {listing.title || appeal.listing_id}
-                    </Link>
+                    {appeal.listing_id ? (
+                        <Link to={`/listing/${appeal.listing_id}`} target="_blank" rel="noopener noreferrer"
+                            className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] block truncate">
+                            {listing.title || appeal.listing_id}
+                        </Link>
+                    ) : (
+                        <span className="font-arabic font-bold text-sm text-[var(--text)] block truncate">
+                            {listing.title || tr("إعلان غير متاح")}
+                        </span>
+                    )}
                     {reasonKey && (
                         <p className="text-xs font-arabic-body text-[var(--text)]">
                             <span className="font-arabic font-bold">{tr("سبب الرفض")}: </span>{tr(reasonKey)}

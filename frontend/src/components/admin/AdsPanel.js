@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { Trash2, Plus, Globe, Eye, MousePointerClick, Pencil } from "lucide-react";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 export default function AdsPanel() {
     const [ads, setAds] = useState([]);
@@ -29,7 +30,7 @@ export default function AdsPanel() {
     const useTripBanner = () => {
         setForm({ ...form, ad_type: "iframe", iframe_url: "https://www.trip.com/partners/ad/DB16696577?Allianceid=8199633&SID=309959147&trip_sub1=alhraj", iframe_width: 300, iframe_height: 250, title: form.title || "Trip.com - حجز طيران وفنادق" }); // i18n-data: stored ad title default
     };
-    const remove = async (id) => { if (!window.confirm(tr("حذف الإعلان؟"))) return; await api.delete(`/admin/ads/${id}`); reload(); };
+    const remove = async (id) => { if (!await confirmDialog(tr("حذف الإعلان؟"))) return; await api.delete(`/admin/ads/${id}`); reload(); };
     return (
         <div className="space-y-3">
             <button data-testid="new-ad-btn" onClick={() => setShowForm(!showForm)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-full font-arabic font-bold text-sm flex items-center gap-2"><Plus className="w-4 h-4" />{tr(" إضافة بنر إعلاني")}</button>

@@ -7,7 +7,7 @@ import { useCountry } from "@/contexts/CountryContext";
 import { Plus, Sparkles, ChevronDown, Flame, Gavel, Clapperboard, Plane, MapPinned } from "lucide-react";
 import ListingCard from "@/components/listings/ListingCard";
 import PriceDisplay from "@/components/listings/PriceDisplay";
-import AdSlot from "@/components/listings/AdSlot";
+import AdSlot, { safeAdUrl } from "@/components/listings/AdSlot";
 import { StoryStrip, TrendingSection, RecommendedSection, RecentSection } from "@/components/discovery/HomeDiscovery";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
@@ -296,21 +296,32 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
 function AdSlotInline() {
     const { t, tr } = useI18n();
     const [ads, setAds] = useState([]);
-    useEffect(() => { api.get("/ads", { params: { placement: "home_middle" } }).then(({ data }) => setAds(data || [])).catch(() => {}); }, []);
-    if (!ads.length) return null;
+    useEffect(() => { api.get("/ads", { params: { placement: "home_middle" } }).then(({ data }) => setAds(Array.isArray(data) ? data : [])).catch(() => {}); }, []);
     const ad = ads[0];
-    return (
-        <a href={ad.link_url || "#"} target="_blank" rel="noopener noreferrer" data-testid="ad-inline" className="group bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] transition-all relative block">
+    if (!ad || typeof ad !== "object" || typeof ad.image_url !== "string" || !ad.image_url) return null;
+    const title = typeof ad.title === "string" ? ad.title : "";
+    // No usable link: render a plain card, not href="#" target="_blank"
+    // (which opened a duplicate home tab). Unsafe schemes are dropped by
+    // safeAdUrl, matching AdSlot.
+    const linkUrl = safeAdUrl(ad.link_url);
+    const cardClass = "group bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] transition-all relative block";
+    const inner = (
+        <>
             <div className="aspect-[4/3] overflow-hidden">
-                <img src={optimizeImage(ad.image_url, { w: 768 })} srcSet={buildSrcSet(ad.image_url, [320, 480, 768, 1024])} sizes="(max-width: 768px) 100vw, 768px" alt={ad.title} loading="lazy" decoding="async" width={768} height={576} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                <img src={optimizeImage(ad.image_url, { w: 768 })} srcSet={buildSrcSet(ad.image_url, [320, 480, 768, 1024])} sizes="(max-width: 768px) 100vw, 768px" alt={title} loading="lazy" decoding="async" width={768} height={576} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
             </div>
             <div className="p-2.5">
                 <div className="flex items-center gap-1 mb-1">
                     <span className="bg-[var(--accent)]/15 text-[var(--accent)] text-[8px] font-bold px-1.5 py-0.5 rounded font-arabic">{t("ad_label")}</span>
                 </div>
-                <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2">{ad.title}</h3>
+                <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2">{title}</h3>
             </div>
-        </a>
+        </>
+    );
+    return linkUrl ? (
+        <a href={linkUrl} target="_blank" rel="noopener noreferrer" data-testid="ad-inline" className={cardClass}>{inner}</a>
+    ) : (
+        <div data-testid="ad-inline" className={cardClass}>{inner}</div>
     );
 }
 

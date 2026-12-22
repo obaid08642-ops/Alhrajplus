@@ -3,6 +3,7 @@ import { Coins, Flag, ImageOff, Mail, RefreshCw, Trash2, ScanSearch } from "luci
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // Phase 4 slice 4W-web item 7: admin feature-flags panel
 // (GET/PUT /admin/feature-flags) and media-cleanup action panel
@@ -111,7 +112,7 @@ export function MediaCleanupPanel() {
     const chosen = orphans.filter((o) => selected[o.public_id]);
     const deleteChosen = async () => {
         if (!chosen.length) return;
-        if (!window.confirm(`${tr("حذف المحدد")}: ${chosen.length}`)) return;
+        if (!await confirmDialog(`${tr("حذف المحدد")}: ${chosen.length}`)) return;
         setBusy("delete");
         try {
             const { data } = await api.post("/admin/media-cleanup/delete", {
@@ -202,7 +203,7 @@ export function AdminToolsPanel() {
     };
 
     const deleteDemo = async () => {
-        if (!window.confirm(tr("سيتم حذف جميع الإعلانات التجريبية نهائياً. متابعة؟"))) return;
+        if (!await confirmDialog(tr("سيتم حذف جميع الإعلانات التجريبية نهائياً. متابعة؟"))) return;
         setBusy("demo");
         try {
             const { data } = await api.delete("/admin/demo-listings", { params: { confirm: "DELETE_DEMO" } });
