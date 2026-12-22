@@ -72,6 +72,7 @@ from i18n_data import localize_categories, t_option, t_category
 import listing_drafts as _drafts
 import car_files as _car_files
 import job_applications as _jobs
+import phone_privacy as _phone_privacy  # guest phone secrecy (detail)
 import listing_archive as _archive  # POST90 expired-listing archive
 import ai_suggestions as _ai_sugg
 import listing_format as _lfmt
@@ -17610,14 +17611,10 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
     # Phase 9 parity with id detail: seeker contact privacy applies on
     # the canonical slug URL too, not only the id path.
     item["contact_hidden"] = _jobs.seeker_contact_hidden(item)
-    if item["contact_hidden"]:
-        item["contact_phone"] = None
-    if seller:
-        if item["contact_hidden"] or not item.get("show_phone", True):
-            seller["phone_full"] = None
-            seller["phone"] = None
-        elif (item.get("contact_phone_source") == "custom") and item.get("contact_phone"):
-            seller["phone_full"] = item["contact_phone"]
+    # Guest phone secrecy: full number only for signed-in viewers
+    # (owner/self unchanged); show_phone off / contact_hidden hides
+    # it from everyone. Guests get has_phone + reveal-requires-auth.
+    _phone_privacy.apply_detail_phone_privacy(item, seller, _viewer)
     if seller:
         _smap = await _seller_signals_map([seller["id"]])
         _srow = _smap.get(seller["id"]) or {}
@@ -17764,14 +17761,10 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
     # 4J-3 seeker privacy: job seekers are reached via in-app chat;
     # phone/WhatsApp stay hidden unless they opted to publish contact.
     item["contact_hidden"] = _jobs.seeker_contact_hidden(item)
-    if item["contact_hidden"]:
-        item["contact_phone"] = None
-    if seller:
-        if item["contact_hidden"] or not item.get("show_phone", True):
-            seller["phone_full"] = None
-            seller["phone"] = None
-        elif (item.get("contact_phone_source") == "custom") and item.get("contact_phone"):
-            seller["phone_full"] = item["contact_phone"]
+    # Guest phone secrecy: full number only for signed-in viewers
+    # (owner/self unchanged); show_phone off / contact_hidden hides
+    # it from everyone. Guests get has_phone + reveal-requires-auth.
+    _phone_privacy.apply_detail_phone_privacy(item, seller, _viewer)
     if seller:
         _smap = await _seller_signals_map([seller["id"]])
         _srow = _smap.get(seller["id"]) or {}
