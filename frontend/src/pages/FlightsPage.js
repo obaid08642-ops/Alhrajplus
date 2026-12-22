@@ -162,7 +162,7 @@ function AirportPicker({ label, value, onChange, testid }) {
                             <button
                                 key={a.code}
                                 type="button"
-                                data-testid={`airport-opt-${a.code}`}
+                                data-testid={`${testid}-airport-opt-${a.code}`}
                                 onClick={() => { onChange(a.code); setOpen(false); setQ(""); }}
                                 className={`w-full text-start px-3 py-2 hover:bg-[var(--surface-elevated)] flex items-center justify-between gap-2 ${a.code === value ? "bg-[var(--primary)]/10" : ""}`}
                             >
@@ -227,7 +227,7 @@ export default function FlightsPage() {
     const search = (provider) => {
         if (!validateSearch()) return;
         const links = buildLinks();
-        window.open(links[provider], "_blank");
+        window.open(links[provider], "_blank", "noopener,noreferrer");
     };
 
     const PROVIDERS = [
@@ -253,9 +253,9 @@ export default function FlightsPage() {
             // If user provided dates, deep-link; else open generic affiliate
             if (from && to && date) {
                 if (!validateSearch()) return;
-                window.open(buildLinksWithTrip().trip, "_blank");
+                window.open(buildLinksWithTrip().trip, "_blank", "noopener,noreferrer");
             } else {
-                window.open(TRIP_AFFILIATE, "_blank");
+                window.open(TRIP_AFFILIATE, "_blank", "noopener,noreferrer");
             }
             return;
         }
