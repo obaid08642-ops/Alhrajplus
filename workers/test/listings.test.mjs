@@ -80,6 +80,7 @@ function makeDb() {
   }
   // Gap-review migration (renumbered 0012, after #334's 0009-0011).
   db.exec(readFileSync(new URL('../migrations/0012_gap_review.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0025_locations_completeness.sql', import.meta.url), 'utf8'));
   const now = Date.now();
   const ins = (sql, ...v) => db.prepare(sql).run(...v);
   ins("INSERT OR IGNORE INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);
@@ -97,8 +98,10 @@ function makeDb() {
     ['city-cairo', 'EG', 'cairo', 'القاهرة'],
     ['city-riyadh', 'SA', 'riyadh', 'الرياض'],
   ]) {
-    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'city',?,?,?,?)",
-      id, cc, slug, name, now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'adm1',?,?,?,?)",
+      `region-${id}`, cc, `region-${id}`, `region-${id}`, now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,?,'adm2',?,?,?,?)",
+      id, cc, `region-${id}`, slug, name, now, now);
   }
   for (const [id, cc, name, phone, role] of [
     ['u-eg', 'EG', 'بائع مصري', '+201000000001', 'user'],
@@ -575,7 +578,7 @@ test('mine is owner+home-country only; suggest/similar/categories/locations scop
   assert.ok(body.items.every((i) => i.country_code === 'EG'));
   res = await handleRequest(req('/api/locations/children?country=SA'), env);
   body = await res.json();
-  assert.deepEqual(body.items.map((i) => i.id), ['city-riyadh']);
+  assert.deepEqual(body.items.map((i) => i.id), ['region-city-riyadh']);
   res = await handleRequest(req('/api/meta/countries'), env);
   body = await res.json();
   assert.deepEqual(body.items.map((i) => i.code).sort(), ['EG', 'SA']);

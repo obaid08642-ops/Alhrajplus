@@ -89,7 +89,7 @@ function makeDb() {
     '0005_phase2_engagement.sql', '0006_phase2_discovery.sql',
     '0007_phase2_social.sql', '0008_phase2_jobs.sql',
     '0009_phase2_groupa.sql', '0010_phase2_groupb.sql',
-    '0011_phase2_groupc.sql', '0012_gap_review.sql', '0013_phase3_media.sql',
+    '0011_phase2_groupc.sql', '0012_gap_review.sql', '0025_locations_completeness.sql', '0013_phase3_media.sql',
     '0014_phase4_chat_auctions_calls.sql',
     '0015_phase4_offers_viewings_deals.sql',
   ]) {
@@ -104,8 +104,10 @@ function makeDb() {
       id, cc, 'cars', 'سيارات', now, now);
   }
   for (const [id, cc, slug] of [['city-cairo', 'EG', 'cairo'], ['city-riyadh', 'SA', 'riyadh']]) {
-    ins("INSERT INTO locations (id,country_code,level,slug,name_ar,created_at,updated_at) VALUES (?,?,'adm2',?,?,?,?)",
-      id, cc, slug, slug, now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'adm1',?,?,?,?)",
+      `region-${id}`, cc, `region-${id}`, `region-${id}`, now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,?,'adm2',?,?,?,?)",
+      id, cc, `region-${id}`, slug, slug, now, now);
   }
   const users = [
     ['seller-eg', 'EG'], ['buyer-eg', 'EG'], ['buyer-eg2', 'EG'],

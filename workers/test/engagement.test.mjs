@@ -75,7 +75,7 @@ function makeDb() {
     '0002_country_isolation.sql',
     '0002_mfa.sql',
     '0004_phase2_listings.sql',
-    '0005_phase2_engagement.sql', '0012_gap_review.sql',
+    '0005_phase2_engagement.sql', '0012_gap_review.sql', '0025_locations_completeness.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -88,8 +88,10 @@ function makeDb() {
       id, cc, 'vehicles', 'مركبات', now, now);
   }
   for (const [id, cc, slug] of [['city-cairo', 'EG', 'cairo'], ['city-riyadh', 'SA', 'riyadh']]) {
-    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'city',?,?,?,?)",
-      id, cc, slug, slug, now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'adm1',?,?,?,?)",
+      `region-${id}`, cc, `region-${id}`, `region-${id}`, now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,?,'adm2',?,?,?,?)",
+      id, cc, `region-${id}`, slug, slug, now, now);
   }
   for (const [id, cc, name, role] of [
     ['u-eg', 'EG', 'بائع مصري', 'user'],

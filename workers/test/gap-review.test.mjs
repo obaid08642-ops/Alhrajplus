@@ -46,7 +46,7 @@ function makeDb() {
   currentDb = db;
   db.exec('PRAGMA foreign_keys = ON');
   for (const f of ['0001_core.sql', '0002_country_isolation.sql', '0002_mfa.sql',
-    '0004_phase2_listings.sql', '0005_phase2_engagement.sql', '0012_gap_review.sql']) {
+    '0004_phase2_listings.sql', '0005_phase2_engagement.sql', '0012_gap_review.sql', '0025_locations_completeness.sql']) {
     db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
   }
   const now = Date.now();
@@ -58,8 +58,10 @@ function makeDb() {
       id, cc, 'vehicles', 'مركبات', now, now);
   }
   for (const [id, cc] of [['city-eg', 'EG'], ['city-sa', 'SA']]) {
-    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'city',?,?,?,?)",
-      id, cc, id, id, now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'adm1',?,?,?,?)",
+      `region-${id}`, cc, `region-${id}`, `region-${id}`, now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,?,'adm2',?,?,?,?)",
+      id, cc, `region-${id}`, id, id, now, now);
   }
   for (const [id, cc, phone, role, status] of [
     ['seller', 'EG', '+201000000001', 'user', 'active'],
