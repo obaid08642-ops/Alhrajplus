@@ -90,14 +90,20 @@ export function stemVariants(raw) {
 
 function cleanPhrase(raw) {
   // Re-tokenize expansion text: drops quotes/operators/punctuation a
-  // seeded row might carry, caps phrase length. Returns '' when nothing
-  // searchable survives.
-  const toks = tokenize(String(raw ?? '')).slice(0, MAX_SYNONYM_PHRASE_WORDS);
+  // seeded row might carry. Returns '' when nothing searchable
+  // survives, when the field is not a string (a numeric/boolean row
+  // field is malformed data, not a term), or when the phrase exceeds
+  // the word cap -- truncating a longer phrase would silently turn it
+  // into a different, wider phrase.
+  if (typeof raw !== 'string') return '';
+  const toks = tokenize(raw);
+  if (toks.length > MAX_SYNONYM_PHRASE_WORDS) return '';
   const phrase = toks.join(' ');
   return phrase.length <= 80 ? phrase : '';
 }
 
 function addToMap(map, key, value) {
+  if (typeof key !== 'string' || typeof value !== 'string') return;
   if (!key || !value || key === value) return;
   let list = map.get(key);
   if (!list) {
@@ -130,14 +136,27 @@ export function buildSynonymMap(rows, country) {
     const term = cleanPhrase(row.term_norm ?? row.term);
     const expansion = cleanPhrase(row.expansion_norm ?? row.expansion);
     if (!term || !expansion || term === expansion) continue;
-    for (const key of new Set([term, stemArabicToken(term)])) {
-      addToMap(map, key, expansion);
-    }
-    for (const key of new Set([expansion, stemArabicToken(expansion)])) {
-      addToMap(map, key, term);
-    }
+    for (const key of termKeys(term)) addToMap(map, key, expansion);
+    for (const key of termKeys(expansion)) addToMap(map, key, term);
   }
   return map;
+}
+
+// Lookup keys for one term: itself, its stem, and for plural terms
+// (\u0627\u062a/\u0648\u0646/\u064a\u0646 endings) the \u0629-singular the stem implies, so a singular
+// query (\u0633\u064a\u0627\u0631\u0629) hits a plural synonym row (\u0633\u064a\u0627\u0631\u0627\u062a) whose stem key alone
+// (\u0633\u064a\u0627\u0631) the singular token never looks up.
+function termKeys(term) {
+  const keys = new Set([term]);
+  const stem = stemArabicToken(term);
+  if (stem && stem !== term) {
+    keys.add(stem);
+    if (!term.includes(' ') &&
+        (term.endsWith('\u0627\u062a') || term.endsWith('\u0648\u0646') || term.endsWith('\u064a\u0646'))) {
+      keys.add(stem + '\u0647');
+    }
+  }
+  return keys;
 }
 
 /** Built-in dialect defaults for one country (listings.mjs seed groups,
@@ -152,9 +171,7 @@ export function defaultSynonymMap(country) {
     for (const term of group.terms) {
       for (const other of group.terms) {
         if (other === term) continue;
-        for (const key of new Set([term, stemArabicToken(term)])) {
-          addToMap(map, key, other);
-        }
+        for (const key of termKeys(term)) addToMap(map, key, other);
       }
     }
   }
@@ -166,6 +183,9 @@ export function mergeSynonymMaps(...maps) {
   for (const map of maps) {
     if (!(map instanceof Map)) continue;
     for (const [key, values] of map) {
+      // A non-array value is malformed: a string would otherwise be
+      // iterated char by char into single-letter expansions.
+      if (!Array.isArray(values)) continue;
       for (const value of values) addToMap(out, key, value);
     }
   }
@@ -179,7 +199,8 @@ export function mergeSynonymMaps(...maps) {
  * breaking search; any other DB error propagates.
  */
 const synonymCache = new WeakMap();
-export async function loadSynonymMap(db, country, { includeDefaults = true } = {}) {
+export async function loadSynonymMap(db, country, options = {}) {
+  const { includeDefaults = true } = options ?? {};
   const code = parseCountryCode(country);
   const defaults = includeDefaults ? defaultSynonymMap(country) : new Map();
   if (!db || code === null || !SUPPORTED_COUNTRIES.includes(code)) return defaults;
@@ -188,28 +209,74 @@ export async function loadSynonymMap(db, country, { includeDefaults = true } = {
   let perDb = synonymCache.get(db);
   const cacheKey = code + ':' + (includeDefaults ? '1' : '0');
   const hit = perDb?.get(cacheKey);
-  if (hit && Date.now() - hit.atMs < 5 * 60 * 1000) return hit.map;
+  // Return a copy: the cached map is shared across requests, and a
+  // caller mutating its result must not poison later searches.
+  if (hit && Date.now() - hit.atMs < 5 * 60 * 1000) {
+    return mergeSynonymMaps(hit.map);
+  }
   let rows;
   try {
     const res = await db.prepare(
       'SELECT country_code, term_norm, expansion_norm FROM search_synonyms WHERE country_code = ? LIMIT 5000',
     ).bind(code).all();
-    rows = res?.results ?? res ?? [];
+    const rawRows = res?.results ?? res ?? [];
+    rows = Array.isArray(rawRows) ? rawRows : [];
   } catch (err) {
     if (/no such table/i.test(String(err?.message ?? err))) return defaults;
     throw err;
   }
   const map = mergeSynonymMaps(defaults, buildSynonymMap(rows, code));
+  // Cache only non-empty results: an empty table may be seeded a
+  // moment later, and a cached empty map would hide new synonyms
+  // for the full TTL.
   if (rows.length > 0) {
     if (!perDb) { perDb = new Map(); synonymCache.set(db, perDb); }
     perDb.set(cacheKey, { atMs: Date.now(), map });
   }
-  return map;
+  return mergeSynonymMaps(map);
 }
 
-function resolveMap({ country, synonyms } = {}) {
+function resolveMap(options = {}) {
+  const { country, synonyms } = options ?? {};
   if (synonyms instanceof Map) return synonyms;
   return defaultSynonymMap(country);
+}
+
+// Reverse expansions for multi-word synonym keys matched by consecutive
+// query tokens. expandToken alone can never reach a phrase key (it
+// looks up one token at a time), so without this the documented
+// symmetric expansion is dead in the phrase -> single-token direction
+// (\u062f\u0631\u0627\u062c\u0629 \u0647\u0648\u0627\u0626\u064a\u0629 never recalled \u0633\u064a\u0627\u0643\u0644 listings). Returns, per token
+// index, the reverse terms to add to that token's alternatives: every
+// token of a matched phrase carries them, so a listing titled with
+// only the single-token synonym satisfies every AND group, and a
+// listing matching only one phrase token still fails the others.
+// Longest match wins, matches do not overlap.
+function phraseReverseTerms(toks, map) {
+  const perToken = toks.map(() => []);
+  let i = 0;
+  while (i < toks.length) {
+    let matched = 0;
+    const maxLen = Math.min(MAX_SYNONYM_PHRASE_WORDS, toks.length - i);
+    for (let len = maxLen; len >= 2; len -= 1) {
+      const phrase = toks.slice(i, i + len).join(' ');
+      const reverse = map.get(phrase);
+      if (Array.isArray(reverse) && reverse.length) {
+        for (let j = i; j < i + len; j += 1) {
+          for (const term of reverse) {
+            if (typeof term === 'string' && term &&
+                !perToken[j].includes(term)) {
+              perToken[j].push(term);
+            }
+          }
+        }
+        matched = len;
+        break;
+      }
+    }
+    i += matched || 1;
+  }
+  return perToken;
 }
 
 /**
@@ -219,7 +286,9 @@ function resolveMap({ country, synonyms } = {}) {
  */
 export function expandToken(raw, options = {}) {
   const token = normalizeArabic(String(raw ?? '')).trim();
-  if (!token) return [];
+  // A token longer than any synonym phrase is not a word: emitting it
+  // would build an unbounded MATCH string from user input.
+  if (!token || token.length > 80) return [];
   const map = resolveMap(options);
   const out = [];
   const push = (term) => {
@@ -242,15 +311,25 @@ export function expandToken(raw, options = {}) {
 
 /** Per-token expansion of a whole query (AND across tokens, OR inside). */
 export function expandQueryTerms(query, options = {}) {
-  return tokenize(query)
-    .slice(0, MAX_QUERY_TOKENS)
-    .map((token) => ({ token, alternatives: expandToken(token, options) }));
+  const toks = tokenize(query).slice(0, MAX_QUERY_TOKENS);
+  const reverse = phraseReverseTerms(toks, resolveMap(options));
+  return toks.map((token, i) => {
+    const alternatives = expandToken(token, options);
+    for (const term of reverse[i]) {
+      if (!alternatives.includes(term) &&
+          alternatives.length < MAX_EXPANSIONS_PER_TOKEN) {
+        alternatives.push(term);
+      }
+    }
+    return { token, alternatives };
+  });
 }
 
 /** Quote one term for FTS5 MATCH: embedded quotes doubled, so the term
  *  can never terminate its own string or inject an operator. */
 export function escapeFtsTerm(term) {
-  return '"' + String(term).replaceAll('"', '""') + '"';
+  if (typeof term !== 'string') return '""';
+  return '"' + term.replaceAll('"', '""') + '"';
 }
 
 /**
@@ -266,6 +345,7 @@ export function escapeFtsTerm(term) {
 export function expandedFtsQuery(query, options = {}) {
   const toks = tokenize(query).slice(0, MAX_QUERY_TOKENS);
   if (!toks.length) return null;
+  const expanded = expandQueryTerms(query, options);
   const groups = toks.map((token, i) => {
     const isLast = i === toks.length - 1;
     const parts = [];
@@ -276,14 +356,17 @@ export function expandedFtsQuery(query, options = {}) {
       seen.add(key);
       parts.push(escapeFtsTerm(term) + (prefix ? '*' : ''));
     };
-    for (const alt of expandToken(token, options)) {
-      emit(alt, Boolean(options.prefixLast && isLast && !alt.includes(' ')));
+    for (const alt of expanded[i].alternatives) {
+      emit(alt, Boolean(options?.prefixLast && isLast && !alt.includes(' ')));
     }
     const stem = stemArabicToken(token);
     if (stem && stem !== token && stem.length >= 3 && !stem.includes(' ')) {
       emit(stem, true);
     }
-    return '(' + parts.join(' OR ') + ')';
+    return parts.length ? '(' + parts.join(' OR ') + ')' : null;
   });
+  // An empty group would be invalid FTS5 ('()'); a token with no
+  // searchable alternative matches nothing, never widens.
+  if (groups.includes(null)) return null;
   return groups.join(' AND ');
 }

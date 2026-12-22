@@ -57,7 +57,7 @@ import {
   timingSafeEqualBytes,
 } from './auth.mjs';
 
-export const SOCIAL_PROVIDERS = ['google', 'apple', 'snapchat', 'x'];
+export const SOCIAL_PROVIDERS = Object.freeze(['google', 'apple', 'snapchat', 'x']);
 export const STATE_TTL_MS = 10 * 60 * 1000;
 export const JWKS_CACHE_TTL_MS = 60 * 60 * 1000;
 const CLOCK_SKEW_SECONDS = 60;
@@ -117,43 +117,130 @@ export const PROVIDER_META = {
   },
 };
 
+for (const meta of Object.values(PROVIDER_META)) {
+  for (const v of Object.values(meta)) if (Array.isArray(v)) Object.freeze(v);
+  Object.freeze(meta);
+}
+Object.freeze(PROVIDER_META);
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-function present(v) {
-  return typeof v === 'string' && v.trim().length > 0;
+// Malformed-input hardening helpers. Every public entry point treats its
+// arguments as untrusted: throwing getters/proxies fail closed, numbers
+// must be finite and in range (NaN comparisons are always false, which
+// previously let expired state/ID tokens through), and identity-bearing
+// strings reject control / zero-width / bidi characters so visually
+// identical duplicates cannot mint separate identities.
+const MAX_NOW_MS = 4102444800000; // 2100-01-01T00:00:00Z
+const BAD_TEXT_RE =
+  /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
+const VERIFIER_RE = /^[A-Za-z0-9\-._~]+$/;
+
+function sget(o, k) {
+  try {
+    return o == null ? undefined : o[k];
+  } catch {
+    return undefined;
+  }
+}
+function isObj(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+function argObj(v) {
+  return isObj(v) ? v : {};
+}
+function validNowMs(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_NOW_MS;
+}
+function validSigningKey(v) {
+  return typeof v === 'string' && v.trim().length >= 16 && v.length <= 4096 && !BAD_TEXT_RE.test(v);
+}
+function visibleText(v, max) {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  return t.length > 0 && t.length <= max && !BAD_TEXT_RE.test(t) ? t : null;
+}
+function tokenText(v, max) {
+  const t = visibleText(v, max);
+  return t && !/\s/.test(t) ? t : null;
+}
+function subjectText(v) {
+  if (typeof v === 'number' && Number.isSafeInteger(v) && v > 0) return String(v);
+  return tokenText(v, 255);
+}
+function userIdValue(v) {
+  if (typeof v === 'number' && Number.isSafeInteger(v) && v !== 0) return v;
+  return tokenText(v, 128);
+}
+function cleanEmail(v) {
+  const e = normalizeEmail(v);
+  return e && !BAD_TEXT_RE.test(e) ? e : null;
+}
+function validHttpsUrl(v, { max = 2048, allowLocalHttp = false, noFragment = false } = {}) {
+  const t = visibleText(v, max);
+  if (!t || /\s/.test(t)) return null;
+  let u;
+  try {
+    u = new URL(t);
+  } catch {
+    return null;
+  }
+  if (u.username || u.password || !u.hostname) return null;
+  if (noFragment && u.hash) return null;
+  if (u.protocol === 'https:') return t;
+  if (
+    allowLocalHttp && u.protocol === 'http:' &&
+    (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]')
+  ) return t;
+  return null;
+}
+function sanitizeTtlMs(v, fallback, cap) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(v, cap) : fallback;
 }
 
 export function isSocialProvider(raw) {
-  return typeof raw === 'string' && SOCIAL_PROVIDERS.includes(raw.toLowerCase())
-    ? raw.toLowerCase()
-    : null;
+  if (typeof raw !== 'string' || raw.length > 32) return null;
+  const p = raw.toLowerCase();
+  return SOCIAL_PROVIDERS.includes(p) ? p : null;
 }
 
 // Config view for one provider. `missing` lists env var NAMES only (never
 // values) so a 503 can say exactly what the owner still has to set.
 // The returned object contains secrets: internal use only, never serialize.
+// A present-but-malformed value (javascript: redirect URI, control chars
+// in a client id, unbounded secret) counts as missing: fail closed.
 export function providerConfig(env = {}, provider) {
+  const e = argObj(env);
   const p = isSocialProvider(provider);
   if (!p) return { provider: null, configured: false, missing: [], unknown: true };
   const meta = PROVIDER_META[p];
-  const missing = meta.envVars.filter((name) => !present(env[name]));
   const prefix = p.toUpperCase();
+  const valueFor = (name) => {
+    const v = sget(e, name);
+    if (name.endsWith('_REDIRECT_URI')) {
+      return validHttpsUrl(v, { allowLocalHttp: true, noFragment: true });
+    }
+    if (name === 'APPLE_PRIVATE_KEY') {
+      return typeof v === 'string' && v.trim().length > 0 && v.length <= 16384 &&
+        !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v)
+        ? v
+        : null;
+    }
+    if (name.endsWith('_CLIENT_SECRET')) return visibleText(v, 4096);
+    return tokenText(v, 512);
+  };
+  const missing = meta.envVars.filter((name) => valueFor(name) === null);
   return {
     provider: p,
     configured: missing.length === 0,
     missing,
-    clientId: present(env[prefix + '_CLIENT_ID']) ? env[prefix + '_CLIENT_ID'].trim() : null,
-    clientSecret: present(env[prefix + '_CLIENT_SECRET'])
-      ? env[prefix + '_CLIENT_SECRET'].trim()
-      : null,
-    redirectUri: present(env[prefix + '_REDIRECT_URI'])
-      ? env[prefix + '_REDIRECT_URI'].trim()
-      : null,
-    teamId: p === 'apple' && present(env.APPLE_TEAM_ID) ? env.APPLE_TEAM_ID.trim() : null,
-    keyId: p === 'apple' && present(env.APPLE_KEY_ID) ? env.APPLE_KEY_ID.trim() : null,
-    privateKey:
-      p === 'apple' && present(env.APPLE_PRIVATE_KEY) ? env.APPLE_PRIVATE_KEY : null,
+    clientId: valueFor(prefix + '_CLIENT_ID'),
+    clientSecret: valueFor(prefix + '_CLIENT_SECRET'),
+    redirectUri: valueFor(prefix + '_REDIRECT_URI'),
+    teamId: p === 'apple' ? valueFor('APPLE_TEAM_ID') : null,
+    keyId: p === 'apple' ? valueFor('APPLE_KEY_ID') : null,
+    privateKey: p === 'apple' ? valueFor('APPLE_PRIVATE_KEY') : null,
     meta,
   };
 }
@@ -175,7 +262,7 @@ function bytesToB64Url(bytes) {
 }
 
 function b64UrlToBytes(s) {
-  if (typeof s !== 'string' || !/^[A-Za-z0-9_-]*$/.test(s)) return null;
+  if (typeof s !== 'string' || s.length > 32768 || !/^[A-Za-z0-9_-]*$/.test(s)) return null;
   const b64 = s.replaceAll('-', '+').replaceAll('_', '/');
   const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
   try {
@@ -207,7 +294,10 @@ export function sanitizeReturnTo(raw) {
   const s = raw.trim();
   if (s.length === 0 || s.length > 512) return null;
   if (!s.startsWith('/') || s.startsWith('//') || s.includes('\\')) return null;
-  if (/[\u0000-\u0020\u007f]/.test(s)) return null;
+  if (/[\u0000-\u0020\u007f]/.test(s) || BAD_TEXT_RE.test(s)) return null;
+  // Encoded slash/backslash right after the leading slash can be
+  // re-interpreted as a protocol-relative URL by downstream layers.
+  if (/^\/%(2f|5c)/i.test(s)) return null;
   return s;
 }
 
@@ -220,7 +310,9 @@ export function generateCodeVerifier() {
 }
 
 export async function computeCodeChallenge(codeVerifier) {
-  return bytesToB64Url(await sha256(encoder.encode(String(codeVerifier))));
+  const v = tokenText(codeVerifier, 128);
+  if (!v || !VERIFIER_RE.test(v)) return null;
+  return bytesToB64Url(await sha256(encoder.encode(v)));
 }
 
 // ---------------------------------------------------------------------------
@@ -239,17 +331,31 @@ async function deriveKeys(signingKey) {
   return { macKey, encKey };
 }
 
-export async function createStateToken({
-  provider,
-  nonce,
-  codeVerifier = null,
-  country = null,
-  returnTo = null,
-  signingKey,
-  nowMs,
-  ttlMs = STATE_TTL_MS,
-}) {
-  if (!present(signingKey)) return { ok: false, code: 'state_signing_not_configured' };
+export async function createStateToken(input) {
+  const args = argObj(input);
+  const signingKey = sget(args, 'signingKey');
+  if (!validSigningKey(signingKey)) return { ok: false, code: 'state_signing_not_configured' };
+  const provider = isSocialProvider(sget(args, 'provider'));
+  if (!provider) return { ok: false, code: 'unknown_provider' };
+  const nonce = tokenText(sget(args, 'nonce'), 128);
+  if (!nonce) return { ok: false, code: 'invalid_nonce' };
+  const nowMs = sget(args, 'nowMs');
+  if (!validNowMs(nowMs)) return { ok: false, code: 'invalid_now_ms' };
+  const countryRaw = sget(args, 'country');
+  let country = null;
+  if (countryRaw != null) {
+    country = parseSupportedCountry(countryRaw);
+    if (!country) return { ok: false, code: 'invalid_country' };
+  }
+  const verifierRaw = sget(args, 'codeVerifier');
+  let codeVerifier = null;
+  if (verifierRaw != null) {
+    codeVerifier = tokenText(verifierRaw, 128);
+    if (!codeVerifier || !VERIFIER_RE.test(codeVerifier)) {
+      return { ok: false, code: 'invalid_code_verifier' };
+    }
+  }
+  const ttlMs = sanitizeTtlMs(sget(args, 'ttlMs'), STATE_TTL_MS, 30 * 60 * 1000);
   const { macKey, encKey } = await deriveKeys(signingKey);
   let cv = null;
   if (codeVerifier) {
@@ -267,8 +373,8 @@ export async function createStateToken({
     purpose: 'social_oauth',
     provider,
     nonce,
-    country: country ?? null,
-    returnTo: sanitizeReturnTo(returnTo),
+    country,
+    returnTo: sanitizeReturnTo(sget(args, 'returnTo')),
     cv,
     iat: nowMs,
     exp: nowMs + ttlMs,
@@ -280,10 +386,17 @@ export async function createStateToken({
   return { ok: true, state: payloadB64 + '.' + bytesToB64Url(sig), payload };
 }
 
-export async function verifyStateToken(state, { signingKey, nowMs, expectedProvider = null }) {
+export async function verifyStateToken(state, opts) {
   const fail = (reason) => ({ ok: false, reason, payload: null });
-  if (!present(signingKey)) return fail('state_signing_not_configured');
-  if (typeof state !== 'string') return fail('malformed');
+  const o = argObj(opts);
+  const signingKey = sget(o, 'signingKey');
+  if (!validSigningKey(signingKey)) return fail('state_signing_not_configured');
+  const nowMs = sget(o, 'nowMs');
+  if (!validNowMs(nowMs)) return fail('invalid_now_ms');
+  const expectedProvider = sget(o, 'expectedProvider');
+  if (typeof state !== 'string' || state.length > 8192 || BAD_TEXT_RE.test(state) || /\s/.test(state)) {
+    return fail('malformed');
+  }
   const dot = state.lastIndexOf('.');
   if (dot <= 0) return fail('malformed');
   const payloadB64 = state.slice(0, dot);
@@ -301,33 +414,54 @@ export async function verifyStateToken(state, { signingKey, nowMs, expectedProvi
   } catch {
     return fail('malformed');
   }
-  if (payload?.v !== 1 || payload?.purpose !== 'social_oauth') return fail('bad_purpose');
-  if (!isSocialProvider(payload.provider)) return fail('bad_provider');
-  if (expectedProvider && payload.provider !== expectedProvider) return fail('provider_mismatch');
-  if (typeof payload.exp !== 'number' || nowMs >= payload.exp) return fail('expired');
-  if (typeof payload.iat !== 'number' || payload.iat > nowMs + CLOCK_SKEW_SECONDS * 1000) {
-    return fail('not_yet_valid');
+  if (!isObj(payload) || payload.v !== 1 || payload.purpose !== 'social_oauth') {
+    return fail('bad_purpose');
+  }
+  // Exact lowercase provider only: 'GOOGLE' previously passed the
+  // allowlist check but was returned verbatim to downstream lookups.
+  if (!SOCIAL_PROVIDERS.includes(payload.provider)) return fail('bad_provider');
+  if (expectedProvider != null && payload.provider !== expectedProvider) {
+    return fail('provider_mismatch');
+  }
+  // Finite, ordered, short-lived: exp=1e999 parses to Infinity and
+  // previously never expired; NaN nowMs made every comparison false.
+  if (
+    typeof payload.exp !== 'number' || !Number.isFinite(payload.exp) ||
+    typeof payload.iat !== 'number' || !Number.isFinite(payload.iat) ||
+    payload.exp <= payload.iat || payload.exp - payload.iat > 31 * 60 * 1000
+  ) return fail('malformed');
+  if (nowMs >= payload.exp) return fail('expired');
+  if (payload.iat > nowMs + CLOCK_SKEW_SECONDS * 1000) return fail('not_yet_valid');
+  const nonce = tokenText(payload.nonce, 128);
+  if (!nonce) return fail('malformed');
+  let country = null;
+  if (payload.country != null) {
+    country = parseSupportedCountry(payload.country);
+    if (!country) return fail('malformed');
   }
   let codeVerifier = null;
   if (payload.cv != null) {
-    const joined = b64UrlToBytes(payload.cv);
+    const joined = typeof payload.cv === 'string' && payload.cv.length <= 512
+      ? b64UrlToBytes(payload.cv)
+      : null;
     if (!joined || joined.length <= 12) return fail('malformed');
     try {
       const pt = await crypto.subtle.decrypt(
         { name: 'AES-GCM', iv: joined.slice(0, 12) }, encKey, joined.slice(12),
       );
-      codeVerifier = decoder.decode(pt);
+      codeVerifier = tokenText(decoder.decode(pt), 128);
     } catch {
       return fail('verifier_decrypt_failed');
     }
+    if (!codeVerifier || !VERIFIER_RE.test(codeVerifier)) return fail('malformed');
   }
   return {
     ok: true,
     reason: 'ok',
     payload: {
       provider: payload.provider,
-      nonce: typeof payload.nonce === 'string' ? payload.nonce : null,
-      country: payload.country ?? null,
+      nonce,
+      country,
       returnTo: sanitizeReturnTo(payload.returnTo),
       codeVerifier,
       iat: payload.iat,
@@ -340,45 +474,60 @@ export async function verifyStateToken(state, { signingKey, nowMs, expectedProvi
 // Authorization URL.
 // ---------------------------------------------------------------------------
 
-export async function buildAuthorizationUrl({
-  env = {},
-  provider,
-  country = null,
-  returnTo = null,
-  nowMs,
-  // Injectable for tests only; production leaves these undefined.
-  nonce = null,
-  codeVerifier = null,
-}) {
-  const p = isSocialProvider(provider);
+export async function buildAuthorizationUrl(input) {
+  const args = argObj(input);
+  const env = argObj(sget(args, 'env'));
+  const p = isSocialProvider(sget(args, 'provider'));
   if (!p) return { ok: false, status: 404, code: 'unknown_provider', provider: null };
   const cfg = providerConfig(env, p);
   if (!cfg.configured) {
     return { ok: false, status: 503, code: 'provider_not_configured', provider: p, missing: cfg.missing };
   }
-  if (!present(env.SESSION_SIGNING_KEY)) {
+  if (!validSigningKey(sget(env, 'SESSION_SIGNING_KEY'))) {
     return { ok: false, status: 503, code: 'state_signing_not_configured', provider: p };
   }
+  const nowMs = sget(args, 'nowMs');
+  if (!validNowMs(nowMs)) return { ok: false, status: 400, code: 'invalid_now_ms', provider: p };
+  const countryRaw = sget(args, 'country');
   let parsedCountry = null;
-  if (country != null && String(country).trim() !== '') {
-    parsedCountry = parseSupportedCountry(String(country));
+  if (countryRaw != null && !(typeof countryRaw === 'string' && countryRaw.trim() === '')) {
+    parsedCountry = parseSupportedCountry(countryRaw);
     if (!parsedCountry) {
       return { ok: false, status: 400, code: 'unsupported_country', provider: p };
     }
   }
   const meta = cfg.meta;
-  const useNonce = nonce ?? randomB64Url(16);
-  const verifier = meta.pkce ? (codeVerifier ?? generateCodeVerifier()) : null;
+  const nonceRaw = sget(args, 'nonce');
+  const useNonce = nonceRaw == null ? randomB64Url(16) : tokenText(nonceRaw, 128);
+  if (!useNonce) return { ok: false, status: 400, code: 'invalid_nonce', provider: p };
+  let verifier = null;
+  if (meta.pkce) {
+    const verifierRaw = sget(args, 'codeVerifier');
+    if (verifierRaw == null) {
+      verifier = generateCodeVerifier();
+    } else {
+      // An empty/short injected verifier previously produced a challenge
+      // in the URL with no verifier in state (callback always failed),
+      // or a guessable verifier. RFC 7636 range is 43..128.
+      verifier = tokenText(verifierRaw, 128);
+      if (!verifier || verifier.length < 43 || !VERIFIER_RE.test(verifier)) {
+        return { ok: false, status: 400, code: 'invalid_code_verifier', provider: p };
+      }
+    }
+  }
   const stateResult = await createStateToken({
     provider: p,
     nonce: useNonce,
     codeVerifier: verifier,
     country: parsedCountry,
-    returnTo,
-    signingKey: env.SESSION_SIGNING_KEY,
+    returnTo: sget(args, 'returnTo'),
+    signingKey: sget(env, 'SESSION_SIGNING_KEY'),
     nowMs,
   });
-  if (!stateResult.ok) return { ok: false, status: 503, code: stateResult.code, provider: p };
+  if (!stateResult.ok) {
+    const status = stateResult.code.startsWith('invalid_') ? 400 : 503;
+    return { ok: false, status, code: stateResult.code, provider: p };
+  }
 
   const url = new URL(meta.authorizationEndpoint);
   url.searchParams.set('client_id', cfg.clientId);
@@ -408,20 +557,32 @@ export async function buildAuthorizationUrl({
 // ---------------------------------------------------------------------------
 
 function pemToDer(pem) {
-  const body = String(pem)
+  if (typeof pem !== 'string' || pem.length > 16384) throw new Error('apple_key_invalid');
+  const body = pem
     .replace(/\\n/g, '\n')
     .replace(/-----BEGIN [^-]+-----/g, '')
     .replace(/-----END [^-]+-----/g, '')
     .replace(/\s+/g, '');
+  if (!body || body.length > 8192 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body)) {
+    throw new Error('apple_key_invalid');
+  }
   const bin = atob(body); // throws on garbage; caller converts to error
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
 
-export async function createAppleClientSecret(env = {}, { nowMs, ttlSeconds = 3600 } = {}) {
+export async function createAppleClientSecret(env = {}, opts) {
   const cfg = providerConfig(env, 'apple');
   if (!cfg.configured) return { ok: false, status: 503, code: 'provider_not_configured', missing: cfg.missing };
+  const o = argObj(opts);
+  const nowMs = sget(o, 'nowMs');
+  if (!validNowMs(nowMs)) return { ok: false, status: 400, code: 'invalid_now_ms' };
+  const ttlRaw = sget(o, 'ttlSeconds');
+  const ttlSeconds =
+    typeof ttlRaw === 'number' && Number.isFinite(ttlRaw) && ttlRaw >= 1
+      ? Math.min(Math.floor(ttlRaw), 15777000) // Apple cap: 6 months
+      : 3600;
   let key;
   try {
     key = await crypto.subtle.importKey(
@@ -441,7 +602,7 @@ export async function createAppleClientSecret(env = {}, { nowMs, ttlSeconds = 36
   const claims = {
     iss: cfg.teamId,
     iat,
-    exp: iat + Math.min(ttlSeconds, 15777000), // Apple cap: 6 months
+    exp: iat + ttlSeconds,
     aud: 'https://appleid.apple.com',
     sub: cfg.clientId,
   };
@@ -461,43 +622,68 @@ export async function createAppleClientSecret(env = {}, { nowMs, ttlSeconds = 36
 // ---------------------------------------------------------------------------
 
 function sanitizedProviderError(body) {
-  const raw = body?.error;
-  const code = typeof raw === 'string' ? raw : typeof raw?.code === 'string' ? raw.code : null;
+  const raw = sget(argObj(body), 'error');
+  const code = typeof raw === 'string' ? raw : tokenText(sget(argObj(raw), 'code'), 64);
   return code && /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : null;
 }
 
-export async function exchangeCode({
-  env = {},
-  provider,
-  code,
-  codeVerifier = null,
-  nowMs,
-  fetchImpl = fetch,
-}) {
-  const p = isSocialProvider(provider);
+function providerStatusOf(res) {
+  const status = sget(res, 'status');
+  return typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599
+    ? status
+    : null;
+}
+async function readJsonBody(res) {
+  const json = sget(res, 'json');
+  if (typeof json !== 'function') return null;
+  try {
+    const body = await json.call(res);
+    return isObj(body) ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function exchangeCode(input) {
+  const args = argObj(input);
+  const env = argObj(sget(args, 'env'));
+  const p = isSocialProvider(sget(args, 'provider'));
   if (!p) return { ok: false, status: 404, code: 'unknown_provider' };
   const cfg = providerConfig(env, p);
   if (!cfg.configured) {
     return { ok: false, status: 503, code: 'provider_not_configured', provider: p, missing: cfg.missing };
   }
-  if (!present(code)) return { ok: false, status: 400, code: 'missing_code', provider: p };
-  if (cfg.meta.pkce && !present(codeVerifier)) {
-    return { ok: false, status: 400, code: 'missing_code_verifier', provider: p };
+  const code = tokenText(sget(args, 'code'), 4096);
+  if (!code) return { ok: false, status: 400, code: 'missing_code', provider: p };
+  let codeVerifier = null;
+  if (cfg.meta.pkce) {
+    codeVerifier = tokenText(sget(args, 'codeVerifier'), 128);
+    if (!codeVerifier || !VERIFIER_RE.test(codeVerifier)) {
+      return { ok: false, status: 400, code: 'missing_code_verifier', provider: p };
+    }
+  }
+  const fetchRaw = sget(args, 'fetchImpl');
+  const fetchImpl = fetchRaw === undefined ? fetch : fetchRaw;
+  if (typeof fetchImpl !== 'function') {
+    return { ok: false, status: 502, code: 'provider_unreachable', provider: p };
   }
   const form = new URLSearchParams({
     grant_type: 'authorization_code',
-    code: String(code),
+    code,
     redirect_uri: cfg.redirectUri,
     client_id: cfg.clientId,
   });
   if (cfg.meta.pkce) form.set('code_verifier', codeVerifier);
   const headers = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
   if (p === 'x') {
-    // X confidential clients authenticate with HTTP Basic.
-    headers.authorization =
-      'Basic ' + btoa(cfg.clientId + ':' + cfg.clientSecret);
+    // X confidential clients authenticate with HTTP Basic. Encode as
+    // UTF-8 first: btoa() throws on non-Latin1 secrets.
+    const basic = bytesToB64Url(encoder.encode(cfg.clientId + ':' + cfg.clientSecret))
+      .replaceAll('-', '+')
+      .replaceAll('_', '/');
+    headers.authorization = 'Basic ' + basic + '='.repeat((4 - (basic.length % 4)) % 4);
   } else if (p === 'apple') {
-    const secret = await createAppleClientSecret(env, { nowMs });
+    const secret = await createAppleClientSecret(env, { nowMs: sget(args, 'nowMs') });
     if (!secret.ok) return { ...secret, provider: p };
     form.set('client_secret', secret.clientSecret);
   } else {
@@ -509,31 +695,32 @@ export async function exchangeCode({
   } catch {
     return { ok: false, status: 502, code: 'provider_unreachable', provider: p };
   }
-  let body = null;
-  try {
-    body = await res.json();
-  } catch {
-    body = null;
-  }
-  if (!res.ok || !body || !present(body.access_token)) {
+  const body = await readJsonBody(res);
+  const accessToken = body ? tokenText(sget(body, 'access_token'), 8192) : null;
+  if (sget(res, 'ok') !== true || !body || !accessToken) {
     return {
       ok: false,
       status: 502,
       code: 'token_exchange_failed',
       provider: p,
-      providerStatus: res.status,
+      providerStatus: providerStatusOf(res),
       providerError: sanitizedProviderError(body),
     };
   }
+  const expiresIn = sget(body, 'expires_in');
   return {
     ok: true,
     provider: p,
     tokens: {
-      accessToken: body.access_token,
-      idToken: present(body.id_token) ? body.id_token : null,
-      refreshToken: present(body.refresh_token) ? body.refresh_token : null,
-      expiresIn: typeof body.expires_in === 'number' ? body.expires_in : null,
-      scope: typeof body.scope === 'string' ? body.scope : null,
+      accessToken,
+      idToken: tokenText(sget(body, 'id_token'), 16384),
+      refreshToken: tokenText(sget(body, 'refresh_token'), 8192),
+      expiresIn:
+        typeof expiresIn === 'number' && Number.isFinite(expiresIn) &&
+        expiresIn >= 0 && expiresIn <= 315576000
+          ? Math.floor(expiresIn)
+          : null,
+      scope: visibleText(sget(body, 'scope'), 1024),
     },
   };
 }
@@ -545,39 +732,67 @@ export async function exchangeCode({
 // isolate; TTL bounds staleness).
 // ---------------------------------------------------------------------------
 
-export function createJwksCache({ fetchImpl = fetch, ttlMs = JWKS_CACHE_TTL_MS } = {}) {
+export function createJwksCache(input) {
+  const args = argObj(input);
+  const fetchRaw = sget(args, 'fetchImpl');
+  const fetchImpl = fetchRaw === undefined ? fetch : fetchRaw;
+  // NaN ttl previously made the freshness comparison always false, so a
+  // cached (possibly revoked) key set was served forever.
+  const ttlMs = sanitizeTtlMs(sget(args, 'ttlMs'), JWKS_CACHE_TTL_MS, 24 * 60 * 60 * 1000);
   const entries = new Map(); // uri -> { keys: Map(kid->jwk), fetchedAtMs }
   async function load(uri, nowMs) {
+    if (typeof fetchImpl !== 'function') throw new Error('jwks_fetch_failed:0');
     const res = await fetchImpl(uri, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
-    if (!res.ok) throw new Error('jwks_fetch_failed:' + res.status);
-    const body = await res.json();
+    if (sget(res, 'ok') !== true) throw new Error('jwks_fetch_failed:' + providerStatusOf(res));
+    const body = await readJsonBody(res);
+    const rawKeys = body ? sget(body, 'keys') : null;
     const keys = new Map();
-    for (const jwk of Array.isArray(body?.keys) ? body.keys : []) {
-      if (jwk && typeof jwk.kid === 'string') keys.set(jwk.kid, jwk);
+    for (const jwk of (Array.isArray(rawKeys) ? rawKeys.slice(0, 100) : [])) {
+      if (!isObj(jwk)) continue;
+      const kid = tokenText(sget(jwk, 'kid'), 256);
+      if (!kid || keys.has(kid)) continue; // first key for a kid wins
+      // Snapshot primitive fields so a getter cannot change the key
+      // between the kid check and importKey.
+      const snapshot = {};
+      let bad = false;
+      for (const k of Object.keys(jwk).slice(0, 32)) {
+        const v = sget(jwk, k);
+        if (v === undefined) { bad = true; break; }
+        if (typeof v === 'string' && v.length <= 8192) snapshot[k] = v;
+        else if (Array.isArray(v) && v.length <= 8 && v.every((x) => typeof x === 'string' && x.length <= 8192)) snapshot[k] = [...v];
+        else if (typeof v === 'boolean') snapshot[k] = v;
+      }
+      if (!bad && snapshot.kid === kid) keys.set(kid, snapshot);
+    }
+    if (!entries.has(uri) && entries.size >= 32) {
+      entries.delete(entries.keys().next().value);
     }
     entries.set(uri, { keys, fetchedAtMs: nowMs });
     return keys;
   }
   return {
     async getKey(uri, kid, nowMs) {
-      let entry = entries.get(uri);
+      const cleanUri = validHttpsUrl(uri, { allowLocalHttp: true });
+      const cleanKid = tokenText(kid, 256);
+      if (!cleanUri || !cleanKid || !validNowMs(nowMs)) return null;
+      let entry = entries.get(cleanUri);
       if (!entry || nowMs - entry.fetchedAtMs >= ttlMs) {
-        entry = { keys: await load(uri, nowMs), fetchedAtMs: nowMs };
+        await load(cleanUri, nowMs);
+        entry = entries.get(cleanUri);
       }
-      if (!entry.keys.has(kid)) {
+      if (!entry.keys.has(cleanKid)) {
         // Unknown kid: providers rotate keys; refresh once, then
         // negative-cache the miss for 60s so forged kids cannot force
         // a JWKS fetch per request (amplification).
         if (entry.missAtMs && nowMs - entry.missAtMs < 60000) return null;
-        const keys = await load(uri, nowMs);
-        if (!keys.has(kid)) {
-          const e = entries.get(uri);
-          if (e) e.missAtMs = nowMs;
+        await load(cleanUri, nowMs);
+        entry = entries.get(cleanUri);
+        if (!entry.keys.has(cleanKid)) {
+          entry.missAtMs = nowMs;
           return null;
         }
-        return keys.get(kid);
       }
-      return entry.keys.get(kid);
+      return entry.keys.get(cleanKid) ?? null;
     },
     _size: () => entries.size,
   };
@@ -592,21 +807,26 @@ const defaultJwksCache = createJwksCache();
 // is rejected before any key use.
 // ---------------------------------------------------------------------------
 
-export async function verifyIdToken({
-  provider,
-  idToken,
-  clientId,
-  nonce = null,
-  nowMs,
-  fetchImpl = fetch,
-  jwksCache = null,
-  jwksUri = null, // test override; production uses PROVIDER_META
-}) {
+export async function verifyIdToken(input) {
   const fail = (reason) => ({ ok: false, reason, claims: null });
-  const p = isSocialProvider(provider);
+  const args = argObj(input);
+  const p = isSocialProvider(sget(args, 'provider'));
   if (!p || !PROVIDER_META[p].jwksUri) return fail('provider_has_no_id_token');
-  if (!present(idToken) || String(idToken).length > 16384) return fail('missing_id_token');
-  const parts = String(idToken).split('.');
+  // NaN nowMs previously made exp/iat comparisons false, accepting
+  // expired ID tokens. Fail closed before any claim is trusted.
+  const nowMs = sget(args, 'nowMs');
+  if (!validNowMs(nowMs)) return fail('invalid_now_ms');
+  const clientId = tokenText(sget(args, 'clientId'), 512);
+  if (!clientId) return fail('missing_client_id');
+  const nonceRaw = sget(args, 'nonce');
+  const nonce = nonceRaw == null ? null : tokenText(nonceRaw, 128);
+  if (nonceRaw != null && !nonce) return fail('bad_nonce');
+  const idToken = sget(args, 'idToken');
+  if (typeof idToken !== 'string' || idToken.length === 0 || idToken.length > 16384 ||
+      BAD_TEXT_RE.test(idToken) || /\s/.test(idToken)) {
+    return fail('missing_id_token');
+  }
+  const parts = idToken.split('.');
   if (parts.length !== 3) return fail('malformed');
   let header;
   let claims;
@@ -616,15 +836,32 @@ export async function verifyIdToken({
   } catch {
     return fail('malformed');
   }
-  if (header?.alg !== 'RS256') return fail('bad_alg');
-  if (!present(header?.kid)) return fail('missing_kid');
+  if (!isObj(header) || !isObj(claims)) return fail('malformed');
+  if (header.alg !== 'RS256') return fail('bad_alg');
+  if (header.typ != null && header.typ !== 'JWT') return fail('bad_typ');
+  const kid = tokenText(header.kid, 256);
+  if (!kid) return fail('missing_kid');
   const signature = b64UrlToBytes(parts[2]);
-  if (!signature) return fail('malformed');
+  if (!signature || signature.length < 128 || signature.length > 1024) return fail('malformed');
 
-  const cache = jwksCache ?? (fetchImpl === fetch ? defaultJwksCache : createJwksCache({ fetchImpl }));
+  const jwksCacheRaw = sget(args, 'jwksCache');
+  const fetchRaw = sget(args, 'fetchImpl');
+  const fetchImpl = fetchRaw === undefined ? fetch : fetchRaw;
+  let cache;
+  if (jwksCacheRaw != null) {
+    if (typeof sget(jwksCacheRaw, 'getKey') !== 'function') return fail('jwks_unavailable');
+    cache = jwksCacheRaw;
+  } else {
+    cache = fetchImpl === fetch ? defaultJwksCache : createJwksCache({ fetchImpl });
+  }
+  const jwksUriRaw = sget(args, 'jwksUri');
+  const jwksUri = jwksUriRaw == null
+    ? PROVIDER_META[p].jwksUri
+    : validHttpsUrl(jwksUriRaw, { allowLocalHttp: true });
+  if (!jwksUri) return fail('jwks_unavailable');
   let jwk;
   try {
-    jwk = await cache.getKey(jwksUri ?? PROVIDER_META[p].jwksUri, header.kid, nowMs);
+    jwk = await cache.getKey(jwksUri, kid, nowMs);
   } catch {
     return fail('jwks_unavailable');
   }
@@ -637,24 +874,38 @@ export async function verifyIdToken({
   } catch {
     return fail('bad_jwk');
   }
-  const valid = await crypto.subtle.verify(
-    'RSASSA-PKCS1-v1_5', key, signature, encoder.encode(parts[0] + '.' + parts[1]),
-  );
+  let valid;
+  try {
+    valid = await crypto.subtle.verify(
+      'RSASSA-PKCS1-v1_5', key, signature, encoder.encode(parts[0] + '.' + parts[1]),
+    );
+  } catch {
+    return fail('bad_signature');
+  }
   if (!valid) return fail('bad_signature');
 
-  if (!PROVIDER_META[p].issuers.includes(claims?.iss)) return fail('bad_iss');
-  const auds = Array.isArray(claims?.aud) ? claims.aud : [claims?.aud];
-  if (!auds.includes(clientId)) return fail('bad_aud');
-  if (auds.length > 1 && claims?.azp !== clientId) return fail('bad_azp');
+  if (!PROVIDER_META[p].issuers.includes(claims.iss)) return fail('bad_iss');
+  const auds = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (auds.length > 10 || !auds.every((a) => typeof a === 'string') || !auds.includes(clientId)) {
+    return fail('bad_aud');
+  }
+  if (auds.length > 1 && claims.azp !== clientId) return fail('bad_azp');
   const nowSec = Math.floor(nowMs / 1000);
-  if (typeof claims?.exp !== 'number' || nowSec >= claims.exp + CLOCK_SKEW_SECONDS) {
+  // exp=1e999 parses to Infinity and previously never expired.
+  if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) ||
+      nowSec >= claims.exp + CLOCK_SKEW_SECONDS) {
     return fail('expired');
   }
-  if (typeof claims?.iat === 'number' && claims.iat > nowSec + CLOCK_SKEW_SECONDS) {
+  if (typeof claims.iat !== 'number' || !Number.isFinite(claims.iat)) return fail('missing_iat');
+  if (claims.iat > nowSec + CLOCK_SKEW_SECONDS) return fail('not_yet_valid');
+  if (claims.exp - claims.iat > 7 * 24 * 3600) return fail('bad_exp');
+  if (claims.nbf != null &&
+      (typeof claims.nbf !== 'number' || !Number.isFinite(claims.nbf) ||
+       claims.nbf > nowSec + CLOCK_SKEW_SECONDS)) {
     return fail('not_yet_valid');
   }
-  if (nonce != null && claims?.nonce !== nonce) return fail('bad_nonce');
-  if (!present(claims?.sub)) return fail('missing_sub');
+  if (nonce != null && claims.nonce !== nonce) return fail('bad_nonce');
+  if (!subjectText(claims.sub)) return fail('missing_sub');
   return { ok: true, reason: 'ok', claims };
 }
 
@@ -667,14 +918,11 @@ export async function verifyIdToken({
 // ---------------------------------------------------------------------------
 
 function cleanString(v, max = 256) {
-  if (typeof v !== 'string') return null;
-  const s = v.trim();
-  return s.length > 0 && s.length <= max ? s : null;
+  return visibleText(v, max);
 }
 
 function cleanAvatar(v) {
-  const s = cleanString(v, 1024);
-  return s && /^https:\/\//.test(s) ? s : null;
+  return validHttpsUrl(v, { max: 1024 });
 }
 
 function truthyClaim(v) {
@@ -683,51 +931,60 @@ function truthyClaim(v) {
 
 export function normalizeProfile(provider, source = {}, extra = {}) {
   const p = isSocialProvider(provider);
-  if (!p || !source || typeof source !== 'object') return null;
+  if (!p || !isObj(source)) return null;
+  const ex = argObj(extra);
   let subject = null;
   let email = null;
   let emailVerified = false;
   let name = null;
   let avatar = null;
   if (p === 'google' || p === 'apple') {
-    subject = cleanString(source.sub, 255);
-    email = normalizeEmail(source.email ?? null);
-    emailVerified = email !== null && truthyClaim(source.email_verified);
-    name = cleanString(source.name);
-    avatar = cleanAvatar(source.picture);
-    if (p === 'apple' && !name && extra.appleUser?.name) {
-      const first = cleanString(extra.appleUser.name.firstName, 128);
-      const last = cleanString(extra.appleUser.name.lastName, 128);
-      name = [first, last].filter(Boolean).join(' ') || null;
+    subject = subjectText(sget(source, 'sub'));
+    email = cleanEmail(sget(source, 'email'));
+    emailVerified = email !== null && truthyClaim(sget(source, 'email_verified'));
+    name = cleanString(sget(source, 'name'));
+    avatar = cleanAvatar(sget(source, 'picture'));
+    if (p === 'apple' && !name) {
+      const appleName = sget(argObj(sget(ex, 'appleUser')), 'name');
+      if (isObj(appleName)) {
+        const first = cleanString(sget(appleName, 'firstName'), 128);
+        const last = cleanString(sget(appleName, 'lastName'), 128);
+        name = [first, last].filter(Boolean).join(' ') || null;
+      }
     }
   } else if (p === 'x') {
-    const data = source.data ?? source;
-    subject = cleanString(data.id, 255);
-    name = cleanString(data.name) ?? cleanString(data.username);
-    avatar = cleanAvatar(data.profile_image_url);
+    const dataRaw = sget(source, 'data');
+    const data = isObj(dataRaw) ? dataRaw : source;
+    subject = subjectText(sget(data, 'id'));
+    name = cleanString(sget(data, 'name')) ?? cleanString(sget(data, 'username'));
+    avatar = cleanAvatar(sget(data, 'profile_image_url'));
     // X returns no email to ordinary apps: email stays null, unverified.
   } else if (p === 'snapchat') {
-    const me = source.data?.me ?? source.me ?? source;
-    subject = cleanString(me.externalId, 255);
-    name = cleanString(me.displayName);
-    avatar = cleanAvatar(me.bitmoji?.avatar);
+    const dataRaw = sget(source, 'data');
+    const meRaw = isObj(dataRaw) ? sget(dataRaw, 'me') : sget(source, 'me');
+    const me = isObj(meRaw) ? meRaw : source;
+    subject = subjectText(sget(me, 'externalId'));
+    name = cleanString(sget(me, 'displayName'));
+    avatar = cleanAvatar(sget(argObj(sget(me, 'bitmoji')), 'avatar'));
     // Snapchat Login Kit returns no email in these scopes: stays null.
   }
   if (!subject) return null;
   return { provider: p, subject, email, emailVerified, name, avatar };
 }
 
-export async function fetchUserProfile({
-  env = {},
-  provider,
-  accessToken,
-  fetchImpl = fetch,
-}) {
-  const p = isSocialProvider(provider);
+export async function fetchUserProfile(input) {
+  const args = argObj(input);
+  const p = isSocialProvider(sget(args, 'provider'));
   if (!p || !PROVIDER_META[p].userinfoEndpoint) {
     return { ok: false, status: 400, code: 'provider_has_no_userinfo', provider: p };
   }
-  if (!present(accessToken)) return { ok: false, status: 400, code: 'missing_access_token', provider: p };
+  const accessToken = tokenText(sget(args, 'accessToken'), 8192);
+  if (!accessToken) return { ok: false, status: 400, code: 'missing_access_token', provider: p };
+  const fetchRaw = sget(args, 'fetchImpl');
+  const fetchImpl = fetchRaw === undefined ? fetch : fetchRaw;
+  if (typeof fetchImpl !== 'function') {
+    return { ok: false, status: 502, code: 'provider_unreachable', provider: p };
+  }
   let res;
   try {
     res = await fetchImpl(PROVIDER_META[p].userinfoEndpoint, {
@@ -737,16 +994,11 @@ export async function fetchUserProfile({
   } catch {
     return { ok: false, status: 502, code: 'provider_unreachable', provider: p };
   }
-  let body = null;
-  try {
-    body = await res.json();
-  } catch {
-    body = null;
-  }
-  if (!res.ok || !body) {
+  const body = await readJsonBody(res);
+  if (sget(res, 'ok') !== true || !body) {
     return {
       ok: false, status: 502, code: 'userinfo_failed', provider: p,
-      providerStatus: res.status, providerError: sanitizedProviderError(body),
+      providerStatus: providerStatusOf(res), providerError: sanitizedProviderError(body),
     };
   }
   const profile = normalizeProfile(p, body);
@@ -760,25 +1012,67 @@ export async function fetchUserProfile({
 // ---------------------------------------------------------------------------
 
 function userCountry(user) {
-  return parseSupportedCountry(user?.countryCode ?? user?.country_code ?? '');
+  const u = argObj(user);
+  return parseSupportedCountry(sget(u, 'countryCode') ?? sget(u, 'country_code') ?? '');
 }
 
 function userActive(user) {
-  const status = user?.status ?? 'active';
+  let status;
+  try {
+    status = argObj(user).status ?? 'active';
+  } catch {
+    return false; // throwing status getter must not read as active
+  }
   return status === 'active';
 }
 
-export function resolveAccountPlan({ profile, identityUser = null, emailUser = null, requestedCountry = null }) {
-  if (!profile?.provider || !profile?.subject) {
+export function resolveAccountPlan(input) {
+  const args = argObj(input);
+  const rawProfile = sget(args, 'profile');
+  if (!isObj(rawProfile)) return { action: 'reject', code: 'invalid_profile' };
+  let provider; let subjectRaw; let emailRaw0; let verifiedRaw; let nameRaw; let avatarRaw;
+  try {
+    provider = rawProfile.provider;
+    subjectRaw = rawProfile.subject;
+    emailRaw0 = rawProfile.email;
+    verifiedRaw = rawProfile.emailVerified;
+    nameRaw = rawProfile.name;
+    avatarRaw = rawProfile.avatar;
+  } catch {
     return { action: 'reject', code: 'invalid_profile' };
   }
-  if (identityUser) {
+  const subject = subjectText(subjectRaw);
+  if (!SOCIAL_PROVIDERS.includes(provider) || !subject) {
+    return { action: 'reject', code: 'invalid_profile' };
+  }
+  const emailRaw = emailRaw0;
+  const email = emailRaw == null ? null : cleanEmail(emailRaw);
+  if (emailRaw != null && !email) return { action: 'reject', code: 'invalid_profile' };
+  // Strict boolean only: emailVerified 'false'/1 previously auto-linked
+  // an existing account (truthy check) -- the takeover guard itself.
+  // Return a clean profile copy, never echo caller-supplied extra fields.
+  const profile = {
+    provider,
+    subject,
+    email,
+    emailVerified: email !== null && verifiedRaw === true,
+    name: cleanString(nameRaw),
+    avatar: cleanAvatar(avatarRaw),
+  };
+  const identityUser = sget(args, 'identityUser');
+  const emailUser = sget(args, 'emailUser');
+  const requestedCountry = sget(args, 'requestedCountry');
+  if (identityUser != null) {
+    const userId = isObj(identityUser) ? userIdValue(sget(identityUser, 'id')) : null;
+    if (userId == null) return { action: 'reject', code: 'invalid_user' };
     if (!userActive(identityUser)) return { action: 'reject', code: 'account_not_active' };
     const homeCountry = userCountry(identityUser);
-    const requested = requestedCountry ? parseSupportedCountry(requestedCountry) : null;
+    const requested = typeof requestedCountry === 'string'
+      ? parseSupportedCountry(requestedCountry)
+      : null;
     return {
       action: 'login',
-      userId: identityUser.id,
+      userId,
       homeCountry,
       // Identity is global, home country fixed: a login "from" another
       // supported country is noted, never applied as a move.
@@ -786,23 +1080,26 @@ export function resolveAccountPlan({ profile, identityUser = null, emailUser = n
       profile,
     };
   }
-  if (profile.email && emailUser) {
+  if (profile.email && emailUser != null) {
     if (!profile.emailVerified) {
       // Unverified provider email must never take over / link an account.
       return { action: 'conflict', code: 'email_conflict_unverified', profile };
     }
+    const userId = isObj(emailUser) ? userIdValue(sget(emailUser, 'id')) : null;
+    if (userId == null) return { action: 'reject', code: 'invalid_user' };
     if (!userActive(emailUser)) return { action: 'reject', code: 'account_not_active' };
     return {
       action: 'link_and_login',
-      userId: emailUser.id,
+      userId,
       homeCountry: userCountry(emailUser),
       profile,
     };
   }
-  if (requestedCountry == null || String(requestedCountry).trim() === '') {
+  if (requestedCountry == null ||
+      (typeof requestedCountry === 'string' && requestedCountry.trim() === '')) {
     return { action: 'needs_country', code: 'country_required', supportedCountries: [...SUPPORTED_COUNTRIES], profile };
   }
-  const country = parseSupportedCountry(String(requestedCountry));
+  const country = parseSupportedCountry(requestedCountry);
   if (!country) {
     return { action: 'reject', code: 'unsupported_country', supportedCountries: [...SUPPORTED_COUNTRIES], profile };
   }
@@ -827,7 +1124,21 @@ export function resolveAccountPlan({ profile, identityUser = null, emailUser = n
 // ---------------------------------------------------------------------------
 
 function jsonResponse(data, status = 200, headers = {}) {
-  return new Response(JSON.stringify(data), {
+  let text;
+  try {
+    text = JSON.stringify(data);
+  } catch {
+    text = null;
+  }
+  if (typeof text !== 'string' || text.length > 262144) {
+    // Circular/BigInt/huge injected session objects must not throw out
+    // of the handler or leak an unbounded body.
+    return new Response('{"detail":"internal_error","code":"internal_error"}', {
+      status: 500,
+      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    });
+  }
+  return new Response(text, {
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
   });
@@ -838,19 +1149,54 @@ function errorResponse(status, code, extra = {}) {
 }
 
 function resolveNowMs(deps) {
-  if (typeof deps.nowMs === 'function') return deps.nowMs();
-  if (typeof deps.nowMs === 'number') return deps.nowMs;
-  return Date.now();
+  const raw = sget(argObj(deps), 'nowMs');
+  let value;
+  try {
+    value = typeof raw === 'function' ? raw() : raw;
+  } catch {
+    return null;
+  }
+  if (value === undefined) value = Date.now();
+  return validNowMs(value) ? value : null;
+}
+
+function requestParts(request) {
+  const urlRaw = sget(request, 'url');
+  const method = sget(request, 'method');
+  if (typeof urlRaw !== 'string' || urlRaw.length > 8192 || typeof method !== 'string') {
+    return null;
+  }
+  let url;
+  try {
+    url = new URL(urlRaw);
+  } catch {
+    return null;
+  }
+  const headers = sget(request, 'headers');
+  const getHeader = (name) => {
+    const get = sget(headers, 'get');
+    if (typeof get !== 'function') return null;
+    try {
+      const v = get.call(headers, name);
+      return typeof v === 'string' ? v : null;
+    } catch {
+      return null;
+    }
+  };
+  return { url, method, getHeader };
 }
 
 export async function handleSocialAuthStart(request, env = {}, provider, deps = {}) {
-  const url = new URL(request.url);
+  const parts = requestParts(request);
+  if (!parts) return errorResponse(400, 'invalid_request');
+  const nowMs = resolveNowMs(deps);
+  if (nowMs == null) return errorResponse(500, 'internal_error');
   const result = await buildAuthorizationUrl({
-    env,
+    env: argObj(env),
     provider,
-    country: url.searchParams.get('country'),
-    returnTo: url.searchParams.get('return_to'),
-    nowMs: resolveNowMs(deps),
+    country: parts.url.searchParams.get('country'),
+    returnTo: parts.url.searchParams.get('return_to'),
+    nowMs,
   });
   if (!result.ok) {
     return errorResponse(result.status, result.code, {
@@ -866,7 +1212,7 @@ export async function handleSocialAuthStart(request, env = {}, provider, deps = 
   const stateCookie =
     'oauth_state=' + result.state +
     '; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=600';
-  if (url.searchParams.get('format') === 'json') {
+  if (parts.url.searchParams.get('format') === 'json') {
     return jsonResponse({
       provider: result.provider,
       authorization_url: result.url,
@@ -879,21 +1225,42 @@ export async function handleSocialAuthStart(request, env = {}, provider, deps = 
   });
 }
 
-async function readCallbackParams(request) {
-  const url = new URL(request.url);
-  const params = new Map(url.searchParams);
-  const declared = Number(request.headers.get('content-length') ?? 0);
-  if (Number.isFinite(declared) && declared > 65536) return null;
-  if (request.method === 'POST') {
-    const contentType = request.headers.get('content-type') ?? '';
+async function readCallbackParams(request, parts) {
+  const params = new Map();
+  const put = (k, v) => {
+    if (typeof k !== 'string' || k.length > 64 || typeof v !== 'string' || v.length > 16384) {
+      return false;
+    }
+    if (params.has(k) || params.size >= 50) return false; // duplicate keys rejected
+    params.set(k, v);
+    return true;
+  };
+  for (const [k, v] of parts.url.searchParams.entries()) {
+    if (!put(k, v)) return null;
+  }
+  const declaredRaw = parts.getHeader('content-length');
+  if (declaredRaw != null && (!/^\d+$/.test(declaredRaw.trim()) || Number(declaredRaw) > 65536)) {
+    return null;
+  }
+  if (parts.method === 'POST') {
+    const contentType = (parts.getHeader('content-type') ?? '').slice(0, 256);
     try {
       if (contentType.includes('application/x-www-form-urlencoded') || contentType.includes('multipart/form-data')) {
-        const form = await request.formData();
-        for (const [k, v] of form.entries()) if (typeof v === 'string') params.set(k, v);
+        const formData = sget(request, 'formData');
+        if (typeof formData !== 'function') return null;
+        const form = await formData.call(request);
+        for (const [k, v] of form.entries()) {
+          if (typeof v === 'string' && !put(k, v)) return null;
+        }
       } else if (contentType.includes('application/json')) {
-        const body = await request.json();
-        for (const [k, v] of Object.entries(body ?? {})) {
-          if (typeof v === 'string') params.set(k, v);
+        const json = sget(request, 'json');
+        if (typeof json !== 'function') return null;
+        const body = await json.call(request);
+        if (!isObj(body)) return null;
+        const entries = Object.entries(body);
+        if (entries.length > 50) return null;
+        for (const [k, v] of entries) {
+          if (typeof v === 'string' && !put(k, v)) return null;
         }
       }
     } catch {
@@ -904,20 +1271,26 @@ async function readCallbackParams(request) {
 }
 
 export async function handleSocialAuthCallback(request, env = {}, provider, deps = {}) {
+  const parts = requestParts(request);
+  if (!parts) return errorResponse(400, 'invalid_request');
+  const e = argObj(env);
+  const d = argObj(deps);
   const p = isSocialProvider(provider);
   if (!p) return errorResponse(404, 'unknown_provider');
-  const cfg = providerConfig(env, p);
+  const cfg = providerConfig(e, p);
   if (!cfg.configured) {
     return errorResponse(503, 'provider_not_configured', { provider: p, missing: cfg.missing });
   }
-  if (!present(env.SESSION_SIGNING_KEY)) {
+  if (!validSigningKey(sget(e, 'SESSION_SIGNING_KEY'))) {
     return errorResponse(503, 'state_signing_not_configured', { provider: p });
   }
-  const params = await readCallbackParams(request);
+  const params = await readCallbackParams(request, parts);
   if (!params) return errorResponse(400, 'invalid_callback', { provider: p });
-  const cookieState = /(?:^|;\s*)oauth_state=([^;]+)/.exec(
-    request.headers.get('cookie') ?? '',
-  )?.[1];
+  const cookieHeader = parts.getHeader('cookie') ?? '';
+  const cookieMatches = cookieHeader.length <= 8192
+    ? [...cookieHeader.matchAll(/(?:^|;\s*)oauth_state=([^;]*)/g)]
+    : [];
+  const cookieState = cookieMatches.length === 1 ? tokenText(cookieMatches[0][1], 8192) : null;
   if (!cookieState || !params.get('state') ||
       !timingSafeEqualBytes(encoder.encode(cookieState), encoder.encode(params.get('state')))) {
     return errorResponse(400, 'invalid_state', { provider: p, reason: 'state_cookie_mismatch' });
@@ -926,18 +1299,20 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
     const providerError = sanitizedProviderError({ error: params.get('error') });
     return errorResponse(400, 'provider_error', { provider: p, provider_error: providerError });
   }
-  const nowMs = resolveNowMs(deps);
+  const nowMs = resolveNowMs(d);
+  if (nowMs == null) return errorResponse(500, 'internal_error', { provider: p });
   const stateResult = await verifyStateToken(params.get('state'), {
-    signingKey: env.SESSION_SIGNING_KEY,
+    signingKey: sget(e, 'SESSION_SIGNING_KEY'),
     nowMs,
     expectedProvider: p,
   });
   if (!stateResult.ok) {
     return errorResponse(400, 'invalid_state', { provider: p, reason: stateResult.reason });
   }
-  const fetchImpl = deps.fetchImpl ?? fetch;
+  const fetchRaw = sget(d, 'fetchImpl');
+  const fetchImpl = fetchRaw === undefined ? fetch : fetchRaw;
   const exchanged = await exchangeCode({
-    env,
+    env: e,
     provider: p,
     code: params.get('code'),
     codeVerifier: stateResult.payload.codeVerifier,
@@ -961,7 +1336,7 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
       nonce: stateResult.payload.nonce,
       nowMs,
       fetchImpl,
-      jwksCache: deps.jwksCache ?? null,
+      jwksCache: sget(d, 'jwksCache') ?? null,
     });
     if (!verified.ok) {
       return errorResponse(401, 'invalid_id_token', { provider: p, reason: verified.reason });
@@ -969,7 +1344,8 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
     let appleUser = null;
     if (p === 'apple' && params.has('user')) {
       try {
-        appleUser = JSON.parse(params.get('user'));
+        const parsed = JSON.parse(params.get('user'));
+        appleUser = isObj(parsed) ? parsed : null;
       } catch {
         appleUser = null; // name is best-effort; identity comes from id_token
       }
@@ -977,7 +1353,7 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
     profile = normalizeProfile(p, verified.claims, { appleUser });
   } else {
     const userinfo = await fetchUserProfile({
-      env, provider: p, accessToken: exchanged.tokens.accessToken, fetchImpl,
+      env: e, provider: p, accessToken: exchanged.tokens.accessToken, fetchImpl,
     });
     if (!userinfo.ok) {
       return errorResponse(userinfo.status, userinfo.code, { provider: p });
@@ -986,16 +1362,29 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
   }
   if (!profile) return errorResponse(502, 'profile_unavailable', { provider: p });
 
-  const identityUser = deps.findIdentityUser
-    ? await deps.findIdentityUser(p, profile.subject)
-    : null;
-  const emailUser =
-    !identityUser && profile.email && deps.findUserByEmail
-      ? await deps.findUserByEmail(profile.email)
-      : null;
+  const callback = (name) => {
+    const fn = sget(d, name);
+    return typeof fn === 'function' ? fn : null;
+  };
+  const findIdentityUser = callback('findIdentityUser');
+  const findUserByEmail = callback('findUserByEmail');
+  const linkIdentity = callback('linkIdentity');
+  const createUser = callback('createUser');
+  const issueSession = callback('issueSession');
+  let identityUser;
+  let emailUser;
+  try {
+    identityUser = findIdentityUser ? await findIdentityUser(p, profile.subject) : null;
+    emailUser =
+      !identityUser && profile.email && findUserByEmail
+        ? await findUserByEmail(profile.email)
+        : null;
+  } catch {
+    return errorResponse(500, 'internal_error', { provider: p });
+  }
   // Without lookup callbacks we cannot honestly claim login/link/create:
   // resolution would be guessing against an empty database.
-  if (!deps.findIdentityUser || (profile.email && !identityUser && !deps.findUserByEmail)) {
+  if (!findIdentityUser || (profile.email && !identityUser && !findUserByEmail)) {
     return errorResponse(501, 'persistence_not_wired', { provider: p });
   }
   const plan = resolveAccountPlan({
@@ -1022,36 +1411,57 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
     if (plan.action === 'login') {
       user = identityUser;
     } else if (plan.action === 'link_and_login') {
-      if (!deps.linkIdentity) return errorResponse(501, 'persistence_not_wired', { provider: p });
-      await deps.linkIdentity(plan.userId, profile);
+      if (!linkIdentity) return errorResponse(501, 'persistence_not_wired', { provider: p });
+      await linkIdentity(plan.userId, profile);
       user = emailUser;
     } else if (plan.action === 'create_user') {
-      if (!deps.createUser) return errorResponse(501, 'persistence_not_wired', { provider: p });
-      user = await deps.createUser(plan);
+      if (!createUser) return errorResponse(501, 'persistence_not_wired', { provider: p });
+      user = await createUser(plan);
     }
   } catch (err) {
     // Unique-index race (concurrent first login): re-resolve once
     // against the winner instead of 500ing or forking an account.
-    if (!/unique|constraint/i.test(String(err?.message ?? err))) throw err;
-    const winner = await deps.findIdentityUser(p, profile.subject);
-    if (!winner) return errorResponse(409, 'identity_conflict', { provider: p });
+    if (!/unique|constraint/i.test(String(sget(err, 'message') ?? err))) {
+      return errorResponse(500, 'internal_error', { provider: p });
+    }
+    let winner;
+    try {
+      winner = await findIdentityUser(p, profile.subject);
+    } catch {
+      return errorResponse(500, 'internal_error', { provider: p });
+    }
+    if (!winner || !isObj(winner) || userIdValue(sget(winner, 'id')) == null) {
+      return errorResponse(409, 'identity_conflict', { provider: p });
+    }
     if (!userActive(winner)) return errorResponse(403, 'account_not_active', { provider: p });
     user = winner;
     plan.action = 'login';
-    plan.userId = winner.id;
+    plan.userId = userIdValue(sget(winner, 'id'));
     plan.homeCountry = userCountry(winner);
   }
-  const session = deps.issueSession ? await deps.issueSession(user, plan) : null;
-  if (deps.issueSession && !session) {
-    // Inactive/deleted between resolution and issuance: never 200 ok
-    // without a session.
-    return errorResponse(403, 'account_not_active', { provider: p });
+  if (!isObj(user) || userIdValue(sget(user, 'id')) == null) {
+    // Persistence returned no usable user: never 200 ok with a null id.
+    return errorResponse(500, 'internal_error', { provider: p });
+  }
+  let session = null;
+  if (sget(d, 'issueSession') !== undefined) {
+    if (!issueSession) return errorResponse(500, 'internal_error', { provider: p });
+    try {
+      session = await issueSession(user, plan);
+    } catch {
+      return errorResponse(500, 'internal_error', { provider: p });
+    }
+    if (!session) {
+      // Inactive/deleted between resolution and issuance: never 200 ok
+      // without a session.
+      return errorResponse(403, 'account_not_active', { provider: p });
+    }
   }
   return jsonResponse({
     ok: true,
     provider: p,
     action: plan.action,
-    user_id: user?.id ?? plan.userId ?? null,
+    user_id: userIdValue(sget(user, 'id')) ?? plan.userId ?? null,
     home_country: plan.homeCountry ?? userCountry(user),
     country_mismatch: plan.countryMismatch === true,
     profile: {
@@ -1074,15 +1484,16 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
 // fall through. Native endpoints (/api/auth/apple/native, POST
 // /api/auth/google) are a later slice and intentionally not matched.
 export async function handleSocialAuthRequest(request, env = {}, deps = {}) {
-  const url = new URL(request.url);
-  const match = url.pathname.match(/^\/api\/auth\/(google|apple|snapchat|x)\/(start|callback)$/);
+  const parts = requestParts(request);
+  if (!parts) return errorResponse(400, 'invalid_request');
+  const match = parts.url.pathname.match(/^\/api\/auth\/(google|apple|snapchat|x)\/(start|callback)$/);
   if (!match) return null;
   const [, provider, action] = match;
   if (action === 'start') {
-    if (request.method !== 'GET') return errorResponse(405, 'method_not_allowed');
+    if (parts.method !== 'GET') return errorResponse(405, 'method_not_allowed');
     return handleSocialAuthStart(request, env, provider, deps);
   }
-  if (request.method !== 'GET' && request.method !== 'POST') {
+  if (parts.method !== 'GET' && parts.method !== 'POST') {
     return errorResponse(405, 'method_not_allowed');
   }
   return handleSocialAuthCallback(request, env, provider, deps);

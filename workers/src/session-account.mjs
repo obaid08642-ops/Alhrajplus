@@ -121,14 +121,119 @@ function fail(status, code, extra = {}) {
 function isPlainObject(v) {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
+// Malformed-input hardening (2026-12-22 audit): every value crossing into
+// this slice (client JSON, store rows, deps, env) is read through sget /
+// snapshot so throwing getters and proxies fail closed instead of throwing
+// out of a handler, and every timestamp/TTL/id is type-checked strictly --
+// NaN/Infinity/string expiries previously made sessions never expire, and
+// a NaN nowMs made expired tokens verify.
+const MAX_DATE_MS = 8.64e15; // JS Date range; beyond it toISOString throws
+function sget(o, k) {
+  try {
+    return o == null ? undefined : o[k];
+  } catch {
+    return undefined;
+  }
+}
+// Own-enumerable snapshot; null when any key/getter throws (proxy, getter).
+function snapshot(input) {
+  if (!isPlainObject(input)) return null;
+  try {
+    const out = Object.create(null);
+    for (const k of Object.keys(input)) out[k] = input[k];
+    return out;
+  } catch {
+    return null;
+  }
+}
 function iso(ms) {
-  return typeof ms === 'number' && Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  return typeof ms === 'number' && Number.isFinite(ms) && Math.abs(ms) <= MAX_DATE_MS
+    ? new Date(ms).toISOString()
+    : null;
+}
+function isTimestamp(v) {
+  return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_DATE_MS;
+}
+function isValidNowMs(v) {
+  return isTimestamp(v) && v > 0;
+}
+// Control, bidi-override and zero-width characters (ZWJ U+200D excluded so
+// emoji sequences in display names/labels keep working).
+const INVISIBLE_RE = /[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\ufeff]/;
+const INVISIBLE_ALL_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+function hasVisibleText(v) {
+  return typeof v === 'string' && v.replace(INVISIBLE_ALL_RE, '').trim().length > 0;
+}
+function cleanLabel(v, max) {
+  if (typeof v !== 'string') return null;
+  const cleaned = v.replace(INVISIBLE_ALL_RE, '').trim().slice(0, max);
+  return cleaned ? cleaned : null;
+}
+function strOrNull(v, max = 255) {
+  return typeof v === 'string' && v.length > 0 && v.length <= max && !INVISIBLE_RE.test(v)
+    ? v
+    : null;
+}
+function safeUrl(v) {
+  if (typeof v !== 'string') return null;
+  const url = v.trim();
+  if (!url || url.length > 2048 || /[\s\u0000-\u001f\u007f]/.test(url)) return null;
+  if (/^https?:\/\/[^/\s]+/i.test(url)) return url;
+  if (url.startsWith('/') && !url.startsWith('//')) return url;
+  return null; // javascript:/data:/protocol-relative never reach clients
+}
+function clampNumber(v, fallback, min, max) {
+  return typeof v === 'number' && Number.isFinite(v)
+    ? Math.min(max, Math.max(min, v))
+    : fallback;
+}
+function countOrZero(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+}
+// TTL config is trusted but a NaN/Infinity/string/huge value must not mint
+// never-expiring (or instantly-dead) sessions: fall back to the default.
+function ttlSeconds(v, fallback, max) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max
+    ? Math.floor(v)
+    : fallback;
+}
+function accessTtl(deps) {
+  return ttlSeconds(sget(deps, 'accessTtlSeconds'), ACCESS_TTL_SECONDS, 24 * 60 * 60);
+}
+function refreshTtl(deps) {
+  return ttlSeconds(sget(deps, 'refreshTtlSeconds'), REFRESH_TTL_SECONDS, 90 * 24 * 60 * 60);
+}
+// A missing/short/non-string signing key must never reach the JWT signer,
+// which stringifies its input (undefined -> the literal key "undefined").
+function hasSigningKey(deps) {
+  const key = sget(deps, 'signingKey');
+  return typeof key === 'string' && key.length >= 16;
 }
 function newId(deps) {
-  return typeof deps.newId === 'function' ? deps.newId() : crypto.randomUUID();
+  let id;
+  try {
+    id = typeof sget(deps, 'newId') === 'function' ? deps.newId() : crypto.randomUUID();
+  } catch {
+    id = null;
+  }
+  return strOrNull(id, 128) ?? crypto.randomUUID();
 }
 function isUniqueConflict(err) {
-  return !!err && (err.code === 'unique_conflict' || /UNIQUE constraint/i.test(String(err.message ?? err)));
+  if (!err || (typeof err !== 'object' && typeof err !== 'string')) return false;
+  if (sget(err, 'code') === 'unique_conflict') return true;
+  const message = sget(err, 'message');
+  return typeof message === 'string' && message.length <= 4096 && /UNIQUE constraint/i.test(message);
+}
+// Auth context shape from authenticate(); anything else fails closed.
+function authUserId(auth) {
+  return strOrNull(sget(sget(auth, 'user'), 'id'), 128);
+}
+function authSessionId(auth) {
+  return strOrNull(sget(sget(auth, 'session'), 'id'), 128);
+}
+function storeOf(deps) {
+  const store = sget(deps, 'store');
+  return isPlainObject(store) || (store && typeof store === 'object') ? store : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -136,20 +241,34 @@ function isUniqueConflict(err) {
 // ---------------------------------------------------------------------------
 
 async function mintTokens(deps, { user, sessionId, nowMs }) {
+  const role = ['user', 'moderator', 'admin'].includes(sget(user, 'role'))
+    ? user.role
+    : 'user'; // unknown role claims degrade to least privilege
+  const claims = { sub: user.id, country: user.country_code, role, sid: sessionId };
   const accessToken = await signSessionJwt(
-    { sub: user.id, country: user.country_code, role: user.role, sid: sessionId, type: 'access' },
+    { ...claims, type: 'access' },
     deps.signingKey,
-    { nowMs, ttlSeconds: deps.accessTtlSeconds ?? ACCESS_TTL_SECONDS },
+    { nowMs, ttlSeconds: accessTtl(deps) },
   );
   const refreshToken = await signSessionJwt(
-    { sub: user.id, country: user.country_code, role: user.role, sid: sessionId, type: 'refresh' },
+    { ...claims, type: 'refresh' },
     deps.signingKey,
-    { nowMs, ttlSeconds: deps.refreshTtlSeconds ?? REFRESH_TTL_SECONDS },
+    { nowMs, ttlSeconds: refreshTtl(deps) },
   );
   return { accessToken, refreshToken };
 }
 
 async function buildSessionRow(deps, { user, nowMs, deviceLabel, platform, ipHash }) {
+  if (!hasSigningKey(deps)) throw new Error('provider_not_configured');
+  if (!isValidNowMs(nowMs)) throw new Error('invalid_now_ms');
+  if (!isPlainObject(user) || !strOrNull(sget(user, 'id'), 128)) {
+    throw new Error('invalid_user');
+  }
+  if (!SUPPORTED_COUNTRIES.includes(sget(user, 'country_code'))) {
+    // A JWT with an unsupported country claim can never verify; fail fast
+    // instead of minting a dead session (no country substitution).
+    throw new Error('invalid_user_country');
+  }
   const sessionId = newId(deps);
   const { accessToken, refreshToken } = await mintTokens(deps, { user, sessionId, nowMs });
   const row = {
@@ -157,12 +276,15 @@ async function buildSessionRow(deps, { user, nowMs, deviceLabel, platform, ipHas
     user_id: user.id,
     token_hash: await sha256Hex(accessToken),
     refresh_hash: await sha256Hex(refreshToken),
-    device_label: typeof deviceLabel === 'string' && deviceLabel.trim() ? deviceLabel.trim().slice(0, 120) : null,
+    device_label: cleanLabel(deviceLabel, 120),
     platform: ['web', 'android', 'ios'].includes(platform) ? platform : null,
-    ip_hash: typeof ipHash === 'string' && ipHash ? ipHash : null,
+    ip_hash:
+      typeof ipHash === 'string' && ipHash.length <= 128 && !/[\s\u0000-\u001f\u007f]/.test(ipHash)
+        ? ipHash
+        : null,
     created_at: nowMs,
     last_used_at: nowMs,
-    expires_at: nowMs + (deps.refreshTtlSeconds ?? REFRESH_TTL_SECONDS) * 1000,
+    expires_at: nowMs + refreshTtl(deps) * 1000,
     revoked_at: null,
   };
   return { row, accessToken, refreshToken };
@@ -174,14 +296,19 @@ function tokenBody({ accessToken, refreshToken }, deps) {
     access_token: accessToken,
     refresh_token: refreshToken,
     token_type: 'Bearer',
-    expires_in: deps.accessTtlSeconds ?? ACCESS_TTL_SECONDS,
+    expires_in: accessTtl(deps),
   };
 }
 
 /** Create a session for a freshly authenticated user (login slices reuse). */
-export async function issueSession(deps, { user, nowMs, deviceLabel, platform, ipHash }) {
+export async function issueSession(deps, args) {
+  const { user, nowMs, deviceLabel, platform, ipHash } = isPlainObject(args) ? args : {};
   const built = await buildSessionRow(deps, { user, nowMs, deviceLabel, platform, ipHash });
-  await deps.store.createSession(built.row);
+  const store = storeOf(deps);
+  if (!store || typeof store.createSession !== 'function') {
+    throw new Error('provider_not_configured');
+  }
+  await store.createSession(built.row);
   return { session: built.row, ...tokenBody(built, deps) };
 }
 
@@ -191,30 +318,42 @@ export async function issueSession(deps, { user, nowMs, deviceLabel, platform, i
  * -> { ok: true, user, session, claims } | { ok: false, status, body }
  */
 export async function authenticate(deps, accessToken, nowMs) {
-  if (!deps.signingKey) return { ok: false, ...fail(503, 'provider_not_configured') };
+  if (!hasSigningKey(deps)) return { ok: false, ...fail(503, 'provider_not_configured') };
+  if (!isValidNowMs(nowMs)) {
+    return { ok: false, ...fail(401, 'invalid_token', { reason: 'invalid_now' }) };
+  }
+  if (typeof accessToken !== 'string' || !accessToken || accessToken.length > 8192) {
+    return { ok: false, ...fail(401, 'invalid_token', { reason: 'malformed' }) };
+  }
   const verified = await verifySessionJwt(accessToken, deps.signingKey, {
     nowMs,
     expectedType: 'access',
   });
   if (!verified.ok) return { ok: false, ...fail(401, 'invalid_token', { reason: verified.reason }) };
-  const { claims } = verified;
-  if (typeof claims.sid !== 'string' || !claims.sid) {
+  const claims = isPlainObject(sget(verified, 'claims')) ? verified.claims : {};
+  if (!strOrNull(claims.sid, 128) || !strOrNull(claims.sub, 128)) {
     return { ok: false, ...fail(401, 'invalid_token', { reason: 'missing_session' }) };
   }
-  const session = await deps.store.getSessionById(claims.sid);
-  if (!session || session.user_id !== claims.sub) {
+  const store = storeOf(deps);
+  if (!store) return { ok: false, ...fail(503, 'provider_not_configured') };
+  const session = await store.getSessionById(claims.sid);
+  if (!isPlainObject(session) || sget(session, 'user_id') !== claims.sub) {
     return { ok: false, ...fail(401, 'session_not_found') };
   }
-  if (session.revoked_at != null) return { ok: false, ...fail(401, 'session_revoked') };
-  if (session.expires_at <= nowMs) return { ok: false, ...fail(401, 'session_expired') };
-  if (session.token_hash !== (await sha256Hex(accessToken))) {
+  if (sget(session, 'revoked_at') != null) return { ok: false, ...fail(401, 'session_revoked') };
+  // Strict numeric expiry: NaN/Infinity/string/missing = expired, never
+  // a never-expiring session.
+  if (!isTimestamp(sget(session, 'expires_at')) || session.expires_at <= nowMs) {
+    return { ok: false, ...fail(401, 'session_expired') };
+  }
+  if (sget(session, 'token_hash') !== (await sha256Hex(accessToken))) {
     return { ok: false, ...fail(401, 'invalid_token', { reason: 'token_mismatch' }) };
   }
-  const user = await deps.store.getUserById(claims.sub);
-  if (!user || user.deleted_at != null || user.status === 'deleted') {
+  const user = await store.getUserById(claims.sub);
+  if (!isPlainObject(user) || sget(user, 'deleted_at') != null || sget(user, 'status') === 'deleted') {
     return { ok: false, ...fail(401, 'account_not_active') };
   }
-  if (user.status !== 'active') return { ok: false, ...fail(403, 'account_not_active') };
+  if (sget(user, 'status') !== 'active') return { ok: false, ...fail(403, 'account_not_active') };
   return { ok: true, user, session, claims };
 }
 
@@ -223,9 +362,11 @@ export async function authenticate(deps, accessToken, nowMs) {
 // ---------------------------------------------------------------------------
 
 export async function handleRefresh(deps, input, nowMs) {
-  if (!deps.signingKey) return fail(503, 'provider_not_configured');
-  const refreshToken = isPlainObject(input) ? input.refresh_token : null;
-  if (typeof refreshToken !== 'string' || !refreshToken) {
+  if (!hasSigningKey(deps)) return fail(503, 'provider_not_configured');
+  if (!isValidNowMs(nowMs)) return fail(500, 'internal_error');
+  const body = snapshot(input);
+  const refreshToken = body ? body.refresh_token : null;
+  if (typeof refreshToken !== 'string' || !refreshToken || refreshToken.length > 8192) {
     return fail(400, 'refresh_token_required');
   }
   const verified = await verifySessionJwt(refreshToken, deps.signingKey, {
@@ -235,30 +376,40 @@ export async function handleRefresh(deps, input, nowMs) {
   if (!verified.ok) {
     return fail(401, 'invalid_refresh_token', { reason: verified.reason });
   }
-  const session = await deps.store.getSessionByRefreshHash(await sha256Hex(refreshToken));
-  if (!session || session.user_id !== verified.claims.sub) {
+  const store = storeOf(deps);
+  if (!store) return fail(503, 'provider_not_configured');
+  const claims = isPlainObject(sget(verified, 'claims')) ? verified.claims : {};
+  const session = await store.getSessionByRefreshHash(await sha256Hex(refreshToken));
+  if (
+    !isPlainObject(session) ||
+    sget(session, 'user_id') !== claims.sub ||
+    !strOrNull(sget(session, 'id'), 128) ||
+    !strOrNull(sget(session, 'user_id'), 128)
+  ) {
     return fail(401, 'invalid_refresh_token');
   }
-  if (session.revoked_at != null) {
+  if (sget(session, 'revoked_at') != null) {
     // A spent (rotated or logged-out) refresh token was presented again:
     // treat as theft and revoke every session the user has.
-    await deps.store.revokeAllSessions(session.user_id, nowMs);
+    await store.revokeAllSessions(session.user_id, nowMs);
     return fail(401, 'refresh_reuse_detected');
   }
-  if (session.expires_at <= nowMs) return fail(401, 'refresh_token_expired');
-  const user = await deps.store.getUserById(session.user_id);
-  if (!user || user.deleted_at != null || user.status !== 'active') {
-    await deps.store.revokeAllSessions(session.user_id, nowMs);
+  if (!isTimestamp(sget(session, 'expires_at')) || session.expires_at <= nowMs) {
+    return fail(401, 'refresh_token_expired');
+  }
+  const user = await store.getUserById(session.user_id);
+  if (!isPlainObject(user) || sget(user, 'deleted_at') != null || sget(user, 'status') !== 'active') {
+    await store.revokeAllSessions(session.user_id, nowMs);
     return fail(403, 'account_not_active');
   }
   const built = await buildSessionRow(deps, {
     user,
     nowMs,
-    deviceLabel: session.device_label,
-    platform: session.platform,
-    ipHash: session.ip_hash,
+    deviceLabel: sget(session, 'device_label'),
+    platform: sget(session, 'platform'),
+    ipHash: sget(session, 'ip_hash'),
   });
-  const rotated = await deps.store.rotateSession({
+  const rotated = await store.rotateSession({
     oldSessionId: session.id,
     nowMs,
     newSession: built.row,
@@ -266,7 +417,7 @@ export async function handleRefresh(deps, input, nowMs) {
   if (!rotated) {
     // Lost a concurrent rotation race: the same refresh token was spent
     // twice. Same theft response as explicit reuse.
-    await deps.store.revokeAllSessions(session.user_id, nowMs);
+    await store.revokeAllSessions(session.user_id, nowMs);
     return fail(401, 'refresh_reuse_detected');
   }
   return ok(tokenBody(built, deps));
@@ -277,9 +428,13 @@ export async function handleRefresh(deps, input, nowMs) {
 // ---------------------------------------------------------------------------
 
 export async function handleLogout(deps, auth, nowMs) {
-  const outcome = await deps.store.revokeSessionOwned({
-    sessionId: auth.session.id,
-    userId: auth.user.id,
+  const store = storeOf(deps);
+  if (!store) return fail(503, 'provider_not_configured');
+  if (!authUserId(auth) || !authSessionId(auth)) return fail(401, 'unauthorized');
+  if (!isValidNowMs(nowMs)) return fail(500, 'internal_error');
+  const outcome = await store.revokeSessionOwned({
+    sessionId: authSessionId(auth),
+    userId: authUserId(auth),
     nowMs,
   });
   // Idempotent: logging out an already-revoked current session still
@@ -288,51 +443,82 @@ export async function handleLogout(deps, auth, nowMs) {
 }
 
 export async function handleLogoutAll(deps, auth, nowMs) {
-  const revoked = await deps.store.revokeAllSessions(auth.user.id, nowMs);
-  return ok({ success: true, revoked_count: revoked });
+  const store = storeOf(deps);
+  if (!store) return fail(503, 'provider_not_configured');
+  if (!authUserId(auth)) return fail(401, 'unauthorized');
+  if (!isValidNowMs(nowMs)) return fail(500, 'internal_error');
+  const revoked = await store.revokeAllSessions(authUserId(auth), nowMs);
+  return ok({ success: true, revoked_count: countOrZero(revoked) });
 }
 
 export function presentSession(row, currentSessionId) {
   // Legacy GET /api/auth/sessions item shape. ip is null because only a
   // peppered hash is stored; token/refresh/ip hashes never leave the store.
+  if (!isPlainObject(row)) return null;
+  const id = strOrNull(sget(row, 'id'), 128);
   return {
-    id: row.id,
-    user_id: row.user_id,
+    id,
+    user_id: strOrNull(sget(row, 'user_id'), 128),
     ip: null,
-    user_agent: row.device_label ?? null,
-    platform: row.platform ?? null,
-    created_at: iso(row.created_at),
-    last_seen_at: iso(row.last_used_at ?? row.created_at),
-    expires_at: iso(row.expires_at),
-    revoked_at: iso(row.revoked_at),
-    current: row.id === currentSessionId,
+    user_agent: cleanLabel(sget(row, 'device_label'), 120),
+    platform: ['web', 'android', 'ios'].includes(sget(row, 'platform')) ? row.platform : null,
+    created_at: iso(sget(row, 'created_at')),
+    last_seen_at: iso(sget(row, 'last_used_at') ?? sget(row, 'created_at')),
+    expires_at: iso(sget(row, 'expires_at')),
+    revoked_at: iso(sget(row, 'revoked_at')),
+    current: id !== null && id === currentSessionId,
     mfa_verified: false, // MFA is gated off in Phase 1; never faked true.
   };
 }
 
 export async function handleListSessions(deps, auth, nowMs) {
-  const rows = await deps.store.listSessionsByUser(auth.user.id);
+  const store = storeOf(deps);
+  if (!store) return fail(503, 'provider_not_configured');
+  if (!authUserId(auth)) return fail(401, 'unauthorized');
+  if (!isValidNowMs(nowMs)) return fail(500, 'internal_error');
+  const rows = await store.listSessionsByUser(authUserId(auth));
+  if (!Array.isArray(rows)) return fail(500, 'internal_error');
+  const seenAt = (r) => {
+    const v = sget(r, 'last_used_at') ?? sget(r, 'created_at');
+    return isTimestamp(v) ? v : 0;
+  };
   const sessions = rows
-    .filter((r) => r.revoked_at == null && r.expires_at > nowMs)
-    .sort((a, b) => (b.last_used_at ?? b.created_at) - (a.last_used_at ?? a.created_at))
-    .map((r) => presentSession(r, auth.session.id));
+    .filter(
+      (r) =>
+        isPlainObject(r) &&
+        sget(r, 'revoked_at') == null &&
+        isTimestamp(sget(r, 'expires_at')) &&
+        r.expires_at > nowMs,
+    )
+    .sort((a, b) => seenAt(b) - seenAt(a))
+    .map((r) => presentSession(r, authSessionId(auth)))
+    .filter((r) => r !== null);
   return ok({ sessions });
 }
 
 export async function handleRevokeSession(deps, auth, sessionId, nowMs) {
-  if (typeof sessionId !== 'string' || !sessionId.trim() || sessionId.length > 128) {
+  const store = storeOf(deps);
+  if (!store) return fail(503, 'provider_not_configured');
+  if (!authUserId(auth)) return fail(401, 'unauthorized');
+  if (!isValidNowMs(nowMs)) return fail(500, 'internal_error');
+  if (
+    typeof sessionId !== 'string' ||
+    !sessionId.trim() ||
+    sessionId.length > 128 ||
+    INVISIBLE_RE.test(sessionId)
+  ) {
     return fail(400, 'invalid_session_id');
   }
-  const outcome = await deps.store.revokeSessionOwned({
+  const outcome = await store.revokeSessionOwned({
     sessionId: sessionId.trim(),
-    userId: auth.user.id,
+    userId: authUserId(auth),
     nowMs,
   });
   if (outcome === 'not_found') return fail(404, 'session_not_found');
   // Legacy DELETE shape: { success, current, already_revoked }.
   return ok({
     success: true,
-    current: sessionId.trim() === auth.session.id,
+    current: sessionId.trim() === authSessionId(auth),
     already_revoked: outcome === 'already_revoked',
   });
 }
@@ -342,9 +528,12 @@ export async function handleRevokeSession(deps, auth, sessionId, nowMs) {
 // ---------------------------------------------------------------------------
 
 function parseProfileJson(user) {
-  if (isPlainObject(user.profile)) return user.profile;
+  const profile = sget(user, 'profile');
+  if (isPlainObject(profile)) return profile;
+  const raw = sget(user, 'profile_json');
+  if (typeof raw !== 'string' || raw.length > 65536) return {};
   try {
-    const parsed = JSON.parse(user.profile_json ?? '{}');
+    const parsed = JSON.parse(raw);
     return isPlainObject(parsed) ? parsed : {};
   } catch {
     return {};
@@ -360,49 +549,76 @@ function parseProfileJson(user) {
  * presence_visibility, linked_providers) may be ignored by old clients.
  */
 export function presentMe(user, extras = {}) {
-  const profile = parseProfileJson(user);
-  const emailVerified = user.email_verified_at != null;
-  const phoneVerified = user.phone_verified_at != null;
+  const row = isPlainObject(user) ? user : {};
+  const extra = isPlainObject(extras) ? extras : {};
+  const profile = parseProfileJson(row);
+  // Verified means a real verification timestamp; 'false'/0/objects in a
+  // malformed row must never present as verified.
+  const emailVerified = isTimestamp(sget(row, 'email_verified_at')) && row.email_verified_at > 0;
+  const phoneVerified = isTimestamp(sget(row, 'phone_verified_at')) && row.phone_verified_at > 0;
+  const displayName = typeof sget(row, 'display_name') === 'string' ? row.display_name : '';
+  const email = normalizeEmail(sget(row, 'email'));
+  const phoneRaw = sget(row, 'phone_e164');
+  const phone =
+    typeof phoneRaw === 'string' && /^\+[1-9]\d{6,14}$/.test(phoneRaw) ? phoneRaw : null;
+  const localeRaw = sget(row, 'locale');
+  const locale =
+    typeof localeRaw === 'string' && /^[a-z]{2}(-[a-z]{2})?$/i.test(localeRaw)
+      ? localeRaw
+      : 'ar';
+  const providers = sget(extra, 'linked_providers');
+  const bioRaw = sget(extra, 'bio') ?? sget(profile, 'bio');
   return {
-    id: user.id,
-    name: user.display_name ?? '',
-    display_name: user.display_name ?? '',
-    email: user.email ?? null,
-    phone: user.phone_e164 ?? null,
-    phone_full: user.phone_e164 ?? null,
-    avatar_url: extras.avatar_url ?? profile.avatar_url ?? null,
-    bio: extras.bio ?? profile.bio ?? '',
-    city: extras.city ?? profile.city ?? null,
-    country_code: user.country_code,
-    language: user.locale ?? 'ar',
-    locale: user.locale ?? 'ar',
-    role: user.role,
-    status: user.status,
-    presence_visibility: user.presence_visibility ?? 'everyone',
+    id: strOrNull(sget(row, 'id'), 128),
+    name: displayName,
+    display_name: displayName,
+    email,
+    phone,
+    phone_full: phone,
+    avatar_url: safeUrl(sget(extra, 'avatar_url') ?? sget(profile, 'avatar_url')),
+    bio: typeof bioRaw === 'string' ? bioRaw.slice(0, 2000) : '',
+    city: strOrNull(sget(extra, 'city') ?? sget(profile, 'city'), 120),
+    country_code: SUPPORTED_COUNTRIES.includes(sget(row, 'country_code'))
+      ? row.country_code
+      : null,
+    language: locale,
+    locale,
+    role: ['user', 'moderator', 'admin'].includes(sget(row, 'role')) ? row.role : 'user',
+    status: strOrNull(sget(row, 'status'), 32),
+    presence_visibility: PRESENCE_VISIBILITIES.includes(sget(row, 'presence_visibility'))
+      ? row.presence_visibility
+      : 'everyone',
     verified: emailVerified || phoneVerified,
     email_verified: emailVerified,
     phone_verified: phoneVerified,
-    banned: user.status === 'banned',
-    coins_balance: extras.coins_balance ?? 0,
-    coins_level: extras.coins_level ?? 1, // legacy starting level
+    banned: sget(row, 'status') === 'banned',
+    coins_balance: Math.floor(clampNumber(sget(extra, 'coins_balance'), 0, 0, 1e15)),
+    coins_level: Math.floor(clampNumber(sget(extra, 'coins_level'), 1, 1, 10000)), // legacy starting level
     coins_device_hash: null, // device fingerprinting is not carried over
     coins_network_hash: null,
-    referral_code: extras.referral_code ?? profile.referral_code ?? null,
-    referred_by: extras.referred_by ?? profile.referred_by ?? null,
-    trust_score: extras.trust_score ?? 50, // legacy starting score
+    referral_code: strOrNull(sget(extra, 'referral_code') ?? sget(profile, 'referral_code'), 64),
+    referred_by: strOrNull(sget(extra, 'referred_by') ?? sget(profile, 'referred_by'), 64),
+    trust_score: clampNumber(sget(extra, 'trust_score'), 50, 0, 100), // legacy starting score
     admin_mfa_required: false,
     mfa_session_verified: false,
-    linked_providers: extras.linked_providers ?? [],
-    created_at: iso(user.created_at),
-    updated_at: iso(user.updated_at),
+    linked_providers: Array.isArray(providers)
+      ? providers.filter((x) => strOrNull(x, 32)).slice(0, 32)
+      : [],
+    created_at: iso(sget(row, 'created_at')),
+    updated_at: iso(sget(row, 'updated_at')),
   };
 }
 
 export async function handleGetMe(deps, auth) {
-  const identities = await deps.store.listIdentities(auth.user.id);
+  const store = storeOf(deps);
+  if (!store) return fail(503, 'provider_not_configured');
+  if (!authUserId(auth)) return fail(401, 'unauthorized');
+  const identities = await store.listIdentities(authUserId(auth));
   return ok(
-    presentMe(auth.user, {
-      linked_providers: identities.map((i) => i.provider),
+    presentMe(sget(auth, 'user'), {
+      linked_providers: Array.isArray(identities)
+        ? identities.filter(isPlainObject).map((i) => sget(i, 'provider'))
+        : [],
     }),
   );
 }
@@ -415,9 +631,17 @@ const KNOWN_PROFILE_INPUTS = new Set([
 ]);
 
 export async function handleUpdateProfile(deps, auth, input, nowMs) {
-  if (!isPlainObject(input)) return fail(400, 'invalid_body');
+  const body = snapshot(input);
+  if (!body) return fail(400, 'invalid_body');
+  const store = storeOf(deps);
+  if (!store) return fail(503, 'provider_not_configured');
+  if (!authUserId(auth)) return fail(401, 'unauthorized');
+  if (!isValidNowMs(nowMs)) return fail(500, 'internal_error');
+  input = body;
   // Re-read: the auth snapshot may predate a concurrent profile/link change.
-  const user = (await deps.store.getUserById(auth.user.id)) ?? auth.user;
+  const fresh = await store.getUserById(authUserId(auth));
+  const user = isPlainObject(fresh) ? fresh : sget(auth, 'user');
+  if (!isPlainObject(user)) return fail(404, 'account_not_found');
 
   // Direct change of protected fields is refused, never silently applied
   // or silently dropped. Sending back the current value (whole-object
@@ -425,9 +649,9 @@ export async function handleUpdateProfile(deps, auth, input, nowMs) {
   for (const field of FORBIDDEN_PROFILE_FIELDS) {
     if (!(field in input) || input[field] === undefined) continue;
     const current =
-      field === 'phone' || field === 'phone_e164' ? user.phone_e164
-      : field === 'id' || field === 'user_id' ? user.id
-      : user[field];
+      field === 'phone' || field === 'phone_e164' ? sget(user, 'phone_e164')
+      : field === 'id' || field === 'user_id' ? sget(user, 'id')
+      : sget(user, field);
     if (input[field] !== current) {
       return fail(400, 'forbidden_field', { field });
     }
@@ -435,31 +659,38 @@ export async function handleUpdateProfile(deps, auth, input, nowMs) {
   const unknown = Object.keys(input).filter((k) => !KNOWN_PROFILE_INPUTS.has(k));
   if (unknown.length > 0) {
     // Fail loud instead of pretending an unbuilt field (city, bio, ...)
-    // was saved. Their owning slices extend the allowlist.
-    return fail(400, 'unsupported_field', { fields: unknown });
+    // was saved. Their owning slices extend the allowlist. The echoed
+    // list is capped so a huge body cannot amplify the response.
+    return fail(400, 'unsupported_field', { fields: unknown.slice(0, 20) });
   }
+  // Alias picking is presence-based: an explicit null display_name is an
+  // invalid value, not a silent fallthrough to the legacy alias.
+  const pick = (...keys) => {
+    for (const k of keys) if (k in input) return input[k];
+    return undefined;
+  };
 
   const patch = {};
-  const displayName = input.display_name ?? input.name;
+  const displayName = pick('display_name', 'name');
   if (displayName !== undefined) {
     if (
       typeof displayName !== 'string' ||
-      [...displayName.trim()].length < 1 ||
+      !hasVisibleText(displayName) ||
       [...displayName.trim()].length > 80 ||
-      /[\u0000-\u001f\u007f]/.test(displayName)
+      INVISIBLE_RE.test(displayName)
     ) {
       return fail(400, 'invalid_display_name');
     }
     patch.display_name = displayName.trim();
   }
-  const locale = input.locale ?? input.language;
+  const locale = pick('locale', 'language');
   if (locale !== undefined) {
     if (typeof locale !== 'string' || !/^[a-z]{2}(-[a-z]{2})?$/i.test(locale.trim())) {
       return fail(400, 'invalid_locale');
     }
     patch.locale = locale.trim().toLowerCase();
   }
-  const country = input.country_code ?? input.country;
+  const country = pick('country_code', 'country');
   if (country !== undefined) {
     // Explicit country must be supported; unsupported is 400 with NO
     // substitution (country isolation). Absent country = unchanged.
@@ -479,10 +710,16 @@ export async function handleUpdateProfile(deps, auth, input, nowMs) {
   }
   if (Object.keys(patch).length === 0) return fail(400, 'no_changes');
 
-  const updated = await deps.store.updateUserProfile(user.id, patch, nowMs);
-  if (!updated) return fail(404, 'account_not_found');
-  const identities = await deps.store.listIdentities(user.id);
-  return ok(presentMe(updated, { linked_providers: identities.map((i) => i.provider) }));
+  const updated = await store.updateUserProfile(sget(user, 'id'), patch, nowMs);
+  if (!isPlainObject(updated)) return fail(404, 'account_not_found');
+  const identities = await store.listIdentities(sget(user, 'id'));
+  return ok(
+    presentMe(updated, {
+      linked_providers: Array.isArray(identities)
+        ? identities.filter(isPlainObject).map((i) => sget(i, 'provider'))
+        : [],
+    }),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -490,54 +727,88 @@ export async function handleUpdateProfile(deps, auth, input, nowMs) {
 // ---------------------------------------------------------------------------
 
 export async function handleLinkContact(deps, auth, input, nowMs) {
-  if (!isPlainObject(input)) return fail(400, 'invalid_body');
-  const kind = input.kind ?? input.channel;
+  const body = snapshot(input);
+  if (!body) return fail(400, 'invalid_body');
+  const store = storeOf(deps);
+  if (!store) return fail(503, 'provider_not_configured');
+  if (!authUserId(auth)) return fail(401, 'unauthorized');
+  if (!isValidNowMs(nowMs)) return fail(500, 'internal_error');
+  input = body;
+  const pick = (...keys) => {
+    for (const k of keys) if (k in input) return input[k];
+    return undefined;
+  };
+  const kind = pick('kind', 'channel');
   if (kind !== 'email' && kind !== 'phone') return fail(400, 'invalid_kind');
+  const callingCode = input.default_calling_code;
   const value =
     kind === 'email'
-      ? normalizeEmail(input.email ?? input.destination ?? input.value)
+      ? normalizeEmail(pick('email', 'destination', 'value'))
       : normalizePhoneE164(
-          input.phone ?? input.phone_e164 ?? input.destination ?? input.value,
-          input.default_calling_code,
+          pick('phone', 'phone_e164', 'destination', 'value'),
+          typeof callingCode === 'string' && /^\+?\d{1,4}$/.test(callingCode.trim())
+            ? callingCode
+            : undefined,
         );
   if (!value) return fail(400, kind === 'email' ? 'invalid_email' : 'invalid_phone');
-  const user = (await deps.store.getUserById(auth.user.id)) ?? auth.user;
-  const current = kind === 'email' ? user.email : user.phone_e164;
-  if (current === value) {
+  const fresh = await store.getUserById(authUserId(auth));
+  const user = isPlainObject(fresh) ? fresh : sget(auth, 'user');
+  if (!isPlainObject(user)) return fail(404, 'account_not_found');
+  const current = kind === 'email' ? sget(user, 'email') : sget(user, 'phone_e164');
+  const verifiedAt = kind === 'email' ? sget(user, 'email_verified_at') : sget(user, 'phone_verified_at');
+  // Idempotent short-circuit only for an already-VERIFIED contact; an
+  // unverified value sitting on the profile still has to prove the OTP.
+  if (current === value && isTimestamp(verifiedAt) && verifiedAt > 0) {
     return ok({ success: true, kind, already_linked: true });
   }
   // Conflict check BEFORE consuming the OTP, so a doomed link does not
   // burn the user's code. The unique indexes remain the race backstop.
   const owner =
     kind === 'email'
-      ? await deps.store.findUserByEmail(value)
-      : await deps.store.findUserByPhone(value);
-  if (owner && owner.id !== user.id) return fail(409, 'contact_already_linked');
-  if (kind === 'email') {
-    const identity = await deps.store.getIdentityByProviderSubject('email_otp', value);
-    if (identity && identity.user_id !== user.id) return fail(409, 'contact_already_linked');
+      ? await store.findUserByEmail(value)
+      : await store.findUserByPhone(value);
+  if (isPlainObject(owner) && sget(owner, 'id') !== sget(user, 'id')) {
+    return fail(409, 'contact_already_linked');
   }
-  if (typeof deps.consumeOtpChallenge !== 'function') {
+  if (kind === 'email') {
+    const identity = await store.getIdentityByProviderSubject('email_otp', value);
+    if (isPlainObject(identity) && sget(identity, 'user_id') !== sget(user, 'id')) {
+      return fail(409, 'contact_already_linked');
+    }
+  }
+  if (typeof sget(deps, 'consumeOtpChallenge') !== 'function') {
     return fail(503, 'provider_not_configured', { channel: kind });
   }
   if (typeof input.code !== 'string' || !input.code.trim()) {
     return fail(400, 'code_required');
   }
+  // Fold Arabic-Indic digits (Egypt/Gulf keyboards) to ASCII, then require
+  // a plain digit code: zero-width/huge codes never reach the consumer.
+  const code = input.code
+    .trim()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+  if (!/^\d{4,10}$/.test(code)) {
+    return fail(400, 'invalid_code', { reason: 'malformed' });
+  }
   const consumed = await deps.consumeOtpChallenge({
     channel: kind,
     destination: value,
-    code: input.code.trim(),
+    code,
     purpose: 'verify_contact',
     nowMs,
   });
-  if (!consumed || !consumed.ok) {
-    return fail(400, 'invalid_code', { reason: consumed?.reason ?? 'mismatch' });
+  // Strictly boolean true: a truthy 'false'/1 from a malformed consumer
+  // result must never link a contact.
+  if (!isPlainObject(consumed) || sget(consumed, 'ok') !== true) {
+    const reason = strOrNull(sget(consumed, 'reason'), 64) ?? 'mismatch';
+    return fail(400, 'invalid_code', { reason });
   }
   const identity =
     kind === 'email'
       ? {
           id: newId(deps),
-          user_id: user.id,
+          user_id: sget(user, 'id'),
           provider: 'email_otp',
           provider_subject: value,
           email: value,
@@ -547,13 +818,18 @@ export async function handleLinkContact(deps, auth, input, nowMs) {
         }
       : null; // no phone_otp provider in migration 0001 (see header)
   try {
-    await deps.store.linkContact({ userId: user.id, kind, value, nowMs, identity });
+    await store.linkContact({ userId: sget(user, 'id'), kind, value, nowMs, identity });
   } catch (err) {
     if (isUniqueConflict(err)) return fail(409, 'contact_already_linked');
     throw err;
   }
-  const updated = await deps.store.getUserById(user.id);
-  return ok({ success: true, kind, already_linked: false, user: presentMe(updated ?? user) });
+  const updated = await store.getUserById(sget(user, 'id'));
+  return ok({
+    success: true,
+    kind,
+    already_linked: false,
+    user: presentMe(isPlainObject(updated) ? updated : user),
+  });
 }
 
 /**
@@ -563,26 +839,34 @@ export async function handleLinkContact(deps, auth, input, nowMs) {
  * be wired to raw client-supplied subjects.
  */
 export async function handleLinkSocial(deps, auth, input, nowMs) {
-  if (!isPlainObject(input)) return fail(400, 'invalid_body');
+  const body = snapshot(input);
+  if (!body) return fail(400, 'invalid_body');
+  const store = storeOf(deps);
+  if (!store) return fail(503, 'provider_not_configured');
+  if (!authUserId(auth)) return fail(401, 'unauthorized');
+  if (!isValidNowMs(nowMs)) return fail(500, 'internal_error');
+  input = body;
   const provider = input.provider;
   if (!SOCIAL_PROVIDERS.includes(provider)) return fail(400, 'invalid_provider');
   const subject = typeof input.provider_subject === 'string' ? input.provider_subject.trim() : '';
-  if (!subject || subject.length > 255 || /[\u0000-\u001f\u007f]/.test(subject)) {
+  // Zero-width/bidi variants of a subject are a different identity row for
+  // the same provider account; reject them outright.
+  if (!subject || subject.length > 255 || !hasVisibleText(subject) || INVISIBLE_RE.test(subject) || subject.includes('\u200d')) {
     return fail(400, 'invalid_provider_subject');
   }
   const email = input.email === undefined || input.email === null ? null : normalizeEmail(input.email);
   if (input.email != null && !email) return fail(400, 'invalid_email');
-  const existing = await deps.store.getIdentityByProviderSubject(provider, subject);
-  if (existing) {
-    if (existing.user_id === auth.user.id) {
+  const existing = await store.getIdentityByProviderSubject(provider, subject);
+  if (isPlainObject(existing)) {
+    if (sget(existing, 'user_id') === authUserId(auth)) {
       return ok({ success: true, provider, already_linked: true });
     }
     return fail(409, 'identity_already_linked');
   }
   try {
-    await deps.store.insertIdentity({
+    await store.insertIdentity({
       id: newId(deps),
-      user_id: auth.user.id,
+      user_id: authUserId(auth),
       provider,
       provider_subject: subject,
       email,
@@ -598,13 +882,22 @@ export async function handleLinkSocial(deps, auth, input, nowMs) {
 }
 
 export async function handleUnlinkIdentity(deps, auth, input, nowMs) {
-  if (!isPlainObject(input)) return fail(400, 'invalid_body');
-  const identities = await deps.store.listIdentities(auth.user.id);
+  const body = snapshot(input);
+  if (!body) return fail(400, 'invalid_body');
+  const store = storeOf(deps);
+  if (!store) return fail(503, 'provider_not_configured');
+  if (!authUserId(auth)) return fail(401, 'unauthorized');
+  if (!isValidNowMs(nowMs)) return fail(500, 'internal_error');
+  input = body;
+  const listed = await store.listIdentities(authUserId(auth));
+  const identities = Array.isArray(listed)
+    ? listed.filter((i) => isPlainObject(i) && strOrNull(sget(i, 'id'), 128))
+    : [];
   let target = null;
-  if (typeof input.identity_id === 'string' && input.identity_id) {
-    target = identities.find((i) => i.id === input.identity_id) ?? null;
-  } else if (typeof input.provider === 'string' && input.provider) {
-    target = identities.find((i) => i.provider === input.provider) ?? null;
+  if (typeof input.identity_id === 'string' && input.identity_id && !INVISIBLE_RE.test(input.identity_id)) {
+    target = identities.find((i) => sget(i, 'id') === input.identity_id) ?? null;
+  } else if (typeof input.provider === 'string' && input.provider && !INVISIBLE_RE.test(input.provider)) {
+    target = identities.find((i) => sget(i, 'provider') === input.provider) ?? null;
   } else {
     return fail(400, 'identity_required');
   }
@@ -612,32 +905,40 @@ export async function handleUnlinkIdentity(deps, auth, input, nowMs) {
   if (identities.length <= 1) return fail(409, 'last_login_method');
   // Unlinking the email login that backs users.email clears the contact
   // too, keeping "email on profile" == "email can sign in" invariant.
-  const freshUser = (await deps.store.getUserById(auth.user.id)) ?? auth.user;
+  const fresh = await store.getUserById(authUserId(auth));
+  const freshUser = isPlainObject(fresh) ? fresh : sget(auth, 'user');
   const clearEmail =
-    target.provider === 'email_otp' && freshUser.email === target.provider_subject;
-  const outcome = await deps.store.unlinkIdentity({
-    userId: auth.user.id,
-    identityId: target.id,
+    sget(target, 'provider') === 'email_otp' &&
+    isPlainObject(freshUser) &&
+    sget(freshUser, 'email') === sget(target, 'provider_subject');
+  const outcome = await store.unlinkIdentity({
+    userId: authUserId(auth),
+    identityId: sget(target, 'id'),
     clearEmail,
     nowMs,
   });
   if (outcome === 'last_method') return fail(409, 'last_login_method');
   if (outcome === 'not_found') return fail(404, 'identity_not_found');
-  return ok({ success: true, provider: target.provider });
+  return ok({ success: true, provider: strOrNull(sget(target, 'provider'), 32) });
 }
 
 export async function handleListIdentities(deps, auth) {
-  const identities = await deps.store.listIdentities(auth.user.id);
+  const store = storeOf(deps);
+  if (!store) return fail(503, 'provider_not_configured');
+  if (!authUserId(auth)) return fail(401, 'unauthorized');
+  const listed = await store.listIdentities(authUserId(auth));
+  const identities = Array.isArray(listed) ? listed.filter(isPlainObject) : [];
   return ok({
     identities: identities.map((i) => ({
-      id: i.id,
-      provider: i.provider,
+      id: strOrNull(sget(i, 'id'), 128),
+      provider: strOrNull(sget(i, 'provider'), 32),
       // Subjects are identifiers (email/telegram id/oauth sub); the owner
       // may see their own, but password material never exists here.
-      provider_subject: i.provider === 'password' ? null : i.provider_subject,
-      email: i.email ?? null,
-      linked_at: iso(i.linked_at),
-      last_used_at: iso(i.last_used_at),
+      provider_subject:
+        sget(i, 'provider') === 'password' ? null : strOrNull(sget(i, 'provider_subject'), 255),
+      email: normalizeEmail(sget(i, 'email')),
+      linked_at: iso(sget(i, 'linked_at')),
+      last_used_at: iso(sget(i, 'last_used_at')),
     })),
     login_methods: identities.length,
   });
@@ -648,19 +949,28 @@ export async function handleListIdentities(deps, auth) {
 // ---------------------------------------------------------------------------
 
 export async function handleRequestAccountDeletion(deps, auth, input, nowMs) {
-  if (!isPlainObject(input) || input.confirm !== true) {
+  const body = snapshot(input);
+  if (!body || body.confirm !== true) {
     return fail(400, 'confirmation_required');
   }
-  const freshUser = (await deps.store.getUserById(auth.user.id)) ?? auth.user;
-  if (freshUser.status === 'deleted' || freshUser.deleted_at != null) {
+  const store = storeOf(deps);
+  if (!store) return fail(503, 'provider_not_configured');
+  if (!authUserId(auth)) return fail(401, 'unauthorized');
+  if (!isValidNowMs(nowMs)) return fail(500, 'internal_error');
+  const fresh = await store.getUserById(authUserId(auth));
+  const freshUser = isPlainObject(fresh) ? fresh : sget(auth, 'user');
+  if (
+    isPlainObject(freshUser) &&
+    (sget(freshUser, 'status') === 'deleted' || sget(freshUser, 'deleted_at') != null)
+  ) {
     return ok({ success: true, already_requested: true, message: 'Deletion already requested' });
   }
-  const revoked = await deps.store.requestAccountDeletion({ userId: auth.user.id, nowMs });
+  const revoked = await store.requestAccountDeletion({ userId: authUserId(auth), nowMs });
   // Legacy shape: { success, message }.
   return ok({
     success: true,
     already_requested: false,
-    revoked_count: revoked,
+    revoked_count: countOrZero(revoked),
     message: 'Deletion request received',
   });
 }
@@ -670,8 +980,21 @@ export async function handleRequestAccountDeletion(deps, auth, input, nowMs) {
  * derived from presence of config (logic.mjs providerFlags); secret
  * values themselves never enter the response.
  */
+const PROVIDER_ENV_KEYS = [
+  'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI',
+  'APPLE_CLIENT_ID', 'APPLE_TEAM_ID', 'APPLE_KEY_ID', 'APPLE_PRIVATE_KEY',
+  'APPLE_REDIRECT_URI', 'X_CLIENT_ID', 'X_CLIENT_SECRET', 'X_REDIRECT_URI',
+  'SNAPCHAT_CLIENT_ID', 'SNAPCHAT_CLIENT_SECRET', 'SNAPCHAT_REDIRECT_URI',
+  'EMAIL_OTP_FROM', 'RESEND_API_KEY', 'EMAIL_API_KEY', 'TELEGRAM_BOT_TOKEN',
+];
 export function handleProvidersStatus(env = {}) {
-  return ok(providerFlags(isPlainObject(env) ? env : {}));
+  // Read only the known flag keys through sget: a throwing getter in env
+  // reads as "not configured", never as a thrown handler or a leaked value.
+  const safeEnv = {};
+  if (isPlainObject(env)) {
+    for (const k of PROVIDER_ENV_KEYS) safeEnv[k] = sget(env, k);
+  }
+  return ok(providerFlags(safeEnv));
 }
 
 // ---------------------------------------------------------------------------
@@ -742,18 +1065,61 @@ export const SQL = {
     `WHERE id = ? AND deleted_at IS NULL`,
 };
 
+function bindString(v, max, required) {
+  if (v == null) {
+    if (required) throw new TypeError('invalid_row');
+    return null;
+  }
+  if (typeof v !== 'string' || v.length > max) throw new TypeError('invalid_row');
+  return v;
+}
+function bindTimestamp(v, required) {
+  if (v == null) {
+    if (required) throw new TypeError('invalid_row');
+    return null;
+  }
+  if (!isTimestamp(v)) throw new TypeError('invalid_row');
+  return v;
+}
 function sessionBinds(row) {
+  if (!isPlainObject(row)) throw new TypeError('invalid_row');
   return [
-    row.id, row.user_id, row.token_hash, row.refresh_hash,
-    row.device_label ?? null, row.platform ?? null, row.ip_hash ?? null,
-    row.created_at, row.last_used_at ?? null, row.expires_at, row.revoked_at ?? null,
+    bindString(sget(row, 'id'), 128, true),
+    bindString(sget(row, 'user_id'), 128, true),
+    bindString(sget(row, 'token_hash'), 255, true),
+    bindString(sget(row, 'refresh_hash'), 255, true),
+    bindString(sget(row, 'device_label'), 120, false),
+    bindString(sget(row, 'platform'), 32, false),
+    bindString(sget(row, 'ip_hash'), 128, false),
+    bindTimestamp(sget(row, 'created_at'), true),
+    bindTimestamp(sget(row, 'last_used_at'), false),
+    bindTimestamp(sget(row, 'expires_at'), true),
+    bindTimestamp(sget(row, 'revoked_at'), false),
   ];
 }
 function identityBinds(row) {
+  if (!isPlainObject(row)) throw new TypeError('invalid_row');
   return [
-    row.id, row.user_id, row.provider, row.provider_subject,
-    row.email ?? null, row.phone_e164 ?? null, row.linked_at, row.last_used_at ?? null,
+    bindString(sget(row, 'id'), 128, true),
+    bindString(sget(row, 'user_id'), 128, true),
+    bindString(sget(row, 'provider'), 32, true),
+    bindString(sget(row, 'provider_subject'), 255, true),
+    bindString(sget(row, 'email'), 254, false),
+    bindString(sget(row, 'phone_e164'), 32, false),
+    bindTimestamp(sget(row, 'linked_at'), true),
+    bindTimestamp(sget(row, 'last_used_at'), false),
   ];
+}
+function changesOf(res) {
+  const changes = sget(sget(res, 'meta'), 'changes');
+  return typeof changes === 'number' && Number.isFinite(changes) ? changes : 0;
+}
+function resultsOf(res) {
+  const results = sget(res, 'results');
+  return Array.isArray(results) ? results : [];
+}
+function validIdArg(v) {
+  return strOrNull(v, 255);
 }
 function codedUnique(err) {
   if (isUniqueConflict(err)) {
@@ -765,8 +1131,14 @@ function codedUnique(err) {
 }
 
 export function createD1Store(db) {
+  if (!db || typeof sget(db, 'prepare') !== 'function') {
+    throw new TypeError('invalid_db');
+  }
   const batch = async (statements) => {
-    if (typeof db.batch === 'function') return db.batch(statements);
+    if (typeof sget(db, 'batch') === 'function') {
+      const results = await db.batch(statements);
+      return Array.isArray(results) ? results : [];
+    }
     // Fallback for non-D1 test doubles: sequential, NOT atomic. Real D1
     // always provides batch(); route wiring must pass the real binding.
     const results = [];
@@ -775,66 +1147,98 @@ export function createD1Store(db) {
   };
   return {
     async getUserById(id) {
-      return (await db.prepare(SQL.getUserById).bind(id).first()) ?? null;
+      if (!validIdArg(id)) return null;
+      const row = await db.prepare(SQL.getUserById).bind(id).first();
+      return isPlainObject(row) ? row : null;
     },
     async findUserByEmail(email) {
-      return (await db.prepare(SQL.findUserByEmail).bind(email).first()) ?? null;
+      if (!normalizeEmail(email)) return null;
+      const row = await db.prepare(SQL.findUserByEmail).bind(email).first();
+      return isPlainObject(row) ? row : null;
     },
     async findUserByPhone(phone) {
-      return (await db.prepare(SQL.findUserByPhone).bind(phone).first()) ?? null;
+      if (typeof phone !== 'string' || !/^\+[1-9]\d{6,14}$/.test(phone)) return null;
+      const row = await db.prepare(SQL.findUserByPhone).bind(phone).first();
+      return isPlainObject(row) ? row : null;
     },
     async updateUserProfile(userId, patch, nowMs) {
-      const cols = PROFILE_COLUMNS.filter((c) => c in patch);
+      if (!validIdArg(userId) || !isValidNowMs(nowMs)) return null;
+      const body = snapshot(patch);
+      if (!body) throw new TypeError('invalid_patch');
+      const cols = PROFILE_COLUMNS.filter((c) => c in body);
+      for (const c of cols) {
+        // Profile columns are short strings; objects/numbers never bind.
+        if (body[c] !== null && (typeof body[c] !== 'string' || body[c].length > 255)) {
+          throw new TypeError('invalid_patch');
+        }
+      }
       if (cols.length === 0) return this.getUserById(userId);
       const sql =
         `UPDATE users SET ${cols.map((c) => `${c} = ?`).join(', ')}, updated_at = ? ` +
         `WHERE id = ? AND deleted_at IS NULL`;
-      const res = await db.prepare(sql).bind(...cols.map((c) => patch[c]), nowMs, userId).run();
-      if (res.meta.changes !== 1) return null;
+      const res = await db.prepare(sql).bind(...cols.map((c) => body[c]), nowMs, userId).run();
+      if (changesOf(res) !== 1) return null;
       return this.getUserById(userId);
     },
     async getSessionById(id) {
-      return (await db.prepare(SQL.getSessionById).bind(id).first()) ?? null;
+      if (!validIdArg(id)) return null;
+      const row = await db.prepare(SQL.getSessionById).bind(id).first();
+      return isPlainObject(row) ? row : null;
     },
     async getSessionByRefreshHash(hash) {
-      return (await db.prepare(SQL.getSessionByRefreshHash).bind(hash).first()) ?? null;
+      if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) return null;
+      const row = await db.prepare(SQL.getSessionByRefreshHash).bind(hash).first();
+      return isPlainObject(row) ? row : null;
     },
     async listSessionsByUser(userId) {
+      if (!validIdArg(userId)) return [];
       const res = await db.prepare(SQL.listSessionsByUser).bind(userId).all();
-      return res.results ?? [];
+      return resultsOf(res).filter(isPlainObject);
     },
     async createSession(row) {
       await db.prepare(SQL.insertSession).bind(...sessionBinds(row)).run();
       return row;
     },
-    async rotateSession({ oldSessionId, nowMs, newSession }) {
+    async rotateSession(args) {
+      const { oldSessionId, nowMs, newSession } = isPlainObject(args) ? args : {};
+      if (!validIdArg(oldSessionId) || !isValidNowMs(nowMs)) return false;
+      const binds = sessionBinds(newSession);
       const results = await batch([
-        db.prepare(SQL.rotateRevokeOld).bind(nowMs, newSession.id, oldSessionId),
+        db.prepare(SQL.rotateRevokeOld).bind(nowMs, binds[0], oldSessionId),
         db.prepare(SQL.rotateInsertNew).bind(
-          newSession.id, newSession.user_id, newSession.token_hash, newSession.refresh_hash,
-          newSession.device_label ?? null, newSession.platform ?? null, newSession.ip_hash ?? null,
-          newSession.created_at, newSession.last_used_at ?? null, newSession.expires_at,
-          oldSessionId, newSession.id,
+          binds[0], binds[1], binds[2], binds[3], binds[4], binds[5], binds[6],
+          binds[7], binds[8], binds[9], oldSessionId, binds[0],
         ),
       ]);
-      return results[1]?.meta?.changes === 1;
+      return changesOf(results[1]) === 1;
     },
-    async revokeSessionOwned({ sessionId, userId, nowMs }) {
+    async revokeSessionOwned(args) {
+      const { sessionId, userId, nowMs } = isPlainObject(args) ? args : {};
+      if (!validIdArg(sessionId) || !validIdArg(userId) || !isValidNowMs(nowMs)) {
+        return 'not_found';
+      }
       const res = await db.prepare(SQL.revokeSessionOwned).bind(nowMs, sessionId, userId).run();
-      if (res.meta.changes === 1) return 'revoked';
+      if (changesOf(res) === 1) return 'revoked';
       const existing = await db.prepare(SQL.getSessionOwned).bind(sessionId, userId).first();
-      return existing ? 'already_revoked' : 'not_found';
+      return isPlainObject(existing) ? 'already_revoked' : 'not_found';
     },
     async revokeAllSessions(userId, nowMs) {
+      if (!validIdArg(userId) || !isValidNowMs(nowMs)) return 0;
       const res = await db.prepare(SQL.revokeAllSessions).bind(nowMs, userId).run();
-      return res.meta.changes ?? 0;
+      return countOrZero(changesOf(res));
     },
     async listIdentities(userId) {
+      if (!validIdArg(userId)) return [];
       const res = await db.prepare(SQL.listIdentities).bind(userId).all();
-      return res.results ?? [];
+      return resultsOf(res).filter(isPlainObject);
     },
     async getIdentityByProviderSubject(provider, subject) {
-      return (await db.prepare(SQL.getIdentityByProviderSubject).bind(provider, subject).first()) ?? null;
+      if (!strOrNull(provider, 32) || !strOrNull(subject, 255)) return null;
+      const row = await db
+        .prepare(SQL.getIdentityByProviderSubject)
+        .bind(provider, subject)
+        .first();
+      return isPlainObject(row) ? row : null;
     },
     async insertIdentity(row) {
       try {
@@ -843,7 +1247,14 @@ export function createD1Store(db) {
         throw codedUnique(err);
       }
     },
-    async linkContact({ userId, kind, value, nowMs, identity }) {
+    async linkContact(args) {
+      const { userId, kind, value, nowMs, identity } = isPlainObject(args) ? args : {};
+      // Unknown kind must not silently fall through to the phone update.
+      if (kind !== 'email' && kind !== 'phone') throw new TypeError('invalid_kind');
+      if (!validIdArg(userId) || !isValidNowMs(nowMs)) throw new TypeError('invalid_row');
+      if (kind === 'email' ? !normalizeEmail(value) : !/^\+[1-9]\d{6,14}$/.test(value ?? '')) {
+        throw new TypeError('invalid_row');
+      }
       const statements = [
         db.prepare(kind === 'email' ? SQL.linkEmailUser : SQL.linkPhoneUser)
           .bind(value, nowMs, nowMs, userId),
@@ -860,22 +1271,28 @@ export function createD1Store(db) {
         throw codedUnique(err);
       }
     },
-    async unlinkIdentity({ userId, identityId, clearEmail, nowMs }) {
+    async unlinkIdentity(args) {
+      const { userId, identityId, clearEmail, nowMs } = isPlainObject(args) ? args : {};
+      if (!validIdArg(userId) || !validIdArg(identityId) || !isValidNowMs(nowMs)) {
+        return 'not_found';
+      }
       const statements = [db.prepare(SQL.unlinkIdentity).bind(identityId, userId, userId)];
-      if (clearEmail) {
+      if (clearEmail === true) {
         statements.push(db.prepare(SQL.clearUserEmail).bind(nowMs, userId, identityId));
       }
       const results = await batch(statements);
-      if (results[0]?.meta?.changes === 1) return 'unlinked';
+      if (changesOf(results[0]) === 1) return 'unlinked';
       const remaining = await this.listIdentities(userId);
-      return remaining.some((i) => i.id === identityId) ? 'last_method' : 'not_found';
+      return remaining.some((i) => sget(i, 'id') === identityId) ? 'last_method' : 'not_found';
     },
-    async requestAccountDeletion({ userId, nowMs }) {
+    async requestAccountDeletion(args) {
+      const { userId, nowMs } = isPlainObject(args) ? args : {};
+      if (!validIdArg(userId) || !isValidNowMs(nowMs)) return 0;
       const results = await batch([
         db.prepare(SQL.deleteUser).bind(nowMs, nowMs, userId),
         db.prepare(SQL.revokeAllSessions).bind(nowMs, userId),
       ]);
-      return results[1]?.meta?.changes ?? 0;
+      return countOrZero(changesOf(results[1]));
     },
   };
 }
