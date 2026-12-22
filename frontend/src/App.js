@@ -25,7 +25,7 @@ const LoginPage = lazy(() => AuthModule().then((m) => ({ default: m.LoginPage })
 const RegisterPage = lazy(() => AuthModule().then((m) => ({ default: m.RegisterPage })));
 const ForgotPasswordPage = lazy(() => AuthModule().then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => AuthModule().then((m) => ({ default: m.ResetPasswordPage })));
-import { NoIndexSEO } from "@/components/SEO";
+import { NoIndexSEO } from "@/components/NoIndexSEO"; // split from SEO.js: entry must not pull ListingSEO/PageSEO (~18.4KB source)
 
 // Heavy pages — lazy loaded for faster initial bundle (saves ~300KB from main chunk)
 const ListingDetail = lazy(() => import("@/pages/ListingDetail"));
