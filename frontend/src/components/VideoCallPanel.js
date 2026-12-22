@@ -13,6 +13,14 @@ import {
 import { turnStatus } from "@/lib/chatClientState";
 import { tr } from "@/contexts/I18nContext";
 
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const safeText = (v) => (typeof v === "string" && v.trim() ? v
+    : (typeof v === "number" && Number.isFinite(v) ? String(v) : ""));
+const safeHandler = (v) => (typeof v === "function" ? v : undefined);
+// Only a measured quality may be shown: an unknown/missing value must
+// never render as a green "good connection" badge.
+const safeQuality = (v) => (v === "poor" || v === "fair" || v === "good" ? v : null);
+
 const statusLabels = () => ({
     outgoing: tr("جارٍ الاتصال…"),
     incoming: tr("مكالمة فيديو واردة"),
@@ -34,12 +42,13 @@ function DockButton({ testId, label, onClick, active, danger, accept, disabled, 
                 ? "bg-[#8bd9f4] text-[#07152f] hover:bg-[#a8e7fb]"
                 : "bg-white/12 text-white hover:bg-white/20 backdrop-blur";
     return (
-        <button type="button" data-testid={testId} onClick={onClick} disabled={disabled}
-            aria-label={label} aria-pressed={active === undefined ? undefined : Boolean(active)}
-            title={label}
+        <button type="button" data-testid={testId} onClick={safeHandler(onClick)}
+            disabled={disabled || !safeHandler(onClick)}
+            aria-label={safeText(label)} aria-pressed={active === undefined ? undefined : Boolean(active)}
+            title={safeText(label)}
             className={`flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-full shadow-xl transition-all duration-200 hover:scale-105 active:scale-95 disabled:opacity-40 ${tone}`}>
             {children}
-            <span className="max-w-[52px] truncate text-[9px] font-semibold leading-none">{label}</span>
+            <span className="max-w-[52px] truncate text-[9px] font-semibold leading-none">{safeText(label)}</span>
         </button>
     );
 }
@@ -49,14 +58,18 @@ export default function VideoCallPanel({ call, iceResponse, localRef, remoteRef,
     onAccept, onReject, onHangup, onToggleMute, onToggleCamera,
     onSwitchCamera, onToggleSpeaker, onToggleShare, onToggleBlur, onMinimize }) {
     const [swapped, setSwapped] = useState(false);
-    if (!call || call.status === "idle") return null;
+    if (!isRecord(call) || typeof call.status !== "string" || call.status === "idle") return null;
     const turn = turnStatus(iceResponse);
     const inCall = ["connecting", "connected", "reconnecting"].includes(call.status);
     const ringing = call.status === "incoming" || call.status === "outgoing";
-    const qualityLabel = quality === "poor" ? tr("جودة الاتصال ضعيفة")
-        : quality === "fair" ? tr("جودة الاتصال متوسطة") : tr("جودة الاتصال جيدة");
-    const qualityDot = quality === "poor" ? "bg-red-400"
-        : quality === "fair" ? "bg-amber-400" : "bg-[#35e39e]";
+    const measuredQuality = safeQuality(quality);
+    const qualityLabel = measuredQuality === "poor" ? tr("جودة الاتصال ضعيفة")
+        : measuredQuality === "fair" ? tr("جودة الاتصال متوسطة") : tr("جودة الاتصال جيدة");
+    const qualityDot = measuredQuality === "poor" ? "bg-red-400"
+        : measuredQuality === "fair" ? "bg-amber-400" : "bg-[#35e39e]";
+    const safePeerName = safeText(peerName);
+    const safeDuration = safeText(duration);
+    const statusLabel = statusLabels()[call.status] || safeText(call.status);
     // Swap by layout only: refs/streams stay bound to their elements.
     const mainCls = "absolute inset-0 h-full w-full object-cover";
     const pipCls = "absolute end-4 top-20 z-20 aspect-[3/4] w-28 overflow-hidden rounded-2xl shadow-2xl ring-1 ring-white/30 sm:w-36";
@@ -89,12 +102,12 @@ export default function VideoCallPanel({ call, iceResponse, localRef, remoteRef,
                 <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                         <h2 className="truncate text-xl font-bold tracking-tight">
-                            {peerName || tr("مكالمة فيديو")}
+                            {safePeerName || tr("مكالمة فيديو")}
                         </h2>
                         <p data-testid="video-call-status" aria-live="polite"
                             className="mt-0.5 text-sm text-slate-200">
-                            {statusLabels()[call.status] || call.status}
-                            {inCall && duration ? ` · ${duration}` : ""}
+                            {statusLabel}
+                            {inCall && safeDuration ? ` · ${safeDuration}` : ""}
                         </p>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1.5">
@@ -102,7 +115,7 @@ export default function VideoCallPanel({ call, iceResponse, localRef, remoteRef,
                             <ShieldCheck className="h-3.5 w-3.5 text-[#8bd9f4]" aria-hidden="true" />
                             {tr("رقمك مخفي")}
                         </span>
-                        {inCall && (
+                        {inCall && measuredQuality && (
                             <span data-testid="video-call-quality"
                                 className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/35 px-2.5 py-1 text-[11px] backdrop-blur">
                                 <Signal className="h-3.5 w-3.5" aria-hidden="true" />
@@ -151,35 +164,34 @@ export default function VideoCallPanel({ call, iceResponse, localRef, remoteRef,
                             onClick={onSwitchCamera} disabled={!inCall || !call.cameraOn}>
                             <SwitchCamera className="h-6 w-6" aria-hidden="true" />
                         </DockButton>
-                        {onToggleSpeaker && (
+                        {safeHandler(onToggleSpeaker) && (
                             <DockButton testId="video-call-speaker" active={speakerEnabled}
                                 label={tr("مكبر الصوت")} onClick={onToggleSpeaker} disabled={!inCall}>
                                 {speakerEnabled ? <Volume2 className="h-6 w-6" aria-hidden="true" />
                                     : <VolumeX className="h-6 w-6" aria-hidden="true" />}
                             </DockButton>
                         )}
-                        {onToggleShare && (
+                        {safeHandler(onToggleShare) && (
                             <DockButton testId="video-call-share" active={sharing}
                                 label={sharing ? tr("إيقاف المشاركة") : tr("مشاركة الشاشة")}
                                 onClick={onToggleShare} disabled={!inCall}>
                                 <MonitorUp className="h-6 w-6" aria-hidden="true" />
                             </DockButton>
                         )}
-                        {onToggleBlur && (
+                        {safeHandler(onToggleBlur) && (
                             <DockButton testId="video-call-blur" active={blurPreview}
                                 label={tr("تمويه المعاينة")} onClick={onToggleBlur} disabled={!inCall}>
                                 <Sparkles className="h-6 w-6" aria-hidden="true" />
                             </DockButton>
                         )}
-                        {onMinimize && (
+                        {safeHandler(onMinimize) && (
                             <DockButton testId="video-call-minimize" label={tr("تصغير")}
                                 onClick={onMinimize} disabled={!inCall}>
                                 <Minimize2 className="h-6 w-6" aria-hidden="true" />
                             </DockButton>
                         )}
                         <DockButton testId="video-call-hangup" label={tr("إنهاء")} danger
-                            onClick={onHangup}
-                            disabled={!(inCall || call.status === "outgoing")}>
+                            onClick={onHangup}>
                             <PhoneOff className="h-6 w-6" aria-hidden="true" />
                         </DockButton>
                     </div>
