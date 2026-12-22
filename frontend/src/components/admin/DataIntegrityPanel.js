@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 export default function DataIntegrityPanel() {
     const [data, setData] = useState(null);
@@ -28,7 +29,7 @@ export default function DataIntegrityPanel() {
         finally { setBusy(false); }
     };
     const apply = async () => {
-        if (!confirm(tr("سيُحفظ سجل سابق لكل تعديل، وسيتم مسح المدينة المخالفة أو تصحيح العملة فقط. متابعة؟"))) return;
+        if (!await confirmDialog(tr("سيُحفظ سجل سابق لكل تعديل، وسيتم مسح المدينة المخالفة أو تصحيح العملة فقط. متابعة؟"))) return;
         setBusy(true); setNotice("");
         try {
             const { data: result } = await api.post("/admin/data-integrity/repair", { apply: true, confirm: "REPAIR_COUNTRY_INTEGRITY", repair_currency: true, clear_invalid_city: true });
@@ -39,7 +40,7 @@ export default function DataIntegrityPanel() {
         finally { setBusy(false); }
     };
     const rollback = async () => {
-        if (!lastBatch || !confirm(tr("سيتم استرجاع القيم السابقة لدفعة الإصلاح الأخيرة. متابعة؟"))) return;
+        if (!lastBatch || !await confirmDialog(tr("سيتم استرجاع القيم السابقة لدفعة الإصلاح الأخيرة. متابعة؟"))) return;
         setBusy(true); setNotice("");
         try {
             const { data: result } = await api.post("/admin/data-integrity/rollback", { batch_id: lastBatch });

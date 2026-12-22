@@ -4,6 +4,7 @@ import { Coins, TrendingDown, Target } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // Novel features UI: coin-stake meetup commitment (viewings),
 // smart price-drop schedule (listing detail), wanted-ads matches
@@ -44,7 +45,7 @@ export function StakePanel({ viewing, onChanged }) {
         finally { setBusy(false); }
     };
     const dispute = async () => {
-        const reason = window.prompt(
+        const reason = await promptDialog(
             tr("سبب الاعتراض على حرق رهان الجدية"));
         if (!reason || !reason.trim()) return;
         setBusy(true);
@@ -285,7 +286,7 @@ export function WantedMatches({ request, onChanged }) {
         finally { setBusy(false); }
     };
     const remove = async () => {
-        if (!window.confirm(tr("حذف الطلب"))) return;
+        if (!await confirmDialog(tr("حذف الطلب"))) return;
         setBusy(true);
         try {
             await api.delete(`/buy-requests/${request.id}`);
