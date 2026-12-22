@@ -23,8 +23,6 @@ import {
   doName,
   isSupportedCountry,
   normalizeArabic,
-  parseCountryCode,
-  resolveCountry,
 } from './logic.mjs';
 import {
   checkChatBlock,
@@ -33,6 +31,7 @@ import {
   parseIceServers,
   presenceView,
   validateClientMsgId,
+  validateReaction,
   validateSend,
   validateSignal,
 } from './chat.mjs';
@@ -56,94 +55,137 @@ interface UserRow {
 interface Actor { user: UserRow; db: D1Database }
 type CountryResult = { country: string; explicit: boolean } | { error: Response };
 
-const dbNotConfigured = (): Response =>
-  errorJson(503, 'db_not_configured', 'db_not_configured');
-const notFound = (what: string): Response =>
-  errorJson(404, `${what}_not_found`, `${what}_not_found`);
 
-function resolveRequestCountry(request: Request, url: URL, env: Env): CountryResult {
-  const explicitValues: string[] = [];
-  for (const name of ['country', 'country_code', 'cc']) {
-    for (const value of url.searchParams.getAll(name)) {
-      if (value.trim() !== '') explicitValues.push(value);
-    }
+// --- Malformed-input containment helpers (2026-12-22 hardening) ---
+// DB rows, write results, env/DO bindings, auth claims and DO replies
+// are untrusted shapes at runtime: a garbage shape must fail closed
+// (400/401/404/500 generic), never leak another country's data, fake a
+// success, or throw out of the handler with an internal message.
+const MAX_BODY_BYTES = 131072;
+const CONTROL_OR_BIDI_RE =
+  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+const TEXT_CONTROL_RE =
+  /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+const CURRENCY_RE = /^[A-Z]{3}$/;
+const COUNTRY_RE = /^[A-Za-z]{2}$/;
+const ROLES = ['user', 'moderator', 'admin'];
+const MESSAGE_KINDS = ['text', 'image', 'video', 'audio', 'document', 'location', 'system'];
+const CALL_STATES = ['ringing', 'accepted', 'rejected', 'missed', 'cancelled', 'ended', 'failed'];
+const AUCTION_STATUSES = ['scheduled', 'live', 'ended', 'sold', 'cancelled'];
+const MAX_TS = 4102444800000; // 2100-01-01
+const MAX_SEQ = 1000000000000;
+const MAX_MONEY = 1000000000000;
+
+class RouteError extends Error {
+  status: number; code: string; extra: Record<string, unknown>;
+  constructor(status: number, code: string, extra: Record<string, unknown> = {}) {
+    super(code); this.status = status; this.code = code; this.extra = extra;
   }
-  const distinct = [...new Set(explicitValues.map((v) => v.trim().toUpperCase()))];
-  if (distinct.length > 1) {
-    return { error: errorJson(400, 'country_conflict', 'country_conflict', { countries: distinct }) };
-  }
-  const cf = (request as unknown as { cf?: { country?: unknown } }).cf;
-  const resolved = resolveCountry({
-    explicit: distinct[0],
-    detected: typeof cf?.country === 'string' ? cf.country : undefined,
-    fallback: env.DEFAULT_COUNTRY ?? 'EG',
-  });
-  if (resolved.country === null) {
-    return { error: errorJson(400, 'country_unsupported', 'country_unsupported', { country: distinct[0] ?? null }) };
-  }
-  return { country: resolved.country, explicit: resolved.source === 'explicit' };
 }
-
-async function readBody(
-  request: Request, maxBytes = 131072,
-): Promise<Record<string, unknown> | null> {
-  const length = Number(request.headers.get('content-length') ?? 0);
-  if (Number.isFinite(length) && length > maxBytes) return null;
+function fail(status: number, code: string, extra?: Record<string, unknown>): never {
+  throw new RouteError(status, code, extra);
+}
+function isRow(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+function cleanId(v: unknown): v is string {
+  return typeof v === 'string' && ID_RE.test(v) && !/^\.+$/.test(v) && !v.includes('..');
+}
+function cleanIdOrNull(v: unknown): v is string | null {
+  return v === null || cleanId(v);
+}
+function cleanText(v: unknown, min: number, max: number, allowNewline = false): v is string {
+  return typeof v === 'string' && v.length >= min && v.length <= max &&
+    !(allowNewline ? TEXT_CONTROL_RE : CONTROL_OR_BIDI_RE).test(v);
+}
+function cleanTextOrNull(v: unknown, max: number, allowNewline = false): v is string | null {
+  return v === null || cleanText(v, 0, max, allowNewline);
+}
+function cleanInt(v: unknown, min: number, max: number): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
+}
+const cleanTs = (v: unknown): v is number => cleanInt(v, 0, MAX_TS);
+const cleanTsOrNull = (v: unknown): v is number | null => v === null || cleanTs(v);
+const cleanSeq = (v: unknown): v is number => cleanInt(v, 0, MAX_SEQ);
+function metaChanges(result: unknown): number | null {
+  if (!isRow(result) || !isRow(result.meta)) return null;
+  return cleanInt(result.meta.changes, 0, 1000000000) ? result.meta.changes : null;
+}
+function expectChanges(result: unknown, allowed: number[]): void {
+  const changes = metaChanges(result);
+  if (changes === null || !allowed.includes(changes)) fail(500, 'internal_error');
+}
+function dbOk(db: unknown): db is D1Database {
+  return !!db && typeof (db as D1Database).prepare === 'function' &&
+    typeof (db as D1Database).batch === 'function';
+}
+function dbFor(env: Env, country: string): D1Database | null {
   try {
-    const text = await request.text();
-    if (text.length > maxBytes) return null;
-    const parsed: unknown = JSON.parse(text);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>) : null;
+    const db = dbForCountry(env, country);
+    return dbOk(db) ? db : null;
   } catch { return null; }
 }
-
-async function requireActor(
-  request: Request, env: Env, action: string, pathname: string,
-): Promise<Actor | { error: Response }> {
-  // WebSocket clients cannot set Authorization headers; accept an
-  // access_token query parameter for the two WS routes only.
-  let effective = request;
-  if (!request.headers.get('authorization')) {
-    const token = new URL(request.url).searchParams.get('access_token');
-    if (token && pathname.startsWith('/api/ws/')) {
-      const headers = new Headers(request.headers);
-      headers.set('authorization', `Bearer ${token}`);
-      effective = new Request(request.url, { method: request.method, headers });
+function internalError(): Response {
+  return errorJson(500, 'internal_error', 'internal_error');
+}
+function rowsOf(result: unknown, cap: number): Record<string, unknown>[] {
+  if (!isRow(result) || !Array.isArray(result.results)) fail(500, 'internal_error');
+  return (result.results as unknown[]).slice(0, cap)
+    .filter((r): r is Record<string, unknown> => isRow(r));
+}
+function firstRow(result: unknown): Record<string, unknown> | null {
+  if (result === null || result === undefined) return null;
+  return isRow(result) ? result : null;
+}
+function singleParam(url: URL, name: string, code: string): string | null {
+  const values = url.searchParams.getAll(name);
+  if (values.length > 1) fail(400, code);
+  return values[0] ?? null;
+}
+function exactCountry(raw: unknown): string | null {
+  return typeof raw === 'string' && COUNTRY_RE.test(raw) ? raw.toUpperCase() : null;
+}
+function queryCountries(url: URL): string[] {
+  const out: string[] = [];
+  for (const name of ['country', 'country_code', 'cc']) {
+    const values = url.searchParams.getAll(name);
+    if (values.length > 1) fail(400, 'country_conflict');
+    if (values.length === 1) {
+      const cc = exactCountry(values[0]);
+      if (cc === null) fail(400, 'country_unsupported', { country: null });
+      out.push(cc);
     }
   }
-  const auth = await authenticateRequest(effective, env);
-  if (auth.state === 'none' || auth.state === 'invalid') {
-    return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
-  }
-  if (auth.state === 'unverifiable') {
-    return { error: errorJson(503, 'provider_not_configured', 'provider_not_configured') };
-  }
-  const claimsCountry = parseCountryCode(auth.claims.country);
-  const db = claimsCountry !== null && isSupportedCountry(claimsCountry)
-    ? dbForCountry(env, claimsCountry) : env.DB;
-  if (!db) return { error: dbNotConfigured() };
-  const user = await db.prepare(
-    'SELECT id, country_code, display_name, role, status, deleted_at, ' +
-    'presence_visibility, read_receipts_enabled, last_seen_at ' +
-    'FROM users WHERE id = ?',
-  ).bind(auth.claims.sub).first<UserRow>();
-  if (!user || user.deleted_at !== null) {
-    return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
-  }
-  if (user.status !== 'active') {
-    return { error: errorJson(403, 'account_not_active', 'account_not_active') };
-  }
-  if (!isSupportedCountry(user.country_code)) {
-    return { error: errorJson(403, 'account_country_unsupported', 'account_country_unsupported') };
-  }
-  return { user, db: dbForCountry(env, user.country_code) ?? db };
+  return out;
 }
-const isActor = (v: Actor | { error: Response }): v is Actor => !('error' in v);
-
-function countrySwitchError(actor: Actor, raw: unknown): Response | null {
-  if (raw === undefined || raw === null || String(raw).trim() === '') return null;
-  const cc = String(raw).trim().toUpperCase();
+function bodyCountries(body: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const name of ['country', 'country_code', 'cc']) {
+    if (name in body) {
+      const cc = exactCountry(body[name]);
+      if (cc === null) fail(400, 'country_unsupported', { country: null });
+      out.push(cc);
+    }
+  }
+  return out;
+}
+/** Private surfaces: every country alias present (body and/or query)
+ *  must be an exact supported code equal to the account country. An
+ *  ignored alias was a silent isolation bypass. */
+function countryGuard(
+  actor: Actor, body?: Record<string, unknown>, url?: URL,
+): Response | null {
+  const values = [
+    ...(body ? bodyCountries(body) : []),
+    ...(url ? queryCountries(url) : []),
+  ];
+  const distinct = [...new Set(values)];
+  if (distinct.length > 1) {
+    return errorJson(400, 'country_conflict', 'country_conflict', { countries: distinct });
+  }
+  const cc = distinct[0];
+  if (cc === undefined) return null;
   if (!isSupportedCountry(cc)) {
     return errorJson(400, 'country_unsupported', 'country_unsupported', { country: cc });
   }
@@ -154,17 +196,338 @@ function countrySwitchError(actor: Actor, raw: unknown): Response | null {
   }
   return null;
 }
+function foldDigits(raw: string): string {
+  return raw
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10));
+}
+function intQuery(
+  url: URL, name: string, fallback: number, min: number, max: number,
+  code: string, clampMax = false,
+): number {
+  const raw = singleParam(url, name, code);
+  if (raw === null) return fallback;
+  const folded = foldDigits(raw);
+  if (!/^[0-9]{1,13}$/.test(folded)) fail(400, code);
+  const n = Number(folded);
+  if (!Number.isSafeInteger(n) || n < min) fail(400, code);
+  if (n > max) {
+    if (clampMax) return max;
+    fail(400, code);
+  }
+  return n;
+}
+function aliasValue(
+  body: Record<string, unknown>, names: string[], code: string,
+): unknown {
+  const present = names.filter((n) => n in body && body[n] !== undefined);
+  if (present.length === 0) return undefined;
+  const first = body[present[0] as string];
+  for (const name of present.slice(1)) {
+    if (body[name] !== first) fail(400, code);
+  }
+  return first;
+}
+function optionalIdField(
+  body: Record<string, unknown>, name: string, code: string,
+): string | null {
+  const raw = body[name];
+  if (raw === undefined || raw === null) return null;
+  if (!cleanId(raw)) fail(400, code);
+  return raw;
+}
+function parseJsonObject(raw: unknown, maxChars: number): Record<string, unknown> {
+  if (typeof raw !== 'string' || raw.length > maxChars) fail(500, 'internal_error');
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { fail(500, 'internal_error'); }
+  if (!isRow(parsed)) fail(500, 'internal_error');
+  return parsed as Record<string, unknown>;
+}
+function safetyWarnings(raw: unknown): string[] {
+  if (typeof raw !== 'string' || raw.length > 4096) fail(500, 'internal_error');
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { fail(500, 'internal_error'); }
+  if (!Array.isArray(parsed) || parsed.length > 20 ||
+      !parsed.every((w) => cleanText(w, 1, 64))) fail(500, 'internal_error');
+  return parsed as string[];
+}
+function messageRowOk(r: Record<string, unknown>, country: string): boolean {
+  return cleanId(r.id) && cleanId(r.conversation_id) && r.country_code === country &&
+    cleanId(r.sender_id) && cleanId(r.client_msg_id) && cleanSeq(r.seq) &&
+    typeof r.kind === 'string' && MESSAGE_KINDS.includes(r.kind) &&
+    cleanText(r.body, 0, 4000, true) && cleanIdOrNull(r.media_id) &&
+    cleanIdOrNull(r.reply_to_id) && cleanIdOrNull(r.forwarded_from_id) &&
+    typeof r.payload_json === 'string' && r.payload_json.length <= 65536 &&
+    typeof r.safety_warnings_json === 'string' && r.safety_warnings_json.length <= 4096 &&
+    cleanTsOrNull(r.edited_at) && cleanTsOrNull(r.deleted_for_all_at) && cleanTs(r.created_at);
+}
+function callRowOk(r: Record<string, unknown>, country: string): boolean {
+  return cleanId(r.id) && r.country_code === country && cleanId(r.conversation_id) &&
+    cleanIdOrNull(r.listing_id) && cleanId(r.caller_id) && cleanId(r.callee_id) &&
+    (r.kind === 'audio' || r.kind === 'video') &&
+    typeof r.state === 'string' && CALL_STATES.includes(r.state) &&
+    cleanId(r.client_call_id) && cleanSeq(r.last_signal_seq) &&
+    cleanTextOrNull(r.end_reason, 64) && cleanTs(r.created_at) &&
+    cleanTsOrNull(r.answered_at) && cleanTsOrNull(r.ended_at);
+}
+function auctionRowOk(r: Record<string, unknown>, country: string): boolean {
+  const money = (v: unknown, zero: boolean): boolean =>
+    cleanInt(v, zero ? 0 : 1, MAX_MONEY);
+  const moneyOrNull = (v: unknown): boolean => v === null || money(v, true);
+  return cleanId(r.id) && cleanId(r.listing_id) && r.country_code === country &&
+    cleanId(r.seller_id) && money(r.start_price_minor, true) &&
+    money(r.min_increment_minor, false) && moneyOrNull(r.buy_now_price_minor) &&
+    moneyOrNull(r.reserve_price_minor) &&
+    typeof r.currency_code === 'string' && CURRENCY_RE.test(r.currency_code) &&
+    moneyOrNull(r.current_price_minor) && cleanIdOrNull(r.current_winner_id) &&
+    cleanInt(r.bid_count, 0, 1000000000) &&
+    typeof r.status === 'string' && AUCTION_STATUSES.includes(r.status) &&
+    cleanTs(r.starts_at) && cleanTs(r.ends_at) && cleanTsOrNull(r.extended_until) &&
+    cleanInt(r.extension_count, 0, 1000) &&
+    (r.room_live === 0 || r.room_live === 1) && cleanSeq(r.last_room_seq) &&
+    cleanTs(r.created_at) && cleanTs(r.updated_at);
+}
+function shareRowOk(r: Record<string, unknown>, country: string): boolean {
+  return cleanId(r.id) && r.country_code === country && cleanId(r.conversation_id) &&
+    cleanIdOrNull(r.message_id) && cleanId(r.sender_id) &&
+    typeof r.lat === 'number' && Number.isFinite(r.lat) && r.lat >= -90 && r.lat <= 90 &&
+    typeof r.lng === 'number' && Number.isFinite(r.lng) && r.lng >= -180 && r.lng <= 180 &&
+    cleanTextOrNull(r.label, 200) && (r.live === 0 || r.live === 1) &&
+    cleanTs(r.expires_at) && cleanTsOrNull(r.stopped_at) &&
+    cleanTs(r.created_at) && cleanTs(r.updated_at);
+}
+function shareView(r: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: r.id, country_code: r.country_code, conversation_id: r.conversation_id,
+    message_id: r.message_id, sender_id: r.sender_id, lat: r.lat, lng: r.lng,
+    label: r.label, live: r.live, expires_at: r.expires_at,
+    stopped_at: r.stopped_at, created_at: r.created_at, updated_at: r.updated_at,
+  };
+}
+
+const dbNotConfigured = (): Response =>
+  errorJson(503, 'db_not_configured', 'db_not_configured');
+const notFound = (what: string): Response =>
+  errorJson(404, `${what}_not_found`, `${what}_not_found`);
+
+function resolveRequestCountry(request: Request, url: URL, env: Env): CountryResult {
+  const values = queryCountries(url);
+  const distinct = [...new Set(values)];
+  if (distinct.length > 1) {
+    return { error: errorJson(400, 'country_conflict', 'country_conflict', { countries: distinct }) };
+  }
+  const explicit = distinct[0];
+  if (explicit !== undefined) {
+    if (!isSupportedCountry(explicit)) {
+      return { error: errorJson(400, 'country_unsupported', 'country_unsupported', { country: explicit }) };
+    }
+    return { country: explicit, explicit: true };
+  }
+  const cf = (request as unknown as { cf?: { country?: unknown } }).cf;
+  const detected = typeof cf?.country === 'string' && /^[A-Z]{2}$/.test(cf.country)
+    ? cf.country : null;
+  if (detected !== null && isSupportedCountry(detected)) {
+    return { country: detected, explicit: false };
+  }
+  const fallback = (env as unknown as Record<string, unknown> | null)?.DEFAULT_COUNTRY;
+  if (fallback === undefined) return { country: 'EG', explicit: false };
+  const cc = exactCountry(fallback);
+  if (cc === null || !isSupportedCountry(cc)) {
+    return { error: errorJson(400, 'country_unsupported', 'country_unsupported', { country: null }) };
+  }
+  return { country: cc, explicit: false };
+}
+
+function hasDuplicateTopLevelKeys(text: string): boolean {
+  const seen = new Set<string>();
+  let depth = 0;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < text.length) {
+        if (text[j] === '\\') j += 2;
+        else if (text[j] === '"') break;
+        else j++;
+      }
+      if (depth === 1) {
+        let k = j + 1;
+        while (k < text.length && ' \t\n\r'.includes(text[k] ?? '')) k++;
+        if (text[k] === ':') {
+          let key: unknown;
+          try { key = JSON.parse(text.slice(i, j + 1)); } catch { return true; }
+          if (typeof key !== 'string' || seen.has(key)) return true;
+          seen.add(key);
+        }
+      }
+      i = j + 1;
+      continue;
+    }
+    if (ch === '{' || ch === '[') depth++;
+    else if (ch === '}' || ch === ']') depth--;
+    i++;
+  }
+  return false;
+}
+
+async function readBodyText(request: Request): Promise<string | null> {
+  const contentType = request.headers.get('content-type');
+  const media = contentType?.split(';')[0]?.trim().toLowerCase();
+  if (media !== 'application/json' && !(media ?? '').endsWith('+json')) return null;
+  // Stream with a hard byte cap: text.length counts UTF-16 code units,
+  // so a multibyte body could exceed the cap while passing a character
+  // check, and an unbounded read buffers the whole upload.
+  const stream = request.body;
+  if (stream && typeof stream.getReader === 'function') {
+    const reader = stream.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+    const buf = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  }
+  const text = await request.text();
+  return new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES ? null : text;
+}
+
+function parseBodyText(text: string): Record<string, unknown> | null {
+  if (hasDuplicateTopLevelKeys(text)) return null;
+  const parsed: unknown = JSON.parse(text);
+  if (!isRow(parsed)) return null;
+  const keys = Object.keys(parsed);
+  if (keys.length > 100) return null;
+  if (keys.some((k) => k === '__proto__' || k === 'constructor' || k === 'prototype')) return null;
+  return parsed;
+}
+
+async function readBody(
+  request: Request,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const text = await readBodyText(request);
+    return text === null ? null : parseBodyText(text);
+  } catch { return null; }
+}
+
+/** Optional body: absent/empty = {}, present but malformed = null.
+ *  Never decided by content-length, which chunked bodies do not carry.
+ *  Treating malformed as {} let buy-now/block/appeal/confirm proceed. */
+async function readBodyOptional(
+  request: Request,
+): Promise<Record<string, unknown> | null> {
+  try {
+    if (!request.body) return {};
+    const text = await readBodyText(request);
+    if (text === null) return null;
+    return text.trim() === '' ? {} : parseBodyText(text);
+  } catch { return null; }
+}
+
+async function requireActor(
+  request: Request, env: Env, action: string, pathname: string,
+): Promise<Actor | { error: Response }> {
+  // WebSocket clients cannot set Authorization headers; accept an
+  // access_token query parameter for the two WS routes only. Exactly
+  // one clean token: duplicates/padding/control never silently resolve.
+  let effective = request;
+  if (!request.headers.get('authorization')) {
+    const values = new URL(request.url).searchParams.getAll('access_token');
+    if (values.length > 0 && pathname.startsWith('/api/ws/')) {
+      const token = values[0] as string;
+      if (values.length > 1 || token.length < 1 || token.length > 4096 ||
+          /[\s\u0000-\u001f\u007f]/.test(token)) {
+        return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
+      }
+      const headers = new Headers(request.headers);
+      headers.set('authorization', `Bearer ${token}`);
+      effective = new Request(request.url, { method: request.method, headers });
+    }
+  }
+  const auth: unknown = await authenticateRequest(effective, env);
+  if (!isRow(auth)) return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
+  if (auth.state === 'none' || auth.state === 'invalid') {
+    return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
+  }
+  if (auth.state === 'unverifiable') {
+    return { error: errorJson(503, 'provider_not_configured', 'provider_not_configured') };
+  }
+  if (auth.state !== 'valid' || !isRow(auth.claims) ||
+      !cleanId(auth.claims.sub) ||
+      typeof auth.claims.country !== 'string' ||
+      !isSupportedCountry(auth.claims.country) ||
+      exactCountry(auth.claims.country) !== auth.claims.country ||
+      typeof auth.claims.role !== 'string' || !ROLES.includes(auth.claims.role)) {
+    return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
+  }
+  const claims = auth.claims as { sub: string; country: string; role: string };
+  const db = dbFor(env, claims.country);
+  if (!db) return { error: dbNotConfigured() };
+  const row = firstRow(await db.prepare(
+    'SELECT id, country_code, display_name, role, status, deleted_at, ' +
+    'presence_visibility, read_receipts_enabled, last_seen_at ' +
+    'FROM users WHERE id = ?',
+  ).bind(claims.sub).first());
+  if (!row || row.id !== claims.sub || row.deleted_at !== null) {
+    return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
+  }
+  if (row.status !== 'active') {
+    return { error: errorJson(403, 'account_not_active', 'account_not_active') };
+  }
+  if (typeof row.country_code !== 'string' || !isSupportedCountry(row.country_code) ||
+      exactCountry(row.country_code) !== row.country_code) {
+    return { error: errorJson(403, 'account_country_unsupported', 'account_country_unsupported') };
+  }
+  // The session was minted for one country/role; a row that disagrees
+  // is not this session's actor in this market.
+  if (row.country_code !== claims.country || row.role !== claims.role ||
+      !cleanText(row.display_name, 1, 500) ||
+      !['everyone', 'contacts', 'nobody'].includes(String(row.presence_visibility)) ||
+      (row.read_receipts_enabled !== 0 && row.read_receipts_enabled !== 1) ||
+      !cleanTsOrNull(row.last_seen_at)) {
+    return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
+  }
+  const user = row as unknown as UserRow;
+  const userDb = dbFor(env, user.country_code);
+  if (!userDb) return { error: dbNotConfigured() };
+  return { user, db: userDb };
+}
+const isActor = (v: Actor | { error: Response }): v is Actor => !('error' in v);
+
+function countrySwitchError(
+  actor: Actor, body: Record<string, unknown>,
+): Response | null {
+  return countryGuard(actor, body);
+}
 
 /** Own-platform hosts exempt from the external-link guard. The domain
  *  is owner-deferred; until PUBLIC_SITE_URL is set there is no exempt
  *  host and every absolute link blocks (relative in-app links pass). */
 function allowedHosts(env: Env): string[] {
-  const hosts: string[] = [];
-  for (const raw of [env.PUBLIC_SITE_URL]) {
-    if (!raw) continue;
-    try { hosts.push(new URL(raw).hostname); } catch { /* ignore malformed */ }
-  }
-  return hosts;
+  const raw = (env as unknown as Record<string, unknown> | null)?.PUBLIC_SITE_URL;
+  if (typeof raw !== 'string' || raw.length < 1 || raw.length > 2048) return [];
+  try {
+    const url = new URL(raw);
+    // Bare http(s) origin only: javascript:/credential/query URLs must
+    // never mint an exempt host for the external-link guard.
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') ||
+        url.username || url.password || url.search || url.hash ||
+        (url.pathname !== '' && url.pathname !== '/') ||
+        !/^[A-Za-z0-9.-]+$/.test(url.hostname)) return [];
+    return [url.hostname];
+  } catch { return []; }
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -190,45 +553,54 @@ async function resolveChatTarget(
   body: Record<string, unknown>,
 ): Promise<ChatTarget | { error: Response }> {
   const country = actor.user.country_code;
-  const conversationId = typeof body.conversation_id === 'string'
-    ? body.conversation_id.trim() : '';
+  const conversationId = optionalIdField(body, 'conversation_id', 'conversation_invalid');
+  const listingId = optionalIdField(body, 'listing_id', 'listing_invalid');
+  let receiverId = optionalIdField(body, 'receiver_id', 'receiver_invalid');
+  if (conversationId && (listingId || receiverId)) {
+    return { error: errorJson(400, 'target_conflict', 'target_conflict') };
+  }
   if (conversationId) {
-    const convo = await actor.db.prepare(
-      'SELECT id, listing_id FROM conversations WHERE id = ? AND country_code = ?',
-    ).bind(conversationId, country).first<{ id: string; listing_id: string | null }>();
-    if (!convo) return { error: notFound('conversation') };
-    const { results } = await actor.db.prepare(
-      'SELECT user_id FROM conversation_participants ' +
-      'WHERE conversation_id = ? AND left_at IS NULL',
-    ).bind(conversationId).all<{ user_id: string }>();
-    if (!results.some((p) => p.user_id === actor.user.id)) {
+    const convo = firstRow(await actor.db.prepare(
+      'SELECT id, listing_id, country_code FROM conversations WHERE id = ? AND country_code = ?',
+    ).bind(conversationId, country).first());
+    if (!convo || convo.id !== conversationId || convo.country_code !== country ||
+        !cleanIdOrNull(convo.listing_id)) {
       return { error: notFound('conversation') };
     }
-    const other = results.find((p) => p.user_id !== actor.user.id);
+    const participants = rowsOf(await actor.db.prepare(
+      'SELECT user_id FROM conversation_participants ' +
+      'WHERE conversation_id = ? AND left_at IS NULL',
+    ).bind(conversationId).all(), 100);
+    const ids = participants.map((p) => p.user_id);
+    if (!ids.every((id) => cleanId(id)) || new Set(ids).size !== ids.length ||
+        !ids.includes(actor.user.id)) {
+      return { error: notFound('conversation') };
+    }
+    const others = ids.filter((id) => id !== actor.user.id) as string[];
+    if (others.length !== 1) return { error: notFound('conversation') };
     return {
-      conversationId, otherId: other?.user_id ?? '',
-      listingId: convo.listing_id, create: null,
+      conversationId, otherId: others[0] as string,
+      listingId: convo.listing_id as string | null, create: null,
     };
   }
 
-  const listingId = typeof body.listing_id === 'string' && body.listing_id.trim()
-    ? body.listing_id.trim() : null;
-  let receiverId = typeof body.receiver_id === 'string' && body.receiver_id.trim()
-    ? body.receiver_id.trim() : null;
-
   if (listingId) {
-    const listing = await actor.db.prepare(
-      'SELECT id, seller_id, status FROM listings ' +
+    const listing = firstRow(await actor.db.prepare(
+      'SELECT id, seller_id, status, country_code, deleted_at FROM listings ' +
       'WHERE id = ? AND country_code = ? AND deleted_at IS NULL',
-    ).bind(listingId, country)
-      .first<{ id: string; seller_id: string; status: string }>();
-    if (!listing) return { error: notFound('listing') };
-    if (!receiverId) receiverId = listing.seller_id;
+    ).bind(listingId, country).first());
+    if (!listing || listing.id !== listingId || listing.country_code !== country ||
+        !cleanId(listing.seller_id) || !cleanText(listing.status, 1, 32) ||
+        listing.deleted_at !== null) {
+      return { error: notFound('listing') };
+    }
+    const sellerId = listing.seller_id as string;
+    if (!receiverId) receiverId = sellerId;
     if (receiverId === actor.user.id) {
       return { error: errorJson(400, 'cannot_message_self', 'cannot_message_self') };
     }
-    const actorIsSeller = listing.seller_id === actor.user.id;
-    if (!actorIsSeller && receiverId !== listing.seller_id) {
+    const actorIsSeller = sellerId === actor.user.id;
+    if (!actorIsSeller && receiverId !== sellerId) {
       return { error: errorJson(400, 'receiver_not_listing_seller', 'receiver_not_listing_seller') };
     }
     const buyerId = actorIsSeller ? receiverId : actor.user.id;
@@ -254,11 +626,14 @@ async function resolveChatTarget(
   }
   // Direct (no listing) chat stays inside one market: a receiver whose
   // account country differs is indistinguishable from nonexistent.
-  const receiver = await actor.db.prepare(
-    'SELECT id FROM users WHERE id = ? AND country_code = ? AND deleted_at IS NULL ' +
+  const receiver = firstRow(await actor.db.prepare(
+    'SELECT id, country_code, status, deleted_at FROM users WHERE id = ? AND country_code = ? AND deleted_at IS NULL ' +
     "AND status = 'active'",
-  ).bind(receiverId, country).first<{ id: string }>();
-  if (!receiver) return { error: notFound('user') };
+  ).bind(receiverId, country).first());
+  if (!receiver || receiver.id !== receiverId || receiver.country_code !== country ||
+      receiver.status !== 'active' || receiver.deleted_at !== null) {
+    return { error: notFound('user') };
+  }
   const [a, b] = [actor.user.id, receiverId].sort();
   const dedupeKey = `${country}:pair:${a}:${b}`;
   return {
@@ -272,17 +647,33 @@ async function resolveChatTarget(
   };
 }
 
+interface DoStub { fetch: (request: Request) => Promise<Response> }
+function doStub(env: Env, kind: 'chat' | 'auction', name: string): DoStub | null {
+  const ns = (env as unknown as Record<string, unknown> | null)?.[
+    kind === 'chat' ? 'CHAT_DO' : 'AUCTION_DO'] as
+    { idFromName?: unknown; get?: unknown } | undefined;
+  if (!ns || typeof ns.idFromName !== 'function' || typeof ns.get !== 'function') {
+    return null;
+  }
+  const stub = (ns.get as (id: unknown) => unknown).call(
+    ns, (ns.idFromName as (n: string) => unknown).call(ns, name));
+  if (!stub || typeof (stub as DoStub).fetch !== 'function') return null;
+  return stub as DoStub;
+}
+async function doFetch(stub: DoStub, request: Request): Promise<Response> {
+  const response: unknown = await stub.fetch(request);
+  if (!(response instanceof Response)) fail(500, 'internal_error');
+  return response as Response;
+}
+
 async function chatOp(
   env: Env, actor: Actor, conversationId: string,
   op: Record<string, unknown>,
 ): Promise<Response> {
-  if (!env.CHAT_DO) {
-    return errorJson(503, 'chat_not_configured', 'chat_not_configured');
-  }
-  const stub = env.CHAT_DO.get(
-    env.CHAT_DO.idFromName(doName(actor.user.country_code, 'chat', conversationId)),
-  );
-  return stub.fetch(new Request('https://do/__op', {
+  const stub = doStub(env, 'chat',
+    doName(actor.user.country_code, 'chat', conversationId));
+  if (!stub) return errorJson(503, 'chat_not_configured', 'chat_not_configured');
+  return doFetch(stub, new Request('https://do/__op', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -299,13 +690,10 @@ async function auctionOp(
   env: Env, actor: Actor, listingId: string,
   op: Record<string, unknown>,
 ): Promise<Response> {
-  if (!env.AUCTION_DO) {
-    return errorJson(503, 'auction_not_configured', 'auction_not_configured');
-  }
-  const stub = env.AUCTION_DO.get(
-    env.AUCTION_DO.idFromName(doName(actor.user.country_code, 'auction', listingId)),
-  );
-  return stub.fetch(new Request('https://do/__op', {
+  const stub = doStub(env, 'auction',
+    doName(actor.user.country_code, 'auction', listingId));
+  if (!stub) return errorJson(503, 'auction_not_configured', 'auction_not_configured');
+  return doFetch(stub, new Request('https://do/__op', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -321,21 +709,20 @@ async function auctionOp(
 const safeDecode = (segment: string): string | null => {
   try { return decodeURIComponent(segment); } catch { return null; }
 };
-const intParam = (raw: string | null, fallback: number): number => {
-  const n = Number.parseInt(String(raw ?? ''), 10);
-  return Number.isFinite(n) ? n : fallback;
-};
-
 // --- Chat handlers ------------------------------------------------------------
 async function handleSend(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/chat/send');
   if (!isActor(actor)) return actor.error;
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-  const guard = countrySwitchError(actor, body.country_code);
+  const guard = countrySwitchError(actor, body);
   if (guard) return guard;
-  const parsed = validateSend(body);
-  if ('error' in parsed) return errorJson(400, parsed.error, parsed.error);
+  const parsed: unknown = validateSend(body);
+  if (!isRow(parsed)) fail(500, 'internal_error');
+  if ('error' in parsed) {
+    if (!cleanText(parsed.error, 1, 64)) fail(500, 'internal_error');
+    return errorJson(400, parsed.error, parsed.error);
+  }
   const target = await resolveChatTarget(actor, body);
   if ('error' in target) return target.error;
   return chatOp(env, actor, target.conversationId, {
@@ -348,7 +735,7 @@ async function handleOpenConversation(request: Request, env: Env): Promise<Respo
   if (!isActor(actor)) return actor.error;
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-  const guard = countrySwitchError(actor, body.country_code);
+  const guard = countrySwitchError(actor, body);
   if (guard) return guard;
   const target = await resolveChatTarget(actor, body);
   if ('error' in target) return target.error;
@@ -369,11 +756,15 @@ async function handleListConversations(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/chat/conversations');
   if (!isActor(actor)) return actor.error;
-  const guard = countrySwitchError(actor, url.searchParams.get('country_code'));
+  const guard = countryGuard(actor, undefined, url);
   if (guard) return guard;
-  const limit = Math.min(100, Math.max(1, intParam(url.searchParams.get('limit'), 50)));
-  const includeArchived = url.searchParams.get('archived') === '1';
-  const { results } = await actor.db.prepare(
+  const limit = intQuery(url, 'limit', 50, 1, 100, 'limit_invalid', true);
+  const archivedRaw = singleParam(url, 'archived', 'archived_invalid');
+  if (archivedRaw !== null && archivedRaw !== '0' && archivedRaw !== '1') {
+    fail(400, 'archived_invalid');
+  }
+  const includeArchived = archivedRaw === '1';
+  const results = rowsOf(await actor.db.prepare(
     'SELECT c.id, c.country_code, c.listing_id, c.last_seq, c.last_message_at, ' +
     'c.safety_warnings_json, p.last_read_seq, p.last_delivered_seq, ' +
     'p.muted_until, p.archived_at, p.pinned_at, ' +
@@ -394,12 +785,22 @@ async function handleListConversations(
     (includeArchived ? '' : 'AND p.archived_at IS NULL ') +
     'ORDER BY (p.pinned_at IS NOT NULL) DESC, c.last_message_at DESC, c.created_at DESC ' +
     'LIMIT ?',
-  ).bind(actor.user.id, actor.user.id, actor.user.country_code, limit)
-    .all<Record<string, unknown>>();
+  ).bind(actor.user.id, actor.user.id, actor.user.country_code, limit).all(), limit);
   const now = Date.now();
-  return jsonNoStore({
-    country_code: actor.user.country_code,
-    conversations: results.map((r) => ({
+  const conversations: Record<string, unknown>[] = [];
+  for (const r of results) {
+    if (!cleanId(r.id) || r.country_code !== actor.user.country_code ||
+        !cleanIdOrNull(r.listing_id) || !cleanSeq(r.last_seq) ||
+        !cleanTsOrNull(r.last_message_at) || !cleanSeq(r.last_read_seq) ||
+        !cleanSeq(r.last_delivered_seq) || !cleanTsOrNull(r.muted_until) ||
+        !cleanTsOrNull(r.archived_at) || !cleanTsOrNull(r.pinned_at) ||
+        !cleanIdOrNull(r.other_id) || !cleanTextOrNull(r.other_name, 500) ||
+        !cleanTextOrNull(r.listing_title, 500) ||
+        !cleanTextOrNull(r.last_body, 4000, true) ||
+        !(r.last_kind === null ||
+          (typeof r.last_kind === 'string' && MESSAGE_KINDS.includes(r.last_kind))) ||
+        !cleanIdOrNull(r.last_sender_id)) continue;
+    conversations.push({
       id: r.id,
       country_code: r.country_code,
       listing_id: r.listing_id,
@@ -411,25 +812,33 @@ async function handleListConversations(
       last_message: r.last_seq === 0 ? null : {
         kind: r.last_kind, text: r.last_body, sender_id: r.last_sender_id,
       },
-      unread_count: Math.max(0, Number(r.last_seq) - Number(r.last_read_seq)),
+      unread_count: Math.max(0, (r.last_seq as number) - (r.last_read_seq as number)),
       muted: typeof r.muted_until === 'number' && r.muted_until > now,
       muted_until: r.muted_until,
       archived: r.archived_at !== null,
       pinned: r.pinned_at !== null,
-      safety_warnings: JSON.parse(String(r.safety_warnings_json ?? '[]')) as unknown,
-    })),
+      safety_warnings: safetyWarnings(r.safety_warnings_json),
+    });
+  }
+  return jsonNoStore({
+    country_code: actor.user.country_code,
+    conversations,
   });
 }
 
 async function myParticipant(
   actor: Actor, conversationId: string,
 ): Promise<{ last_seq: number } | null> {
-  return actor.db.prepare(
-    'SELECT c.last_seq FROM conversations c ' +
+  if (!cleanId(conversationId)) return null;
+  const row = firstRow(await actor.db.prepare(
+    'SELECT c.id, c.country_code, c.last_seq FROM conversations c ' +
     'JOIN conversation_participants p ON p.conversation_id = c.id AND p.user_id = ? ' +
     'WHERE c.id = ? AND c.country_code = ? AND p.left_at IS NULL',
-  ).bind(actor.user.id, conversationId, actor.user.country_code)
-    .first<{ last_seq: number }>();
+  ).bind(actor.user.id, conversationId, actor.user.country_code).first());
+  if (!row) return null;
+  if (row.id !== conversationId || row.country_code !== actor.user.country_code ||
+      !cleanSeq(row.last_seq)) fail(500, 'internal_error');
+  return { last_seq: row.last_seq };
 }
 
 async function handleDeleteConversation(
@@ -441,10 +850,10 @@ async function handleDeleteConversation(
   if (!mine) return notFound('conversation');
   // Delete-for-me: clear history up to the current tail + archive. The
   // other side keeps their copy; a new message un-archives (engine).
-  await actor.db.prepare(
+  expectChanges(await actor.db.prepare(
     'UPDATE conversation_participants SET cleared_before_seq = ?, archived_at = ? ' +
     'WHERE conversation_id = ? AND user_id = ?',
-  ).bind(mine.last_seq, Date.now(), conversationId, actor.user.id).run();
+  ).bind(mine.last_seq, Date.now(), conversationId, actor.user.id).run(), [1]);
   return jsonNoStore({ deleted: true, conversation_id: conversationId });
 }
 
@@ -455,11 +864,24 @@ async function handleConversationState(
   if (!isActor(actor)) return actor.error;
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const guard = countrySwitchError(actor, body);
+  if (guard) return guard;
   const mine = await myParticipant(actor, conversationId);
   if (!mine) return notFound('conversation');
   const now = Date.now();
   const sets: string[] = [];
   const values: unknown[] = [];
+  for (const field of ['muted', 'archived', 'pinned']) {
+    if (field in body && typeof body[field] !== 'boolean') {
+      return errorJson(400, 'state_invalid', 'state_invalid');
+    }
+  }
+  if ('muted_until' in body) {
+    if (body.muted !== true || !cleanTs(body.muted_until) ||
+        body.muted_until <= now || body.muted_until > now + 365 * 86400_000) {
+      return errorJson(400, 'muted_until_invalid', 'muted_until_invalid');
+    }
+  }
   if ('muted' in body || 'muted_until' in body) {
     const until = body.muted === true
       ? (typeof body.muted_until === 'number' ? body.muted_until : now + 8 * 3600_000)
@@ -472,18 +894,26 @@ async function handleConversationState(
   if ('pinned' in body) {
     sets.push('pinned_at = ?'); values.push(body.pinned === true ? now : null);
   }
+  const hasReceipts = 'read_seq' in body || 'delivered_seq' in body;
+  if (hasReceipts &&
+      (('read_seq' in body && !cleanSeq(body.read_seq)) ||
+       ('delivered_seq' in body && !cleanSeq(body.delivered_seq)))) {
+    return errorJson(400, 'seq_invalid', 'seq_invalid');
+  }
+  if (sets.length === 0 && !hasReceipts) {
+    return errorJson(400, 'state_invalid', 'state_invalid');
+  }
   if (sets.length) {
-    await actor.db.prepare(
+    expectChanges(await actor.db.prepare(
       `UPDATE conversation_participants SET ${sets.join(', ')} ` +
       'WHERE conversation_id = ? AND user_id = ?',
-    ).bind(...values, conversationId, actor.user.id).run();
+    ).bind(...values, conversationId, actor.user.id).run(), [1]);
   }
-  if (typeof body.read_seq === 'number' || typeof body.delivered_seq === 'number') {
+  if (hasReceipts) {
     return chatOp(env, actor, conversationId, {
       op: 'receipts',
-      ...(typeof body.delivered_seq === 'number'
-        ? { delivered_seq: body.delivered_seq } : {}),
-      ...(typeof body.read_seq === 'number' ? { read_seq: body.read_seq } : {}),
+      ...('delivered_seq' in body ? { delivered_seq: body.delivered_seq } : {}),
+      ...('read_seq' in body ? { read_seq: body.read_seq } : {}),
     });
   }
   return jsonNoStore({ updated: true, conversation_id: conversationId });
@@ -494,22 +924,29 @@ async function handleSearchConversation(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/chat/conversations');
   if (!isActor(actor)) return actor.error;
+  const guard = countryGuard(actor, undefined, url);
+  if (guard) return guard;
   const mine = await myParticipant(actor, conversationId);
   if (!mine) return notFound('conversation');
-  const q = normalizeArabic(url.searchParams.get('q') ?? '').trim();
+  const rawQ = singleParam(url, 'q', 'query_invalid');
+  if (rawQ === null || rawQ.length > 200 || CONTROL_OR_BIDI_RE.test(rawQ)) {
+    return errorJson(400, 'query_invalid', 'query_invalid');
+  }
+  const q = normalizeArabic(rawQ).trim();
   if (!q) return errorJson(400, 'query_required', 'query_required');
-  const { results } = await actor.db.prepare(
+  const results = rowsOf(await actor.db.prepare(
     'SELECT * FROM messages WHERE conversation_id = ? AND country_code = ? ' +
     'AND deleted_for_all_at IS NULL AND body <> \'\' ' +
     'AND NOT EXISTS (SELECT 1 FROM message_hidden h ' +
     'WHERE h.message_id = messages.id AND h.user_id = ?) ' +
     'ORDER BY seq DESC LIMIT 200',
-  ).bind(conversationId, actor.user.country_code, actor.user.id)
-    .all<MessageRow>();
+  ).bind(conversationId, actor.user.country_code, actor.user.id).all(), 200);
   const hits = results
-    .filter((r) => normalizeArabic(r.body).includes(q))
+    .filter((r) => messageRowOk(r, actor.user.country_code) &&
+      r.conversation_id === conversationId)
+    .filter((r) => normalizeArabic(r.body as string).includes(q))
     .slice(0, 50)
-    .map((r) => messageView(r));
+    .map((r) => messageView(r as unknown as MessageRow));
   return jsonNoStore({ conversation_id: conversationId, query: q, messages: hits });
 }
 
@@ -517,45 +954,67 @@ async function handleGuardian(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/chat/guardian/check');
   if (!isActor(actor)) return actor.error;
   const body = await readBody(request);
-  if (!body || typeof body.text !== 'string') {
+  if (!body || !cleanText(body.text, 1, 4000, true)) {
     return errorJson(400, 'text_required', 'text_required');
+  }
+  const guard = countrySwitchError(actor, body);
+  if (guard) return guard;
+  if ('prior_message_count' in body &&
+      !cleanInt(body.prior_message_count, 0, 1000000)) {
+    return errorJson(400, 'prior_message_count_invalid', 'prior_message_count_invalid');
   }
   const prior = typeof body.prior_message_count === 'number'
     ? body.prior_message_count : 0;
+  const verdict: unknown = guardianCheck(body.text);
+  const block: unknown = checkChatBlock(body.text, allowedHosts(env));
+  const warnings: unknown = detectSafetyWarnings(body.text, prior);
+  if (!isRow(verdict) || !isRow(block) || !Array.isArray(warnings)) {
+    fail(500, 'internal_error');
+  }
   return jsonNoStore({
-    ...guardianCheck(body.text),
-    block: checkChatBlock(body.text, allowedHosts(env)),
-    safety_warnings: detectSafetyWarnings(body.text, prior),
+    ...verdict,
+    block,
+    safety_warnings: warnings,
   });
 }
 
 async function handleSafetyAppeal(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/chat/safety/appeal');
   if (!isActor(actor)) return actor.error;
-  const body = await readBody(request) ?? {};
-  const eventId = typeof body.block_event_id === 'string' ? body.block_event_id : null;
-  const event = eventId
+  const body = await readBodyOptional(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const guard = countrySwitchError(actor, body);
+  if (guard) return guard;
+  const eventId = optionalIdField(body, 'block_event_id', 'block_event_invalid');
+  if ('note' in body && body.note !== null && !cleanText(body.note, 0, 500, true)) {
+    return errorJson(400, 'note_invalid', 'note_invalid');
+  }
+  const event = firstRow(eventId
     ? await actor.db.prepare(
-      'SELECT id, appeal_status FROM chat_block_events ' +
+      'SELECT id, appeal_status, sender_id, country_code FROM chat_block_events ' +
       'WHERE id = ? AND sender_id = ? AND country_code = ?',
-    ).bind(eventId, actor.user.id, actor.user.country_code)
-      .first<{ id: string; appeal_status: string }>()
+    ).bind(eventId, actor.user.id, actor.user.country_code).first()
     : await actor.db.prepare(
-      'SELECT id, appeal_status FROM chat_block_events ' +
+      'SELECT id, appeal_status, sender_id, country_code FROM chat_block_events ' +
       'WHERE sender_id = ? AND country_code = ? ORDER BY created_at DESC LIMIT 1',
-    ).bind(actor.user.id, actor.user.country_code)
-      .first<{ id: string; appeal_status: string }>();
-  if (!event) return notFound('block_event');
+    ).bind(actor.user.id, actor.user.country_code).first());
+  if (!event || !cleanId(event.id) ||
+      (eventId !== null && event.id !== eventId) ||
+      event.sender_id !== actor.user.id ||
+      event.country_code !== actor.user.country_code ||
+      !['none', 'pending', 'approved', 'rejected'].includes(String(event.appeal_status))) {
+    return notFound('block_event');
+  }
   if (event.appeal_status === 'pending') {
     return jsonNoStore({ appeal_status: 'pending', block_event_id: event.id, already: true });
   }
-  await actor.db.prepare(
+  expectChanges(await actor.db.prepare(
     "UPDATE chat_block_events SET appeal_status = 'pending', appeal_note = ?, " +
-    'appealed_at = ? WHERE id = ?',
+    'appealed_at = ? WHERE id = ? AND sender_id = ? AND country_code = ?',
   ).bind(
-    typeof body.note === 'string' ? body.note.slice(0, 500) : null,
-    Date.now(), event.id,
-  ).run();
+    typeof body.note === 'string' ? body.note : null,
+    Date.now(), event.id, actor.user.id, actor.user.country_code,
+  ).run(), [1]);
   return jsonNoStore({ appeal_status: 'pending', block_event_id: event.id });
 }
 
@@ -572,28 +1031,42 @@ async function handlePrivacy(
   }
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const guard = countrySwitchError(actor, body);
+  if (guard) return guard;
   const visibility = body.presence_visibility;
-  if (visibility !== undefined
-    && !['everyone', 'contacts', 'nobody'].includes(String(visibility))) {
+  if (visibility !== undefined &&
+      !['everyone', 'contacts', 'nobody'].includes(String(visibility))) {
     return errorJson(400, 'presence_visibility_invalid', 'presence_visibility_invalid');
   }
-  await actor.db.prepare(
+  if ('read_receipts_enabled' in body &&
+      typeof body.read_receipts_enabled !== 'boolean') {
+    return errorJson(400, 'read_receipts_invalid', 'read_receipts_invalid');
+  }
+  if (visibility === undefined && !('read_receipts_enabled' in body)) {
+    return errorJson(400, 'privacy_invalid', 'privacy_invalid');
+  }
+  expectChanges(await actor.db.prepare(
     'UPDATE users SET presence_visibility = ?, read_receipts_enabled = ?, ' +
-    'updated_at = ? WHERE id = ?',
+    'updated_at = ? WHERE id = ? AND country_code = ?',
   ).bind(
     visibility ?? actor.user.presence_visibility,
     body.read_receipts_enabled === undefined
       ? actor.user.read_receipts_enabled
       : (body.read_receipts_enabled === true ? 1 : 0),
-    Date.now(), actor.user.id,
-  ).run();
-  const updated = await actor.db.prepare(
-    'SELECT presence_visibility, read_receipts_enabled FROM users WHERE id = ?',
-  ).bind(actor.user.id)
-    .first<{ presence_visibility: string; read_receipts_enabled: number }>();
+    Date.now(), actor.user.id, actor.user.country_code,
+  ).run(), [1]);
+  const updated = firstRow(await actor.db.prepare(
+    'SELECT id, country_code, presence_visibility, read_receipts_enabled FROM users WHERE id = ?',
+  ).bind(actor.user.id).first());
+  if (!updated || updated.id !== actor.user.id ||
+      updated.country_code !== actor.user.country_code ||
+      !['everyone', 'contacts', 'nobody'].includes(String(updated.presence_visibility)) ||
+      (updated.read_receipts_enabled !== 0 && updated.read_receipts_enabled !== 1)) {
+    fail(500, 'internal_error');
+  }
   return jsonNoStore({
-    presence_visibility: updated?.presence_visibility,
-    read_receipts_enabled: updated?.read_receipts_enabled === 1,
+    presence_visibility: updated.presence_visibility,
+    read_receipts_enabled: updated.read_receipts_enabled === 1,
   });
 }
 
@@ -602,33 +1075,38 @@ async function handlePresence(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/chat/presence');
   if (!isActor(actor)) return actor.error;
-  const target = await actor.db.prepare(
+  if (!cleanId(userId)) return notFound('user');
+  const target = firstRow(await actor.db.prepare(
     'SELECT id, country_code, presence_visibility, last_seen_at FROM users ' +
     'WHERE id = ? AND deleted_at IS NULL',
-  ).bind(userId).first<{
-    id: string; country_code: string;
-    presence_visibility: string; last_seen_at: number | null;
-  }>();
+  ).bind(userId).first());
   // A user from another market is not visible here at all.
-  if (!target || target.country_code !== actor.user.country_code) {
+  if (!target || target.id !== userId ||
+      target.country_code !== actor.user.country_code ||
+      !['everyone', 'contacts', 'nobody'].includes(String(target.presence_visibility)) ||
+      !cleanTsOrNull(target.last_seen_at)) {
     return notFound('user');
   }
-  const presence = await actor.db.prepare(
-    'SELECT online_until, last_seen_at FROM user_presence WHERE user_id = ?',
-  ).bind(userId).first<{ online_until: number; last_seen_at: number | null }>();
-  const contact = await actor.db.prepare(
+  const presence = firstRow(await actor.db.prepare(
+    'SELECT user_id, country_code, online_until, last_seen_at FROM user_presence WHERE user_id = ?',
+  ).bind(userId).first());
+  const presenceOk = presence !== null && presence.user_id === userId &&
+    presence.country_code === actor.user.country_code &&
+    cleanTs(presence.online_until) && cleanTsOrNull(presence.last_seen_at);
+  const contact = firstRow(await actor.db.prepare(
     'SELECT 1 AS x FROM conversation_participants p1 ' +
     'JOIN conversation_participants p2 ON p2.conversation_id = p1.conversation_id ' +
     'JOIN conversations c ON c.id = p1.conversation_id AND c.country_code = ? ' +
     'WHERE p1.user_id = ? AND p2.user_id = ? LIMIT 1',
-  ).bind(actor.user.country_code, actor.user.id, userId).first<{ x: number }>();
+  ).bind(actor.user.country_code, actor.user.id, userId).first());
   const now = Date.now();
-  const view = presenceView({
-    visibility: target.presence_visibility,
-    isContact: contact !== null,
-    online: (presence?.online_until ?? 0) > now,
-    lastSeenAt: presence?.last_seen_at ?? target.last_seen_at,
+  const view: unknown = presenceView({
+    visibility: target.presence_visibility as string,
+    isContact: contact !== null && contact.x === 1,
+    online: presenceOk && (presence.online_until as number) > now,
+    lastSeenAt: (presenceOk ? presence.last_seen_at : target.last_seen_at) as number | null,
   }, userId === actor.user.id);
+  if (!isRow(view)) fail(500, 'internal_error');
   return jsonNoStore({ user_id: userId, ...view });
 }
 
@@ -636,29 +1114,38 @@ async function handlePresenceHeartbeat(request: Request, env: Env): Promise<Resp
   const actor = await requireActor(request, env, 'message', '/api/chat/presence');
   if (!isActor(actor)) return actor.error;
   const now = Date.now();
-  await actor.db.batch([
+  const results: unknown = await actor.db.batch([
     actor.db.prepare(
       'INSERT INTO user_presence (user_id, country_code, online_until, last_seen_at, updated_at) ' +
       'VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET ' +
       'country_code = excluded.country_code, online_until = excluded.online_until, ' +
       'last_seen_at = excluded.last_seen_at, updated_at = excluded.updated_at',
     ).bind(actor.user.id, actor.user.country_code, now + 60_000, now, now),
-    actor.db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?')
-      .bind(now, actor.user.id),
+    actor.db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ? AND country_code = ?')
+      .bind(now, actor.user.id, actor.user.country_code),
   ]);
+  if (!Array.isArray(results) || results.length !== 2) fail(500, 'internal_error');
+  expectChanges(results[0], [1]);
+  expectChanges(results[1], [1]);
   return jsonNoStore({ online: true, online_until: now + 60_000 });
 }
 
 async function messageConversation(
   actor: Actor, messageId: string,
 ): Promise<{ conversation_id: string } | null> {
-  return actor.db.prepare(
-    'SELECT m.conversation_id FROM messages m ' +
+  if (!cleanId(messageId)) return null;
+  const row = firstRow(await actor.db.prepare(
+    'SELECT m.id, m.conversation_id, m.country_code, m.sender_id FROM messages m ' +
     'JOIN conversation_participants p ON p.conversation_id = m.conversation_id ' +
     'AND p.user_id = ? AND p.left_at IS NULL ' +
     'WHERE m.id = ? AND m.country_code = ?',
-  ).bind(actor.user.id, messageId, actor.user.country_code)
-    .first<{ conversation_id: string }>();
+  ).bind(actor.user.id, messageId, actor.user.country_code).first());
+  if (!row) return null;
+  if (row.id !== messageId || row.country_code !== actor.user.country_code ||
+      !cleanId(row.conversation_id) || !cleanId(row.sender_id)) {
+    fail(500, 'internal_error');
+  }
+  return { conversation_id: row.conversation_id };
 }
 
 async function handleMessageAction(
@@ -672,27 +1159,34 @@ async function handleMessageAction(
   const conversationId = found.conversation_id;
 
   if (action === 'delete-for-me') {
-    await actor.db.prepare(
+    expectChanges(await actor.db.prepare(
       'INSERT OR IGNORE INTO message_hidden (message_id, user_id, country_code, created_at) ' +
       'VALUES (?, ?, ?, ?)',
-    ).bind(messageId, actor.user.id, actor.user.country_code, Date.now()).run();
+    ).bind(messageId, actor.user.id, actor.user.country_code, Date.now()).run(), [0, 1]);
     return jsonNoStore({ deleted_for_me: true, message_id: messageId });
   }
   if (action === 'star') {
-    const body = await readBody(request) ?? {};
-    const existing = await actor.db.prepare(
-      'SELECT 1 AS x FROM message_stars WHERE message_id = ? AND user_id = ?',
-    ).bind(messageId, actor.user.id).first<{ x: number }>();
-    const starred = typeof body.starred === 'boolean' ? body.starred : existing === null;
+    const body = await readBodyOptional(request);
+    if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+    const guard = countrySwitchError(actor, body);
+    if (guard) return guard;
+    if ('starred' in body && typeof body.starred !== 'boolean') {
+      return errorJson(400, 'starred_invalid', 'starred_invalid');
+    }
+    const existing = firstRow(await actor.db.prepare(
+      'SELECT 1 AS x FROM message_stars WHERE message_id = ? AND user_id = ? AND country_code = ?',
+    ).bind(messageId, actor.user.id, actor.user.country_code).first());
+    const starred = typeof body.starred === 'boolean'
+      ? body.starred : !(existing !== null && existing.x === 1);
     if (starred) {
-      await actor.db.prepare(
+      expectChanges(await actor.db.prepare(
         'INSERT OR IGNORE INTO message_stars (message_id, user_id, country_code, created_at) ' +
         'VALUES (?, ?, ?, ?)',
-      ).bind(messageId, actor.user.id, actor.user.country_code, Date.now()).run();
+      ).bind(messageId, actor.user.id, actor.user.country_code, Date.now()).run(), [0, 1]);
     } else {
-      await actor.db.prepare(
-        'DELETE FROM message_stars WHERE message_id = ? AND user_id = ?',
-      ).bind(messageId, actor.user.id).run();
+      expectChanges(await actor.db.prepare(
+        'DELETE FROM message_stars WHERE message_id = ? AND user_id = ? AND country_code = ?',
+      ).bind(messageId, actor.user.id, actor.user.country_code).run(), [0, 1]);
     }
     return jsonNoStore({ message_id: messageId, starred });
   }
@@ -700,34 +1194,55 @@ async function handleMessageAction(
     // Message pin (group B client togglePinned): per-conversation,
     // shared by participants, cap 5 newest-first. Participant + country
     // already enforced by messageConversation above; a foreign-country
-    // or non-participant message is an indistinguishable 404.
-    const body = await readBody(request) ?? {};
-    const existing = await actor.db.prepare(
-      'SELECT 1 AS x FROM message_pins WHERE message_id = ? AND conversation_id = ?',
-    ).bind(messageId, conversationId).first<{ x: number }>();
+    // or non-participant message is an indistinguishable 404. Hardened
+    // to the same standard as star: optional body absent = toggle, but
+    // malformed body / non-boolean pinned / foreign country alias is a
+    // 400, garbage rows and write results fail closed (never fake
+    // success on meta.changes garbage).
+    const body = await readBodyOptional(request);
+    if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+    const guard = countrySwitchError(actor, body);
+    if (guard) return guard;
+    if ('pinned' in body && typeof body.pinned !== 'boolean') {
+      return errorJson(400, 'pinned_invalid', 'pinned_invalid');
+    }
+    const existing = firstRow(await actor.db.prepare(
+      'SELECT 1 AS x FROM message_pins WHERE message_id = ? AND conversation_id = ? ' +
+      'AND country_code = ?',
+    ).bind(messageId, conversationId, actor.user.country_code).first());
+    if (existing && existing.x !== 1) fail(500, 'internal_error');
     const pinned = typeof body.pinned === 'boolean' ? body.pinned : existing === null;
     if (pinned && existing === null) {
-      const msg = await actor.db.prepare(
-        'SELECT deleted_for_all_at FROM messages WHERE id = ? AND country_code = ?',
-      ).bind(messageId, actor.user.country_code)
-        .first<{ deleted_for_all_at: number | null }>();
-      if (!msg || msg.deleted_for_all_at !== null) return notFound('message');
+      const msg = firstRow(await actor.db.prepare(
+        'SELECT id, conversation_id, country_code, deleted_for_all_at FROM messages ' +
+        'WHERE id = ? AND country_code = ?',
+      ).bind(messageId, actor.user.country_code).first());
+      if (!msg || msg.id !== messageId ||
+          msg.conversation_id !== conversationId ||
+          msg.country_code !== actor.user.country_code ||
+          !cleanTsOrNull(msg.deleted_for_all_at)) {
+        return notFound('message');
+      }
+      if (msg.deleted_for_all_at !== null) return notFound('message');
       // Atomic cap: insert only while under 5 pins in this conversation.
-      const inserted = await actor.db.prepare(
+      // changes 0 = cap reached (409); garbage/other counts fail closed.
+      const inserted: unknown = await actor.db.prepare(
         'INSERT OR IGNORE INTO message_pins ' +
         '(message_id, conversation_id, country_code, pinned_by, created_at) ' +
         'SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM message_pins ' +
         'WHERE conversation_id = ? AND country_code = ?) < 5',
       ).bind(messageId, conversationId, actor.user.country_code,
         actor.user.id, Date.now(), conversationId, actor.user.country_code).run();
-      if ((inserted.meta?.changes ?? 0) === 0) {
+      const changes = metaChanges(inserted);
+      if (changes === 0) {
         return errorJson(409, 'pin_limit', 'pin_limit');
       }
+      if (changes !== 1) fail(500, 'internal_error');
     } else if (!pinned) {
-      await actor.db.prepare(
+      expectChanges(await actor.db.prepare(
         'DELETE FROM message_pins WHERE message_id = ? AND conversation_id = ? ' +
         'AND country_code = ?',
-      ).bind(messageId, conversationId, actor.user.country_code).run();
+      ).bind(messageId, conversationId, actor.user.country_code).run(), [0, 1]);
     }
     const ids = await pinnedMessageIds(actor, conversationId);
     return jsonNoStore({
@@ -736,18 +1251,29 @@ async function handleMessageAction(
     });
   }
   if (action === 'report') {
-    const body = await readBody(request) ?? {};
-    const reason = typeof body.reason === 'string' ? body.reason : 'other';
-    if (!['spam', 'scam', 'prohibited_item', 'wrong_category', 'offensive', 'duplicate', 'other'].includes(reason)) {
+    const body = await readBodyOptional(request);
+    if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+    const guard = countrySwitchError(actor, body);
+    if (guard) return guard;
+    const reason = body.reason === undefined ? 'other' : body.reason;
+    if (!['spam', 'scam', 'prohibited_item', 'wrong_category', 'offensive', 'duplicate', 'other']
+        .includes(String(reason))) {
       return errorJson(400, 'reason_invalid', 'reason_invalid');
     }
-    const msg = await actor.db.prepare(
-      'SELECT sender_id FROM messages WHERE id = ?',
-    ).bind(messageId).first<{ sender_id: string }>();
-    if (msg?.sender_id === actor.user.id) {
+    if ('details' in body && !cleanText(body.details, 0, 1000, true)) {
+      return errorJson(400, 'details_invalid', 'details_invalid');
+    }
+    const msg = firstRow(await actor.db.prepare(
+      'SELECT id, sender_id, country_code FROM messages WHERE id = ? AND country_code = ?',
+    ).bind(messageId, actor.user.country_code).first());
+    if (!msg || msg.id !== messageId ||
+        msg.country_code !== actor.user.country_code || !cleanId(msg.sender_id)) {
+      return notFound('message');
+    }
+    if (msg.sender_id === actor.user.id) {
       return errorJson(400, 'cannot_report_own_message', 'cannot_report_own_message');
     }
-    await actor.db.prepare(
+    expectChanges(await actor.db.prepare(
       'INSERT INTO reports (id, country_code, reporter_id, target_type, target_id, ' +
       'reason, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ' +
       'ON CONFLICT(reporter_id, target_type, target_id) DO UPDATE SET ' +
@@ -755,28 +1281,39 @@ async function handleMessageAction(
     ).bind(
       crypto.randomUUID(), actor.user.country_code, actor.user.id, 'message',
       messageId, reason,
-      typeof body.details === 'string' ? body.details.slice(0, 1000) : '',
+      typeof body.details === 'string' ? body.details : '',
       Date.now(),
-    ).run();
+    ).run(), [1]);
     return jsonNoStore({ reported: true, message_id: messageId });
   }
   if (action === 'react') {
     const body = await readBody(request);
     if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+    const guard = countrySwitchError(actor, body);
+    if (guard) return guard;
+    const verdict: unknown = validateReaction(body.emoji ?? null);
+    if (!isRow(verdict)) fail(500, 'internal_error');
+    if ('error' in verdict) {
+      return errorJson(400, 'reaction_invalid', 'reaction_invalid');
+    }
     return chatOp(env, actor, conversationId, {
-      op: 'react', message_id: messageId, emoji: body.emoji ?? null,
+      op: 'react', message_id: messageId, emoji: verdict.value ?? null,
     });
   }
-  if (method === 'PATCH') {
+  if (method === 'PATCH' && action === null) {
     const body = await readBody(request);
-    if (!body || typeof (body.text ?? body.body) !== 'string') {
+    if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+    const guard = countrySwitchError(actor, body);
+    if (guard) return guard;
+    const text = aliasValue(body, ['text', 'body'], 'text_conflict');
+    if (!cleanText(text, 1, 4000, true)) {
       return errorJson(400, 'text_required', 'text_required');
     }
     return chatOp(env, actor, conversationId, {
-      op: 'edit', message_id: messageId, text: body.text ?? body.body,
+      op: 'edit', message_id: messageId, text,
     });
   }
-  if (method === 'DELETE') {
+  if (method === 'DELETE' && action === null) {
     return chatOp(env, actor, conversationId, {
       op: 'delete_for_all', message_id: messageId,
     });
@@ -787,24 +1324,30 @@ async function handleMessageAction(
 async function pinnedMessageIds(
   actor: Actor, conversationId: string,
 ): Promise<string[]> {
-  const { results } = await actor.db.prepare(
-    'SELECT p.message_id AS message_id FROM message_pins p ' +
+  const results = rowsOf(await actor.db.prepare(
+    'SELECT p.message_id AS message_id, p.conversation_id AS conversation_id, ' +
+    'p.country_code AS country_code FROM message_pins p ' +
     'JOIN messages m ON m.id = p.message_id AND m.country_code = p.country_code ' +
     'WHERE p.conversation_id = ? AND p.country_code = ? ' +
     'AND m.deleted_for_all_at IS NULL ORDER BY p.created_at DESC, p.message_id DESC LIMIT 5',
-  ).bind(conversationId, actor.user.country_code)
-    .all<{ message_id: string }>();
-  return results.map((r) => r.message_id);
+  ).bind(conversationId, actor.user.country_code).all(), 5);
+  return results
+    .filter((r) => cleanId(r.message_id) &&
+      r.conversation_id === conversationId &&
+      r.country_code === actor.user.country_code)
+    .map((r) => r.message_id as string);
 }
 
 async function handlePinnedMessages(
-  request: Request, env: Env, conversationId: string,
+  request: Request, env: Env, url: URL, conversationId: string,
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/chat/conversations');
   if (!isActor(actor)) return actor.error;
+  const guard = countryGuard(actor, undefined, url);
+  if (guard) return guard;
   const mine = await myParticipant(actor, conversationId);
   if (!mine) return notFound('conversation');
-  const { results } = await actor.db.prepare(
+  const results = rowsOf(await actor.db.prepare(
     'SELECT m.* FROM message_pins p JOIN messages m ON m.id = p.message_id ' +
     'WHERE p.conversation_id = ? AND p.country_code = ? AND m.country_code = ? ' +
     'AND m.deleted_for_all_at IS NULL ' +
@@ -812,24 +1355,30 @@ async function handlePinnedMessages(
     'WHERE h.message_id = m.id AND h.user_id = ?) ' +
     'ORDER BY p.created_at DESC, p.message_id DESC LIMIT 5',
   ).bind(conversationId, actor.user.country_code, actor.user.country_code,
-    actor.user.id).all<MessageRow>();
+    actor.user.id).all(), 5);
+  const valid = results.filter((r) =>
+    messageRowOk(r, actor.user.country_code) &&
+    r.conversation_id === conversationId && r.deleted_for_all_at === null);
   return jsonNoStore({
     conversation_id: conversationId,
-    pinned_message_ids: results.map((r) => r.id),
-    messages: results.map((r) => messageView(r)),
+    pinned_message_ids: valid.map((r) => r.id),
+    messages: valid.map((r) => messageView(r as unknown as MessageRow)),
   });
 }
 
 async function handleStarred(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/chat/starred');
   if (!isActor(actor)) return actor.error;
-  const { results } = await actor.db.prepare(
+  const results = rowsOf(await actor.db.prepare(
     'SELECT m.* FROM message_stars s JOIN messages m ON m.id = s.message_id ' +
     'WHERE s.user_id = ? AND s.country_code = ? AND m.country_code = ? ' +
     'AND m.deleted_for_all_at IS NULL ORDER BY s.created_at DESC LIMIT 100',
-  ).bind(actor.user.id, actor.user.country_code, actor.user.country_code)
-    .all<MessageRow>();
-  return jsonNoStore({ messages: results.map((r) => messageView(r)) });
+  ).bind(actor.user.id, actor.user.country_code, actor.user.country_code).all(), 100);
+  return jsonNoStore({
+    messages: results
+      .filter((r) => messageRowOk(r, actor.user.country_code))
+      .map((r) => messageView(r as unknown as MessageRow)),
+  });
 }
 
 async function handleBlocks(
@@ -838,42 +1387,57 @@ async function handleBlocks(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/blocks');
   if (!isActor(actor)) return actor.error;
+  if (!cleanId(targetId)) return notFound('user');
   if (targetId === actor.user.id) {
     return errorJson(400, 'cannot_block_self', 'cannot_block_self');
   }
-  const target = await actor.db.prepare(
-    'SELECT id FROM users WHERE id = ? AND country_code = ? AND deleted_at IS NULL',
-  ).bind(targetId, actor.user.country_code).first<{ id: string }>();
-  if (!target) return notFound('user');
+  const target = firstRow(await actor.db.prepare(
+    'SELECT id, country_code, deleted_at FROM users WHERE id = ? AND country_code = ? AND deleted_at IS NULL',
+  ).bind(targetId, actor.user.country_code).first());
+  if (!target || target.id !== targetId ||
+      target.country_code !== actor.user.country_code || target.deleted_at !== null) {
+    return notFound('user');
+  }
   if (action === 'status') {
-    const row = await actor.db.prepare(
-      'SELECT blocker_id FROM blocks WHERE country_code = ? AND ' +
+    const rows = rowsOf(await actor.db.prepare(
+      'SELECT blocker_id, blocked_id, country_code FROM blocks WHERE country_code = ? AND ' +
       '((blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?))',
     ).bind(
       actor.user.country_code, actor.user.id, targetId, targetId, actor.user.id,
-    ).all<{ blocker_id: string }>();
+    ).all(), 10);
+    const valid = rows.filter((r) => r.country_code === actor.user.country_code &&
+      ((r.blocker_id === actor.user.id && r.blocked_id === targetId) ||
+       (r.blocker_id === targetId && r.blocked_id === actor.user.id)));
     return jsonNoStore({
       user_id: targetId,
-      blocked_by_me: row.results.some((r) => r.blocker_id === actor.user.id),
-      blocked_me: row.results.some((r) => r.blocker_id === targetId),
+      blocked_by_me: valid.some((r) => r.blocker_id === actor.user.id),
+      blocked_me: valid.some((r) => r.blocker_id === targetId),
     });
   }
   if (method === 'POST') {
-    const body = await readBody(request) ?? {};
-    await actor.db.prepare(
+    const body = await readBodyOptional(request);
+    if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+    const guard = countrySwitchError(actor, body);
+    if (guard) return guard;
+    if ('reason' in body && body.reason !== null &&
+        !cleanText(body.reason, 0, 200, true)) {
+      return errorJson(400, 'reason_invalid', 'reason_invalid');
+    }
+    expectChanges(await actor.db.prepare(
       'INSERT INTO blocks (blocker_id, blocked_id, country_code, reason, created_at) ' +
       'VALUES (?, ?, ?, ?, ?) ON CONFLICT(blocker_id, blocked_id) DO UPDATE SET ' +
       'reason = excluded.reason',
     ).bind(
       actor.user.id, targetId, actor.user.country_code,
-      typeof body.reason === 'string' ? body.reason.slice(0, 200) : null,
+      typeof body.reason === 'string' ? body.reason : null,
       Date.now(),
-    ).run();
+    ).run(), [1]);
     return jsonNoStore({ blocked: true, user_id: targetId });
   }
-  await actor.db.prepare(
+  if (method !== 'DELETE') return methodNotAllowed(['GET', 'POST', 'DELETE']);
+  expectChanges(await actor.db.prepare(
     'DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ? AND country_code = ?',
-  ).bind(actor.user.id, targetId, actor.user.country_code).run();
+  ).bind(actor.user.id, targetId, actor.user.country_code).run(), [0, 1]);
   return jsonNoStore({ blocked: false, user_id: targetId });
 }
 
@@ -888,12 +1452,26 @@ async function handleLocationShare(
   if (method === 'POST' && shareId === null) {
     const body = await readBody(request);
     if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-    const sendBody = {
-      ...body, kind: 'location',
-      client_msg_id: body.client_msg_id ?? body.client_message_id,
-    };
-    const parsed = validateSend(sendBody);
-    if ('error' in parsed) return errorJson(400, parsed.error, parsed.error);
+    const guard = countrySwitchError(actor, body);
+    if (guard) return guard;
+    if ('kind' in body && body.kind !== 'location') {
+      return errorJson(400, 'kind_invalid', 'kind_invalid');
+    }
+    if ('live' in body && typeof body.live !== 'boolean') {
+      return errorJson(400, 'live_invalid', 'live_invalid');
+    }
+    if ('duration_ms' in body && !cleanInt(body.duration_ms, 1, 86400_000)) {
+      return errorJson(400, 'duration_invalid', 'duration_invalid');
+    }
+    const clientMsgId = aliasValue(
+      body, ['client_msg_id', 'client_message_id'], 'client_msg_id_conflict');
+    const sendBody = { ...body, kind: 'location', client_msg_id: clientMsgId };
+    const parsed: unknown = validateSend(sendBody);
+    if (!isRow(parsed)) fail(500, 'internal_error');
+    if ('error' in parsed) {
+      if (!cleanText(parsed.error, 1, 64)) fail(500, 'internal_error');
+      return errorJson(400, parsed.error, parsed.error);
+    }
     const target = await resolveChatTarget(actor, body);
     if ('error' in target) return target.error;
     return chatOp(env, actor, target.conversationId, {
@@ -904,28 +1482,50 @@ async function handleLocationShare(
     });
   }
   if (method === 'GET' && shareId === null) {
-    const { results } = await actor.db.prepare(
+    const results = rowsOf(await actor.db.prepare(
       'SELECT s.* FROM location_shares s ' +
       'JOIN conversation_participants p ON p.conversation_id = s.conversation_id ' +
       'AND p.user_id = ? WHERE s.country_code = ? AND s.stopped_at IS NULL ' +
       'AND s.expires_at > ? ORDER BY s.created_at DESC LIMIT 50',
-    ).bind(actor.user.id, country, Date.now()).all<Record<string, unknown>>();
-    return jsonNoStore({ shares: results });
+    ).bind(actor.user.id, country, Date.now()).all(), 50);
+    return jsonNoStore({
+      shares: results.filter((r) => shareRowOk(r, country)).map(shareView),
+    });
   }
   if (!shareId) return methodNotAllowed(['GET', 'POST', 'PATCH']);
-  const share = await actor.db.prepare(
+  if (!cleanId(shareId)) return notFound('location_share');
+  if (method !== 'GET' && method !== 'POST' && method !== 'PATCH') {
+    return methodNotAllowed(['GET', 'POST', 'PATCH']);
+  }
+  const share = firstRow(await actor.db.prepare(
     'SELECT s.*, p.user_id AS participant FROM location_shares s ' +
     'LEFT JOIN conversation_participants p ON p.conversation_id = s.conversation_id ' +
     'AND p.user_id = ? WHERE s.id = ? AND s.country_code = ?',
-  ).bind(actor.user.id, shareId, country)
-    .first<Record<string, unknown> & { conversation_id: string; participant: string | null }>();
-  if (!share || !share.participant) return notFound('location_share');
-  if (method === 'GET') return jsonNoStore({ share });
-  const body = await readBody(request) ?? {};
-  return chatOp(env, actor, share.conversation_id, {
+  ).bind(actor.user.id, shareId, country).first());
+  if (!share || share.id !== shareId || !shareRowOk(share, country) ||
+      share.participant !== actor.user.id) {
+    return notFound('location_share');
+  }
+  if (method === 'GET') return jsonNoStore({ share: shareView(share) });
+  const body = await readBodyOptional(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const guard = countrySwitchError(actor, body);
+  if (guard) return guard;
+  const hasLat = 'lat' in body;
+  const hasLng = 'lng' in body;
+  if ((hasLat && !(typeof body.lat === 'number' && Number.isFinite(body.lat) &&
+        body.lat >= -90 && body.lat <= 90)) ||
+      (hasLng && !(typeof body.lng === 'number' && Number.isFinite(body.lng) &&
+        body.lng >= -180 && body.lng <= 180))) {
+    return errorJson(400, 'location_invalid', 'location_invalid');
+  }
+  if (!hasLat && !hasLng && action !== 'stop') {
+    return errorJson(400, 'location_invalid', 'location_invalid');
+  }
+  return chatOp(env, actor, share.conversation_id as string, {
     op: 'update_location_share', share_id: shareId,
-    ...(typeof body.lat === 'number' ? { lat: body.lat } : {}),
-    ...(typeof body.lng === 'number' ? { lng: body.lng } : {}),
+    ...(hasLat ? { lat: body.lat } : {}),
+    ...(hasLng ? { lng: body.lng } : {}),
     ...(action === 'stop' ? { stop: true } : {}),
   });
 }
@@ -935,44 +1535,68 @@ async function handleAgreementSummary(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/chat/agreement-summary');
   if (!isActor(actor)) return actor.error;
-  const body = method === 'POST' ? (await readBody(request) ?? {}) : {};
-  const conversationId = String(
-    body.conversation_id ?? url.searchParams.get('conversation_id') ?? '',
-  );
+  const guard = countryGuard(actor, undefined, url);
+  if (guard) return guard;
+  const body = method === 'POST' ? await readBodyOptional(request) : {};
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const bodyGuard = countrySwitchError(actor, body);
+  if (bodyGuard) return bodyGuard;
+  const queryId = singleParam(url, 'conversation_id', 'conversation_invalid');
+  const bodyId = optionalIdField(body, 'conversation_id', 'conversation_invalid');
+  if (queryId !== null && !cleanId(queryId)) {
+    return errorJson(400, 'conversation_invalid', 'conversation_invalid');
+  }
+  if (queryId !== null && bodyId !== null && queryId !== bodyId) {
+    return errorJson(400, 'conversation_conflict', 'conversation_conflict');
+  }
+  const conversationId = bodyId ?? queryId;
   if (!conversationId) return errorJson(400, 'conversation_required', 'conversation_required');
   const mine = await myParticipant(actor, conversationId);
   if (!mine) return notFound('conversation');
   if (method === 'POST') {
-    await actor.db.prepare(
+    expectChanges(await actor.db.prepare(
       'INSERT INTO audit_log (id, country_code, actor_id, actor_kind, action, ' +
       'target_type, target_id, details_json, created_at) ' +
       "VALUES (?, ?, ?, 'user', 'agreement_confirm', 'conversation', ?, '{}', ?)",
-    ).bind(crypto.randomUUID(), actor.user.country_code, actor.user.id, conversationId, Date.now()).run();
+    ).bind(crypto.randomUUID(), actor.user.country_code, actor.user.id, conversationId, Date.now()).run(), [1]);
   }
-  const { results } = await actor.db.prepare(
-    'SELECT body, sender_id, seq FROM messages WHERE conversation_id = ? ' +
+  const results = rowsOf(await actor.db.prepare(
+    'SELECT body, sender_id, seq, country_code FROM messages WHERE conversation_id = ? ' +
     "AND country_code = ? AND kind = 'text' AND deleted_for_all_at IS NULL " +
     'ORDER BY seq DESC LIMIT 100',
-  ).bind(conversationId, actor.user.country_code)
-    .all<{ body: string; sender_id: string; seq: number }>();
-  const chronological = [...results].reverse();
+  ).bind(conversationId, actor.user.country_code).all(), 100);
+  const chronological = results
+    .filter((r) => r.country_code === actor.user.country_code &&
+      cleanText(r.body, 0, 4000, true) && cleanId(r.sender_id) && cleanSeq(r.seq))
+    .reverse();
   let price: number | null = null;
   let place: string | null = null;
   let timeHint: string | null = null;
   for (const m of chronological) {
-    const priceMatch = /(\d[\d,]{2,})/.exec(m.body.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)));
-    if (priceMatch?.[1]) price = Number(priceMatch[1].replaceAll(',', ''));
-    if (/(مترو|مول|كوبري|محطه|محطة|ميدان|جامع|مسجد|كنيسه|موقف|station|mall)/.test(normalizeArabic(m.body))) {
-      place = m.body.slice(0, 120);
+    const text = m.body as string;
+    const priceMatch = /(\d[\d,]{2,})/.exec(text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)));
+    if (priceMatch?.[1]) {
+      const digits = priceMatch[1].replaceAll(',', '');
+      // A 100-digit "price" became Infinity (JSON null) before; only a
+      // sane bounded amount is a price hint.
+      if (digits.length <= 13) {
+        const value = Number(digits);
+        if (Number.isSafeInteger(value) && value <= MAX_MONEY) price = value;
+      }
     }
-    if (/(بكره|بكرة|النهارده|النهاردة|اليوم|غدا|غدًا|الساعه|الساعة|\d{1,2}\s*:\s*\d{2})/.test(m.body)) {
-      timeHint = m.body.slice(0, 120);
+    if (/(مترو|مول|كوبري|محطه|محطة|ميدان|جامع|مسجد|كنيسه|موقف|station|mall)/.test(normalizeArabic(text))) {
+      place = text.slice(0, 120);
+    }
+    if (/(بكره|بكرة|النهارده|النهاردة|اليوم|غدا|غدًا|الساعه|الساعة|\d{1,2}\s*:\s*\d{2})/.test(text)) {
+      timeHint = text.slice(0, 120);
     }
   }
-  const { results: confirms } = await actor.db.prepare(
-    "SELECT DISTINCT actor_id FROM audit_log WHERE action = 'agreement_confirm' " +
-    'AND target_id = ? AND country_code = ?',
-  ).bind(conversationId, actor.user.country_code).all<{ actor_id: string }>();
+  const confirms = rowsOf(await actor.db.prepare(
+    "SELECT DISTINCT actor_id, country_code FROM audit_log WHERE action = 'agreement_confirm' " +
+    'AND target_id = ? AND country_code = ? LIMIT 100',
+  ).bind(conversationId, actor.user.country_code).all(), 100)
+    .filter((c) => c.country_code === actor.user.country_code && cleanId(c.actor_id));
+  const confirmedBy = [...new Set(confirms.map((c) => c.actor_id as string))];
   return jsonNoStore({
     conversation_id: conversationId,
     last_price_mentioned: price,
@@ -980,16 +1604,16 @@ async function handleAgreementSummary(
     time_hints: timeHint ? [timeHint] : [],
     basis: 'extracted_from_your_messages',
     is_contract: false,
-    confirmed_by: confirms.map((c) => c.actor_id),
-    confirmed_by_me: confirms.some((c) => c.actor_id === actor.user.id),
+    confirmed_by: confirmedBy,
+    confirmed_by_me: confirmedBy.includes(actor.user.id),
   });
 }
 
 async function handleInboxIntents(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/inbox/intents');
   if (!isActor(actor)) return actor.error;
-  const { results } = await actor.db.prepare(
-    'SELECT c.id AS conversation_id, c.listing_id, c.last_message_at, ' +
+  const results = rowsOf(await actor.db.prepare(
+    'SELECT c.id AS conversation_id, c.country_code, c.listing_id, c.last_message_at, ' +
     'o.user_id AS other_id, ' +
     '(SELECT body FROM messages m WHERE m.conversation_id = c.id ' +
     ' AND m.sender_id <> ? AND m.kind = \'text\' ORDER BY m.seq DESC LIMIT 1) AS last_incoming, ' +
@@ -998,8 +1622,7 @@ async function handleInboxIntents(request: Request, env: Env): Promise<Response>
     'JOIN conversation_participants p ON p.conversation_id = c.id AND p.user_id = ? ' +
     'LEFT JOIN conversation_participants o ON o.conversation_id = c.id AND o.user_id <> ? ' +
     'WHERE c.country_code = ? ORDER BY c.last_message_at DESC LIMIT 100',
-  ).bind(actor.user.id, actor.user.id, actor.user.id, actor.user.country_code)
-    .all<Record<string, unknown>>();
+  ).bind(actor.user.id, actor.user.id, actor.user.id, actor.user.country_code).all(), 100);
   const classify = (text: string): string => {
     const t = normalizeArabic(text);
     if (/(اقابل|نتقابل|اجي|اشوفها|اشوفه|معاينه|معاينة|meet|come|see it)/.test(t)) return 'ready_to_meet';
@@ -1011,15 +1634,21 @@ async function handleInboxIntents(request: Request, env: Env): Promise<Response>
   const rank: Record<string, number> = {
     ready_to_meet: 0, price: 1, availability: 2, question: 3, other: 4,
   };
-  const items = results.map((r) => ({
-    conversation_id: r.conversation_id,
-    listing_id: r.listing_id,
-    other_user_id: r.other_id,
-    intent: classify(String(r.last_incoming ?? '')),
-    last_incoming: r.last_incoming,
-    unread_count: Math.max(0, Number(r.unread_count ?? 0)),
-    last_message_at: r.last_message_at,
-  })).sort((a, b) => (rank[a.intent] ?? 9) - (rank[b.intent] ?? 9));
+  const items = results
+    .filter((r) => r.country_code === actor.user.country_code &&
+      cleanId(r.conversation_id) && cleanIdOrNull(r.listing_id) &&
+      cleanTsOrNull(r.last_message_at) && cleanIdOrNull(r.other_id) &&
+      cleanTextOrNull(r.last_incoming, 4000, true) &&
+      cleanInt(r.unread_count, -MAX_SEQ, MAX_SEQ))
+    .map((r) => ({
+      conversation_id: r.conversation_id,
+      listing_id: r.listing_id,
+      other_user_id: r.other_id,
+      intent: classify((r.last_incoming as string | null) ?? ''),
+      last_incoming: r.last_incoming,
+      unread_count: Math.max(0, r.unread_count as number),
+      last_message_at: r.last_message_at,
+    })).sort((a, b) => (rank[a.intent] ?? 9) - (rank[b.intent] ?? 9));
   return jsonNoStore({
     country_code: actor.user.country_code,
     classification: 'keyword_based',
@@ -1033,13 +1662,24 @@ async function publicAuction(
 ): Promise<{ auction: AuctionRow; db: D1Database; country: string } | { error: Response }> {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved;
-  const db = dbForCountry(env, resolved.country);
+  if (!cleanId(listingId)) return { error: notFound('auction') };
+  const db = dbFor(env, resolved.country);
   if (!db) return { error: dbNotConfigured() };
-  const auction = await db.prepare(
+  const row = firstRow(await db.prepare(
     'SELECT * FROM auctions WHERE listing_id = ? AND country_code = ?',
-  ).bind(listingId, resolved.country).first<AuctionRow>();
-  if (!auction) return { error: notFound('auction') };
-  return { auction: await sweepAuction(db, auction, Date.now()), db, country: resolved.country };
+  ).bind(listingId, resolved.country).first());
+  if (!row || !auctionRowOk(row, resolved.country) || row.listing_id !== listingId) {
+    return { error: notFound('auction') };
+  }
+  const swept: unknown = await sweepAuction(
+    db, row as unknown as AuctionRow, Date.now());
+  if (!isRow(swept) || !auctionRowOk(swept, resolved.country) ||
+      swept.id !== row.id || swept.listing_id !== listingId) {
+    fail(500, 'internal_error');
+  }
+  return {
+    auction: swept as unknown as AuctionRow, db, country: resolved.country,
+  };
 }
 
 async function handleAuctionsActive(
@@ -1047,26 +1687,32 @@ async function handleAuctionsActive(
 ): Promise<Response> {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
-  const db = dbForCountry(env, resolved.country);
+  const db = dbFor(env, resolved.country);
   if (!db) return dbNotConfigured();
   const now = Date.now();
-  const limit = Math.min(100, Math.max(1, intParam(url.searchParams.get('limit'), 50)));
-  const { results } = await db.prepare(
+  const limit = intQuery(url, 'limit', 50, 1, 100, 'limit_invalid', true);
+  const results = rowsOf(await db.prepare(
     'SELECT a.*, l.title AS listing_title, l.slug AS listing_slug ' +
     'FROM auctions a JOIN listings l ON l.id = a.listing_id ' +
     'AND l.country_code = a.country_code ' +
     "WHERE a.country_code = ? AND a.status IN ('live', 'scheduled') " +
     'AND a.ends_at > ? AND l.deleted_at IS NULL ' +
     'ORDER BY a.ends_at ASC LIMIT ?',
-  ).bind(resolved.country, now, limit)
-    .all<AuctionRow & { listing_title: string; listing_slug: string | null }>();
+  ).bind(resolved.country, now, limit).all(), limit);
   return json({
     country_code: resolved.country,
-    auctions: results.map((r) => ({
-      ...auctionView(r, now),
-      listing_title: r.listing_title,
-      listing_slug: r.listing_slug,
-    })),
+    auctions: results
+      .filter((r) => auctionRowOk(r, resolved.country) &&
+        cleanTextOrNull(r.listing_title, 500) &&
+        (r.listing_slug === null ||
+          (typeof r.listing_slug === 'string' &&
+           /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(r.listing_slug) &&
+           !r.listing_slug.includes('..'))))
+      .map((r) => ({
+        ...auctionView(r as unknown as AuctionRow, now),
+        listing_title: r.listing_title,
+        listing_slug: r.listing_slug,
+      })),
   }, 200, {
     'cache-control': resolved.explicit
       ? 'public, max-age=15, stale-while-revalidate=60' : 'private, max-age=15',
@@ -1085,30 +1731,51 @@ async function handleAuctionRead(
     return jsonNoStore({ auction: auctionView(auction, now) });
   }
   if (what === 'bids') {
-    const { results } = await db.prepare(
-      'SELECT id, bidder_id, seq, amount_minor, kind, created_at FROM bids ' +
+    const results = rowsOf(await db.prepare(
+      'SELECT id, auction_id, bidder_id, seq, amount_minor, kind, created_at, country_code FROM bids ' +
       'WHERE auction_id = ? AND country_code = ? ORDER BY seq DESC LIMIT 100',
-    ).bind(auction.id, country).all<Record<string, unknown>>();
+    ).bind(auction.id, country).all(), 100);
     return jsonNoStore({
       listing_id: listingId, country_code: country,
-      auction: auctionView(auction, now), bids: results,
+      auction: auctionView(auction, now),
+      bids: results
+        .filter((r) => cleanId(r.id) && r.auction_id === auction.id &&
+          r.country_code === country && cleanId(r.bidder_id) && cleanSeq(r.seq) &&
+          cleanInt(r.amount_minor, 0, MAX_MONEY) &&
+          (r.kind === 'bid' || r.kind === 'buy_now') && cleanTs(r.created_at))
+        .map((r) => ({
+          id: r.id, bidder_id: r.bidder_id, seq: r.seq,
+          amount_minor: r.amount_minor, kind: r.kind, created_at: r.created_at,
+        })),
     });
   }
   // room
-  const afterSeq = intParam(url.searchParams.get('after_seq'), 0);
-  const { results: messages } = await db.prepare(
-    'SELECT id, seq, sender_id, client_msg_id, body, created_at ' +
+  const afterSeq = intQuery(url, 'after_seq', 0, 0, MAX_SEQ, 'after_seq_invalid');
+  const messages = rowsOf(await db.prepare(
+    'SELECT id, auction_id, seq, sender_id, client_msg_id, body, created_at, country_code ' +
     'FROM auction_room_messages WHERE auction_id = ? AND country_code = ? ' +
     'AND seq > ? ORDER BY seq ASC LIMIT 100',
-  ).bind(auction.id, country, afterSeq).all<Record<string, unknown>>();
-  const presence = await db.prepare(
+  ).bind(auction.id, country, afterSeq).all(), 100);
+  const presence = firstRow(await db.prepare(
     'SELECT COUNT(*) AS n FROM auction_room_presence ' +
     'WHERE auction_id = ? AND country_code = ? AND last_seen_at > ?',
-  ).bind(auction.id, country, now - 30_000).first<{ n: number }>();
+  ).bind(auction.id, country, now - 30_000).first());
+  if (!presence || !cleanInt(presence.n, 0, 1000000000)) {
+    fail(500, 'internal_error');
+  }
   return jsonNoStore({
     listing_id: listingId, country_code: country,
     auction: auctionView(auction, now),
-    messages, online_count: presence?.n ?? 0,
+    messages: messages
+      .filter((r) => cleanId(r.id) && r.auction_id === auction.id &&
+        r.country_code === country && cleanSeq(r.seq) && cleanId(r.sender_id) &&
+        cleanId(r.client_msg_id) && cleanText(r.body, 0, 4000, true) &&
+        cleanTs(r.created_at))
+      .map((r) => ({
+        id: r.id, seq: r.seq, sender_id: r.sender_id,
+        client_msg_id: r.client_msg_id, body: r.body, created_at: r.created_at,
+      })),
+    online_count: presence.n,
   });
 }
 
@@ -1117,32 +1784,42 @@ async function handleCreateAuction(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'bids', '/api/auctions');
   if (!isActor(actor)) return actor.error;
+  if (!cleanId(listingId)) return notFound('listing');
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-  const guard = countrySwitchError(actor, body.country_code);
+  const guard = countrySwitchError(actor, body);
   if (guard) return guard;
-  const listing = await actor.db.prepare(
-    'SELECT id, seller_id, currency_code, status, expires_at FROM listings ' +
+  const listing = firstRow(await actor.db.prepare(
+    'SELECT id, seller_id, currency_code, status, expires_at, country_code, deleted_at FROM listings ' +
     'WHERE id = ? AND country_code = ? AND deleted_at IS NULL',
-  ).bind(listingId, actor.user.country_code)
-    .first<{ id: string; seller_id: string; currency_code: string; status: string; expires_at: number | null }>();
-  if (!listing) return notFound('listing');
+  ).bind(listingId, actor.user.country_code).first());
+  if (!listing || listing.id !== listingId ||
+      listing.country_code !== actor.user.country_code ||
+      !cleanId(listing.seller_id) || !cleanText(listing.status, 1, 32) ||
+      listing.deleted_at !== null || !cleanTsOrNull(listing.expires_at) ||
+      typeof listing.currency_code !== 'string' ||
+      !CURRENCY_RE.test(listing.currency_code)) {
+    return notFound('listing');
+  }
   if (listing.seller_id !== actor.user.id) {
     return errorJson(403, 'not_listing_seller', 'not_listing_seller');
   }
   // Only a live listing can be auctioned: draft/paused/sold/expired/
   // hidden/rejected (or past expires_at) must not open bidding, or a
   // sold item collects bids and the room outlives the ad.
-  if (listing.status !== 'active'
-    || (listing.expires_at !== null && listing.expires_at <= Date.now())) {
+  if (listing.status !== 'active' ||
+      (listing.expires_at !== null &&
+       (listing.expires_at as number) <= Date.now())) {
     return errorJson(409, 'listing_not_active', 'listing_not_active');
   }
-  const existing = await actor.db.prepare(
+  const existing = firstRow(await actor.db.prepare(
     'SELECT * FROM auctions WHERE listing_id = ? AND country_code = ?',
-  ).bind(listingId, actor.user.country_code).first<AuctionRow>();
+  ).bind(listingId, actor.user.country_code).first());
   if (existing) {
+    if (!auctionRowOk(existing, actor.user.country_code) ||
+        existing.listing_id !== listingId) fail(500, 'internal_error');
     return errorJson(409, 'auction_exists', 'auction_exists', {
-      auction: auctionView(existing, Date.now()),
+      auction: auctionView(existing as unknown as AuctionRow, Date.now()),
     });
   }
   const start = body.start_price_minor;
@@ -1150,28 +1827,38 @@ async function handleCreateAuction(
   const buyNowPrice = body.buy_now_price_minor ?? null;
   const reserve = body.reserve_price_minor ?? null;
   const now = Date.now();
+  // Present-but-malformed schedule fields are invalid, never silently
+  // replaced with defaults.
+  if (('starts_at' in body && !cleanTs(body.starts_at)) ||
+      ('ends_at' in body && !cleanTs(body.ends_at))) {
+    return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
+  }
   const startsAt = typeof body.starts_at === 'number' ? body.starts_at : now;
   const endsAt = typeof body.ends_at === 'number' ? body.ends_at : now + 3 * 86400_000;
   // Bounded schedule: integer ms, start within [now-5m, now+30d],
   // duration at most 30d. Unbounded ends_at (year 9999 / float /
   // NaN-adjacent values) would pin a room + DO state forever.
   const MAX_AUCTION_MS = 30 * 86400_000;
-  const scheduleOk = Number.isSafeInteger(startsAt) && Number.isSafeInteger(endsAt)
-    && startsAt >= now - 5 * 60_000 && startsAt <= now + MAX_AUCTION_MS
-    && endsAt - startsAt <= MAX_AUCTION_MS;
+  const scheduleOk = Number.isSafeInteger(startsAt) && Number.isSafeInteger(endsAt) &&
+    startsAt >= now - 5 * 60_000 && startsAt <= now + MAX_AUCTION_MS &&
+    endsAt - startsAt <= MAX_AUCTION_MS;
   const moneyOk = (v: unknown, allowZero: boolean): boolean =>
-    typeof v === 'number' && Number.isSafeInteger(v) && (allowZero ? v >= 0 : v > 0);
-  if (!moneyOk(start, true) || !moneyOk(increment, false)
-    || (buyNowPrice !== null && !moneyOk(buyNowPrice, false))
-    || (reserve !== null && !moneyOk(reserve, true))
-    || !scheduleOk || !(endsAt > startsAt) || endsAt <= now) {
+    cleanInt(v, allowZero ? 0 : 1, MAX_MONEY);
+  if (!moneyOk(start, true) || !moneyOk(increment, false) ||
+      (buyNowPrice !== null && !moneyOk(buyNowPrice, false)) ||
+      (reserve !== null && !moneyOk(reserve, true)) ||
+      !scheduleOk || !(endsAt > startsAt) || endsAt <= now) {
     return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
   }
   if (buyNowPrice !== null && (buyNowPrice as number) <= (start as number)) {
     return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
   }
+  if (buyNowPrice !== null && reserve !== null &&
+      (reserve as number) > (buyNowPrice as number)) {
+    return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
+  }
   const id = crypto.randomUUID();
-  await actor.db.batch([
+  const batchResult: unknown = await actor.db.batch([
     actor.db.prepare(
       'INSERT INTO auctions (id, listing_id, country_code, seller_id, ' +
       'start_price_minor, min_increment_minor, buy_now_price_minor, ' +
@@ -1186,9 +1873,20 @@ async function handleCreateAuction(
       "UPDATE listings SET price_type = 'auction', updated_at = ? WHERE id = ? AND country_code = ?",
     ).bind(now, listingId, actor.user.country_code),
   ]);
-  const row = await actor.db.prepare('SELECT * FROM auctions WHERE id = ?')
-    .bind(id).first<AuctionRow>();
-  return jsonNoStore({ auction: auctionView(row as AuctionRow, now) }, 201);
+  if (!Array.isArray(batchResult) || batchResult.length !== 2) {
+    fail(500, 'internal_error');
+  }
+  expectChanges(batchResult[0], [1]);
+  expectChanges(batchResult[1], [1]);
+  const row = firstRow(await actor.db.prepare(
+    'SELECT * FROM auctions WHERE id = ? AND country_code = ?',
+  ).bind(id, actor.user.country_code).first());
+  if (!row || row.id !== id || row.listing_id !== listingId ||
+      !auctionRowOk(row, actor.user.country_code)) {
+    fail(500, 'internal_error');
+  }
+  return jsonNoStore(
+    { auction: auctionView(row as unknown as AuctionRow, now) }, 201);
 }
 
 async function handleAuctionAction(
@@ -1196,38 +1894,60 @@ async function handleAuctionAction(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'bids', '/api/auctions');
   if (!isActor(actor)) return actor.error;
-  const body = await readBody(request) ?? {};
-  const guard = countrySwitchError(actor, body.country_code);
+  if (!cleanId(listingId)) return notFound('auction');
+  const body = await readBodyOptional(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const guard = countrySwitchError(actor, body);
   if (guard) return guard;
   // Foreign-country auction is a 404 before the DO is ever addressed
   // (the DO name itself carries the account country).
-  const auction = await actor.db.prepare(
-    'SELECT id FROM auctions WHERE listing_id = ? AND country_code = ?',
-  ).bind(listingId, actor.user.country_code).first<{ id: string }>();
-  if (!auction) return notFound('auction');
+  const auction = firstRow(await actor.db.prepare(
+    'SELECT id, listing_id, country_code FROM auctions WHERE listing_id = ? AND country_code = ?',
+  ).bind(listingId, actor.user.country_code).first());
+  if (!auction || !cleanId(auction.id) || auction.listing_id !== listingId ||
+      auction.country_code !== actor.user.country_code) {
+    return notFound('auction');
+  }
+  const clientBidId = aliasValue(
+    body, ['client_bid_id', 'client_message_id'], 'client_bid_id_conflict');
+  if (clientBidId !== undefined && clientBidId !== null &&
+      validateClientMsgId(clientBidId) !== clientBidId) {
+    return errorJson(400, 'client_bid_id_invalid', 'client_bid_id_invalid');
+  }
   if (action === 'bid') {
-    if (typeof body.amount_minor !== 'number') {
+    if (!cleanInt(body.amount_minor, 1, MAX_MONEY)) {
       return errorJson(400, 'amount_invalid', 'amount_invalid');
     }
     return auctionOp(env, actor, listingId, {
       op: 'bid', amount_minor: body.amount_minor,
-      client_bid_id: body.client_bid_id ?? body.client_message_id,
+      client_bid_id: clientBidId,
     });
   }
   if (action === 'buy-now') {
     return auctionOp(env, actor, listingId, {
-      op: 'buy_now', client_bid_id: body.client_bid_id ?? body.client_message_id,
+      op: 'buy_now', client_bid_id: clientBidId,
     });
   }
   if (action === 'room/messages') {
+    const clientMsgId = aliasValue(
+      body, ['client_msg_id', 'client_message_id'], 'client_msg_id_conflict');
+    if (clientMsgId !== undefined && clientMsgId !== null &&
+        validateClientMsgId(clientMsgId) !== clientMsgId) {
+      return errorJson(400, 'client_msg_id_invalid', 'client_msg_id_invalid');
+    }
+    const text = aliasValue(body, ['body', 'text'], 'text_conflict');
+    if (!cleanText(text, 1, 4000, true)) {
+      return errorJson(400, 'text_required', 'text_required');
+    }
     return auctionOp(env, actor, listingId, {
-      op: 'room_message',
-      client_msg_id: body.client_msg_id ?? body.client_message_id,
-      body: body.body ?? body.text,
+      op: 'room_message', client_msg_id: clientMsgId, body: text,
     });
   }
   if (action === 'room/presence') {
     return auctionOp(env, actor, listingId, { op: 'room_presence' });
+  }
+  if ('live' in body && typeof body.live !== 'boolean') {
+    return errorJson(400, 'live_invalid', 'live_invalid');
   }
   return auctionOp(env, actor, listingId, {
     op: 'room_live', live: body.live !== false,
@@ -1238,7 +1958,11 @@ async function handleAuctionAction(
 async function handleIceServers(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/voice/ice-servers');
   if (!isActor(actor)) return actor.error;
-  const parsed = parseIceServers(env.TURN_ICE_SERVERS_JSON);
+  const parsed: unknown = parseIceServers(
+    (env as unknown as Record<string, unknown> | null)
+      ?.TURN_ICE_SERVERS_JSON as string | undefined);
+  if (!isRow(parsed) || !Array.isArray(parsed.iceServers) ||
+      typeof parsed.turn_configured !== 'boolean') fail(500, 'internal_error');
   return jsonNoStore({
     iceServers: parsed.iceServers,
     turn_configured: parsed.turn_configured,
@@ -1251,10 +1975,13 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
 async function startCallForTarget(
   env: Env, actor: Actor, body: Record<string, unknown>,
 ): Promise<Response> {
-  const guard = countrySwitchError(actor, body.country_code);
+  const guard = countrySwitchError(actor, body);
   if (guard) return guard;
+  if ('kind' in body && body.kind !== 'audio' && body.kind !== 'video') {
+    return errorJson(400, 'kind_invalid', 'kind_invalid');
+  }
   const clientCallId = validateClientMsgId(body.client_call_id);
-  if (!clientCallId) {
+  if (!clientCallId || clientCallId !== body.client_call_id) {
     return errorJson(400, 'client_call_id_required', 'client_call_id_required');
   }
   const target = await resolveChatTarget(actor, body);
@@ -1273,50 +2000,71 @@ async function handleMaskedCall(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/listings/masked-call');
   if (!isActor(actor)) return actor.error;
-  const body = await readBody(request) ?? {};
-  const listing = await actor.db.prepare(
-    'SELECT id, seller_id, status, contact_hidden, show_phone FROM listings ' +
+  if (!cleanId(listingId)) return notFound('listing');
+  const body = await readBodyOptional(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const guard = countrySwitchError(actor, body);
+  if (guard) return guard;
+  const listing = firstRow(await actor.db.prepare(
+    'SELECT id, seller_id, status, contact_hidden, show_phone, country_code, deleted_at FROM listings ' +
     'WHERE id = ? AND country_code = ? AND deleted_at IS NULL',
-  ).bind(listingId, actor.user.country_code)
-    .first<{
-      id: string; seller_id: string; status: string;
-      contact_hidden: number; show_phone: number;
-    }>();
-  if (!listing || listing.status !== 'active') return notFound('listing');
+  ).bind(listingId, actor.user.country_code).first());
+  if (!listing || listing.id !== listingId ||
+      listing.country_code !== actor.user.country_code ||
+      !cleanId(listing.seller_id) || listing.deleted_at !== null ||
+      (listing.contact_hidden !== 0 && listing.contact_hidden !== 1) ||
+      (listing.show_phone !== 0 && listing.show_phone !== 1) ||
+      listing.status !== 'active') {
+    return notFound('listing');
+  }
   if (listing.seller_id === actor.user.id) {
     return errorJson(400, 'cannot_call_self', 'cannot_call_self');
   }
   if (listing.contact_hidden === 1 || listing.show_phone === 0) {
     return errorJson(403, 'seller_contact_hidden', 'seller_contact_hidden');
   }
-  const blocked = await actor.db.prepare(
+  const blocked = firstRow(await actor.db.prepare(
     'SELECT 1 AS x FROM blocks WHERE country_code = ? AND ' +
     '((blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?))',
   ).bind(
     actor.user.country_code, actor.user.id, listing.seller_id,
     listing.seller_id, actor.user.id,
-  ).first<{ x: number }>();
-  if (blocked) return errorJson(403, 'messaging_unavailable', 'messaging_unavailable');
+  ).first());
+  if (blocked && blocked.x === 1) {
+    return errorJson(403, 'messaging_unavailable', 'messaging_unavailable');
+  }
   // In-app WebRTC call: no phone number is ever revealed (masked by
   // construction), replacing the legacy telephony stub.
   const response = await startCallForTarget(env, actor, {
     ...body, listing_id: listingId, receiver_id: listing.seller_id,
   });
   if (response.status >= 400) return response;
-  const payload = await response.json() as Record<string, unknown>;
-  return jsonNoStore({ ...payload, masked: true, phone_revealed: false }, response.status);
+  const text = await response.text();
+  if (text.length > 65536) fail(500, 'internal_error');
+  let payload: unknown;
+  try { payload = JSON.parse(text); } catch { fail(500, 'internal_error'); }
+  if (!isRow(payload)) fail(500, 'internal_error');
+  return jsonNoStore(
+    { ...payload, masked: true, phone_revealed: false }, response.status);
 }
 
 async function loadMyCall(
   actor: Actor, callId: string,
 ): Promise<CallRow | null> {
-  const call = await actor.db.prepare(
+  if (!cleanId(callId)) return null;
+  const row = firstRow(await actor.db.prepare(
     'SELECT * FROM calls WHERE id = ? AND country_code = ? ' +
     'AND (caller_id = ? OR callee_id = ?)',
-  ).bind(callId, actor.user.country_code, actor.user.id, actor.user.id)
-    .first<CallRow>();
-  if (!call) return null;
-  return sweepCall(actor.db, call, Date.now());
+  ).bind(callId, actor.user.country_code, actor.user.id, actor.user.id).first());
+  if (!row || row.id !== callId || !callRowOk(row, actor.user.country_code) ||
+      (row.caller_id !== actor.user.id && row.callee_id !== actor.user.id)) {
+    return null;
+  }
+  const swept: unknown = await sweepCall(
+    actor.db, row as unknown as CallRow, Date.now());
+  if (!isRow(swept) || swept.id !== callId ||
+      !callRowOk(swept, actor.user.country_code)) fail(500, 'internal_error');
+  return swept as unknown as CallRow;
 }
 
 async function handleVoice(
@@ -1326,13 +2074,23 @@ async function handleVoice(
   const actor = await requireActor(request, env, 'message', '/api/voice/calls');
   if (!isActor(actor)) return actor.error;
   if (callId === null && method === 'GET') {
-    const { results } = await actor.db.prepare(
+    const guard = countryGuard(actor, undefined, url);
+    if (guard) return guard;
+    const results = rowsOf(await actor.db.prepare(
       'SELECT * FROM calls WHERE country_code = ? AND (caller_id = ? OR callee_id = ?) ' +
       'ORDER BY created_at DESC LIMIT 100',
-    ).bind(actor.user.country_code, actor.user.id, actor.user.id).all<CallRow>();
+    ).bind(actor.user.country_code, actor.user.id, actor.user.id).all(), 100)
+      .filter((r) => callRowOk(r, actor.user.country_code) &&
+        (r.caller_id === actor.user.id || r.callee_id === actor.user.id));
     const now = Date.now();
     const swept: CallRow[] = [];
-    for (const call of results) swept.push(await sweepCall(actor.db, call, now));
+    for (const call of results) {
+      const out: unknown = await sweepCall(
+        actor.db, call as unknown as CallRow, now);
+      if (!isRow(out) || out.id !== call.id ||
+          !callRowOk(out, actor.user.country_code)) fail(500, 'internal_error');
+      swept.push(out as unknown as CallRow);
+    }
     return jsonNoStore({
       country_code: actor.user.country_code,
       calls: swept.map((c) => callView(c, actor.user.id)),
@@ -1353,26 +2111,37 @@ async function handleVoice(
     return jsonNoStore({ call: callView(call, actor.user.id) });
   }
   if (action === 'signals' && method === 'GET') {
-    const afterSeq = intParam(url.searchParams.get('after_seq'), 0);
-    const { results } = await actor.db.prepare(
-      'SELECT seq, from_user_id, type, payload_json, created_at FROM call_signals ' +
+    const afterSeq = intQuery(url, 'after_seq', 0, 0, MAX_SEQ, 'after_seq_invalid');
+    const results = rowsOf(await actor.db.prepare(
+      'SELECT seq, call_id, from_user_id, type, payload_json, created_at, country_code FROM call_signals ' +
       'WHERE call_id = ? AND country_code = ? AND seq > ? ORDER BY seq ASC LIMIT 200',
-    ).bind(callId, actor.user.country_code, afterSeq)
-      .all<Record<string, unknown>>();
+    ).bind(callId, actor.user.country_code, afterSeq).all(), 200);
     return jsonNoStore({
       call_id: callId,
-      signals: results.map((r) => ({
-        seq: r.seq, from_user_id: r.from_user_id, type: r.type,
-        payload: JSON.parse(String(r.payload_json ?? '{}')) as unknown,
-        created_at: r.created_at,
-      })),
+      signals: results
+        .filter((r) => r.call_id === callId &&
+          r.country_code === actor.user.country_code && cleanSeq(r.seq) &&
+          cleanId(r.from_user_id) && cleanText(r.type, 1, 32) &&
+          cleanTs(r.created_at))
+        .map((r) => ({
+          seq: r.seq, from_user_id: r.from_user_id, type: r.type,
+          payload: parseJsonObject(r.payload_json, 65536),
+          created_at: r.created_at,
+        })),
     });
   }
   if (method !== 'POST') return methodNotAllowed(['GET', 'POST']);
-  const body = await readBody(request) ?? {};
+  const body = await readBodyOptional(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const guard = countrySwitchError(actor, body);
+  if (guard) return guard;
   if (action === 'signal') {
-    const parsed = validateSignal(body);
-    if ('error' in parsed) return errorJson(400, parsed.error, parsed.error);
+    const parsed: unknown = validateSignal(body);
+    if (!isRow(parsed)) fail(500, 'internal_error');
+    if ('error' in parsed) {
+      if (!cleanText(parsed.error, 1, 64)) fail(500, 'internal_error');
+      return errorJson(400, parsed.error, parsed.error);
+    }
     return chatOp(env, actor, call.conversation_id, {
       op: 'call_signal', call_id: callId, signal: body,
     });
@@ -1380,8 +2149,8 @@ async function handleVoice(
   if (action === 'respond' || action === 'end') {
     const act = action === 'end'
       ? (call.state === 'ringing' && call.caller_id === actor.user.id ? 'cancel' : 'end')
-      : String(body.action ?? '');
-    if (!['accept', 'reject', 'cancel', 'end', 'fail'].includes(act)) {
+      : body.action;
+    if (!['accept', 'reject', 'cancel', 'end', 'fail'].includes(String(act))) {
       return errorJson(400, 'call_action_invalid', 'call_action_invalid');
     }
     return chatOp(env, actor, call.conversation_id, {
@@ -1395,17 +2164,19 @@ async function handleVoice(
 async function handleWsChat(request: Request, env: Env, url: URL): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/ws/chat');
   if (!isActor(actor)) return actor.error;
-  const conversationId = url.searchParams.get('conversation_id') ?? '';
-  if (!conversationId) {
+  const conversationId = singleParam(url, 'conversation_id', 'conversation_invalid');
+  if (conversationId === null || conversationId === '') {
     return errorJson(400, 'conversation_required', 'conversation_required');
+  }
+  if (!cleanId(conversationId)) {
+    return errorJson(400, 'conversation_invalid', 'conversation_invalid');
   }
   const mine = await myParticipant(actor, conversationId);
   if (!mine) return notFound('conversation');
-  if (!env.CHAT_DO) return errorJson(503, 'chat_not_configured', 'chat_not_configured');
-  const stub = env.CHAT_DO.get(
-    env.CHAT_DO.idFromName(doName(actor.user.country_code, 'chat', conversationId)),
-  );
-  return stub.fetch(new Request('https://do/__ws', {
+  const stub = doStub(env, 'chat',
+    doName(actor.user.country_code, 'chat', conversationId));
+  if (!stub) return errorJson(503, 'chat_not_configured', 'chat_not_configured');
+  return doFetch(stub, new Request('https://do/__ws', {
     headers: {
       upgrade: request.headers.get('upgrade') ?? '',
       'x-actor-id': actor.user.id,
@@ -1421,17 +2192,18 @@ async function handleWsAuction(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'bids', '/api/ws/auctions');
   if (!isActor(actor)) return actor.error;
-  const auction = await actor.db.prepare(
-    'SELECT id FROM auctions WHERE listing_id = ? AND country_code = ?',
-  ).bind(listingId, actor.user.country_code).first<{ id: string }>();
-  if (!auction) return notFound('auction');
-  if (!env.AUCTION_DO) {
-    return errorJson(503, 'auction_not_configured', 'auction_not_configured');
+  if (!cleanId(listingId)) return notFound('auction');
+  const auction = firstRow(await actor.db.prepare(
+    'SELECT id, listing_id, country_code FROM auctions WHERE listing_id = ? AND country_code = ?',
+  ).bind(listingId, actor.user.country_code).first());
+  if (!auction || !cleanId(auction.id) || auction.listing_id !== listingId ||
+      auction.country_code !== actor.user.country_code) {
+    return notFound('auction');
   }
-  const stub = env.AUCTION_DO.get(
-    env.AUCTION_DO.idFromName(doName(actor.user.country_code, 'auction', listingId)),
-  );
-  return stub.fetch(new Request('https://do/__ws', {
+  const stub = doStub(env, 'auction',
+    doName(actor.user.country_code, 'auction', listingId));
+  if (!stub) return errorJson(503, 'auction_not_configured', 'auction_not_configured');
+  return doFetch(stub, new Request('https://do/__ws', {
     headers: {
       upgrade: request.headers.get('upgrade') ?? '',
       'x-actor-id': actor.user.id,
@@ -1443,7 +2215,7 @@ async function handleWsAuction(
 }
 
 // --- Dispatcher ---------------------------------------------------------------------
-export async function handlePhase4Route(
+async function handlePhase4RouteInner(
   request: Request, env: Env, url: URL,
 ): Promise<Response | null> {
   const { pathname } = url;
@@ -1475,7 +2247,7 @@ export async function handlePhase4Route(
     }
     if (rest.length === 3 && rest[0] === 'conversations' && rest[2] === 'pinned') {
       return method === 'GET'
-        ? handlePinnedMessages(request, env, rest[1] as string)
+        ? handlePinnedMessages(request, env, url, rest[1] as string)
         : methodNotAllowed(['GET']);
     }
     if (rest.length === 3 && rest[0] === 'conversations' && rest[2] === 'state') {
@@ -1490,27 +2262,41 @@ export async function handlePhase4Route(
       if (!isActor(actor)) return actor.error;
       const mine = await myParticipant(actor, rest[1] as string);
       if (!mine) return notFound('conversation');
-      const body = await readBody(request) ?? {};
-      return chatOp(env, actor, rest[1] as string, rest[2] === 'typing'
-        ? { op: 'typing', typing: body.typing !== false }
-        : {
-          op: 'receipts',
-          ...(typeof body.delivered_seq === 'number'
-            ? { delivered_seq: body.delivered_seq } : {}),
-          ...(typeof body.read_seq === 'number' ? { read_seq: body.read_seq } : {}),
-        });
+      const body = await readBodyOptional(request);
+      if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+      const guard = countrySwitchError(actor, body);
+      if (guard) return guard;
+      if (rest[2] === 'typing') {
+        if ('typing' in body && typeof body.typing !== 'boolean') {
+          return errorJson(400, 'typing_invalid', 'typing_invalid');
+        }
+        return chatOp(env, actor, rest[1] as string,
+          { op: 'typing', typing: body.typing !== false });
+      }
+      if (('delivered_seq' in body && !cleanSeq(body.delivered_seq)) ||
+          ('read_seq' in body && !cleanSeq(body.read_seq)) ||
+          (!('delivered_seq' in body) && !('read_seq' in body))) {
+        return errorJson(400, 'seq_invalid', 'seq_invalid');
+      }
+      return chatOp(env, actor, rest[1] as string, {
+        op: 'receipts',
+        ...('delivered_seq' in body ? { delivered_seq: body.delivered_seq } : {}),
+        ...('read_seq' in body ? { read_seq: body.read_seq } : {}),
+      });
     }
     if (rest.length === 2 && rest[0] === 'messages' && method === 'GET') {
       const actor = await requireActor(request, env, 'message', pathname);
       if (!isActor(actor)) return actor.error;
       const mine = await myParticipant(actor, rest[1] as string);
       if (!mine) return notFound('conversation');
+      const beforeRaw = singleParam(url, 'before_seq', 'before_seq_invalid');
       return chatOp(env, actor, rest[1] as string, {
         op: 'sync',
-        after_seq: intParam(url.searchParams.get('after_seq'), 0),
-        ...(url.searchParams.get('before_seq')
-          ? { before_seq: intParam(url.searchParams.get('before_seq'), 0) } : {}),
-        limit: intParam(url.searchParams.get('limit'), 100),
+        after_seq: intQuery(url, 'after_seq', 0, 0, MAX_SEQ, 'after_seq_invalid'),
+        ...(beforeRaw !== null && beforeRaw !== ''
+          ? { before_seq: intQuery(url, 'before_seq', 0, 0, MAX_SEQ, 'before_seq_invalid') }
+          : {}),
+        limit: intQuery(url, 'limit', 100, 1, 200, 'limit_invalid', true),
       });
     }
     if (rest.length === 2 && rest[0] === 'guardian' && rest[1] === 'check') {
@@ -1654,4 +2440,29 @@ export async function handlePhase4Route(
   }
 
   return null;
+}
+
+
+const OWNED_PREFIXES = [
+  '/api/chat', '/api/blocks', '/api/auctions', '/api/voice', '/api/ws',
+];
+export async function handlePhase4Route(
+  request: Request, env: Env, url: URL,
+): Promise<Response | null> {
+  try {
+    return await handlePhase4RouteInner(request, env, url);
+  } catch (err) {
+    // Containment for our routes only: unknown routes still return
+    // null so the router can fall through to the next module.
+    const pathname = typeof url?.pathname === 'string' ? url.pathname : '';
+    const owned = OWNED_PREFIXES.some(
+      (p) => pathname === p || pathname.startsWith(`${p}/`)) ||
+      pathname === '/api/inbox/intents' ||
+      /^\/api\/listings\/[^/]+\/masked-call$/.test(pathname);
+    if (!owned) return null;
+    if (err instanceof RouteError) {
+      return errorJson(err.status, err.code, err.code, err.extra);
+    }
+    return internalError();
+  }
 }
