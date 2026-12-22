@@ -46,6 +46,51 @@ export const MFA_ISSUER_DEFAULT = 'Alhrajplus';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+// Malformed-input hardening (2026-12-22 audit): every exported function
+// reads only OWN data properties (inherited fields and accessors are
+// treated as absent/invalid, never invoked), validates identity/time/
+// count inputs fail-closed, and bounds attacker-controlled lengths.
+// Valid inputs (plain DB rows / plain option objects) behave exactly
+// as before.
+const INVALID = Symbol('invalid');
+const MAX_NOW_MS = 253402300799999; // 9999-12-31T23:59:59.999Z
+const BAD_TEXT = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/;
+const FORMAT_CHARS = /[\u00ad\u200b-\u200f\u2060\ufeff]/g;
+
+function own(obj, key) {
+  if (obj === INVALID) return INVALID;
+  if (!obj || typeof obj !== 'object') return INVALID;
+  try {
+    const d = Object.getOwnPropertyDescriptor(obj, key);
+    if (!d) return undefined;
+    return 'value' in d ? d.value : INVALID;
+  } catch {
+    return INVALID;
+  }
+}
+
+function optionsOrInvalid(options) {
+  if (options === undefined) return {};
+  if (!options || typeof options !== 'object' || Array.isArray(options)) return INVALID;
+  return options;
+}
+
+function isValidUserId(v) {
+  if (typeof v === 'string') {
+    return v.length >= 1 && v.length <= 128 && v.trim().length > 0 && !BAD_TEXT.test(v);
+  }
+  return Number.isSafeInteger(v) && v >= 0;
+}
+
+function isValidNowMs(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_NOW_MS;
+}
+
+function isValidText(v, maxLength) {
+  return typeof v === 'string' && v.trim().length >= 1
+    && v.length <= maxLength && !BAD_TEXT.test(v);
+}
+
 // ---------------------------------------------------------------------------
 // Small encoding helpers (base64url / base32), constant-time compare.
 // Duplicated in miniature from auth.mjs on purpose: slices stay independent
@@ -59,7 +104,7 @@ function bytesToB64Url(bytes) {
 }
 
 function b64UrlToBytes(s) {
-  if (typeof s !== 'string' || !/^[A-Za-z0-9_-]*$/.test(s)) return null;
+  if (typeof s !== 'string' || s.length > 4096 || !/^[A-Za-z0-9_-]*$/.test(s)) return null;
   const b64 = s.replaceAll('-', '+').replaceAll('_', '/');
   const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
   try {
@@ -75,15 +120,24 @@ function b64UrlToBytes(s) {
 // Standard base64 (with padding / + /), as produced by `openssl rand
 // -base64 32` for MFA_ENCRYPTION_KEY. Also accepts base64url.
 function b64ToBytes(s) {
-  if (typeof s !== 'string') return null;
-  const t = s.trim();
-  if (!/^[A-Za-z0-9+/=_-]+$/.test(t)) return null;
+  if (typeof s !== 'string' || s.length > 256) return null;
+  const t = s.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
+  // Exactly one alphabet (standard or url), padding only at the end in
+  // a canonical position; mixed alphabets are not a real key encoding.
+  const standard = /^[A-Za-z0-9+/]+={0,2}$/.test(t);
+  const url = /^[A-Za-z0-9_-]+={0,2}$/.test(t);
+  if (!standard && !url) return null;
+  if (t.includes('=') && t.length % 4 !== 0) return null;
   return b64UrlToBytes(t.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''));
 }
 
 export function timingSafeEqualBytes(a, b) {
-  const x = a instanceof Uint8Array ? a : new Uint8Array(0);
-  const y = b instanceof Uint8Array ? b : new Uint8Array(0);
+  // Non-byte inputs are never "equal": coercing both sides to empty
+  // arrays made timingSafeEqualBytes('abc', 'xyz') return true.
+  if (!(a instanceof Uint8Array) || !(b instanceof Uint8Array)) return false;
+  if (a.length > 65536 || b.length > 65536) return false;
+  const x = a;
+  const y = b;
   const len = Math.max(x.length, y.length);
   let diff = x.length ^ y.length;
   for (let i = 0; i < len; i++) {
@@ -93,7 +147,8 @@ export function timingSafeEqualBytes(a, b) {
 }
 
 function timingSafeEqualString(a, b) {
-  return timingSafeEqualBytes(encoder.encode(String(a)), encoder.encode(String(b)));
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  return timingSafeEqualBytes(encoder.encode(a), encoder.encode(b));
 }
 
 function randomBytes(n) {
@@ -117,7 +172,8 @@ function randomId() {
 const B32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 export function base32Encode(bytes) {
-  const input = bytes instanceof Uint8Array ? bytes : new Uint8Array(0);
+  if (!(bytes instanceof Uint8Array) || bytes.length > 4096) return null;
+  const input = bytes;
   let out = '';
   let bits = 0;
   let value = 0;
@@ -134,7 +190,10 @@ export function base32Encode(bytes) {
 }
 
 export function base32Decode(raw) {
-  if (typeof raw !== 'string') return null;
+  if (typeof raw !== 'string' || raw.length > 1024) return null;
+  // ASCII only before upper-casing: Unicode case folding fabricates
+  // alphabet letters (sharp-s -> SS, ligature ff -> FF).
+  if (!/^[A-Za-z2-7\t\n\r -]*=*$/.test(raw)) return null;
   const s = raw.toUpperCase().replace(/[\s-]/g, '').replace(/=+$/, '');
   if (s.length === 0 || !/^[A-Z2-7]+$/.test(s)) return null;
   // Valid unpadded lengths mod 8 are 0,2,4,5,7; 1,3,6 cannot encode bytes.
@@ -150,7 +209,11 @@ export function base32Decode(raw) {
       bits -= 8;
     }
   }
-  return new Uint8Array(out);
+  const bytes = new Uint8Array(out);
+  // Canonical form only: non-zero trailing pad bits (MZ vs MY) are a
+  // second encoding of the same secret and are rejected.
+  if (base32Encode(bytes) !== s) return null;
+  return bytes;
 }
 
 // 160-bit secret -> 32 base32 chars. Returned as base32 because that is
@@ -160,8 +223,10 @@ export function generateTotpSecret() {
 }
 
 function secretToBytes(secret) {
-  if (secret instanceof Uint8Array) return secret.length > 0 ? secret : null;
-  return base32Decode(secret);
+  // 80..512-bit secrets only: generated secrets are 160-bit; a 1-byte
+  // "secret" from a corrupt row must not verify codes.
+  const bytes = secret instanceof Uint8Array ? secret : base32Decode(secret);
+  return bytes && bytes.length >= 10 && bytes.length <= 64 ? bytes : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -172,25 +237,29 @@ function secretToBytes(secret) {
 // ---------------------------------------------------------------------------
 
 function normalizeAlgorithm(raw) {
-  const a = String(raw ?? 'SHA1').toUpperCase().replace(/[-_]/g, '');
+  if (raw === undefined) return 'SHA-1';
+  if (typeof raw !== 'string' || raw.length > 16) return null;
+  const a = raw.trim().toUpperCase().replace(/[-_]/g, '');
   if (a === 'SHA1') return 'SHA-1';
   if (a === 'SHA256') return 'SHA-256';
   return null;
 }
 
 export async function hotp(secret, counter, options = {}) {
+  const opts = optionsOrInvalid(options);
   const keyBytes = secretToBytes(secret);
-  const algorithm = normalizeAlgorithm(options.algorithm);
-  const digits = options.digits ?? TOTP_DIGITS;
+  const algorithm = normalizeAlgorithm(own(opts, 'algorithm'));
+  const digitsRaw = own(opts, 'digits');
+  const digits = digitsRaw === undefined ? TOTP_DIGITS : digitsRaw;
   if (!keyBytes || !algorithm) return null;
   if (!Number.isInteger(digits) || digits < 6 || digits > 10) return null;
+  // Counter is an integer in the 64-bit HOTP space; strings/booleans/
+  // arrays are not coerced, and >= 2^64 must not wrap to a low counter.
   let c;
-  try {
-    c = typeof counter === 'bigint' ? counter : BigInt(counter);
-  } catch {
-    return null;
-  }
-  if (c < 0n) return null;
+  if (typeof counter === 'bigint') c = counter;
+  else if (Number.isSafeInteger(counter) && counter >= 0) c = BigInt(counter);
+  else return null;
+  if (c < 0n || c > 18446744073709551615n) return null;
   const msg = new Uint8Array(8);
   new DataView(msg.buffer).setBigUint64(0, c, false); // 8-byte big-endian
   const key = await crypto.subtle.importKey(
@@ -207,19 +276,39 @@ export async function hotp(secret, counter, options = {}) {
 }
 
 export function totpCounter(nowMs, periodSeconds = TOTP_PERIOD_SECONDS) {
-  if (!Number.isFinite(nowMs) || nowMs < 0) return null;
-  return Math.floor(nowMs / 1000 / periodSeconds);
+  if (!isValidNowMs(nowMs)) return null;
+  if (typeof periodSeconds !== 'number' || !Number.isFinite(periodSeconds)
+      || periodSeconds < 1 || periodSeconds > 86400) return null;
+  const counter = Math.floor(nowMs / 1000 / periodSeconds);
+  return Number.isSafeInteger(counter) ? counter : null;
 }
 
 export async function totp(secret, nowMs, options = {}) {
-  const counter = totpCounter(nowMs, options.periodSeconds ?? TOTP_PERIOD_SECONDS);
+  const opts = optionsOrInvalid(options);
+  const periodRaw = own(opts, 'periodSeconds');
+  const counter = totpCounter(nowMs, periodRaw === undefined ? TOTP_PERIOD_SECONDS : periodRaw);
   if (counter === null) return null;
   return hotp(secret, counter, options);
 }
 
 export function normalizeTotpCode(raw, digits = TOTP_DIGITS) {
-  if (typeof raw !== 'string' && typeof raw !== 'number') return null;
-  const s = String(raw).replace(/[\s-]/g, '');
+  if (!Number.isInteger(digits) || digits < 6 || digits > 10) return null;
+  if (typeof raw === 'number') {
+    if (!Number.isSafeInteger(raw) || raw < 0) return null;
+    raw = String(raw);
+  }
+  if (typeof raw !== 'string' || raw.length > 64) return null;
+  // Fold Arabic-Indic (U+0660-0669), Eastern Arabic (U+06F0-06F9) and
+  // fullwidth (U+FF10-FF19) digits to ASCII: an Egyptian/Gulf keyboard
+  // typing the correct code must not read as malformed and burn one of
+  // the 5 lockout attempts. Folding only maps digit glyphs 1:1, so a
+  // wrong code stays wrong.
+  const folded = String(raw).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const cp = ch.codePointAt(0);
+    const zero = cp >= 0xff10 ? 0xff10 : cp >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(cp - zero);
+  });
+  const s = folded.replace(FORMAT_CHARS, '').replace(/[\s-]/g, '');
   return new RegExp(`^\\d{${digits}}$`).test(s) ? s : null;
 }
 
@@ -230,21 +319,35 @@ export function normalizeTotpCode(raw, digits = TOTP_DIGITS) {
 // MUST persist `counter` as the new last_counter (conditionally, see the
 // migration) before treating the login as complete.
 export async function verifyTotp(input) {
-  const {
-    secret, code, nowMs,
-    lastCounter = null,
-    windowSteps = TOTP_WINDOW_STEPS,
-    digits = TOTP_DIGITS,
-    algorithm,
-    periodSeconds = TOTP_PERIOD_SECONDS,
-  } = input ?? {};
+  const secret = own(input, 'secret');
+  const code = own(input, 'code');
+  const nowMs = own(input, 'nowMs');
+  const lastCounterRaw = own(input, 'lastCounter');
+  const lastCounter = lastCounterRaw === undefined ? null : lastCounterRaw;
+  const windowRaw = own(input, 'windowSteps');
+  const windowSteps = windowRaw === undefined ? TOTP_WINDOW_STEPS : windowRaw;
+  const digitsRaw = own(input, 'digits');
+  const digits = digitsRaw === undefined ? TOTP_DIGITS : digitsRaw;
+  const algorithm = own(input, 'algorithm');
+  const periodRaw = own(input, 'periodSeconds');
+  const periodSeconds = periodRaw === undefined ? TOTP_PERIOD_SECONDS : periodRaw;
   const submitted = normalizeTotpCode(code, digits);
-  if (!submitted) return { ok: false, reason: 'malformed', counter: null };
+  if (!submitted || secret === INVALID) {
+    return { ok: false, reason: 'malformed', counter: null };
+  }
   if (!secretToBytes(secret)) return { ok: false, reason: 'bad_secret', counter: null };
   const current = totpCounter(nowMs, periodSeconds);
   if (current === null) return { ok: false, reason: 'malformed', counter: null };
-  const window = Number.isInteger(windowSteps) && windowSteps >= 0 && windowSteps <= 2
-    ? windowSteps : TOTP_WINDOW_STEPS;
+  // Hostile configuration is malformed, never silently widened (a
+  // string windowSteps used to fall back to the +/-1 default) and a
+  // corrupt lastCounter (NaN) must not disable replay protection.
+  if (!Number.isInteger(windowSteps) || windowSteps < 0 || windowSteps > 2
+      || !normalizeAlgorithm(algorithm)
+      || (lastCounter !== null
+        && !(Number.isSafeInteger(lastCounter) && lastCounter >= 0))) {
+    return { ok: false, reason: 'malformed', counter: null };
+  }
+  const window = windowSteps;
   // Check every counter in the window (no early exit on match position).
   let matched = null;
   for (let delta = -window; delta <= window; delta++) {
@@ -261,14 +364,22 @@ export async function verifyTotp(input) {
 }
 
 export function buildOtpauthUri(input) {
-  const {
-    secretBase32, account,
-    issuer = MFA_ISSUER_DEFAULT,
-    algorithm = 'SHA1',
-    digits = TOTP_DIGITS,
-    periodSeconds = TOTP_PERIOD_SECONDS,
-  } = input ?? {};
-  if (!base32Decode(secretBase32) || typeof account !== 'string' || !account.trim()) {
+  const secretBase32 = own(input, 'secretBase32');
+  const account = own(input, 'account');
+  const issuerRaw = own(input, 'issuer');
+  const issuer = issuerRaw === undefined ? MFA_ISSUER_DEFAULT : issuerRaw;
+  const algorithm = own(input, 'algorithm');
+  const digitsRaw = own(input, 'digits');
+  const digits = digitsRaw === undefined ? TOTP_DIGITS : digitsRaw;
+  const periodRaw = own(input, 'periodSeconds');
+  const periodSeconds = periodRaw === undefined ? TOTP_PERIOD_SECONDS : periodRaw;
+  // A URI the authenticator reads differently from the verifier (bad
+  // digits/period), a weak secret, or bidi/control spoofing in the
+  // label must never be issued.
+  if (!secretToBytes(secretBase32) || !isValidText(account, 254)
+      || !isValidText(issuer, 64)
+      || !Number.isInteger(digits) || digits < 6 || digits > 10
+      || !Number.isInteger(periodSeconds) || periodSeconds < 1 || periodSeconds > 86400) {
     return null;
   }
   const algo = normalizeAlgorithm(algorithm);
@@ -322,15 +433,18 @@ async function importAesKey(rawKey) {
 }
 
 function aadFor(userId) {
-  return encoder.encode(`alhrajplus:mfa:v1:${String(userId ?? '')}`);
+  return encoder.encode(`alhrajplus:mfa:v1:${String(userId)}`);
 }
 
 export async function encryptTotpSecret(secretBase32, rawKey, options = {}) {
-  if (!base32Decode(secretBase32)) return null;
+  // The AAD user binding is mandatory: encrypting under an empty user
+  // id would let a copied row decrypt for any other account.
+  const userId = own(optionsOrInvalid(options), 'userId');
+  if (!secretToBytes(secretBase32) || !isValidUserId(userId)) return null;
   const key = await importAesKey(rawKey); // throws MfaConfigError (503)
   const iv = randomBytes(12);
   const ct = new Uint8Array(await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: aadFor(options.userId) },
+    { name: 'AES-GCM', iv, additionalData: aadFor(userId) },
     key,
     encoder.encode(secretBase32.toUpperCase().replace(/[\s-]/g, '')),
   ));
@@ -342,18 +456,20 @@ export async function encryptTotpSecret(secretBase32, rawKey, options = {}) {
 // callers can answer an honest 503 instead of "wrong code".
 export async function decryptTotpSecret(stored, rawKey, options = {}) {
   const key = await importAesKey(rawKey);
-  if (typeof stored !== 'string') return null;
+  const userId = own(optionsOrInvalid(options), 'userId');
+  if (!isValidUserId(userId)) return null;
+  if (typeof stored !== 'string' || stored.length > 1024) return null;
   const parts = stored.split('.');
   if (parts.length !== 3 || parts[0] !== 'v1') return null;
   const iv = b64UrlToBytes(parts[1]);
   const ct = b64UrlToBytes(parts[2]);
-  if (!iv || iv.length !== 12 || !ct || ct.length < 17) return null;
+  if (!iv || iv.length !== 12 || !ct || ct.length < 17 || ct.length > 256) return null;
   try {
     const plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv, additionalData: aadFor(options.userId) }, key, ct,
+      { name: 'AES-GCM', iv, additionalData: aadFor(userId) }, key, ct,
     );
     const secret = decoder.decode(plain);
-    return base32Decode(secret) ? secret : null;
+    return secretToBytes(secret) ? secret : null;
   } catch {
     return null; // GCM tag mismatch: tampered, wrong key, or wrong user
   }
@@ -370,8 +486,12 @@ export async function decryptTotpSecret(stored, rawKey, options = {}) {
 const RECOVERY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I/L/O/0/1
 
 export function normalizeRecoveryCode(raw) {
-  if (typeof raw !== 'string') return null;
-  const s = raw.toUpperCase().replace(/[\s-]/g, '');
+  if (typeof raw !== 'string' || raw.length > 64) return null;
+  // ASCII only before upper-casing (ligature ff -> FF fabricated a
+  // valid-looking code); zero-width paste artifacts are stripped.
+  const stripped = raw.replace(FORMAT_CHARS, '');
+  if (!/^[A-Za-z2-9\t\n\r -]*$/.test(stripped)) return null;
+  const s = stripped.toUpperCase().replace(/[\s-]/g, '');
   return /^[A-Z2-9]{16}$/.test(s) ? s : null;
 }
 
@@ -388,8 +508,17 @@ async function hashRecoveryCode(userId, normalized, saltBytes) {
 }
 
 export async function generateRecoveryCodes(userId, options = {}) {
-  const count = options.count ?? RECOVERY_CODE_COUNT;
-  const nowMs = options.nowMs ?? null;
+  const opts = optionsOrInvalid(options);
+  const countRaw = own(opts, 'count');
+  const count = countRaw === undefined ? RECOVERY_CODE_COUNT : countRaw;
+  const nowRaw = own(opts, 'nowMs');
+  const nowMs = nowRaw === undefined ? null : nowRaw;
+  // Programmer-error inputs throw instead of returning an empty set a
+  // caller could persist over the user's existing recovery codes.
+  if (!isValidUserId(userId) || !Number.isInteger(count) || count < 1 || count > 50
+      || (nowMs !== null && !isValidNowMs(nowMs))) {
+    throw new RangeError('generateRecoveryCodes: invalid userId, count, or nowMs');
+  }
   const codes = [];
   const records = [];
   for (let i = 0; i < count; i++) {
@@ -420,28 +549,48 @@ export async function generateRecoveryCodes(userId, options = {}) {
 // consume conditionally (UPDATE ... WHERE id=? AND used_at IS NULL and
 // check rows-affected) so two parallel requests cannot spend one code.
 export async function verifyRecoveryCode(input) {
-  const { records, userId, code, nowMs } = input ?? {};
+  const records = own(input, 'records');
+  const userId = own(input, 'userId');
+  const code = own(input, 'code');
+  const nowMs = own(input, 'nowMs');
   const normalized = normalizeRecoveryCode(code);
-  if (!normalized || !Array.isArray(records)) {
-    return { ok: false, reason: 'malformed', records: records ?? [], recordId: null };
+  if (!normalized || !Array.isArray(records) || records.length > 1000
+      || !isValidUserId(userId) || !isValidNowMs(nowMs)) {
+    return {
+      ok: false, reason: 'malformed',
+      records: Array.isArray(records) ? records : [], recordId: null,
+    };
   }
   let matchedId = null;
+  let hasMatch = false;
   for (const record of records) {
-    if (!record || record.user_id !== userId || record.used_at !== null) continue;
-    const parts = typeof record.code_hash === 'string' ? record.code_hash.split(':') : [];
+    if (!record || typeof record !== 'object') continue;
+    if (own(record, 'user_id') !== userId || own(record, 'used_at') !== null) continue;
+    const codeHash = own(record, 'code_hash');
+    const parts = typeof codeHash === 'string' && codeHash.length <= 256
+      ? codeHash.split(':') : [];
     if (parts.length !== 3 || parts[0] !== 'v1') continue;
     const salt = b64UrlToBytes(parts[1]);
     const storedHash = b64UrlToBytes(parts[2]);
-    if (!salt || !storedHash) continue;
+    // Exact generated shape only: an empty/short salt record is not a
+    // weaker-but-valid credential.
+    if (!salt || salt.length !== 16 || !storedHash || storedHash.length !== 32) continue;
+    const id = own(record, 'id');
+    if (!(typeof id === 'string' && id.length >= 1 && id.length <= 128)
+        && !Number.isSafeInteger(id)) continue;
     const candidate = await hashRecoveryCode(userId, normalized, salt);
-    if (timingSafeEqualBytes(candidate, storedHash)) matchedId = record.id;
+    if (timingSafeEqualBytes(candidate, storedHash)) {
+      matchedId = id; // id 0 is a real id; track the match separately
+      hasMatch = true;
+    }
   }
-  if (!matchedId) return { ok: false, reason: 'mismatch', records, recordId: null };
+  if (!hasMatch) return { ok: false, reason: 'mismatch', records, recordId: null };
   return {
     ok: true,
     reason: 'ok',
     recordId: matchedId,
-    records: records.map((r) => (r.id === matchedId ? { ...r, used_at: nowMs } : r)),
+    records: records.map((r) => (r && typeof r === 'object' && own(r, 'id') === matchedId
+      ? { ...cloneRecord(r), used_at: nowMs } : r)),
   };
 }
 
@@ -449,13 +598,15 @@ export async function verifyRecoveryCode(input) {
 // replaces the old one wholesale. Caller MUST delete old rows and insert
 // these in a single D1 transaction/batch, or old codes survive.
 export async function regenerateRecoveryCodes(input) {
-  const { userId, nowMs, previousRecords = [] } = input ?? {};
+  const userId = own(input, 'userId');
+  const nowMs = own(input, 'nowMs');
+  const previousRecords = own(input, 'previousRecords');
   const fresh = await generateRecoveryCodes(userId, { nowMs });
-  return {
-    codes: fresh.codes,
-    records: fresh.records,
-    invalidatedCount: Array.isArray(previousRecords) ? previousRecords.length : 0,
-  };
+  let invalidatedCount = 0;
+  try {
+    if (Array.isArray(previousRecords)) invalidatedCount = previousRecords.length;
+  } catch { invalidatedCount = 0; }
+  return { codes: fresh.codes, records: fresh.records, invalidatedCount };
 }
 
 // ---------------------------------------------------------------------------
@@ -469,24 +620,60 @@ export async function regenerateRecoveryCodes(input) {
 // ---------------------------------------------------------------------------
 
 function cloneRecord(record) {
-  return record ? { ...record } : null;
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
+  const out = {};
+  let keys;
+  try { keys = Reflect.ownKeys(record); } catch { return null; }
+  for (const key of keys) {
+    let d;
+    try { d = Object.getOwnPropertyDescriptor(record, key); } catch { continue; }
+    if (!d || !d.enumerable || !('value' in d)) continue; // never invoke getters
+    Object.defineProperty(out, key, {
+      value: d.value, enumerable: true, writable: true, configurable: true,
+    });
+  }
+  return out;
 }
 
 function isLocked(record, nowMs) {
-  return record.locked_until !== null && record.locked_until !== undefined
-    && record.locked_until > nowMs;
+  const lockedUntil = own(record, 'locked_until');
+  if (lockedUntil === null || lockedUntil === undefined) return false;
+  // A corrupt lock timestamp fails closed (locked), never open.
+  if (!isValidNowMs(lockedUntil)) return true;
+  return lockedUntil > nowMs;
+}
+
+function isEnabledRecord(record) {
+  const enabledAt = own(record, 'enabled_at');
+  return typeof enabledAt === 'number' && Number.isFinite(enabledAt)
+    && enabledAt > 0 && enabledAt <= MAX_NOW_MS;
+}
+
+function hasEnabledMarker(record) {
+  const enabledAt = own(record, 'enabled_at');
+  return enabledAt !== null && enabledAt !== undefined;
+}
+
+function sanitizedFailedAttempts(record) {
+  const v = own(record, 'failed_attempts');
+  if (Number.isSafeInteger(v) && v >= 0) return Math.min(v, 1000000);
+  if (v === null || v === undefined) return 0;
+  // Corrupt counter (NaN/negative/string) counts as already at the
+  // limit so the next failure locks instead of never locking.
+  return MFA_MAX_FAILED_ATTEMPTS;
 }
 
 // Applies one failed attempt: increments the counter, locks at the limit.
 // An expired lock resets the counter before counting the new failure.
 function registerFailure(record, nowMs) {
   const next = cloneRecord(record);
-  if (next.locked_until !== null && next.locked_until !== undefined
-      && next.locked_until <= nowMs) {
-    next.failed_attempts = 0;
+  const lockedUntil = own(record, 'locked_until');
+  let attempts = sanitizedFailedAttempts(record);
+  if (isValidNowMs(lockedUntil) && lockedUntil <= nowMs) {
+    attempts = 0;
     next.locked_until = null;
   }
-  next.failed_attempts = (next.failed_attempts ?? 0) + 1;
+  next.failed_attempts = attempts + 1;
   if (next.failed_attempts >= MFA_MAX_FAILED_ATTEMPTS) {
     next.locked_until = nowMs + MFA_LOCKOUT_MS;
   }
@@ -504,16 +691,16 @@ function registerSuccess(record, nowMs, counter) {
 }
 
 function failureResult(reason, record, nowMs) {
-  const locked = isLocked(record, nowMs);
+  const locked = record ? isLocked(record, nowMs) : false;
+  const attempts = record ? sanitizedFailedAttempts(record) : 0;
+  const lockedUntil = record ? own(record, 'locked_until') : null;
   return {
     ok: false,
     reason: locked && reason !== 'locked' ? 'locked' : reason,
     record,
-    failedAttempts: record?.failed_attempts ?? 0,
-    attemptsRemaining: Math.max(
-      0, MFA_MAX_FAILED_ATTEMPTS - (record?.failed_attempts ?? 0),
-    ),
-    lockedUntil: record?.locked_until ?? null,
+    failedAttempts: attempts,
+    attemptsRemaining: Math.max(0, MFA_MAX_FAILED_ATTEMPTS - attempts),
+    lockedUntil: isValidNowMs(lockedUntil) ? lockedUntil : null,
   };
 }
 
@@ -521,22 +708,34 @@ function failureResult(reason, record, nowMs) {
 // and refuses (409) to silently replace an ACTIVE enrollment; replacing a
 // still-pending one is allowed (user lost the QR before confirming).
 export async function beginMfaEnrollment(input) {
-  const {
-    userId, accountLabel, encryptionKey, nowMs,
-    issuer = MFA_ISSUER_DEFAULT, existingRecord = null,
-  } = input ?? {};
-  if (!userId || typeof accountLabel !== 'string' || !accountLabel.trim()) {
+  const userId = own(input, 'userId');
+  const accountLabel = own(input, 'accountLabel');
+  const encryptionKey = own(input, 'encryptionKey');
+  const nowMs = own(input, 'nowMs');
+  const issuerRaw = own(input, 'issuer');
+  const issuer = issuerRaw === undefined ? MFA_ISSUER_DEFAULT : issuerRaw;
+  const existingRaw = own(input, 'existingRecord');
+  const existingRecord = existingRaw === undefined ? null : existingRaw;
+  if (!isValidUserId(userId) || !isValidText(accountLabel, 254)
+      || !isValidText(issuer, 64) || !isValidNowMs(nowMs)
+      || (existingRecord !== null
+        && (typeof existingRecord !== 'object' || Array.isArray(existingRecord)))) {
     return { ok: false, status: 400, reason: 'malformed' };
   }
   if (!isMfaEncryptionConfigured(encryptionKey)) {
     return { ok: false, status: 503, reason: 'encryption_unavailable' };
   }
-  if (existingRecord && existingRecord.enabled_at !== null
-      && existingRecord.enabled_at !== undefined) {
+  // Any enabled marker (even a corrupt one) blocks silent replacement
+  // of a possibly-active enrollment.
+  if (existingRecord && hasEnabledMarker(existingRecord)) {
     return { ok: false, status: 409, reason: 'already_enabled' };
   }
   const secretBase32 = generateTotpSecret();
   const secretEncrypted = await encryptTotpSecret(secretBase32, encryptionKey, { userId });
+  const otpauthUri = buildOtpauthUri({ secretBase32, account: accountLabel, issuer });
+  if (!secretEncrypted || !otpauthUri) {
+    return { ok: false, status: 503, reason: 'encryption_unavailable' };
+  }
   return {
     ok: true,
     status: 200,
@@ -544,7 +743,7 @@ export async function beginMfaEnrollment(input) {
     // Shown to the user exactly once (QR + manual entry); never persisted
     // or logged in plaintext.
     secretBase32,
-    otpauthUri: buildOtpauthUri({ secretBase32, account: accountLabel, issuer }),
+    otpauthUri,
     record: {
       user_id: userId,
       secret_encrypted: secretEncrypted,
@@ -563,9 +762,17 @@ export async function beginMfaEnrollment(input) {
 // code cannot be replayed as the first login code), and issues the 10
 // recovery codes (plaintext once + hash records to store).
 export async function confirmMfaEnrollment(input) {
-  const { record, code, encryptionKey, nowMs } = input ?? {};
-  if (!record) return { ok: false, status: 404, reason: 'not_enrolled', record: null };
-  if (record.enabled_at !== null && record.enabled_at !== undefined) {
+  const record = own(input, 'record');
+  const code = own(input, 'code');
+  const encryptionKey = own(input, 'encryptionKey');
+  const nowMs = own(input, 'nowMs');
+  if (!record || typeof record !== 'object' || Array.isArray(record)) {
+    return { ok: false, status: 404, reason: 'not_enrolled', record: null };
+  }
+  if (!isValidNowMs(nowMs)) {
+    return { ok: false, status: 400, reason: 'malformed', record: cloneRecord(record) };
+  }
+  if (hasEnabledMarker(record)) {
     return { ok: false, status: 409, reason: 'already_enabled', record: cloneRecord(record) };
   }
   if (!isMfaEncryptionConfigured(encryptionKey)) {
@@ -574,18 +781,21 @@ export async function confirmMfaEnrollment(input) {
   if (isLocked(record, nowMs)) {
     return { ...failureResult('locked', cloneRecord(record), nowMs), status: 423 };
   }
-  if (record.created_at !== null && record.created_at !== undefined
-      && nowMs - record.created_at > MFA_PENDING_TTL_MS) {
+  // Pending expiry fails closed: a missing/corrupt/future created_at
+  // must not make a pending secret confirmable forever.
+  const createdAt = own(record, 'created_at');
+  if (!isValidNowMs(createdAt) || createdAt > nowMs + 60000
+      || nowMs - createdAt > MFA_PENDING_TTL_MS) {
     return { ok: false, status: 410, reason: 'pending_expired', record: cloneRecord(record) };
   }
-  const secret = await decryptTotpSecret(record.secret_encrypted, encryptionKey, {
-    userId: record.user_id,
+  const secret = await decryptTotpSecret(own(record, 'secret_encrypted'), encryptionKey, {
+    userId: own(record, 'user_id'),
   });
   if (!secret) {
     return { ok: false, status: 503, reason: 'secret_undecryptable', record: cloneRecord(record) };
   }
   const verdict = await verifyTotp({
-    secret, code, nowMs, lastCounter: record.last_counter,
+    secret, code, nowMs, lastCounter: own(record, 'last_counter'),
   });
   if (!verdict.ok) {
     const next = registerFailure(record, nowMs);
@@ -593,7 +803,7 @@ export async function confirmMfaEnrollment(input) {
   }
   const activated = registerSuccess(record, nowMs, verdict.counter);
   activated.enabled_at = nowMs;
-  const recovery = await generateRecoveryCodes(record.user_id, { nowMs });
+  const recovery = await generateRecoveryCodes(own(record, 'user_id'), { nowMs });
   return {
     ok: true,
     status: 200,
@@ -608,9 +818,18 @@ export async function confirmMfaEnrollment(input) {
 // lockout (5 failures -> 15 min; even a correct code is refused while
 // locked) and replay protection via last_counter.
 export async function verifyMfaCode(input) {
-  const { record, code, encryptionKey, nowMs } = input ?? {};
-  if (!record || record.enabled_at === null || record.enabled_at === undefined) {
+  const record = own(input, 'record');
+  const code = own(input, 'code');
+  const encryptionKey = own(input, 'encryptionKey');
+  const nowMs = own(input, 'nowMs');
+  if (!record || typeof record !== 'object' || Array.isArray(record)
+      || !isEnabledRecord(record)) {
     return { ok: false, status: 404, reason: 'not_enabled', record: cloneRecord(record) };
+  }
+  // A NaN clock must neither unlock a locked record nor corrupt the
+  // lockout state on the failure path.
+  if (!isValidNowMs(nowMs)) {
+    return { ok: false, status: 400, reason: 'malformed', record: cloneRecord(record) };
   }
   if (!isMfaEncryptionConfigured(encryptionKey)) {
     return { ok: false, status: 503, reason: 'encryption_unavailable', record: cloneRecord(record) };
@@ -618,14 +837,14 @@ export async function verifyMfaCode(input) {
   if (isLocked(record, nowMs)) {
     return { ...failureResult('locked', cloneRecord(record), nowMs), status: 423 };
   }
-  const secret = await decryptTotpSecret(record.secret_encrypted, encryptionKey, {
-    userId: record.user_id,
+  const secret = await decryptTotpSecret(own(record, 'secret_encrypted'), encryptionKey, {
+    userId: own(record, 'user_id'),
   });
   if (!secret) {
     return { ok: false, status: 503, reason: 'secret_undecryptable', record: cloneRecord(record) };
   }
   const verdict = await verifyTotp({
-    secret, code, nowMs, lastCounter: record.last_counter,
+    secret, code, nowMs, lastCounter: own(record, 'last_counter'),
   });
   if (!verdict.ok) {
     const next = registerFailure(record, nowMs);
@@ -645,13 +864,26 @@ export async function verifyMfaCode(input) {
 // call, whichever path was tried; shape decides the path (6 digits = TOTP,
 // 16 recovery chars = recovery), anything else is one malformed failure.
 async function verifyTotpOrRecovery(input) {
-  const { record, recoveryRecords = [], code, encryptionKey, nowMs } = input ?? {};
+  const record = own(input, 'record');
+  const recoveryRaw = own(input, 'recoveryRecords');
+  const recoveryRecords = recoveryRaw === undefined ? [] : recoveryRaw;
+  const code = own(input, 'code');
+  const encryptionKey = own(input, 'encryptionKey');
+  const nowMs = own(input, 'nowMs');
+  if (!isValidNowMs(nowMs) || !Array.isArray(recoveryRecords)) {
+    return {
+      ok: false, status: 400, reason: 'malformed', method: null,
+      record: cloneRecord(record),
+      recoveryRecords: Array.isArray(recoveryRecords) ? recoveryRecords : [],
+    };
+  }
   if (normalizeTotpCode(code)) {
     const verdict = await verifyMfaCode({ record, code, encryptionKey, nowMs });
     return { ...verdict, method: 'totp', recoveryRecords };
   }
   if (normalizeRecoveryCode(code)) {
-    if (!record || record.enabled_at === null || record.enabled_at === undefined) {
+    if (!record || typeof record !== 'object' || Array.isArray(record)
+        || !isEnabledRecord(record)) {
       return {
         ok: false, status: 404, reason: 'not_enabled', method: 'recovery',
         record: cloneRecord(record), recoveryRecords,
@@ -664,7 +896,7 @@ async function verifyTotpOrRecovery(input) {
       };
     }
     const verdict = await verifyRecoveryCode({
-      records: recoveryRecords, userId: record.user_id, code, nowMs,
+      records: recoveryRecords, userId: own(record, 'user_id'), code, nowMs,
     });
     if (!verdict.ok) {
       const next = registerFailure(record, nowMs);
@@ -682,8 +914,8 @@ async function verifyTotpOrRecovery(input) {
   }
   // Malformed shape: still counts toward lockout when enrollment is active,
   // so shape fuzzing cannot bypass the attempt limit.
-  if (record && record.enabled_at !== null && record.enabled_at !== undefined
-      && !isLocked(record, nowMs)) {
+  if (record && typeof record === 'object' && !Array.isArray(record)
+      && isEnabledRecord(record) && !isLocked(record, nowMs)) {
     const next = registerFailure(record, nowMs);
     return {
       ...failureResult('malformed', next, nowMs),
@@ -739,15 +971,28 @@ async function hmacSha256(keyText, dataText) {
 }
 
 function signingKeyUsable(raw) {
-  return typeof raw === 'string' && raw.length >= 32;
+  return typeof raw === 'string' && raw.length >= 32 && raw.length <= 4096
+    && !BAD_TEXT.test(raw);
 }
 
 export async function createMfaChallengeToken(input) {
-  const {
-    userId, intent, sessionId = null, signingKey, nowMs,
-    ttlSeconds = MFA_CHALLENGE_TTL_SECONDS,
-  } = input ?? {};
-  if (!userId || typeof intent !== 'string' || !intent.trim()) {
+  const userId = own(input, 'userId');
+  const intent = own(input, 'intent');
+  const sessionRaw = own(input, 'sessionId');
+  const sessionId = sessionRaw === undefined ? null : sessionRaw;
+  const signingKey = own(input, 'signingKey');
+  const nowMs = own(input, 'nowMs');
+  const ttlRaw = own(input, 'ttlSeconds');
+  const ttlSeconds = ttlRaw === undefined ? MFA_CHALLENGE_TTL_SECONDS : ttlRaw;
+  if (!isValidUserId(userId) || !isValidText(intent, 64)
+      || (sessionId !== null && !isValidUserId(sessionId))) {
+    return { ok: false, status: 400, reason: 'malformed' };
+  }
+  // Fail closed on time inputs: a NaN nowMs or an unbounded TTL must
+  // never mint a token that outlives the documented 5-minute window.
+  if (!isValidNowMs(nowMs)
+      || !Number.isInteger(ttlSeconds) || ttlSeconds < 1
+      || ttlSeconds > MFA_CHALLENGE_TTL_SECONDS) {
     return { ok: false, status: 400, reason: 'malformed' };
   }
   if (!signingKeyUsable(signingKey)) {
@@ -778,11 +1023,15 @@ export async function createMfaChallengeToken(input) {
 }
 
 export async function verifyMfaChallengeToken(token, signingKey, options = {}) {
-  const { nowMs, expectedUserId, expectedIntent, expectedSessionId } = options;
+  const opts = optionsOrInvalid(options);
+  const nowMs = own(opts, 'nowMs');
+  const expectedUserId = own(opts, 'expectedUserId');
+  const expectedIntent = own(opts, 'expectedIntent');
+  const expectedSessionId = own(opts, 'expectedSessionId');
   if (!signingKeyUsable(signingKey)) {
     return { ok: false, status: 503, reason: 'signing_unavailable', claims: null };
   }
-  if (typeof token !== 'string') {
+  if (typeof token !== 'string' || token.length > 4096) {
     return { ok: false, status: 401, reason: 'malformed', claims: null };
   }
   const parts = token.split('.');
@@ -791,7 +1040,7 @@ export async function verifyMfaChallengeToken(token, signingKey, options = {}) {
   }
   const payloadBytes = b64UrlToBytes(parts[1]);
   const givenSig = b64UrlToBytes(parts[2]);
-  if (!payloadBytes || !givenSig) {
+  if (!payloadBytes || !givenSig || givenSig.length !== 32) {
     return { ok: false, status: 401, reason: 'malformed', claims: null };
   }
   const expectedSig = await hmacSha256(
@@ -806,21 +1055,48 @@ export async function verifyMfaChallengeToken(token, signingKey, options = {}) {
   } catch {
     return { ok: false, status: 401, reason: 'malformed', claims: null };
   }
-  if (!claims || claims.typ !== 'mfa_challenge' || typeof claims.sub !== 'string'
-      || typeof claims.intent !== 'string' || typeof claims.exp !== 'number') {
+  // Exact minted shape only, and only known fields are returned: a
+  // signed-but-foreign payload (missing jti, fractional times, empty
+  // subject, numeric sid, extra keys) is malformed.
+  if (!claims || typeof claims !== 'object' || Array.isArray(claims)
+      || claims.typ !== 'mfa_challenge'
+      || !isValidUserId(claims.sub) || typeof claims.sub !== 'string'
+      || !isValidText(claims.intent, 64)
+      || !(claims.sid === null
+        || (typeof claims.sid === 'string' && isValidUserId(claims.sid)))
+      || typeof claims.jti !== 'string' || !/^[0-9a-f]{32}$/.test(claims.jti)
+      || !Number.isSafeInteger(claims.iat) || claims.iat < 0
+      || !Number.isSafeInteger(claims.exp)
+      || claims.exp <= claims.iat
+      || claims.exp - claims.iat > MFA_CHALLENGE_TTL_SECONDS) {
     return { ok: false, status: 401, reason: 'malformed', claims: null };
   }
-  if (Math.floor(nowMs / 1000) >= claims.exp) {
+  claims = {
+    typ: claims.typ, sub: claims.sub, intent: claims.intent,
+    sid: claims.sid, jti: claims.jti, iat: claims.iat, exp: claims.exp,
+  };
+  // Fail closed: without a finite verification time the expiry check
+  // below compares against NaN and would accept an expired token.
+  if (!isValidNowMs(nowMs)) {
+    return { ok: false, status: 401, reason: 'malformed', claims: null };
+  }
+  const nowSeconds = Math.floor(nowMs / 1000);
+  if (claims.iat > nowSeconds + 60) {
+    return { ok: false, status: 401, reason: 'not_yet_valid', claims: null };
+  }
+  if (nowSeconds >= claims.exp) {
     return { ok: false, status: 401, reason: 'expired', claims: null };
   }
-  if (expectedUserId !== undefined && claims.sub !== String(expectedUserId)) {
+  if (expectedUserId !== undefined
+      && (!isValidUserId(expectedUserId) || claims.sub !== String(expectedUserId))) {
     return { ok: false, status: 401, reason: 'user_mismatch', claims: null };
   }
   if (expectedIntent !== undefined && claims.intent !== expectedIntent) {
     return { ok: false, status: 401, reason: 'intent_mismatch', claims: null };
   }
   if (expectedSessionId !== undefined
-      && claims.sid !== (expectedSessionId ? String(expectedSessionId) : null)) {
+      && claims.sid !== (expectedSessionId === null ? null
+        : isValidUserId(expectedSessionId) ? String(expectedSessionId) : INVALID)) {
     return { ok: false, status: 401, reason: 'session_mismatch', claims: null };
   }
   return { ok: true, status: 200, reason: 'ok', claims };
