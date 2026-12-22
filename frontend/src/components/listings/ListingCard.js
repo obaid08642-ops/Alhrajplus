@@ -14,7 +14,7 @@ import { DecisionNumbersLine } from "@/components/listings/DecisionNumbers";
 import { PriceAlertCardButton } from "@/components/listings/PriceAlertButton";
 import { HideListingButton } from "@/components/listings/HideMuteButtons";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
-import { ModeBadge } from "@/components/listings/AdjacentBits";
+import { ModeBadge } from "@/components/listings/ModeBadge";
 import { PossessionBadge } from "@/components/listings/PossessionBadge";
 import HighlightedText from "@/lib/highlight";
 
