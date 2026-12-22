@@ -2,8 +2,9 @@
 // Rules: country isolation on every surface (foreign rows = 404), marketing/
 // broadcast/digest caps 2/day + 5/week per user (transactional chat/call/
 // offer exempt), preferences + mutes honored, dedupe_key idempotency,
-// push transport honest: web-push VAPID empty-payload ping (service worker
-// fetches inbox) and Expo push; unconfigured => configured:false / 503,
+// push transport honest: web-push VAPID with RFC 8291 aes128gcm
+// encrypted payload when the subscription keys are stored (empty-payload
+// ping fallback for legacy keyless subscriptions) and Expo push; unconfigured => configured:false / 503,
 // never fake sent. Templates built-in in 6 locales, admin overrides per
 // country. Quiet hours (country-local) defer push transport only — the
 // inbox row still lands — and a cron flush sends after quiet ends
@@ -495,6 +496,66 @@ async function vapidJwt(env: Env, audience: string): Promise<string | null> {
   } catch { return null; }
 }
 
+function b64urlDecode(value: unknown): Uint8Array | null {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value) || value.length > 300) return null;
+  try {
+    const raw = value.replace(/-/g, '+').replace(/_/g, '/');
+    return Uint8Array.from(atob(raw.padEnd(Math.ceil(raw.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
+  } catch { return null; }
+}
+async function hkdf(ikm: Uint8Array, salt: Uint8Array, info: Uint8Array, length: number): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey('raw', ikm as BufferSource, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits(
+    { name: 'HKDF', hash: 'SHA-256', salt: salt as BufferSource, info: info as BufferSource }, key, length * 8));
+}
+/**
+ * RFC 8291 + RFC 8188 aes128gcm web-push payload encryption.
+ * Returns the full content-encoded body (salt | rs | idlen | ephemeral
+ * public key | ciphertext) or null when subscription keys are missing/
+ * malformed — caller then falls back to an empty-payload ping, never
+ * sends plaintext. Payload is capped well under one 4096 record.
+ */
+export async function encryptWebPushPayload(
+  payload: string, p256dh: unknown, auth: unknown,
+): Promise<Uint8Array | null> {
+  try {
+    const uaPublic = b64urlDecode(p256dh);
+    const authSecret = b64urlDecode(auth);
+    if (!uaPublic || uaPublic.length !== 65 || uaPublic[0] !== 0x04) return null;
+    if (!authSecret || authSecret.length < 16 || authSecret.length > 64) return null;
+    const plaintext = new TextEncoder().encode(payload);
+    if (plaintext.length > 3800) return null;
+    const ephemeral = await crypto.subtle.generateKey(
+      { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']) as CryptoKeyPair;
+    const asPublic = new Uint8Array(await crypto.subtle.exportKey('raw', ephemeral.publicKey) as ArrayBuffer);
+    const uaKey = await crypto.subtle.importKey('raw', uaPublic as BufferSource,
+      { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const shared = new Uint8Array(await crypto.subtle.deriveBits(
+      { name: 'ECDH', public: uaKey } as SubtleCryptoDeriveKeyAlgorithm, ephemeral.privateKey, 256));
+    const enc = new TextEncoder();
+    const keyInfo = new Uint8Array([...enc.encode('WebPush: info\0'), ...uaPublic, ...asPublic]);
+    const ikm = await hkdf(shared, authSecret, keyInfo, 32);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const cek = await hkdf(ikm, salt, enc.encode('Content-Encoding: aes128gcm\0'), 16);
+    const nonce = await hkdf(ikm, salt, enc.encode('Content-Encoding: nonce\0'), 12);
+    const aesKey = await crypto.subtle.importKey('raw', cek as BufferSource, 'AES-GCM', false, ['encrypt']);
+    // Single record: plaintext || 0x02 final-record delimiter (RFC 8188).
+    const record = new Uint8Array(plaintext.length + 1);
+    record.set(plaintext); record[plaintext.length] = 0x02;
+    const ciphertext = new Uint8Array(await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: nonce as BufferSource, tagLength: 128 }, aesKey, record as BufferSource));
+    const rs = 4096;
+    const header = new Uint8Array(16 + 4 + 1 + asPublic.length);
+    header.set(salt, 0);
+    new DataView(header.buffer).setUint32(16, rs);
+    header[20] = asPublic.length;
+    header.set(asPublic, 21);
+    const body = new Uint8Array(header.length + ciphertext.length);
+    body.set(header); body.set(ciphertext, header.length);
+    return body;
+  } catch { return null; }
+}
+
 export async function pushToUser(
   env: Env, db: D1Database, userId: string, country: string, nId: string | null,
   input?: NotifyInput, opts: { bypassQuiet?: boolean; now?: number } = {},
@@ -548,10 +609,27 @@ export async function pushToUser(
           continue;
         }
         try {
+          // Encrypted payload (RFC 8291) when subscription keys exist;
+          // the service worker renders title/body/deep-link directly.
+          // Legacy keyless subscriptions keep the empty-payload ping.
+          let keys: Row = {};
+          try {
+            const parsed: unknown = JSON.parse(typeof sub.keys_json === 'string' ? sub.keys_json : '{}');
+            if (isPlainObject(parsed)) keys = parsed;
+          } catch { keys = {}; }
+          const encrypted = await encryptWebPushPayload(JSON.stringify({
+            title: 'Alhrajplus',
+            body: cleanToken(input?.kind, 64) ?? 'notification',
+            url: validDeepLink(input?.deepLink) || '/',
+            data: { notification_id: nId, type: cleanToken(input?.kind, 64) ?? 'notification',
+              url: validDeepLink(input?.deepLink) || '/' },
+          }), keys.p256dh, keys.auth);
           const res = await fetch(endpoint as string, {
             method: 'POST',
             redirect: 'manual', // a push service must not bounce us elsewhere
-            headers: { TTL: '86400', Urgency: input?.priority === 'high' ? 'high' : 'normal', Authorization: `vapid t=${jwt}, k=${String(env.VAPID_PUBLIC_KEY)}` },
+            headers: { TTL: '86400', Urgency: input?.priority === 'high' ? 'high' : 'normal', Authorization: `vapid t=${jwt}, k=${String(env.VAPID_PUBLIC_KEY)}`,
+              ...(encrypted ? { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', 'Content-Length': String(encrypted.length) } : {}) },
+            ...(encrypted ? { body: encrypted as BodyInit } : {}),
           });
           if (res.status === 404 || res.status === 410) {
             try {
@@ -1129,7 +1207,7 @@ function notifView(r: Row, userId: string, country: string): Row | null {
     created_at: r.created_at, country_code: r.country_code,
   };
 }
-const MUTE_SCOPES = ['user', 'conversation', 'listing', 'category', 'kind'];
+const MUTE_SCOPES = ['user', 'conversation', 'listing', 'category', 'kind', 'seller', 'search']; // seller/search: client scopes (also in PR #400)
 const TEMPLATE_CATEGORIES = [...CAPPED_CATEGORIES, 'system', 'chat', 'call', 'offer'];
 function templateView(r: unknown, country: string): Row | null {
   if (!isPlainObject(r) || !cleanId(r.id) || r.country_code !== country ||
