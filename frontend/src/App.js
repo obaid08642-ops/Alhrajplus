@@ -17,7 +17,6 @@ import Footer from "@/components/layout/Footer";
 import SplashScreen from "@/components/SplashScreen";
 import SmartAppBanner from "@/components/SmartAppBanner";
 import SiteBanner from "@/components/SiteBanner";
-import AuthCallback from "@/components/AuthCallback";
 import CountryPicker from "@/components/CountryPicker";
 import HomePage from "@/pages/HomePage";
 // Auth screens lazy: entry visitors (home/SEO landings) should not pay for them.
@@ -46,6 +45,7 @@ const WalletPage = lazy(() => import("@/pages/WalletPage"));
 const AIAssistantWidget = lazy(() => import("@/components/AIAssistantWidget"));
 const VerifyEmailPage = lazy(() => import("@/pages/VerifyEmailPage"));
 const NotificationsPage = lazy(() => import("@/pages/NotificationsPage"));
+const AuthCallback = lazy(() => import("@/components/AuthCallback"));
 const XAuthCallback = lazy(() => import("@/pages/XAuthCallback"));
 const SnapAuthCallback = lazy(() => import("@/pages/SnapAuthCallback"));
 const StaticPagesModule = () => import("@/pages/StaticPages");
@@ -183,7 +183,7 @@ function AppRouter() {
     // This catch-all is critical: even if the URL is "/" or "/foo", if hash contains tokens,
     // we route to AuthCallback so they get captured before being lost.
     if (location.hash?.includes("access_token=") || location.hash?.includes("session_id=")) {
-        return <><NoIndexSEO /><AuthCallback /></>;
+        return <Suspense fallback={<PageFallback />}><NoIndexSEO /><AuthCallback /></Suspense>;
     }
     return (
         <Suspense fallback={<PageFallback />}>
