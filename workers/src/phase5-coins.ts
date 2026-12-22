@@ -1128,11 +1128,24 @@ async function referralOpen(
   // ever links inside their account country (foreign code = 404).
   const db = actor ? actor.db : env.DB;
   if (!db) return dbNotConfigured();
-  const profile = await db.prepare(
-    'SELECT user_id, country_code FROM referral_profiles WHERE code = ?' +
-    (actor ? ' AND country_code = ?' : ''),
-  ).bind(...(actor ? [code, actor.user.country_code] : [code]))
-    .first<{ user_id: string; country_code: string }>();
+  let profile: { user_id: string; country_code: string } | null = null;
+  if (actor) {
+    profile = await db.prepare(
+      'SELECT user_id, country_code FROM referral_profiles WHERE code = ? AND country_code = ?',
+    ).bind(code, actor.user.country_code)
+      .first<{ user_id: string; country_code: string }>();
+  } else {
+    const seen = new Set<D1Database>();
+    for (const cc of ['EG', 'SA', 'AE', 'KW', 'QA', 'BH', 'OM']) {
+      const cdb = dbForCountry(env, cc) ?? db;
+      if (seen.has(cdb)) continue;
+      seen.add(cdb);
+      profile = await cdb.prepare(
+        'SELECT user_id, country_code FROM referral_profiles WHERE code = ?',
+      ).bind(code).first<{ user_id: string; country_code: string }>();
+      if (profile) break;
+    }
+  }
   if (!profile) return err(404, 'referral_code_not_found');
   const country = profile.country_code;
   const countryDb = actor ? actor.db : dbForCountry(env, country) ?? db;

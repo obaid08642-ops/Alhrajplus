@@ -37,7 +37,7 @@ function makeDb() {
   for (const f of files) db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
   return db;
 }
-const envWith = (db, extra = {}) => ({ DB: d1Shim(db), SESSION_SIGNING_KEY: KEY, ...extra });
+const envWith = (db, extra = {}) => ({ DB: d1Shim(db), SESSION_SIGNING_KEY: KEY, PASSWORD_AUTH_MODE: 'local_pbkdf2', ...extra });
 
 test('fresh D1 seeds 7 countries; register+login with optional password works', async () => {
   const db = makeDb();
@@ -105,9 +105,10 @@ test('forgot/reset + verify-email token flow, no enumeration', async () => {
     req('/api/auth/verify-email?token=known-verify-token-0123456789abcde'), env);
   assert.equal(verify.status, 200);
   assert.ok(db.prepare('SELECT email_verified_at FROM users').get().email_verified_at);
+  // Phone verification is authenticated (legacy contract); guest = 401.
   const phone = await handleRequest(post('/api/auth/phone-verification/start',
     { phone: '+201000000000' }), env);
-  assert.equal(phone.status, 503);
+  assert.equal(phone.status, 401);
 });
 
 test('OTP concurrent requests mint exactly one code', async () => {

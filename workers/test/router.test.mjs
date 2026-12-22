@@ -93,7 +93,7 @@ test('guest gate: protected action without session -> 401 auth_required', async 
   assert.equal((await chat.json()).action, 'message');
 });
 
-test('guest gate: a session header is not fake-authenticated (unconfigured = 503)', async () => {
+test('guest gate: a session header is not fake-authenticated (unverifiable = 503)', async () => {
   const res = await handleRequest(
     req('/api/listings', {
       method: 'POST',

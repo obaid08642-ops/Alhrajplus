@@ -52,6 +52,24 @@ import { handlePhase5AdminRoute, runPhase5Cron } from './phase5-admin.ts';
 import { handlePhase6Route, runPhase6Cron } from './phase6-notifications.ts';
 import { handlePhase7Route, runPhase7Cron } from './phase7-seo.ts';
 import { rateLimitResponse } from './rate-limit.ts';
+import {
+  TokenBucketLimiter, bodyTooLarge, cacheableRequest, cacheableResponse,
+  corsAllowHeaders, rateClass, rateLimitFor,
+} from './scale-guard.mjs';
+
+// Per-isolate flood guard (scale audit 2026-12-22): blunts one source
+// before it burns D1 reads/writes. NOT a global quota -- see
+// scale-guard.mjs header. Keyed only on Cloudflare's own
+// cf-connecting-ip (client-spoofable headers are never trusted);
+// absent header (local tests) = no bucket, per-feature D1 limits and
+// the account free-tier caps still apply.
+const limiter = new TokenBucketLimiter();
+// In-flight coalescing for cacheable anonymous GETs: a cold-cache
+// stampede (50 concurrent misses measured in the local load probe)
+// collapses to one origin render per isolate; waiters get a clone.
+const inflightPublic = new Map<string, Promise<{
+  status: number; statusText: string; headers: Headers; body: string;
+}>>();
 
 export { ChatDO, AuctionDO } from './chat-do.ts';
 
@@ -92,7 +110,87 @@ function withSecurityHeaders(request: Request, env: Env, res: Response): Respons
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
-export async function handleRequest(request: Request, env: Env): Promise<Response> {
+export async function handleRequest(
+  request: Request, env: Env, ctx?: ExecutionContext,
+): Promise<Response> {
+  const url0 = new URL(request.url);
+  const ip = request.headers.get('cf-connecting-ip');
+  if (ip && url0.pathname !== '/health' && url0.pathname !== '/api/health') {
+    const cls = rateClass(request.method, url0.pathname);
+    const verdict = limiter.take(`${cls}:${ip}`, rateLimitFor(env, cls), Date.now());
+    if (!verdict.allowed) {
+      const limited = errorJson(429, 'rate_limited', 'rate_limited');
+      const headers = new Headers(limited.headers);
+      headers.set('retry-after', String(verdict.retryAfterSeconds));
+      return withSecurityHeaders(request, env, new Response(limited.body, {
+        status: 429, headers,
+      }));
+    }
+  }
+  if (bodyTooLarge(url0.pathname, request.headers)) {
+    return withSecurityHeaders(request, env, errorJson(413, 'body_too_large', 'body_too_large'));
+  }
+  // Edge cache: anonymous public GETs only (country explicit in URL =
+  // country-scoped key). A HIT never touches D1, which is what makes
+  // mass browsing survivable on the free request/read caps.
+  const cache = cacheableRequest(request.method, request.headers)
+    ? (globalThis as { caches?: CacheStorage }).caches?.default
+    : undefined;
+  if (cache) {
+    try {
+      const hit = await cache.match(request);
+      if (hit) {
+        const headers = new Headers(hit.headers);
+        headers.set('x-cache', 'HIT');
+        return withSecurityHeaders(request, env, new Response(hit.body, {
+          status: hit.status, statusText: hit.statusText, headers,
+        }));
+      }
+    } catch { /* cache unavailable: fall through to origin */ }
+  }
+  let res: Response;
+  // Coalesce only when the country is explicit in the URL: an implicit
+  // (IP/header) country variant must never be shared across visitors.
+  const explicitCountry = url0.searchParams.has('country')
+    || url0.searchParams.has('country_code') || url0.searchParams.has('cc');
+  if (cache && explicitCountry) {
+    const key = request.url;
+    const pending = inflightPublic.get(key);
+    if (pending) {
+      const shared = await pending;
+      const headers = new Headers(shared.headers);
+      headers.set('x-cache', 'COALESCED');
+      return withSecurityHeaders(request, env, new Response(shared.body, {
+        status: shared.status, statusText: shared.statusText, headers,
+      }));
+    }
+    const origin = handleRequestRouted(request, env);
+    inflightPublic.set(key, origin.then(async (r) => ({
+      status: r.status, statusText: r.statusText,
+      headers: new Headers(r.headers), body: await r.clone().text(),
+    })));
+    try {
+      res = await origin;
+    } finally {
+      inflightPublic.delete(key);
+    }
+  } else {
+    res = await handleRequestRouted(request, env);
+  }
+  if (cache && cacheableResponse(res.status, res.headers)) {
+    try {
+      const stored = res.clone();
+      if (ctx) ctx.waitUntil(cache.put(request, stored));
+      else await cache.put(request, stored);
+    } catch { /* best-effort: serving must not fail on cache write */ }
+    const headers = new Headers(res.headers);
+    headers.set('x-cache', 'MISS');
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  }
+  return res;
+}
+
+async function handleRequestRouted(request: Request, env: Env): Promise<Response> {
   if (request.method.toUpperCase() === 'OPTIONS') {
     const origin = allowedOrigin(request, env);
     if (!origin) return withSecurityHeaders(request, env, errorJson(403, 'origin_not_allowed', 'origin_not_allowed'));
@@ -100,8 +198,10 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
       status: 204,
       headers: {
         'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+        // Intersect, never echo: arbitrary requested headers must not
+        // be reflected back alongside allow-credentials.
         'access-control-allow-headers':
-          request.headers.get('access-control-request-headers') ?? 'authorization, content-type',
+          corsAllowHeaders(request.headers.get('access-control-request-headers')),
         'access-control-max-age': '600',
         'cache-control': 'no-store',
       },
@@ -121,24 +221,42 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   }
 
 
+  if (pathname === '/auth.md') {
+    if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD']);
+    const md = '# Alhrajplus authentication\n\n' +
+      'Guest-first browsing; an account is required only to publish, ' +
+      'contact a seller, comment, or reveal a seller number.\n\n' +
+      '- Social: Google, Apple, Snapchat, X\n' +
+      '- OTP: email or Telegram (one is enough; no SMS)\n' +
+      '- Password: optional, never required\n' +
+      '- Country isolation is strict: one country per request.\n';
+    return new Response(method === 'HEAD' ? null : md, {
+      status: 200,
+      headers: { 'content-type': 'text/markdown; charset=utf-8',
+        'cache-control': 'public, max-age=3600' } });
+  }
   if (pathname === '/.well-known/oauth-authorization-server' ||
       pathname === '/.well-known/openid-configuration' ||
       pathname === '/.well-known/oauth-protected-resource' ||
       pathname === '/.well-known/ai-catalog.json' ||
       pathname === '/.well-known/api-catalog') {
     if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD']);
-    const site = (env.PUBLIC_SITE_URL ?? '').replace(/\/$/, '');
+    let site = '';
+    try {
+      const u = new URL(env.PUBLIC_SITE_URL ?? '');
+      if (u.protocol === 'https:') site = u.origin;
+    } catch { site = ''; } // malformed owner URL must not 500 discovery
     const cache = { 'cache-control': 'public, max-age=3600' };
     if (pathname.endsWith('ai-catalog.json') || pathname.endsWith('api-catalog')) {
-      return json({ name: 'alhrajplus', url: site || null, apis: [
+      return json({ name: 'alhrajplus', ...(site ? { url: site } : {}), apis: [
         { name: 'public-listing-search', path: '/api/listings',
           auth: 'guest_browse_account_to_publish_or_contact' }] }, 200, cache);
     }
     if (pathname.endsWith('oauth-protected-resource')) {
-      return json({ resource: site || null, authorization_servers: [],
+      return json({ ...(site ? { resource: site } : {}), authorization_servers: [],
         scopes_supported: [] }, 200, cache);
     }
-    return json({ issuer: site || null, grant_types_supported: [],
+    return json({ ...(site ? { issuer: site } : {}), grant_types_supported: [],
       response_types_supported: [], scopes_supported: [],
       registration_status: 'not_available',
       notice: 'OAuth authorization grants are not issued by this deployment.' }, 200, cache);
@@ -415,9 +533,9 @@ export async function handleScheduled(
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
-      return await handleRequest(request, env);
+      return await handleRequest(request, env, ctx);
     } catch {
       // Never leak stack traces or binding errors to clients.
       return errorJson(500, 'internal_error', 'internal_error');

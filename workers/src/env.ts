@@ -70,6 +70,13 @@ export interface Env {
   MFA_ISSUER?: string;
   KYC_DOC_ENCRYPTION_KEY?: string; // secret
   KYC_ENABLED?: string; // 'true' only; badge activation owner/legal gated, default off
+  // Optional password mode (plan Phase 1): unset/'otp_only' (default on
+  // Workers Free) = password routes answer 503 with OTP/social
+  // alternatives; 'local_pbkdf2' = PBKDF2-100k in-Worker (Paid CPU);
+  // 'external' = delegate to PASSWORD_VERIFIER_URL with bearer key.
+  PASSWORD_AUTH_MODE?: string;
+  PASSWORD_VERIFIER_URL?: string;
+  PASSWORD_VERIFIER_KEY?: string; // secret
   ADMIN_EMAIL?: string;
   ADMIN_PASSWORD?: string; // secret, seed only
   ADMIN_MFA_REQUIRED?: string;
@@ -126,4 +133,9 @@ export interface Env {
   SEO_LANDING_MIN?: string;
   SEO_LANDING_MIN_SELLERS?: string;
   INDEXNOW_KEY?: string; // public IndexNow key (served at /api/seo/indexnow/key)
+  // Scale guard (2026-12-22): per-IP per-minute per-isolate buckets;
+  // unset = scale-guard defaults, '0' disables that class.
+  RATE_LIMIT_READ_PER_MIN?: string;
+  RATE_LIMIT_WRITE_PER_MIN?: string;
+  RATE_LIMIT_AUTH_PER_MIN?: string;
 }

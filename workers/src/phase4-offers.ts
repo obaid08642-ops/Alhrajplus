@@ -80,7 +80,7 @@ async function requireActor(
     return { error: jsonNoStore(authRequiredBody('phase4_offers', pathname), 401) };
   }
   if (auth.state === 'unverifiable') {
-    return { error: err(501, 'not_implemented', { phase: 1, feature: 'session_verification' }) };
+    return { error: err(503, 'provider_not_configured') };
   }
   const claimsCountry = parseCountryCode(auth.claims.country);
   const db = claimsCountry !== null && isSupportedCountry(claimsCountry)
