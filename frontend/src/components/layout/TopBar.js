@@ -3,10 +3,14 @@ import { Search, Globe, Moon, Sun, Mic, Camera, Clock, TrendingUp, X, Loader2, F
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
-import NotificationBell from "@/components/NotificationBell";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import api from "@/lib/api";
 import HighlightedText from "@/lib/highlight";
+
+// NotificationBell renders null for guests, so keep its chunk (and its
+// socket/sound/link deps) out of the guest first-paint bundle: load it
+// only once a user is signed in.
+const NotificationBell = lazy(() => import("@/components/NotificationBell"));
 
 export default function TopBar() {
     const { isDark, themeMode, setThemeMode } = useTheme();
@@ -243,8 +247,12 @@ export default function TopBar() {
 
                 {/* Country switcher lives on the Profile page only (per UX spec). */}
 
-                {/* Notifications bell */}
-                <NotificationBell />
+                {/* Notifications bell (signed-in only; lazy chunk) */}
+                {user && (
+                    <Suspense fallback={<span aria-hidden="true" className="w-9 h-9 sm:w-10 sm:h-10 shrink-0" />}>
+                        <NotificationBell />
+                    </Suspense>
+                )}
 
                 {/* Language */}
                 <div className="relative">
