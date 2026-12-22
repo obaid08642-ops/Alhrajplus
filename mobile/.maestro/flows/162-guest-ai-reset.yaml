@@ -1,0 +1,43 @@
+appId: com.harajplus.app
+---
+# Guest AI reset: sending one message makes ai-reset-btn appear
+# (AIAssistantScreen.js renders it only when messages.length > 0;
+# send() appends the user message locally before the API call, so
+# this holds even if /ai/assistant is unreachable), tapping it
+# clears the conversation back to the empty state.
+# testIDs verified in source: ai-input/ai-send-btn/ai-reset-btn/
+# ai-empty (AIAssistantScreen.js), home-search-box (flow 79).
+# No login, no seeded data. tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://ai
+- extendedWaitUntil:
+    visible:
+      id: "ai-input"
+    timeout: 60000
+- assertNotVisible:
+    id: "ai-reset-btn"
+- tapOn:
+    id: "ai-input"
+- inputText: "مرحبا"
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: "ai-send-btn"
+- extendedWaitUntil:
+    visible:
+      id: "ai-reset-btn"
+    timeout: 30000
+- takeScreenshot: guest-ai-reset-before
+- tapOn:
+    id: "ai-reset-btn"
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "ai-reset-btn"
+- assertVisible:
+    id: "ai-input"
+- takeScreenshot: guest-ai-reset-after
