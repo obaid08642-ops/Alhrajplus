@@ -19,6 +19,7 @@ import { toast } from "sonner";
 const FeatureBoostDialog = lazy(() => import("@/components/FeatureBoostDialog"));
 const KycPanel = lazy(() => import("@/components/account/KycPanel"));
 import { PriceAlertsPanel, ReferralLeaderboard, VoiceCallHistoryPanel, StorefrontSettingsForm, ResendVerificationButton, AiAssistantHistoryPanel } from "@/components/account/AccountPanels";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // Bold country card — primary entry point for changing country (per UX spec).
 function CountryCard() {
@@ -187,7 +188,7 @@ export default function ProfilePage() {
     };
 
     const unboostListing = async (l) => {
-        if (!window.confirm(tr("إلغاء الترويج"))) return;
+        if (!await confirmDialog(tr("إلغاء الترويج"))) return;
         try {
             await api.delete(`/listings/${l.id}/boost`);
             setMyListings((rows) => rows.map((x) => x.id === l.id ? { ...x, is_boosted: false } : x));
@@ -206,7 +207,7 @@ export default function ProfilePage() {
     const decideOffer = async (offer, action) => {
         let counter_amount;
         if (action === "counter") {
-            counter_amount = Number(window.prompt(tr("أدخل قيمة العرض المضاد"), String(offer.amount || "")));
+            counter_amount = Number(await promptDialog(tr("أدخل قيمة العرض المضاد"), String(offer.amount || "")));
             if (!Number.isFinite(counter_amount) || counter_amount <= 0) return;
         }
         setOfferBusy(offer.id);
@@ -218,7 +219,7 @@ export default function ProfilePage() {
     };
 
     const removeListing = async (id) => {
-        if (!window.confirm(tr("متأكد من حذف الإعلان؟"))) return;
+        if (!await confirmDialog(tr("متأكد من حذف الإعلان؟"))) return;
         await api.delete(`/listings/${id}`);
         setMyListings((l) => l.filter((x) => x.id !== id));
     };
