@@ -1,6 +1,6 @@
 // Scale/security guardrails (audit 2026-12-22): rate limiter, body cap,
 // edge-cache eligibility, CORS header intersection, DO queue cap wiring,
-// security headers, and migration 0026 applying on real SQLite.
+// security headers, and migration 0027 applying on real SQLite.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -163,10 +163,10 @@ test('DO queue cap constant is wired in chat-do', () => {
   assert.match(src, /WS_MESSAGE_MAX_BYTES/);
 });
 
-test('migration 0026 applies after 0001..0025 and indexes exist', () => {
+test('migration 0027 applies after 0001..0026 and indexes exist', () => {
   const dir = new URL('../migrations/', import.meta.url);
   const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
-  assert.equal(files[files.length - 1], '0026_scale_indexes.sql');
+  assert.equal(files[files.length - 1], '0027_scale_indexes.sql');
   const db = new DatabaseSync(':memory:');
   for (const f of files) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   const names = db.prepare(
