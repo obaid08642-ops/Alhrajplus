@@ -26,15 +26,57 @@ export const COUNTER_WINDOW_MS = Object.freeze({
   click: 10 * 60 * 1000,
 });
 
+// Malformed-input hardening (2026-12-22 full audit, cumulative on the
+// phone-fold stage): every export fails closed on wrong types, throwing
+// getters, inherited fields, invisible/bidi text, prototype-chain keys
+// and unbounded work instead of throwing or passing junk through.
+// Bidi controls, ZWSP, word joiner, BOM and C0/C1 controls are stripped
+// from display text; ZWNJ/ZWJ are kept there (legitimate in Arabic-
+// script words and emoji) but never count as visible content alone,
+// and are stripped from identifiers, where a purely invisible value
+// must never count as present.
+const STRIP_DISPLAY = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
+const HAS_INVISIBLE = /[\u0000-\u0020\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff|]/;
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_RAW_PAD = 4096;
+
 function isPlainObject(v) {
-  return v !== null && typeof v === 'object' && !Array.isArray(v);
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
+/** Own-property read only: inherited/polluted-prototype fields are not
+ *  client input. Throwing getters propagate to the caller's catch. */
+function own(body, field) {
+  return Object.prototype.hasOwnProperty.call(body, field) ? body[field] : undefined;
+}
+
+/** Strip display-hostile chars and lone surrogates; keep ZWNJ/ZWJ. */
+function cleanDisplay(text) {
+  return text.replace(STRIP_DISPLAY, '')
+    .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '');
+}
+
+/** Visible content: something remains after removing whitespace and
+ *  every invisible/format char (incl. ZWNJ/ZWJ). */
+function hasVisible(text) {
+  return text.replace(/[\s\u200c\u200d]/g, '').length > 0;
+}
+
+/** Id shape shared by parent/listing/category/city/batch ids: 1..128
+ *  chars, no whitespace/control/invisible/bidi, no '|' (signature
+ *  separator), never a prototype-chain key. */
+function isValidId(raw) {
+  return typeof raw === 'string' && raw.length >= 1 && raw.length <= 128 &&
+    !HAS_INVISIBLE.test(raw) && !DANGEROUS_KEYS.has(raw);
 }
 
 /** Client dedupe id (comment/question/rating/counter/search event):
  *  8..128 chars of a conservative alphabet, so it is safe as a unique key
  *  and can never smuggle SQL/URL structure. Returns null when invalid. */
 export function parseClientId(raw) {
-  if (typeof raw !== 'string') return null;
+  if (typeof raw !== 'string' || raw.length > 1024) return null;
   const v = raw.trim();
   return /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(v) ? v : null;
 }
@@ -43,133 +85,191 @@ export function parseClientId(raw) {
  *  without whitespace/control. Returns null on any malformed input
  *  (fail closed, never a partial answer that could leak by omission). */
 export function parseIdBatch(raw) {
-  if (typeof raw !== 'string' || raw.trim() === '') return null;
-  const parts = raw.split(',').map((p) => p.trim());
+  // Cap before split: 100 ids x 128 chars + commas + padding fits well
+  // under 20,000; anything longer is junk, not work to materialise.
+  if (typeof raw !== 'string' || raw.length > 20000 || raw.trim() === '') return null;
+  const parts = raw.split(',');
   if (parts.length === 0 || parts.length > 100) return null;
   const seen = new Set();
   for (const part of parts) {
-    if (part.length === 0 || part.length > 128 || /[\s\u0000-\u001f]/.test(part)) {
-      return null;
-    }
-    seen.add(part);
+    const id = part.trim();
+    if (!isValidId(id)) return null;
+    seen.add(id);
   }
   return [...seen];
 }
 
-const PHONE_LIKE = /(?:\+?\d[\s\-()]{0,2}){9,}/;
-const LINK_LIKE = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|me|co|eg|sa|ae|kw|qa|bh|om)\b)/i;
+// Separators people actually type inside a phone number: spaces, dashes,
+// parens, dots, underscores, slashes and the Arabic decimal/thousands
+// separators (U+066B/U+066C). At most 2 between digits, 9+ digits total.
+// Comma/colon/semicolon/pipe/Arabic-comma only count in tight 3-4 digit
+// groups (010,0123,4567), so ordinary text like "model 2026, 50000 km"
+// is not mistaken for a phone number.
+const PHONE_LIKE = /(?:\+?\d[\s\-()._\/\u066b\u066c]{0,2}){9,}|(?:\d{3,4}[,;:|\u060c]){2,}\d{3,4}/;
+// External-link heuristic: scheme (incl. hxxp defang), www, a bare
+// domain on a wide TLD list with a normal, spaced or defanged dot, or
+// a bare IPv4 address. Contact-bypass links wait for a moderator.
+const LINK_LIKE = new RegExp(
+  '(hxxps?|https?)\\s*:\\s*\\/\\/' +
+  '|www\\s*(?:\\.|\\[\\.\\]|\\(\\.\\))' +
+  '|\\b[a-z0-9][a-z0-9-]*\\s*(?:\\.|\\[\\.\\]|\\(\\.\\))\\s*' +
+  '(com|net|org|io|me|co|eg|sa|ae|kw|qa|bh|om|ly|gl|gd|app|site|online|' +
+  'store|xyz|top|click|link|info|biz|tv|cc|ws|mobi|name|pro|tech|live|' +
+  'shop|chat|social|page|website|space|fun|vip|club|press|host|pw|su|' +
+  'ru|cn|uk|de|fr|it|es|nl|us|ca|au|in|pk|bd|lk|np|ph|id|my|sg|th|vn|' +
+  'jp|kr|br|mx|ar|tr|ir|iq|jo|lb|ps|ye|sd|ma|dz|tn)\\b' +
+  '|\\b\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\b',
+  'i',
+);
+
+/** Fold text before the phone/link heuristics: normalizeArabic converts
+ *  Arabic-Indic and Extended Arabic-Indic digits to ASCII, NFKC folds
+ *  fullwidth digits, and invisible/format chars (zero-width, bidi marks)
+ *  are stripped, so a number written the way Arabic speakers actually
+ *  type it (or split with zero-width chars) cannot slip past a heuristic
+ *  that only ever saw ASCII digits. */
+function foldForModeration(text) {
+  return normalizeArabic(text);
+}
 
 /** First-line moderation: comments/questions carrying a phone number or
  *  an external link wait in 'pending' for a moderator instead of going
  *  public instantly (contact-bypass / spam guard). Everything else is
- *  approved immediately; moderators can still hide/delete afterwards. */
+ *  approved immediately; moderators can still hide/delete afterwards.
+ *  Absent text (null/undefined) has nothing to moderate; any other
+ *  non-string or oversized input fails closed to 'pending' (callers
+ *  pass validated strings of at most COMMENT_MAX_LENGTH). */
 export function moderationStateForText(text) {
-  const t = String(text ?? '');
+  if (text === null || text === undefined) return 'approved';
+  if (typeof text !== 'string' || text.length > 10000) return 'pending';
+  const t = foldForModeration(text);
   return PHONE_LIKE.test(t) || LINK_LIKE.test(t) ? 'pending' : 'approved';
 }
 
 function validateTextBody(body, field, maxLength) {
   if (!isPlainObject(body)) return { ok: false, errors: ['body_invalid'] };
-  const raw = body[field];
+  const raw = own(body, field);
   if (typeof raw !== 'string') return { ok: false, errors: [`${field}_required`] };
-  const value = raw.trim();
-  if (value.length === 0) return { ok: false, errors: [`${field}_required`] };
+  if (raw.length > maxLength + MAX_RAW_PAD) {
+    return { ok: false, errors: [`${field}_too_long`] };
+  }
+  const value = cleanDisplay(raw).trim();
+  if (!hasVisible(value)) return { ok: false, errors: [`${field}_required`] };
   if (value.length > maxLength) return { ok: false, errors: [`${field}_too_long`] };
   return { ok: true, errors: [], value };
 }
 
 export function validateCommentInput(body) {
-  const text = validateTextBody(body, 'body', COMMENT_MAX_LENGTH);
-  if (!text.ok) return text;
-  const clientId = parseClientId(body.client_id);
-  if (clientId === null) return { ok: false, errors: ['client_id_invalid'] };
-  let parentId = null;
-  if (body.parent_id !== undefined && body.parent_id !== null && body.parent_id !== '') {
-    if (typeof body.parent_id !== 'string' || body.parent_id.length > 128 ||
-        /[\s\u0000-\u001f]/.test(body.parent_id)) {
-      return { ok: false, errors: ['parent_id_invalid'] };
+  try {
+    const text = validateTextBody(body, 'body', COMMENT_MAX_LENGTH);
+    if (!text.ok) return text;
+    const clientId = parseClientId(own(body, 'client_id'));
+    if (clientId === null) return { ok: false, errors: ['client_id_invalid'] };
+    let parentId = null;
+    const rawParent = own(body, 'parent_id');
+    if (rawParent !== undefined && rawParent !== null && rawParent !== '') {
+      if (!isValidId(rawParent)) {
+        return { ok: false, errors: ['parent_id_invalid'] };
+      }
+      parentId = rawParent;
     }
-    parentId = body.parent_id;
-  }
-  return {
-    ok: true,
-    errors: [],
-    value: {
-      body: text.value,
-      client_id: clientId,
-      parent_id: parentId,
-      moderation_state: moderationStateForText(text.value),
-    },
-  };
+    return {
+      ok: true,
+      errors: [],
+      value: {
+        body: text.value,
+        client_id: clientId,
+        parent_id: parentId,
+        moderation_state: moderationStateForText(text.value),
+      },
+    };
+  } catch { return { ok: false, errors: ['body_invalid'] }; }
 }
 
 export function validateQuestionInput(body) {
-  const text = validateTextBody(body, 'question', QUESTION_MAX_LENGTH);
-  if (!text.ok) return text;
-  const clientId = parseClientId(body.client_id);
-  if (clientId === null) return { ok: false, errors: ['client_id_invalid'] };
-  return {
-    ok: true,
-    errors: [],
-    value: {
-      question: text.value,
-      client_id: clientId,
-      moderation_state: moderationStateForText(text.value),
-    },
-  };
+  try {
+    const text = validateTextBody(body, 'question', QUESTION_MAX_LENGTH);
+    if (!text.ok) return text;
+    const clientId = parseClientId(own(body, 'client_id'));
+    if (clientId === null) return { ok: false, errors: ['client_id_invalid'] };
+    return {
+      ok: true,
+      errors: [],
+      value: {
+        question: text.value,
+        client_id: clientId,
+        moderation_state: moderationStateForText(text.value),
+      },
+    };
+  } catch { return { ok: false, errors: ['body_invalid'] }; }
 }
 
 export function validateAnswerInput(body) {
-  const text = validateTextBody(body, 'answer', QUESTION_MAX_LENGTH);
-  if (!text.ok) return text;
-  return { ok: true, errors: [], value: { answer: text.value } };
+  try {
+    const text = validateTextBody(body, 'answer', QUESTION_MAX_LENGTH);
+    if (!text.ok) return text;
+    return { ok: true, errors: [], value: { answer: text.value } };
+  } catch { return { ok: false, errors: ['body_invalid'] }; }
 }
 
 /** Rating input. Protected fields (seller_id from path, buyer/country
  *  stamped by the handler, status) are never read from the body. */
 export function validateRatingInput(body) {
-  if (!isPlainObject(body)) return { ok: false, errors: ['body_invalid'] };
-  const errors = [];
-  const listingId = body.listing_id;
-  if (typeof listingId !== 'string' || listingId.trim() === '' || listingId.length > 128 ||
-      /[\s\u0000-\u001f]/.test(listingId)) {
-    errors.push('listing_id_invalid');
-  }
-  const stars = body.stars;
-  if (!Number.isInteger(stars) || stars < 1 || stars > 5) errors.push('stars_invalid');
-  let text = '';
-  if (body.body !== undefined && body.body !== null) {
-    if (typeof body.body !== 'string' || body.body.trim().length > RATING_BODY_MAX_LENGTH) {
-      errors.push('body_too_long');
-    } else {
-      text = body.body.trim();
+  try {
+    if (!isPlainObject(body)) return { ok: false, errors: ['body_invalid'] };
+    const errors = [];
+    const listingId = own(body, 'listing_id');
+    if (!isValidId(listingId)) errors.push('listing_id_invalid');
+    const stars = own(body, 'stars');
+    if (!Number.isInteger(stars) || stars < 1 || stars > 5) errors.push('stars_invalid');
+    let text = '';
+    const rawBody = own(body, 'body');
+    if (rawBody !== undefined && rawBody !== null) {
+      if (typeof rawBody !== 'string' || rawBody.length > RATING_BODY_MAX_LENGTH + MAX_RAW_PAD) {
+        errors.push('body_too_long');
+      } else {
+        text = cleanDisplay(rawBody).trim();
+        if (!hasVisible(text)) text = '';
+        if (text.length > RATING_BODY_MAX_LENGTH) errors.push('body_too_long');
+      }
     }
-  }
-  let clientId = null;
-  if (body.client_id !== undefined && body.client_id !== null && body.client_id !== '') {
-    clientId = parseClientId(body.client_id);
-    if (clientId === null) errors.push('client_id_invalid');
-  }
-  if (errors.length > 0) return { ok: false, errors };
-  return {
-    ok: true,
-    errors: [],
-    value: { listing_id: listingId, stars, body: text, client_id: clientId },
-  };
+    let clientId = null;
+    const rawClient = own(body, 'client_id');
+    if (rawClient !== undefined && rawClient !== null && rawClient !== '') {
+      clientId = parseClientId(rawClient);
+      if (clientId === null) errors.push('client_id_invalid');
+    }
+    if (errors.length > 0) return { ok: false, errors };
+    return {
+      ok: true,
+      errors: [],
+      value: { listing_id: listingId, stars, body: text, client_id: clientId },
+    };
+  } catch { return { ok: false, errors: ['body_invalid'] }; }
 }
 
 /** Aggregate over REAL visible rating rows only. average is null (not 0,
- *  not invented) when there are no ratings. */
+ *  not invented) when there are no ratings. Only an array of rows with
+ *  a numeric integer stars counts: string/boolean/array/BigInt/valueOf
+ *  coercions never fabricate a rating. Work is capped at 100,000 rows
+ *  (rows past the cap are never read). */
 export function ratingAggregate(rows) {
   const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   let count = 0;
   let sum = 0;
-  for (const row of rows ?? []) {
-    const stars = Number(row?.stars);
-    if (!Number.isInteger(stars) || stars < 1 || stars > 5) continue;
-    distribution[stars] += 1;
-    count += 1;
-    sum += stars;
+  if (Array.isArray(rows)) {
+    const limit = Math.min(rows.length, 100000);
+    for (let i = 0; i < limit; i += 1) {
+      let stars;
+      try {
+        const row = rows[i];
+        stars = row !== null && typeof row === 'object' ? own(row, 'stars') : undefined;
+      } catch { continue; }
+      if (!Number.isInteger(stars) || stars < 1 || stars > 5) continue;
+      distribution[stars] += 1;
+      count += 1;
+      sum += stars;
+    }
   }
   return {
     count,
@@ -180,7 +280,7 @@ export function ratingAggregate(rows) {
 
 function optionalId(raw, field, errors) {
   if (raw === undefined || raw === null || raw === '') return null;
-  if (typeof raw !== 'string' || raw.length > 128 || /[\s\u0000-\u001f]/.test(raw)) {
+  if (!isValidId(raw)) {
     errors.push(`${field}_invalid`);
     return null;
   }
@@ -193,94 +293,135 @@ function optionalPrice(raw, field, errors) {
     errors.push(`${field}_invalid`);
     return null;
   }
-  return raw;
+  return raw === 0 ? 0 : raw;
 }
 
 /** Saved-search input. Country/category/city country checks happen in
  *  the handler + DB triggers; here only shape. At least one of q /
  *  category / city / price bound must be present (an empty saved search
- *  is a whole-country firehose, not a search). */
+ *  is a whole-country firehose, not a search). An invisible-only or
+ *  punctuation-only q is not a search. */
 export function validateSavedSearchInput(body) {
-  if (!isPlainObject(body)) return { ok: false, errors: ['body_invalid'] };
-  const errors = [];
-  let name = '';
-  if (body.name !== undefined && body.name !== null) {
-    if (typeof body.name !== 'string' || body.name.trim().length > 80) {
-      errors.push('name_invalid');
-    } else {
-      name = body.name.trim();
+  try {
+    if (!isPlainObject(body)) return { ok: false, errors: ['body_invalid'] };
+    const errors = [];
+    let name = '';
+    const rawName = own(body, 'name');
+    if (rawName !== undefined && rawName !== null) {
+      if (typeof rawName !== 'string' || rawName.length > 80 + MAX_RAW_PAD) {
+        errors.push('name_invalid');
+      } else {
+        name = cleanDisplay(rawName).trim();
+        if (!hasVisible(name)) name = '';
+        if (name.length > 80) errors.push('name_invalid');
+      }
     }
-  }
-  let q = '';
-  if (body.q !== undefined && body.q !== null) {
-    if (typeof body.q !== 'string' || body.q.trim().length > 200) {
-      errors.push('q_invalid');
-    } else {
-      q = body.q.trim();
+    let q = '';
+    const rawQ = own(body, 'q');
+    if (rawQ !== undefined && rawQ !== null) {
+      if (typeof rawQ !== 'string' || rawQ.length > 200 + MAX_RAW_PAD) {
+        errors.push('q_invalid');
+      } else {
+        q = cleanDisplay(rawQ).replace(/\s+/g, ' ').trim();
+        if (q !== '' && !hasVisible(q)) q = '';
+        if (q.length > 200) errors.push('q_invalid');
+        else if (q !== '' && (normalizeArabic(q).match(/[\p{L}\p{N}]/gu) ?? []).length < 2) {
+          errors.push('q_invalid');
+        }
+      }
     }
-  }
-  const categoryId = optionalId(body.category_id, 'category_id', errors);
-  const cityId = optionalId(body.city_id, 'city_id', errors);
-  const minPrice = optionalPrice(body.min_price_minor, 'min_price_minor', errors);
-  const maxPrice = optionalPrice(body.max_price_minor, 'max_price_minor', errors);
-  if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) {
-    errors.push('price_range_invalid');
-  }
-  if (q === '' && categoryId === null && cityId === null &&
-      minPrice === null && maxPrice === null) {
-    errors.push('search_empty');
-  }
-  if (errors.length > 0) return { ok: false, errors };
-  const value = {
-    name,
-    q,
-    q_norm: normalizeArabic(q),
-    category_id: categoryId,
-    city_id: cityId,
-    min_price_minor: minPrice,
-    max_price_minor: maxPrice,
-  };
-  value.signature = savedSearchSignature(value);
-  return { ok: true, errors: [], value };
+    const categoryId = optionalId(own(body, 'category_id'), 'category_id', errors);
+    const cityId = optionalId(own(body, 'city_id'), 'city_id', errors);
+    const minPrice = optionalPrice(own(body, 'min_price_minor'), 'min_price_minor', errors);
+    const maxPrice = optionalPrice(own(body, 'max_price_minor'), 'max_price_minor', errors);
+    if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) {
+      errors.push('price_range_invalid');
+    }
+    if (q === '' && categoryId === null && cityId === null &&
+        minPrice === null && maxPrice === null) {
+      errors.push('search_empty');
+    }
+    if (errors.length > 0) return { ok: false, errors };
+    const value = {
+      name,
+      q,
+      q_norm: normalizeArabic(q).replace(/\s+/g, ' ').trim(),
+      category_id: categoryId,
+      city_id: cityId,
+      min_price_minor: minPrice,
+      max_price_minor: maxPrice,
+    };
+    value.signature = savedSearchSignature(value);
+    return { ok: true, errors: [], value };
+  } catch { return { ok: false, errors: ['body_invalid'] }; }
 }
 
 /** Dedupe signature for a saved search (country is stamped separately;
  *  the unique key is (user_id, signature) and a user has one home
- *  country, so the signature itself needs no country part). */
+ *  country, so the signature itself needs no country part). Fields are
+ *  backslash-escaped before joining so a '|' inside q can never shift
+ *  field boundaries and collide two different searches into one
+ *  signature; signatures without '|' or '\\' are byte-identical to
+ *  the original format, so existing rows still dedupe. Junk fields
+ *  (non-string, oversized, bad prices, throwing getters) count as
+ *  empty instead of throwing or coercing. */
 export function savedSearchSignature(value) {
-  return [
-    value.q_norm ?? '',
-    value.category_id ?? '',
-    value.city_id ?? '',
-    value.min_price_minor ?? '',
-    value.max_price_minor ?? '',
-  ].join('|');
+  const text = (raw, cap) =>
+    typeof raw === 'string' && raw.length <= cap ? raw : '';
+  const price = (raw) =>
+    Number.isInteger(raw) && raw >= 0 && raw <= 1e12 ? String(raw) : '';
+  const esc = (s) => s.replaceAll('\\', '\\\\').replaceAll('|', '\\|');
+  try {
+    if (!isPlainObject(value)) return '||||';
+    return [
+      esc(text(own(value, 'q_norm'), 1000)),
+      esc(text(own(value, 'category_id'), 128)),
+      esc(text(own(value, 'city_id'), 128)),
+      price(own(value, 'min_price_minor')),
+      price(own(value, 'max_price_minor')),
+    ].join('|');
+  } catch { return '||||'; }
 }
 
 /** Normalize a raw search query for history/trending. Returns null when
- *  the query must not be recorded at all: too short after normalization,
+ *  the query must not be recorded at all: fewer than 2 letters/digits
+ *  after normalization (punctuation/invisible-only is not a search),
  *  or phone-like (a searched phone number is personal data, never a
- *  trend and never stored in the anonymized event ledger). */
+ *  trend and never stored in the anonymized event ledger). The stored
+ *  q is display-cleaned (bidi/control stripped) and whitespace-
+ *  collapsed so variants of one query share one history/trending key. */
 export function normalizeSearchQuery(raw) {
-  if (typeof raw !== 'string') return null;
-  const q = raw.trim();
+  if (typeof raw !== 'string' || raw.length > MAX_RAW_PAD) return null;
+  const q = cleanDisplay(raw).replace(/\s+/g, ' ').trim();
   if (q.length === 0 || q.length > 200) return null;
-  if (PHONE_LIKE.test(q)) return null;
-  const qNorm = normalizeArabic(q);
-  if (qNorm.length < 2) return null;
+  const qNorm = normalizeArabic(q).replace(/\s+/g, ' ').trim();
+  // Phone check runs on the folded form: an Arabic-Indic-digit number is
+  // still a phone number and must never be recorded (see above).
+  if (PHONE_LIKE.test(qNorm)) return null;
+  if ((qNorm.match(/[\p{L}\p{N}]/gu) ?? []).length < 2) return null;
   return { q, q_norm: qNorm };
 }
 
 /** Dedupe bucket for a counter event: floor(now / window). Same actor +
- *  listing + kind inside one bucket counts exactly once (DB unique). */
+ *  listing + kind inside one bucket counts exactly once (DB unique).
+ *  Only the two real kinds (own keys, never prototype-chain lookups
+ *  like 'constructor' yielding NaN buckets) and a sane integer
+ *  epoch-ms (2026-era callers pass Date.now()) produce a bucket. */
 export function counterWindowBucket(kind, nowMs) {
-  const window = COUNTER_WINDOW_MS[kind];
-  if (!window || !Number.isFinite(nowMs)) return null;
-  return Math.floor(nowMs / window);
+  if (kind !== 'view' && kind !== 'click') return null;
+  if (!Number.isInteger(nowMs) || nowMs < 0 || nowMs > 4102444800000) return null;
+  return Math.floor(nowMs / COUNTER_WINDOW_MS[kind]);
 }
 
+/** Pagination offset from the query string: decimal digits only
+ *  (Arabic-Indic/fullwidth digits folded, as users type them), 0..
+ *  10000. Hex/exponent/boolean/array/BigInt coercions are junk, not
+ *  offsets. Absent/empty means 0, as before. */
 export function parseOffset(raw) {
   if (raw === null || raw === undefined || raw === '') return 0;
-  const n = Number(raw);
-  return Number.isInteger(n) && n >= 0 && n <= 10000 ? n : null;
+  if (typeof raw !== 'string' || raw.length > 32) return null;
+  const folded = normalizeArabic(raw.trim());
+  if (!/^\d+$/.test(folded)) return null;
+  const n = Number(folded);
+  return n <= 10000 ? n : null;
 }
