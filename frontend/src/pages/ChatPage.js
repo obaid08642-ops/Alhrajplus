@@ -4,7 +4,7 @@ import api from "@/lib/api";
 import {
     Send, ChevronRight, MessageCircle, Image as ImageIcon, Mic, X, Square,
     MapPin, Languages, Check, CheckCheck, ChevronDown, Radio, Reply, Phone, Trash2, CalendarClock,
-    Pin, Archive, BellOff, Star, Pencil, Search, Shield, Forward,
+    Pin, Archive, BellOff, Star, Pencil, Search, Shield, Forward, Video,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
@@ -15,6 +15,10 @@ import ChatSafetyBanner, { ChatBlockedNotice, parseChatBlocked } from "@/compone
 import SafetyNotice from "@/components/SafetyNotice";
 import { ViewingProposeDialog } from "@/components/listings/TrustBits";
 import { useChatSocket } from "@/lib/useChatSocket";
+import { useCountry } from "@/contexts/CountryContext";
+import { createScreenQueue } from "@/lib/chatQueueWiring";
+import { guestGate, createPendingAction } from "@/lib/guestGate";
+import { compressImageFile } from "@/lib/mediaCompression";
 import { playNotificationSound } from "@/lib/notificationSound";
 import "@/styles/chat.css";
 import { toast } from "sonner";
@@ -263,7 +267,8 @@ const Bubble = ({ m, mine, myId, firstOfRun, onReply, onImageClick, onTranslate,
                 {m.edited_at && <span className="italic" data-testid={`edited-${m.id}`}>{tr("تم التعديل")}</span>}
                 <span>{new Date(m.ts).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}</span>
                 {mine && (
-                    m.failed ? <button type="button" onClick={() => onRetry?.(m)} className="text-red-500 font-bold hover:underline" title={tr("فشل الإرسال — اضغط لإعادة المحاولة")} data-testid={`retry-message-${m.id}`}>!</button>
+                    m.queued ? <span data-testid="chat-msg-queued" title={tr("في الانتظار")}>…</span>
+                    : m.failed ? <button type="button" onClick={() => onRetry?.(m)} className="text-red-500 font-bold hover:underline" title={tr("فشل الإرسال — اضغط لإعادة المحاولة")} data-testid={`retry-message-${m.id}`}>!</button>
                     : m.pending ? <Check className="w-3 h-3 opacity-60" />
                     : m.read_at ? <CheckCheck className="w-3.5 h-3.5" style={{ color: "#B5E61D", strokeWidth: 3 }} />
                     : m.delivered ? <CheckCheck className="w-3.5 h-3.5" style={{ color: "rgba(181,230,29,0.55)", strokeWidth: 3 }} />
@@ -288,6 +293,7 @@ const Bubble = ({ m, mine, myId, firstOfRun, onReply, onImageClick, onTranslate,
 
 export default function ChatPage() {
     const { user, loading: au } = useAuth();
+    const { country } = useCountry();
     const { t, lang, tr } = useI18n();
     const [searchParams] = useSearchParams();
     const initialTo = searchParams.get("to");
@@ -347,6 +353,8 @@ export default function ChatPage() {
     const [presence, setPresence] = useState({}); // {user_id: {online, last_seen}}
     const [recording, setRecording] = useState(false);
     const [startCall, setStartCall] = useState(false);
+    const [startVideo, setStartVideo] = useState(false);
+    const screenQueueRef = useRef(null);
     const [peerBlocked, setPeerBlocked] = useState(false);
     const recorderRef = useRef(null);
     // Listing context card — fetched once when the chat opens with ?listing=<id>.
@@ -413,6 +421,33 @@ export default function ChatPage() {
 
     // Single WS connection
     const { send: wsSend, connected, subscribe } = useChatSocket();
+
+    // Offline queue wiring (chatQueueWiring): country+convo scoped
+    // localStorage outbox. Flush on open and on browser "online";
+    // blocked messages are never enqueued (see send()).
+    useEffect(() => {
+        if (!user || !activeConvoId || typeof window === "undefined") return undefined;
+        const screenQueue = createScreenQueue({
+            storage: window.localStorage,
+            countryCode: country || user.country_code,
+            convoId: activeConvoId,
+            isOnline: () => navigator.onLine,
+            send: async (payload) => {
+                const { data } = await api.post("/chat/send", {
+                    ...payload,
+                    reply_to: payload.reply_to ? { id: payload.reply_to } : null,
+                });
+                setMessages((m) => m.map((x) => x.client_message_id === payload.client_message_id
+                    ? { ...data, pending: false, queued: false, failed: false } : x));
+                return true;
+            },
+        });
+        screenQueueRef.current = screenQueue;
+        if (!screenQueue) return undefined;
+        screenQueue.flush().catch(() => {});
+        const unbind = screenQueue.bindOnline(window);
+        return () => { unbind(); if (screenQueueRef.current === screenQueue) screenQueueRef.current = null; };
+    }, [user, activeConvoId, country]);
 
     // ----------- Scrolling helpers -----------
     const handleScroll = () => {
@@ -742,6 +777,19 @@ export default function ChatPage() {
                 setMessages((m) => m.filter((x) => x.id !== tmpId));
                 setInput(text);
                 setChatBlocked({ verdict: blocked, draft: text });
+            } else if (text && !extra.image && !extra.voice && !extra.location && screenQueueRef.current) {
+                // Offline/transient failure: persist in the country-scoped
+                // outbox with the SAME client_message_id (idempotent retry).
+                const item = await screenQueueRef.current.queue.enqueue({
+                    receiver_id: activeOther.id,
+                    listing_id: initialListing || null,
+                    text,
+                    reply_to: replySnapshot?.id || null,
+                    client_message_id: clientMessageId,
+                }).catch(() => null);
+                setMessages((m) => m.map((x) => x.id === tmpId
+                    ? (item ? { ...x, pending: true, queued: true, failed: false }
+                            : { ...x, pending: false, failed: true }) : x));
             } else {
                 setMessages((m) => m.map((x) => x.id === tmpId ? { ...x, pending: false, failed: true } : x));
             }
@@ -789,8 +837,17 @@ export default function ChatPage() {
     // ----------- Media (image/voice/location) -----------
     const uploadAndSend = async (file, type) => {
         try {
+            // Media compression wiring: images are re-encoded (1600px
+            // WebP, EXIF stripped) before upload; fail closed on an
+            // unreadable/oversize image instead of uploading the original.
+            let uploadFile = file;
+            if (type === "image") {
+                const compressed = await compressImageFile(file);
+                if (!compressed.file) { toast.error(tr("فشل الرفع")); return; }
+                uploadFile = compressed.file;
+            }
             const fd = new FormData();
-            fd.append("file", file);
+            fd.append("file", uploadFile);
             fd.append("folder", "chat");
             fd.append("resource_type", type === "voice" ? "video" : "image");
             const { data: out } = await api.post("/media/upload", fd);
@@ -983,12 +1040,23 @@ export default function ChatPage() {
     const peerPresence = activeOther ? presence[activeOther.id] : null;
 
     if (au) return <div className="p-10 text-center font-arabic">{t("loading")}</div>;
-    if (!user) return (
-        <div className="p-10 text-center font-arabic">
+    if (!user) {
+        // Guest gate wiring: contacting a seller requires an account;
+        // stash the pending action so it can resume after sign-in.
+        const gate = guestGate("contact", user, { listingId: initialListing });
+        const stashPending = () => {
+            try {
+                const pending = createPendingAction("contact", { listingId: initialListing });
+                if (pending) window.localStorage.setItem("hp_pending_guest_action", JSON.stringify(pending));
+            } catch (_) {}
+        };
+        return (
+        <div className="p-10 text-center font-arabic" data-testid="chat-guest">
             <p className="mb-4">{tr("يجب تسجيل الدخول لاستخدام الرسائل")}</p>
-            <Link to="/login" className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-bold">{t("login")}</Link>
+            {gate.requiresAuth && <Link to="/login" onClick={stashPending} data-testid="chat-guest-login-btn" className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-bold">{t("login")}</Link>}
         </div>
-    );
+        );
+    }
 
     return (
         <div className="max-w-7xl mx-auto md:px-4 md:py-4 md:pb-24 lg:pb-4">
@@ -1086,8 +1154,11 @@ export default function ChatPage() {
                                     </div>
                                 </div>
                                 <button onClick={() => setThreadSearch(threadSearch ? null : { q: "", results: null })} className="w-9 h-9 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] flex items-center justify-center shrink-0" aria-label={tr("بحث في المحادثة")} data-testid="chat-thread-search-btn"><Search className="w-4 h-4" /></button>
-                                <button onClick={() => setStartCall(true)} className="w-9 h-9 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة صوتية")} data-testid="voice-call-btn">
+                                <button onClick={() => { setStartVideo(false); setStartCall(true); }} className="w-9 h-9 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة صوتية")} data-testid="voice-call-btn">
                                     <Phone className="w-4 h-4" />
+                                </button>
+                                <button onClick={() => { setStartVideo(true); setStartCall(true); }} className="w-9 h-9 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة فيديو")} data-testid="video-call-btn">
+                                    <Video className="w-4 h-4" />
                                 </button>
                                 <button onClick={async () => { if (!window.confirm(tr("سيتم حذف هذه المحادثة لديك فقط. متابعة؟"))) return; try { await api.delete(`/chat/conversations/${activeConvoId}`); setConvos(prev => prev.filter(c => c.id !== activeConvoId)); setMessages([]); setActiveConvoId(null); setActiveOther(null); } catch (_) { toast.error(tr("تعذر حذف المحادثة")); } }} className="w-9 h-9 rounded-full bg-red-500/10 text-red-600 hover:bg-red-500/20 flex items-center justify-center shrink-0" aria-label={tr("حذف المحادثة لدي")} data-testid="delete-conversation-for-me-btn"><Trash2 className="w-4 h-4" /></button>
                             </div>
@@ -1288,7 +1359,8 @@ export default function ChatPage() {
                 other={activeOther}
                 user={user}
                 start={startCall}
-                onStarted={() => setStartCall(false)}
+                video={startVideo}
+                onStarted={() => { setStartCall(false); setStartVideo(false); }}
             />}
         </div>
     );
