@@ -70,6 +70,7 @@ export default function NativeVoiceCall({
   const [localStreamUrl, setLocalStreamUrl] = useState(null);
   const [remoteStreamUrl, setRemoteStreamUrl] = useState(null);
   const [iceResponse, setIceResponse] = useState(null);
+  const [minimized, setMinimized] = useState(false);
   const iceRestartsRef = useRef(0);
   const isIncomingPending = role === "receiver" && !incomingAccepted;
   const nativeCallLabels = useMemo(() => ({
@@ -381,7 +382,20 @@ export default function NativeVoiceCall({
           onToggleMute={toggleMute}
           onToggleCamera={toggleCamera}
           onSwitchCamera={switchCamera}
+          peerName={name}
+          duration={`${String(Math.floor(elapsedSeconds / 60)).padStart(2, "0")}:${String(elapsedSeconds % 60).padStart(2, "0")}`}
+          quality={quality}
+          speakerEnabled={speakerEnabled}
+          onToggleSpeaker={toggleSpeaker}
+          onMinimize={() => setMinimized(true)}
         />
+        {minimized && (
+          <TouchableOpacity testID="video-call-minimized-bar" onPress={() => setMinimized(false)}
+            accessibilityRole="button" accessibilityLabel={t("العودة إلى المكالمة")}
+            style={styles.minimizedBar}>
+            <Text style={styles.minimizedText}>{name || t("مكالمة فيديو")} · {status}</Text>
+          </TouchableOpacity>
+        )}
         {relayConfigured === false && <Text style={styles.warning}>{t("قد تمنع بعض الشبكات الاتصال المباشر. يلزم TURN لاتصال موثوق على جميع الشبكات.")}</Text>}
       </View>
     </Modal>;
@@ -425,6 +439,8 @@ export default function NativeVoiceCall({
 }
 
 const styles = StyleSheet.create({
+  minimizedBar: { position: "absolute", left: 16, right: 16, bottom: 110, zIndex: 30, borderRadius: 16, backgroundColor: "rgba(11,31,66,0.95)", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", paddingHorizontal: 14, paddingVertical: 10 },
+  minimizedText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   page: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, backgroundColor: "#07152F" },
   securePill: { position: "absolute", top: 68, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 15, paddingVertical: 9, borderRadius: 99, borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "rgba(255,255,255,0.05)" },
   secureText: { color: "#E4F4FF", fontSize: 12, fontWeight: "700" },
