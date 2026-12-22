@@ -24,7 +24,8 @@ function harness(meta) {
 const req = (body, heads = {}) => new Request('https://do/__op', {
   method: 'POST',
   headers: { 'x-actor-id': 'user-1', 'x-country': 'EG',
-    'x-conversation-id': 'cv_1', 'x-listing-id': 'lst-1', ...heads },
+    'x-conversation-id': 'cv_1', 'x-listing-id': 'lst-1',
+    'content-type': 'application/json', ...heads },
   body: typeof body === 'string' ? body : JSON.stringify(body),
 });
 
@@ -74,7 +75,7 @@ test('auction malformed bid rejected before DB engine work', async () => {
   assert.equal(r.status, 400);
 });
 
-test('websocket: documented ops only, malformed meta ignored', async () => {
+test('websocket: documented ops only, malformed meta acked 400', async () => {
   const h = harness({ country: 'EG', conversationId: 'cv_1', allowedHosts: [] });
   let sent = null;
   const ws = { __tags: ['user-1'], send(s) { sent = JSON.parse(s); } };
@@ -83,6 +84,6 @@ test('websocket: documented ops only, malformed meta ignored', async () => {
   assert.equal(sent.status, 400);
   const bad = harness({ country: 'XX', conversationId: 123, allowedHosts: 'x' });
   sent = null;
-  await bad.chat.webSocketMessage(ws, JSON.stringify({ op: 'sync' }));
-  assert.equal(sent, null);
+  await bad.chat.webSocketMessage(ws, JSON.stringify({ op: 'typing', typing: true }));
+  assert.equal(sent.status, 400);
 });
