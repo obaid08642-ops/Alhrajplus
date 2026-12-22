@@ -202,7 +202,7 @@ export function trustScore(input: Partial<TrustSignals>): TrustScore {
 // --- Shared plumbing (conventions copied from chat/phase4-assist) ------------
 
 interface UserRow {
-  id: string; country_code: string; display_name: string; status: string;
+  id: string; country_code: string; display_name: string; status: string; role: string;
   email_verified_at: number | null; phone_verified_at: number | null;
   created_at: number; deleted_at: number | null;
 }
@@ -266,14 +266,14 @@ async function loadActor(
     return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
   }
   if (auth.state === 'unverifiable') {
-    return { error: errorJson(501, 'not_implemented', 'not_implemented', { phase: 1, feature: 'session_verification' }) };
+    return { error: errorJson(503, 'provider_not_configured', 'provider_not_configured') };
   }
   const claimsCountry = parseCountryCode(auth.claims.country);
   const db = claimsCountry !== null && isSupportedCountry(claimsCountry)
     ? dbForCountry(env, claimsCountry) : env.DB;
   if (!db) return { error: dbNotConfigured() };
   const user = await db.prepare(
-    'SELECT id, country_code, display_name, status, email_verified_at, ' +
+    'SELECT id, country_code, display_name, status, role, email_verified_at, ' +
     'phone_verified_at, created_at, deleted_at FROM users WHERE id = ?',
   ).bind(auth.claims.sub).first<UserRow>();
   if (!user || user.deleted_at !== null) {
@@ -1494,6 +1494,76 @@ async function handleDeleteWaitlist(
 // Null for everything not owned here, including blocks (chat-routes),
 // /api/cars/{id}/report and /api/seller/analytics (groupc-routes).
 
+
+async function handleAdminKyc(request: Request, env: Env, url: URL): Promise<Response | null> {
+  const { pathname } = url;
+  if (!pathname.startsWith('/api/admin/kyc')) return null;
+  const method = request.method.toUpperCase();
+  const actor = await requireActor(request, env, 'admin', pathname);
+  if ('error' in actor) return actor.error;
+  if (actor.user.role !== 'admin') return errorJson(403, 'admin_required', 'admin_required');
+  const country = actor.user.country_code;
+  const explicit = url.searchParams.get('country');
+  if (explicit && explicit.toUpperCase() !== country) {
+    return errorJson(404, 'not_found', 'not_found');
+  }
+  const db = actor.db; const now = Date.now(); const DAY = 86400000;
+  const enabled = env.KYC_ENABLED === 'true';
+  if (pathname === '/api/admin/kyc/queue' && method === 'GET') {
+    const { results } = await db.prepare(
+      "SELECT id,user_id,country_code,document_type,status,created_at FROM kyc_submissions WHERE country_code = ? AND status = 'pending' ORDER BY created_at LIMIT 100",
+    ).bind(country).all().catch(() => ({ results: [] }));
+    return jsonNoStore({ enabled, items: results });
+  }
+  if (pathname === '/api/admin/kyc/purge-expired' && method === 'POST') {
+    const res = await db.prepare(
+      "UPDATE kyc_submissions SET status = 'purged', front_key = NULL, back_key = NULL, selfie_key = NULL, purged_at = ?, updated_at = ? WHERE country_code = ? AND decided_at IS NOT NULL AND decided_at < ? AND status IN ('approved','rejected')",
+    ).bind(now, now, country, now - 30 * DAY).run().catch(() => null);
+    return jsonNoStore({ purged: res?.meta?.changes ?? 0 });
+  }
+  const doc = pathname.match(/^\/api\/admin\/kyc\/([^/]+)\/document\/(front|back|selfie)$/);
+  if (doc && method === 'GET') {
+    const row = await db.prepare(
+      'SELECT front_key,back_key,selfie_key FROM kyc_submissions WHERE id = ? AND country_code = ?',
+    ).bind(safeDecode(doc[1]!) ?? '', country).first<Record<string, unknown>>().catch(() => null);
+    const key = row?.[`${doc[2]}_key`];
+    if (!row || typeof key !== 'string') return errorJson(404, 'document_not_found', 'document_not_found');
+    return jsonNoStore({ key, country_code: country, note: 'fetch via signed R2 URL route' });
+  }
+  const decision = pathname.match(/^\/api\/admin\/kyc\/([^/]+)\/decision$/);
+  if (decision && method === 'POST') {
+    if (!enabled) return errorJson(403, 'kyc_disabled', 'kyc_disabled');
+    let body: Record<string, unknown> | null = null;
+    try { body = await request.json(); } catch { body = null; }
+    if (body?.decision !== 'approved' && body?.decision !== 'rejected') {
+      return errorJson(400, 'decision_invalid', 'decision_invalid');
+    }
+    const res = await db.prepare(
+      "UPDATE kyc_submissions SET status = ?, reviewer_id = ?, decision_reason = ?, decided_at = ?, badge_expires_at = ?, updated_at = ? WHERE id = ? AND country_code = ? AND status = 'pending'",
+    ).bind(body.decision, actor.user.id,
+      typeof body.reason === 'string' ? body.reason.slice(0, 500) : null, now,
+      body.decision === 'approved' ? now + 365 * DAY : null, now,
+      safeDecode(decision[1]!) ?? '', country).run().catch(() => null);
+    if (!res || (res.meta?.changes ?? 0) !== 1) return errorJson(404, 'submission_not_found', 'submission_not_found');
+    return jsonNoStore({ success: true, status: body.decision });
+  }
+  const revoke = pathname.match(/^\/api\/admin\/kyc\/users\/([^/]+)\/revoke$/);
+  if (revoke && method === 'POST') {
+    const res = await db.prepare(
+      "UPDATE kyc_submissions SET status = 'withdrawn', badge_expires_at = NULL, updated_at = ? WHERE user_id = ? AND country_code = ? AND status = 'approved'",
+    ).bind(now, safeDecode(revoke[1]!) ?? '', country).run().catch(() => null);
+    return jsonNoStore({ user_id: safeDecode(revoke[1]!), badge_active: false, revoked: res?.meta?.changes ?? 0 });
+  }
+  const get = pathname.match(/^\/api\/admin\/kyc\/([^/]+)$/);
+  if (get && method === 'GET') {
+    const row = await db.prepare(
+      'SELECT id,user_id,country_code,document_type,status,consent_version,created_at,decided_at,badge_expires_at FROM kyc_submissions WHERE id = ? AND country_code = ?',
+    ).bind(safeDecode(get[1]!) ?? '', country).first().catch(() => null);
+    return row ? jsonNoStore(row) : errorJson(404, 'submission_not_found', 'submission_not_found');
+  }
+  return errorJson(404, 'not_found', 'not_found');
+}
+
 export async function handlePhase5TrustRoute(
   request: Request, env: Env, url: URL,
 ): Promise<Response | null> {
@@ -1506,6 +1576,8 @@ export async function handlePhase5TrustRoute(
     return decoded === null ? '' : validId(decoded) ?? '';
   };
 
+  const kycAdmin = await handleAdminKyc(request, env, url);
+  if (kycAdmin) return kycAdmin;
   if (pathname === '/api/reports') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     return handleCreateReport(request, env);

@@ -28,7 +28,7 @@
 // purchase is Phase 5 coins, AI/translate/OCR providers answer 501
 // until configured, cron sweepers are not enabled yet).
 import type { Env } from './env.ts';
-import { jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
+import { json, jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
 import { classifyGuestGate } from './auth.mjs';
 import { handleOtpRequest, handleOtpVerify, authenticateRequest } from './auth-routes.ts';
 import { providerFlags, authRequiredBody, healthBody } from './logic.mjs';
@@ -109,6 +109,30 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   if (pathname === '/health' || pathname === '/api/health') {
     if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD']);
     return jsonNoStore(healthBody());
+  }
+
+
+  if (pathname === '/.well-known/oauth-authorization-server' ||
+      pathname === '/.well-known/openid-configuration' ||
+      pathname === '/.well-known/oauth-protected-resource' ||
+      pathname === '/.well-known/ai-catalog.json' ||
+      pathname === '/.well-known/api-catalog') {
+    if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD']);
+    const site = (env.PUBLIC_SITE_URL ?? '').replace(/\/$/, '');
+    const cache = { 'cache-control': 'public, max-age=3600' };
+    if (pathname.endsWith('ai-catalog.json') || pathname.endsWith('api-catalog')) {
+      return json({ name: 'alhrajplus', url: site || null, apis: [
+        { name: 'public-listing-search', path: '/api/listings',
+          auth: 'guest_browse_account_to_publish_or_contact' }] }, 200, cache);
+    }
+    if (pathname.endsWith('oauth-protected-resource')) {
+      return json({ resource: site || null, authorization_servers: [],
+        scopes_supported: [] }, 200, cache);
+    }
+    return json({ issuer: site || null, grant_types_supported: [],
+      response_types_supported: [], scopes_supported: [],
+      registration_status: 'not_available',
+      notice: 'OAuth authorization grants are not issued by this deployment.' }, 200, cache);
   }
 
   if (pathname === '/api/auth/providers') {
@@ -215,7 +239,7 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
     }
     if (auth.state === 'unverifiable') {
       // Bearer present but no signing key configured: do not fake-verify.
-      return notImplemented(1, 'session_verification');
+      return errorJson(503, 'provider_not_configured', 'provider_not_configured');
     }
     // Authenticated, but the route itself lands in a later phase slice.
     return notImplemented(1, 'route_not_migrated');

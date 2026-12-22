@@ -19,6 +19,8 @@ import {
   OTP_CHANNELS,
   OTP_TTL_MS,
   OTP_RESEND_COOLDOWN_MS,
+  OTP_MAX_PER_IDENTIFIER_PER_HOUR,
+  OTP_MAX_PER_IP_PER_HOUR,
   SESSION_ACCESS_TTL_SECONDS,
   SESSION_REFRESH_TTL_SECONDS,
   normalizeIdentifier,
@@ -220,30 +222,47 @@ export async function handleOtpRequest(request: Request, env: Env): Promise<Resp
   }
 
   const challenge = await createOtpChallenge({ channel, destination, nowMs, purpose });
+  // Atomic conditional insert: the rate/cooldown predicates are re-checked
+  // inside the INSERT itself, so concurrent requests that both passed the
+  // read-side decision above cannot both mint a code (race -> two valid
+  // codes / limit bypass). Loser gets changes=0 and a 429.
+  const inserted = await env.DB.prepare(
+    `INSERT INTO otp_challenges
+       (id, channel, destination, code_hash, purpose, attempts, max_attempts,
+        expires_at, consumed_at, ip_hash, created_at)
+     SELECT ?, ?, ?, ?, ?, 0, ?, ?, NULL, ?, ?
+      WHERE NOT EXISTS (
+              SELECT 1 FROM otp_challenges
+               WHERE channel = ? AND destination = ? AND created_at > ?)
+        AND (SELECT COUNT(*) FROM otp_challenges
+              WHERE channel = ? AND destination = ? AND created_at > ?) < ?
+        AND (? IS NULL OR (SELECT COUNT(*) FROM otp_challenges
+              WHERE ip_hash = ? AND created_at > ?) < ?)`,
+  )
+    .bind(
+      challenge.id, channel, destination, challenge.codeHash, purpose,
+      challenge.maxAttempts, challenge.expiresAtMs, hashedIp,
+      challenge.createdAtMs,
+      channel, destination, nowMs - OTP_RESEND_COOLDOWN_MS,
+      channel, destination, hourAgoMs, OTP_MAX_PER_IDENTIFIER_PER_HOUR,
+      hashedIp, hashedIp, hourAgoMs, OTP_MAX_PER_IP_PER_HOUR,
+    )
+    .run();
+  if ((inserted.meta?.changes ?? 0) !== 1) {
+    return json(
+      { detail: 'rate_limited', code: 'rate_limited', reason: 'concurrent_request',
+        retry_after_seconds: Math.round(OTP_RESEND_COOLDOWN_MS / 1000) },
+      429,
+      { 'cache-control': 'no-store',
+        'retry-after': String(Math.round(OTP_RESEND_COOLDOWN_MS / 1000)) },
+    );
+  }
   // A fresh code supersedes every earlier unconsumed code for this
   // destination: otherwise consuming the newest resurrects an older
   // still-valid code as a second login (replay chain).
   await env.DB.prepare(
-    'UPDATE otp_challenges SET consumed_at = ? WHERE channel = ? AND destination = ? AND consumed_at IS NULL',
-  ).bind(nowMs, channel, destination).run();
-  await env.DB.prepare(
-    `INSERT INTO otp_challenges
-       (id, channel, destination, code_hash, purpose, attempts, max_attempts,
-        expires_at, consumed_at, ip_hash, created_at)
-     VALUES (?, ?, ?, ?, ?, 0, ?, ?, NULL, ?, ?)`,
-  )
-    .bind(
-      challenge.id,
-      channel,
-      destination,
-      challenge.codeHash,
-      purpose,
-      challenge.maxAttempts,
-      challenge.expiresAtMs,
-      hashedIp,
-      challenge.createdAtMs,
-    )
-    .run();
+    'UPDATE otp_challenges SET consumed_at = ? WHERE channel = ? AND destination = ? AND consumed_at IS NULL AND id <> ?',
+  ).bind(nowMs, channel, destination, challenge.id).run();
 
   const sent = await sendOtpCode(channel, destination, challenge.code, env);
   if (!sent) {

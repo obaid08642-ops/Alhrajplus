@@ -19,7 +19,7 @@
 // NAMES only — never a fake upload URL, never secret values. Device
 // compression/thumbnails/posters are #303; no Cloudflare image transforms.
 import type { Env } from './env.ts';
-import { json, jsonNoStore, errorJson, methodNotAllowed, notImplemented } from './http.ts';
+import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
 import {
   authRequiredBody,
@@ -102,7 +102,7 @@ async function requireActor(
   if (auth.state === 'none' || auth.state === 'invalid') {
     return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
   }
-  if (auth.state === 'unverifiable') return { error: notImplemented(1, 'session_verification') };
+  if (auth.state === 'unverifiable') return { error: errorJson(503, 'provider_not_configured', 'provider_not_configured') };
   const claimsCountry = parseCountryCode(auth.claims.country);
   const db = claimsCountry !== null && isSupportedCountry(claimsCountry)
     ? dbForCountry(env, claimsCountry) : env.DB;

@@ -1,6 +1,22 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+// Country-switch residue purge: cached browse/feed/search/listing data from
+// the previous country must never render under the new one (strict
+// isolation). Auth/session/language keys are preserved.
+const RESIDUE_KEY = /(listing|feed|search|home|discovery|trending|recent|category|catalog|cache)/i;
+const KEEP_KEY = /(token|auth|session|user|lang|theme|hp_country|seen)/i;
+export function purgeCountryResidue(storage, keepKeys = []) {
+    try {
+        const drop = [];
+        for (let i = 0; i < storage.length; i += 1) {
+            const k = storage.key(i);
+            if (k && RESIDUE_KEY.test(k) && !KEEP_KEY.test(k) && !keepKeys.includes(k)) drop.push(k);
+        }
+        drop.forEach((k) => { try { storage.removeItem(k); } catch (_) {} });
+        return drop.length;
+    } catch (_) { return 0; }
+}
 
 /**
  * Global country filter.
@@ -139,11 +155,14 @@ export function CountryProvider({ children }) {
         return () => { cancelled = true; };
     }, [country]);
 
+
+
     const setCountry = useCallback(async (code, opts = {}) => {
         const c = normalizeCountryCode(code);
         // A malformed or unsupported request is a no-op: never silently
         // move the user to SA (and never PUT that invented choice).
         if (!isSupportedCountry(c)) return;
+        purgeCountryResidue(localStorage, [STORAGE_KEY, SEEN_PICKER_KEY]);
         try { localStorage.setItem(STORAGE_KEY, c); } catch (_) {}
         setCountryState(c);
         try { localStorage.setItem(SEEN_PICKER_KEY, "1"); } catch (_) {}

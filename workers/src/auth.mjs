@@ -493,3 +493,46 @@ export function classifyGuestGate(method, pathname) {
   }
   return { access: 'guest', action: null };
 }
+
+// ---------------------------------------------------------------------------
+// Optional password (never required). PBKDF2-HMAC-SHA256 via WebCrypto,
+// 210k iterations, 16-byte random salt, constant-time compare. Honest
+// limit: on Workers Free (10ms CPU) this may exceed budget; it is NOT
+// weakened to fit -- owner enables password login on Paid/external or
+// keeps OTP/social. Stored format: pbkdf2-sha256$iter$saltB64$hashB64.
+// ---------------------------------------------------------------------------
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 128;
+export const PASSWORD_PBKDF2_ITERATIONS = 210000;
+const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export function validatePassword(pw) {
+  if (typeof pw !== 'string' || pw.length < PASSWORD_MIN_LENGTH) return 'password_too_short';
+  if (pw.length > PASSWORD_MAX_LENGTH) return 'password_too_long';
+  return null;
+}
+async function pbkdf2(password, salt, iterations) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
+  return new Uint8Array(bits);
+}
+export async function hashPassword(password, iterations = PASSWORD_PBKDF2_ITERATIONS) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await pbkdf2(password, salt, iterations);
+  return `pbkdf2-sha256$${iterations}$${b64(salt)}$${b64(hash)}`;
+}
+export async function verifyPassword(password, stored) {
+  if (typeof password !== 'string' || typeof stored !== 'string') return false;
+  const parts = stored.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2-sha256') return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 2000000) return false;
+  let salt; let expected;
+  try { salt = unb64(parts[2]); expected = unb64(parts[3]); } catch { return false; }
+  if (salt.length < 16 || expected.length !== 32) return false;
+  const actual = await pbkdf2(password, salt, iterations);
+  let diff = 0;
+  for (let i = 0; i < 32; i += 1) diff |= actual[i] ^ expected[i];
+  return diff === 0;
+}

@@ -82,8 +82,8 @@ function makeDb() {
   db.exec(readFileSync(new URL('../migrations/0012_gap_review.sql', import.meta.url), 'utf8'));
   const now = Date.now();
   const ins = (sql, ...v) => db.prepare(sql).run(...v);
-  ins("INSERT INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);
-  ins("INSERT INTO countries VALUES ('SA','السعودية','Saudi Arabia','SAR','+966',1,0,?,?)", now, now);
+  ins("INSERT OR IGNORE INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);
+  ins("INSERT OR IGNORE INTO countries VALUES ('SA','السعودية','Saudi Arabia','SAR','+966',1,0,?,?)", now, now);
   for (const [id, cc, slug, name] of [
     ['cat-eg-vehicles', 'EG', 'vehicles', 'مركبات'],
     ['cat-sa-vehicles', 'SA', 'vehicles', 'مركبات'],

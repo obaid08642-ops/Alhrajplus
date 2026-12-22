@@ -339,7 +339,7 @@ function fakeDb() {
         if (sql.includes('UPDATE otp_challenges SET consumed_at') && sql.includes('channel = ?')) {
           let n = 0;
           for (const row of tables.otp) {
-            if (row.channel === v[1] && row.destination === v[2] && row.consumed_at === null) {
+            if (row.channel === v[1] && row.destination === v[2] && row.consumed_at === null && row.id !== v[3]) {
               row.consumed_at = v[0]; n++;
             }
           }
