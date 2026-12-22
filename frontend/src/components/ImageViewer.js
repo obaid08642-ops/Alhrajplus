@@ -11,8 +11,11 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
     const pinchRef = useRef({ dist: 0, startZoom: 1 });
     const lastTapRef = useRef(0);
 
-    const next = () => setIdx((i) => (i + 1) % images.length);
-    const prev = () => setIdx((i) => (i - 1 + images.length) % images.length);
+    const next = () => { if (images.length) setIdx((i) => ((Number.isFinite(i) ? i : 0) + 1) % images.length); };
+    const prev = () => { if (images.length) setIdx((i) => ((Number.isFinite(i) ? i : 0) - 1 + images.length) % images.length); };
+    // Clamp for render: initialIndex may be out of range / NaN, or images may
+    // shrink while open — images[idx] would be undefined and counter wrong.
+    const safeIdx = images.length ? Math.min(Math.max(Number.isFinite(idx) ? idx : 0, 0), images.length - 1) : 0;
 
     useEffect(() => {
         const onKey = (e) => {
@@ -118,13 +121,13 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
             <button data-testid="iv-close" onClick={onClose} aria-label={tr("إغلاق")} className="absolute top-3 end-3 w-14 h-14 rounded-full bg-red-500/95 hover:bg-red-500 shadow-2xl text-white flex items-center justify-center z-[110] border-2 border-white/40"><X className="w-7 h-7" /></button>
 
             <div className="absolute top-5 start-4 bg-white/15 backdrop-blur text-white rounded-full px-4 py-1.5 text-sm font-bold font-arabic-body shadow-lg z-[105]">
-                {idx + 1} / {images.length}
+                {safeIdx + 1} / {images.length}
             </div>
 
             <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex gap-2 items-center bg-white/15 backdrop-blur rounded-full p-1.5 z-[105] shadow-lg">
-                <button data-testid="iv-zoom-out" onClick={() => setZoom((z) => Math.max(z - 0.5, 1))} className="w-10 h-10 rounded-full text-white hover:bg-white/25 flex items-center justify-center"><ZoomOut className="w-5 h-5" /></button>
+                <button data-testid="iv-zoom-out" aria-label={tr("تصغير الصورة")} onClick={() => setZoom((z) => Math.max(z - 0.5, 1))} className="w-10 h-10 rounded-full text-white hover:bg-white/25 flex items-center justify-center"><ZoomOut className="w-5 h-5" /></button>
                 <span className="text-white text-xs font-bold font-mono px-2 min-w-[3em] text-center">{Math.round(zoom * 100)}%</span>
-                <button data-testid="iv-zoom-in" onClick={() => setZoom((z) => Math.min(z + 0.5, 4))} className="w-10 h-10 rounded-full text-white hover:bg-white/25 flex items-center justify-center"><ZoomIn className="w-5 h-5" /></button>
+                <button data-testid="iv-zoom-in" aria-label={tr("تكبير الصورة")} onClick={() => setZoom((z) => Math.min(z + 0.5, 4))} className="w-10 h-10 rounded-full text-white hover:bg-white/25 flex items-center justify-center"><ZoomIn className="w-5 h-5" /></button>
             </div>
 
             {showNav && (
@@ -144,8 +147,8 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
                             key={i}
                             data-testid={`iv-thumb-${i}`}
                             onClick={() => setIdx(i)}
-                            aria-label={alt ? `${alt} ${i + 1}` : undefined}
-                            className={`shrink-0 w-12 h-12 rounded-lg overflow-hidden border-2 transition-all ${i === idx ? "border-[var(--primary)] scale-110" : "border-white/30 opacity-60 hover:opacity-100"}`}
+                            aria-label={alt ? `${alt} ${i + 1}` : `${tr("صورة")} ${i + 1}`}
+                            className={`shrink-0 w-12 h-12 rounded-lg overflow-hidden border-2 transition-all ${i === safeIdx ? "border-[var(--primary)] scale-110" : "border-white/30 opacity-60 hover:opacity-100"}`}
                         >
                             <img src={src} alt="" loading="lazy" decoding="async" width={48} height={48} className="w-full h-full object-cover" />
                         </button>
@@ -165,7 +168,7 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
                 onTouchEnd={onTouchEnd}
             >
                 <img
-                    src={images[idx]}
+                    src={images[safeIdx]}
                     alt={alt}
                     loading="eager"
                     decoding="async"
