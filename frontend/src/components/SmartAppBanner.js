@@ -1,5 +1,5 @@
 import { X, Smartphone, Download } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { tr } from "@/contexts/I18nContext";
 import { detectPlatform, storeUrlFor } from "@/lib/platform";
 
@@ -16,24 +16,52 @@ import { detectPlatform, storeUrlFor } from "@/lib/platform";
 const STORAGE_KEY = "hp_app_banner_dismissed";
 const SNOOZE_DAYS = 7;
 
+// Store URLs come from build env; a malformed value must never become a
+// script/data/protocol-relative link or navigation. Only http(s) or a
+// same-site path may render/navigate (same rule as SiteBanner).
+const safeStoreUrl = (v) => {
+    if (typeof v !== "string") return "";
+    const url = v.trim();
+    if (/^https?:\/\/[^\s]+$/i.test(url)) return url;
+    if (/^\/(?![/\\])[^\s]*$/.test(url)) return url;
+    return "";
+};
+// A corrupt/future dismissal stamp must not snooze the banner for years:
+// only a plain epoch-ms integer in the past, younger than the snooze
+// window, counts as dismissed. Anything else shows the banner.
+const isSnoozed = (raw, now) => {
+    if (typeof raw !== "string" || !/^\d+$/.test(raw.trim())) return false;
+    const dismissedAt = Number(raw.trim());
+    return Number.isFinite(dismissedAt) && dismissedAt <= now
+        && now - dismissedAt < SNOOZE_DAYS * 86400000;
+};
+
 export default function SmartAppBanner() {
     const [visible, setVisible] = useState(false);
     const [platform, setPlatform] = useState("unknown");
+    const fallbackTimer = useRef(null);
+    // A pending store fallback must not bounce the user after the banner
+    // unmounts (route change) — clear it with the component.
+    useEffect(() => () => {
+        if (fallbackTimer.current) clearTimeout(fallbackTimer.current);
+    }, []);
 
     useEffect(() => {
         const ua = navigator.userAgent || "";
         // Hide inside the actual native app (Expo ships a UA token).
         if (/HarajPlusApp|Expo/i.test(ua)) return;
         setPlatform(detectPlatform());
-        let dismissedAt = 0;
-        try { dismissedAt = parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10); } catch (_) { /* blocked storage: show banner */ }
-        const stillSnoozed = dismissedAt && Date.now() - dismissedAt < SNOOZE_DAYS * 86400000;
-        if (stillSnoozed) return;
+        let dismissedRaw = "";
+        try { dismissedRaw = localStorage.getItem(STORAGE_KEY) || ""; } catch (_) { /* blocked storage: show banner */ }
+        if (isSnoozed(dismissedRaw, Date.now())) return;
         setVisible(true);
     }, []);
 
     const dismiss = (e) => {
         e?.stopPropagation();
+        // Dismissing also cancels a pending store fallback: the user
+        // explicitly closed the banner, so no delayed bounce may follow.
+        if (fallbackTimer.current) { clearTimeout(fallbackTimer.current); fallbackTimer.current = null; }
         try { localStorage.setItem(STORAGE_KEY, String(Date.now())); } catch (_) { /* still hide below */ }
         setVisible(false);
     };
@@ -43,13 +71,15 @@ export default function SmartAppBanner() {
     // in App" buttons Twitter/Reddit show on shared links.
     const openApp = (e) => {
         e?.stopPropagation();
-        const storeUrl = storeUrlFor(platform);
+        const storeUrl = safeStoreUrl(storeUrlFor(platform));
         const path = window.location.pathname + window.location.search;
         const deepLink = `harajplus:/${path}`;
         const start = Date.now();
         // eslint-disable-next-line no-undef
         window.location.href = deepLink;
-        setTimeout(() => {
+        if (fallbackTimer.current) clearTimeout(fallbackTimer.current);
+        fallbackTimer.current = setTimeout(() => {
+            fallbackTimer.current = null;
             // If the page is still visible (i.e. the app didn't take focus),
             // bounce the user to the store.
             if (document.visibilityState === "visible" && storeUrl) {
@@ -59,7 +89,7 @@ export default function SmartAppBanner() {
         }, 1200);
     };
 
-    const storeUrl = storeUrlFor(platform);
+    const storeUrl = safeStoreUrl(storeUrlFor(platform));
     // Show banner even without a store URL — primary action is still "Open in App"
     // (deep-link try). Hide only on dismiss or non-mobile platforms.
     if (!visible || platform === "desktop" || platform === "unknown") return null;
