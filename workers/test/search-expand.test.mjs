@@ -139,7 +139,7 @@ function makeDb(withSynonymsTable = true) {
   db.exec('PRAGMA foreign_keys = ON');
   const files = ['0001_core.sql', '0002_country_isolation.sql',
     '0004_phase2_listings.sql'];
-  if (withSynonymsTable) files.push('0006_phase2_discovery.sql');
+  if (withSynonymsTable) files.push('0006_phase2_discovery.sql', '0025_locations_completeness.sql');
   for (const file of files) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -220,8 +220,10 @@ test('real FTS5: expansion matches inside country, never across border', async (
       id, cc, slug, 'دراجات', now, now);
   }
   for (const [id, cc, slug] of [['city-cairo', 'EG', 'cairo'], ['city-riyadh', 'SA', 'riyadh']]) {
-    ins("INSERT INTO locations (id,country_code,level,slug,name_ar,created_at,updated_at) VALUES (?,?,'city',?,?,?,?)",
-      id, cc, slug, 'مدينة', now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'adm1',?,?,?,?)",
+      `region-${id}`, cc, `region-${id}`, `region-${id}`, now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,?,'adm2',?,?,?,?)",
+      id, cc, `region-${id}`, slug, 'مدينة', now, now);
   }
   for (const [id, cc] of [['u-eg', 'EG'], ['u-sa', 'SA']]) {
     ins('INSERT INTO users (id,country_code,display_name,created_at,updated_at) VALUES (?,?,?,?,?)',

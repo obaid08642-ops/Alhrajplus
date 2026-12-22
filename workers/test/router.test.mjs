@@ -58,7 +58,7 @@ test('guest browse with DB queries D1 with mandatory country predicate', async (
             calls.push(values);
             return {
               async all() {
-                return { results: [{ id: 'L1', country_code: 'EG', title: 't' }] };
+                return { results: [{ id: 'L1', country_code: 'EG', seller_id: 'u-1', category_id: 'cat-1', city_id: 'city-1', slug: 'l1', title: 't', description: 'd', price_minor: 100, currency_code: 'EGP', price_type: 'fixed', status: 'active' }] };
               },
             };
           },

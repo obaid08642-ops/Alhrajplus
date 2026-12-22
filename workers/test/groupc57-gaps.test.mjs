@@ -29,8 +29,8 @@ function makeEnv() {
   for (const f of readdirSync(new URL('../migrations/', import.meta.url)).filter((x) => x.endsWith('.sql')).sort())
     db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
   const now = Date.now(); const ins = (s, ...v) => db.prepare(s).run(...v);
-  ins("INSERT INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);
-  ins("INSERT INTO countries VALUES ('SA','السعودية','Saudi','SAR','+966',1,0,?,?)", now, now);
+  ins("INSERT OR IGNORE INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);
+  ins("INSERT OR IGNORE INTO countries VALUES ('SA','السعودية','Saudi','SAR','+966',1,0,?,?)", now, now);
   for (const cc of ['EG', 'SA']) {
     ins('INSERT INTO categories (id,country_code,slug,name_ar,created_at,updated_at) VALUES (?,?,?,?,?,?)',
       `cat-${cc}`, cc, 'vehicles', 'مركبات', now, now);

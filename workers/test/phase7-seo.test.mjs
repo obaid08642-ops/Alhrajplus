@@ -28,8 +28,10 @@ function makeEnv() {
   for (const cc of ['EG', 'SA']) {
     ins('INSERT INTO categories (id,country_code,slug,name_ar,created_at,updated_at) VALUES (?,?,?,?,?,?)',
       `cat-${cc}`, cc, 'vehicles', 'مركبات', now, now);
-    ins("INSERT INTO locations (id,country_code,level,slug,name_ar,created_at,updated_at) VALUES (?,?,'city',?,?,?,?)",
-      `city-${cc}`, cc, 'capital', 'العاصمة', now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'adm1',?,?,?,?)",
+      `region-${cc}`, cc, 'region', 'المنطقة', now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,?,'adm2',?,?,?,?)",
+      `city-${cc}`, cc, `region-${cc}`, 'capital', 'العاصمة', now, now);
     ins('INSERT INTO users (id,country_code,display_name,email,phone_e164,role,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
       `u-${cc}`, cc, cc, `u@${cc}.test`, cc === 'EG' ? '+201000000001' : '+966500000001', 'user', now, now);
     ins('INSERT INTO listings (id,country_code,seller_id,category_id,city_id,slug,title,description,title_norm,desc_norm,price_minor,currency_code,status,sort_at,published_at,expires_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',

@@ -44,8 +44,10 @@ function makeDb() {
   for (const cc of ['EG', 'SA']) {
     ins('INSERT INTO categories (id,country_code,slug,name_ar,created_at,updated_at) VALUES (?,?,?, ?,?,?)',
       `cat-${cc.toLowerCase()}`, cc, 'vehicles', 'مركبات', now, now);
-    ins("INSERT INTO locations (id,country_code,level,slug,name_ar,created_at,updated_at) VALUES (?,?,'city',?,?,?,?)",
-      `city-${cc.toLowerCase()}`, cc, 'capital', 'العاصمة', now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'adm1',?,?,?,?)",
+      `region-${cc}`, cc, 'region', 'المنطقة', now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,?,'adm2',?,?,?,?)",
+      `city-${cc.toLowerCase()}`, cc, `region-${cc}`, 'capital', 'العاصمة', now, now);
   }
   let phoneSeq = 0;
   for (const [id, cc, email, role] of [
