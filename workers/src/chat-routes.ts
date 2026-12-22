@@ -1047,13 +1047,20 @@ async function handleCreateAuction(
   const guard = countrySwitchError(actor, body.country_code);
   if (guard) return guard;
   const listing = await actor.db.prepare(
-    'SELECT id, seller_id, currency_code, status FROM listings ' +
+    'SELECT id, seller_id, currency_code, status, expires_at FROM listings ' +
     'WHERE id = ? AND country_code = ? AND deleted_at IS NULL',
   ).bind(listingId, actor.user.country_code)
-    .first<{ id: string; seller_id: string; currency_code: string; status: string }>();
+    .first<{ id: string; seller_id: string; currency_code: string; status: string; expires_at: number | null }>();
   if (!listing) return notFound('listing');
   if (listing.seller_id !== actor.user.id) {
     return errorJson(403, 'not_listing_seller', 'not_listing_seller');
+  }
+  // Only a live listing can be auctioned: draft/paused/sold/expired/
+  // hidden/rejected (or past expires_at) must not open bidding, or a
+  // sold item collects bids and the room outlives the ad.
+  if (listing.status !== 'active'
+    || (listing.expires_at !== null && listing.expires_at <= Date.now())) {
+    return errorJson(409, 'listing_not_active', 'listing_not_active');
   }
   const existing = await actor.db.prepare(
     'SELECT * FROM auctions WHERE listing_id = ? AND country_code = ?',
@@ -1070,12 +1077,19 @@ async function handleCreateAuction(
   const now = Date.now();
   const startsAt = typeof body.starts_at === 'number' ? body.starts_at : now;
   const endsAt = typeof body.ends_at === 'number' ? body.ends_at : now + 3 * 86400_000;
+  // Bounded schedule: integer ms, start within [now-5m, now+30d],
+  // duration at most 30d. Unbounded ends_at (year 9999 / float /
+  // NaN-adjacent values) would pin a room + DO state forever.
+  const MAX_AUCTION_MS = 30 * 86400_000;
+  const scheduleOk = Number.isSafeInteger(startsAt) && Number.isSafeInteger(endsAt)
+    && startsAt >= now - 5 * 60_000 && startsAt <= now + MAX_AUCTION_MS
+    && endsAt - startsAt <= MAX_AUCTION_MS;
   const moneyOk = (v: unknown, allowZero: boolean): boolean =>
     typeof v === 'number' && Number.isSafeInteger(v) && (allowZero ? v >= 0 : v > 0);
   if (!moneyOk(start, true) || !moneyOk(increment, false)
     || (buyNowPrice !== null && !moneyOk(buyNowPrice, false))
     || (reserve !== null && !moneyOk(reserve, true))
-    || !(endsAt > startsAt) || endsAt <= now) {
+    || !scheduleOk || !(endsAt > startsAt) || endsAt <= now) {
     return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
   }
   if (buyNowPrice !== null && (buyNowPrice as number) <= (start as number)) {
@@ -1094,8 +1108,8 @@ async function handleCreateAuction(
       startsAt <= now ? 'live' : 'scheduled', startsAt, endsAt, now, now,
     ),
     actor.db.prepare(
-      "UPDATE listings SET price_type = 'auction', updated_at = ? WHERE id = ?",
-    ).bind(now, listingId),
+      "UPDATE listings SET price_type = 'auction', updated_at = ? WHERE id = ? AND country_code = ?",
+    ).bind(now, listingId, actor.user.country_code),
   ]);
   const row = await actor.db.prepare('SELECT * FROM auctions WHERE id = ?')
     .bind(id).first<AuctionRow>();
