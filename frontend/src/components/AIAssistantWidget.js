@@ -9,17 +9,36 @@ const HIST_KEY = "hp_ai_history";
 const POS_KEY = "hp_ai_fab_pos";          // {x, y}
 const HIDDEN_KEY = "hp_ai_fab_hidden";    // "1" => user dismissed FAB
 
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const safeText = (v) => (typeof v === "string" ? v
+    : (typeof v === "number" && Number.isFinite(v) ? String(v) : ""));
+const safeSessionId = (v) => {
+    if (typeof v === "string" && v.trim()
+        && v !== "[object Object]" && v !== "undefined" && v !== "null") return v;
+    return (typeof v === "number" && Number.isFinite(v)) ? String(v) : null;
+};
+const safeCoord = (v, fallback) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+
 function getSessionId() {
     // Server-issued ids only (round 9): return the stored id or
     // null; the server issues one and send() persists it.
-    try { return localStorage.getItem(SESSION_KEY) || null; } catch { return null; }
+    try { return safeSessionId(localStorage.getItem(SESSION_KEY)); } catch { return null; }
 }
 
 // Read initial FAB position. Defaults to bottom-end corner.
 function loadInitialPos() {
     try {
         const saved = JSON.parse(localStorage.getItem(POS_KEY) || "null");
-        if (saved && typeof saved.x === "number" && typeof saved.y === "number") return saved;
+        const w0 = typeof window !== "undefined" ? window.innerWidth : 360;
+        const h0 = typeof window !== "undefined" ? window.innerHeight : 640;
+        if (isRecord(saved)
+            && typeof saved.x === "number" && Number.isFinite(saved.x)
+            && typeof saved.y === "number" && Number.isFinite(saved.y)) {
+            return {
+                x: Math.max(6, Math.min(saved.x, w0 - 62)),
+                y: Math.max(70, Math.min(saved.y, h0 - 146)),
+            };
+        }
     } catch { /* noop */ }
     const w = typeof window !== "undefined" ? window.innerWidth : 360;
     const h = typeof window !== "undefined" ? window.innerHeight : 640;
@@ -44,14 +63,31 @@ export default function AIAssistantWidget() {
     const [input, setInput] = useState("");
     const [busy, setBusy] = useState(false);
     const listRef = useRef(null);
+    const mountedRef = useRef(true);
+    const sendGenRef = useRef(0);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; sendGenRef.current += 1; };
+    }, []);
 
     // Sync open state -> body class so global UI (BottomNav, floating "+") can
     // hide themselves while the AI panel is on top.
     useEffect(() => {
         if (typeof document === "undefined") return;
-        if (open) document.body.classList.add("ai-panel-open");
-        else document.body.classList.remove("ai-panel-open");
-        return () => document.body.classList.remove("ai-panel-open");
+        if (!open) {
+            document.body.classList.remove("ai-panel-open");
+            return undefined;
+        }
+        document.body.classList.add("ai-panel-open");
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+        const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+        document.addEventListener("keydown", onKey);
+        return () => {
+            document.body.classList.remove("ai-panel-open");
+            document.body.style.overflow = prevOverflow;
+            document.removeEventListener("keydown", onKey);
+        };
     }, [open]);
 
     // Hidden flag: user clicked ×. Restored on next visit unless they unhide it
@@ -77,8 +113,8 @@ export default function AIAssistantWidget() {
         const w = window.innerWidth, h = window.innerHeight;
         const SIZE = 56;
         return {
-            x: Math.max(6, Math.min(x, w - SIZE - 6)),
-            y: Math.max(70, Math.min(y, h - SIZE - 90)),
+            x: Math.max(6, Math.min(safeCoord(x, 6), w - SIZE - 6)),
+            y: Math.max(70, Math.min(safeCoord(y, 70), h - SIZE - 90)),
         };
     };
 
@@ -106,6 +142,7 @@ export default function AIAssistantWidget() {
         if (e.target.closest("[data-fab-close]")) return; // ignore close button presses
         e.preventDefault();
         const t = e.touches ? e.touches[0] : e;
+        if (!t || !Number.isFinite(t.clientX) || !Number.isFinite(t.clientY)) return;
         dragRef.current = {
             active: true, moved: false,
             startX: t.clientX, startY: t.clientY,
@@ -119,6 +156,7 @@ export default function AIAssistantWidget() {
     const onPointerMove = (e) => {
         if (!dragRef.current.active) return;
         const t = e.touches ? e.touches[0] : e;
+        if (!t || !Number.isFinite(t.clientX) || !Number.isFinite(t.clientY)) return;
         const dx = t.clientX - dragRef.current.startX;
         const dy = t.clientY - dragRef.current.startY;
         if (!dragRef.current.moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
@@ -160,19 +198,29 @@ export default function AIAssistantWidget() {
         const nextMsgs = [...messages, { role: "user", text }];
         setMessages(nextMsgs);
         setBusy(true);
+        const gen = sendGenRef.current;
+        const alive = () => mountedRef.current && sendGenRef.current === gen;
         try {
             let lang = "ar";
             try { lang = localStorage.getItem("hp_lang") || "ar"; } catch { /* blocked storage: keep Arabic default */ }
             const { data } = await api.post("/ai/assistant", { message: text, session_id: getSessionId() || undefined, lang });
-            if (data.session_id) { try { localStorage.setItem(SESSION_KEY, data.session_id); } catch { /* reply still shows */ } }
-            setMessages([...nextMsgs, { role: "assistant", text: data.reply || "" }]);
+            const payload = isRecord(data) ? data : {};
+            const sid = safeSessionId(payload.session_id);
+            if (sid) { try { localStorage.setItem(SESSION_KEY, sid); } catch { /* reply still shows */ } }
+            if (alive()) {
+                setMessages([...nextMsgs, { role: "assistant", text: safeText(payload.reply) }]);
+            }
         } catch (e) {
-            const errText = formatApiError(e.response?.data?.detail) || tr("تعذر الوصول للمساعد");
-            setMessages([...nextMsgs, { role: "assistant", text: errText }]);
-        } finally { setBusy(false); }
+            let errText = "";
+            try { errText = safeText(formatApiError(e?.response?.data?.detail)); } catch { errText = ""; }
+            if (alive()) {
+                setMessages([...nextMsgs, { role: "assistant", text: errText || tr("تعذر الوصول للمساعد") }]);
+            }
+        } finally { if (mountedRef.current) setBusy(false); }
     };
 
     const reset = () => {
+        sendGenRef.current += 1;
         try { localStorage.removeItem(SESSION_KEY); } catch { /* noop */ }
         try { localStorage.removeItem(HIST_KEY); } catch { /* noop */ }
         setMessages([]);
