@@ -1,15 +1,35 @@
-# WRITTEN, NOT RUN (group B gate). Requires logged-in seed convo.
-appId: com.alhrajplus.app
+appId: com.harajplus.app
 ---
-- launchApp
-- tapOn: { id: "tab-chat" }
-- tapOn: { id: "chat-convo-first" }
-- tapOn: { id: "chat-input" }
-- inputText: "رسالة أوفلاين للاختبار"
-# Harness: enable airplane mode before send, then disable after.
-- tapOn: { id: "chat-send" }
-- assertVisible: { id: "chat-msg-queued" }
-- assertVisible: "في الانتظار"
-# Harness: disable airplane mode; queued msg flushes exactly once.
-- assertVisible: { id: "chat-msg-sent" }
-- assertNotVisible: { id: "chat-msg-queued" }
+# Chat offline queue (auth, STAGING disposable peer only) — rewritten
+# 2026-12-22: the previous version used a wrong appId
+# (com.alhrajplus.app) and invented testIDs (tab-chat/chat-input/
+# chat-msg-queued) that do not exist in source, so it could never run.
+# Real selectors: subflows/login.yaml, chat-send-btn + composer
+# placeholder (ChatScreen.js). Queued state has no testID yet (pending
+# is an icon), so the hard assert is message visibility offline and
+# after reconnect; exactly-once delivery is verified server-side.
+# Env: E2E_EMAIL/E2E_PASSWORD/E2E_SELLER_ID. Real write: staging only.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- waitForAnimationToEnd
+- toggleAirplaneMode
+- tapOn:
+    text: ".*رسالة.*"
+    optional: true
+- inputText: "رسالة أوفلاين E2E groupb"
+- hideKeyboard
+- tapOn:
+    id: "chat-send-btn"
+- waitForAnimationToEnd
+# Must stay visible while offline (queued, never silently dropped)
+- assertVisible:
+    text: ".*رسالة أوفلاين E2E groupb.*"
+- takeScreenshot: groupb-chat-offline-queued
+- toggleAirplaneMode
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: ".*رسالة أوفلاين E2E groupb.*"
+    timeout: 60000
+- takeScreenshot: groupb-chat-offline-flushed

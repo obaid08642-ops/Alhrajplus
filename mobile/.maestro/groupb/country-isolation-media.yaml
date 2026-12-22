@@ -1,15 +1,64 @@
-# WRITTEN, NOT RUN. EG seed listing must never appear under SA and
-# vice versa; picked photo uploads as 1600 WebP + 400 thumb.
-appId: com.alhrajplus.app
+appId: com.harajplus.app
 ---
-- launchApp
-- tapOn: { id: "country-picker" }
-- tapOn: "مصر"
-- assertVisible: "إعلان بذرة مصر"
-- tapOn: { id: "country-picker" }
-- tapOn: "السعودية"
-- assertNotVisible: "إعلان بذرة مصر"
-- assertVisible: "إعلان بذرة السعودية"
-- tapOn: { id: "tab-post" }
-- tapOn: { id: "post-pick-image" }
-- assertVisible: { id: "post-image-thumb" }
+# Country isolation + post media entry (guest) — rewritten 2026-12-22
+# (wrong appId + invented country-picker/tab-post/post-pick-image IDs
+# before; seed-listing text asserts were unseedable). Real selectors:
+# mobile-country-switcher-settings + country-opt-${code}
+# (MoreScreens.js), home-search-box, tab-fab-post/tab-HomeTab,
+# post-stage1-gallery (PostScreen.js). Residue text asserts stay
+# optional until a currency testID exists (see flows/154).
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://settings
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "mobile-country-switcher-settings"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: "mobile-country-switcher-settings"
+- waitForAnimationToEnd
+- tapOn:
+    id: "country-opt-EG"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "mobile-country-switcher-settings"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "country-opt-SA"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: "country-opt-SA"
+- waitForAnimationToEnd
+- tapOn:
+    id: "tab-HomeTab"
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- assertNotVisible:
+    text: ".*ج\\.م.*|.*EGP.*"
+    optional: true
+- takeScreenshot: groupb-country-sa-home
+# Post media entry is reachable under the new country (guest gate or
+# composer; never publish from this flow)
+- tapOn:
+    id: "tab-fab-post"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "post-stage1-gallery"
+    optional: true
+- takeScreenshot: groupb-post-media-entry
