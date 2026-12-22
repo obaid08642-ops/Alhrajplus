@@ -63,6 +63,7 @@ function DecisionForm({ appeal, onDone }) {
 function StakeDisputesSection({ country = "ALL" }) {
     const [items, setItems] = useState([]);
     const [busy, setBusy] = useState("");
+    const [error, setError] = useState("");
     const reload = useCallback(() => {
         const params = { limit: PAGE_SIZE, offset: 0 };
         if (country && country !== "ALL") params.country_code = country;
@@ -73,14 +74,17 @@ function StakeDisputesSection({ country = "ALL" }) {
     }, [country]);
     useEffect(() => { reload(); }, [reload]);
     const decide = async (row, decision) => {
-        setBusy(row.viewing_id);
+        setBusy(row.viewing_id); setError("");
         try {
             await api.put(
                 `/admin/meetup-stake-disputes/${row.viewing_id}`,
                 { decision });
             reload();
         } catch (e) {
-            window.alert(formatApiError(e.response?.data?.detail)
+            // Inline error like DecisionForm above; browser-dialog alert was the
+            // only browser-dialog error left on web (blocks the page,
+            // unstyled, not announced consistently).
+            setError(formatApiError(e.response?.data?.detail)
                 || tr("تعذر تنفيذ الإجراء"));
         } finally { setBusy(""); }
     };
@@ -89,6 +93,7 @@ function StakeDisputesSection({ country = "ALL" }) {
             <h3 className="font-arabic font-black text-sm text-[var(--text)]">
                 {tr("اعتراضات رهان الجدية")} ({items.length})
             </h3>
+            {error && <p className="text-xs font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}
             {items.length === 0 ? (
                 <div className="bg-[var(--surface)] rounded-2xl p-6 text-center border border-[var(--border)] text-[var(--text-muted)] font-arabic-body">
                     {tr("لا توجد اعتراضات")}

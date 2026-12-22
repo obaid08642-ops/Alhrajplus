@@ -8,6 +8,7 @@ import api, { API_BASE, formatApiError } from "@/lib/api";
 import { markOAuthPending, storeOAuthBinder } from "@/lib/oauthPending";
 import { toast } from "sonner";
 import { toLatinDigits } from "@/lib/latinDigits";
+import { sanitizeReturnTo } from "@/lib/guestGate";
 
 // Register phone input: Arabic/Persian digits must survive (\D alone
 // strips them), and a pasted international form (+966…, 00966…)
@@ -180,6 +181,12 @@ export function LoginPage() {
     const { login, mfaChallenge, verifyMfa, clearMfaChallenge } = useAuth();
     const { t, tr } = useI18n();
     const nav = useNavigate();
+    const [searchParams] = useSearchParams();
+    // Guest return-to-action: a gated action (chat/comment/offer on a
+    // listing) sends the guest here with ?returnTo=<same-app path>;
+    // after sign-in they land back on that page instead of home.
+    // sanitizeReturnTo rejects external/protocol-relative targets.
+    const returnTo = sanitizeReturnTo(searchParams.get("returnTo")) || "/";
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [showPw, setShowPw] = useState(false);
@@ -192,7 +199,7 @@ export function LoginPage() {
         setErr(""); setBusy(true);
         try {
             const result = await login(email, password);
-            if (!result?.mfaRequired) nav("/");
+            if (!result?.mfaRequired) nav(returnTo);
         } catch (e) {
             setErr(formatApiError(e.response?.data?.detail) || e.message);
         } finally { setBusy(false); }
@@ -200,7 +207,7 @@ export function LoginPage() {
     const submitMfa = async (e) => {
         e.preventDefault();
         setErr(""); setBusy(true);
-        try { await verifyMfa(mfaCode); nav("/"); }
+        try { await verifyMfa(mfaCode); nav(returnTo); }
         catch (e) { setErr(formatApiError(e.response?.data?.detail) || e.message); }
         finally { setBusy(false); }
     };
@@ -251,6 +258,7 @@ export function RegisterPage() {
     const nav = useNavigate();
     const [searchParams] = useSearchParams();
     const refFromUrl = searchParams.get("ref") || "";
+    const returnTo = sanitizeReturnTo(searchParams.get("returnTo")) || "/";
     const [form, setForm] = useState({
         name: "", email: "", password: "", phone: "", country_code: "SA", city: "", referral_code: refFromUrl,
     });
@@ -320,7 +328,7 @@ export function RegisterPage() {
         setBusy(true);
         try {
             await register(form);
-            nav("/");
+            nav(returnTo);
         } catch (e) {
             setErr(formatApiError(e.response?.data?.detail) || e.message);
         } finally { setBusy(false); }
