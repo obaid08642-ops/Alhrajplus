@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { Flag, Trash2, Check } from "lucide-react";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 export default function ListingsPanel() {
     const [items, setItems] = useState([]);
@@ -32,7 +33,7 @@ export default function ListingsPanel() {
 
     const onSearch = (e) => { e.preventDefault(); setSkip(0); load(); };
     const del = async (id) => {
-        if (!confirm(tr("هل تريد حذف هذا الإعلان نهائياً؟"))) return;
+        if (!await confirmDialog(tr("هل تريد حذف هذا الإعلان نهائياً؟"))) return;
         await api.delete(`/admin/listings/${id}`); load();
     };
     const approve = async (id) => { await api.post(`/admin/listings/${id}/approve`); load(); };

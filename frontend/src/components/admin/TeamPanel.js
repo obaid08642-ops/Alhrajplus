@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { ShieldCheck, ShieldOff, UserPlus } from "lucide-react";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 export default function TeamPanel() {
     const [admins, setAdmins] = useState(null);
@@ -15,7 +16,7 @@ export default function TeamPanel() {
     useEffect(() => { load(); }, [load]);
 
     const revoke = async (a) => {
-        if (!window.confirm(`${tr("إزالة صلاحية الأدمن عن")} ${a.email}؟`)) return;
+        if (!await confirmDialog(`${tr("إزالة صلاحية الأدمن عن")} ${a.email}؟`)) return;
         setBusy(true); setMsg("");
         try {
             await api.post(`/admin/team/${a.id}/role`, { role: "user" });

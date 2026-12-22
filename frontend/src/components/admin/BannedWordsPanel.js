@@ -3,6 +3,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
 import { Flag, Trash2 } from "lucide-react";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 export default function BannedWordsPanel() {
     const [items, setItems] = useState([]);
@@ -39,7 +40,7 @@ export default function BannedWordsPanel() {
     };
 
     const remove = async (word) => {
-        if (!window.confirm(`${tr("حذف الكلمة")}: ${word}؟`)) return;
+        if (!await confirmDialog(`${tr("حذف الكلمة")}: ${word}؟`)) return;
         setBusy(true);
         try {
             await api.delete(`/admin/banned-words/${encodeURIComponent(word)}`);
