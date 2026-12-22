@@ -28,9 +28,20 @@ const SCOPE_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const IP_RE = /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]{2,45})$/;
 
 function saneKey(key: unknown): string {
-  return typeof key === 'string' && key.length > 0 && key.length <= MAX_KEY_CHARS
-    ? key
-    : 'invalid-key';
+  if (typeof key !== 'string' || key.length === 0) return 'invalid-key';
+  if (key.length <= MAX_KEY_CHARS) return key;
+  // Oversized keys get a bounded hashed identity instead of all sharing
+  // one bucket (one garbage caller must not exhaust everyone else's).
+  // Two independent FNV-1a passes keep accidental collisions negligible;
+  // the stored key stays short regardless of input size.
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < key.length; i += 1) {
+    const c = key.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x811c9dc5) >>> 0;
+  }
+  return `long-key:${key.length}:${h1.toString(16)}:${h2.toString(16)}`;
 }
 
 function saneLimit(limit: unknown): number {
@@ -50,9 +61,14 @@ function saneWindowMs(windowMs: unknown): number {
 }
 
 function saneNow(now: unknown): number {
+  // A finite-but-absurd now (e.g. 1e308) makes resetAt === now, so the
+  // bucket would reset on every call and never limit. Real callers pass
+  // Date.now(); anything beyond one max-window in the future is garbage.
+  const wall = Date.now();
   return typeof now === 'number' && Number.isFinite(now) && now >= 0
+    && now <= wall + MAX_WINDOW_MS
     ? now
-    : Date.now();
+    : wall;
 }
 
 export function rateLimit(
@@ -65,8 +81,15 @@ export function rateLimit(
   let bucket = buckets.get(bucketKey);
   if (!bucket || bucket.resetAt <= at) {
     if (buckets.size >= MAX_BUCKETS && !buckets.has(bucketKey)) {
-      // Bounded memory: drop expired buckets first, then oldest inserts.
-      for (const [k, v] of buckets) if (v.resetAt <= at) buckets.delete(k);
+      // Bounded memory AND bounded work: scan only a slice for expired
+      // buckets (a full 10,000-entry scan per new key is a CPU lever when
+      // the map is full of live buckets), then drop oldest inserts.
+      let scanned = 0;
+      for (const [k, v] of buckets) {
+        if (scanned >= 128) break;
+        scanned += 1;
+        if (v.resetAt <= at) buckets.delete(k);
+      }
       while (buckets.size >= MAX_BUCKETS) {
         const oldest = buckets.keys().next().value;
         if (oldest === undefined) break;
@@ -81,7 +104,12 @@ export function rateLimit(
   return {
     allowed,
     remaining: Math.max(0, cap - bucket.count),
-    retryAfterSeconds: Math.max(1, Math.ceil((bucket.resetAt - at) / 1000)),
+    // Capped: a backwards clock jump must not emit an absurd
+    // retry-after (max window is the longest real wait).
+    retryAfterSeconds: Math.min(
+      MAX_WINDOW_MS / 1000,
+      Math.max(1, Math.ceil((bucket.resetAt - at) / 1000)),
+    ),
   };
 }
 

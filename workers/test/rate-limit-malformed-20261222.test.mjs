@@ -44,7 +44,7 @@ test('garbage window falls back to 60s, garbage now to wall clock', () => {
 test('garbage keys share one fail-closed bucket', () => {
   // Exhaust the shared invalid-key bucket, then every garbage key denies.
   for (let i = 0; i < 3; i += 1) rateLimit(null, 3, 60000, 4_000_000);
-  for (const key of [null, undefined, 42, {}, [], '', 'x'.repeat(10000)]) {
+  for (const key of [null, undefined, 42, {}, [], '']) {
     assert.equal(rateLimit(key, 3, 60000, 4_000_000).allowed, false, String(key).slice(0, 20));
   }
 });
@@ -73,4 +73,30 @@ test('rateLimitResponse: valid scope passes, garbage scope/limit sanitized', asy
   const body = await denied.json();
   assert.equal(body.scope, 'invalid-scope');
   assert.ok(Number.isFinite(body.retry_after_seconds));
+});
+
+test('absurd finite now cannot reset the bucket every call', () => {
+  const key = uniq();
+  // 1e308 previously made resetAt === now, so every call started fresh.
+  assert.equal(rateLimit(key, 1, 60000, 1e308).allowed, true);
+  assert.equal(rateLimit(key, 1, 60000, 1e308).allowed, false);
+  const v = rateLimit(uniq(), 1, 60000, 1e308);
+  assert.ok(v.retryAfterSeconds >= 1 && v.retryAfterSeconds <= 60);
+});
+
+test('oversized keys are isolated by hash, same key same bucket', () => {
+  const a = `a${'x'.repeat(10000)}`;
+  const b = `b${'x'.repeat(10000)}`;
+  assert.equal(rateLimit(a, 1, 60000, 5_000_000).allowed, true);
+  assert.equal(rateLimit(a, 1, 60000, 5_000_000).allowed, false);
+  // A different oversized key must not inherit a's exhausted bucket.
+  assert.equal(rateLimit(b, 1, 60000, 5_000_000).allowed, true);
+});
+
+test('retry-after is capped after a backwards clock jump', () => {
+  const key = uniq();
+  rateLimit(key, 1, 60000, Date.now());
+  const v = rateLimit(key, 1, 60000, 0);
+  assert.equal(v.allowed, false);
+  assert.ok(v.retryAfterSeconds <= 86400, String(v.retryAfterSeconds));
 });
