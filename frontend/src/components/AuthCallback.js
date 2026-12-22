@@ -26,6 +26,18 @@ import { PENDING_ACTION_KEY, parsePendingAction, resolvePendingAction } from "@/
 // /auth/callback#access_token=<attacker's> link log the victim in
 // as the attacker (login CSRF), bypassing the backend state cookie.
 
+// The callback URL is attacker-craftable, so nothing from it renders or
+// navigates unbounded: error codes are stripped of control/bidi chars
+// and capped, explicit false flags ("0"/"false"/"no") never count as a
+// credential, and a resumed destination must stay a same-site path.
+const safeErrorCode = (v) => (typeof v === "string"
+    ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 80)
+    : "");
+const isTruthyFlag = (v) => typeof v === "string" && v.trim() !== ""
+    && !/^(0|false|no)$/i.test(v.trim());
+const safeDestination = (v) => (typeof v === "string"
+    && /^\/(?![/\\])[^\s\\\u0000-\u001f\u007f]*$/.test(v) ? v : "/");
+
 export default function AuthCallback() {
     const nav = useNavigate();
     const { refresh, startMfaChallenge } = useAuth();
@@ -45,7 +57,7 @@ export default function AuthCallback() {
         const hashError = hashParams.get("error");
 
         if (queryError || hashError) {
-            setErrorMsg(queryError || hashError || "unknown");
+            setErrorMsg(safeErrorCode(queryError) || safeErrorCode(hashError) || "unknown");
             setStatus("error");
             return;
         }
@@ -54,7 +66,7 @@ export default function AuthCallback() {
         // flow this tab started (pending marker set in Auth.js).
         const loginProvider = hashParams.get("login") || undefined;
         const hasCredential = !!(hashParams.get("access_token")
-            || (hashParams.get("mfa_required") && hashParams.get("challenge_id")));
+            || (isTruthyFlag(hashParams.get("mfa_required")) && hashParams.get("challenge_id")));
         if (hasCredential && !consumeOAuthPending(loginProvider)) {
             try { window.history.replaceState({}, "", "/login"); } catch (_) {}
             setErrorMsg("invalid_state");
@@ -64,8 +76,16 @@ export default function AuthCallback() {
 
         // 1b. MFA-enrolled account: backend issued a challenge, not
         // tokens. Hand it to AuthContext and show the login MFA form.
-        if (hashParams.get("mfa_required") && hashParams.get("challenge_id")) {
-            startMfaChallenge(hashParams.get("challenge_id"));
+        if (isTruthyFlag(hashParams.get("mfa_required")) && hashParams.get("challenge_id")) {
+            try {
+                if (typeof startMfaChallenge !== "function") throw new Error("mfa_unavailable");
+                startMfaChallenge(hashParams.get("challenge_id"));
+            } catch (_) {
+                try { window.history.replaceState({}, "", "/login"); } catch (_) {}
+                setErrorMsg("unknown");
+                setStatus("error");
+                return;
+            }
             try { window.history.replaceState({}, "", "/login"); } catch (_) {}
             nav("/login", { replace: true });
             return;
@@ -75,7 +95,15 @@ export default function AuthCallback() {
         const at = hashParams.get("access_token");
         const rt = hashParams.get("refresh_token");
         if (at) {
+            try {
             tokenStore.save({ access_token: at, refresh_token: rt || undefined });
+            } catch (_) {
+                // Storage blocked/full: without saved tokens this is not
+                // a completed login; show the error instead of spinning.
+                setErrorMsg("unknown");
+                setStatus("error");
+                return;
+            }
         } else {
             // No tokens in the fragment — backend redirected without
             // them. A pre-existing hp_access is NOT proof this flow
@@ -101,7 +129,7 @@ export default function AuthCallback() {
                     const pending = parsePendingAction(
                         window.localStorage.getItem(PENDING_ACTION_KEY));
                     window.localStorage.removeItem(PENDING_ACTION_KEY);
-                    destination = resolvePendingAction(pending, signedIn)?.returnTo || "/";
+                    destination = safeDestination(resolvePendingAction(pending, signedIn)?.returnTo);
                 } catch (_) {}
                 // Small delay so the user sees the success state briefly
                 setTimeout(() => nav(destination, { replace: true }), 250);
