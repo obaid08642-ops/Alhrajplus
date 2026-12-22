@@ -22,48 +22,95 @@ export const SHOWCASE_DAYS = 7;
 export const SHOWCASE_COIN_COST = 150;
 export const LOCATE_MAX_KM = 150;
 
+
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+// Batch-1 malformed-input hardening (2026-12-22): every export below
+// fails closed on wrong types, throwing getters, invisible/bidi text
+// and unbounded work instead of throwing or passing junk through.
+// Bidi controls, ZWSP, word joiner, BOM and C0/C1 controls are
+// stripped from display text; ZWNJ/ZWJ are kept there (legitimate in
+// Arabic-script words) but stripped from identifiers, where a purely
+// invisible value must never count as present.
+const STRIP_DISPLAY = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]/g;
+const STRIP_ID = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069]/g;
+const HAS_INVISIBLE = /[\u0000-\u0020\u007f-\u009f\u200b-\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069]/;
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_SCAN = 1_000_000;
+
 export function cleanText(value, limit) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, limit);
+  const cap = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100_000) : 0;
+  if (cap === 0) return '';
+  let text;
+  if (typeof value === 'string') text = value;
+  else if (typeof value === 'number' && Number.isFinite(value)) text = String(value);
+  else if (typeof value === 'bigint') text = String(value).slice(0, 64);
+  else return '';
+  return text.slice(0, MAX_SCAN).replace(STRIP_DISPLAY, '')
+    .replace(/\s+/g, ' ').trim().slice(0, cap);
+}
+function idText(value, limit) {
+  return cleanText(value, limit).replace(STRIP_ID, '');
+}
+function visibleLength(text) {
+  return text.slice(0, 100_000).replace(STRIP_ID, '').trim().length;
 }
 function num(value) {
-  if (typeof value === 'boolean' || value === null || value === undefined) return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const n = Number(String(value).replaceAll(',', '').trim());
+  // Decimal only: hex, Infinity, arrays, booleans and objects with a
+  // valueOf coercion are not prices.
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = value.replaceAll(',', '').trim();
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) return null;
+  const n = Number(text);
   return Number.isFinite(n) ? n : null;
 }
 
 // --- Seller auto-reply (opt-in only, template is seller-approved) ------
 export function validateAutoReply(body) {
-  if (!isPlainObject(body)) return { error: 'body_invalid' };
-  if (body.enabled !== undefined && typeof body.enabled !== 'boolean') {
-    return { error: 'enabled_invalid' };
-  }
-  if (body.template !== undefined && typeof body.template !== 'string') {
-    return { error: 'template_invalid' };
-  }
-  const enabled = body.enabled === true;
-  const template = String(body.template ?? '').trim();
-  if (template.length > AUTO_REPLY_MAX) return { error: 'template_too_long' };
-  if (enabled && template.length < 5) return { error: 'template_too_short' };
-  return { value: { enabled, template } };
+  try {
+    if (!isPlainObject(body)) return { error: 'body_invalid' };
+    if (body.enabled !== undefined && typeof body.enabled !== 'boolean') {
+      return { error: 'enabled_invalid' };
+    }
+    if (body.template !== undefined && typeof body.template !== 'string') {
+      return { error: 'template_invalid' };
+    }
+    const enabled = body.enabled === true;
+    const template = String(body.template ?? '').slice(0, MAX_SCAN)
+      .replace(STRIP_DISPLAY, '').trim();
+    if (template.length > AUTO_REPLY_MAX) return { error: 'template_too_long' };
+    if (enabled && visibleLength(template) < 5) return { error: 'template_too_short' };
+    return { value: { enabled, template } };
+  } catch { return { error: 'body_invalid' }; }
 }
 
 /** Render {title}/{price}/{city}; unknown tokens are stripped, never
  *  left as raw placeholders in a buyer-facing message. */
 export function renderAutoReply(template, listing = {}) {
-  const values = {
-    title: cleanText(listing.title, 120),
-    price: listing.price === null || listing.price === undefined
-      ? '' : String(listing.price),
-    city: cleanText(listing.city, 80),
-  };
-  let out = String(template ?? '').slice(0, AUTO_REPLY_MAX);
-  for (const [key, value] of Object.entries(values)) {
-    out = out.replaceAll(`{${key}}`, value);
-  }
-  out = out.replace(/\{[a-z_]+\}/g, '');
-  return out.replace(/\s+/g, ' ').trim().slice(0, AUTO_REPLY_MAX);
+  try {
+    if (typeof template !== 'string') return '';
+    const src = isPlainObject(listing) ? listing : {};
+    let price = '';
+    if (typeof src.price === 'number' && Number.isFinite(src.price) && src.price >= 0) {
+      price = String(src.price);
+    } else if (typeof src.price === 'string' && src.price.trim().length <= 32 &&
+        num(src.price) !== null && num(src.price) >= 0) {
+      price = src.price.trim();
+    }
+    const values = {
+      title: cleanText(src.title, 120),
+      price,
+      city: cleanText(src.city, 80),
+    };
+    let out = template.slice(0, AUTO_REPLY_MAX).replace(STRIP_DISPLAY, '');
+    for (const [key, value] of Object.entries(values)) {
+      // Function replacer: a title containing $& / $' / $$ must stay
+      // literal, never act as a replacement pattern.
+      out = out.replaceAll(`{${key}}`, () => value);
+    }
+    out = out.replace(/\{[a-z_]+\}/g, '');
+    return out.replace(/\s+/g, ' ').trim().slice(0, AUTO_REPLY_MAX);
+  } catch { return ''; }
 }
 
 // --- Bulk import feed parsing (CSV / XML / JSON rows, bounded) ---------
@@ -85,14 +132,23 @@ function parseCsv(text) {
       if (ch === '\r' && src[i + 1] === '\n') i++;
       row.push(field); field = '';
       rows.push(row); row = [];
+      // Bound work before materialising a million-row feed.
+      if (rows.length > BULK_MAX_ROWS + 100) return 'too_many';
     } else field += ch;
   }
   if (quoted) return null;
   if (field !== '' || row.length) { row.push(field); rows.push(row); }
   const [header, ...data] = rows.filter((r) => r.some((c) => c.trim() !== ''));
   if (!header || !header.some((h) => h.trim() !== '')) return null;
+  if (header.length > 100) return null;
   const keys = header.map((h) => h.trim().toLowerCase());
   if (new Set(keys).size !== keys.length) return null;
+  for (const key of keys) {
+    if (key && (key.length > 64 || DANGEROUS_KEYS.has(key) || HAS_INVISIBLE.test(key))) {
+      return null;
+    }
+  }
+  if (data.length > BULK_MAX_ROWS) return 'too_many';
   return data.map((cells) => {
     const out = {};
     keys.forEach((key, i) => { if (key) out[key] = cells[i] ?? ''; });
@@ -100,8 +156,26 @@ function parseCsv(text) {
   });
 }
 
+function decodeXmlText(text) {
+  return text
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
+      const cp = Number.parseInt(hex, 16);
+      return cp >= 32 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const cp = Number(dec);
+      return cp >= 32 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
 function parseXmlFeed(text) {
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) return null;
+  // Bound the regex scans: a real 200-row feed has far fewer tags.
+  if ((text.match(/</g) ?? []).length > 20_000) return null;
   const rows = [];
   const listingRe = /<listing\b[^>]*>([\s\S]*?)<\/listing>/gi;
   let match;
@@ -114,21 +188,30 @@ function parseXmlFeed(text) {
     // their own children; flat tags are read directly.
     const images = [];
     const custom = {};
+    let invalid = false;
     let rest = inner.replace(/<images\b[^>]*>([\s\S]*?)<\/images>/gi, (_m, body) => {
       for (const u of body.matchAll(/<[^>]+>([^<]+)<\/[^>]+>/g)) {
-        if (u[1].trim()) images.push(u[1].trim());
+        if (u[1].trim()) images.push(decodeXmlText(u[1].trim()));
       }
       return '';
     }).replace(/<custom_fields\b[^>]*>([\s\S]*?)<\/custom_fields>/gi, (_m, body) => {
       for (const c of body.matchAll(/<([a-zA-Z_][\w.-]*)\b[^>]*>([^<]*)<\/\1>/g)) {
-        custom[c[1]] = c[2].trim();
+        if (DANGEROUS_KEYS.has(c[1]) || c[1] in custom) invalid = true;
+        else custom[c[1]] = decodeXmlText(c[2].trim());
       }
       return '';
     });
     while ((child = childRe.exec(rest)) !== null) {
       const tag = child[1].split(':').pop().toLowerCase();
-      if (!child[2].includes('<')) row[tag] = child[2].trim();
+      if (DANGEROUS_KEYS.has(tag)) { invalid = true; continue; }
+      const raw = child[2].trim();
+      const isCdata = raw.startsWith('<![CDATA[') && raw.endsWith(']]>');
+      if (isCdata || !child[2].includes('<')) {
+        if (tag in row) invalid = true;
+        else row[tag] = decodeXmlText(raw);
+      }
     }
+    if (invalid) return null;
     if (images.length) row.images = images;
     if (Object.keys(custom).length) row.custom_fields = custom;
     rows.push(row);
@@ -140,110 +223,197 @@ function parseXmlFeed(text) {
 /** Exactly one source; every bound is a hard reject, never truncation
  *  that would silently drop dealer rows. */
 export function parseBulkFeed(body) {
-  if (!isPlainObject(body)) return { error: 'body_invalid' };
-  const sources = [
-    typeof body.csv_text === 'string' && body.csv_text !== '',
-    typeof body.xml_text === 'string' && body.xml_text !== '',
-    body.rows !== undefined && body.rows !== null,
-  ].filter(Boolean).length;
-  if (sources !== 1) return { error: 'feed_source_invalid' };
-  let rows;
-  if (body.rows !== undefined && body.rows !== null) {
-    if (!Array.isArray(body.rows)) return { error: 'rows_invalid' };
-    rows = body.rows.map((r) => (isPlainObject(r) ? r : {}));
-  } else if (typeof body.csv_text === 'string' && body.csv_text !== '') {
-    if (body.csv_text.length > BULK_MAX_TEXT) return { error: 'csv_too_large' };
-    rows = parseCsv(body.csv_text);
-    if (rows === null) return { error: 'csv_invalid' };
-  } else {
-    if (body.xml_text.length > BULK_MAX_TEXT) return { error: 'xml_too_large' };
-    rows = parseXmlFeed(body.xml_text);
-    if (rows === null) return { error: 'xml_invalid' };
+  try {
+    if (!isPlainObject(body)) return { error: 'body_invalid' };
+    // A present-but-wrong-typed source is an error, never ignored.
+    if (body.csv_text !== undefined && typeof body.csv_text !== 'string') {
+      return { error: 'feed_source_invalid' };
+    }
+    if (body.xml_text !== undefined && typeof body.xml_text !== 'string') {
+      return { error: 'feed_source_invalid' };
+    }
+    const sources = [
+      typeof body.csv_text === 'string' && body.csv_text !== '',
+      typeof body.xml_text === 'string' && body.xml_text !== '',
+      body.rows !== undefined && body.rows !== null,
+    ].filter(Boolean).length;
+    if (sources !== 1) return { error: 'feed_source_invalid' };
+    let rows;
+    if (body.rows !== undefined && body.rows !== null) {
+      if (!Array.isArray(body.rows)) return { error: 'rows_invalid' };
+      if (body.rows.length > BULK_MAX_ROWS) return { error: 'too_many_rows' };
+      // Copies, not aliases of caller objects.
+      rows = body.rows.map((r) => (isPlainObject(r) ? { ...r } : {}));
+    } else if (typeof body.csv_text === 'string' && body.csv_text !== '') {
+      if (body.csv_text.length > BULK_MAX_TEXT) return { error: 'csv_too_large' };
+      rows = parseCsv(body.csv_text);
+      if (rows === 'too_many') return { error: 'too_many_rows' };
+      if (rows === null) return { error: 'csv_invalid' };
+    } else {
+      if (body.xml_text.length > BULK_MAX_TEXT) return { error: 'xml_too_large' };
+      rows = parseXmlFeed(body.xml_text);
+      if (rows === null || rows.length === 0) return { error: 'xml_invalid' };
+    }
+    if (rows.length > BULK_MAX_ROWS) return { error: 'too_many_rows' };
+    return { rows };
+  } catch { return { error: 'body_invalid' }; }
+}
+
+function jsonSafeSize(value, depth) {
+  // Returns an approximate serialised size, or -1 when the value is
+  // not JSON-safe (BigInt/Symbol/function/undefined/circular/deep).
+  if (value === null || typeof value === 'boolean') return 5;
+  if (typeof value === 'number') return Number.isFinite(value) ? 24 : -1;
+  if (typeof value === 'string') return value.length + 2;
+  if (depth > 3) return -1;
+  if (Array.isArray(value)) {
+    let size = 2;
+    for (const item of value) {
+      const part = jsonSafeSize(item, depth + 1);
+      if (part < 0) return -1;
+      size += part + 1;
+      if (size > 8192) return size;
+    }
+    return size;
   }
-  if (rows.length > BULK_MAX_ROWS) return { error: 'too_many_rows' };
-  return { rows };
+  if (isPlainObject(value)) {
+    let size = 2;
+    for (const [key, item] of Object.entries(value)) {
+      if (DANGEROUS_KEYS.has(key) || key.length > 64) return -1;
+      const part = jsonSafeSize(item, depth + 1);
+      if (part < 0) return -1;
+      size += key.length + part + 4;
+      if (size > 8192) return size;
+    }
+    return size;
+  }
+  return -1;
 }
 
 export function validateBulkRow(row, index) {
-  const errors = [];
-  const src = isPlainObject(row) ? row : {};
-  const action = cleanText(src.action || 'upsert', 20).toLowerCase();
-  if (action !== 'upsert' && action !== 'delete') errors.push('action_invalid');
-  const externalId = cleanText(src.external_id, 80);
-  if (!externalId) errors.push('external_id_required');
-  if (typeof src.external_id === 'string' && src.external_id.trim().length > 80) {
-    errors.push('external_id_too_long');
-  }
-  const title = cleanText(src.title, 200);
-  const description = String(src.description ?? '').trim().slice(0, 5000);
-  const category = cleanText(src.category, 60).toLowerCase();
-  const price = src.price === undefined || src.price === null || src.price === ''
-    ? null : num(src.price);
-  if (action === 'upsert') {
-    if (title.length < 4) errors.push('title_too_short');
-    if (description.length < 5) errors.push('description_too_short');
-    if (!category) errors.push('category_required');
+  const safeIndex = Number.isInteger(index) && index >= 0 ? index : 0;
+  try {
+    const errors = [];
+    const src = isPlainObject(row) ? row : {};
+    const action = typeof src.action === 'string'
+      ? cleanText(src.action, 20).toLowerCase()
+      : (src.action === undefined || src.action === null || src.action === ''
+        ? 'upsert' : '');
+    if (action !== 'upsert' && action !== 'delete') errors.push('action_invalid');
+    const externalId = idText(src.external_id, 80);
+    if (!externalId) errors.push('external_id_required');
+    if (typeof src.external_id === 'string' && src.external_id.trim().length > 80) {
+      errors.push('external_id_too_long');
+    }
+    const title = cleanText(src.title, 200);
+    const description = (typeof src.description === 'string'
+      ? src.description.slice(0, 100_000) : '')
+      .replace(STRIP_DISPLAY, '').trim().slice(0, 5000);
+    const category = idText(src.category, 60).toLowerCase();
+    const price = src.price === undefined || src.price === null || src.price === ''
+      ? null : num(src.price);
+    if (action === 'upsert') {
+      if (visibleLength(title) < 4) errors.push('title_too_short');
+      if (visibleLength(description) < 5) errors.push('description_too_short');
+      if (!category) errors.push('category_required');
+    }
+    // A present price is validated on delete rows too: it is echoed
+    // back in the preview and must never carry junk downstream.
     if (src.price !== undefined && src.price !== null && src.price !== '' &&
         (price === null || price < 0 || price > 1e10)) {
       errors.push('price_invalid');
     }
-  }
-  let images = src.images ?? [];
-  if (typeof images === 'string') {
-    images = images.split(/[|,\s]+/).filter(Boolean);
-  }
-  if (!Array.isArray(images) || images.length > 30) {
-    errors.push('images_invalid');
-    images = [];
-  } else {
-    const clean = [];
-    for (const raw of images) {
-      const url = typeof raw === 'string' ? raw.trim() : '';
-      let ok = false;
-      try {
-        const parsed = new URL(url);
-        ok = (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-          !parsed.username && !parsed.password && url.length <= 2048;
-      } catch { ok = false; }
-      if (!ok) errors.push('image_url_invalid');
-      else if (!clean.includes(url)) clean.push(url);
+    let images = src.images ?? [];
+    if (typeof images === 'string') {
+      images = images.slice(0, 100_000).split(/[|,\s]+/).filter(Boolean);
     }
-    images = clean;
-  }
-  let custom = isPlainObject(src.custom_fields) ? { ...src.custom_fields } : {};
-  if (src.custom_fields !== undefined && !isPlainObject(src.custom_fields)) {
-    errors.push('custom_fields_invalid');
-    custom = {};
-  }
-  for (const [key, value] of Object.entries(src)) {
-    if (key.startsWith('cf_') && value !== null && value !== undefined && value !== '') {
-      custom[key.slice(3)] ??= value;
+    if (!Array.isArray(images) || images.length > 30) {
+      errors.push('images_invalid');
+      images = [];
+    } else {
+      const clean = [];
+      for (const raw of images) {
+        const url = typeof raw === 'string' ? raw.trim() : '';
+        let ok = false;
+        if (url.length <= 2048 && !HAS_INVISIBLE.test(url)) {
+          try {
+            const parsed = new URL(url);
+            ok = (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+              !parsed.username && !parsed.password;
+          } catch { ok = false; }
+        }
+        if (!ok) errors.push('image_url_invalid');
+        else if (!clean.includes(url)) clean.push(url);
+      }
+      images = clean;
     }
+    let custom = {};
+    if (src.custom_fields !== undefined && !isPlainObject(src.custom_fields)) {
+      errors.push('custom_fields_invalid');
+    } else if (isPlainObject(src.custom_fields)) {
+      custom = { ...src.custom_fields };
+    }
+    for (const [key, value] of Object.entries(src)) {
+      if (key.startsWith('cf_') && value !== null && value !== undefined && value !== '') {
+        const name = key.slice(3);
+        if (!name || name.length > 64 || DANGEROUS_KEYS.has(name)) {
+          errors.push('custom_fields_invalid');
+        } else if (!Object.prototype.hasOwnProperty.call(custom, name)) {
+          Object.defineProperty(custom, name, {
+            value, enumerable: true, writable: true, configurable: true,
+          });
+        }
+      }
+    }
+    if (Object.keys(custom).length > 50) {
+      errors.push('custom_fields_too_large');
+      custom = {};
+    } else {
+      const size = jsonSafeSize(custom, 0);
+      if (size < 0) {
+        errors.push('custom_fields_invalid');
+        custom = {};
+      } else if (size > 8192) {
+        errors.push('custom_fields_too_large');
+        custom = {};
+      }
+    }
+    return {
+      index: safeIndex,
+      external_id: externalId,
+      action,
+      title,
+      description,
+      price,
+      category,
+      subcategory: idText(src.subcategory, 60).toLowerCase() || null,
+      city: idText(src.city, 80) || null,
+      district: idText(src.district, 80) || null,
+      images,
+      custom_fields: custom,
+      errors: [...new Set(errors)],
+      valid: errors.length === 0,
+    };
+  } catch {
+    return {
+      index: safeIndex, external_id: '', action: '', title: '',
+      description: '', price: null, category: '', subcategory: null,
+      city: null, district: null, images: [], custom_fields: {},
+      errors: ['row_invalid'], valid: false,
+    };
   }
-  if (Object.keys(custom).length > 50 || JSON.stringify(custom).length > 8192) {
-    errors.push('custom_fields_too_large');
-    custom = {};
-  }
-  return {
-    index,
-    external_id: externalId,
-    action,
-    title,
-    description,
-    price,
-    category,
-    subcategory: cleanText(src.subcategory, 60).toLowerCase() || null,
-    city: cleanText(src.city, 80) || null,
-    district: cleanText(src.district, 80) || null,
-    images,
-    custom_fields: custom,
-    errors: [...new Set(errors)],
-    valid: errors.length === 0,
-  };
 }
 
 export function bulkPreview(rows) {
-  const validated = (rows ?? []).map((r, i) => validateBulkRow(r, i));
+  const empty = {
+    rows: [], total: 0, valid: 0, invalid: 0, duplicate_external_ids: [],
+  };
+  if (rows === null || rows === undefined) return empty;
+  if (!Array.isArray(rows)) return empty;
+  if (rows.length > 1000) {
+    return { ...empty, total: rows.length, invalid: rows.length };
+  }
+  const validated = rows.map((r, i) => validateBulkRow(r, i));
   const seen = new Set();
   const duplicates = [];
   for (const row of validated) {
@@ -265,47 +435,87 @@ export function bulkPreview(rows) {
 
 // --- Multi-location search parsing --------------------------------------
 export function parseMultiLocations(raw) {
-  if (raw === null || raw === undefined) return { places: [] };
-  const parts = Array.isArray(raw) ? raw : String(raw).split(',');
-  const places = [];
-  for (const part of parts) {
-    const value = cleanText(part, 120);
-    if (typeof part === 'string' && part.trim().length > 120) {
+  try {
+    if (raw === null || raw === undefined) return { places: [] };
+    if (typeof raw !== 'string' && !Array.isArray(raw)) {
+      return { error: 'locations_invalid' };
+    }
+    if (typeof raw === 'string' && raw.length > 10_000) {
       return { error: 'location_too_long' };
     }
-    if (value && !places.includes(value)) places.push(value);
-  }
-  if (places.length > MAX_SEARCH_LOCATIONS) return { error: 'too_many_locations' };
-  return { places };
+    if (Array.isArray(raw) && raw.length > 1000) {
+      return { error: 'too_many_locations' };
+    }
+    const parts = Array.isArray(raw) ? raw : raw.split(',');
+    const places = [];
+    for (const part of parts) {
+      if (typeof part !== 'string') return { error: 'locations_invalid' };
+      if (part.trim().length > 120) return { error: 'location_too_long' };
+      const value = idText(part, 120);
+      if (value && !places.includes(value)) places.push(value);
+    }
+    if (places.length > MAX_SEARCH_LOCATIONS) return { error: 'too_many_locations' };
+    return { places };
+  } catch { return { error: 'locations_invalid' }; }
 }
 
 // --- Showcase / scheduled renew -----------------------------------------
 export function validateShowcase(body) {
-  if (!isPlainObject(body)) return { error: 'body_invalid' };
-  if (!Array.isArray(body.listing_ids)) return { error: 'listing_ids_invalid' };
-  const ids = [];
-  for (const raw of body.listing_ids) {
-    if (typeof raw !== 'string' || raw.trim() === '' || raw.length > 128) {
-      return { error: 'listing_ids_invalid' };
+  try {
+    if (!isPlainObject(body)) return { error: 'body_invalid' };
+    if (!Array.isArray(body.listing_ids)) return { error: 'listing_ids_invalid' };
+    if (body.listing_ids.length > 100) return { error: 'too_many_listings' };
+    const ids = [];
+    const seen = new Set();
+    for (const raw of body.listing_ids) {
+      if (typeof raw !== 'string' || raw.trim() === '' || raw.length > 128 ||
+          HAS_INVISIBLE.test(raw.trim())) {
+        return { error: 'listing_ids_invalid' };
+      }
+      const id = raw.trim();
+      if (!seen.has(id)) { seen.add(id); ids.push(id); }
     }
-    if (!ids.includes(raw.trim())) ids.push(raw.trim());
-  }
-  if (!ids.length) return { error: 'listing_ids_required' };
-  if (ids.length > SHOWCASE_MAX_LISTINGS) return { error: 'too_many_listings' };
-  const key = typeof body.idempotency_key === 'string'
-    ? body.idempotency_key.trim() : '';
-  if (key.length < 8 || key.length > 160) return { error: 'idempotency_key_invalid' };
-  return { value: { listingIds: ids, idempotencyKey: key } };
+    if (!ids.length) return { error: 'listing_ids_required' };
+    if (ids.length > SHOWCASE_MAX_LISTINGS) return { error: 'too_many_listings' };
+    const key = typeof body.idempotency_key === 'string'
+      ? body.idempotency_key.trim() : '';
+    if (key.length < 8 || key.length > 160 || HAS_INVISIBLE.test(key)) {
+      return { error: 'idempotency_key_invalid' };
+    }
+    return { value: { listingIds: ids, idempotencyKey: key } };
+  } catch { return { error: 'body_invalid' }; }
 }
 
 export function validateSchedule(runAt, nowMs = Date.now()) {
-  if (typeof runAt !== 'string' || runAt.trim() === '' || runAt.length > 64) {
+  if (typeof runAt !== 'string' || runAt.trim() === '' || runAt.length > 64 ||
+      !Number.isFinite(nowMs)) {
     return { error: 'run_at_invalid' };
   }
   // Naive timestamps are read as UTC (legacy parity); an explicit
-  // offset is honoured. Date.parse alone would read naive as local.
+  // offset is honoured. Date.parse alone would read naive as local
+  // and silently roll impossible dates (Feb 30, 25:00) forward, so
+  // the calendar components are verified explicitly.
   const text = runAt.trim();
-  const normalized = /(Z|[+-]\d{2}:?\d{2})$/i.test(text) ? text : `${text}Z`;
+  const parts = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i
+    .exec(text);
+  if (!parts) return { error: 'run_at_invalid' };
+  const [, y, mo, d, h = '0', mi = '0', s = '0', zone] = parts;
+  const [yy, mm, dd, hh, mn, ss] = [y, mo, d, h, mi, s].map(Number);
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31 || hh > 23 || mn > 59 || ss > 60) {
+    return { error: 'run_at_invalid' };
+  }
+  const probe = new Date(Date.UTC(yy, mm - 1, dd));
+  if (probe.getUTCFullYear() !== yy || probe.getUTCMonth() !== mm - 1 ||
+      probe.getUTCDate() !== dd) {
+    return { error: 'run_at_invalid' };
+  }
+  if (zone && zone.toUpperCase() !== 'Z') {
+    const digits = zone.replace(':', '');
+    const offH = Number(digits.slice(1, 3));
+    const offM = Number(digits.slice(3, 5));
+    if (offH > 14 || offM > 59) return { error: 'run_at_invalid' };
+  }
+  const normalized = zone ? text : `${text}Z`;
   const ms = Date.parse(normalized);
   if (!Number.isFinite(ms)) return { error: 'run_at_invalid' };
   if (ms <= nowMs) return { error: 'run_at_not_future' };
@@ -315,16 +525,26 @@ export function validateSchedule(runAt, nowMs = Date.now()) {
 
 // --- Seller analytics daily series (own events only, zero-filled) -------
 export function dailySeries(events, days, nowMs = Date.now()) {
+  if (!Number.isFinite(nowMs)) return [];
   const span = Math.max(1, Math.min(Number.isInteger(days) ? days : 30, 90));
   const counts = new Map();
-  for (const event of events ?? []) {
-    const day = new Date(event.created_at).toISOString().slice(0, 10);
-    const kind = event.kind;
-    if (!['impressions', 'views', 'contacts'].includes(kind)) continue;
-    const bucket = counts.get(day) ?? { impressions: 0, views: 0, contacts: 0 };
-    const weight = Number.isInteger(event.count) && event.count > 0 ? event.count : 1;
-    bucket[kind] += weight;
-    counts.set(day, bucket);
+  const list = Array.isArray(events) ? events.slice(0, 100_000) : [];
+  for (const event of list) {
+    try {
+      if (!isPlainObject(event)) continue;
+      const kind = event.kind;
+      if (!['impressions', 'views', 'contacts'].includes(kind)) continue;
+      const at = event.created_at;
+      const when = typeof at === 'number' || typeof at === 'string'
+        ? new Date(at) : null;
+      if (!when || !Number.isFinite(when.getTime())) continue;
+      const day = when.toISOString().slice(0, 10);
+      const bucket = counts.get(day) ?? { impressions: 0, views: 0, contacts: 0 };
+      const weight = Number.isInteger(event.count) && event.count > 0
+        ? Math.min(event.count, 1_000_000) : 1;
+      bucket[kind] = Math.min(bucket[kind] + weight, 1_000_000_000);
+      counts.set(day, bucket);
+    } catch { /* one malformed event never sinks the series */ }
   }
   const series = [];
   for (let offset = span - 1; offset >= 0; offset--) {
@@ -341,54 +561,108 @@ export function dailySeries(events, days, nowMs = Date.now()) {
  *  (title/description length, price, media, attrs, location precision).
  *  It is a completeness score, labelled as such -- not a market claim. */
 export function qualityScore(row) {
-  let score = 0;
-  if ((row.title ?? '').trim().length >= 10) score += 20;
-  else if ((row.title ?? '').trim().length >= 4) score += 10;
-  if ((row.description ?? '').trim().length >= 80) score += 25;
-  else if ((row.description ?? '').trim().length >= 20) score += 12;
-  if (row.price_minor !== null && row.price_minor !== undefined) score += 15;
-  if ((row.media_count ?? 0) >= 3) score += 25;
-  else if ((row.media_count ?? 0) >= 1) score += 12;
-  let attrs = {};
-  try { attrs = JSON.parse(row.attrs_json ?? '{}'); } catch { attrs = {}; }
-  const attrCount = isPlainObject(attrs) ? Object.keys(attrs).length : 0;
-  if (attrCount >= 3) score += 10;
-  else if (attrCount >= 1) score += 5;
-  if (row.lat !== null && row.lat !== undefined &&
-      row.lng !== null && row.lng !== undefined) score += 5;
-  return Math.min(100, score);
+  try {
+    if (!isPlainObject(row)) return 0;
+    const title = typeof row.title === 'string' ? row.title : '';
+    const description = typeof row.description === 'string' ? row.description : '';
+    let score = 0;
+    if (visibleLength(title) >= 10) score += 20;
+    else if (visibleLength(title) >= 4) score += 10;
+    if (visibleLength(description) >= 80) score += 25;
+    else if (visibleLength(description) >= 20) score += 12;
+    if (typeof row.price_minor === 'number' && Number.isFinite(row.price_minor) &&
+        row.price_minor >= 0) score += 15;
+    const media = Number.isInteger(row.media_count) && row.media_count >= 0
+      ? row.media_count : 0;
+    if (media >= 3) score += 25;
+    else if (media >= 1) score += 12;
+    let attrs = {};
+    if (typeof row.attrs_json === 'string' && row.attrs_json.length <= 65_536) {
+      try { attrs = JSON.parse(row.attrs_json); } catch { attrs = {}; }
+    }
+    const attrCount = isPlainObject(attrs) ? Object.keys(attrs).length : 0;
+    if (attrCount >= 3) score += 10;
+    else if (attrCount >= 1) score += 5;
+    if (typeof row.lat === 'number' && Number.isFinite(row.lat) &&
+        row.lat >= -90 && row.lat <= 90 &&
+        typeof row.lng === 'number' && Number.isFinite(row.lng) &&
+        row.lng >= -180 && row.lng <= 180) score += 5;
+    return Math.min(100, score);
+  } catch { return 0; }
 }
 
 // --- Response time (median first reply, sample-gated) -------------------
+// Batch-2 malformed-input hardening (2026-12-22): same rules as batch 1
+// -- wrong types, throwing getters, invisible/bidi text and unbounded
+// work fail closed instead of throwing or passing junk through.
+function validId(value) {
+  return typeof value === 'string' && value.length >= 1 &&
+    value.length <= 128 && !HAS_INVISIBLE.test(value);
+}
+
 export function firstResponseMinutes(messages, sellerId, participantsByConvo) {
+  if (!validId(sellerId) || !Array.isArray(messages)) return [];
+  let getParties;
+  try {
+    if (!participantsByConvo ||
+        typeof participantsByConvo.get !== 'function') return [];
+    getParties = (id) => participantsByConvo.get(id);
+  } catch { return []; }
   const byConvo = new Map();
-  for (const msg of messages ?? []) {
-    if (!byConvo.has(msg.conversation_id)) byConvo.set(msg.conversation_id, []);
-    byConvo.get(msg.conversation_id).push(msg);
+  const eligible = new Map();
+  for (const msg of messages.slice(0, 100_000)) {
+    let convoId; let senderId; let createdAt;
+    try {
+      if (!isPlainObject(msg)) continue;
+      convoId = msg.conversation_id;
+      senderId = msg.sender_id;
+      createdAt = msg.created_at;
+    } catch { continue; }
+    if (!validId(convoId) || !validId(senderId) ||
+        typeof createdAt !== 'number' || !Number.isFinite(createdAt) ||
+        createdAt < 0) continue;
+    if (!eligible.has(convoId)) {
+      let ok = false;
+      try {
+        const parties = getParties(convoId);
+        ok = Array.isArray(parties) &&
+          parties.slice(0, 1000).includes(sellerId);
+      } catch { ok = false; }
+      eligible.set(convoId, ok);
+    }
+    if (!eligible.get(convoId)) continue;
+    if (!byConvo.has(convoId)) byConvo.set(convoId, []);
+    byConvo.get(convoId).push({ sender_id: senderId, created_at: createdAt });
   }
   const samples = [];
-  for (const [convoId, msgs] of byConvo) {
-    const parties = participantsByConvo.get(convoId) ?? [];
-    if (!parties.includes(sellerId)) continue;
-    const sorted = [...msgs].sort((a, b) => a.created_at - b.created_at);
+  for (const msgs of byConvo.values()) {
+    const sorted = msgs.sort((a, b) => a.created_at - b.created_at);
     const firstIncoming = sorted.find((m) => m.sender_id !== sellerId);
     if (!firstIncoming) continue;
     const reply = sorted.find(
       (m) => m.sender_id === sellerId && m.created_at >= firstIncoming.created_at,
     );
     if (!reply) continue;
-    samples.push((reply.created_at - firstIncoming.created_at) / 60000);
+    const minutes = (reply.created_at - firstIncoming.created_at) / 60000;
+    // A first reply more than 10 years later is junk data, not a sample.
+    if (Number.isFinite(minutes) && minutes <= 5_256_000) samples.push(minutes);
   }
   return samples;
 }
 
 export function responseTimeSummary(samples) {
-  const clean = (samples ?? []).filter((s) => Number.isFinite(s) && s >= 0)
-    .sort((a, b) => a - b);
+  let clean;
+  try {
+    if (!Array.isArray(samples)) return null;
+    clean = samples.slice(0, 100_000)
+      .filter((s) => typeof s === 'number' && Number.isFinite(s) &&
+        s >= 0 && s <= 5_256_000)
+      .sort((a, b) => a - b);
+  } catch { return null; }
   if (clean.length < 3) return null;
   const mid = Math.floor(clean.length / 2);
   const median = clean.length % 2
-    ? clean[mid] : (clean[mid - 1] + clean[mid]) / 2;
+    ? clean[mid] : clean[mid - 1] + (clean[mid] - clean[mid - 1]) / 2;
   const bucket = median <= 60 ? 'within_hour'
     : median <= 360 ? 'within_6_hours'
       : median <= 1440 ? 'within_day' : 'over_day';
@@ -401,10 +675,19 @@ export function responseTimeSummary(samples) {
 
 // --- Price badge (deterministic distribution, sample-gated) ------------
 export function priceBadge(priceMinor, sampleMinor) {
-  const prices = (sampleMinor ?? [])
-    .filter((p) => Number.isFinite(p) && p > 0)
-    .sort((a, b) => a - b);
-  if (!Number.isFinite(priceMinor) || priceMinor <= 0) return { badge: null };
+  // price_minor is integer minor units; anything past 1e15 minor
+  // (1e13 major) is junk and would overflow the average into
+  // an "Infinity" label.
+  if (typeof priceMinor !== 'number' || !Number.isFinite(priceMinor) ||
+      priceMinor <= 0 || priceMinor > 1e15) return { badge: null };
+  let prices;
+  try {
+    if (!Array.isArray(sampleMinor)) return { badge: null };
+    prices = sampleMinor.slice(0, 10_000)
+      .filter((p) => typeof p === 'number' && Number.isFinite(p) &&
+        p > 0 && p <= 1e15)
+      .sort((a, b) => a - b);
+  } catch { return { badge: null }; }
   if (prices.length < 3) {
     return { badge: null, reason: 'insufficient_samples', samples: prices.length };
   }
@@ -438,20 +721,30 @@ export function priceBadge(priceMinor, sampleMinor) {
 // --- AI helper input validation (provider itself is not wired) ----------
 export const TRANSLATE_LANGS = Object.freeze(['ar', 'en', 'ur', 'hi', 'bn', 'fr']);
 export function validateTranslateInput(body) {
-  if (!isPlainObject(body)) return { error: 'body_invalid' };
-  if (typeof body.text !== 'string' || body.text.trim() === '' ||
-      body.text.length > 2000) return { error: 'text_invalid' };
-  const target = typeof body.target_lang === 'string'
-    ? body.target_lang.trim().toLowerCase() : '';
-  if (!TRANSLATE_LANGS.includes(target)) return { error: 'target_lang_invalid' };
-  return { value: { text: body.text, targetLang: target } };
+  try {
+    if (!isPlainObject(body)) return { error: 'body_invalid' };
+    if (typeof body.text !== 'string' || body.text.length > 2000) {
+      return { error: 'text_invalid' };
+    }
+    const text = body.text.replace(STRIP_DISPLAY, '');
+    if (visibleLength(text) < 1) return { error: 'text_invalid' };
+    const target = typeof body.target_lang === 'string'
+      ? body.target_lang.trim().toLowerCase() : '';
+    if (!TRANSLATE_LANGS.includes(target)) return { error: 'target_lang_invalid' };
+    return { value: { text, targetLang: target } };
+  } catch { return { error: 'body_invalid' }; }
 }
 
 export function validateSuggestCategoryInput(body) {
-  if (!isPlainObject(body)) return { error: 'body_invalid' };
-  if (typeof body.title !== 'string' || body.title.trim().length < 2 ||
-      body.title.length > 200) return { error: 'title_invalid' };
-  return { value: { title: body.title.trim() } };
+  try {
+    if (!isPlainObject(body)) return { error: 'body_invalid' };
+    if (typeof body.title !== 'string' || body.title.length > 200) {
+      return { error: 'title_invalid' };
+    }
+    const title = body.title.replace(STRIP_DISPLAY, '').trim();
+    if (visibleLength(title) < 2) return { error: 'title_invalid' };
+    return { value: { title } };
+  } catch { return { error: 'body_invalid' }; }
 }
 
 const IMAGE_MAGIC = [
@@ -467,24 +760,37 @@ const IMAGE_MAGIC = [
 /** Deterministic image validation (base64 shape + magic bytes + size)
  *  that runs before the honest provider-absent answer. */
 export function validateImageSearchInput(body) {
-  if (!isPlainObject(body) || typeof body.image_base64 !== 'string') {
-    return { error: 'image_invalid' };
-  }
-  let raw = body.image_base64.trim();
-  const dataUri = raw.match(/^data:([^;,]+);base64,(.*)$/s);
-  const declared = dataUri ? dataUri[1].toLowerCase() : null;
-  if (dataUri) raw = dataUri[2].replace(/\s+/g, '');
-  if (raw.length < 100 || raw.length > 12_100_000 ||
+  let raw;
+  try {
+    if (!isPlainObject(body) || typeof body.image_base64 !== 'string') {
+      return { error: 'image_invalid' };
+    }
+    raw = body.image_base64;
+  } catch { return { error: 'image_invalid' }; }
+  // Length gate before trim/regex work (route body cap is 12,200,000).
+  if (raw.length > 12_200_000) return { error: 'image_invalid' };
+  raw = raw.trim();
+  const dataUri = raw.match(
+    /^data:([^;,]+)(?:;[^;,=]+=[^;,]+)*;base64,(.*)$/is,
+  );
+  const declared = dataUri ? dataUri[1].trim().toLowerCase() : null;
+  if (dataUri) raw = dataUri[2];
+  raw = raw.replace(/\s+/g, '');
+  if (raw.length < 100 || raw.length > 12_100_000 || raw.length % 4 === 1 ||
       !/^[A-Za-z0-9+/]+={0,2}$/.test(raw)) return { error: 'image_invalid' };
+  // Exact decoded size from length/padding; only the head is decoded
+  // for magic bytes, never the whole (up to 9,000,000-byte) payload.
+  const padding = raw.endsWith('==') ? 2 : raw.endsWith('=') ? 1 : 0;
+  const sizeBytes = Math.floor((raw.length * 3) / 4) - padding;
+  if (sizeBytes < 64 || sizeBytes > 9_000_000) return { error: 'image_invalid' };
   let bytes;
   try {
-    const bin = atob(raw);
+    const bin = atob(raw.slice(0, 16));
     bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   } catch { return { error: 'image_invalid' }; }
-  if (bytes.length < 64 || bytes.length > 9_000_000) return { error: 'image_invalid' };
   const found = IMAGE_MAGIC.find((m) => m.test(bytes));
   if (!found || (declared && declared !== found.mime)) return { error: 'image_invalid' };
-  return { value: { mime: found.mime, sizeBytes: bytes.length } };
+  return { value: { mime: found.mime, sizeBytes } };
 }
 
 /** Deterministic category suggestion: title tokens scored against the
@@ -492,38 +798,61 @@ export function validateImageSearchInput(body) {
  *  No match = empty suggestion (legacy graceful no-op), never a guess
  *  dressed up as AI. */
 export function suggestCategory(title, categories, country) {
-  const titleTokens = new Set(tokenize(title));
-  if (!titleTokens.size) return { category: '', subcategory: '', confidence: null };
-  const expanded = new Set(titleTokens);
-  for (const group of SYNONYM_GROUPS) {
-    if (group.countries !== 'all' && !group.countries.includes(country)) continue;
-    if (group.terms.some((t) => titleTokens.has(t))) {
-      for (const term of group.terms) expanded.add(term);
+  const empty = { category: '', subcategory: '', confidence: null };
+  if (typeof title !== 'string' || !Array.isArray(categories)) return empty;
+  const code = typeof country === 'string' ? country.slice(0, 16) : '';
+  try {
+    const titleTokens = new Set(tokenize(title.slice(0, 1000)));
+    if (!titleTokens.size) return empty;
+    const expanded = new Set(titleTokens);
+    for (const group of SYNONYM_GROUPS) {
+      if (group.countries !== 'all' && !group.countries.includes(code)) continue;
+      if (group.terms.some((t) => titleTokens.has(t))) {
+        for (const term of group.terms) expanded.add(term);
+      }
     }
-  }
-  let best = null;
-  for (const cat of categories ?? []) {
-    if (cat.slug === 'all' || cat.slug === 'auctions') continue;
-    const nameTokens = new Set([
-      ...tokenize(cat.slug.replaceAll('_', ' ')),
-      ...tokenize(cat.name_ar ?? ''),
-      ...tokenize(cat.name_en ?? ''),
-    ]);
-    let score = 0;
-    for (const token of nameTokens) if (expanded.has(token)) score++;
-    if (score && (!best || score > best.score ||
-        (score === best.score && cat.parent_id && !best.cat.parent_id))) {
-      best = { cat, score };
+    const cats = [];
+    for (const cat of categories.slice(0, 10_000)) {
+      try {
+        if (!isPlainObject(cat) || !validId(cat.id) || !validId(cat.slug)) {
+          continue;
+        }
+        cats.push({
+          id: cat.id,
+          parent_id: validId(cat.parent_id) ? cat.parent_id : null,
+          slug: cat.slug,
+          name_ar: typeof cat.name_ar === 'string' ? cat.name_ar.slice(0, 500) : '',
+          name_en: typeof cat.name_en === 'string' ? cat.name_en.slice(0, 500) : '',
+        });
+      } catch { /* skip junk category row */ }
     }
-  }
-  if (!best) return { category: '', subcategory: '', confidence: null };
-  const byId = new Map((categories ?? []).map((c) => [c.id, c]));
-  const parent = best.cat.parent_id ? byId.get(best.cat.parent_id) : null;
-  return {
-    category: parent ? parent.slug : best.cat.slug,
-    subcategory: parent ? best.cat.slug : '',
-    confidence: Math.min(0.95, 0.5 + best.score * 0.15),
-  };
+    let best = null;
+    for (const cat of cats) {
+      if (cat.slug === 'all' || cat.slug === 'auctions') continue;
+      const nameTokens = new Set([
+        ...tokenize(cat.slug.replaceAll('_', ' ')),
+        ...tokenize(cat.name_ar),
+        ...tokenize(cat.name_en),
+      ]);
+      let score = 0;
+      for (const token of nameTokens) if (expanded.has(token)) score++;
+      if (score && (!best || score > best.score ||
+          (score === best.score && cat.parent_id && !best.cat.parent_id))) {
+        best = { cat, score };
+      }
+    }
+    if (!best) return empty;
+    const byId = new Map();
+    for (const cat of cats) if (!byId.has(cat.id)) byId.set(cat.id, cat);
+    let parent = best.cat.parent_id ? byId.get(best.cat.parent_id) : null;
+    if (parent && (parent.id === best.cat.id ||
+        parent.slug === 'all' || parent.slug === 'auctions')) parent = null;
+    return {
+      category: parent ? parent.slug : best.cat.slug,
+      subcategory: parent ? best.cat.slug : '',
+      confidence: Math.min(0.95, 0.5 + best.score * 0.15),
+    };
+  } catch { return empty; }
 }
 
 // --- Locations ------------------------------------------------------------
@@ -531,136 +860,301 @@ const LEVEL_KIND = {
   adm1: 'region', adm2: 'city', adm3: 'district', city: 'city', district: 'district',
 };
 export function locationView(row, pathIds, lang = 'ar') {
-  const nameAr = row.name_ar ?? '';
-  const nameEn = row.name_en ?? null;
+  let src = {};
+  try { if (isPlainObject(row)) src = row; } catch { src = {}; }
+  const field = (key) => { try { return src[key]; } catch { return undefined; } };
+  const cleanName = (value) => (typeof value === 'string'
+    ? value.slice(0, 500).replace(STRIP_DISPLAY, '') : null);
+  const id = validId(field('id')) ? field('id') : null;
+  const countryRaw = field('country_code');
+  const country = validId(countryRaw) && countryRaw.length <= 16
+    ? countryRaw : null;
+  const levelRaw = field('level');
+  const level = typeof levelRaw === 'string' && levelRaw.length >= 1 &&
+    levelRaw.length <= 32 && !HAS_INVISIBLE.test(levelRaw) ? levelRaw : null;
+  const nameAr = cleanName(field('name_ar')) ?? '';
+  const nameEn = cleanName(field('name_en'));
+  const parentRaw = field('parent_id');
+  const parentId = validId(parentRaw) ? parentRaw : null;
+  const latRaw = field('lat');
+  const lngRaw = field('lng');
+  const lat = typeof latRaw === 'number' && Number.isFinite(latRaw) &&
+    Math.abs(latRaw) <= 90 ? latRaw : null;
+  const lng = typeof lngRaw === 'number' && Number.isFinite(lngRaw) &&
+    Math.abs(lngRaw) <= 180 ? lngRaw : null;
+  let path = [];
+  try {
+    if (Array.isArray(pathIds)) {
+      path = pathIds.slice(0, 32).filter((p) => validId(p));
+    }
+  } catch { path = []; }
+  const activeRaw = field('is_active');
   return {
-    id: row.id,
-    country: row.country_code,
-    country_code: row.country_code,
-    kind: LEVEL_KIND[row.level] ?? row.level,
-    level: row.level,
+    id,
+    country,
+    country_code: country,
+    // Own-property lookup only: '__proto__'/'constructor' levels must
+    // not resolve through the prototype chain into objects/functions.
+    kind: level && Object.hasOwn(LEVEL_KIND, level) ? LEVEL_KIND[level] : level,
+    level,
     name: lang === 'en' ? (nameEn ?? nameAr) : nameAr,
     name_ar: nameAr,
     name_en: nameEn,
     name_short_ar: nameAr,
-    parent_id: row.parent_id ?? null,
-    path_ids: pathIds,
+    parent_id: parentId,
+    path_ids: path,
     aliases: [],
-    lat: row.lat ?? null,
-    lng: row.lng ?? null,
+    lat,
+    lng,
     population: null,
-    active: row.is_active === 1 || row.is_active === true,
-    needs_parent: !row.parent_id && row.level !== 'adm1',
+    active: activeRaw === 1 || activeRaw === true,
+    needs_parent: !parentId && level !== 'adm1',
   };
 }
 
 export function haversineKm(lat1, lng1, lat2, lng2) {
+  // Infinity (never a coerced/periodic distance) on junk coordinates,
+  // so nearest-place callers fail closed.
+  const ok = (v, max) => typeof v === 'number' && Number.isFinite(v) &&
+    Math.abs(v) <= max;
+  if (!ok(lat1, 90) || !ok(lat2, 90) || !ok(lng1, 180) || !ok(lng2, 180)) {
+    return Infinity;
+  }
   const rad = (d) => (d * Math.PI) / 180;
   const dLat = rad(lat2 - lat1);
   const dLng = rad(lng2 - lng1);
   const a = Math.sin(dLat / 2) ** 2 +
     Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(Math.max(0, a))));
 }
 
 export function parseLocateParams(params) {
-  const latRaw = params.get('lat');
-  const lngRaw = params.get('lng');
-  const lat = latRaw === null || latRaw.trim() === '' ? NaN : Number(latRaw);
-  const lng = lngRaw === null || lngRaw.trim() === '' ? NaN : Number(lngRaw);
+  const get = (key) => {
+    try {
+      if (!params || typeof params.get !== 'function') return undefined;
+      return params.get(key);
+    } catch { return undefined; }
+  };
+  // Decimal degrees only: hex ('0x10'), exponents ('1e2') and other
+  // Number() coercions are not GPS coordinates.
+  const coord = (raw) => {
+    if (typeof raw !== 'string') return NaN;
+    const text = raw.trim();
+    if (text.length < 1 || text.length > 32 ||
+        !/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text)) return NaN;
+    return Number(text);
+  };
+  const lat = coord(get('lat'));
+  const lng = coord(get('lng'));
   if (!Number.isFinite(lat) || !Number.isFinite(lng) ||
       Math.abs(lat) > 90 || Math.abs(lng) > 180) return { error: 'lat_lng_invalid' };
-  const lang = params.get('lang') ?? 'ar';
-  if (!['ar', 'en', 'ur', 'hi', 'bn', 'fr'].includes(lang)) return { error: 'lang_invalid' };
+  const langRaw = get('lang');
+  const lang = langRaw === null ? 'ar' : langRaw;
+  if (!TRANSLATE_LANGS.includes(lang)) return { error: 'lang_invalid' };
   return { value: { lat, lng, lang } };
 }
 
 // --- Search helpers ---------------------------------------------------------
 export function looksLikePii(query) {
-  const q = String(query ?? '');
+  // Gates recording a search term (dialect candidates / term votes):
+  // fail closed on anything phone/email/url/handle shaped. Scan is
+  // bounded; callers pass at most 100 chars.
+  let q;
+  if (typeof query === 'string') q = query.slice(0, 1000);
+  else if (typeof query === 'number' && Number.isFinite(query)) q = String(query);
+  else return false;
+  // NFKC + invisible/bidi strip + Arabic-Indic digit folding, so
+  // fullwidth/Arabic-Indic/zero-width-split numbers cannot slip past.
+  q = normalizeArabic(q).trim();
   if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(q)) return true;
-  if (/https?:\/\/|www\./i.test(q)) return true;
-  const digits = q.replace(/[\s\-()]/g, '');
-  return /^\+?\d{7,15}$/.test(digits);
+  if (/https?:\/\/|www\./.test(q)) return true;
+  if (/\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.(?:com|net|org|io|me|eg|sa|ae|kw|qa|bh|om|info|biz|co|app|site|online)\b/
+    .test(q)) return true;
+  if (/(?:^|\s)@[a-z0-9_.]{3,}/.test(q)) return true;
+  if (/\b[a-z0-9._%+-]+\s+(?:at|\(at\))\s+[a-z0-9-]+\s+(?:dot|\(dot\))\s+(?:com|net|org|io|me|eg|sa)\b/
+    .test(q)) return true;
+  // Phone/card digit runs, embedded in text or grouped with
+  // separators: 7+ consecutive digits, a +-prefixed run, or a
+  // separator-grouped run of 10+ digits (dates/year ranges stay safe).
+  for (const run of q.match(/\+?\d(?:[\d\s.()/-]*\d)?/g) ?? []) {
+    const digits = run.replace(/\D/g, '');
+    if (digits.length < 7) continue;
+    if (run.startsWith('+') || /\d{7,}/.test(run) || digits.length >= 10) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function validateEmptySearch(body) {
-  if (!isPlainObject(body)) return { error: 'body_invalid' };
-  if (typeof body.term !== 'string' || body.term.trim().length < 2 ||
-      body.term.length > 60) return { error: 'term_invalid' };
-  const resultCount = body.result_count === undefined ? 0 : body.result_count;
-  if (!Number.isInteger(resultCount) || resultCount < 0 || resultCount > 1_000_000) {
-    return { error: 'result_count_invalid' };
-  }
-  return { value: { term: body.term.trim(), resultCount } };
+  try {
+    if (!isPlainObject(body)) return { error: 'body_invalid' };
+    if (typeof body.term !== 'string' || body.term.length > 60) {
+      return { error: 'term_invalid' };
+    }
+    const term = body.term.replace(STRIP_DISPLAY, '').trim();
+    if (visibleLength(term) < 2) return { error: 'term_invalid' };
+    const resultCount = body.result_count === undefined ? 0 : body.result_count;
+    if (!Number.isInteger(resultCount) || resultCount < 0 || resultCount > 1_000_000) {
+      return { error: 'result_count_invalid' };
+    }
+    return { value: { term, resultCount: resultCount === 0 ? 0 : resultCount } };
+  } catch { return { error: 'body_invalid' }; }
 }
 
 export function dialectSuggestions(term, country) {
-  const norm = normalizeArabic(term).trim();
-  const out = new Set();
-  for (const group of SYNONYM_GROUPS) {
-    if (group.countries !== 'all' && !group.countries.includes(country)) continue;
-    if (group.terms.includes(norm)) {
-      for (const t of group.terms) if (t !== norm) out.add(t);
+  if (typeof term !== 'string') return [];
+  const code = typeof country === 'string' ? country.slice(0, 16) : '';
+  try {
+    const norm = normalizeArabic(term.slice(0, 200)).trim();
+    if (!norm) return [];
+    const out = new Set();
+    for (const group of SYNONYM_GROUPS) {
+      if (group.countries !== 'all' && !group.countries.includes(code)) continue;
+      if (group.terms.includes(norm)) {
+        for (const t of group.terms) if (t !== norm) out.add(t);
+      }
     }
-  }
-  return [...out].sort();
+    return [...out].sort();
+  } catch { return []; }
 }
 
 export function validateSearchLog(body) {
-  if (!isPlainObject(body)) return { error: 'body_invalid' };
-  if (typeof body.query !== 'string' || body.query.trim() === '' ||
-      body.query.length > 100) return { error: 'query_invalid' };
-  const results = body.results === undefined ? null : body.results;
-  if (results !== null &&
-      (!Number.isInteger(results) || results < 0 || results > 1_000_000)) {
-    return { error: 'results_invalid' };
-  }
-  return { value: { query: body.query.trim(), results } };
+  try {
+    if (!isPlainObject(body)) return { error: 'body_invalid' };
+    if (typeof body.query !== 'string' || body.query.length > 100) {
+      return { error: 'query_invalid' };
+    }
+    const query = body.query.replace(STRIP_DISPLAY, '').trim();
+    if (visibleLength(query) < 1) return { error: 'query_invalid' };
+    const results = body.results === undefined ? null : body.results;
+    if (results !== null &&
+        (!Number.isInteger(results) || results < 0 || results > 1_000_000)) {
+      return { error: 'results_invalid' };
+    }
+    return { value: { query, results: results === 0 ? 0 : results } };
+  } catch { return { error: 'body_invalid' }; }
 }
 
 // --- Real-estate unit grouping ----------------------------------------------
-function unitKey(row) {
-  let attrs = {};
-  try { attrs = JSON.parse(row.attrs_json ?? '{}'); } catch { attrs = {}; }
-  if (!isPlainObject(attrs)) attrs = {};
-  const rooms = num(attrs.rooms ?? attrs.bedrooms);
-  const area = num(attrs.area_m2 ?? attrs.area ?? attrs.area_sqm ?? attrs.size);
-  if (!rooms || !area || area <= 0) return null;
-  const areaBand = Math.floor(area / 10) * 10;
-  const titleCore = normalizeArabic(row.title ?? '')
+// Batch-3 malformed-input hardening (2026-12-22): unit grouping, car
+// report, lifecycle and meta catalogs fail closed on wrong types,
+// throwing getters, prototype-chain keys, invisible/bidi text and
+// unbounded work, and never hand out live references to catalog data.
+function fieldOf(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+function parseJsonObject(value) {
+  if (typeof value !== 'string' || value.length > 100_000) return {};
+  try {
+    const parsed = JSON.parse(value);
+    return isPlainObject(parsed) ? parsed : {};
+  } catch { return {}; }
+}
+function strictNum(value) {
+  // Decimal only, no exponent/comma/hex coercion (attrs are JSON data).
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string' || value.length > 32) return null;
+  const text = value.trim();
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text)) return null;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : null;
+}
+function sanitizeId(value) {
+  if (typeof value !== 'string') return null;
+  const id = idText(value, 128);
+  return validId(id) ? id : null;
+}
+function countryCode(value) {
+  return typeof value === 'string' && /^[A-Z]{2}$/.test(value) ? value : null;
+}
+function displayText(value, cap) {
+  if (typeof value !== 'string') return null;
+  const text = value.slice(0, 10_000).replace(STRIP_DISPLAY, '').slice(0, cap);
+  return visibleLength(text) > 0 ? text.trim() : null;
+}
+function validDate(value, maxYear) {
+  if (typeof value !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  if (year < 1900 || year > maxYear || month < 1 || month > 12 ||
+      day < 1 || day > 31) return null;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? value : null;
+}
+function mileageOrNull(value) {
+  return typeof value === 'number' && Number.isFinite(value) &&
+    value >= 0 && value <= 10_000_000 ? value : null;
+}
+function ownValue(obj, key) {
+  return key && Object.prototype.hasOwnProperty.call(obj, key)
+    ? obj[key] : undefined;
+}
+function catalogKey(value) {
+  return typeof value === 'string' ? idText(value, 80) : '';
+}
+
+function unitKey(row, attrs) {
+  const rooms = strictNum(attrs.rooms ?? attrs.bedrooms);
+  const area = strictNum(attrs.area_m2 ?? attrs.area ?? attrs.area_sqm ??
+    attrs.size);
+  if (!Number.isInteger(rooms) || rooms < 1 || rooms > 100 ||
+      area === null || area <= 0 || area > 1_000_000) return null;
+  const cityId = sanitizeId(fieldOf(row, 'city_id'));
+  if (!cityId) return null;
+  const title = fieldOf(row, 'title');
+  if (typeof title !== 'string') return null;
+  const titleCore = normalizeArabic(title.slice(0, 1_000))
     .replace(/\d+/g, '').split(/\s+/).filter(Boolean).slice(0, 6).join(' ');
-  if (!titleCore) return null;
-  return [row.city_id, cleanText(attrs.district, 80), rooms, areaBand, titleCore]
+  if (!titleCore || !/\p{L}/u.test(titleCore)) return null;
+  const district = typeof attrs.district === 'string'
+    ? cleanText(attrs.district, 80) : '';
+  return [cityId, district, rooms, Math.floor(area / 10) * 10, titleCore]
     .join('|');
 }
 
 export function groupUnits(rows) {
+  if (!Array.isArray(rows)) return [];
   const groups = new Map();
-  for (const row of rows ?? []) {
-    const key = unitKey(row);
+  const seen = new Set();
+  const limit = Math.min(rows.length, 10_000);
+  for (let i = 0; i < limit; i++) {
+    let row;
+    try { row = rows[i]; } catch { continue; }
+    if (!isPlainObject(row)) continue;
+    const listingId = sanitizeId(fieldOf(row, 'id'));
+    if (!listingId || seen.has(listingId)) continue;
+    const attrs = parseJsonObject(fieldOf(row, 'attrs_json'));
+    const key = unitKey(row, attrs);
     if (!key) continue;
+    seen.add(listingId);
+    const price = fieldOf(row, 'price_minor');
+    const currency = fieldOf(row, 'currency_code');
+    const commission = strictNum(attrs.commission_pct);
+    const member = {
+      seller_id: sanitizeId(fieldOf(row, 'seller_id')),
+      listing_id: listingId,
+      price_minor: Number.isInteger(price) && price >= 0 && price <= 1e15
+        ? price : null,
+      currency_code: typeof currency === 'string' &&
+        /^[A-Z]{3}$/.test(currency) ? currency : null,
+      commission_pct: commission !== null && commission >= 0 &&
+        commission <= 100 ? commission : null,
+    };
     if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(row);
+    groups.get(key).push(member);
   }
   const out = [];
   for (const [key, members] of groups) {
     if (members.length < 2) continue;
     out.push({
       unit_key: key,
-      listing_ids: members.map((r) => r.id),
-      brokers: members.map((r) => {
-        let attrs = {};
-        try { attrs = JSON.parse(r.attrs_json ?? '{}'); } catch { attrs = {}; }
-        const commission = isPlainObject(attrs) ? num(attrs.commission_pct) : null;
-        return {
-          seller_id: r.seller_id,
-          listing_id: r.id,
-          price_minor: r.price_minor ?? null,
-          currency_code: r.currency_code,
-          commission_pct: commission,
-        };
-      }),
+      listing_ids: members.map((m) => m.listing_id),
+      brokers: members,
       count: members.length,
     });
   }
@@ -669,55 +1163,71 @@ export function groupUnits(rows) {
 
 // --- Car report shaping (owner-reported, no plate/VIN ever) -----------------
 export function carReportView(car, records) {
-  const rows = [...(records ?? [])].sort(
-    (a, b) => String(b.record_date).localeCompare(String(a.record_date)),
-  );
-  const accidents = rows.filter((r) => r.kind === 'accident');
-  const services = rows.filter((r) => r.kind === 'service');
+  const source = isPlainObject(car) ? car : {};
+  const text = (key, cap) => displayText(fieldOf(source, key), cap);
+  const yearRaw = fieldOf(source, 'year');
+  const year = Number.isInteger(yearRaw) && yearRaw >= 1900 &&
+    yearRaw <= 2100 ? yearRaw : null;
+  const mileage = mileageOrNull(fieldOf(source, 'mileage_km'));
   // Unified documents contract (group A writes documents_json as
   // {inspection|insurance|registration: {expiry}}); status is derived
-  // from the expiry date, never stored or client-claimed.
-  let docs = {};
-  try {
-    const parsed = JSON.parse(car.documents_json ?? '{}');
-    if (isPlainObject(parsed)) docs = parsed;
-  } catch { docs = {}; }
+  // from a real calendar expiry date, never stored or client-claimed.
+  const docs = parseJsonObject(fieldOf(source, 'documents_json'));
   const today = new Date().toISOString().slice(0, 10);
   const docView = (name) => {
     const doc = isPlainObject(docs[name]) ? docs[name] : {};
-    const expiry = typeof doc.expiry === 'string' ? doc.expiry : null;
+    const expiry = validDate(doc.expiry, 9999);
     return {
       status: expiry === null ? 'unknown'
         : expiry < today ? 'expired' : 'valid',
       expiry,
     };
   };
+  const rows = [];
+  if (Array.isArray(records)) {
+    const limit = Math.min(records.length, 1_000);
+    for (let i = 0; i < limit; i++) {
+      let record;
+      try { record = records[i]; } catch { continue; }
+      if (!isPlainObject(record)) continue;
+      const kindRaw = fieldOf(record, 'kind');
+      const severityRaw = fieldOf(record, 'severity');
+      rows.push({
+        date: validDate(fieldOf(record, 'record_date'), 2100),
+        kind: typeof kindRaw === 'string'
+          ? idText(kindRaw, 32) || null : null,
+        title: displayText(fieldOf(record, 'title'), 200),
+        mileage_km: mileageOrNull(fieldOf(record, 'mileage_km')),
+        notes: displayText(fieldOf(record, 'notes'), 1_000),
+        severity: typeof severityRaw === 'string'
+          ? idText(severityRaw, 32) || null : null,
+      });
+    }
+  }
+  rows.sort((a, b) => (a.date && b.date
+    ? b.date.localeCompare(a.date) : a.date ? -1 : b.date ? 1 : 0));
+  const accidents = rows.filter((r) => r.kind === 'accident');
+  const services = rows.filter((r) => r.kind === 'service');
+  const lastService = services.find((r) => r.date !== null);
   return {
-    brand: car.brand ?? null,
-    model: car.model ?? null,
-    trim: car.trim ?? null,
-    year: car.year ?? null,
-    color: car.color ?? null,
-    fuel_type: car.fuel_type ?? null,
-    transmission: car.transmission ?? null,
-    mileage_km: car.mileage_km ?? null,
-    country_code: car.country_code,
+    brand: text('brand', 80),
+    model: text('model', 80),
+    trim: text('trim', 80),
+    year,
+    color: text('color', 40),
+    fuel_type: text('fuel_type', 40),
+    transmission: text('transmission', 40),
+    mileage_km: mileage,
+    country_code: countryCode(fieldOf(source, 'country_code')),
     owner_reported: true,
-    records: rows.map((r) => ({
-      date: r.record_date,
-      kind: r.kind,
-      title: r.title,
-      mileage_km: r.mileage_km ?? null,
-      notes: r.notes ?? null,
-      severity: r.severity ?? null,
-    })),
+    records: rows,
     summary: {
       records_count: rows.length,
       service_records_count: services.length,
       accidents_count: accidents.length,
       accident_history: accidents.length ? 'reported' : 'none',
-      last_service_date: services.length ? services[0].record_date : null,
-      mileage_km: car.mileage_km ?? null,
+      last_service_date: lastService ? lastService.date : null,
+      mileage_km: mileage,
       owner_reported: true,
       documents: {
         inspection: docView('inspection'),
@@ -743,49 +1253,80 @@ export function lifecycleBody(country) {
       available: false, enabled: false, provider_configured: false,
       countries: [],
     },
-    country_code: country,
+    country_code: countryCode(country),
   };
 }
 
 // --- Meta catalogs (extracted legacy reference data, see header) ------------
+// Own-property lookups only ('__proto__'/'constructor' are not brands,
+// models or catalogs) and every returned array/object is a copy, so a
+// caller mutating a payload cannot corrupt the shared catalog data.
 export function carModels(brand) {
-  const models = CAR_CATALOG[brand];
-  return models ? Object.keys(models) : ['Other'];
+  const models = ownValue(CAR_CATALOG, catalogKey(brand));
+  return isPlainObject(models) ? Object.keys(models) : ['Other'];
 }
 export function carTrims(brand, model) {
-  return CAR_CATALOG[brand]?.[model] ?? ['Other'];
+  const models = ownValue(CAR_CATALOG, catalogKey(brand));
+  const trims = isPlainObject(models)
+    ? ownValue(models, catalogKey(model)) : undefined;
+  return Array.isArray(trims) ? [...trims] : ['Other'];
 }
 export function phoneModels(brand) {
-  const models = PHONE_CATALOG[brand];
-  return models ? Object.keys(models) : ['Other'];
+  const models = ownValue(PHONE_CATALOG, catalogKey(brand));
+  return isPlainObject(models) ? Object.keys(models) : ['Other'];
 }
 export function phoneVariants(brand, model) {
-  return PHONE_CATALOG[brand]?.[model] ?? { storage: ['Other'], color: ['Other'] };
+  const models = ownValue(PHONE_CATALOG, catalogKey(brand));
+  const variants = isPlainObject(models)
+    ? ownValue(models, catalogKey(model)) : undefined;
+  if (!isPlainObject(variants)) {
+    return { storage: ['Other'], color: ['Other'] };
+  }
+  return {
+    storage: Array.isArray(variants.storage) ? [...variants.storage] : ['Other'],
+    color: Array.isArray(variants.color) ? [...variants.color] : ['Other'],
+  };
 }
 
 function renderCatalogEntries(entries, lang, country) {
+  const cc = countryCode(country);
   const out = [];
-  for (const entry of entries ?? []) {
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    if (!isPlainObject(entry)) continue;
     if (Array.isArray(entry.countries) && entry.countries.length &&
-        !entry.countries.includes(country)) continue;
-    let label = entry.labels?.[lang] ?? entry.labels?.en ?? entry.key;
+        !entry.countries.includes(cc)) continue;
+    const labels = isPlainObject(entry.labels) ? entry.labels : {};
+    let label = labels[lang] ?? labels.en ?? entry.key;
+    if (typeof label !== 'string') label = entry.key;
     const byCountry = entry.label_ar_by_country;
-    if (lang === 'ar' && isPlainObject(byCountry) && byCountry[country]) {
-      label = byCountry[country];
+    const local = cc && isPlainObject(byCountry)
+      ? ownValue(byCountry, cc) : undefined;
+    if (lang === 'ar' && typeof local === 'string' && local) label = local;
+    const rendered = { key: entry.key, label, labels: { ...labels } };
+    if (entry.search_synonyms_ar) {
+      rendered.search_synonyms_ar = Array.isArray(entry.search_synonyms_ar)
+        ? [...entry.search_synonyms_ar] : entry.search_synonyms_ar;
     }
-    const rendered = { key: entry.key, label, labels: entry.labels };
-    if (entry.search_synonyms_ar) rendered.search_synonyms_ar = entry.search_synonyms_ar;
-    if (entry.countries) rendered.countries = entry.countries;
-    if (isPlainObject(byCountry) && byCountry[country]) {
-      rendered.label_ar_by_country = { [country]: byCountry[country] };
+    if (entry.countries) {
+      rendered.countries = Array.isArray(entry.countries)
+        ? [...entry.countries] : entry.countries;
+    }
+    if (typeof local === 'string' && local) {
+      rendered.label_ar_by_country = { [cc]: local };
     }
     out.push(rendered);
   }
   return out;
 }
 
-export function catalogPayload(name, { lang = 'ar', brand = null, model = null, country } = {}) {
-  const language = ['ar', 'en', 'ur', 'hi', 'bn', 'fr'].includes(lang) ? lang : 'ar';
+export function catalogPayload(name, options = {}) {
+  const opts = isPlainObject(options) ? options : {};
+  const lang = fieldOf(opts, 'lang') ?? 'ar';
+  const language = ['ar', 'en', 'ur', 'hi', 'bn', 'fr'].includes(lang)
+    ? lang : 'ar';
+  const brand = catalogKey(fieldOf(opts, 'brand')) || null;
+  const model = catalogKey(fieldOf(opts, 'model')) || null;
+  const country = countryCode(fieldOf(opts, 'country')) ?? undefined;
   if (name === 'cars' || name === 'phones') {
     if (brand && model) {
       if (name === 'cars') {
@@ -797,7 +1338,7 @@ export function catalogPayload(name, { lang = 'ar', brand = null, model = null, 
       const variants = phoneVariants(brand, model);
       return {
         name, kind: 'variants', brand, model,
-        storage: variants.storage ?? [], color: variants.color ?? [],
+        storage: variants.storage, color: variants.color,
       };
     }
     if (brand) {
@@ -818,8 +1359,9 @@ export function catalogPayload(name, { lang = 'ar', brand = null, model = null, 
     }
     return payload;
   }
-  const cat = TAXONOMY_CATALOGS[name];
-  if (!cat) return null;
+  const cat = typeof name === 'string' && name.length <= 80
+    ? ownValue(TAXONOMY_CATALOGS, name) : undefined;
+  if (!isPlainObject(cat)) return null;
   if (cat.entries) {
     return {
       name, kind: cat.kind,
@@ -834,7 +1376,9 @@ export function catalogPayload(name, { lang = 'ar', brand = null, model = null, 
 }
 
 export function legacyMapPayload() {
-  return LEGACY_MAP;
+  // Deep copy: the legacy map is shared reference data, never a live
+  // handle a caller can mutate for every later request.
+  return JSON.parse(JSON.stringify(LEGACY_MAP));
 }
 
 // Extracted 2026-12-21 from legacy backend/catalogs.py (CAR_CATALOG,

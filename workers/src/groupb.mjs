@@ -18,20 +18,55 @@
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+// Malformed-input hardening (2026-12-22 watch slice): strict types only.
+// No hex/binary/exponent/array coercion, no Symbol/BigInt crashes, no
+// zero-width/control-char text counting as filled, timestamps must be
+// finite numbers inside the Date range (never string/Infinity).
+const FORMAT_CHARS = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+const visible = (v) => (typeof v === 'string'
+  ? v.replace(FORMAT_CHARS, '').trim() : '');
+const cleanText = (v, allowNewlines = false) => typeof v === 'string' &&
+  !(allowNewlines ? /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
+    : CONTROL_CHARS).test(v) &&
+  (v.trim() === '' || visible(v).length > 0);
 const amount = (v) => {
-  if (typeof v === 'boolean' || v === null || v === undefined) return null;
-  const n = typeof v === 'number' ? v : Number(v);
-  return Number.isFinite(n) ? n : null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim())) {
+    const n = Number(v.trim());
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
 };
 const filled = (v) => {
   if (v === null || v === undefined || v === false) return false;
-  if (typeof v === 'string') return v.trim().length > 0;
+  if (typeof v === 'string') return visible(v).length > 0;
+  if (typeof v === 'number') return Number.isFinite(v);
   if (Array.isArray(v) || isObj(v)) return Object.keys(v).length > 0;
-  return true;
+  return false;
 };
-export const iso = (ms) => (ms === null || ms === undefined ? null : new Date(ms).toISOString());
+const ts = (v) => (typeof v === 'number' && Number.isFinite(v) &&
+  Math.abs(v) <= 8.64e15 ? v : null);
+const country = (v) => (typeof v === 'string' &&
+  /^[A-Za-z]{2}$/.test(v.trim()) ? v.trim().toUpperCase() : null);
+const dangerousUrl = (v) => typeof v !== 'string' || CONTROL_CHARS.test(v) ||
+  /^\s*(?:javascript|data|vbscript|file|blob):/i.test(v) ||
+  visible(v).length === 0;
+export const iso = (ms) => {
+  const t = ts(ms);
+  return t === null ? null : new Date(t).toISOString();
+};
 export const majorFromMinor = (minor) =>
-  minor === null || minor === undefined ? null : Math.round(minor) / 100;
+  typeof minor === 'number' && Number.isFinite(minor)
+    ? Math.round(minor) / 100 : null;
+// Strict Y-M-D calendar check: Date.parse rolls 2024-02-30 into March.
+const realDatePart = (text) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(text);
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 &&
+    d.getUTCDate() === +m[3];
+};
 
 // ---------------------------------------------------------------------------
 // Quality score (legacy seller_ops.quality_score parity: weights, tips).
@@ -64,12 +99,14 @@ function optionValues(field) {
   const values = new Set();
   for (const opt of Array.isArray(field.options) ? field.options : []) {
     if (!isObj(opt)) continue;
-    if (opt.key !== null && opt.key !== undefined) {
+    if (typeof opt.key === 'string' || typeof opt.key === 'number') {
       values.add(String(opt.key).trim().toLowerCase());
     }
     if (isObj(opt.labels)) {
       for (const v of Object.values(opt.labels)) {
-        if (v) values.add(String(v).trim().toLowerCase());
+        if (typeof v === 'string' || typeof v === 'number') {
+          values.add(String(v).trim().toLowerCase());
+        }
       }
     }
   }
@@ -88,10 +125,15 @@ function fieldFilled(field, value) {
     const accepted = optionValues(field);
     if (accepted.size === 0) return true; // catalog-driven options
     const values = Array.isArray(value) ? value : [value];
-    return values.some((v) => accepted.has(String(v).trim().toLowerCase()));
+    return values.some((v) => (typeof v === 'string' ||
+      typeof v === 'number') &&
+      accepted.has(String(v).trim().toLowerCase()));
   }
-  if (type === 'url') return /^https?:\/\//i.test(String(value).trim());
-  if (typeof value === 'string') return value.trim().length >= 2;
+  if (type === 'url') {
+    return typeof value === 'string' &&
+      /^https?:\/\/[^\s\\]+$/i.test(value.trim());
+  }
+  if (typeof value === 'string') return visible(value).length >= 2;
   return true;
 }
 function component(key, points, maxPoints, tip, extra = {}) {
@@ -105,15 +147,16 @@ function component(key, points, maxPoints, tip, extra = {}) {
   return row;
 }
 
-export function qualityScore(draft, fieldDefs = []) {
+function qualityScoreImpl(draft, fieldDefs = []) {
   const d = isObj(draft) ? draft : {};
   const cf = isObj(d.custom_fields) ? d.custom_fields : {};
-  const category = String(d.category ?? '').trim().toLowerCase();
+  const category = typeof d.category === 'string'
+    ? d.category.trim().toLowerCase() : '';
   const breakdown = [];
 
   const images = Array.isArray(d.images) ? d.images : [];
   const photoCount = new Set(images
-    .filter((u) => typeof u === 'string' && u.trim())
+    .filter((u) => typeof u === 'string' && u.trim() && !dangerousUrl(u))
     .map((u) => u.trim().split('?')[0].split('#')[0])).size;
   const photoPoints = photoCount === 0 ? 0 : photoCount === 1 ? 8
     : photoCount === 2 ? 12 : photoCount === 3 ? 16
@@ -122,22 +165,24 @@ export function qualityScore(draft, fieldDefs = []) {
     photoCount === 0 ? 'add_first_photo' : 'add_more_photos',
     { count: photoCount }));
 
-  const title = String(d.title ?? '').trim();
+  const title = typeof d.title === 'string' ? visible(d.title) : '';
   let titlePoints = !title ? 0 : title.length < 10 ? 4
     : title.length < 20 ? 7 : 10;
   if (stuffed(title)) titlePoints = Math.min(titlePoints, 4);
   breakdown.push(component('title', titlePoints, 10, 'lengthen_title',
     { length: title.length }));
 
-  const description = String(d.description ?? '').trim();
+  const description = typeof d.description === 'string'
+    ? visible(d.description) : '';
   let descPoints = !description ? 0 : description.length < 30 ? 4
     : description.length < 80 ? 8 : description.length < 200 ? 12 : 15;
   if (stuffed(description)) descPoints = Math.min(descPoints, 4);
   breakdown.push(component('description', descPoints, 15,
     'lengthen_description', { length: description.length }));
 
-  const priceMode = String(cf.price_mode ?? d.price_type ?? '')
-    .trim().toLowerCase();
+  const priceModeRaw = cf.price_mode ?? d.price_type;
+  const priceMode = typeof priceModeRaw === 'string'
+    ? priceModeRaw.trim().toLowerCase() : '';
   let pricePoints; let priceTip = null;
   if (category === 'jobs') {
     const salary = Math.max(0, ...SALARY_KEYS.map((k) => amount(cf[k]) ?? 0));
@@ -163,7 +208,8 @@ export function qualityScore(draft, fieldDefs = []) {
     { price_mode: priceMode || null }));
 
   const allDefs = (Array.isArray(fieldDefs) ? fieldDefs : [])
-    .filter((f) => isObj(f) && f.key && !FIELDS_EXCLUDE.has(f.key));
+    .filter((f) => isObj(f) && typeof f.key === 'string' && f.key &&
+      !FIELDS_EXCLUDE.has(f.key));
   let defs = allDefs.filter((f) => f.required || f.prominence === 'primary');
   if (defs.length === 0) defs = allDefs;
   if (!category) {
@@ -220,13 +266,14 @@ export function qualityScore(draft, fieldDefs = []) {
 /** Strict quality-score input validation (legacy QualityScoreIn bounds).
  *  Returns { ok, errors, value }; unknown fields are ignored, wrong
  *  types are errors (malformed input is rejected, never coerced). */
-export function validateQualityInput(body) {
+function validateQualityInputImpl(body) {
   const errors = [];
   if (!isObj(body)) return { ok: false, errors: ['body_object'], value: {} };
   const str = (name, max) => {
     const v = body[name];
     if (v === undefined || v === null) return '';
-    if (typeof v !== 'string' || v.length > max) {
+    if (typeof v !== 'string' || v.length > max ||
+        !cleanText(v, name === 'description')) {
       errors.push(name); return '';
     }
     return v;
@@ -245,7 +292,7 @@ export function validateQualityInput(body) {
     post_type: str('post_type', 32) || null,
     condition: str('condition', 32) || null,
     price_type: str('price_type', 32) || null,
-    country_code: str('country_code', 8) || null,
+    country_code: country(body.country_code),
   };
   if (body.price === undefined || body.price === null) value.price = null;
   else if (typeof body.price !== 'number' || !Number.isFinite(body.price) ||
@@ -254,13 +301,33 @@ export function validateQualityInput(body) {
   if (body.custom_fields === undefined || body.custom_fields === null) {
     value.custom_fields = {};
   } else if (!isObj(body.custom_fields) ||
-      Object.keys(body.custom_fields).length > 100 ||
-      JSON.stringify(body.custom_fields).length > 16384) {
+      Object.keys(body.custom_fields).length > 100) {
     errors.push('custom_fields'); value.custom_fields = {};
-  } else value.custom_fields = body.custom_fields;
+  } else {
+    // Circular/BigInt payloads threw here; __proto__/constructor keys
+    // must never ride into a later spread/assign.
+    let serialized = null;
+    try { serialized = JSON.stringify(body.custom_fields); } catch { }
+    const stack = [body.custom_fields];
+    let poisoned = serialized === null || serialized.length > 16384;
+    while (!poisoned && stack.length) {
+      const cur = stack.pop();
+      if (Array.isArray(cur)) { stack.push(...cur); continue; }
+      if (!isObj(cur)) continue;
+      for (const k of Object.keys(cur)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') {
+          poisoned = true; break;
+        }
+        stack.push(cur[k]);
+      }
+    }
+    if (poisoned) { errors.push('custom_fields'); value.custom_fields = {}; }
+    else value.custom_fields = body.custom_fields;
+  }
   if (body.images === undefined || body.images === null) value.images = [];
   else if (!Array.isArray(body.images) || body.images.length > 30 ||
-      body.images.some((i) => typeof i !== 'string' || i.length > 2048)) {
+      body.images.some((i) => typeof i !== 'string' || i.length > 2048 ||
+        dangerousUrl(i))) {
     errors.push('images'); value.images = [];
   } else value.images = body.images;
   return { ok: errors.length === 0, errors, value };
@@ -274,23 +341,29 @@ export const RECONFIRM_AFTER_DAYS = 14;
 export const RECONFIRM_GRACE_DAYS = 7;
 export const EXPIRING_SOON_DAYS = 3;
 
-export function reconfirmDue(row, nowMs) {
-  if (!row || row.status !== 'active' || row.deleted_at) {
+function reconfirmDueImpl(row, nowMs) {
+  const now = ts(nowMs);
+  if (!isObj(row) || row.status !== 'active' || now === null ||
+      row.deleted_at === true || ts(row.deleted_at) !== null) {
     return { due: false, reason: null, due_at: null };
   }
-  if (row.expires_at !== null && row.expires_at !== undefined &&
-      row.expires_at <= nowMs) {
+  const expires = ts(row.expires_at);
+  if (expires !== null && expires <= now) {
     return { due: false, reason: null, due_at: null };
   }
-  const confirmed = row.availability_confirmed_at ?? row.created_at;
+  const confirmed = ts(row.availability_confirmed_at ?? row.created_at);
+  // Unknown confirmation time must fail closed (due), never never-due.
+  if (confirmed === null) {
+    return { due: true, reason: 'stale_confirmation', due_at: now };
+  }
   const staleAt = confirmed + RECONFIRM_AFTER_DAYS * DAY_MS;
-  if (nowMs >= staleAt) {
+  if (now >= staleAt) {
     return { due: true, reason: 'stale_confirmation', due_at: staleAt };
   }
-  if (row.expires_at !== null && row.expires_at !== undefined &&
-      row.expires_at <= nowMs + EXPIRING_SOON_DAYS * DAY_MS &&
-      confirmed <= nowMs - EXPIRING_SOON_DAYS * DAY_MS) {
-    return { due: true, reason: 'expiring_soon', due_at: row.expires_at };
+  if (expires !== null &&
+      expires <= now + EXPIRING_SOON_DAYS * DAY_MS &&
+      confirmed <= now - EXPIRING_SOON_DAYS * DAY_MS) {
+    return { due: true, reason: 'expiring_soon', due_at: expires };
   }
   return { due: false, reason: null, due_at: null };
 }
@@ -298,12 +371,12 @@ export function reconfirmDue(row, nowMs) {
 // ---------------------------------------------------------------------------
 // Shares: client_share_id dedupe is the idempotency key (legacy).
 // ---------------------------------------------------------------------------
-export function validateShareInput(body) {
+function validateShareInputImpl(body) {
   const errors = [];
   if (!isObj(body)) return { ok: false, errors: ['body_object'], value: {} };
   const clientShareId = body.client_share_id;
   if (typeof clientShareId !== 'string' ||
-      clientShareId.trim().length < 8 || clientShareId.trim().length > 160) {
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/.test(clientShareId.trim())) {
     errors.push('client_share_id');
   }
   let channel = body.channel === undefined || body.channel === null
@@ -318,16 +391,20 @@ export function validateShareInput(body) {
       client_share_id: typeof clientShareId === 'string'
         ? clientShareId.trim() : '',
       channel: String(channel).trim().toLowerCase(),
-      country_code: typeof body.country_code === 'string'
-        ? body.country_code : null,
+      country_code: country(body.country_code),
     },
   };
 }
-export function publicShare(row) {
+function publicShareImpl(row) {
+  if (!isObj(row)) return null;
+  const scalar = (v) => (typeof v === 'string' || typeof v === 'number'
+    ? v : null);
   return {
-    id: row.id, listing_id: row.listing_id, country_code: row.country_code,
-    sharer_id: row.sharer_id, channel: row.channel,
-    client_share_id: row.client_share_id, status: row.status,
+    id: scalar(row.id), listing_id: scalar(row.listing_id),
+    country_code: scalar(row.country_code),
+    sharer_id: scalar(row.sharer_id), channel: scalar(row.channel),
+    client_share_id: scalar(row.client_share_id),
+    status: scalar(row.status),
     created_at: iso(row.created_at),
   };
 }
@@ -336,9 +413,10 @@ export function publicShare(row) {
 // Boost state only. Purchase/quote pricing is Phase 5 coins economy;
 // routes return an honest 501 for purchase and never invent a cost.
 // ---------------------------------------------------------------------------
-export function boostState(row, nowMs) {
-  const until = row?.boosted_until ?? null;
-  const active = until !== null && until > nowMs;
+function boostStateImpl(row, nowMs) {
+  const until = isObj(row) ? ts(row.boosted_until) : null;
+  const now = ts(nowMs);
+  const active = until !== null && now !== null && until > now;
   return {
     is_boosted: active,
     boost_until: active ? iso(until) : null,
@@ -353,7 +431,7 @@ export function boostState(row, nowMs) {
 export const CAR_TIMELINE_MAX_ENTRIES = 50;
 export const CAR_TIMELINE_MAX_TOTAL = 500;
 
-export function validateCarTimelineInput(body) {
+function validateCarTimelineInputImpl(body) {
   const errors = [];
   if (!isObj(body) || !Array.isArray(body.entries) ||
       body.entries.length < 1 || body.entries.length > CAR_TIMELINE_MAX_ENTRIES) {
@@ -368,10 +446,11 @@ export function validateCarTimelineInput(body) {
     const kind = entry.kind === undefined || entry.kind === null
       ? 'service' : entry.kind;
     if (!date || date.length > 32 || !Number.isFinite(parsed) ||
+        !realDatePart(date) || parsed > Date.now() + DAY_MS ||
         typeof km !== 'number' || !Number.isFinite(km) ||
         km < 0 || km > 2_000_000 ||
-        typeof kind !== 'string' || kind.trim().length < 1 ||
-        kind.trim().length > 32) {
+        typeof kind !== 'string' || !cleanText(kind) ||
+        visible(kind).length < 1 || kind.trim().length > 32) {
       errors.push('entries'); continue;
     }
     entries.push({
@@ -383,29 +462,47 @@ export function validateCarTimelineInput(body) {
     ok: errors.length === 0, errors,
     value: {
       entries,
-      country_code: typeof body.country_code === 'string'
-        ? body.country_code : null,
+      country_code: country(body.country_code),
     },
   };
 }
 
-export function mergeCarTimeline(existing, incoming) {
-  const seen = new Set((existing ?? []).map(
-    (e) => `${e.date}|${e.odometer_km}`));
-  const merged = [...(existing ?? [])];
-  for (const entry of incoming ?? []) {
-    const key = `${entry.date}|${entry.odometer_km}`;
+const cleanTimelineEntry = (e) => {
+  if (!isObj(e) || typeof e.date !== 'string' || !realDatePart(e.date) ||
+      typeof e.odometer_km !== 'number' ||
+      !Number.isFinite(e.odometer_km) ||
+      e.odometer_km < 0 || e.odometer_km > 2_000_000) return null;
+  // Only the declared fields survive: no vin/user_id/__proto__ passthrough.
+  const out = { date: e.date.slice(0, 10), odometer_km: e.odometer_km };
+  if (typeof e.kind === 'string' && cleanText(e.kind) &&
+      visible(e.kind).length >= 1 && e.kind.trim().length <= 32) {
+    out.kind = e.kind.trim();
+  }
+  return out;
+};
+function mergeCarTimelineImpl(existing, incoming) {
+  const merged = [];
+  const seen = new Set();
+  for (const entry of [...(Array.isArray(existing) ? existing : []),
+    ...(Array.isArray(incoming) ? incoming : [])]) {
+    const clean = cleanTimelineEntry(entry);
+    if (!clean) continue;
+    const key = `${clean.date}|${clean.odometer_km}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    merged.push(entry);
+    merged.push(clean);
   }
-  return merged.slice(0, CAR_TIMELINE_MAX_TOTAL);
+  // Keep the newest entries at the cap, not silently drop the incoming.
+  return merged.slice(-CAR_TIMELINE_MAX_TOTAL);
 }
 
-export function odometerAnomalies(entries) {
-  const rows = [...(entries ?? [])]
-    .filter((e) => isObj(e) && Number.isFinite(Date.parse(e.date)) &&
-      typeof e.odometer_km === 'number')
+function odometerAnomaliesImpl(entries) {
+  const rows = (Array.isArray(entries) ? entries : [])
+    .filter((e) => isObj(e) && typeof e.date === 'string' &&
+      realDatePart(e.date) && Number.isFinite(Date.parse(e.date)) &&
+      typeof e.odometer_km === 'number' &&
+      Number.isFinite(e.odometer_km) &&
+      e.odometer_km >= 0 && e.odometer_km <= 2_000_000)
     .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
   const warnings = [];
   for (let i = 1; i < rows.length; i += 1) {
@@ -431,16 +528,19 @@ export function odometerAnomalies(entries) {
   return { entries: rows, warnings };
 }
 
-const normKey = (v) => String(v ?? '').trim().toLowerCase()
-  .replace(/\s+/g, ' ');
+const normKey = (v) => (typeof v === 'string' || typeof v === 'number'
+  ? visible(String(v)).toLowerCase().replace(/\s+/g, ' ') : '');
 /** Same-car fingerprint from declared attrs (make/model/year/vin tail/
  *  city). Null when the listing declares nothing identifying. */
-export function carFingerprint(attrs, cityId) {
+function carFingerprintImpl(attrs, cityId) {
   const a = isObj(attrs) ? attrs : {};
   const vin = normKey(a.vin_masked ?? a.vin ?? '').replace(/[^a-z0-9]/g, '');
+  const yearNum = amount(a.year);
+  const year = yearNum !== null && Number.isInteger(yearNum) &&
+    yearNum >= 1900 && yearNum <= 2100 ? String(yearNum) : '';
   const core = [
     normKey(a.make ?? a.brand), normKey(a.model),
-    String(a.year ?? ''), vin ? vin.slice(-6) : '', normKey(cityId),
+    year, vin ? vin.slice(-6) : '', normKey(cityId),
   ].join('|');
   if (!core.replace(/\|/g, '')) return null;
   return core;
@@ -453,49 +553,57 @@ export function carFingerprint(attrs, cityId) {
 export const MOVING_MAX_DAYS = 60;
 export const MOVING_MAX_DISCOUNT_PCT = 50;
 
-export function validateMovingInput(body, nowMs) {
+function validateMovingInputImpl(body, nowMs) {
   const errors = [];
   if (!isObj(body)) return { ok: false, errors: ['body_object'], value: {} };
   const deadlineRaw = body.deadline;
-  const deadline = typeof deadlineRaw === 'string'
-    ? Date.parse(deadlineRaw) : NaN;
-  if (!Number.isFinite(deadline) || deadline <= nowMs ||
-      deadline > nowMs + MOVING_MAX_DAYS * DAY_MS) {
+  const now = ts(nowMs);
+  const deadline = typeof deadlineRaw === 'string' &&
+      cleanText(deadlineRaw) && realDatePart(deadlineRaw.trim())
+    ? Date.parse(deadlineRaw.trim()) : NaN;
+  if (now === null || !Number.isFinite(deadline) || deadline <= now ||
+      deadline > now + MOVING_MAX_DAYS * DAY_MS) {
     errors.push('deadline');
   }
   const pct = body.max_discount_pct;
-  if (typeof pct !== 'number' || !Number.isFinite(pct) ||
-      pct < 5 || pct > MOVING_MAX_DISCOUNT_PCT) {
+  const pctRounded = typeof pct === 'number' && Number.isFinite(pct)
+    ? Math.round(pct * 10) / 10 : null;
+  if (pctRounded === null || pctRounded < 5 ||
+      pctRounded > MOVING_MAX_DISCOUNT_PCT) {
     errors.push('max_discount_pct');
   }
   return {
     ok: errors.length === 0, errors,
     value: {
       deadline: Number.isFinite(deadline) ? deadline : null,
-      max_discount_pct: typeof pct === 'number'
-        ? Math.round(pct * 10) / 10 : null,
-      country_code: typeof body.country_code === 'string'
-        ? body.country_code : null,
+      max_discount_pct: pctRounded,
+      country_code: country(body.country_code),
     },
   };
 }
 
-export function movingLabel(row, priceMinor, nowMs) {
-  if (!row) return null;
-  const start = row.started_at; const deadline = row.deadline;
-  if (!start || !deadline || deadline <= start || nowMs >= deadline) {
+function movingLabelImpl(row, priceMinor, nowMs) {
+  if (!isObj(row)) return null;
+  const start = ts(row.started_at); const deadline = ts(row.deadline);
+  const now = ts(nowMs);
+  const maxPct = row.max_discount_pct;
+  if (start === null || deadline === null || now === null ||
+      deadline <= start || now < start || now >= deadline ||
+      typeof maxPct !== 'number' || !Number.isFinite(maxPct) ||
+      maxPct <= 0 || maxPct > MOVING_MAX_DISCOUNT_PCT) {
     return null;
   }
   const share = Math.max(0, Math.min(1,
-    (nowMs - start) / (deadline - start)));
-  const pct = Math.round(row.max_discount_pct * share * 10) / 10;
+    (now - start) / (deadline - start)));
+  const pct = Math.round(maxPct * share * 10) / 10;
   const label = {
     mode: 'leaving_moving',
     deadline: iso(deadline),
     current_discount_pct: pct,
-    max_discount_pct: row.max_discount_pct,
+    max_discount_pct: maxPct,
   };
-  if (priceMinor !== null && priceMinor !== undefined && priceMinor > 0) {
+  if (typeof priceMinor === 'number' && Number.isFinite(priceMinor) &&
+      priceMinor > 0) {
     label.effective_price =
       Math.round(majorFromMinor(priceMinor) * (1 - pct / 100) * 100) / 100;
   }
@@ -513,24 +621,54 @@ export const POSSESSION_DAILY_LIMIT = 5;
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 export function newPossessionCode(randomBytes) {
+  // A broken RNG must fail loudly: silently emitting a short/weak code
+  // would weaken the possession challenge.
+  if (typeof randomBytes !== 'function') {
+    throw new Error('possession_rng_invalid');
+  }
   const bytes = randomBytes(6);
-  return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+  const list = bytes && typeof bytes !== 'string' &&
+    typeof bytes[Symbol.iterator] === 'function' ? [...bytes] : [];
+  if (list.length < 6 || list.some((b) => !Number.isInteger(b) ||
+      b < 0 || b > 255)) {
+    throw new Error('possession_rng_invalid');
+  }
+  return list.slice(0, 6)
+    .map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
 }
-export function possessionPublicBlock(row, nowMs) {
-  if (!row || !row.completed_at || !row.badge_expires_at ||
-      row.badge_expires_at <= nowMs || !row.photo_url) {
+const validPhotoUrl = (photo) => {
+  if (typeof photo !== 'string' || !photo || photo.length > 2048 ||
+      CONTROL_CHARS.test(photo) || /\s|\\/.test(photo)) return false;
+  if (photo.startsWith('/media/')) {
+    const rest = photo.slice('/media/'.length);
+    return rest.length > 0 && !rest.split('/').includes('..');
+  }
+  try {
+    const u = new URL(photo);
+    return u.protocol === 'https:' && u.hostname.length > 0 &&
+      !u.username && !u.password;
+  } catch { return false; }
+};
+function possessionPublicBlockImpl(row, nowMs) {
+  const now = ts(nowMs);
+  const completed = isObj(row) ? ts(row.completed_at) : null;
+  const badge = isObj(row) ? ts(row.badge_expires_at) : null;
+  if (!isObj(row) || now === null || completed === null || badge === null ||
+      completed > now || badge <= now || !validPhotoUrl(row.photo_url)) {
     return null;
   }
+  const basis = row.basis === 'seller_photo_ocr_code_matched'
+    ? row.basis : 'seller_photo_with_one_time_code';
   return {
     status: 'fresh',
     photo_url: row.photo_url,
-    completed_at: iso(row.completed_at),
-    badge_expires_at: iso(row.badge_expires_at),
-    basis: row.basis ?? 'seller_photo_with_one_time_code',
-    platform_ocr_verified: row.basis === 'seller_photo_ocr_code_matched',
+    completed_at: iso(completed),
+    badge_expires_at: iso(badge),
+    basis,
+    platform_ocr_verified: basis === 'seller_photo_ocr_code_matched',
   };
 }
-export function validatePossessionCompleteInput(body) {
+function validatePossessionCompleteInputImpl(body) {
   const errors = [];
   if (!isObj(body)) return { ok: false, errors: ['body_object'], value: {} };
   const code = typeof body.code === 'string'
@@ -538,10 +676,7 @@ export function validatePossessionCompleteInput(body) {
   if (!/^[A-Z0-9]{4,12}$/.test(code)) errors.push('code');
   const photo = typeof body.photo_url === 'string'
     ? body.photo_url.trim() : '';
-  if (!photo || photo.length > 2048 ||
-      !(/^(https:\/\/|\/media\/)/.test(photo))) {
-    errors.push('photo_url');
-  }
+  if (!validPhotoUrl(photo)) errors.push('photo_url');
   return {
     ok: errors.length === 0, errors,
     value: { code, photo_url: photo },
@@ -552,7 +687,7 @@ export function validatePossessionCompleteInput(body) {
 // Price-drop schedule (legacy novel_features: pct 1..30 int, interval
 // 1..30d, floor below current price; floor is owner-only).
 // ---------------------------------------------------------------------------
-export function validatePriceDropInput(body, currentPriceMinor) {
+function validatePriceDropInputImpl(body, currentPriceMinor) {
   const errors = [];
   if (!isObj(body)) return { ok: false, errors: ['body_object'], value: {} };
   const pct = body.pct;
@@ -563,9 +698,12 @@ export function validatePriceDropInput(body, currentPriceMinor) {
       interval < 1 || interval > 30) errors.push('interval_days');
   const floor = body.floor_price;
   if (typeof floor !== 'number' || !Number.isFinite(floor) || floor <= 0 ||
-      floor > 1e12) errors.push('floor_price');
+      floor > 1e12 || Math.round(floor * 100) < 1) {
+    errors.push('floor_price');
+  }
   if (errors.length === 0) {
-    if (!currentPriceMinor || currentPriceMinor <= 0) {
+    if (typeof currentPriceMinor !== 'number' ||
+        !Number.isFinite(currentPriceMinor) || currentPriceMinor <= 0) {
       return { ok: false, errors: ['price_drop_no_price'], value: {} };
     }
     if (Math.round(floor * 100) >= currentPriceMinor) {
@@ -579,29 +717,35 @@ export function validatePriceDropInput(body, currentPriceMinor) {
       interval_days: Number.isInteger(interval) ? interval : null,
       floor_price_minor: typeof floor === 'number'
         ? Math.round(floor * 100) : null,
-      country_code: typeof body.country_code === 'string'
-        ? body.country_code : null,
+      country_code: country(body.country_code),
     },
   };
 }
 
-export function priceDropView(row, owner) {
-  if (!row) return null;
+function priceDropViewImpl(row, owner) {
+  if (!isObj(row)) return null;
   const label = row.status === 'active' ? {
     active: true, pct: row.pct, interval_days: row.interval_days,
     next_drop_at: iso(row.next_drop_at),
     drops_done: (() => {
       try {
-        const drops = JSON.parse(row.drops_json ?? '[]');
+        const drops = JSON.parse(
+          typeof row.drops_json === 'string' ? row.drops_json : '[]');
         return Array.isArray(drops) ? drops.length : 0;
       } catch { return 0; }
     })(),
   } : null;
-  if (!owner) return label;
+  // Strict boolean: owner 'false'/1 must never reveal the floor price.
+  if (owner !== true) return label;
   let drops = [];
   try {
-    const parsed = JSON.parse(row.drops_json ?? '[]');
-    if (Array.isArray(parsed)) drops = parsed;
+    const parsed = JSON.parse(
+      typeof row.drops_json === 'string' ? row.drops_json : '[]');
+    if (Array.isArray(parsed)) {
+      drops = parsed.filter(isObj).map((d) => Object.fromEntries(
+        Object.entries(d).filter(([k]) => k !== '__proto__' &&
+          k !== 'constructor' && k !== 'prototype')));
+    }
   } catch { drops = []; }
   return {
     id: row.id, listing_id: row.listing_id, country_code: row.country_code,
@@ -620,12 +764,12 @@ export function priceDropView(row, owner) {
 // ---------------------------------------------------------------------------
 export const PRICE_POSITION_MIN_SAMPLES = 8;
 
-export function computePricePosition(priceMinor, comparableMinors, scope) {
-  const prices = (comparableMinors ?? [])
+function computePricePositionImpl(priceMinor, comparableMinors, scope) {
+  const prices = (Array.isArray(comparableMinors) ? comparableMinors : [])
     .filter((p) => typeof p === 'number' && Number.isFinite(p) && p > 0)
     .sort((a, b) => a - b);
-  if (!priceMinor || priceMinor <= 0 ||
-      prices.length < PRICE_POSITION_MIN_SAMPLES) {
+  if (typeof priceMinor !== 'number' || !Number.isFinite(priceMinor) ||
+      priceMinor <= 0 || prices.length < PRICE_POSITION_MIN_SAMPLES) {
     return null;
   }
   const below = prices.filter((p) => p < priceMinor).length;
@@ -644,7 +788,7 @@ export function computePricePosition(priceMinor, comparableMinors, scope) {
     min: majorFromMinor(prices[0]),
     max: majorFromMinor(prices[prices.length - 1]),
     samples: prices.length,
-    scope,
+    scope: typeof scope === 'string' ? scope : null,
   };
 }
 
@@ -660,29 +804,41 @@ export const VOTE_MAX_PER_USER_DAY = 20;
 export const VOTE_MAX_PER_SELLER_DAY = 3;
 export const VOTE_PRICE_TOLERANCE = 0.10;
 
-export function voteWeight(accountCreatedAtMs, nowMs) {
-  if (accountCreatedAtMs && nowMs - accountCreatedAtMs < 7 * DAY_MS) {
+function voteWeightImpl(accountCreatedAtMs, nowMs) {
+  const created = ts(accountCreatedAtMs);
+  const now = ts(nowMs);
+  // Unknown account age gets the floor weight, never full weight.
+  if (created === null || now === null || now - created < 7 * DAY_MS) {
     return 0.5;
   }
   return 1.0;
 }
 
-export function priceVoteAggregate(votes, currentPriceMinor) {
+function priceVoteAggregateImpl(votes, currentPriceMinor) {
   const gate = {
     min_distinct_voters: VOTE_MIN_DISTINCT,
     basis: 'community_votes_weighted_by_seriousness',
     price_tolerance_pct: 10,
   };
-  if (!currentPriceMinor || currentPriceMinor <= 0) {
+  if (typeof currentPriceMinor !== 'number' ||
+      !Number.isFinite(currentPriceMinor) || currentPriceMinor <= 0) {
     return { available: false, reason: 'no_price', gate };
   }
   const byUser = new Map();
-  for (const row of votes ?? []) {
-    if (!isObj(row) || !row.user_id || !VOTE_VALUES.includes(row.vote) ||
-        !row.price_at_vote_minor || row.price_at_vote_minor <= 0) continue;
+  for (const row of Array.isArray(votes) ? votes : []) {
+    // Distinct-voter gate: ids must be scalars, normalized so 1 and '1'
+    // are one voter and object ids cannot mint fake distinct voters.
+    const uid = typeof row?.user_id === 'string' ||
+        typeof row?.user_id === 'number'
+      ? String(row.user_id).trim() : '';
+    if (!isObj(row) || !uid || uid.length > 128 ||
+        !VOTE_VALUES.includes(row.vote) ||
+        typeof row.price_at_vote_minor !== 'number' ||
+        !Number.isFinite(row.price_at_vote_minor) ||
+        row.price_at_vote_minor <= 0) continue;
     if (Math.abs(row.price_at_vote_minor - currentPriceMinor) /
         currentPriceMinor > VOTE_PRICE_TOLERANCE) continue;
-    byUser.set(row.user_id, row);
+    byUser.set(uid, row);
   }
   const rows = [...byUser.values()];
   if (rows.length < VOTE_MIN_DISTINCT) {
@@ -721,7 +877,7 @@ export const RESERVE_MIN_HOURS = 1;
 export const RESERVE_MAX_HOURS = 168;
 export const RESERVE_OPEN_CAP = 10;
 
-export function validateReserveInput(body) {
+function validateReserveInputImpl(body) {
   const errors = [];
   if (!isObj(body)) return { ok: false, errors: ['body_object'], value: {} };
   const hold = body.hold_hours === undefined || body.hold_hours === null
@@ -732,7 +888,8 @@ export function validateReserveInput(body) {
   }
   const message = body.message === undefined || body.message === null
     ? '' : body.message;
-  if (typeof message !== 'string' || message.length > 500) {
+  if (typeof message !== 'string' || message.length > 500 ||
+      !cleanText(message, true)) {
     errors.push('message');
   }
   return {
@@ -740,13 +897,12 @@ export function validateReserveInput(body) {
     value: {
       hold_hours: Number.isInteger(hold) ? hold : null,
       message: typeof message === 'string' ? message : '',
-      country_code: typeof body.country_code === 'string'
-        ? body.country_code : null,
+      country_code: country(body.country_code),
     },
   };
 }
 
-export function validateTradeInInput(body) {
+function validateTradeInInputImpl(body) {
   const errors = [];
   if (!isObj(body)) return { ok: false, errors: ['body_object'], value: {} };
   const value = body.trade_in_value;
@@ -754,10 +910,12 @@ export function validateTradeInInput(body) {
       value < 0 || value > 1e12) errors.push('trade_in_value');
   const title = typeof body.trade_in_title === 'string'
     ? body.trade_in_title.trim() : '';
-  if (title.length < 2 || title.length > 120) errors.push('trade_in_title');
+  if (visible(title).length < 2 || title.length > 120 ||
+      !cleanText(title)) errors.push('trade_in_title');
   const message = body.message === undefined || body.message === null
     ? '' : body.message;
-  if (typeof message !== 'string' || message.length > 1000) {
+  if (typeof message !== 'string' || message.length > 1000 ||
+      !cleanText(message, true)) {
     errors.push('message');
   }
   return {
@@ -767,15 +925,19 @@ export function validateTradeInInput(body) {
         ? Math.round(value * 100) : null,
       trade_in_title: title,
       message: typeof message === 'string' ? message : '',
-      country_code: typeof body.country_code === 'string'
-        ? body.country_code : null,
+      country_code: country(body.country_code),
     },
   };
 }
 
 /** Estimated difference from declared numbers only (legacy label). */
-export function tradeInDifference(listingPriceMinor, tradeInValueMinor) {
-  if (!listingPriceMinor || listingPriceMinor <= 0) return null;
+function tradeInDifferenceImpl(listingPriceMinor, tradeInValueMinor) {
+  if (typeof listingPriceMinor !== 'number' ||
+      !Number.isFinite(listingPriceMinor) || listingPriceMinor <= 0 ||
+      typeof tradeInValueMinor !== 'number' ||
+      !Number.isFinite(tradeInValueMinor) || tradeInValueMinor < 0) {
+    return null;
+  }
   return {
     listing_price: majorFromMinor(listingPriceMinor),
     trade_in_value_declared: majorFromMinor(tradeInValueMinor),
@@ -795,18 +957,66 @@ export const TRANSLATE_LANGS = Object.freeze({
   hi: 'Hindi', bn: 'Bengali', fr: 'French',
 });
 
-export function validateTranslateInput(body) {
+function validateTranslateInputImpl(body) {
   const errors = [];
   if (!isObj(body)) return { ok: false, errors: ['body_object'], value: {} };
   const target = typeof body.target_lang === 'string'
     ? body.target_lang.trim().toLowerCase() : '';
-  if (!(target in TRANSLATE_LANGS)) errors.push('target_lang');
+  // hasOwn, not `in`: '__proto__'/'constructor' are not languages.
+  if (!Object.hasOwn(TRANSLATE_LANGS, target)) errors.push('target_lang');
   return {
     ok: errors.length === 0, errors,
     value: {
       target_lang: target,
-      country_code: typeof body.country_code === 'string'
-        ? body.country_code : null,
+      country_code: country(body.country_code),
     },
   };
 }
+
+// Throwing getters/proxies fail closed instead of crashing the route.
+const guard = (fn, fallback) => (...args) => {
+  try { return fn(...args); } catch { return fallback(); }
+};
+const badBody = () => ({ ok: false, errors: ['body_object'], value: {} });
+export const qualityScore = guard(qualityScoreImpl,
+  () => qualityScoreImpl({}, []));
+export const validateQualityInput = guard(validateQualityInputImpl, badBody);
+export const reconfirmDue = guard(reconfirmDueImpl,
+  () => ({ due: false, reason: null, due_at: null }));
+export const validateShareInput = guard(validateShareInputImpl, badBody);
+export const publicShare = guard(publicShareImpl, () => null);
+export const boostState = guard(boostStateImpl, () => ({
+  is_boosted: false, boost_until: null, already_featured: false,
+}));
+export const validateCarTimelineInput = guard(
+  validateCarTimelineInputImpl,
+  () => ({ ok: false, errors: ['entries'], value: { entries: [] } }));
+export const mergeCarTimeline = guard(mergeCarTimelineImpl, () => []);
+export const odometerAnomalies = guard(odometerAnomaliesImpl,
+  () => ({ entries: [], warnings: [] }));
+export const carFingerprint = guard(carFingerprintImpl, () => null);
+export const validateMovingInput = guard(validateMovingInputImpl, badBody);
+export const movingLabel = guard(movingLabelImpl, () => null);
+export const possessionPublicBlock = guard(
+  possessionPublicBlockImpl, () => null);
+export const validatePossessionCompleteInput = guard(
+  validatePossessionCompleteInputImpl, badBody);
+export const validatePriceDropInput = guard(
+  validatePriceDropInputImpl, badBody);
+export const priceDropView = guard(priceDropViewImpl, () => null);
+export const computePricePosition = guard(
+  computePricePositionImpl, () => null);
+export const voteWeight = guard(voteWeightImpl, () => 0.5);
+export const priceVoteAggregate = guard(priceVoteAggregateImpl, () => ({
+  available: false, reason: 'insufficient_votes',
+  gate: {
+    min_distinct_voters: VOTE_MIN_DISTINCT,
+    basis: 'community_votes_weighted_by_seriousness',
+    price_tolerance_pct: 10,
+  },
+}));
+export const validateReserveInput = guard(validateReserveInputImpl, badBody);
+export const validateTradeInInput = guard(validateTradeInInputImpl, badBody);
+export const tradeInDifference = guard(tradeInDifferenceImpl, () => null);
+export const validateTranslateInput = guard(
+  validateTranslateInputImpl, badBody);
