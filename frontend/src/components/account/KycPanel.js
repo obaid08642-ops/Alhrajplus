@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BadgeCheck, ShieldCheck } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // KYC identity-document badge (Task D). The backend feature flag is OFF
 // by default pending owner legal sign-off: while disabled (and no prior
@@ -85,7 +86,7 @@ export default function KycPanel() {
     };
 
     const withdraw = async () => {
-        if (!window.confirm(tr("سحب الموافقة يحذف مستنداتك ويلغي الشارة. متابعة؟"))) return;
+        if (!await confirmDialog(tr("سحب الموافقة يحذف مستنداتك ويلغي الشارة. متابعة؟"))) return;
         setBusy(true); setError("");
         try {
             const { data } = await api.delete("/users/me/kyc");

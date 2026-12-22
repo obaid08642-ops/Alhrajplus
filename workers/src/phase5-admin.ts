@@ -17,6 +17,7 @@ import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { requireActor, isActor, resolveRequestCountry, publicCacheHeaders, type Actor } from './listings-routes.ts';
 import { dbForCountry, isSupportedCountry, normalizeArabic, SUPPORTED_COUNTRIES } from './logic.mjs';
+import { handleRemainingRoute } from './remaining-routes.ts';
 
 // Already owned: listings-routes (countries, categories), groupc-routes
 // (car-models, car-trims, phone-models, phone-variants, lifecycle,
@@ -2044,12 +2045,23 @@ async function handlePhase5AdminRouteInner(
 ): Promise<Response | null> {
   const pathname: unknown = isPlainObj(url) ? url.pathname : undefined;
   const rawMethod: unknown = isPlainObj(request) ? request.method : undefined;
-  if (typeof pathname !== 'string' || pathname.length > 2048 ||
-      typeof rawMethod !== 'string' || !isPlainObj(env)) {
+  if (typeof pathname !== 'string' || typeof rawMethod !== 'string' ||
+      !isPlainObj(env)) {
     return internalError();
   }
+  // An overlong path is not an admin/meta route this group owns: pass it
+  // through so the router answers its capped 404 (or 414) instead of a
+  // misleading 500 for an unknown route.
+  if (pathname.length > 2048) return null;
   const method = rawMethod.toUpperCase() === 'HEAD' ? 'GET' : rawMethod.toUpperCase();
 
+  // Remaining contract routes (meetup-stake dispute decide, deal-post,
+  // admin verify, scheduled-renews cron, sold-prices, why-we-warn,
+  // OAuth callback-redirect, push/finance/contact/logs) live in
+  // remaining-routes.ts; this dispatcher sits before Phase 6/7/listings,
+  // so the hook here avoids an index.ts edit while PR #405 edits it.
+  const remaining = await handleRemainingRoute(request, env, url);
+  if (remaining !== null) return remaining;
   if (OWNED_META.has(pathname)) return null;
   if (pathname === '/api/meta/client-contract' || pathname === '/api/meta/feature-flags' ||
       pathname === '/api/meta/theme' || pathname === '/api/site/banner') {
@@ -2258,5 +2270,10 @@ async function handlePhase5AdminRouteInner(
   const userGetMatch = p.match(/^users\/([^/]+)$/);
   if (get && userGetMatch) return userGet(ctx, safeDecode(userGetMatch[1]!) ?? '');
 
-  return notFoundRow();
+  // Not ours: later dispatchers own /api/admin/notifications/* and
+  // /api/admin/seo (Phase 6/7). Returning notFoundRow() here swallowed
+  // those 15 contract routes with a 404 before their handlers ran
+  // (2026-12-22 broken-routes audit). Unknown admin paths fall through
+  // to the guest gate / router tail like every other group.
+  return null;
 }

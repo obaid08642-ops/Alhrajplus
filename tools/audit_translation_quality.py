@@ -32,7 +32,8 @@ ALLOW_SAME_AS_EN = {
         "App Store", "AppGallery", "Google Play", "P95 API (ms)",
         "SEO", "د", "م²", "كم", "س", "ر.س", "واتساب",
     },
-    "ur": set(),
+    # Language autonym: the English value itself is the Urdu name.
+    "ur": {"اردو 🇵🇰"},
     "hi": set(),
     "bn": set(),
     # French: place names, cognates spelled identically, and
@@ -65,6 +66,13 @@ ALLOW_SAME_AS_EN = {
         "جلسة", "خدمات", "مستند", "معرض الأعمال", "ناقل الحركة",
         "نشطة", "الوضع", "المصادر", "عاجل", "المسافة (كم)",
         "✓ الوصف", "صور",
+        # Mobile dictionaries: brands/models and words spelled
+        # identically in French (Messages, Aviation, Assistant,
+        # Installation, Mobile, Table, Villa, Photo...).
+        "آيفون", "الرسائل", "الطيران", "المساعد", "ايفون", "بي ام",
+        "تركيب", "تويوتا", "جوال", "رسالة...", "سامسونج", "طاولة",
+        "عباية", "فيلا", "كامري", "كرولا", "مرسيدس", "موبايل",
+        "نيسان", "هوندا", "💬 واتساب", "📷 صورة",
     },
 }
 
@@ -100,34 +108,35 @@ def audit(table: dict) -> list[str]:
 
 
 def audit_mobile() -> list[str]:
-    """Mobile SHARED_UI_STRINGS carry the same fallback risk;
+    """Mobile per-language dictionaries carry the same fallback risk;
     canonical sync covers shared keys, mobile-only keys are
     checked here against the same allowlist."""
-    import re as _re
-    src = (ROOT / "mobile" / "src" / "I18nContext.js").read_text(
-        encoding="utf-8")
     problems = []
-    if "\ufffd" in src:
-        problems.append("U+FFFD in mobile/src/I18nContext.js")
-    pattern = _re.compile(
-        r'("(?:[^"\\]|\\.)*"):\s*\{"en":\s*'
-        r'("(?:[^"\\]|\\.)*")\s*,\s*"ur":\s*'
-        r'("(?:[^"\\]|\\.)*")\s*,\s*"hi":\s*'
-        r'("(?:[^"\\]|\\.)*")\s*,\s*"bn":\s*'
-        r'("(?:[^"\\]|\\.)*")\s*,\s*"fr":\s*'
-        r'("(?:[^"\\]|\\.)*")\s*\}')
-    for match in pattern.finditer(src):
-        key = json.loads(match.group(1))
-        english = json.loads(match.group(2))
-        for offset, lang in enumerate(LANGS):
-            value = json.loads(match.group(3 + offset))
+    tables = {}
+    for lang in ["en"] + LANGS:
+        path = ROOT / "mobile" / "src" / "i18n" / f"{lang}.js"
+        src = path.read_text(encoding="utf-8")
+        if "\ufffd" in src:
+            problems.append(f"U+FFFD in mobile/src/i18n/{lang}.js")
+        table = {}
+        for line in src.splitlines():
+            line = line.strip().rstrip(",")
+            if not line.startswith('"'):
+                continue
+            try:
+                table.update(json.loads("{" + line + "}"))
+            except Exception:
+                continue
+        tables[lang] = table
+    for key, english in tables["en"].items():
+        for lang in LANGS:
+            value = tables[lang].get(key)
             if value == english and english \
                     and key not in ALLOW_SAME_AS_EN["*"] \
                     and key not in ALLOW_SAME_AS_EN[lang]:
                 problems.append(
                     f"mobile {lang} English fallback: {key!r}")
     return problems
-
 
 def main() -> int:
     table = json.loads(TABLE.read_text(encoding="utf-8"))

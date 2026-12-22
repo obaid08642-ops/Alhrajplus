@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { Flag, Trash2, Check, X } from "lucide-react";
 import RejectListingForm from "@/components/admin/RejectListingForm";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 export default function ModerationPanel() {
     const [items, setItems] = useState([]);
@@ -38,7 +39,7 @@ export default function ModerationPanel() {
         catch (e) { setError(e.response?.data?.detail || tr("تعذر تنفيذ الإجراء")); }
     };
     const del = async (id) => {
-        if (!confirm(tr("هل تريد حذف هذا الإعلان نهائياً؟"))) return;
+        if (!await confirmDialog(tr("هل تريد حذف هذا الإعلان نهائياً؟"))) return;
         try { await api.delete(`/admin/listings/${id}`); reload(); }
         catch (e) { setError(e.response?.data?.detail || tr("تعذر تنفيذ الإجراء")); }
     };

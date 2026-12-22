@@ -1353,6 +1353,30 @@ async function handlePhase1Inner(
     return handleVerifyPhone(request, env);
   }
   if (!path.startsWith('/api/auth/') && path !== '/api/users/me/kyc') return null;
+  // OAuth mobile bridge: provider returns here, we 302 same-origin to the
+  // web callback carrying only provider + bounded code/state/error. Any
+  // caller-supplied redirect target is ignored (no open redirect). Must
+  // run before the authenticated fallthrough below, which 401s guests.
+  const callbackRedirect = path.match(/^\/api\/auth\/(snapchat|x)\/callback-redirect$/);
+  if (callbackRedirect) {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    const target = new URL('/auth/callback', url.origin);
+    target.searchParams.set('provider', callbackRedirect[1]!);
+    for (const name of ['code', 'state', 'error']) {
+      const v = url.searchParams.get(name);
+      if (v !== null && v.length >= 1 && v.length <= 2048 &&
+          !/[\u0000-\u001f\u007f]/.test(v)) {
+        target.searchParams.set(name, v);
+      }
+    }
+    if (!target.searchParams.has('code') && !target.searchParams.has('error')) {
+      target.searchParams.set('error', 'provider_callback_missing');
+    }
+    return new Response(null, {
+      status: 302,
+      headers: { location: target.toString(), 'cache-control': 'no-store' },
+    });
+  }
   const legacyRes = await handleLegacyAuth(request, env, path, method);
   if (legacyRes) return legacyRes;
 

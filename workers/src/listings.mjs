@@ -401,15 +401,22 @@ export const CONTACT_ATTR_KEYS = Object.freeze([
   'contact_phone', 'contact_phone_source', 'seller_phone', 'phone',
   'phone_number', 'phone_e164', 'mobile', 'mobile_number', 'telephone',
   'tel', 'whatsapp', 'whatsapp_number', 'contact_whatsapp', 'email',
-  'contact_email', 'seller_email',
+  'contact_email', 'seller_email', 'contact', 'contact_number',
+  'contact_info', 'owner_phone', 'user_phone', 'cellphone', 'cell',
+  'phone_no', 'mobile_no', 'whatsapp_no',
 ]);
-const CONTACT_KEY_SET = new Set(CONTACT_ATTR_KEYS);
+// Key matching is separator/case-insensitive (phoneNumber, contactPhone,
+// whats_app all match) but exact after normalization, so legitimate
+// catalogue attrs like phone_brand / phone_model / phone_storage stay.
+const normalizeAttrKey = (key) =>
+  key.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+const CONTACT_KEY_SET = new Set(CONTACT_ATTR_KEYS.map(normalizeAttrKey));
 export function stripContactAttrs(value) {
   if (Array.isArray(value)) return value.map(stripContactAttrs);
   if (!isPlainObject(value)) return value;
   const out = {};
   for (const [key, entry] of Object.entries(value)) {
-    if (CONTACT_KEY_SET.has(key.trim().toLowerCase())) continue;
+    if (CONTACT_KEY_SET.has(normalizeAttrKey(key))) continue;
     out[key] = stripContactAttrs(entry);
   }
   return out;

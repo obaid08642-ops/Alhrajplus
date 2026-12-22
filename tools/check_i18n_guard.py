@@ -19,6 +19,9 @@ ALLOW = re.compile(r"i18n-(?:data|allow)")
 # Only the five generated chunks are exempt, at their exact path: a
 # hand-written auto_xx.json (or one under mobile/src) is not a dictionary.
 CHUNK_FILE = re.compile(r"^frontend/src/i18n/auto_(?:en|ur|hi|bn|fr)\.json$")
+# Same exact-path rule for the mobile per-language dictionaries: only the
+# five generated files under mobile/src/i18n/ are exempt, nothing else.
+MOBILE_DICTIONARY_FILE = re.compile(r"^mobile/src/i18n/(?:en|ur|hi|bn|fr)\.js$")
 
 
 def is_dictionary_file(path: str) -> bool:
@@ -26,6 +29,7 @@ def is_dictionary_file(path: str) -> bool:
         path.endswith("I18nContext.js")
         or path.endswith("auto_translations.json")
         or bool(CHUNK_FILE.search(path))
+        or bool(MOBILE_DICTIONARY_FILE.search(path))
     )
 
 

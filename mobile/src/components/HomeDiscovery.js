@@ -18,7 +18,7 @@ import { Clock, Film, Flame, Sparkles } from "lucide-react-native";
 import api from "../api";
 import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
-import { useI18n } from "../I18nContext";
+import { useI18n, tr as globalTr } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors } from "../theme";
 import ListingCard from "./ListingCard";
@@ -74,12 +74,15 @@ export function discoveryCoverOf(item) {
   }
   return null;
 }
-export function tr(key) {
+export function discoveryTextOf(t, key) {
   try {
     const v = typeof t === "function" ? t(key) : null;
     if (typeof v === "string" && v.trim()) return v.slice(0, 500);
   } catch (_) {}
   return key;
+}
+export function tr(key) {
+  return discoveryTextOf(globalTr, key);
 }
 function discoveryColorOf(v) {
   return typeof v === "string" && v.trim() && v.trim().length <= 64

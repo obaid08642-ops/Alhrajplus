@@ -3,6 +3,7 @@ import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, Wifi, WifiOff, Badg
 import api, { formatApiError } from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import { useAuctionLive } from "@/hooks/useAuctionLive";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 /**
  * Auction inside the listing detail page (Phase 4 slice 4D-4): current
@@ -70,7 +71,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
 
     const submitBuyNow = async () => {
         if (!user) { onLogin?.(); return; }
-        if (!window.confirm(`${tr("شراء فوري بسعر")} ${fmt(buyNow)} ${currency}؟ ${tr("سيُنهي هذا المزاد فورًا وتتفق مع البائع على الدفع مباشرة.")}`)) return;
+        if (!await confirmDialog(`${tr("شراء فوري بسعر")} ${fmt(buyNow)} ${currency}؟ ${tr("سيُنهي هذا المزاد فورًا وتتفق مع البائع على الدفع مباشرة.")}`)) return;
         setErr(""); setNotice(""); setBusy(true);
         try {
             await api.post(`/auctions/${listing.id}/buy-now`);

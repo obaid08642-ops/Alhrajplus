@@ -1,0 +1,51 @@
+appId: com.harajplus.app
+---
+# Guest verify-seller empty/disabled state: flow 43 types a number
+# and taps check, but the disabled state was never exercised.
+# ParityScreens.js VerifySellerScreen (main 572abee8):
+# verify-seller-check is disabled={busy || !phone.trim()} and
+# check() also early-returns on empty phone, so tapping check
+# with an empty (or typed-then-erased) field must render neither
+# verify-result-found nor verify-result-missing and send no
+# request. Deterministic, no login, no seeded data.
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://verify-seller
+- extendedWaitUntil:
+    visible:
+      id: "verify-seller-phone"
+    timeout: 60000
+- assertVisible:
+    id: "verify-seller-check"
+- assertNotVisible:
+    id: "verify-result-found"
+- assertNotVisible:
+    id: "verify-result-missing"
+- tapOn:
+    id: "verify-seller-check"
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "verify-result-found"
+- assertNotVisible:
+    id: "verify-result-missing"
+- tapOn:
+    id: "verify-seller-phone"
+- inputText: "500000000"
+- eraseText: 9
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: "verify-seller-check"
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "verify-result-found"
+- assertNotVisible:
+    id: "verify-result-missing"
+- assertVisible:
+    id: "verify-seller-phone"
+- takeScreenshot: guest-verify-seller-empty-disabled-163

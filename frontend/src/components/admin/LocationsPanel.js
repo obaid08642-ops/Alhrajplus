@@ -9,6 +9,7 @@ import api from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import { toast } from "sonner";
 import { ChevronLeft, MapPin, Plus, RefreshCw, Search as SearchIcon, X } from "lucide-react";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 const COUNTRIES = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"];
 const LEVELS = ["adm1", "adm2", "adm3", "city"];
@@ -163,7 +164,7 @@ export default function LocationsPanel({ country: adminCountry }) {
             if (node.active === false) {
                 await api.patch(`/locations/admin/nodes/${node.id}`, { active: true });
             } else {
-                if (!window.confirm(`${tr("تعطيل الموقع:")} ${node.name_ar}؟`)) return;
+                if (!await confirmDialog(`${tr("تعطيل الموقع:")} ${node.name_ar}؟`)) return;
                 await api.delete(`/locations/admin/nodes/${node.id}`);
             }
             setForm(null); setSelected(null);
