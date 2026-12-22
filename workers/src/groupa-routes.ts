@@ -776,7 +776,8 @@ async function failPublish(
 
 interface ListingRowFull extends ListingDbRow { seller_id: string }
 const LISTING_COLUMNS_FULL =
-  'l.id, l.country_code, l.seller_id, l.category_id, l.city_id, l.slug, ' +
+  'l.id, l.country_code, l.seller_id, l.category_id, l.city_id, ' +
+  'l.region_id, l.district_id, l.slug, ' +
   'l.title, l.description, l.price_minor, l.currency_code, l.price_type, ' +
   'l.condition, l.status, l.attrs_json, l.lat, l.lng, l.view_count, ' +
   'l.favorite_count, l.comment_count, l.click_count, l.contact_hidden, ' +
@@ -962,6 +963,9 @@ async function publishDraft(
   if (payload.description !== undefined) input.description = payload.description;
   if (categoryId) input.category_id = categoryId;
   if (cityId) input.city_id = cityId;
+  if (typeof payload.district_id === 'string' && payload.district_id) {
+    input.district_id = payload.district_id;
+  }
   if (typeof payload.price_type === 'string') {
     input.price_type = payload.price_type;
   }
@@ -991,14 +995,37 @@ async function publishDraft(
         'category_not_in_country', { country }), 'category_not_in_country');
     }
   }
-  if (value.city_id) {
+  // City = adm2 in the real seed ('city' level is EG villages only);
+  // region is derived from the city parent, district (adm3/village)
+  // must chain under the city. Same rules as listings-routes.
+  let regionId: string | null = null;
+  const effectiveCityId = value.city_id ?? null;
+  if (effectiveCityId) {
     const city = await actor.db.prepare(
-      'SELECT id FROM locations WHERE id = ? AND country_code = ? ' +
-      "AND is_active = 1 AND level IN ('city', 'district')",
-    ).bind(value.city_id, country).first();
+      'SELECT c.id, c.parent_id, p.level AS parent_level FROM locations c ' +
+      'LEFT JOIN locations p ON p.id = c.parent_id ' +
+      'AND p.country_code = c.country_code ' +
+      "WHERE c.id = ? AND c.country_code = ? AND c.is_active = 1 AND c.level = 'adm2'",
+    ).bind(effectiveCityId, country)
+      .first<{ id: string; parent_id: string | null; parent_level: string | null }>();
     if (!city) {
       return fail(errorJson(422, 'city_not_in_country',
         'city_not_in_country', { country }), 'city_not_in_country');
+    }
+    regionId = city.parent_level === 'adm1' ? city.parent_id : null;
+    if (value.district_id) {
+      const district = await actor.db.prepare(
+        'SELECT d.id FROM locations d ' +
+        'LEFT JOIN locations dp ON dp.id = d.parent_id ' +
+        'AND dp.country_code = d.country_code ' +
+        'WHERE d.id = ? AND d.country_code = ? AND d.is_active = 1 ' +
+        "AND d.level IN ('adm3', 'city') " +
+        'AND (d.parent_id = ? OR dp.parent_id = ?)',
+      ).bind(value.district_id, country, effectiveCityId, effectiveCityId).first();
+      if (!district) {
+        return fail(errorJson(422, 'district_not_in_city',
+          'district_not_in_city', { country }), 'district_not_in_city');
+      }
     }
   }
 
@@ -1022,11 +1049,18 @@ async function publishDraft(
     const description = value.description ?? existing.description;
     const nextCategory = value.category_id ?? existing.category_id;
     const nextCity = value.city_id ?? existing.city_id;
+    const nextDistrict = value.district_id !== undefined
+      ? value.district_id
+      : nextCity !== existing.city_id
+        ? null
+        : (existing.district_id ?? null);
+    const nextRegion = value.city_id ? regionId : (existing.region_id ?? null);
     const changed: string[] = [];
     if (title !== existing.title) changed.push('title');
     if (description !== existing.description) changed.push('description');
     if (nextCategory !== existing.category_id) changed.push('category_id');
     if (nextCity !== existing.city_id) changed.push('city_id');
+    if (nextDistrict !== (existing.district_id ?? null)) changed.push('district_id');
     let existingAttrs: Record<string, unknown> = {};
     try {
       const parsed: unknown = JSON.parse(existing.attrs_json);
@@ -1036,7 +1070,8 @@ async function publishDraft(
     } catch { existingAttrs = {}; }
     const updated = await actor.db.prepare(
       'UPDATE listings SET title = ?, description = ?, title_norm = ?, ' +
-      'desc_norm = ?, category_id = ?, city_id = ?, price_minor = ?, ' +
+      'desc_norm = ?, category_id = ?, city_id = ?, region_id = ?, ' +
+      'district_id = ?, price_minor = ?, ' +
       'price_type = ?, condition = ?, attrs_json = ?, lat = ?, lng = ?, ' +
       'contact_hidden = ?, show_phone = ?, status = ?, ' +
       'version = version + 1, updated_at = ? WHERE id = ? ' +
@@ -1045,6 +1080,7 @@ async function publishDraft(
     ).bind(
       title, description, normalizeArabic(title),
       normalizeArabic(description), nextCategory, nextCity,
+      nextRegion, nextDistrict,
       value.price_minor !== undefined ? value.price_minor : existing.price_minor,
       value.price_type ?? existing.price_type,
       value.condition !== undefined ? value.condition : existing.condition,
@@ -1067,13 +1103,15 @@ async function publishDraft(
     const slug = (slugTokens ? `${slugTokens}-` : '') + listingId.slice(0, 8);
     await actor.db.prepare(
       'INSERT INTO listings (id, country_code, seller_id, category_id, ' +
-      'city_id, slug, title, description, title_norm, desc_norm, ' +
+      'city_id, region_id, district_id, slug, title, description, ' +
+      'title_norm, desc_norm, ' +
       'price_minor, currency_code, price_type, condition, status, ' +
       'attrs_json, lat, lng, contact_hidden, show_phone, sort_at, ' +
-      'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' +
-      "?, ?, ?, 'pending_review', ?, ?, ?, ?, ?, ?, ?, ?)",
+      'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' +
+      "?, ?, ?, ?, 'pending_review', ?, ?, ?, ?, ?, ?, ?, ?)",
     ).bind(
       listingId, country, actor.user.id, value.category_id, value.city_id,
+      regionId, value.district_id ?? null,
       slug, value.title, value.description ?? '',
       normalizeArabic(value.title!), normalizeArabic(value.description ?? ''),
       value.price_minor ?? null, countryRow.currency_code,

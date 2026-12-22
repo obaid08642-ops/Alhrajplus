@@ -182,7 +182,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
   if (kind === 'static') {
     const cats = await c.db.prepare('SELECT slug, updated_at FROM categories WHERE country_code = ? AND is_active = 1 ORDER BY sort_order LIMIT 5000')
       .bind(c.country).all<Row>();
-    const cities = await c.db.prepare("SELECT slug, updated_at FROM locations WHERE country_code = ? AND is_active = 1 AND level IN ('city','adm2') ORDER BY sort_order LIMIT 5000")
+    const cities = await c.db.prepare("SELECT slug, updated_at FROM locations WHERE country_code = ? AND is_active = 1 AND level = 'adm2' ORDER BY sort_order LIMIT 5000")
       .bind(c.country).all<Row>();
     const guides = await c.db.prepare('SELECT slug, updated_at FROM seo_guides WHERE country_code = ? LIMIT 1000')
       .bind(c.country).all<Row>().catch(() => ({ results: [] as Row[] }));

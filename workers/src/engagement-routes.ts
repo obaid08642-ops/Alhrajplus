@@ -999,7 +999,7 @@ async function createSavedSearch(
     const city = await actor.db
       .prepare(
         'SELECT id FROM locations WHERE id = ? AND country_code = ? AND is_active = 1 ' +
-          "AND level IN ('city', 'district')",
+          "AND level = 'adm2'",
       )
       .bind(value.city_id, country)
       .first<{ id: string }>();

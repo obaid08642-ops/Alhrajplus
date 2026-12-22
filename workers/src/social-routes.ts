@@ -103,6 +103,35 @@ function safeDecode(segment: string): string | null {
   }
 }
 
+// Malformed-input guards (2026-12-22 audit): path ids, actor/resolved
+// country, DB row shapes and counts are never trusted verbatim. Caps
+// preserve valid traffic (ids are uuid/slug sized in production).
+const INVISIBLE_RE =
+  /[\u0000-\u0020\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+const cleanId = (raw: unknown, max = 128): string | null =>
+  typeof raw === 'string' && raw.length >= 1 && raw.length <= max &&
+  !INVISIBLE_RE.test(raw) && !raw.includes('/') && !raw.includes('\\')
+    ? raw : null;
+const COUNTRY_RE = /^[A-Z]{2}$/;
+const internalError = (): Response =>
+  errorJson(500, 'internal_error', 'internal_error');
+const safeCount = (raw: unknown): number => {
+  const n = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0
+    ? Math.trunc(n) : 0;
+};
+const safeText = (raw: unknown): string => (typeof raw === 'string' ? raw : '');
+const safeRows = <T,>(raw: unknown): T[] => (Array.isArray(raw) ? raw as T[] : []);
+const changesOf = (run: unknown): number =>
+  safeCount((run as { meta?: { changes?: unknown } } | null)?.meta?.changes);
+/** A session helper returning a malformed actor must fail closed, not
+ *  bind an unbounded/foreign country or id into every query. */
+const actorSane = (actor: Actor): boolean =>
+  cleanId(actor?.user?.id) !== null &&
+  typeof actor?.user?.country_code === 'string' &&
+  COUNTRY_RE.test(actor.user.country_code) &&
+  typeof actor?.db?.prepare === 'function';
+
 async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -116,6 +145,7 @@ function personalCountryGuard(
 ): Response | null {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
+  if (!COUNTRY_RE.test(resolved.country ?? '')) return internalError();
   if (resolved.explicit && resolved.country !== actor.user.country_code) {
     return errorJson(409, 'country_switch_required', 'country_switch_required', {
       home_country: actor.user.country_code,
@@ -141,7 +171,7 @@ async function loadSellerInCountry(
     )
     .bind(sellerId, country)
     .first<SellerRow>();
-  return row && row.country_code === country ? row : null;
+  return row && row.id === sellerId && row.country_code === country ? row : null;
 }
 
 const isLiveSeller = (row: SellerRow | null): row is SellerRow =>
@@ -170,7 +200,7 @@ async function followerCount(
     )
     .bind(sellerId, country)
     .first<{ n: number }>();
-  return row?.n ?? 0;
+  return safeCount(row?.n);
 }
 
 // ---------------------------------------------------------------------------
@@ -183,6 +213,7 @@ async function followSeller(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'personal', `/api/sellers/${sellerId}/follow`);
   if (!isActor(actor)) return actor.error;
+  if (!actorSane(actor)) return internalError();
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
   const country = actor.user.country_code;
@@ -219,7 +250,7 @@ async function followSeller(
       .run();
     return jsonNoStore({
       following: false, seller_id: sellerId, country_code: country,
-      removed: (removed.meta?.changes ?? 0) > 0,
+      removed: changesOf(removed) > 0,
       followers: await followerCount(actor.db, sellerId, country),
     });
   }
@@ -241,7 +272,7 @@ async function followSeller(
       .bind(actor.user.id, sellerId, country, Date.now(),
         actor.user.id, country, FOLLOW_MAX_PER_USER)
       .run();
-    if ((inserted.meta?.changes ?? 0) === 0) {
+    if (changesOf(inserted) === 0) {
       const raced = await actor.db
         .prepare(
           "SELECT 1 AS x FROM follows WHERE follower_id = ? AND target_type = 'seller' " +
@@ -266,6 +297,7 @@ async function followStatus(
   // says public; the handler contract wins: 401 auth_required).
   const actor = await requireActor(request, env, 'personal', `/api/sellers/${sellerId}/follow-status`);
   if (!isActor(actor)) return actor.error;
+  if (!actorSane(actor)) return internalError();
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
   const country = actor.user.country_code;
@@ -301,6 +333,7 @@ async function listFollowing(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'personal', '/api/following');
   if (!isActor(actor)) return actor.error;
+  if (!actorSane(actor)) return internalError();
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
   const country = actor.user.country_code;
@@ -328,13 +361,21 @@ async function listFollowing(
     )
     .bind(actor.user.id, country, country, actor.user.id, actor.user.id)
     .all<FollowingSellerRow>();
-  const categories = filterCountryRows<FollowingCategoryRow>(catRows, country);
-  const sellers = filterCountryRows<FollowingSellerRow>(sellerRows, country).map((row) => ({
-    seller_id: row.seller_id,
-    country_code: row.country_code,
-    ts: row.ts,
-    seller: { id: row.seller_id, name: row.seller_name, display_name: row.seller_name, avatar_url: null },
-  }));
+  const categories = filterCountryRows<FollowingCategoryRow>(safeRows(catRows), country)
+    .filter((row) => cleanId(row.category_id) !== null)
+    .map((row) => ({
+      category_id: row.category_id, category: safeText(row.category),
+      name_ar: safeText(row.name_ar), country_code: row.country_code,
+      ts: safeCount(row.ts),
+    }));
+  const sellers = filterCountryRows<FollowingSellerRow>(safeRows(sellerRows), country)
+    .filter((row) => cleanId(row.seller_id) !== null)
+    .map((row) => ({
+      seller_id: row.seller_id,
+      country_code: row.country_code,
+      ts: safeCount(row.ts),
+      seller: { id: row.seller_id, name: safeText(row.seller_name), display_name: safeText(row.seller_name), avatar_url: null },
+    }));
   return jsonNoStore({ categories, sellers, country_code: country, country });
 }
 
@@ -344,6 +385,7 @@ async function listFollowers(
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   const { country, explicit } = resolved;
+  if (!COUNTRY_RE.test(country ?? '')) return internalError();
   const db = dbForCountry(env, country);
   if (!db) return dbNotConfigured();
   const page = paging(url);
@@ -369,12 +411,14 @@ async function listFollowers(
     )
     .bind(...binds, page.limit, page.offset)
     .all<FollowerRow>();
-  const items = filterCountryRows<FollowerRow>(results, country).map((row) => ({
-    id: row.id, display_name: row.display_name, avatar_url: null,
-    country_code: row.country_code, followed_at: row.followed_at,
-  }));
+  const items = filterCountryRows<FollowerRow>(safeRows(results), country)
+    .filter((row) => cleanId(row.id) !== null)
+    .map((row) => ({
+      id: row.id, display_name: safeText(row.display_name), avatar_url: null,
+      country_code: row.country_code, followed_at: safeCount(row.followed_at),
+    }));
   return json(
-    { items, seller_id: sellerId, country_code: country, country, limit: page.limit, offset: page.offset, total: totalRow?.n ?? 0 },
+    { items, seller_id: sellerId, country_code: country, country, limit: page.limit, offset: page.offset, total: safeCount(totalRow?.n) },
     200, publicCacheHeaders(country, explicit),
   );
 }
@@ -386,13 +430,15 @@ async function listFollowers(
 async function resolveCategory(
   db: D1Database, name: string, country: string,
 ): Promise<{ id: string; slug: string; name_ar: string } | null> {
-  return db
+  const row = await db
     .prepare(
       'SELECT id, slug, name_ar FROM categories ' +
       'WHERE slug = ? AND country_code = ? AND is_active = 1',
     )
     .bind(name, country)
     .first<{ id: string; slug: string; name_ar: string }>();
+  return row && cleanId(row.id) !== null && typeof row.slug === 'string'
+    ? row : null;
 }
 
 async function followCategory(
@@ -400,6 +446,7 @@ async function followCategory(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'personal', `/api/follow/category/${rawName}`);
   if (!isActor(actor)) return actor.error;
+  if (!actorSane(actor)) return internalError();
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
   const country = actor.user.country_code;
@@ -431,7 +478,7 @@ async function followCategory(
     .bind(actor.user.id, category.id, country, Date.now(),
       actor.user.id, country, FOLLOW_MAX_PER_USER)
     .run();
-  if ((inserted.meta?.changes ?? 0) === 0) {
+  if (changesOf(inserted) === 0) {
     const raced = await actor.db
       .prepare(
         "SELECT 1 AS x FROM follows WHERE follower_id = ? AND target_type = 'category' " +
@@ -461,6 +508,7 @@ async function feedContext(
 ): Promise<FeedContext | { error: Response }> {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved;
+  if (!COUNTRY_RE.test(resolved.country ?? '')) return { error: internalError() };
   const limit = parseFeedLimit(url.searchParams.get('limit'));
   if (limit === null) return { error: errorJson(400, 'limit_invalid', 'limit_invalid') };
   const db = dbForCountry(env, resolved.country);
@@ -468,7 +516,8 @@ async function feedContext(
   const viewer = await optionalActor(request, env);
   // Personalization (hidden/blocked) only for a same-country viewer;
   // a foreign viewer gets the plain public feed of the browse country.
-  const viewerId = viewer && viewer.user.country_code === resolved.country
+  const viewerId = viewer && viewer.user?.country_code === resolved.country &&
+      cleanId(viewer.user?.id) !== null
     ? viewer.user.id : null;
   return { country: resolved.country, explicit: resolved.explicit, db, viewerId, limit };
 }
@@ -489,7 +538,7 @@ async function resolveFeedCategory(
     )
     .bind(country, raw, raw.trim().toLowerCase())
     .first<{ id: string }>();
-  return row?.id ?? null;
+  return cleanId(row?.id);
 }
 
 function viewerExclusions(ctx: FeedContext, binds: unknown[]): string {
@@ -518,7 +567,7 @@ async function feedQuery(
     )
     .bind(...binds)
     .all<ListingDbRow>();
-  return filterCountryRows<ListingDbRow>(results, ctx.country);
+  return filterCountryRows<ListingDbRow>(safeRows(results), ctx.country);
 }
 
 function feedResponse(ctx: FeedContext, items: Record<string, unknown>[]): Response {
@@ -549,8 +598,11 @@ async function recommendedListings(
       'l.created_at DESC, l.id DESC', split.category,
     );
     for (const row of rows) {
-      seen.add(row.id);
-      items.push({ ...publicListing(row), recommended_reason: 'category' });
+      if (cleanId(row.id) === null) continue;
+      try {
+        items.push({ ...publicListing(row), recommended_reason: 'category' });
+        seen.add(row.id);
+      } catch { /* one malformed row never kills the feed */ }
     }
   }
   const trendLimit = Math.max(0, ctx.limit - items.length);
@@ -561,9 +613,11 @@ async function recommendedListings(
     );
     for (const row of rows) {
       if (items.length >= ctx.limit) break;
-      if (seen.has(row.id)) continue;
-      seen.add(row.id);
-      items.push({ ...publicListing(row), recommended_reason: 'trending' });
+      if (cleanId(row.id) === null || seen.has(row.id)) continue;
+      try {
+        items.push({ ...publicListing(row), recommended_reason: 'trending' });
+        seen.add(row.id);
+      } catch { /* one malformed row never kills the feed */ }
     }
   }
   return feedResponse(ctx, items.slice(0, ctx.limit));
@@ -586,6 +640,7 @@ async function storyFeed(
     'l.created_at DESC, l.id DESC', ctx.limit,
   );
   const items = rows
+    .filter((row) => cleanId(row.id) !== null)
     .filter((row) => {
       try {
         return isStoryAttrs(JSON.parse(row.attrs_json ?? '{}') as unknown);
@@ -593,7 +648,11 @@ async function storyFeed(
         return false;
       }
     })
-    .map((row) => ({ ...publicListing(row), listing_format: 'story' }));
+    .flatMap((row) => {
+      try {
+        return [{ ...publicListing(row), listing_format: 'story' }];
+      } catch { return []; }
+    });
   return feedResponse(ctx, items);
 }
 
@@ -605,6 +664,7 @@ async function storyFeed(
 async function createStory(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'publish', '/api/listings/stories');
   if (!isActor(actor)) return actor.error;
+  if (!actorSane(actor)) return internalError();
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
   const country = actor.user.country_code;
@@ -612,13 +672,20 @@ async function createStory(request: Request, env: Env): Promise<Response> {
   if (mismatch) return mismatch;
   const { ok, errors, value } = validateListingInput(body);
   if (!ok) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  if (!value || cleanId(value.category_id) === null ||
+      cleanId(value.city_id) === null ||
+      typeof value.title !== 'string' || value.title === '') {
+    return errorJson(400, 'validation_failed', 'validation_failed', { errors: ['value_invalid'] });
+  }
   const countryRow = await actor.db
     .prepare('SELECT currency_code FROM countries WHERE code = ? AND is_active = 1')
     .bind(country)
     .first<{ currency_code: string }>();
-  if (!countryRow) return dbNotConfigured();
-  if (typeof body.currency_code === 'string' && body.currency_code !== '' &&
-      body.currency_code.toUpperCase() !== countryRow.currency_code) {
+  if (!countryRow || !/^[A-Z]{3}$/.test(countryRow.currency_code ?? '')) return dbNotConfigured();
+  if (body.currency_code !== undefined && body.currency_code !== null &&
+      body.currency_code !== '' &&
+      (typeof body.currency_code !== 'string' ||
+       body.currency_code.toUpperCase() !== countryRow.currency_code)) {
     return errorJson(400, 'currency_mismatch', 'currency_mismatch', {
       currency_code: countryRow.currency_code,
     });
@@ -628,22 +695,44 @@ async function createStory(request: Request, env: Env): Promise<Response> {
     .bind(value.category_id!, country)
     .first<{ id: string }>();
   if (!category) return errorJson(400, 'category_not_in_country', 'category_not_in_country', { country });
+  // City = adm2 (real seed levels; 'city' is EG villages only).
+  // Region derived from the city parent; optional district must
+  // chain under the city -- same rules as listings-routes.
   const city = await actor.db
     .prepare(
-      'SELECT id FROM locations WHERE id = ? AND country_code = ? AND is_active = 1 ' +
-      "AND level IN ('city', 'district')",
+      'SELECT c.id, c.parent_id, p.level AS parent_level FROM locations c ' +
+      'LEFT JOIN locations p ON p.id = c.parent_id ' +
+      'AND p.country_code = c.country_code ' +
+      "WHERE c.id = ? AND c.country_code = ? AND c.is_active = 1 AND c.level = 'adm2'",
     )
     .bind(value.city_id!, country)
-    .first<{ id: string }>();
+    .first<{ id: string; parent_id: string | null; parent_level: string | null }>();
   if (!city) return errorJson(400, 'city_not_in_country', 'city_not_in_country', { country });
+  const regionId = city.parent_level === 'adm1' ? city.parent_id : null;
+  if (value.district_id) {
+    const district = await actor.db
+      .prepare(
+        'SELECT d.id FROM locations d ' +
+        'LEFT JOIN locations dp ON dp.id = d.parent_id ' +
+        'AND dp.country_code = d.country_code ' +
+        'WHERE d.id = ? AND d.country_code = ? AND d.is_active = 1 ' +
+        "AND d.level IN ('adm3', 'city') " +
+        'AND (d.parent_id = ? OR dp.parent_id = ?)',
+      )
+      .bind(value.district_id, country, value.city_id!, value.city_id!)
+      .first<{ id: string }>();
+    if (!district) return errorJson(400, 'district_not_in_city', 'district_not_in_city', { country });
+  }
   if (value.client_id) {
     const existing = await actor.db
       .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ? AND deleted_at IS NULL')
       .bind(actor.user.id, value.client_id)
       .first<{ id: string }>();
     if (existing) {
-      const row = await loadListing(actor.db, existing.id);
-      return jsonNoStore({ ...publicListing(row!), deduped: true });
+      const row = cleanId(existing.id) === null
+        ? null : await loadListing(actor.db, existing.id);
+      if (!row || row.id !== existing.id) return listingNotFound();
+      return jsonNoStore({ ...publicListing(row), deduped: true });
     }
   }
   const now = Date.now();
@@ -653,14 +742,16 @@ async function createStory(request: Request, env: Env): Promise<Response> {
   const status = value.draft ? 'draft' : 'pending_review';
   await actor.db
     .prepare(
-      'INSERT INTO listings (id, country_code, seller_id, category_id, city_id, slug, ' +
+      'INSERT INTO listings (id, country_code, seller_id, category_id, city_id, ' +
+      'region_id, district_id, slug, ' +
       'title, description, title_norm, desc_norm, price_minor, currency_code, ' +
       'price_type, condition, status, attrs_json, lat, lng, contact_hidden, ' +
       'show_phone, sort_at, created_at, updated_at, client_id) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .bind(
-      id, country, actor.user.id, value.category_id, value.city_id, slug,
+      id, country, actor.user.id, value.category_id, value.city_id,
+      regionId, value.district_id ?? null, slug,
       value.title, value.description ?? '',
       normalizeArabic(value.title!), normalizeArabic(value.description ?? ''),
       value.price_minor ?? null, countryRow.currency_code,
@@ -677,7 +768,8 @@ async function createStory(request: Request, env: Env): Promise<Response> {
     )
     .bind(id, country)
     .first<ListingDbRow>();
-  return jsonNoStore({ ...publicListing(row!), listing_format: 'story' }, 201);
+  if (!row || row.id !== id) return internalError();
+  return jsonNoStore({ ...publicListing(row), listing_format: 'story' }, 201);
 }
 
 async function loadStory(
@@ -690,7 +782,7 @@ async function loadStory(
     )
     .bind(id, country)
     .first<ListingDbRow>();
-  if (!row || row.country_code !== country) return null;
+  if (!row || row.id !== id || row.country_code !== country || cleanId(row.seller_id) === null) return null;
   try {
     return isStoryAttrs(JSON.parse(row.attrs_json ?? '{}') as unknown) ? row : null;
   } catch {
@@ -703,6 +795,7 @@ async function deleteStory(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'publish', `/api/listings/stories/${listingId}`);
   if (!isActor(actor)) return actor.error;
+  if (!actorSane(actor)) return internalError();
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
   const row = await loadStory(actor.db, listingId, actor.user.country_code);
@@ -725,21 +818,29 @@ async function viewStory(
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   const { country } = resolved;
+  if (!COUNTRY_RE.test(country ?? '')) return internalError();
   const db = dbForCountry(env, country);
   if (!db) return dbNotConfigured();
   const row = await loadStory(db, listingId, country);
   const live = row !== null && row.status === 'active' &&
-    (row.expires_at === null || row.expires_at > Date.now());
+    (row.expires_at === null ||
+     (typeof row.expires_at === 'number' && Number.isFinite(row.expires_at) &&
+      row.expires_at > Date.now()));
   if (!row || !live) return listingNotFound();
   const viewer = await optionalActor(request, env);
   if (viewer && viewer.user.id === row.seller_id) {
-    return jsonNoStore({ ok: true, tracked: false, view_count: row.view_count ?? 0 });
+    return jsonNoStore({ ok: true, tracked: false, view_count: safeCount(row.view_count) });
   }
-  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
-  const actorKey = viewer && viewer.user.country_code === country
+  const ip = (request.headers.get('cf-connecting-ip') ?? 'unknown')
+    .replace(INVISIBLE_RE, '').slice(0, 64) || 'unknown';
+  const actorKey = viewer && viewer.user?.country_code === country &&
+      cleanId(viewer.user?.id) !== null
     ? `user:${viewer.user.id}` : `ip:${ip}`;
   const actorHash = await sha256Hex(actorKey);
   const bucket = counterWindowBucket('view', Date.now());
+  if (typeof bucket !== 'number' || !Number.isSafeInteger(bucket)) {
+    return jsonNoStore({ ok: true, tracked: false, view_count: safeCount(row.view_count) });
+  }
   const inserted = await db
     .prepare(
       'INSERT OR IGNORE INTO listing_counter_events ' +
@@ -748,7 +849,7 @@ async function viewStory(
     )
     .bind(crypto.randomUUID(), country, listingId, actorHash, bucket, Date.now())
     .run();
-  const tracked = (inserted.meta?.changes ?? 0) > 0;
+  const tracked = changesOf(inserted) > 0;
   if (tracked) {
     await db
       .prepare('UPDATE listings SET view_count = view_count + 1 WHERE id = ? AND country_code = ?')
@@ -759,7 +860,7 @@ async function viewStory(
     .prepare('SELECT view_count FROM listings WHERE id = ? AND country_code = ?')
     .bind(listingId, country)
     .first<{ view_count: number }>();
-  return jsonNoStore({ ok: true, tracked, view_count: fresh?.view_count ?? row.view_count ?? 0 });
+  return jsonNoStore({ ok: true, tracked, view_count: fresh ? safeCount(fresh.view_count) : safeCount(row.view_count) });
 }
 
 // ---------------------------------------------------------------------------
@@ -772,14 +873,15 @@ function publicComment(row: CommentRow) {
     listing_id: row.listing_id,
     country_code: row.country_code,
     parent_id: row.parent_id,
-    body: row.body,
-    status: row.status,
-    moderation_state: row.moderation_state,
-    author: { id: row.author_id, display_name: row.author_name },
+    body: safeText(row.body),
+    status: safeText(row.status),
+    moderation_state: safeText(row.moderation_state),
+    author: { id: row.author_id, display_name: safeText(row.author_name) },
     is_seller: row.author_id === row.seller_id,
-    edited_at: row.edited_at ?? null,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
+    edited_at: typeof row.edited_at === 'number' && Number.isFinite(row.edited_at)
+      ? row.edited_at : null,
+    created_at: safeCount(row.created_at),
+    updated_at: safeCount(row.updated_at),
   };
 }
 
@@ -788,6 +890,7 @@ async function editComment(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'comment', `/api/listing-comments/${commentId}`);
   if (!isActor(actor)) return actor.error;
+  if (!actorSane(actor)) return internalError();
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
   const country = actor.user.country_code;
@@ -840,15 +943,28 @@ async function editComment(
     )
     .bind(commentId, country)
     .first<CommentRow>();
-  return jsonNoStore(publicComment(updated!));
+  if (!updated || updated.id !== commentId) return commentNotFound();
+  return jsonNoStore(publicComment(updated));
 }
 
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
 
-/** Returns a Response for social routes, or null when not ours. */
+/** Returns a Response for social routes, or null when not ours.
+ *  Any helper/DB throw is contained as a 500 JSON (no internal leak),
+ *  never an uncaught exception after a committed mutation. */
 export async function handleSocialRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response | null> {
+  try {
+    return await dispatchSocialRoute(request, env, url);
+  } catch {
+    return internalError();
+  }
+}
+
+async function dispatchSocialRoute(
   request: Request, env: Env, url: URL,
 ): Promise<Response | null> {
   const { pathname } = url;
@@ -862,7 +978,7 @@ export async function handleSocialRoute(
   const categoryFollow = pathname.match(/^\/api\/follow\/category\/([^/]+)$/);
   if (categoryFollow) {
     const name = safeDecode(categoryFollow[1]!);
-    if (name === null) return errorJson(400, 'category_invalid', 'category_invalid');
+    if (name === null || cleanId(name) === null) return errorJson(400, 'category_invalid', 'category_invalid');
     if (method === 'POST') return followCategory(request, env, url, name, true);
     if (method === 'DELETE') return followCategory(request, env, url, name, false);
     return methodNotAllowed(['POST', 'DELETE']);
@@ -870,7 +986,7 @@ export async function handleSocialRoute(
   const sellerFollow = pathname.match(/^\/api\/sellers\/([^/]+)\/(follow|follow-status|followers)$/);
   if (sellerFollow) {
     const id = safeDecode(sellerFollow[1]!);
-    if (id === null) return sellerNotFound();
+    if (id === null || cleanId(id) === null) return sellerNotFound();
     const name = sellerFollow[2]!;
     if (name === 'follow') {
       if (method === 'POST') return followSeller(request, env, url, id, null);
@@ -895,18 +1011,18 @@ export async function handleSocialRoute(
   if (storyView) {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     const id = safeDecode(storyView[1]!);
-    return id === null ? listingNotFound() : viewStory(request, env, url, id);
+    return id === null || cleanId(id) === null ? listingNotFound() : viewStory(request, env, url, id);
   }
   const storyItem = pathname.match(/^\/api\/listings\/stories\/([^/]+)$/);
   if (storyItem) {
     if (method !== 'DELETE') return methodNotAllowed(['DELETE']);
     const id = safeDecode(storyItem[1]!);
-    return id === null ? listingNotFound() : deleteStory(request, env, url, id);
+    return id === null || cleanId(id) === null ? listingNotFound() : deleteStory(request, env, url, id);
   }
   const commentItem = pathname.match(/^\/api\/listing-comments\/([^/]+)$/);
   if (commentItem && (method === 'PUT' || method === 'PATCH')) {
     const id = safeDecode(commentItem[1]!);
-    return id === null ? commentNotFound() : editComment(request, env, url, id);
+    return id === null || cleanId(id) === null ? commentNotFound() : editComment(request, env, url, id);
   }
   return null;
 }
