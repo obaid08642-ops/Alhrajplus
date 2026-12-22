@@ -43,6 +43,9 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     const [quality, setQuality] = useState("good");
     const [cameraOn, setCameraOn] = useState(true);
     const [facing, setFacing] = useState("user");
+    const [sharing, setSharing] = useState(false);
+    const [blurPreview, setBlurPreview] = useState(false);
+    const screenTrackRef = useRef(null);
     const [iceResponse, setIceResponse] = useState(null);
     const localVideoRef = useRef(null);
     const remoteVideoRef = useRef(null);
@@ -98,6 +101,8 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     }, [stopRing]);
 
     const cleanup = useCallback((notify = false) => {
+        try { screenTrackRef.current?.stop?.(); } catch (_) {}
+        screenTrackRef.current = null; setSharing(false); setBlurPreview(false);
         if (notify && call?.call_id && call?.peer_id) {
             socket?.send({ type: "call_hangup", to: call.peer_id, convo_id: call.convo_id, call_id: call.call_id });
         }
@@ -350,6 +355,36 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         try { await track?.applyConstraints?.({ facingMode: next }); setFacing(next); } catch (_) {}
     };
 
+    // Screen share: replace the outgoing video track, restore camera on
+    // stop (browser chrome stop included via track.onended). Honest error
+    // when getDisplayMedia is unavailable (mobile browsers).
+    const toggleShare = useCallback(async () => {
+        const pc = pcRef.current;
+        const sender = pc?.getSenders?.().find((x) => x.track?.kind === "video");
+        if (!sender) { setError(tr("مشاركة الشاشة غير متاحة في هذا المتصفح")); return; }
+        try {
+            if (sharing) {
+                const cam = streamRef.current?.getVideoTracks?.()[0] || null;
+                await sender.replaceTrack(cam);
+                try { screenTrackRef.current?.stop?.(); } catch (_) {}
+                screenTrackRef.current = null; setSharing(false); return;
+            }
+            if (!navigator.mediaDevices?.getDisplayMedia) {
+                setError(tr("مشاركة الشاشة غير متاحة في هذا المتصفح")); return;
+            }
+            const display = await navigator.mediaDevices.getDisplayMedia({ video: true });
+            const track = display.getVideoTracks()[0];
+            screenTrackRef.current = track;
+            track.onended = () => { toggleShareRef.current?.(); };
+            await sender.replaceTrack(track);
+            setSharing(true); setError("");
+        } catch (_) {
+            setError(tr("تعذر بدء مشاركة الشاشة"));
+        }
+    }, [sharing]);
+    const toggleShareRef = useRef(null);
+    toggleShareRef.current = toggleShare;
+
     const toggleSpeaker = useCallback(async () => {
         const audio = audioRef.current;
         const next = !speakerEnabled;
@@ -380,7 +415,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     if (videoMode && call && !minimized) {
         const panelStatus = status === "calling" ? "outgoing" : status;
         return (
-            <div className="fixed inset-0 z-[100] overflow-hidden bg-[#07152f] text-white flex items-center justify-center p-4">
+            <div className="fixed inset-0 z-[100] overflow-hidden bg-[#07152f] text-white">
                 <audio ref={audioRef} autoPlay playsInline />
                 <VideoCallPanel
                     call={{ status: panelStatus, video: true, muted, cameraOn, facing }}
@@ -393,6 +428,16 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
                     onToggleMute={toggleMute}
                     onToggleCamera={toggleCamera}
                     onSwitchCamera={switchCamera}
+                    peerName={other?.name || call.peer_name}
+                    duration={duration}
+                    quality={quality}
+                    speakerEnabled={speakerEnabled}
+                    sharing={sharing}
+                    blurPreview={blurPreview}
+                    onToggleSpeaker={toggleSpeaker}
+                    onToggleShare={toggleShare}
+                    onToggleBlur={() => setBlurPreview((v) => !v)}
+                    onMinimize={() => setMinimized(true)}
                 />
                 {error && <p className="text-xs text-red-200 mt-4">{error}</p>}
             </div>
