@@ -118,8 +118,8 @@ test('router: EG browse never surfaces an SA row even if DB returns one', async 
               async all() {
                 return {
                   results: [
-                    { id: 'EG1', country_code: 'EG', title: 'cairo car' },
-                    { id: 'SA1', country_code: 'SA', title: 'riyadh car' },
+                    { id: 'EG1', country_code: 'EG', seller_id: 'u-1', category_id: 'cat-1', city_id: 'city-1', slug: 'eg1', title: 'cairo car', description: 'd', price_minor: 100, currency_code: 'EGP', price_type: 'fixed', status: 'active' },
+                    { id: 'SA1', country_code: 'SA', seller_id: 'u-1', category_id: 'cat-1', city_id: 'city-1', slug: 'sa1', title: 'riyadh car', description: 'd', price_minor: 100, currency_code: 'SAR', price_type: 'fixed', status: 'active' },
                   ],
                 };
               },
@@ -168,8 +168,11 @@ function seededDb() {
       'INSERT INTO categories(id,country_code,slug,name_ar,created_at,updated_at) VALUES (?,?,?,?,?,?)',
     ).run(`cat-${code}`, code, 'cars', 'cars', now, now);
     db.prepare(
-      'INSERT INTO locations(id,country_code,level,slug,name_ar,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
-    ).run(`city-${code}`, code, 'city', 'capital', 'capital', now, now);
+      'INSERT INTO locations(id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?,?)',
+    ).run(`region-${code}`, code, 'adm1', 'region', 'region', now, now);
+    db.prepare(
+      'INSERT INTO locations(id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+    ).run(`city-${code}`, code, `region-${code}`, 'adm2', 'capital', 'capital', now, now);
     db.prepare('INSERT INTO users(id,country_code,created_at,updated_at) VALUES (?,?,?,?)').run(
       `user-${code}`, code, now, now,
     );

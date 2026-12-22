@@ -68,7 +68,7 @@ function makeDb() {
   db.exec('PRAGMA foreign_keys = ON');
   for (const file of [
     '0001_core.sql', '0002_country_isolation.sql', '0002_mfa.sql',
-    '0004_phase2_listings.sql', '0005_phase2_engagement.sql', '0006_phase2_discovery.sql', '0012_gap_review.sql',
+    '0004_phase2_listings.sql', '0005_phase2_engagement.sql', '0006_phase2_discovery.sql', '0012_gap_review.sql', '0026_locations_completeness.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -90,8 +90,10 @@ function makeDb() {
     ['city-giza', 'EG', 'giza', 'الجيزة'],
     ['city-riyadh', 'SA', 'riyadh', 'الرياض'],
   ]) {
-    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'city',?,?,?,?)",
-      id, cc, slug, name, now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'adm1',?,?,?,?)",
+      `region-${id}`, cc, `region-${id}`, `region-${id}`, now, now);
+    ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,?,'adm2',?,?,?,?)",
+      id, cc, `region-${id}`, slug, name, now, now);
   }
   for (const [id, cc, name, phone] of [
     ['u-eg', 'EG', 'بائع مصري', '+201000000001'],
@@ -177,6 +179,12 @@ test('share-pack canonical carries country; og image honest null', () => {
 });
 
 test('seed pack validation: dialect labels, parents, cycles, coords', () => {
+  const loc = (over) => ({
+    parent_id: null, level: 'adm1', name_ar: 'مكان', name_en: 'Place',
+    lat: null, lng: null, sort_order: 0, is_active: 1, needs_parent: 0,
+    merged_into_id: null, former_parent_id: null, former_grandparent_id: null,
+    ...over,
+  });
   const pack = {
     schema_version: 1, country: 'SA',
     categories: [
@@ -184,19 +192,30 @@ test('seed pack validation: dialect labels, parents, cycles, coords', () => {
       { id: 'sa-cat-bicycles', parent_id: 'sa-cat-sports', slug: 'bicycles', name_ar: 'سياكل' },
     ],
     locations: [
-      { id: 'sa-riyadh', parent_id: null, level: 'city', slug: 'sa-riyadh', name_ar: 'الرياض', lat: 24.7, lng: 46.7 },
+      loc({ id: 'sa-central', slug: 'sa-central', name_ar: 'الوسطى' }),
+      loc({ id: 'sa-ruh', slug: 'sa-ruh', parent_id: 'sa-central', level: 'adm2',
+        name_ar: 'الرياض', name_en: 'Riyadh', lat: 24.7, lng: 46.7 }),
     ],
     synonyms: [{ term: 'سياكل', expansions: ['دراجة هوائية'] }],
   };
   assert.deepEqual(validateSeedPack(pack), []);
   const eg = structuredClone(pack);
   eg.country = 'EG';
+  eg.categories = eg.categories.map((c) => ({
+    ...c, id: c.id.replace('sa-', 'eg-'),
+    parent_id: c.parent_id ? c.parent_id.replace('sa-', 'eg-') : null,
+  }));
   eg.categories[1].name_ar = 'دراجة (عجلة)';
+  eg.locations = [
+    loc({ id: 'eg-c', slug: 'eg-c', name_ar: 'القاهرة' }),
+    loc({ id: 'eg-c-01', slug: 'eg-c-01', parent_id: 'eg-c', level: 'adm2',
+      name_ar: 'القاهرة', name_en: 'Cairo', lat: 30.05, lng: 31.25 }),
+  ];
   assert.deepEqual(validateSeedPack(eg), []);
   const bad = structuredClone(pack);
   bad.categories[1].parent_id = 'eg-cat-sports';
-  bad.locations[0].lat = 91;
-  bad.locations.push({ id: 'x', parent_id: 'x', level: 'city', slug: 'x', name_ar: 'س' });
+  bad.locations[1].lat = 91;
+  bad.locations.push(loc({ id: 'sa-x', slug: 'sa-x', parent_id: 'sa-x', level: 'adm2', name_ar: 'س' }));
   const errors = validateSeedPack(bad);
   assert.ok(errors.some((e) => e.startsWith('category_parent_missing')));
   assert.ok(errors.some((e) => e.startsWith('location_lat_invalid')));

@@ -80,8 +80,10 @@ function makeDb() {
     ins('INSERT INTO categories (id,country_code,parent_id,slug,name_ar,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
       `cat-${cc.toLowerCase()}-sedan`, cc, `cat-${cc.toLowerCase()}-cars`, 'sedan', 'سيدان', now, now);
   }
-  ins("INSERT INTO locations (id,country_code,level,slug,name_ar,created_at,updated_at) VALUES ('city-cairo','EG','adm2','cairo','القاهرة',?,?)", now, now);
-  ins("INSERT INTO locations (id,country_code,level,slug,name_ar,created_at,updated_at) VALUES ('city-riyadh','SA','adm2','riyadh','الرياض',?,?)", now, now);
+  ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES ('region-city-cairo','EG',NULL,'adm1','region-city-cairo','القاهرة',?,?)", now, now);
+  ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES ('city-cairo','EG','region-city-cairo','adm2','cairo','القاهرة',?,?)", now, now);
+  ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES ('region-city-riyadh','SA',NULL,'adm1','region-city-riyadh','الرياض',?,?)", now, now);
+  ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES ('city-riyadh','SA','region-city-riyadh','adm2','riyadh','الرياض',?,?)", now, now);
   const users = [
     ['seller-eg', 'EG'], ['buyer-eg', 'EG'], ['buyer-eg2', 'EG'],
     ['seller-eg2', 'EG'], ['seller-sa', 'SA'], ['buyer-sa', 'SA'],
