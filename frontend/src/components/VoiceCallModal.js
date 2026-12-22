@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageCircle, Mic, MicOff, Phone, PhoneOff, ShieldCheck, UserRound, Volume2, VolumeX } from "lucide-react";
 import { tr } from "@/contexts/I18nContext";
 import api from "@/lib/api";
+import VideoCallPanel from "@/components/VideoCallPanel";
 
 const DEFAULT_ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
 
@@ -31,7 +32,7 @@ function CallControl({ label, onClick, children, tone = "neutral", disabled = fa
     </button>;
 }
 
-export default function VoiceCallModal({ socket, convoId, other, user, start = false, onStarted, onActiveChange }) {
+export default function VoiceCallModal({ socket, convoId, other, user, start = false, video = false, onStarted, onActiveChange }) {
     const [call, setCall] = useState(null);
     const [status, setStatus] = useState("idle");
     const [muted, setMuted] = useState(false);
@@ -40,6 +41,12 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     const [minimized, setMinimized] = useState(false);
     const [speakerEnabled, setSpeakerEnabled] = useState(true);
     const [quality, setQuality] = useState("good");
+    const [cameraOn, setCameraOn] = useState(true);
+    const [facing, setFacing] = useState("user");
+    const [iceResponse, setIceResponse] = useState(null);
+    const localVideoRef = useRef(null);
+    const remoteVideoRef = useRef(null);
+    const videoMode = Boolean(video || call?.video);
     const roleRef = useRef(null); // "caller" drives ICE restart
     const iceRestartsRef = useRef(0);
     const callRef = useRef(null);
@@ -102,6 +109,8 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         pendingIceRef.current = [];
         setCall(null);
         setStatus("idle");
+        setCameraOn(true);
+        setIceResponse(null);
         setMuted(false);
         setError("");
         setElapsed(0);
@@ -164,11 +173,14 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
 
     const buildPeer = useCallback(async (callInfo) => {
         if (pcRef.current) return pcRef.current;
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        const wantVideo = Boolean(callInfo?.video);
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: wantVideo ? { facingMode: "user" } : false });
+        if (wantVideo && localVideoRef.current) localVideoRef.current.srcObject = stream;
         streamRef.current = stream;
         if (iceServersRef.current === DEFAULT_ICE_SERVERS) {
             try {
                 const { data } = await api.get("/voice/ice-servers");
+                setIceResponse(data || null);
                 if (Array.isArray(data?.ice_servers) && data.ice_servers.length) iceServersRef.current = data.ice_servers;
             } catch (_) { /* A direct STUN fallback remains available. */ }
         }
@@ -179,6 +191,10 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             if (audioRef.current && remote) {
                 audioRef.current.srcObject = remote;
                 audioRef.current.play?.().catch(() => {});
+            }
+            if (remoteVideoRef.current && remote) {
+                remoteVideoRef.current.srcObject = remote;
+                remoteVideoRef.current.play?.().catch(() => {});
             }
         };
         pc.onicecandidate = (event) => {
@@ -218,7 +234,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
 
     const startOutgoing = useCallback(async () => {
         if (!other?.id || !convoId || !user?.id) return;
-        const callInfo = { call_id: makeCallId(), convo_id: convoId, peer_id: other.id, peer_name: other.name };
+        const callInfo = { call_id: makeCallId(), convo_id: convoId, peer_id: other.id, peer_name: other.name, video: Boolean(video) };
         roleRef.current = "caller";
         callRef.current = callInfo;
         setCall(callInfo);
@@ -228,15 +244,15 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         onActiveChange?.(true);
         try {
             const pc = await buildPeer(callInfo);
-            socket?.send({ type: "call_invite", to: other.id, convo_id: convoId, call_id: callInfo.call_id, data: { caller_name: user.name } });
-            const offer = await pc.createOffer({ offerToReceiveAudio: true });
+            socket?.send({ type: "call_invite", to: other.id, convo_id: convoId, call_id: callInfo.call_id, data: { caller_name: user.name, video: Boolean(video) } });
+            const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: Boolean(video) });
             await pc.setLocalDescription(offer);
             socket?.send({ type: "call_offer", to: other.id, convo_id: convoId, call_id: callInfo.call_id, data: offer });
         } catch (_) {
             setError(tr("تعذر الوصول إلى الميكروفون أو بدء المكالمة"));
             setStatus("failed");
         }
-    }, [buildPeer, convoId, onActiveChange, other, socket, user]);
+    }, [buildPeer, convoId, onActiveChange, other, socket, user, video]);
 
     useEffect(() => {
         if (start && !call && status === "idle") {
@@ -249,7 +265,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         if (!socket?.subscribe || !user?.id) return undefined;
         const acceptEvent = (event) => {
             if (!event || event.from === user.id || (convoId && event.convo_id !== convoId)) return;
-            const info = { call_id: event.call_id, convo_id: event.convo_id, peer_id: event.from, peer_name: other?.name || tr("مكالمة واردة") };
+            const info = { call_id: event.call_id, convo_id: event.convo_id, peer_id: event.from, peer_name: other?.name || tr("مكالمة واردة"), video: event.type === "call_invite" ? Boolean(event.data?.video) : Boolean(call?.video) };
             if (event.type === "call_invite") {
                 roleRef.current = "receiver";
                 callRef.current = info;
@@ -322,6 +338,18 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         setMuted(next);
     };
 
+    const toggleCamera = () => {
+        const next = !cameraOn;
+        streamRef.current?.getVideoTracks?.().forEach((track) => { track.enabled = next; });
+        setCameraOn(next);
+    };
+
+    const switchCamera = async () => {
+        const next = facing === "user" ? "environment" : "user";
+        const track = streamRef.current?.getVideoTracks?.()[0];
+        try { await track?.applyConstraints?.({ facingMode: next }); setFacing(next); } catch (_) {}
+    };
+
     const toggleSpeaker = useCallback(async () => {
         const audio = audioRef.current;
         const next = !speakerEnabled;
@@ -348,6 +376,28 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     const duration = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;
 
     if (!call && status === "idle") return null;
+
+    if (videoMode && call && !minimized) {
+        const panelStatus = status === "calling" ? "outgoing" : status;
+        return (
+            <div className="fixed inset-0 z-[100] overflow-hidden bg-[#07152f] text-white flex items-center justify-center p-4">
+                <audio ref={audioRef} autoPlay playsInline />
+                <VideoCallPanel
+                    call={{ status: panelStatus, video: true, muted, cameraOn, facing }}
+                    iceResponse={iceResponse}
+                    localRef={localVideoRef}
+                    remoteRef={remoteVideoRef}
+                    onAccept={acceptIncoming}
+                    onReject={rejectIncoming}
+                    onHangup={() => cleanup(true)}
+                    onToggleMute={toggleMute}
+                    onToggleCamera={toggleCamera}
+                    onSwitchCamera={switchCamera}
+                />
+                {error && <p className="text-xs text-red-200 mt-4">{error}</p>}
+            </div>
+        );
+    }
 
     if (minimized && call) {
         return <div className="fixed bottom-5 inset-x-4 z-[100] mx-auto max-w-md rounded-2xl border border-white/15 bg-[#0b1f42]/95 px-3 py-2 text-white shadow-2xl backdrop-blur" role="dialog" aria-label={tr("مكالمة جارية")}>
