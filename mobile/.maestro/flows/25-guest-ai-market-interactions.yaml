@@ -19,7 +19,20 @@ appId: com.harajplus.app
     optional: true
 - waitForAnimationToEnd
 - takeScreenshot: ai-history
-- pressKey: Back
+# Android hardware Back does not exist on iOS: keep it Android-only,
+# use the iOS equivalent (edge-swipe back / backdrop tap / hide keyboard).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 0%, 50%
+          end: 90%, 50%
 - waitForAnimationToEnd
 - openLink: harajplus://auctions
 - extendedWaitUntil:

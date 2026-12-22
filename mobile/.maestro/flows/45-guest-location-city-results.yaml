@@ -40,7 +40,18 @@ appId: com.harajplus.app
     optional: true
 - takeScreenshot: guest-location-city-results
 - eraseText: 2
-- pressKey: Back
+# Android hardware Back does not exist on iOS: keep it Android-only,
+# use the iOS equivalent (edge-swipe back / backdrop tap / hide keyboard).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - hideKeyboard
 - tapOn:
     id: "filters-modal-close"
     optional: true

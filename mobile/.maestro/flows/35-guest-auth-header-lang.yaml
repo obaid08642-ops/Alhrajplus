@@ -31,7 +31,19 @@ appId: com.harajplus.app
     id: "auth-lang-opt-en"
     optional: true
 - takeScreenshot: guest-auth-lang-sheet
-- back
+# Android hardware Back does not exist on iOS: keep it Android-only,
+# use the iOS equivalent (edge-swipe back / backdrop tap / hide keyboard).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: 50%, 10%
 - waitForAnimationToEnd
 - tapOn:
     id: "auth-header-home-btn"
