@@ -1129,7 +1129,10 @@ function notifView(r: Row, userId: string, country: string): Row | null {
     created_at: r.created_at, country_code: r.country_code,
   };
 }
-const MUTE_SCOPES = ['user', 'conversation', 'listing', 'category', 'kind'];
+// 'seller'/'search' are the scopes the web/mobile clients actually send
+// (MuteButton scope="seller"/"search", matching the FastAPI contract:
+// listing|seller|search); without them every seller/search mute 404s.
+const MUTE_SCOPES = ['user', 'conversation', 'listing', 'category', 'kind', 'seller', 'search'];
 const TEMPLATE_CATEGORIES = [...CAPPED_CATEGORIES, 'system', 'chat', 'call', 'offer'];
 function templateView(r: unknown, country: string): Row | null {
   if (!isPlainObject(r) || !cleanId(r.id) || r.country_code !== country ||
