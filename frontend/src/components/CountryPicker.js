@@ -21,7 +21,7 @@ export default function CountryPicker() {
     // Mounted once in App (renders null until showPicker), so the initial
     // useState captures the country at first mount — before detection may
     // resolve, and stale after the country changes elsewhere. Re-sync on
-    // every open so تطبيق never silently reverts to an old selection.
+    // every open so Apply never silently reverts to an old selection.
     useEffect(() => {
         if (!showPicker) return;
         const valid = COUNTRIES.some(c => c.code === country);
