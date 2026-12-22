@@ -3,13 +3,44 @@ import api from "@/lib/api";
 import { useI18n } from "@/contexts/I18nContext";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 
+// Ad link/iframe URLs come from admin-entered data, so they are not trusted
+// markup: only http(s) and root-relative paths may reach href/src.
+// javascript:/data:/vbscript: and protocol-relative //host values are
+// dropped instead of rendering a clickable script URL or an off-site
+// iframe the admin never typed as an absolute URL.
+export function safeAdUrl(value) {
+    if (typeof value !== "string") return null;
+    const url = value.trim();
+    if (!url) return null;
+    if (url.startsWith("/") && !url.startsWith("//") && !url.startsWith("/\\")) return url;
+    try {
+        const parsed = new URL(url);
+        return parsed.protocol === "http:" || parsed.protocol === "https:" ? url : null;
+    } catch {
+        return null;
+    }
+}
+
+function adIdPath(ad, action) {
+    const id = ad?.id;
+    if (typeof id !== "string" && typeof id !== "number") return null;
+    return `/ads/${encodeURIComponent(id)}/${action}`;
+}
+
 export default function AdSlot({ placement, className = "" }) {
     const { t } = useI18n();
-    const [ads, setAds] = useState([]);
+    // Keyed by placement: switching placement must not keep showing (or
+    // counting an impression for) the previous placement's ad while the
+    // new request is in flight or after it fails.
+    const [state, setState] = useState({ placement, ads: [] });
+    const ads = state.placement === placement ? state.ads : [];
 
     useEffect(() => {
-        api.get(`/ads`, { params: { placement } }).then(({ data }) => setAds(data || []))
-           .catch(() => setAds([]));
+        let cancelled = false;
+        api.get(`/ads`, { params: { placement } })
+           .then(({ data }) => { if (!cancelled) setState({ placement, ads: Array.isArray(data) ? data : [] }); })
+           .catch(() => { if (!cancelled) setState({ placement, ads: [] }); });
+        return () => { cancelled = true; };
     }, [placement]);
 
     // Track impression once per ad render. IntersectionObserver would be nicer
@@ -17,25 +48,34 @@ export default function AdSlot({ placement, className = "" }) {
     // matches industry standard for above-the-fold inventory.
     useEffect(() => {
         if (!ads.length) return;
-        const ad = ads[0];
-        if (ad?.id) api.post(`/ads/${ad.id}/impression`).catch(() => {});
+        const path = adIdPath(ads[0], "impression");
+        if (path) api.post(path).catch(() => {});
     }, [ads]);
 
-    if (!ads.length) return null;
     const ad = ads[0];
+    if (!ad || typeof ad !== "object") return null;
+    const title = typeof ad.title === "string" ? ad.title : "";
 
-    const onClickAd = () => { if (ad?.id) api.post(`/ads/${ad.id}/click`).catch(() => {}); };
+    const onClickAd = () => {
+        const path = adIdPath(ad, "click");
+        if (path) api.post(path).catch(() => {});
+    };
 
     // Iframe ad (e.g., Trip.com affiliate banner)
-    if (ad.ad_type === "iframe" && ad.iframe_url) {
-        const w = ad.iframe_width || 300;
-        const h = ad.iframe_height || 250;
+    const iframeUrl = ad.ad_type === "iframe" ? safeAdUrl(ad.iframe_url) : null;
+    if (iframeUrl) {
+        const dim = (value, fallback) => {
+            const n = typeof value === "number" ? value : Number(value);
+            return Number.isFinite(n) && n > 0 ? Math.min(2000, Math.round(n)) : fallback;
+        };
+        const w = dim(ad.iframe_width, 300);
+        const h = dim(ad.iframe_height, 250);
         return (
             <div className={`my-6 ${className}`} data-testid={`ad-slot-${placement}`}>
                 <div className="relative flex justify-center bg-[var(--surface-elevated)] rounded-2xl border border-[var(--border)] p-3 overflow-hidden">
                     <iframe
-                        title={ad.title || "Ad"}
-                        src={ad.iframe_url}
+                        title={title || "Ad"}
+                        src={iframeUrl}
                         width={w}
                         height={h}
                         scrolling="no"
@@ -48,18 +88,21 @@ export default function AdSlot({ placement, className = "" }) {
         );
     }
 
-    // Image ad (default)
+    // Image ad (default). A malformed payload without a string image URL
+    // renders nothing instead of a broken <img> with an object src.
+    if (typeof ad.image_url !== "string" || !ad.image_url) return null;
     const inner = (
         <div className="relative w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] group">
-            <img src={optimizeImage(ad.image_url, { w: 768 })} srcSet={buildSrcSet(ad.image_url, [320, 480, 768, 1024])} sizes="(max-width: 768px) 100vw, 768px" alt={ad.title} loading="lazy" decoding="async" width={768} height={432} className="w-full h-full object-cover" />
+            <img src={optimizeImage(ad.image_url, { w: 768 })} srcSet={buildSrcSet(ad.image_url, [320, 480, 768, 1024])} sizes="(max-width: 768px) 100vw, 768px" alt={title} loading="lazy" decoding="async" width={768} height={432} className="w-full h-full object-cover" />
             <span className="absolute top-2 start-2 bg-black/60 text-white text-[9px] font-bold px-2 py-0.5 rounded-full font-arabic">{t("ad_label")}</span>
         </div>
     );
 
+    const linkUrl = safeAdUrl(ad.link_url);
     return (
         <div className={`my-6 ${className}`} data-testid={`ad-slot-${placement}`}>
-            {ad.link_url ? (
-                <a href={ad.link_url} target="_blank" rel="noopener noreferrer" onClick={onClickAd} className="block">{inner}</a>
+            {linkUrl ? (
+                <a href={linkUrl} target="_blank" rel="noopener noreferrer" onClick={onClickAd} className="block">{inner}</a>
             ) : inner}
         </div>
     );
