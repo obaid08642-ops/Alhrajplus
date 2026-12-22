@@ -26,7 +26,7 @@ never hand-edited, never invented:
   plus `name_short_ar`/`name_short_en`, `kind`, `aliases`,
   `merged_into_id`, `former_parent_id`, `former_grandparent_id`,
   `needs_parent`, `population`, `source` (migration
-  `0025_locations_completeness.sql` adds the columns). Levels are the
+  `0026_locations_completeness.sql` adds the columns). Levels are the
   real seed levels: `adm1` region/governorate, `adm2` city, `adm3`
   district, `city` EG village only. Listing `city_id` is therefore an
   `adm2` id; `district_id` is the optional `adm3`/village under it and
