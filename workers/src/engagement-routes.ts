@@ -16,17 +16,267 @@ import { publicListing, type ListingDbRow } from './listings.mjs';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
 import {
   LISTING_COLUMNS,
-  clientCountryMismatch,
   dbNotConfigured,
   isActor,
   listingNotFound,
-  optionalActor,
+  optionalActor as optionalActorRaw,
   publicCacheHeaders,
-  readBody,
-  requireActor,
-  resolveRequestCountry,
+  requireActor as requireActorRaw,
+  resolveRequestCountry as resolveRequestCountryRaw,
   type Actor,
 } from './listings-routes.ts';
+// --- Malformed-input containment helpers (2026-12-22 hardening) ---
+// Path/query/body inputs and DB rows/write results are untrusted shapes
+// at runtime: garbage must fail closed (400/404/409 or a generic 500),
+// never fake a success, leak extra columns, or throw out of the handler.
+const CONTROL_OR_BIDI_RE =
+  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/;
+const CONTROL_OR_BIDI_TEXT_RE =
+  /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/;
+const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+const ROLES = ['user', 'moderator', 'admin'];
+const SUPPORTED = ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG'];
+const LISTING_STATUSES = ['active', 'paused', 'sold', 'expired', 'pending', 'rejected', 'draft'];
+const EPOCH_MAX = 4102444800000; // 2100-01-01
+
+function isRow(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+function cleanId(v: unknown): v is string {
+  return typeof v === 'string' && ID_RE.test(v);
+}
+function cleanInt(v: unknown, min: number, max: number): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
+}
+function cleanNum(v: unknown, min: number, max: number): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+}
+function cleanText(v: unknown, max: number): v is string {
+  return typeof v === 'string' && v.length <= max && !CONTROL_OR_BIDI_RE.test(v);
+}
+function cleanBodyText(v: unknown, max: number): v is string {
+  return typeof v === 'string' && v.length <= max && !CONTROL_OR_BIDI_TEXT_RE.test(v);
+}
+function cleanNullableText(v: unknown, max: number): v is string | null {
+  return v === null || cleanText(v, max);
+}
+function epochMs(v: unknown): v is number {
+  return cleanInt(v, 0, EPOCH_MAX);
+}
+function cleanNullableEpoch(v: unknown): v is number | null {
+  return v === null || epochMs(v);
+}
+// Strict D1 write result: meta.changes must be a real non-negative
+// integer. String/BigInt/NaN/missing changes are malformed, never a
+// fake success (created/removed/deleted/recorded/counted).
+function metaChanges(result: unknown): number | null {
+  if (!isRow(result) || !isRow(result.meta)) return null;
+  return cleanInt(result.meta.changes, 0, 1000000000) ? result.meta.changes : null;
+}
+function internalError(): Response {
+  return errorJson(500, 'internal_error', 'internal_error');
+}
+function dupQuery(url: URL, names: string[]): boolean {
+  return names.some((name) => url.searchParams.getAll(name).length > 1);
+}
+function rowsOf<T>(result: unknown): T[] | null {
+  if (!isRow(result) || !Array.isArray(result.results)) return null;
+  return result.results as T[];
+}
+function totalOf(row: unknown): number | null {
+  if (row === null || row === undefined) return 0;
+  return isRow(row) && cleanInt(row.n, 0, 1000000000) ? row.n : null;
+}
+// Duplicate top-level JSON keys: JSON.parse silently keeps the last
+// value, smuggling a second conflicting instruction past validation.
+// Prototype-chain keys are rejected outright.
+function hasDuplicateTopLevelKeys(text: string): boolean {
+  const seen = new Set<string>();
+  let depth = 0;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < text.length) {
+        if (text[j] === '\\') j += 2;
+        else if (text[j] === '"') break;
+        else j++;
+      }
+      if (depth === 1) {
+        let k = j + 1;
+        while (k < text.length && ' \t\n\r'.includes(text[k] ?? '')) k++;
+        if (text[k] === ':') {
+          let key: unknown;
+          try { key = JSON.parse(text.slice(i, j + 1)); } catch { return true; }
+          if (typeof key !== 'string' || seen.has(key) ||
+              key === '__proto__' || key === 'constructor' || key === 'prototype') {
+            return true;
+          }
+          seen.add(key);
+        }
+      }
+      i = j + 1;
+      continue;
+    }
+    if (ch === '{' || ch === '[') depth++;
+    else if (ch === '}' || ch === ']') depth--;
+    i++;
+  }
+  return false;
+}
+async function readBodyText(
+  request: Request, maxBytes: number,
+): Promise<string | null> {
+  const length = Number(request.headers.get('content-length') ?? 0);
+  if (Number.isFinite(length) && length > maxBytes) return null;
+  try {
+    // Stream with a hard byte cap: text.length counts UTF-16 code
+    // units, so a multibyte body could exceed the byte cap while
+    // passing a character check, and an unbounded read buffers the
+    // whole upload before any cap applies. Invalid UTF-8 is rejected,
+    // never replacement-char laundered into stored text.
+    const stream = request.body;
+    if (stream && typeof stream.getReader === 'function') {
+      const reader = stream.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          return null;
+        }
+        chunks.push(value);
+      }
+      const buf = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
+      return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    }
+    const text = await request.text();
+    return new TextEncoder().encode(text).byteLength > maxBytes ? null : text;
+  } catch { return null; }
+}
+async function readBody(
+  request: Request, maxBytes = 65536,
+): Promise<Record<string, unknown> | null> {
+  const text = await readBodyText(request, maxBytes);
+  if (text === null || hasDuplicateTopLevelKeys(text)) return null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return isRow(parsed) ? parsed : null;
+  } catch { return null; }
+}
+/** Every client country spelling (country/country_code/cc) must agree
+ *  with the stamped country; null/array/padded values are malformed,
+ *  never coerced or silently treated as absent. */
+function bodyCountryGuard(
+  body: Record<string, unknown>, stamped: string,
+): Response | null {
+  const codes: string[] = [];
+  for (const name of ['country', 'country_code', 'cc']) {
+    const raw = body[name];
+    if (raw === undefined || raw === '') continue;
+    if (typeof raw !== 'string' || !/^[A-Za-z]{2}$/.test(raw)) {
+      return errorJson(400, 'country_unsupported', 'country_unsupported', {
+        country: typeof raw === 'string' && raw.length <= 8 ? raw : null,
+      });
+    }
+    codes.push(raw.toUpperCase());
+  }
+  const distinct = [...new Set(codes)];
+  if (distinct.length > 1) {
+    return errorJson(400, 'country_conflict', 'country_conflict', { countries: distinct });
+  }
+  const cc = distinct[0];
+  if (!cc) return null;
+  if (!SUPPORTED.includes(cc)) {
+    return errorJson(400, 'country_unsupported', 'country_unsupported', { country: cc });
+  }
+  if (cc !== stamped) {
+    return errorJson(409, 'country_switch_required', 'country_switch_required', {
+      home_country: stamped, requested_country: cc,
+    });
+  }
+  return null;
+}
+function queryCountryShapeBad(url: URL): boolean {
+  return ['country', 'country_code', 'cc'].some((name) =>
+    url.searchParams.getAll(name).some(
+      (v) => v !== '' && !/^[A-Za-z]{2}$/.test(v)));
+}
+/** Helper results are re-validated: a garbage resolved country or an
+ *  invented actor role must never drive queries or moderation. */
+function resolveRequestCountry(
+  request: Request, url: URL, env: Env,
+): { country: string; explicit: boolean } | { error: Response } {
+  if (queryCountryShapeBad(url)) {
+    return { error: errorJson(400, 'country_unsupported', 'country_unsupported', { country: null }) };
+  }
+  const resolved = resolveRequestCountryRaw(request, url, env);
+  if ('error' in resolved) return resolved;
+  if (!isRow(resolved) || typeof resolved.country !== 'string' ||
+      !SUPPORTED.includes(resolved.country) ||
+      typeof resolved.explicit !== 'boolean') {
+    return { error: internalError() };
+  }
+  return resolved;
+}
+function actorSane(actor: unknown): actor is Actor {
+  if (!isRow(actor) || !isRow(actor.user) || !isRow(actor.db) ||
+      typeof (actor.db as unknown as D1Database).prepare !== 'function') return false;
+  const u = actor.user as Record<string, unknown>;
+  return cleanId(u.id) && typeof u.country_code === 'string' &&
+    SUPPORTED.includes(u.country_code) && typeof u.role === 'string' &&
+    ROLES.includes(u.role);
+}
+async function requireActor(
+  request: Request, env: Env, action: string, pathname: string,
+): Promise<Actor | { error: Response }> {
+  const actor = await requireActorRaw(request, env, action, pathname);
+  if (!isActor(actor)) return actor;
+  return actorSane(actor) ? actor : { error: internalError() };
+}
+async function optionalActor(request: Request, env: Env): Promise<Actor | null> {
+  const actor = await optionalActorRaw(request, env);
+  return actor !== null && actorSane(actor) ? actor : null;
+}
+// Core listing-row shape before publicListing/comparisons: garbage
+// fields (object title, string expiry, BigInt counters, bidi title)
+// must not reach JSON encoding, engageability checks or the payload.
+function listingSane(r: unknown, country: string): r is ListingJoinRow {
+  if (!isRow(r)) return false;
+  return cleanId(r.id) && r.country_code === country && cleanId(r.seller_id) &&
+    cleanId(r.category_id) &&
+    (r.city_id === null || cleanId(r.city_id)) &&
+    (r.region_id === null || r.region_id === undefined || cleanId(r.region_id)) &&
+    (r.district_id === null || r.district_id === undefined || cleanId(r.district_id)) &&
+    cleanNullableText(r.slug ?? null, 200) && cleanText(r.title, 500) &&
+    cleanBodyText(r.description, 10000) &&
+    (r.price_minor === null || cleanInt(r.price_minor, 0, 1000000000000)) &&
+    typeof r.currency_code === 'string' && /^[A-Z]{3}$/.test(r.currency_code) &&
+    cleanText(r.price_type, 40) && cleanNullableText(r.condition ?? null, 40) &&
+    typeof r.status === 'string' && LISTING_STATUSES.includes(r.status) &&
+    typeof r.attrs_json === 'string' && r.attrs_json.length <= 100000 &&
+    (r.lat === null || r.lat === undefined || cleanNum(r.lat, -90, 90)) &&
+    (r.lng === null || r.lng === undefined || cleanNum(r.lng, -180, 180)) &&
+    cleanInt(r.view_count, 0, 1000000000000) &&
+    cleanInt(r.favorite_count, 0, 1000000000000) &&
+    cleanInt(r.comment_count, 0, 1000000000000) &&
+    (r.click_count === undefined || cleanInt(r.click_count, 0, 1000000000000)) &&
+    (r.contact_hidden === 0 || r.contact_hidden === 1) &&
+    (r.show_phone === 0 || r.show_phone === 1) &&
+    epochMs(r.sort_at) && cleanNullableEpoch(r.published_at) &&
+    cleanNullableEpoch(r.renewed_at) && cleanNullableEpoch(r.expires_at) &&
+    epochMs(r.created_at) && epochMs(r.updated_at) &&
+    cleanNullableEpoch(r.deleted_at) &&
+    cleanInt(r.version, 0, 1000000000) &&
+    (r.seller_has_phone === undefined || r.seller_has_phone === 0 || r.seller_has_phone === 1);
+}
+
 async function pairBlocked(
   db: D1Database, country: string, a: string, b: string,
 ): Promise<boolean> {
@@ -38,7 +288,9 @@ async function pairBlocked(
     )
     .bind(country, a, b, b, a)
     .first<{ x: number }>();
-  return row !== null;
+  if (row === null || row === undefined) return false;
+  if (!isRow(row) || row.x !== 1) throw new Error('block_row_malformed');
+  return true;
 }
 
 import {
@@ -87,7 +339,10 @@ const PUBLIC_STATUSES = "('active', 'paused', 'sold', 'expired')";
 
 function safeDecode(segment: string): string | null {
   try {
-    return decodeURIComponent(segment);
+    const decoded = decodeURIComponent(segment);
+    // Huge/bidi/control/traversal ids are the same 404 as missing and
+    // are never bound in SQL.
+    return cleanId(decoded) ? decoded : null;
   } catch {
     return null;
   }
@@ -119,6 +374,9 @@ function personalCountryGuard(
 }
 
 function paging(url: URL): { limit: number; offset: number } | { error: Response } {
+  if (dupQuery(url, ['limit', 'offset'])) {
+    return { error: errorJson(400, 'paging_invalid', 'paging_invalid') };
+  }
   const offset = parseOffset(url.searchParams.get('offset'));
   if (offset === null) return { error: errorJson(400, 'offset_invalid', 'offset_invalid') };
   return { limit: clampLimit(url.searchParams.get('limit')), offset };
@@ -138,7 +396,7 @@ async function loadEngageableListing(
     )
     .bind(id, actor.user.country_code)
     .first<ListingJoinRow>();
-  if (!row || row.country_code !== actor.user.country_code) return null;
+  if (!listingSane(row, actor.user.country_code) || row.id !== id) return null;
   const engageable =
     ['active', 'paused', 'sold', 'expired'].includes(row.status) ||
     row.seller_id === actor.user.id;
@@ -157,7 +415,7 @@ async function loadPublicListing(
     )
     .bind(id, country)
     .first<ListingJoinRow>();
-  if (!row || row.country_code !== country) return null;
+  if (!listingSane(row, country) || row.id !== id) return null;
   const visible =
     row.status === 'active' && (row.expires_at === null || row.expires_at > Date.now());
   return visible ? row : null;
@@ -190,7 +448,7 @@ async function listMarks(
     .prepare(`SELECT COUNT(*) AS n FROM ${table} m JOIN listings l ON l.id = m.listing_id WHERE ${where}`)
     .bind(actor.user.id, country, country, actor.user.id)
     .first<{ n: number }>();
-  const { results } = await actor.db
+  const all = await actor.db
     .prepare(
       `SELECT ${LISTING_COLUMNS}, m.created_at AS marked_at FROM ${table} m ` +
         'JOIN listings l ON l.id = m.listing_id JOIN users u ON u.id = l.seller_id ' +
@@ -198,11 +456,16 @@ async function listMarks(
     )
     .bind(actor.user.id, country, country, actor.user.id, page.limit, page.offset)
     .all<ListingJoinRow>();
-  const items = filterCountryRows<ListingJoinRow>(results, country).map((row) => ({
-    ...publicListing(row),
-    [`${MARK_KEY[table]}_at`]: row.marked_at ?? null,
-  }));
-  return jsonNoStore({ items, country, limit: page.limit, offset: page.offset, total: totalRow?.n ?? 0 });
+  const results = rowsOf<ListingJoinRow>(all);
+  const total = totalOf(totalRow);
+  if (results === null || total === null) return internalError();
+  const items = filterCountryRows<ListingJoinRow>(results, country)
+    .filter((row) => listingSane(row, country) && epochMs(row.marked_at))
+    .map((row) => ({
+      ...publicListing(row),
+      [`${MARK_KEY[table]}_at`]: row.marked_at ?? null,
+    }));
+  return jsonNoStore({ items, country, limit: page.limit, offset: page.offset, total });
 }
 
 async function addMark(
@@ -218,11 +481,17 @@ async function addMark(
     .prepare(`INSERT OR IGNORE INTO ${table} (user_id, listing_id, country_code, created_at) VALUES (?, ?, ?, ?)`)
     .bind(actor.user.id, id, actor.user.country_code, Date.now())
     .run();
-  const created = (inserted.meta?.changes ?? 0) > 0;
+  const changes = metaChanges(inserted);
+  if (changes === null || changes > 1) return internalError();
+  const created = changes > 0;
   const fresh = await actor.db
-    .prepare('SELECT favorite_count FROM listings WHERE id = ?')
-    .bind(id)
+    .prepare('SELECT favorite_count FROM listings WHERE id = ? AND country_code = ?')
+    .bind(id, actor.user.country_code)
     .first<{ favorite_count: number }>();
+  if (fresh !== null && fresh !== undefined &&
+      !(isRow(fresh) && cleanInt(fresh.favorite_count, 0, 1000000000000))) {
+    return internalError();
+  }
   return jsonNoStore({
     listing_id: id,
     country_code: actor.user.country_code,
@@ -243,7 +512,9 @@ async function removeMark(
     .prepare(`DELETE FROM ${table} WHERE user_id = ? AND listing_id = ? AND country_code = ?`)
     .bind(actor.user.id, id, actor.user.country_code)
     .run();
-  if ((removed.meta?.changes ?? 0) === 0) {
+  const changes = metaChanges(removed);
+  if (changes === null || changes > 1) return internalError();
+  if (changes === 0) {
     // Nothing to remove: a foreign/missing listing is still a 404, an
     // in-country listing is an idempotent success.
     const listing = await loadEngageableListing(actor, id);
@@ -253,7 +524,7 @@ async function removeMark(
     listing_id: id,
     country_code: actor.user.country_code,
     [MARK_KEY[table]]: false,
-    removed: (removed.meta?.changes ?? 0) > 0,
+    removed: changes > 0,
   });
 }
 
@@ -270,10 +541,13 @@ async function checkMark(
     .prepare(`SELECT 1 AS yes FROM ${table} WHERE user_id = ? AND listing_id = ? AND country_code = ?`)
     .bind(actor.user.id, id, actor.user.country_code)
     .first<{ yes: number }>();
+  if (row !== null && row !== undefined && !(isRow(row) && row.yes === 1)) {
+    return internalError();
+  }
   return jsonNoStore({
     listing_id: id,
     country_code: actor.user.country_code,
-    [MARK_KEY[table]]: row !== null,
+    [MARK_KEY[table]]: row !== null && row !== undefined,
   });
 }
 
@@ -284,17 +558,23 @@ async function checkMarksBatch(
   if (!isActor(actor)) return actor.error;
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
+  if (dupQuery(url, ['ids'])) return errorJson(400, 'ids_invalid', 'ids_invalid');
   const ids = parseIdBatch(url.searchParams.get('ids'));
-  if (ids === null) return errorJson(400, 'ids_invalid', 'ids_invalid');
+  if (ids === null || !ids.every((id) => cleanId(id))) {
+    return errorJson(400, 'ids_invalid', 'ids_invalid');
+  }
   const placeholders = ids.map(() => '?').join(', ');
-  const { results } = await actor.db
+  const all = await actor.db
     .prepare(
       `SELECT listing_id FROM ${table} WHERE user_id = ? AND country_code = ? ` +
         `AND listing_id IN (${placeholders})`,
     )
     .bind(actor.user.id, actor.user.country_code, ...ids)
     .all<{ listing_id: string }>();
-  const marked = new Set(results.map((r) => r.listing_id));
+  const results = rowsOf<{ listing_id: string }>(all);
+  if (results === null) return internalError();
+  const marked = new Set(
+    results.filter((r) => isRow(r) && cleanId(r.listing_id)).map((r) => r.listing_id));
   // Foreign/missing ids answer false, same as unmarked (no existence oracle).
   const checks: Record<string, boolean> = {};
   for (const id of ids) checks[id] = marked.has(id);
@@ -305,6 +585,27 @@ async function checkMarksBatch(
 // Comments
 // ---------------------------------------------------------------------------
 
+function commentSane(r: unknown, country: string): r is CommentRow {
+  if (!isRow(r)) return false;
+  return cleanId(r.id) && cleanId(r.listing_id) && r.country_code === country &&
+    cleanId(r.author_id) && cleanText(r.author_name, 500) &&
+    (r.parent_id === null || cleanId(r.parent_id)) &&
+    cleanBodyText(r.body, 2000) &&
+    ['visible', 'hidden', 'deleted'].includes(r.status as string) &&
+    ['approved', 'pending', 'rejected'].includes(r.moderation_state as string) &&
+    cleanId(r.seller_id) && epochMs(r.created_at) && epochMs(r.updated_at);
+}
+function questionSane(r: unknown, country: string): r is QuestionRow {
+  if (!isRow(r)) return false;
+  return cleanId(r.id) && cleanId(r.listing_id) && r.country_code === country &&
+    cleanId(r.asker_id) && cleanText(r.asker_name, 500) &&
+    cleanBodyText(r.question, 1000) &&
+    (r.answer === null || cleanBodyText(r.answer, 1000)) &&
+    cleanNullableEpoch(r.answered_at) &&
+    ['visible', 'hidden', 'deleted'].includes(r.status as string) &&
+    ['approved', 'pending', 'rejected'].includes(r.moderation_state as string) &&
+    cleanId(r.seller_id) && epochMs(r.created_at) && epochMs(r.updated_at);
+}
 function publicComment(row: CommentRow) {
   return {
     id: row.id,
@@ -355,7 +656,7 @@ async function listComments(
     .prepare(`SELECT COUNT(*) AS n FROM listing_comments c WHERE ${where}`)
     .bind(...binds)
     .first<{ n: number }>();
-  const { results } = await db
+  const all = await db
     .prepare(
       'SELECT c.id, c.listing_id, c.country_code, c.author_id, u.display_name AS author_name, ' +
         'c.parent_id, c.body, c.status, c.moderation_state, l.seller_id, c.created_at, c.updated_at ' +
@@ -365,24 +666,33 @@ async function listComments(
     )
     .bind(...binds, page.limit, page.offset)
     .all<CommentRow>();
-  const items = filterCountryRows<CommentRow>(results, country).map(publicComment);
+  const results = rowsOf<CommentRow>(all);
+  const total = totalOf(totalRow);
+  if (results === null || total === null) return internalError();
+  const items = filterCountryRows<CommentRow>(results, country)
+    .filter((row) => commentSane(row, country) && row.listing_id === listingId)
+    .map(publicComment);
   const headers = actor ? { 'cache-control': 'private, no-store' } : publicCacheHeaders(country, explicit);
   return json(
-    { items, country, listing_id: listingId, limit: page.limit, offset: page.offset, total: totalRow?.n ?? 0 },
+    { items, country, listing_id: listingId, limit: page.limit, offset: page.offset, total },
     200, headers,
   );
 }
 
-async function loadComment(db: D1Database, id: string): Promise<CommentRow | null> {
-  return db
+async function loadComment(
+  db: D1Database, id: string, country: string,
+): Promise<CommentRow | null> {
+  const row = await db
     .prepare(
       'SELECT c.id, c.listing_id, c.country_code, c.author_id, u.display_name AS author_name, ' +
         'c.parent_id, c.body, c.status, c.moderation_state, l.seller_id, c.created_at, c.updated_at ' +
         'FROM listing_comments c JOIN users u ON u.id = c.author_id ' +
-        'JOIN listings l ON l.id = c.listing_id WHERE c.id = ? AND c.deleted_at IS NULL',
+        'JOIN listings l ON l.id = c.listing_id ' +
+        'WHERE c.id = ? AND c.country_code = ? AND c.deleted_at IS NULL',
     )
-    .bind(id)
+    .bind(id, country)
     .first<CommentRow>();
+  return commentSane(row, country) && row.id === id ? row : null;
 }
 
 async function createComment(
@@ -400,26 +710,35 @@ async function createComment(
   if (!listing || !commentable) return listingNotFound();
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-  const mismatch = clientCountryMismatch(body, actor.user.country_code);
+  const mismatch = bodyCountryGuard(body, actor.user.country_code);
   if (mismatch) return mismatch;
   const { ok, errors, value } = validateCommentInput(body);
-  if (!ok || !value) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  if (!ok || !value || !cleanBodyText(value.body, 2000) ||
+      !cleanId(value.client_id) ||
+      !(value.parent_id === null || cleanId(value.parent_id)) ||
+      !['approved', 'pending'].includes(value.moderation_state)) {
+    return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  }
   if (await pairBlocked(actor.db, actor.user.country_code, actor.user.id, listing.seller_id)) {
     return listingNotFound();
   }
   // Dedupe: a retry with the same client_id returns the original row;
   // reusing the id for different content is a conflict, never a duplicate.
   const existing = await actor.db
-    .prepare('SELECT id, listing_id, body, parent_id FROM listing_comments WHERE author_id = ? AND client_id = ?')
-    .bind(actor.user.id, value.client_id)
+    .prepare(
+      'SELECT id, listing_id, body, parent_id FROM listing_comments ' +
+        'WHERE author_id = ? AND client_id = ? AND country_code = ?')
+    .bind(actor.user.id, value.client_id, actor.user.country_code)
     .first<{ id: string; listing_id: string; body: string; parent_id: string | null }>();
-  if (existing) {
+  if (existing !== null && existing !== undefined) {
+    if (!isRow(existing) || !cleanId(existing.id)) return internalError();
     if (existing.listing_id !== listingId || existing.body !== value.body ||
         (existing.parent_id ?? null) !== value.parent_id) {
       return errorJson(409, 'client_id_conflict', 'client_id_conflict');
     }
-    const row = await loadComment(actor.db, existing.id);
-    return jsonNoStore({ ...publicComment(row!), deduped: true });
+    const row = await loadComment(actor.db, existing.id, actor.user.country_code);
+    if (!row || row.listing_id !== listingId) return internalError();
+    return jsonNoStore({ ...publicComment(row), deduped: true });
   }
   if (value.parent_id !== null) {
     const parent = await actor.db
@@ -429,7 +748,9 @@ async function createComment(
       )
       .bind(value.parent_id, listingId, actor.user.country_code)
       .first<{ id: string }>();
-    if (!parent) return errorJson(400, 'parent_invalid', 'parent_invalid');
+    if (!parent || !isRow(parent) || parent.id !== value.parent_id) {
+      return errorJson(400, 'parent_invalid', 'parent_invalid');
+    }
   }
   const now = Date.now();
   const id = crypto.randomUUID();
@@ -447,11 +768,14 @@ async function createComment(
       actor.user.id, now - 60 * 60 * 1000, COMMENTS_PER_HOUR,
     )
     .run();
-  if ((inserted.meta?.changes ?? 0) === 0) {
+  const changes = metaChanges(inserted);
+  if (changes === null || changes > 1) return internalError();
+  if (changes === 0) {
     return errorJson(429, 'comment_rate_limited', 'comment_rate_limited');
   }
-  const row = await loadComment(actor.db, id);
-  return jsonNoStore(publicComment(row!), 201);
+  const row = await loadComment(actor.db, id, actor.user.country_code);
+  if (!row || row.listing_id !== listingId) return internalError();
+  return jsonNoStore(publicComment(row), 201);
 }
 
 async function deleteComment(
@@ -461,7 +785,7 @@ async function deleteComment(
   if (!isActor(actor)) return actor.error;
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
-  const row = await loadComment(actor.db, commentId);
+  const row = await loadComment(actor.db, commentId, actor.user.country_code);
   const allowed = row !== null && row.country_code === actor.user.country_code &&
     (row.author_id === actor.user.id || row.seller_id === actor.user.id ||
      actor.user.role === 'moderator' || actor.user.role === 'admin');
@@ -469,10 +793,13 @@ async function deleteComment(
     return errorJson(404, 'comment_not_found', 'comment_not_found');
   }
   const now = Date.now();
-  await actor.db
-    .prepare("UPDATE listing_comments SET status = 'deleted', deleted_at = ?, updated_at = ? WHERE id = ?")
-    .bind(now, now, commentId)
+  const deleted = await actor.db
+    .prepare(
+      "UPDATE listing_comments SET status = 'deleted', deleted_at = ?, updated_at = ? " +
+        'WHERE id = ? AND country_code = ?')
+    .bind(now, now, commentId, actor.user.country_code)
     .run();
+  if (metaChanges(deleted) !== 1) return internalError();
   return jsonNoStore({ success: true, id: commentId, status: 'deleted' });
 }
 
@@ -488,15 +815,21 @@ async function moderateComment(
   }
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const mismatch = bodyCountryGuard(body, actor.user.country_code);
+  if (mismatch) return mismatch;
   const decision = typeof body.decision === 'string' ? body.decision : '';
   if (!['approve', 'reject', 'hide', 'unhide'].includes(decision)) {
     return errorJson(400, 'decision_invalid', 'decision_invalid');
   }
-  const row = await loadComment(actor.db, commentId);
+  if (body.reason !== undefined && body.reason !== null &&
+      !cleanText(body.reason, 500)) {
+    return errorJson(400, 'reason_invalid', 'reason_invalid');
+  }
+  const row = await loadComment(actor.db, commentId, actor.user.country_code);
   if (!row || row.country_code !== actor.user.country_code) {
     return errorJson(404, 'comment_not_found', 'comment_not_found');
   }
-  const reason = typeof body.reason === 'string' && body.reason.length <= 500 ? body.reason : null;
+  const reason = typeof body.reason === 'string' ? body.reason : null;
   const now = Date.now();
   const sets: Record<string, string> = {
     approve: "moderation_state = 'approved', status = 'visible'",
@@ -504,15 +837,17 @@ async function moderateComment(
     hide: "status = 'hidden'",
     unhide: "status = 'visible'",
   };
-  await actor.db
+  const moderated = await actor.db
     .prepare(
       `UPDATE listing_comments SET ${sets[decision]}, moderated_by = ?, moderated_at = ?, ` +
         'moderation_reason = ?, updated_at = ? WHERE id = ? AND country_code = ?',
     )
     .bind(actor.user.id, now, reason, now, commentId, actor.user.country_code)
     .run();
-  const updated = await loadComment(actor.db, commentId);
-  return jsonNoStore(publicComment(updated!));
+  if (metaChanges(moderated) !== 1) return internalError();
+  const updated = await loadComment(actor.db, commentId, actor.user.country_code);
+  if (!updated) return internalError();
+  return jsonNoStore(publicComment(updated));
 }
 
 // ---------------------------------------------------------------------------
@@ -535,17 +870,20 @@ function publicQuestion(row: QuestionRow) {
   };
 }
 
-async function loadQuestion(db: D1Database, id: string): Promise<QuestionRow | null> {
-  return db
+async function loadQuestion(
+  db: D1Database, id: string, country: string,
+): Promise<QuestionRow | null> {
+  const row = await db
     .prepare(
       'SELECT q.id, q.listing_id, q.country_code, q.asker_id, u.display_name AS asker_name, ' +
         'q.question, q.answer, q.answered_at, q.status, q.moderation_state, l.seller_id, ' +
         'q.created_at, q.updated_at FROM listing_questions q ' +
         'JOIN users u ON u.id = q.asker_id JOIN listings l ON l.id = q.listing_id ' +
-        'WHERE q.id = ?',
+        'WHERE q.id = ? AND q.country_code = ?',
     )
-    .bind(id)
+    .bind(id, country)
     .first<QuestionRow>();
+  return questionSane(row, country) && row.id === id ? row : null;
 }
 
 async function listQuestions(
@@ -582,7 +920,7 @@ async function listQuestions(
     .prepare(`SELECT COUNT(*) AS n FROM listing_questions q WHERE ${where}`)
     .bind(...binds)
     .first<{ n: number }>();
-  const { results } = await db
+  const all = await db
     .prepare(
       'SELECT q.id, q.listing_id, q.country_code, q.asker_id, u.display_name AS asker_name, ' +
         'q.question, q.answer, q.answered_at, q.status, q.moderation_state, l.seller_id, ' +
@@ -592,10 +930,15 @@ async function listQuestions(
     )
     .bind(...binds, page.limit, page.offset)
     .all<QuestionRow>();
-  const items = filterCountryRows<QuestionRow>(results, country).map(publicQuestion);
+  const results = rowsOf<QuestionRow>(all);
+  const total = totalOf(totalRow);
+  if (results === null || total === null) return internalError();
+  const items = filterCountryRows<QuestionRow>(results, country)
+    .filter((row) => questionSane(row, country) && row.listing_id === listingId)
+    .map(publicQuestion);
   const headers = actor ? { 'cache-control': 'private, no-store' } : publicCacheHeaders(country, explicit);
   return json(
-    { items, country, listing_id: listingId, limit: page.limit, offset: page.offset, total: totalRow?.n ?? 0 },
+    { items, country, listing_id: listingId, limit: page.limit, offset: page.offset, total },
     200, headers,
   );
 }
@@ -619,23 +962,31 @@ async function createQuestion(
   }
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-  const mismatch = clientCountryMismatch(body, actor.user.country_code);
+  const mismatch = bodyCountryGuard(body, actor.user.country_code);
   if (mismatch) return mismatch;
   const { ok, errors, value } = validateQuestionInput(body);
-  if (!ok || !value) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  if (!ok || !value || !cleanBodyText(value.question, 1000) ||
+      !cleanId(value.client_id) ||
+      !['approved', 'pending'].includes(value.moderation_state)) {
+    return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  }
   if (await pairBlocked(actor.db, actor.user.country_code, actor.user.id, listing.seller_id)) {
     return listingNotFound();
   }
   const existing = await actor.db
-    .prepare('SELECT id, listing_id, question FROM listing_questions WHERE asker_id = ? AND client_id = ?')
-    .bind(actor.user.id, value.client_id)
+    .prepare(
+      'SELECT id, listing_id, question FROM listing_questions ' +
+        'WHERE asker_id = ? AND client_id = ? AND country_code = ?')
+    .bind(actor.user.id, value.client_id, actor.user.country_code)
     .first<{ id: string; listing_id: string; question: string }>();
-  if (existing) {
+  if (existing !== null && existing !== undefined) {
+    if (!isRow(existing) || !cleanId(existing.id)) return internalError();
     if (existing.listing_id !== listingId || existing.question !== value.question) {
       return errorJson(409, 'client_id_conflict', 'client_id_conflict');
     }
-    const row = await loadQuestion(actor.db, existing.id);
-    return jsonNoStore({ ...publicQuestion(row!), deduped: true });
+    const row = await loadQuestion(actor.db, existing.id, actor.user.country_code);
+    if (!row || row.listing_id !== listingId) return internalError();
+    return jsonNoStore({ ...publicQuestion(row), deduped: true });
   }
   const now = Date.now();
   const id = crypto.randomUUID();
@@ -652,11 +1003,14 @@ async function createQuestion(
       actor.user.id, now - 60 * 60 * 1000, QUESTIONS_PER_HOUR,
     )
     .run();
-  if ((inserted.meta?.changes ?? 0) === 0) {
+  const changes = metaChanges(inserted);
+  if (changes === null || changes > 1) return internalError();
+  if (changes === 0) {
     return errorJson(429, 'question_rate_limited', 'question_rate_limited');
   }
-  const row = await loadQuestion(actor.db, id);
-  return jsonNoStore(publicQuestion(row!), 201);
+  const row = await loadQuestion(actor.db, id, actor.user.country_code);
+  if (!row || row.listing_id !== listingId) return internalError();
+  return jsonNoStore(publicQuestion(row), 201);
 }
 
 async function questionAction(
@@ -666,7 +1020,7 @@ async function questionAction(
   if (!isActor(actor)) return actor.error;
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
-  const row = await loadQuestion(actor.db, questionId);
+  const row = await loadQuestion(actor.db, questionId, actor.user.country_code);
   if (!row || row.country_code !== actor.user.country_code || row.status === 'deleted') {
     return errorJson(404, 'question_not_found', 'question_not_found');
   }
@@ -680,34 +1034,43 @@ async function questionAction(
     }
     const body = await readBody(request);
     if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+    const mismatch = bodyCountryGuard(body, actor.user.country_code);
+    if (mismatch) return mismatch;
     const { ok, errors, value } = validateAnswerInput(body);
-    if (!ok || !value) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+    if (!ok || !value || !cleanBodyText(value.answer, 1000)) {
+      return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+    }
     if (moderationStateForText(value.answer) === 'pending') {
       return errorJson(400, 'contact_not_allowed', 'contact_not_allowed');
     }
-    await actor.db
+    const answered = await actor.db
       .prepare('UPDATE listing_questions SET answer = ?, answered_at = ?, updated_at = ? WHERE id = ? AND country_code = ?')
       .bind(value.answer, now, now, questionId, actor.user.country_code)
       .run();
+    if (metaChanges(answered) !== 1) return internalError();
   } else if (action === 'hide' || action === 'unhide') {
     if (!isSeller && !isMod) return errorJson(404, 'question_not_found', 'question_not_found');
-    await actor.db
+    const toggled = await actor.db
       .prepare('UPDATE listing_questions SET status = ?, updated_at = ? WHERE id = ? AND country_code = ?')
       .bind(action === 'hide' ? 'hidden' : 'visible', now, questionId, actor.user.country_code)
       .run();
+    if (metaChanges(toggled) !== 1) return internalError();
   } else if (action === 'delete') {
     if (row.asker_id !== actor.user.id && !isSeller && !isMod) {
       return errorJson(404, 'question_not_found', 'question_not_found');
     }
-    await actor.db
+    const deleted = await actor.db
       .prepare("UPDATE listing_questions SET status = 'deleted', updated_at = ? WHERE id = ? AND country_code = ?")
       .bind(now, questionId, actor.user.country_code)
       .run();
+    if (metaChanges(deleted) !== 1) return internalError();
     return jsonNoStore({ success: true, id: questionId, status: 'deleted' });
   } else if (action === 'moderate') {
     if (!isMod) return errorJson(403, 'moderator_required', 'moderator_required');
     const body = await readBody(request);
     if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+    const mismatch = bodyCountryGuard(body, actor.user.country_code);
+    if (mismatch) return mismatch;
     const decision = typeof body.decision === 'string' ? body.decision : '';
     if (!['approve', 'reject', 'hide', 'unhide'].includes(decision)) {
       return errorJson(400, 'decision_invalid', 'decision_invalid');
@@ -718,22 +1081,34 @@ async function questionAction(
       hide: "status = 'hidden'",
       unhide: "status = 'visible'",
     };
-    await actor.db
+    const moderated = await actor.db
       .prepare(
         `UPDATE listing_questions SET ${sets[decision]}, moderated_by = ?, moderated_at = ?, ` +
           'updated_at = ? WHERE id = ? AND country_code = ?',
       )
       .bind(actor.user.id, now, now, questionId, actor.user.country_code)
       .run();
+    if (metaChanges(moderated) !== 1) return internalError();
   }
-  const updated = await loadQuestion(actor.db, questionId);
-  return jsonNoStore(publicQuestion(updated!));
+  const updated = await loadQuestion(actor.db, questionId, actor.user.country_code);
+  if (!updated) return internalError();
+  return jsonNoStore(publicQuestion(updated));
 }
 
 // ---------------------------------------------------------------------------
 // Seller ratings
 // ---------------------------------------------------------------------------
 
+function ratingSane(r: unknown, country: string): r is RatingRow {
+  if (!isRow(r)) return false;
+  return cleanId(r.id) && r.country_code === country && cleanId(r.seller_id) &&
+    cleanId(r.buyer_id) &&
+    (r.buyer_name === undefined || cleanText(r.buyer_name, 500)) &&
+    cleanId(r.listing_id) && cleanInt(r.stars, 1, 5) &&
+    cleanBodyText(r.body, 1000) &&
+    ['visible', 'hidden', 'deleted'].includes(r.status as string) &&
+    epochMs(r.created_at) && epochMs(r.updated_at);
+}
 function publicRating(row: RatingRow) {
   return {
     id: row.id,
@@ -770,26 +1145,31 @@ async function listRatings(
     )
     .bind(sellerId, country)
     .first<{ id: string; display_name: string; country_code: string }>();
-  if (!seller) return sellerNotFound();
+  if (!seller || !isRow(seller) || seller.id !== sellerId ||
+      seller.country_code !== country || !cleanText(seller.display_name, 500)) {
+    return sellerNotFound();
+  }
   // Aggregate from real visible rows only; average null when none exist.
-  const { results: grouped } = await db
+  const groupedAll = await db
     .prepare(
       'SELECT stars, COUNT(*) AS n FROM seller_ratings ' +
         "WHERE seller_id = ? AND country_code = ? AND status = 'visible' GROUP BY stars",
     )
     .bind(sellerId, country)
     .all<{ stars: number; n: number }>();
+  const grouped = rowsOf<{ stars: number; n: number }>(groupedAll);
+  if (grouped === null) return internalError();
   const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   let count = 0;
   let sum = 0;
   for (const g of grouped) {
-    if (g.stars >= 1 && g.stars <= 5) {
+    if (isRow(g) && cleanInt(g.stars, 1, 5) && cleanInt(g.n, 0, 1000000000)) {
       distribution[g.stars] = g.n;
       count += g.n;
       sum += g.stars * g.n;
     }
   }
-  const { results } = await db
+  const all = await db
     .prepare(
       'SELECT r.id, r.country_code, r.seller_id, r.buyer_id, u.display_name AS buyer_name, ' +
         'r.listing_id, r.stars, r.body, r.status, r.created_at, r.updated_at ' +
@@ -799,6 +1179,8 @@ async function listRatings(
     )
     .bind(sellerId, country, page.limit, page.offset)
     .all<RatingRow>();
+  const results = rowsOf<RatingRow>(all);
+  if (results === null) return internalError();
   return json(
     {
       seller: { id: seller.id, display_name: seller.display_name, country_code: seller.country_code },
@@ -807,7 +1189,9 @@ async function listRatings(
         average: count === 0 ? null : Math.round((sum / count) * 100) / 100,
         distribution,
       },
-      items: filterCountryRows<RatingRow>(results, country).map(publicRating),
+      items: filterCountryRows<RatingRow>(results, country)
+        .filter((row) => ratingSane(row, country) && row.seller_id === sellerId)
+        .map(publicRating),
       country,
       limit: page.limit,
       offset: page.offset,
@@ -831,14 +1215,18 @@ async function createRating(
     )
     .bind(sellerId, country)
     .first<{ id: string }>();
-  if (!seller) return sellerNotFound();
+  if (!seller || !isRow(seller) || seller.id !== sellerId) return sellerNotFound();
   if (sellerId === actor.user.id) return errorJson(400, 'self_rating', 'self_rating');
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-  const mismatch = clientCountryMismatch(body, country);
+  const mismatch = bodyCountryGuard(body, country);
   if (mismatch) return mismatch;
   const { ok, errors, value } = validateRatingInput(body);
-  if (!ok || !value) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  if (!ok || !value || !cleanId(value.listing_id) ||
+      !cleanInt(value.stars, 1, 5) || !cleanBodyText(value.body, 1000) ||
+      !(value.client_id === null || cleanId(value.client_id))) {
+    return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  }
   if (value.body && moderationStateForText(value.body) === 'pending') {
     return errorJson(400, 'contact_not_allowed', 'contact_not_allowed');
   }
@@ -854,14 +1242,22 @@ async function createRating(
     )
     .bind(value.listing_id, sellerId, country)
     .first<{ id: string }>();
-  if (!listing) return listingNotFound();
+  if (!listing || !isRow(listing) || listing.id !== value.listing_id) {
+    return listingNotFound();
+  }
   const now = Date.now();
   const existing = await actor.db
     .prepare(
-      'SELECT id, status FROM seller_ratings WHERE buyer_id = ? AND seller_id = ? AND listing_id = ?',
+      'SELECT id, status FROM seller_ratings ' +
+        'WHERE buyer_id = ? AND seller_id = ? AND listing_id = ? AND country_code = ?',
     )
-    .bind(actor.user.id, sellerId, value.listing_id)
+    .bind(actor.user.id, sellerId, value.listing_id, country)
     .first<{ id: string; status: string }>();
+  if (existing !== null && existing !== undefined &&
+      !(isRow(existing) && cleanId(existing.id) &&
+        ['visible', 'hidden', 'deleted'].includes(existing.status))) {
+    return internalError();
+  }
   let id: string;
   let created: boolean;
   if (existing) {
@@ -870,7 +1266,7 @@ async function createRating(
     // one revives. Never a second row inflating the aggregate.
     id = existing.id;
     created = false;
-    await actor.db
+    const updated = await actor.db
       .prepare(
         'UPDATE seller_ratings SET stars = ?, body = ?, client_id = COALESCE(?, client_id), ' +
           "status = CASE WHEN status = 'deleted' THEN 'visible' ELSE status END, updated_at = ? " +
@@ -878,26 +1274,32 @@ async function createRating(
       )
       .bind(value.stars, value.body, value.client_id, now, id, country)
       .run();
+    if (metaChanges(updated) !== 1) return internalError();
   } else {
     id = crypto.randomUUID();
     created = true;
-    await actor.db
+    const inserted = await actor.db
       .prepare(
         'INSERT INTO seller_ratings (id, country_code, seller_id, buyer_id, listing_id, stars, ' +
           "body, status, client_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'visible', ?, ?, ?)",
       )
       .bind(id, country, sellerId, actor.user.id, value.listing_id, value.stars, value.body, value.client_id, now, now)
       .run();
+    if (metaChanges(inserted) !== 1) return internalError();
   }
   const row = await actor.db
     .prepare(
       'SELECT r.id, r.country_code, r.seller_id, r.buyer_id, u.display_name AS buyer_name, ' +
         'r.listing_id, r.stars, r.body, r.status, r.created_at, r.updated_at ' +
-        'FROM seller_ratings r JOIN users u ON u.id = r.buyer_id WHERE r.id = ?',
+        'FROM seller_ratings r JOIN users u ON u.id = r.buyer_id ' +
+        'WHERE r.id = ? AND r.country_code = ?',
     )
-    .bind(id)
+    .bind(id, country)
     .first<RatingRow>();
-  return jsonNoStore({ ...publicRating(row!), created }, created ? 201 : 200);
+  if (!ratingSane(row, country) || row.id !== id || row.seller_id !== sellerId) {
+    return internalError();
+  }
+  return jsonNoStore({ ...publicRating(row), created }, created ? 201 : 200);
 }
 
 async function ratingAction(
@@ -908,9 +1310,16 @@ async function ratingAction(
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
   const row = await actor.db
-    .prepare('SELECT id, country_code, buyer_id, status FROM seller_ratings WHERE id = ?')
-    .bind(ratingId)
+    .prepare(
+      'SELECT id, country_code, buyer_id, status FROM seller_ratings ' +
+        'WHERE id = ? AND country_code = ?')
+    .bind(ratingId, actor.user.country_code)
     .first<{ id: string; country_code: string; buyer_id: string; status: string }>();
+  if (row !== null && row !== undefined &&
+      !(isRow(row) && row.id === ratingId && cleanId(row.buyer_id) &&
+        ['visible', 'hidden', 'deleted'].includes(row.status))) {
+    return errorJson(404, 'rating_not_found', 'rating_not_found');
+  }
   const isMod = actor.user.role === 'moderator' || actor.user.role === 'admin';
   if (!row || row.country_code !== actor.user.country_code || row.status === 'deleted') {
     return errorJson(404, 'rating_not_found', 'rating_not_found');
@@ -920,27 +1329,31 @@ async function ratingAction(
     if (row.buyer_id !== actor.user.id && !isMod) {
       return errorJson(404, 'rating_not_found', 'rating_not_found');
     }
-    await actor.db
+    const deleted = await actor.db
       .prepare("UPDATE seller_ratings SET status = 'deleted', updated_at = ? WHERE id = ? AND country_code = ?")
       .bind(now, ratingId, actor.user.country_code)
       .run();
+    if (metaChanges(deleted) !== 1) return internalError();
     return jsonNoStore({ success: true, id: ratingId, status: 'deleted' });
   }
   // moderate
   if (!isMod) return errorJson(403, 'moderator_required', 'moderator_required');
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const mismatch = bodyCountryGuard(body, actor.user.country_code);
+  if (mismatch) return mismatch;
   const decision = typeof body.decision === 'string' ? body.decision : '';
   if (!['hide', 'restore'].includes(decision)) {
     return errorJson(400, 'decision_invalid', 'decision_invalid');
   }
-  await actor.db
+  const moderated = await actor.db
     .prepare(
       'UPDATE seller_ratings SET status = ?, moderated_by = ?, moderated_at = ?, updated_at = ? ' +
         'WHERE id = ? AND country_code = ?',
     )
     .bind(decision === 'hide' ? 'hidden' : 'visible', actor.user.id, now, now, ratingId, actor.user.country_code)
     .run();
+  if (metaChanges(moderated) !== 1) return internalError();
   return jsonNoStore({ id: ratingId, status: decision === 'hide' ? 'hidden' : 'visible' });
 }
 
@@ -955,6 +1368,17 @@ interface SavedSearchRow {
   created_at: number; updated_at: number;
 }
 
+function savedSane(r: unknown, country: string, userId?: string): r is SavedSearchRow {
+  if (!isRow(r)) return false;
+  return cleanId(r.id) && cleanId(r.user_id) &&
+    (userId === undefined || r.user_id === userId) && r.country_code === country &&
+    cleanText(r.name, 80) && cleanText(r.q, 200) && cleanText(r.q_norm, 200) &&
+    (r.category_id === null || cleanId(r.category_id)) &&
+    (r.city_id === null || cleanId(r.city_id)) &&
+    (r.min_price_minor === null || cleanInt(r.min_price_minor, 0, 1000000000000)) &&
+    (r.max_price_minor === null || cleanInt(r.max_price_minor, 0, 1000000000000)) &&
+    epochMs(r.created_at) && epochMs(r.updated_at);
+}
 function publicSavedSearch(row: SavedSearchRow) {
   return {
     id: row.id,
@@ -984,16 +1408,26 @@ async function createSavedSearch(
   const country = actor.user.country_code;
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-  const mismatch = clientCountryMismatch(body, country);
+  const mismatch = bodyCountryGuard(body, country);
   if (mismatch) return mismatch;
   const { ok, errors, value } = validateSavedSearchInput(body);
-  if (!ok || !value) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  if (!ok || !value || !cleanText(value.name, 80) || !cleanText(value.q, 200) ||
+      !cleanText(value.q_norm, 200) ||
+      !(value.category_id === null || cleanId(value.category_id)) ||
+      !(value.city_id === null || cleanId(value.city_id)) ||
+      !(value.min_price_minor === null || cleanInt(value.min_price_minor, 0, 1000000000000)) ||
+      !(value.max_price_minor === null || cleanInt(value.max_price_minor, 0, 1000000000000)) ||
+      typeof value.signature !== 'string' || value.signature.length > 1000) {
+    return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  }
   if (value.category_id !== null) {
     const category = await actor.db
       .prepare('SELECT id FROM categories WHERE id = ? AND country_code = ? AND is_active = 1')
       .bind(value.category_id, country)
       .first<{ id: string }>();
-    if (!category) return errorJson(400, 'category_not_in_country', 'category_not_in_country', { country });
+    if (!category || !isRow(category) || category.id !== value.category_id) {
+      return errorJson(400, 'category_not_in_country', 'category_not_in_country', { country });
+    }
   }
   if (value.city_id !== null) {
     const city = await actor.db
@@ -1003,13 +1437,18 @@ async function createSavedSearch(
       )
       .bind(value.city_id, country)
       .first<{ id: string }>();
-    if (!city) return errorJson(400, 'city_not_in_country', 'city_not_in_country', { country });
+    if (!city || !isRow(city) || city.id !== value.city_id) {
+      return errorJson(400, 'city_not_in_country', 'city_not_in_country', { country });
+    }
   }
   const existing = await actor.db
     .prepare(`SELECT ${SAVED_COLUMNS} FROM saved_searches WHERE user_id = ? AND country_code = ? AND signature = ?`)
     .bind(actor.user.id, country, value.signature)
     .first<SavedSearchRow>();
-  if (existing) return jsonNoStore({ ...publicSavedSearch(existing), deduped: true });
+  if (existing !== null && existing !== undefined) {
+    if (!savedSane(existing, country, actor.user.id)) return internalError();
+    return jsonNoStore({ ...publicSavedSearch(existing), deduped: true });
+  }
   const now = Date.now();
   const id = crypto.randomUUID();
   // Atomic per-user cap, same pattern as reveal/comment limits.
@@ -1026,16 +1465,21 @@ async function createSavedSearch(
       value.signature, now, now, actor.user.id, SAVED_SEARCH_MAX_PER_USER,
     )
     .run();
-  if ((inserted.meta?.changes ?? 0) === 0) {
+  const changes = metaChanges(inserted);
+  if (changes === null || changes > 1) return internalError();
+  if (changes === 0) {
     return errorJson(429, 'saved_search_limit', 'saved_search_limit', {
       limit: SAVED_SEARCH_MAX_PER_USER,
     });
   }
   const row = await actor.db
-    .prepare(`SELECT ${SAVED_COLUMNS} FROM saved_searches WHERE id = ?`)
-    .bind(id)
+    .prepare(
+      `SELECT ${SAVED_COLUMNS} FROM saved_searches ` +
+        'WHERE id = ? AND user_id = ? AND country_code = ?')
+    .bind(id, actor.user.id, country)
     .first<SavedSearchRow>();
-  return jsonNoStore(publicSavedSearch(row!), 201);
+  if (!savedSane(row, country, actor.user.id) || row.id !== id) return internalError();
+  return jsonNoStore(publicSavedSearch(row), 201);
 }
 
 async function listSavedSearches(
@@ -1045,24 +1489,30 @@ async function listSavedSearches(
   if (!isActor(actor)) return actor.error;
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
-  const { results } = await actor.db
+  const all = await actor.db
     .prepare(
       `SELECT ${SAVED_COLUMNS} FROM saved_searches WHERE user_id = ? AND country_code = ? ` +
         'ORDER BY created_at DESC, id DESC LIMIT ?',
     )
     .bind(actor.user.id, actor.user.country_code, SAVED_SEARCH_MAX_PER_USER)
     .all<SavedSearchRow>();
+  const results = rowsOf<SavedSearchRow>(all);
+  if (results === null) return internalError();
   return jsonNoStore({
-    items: filterCountryRows<SavedSearchRow>(results, actor.user.country_code).map(publicSavedSearch),
+    items: filterCountryRows<SavedSearchRow>(results, actor.user.country_code)
+      .filter((row) => savedSane(row, actor.user.country_code, actor.user.id))
+      .map(publicSavedSearch),
     country: actor.user.country_code,
   });
 }
 
 async function loadOwnSavedSearch(actor: Actor, id: string): Promise<SavedSearchRow | null> {
-  return actor.db
+  const row = await actor.db
     .prepare(`SELECT ${SAVED_COLUMNS} FROM saved_searches WHERE id = ? AND user_id = ? AND country_code = ?`)
     .bind(id, actor.user.id, actor.user.country_code)
     .first<SavedSearchRow>();
+  return savedSane(row, actor.user.country_code, actor.user.id) && row.id === id
+    ? row : null;
 }
 
 async function deleteSavedSearch(
@@ -1076,7 +1526,9 @@ async function deleteSavedSearch(
     .prepare('DELETE FROM saved_searches WHERE id = ? AND user_id = ? AND country_code = ?')
     .bind(id, actor.user.id, actor.user.country_code)
     .run();
-  if ((removed.meta?.changes ?? 0) === 0) {
+  const changes = metaChanges(removed);
+  if (changes === null || changes > 1) return internalError();
+  if (changes === 0) {
     return errorJson(404, 'saved_search_not_found', 'saved_search_not_found');
   }
   return jsonNoStore({ success: true, id, deleted: true });
@@ -1092,6 +1544,7 @@ async function runSavedSearch(
   const saved = await loadOwnSavedSearch(actor, id);
   if (!saved) return errorJson(404, 'saved_search_not_found', 'saved_search_not_found');
   const country = actor.user.country_code;
+  if (dupQuery(url, ['limit'])) return errorJson(400, 'paging_invalid', 'paging_invalid');
   const limit = clampLimit(url.searchParams.get('limit'));
   const fts = saved.q.trim() === ''
     ? null
@@ -1123,10 +1576,13 @@ async function runSavedSearch(
   if (saved.max_price_minor !== null) { sql += ' AND l.price_minor <= ?'; binds.push(saved.max_price_minor); }
   sql += ' ORDER BY l.sort_at DESC, l.id DESC LIMIT ?';
   binds.push(limit);
-  const { results } = await actor.db.prepare(sql).bind(...binds).all<ListingJoinRow>();
+  const all = await actor.db.prepare(sql).bind(...binds).all<ListingJoinRow>();
+  const results = rowsOf<ListingJoinRow>(all);
+  if (results === null) return internalError();
   return jsonNoStore({
     saved_search: publicSavedSearch(saved),
-    items: filterCountryRows<ListingJoinRow>(results, country).map(publicListing),
+    items: filterCountryRows<ListingJoinRow>(results, country)
+      .filter((row) => listingSane(row, country)).map(publicListing),
     country,
     limit,
   });
@@ -1142,7 +1598,9 @@ async function recordSearchEvent(
     )
     .bind(crypto.randomUUID(), country, qNorm, actorHash, Math.floor(now / 3600000), now)
     .run();
-  return (inserted.meta?.changes ?? 0) > 0;
+  const changes = metaChanges(inserted);
+  if (changes === null || changes > 1) throw new Error('search_event_unconfirmed');
+  return changes > 0;
 }
 
 async function recordHistory(
@@ -1154,15 +1612,16 @@ async function recordHistory(
   if (guard) return guard;
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-  const mismatch = clientCountryMismatch(body, actor.user.country_code);
+  const mismatch = bodyCountryGuard(body, actor.user.country_code);
   if (mismatch) return mismatch;
   const normalized = normalizeSearchQuery(body.q);
-  if (normalized === null) {
+  if (normalized === null || !cleanText(normalized.q, 200) ||
+      !cleanText(normalized.q_norm, 200)) {
     return errorJson(400, 'query_not_recordable', 'query_not_recordable');
   }
   const country = actor.user.country_code;
   const now = Date.now();
-  await actor.db
+  const written = await actor.db
     .prepare(
       'INSERT INTO search_history (id, user_id, country_code, q, q_norm, search_count, ' +
         'last_searched_at, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?) ' +
@@ -1171,8 +1630,9 @@ async function recordHistory(
     )
     .bind(crypto.randomUUID(), actor.user.id, country, normalized.q, normalized.q_norm, now, now)
     .run();
+  if (metaChanges(written) !== 1) return internalError();
   // Keep only the newest N per user (privacy + bounded storage).
-  await actor.db
+  const pruned = await actor.db
     .prepare(
       'DELETE FROM search_history WHERE user_id = ? AND country_code = ? AND id NOT IN ' +
         '(SELECT id FROM search_history WHERE user_id = ? AND country_code = ? ' +
@@ -1180,6 +1640,7 @@ async function recordHistory(
     )
     .bind(actor.user.id, country, actor.user.id, country, SEARCH_HISTORY_MAX_PER_USER)
     .run();
+  if (metaChanges(pruned) === null) return internalError();
   await recordSearchEvent(
     actor.db, country, normalized.q_norm, await sha256Hex(`user:${actor.user.id}`), now,
   );
@@ -1193,19 +1654,26 @@ async function listHistory(
   if (!isActor(actor)) return actor.error;
   const guard = personalCountryGuard(request, url, env, actor);
   if (guard) return guard;
+  if (dupQuery(url, ['limit'])) return errorJson(400, 'paging_invalid', 'paging_invalid');
   const limit = clampLimit(url.searchParams.get('limit'), 50, SEARCH_HISTORY_MAX_PER_USER);
-  const { results } = await actor.db
+  const all = await actor.db
     .prepare(
       'SELECT id, country_code, q, q_norm, search_count, last_searched_at FROM search_history ' +
         'WHERE user_id = ? AND country_code = ? ORDER BY last_searched_at DESC, id DESC LIMIT ?',
     )
     .bind(actor.user.id, actor.user.country_code, limit)
     .all<Record<string, unknown> & { country_code: string }>();
-  return jsonNoStore({
-    items: filterCountryRows(results, actor.user.country_code),
-    country: actor.user.country_code,
-    limit,
-  });
+  const results = rowsOf<Record<string, unknown> & { country_code: string }>(all);
+  if (results === null) return internalError();
+  const items = (filterCountryRows(results, actor.user.country_code) as
+    Record<string, unknown>[])
+    .filter((r) => cleanId(r.id) && cleanText(r.q, 200) && cleanText(r.q_norm, 200) &&
+      cleanInt(r.search_count, 1, 1000000000) && epochMs(r.last_searched_at))
+    .map((r) => ({
+      id: r.id, country_code: r.country_code, q: r.q, q_norm: r.q_norm,
+      search_count: r.search_count, last_searched_at: r.last_searched_at,
+    }));
+  return jsonNoStore({ items, country: actor.user.country_code, limit });
 }
 
 async function clearHistory(
@@ -1219,7 +1687,9 @@ async function clearHistory(
     .prepare('DELETE FROM search_history WHERE user_id = ? AND country_code = ?')
     .bind(actor.user.id, actor.user.country_code)
     .run();
-  return jsonNoStore({ success: true, deleted: removed.meta?.changes ?? 0 });
+  const deleted = metaChanges(removed);
+  if (deleted === null) return internalError();
+  return jsonNoStore({ success: true, deleted });
 }
 
 /** Guest trending contribution: anonymized event only, no history row,
@@ -1232,34 +1702,45 @@ async function recordGuestSearchEvent(
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   let country = resolved.country;
+  // Every alias spelling must agree; null/array/padded values are
+  // malformed, never coerced (['SA'] -> 'SA') or treated as absent.
+  const aliasCodes: string[] = [];
+  for (const name of ['country', 'country_code', 'cc']) {
+    const raw = body[name];
+    if (raw === undefined || raw === '') continue;
+    if (typeof raw !== 'string' || !/^[A-Za-z]{2}$/.test(raw)) {
+      return errorJson(400, 'country_unsupported', 'country_unsupported', {
+        country: typeof raw === 'string' && raw.length <= 8 ? raw : null,
+      });
+    }
+    aliasCodes.push(raw.toUpperCase());
+  }
+  const distinct = [...new Set(aliasCodes)];
+  if (distinct.length > 1) {
+    return errorJson(400, 'country_conflict', 'country_conflict', { countries: distinct });
+  }
+  const fromBody = distinct[0];
+  if (fromBody !== undefined && !SUPPORTED.includes(fromBody)) {
+    return errorJson(400, 'country_unsupported', 'country_unsupported', { country: fromBody });
+  }
   const cfCountry = (request as unknown as { cf?: { country?: unknown } }).cf?.country;
   if (!resolved.explicit && typeof cfCountry === 'string' &&
-      ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG'].includes(cfCountry) &&
-      typeof body.country_code === 'string' && body.country_code.trim() !== '' &&
-      body.country_code.trim().toUpperCase() !== cfCountry) {
+      SUPPORTED.includes(cfCountry) && fromBody !== undefined &&
+      fromBody !== cfCountry) {
     // Detected country wins over a client claim (trending pollution guard).
     return errorJson(400, 'country_conflict', 'country_conflict');
   }
-  if (!resolved.explicit) {
-    const fromBody = typeof body.country_code === 'string' ? body.country_code : body.country;
-    if (typeof fromBody === 'string' && fromBody.trim() !== '') {
-      const mismatchBody = { country_code: fromBody };
-      // Reuse the unsupported-country check shape; the stamped country
-      // still comes from the allowlist resolver, never raw client text.
-      const code = fromBody.trim().toUpperCase();
-      if (!['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG'].includes(code)) {
-        return errorJson(400, 'country_unsupported', 'country_unsupported', mismatchBody);
-      }
-      country = code;
+  if (resolved.explicit) {
+    if (fromBody !== undefined && fromBody !== country) {
+      return errorJson(400, 'country_conflict', 'country_conflict');
     }
-  } else if (typeof body.country_code === 'string' && body.country_code.trim() !== '' &&
-      body.country_code.trim().toUpperCase() !== country) {
-    return errorJson(400, 'country_conflict', 'country_conflict');
+  } else if (fromBody !== undefined) {
+    country = fromBody;
   }
   const clientId = parseClientId(body.client_id);
   if (clientId === null) return errorJson(400, 'client_id_invalid', 'client_id_invalid');
   const normalized = normalizeSearchQuery(body.q);
-  if (normalized === null) {
+  if (normalized === null || !cleanText(normalized.q_norm, 200)) {
     return errorJson(400, 'query_not_recordable', 'query_not_recordable');
   }
   const db = dbForCountry(env, country);
@@ -1278,11 +1759,12 @@ async function trendingSearches(
   const { country, explicit } = resolved;
   const db = dbForCountry(env, country);
   if (!db) return dbNotConfigured();
+  if (dupQuery(url, ['limit'])) return errorJson(400, 'paging_invalid', 'paging_invalid');
   const limit = clampLimit(url.searchParams.get('limit'), 10, 20);
   const since = Date.now() - TRENDING_WINDOW_MS;
   // Per-country only, distinct-actor threshold: a query searched by one
   // person (however often) never appears, and no actor identity leaves.
-  const { results } = await db
+  const all = await db
     .prepare(
       'SELECT q_norm, COUNT(DISTINCT actor_hash) AS actors, COUNT(*) AS searches ' +
         'FROM search_events WHERE country_code = ? AND created_at > ? ' +
@@ -1291,9 +1773,15 @@ async function trendingSearches(
     )
     .bind(country, since, TRENDING_MIN_ACTORS, limit)
     .all<{ q_norm: string; actors: number; searches: number }>();
+  const results = rowsOf<{ q_norm: string; actors: number; searches: number }>(all);
+  if (results === null) return internalError();
   return json(
     {
-      items: results.map((r) => ({ q: r.q_norm, actors: r.actors, searches: r.searches })),
+      items: results
+        .filter((r) => isRow(r) && cleanText(r.q_norm, 200) &&
+          cleanInt(r.actors, TRENDING_MIN_ACTORS, 1000000000) &&
+          cleanInt(r.searches, 1, 1000000000))
+        .map((r) => ({ q: r.q_norm, actors: r.actors, searches: r.searches })),
       country,
       window_days: 7,
       min_actors: TRENDING_MIN_ACTORS,
@@ -1319,34 +1807,48 @@ async function countListingEvent(
   const listing = await loadPublicListing(db, country, listingId);
   if (!listing) return listingNotFound();
   // Body is optional here; do not trust content-length (absent on some
-  // clients). Empty body = {}, malformed JSON = 400.
-  const rawBody = await request.text();
+  // clients). Empty body = {}, malformed/duplicate-key/oversized-byte
+  // JSON = 400, same strict reader as every other body.
+  const rawText = await readBodyText(request, 65536);
+  if (rawText === null) return errorJson(400, 'body_invalid', 'body_invalid');
   let body: Record<string, unknown> = {};
-  if (rawBody.trim() !== '') {
-    if (rawBody.length > 65536) return errorJson(400, 'body_invalid', 'body_invalid');
+  if (rawText.trim() !== '') {
+    if (hasDuplicateTopLevelKeys(rawText)) {
+      return errorJson(400, 'body_invalid', 'body_invalid');
+    }
     try {
-      const parsed: unknown = JSON.parse(rawBody);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return errorJson(400, 'body_invalid', 'body_invalid');
-      }
-      body = parsed as Record<string, unknown>;
+      const parsed: unknown = JSON.parse(rawText);
+      if (!isRow(parsed)) return errorJson(400, 'body_invalid', 'body_invalid');
+      body = parsed;
     } catch {
       return errorJson(400, 'body_invalid', 'body_invalid');
     }
   }
+  const countryGuard = bodyCountryGuard(body, country);
+  if (countryGuard) {
+    // Guest surface: a conflicting client country is a plain 400,
+    // never a switch-required for an account that may not exist.
+    return countryGuard.status === 409
+      ? errorJson(400, 'country_conflict', 'country_conflict') : countryGuard;
+  }
   const actor = await optionalActor(request, env);
-  const counts = async () => {
+  const counts = async (): Promise<{ view_count: number; click_count: number } | null> => {
     const row = await db
       .prepare('SELECT view_count, click_count FROM listings WHERE id = ? AND country_code = ?')
       .bind(listingId, country)
       .first<{ view_count: number; click_count: number }>();
-    return row ?? { view_count: 0, click_count: 0 };
+    if (row === null || row === undefined) return { view_count: 0, click_count: 0 };
+    if (!isRow(row) || !cleanInt(row.view_count, 0, 1000000000000) ||
+        !cleanInt(row.click_count, 0, 1000000000000)) return null;
+    return { view_count: row.view_count, click_count: row.click_count };
   };
   if (actor && actor.user.id === listing.seller_id) {
     // The seller refreshing their own listing is not an audience view.
+    const own = await counts();
+    if (own === null) return internalError();
     return jsonNoStore({
       listing_id: listingId, country_code: country, kind, counted: false,
-      reason: 'own_listing', ...(await counts()),
+      reason: 'own_listing', ...own,
     });
   }
   let actorKey: string;
@@ -1381,16 +1883,21 @@ async function countListingEvent(
       await sha256Hex(actorKey), bucket, now,
     )
     .run();
-  const counted = (inserted.meta?.changes ?? 0) > 0;
+  const changes = metaChanges(inserted);
+  if (changes === null || changes > 1) return internalError();
+  const counted = changes > 0;
   if (counted) {
     const column = kind === 'view' ? 'view_count' : 'click_count';
-    await db
+    const bumped = await db
       .prepare(`UPDATE listings SET ${column} = ${column} + 1 WHERE id = ? AND country_code = ?`)
       .bind(listingId, country)
       .run();
+    if (metaChanges(bumped) !== 1) return internalError();
   }
+  const finalCounts = await counts();
+  if (finalCounts === null) return internalError();
   return jsonNoStore({
-    listing_id: listingId, country_code: country, kind, counted, ...(await counts()),
+    listing_id: listingId, country_code: country, kind, counted, ...finalCounts,
   });
 }
 
@@ -1400,6 +1907,20 @@ async function countListingEvent(
 
 /** Returns a Response for Phase 2 slice A routes, or null when not ours. */
 export async function handleEngagementRoute(
+  request: Request,
+  env: Env,
+  url: URL,
+): Promise<Response | null> {
+  // Containment: no DB/env/row-shape failure may throw out of the
+  // handler (leaking internals or breaking JSON encoding upstream).
+  try {
+    return await dispatchEngagementRoute(request, env, url);
+  } catch {
+    return internalError();
+  }
+}
+
+async function dispatchEngagementRoute(
   request: Request,
   env: Env,
   url: URL,
