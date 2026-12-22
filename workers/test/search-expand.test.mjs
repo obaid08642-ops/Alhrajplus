@@ -139,7 +139,7 @@ function makeDb(withSynonymsTable = true) {
   db.exec('PRAGMA foreign_keys = ON');
   const files = ['0001_core.sql', '0002_country_isolation.sql',
     '0004_phase2_listings.sql'];
-  if (withSynonymsTable) files.push('0006_phase2_discovery.sql', '0025_locations_completeness.sql');
+  if (withSynonymsTable) files.push('0006_phase2_discovery.sql', '0026_locations_completeness.sql');
   for (const file of files) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
