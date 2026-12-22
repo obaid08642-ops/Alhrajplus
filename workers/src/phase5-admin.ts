@@ -2045,10 +2045,14 @@ async function handlePhase5AdminRouteInner(
 ): Promise<Response | null> {
   const pathname: unknown = isPlainObj(url) ? url.pathname : undefined;
   const rawMethod: unknown = isPlainObj(request) ? request.method : undefined;
-  if (typeof pathname !== 'string' || pathname.length > 2048 ||
-      typeof rawMethod !== 'string' || !isPlainObj(env)) {
+  if (typeof pathname !== 'string' || typeof rawMethod !== 'string' ||
+      !isPlainObj(env)) {
     return internalError();
   }
+  // An overlong path is not an admin/meta route this group owns: pass it
+  // through so the router answers its capped 404 (or 414) instead of a
+  // misleading 500 for an unknown route.
+  if (pathname.length > 2048) return null;
   const method = rawMethod.toUpperCase() === 'HEAD' ? 'GET' : rawMethod.toUpperCase();
 
   // Remaining contract routes (meetup-stake dispute decide, deal-post,

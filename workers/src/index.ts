@@ -424,8 +424,14 @@ async function handleRequestChecked(
     ?? headerGet(request, 'cf-ipcountry');
   let cacheable = false;
   try {
-    cacheable = method === 'GET' && rawUrl.length <= 4096 && country !== null
-      && (countryHeader === null
+    // Country-independent public meta (handler takes no country input)
+    // is shareable without a country param; every other route still
+    // requires one explicit country so variants never cross countries.
+    const countryIndependent = url0.pathname === '/api/meta/countries'
+      || url0.pathname === '/api/locations/countries';
+    cacheable = method === 'GET' && rawUrl.length <= 4096
+      && (countryIndependent || country !== null)
+      && (countryIndependent || countryHeader === null
         || countryHeader.trim().toUpperCase() === country)
       && headerGet(request, 'range') === null
       && cacheableRequest(method, request.headers) === true;
@@ -535,14 +541,17 @@ async function handleRequestRouted(request: Request, env: Env): Promise<Response
     const method = request.method.toUpperCase();
     const originRaw = headerGet(request, 'origin');
     const requestMethod = headerGet(request, 'access-control-request-method');
-    if (method === 'OPTIONS' && originRaw && requestMethod) {
-      // A real CORS preflight only: plain OPTIONS falls through to the
-      // route owners / 405 instead of a fake 204 or a blanket 403.
+    const requestedHeadersRaw = headerGet(request, 'access-control-request-headers');
+    if (method === 'OPTIONS' && originRaw && (requestMethod || requestedHeadersRaw)) {
+      // A CORS preflight (browsers send access-control-request-method;
+      // some clients send only the requested-headers list): plain
+      // OPTIONS without either falls through to the route owners / 405
+      // instead of a fake 204 or a blanket 403.
       const origin = allowedOrigin(request, env);
       const allowedMethods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
       const requestedHeaders = headerGet(request, 'access-control-request-headers');
-      if (!origin || requestMethod.length > 16
-          || !allowedMethods.includes(requestMethod.toUpperCase())
+      if (!origin || (requestMethod !== null && (requestMethod.length > 16
+          || !allowedMethods.includes(requestMethod.toUpperCase())))
           || (requestedHeaders !== null && requestedHeaders.length > 2048)) {
         return withSecurityHeaders(request, env, errorJson(403, 'origin_not_allowed', 'origin_not_allowed'));
       }

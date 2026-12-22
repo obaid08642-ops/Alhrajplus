@@ -158,7 +158,8 @@ test('security headers: HSTS on https, permissions-policy, nosniff, CSP', async 
 test('DO queue cap constant is wired in chat-do', () => {
   assert.equal(DO_QUEUE_MAX_PENDING, 100);
   const src = readFileSync(new URL('../src/chat-do.ts', import.meta.url), 'utf8');
-  assert.match(src, /pending >= DO_QUEUE_MAX_PENDING/);
+  assert.match(src, /pending >= QUEUE_CAP/);
+  assert.match(src, /QUEUE_CAP = Number\.isSafeInteger\(DO_QUEUE_MAX_PENDING\)/);
   assert.match(src, /room_busy/);
   assert.match(src, /WS_MESSAGE_MAX_BYTES/);
 });
@@ -166,7 +167,7 @@ test('DO queue cap constant is wired in chat-do', () => {
 test('migration 0028 applies after 0001..0027 and indexes exist', () => {
   const dir = new URL('../migrations/', import.meta.url);
   const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
-  assert.equal(files[files.length - 1], '0028_message_pins.sql');
+  assert.equal(files[files.length - 1], '0030_country_isolation_gaps.sql');
   const db = new DatabaseSync(':memory:');
   for (const f of files) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   const names = db.prepare(

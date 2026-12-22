@@ -443,6 +443,9 @@ test('aggregates + metrics + debug (admin only, no PII in listings-raw)', async 
   const mod = await modTok();
   assert.equal((await call(db, '/api/_metrics', { tok: mod })).status, 403);
   assert.equal((await call(db, '/api/debug/db-check', { tok: mod })).status, 403);
-  assert.equal((await call(db, '/api/admin/unknown-thing', { tok: admin })).status, 404);
+  // Unknown admin paths fall through (null) to later dispatchers / the
+  // router tail, which answers 404 — returning a 404 here swallowed
+  // Phase 6/7 admin routes (broken-routes audit 2026-12-22).
+  assert.equal((await call(db, '/api/admin/unknown-thing', { tok: admin })).status, null);
   assert.equal((await call(db, '/api/coins/me', { tok: admin })).status, null);
 });
