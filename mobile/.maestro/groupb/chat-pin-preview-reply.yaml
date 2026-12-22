@@ -1,0 +1,16 @@
+# WRITTEN, NOT RUN.
+appId: com.alhrajplus.app
+---
+- launchApp
+- tapOn: { id: "tab-chat" }
+- tapOn: { id: "chat-convo-first" }
+- longPressOn: { id: "chat-msg-first" }
+- tapOn: { id: "chat-action-pin" }
+- assertVisible: { id: "chat-pinned-bar" }
+- longPressOn: { id: "chat-msg-first" }
+- tapOn: { id: "chat-action-reply" }
+- assertVisible: { id: "chat-reply-quote" }
+- tapOn: { id: "chat-attach" }
+- assertVisible: { id: "chat-upload-preview" }
+- tapOn: { id: "chat-upload-cancel" }
+- assertNotVisible: { id: "chat-upload-preview" }
