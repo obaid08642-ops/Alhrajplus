@@ -61,7 +61,343 @@ const err = (status: number, code: string, extra: Body = {}): Response =>
 const notFound = (what: string): Response => err(404, `${what}_not_found`);
 const invalid = (code: string): Response => err(422, code);
 
+// Malformed-input guards (2026-12-22 audit): path/body ids, actor and
+// helper results, DB row shapes and counts are never trusted verbatim.
+// Caps preserve valid traffic (ids are uuid/slug sized in production);
+// anything malformed fails closed (400/404/409/422/500) instead of
+// being bound, echoed, or acted on. Direct classifieds only: offers,
+// viewings, deals and receipts record offline intent between parties;
+// no payment, escrow, shipping or guarantee is added or implied.
+const INVISIBLE_RE =
+  /[\u0000-\u0020\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+const CTRL_RE =
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+const CTRL_RE_G =
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
+const cleanId = (raw: unknown, max = 128): string | null =>
+  typeof raw === 'string' && raw.length >= 1 && raw.length <= max &&
+  !INVISIBLE_RE.test(raw) && !raw.includes('/') && !raw.includes('\\')
+    ? raw : null;
+const COUNTRY_RE = /^[A-Z]{2}$/;
+const CURRENCY_RE = /^[A-Z]{3}$/;
+const internalError = (): Response =>
+  errorJson(500, 'internal_error', 'internal_error');
+const isPlainObj = (raw: unknown): raw is Record<string, unknown> =>
+  raw !== null && typeof raw === 'object' && !Array.isArray(raw);
+const boundedStr = (raw: unknown, max: number): raw is string =>
+  typeof raw === 'string' && raw.length <= max;
+const optBoundedStr = (raw: unknown, max: number): boolean =>
+  raw === null || raw === undefined || boundedStr(raw, max);
+const intRange = (raw: unknown, min: number, max: number): boolean =>
+  typeof raw === 'number' && Number.isInteger(raw) && raw >= min && raw <= max;
+const tsOk = (raw: unknown): boolean => intRange(raw, 0, 4102444800000);
+const optTsOk = (raw: unknown): boolean =>
+  raw === null || raw === undefined || tsOk(raw);
+const moneyOk = (raw: unknown): boolean => intRange(raw, 0, 9e15);
+const optMoneyOk = (raw: unknown): boolean =>
+  raw === null || raw === undefined || moneyOk(raw);
+const flag01 = (raw: unknown): boolean =>
+  raw === 0 || raw === 1 || raw === true || raw === false ||
+  raw === null || raw === undefined;
+const optCleanId = (raw: unknown, max = 128): boolean =>
+  raw === null || raw === undefined || cleanId(raw, max) !== null;
+const optClientId = (raw: unknown): boolean =>
+  raw === null || raw === undefined ||
+  (typeof raw === 'string' && raw.length >= 8 && raw.length <= 128 &&
+    !CTRL_RE.test(raw) && !raw.includes('/') && !raw.includes('\\'));
+const stripInvisible = (text: string): string => text.replace(CTRL_RE_G, '');
+const cleanText = (raw: unknown): string =>
+  typeof raw === 'string' ? stripInvisible(raw.trim()) : '';
+/** maskContact with containment: a throwing / non-string / expanding
+ *  helper result fails closed instead of being stored or echoed. */
+function maskSafe(text: string): string {
+  const masked: unknown = maskContact(text);
+  if (typeof masked !== 'string' || masked.length > text.length + 16) {
+    throw new Error('internal_error');
+  }
+  return stripInvisible(masked);
+}
+/** COUNT(*) value: malformed counts fail closed as "limit reached". */
+function countOf(row: unknown): number {
+  const raw = isPlainObj(row) ? row.n : undefined;
+  return intRange(raw, 0, 1e12) ? (raw as number) : Number.POSITIVE_INFINITY;
+}
+/** D1 run() changes: BigInt/string/garbage zero is still zero. */
+function changesOf(run: unknown): number {
+  const raw = isPlainObj(run) && isPlainObj(run.meta)
+    ? run.meta.changes : undefined;
+  return intRange(raw, 1, 1e12) ? (raw as number) : 0;
+}
+function safeResults<T>(raw: unknown, max: number): T[] {
+  if (!Array.isArray(raw)) throw new Error('internal_error');
+  return (raw as T[]).slice(0, max);
+}
+const dbShapeOk = (db: unknown): boolean =>
+  isPlainObj(db) &&
+  typeof (db as { prepare?: unknown }).prepare === 'function';
+/** clampLimit with shape containment; repeated differing limit values
+ *  are an error (null) instead of silently using the first. */
+function limitOf(url: URL, fallback: number, max: number): number | null {
+  const values = url.searchParams.getAll('limit');
+  if (new Set(values).size > 1) return null;
+  let clamped: unknown;
+  try { clamped = clampLimit(values[0] ?? null, fallback, max); }
+  catch { clamped = fallback; }
+  if (typeof clamped !== 'number' || Number.isNaN(clamped)) return fallback;
+  if (clamped > max) return max;
+  if (!Number.isInteger(clamped) || clamped < 1) return fallback;
+  return clamped;
+}
+const repeatedDiffers = (url: URL, name: string): boolean =>
+  new Set(url.searchParams.getAll(name)).size > 1;
+function parseJsonObj(text: unknown): Body {
+  if (typeof text !== 'string' || text.length > 65536) return {};
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return isPlainObj(parsed) ? parsed : {};
+  } catch { return {}; }
+}
+function historySafe(row: { history_json: string }): HistoryEntry[] {
+  if (typeof row?.history_json !== 'string' ||
+      row.history_json.length > 65536) return [];
+  let parsed: unknown;
+  try { parsed = JSON.parse(row.history_json); } catch { return []; }
+  if (!Array.isArray(parsed)) return [];
+  const out: HistoryEntry[] = [];
+  for (const e of parsed.slice(-50)) {
+    if (!isPlainObj(e) || !boundedStr(e.action, 64) ||
+        CTRL_RE.test(e.action as string) ||
+        !(cleanId(e.by) !== null || e.by === 'system' ||
+          e.by === 'both_parties') || !tsOk(e.at)) continue;
+    const entry: HistoryEntry = {
+      action: e.action as string, by: e.by as string, at: e.at as number };
+    if (moneyOk(e.amount_minor)) entry.amount_minor = e.amount_minor as number;
+    out.push(entry);
+  }
+  return out;
+}
+/** Consent/confirmations maps: only the two parties' own keys survive,
+ *  so spoof keys or prototype names can never fake public display or
+ *  a confirmation. */
+function partyMap(text: unknown, sellerId: string, buyerId: string): Body {
+  const raw = parseJsonObj(text);
+  const out: Body = {};
+  for (const id of [sellerId, buyerId]) {
+    if (Object.hasOwn(raw, id)) out[id] = raw[id];
+  }
+  return out;
+}
+const consentSafe = (row: DealRow | ReceiptRow): Record<string, boolean> => {
+  const raw = partyMap(row.consent_json, row.seller_id, row.buyer_id);
+  const out: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'boolean') out[k] = v;
+  }
+  return out;
+};
+const confirmationsSafe = (row: ReceiptRow): Record<string, Body> => {
+  const raw = partyMap(row.confirmations_json, row.seller_id, row.buyer_id);
+  const out: Record<string, Body> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (isPlainObj(v)) out[k] = v;
+  }
+  return out;
+};
+const noShowSafe = (row: ViewingRow): string[] => {
+  if (typeof row.no_show_json !== 'string' ||
+      row.no_show_json.length > 4096) return [];
+  try {
+    const parsed: unknown = JSON.parse(row.no_show_json);
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.filter((v): v is string =>
+      v === row.buyer_id || v === row.seller_id))];
+  } catch { return []; }
+};
+function listingRowSane(row: unknown): row is ListingRow {
+  if (!isPlainObj(row)) return false;
+  const r = row;
+  return cleanId(r.id) !== null && typeof r.country_code === 'string' &&
+    COUNTRY_RE.test(r.country_code) && cleanId(r.seller_id) !== null &&
+    boundedStr(r.title, 500) && optMoneyOk(r.price_minor) &&
+    typeof r.currency_code === 'string' &&
+    CURRENCY_RE.test(r.currency_code) && boundedStr(r.status, 32) &&
+    cleanId(r.category_id) !== null && optCleanId(r.city_id) &&
+    boundedStr(r.attrs_json, 65536) && tsOk(r.created_at) &&
+    optTsOk(r.deleted_at);
+}
+function offerRowSane(row: unknown): row is OfferRow {
+  if (!isPlainObj(row)) return false;
+  const r = row;
+  return cleanId(r.id) !== null && typeof r.country_code === 'string' &&
+    COUNTRY_RE.test(r.country_code) && cleanId(r.listing_id) !== null &&
+    cleanId(r.seller_id) !== null && cleanId(r.buyer_id) !== null &&
+    moneyOk(r.amount_minor) && moneyOk(r.original_amount_minor) &&
+    optMoneyOk(r.counter_amount_minor) &&
+    optMoneyOk(r.accepted_amount_minor) &&
+    typeof r.currency_code === 'string' &&
+    CURRENCY_RE.test(r.currency_code) && boundedStr(r.message, 2000) &&
+    boundedStr(r.status, 32) &&
+    ['pending', 'countered', 'accepted', 'rejected', 'expired',
+      'auto_rejected'].includes(r.status as string) &&
+    optBoundedStr(r.auto_reject_reason, 64) &&
+    (r.countered_by === null || r.countered_by === undefined ||
+      r.countered_by === 'system' || cleanId(r.countered_by) !== null) &&
+    flag01(r.haggle_auto) && optClientId(r.client_offer_id) &&
+    optClientId(r.client_action_id) &&
+    boundedStr(r.decision_message, 2000) && optTsOk(r.decision_at) &&
+    (r.decision_by === null || r.decision_by === undefined ||
+      r.decision_by === 'system' || cleanId(r.decision_by) !== null) &&
+    boundedStr(r.history_json, 1048576) && tsOk(r.expires_at) &&
+    tsOk(r.created_at) && tsOk(r.updated_at);
+}
+function haggleRowSane(row: unknown): row is HaggleRuleRow {
+  if (!isPlainObj(row)) return false;
+  const r = row;
+  return cleanId(r.id) !== null && cleanId(r.listing_id) !== null &&
+    cleanId(r.seller_id) !== null &&
+    (r.mode === 'pct' || r.mode === 'floor') &&
+    (r.max_discount_pct === null || r.max_discount_pct === undefined ||
+      (typeof r.max_discount_pct === 'number' &&
+        Number.isFinite(r.max_discount_pct) &&
+        r.max_discount_pct > 0 && r.max_discount_pct <= 90)) &&
+    optMoneyOk(r.floor_price_minor) && flag01(r.auto_counter) &&
+    flag01(r.active) && tsOk(r.created_at) && tsOk(r.updated_at);
+}
+function viewingRowSane(row: unknown): row is ViewingRow {
+  if (!isPlainObj(row)) return false;
+  const r = row;
+  return cleanId(r.id) !== null && typeof r.country_code === 'string' &&
+    COUNTRY_RE.test(r.country_code) && cleanId(r.listing_id) !== null &&
+    boundedStr(r.listing_title, 500) && optCleanId(r.conversation_id) &&
+    cleanId(r.buyer_id) !== null && cleanId(r.seller_id) !== null &&
+    cleanId(r.proposer_id) !== null && tsOk(r.proposed_at) &&
+    boundedStr(r.place_name, 500) && optBoundedStr(r.note, 2000) &&
+    boundedStr(r.status, 32) &&
+    ['proposed', 'accepted', 'declined', 'cancelled', 'expired',
+      'completed', 'no_show_reported'].includes(r.status as string) &&
+    boundedStr(r.history_json, 1048576) &&
+    boundedStr(r.no_show_json, 4096) && optClientId(r.client_viewing_id) &&
+    (r.stake_tier === null || r.stake_tier === undefined ||
+      STAKE_TIERS.includes(r.stake_tier as number)) &&
+    optBoundedStr(r.stake_status, 32) && optTsOk(r.stake_dispute_until) &&
+    optBoundedStr(r.stake_dispute_json, 4096) &&
+    intRange(r.stake_code_attempts, 0, 1000) &&
+    optTsOk(r.buyer_checked_in_at) && optTsOk(r.seller_checked_in_at) &&
+    tsOk(r.created_at) && tsOk(r.updated_at);
+}
+function stakeRowSane(row: unknown): row is StakeRow {
+  if (!isPlainObj(row)) return false;
+  const r = row;
+  return cleanId(r.viewing_id) !== null &&
+    (r.role === 'buyer' || r.role === 'seller') &&
+    typeof r.country_code === 'string' && COUNTRY_RE.test(r.country_code) &&
+    cleanId(r.user_id) !== null &&
+    STAKE_TIERS.includes(r.amount as number) &&
+    boundedStr(r.status, 32) &&
+    ['held', 'checked_in', 'placing', 'pending_burn', 'disputed',
+      'refunded', 'burned'].includes(r.status as string) &&
+    optBoundedStr(r.code_hash, 128) && tsOk(r.placed_at) &&
+    optTsOk(r.checkin_at) && flag01(r.mutual_confirmed) &&
+    optTsOk(r.settled_at);
+}
+function dealRowSane(row: unknown): row is DealRow {
+  if (!isPlainObj(row)) return false;
+  const r = row;
+  return cleanId(r.id) !== null && typeof r.country_code === 'string' &&
+    COUNTRY_RE.test(r.country_code) && cleanId(r.listing_id) !== null &&
+    boundedStr(r.listing_title, 500) && optCleanId(r.category_id) &&
+    optCleanId(r.city_id) && cleanId(r.seller_id) !== null &&
+    cleanId(r.buyer_id) !== null && cleanId(r.initiator_id) !== null &&
+    optMoneyOk(r.asking_price_minor) && moneyOk(r.final_price_minor) &&
+    (r.currency_code === null || r.currency_code === undefined ||
+      (typeof r.currency_code === 'string' &&
+        CURRENCY_RE.test(r.currency_code))) &&
+    boundedStr(r.status, 32) &&
+    ['pending', 'confirmed', 'rejected', 'cancelled', 'expired']
+      .includes(r.status as string) &&
+    boundedStr(r.consent_json, 65536) && boundedStr(r.source, 64) &&
+    optCleanId(r.receipt_id) && optBoundedStr(r.condition, 32) &&
+    optClientId(r.client_deal_id) && boundedStr(r.history_json, 1048576) &&
+    optTsOk(r.confirmed_at) && optTsOk(r.expires_at) &&
+    optBoundedStr(r.delivery_pin_hash, 128) &&
+    optBoundedStr(r.delivery_pin_salt, 128) &&
+    optCleanId(r.delivery_pin_created_by) &&
+    optTsOk(r.delivery_pin_expires_at) &&
+    intRange(r.delivery_attempts, 0, 1000) && optTsOk(r.delivered_at) &&
+    optCleanId(r.delivered_by) && tsOk(r.created_at) && tsOk(r.updated_at);
+}
+function ratingRowSane(row: unknown): row is DealRatingRow {
+  if (!isPlainObj(row)) return false;
+  const r = row;
+  return cleanId(r.id) !== null && typeof r.country_code === 'string' &&
+    COUNTRY_RE.test(r.country_code) && cleanId(r.deal_id) !== null &&
+    cleanId(r.listing_id) !== null && boundedStr(r.listing_title, 500) &&
+    cleanId(r.author_id) !== null && cleanId(r.subject_id) !== null &&
+    (r.role === 'buyer' || r.role === 'seller') &&
+    intRange(r.stars, 1, 5) && boundedStr(r.comment, 2000) &&
+    flag01(r.would_deal_again) &&
+    (r.status === 'hidden' || r.status === 'revealed') &&
+    tsOk(r.window_closes_at) && optTsOk(r.revealed_at) &&
+    tsOk(r.created_at) && tsOk(r.updated_at);
+}
+function receiptRowSane(row: unknown): row is ReceiptRow {
+  if (!isPlainObj(row)) return false;
+  const r = row;
+  return cleanId(r.id) !== null && typeof r.country_code === 'string' &&
+    COUNTRY_RE.test(r.country_code) && cleanId(r.listing_id) !== null &&
+    boundedStr(r.listing_title, 500) && optCleanId(r.category_id) &&
+    optCleanId(r.city_id) && cleanId(r.seller_id) !== null &&
+    cleanId(r.buyer_id) !== null && cleanId(r.initiator_id) !== null &&
+    optMoneyOk(r.asking_price_minor) && moneyOk(r.final_price_minor) &&
+    boundedStr(r.condition, 32) &&
+    (r.currency_code === null || r.currency_code === undefined ||
+      (typeof r.currency_code === 'string' &&
+        CURRENCY_RE.test(r.currency_code))) &&
+    boundedStr(r.status, 32) &&
+    ['pending', 'confirmed', 'cancelled', 'expired']
+      .includes(r.status as string) &&
+    boundedStr(r.code_hash, 128) && intRange(r.code_attempts, 0, 1000) &&
+    flag01(r.code_locked) && boundedStr(r.confirmations_json, 8192) &&
+    boundedStr(r.consent_json, 65536) && optClientId(r.client_receipt_id) &&
+    boundedStr(r.history_json, 1048576) && intRange(r.version, 0, 1000000) &&
+    optTsOk(r.confirmed_at) && optCleanId(r.deal_confirmation_id) &&
+    tsOk(r.expires_at) && tsOk(r.created_at) && tsOk(r.updated_at);
+}
+function storyRowSane(row: unknown): row is StoryRow {
+  if (!isPlainObj(row)) return false;
+  const r = row;
+  return cleanId(r.id) !== null && typeof r.country_code === 'string' &&
+    COUNTRY_RE.test(r.country_code) && cleanId(r.listing_id) !== null &&
+    optCleanId(r.category_id) && optCleanId(r.city_id) &&
+    optMoneyOk(r.final_price_minor) && optMoneyOk(r.asking_price_minor) &&
+    (r.currency_code === null || r.currency_code === undefined ||
+      (typeof r.currency_code === 'string' &&
+        CURRENCY_RE.test(r.currency_code))) &&
+    (r.days_to_sell === null || r.days_to_sell === undefined ||
+      intRange(r.days_to_sell, 0, 100000)) &&
+    boundedStr(r.note, 2000) && tsOk(r.created_at) && tsOk(r.updated_at);
+}
+function cardRowSane(row: unknown): row is DealCardRow {
+  if (!isPlainObj(row)) return false;
+  const r = row;
+  return cleanId(r.id) !== null && typeof r.country_code === 'string' &&
+    COUNTRY_RE.test(r.country_code) && cleanId(r.seller_id) !== null &&
+    cleanId(r.category_id) !== null && optCleanId(r.city_id) &&
+    optBoundedStr(r.slug, 200) && boundedStr(r.title, 500) &&
+    moneyOk(r.price_minor) && (r.price_minor as number) > 0 &&
+    typeof r.currency_code === 'string' &&
+    CURRENCY_RE.test(r.currency_code) && boundedStr(r.price_type, 32) &&
+    optBoundedStr(r.condition, 32) && boundedStr(r.attrs_json, 65536) &&
+    tsOk(r.created_at) && optTsOk(r.published_at);
+}
+const mustRow = <T,>(row: T | null, ok: boolean): T => {
+  if (!row || !ok) throw new Error('internal_error');
+  return row;
+};
+
 async function readBody(request: Request): Promise<Body | null> {
+  const declared = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > 131072) return null;
   try {
     const text = await request.text();
     if (text.length > 131072) return null;
@@ -75,42 +411,88 @@ async function readBody(request: Request): Promise<Body | null> {
 async function requireActor(
   request: Request, env: Env, pathname: string,
 ): Promise<Actor | { error: Response }> {
-  const auth = await authenticateRequest(request, env);
+  const auth: unknown = await authenticateRequest(request, env);
+  if (!isPlainObj(auth) || typeof auth.state !== 'string') {
+    return { error: internalError() };
+  }
+  const authError = (): Response => {
+    let body: unknown;
+    try { body = authRequiredBody('phase4_offers', pathname); }
+    catch { body = null; }
+    const safe = isPlainObj(body) &&
+      JSON.stringify(body).length <= 1000 ? body
+      : { detail: 'auth_required', code: 'auth_required',
+          action: 'phase4_offers', return_to: pathname };
+    return jsonNoStore(safe, 401);
+  };
   if (auth.state === 'none' || auth.state === 'invalid') {
-    return { error: jsonNoStore(authRequiredBody('phase4_offers', pathname), 401) };
+    return { error: authError() };
   }
   if (auth.state === 'unverifiable') {
     return { error: err(503, 'provider_not_configured') };
   }
+  if (auth.state !== 'valid' || !isPlainObj(auth.claims) ||
+      cleanId(auth.claims.sub) === null) {
+    return { error: authError() };
+  }
+  const sub = auth.claims.sub as string;
   const claimsCountry = parseCountryCode(auth.claims.country);
-  const db = claimsCountry !== null && isSupportedCountry(claimsCountry)
+  if (auth.claims.country !== undefined && auth.claims.country !== null &&
+      (claimsCountry === null || !isSupportedCountry(claimsCountry))) {
+    return { error: authError() };
+  }
+  const db: unknown = claimsCountry !== null
     ? dbForCountry(env, claimsCountry) : env.DB;
   if (!db) return { error: err(503, 'db_not_configured') };
-  const user = await db.prepare(
+  if (!dbShapeOk(db)) return { error: internalError() };
+  const user: unknown = await (db as D1Database).prepare(
     'SELECT id, country_code, display_name, role, status, deleted_at, ' +
     'email_verified_at, phone_verified_at FROM users WHERE id = ?',
-  ).bind(auth.claims.sub).first<UserRow>();
-  if (!user || user.deleted_at !== null) {
-    return { error: jsonNoStore(authRequiredBody('phase4_offers', pathname), 401) };
+  ).bind(sub).first<UserRow>();
+  if (!isPlainObj(user) || user.id !== sub ||
+      typeof user.country_code !== 'string' ||
+      !COUNTRY_RE.test(user.country_code) ||
+      !boundedStr(user.display_name, 200) ||
+      !boundedStr(user.role, 32) || !boundedStr(user.status, 32) ||
+      !optTsOk(user.deleted_at) || !optTsOk(user.email_verified_at) ||
+      !optTsOk(user.phone_verified_at)) {
+    return user === null || !isPlainObj(user) || user.id !== sub ||
+      (user.deleted_at !== null && user.deleted_at !== undefined)
+      ? { error: authError() } : { error: internalError() };
+  }
+  if (user.deleted_at !== null && user.deleted_at !== undefined) {
+    return { error: authError() };
   }
   if (user.status !== 'active') return { error: err(403, 'account_not_active') };
-  if (!isSupportedCountry(user.country_code)) {
+  if (!isSupportedCountry(user.country_code) ||
+      (claimsCountry !== null && user.country_code !== claimsCountry)) {
     return { error: err(403, 'account_country_unsupported') };
   }
-  return { user, db: dbForCountry(env, user.country_code) ?? db, country: user.country_code };
+  const actorDb: unknown = dbForCountry(env, user.country_code) ?? db;
+  if (!dbShapeOk(actorDb)) return { error: internalError() };
+  return { user: user as unknown as UserRow,
+    db: actorDb as D1Database, country: user.country_code };
 }
-const isActor = (v: Actor | { error: Response }): v is Actor => !('error' in v);
+const isActor = (v: Actor | { error: Response }): v is Actor =>
+  v !== null && typeof v === 'object' && !('error' in v);
 
-/** Client country (query or body) must equal the account country. */
+/** Client country (query or body) must equal the account country.
+ *  Malformed/huge/object values are bounded, never echoed verbatim. */
 function countrySwitchError(actor: Actor, url: URL, body: Body): Response | null {
   const raw: unknown[] = [];
   for (const name of ['country', 'country_code', 'cc']) {
     raw.push(...url.searchParams.getAll(name));
     if (body[name] !== undefined) raw.push(body[name]);
   }
-  const distinct = [...new Set(raw
-    .filter((v) => v !== null && String(v).trim() !== '')
-    .map((v) => String(v).trim().toUpperCase()))];
+  const values: string[] = [];
+  for (const v of raw) {
+    if (v === null || v === undefined) continue;
+    if (typeof v !== 'string' || v.trim().length > 8 || CTRL_RE.test(v)) {
+      return err(400, 'country_unsupported', { country: null });
+    }
+    if (v.trim() !== '') values.push(v.trim().toUpperCase());
+  }
+  const distinct = [...new Set(values)];
   if (distinct.length > 1) return err(400, 'country_conflict', { countries: distinct });
   const cc = distinct[0];
   if (cc === undefined) return null;
@@ -126,7 +508,8 @@ const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 function clientId(body: Body, name: string): string | null | 'invalid' {
   const v = body[name];
   if (v === undefined || v === null || v === '') return null;
-  if (typeof v !== 'string' || v.trim().length < 8 || v.trim().length > 100) return 'invalid';
+  if (typeof v !== 'string' || v.trim().length < 8 || v.trim().length > 100
+    || CTRL_RE.test(v) || v.includes('/') || v.includes('\\')) return 'invalid';
   return v.trim();
 }
 /** Major amount (legacy float) or *_minor int -> minor units. */
@@ -144,7 +527,8 @@ function moneyMinor(body: Body, majorName: string, minorName: string,
   if (typeof major !== 'number' || !Number.isFinite(major) || major <= 0
     || major > opts.maxMajor) return null;
   if (opts.minMajorExclusive !== undefined && major <= opts.minMajorExclusive) return null;
-  return Math.round(major * 100);
+  const rounded = Math.round(major * 100);
+  return rounded > 0 && rounded <= opts.maxMajor * 100 ? rounded : null;
 }
 const major = (minor: number | null): number | null =>
   minor === null ? null : minor / 100;
@@ -152,13 +536,10 @@ function intIn(v: unknown, lo: number, hi: number, fallback: number): number | n
   if (v === undefined || v === null) return fallback;
   return typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : null;
 }
-function parseJson<T>(text: string | null, fallback: T): T {
-  if (!text) return fallback;
-  try { return JSON.parse(text) as T; } catch { return fallback; }
-}
+
 type HistoryEntry = { action: string; by: string; at: number; amount_minor?: number };
 const historyOf = (row: { history_json: string }): HistoryEntry[] =>
-  parseJson<HistoryEntry[]>(row.history_json, []);
+  historySafe(row);
 const pushHistory = (row: { history_json: string }, e: HistoryEntry): string =>
   JSON.stringify([...historyOf(row), e]);
 
@@ -186,6 +567,7 @@ const timingSafeEqual = (a: string, b: string): boolean => {
 
 async function notify(actor: Actor, userId: string, kind: string,
   deepLink: string, dedupeKey: string, params: Body): Promise<void> {
+  if (cleanId(userId) === null) return;
   await actor.db.prepare(
     'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
     'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
@@ -199,7 +581,8 @@ async function blockedBetween(actor: Actor, a: string, b: string): Promise<boole
     'SELECT 1 AS x FROM blocks WHERE country_code = ? AND ' +
     '((blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)) LIMIT 1',
   ).bind(actor.country, a, b, b, a).first<{ x: number }>();
-  return row !== null;
+  if (row === null) return false;
+  return true; // any present row blocks; malformed rows fail closed
 }
 async function blockedIds(actor: Actor): Promise<Set<string>> {
   const { results } = await actor.db.prepare(
@@ -207,19 +590,22 @@ async function blockedIds(actor: Actor): Promise<Set<string>> {
     'UNION SELECT blocker_id AS id FROM blocks WHERE blocked_id = ? AND country_code = ?',
   ).bind(actor.user.id, actor.country, actor.user.id, actor.country)
     .all<{ id: string }>();
-  return new Set(results.map((r) => r.id));
+  return new Set(safeResults<{ id: string }>(results, 1000)
+    .map((r) => r?.id).filter((id): id is string => cleanId(id) !== null));
 }
 
 const LISTING_COLS = 'id, country_code, seller_id, title, price_minor, ' +
   'currency_code, status, category_id, city_id, attrs_json, created_at, deleted_at';
 async function loadListing(actor: Actor, listingId: string): Promise<ListingRow | null> {
-  return actor.db.prepare(
+  const row: unknown = await actor.db.prepare(
     `SELECT ${LISTING_COLS} FROM listings WHERE id = ? AND country_code = ? ` +
     'AND deleted_at IS NULL',
   ).bind(listingId, actor.country).first<ListingRow>();
+  return listingRowSane(row) && row.id === listingId &&
+    row.country_code === actor.country ? row : null;
 }
 function listingAttrs(listing: ListingRow): Body {
-  return parseJson<Body>(listing.attrs_json, {});
+  return parseJsonObj(listing.attrs_json);
 }
 function listingMode(listing: ListingRow): string {
   const mode = listingAttrs(listing).listing_mode;
@@ -231,7 +617,7 @@ async function counterpartyOk(actor: Actor, userId: string): Promise<boolean> {
     'SELECT id FROM users WHERE id = ? AND country_code = ? AND deleted_at IS NULL ' +
     "AND status = 'active'",
   ).bind(userId, actor.country).first<{ id: string }>();
-  return row !== null;
+  return isPlainObj(row) && row.id === userId;
 }
 /** Resolve seller/buyer pair for a listing + counterparty (deal/receipt). */
 async function resolveParties(actor: Actor, listing: ListingRow,
@@ -301,15 +687,20 @@ interface HaggleRuleRow {
   auto_counter: number; active: number; created_at: number; updated_at: number;
 }
 function haggleFloorMinor(rule: HaggleRuleRow, askingMinor: number | null): number | null {
-  if (rule.active !== 1 || askingMinor === null || askingMinor <= 0) return null;
-  if (rule.mode === 'pct' && rule.max_discount_pct !== null) {
+  if (!haggleRowSane(rule) || rule.active !== 1 ||
+      askingMinor === null || !moneyOk(askingMinor) || askingMinor <= 0) return null;
+  if (rule.mode === 'pct' && rule.max_discount_pct !== null &&
+      rule.max_discount_pct !== undefined) {
     return Math.round(askingMinor * (100 - rule.max_discount_pct) / 100);
   }
-  if (rule.floor_price_minor !== null) return Math.min(rule.floor_price_minor, askingMinor);
+  if (rule.floor_price_minor !== null && rule.floor_price_minor !== undefined) {
+    return Math.min(rule.floor_price_minor, askingMinor);
+  }
   return null;
 }
 function haggleView(rule: HaggleRuleRow | null, listing: ListingRow, owner: boolean): Body {
-  if (!rule || rule.active !== 1) return { listing_id: listing.id, enabled: false };
+  if (!rule || !haggleRowSane(rule) || rule.listing_id !== listing.id ||
+      rule.active !== 1) return { listing_id: listing.id, enabled: false };
   if (!owner) {
     // Buyers learn only that structured haggle exists; the floor/pct
     // would just move every offer to the floor.
@@ -326,7 +717,7 @@ function haggleView(rule: HaggleRuleRow | null, listing: ListingRow, owner: bool
 
 async function createOffer(actor: Actor, listingId: string, body: Body): Promise<Response> {
   const amountMinor = moneyMinor(body, 'amount', 'amount_minor', { maxMajor: 1_000_000_000 });
-  const message = str(body.message);
+  const message = cleanText(body.message);
   const expiresHours = intIn(body.expires_in_hours, 1, 720, 72);
   const cid = clientId(body, 'client_offer_id');
   if (amountMinor === null) return invalid('amount_invalid');
@@ -343,11 +734,16 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
     "SELECT id FROM listing_reservations WHERE listing_id = ? AND country_code = ? " +
     "AND status = 'reserved' AND expires_at > ? AND buyer_id <> ? LIMIT 1",
   ).bind(listingId, actor.country, Date.now(), actor.user.id).first<{ id: string }>();
-  if (reserved) return err(409, 'listing_reserved_for_other');
+  if (reserved) return err(409, 'listing_reserved_for_other'); // present row fails closed
   if (cid !== null) {
     const replay = await actor.db.prepare(
       'SELECT * FROM listing_offers WHERE buyer_id = ? AND client_offer_id = ?',
     ).bind(actor.user.id, cid).first<OfferRow>();
+    if (replay && (!offerRowSane(replay) ||
+        replay.buyer_id !== actor.user.id ||
+        replay.country_code !== actor.country)) {
+      return err(409, 'client_offer_id_conflict');
+    }
     if (replay) {
       if (replay.listing_id !== listingId
         || replay.original_amount_minor !== amountMinor
@@ -365,11 +761,18 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
     "SELECT id FROM listing_offers WHERE listing_id = ? AND buyer_id = ? " +
     "AND status = 'countered'",
   ).bind(listingId, actor.user.id).first<{ id: string }>();
-  if (countered) return err(409, 'counter_offer_open');
+  if (countered) return err(409, 'counter_offer_open'); // present row fails closed
   const existing = await actor.db.prepare(
     "SELECT * FROM listing_offers WHERE listing_id = ? AND buyer_id = ? " +
     "AND status = 'pending'",
   ).bind(listingId, actor.user.id).first<OfferRow>();
+  if (existing && (!offerRowSane(existing) ||
+      existing.listing_id !== listingId ||
+      existing.buyer_id !== actor.user.id ||
+      existing.country_code !== actor.country ||
+      existing.seller_id !== listing.seller_id)) {
+    return err(409, 'offer_state_changed');
+  }
 
   // Structured haggle / minimum-offer floor: auto-counter or politely
   // decline below the hidden floor; the floor itself is never revealed
@@ -377,24 +780,28 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
   const rule = await actor.db.prepare(
     'SELECT * FROM haggle_rules WHERE listing_id = ? AND country_code = ? AND active = 1',
   ).bind(listingId, actor.country).first<HaggleRuleRow>();
+  const ruleOk = rule && haggleRowSane(rule) &&
+    rule.listing_id === listingId && rule.seller_id === listing.seller_id
+    ? rule : null;
   const attrs = listingAttrs(listing);
   const minOfferMinor = typeof attrs.min_offer_amount === 'number'
     && Number.isFinite(attrs.min_offer_amount) && attrs.min_offer_amount > 0
+    && attrs.min_offer_amount <= 1_000_000_000
     ? Math.round(attrs.min_offer_amount * 100) : null;
-  let floor = rule ? haggleFloorMinor(rule, listing.price_minor) : null;
+  let floor = ruleOk ? haggleFloorMinor(ruleOk, listing.price_minor) : null;
   if (floor !== null && minOfferMinor !== null) floor = Math.max(floor, minOfferMinor);
   const haggleIntervenes = floor !== null && amountMinor < floor;
   const belowMin = !haggleIntervenes && minOfferMinor !== null && amountMinor < minOfferMinor;
   if (haggleIntervenes || belowMin) {
     let outcome: 'counter' | 'decline' = 'decline';
     let counterMinor: number | null = null;
-    if (haggleIntervenes && rule && rule.auto_counter === 1
+    if (haggleIntervenes && ruleOk && ruleOk.auto_counter === 1
       && listing.price_minor !== null && floor !== null) {
       const recent = await actor.db.prepare(
         'SELECT COUNT(*) AS n FROM haggle_events WHERE listing_id = ? AND buyer_id = ? ' +
         "AND outcome = 'counter' AND created_at >= ?",
       ).bind(listingId, actor.user.id, now - 7 * DAY).first<{ n: number }>();
-      if ((recent?.n ?? 0) < 3) {
+      if (countOf(recent) < 3) {
         outcome = 'counter';
         counterMinor = Math.min(listing.price_minor,
           Math.max(floor, Math.round((amountMinor + listing.price_minor) / 2)));
@@ -445,8 +852,11 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
         "?, ?, 'system', ?, ?, ?, ?)",
       ).bind(id, ...values).run();
     }
-    const row = await actor.db.prepare('SELECT * FROM listing_offers WHERE id = ?')
-      .bind(id).first<OfferRow>();
+    const row = mustRow(await actor.db.prepare(
+      'SELECT * FROM listing_offers WHERE id = ?')
+      .bind(id).first<OfferRow>(), true);
+    if (!offerRowSane(row) || row.id !== id ||
+        row.country_code !== actor.country) throw new Error('internal_error');
     await notify(actor, actor.user.id, 'listing_offer_update', `/listing/${listingId}`,
       `offer:${id}:${status}:${now}`, { listing_id: listingId, offer_id: id, status });
     const view: Body = { ...offerView(row as OfferRow) };
@@ -468,8 +878,11 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
       'updated_at = ? WHERE id = ? AND status = \'pending\'',
     ).bind(amountMinor, amountMinor, message, cid, history, expiresAt, now,
       existing.id).run();
-    const row = await actor.db.prepare('SELECT * FROM listing_offers WHERE id = ?')
-      .bind(existing.id).first<OfferRow>();
+    const row = mustRow(await actor.db.prepare(
+      'SELECT * FROM listing_offers WHERE id = ?')
+      .bind(existing.id).first<OfferRow>(), true);
+    if (!offerRowSane(row) || row.id !== existing.id ||
+        row.country_code !== actor.country) throw new Error('internal_error');
     await notify(actor, listing.seller_id, 'listing_offer', `/listing/${listingId}`,
       `offer:${existing.id}:revise:${now}`,
       { listing_id: listingId, offer_id: existing.id, amount_minor: amountMinor });
@@ -485,8 +898,11 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
     amountMinor, amountMinor, listing.currency_code, message, cid,
     JSON.stringify([{ action: 'create', by: actor.user.id, at: now, amount_minor: amountMinor }]),
     expiresAt, now, now).run();
-  const row = await actor.db.prepare('SELECT * FROM listing_offers WHERE id = ?')
-    .bind(id).first<OfferRow>();
+  const row = mustRow(await actor.db.prepare(
+    'SELECT * FROM listing_offers WHERE id = ?')
+    .bind(id).first<OfferRow>(), true);
+  if (!offerRowSane(row) || row.id !== id ||
+      row.country_code !== actor.country) throw new Error('internal_error');
   await notify(actor, listing.seller_id, 'listing_offer', `/listing/${listingId}`,
     `offer:${id}:create`, { listing_id: listingId, offer_id: id, amount_minor: amountMinor });
   return jsonNoStore(offerView(row as OfferRow));
@@ -502,13 +918,19 @@ async function listListingOffers(actor: Actor, listingId: string): Promise<Respo
   ).bind(listingId, actor.country).all<OfferRow>();
   const now = Date.now();
   const items: Body[] = [];
-  for (const row of results) items.push(offerView(await lazyExpireOffer(actor, row, now)));
+  for (const row of safeResults<OfferRow>(results, 200)) {
+    if (!offerRowSane(row) || row.listing_id !== listingId ||
+        row.country_code !== actor.country ||
+        row.seller_id !== actor.user.id) continue;
+    items.push(offerView(await lazyExpireOffer(actor, row, now)));
+  }
   return jsonNoStore(items);
 }
 
 async function myOffers(actor: Actor, url: URL): Promise<Response> {
   const role = url.searchParams.get('role') ?? 'all';
-  if (!['all', 'buyer', 'seller'].includes(role)) return err(400, 'role_invalid');
+  if (repeatedDiffers(url, 'role') ||
+      !['all', 'buyer', 'seller'].includes(role)) return err(400, 'role_invalid');
   const where = role === 'buyer' ? 'buyer_id = ?'
     : role === 'seller' ? 'seller_id = ?' : '(buyer_id = ? OR seller_id = ?)';
   const binds = role === 'all'
@@ -520,7 +942,10 @@ async function myOffers(actor: Actor, url: URL): Promise<Response> {
   ).bind(...binds).all<OfferRow>();
   const now = Date.now();
   const items: Body[] = [];
-  for (const raw of results) {
+  for (const raw of safeResults<OfferRow>(results, 100)) {
+    if (!offerRowSane(raw) || raw.country_code !== actor.country ||
+        (raw.buyer_id !== actor.user.id &&
+          raw.seller_id !== actor.user.id)) continue;
     const row = await lazyExpireOffer(actor, raw, now);
     const listing = await loadListing(actor, row.listing_id);
     if (!listing) continue;
@@ -539,7 +964,7 @@ async function myOffers(actor: Actor, url: URL): Promise<Response> {
 async function decideOffer(actor: Actor, offerId: string, body: Body): Promise<Response> {
   const action = str(body.action);
   if (!['accept', 'reject', 'counter'].includes(action)) return invalid('action_invalid');
-  const message = str(body.message);
+  const message = cleanText(body.message);
   if (message.length > 1000) return invalid('message_too_long');
   const cid = clientId(body, 'client_action_id');
   if (cid === 'invalid') return invalid('client_action_id_invalid');
@@ -550,7 +975,9 @@ async function decideOffer(actor: Actor, offerId: string, body: Body): Promise<R
   const found = await actor.db.prepare(
     'SELECT * FROM listing_offers WHERE id = ? AND country_code = ?',
   ).bind(offerId, actor.country).first<OfferRow>();
-  if (!found || (actor.user.id !== found.seller_id && actor.user.id !== found.buyer_id)) {
+  if (!found || !offerRowSane(found) || found.id !== offerId ||
+      found.country_code !== actor.country ||
+      (actor.user.id !== found.seller_id && actor.user.id !== found.buyer_id)) {
     return notFound('offer');
   }
   if (cid !== null && found.client_action_id === cid) {
@@ -590,9 +1017,12 @@ async function decideOffer(actor: Actor, offerId: string, body: Body): Promise<R
     message, now, actor.user.id, cid, history,
     action === 'counter' ? now + 72 * HOUR : offer.expires_at,
     now, offerId, offer.status).run();
-  if ((claim.meta?.changes ?? 0) === 0) return err(409, 'offer_state_changed');
-  const row = await actor.db.prepare('SELECT * FROM listing_offers WHERE id = ?')
-    .bind(offerId).first<OfferRow>();
+  if (changesOf(claim) === 0) return err(409, 'offer_state_changed');
+  const row = mustRow(await actor.db.prepare(
+    'SELECT * FROM listing_offers WHERE id = ?')
+    .bind(offerId).first<OfferRow>(), true);
+  if (!offerRowSane(row) || row.id !== offerId ||
+      row.country_code !== actor.country) throw new Error('internal_error');
   const recipient = isSeller ? offer.buyer_id : offer.seller_id;
   await notify(actor, recipient, 'listing_offer_update', `/listing/${offer.listing_id}`,
     `offer:${offerId}:${status}:${now}`,
@@ -632,6 +1062,11 @@ async function setHaggleRule(actor: Actor, listingId: string, body: Body): Promi
   const existing = await actor.db.prepare(
     'SELECT * FROM haggle_rules WHERE listing_id = ?',
   ).bind(listingId).first<HaggleRuleRow>();
+  if (existing && (!haggleRowSane(existing) ||
+      existing.listing_id !== listingId ||
+      existing.seller_id !== actor.user.id)) {
+    return err(409, 'haggle_rule_conflict');
+  }
   if (existing) {
     await actor.db.prepare(
       'UPDATE haggle_rules SET mode = ?, max_discount_pct = ?, floor_price_minor = ?, ' +
@@ -647,6 +1082,8 @@ async function setHaggleRule(actor: Actor, listingId: string, body: Body): Promi
   }
   const rule = await actor.db.prepare('SELECT * FROM haggle_rules WHERE listing_id = ?')
     .bind(listingId).first<HaggleRuleRow>();
+  if (rule && (!haggleRowSane(rule) || rule.listing_id !== listingId ||
+      rule.seller_id !== actor.user.id)) throw new Error('internal_error');
   return jsonNoStore(haggleView(rule, listing, true));
 }
 
@@ -656,14 +1093,17 @@ async function getHaggleRule(actor: Actor, listingId: string): Promise<Response>
   const rule = await actor.db.prepare(
     'SELECT * FROM haggle_rules WHERE listing_id = ? AND country_code = ?',
   ).bind(listingId, actor.country).first<HaggleRuleRow>();
-  return jsonNoStore(haggleView(rule, listing, listing.seller_id === actor.user.id));
+  const ruleOk = rule && haggleRowSane(rule) &&
+    rule.listing_id === listingId && rule.seller_id === listing.seller_id
+    ? rule : null;
+  return jsonNoStore(haggleView(ruleOk, listing, listing.seller_id === actor.user.id));
 }
 
 async function deleteHaggleRule(actor: Actor, listingId: string): Promise<Response> {
   const res = await actor.db.prepare(
     'DELETE FROM haggle_rules WHERE listing_id = ? AND seller_id = ? AND country_code = ?',
   ).bind(listingId, actor.user.id, actor.country).run();
-  if ((res.meta?.changes ?? 0) === 0) return notFound('haggle_rule');
+  if (changesOf(res) === 0) return notFound('haggle_rule');
   return jsonNoStore({ listing_id: listingId, enabled: false });
 }
 
@@ -697,7 +1137,7 @@ async function offerToInterested(actor: Actor, listingId: string, body: Body): P
   if (finalMinor <= 0 || finalMinor >= listing.price_minor) {
     return invalid('seller_offer_must_be_below_asking');
   }
-  const message = maskContact(str(body.message)).slice(0, 500);
+  const message = maskSafe(cleanText(body.message)).slice(0, 500);
   const expiresHours = intIn(body.expires_in_hours, 1, 336, 72);
   if (expiresHours === null) return invalid('expires_in_hours_invalid');
   const now = Date.now();
@@ -705,7 +1145,8 @@ async function offerToInterested(actor: Actor, listingId: string, body: Body): P
     'SELECT created_at FROM seller_offers WHERE listing_id = ? AND seller_id = ? ' +
     'ORDER BY created_at DESC LIMIT 1',
   ).bind(listingId, actor.user.id).first<{ created_at: number }>();
-  if (last && now - last.created_at < 7 * DAY) return err(429, 'seller_offer_cooldown');
+  if (last && (!isPlainObj(last) || !tsOk(last.created_at) ||
+      now - last.created_at < 7 * DAY)) return err(429, 'seller_offer_cooldown');
   // Interested = favorite / prior offer in this country (watches and
   // price-alerts land in Phase 6; their tables do not exist yet).
   const { results: interested } = await actor.db.prepare(
@@ -715,8 +1156,9 @@ async function offerToInterested(actor: Actor, listingId: string, body: Body): P
   ).bind(listingId, actor.country, listingId, actor.country).all<{ id: string }>();
   const blocked = await blockedIds(actor);
   const recipients: string[] = [];
-  for (const row of interested) {
-    if (row.id === actor.user.id || blocked.has(row.id)) continue;
+  for (const row of safeResults<{ id: string }>(interested, 400)) {
+    if (!isPlainObj(row) || cleanId(row.id) === null ||
+        row.id === actor.user.id || blocked.has(row.id)) continue;
     if (await counterpartyOk(actor, row.id)) recipients.push(row.id);
     if (recipients.length >= 200) break;
   }
@@ -769,9 +1211,21 @@ async function followerOffer(actor: Actor, listingId: string, body: Body): Promi
       'SELECT * FROM follower_offers WHERE seller_id = ? AND client_offer_id = ?',
     ).bind(actor.user.id, cid).first<Body>();
     if (replay) {
-      if (replay.listing_id !== listingId || replay.discount_pct !== pct
-        || replay.hours !== hours) return err(409, 'client_offer_id_conflict');
-      return jsonNoStore({ offer: replay, followers_notified: 0, idempotent_replay: true });
+      if (!isPlainObj(replay) || cleanId(replay.id) === null ||
+          replay.country_code !== actor.country ||
+          replay.seller_id !== actor.user.id ||
+          replay.listing_id !== listingId || replay.discount_pct !== pct
+          || replay.hours !== hours || !tsOk(replay.expires_at) ||
+          !tsOk(replay.created_at)) {
+        return err(409, 'client_offer_id_conflict');
+      }
+      return jsonNoStore({ offer: {
+        id: replay.id, country_code: replay.country_code,
+        listing_id: replay.listing_id, seller_id: replay.seller_id,
+        discount_pct: replay.discount_pct, hours: replay.hours,
+        client_offer_id: cid, expires_at: replay.expires_at,
+        created_at: replay.created_at,
+      }, followers_notified: 0, idempotent_replay: true });
     }
   }
   const now = Date.now();
@@ -788,8 +1242,9 @@ async function followerOffer(actor: Actor, listingId: string, body: Body): Promi
   ).bind(actor.user.id, actor.country).all<{ id: string }>();
   const blocked = await blockedIds(actor);
   let sent = 0;
-  for (const follower of followers) {
-    if (blocked.has(follower.id)) continue;
+  for (const follower of safeResults<{ id: string }>(followers, 200)) {
+    if (!isPlainObj(follower) || cleanId(follower.id) === null ||
+        blocked.has(follower.id)) continue;
     if (!(await counterpartyOk(actor, follower.id))) continue;
     await notify(actor, follower.id, 'follower_offer', `/listing/${listingId}`,
       `follower_offer:${id}:${follower.id}`,
@@ -834,14 +1289,17 @@ async function stakesOf(actor: Actor, viewingId: string): Promise<StakeRow[]> {
   const { results } = await actor.db.prepare(
     'SELECT * FROM viewing_stakes WHERE viewing_id = ? AND country_code = ?',
   ).bind(viewingId, actor.country).all<StakeRow>();
-  return results;
+  return safeResults<StakeRow>(results, 10).filter((row) =>
+    stakeRowSane(row) && row.viewing_id === viewingId &&
+    row.country_code === actor.country);
 }
 function stakeView(row: ViewingRow, stakes: StakeRow[], viewerId: string): Body | null {
   if (row.stake_tier === null) return null;
   const role = row.seller_id === viewerId ? 'seller' : 'buyer';
   const other = role === 'buyer' ? 'seller' : 'buyer';
   const party = (name: string): Body => {
-    const stake = stakes.find((s) => s.role === name);
+    const stake = stakes.find((s) => s.role === name &&
+      s.user_id === (name === 'buyer' ? row.buyer_id : row.seller_id));
     const checkedInAt = name === 'buyer' ? row.buyer_checked_in_at : row.seller_checked_in_at;
     if (!stake) return { staked: false, checked_in: checkedInAt !== null };
     return {
@@ -851,7 +1309,11 @@ function stakeView(row: ViewingRow, stakes: StakeRow[], viewerId: string): Body 
       mutual_confirmed: stake.mutual_confirmed === 1,
     };
   };
-  const dispute = parseJson<Body | null>(row.stake_dispute_json, null);
+  const disputeRaw = parseJsonObj(row.stake_dispute_json);
+  const dispute = (disputeRaw.by === row.buyer_id ||
+      disputeRaw.by === row.seller_id) &&
+      boundedStr(disputeRaw.status, 32)
+    ? disputeRaw : null;
   return {
     tier: row.stake_tier, status: row.stake_status,
     mine: party(role), theirs: party(other),
@@ -874,7 +1336,7 @@ async function viewingView(actor: Actor, row: ViewingRow): Promise<Body> {
     proposed_at_iso: new Date(row.proposed_at).toISOString(),
     place_name: row.place_name, note: row.note, status: row.status,
     history: historyOf(row),
-    no_show_reported_by: parseJson<string[]>(row.no_show_json, []),
+    no_show_reported_by: noShowSafe(row),
     stake: stakeView(row, await stakesOf(actor, row.id), actor.user.id),
     created_at: row.created_at, updated_at: row.updated_at,
     safety: { safety_url: '/safety', tip_codes: SAFETY_TIP_CODES },
@@ -885,7 +1347,9 @@ async function loadViewing(actor: Actor, viewingId: string,
   const row = await actor.db.prepare(
     'SELECT * FROM viewing_appointments WHERE id = ? AND country_code = ?',
   ).bind(viewingId, actor.country).first<ViewingRow>();
-  if (!row || (actor.user.id !== row.buyer_id && actor.user.id !== row.seller_id)) return null;
+  if (!row || !viewingRowSane(row) || row.id !== viewingId ||
+      row.country_code !== actor.country ||
+      (actor.user.id !== row.buyer_id && actor.user.id !== row.seller_id)) return null;
   if (!allowBlocked) {
     const other = row.buyer_id === actor.user.id ? row.seller_id : row.buyer_id;
     if (await blockedBetween(actor, actor.user.id, other)) return null;
@@ -897,7 +1361,9 @@ async function coinBalance(actor: Actor, userId: string): Promise<number> {
     'SELECT COALESCE(SUM(delta), 0) AS balance FROM coins_ledger ' +
     'WHERE user_id = ? AND country_code = ?',
   ).bind(userId, actor.country).first<{ balance: number }>();
-  return row?.balance ?? 0;
+  // Malformed ledger sums fail closed as zero earned coins.
+  return isPlainObj(row) && intRange(row.balance, 0, 1e9)
+    ? row.balance : 0;
 }
 /** Idempotent earned-coin move; returns false if the key already ran. */
 async function coinMove(actor: Actor, userId: string, delta: number,
@@ -905,7 +1371,12 @@ async function coinMove(actor: Actor, userId: string, delta: number,
   const existing = await actor.db.prepare(
     'SELECT id FROM coins_ledger WHERE idempotency_key = ?',
   ).bind(key).first<{ id: string }>();
-  if (existing) return false;
+  if (existing) {
+    if (!isPlainObj(existing) || cleanId(existing.id) === null) {
+      throw new Error('internal_error');
+    }
+    return false;
+  }
   const balance = await coinBalance(actor, userId);
   if (balance + delta < 0) throw new Error('coins_insufficient');
   await actor.db.prepare(
@@ -921,6 +1392,9 @@ async function refundStake(actor: Actor, row: ViewingRow, stake: StakeRow): Prom
   const hold = await actor.db.prepare(
     'SELECT id FROM coins_ledger WHERE idempotency_key = ?',
   ).bind(`meetup_stake_hold:${row.id}:${stake.user_id}`).first<{ id: string }>();
+  if (hold && (!isPlainObj(hold) || cleanId(hold.id) === null)) {
+    throw new Error('internal_error');
+  }
   if (hold) {
     await coinMove(actor, stake.user_id, stake.amount, 'meetup_stake_refund',
       row.id, `meetup_stake_refund:${row.id}:${stake.user_id}`);
@@ -953,7 +1427,7 @@ async function burnStake(actor: Actor, row: ViewingRow, stake: StakeRow): Promis
     ]);
   }
   const other = stake.role === 'buyer' ? row.seller_id : row.buyer_id;
-  const noShow = parseJson<string[]>(row.no_show_json, []);
+  const noShow = noShowSafe(row);
   if (!noShow.includes(other)) noShow.push(other);
   await actor.db.batch([
     actor.db.prepare(
@@ -988,7 +1462,10 @@ async function settleStakes(actor: Actor, row: ViewingRow): Promise<ViewingRow> 
     const fresh = await actor.db.prepare(
       'SELECT * FROM viewing_appointments WHERE id = ?',
     ).bind(row.id).first<ViewingRow>();
-    return fresh ?? row;
+    return fresh && viewingRowSane(fresh) && fresh.id === row.id &&
+      fresh.country_code === actor.country &&
+      fresh.buyer_id === row.buyer_id && fresh.seller_id === row.seller_id
+      ? fresh : row;
   }
   const graceEnd = row.proposed_at + 60 * 60_000;
   const checked = new Set<string>();
@@ -1006,9 +1483,12 @@ async function settleStakes(actor: Actor, row: ViewingRow): Promise<ViewingRow> 
         'WHERE id = ?',
       ).bind(now, row.id).run();
       const fresh = await actor.db.prepare(
-        'SELECT * FROM viewing_appointments WHERE id = ?',
-      ).bind(row.id).first<ViewingRow>();
-      return fresh ?? row;
+      'SELECT * FROM viewing_appointments WHERE id = ?',
+    ).bind(row.id).first<ViewingRow>();
+    return fresh && viewingRowSane(fresh) && fresh.id === row.id &&
+      fresh.country_code === actor.country &&
+      fresh.buyer_id === row.buyer_id && fresh.seller_id === row.seller_id
+      ? fresh : row;
     }
     return row;
   }
@@ -1033,9 +1513,12 @@ async function settleStakes(actor: Actor, row: ViewingRow): Promise<ViewingRow> 
   ).bind(pendingBurn ? 'pending_settlement' : 'settled',
     pendingBurn ? graceEnd + 48 * HOUR : row.stake_dispute_until, now, row.id).run();
   const fresh = await actor.db.prepare(
-    'SELECT * FROM viewing_appointments WHERE id = ?',
-  ).bind(row.id).first<ViewingRow>();
-  return fresh ?? row;
+      'SELECT * FROM viewing_appointments WHERE id = ?',
+    ).bind(row.id).first<ViewingRow>();
+    return fresh && viewingRowSane(fresh) && fresh.id === row.id &&
+      fresh.country_code === actor.country &&
+      fresh.buyer_id === row.buyer_id && fresh.seller_id === row.seller_id
+      ? fresh : row;
 }
 async function refundAllStakes(actor: Actor, row: ViewingRow): Promise<void> {
   if (row.stake_tier === null || row.stake_status === 'settled') return;
@@ -1051,24 +1534,33 @@ async function refundAllStakes(actor: Actor, row: ViewingRow): Promise<void> {
 
 async function proposeViewing(actor: Actor, body: Body): Promise<Response> {
   const listingId = str(body.listing_id);
-  const placeName = str(body.place_name);
-  const noteRaw = str(body.note);
+  const placeName = cleanText(body.place_name);
+  const noteRaw = cleanText(body.note);
   const cid = clientId(body, 'client_viewing_id');
-  if (!listingId || listingId.length > 80) return invalid('listing_id_invalid');
+  if (cleanId(listingId, 80) === null) return invalid('listing_id_invalid');
   if (placeName.length < 3 || placeName.length > 120) return invalid('place_name_invalid');
   if (noteRaw.length > 500) return invalid('note_too_long');
   if (cid === 'invalid') return invalid('client_viewing_id_invalid');
-  const proposedAt = typeof body.proposed_at === 'number'
-    ? body.proposed_at
-    : typeof body.proposed_at === 'string' ? Date.parse(body.proposed_at) : NaN;
-  if (!Number.isFinite(proposedAt)) return invalid('proposed_at_invalid');
+  const proposedRaw = body.proposed_at;
+  const proposedAt = typeof proposedRaw === 'number' &&
+      Number.isInteger(proposedRaw)
+    ? proposedRaw
+    : typeof proposedRaw === 'string' && proposedRaw.trim().length <= 40 &&
+      /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:?\d{2})?)?$/
+        .test(proposedRaw.trim())
+      ? Date.parse(proposedRaw.trim()) : NaN;
+  if (!Number.isFinite(proposedAt) || !Number.isInteger(proposedAt)) {
+    return invalid('proposed_at_invalid');
+  }
   if (cid !== null) {
     const replay = await actor.db.prepare(
       'SELECT * FROM viewing_appointments WHERE proposer_id = ? AND client_viewing_id = ?',
     ).bind(actor.user.id, cid).first<ViewingRow>();
     if (replay) {
-      if (replay.listing_id !== listingId || replay.proposed_at !== proposedAt
-        || replay.place_name !== maskContact(placeName)) {
+      if (!viewingRowSane(replay) || replay.proposer_id !== actor.user.id ||
+          replay.country_code !== actor.country ||
+          replay.listing_id !== listingId || replay.proposed_at !== proposedAt
+          || replay.place_name !== maskSafe(placeName)) {
         return err(409, 'client_viewing_id_conflict');
       }
       return jsonNoStore({ ...await viewingView(actor, replay), idempotent_replay: true });
@@ -1083,19 +1575,26 @@ async function proposeViewing(actor: Actor, body: Body): Promise<Response> {
   const now = Date.now();
   if (proposedAt < now + 30 * 60_000) return invalid('proposed_at_too_soon');
   if (proposedAt > now + 30 * DAY) return invalid('proposed_at_too_far');
-  if (maskContact(placeName) !== placeName) return invalid('place_name_contact_info');
+  if (maskSafe(placeName) !== placeName) return invalid('place_name_contact_info');
   let conversationId: string | null = null;
   const convoRaw = str(body.conversation_id);
+  if (convoRaw && cleanId(convoRaw) === null) {
+    return invalid('conversation_id_invalid');
+  }
   if (convoRaw) {
     const convo = await actor.db.prepare(
       'SELECT id FROM conversations WHERE id = ? AND country_code = ?',
     ).bind(convoRaw, actor.country).first<{ id: string }>();
-    if (!convo) return invalid('conversation_id_invalid');
+    if (!isPlainObj(convo) || convo.id !== convoRaw) {
+      return invalid('conversation_id_invalid');
+    }
     const { results: parts } = await actor.db.prepare(
       'SELECT user_id FROM conversation_participants WHERE conversation_id = ? ' +
       'AND left_at IS NULL',
     ).bind(convoRaw).all<{ user_id: string }>();
-    const ids = new Set(parts.map((p) => p.user_id));
+    const ids = new Set(safeResults<{ user_id: string }>(parts, 100)
+      .map((p) => p?.user_id)
+      .filter((id): id is string => cleanId(id) !== null));
     if (!ids.has(actor.user.id) || !ids.has(listing.seller_id)) {
       return invalid('conversation_id_invalid');
     }
@@ -1105,7 +1604,7 @@ async function proposeViewing(actor: Actor, body: Body): Promise<Response> {
     'SELECT COUNT(*) AS n FROM viewing_appointments WHERE proposer_id = ? ' +
     'AND country_code = ? AND created_at >= ?',
   ).bind(actor.user.id, actor.country, now - DAY).first<{ n: number }>();
-  if ((recent?.n ?? 0) >= 10) return err(429, 'viewing_daily_cap');
+  if (countOf(recent) >= 10) return err(429, 'viewing_daily_cap');
   const id = crypto.randomUUID();
   try {
     await actor.db.prepare(
@@ -1115,15 +1614,17 @@ async function proposeViewing(actor: Actor, body: Body): Promise<Response> {
       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)",
     ).bind(id, actor.country, listingId, listing.title.slice(0, 120),
       conversationId, actor.user.id, listing.seller_id, actor.user.id,
-      proposedAt, placeName, noteRaw ? maskContact(noteRaw) : null,
+      proposedAt, placeName, noteRaw ? maskSafe(noteRaw) : null,
       JSON.stringify([{ action: 'propose', by: actor.user.id, at: now }]),
       cid, now, now).run();
   } catch {
     return err(409, 'viewing_pending_exists');
   }
-  const row = await actor.db.prepare(
+  const row = mustRow(await actor.db.prepare(
     'SELECT * FROM viewing_appointments WHERE id = ?',
-  ).bind(id).first<ViewingRow>();
+  ).bind(id).first<ViewingRow>(), true);
+  if (!viewingRowSane(row) || row.id !== id ||
+      row.country_code !== actor.country) throw new Error('internal_error');
   await notify(actor, listing.seller_id, 'viewing', `/viewings/${id}`,
     `viewing:${id}:proposed`, { viewing_id: id, listing_id: listingId });
   return jsonNoStore(await viewingView(actor, row as ViewingRow));
@@ -1133,8 +1634,10 @@ async function myViewings(actor: Actor, url: URL): Promise<Response> {
   const status = url.searchParams.get('status');
   const statuses = ['proposed', 'accepted', 'declined', 'cancelled',
     'expired', 'completed', 'no_show_reported'];
-  if (status !== null && !statuses.includes(status)) return invalid('status_invalid');
-  const limit = clampLimit(url.searchParams.get('limit'), 50, 100);
+  if (repeatedDiffers(url, 'status') ||
+      (status !== null && !statuses.includes(status))) return invalid('status_invalid');
+  const limit = limitOf(url, 50, 100);
+  if (limit === null) return err(400, 'limit_invalid');
   const { results } = await actor.db.prepare(
     'SELECT * FROM viewing_appointments WHERE country_code = ? ' +
     'AND (buyer_id = ? OR seller_id = ?) ' +
@@ -1146,7 +1649,10 @@ async function myViewings(actor: Actor, url: URL): Promise<Response> {
     .all<ViewingRow>();
   const blocked = await blockedIds(actor);
   const items: Body[] = [];
-  for (const raw of results) {
+  for (const raw of safeResults<ViewingRow>(results, 100)) {
+    if (!viewingRowSane(raw) || raw.country_code !== actor.country ||
+        (raw.buyer_id !== actor.user.id &&
+          raw.seller_id !== actor.user.id)) continue;
     const other = raw.seller_id === actor.user.id ? raw.buyer_id : raw.seller_id;
     if (blocked.has(other)) continue;
     items.push(await viewingView(actor, await settleStakes(actor, raw)));
@@ -1182,15 +1688,19 @@ async function transitionViewing(actor: Actor, viewingId: string,
     'UPDATE viewing_appointments SET status = ?, history_json = ?, updated_at = ? ' +
     'WHERE id = ? AND status = ?',
   ).bind(newStatus, history, now, viewingId, row.status).run();
-  if ((claim.meta?.changes ?? 0) === 0) return err(409, 'viewing_state_changed');
-  let fresh = await actor.db.prepare(
+  if (changesOf(claim) === 0) return err(409, 'viewing_state_changed');
+  let fresh = mustRow(await actor.db.prepare(
     'SELECT * FROM viewing_appointments WHERE id = ?',
-  ).bind(viewingId).first<ViewingRow>() as ViewingRow;
+  ).bind(viewingId).first<ViewingRow>(), true);
+  if (!viewingRowSane(fresh) || fresh.id !== viewingId ||
+      fresh.country_code !== actor.country) throw new Error('internal_error');
   if (action === 'cancel' || action === 'decline') {
     await refundAllStakes(actor, fresh);
-    fresh = await actor.db.prepare(
+    fresh = mustRow(await actor.db.prepare(
       'SELECT * FROM viewing_appointments WHERE id = ?',
-    ).bind(viewingId).first<ViewingRow>() as ViewingRow;
+    ).bind(viewingId).first<ViewingRow>(), true);
+    if (!viewingRowSane(fresh) || fresh.id !== viewingId ||
+        fresh.country_code !== actor.country) throw new Error('internal_error');
   }
   const other = fresh.buyer_id === actor.user.id ? fresh.seller_id : fresh.buyer_id;
   await notify(actor, other, 'viewing', `/viewings/${viewingId}`,
@@ -1200,11 +1710,11 @@ async function transitionViewing(actor: Actor, viewingId: string,
 }
 
 async function reportNoShow(actor: Actor, viewingId: string, body: Body): Promise<Response> {
-  const note = str(body.note);
+  const note = cleanText(body.note);
   if (note.length > 500) return invalid('note_too_long');
   const row = await loadViewing(actor, viewingId, true);
   if (!row) return notFound('viewing');
-  const reported = parseJson<string[]>(row.no_show_json, []);
+  const reported = noShowSafe(row);
   if (reported.includes(actor.user.id)) return err(409, 'no_show_already_reported');
   const now = Date.now();
   const effective = ['accepted', 'no_show_reported', 'completed'].includes(row.status)
@@ -1219,17 +1729,19 @@ async function reportNoShow(actor: Actor, viewingId: string, body: Body): Promis
     'history_json = ?, updated_at = ? WHERE id = ? AND no_show_json = ?',
   ).bind(JSON.stringify([...reported, actor.user.id]), history, now,
     viewingId, row.no_show_json).run();
-  if ((claim.meta?.changes ?? 0) === 0) return err(409, 'no_show_already_reported');
+  if (changesOf(claim) === 0) return err(409, 'no_show_already_reported');
   const reportId = crypto.randomUUID();
   await actor.db.prepare(
     'INSERT OR IGNORE INTO reports (id, country_code, reporter_id, target_type, ' +
     'target_id, reason, details, status, created_at) ' +
     "VALUES (?, ?, ?, 'user', ?, 'other', ?, 'open', ?)",
   ).bind(reportId, actor.country, actor.user.id, other,
-    `viewing_no_show:${viewingId}${note ? `:${maskContact(note)}` : ''}`, now).run();
-  const fresh = await actor.db.prepare(
-    'SELECT * FROM viewing_appointments WHERE id = ?',
-  ).bind(viewingId).first<ViewingRow>() as ViewingRow;
+    `viewing_no_show:${viewingId}${note ? `:${maskSafe(note)}` : ''}`, now).run();
+  const fresh = mustRow(await actor.db.prepare(
+      'SELECT * FROM viewing_appointments WHERE id = ?',
+    ).bind(viewingId).first<ViewingRow>(), true);
+    if (!viewingRowSane(fresh) || fresh.id !== viewingId ||
+        fresh.country_code !== actor.country) throw new Error('internal_error');
   const view = await viewingView(actor, await settleStakes(actor, fresh));
   view.report = { id: reportId, status: 'received' };
   return jsonNoStore(view);
@@ -1258,13 +1770,13 @@ async function stakeOnViewing(actor: Actor, viewingId: string, body: Body): Prom
     'SELECT COUNT(*) AS n FROM viewing_stakes WHERE country_code = ? AND user_id = ? ' +
     "AND status IN ('held', 'checked_in', 'placing')",
   ).bind(actor.country, actor.user.id).first<{ n: number }>();
-  if ((concurrent?.n ?? 0) >= 5) return err(429, 'stake_concurrent_cap');
+  if (countOf(concurrent) >= 5) return err(429, 'stake_concurrent_cap');
   const pair = await actor.db.prepare(
     'SELECT COUNT(*) AS n FROM viewing_appointments WHERE buyer_id = ? ' +
     'AND seller_id = ? AND stake_tier IS NOT NULL AND created_at >= ? AND id <> ?',
   ).bind(row.buyer_id, row.seller_id, now - 30 * DAY, viewingId)
     .first<{ n: number }>();
-  if ((pair?.n ?? 0) >= 3) return err(429, 'stake_pair_cap');
+  if (countOf(pair) >= 3) return err(429, 'stake_pair_cap');
   if ((await coinBalance(actor, actor.user.id)) < tier) {
     return err(422, 'coins_insufficient');
   }
@@ -1294,15 +1806,18 @@ async function stakeOnViewing(actor: Actor, viewingId: string, body: Body): Prom
       'updated_at = ? WHERE id = ?',
     ).bind(tier, now, viewingId),
   ]);
-  const fresh = await actor.db.prepare(
-    'SELECT * FROM viewing_appointments WHERE id = ?',
-  ).bind(viewingId).first<ViewingRow>() as ViewingRow;
+  const fresh = mustRow(await actor.db.prepare(
+      'SELECT * FROM viewing_appointments WHERE id = ?',
+    ).bind(viewingId).first<ViewingRow>(), true);
+    if (!viewingRowSane(fresh) || fresh.id !== viewingId ||
+        fresh.country_code !== actor.country) throw new Error('internal_error');
   const other = role === 'buyer' ? row.seller_id : row.buyer_id;
   await notify(actor, other, 'viewing_stake', `/viewings/${viewingId}`,
     `viewing:${viewingId}:stake:${actor.user.id}`,
     { viewing_id: viewingId, amount: tier });
   const view = await viewingView(actor, fresh);
-  const stake = view.stake as Body;
+  const stake = (isPlainObj(view.stake) ? view.stake : {}) as Body;
+  view.stake = stake;
   stake.my_checkin_code = code; // shown once, to its owner only
   stake.balance = await coinBalance(actor, actor.user.id);
   return jsonNoStore(view);
@@ -1326,7 +1841,7 @@ async function regenerateStakeCode(actor: Actor, viewingId: string): Promise<Res
 
 async function checkInViewing(actor: Actor, viewingId: string, body: Body): Promise<Response> {
   const code = str(body.code);
-  if (code.length > 12) return invalid('code_invalid');
+  if (code.length > 12 || CTRL_RE.test(code)) return invalid('code_invalid');
   const row = await loadViewing(actor, viewingId);
   if (!row) return notFound('viewing');
   if (row.stake_tier === null) return err(409, 'stake_none');
@@ -1372,14 +1887,16 @@ async function checkInViewing(actor: Actor, viewingId: string, body: Body): Prom
       'mutual_confirmed = 1 WHERE viewing_id = ? AND role = ?',
     ).bind(now, viewingId, other).run();
   }
-  const fresh = await actor.db.prepare(
-    'SELECT * FROM viewing_appointments WHERE id = ?',
-  ).bind(viewingId).first<ViewingRow>() as ViewingRow;
+  const fresh = mustRow(await actor.db.prepare(
+      'SELECT * FROM viewing_appointments WHERE id = ?',
+    ).bind(viewingId).first<ViewingRow>(), true);
+    if (!viewingRowSane(fresh) || fresh.id !== viewingId ||
+        fresh.country_code !== actor.country) throw new Error('internal_error');
   return jsonNoStore(await viewingView(actor, await settleStakes(actor, fresh)));
 }
 
 async function disputeStake(actor: Actor, viewingId: string, body: Body): Promise<Response> {
-  const reason = str(body.reason);
+  const reason = cleanText(body.reason);
   if (reason.length < 3 || reason.length > 500) return invalid('reason_invalid');
   const row = await loadViewing(actor, viewingId, true);
   if (!row) return notFound('viewing');
@@ -1392,21 +1909,23 @@ async function disputeStake(actor: Actor, viewingId: string, body: Body): Promis
     return err(409, 'stake_dispute_not_open');
   }
   const dispute = {
-    by: actor.user.id, role, reason: maskContact(reason),
+    by: actor.user.id, role, reason: maskSafe(reason),
     status: 'pending', at: now,
   };
   const claim = await actor.db.prepare(
     "UPDATE viewing_stakes SET status = 'disputed' WHERE viewing_id = ? " +
     "AND role = ? AND status = 'pending_burn'",
   ).bind(viewingId, role).run();
-  if ((claim.meta?.changes ?? 0) === 0) return err(409, 'stake_dispute_not_open');
+  if (changesOf(claim) === 0) return err(409, 'stake_dispute_not_open');
   await actor.db.prepare(
     "UPDATE viewing_appointments SET stake_status = 'disputed', " +
     'stake_dispute_json = ?, updated_at = ? WHERE id = ?',
   ).bind(JSON.stringify(dispute), now, viewingId).run();
-  const fresh = await actor.db.prepare(
-    'SELECT * FROM viewing_appointments WHERE id = ?',
-  ).bind(viewingId).first<ViewingRow>() as ViewingRow;
+  const fresh = mustRow(await actor.db.prepare(
+      'SELECT * FROM viewing_appointments WHERE id = ?',
+    ).bind(viewingId).first<ViewingRow>(), true);
+    if (!viewingRowSane(fresh) || fresh.id !== viewingId ||
+        fresh.country_code !== actor.country) throw new Error('internal_error');
   return jsonNoStore(await viewingView(actor, fresh));
 }
 
@@ -1446,7 +1965,7 @@ function deliveryView(row: DealRow, viewerId: string, now: number): Body {
   };
 }
 function dealView(row: DealRow, viewerId: string): Body {
-  const consent = parseJson<Record<string, boolean>>(row.consent_json, {});
+  const consent = consentSafe(row);
   const now = Date.now();
   return {
     id: row.id, country_code: row.country_code, listing_id: row.listing_id,
@@ -1461,8 +1980,7 @@ function dealView(row: DealRow, viewerId: string): Body {
     currency_code: row.currency_code, status: row.status,
     consent_public: consent,
     public_display: row.status === 'confirmed'
-      && Object.keys(consent).length === 2
-      && Object.values(consent).every(Boolean),
+      && consent[row.seller_id] === true && consent[row.buyer_id] === true,
     confirmed_at: row.confirmed_at, expires_at: row.expires_at,
     history: historyOf(row), created_at: row.created_at,
     updated_at: row.updated_at, source: row.source,
@@ -1485,7 +2003,9 @@ async function loadDeal(actor: Actor, dealId: string): Promise<DealRow | null> {
   const row = await actor.db.prepare(
     'SELECT * FROM deal_confirmations WHERE id = ? AND country_code = ?',
   ).bind(dealId, actor.country).first<DealRow>();
-  if (!row || (actor.user.id !== row.seller_id && actor.user.id !== row.buyer_id)) {
+  if (!row || !dealRowSane(row) || row.id !== dealId ||
+      row.country_code !== actor.country ||
+      (actor.user.id !== row.seller_id && actor.user.id !== row.buyer_id)) {
     return null;
   }
   return lazyExpireDeal(actor, row);
@@ -1503,7 +2023,7 @@ async function createDealConfirmation(actor: Actor, listingId: string,
   const finalMinor = moneyMinor(body, 'final_price', 'final_price_minor',
     { maxMajor: 1e12, minMajorExclusive: 1 });
   const cid = clientId(body, 'client_deal_id');
-  if (!counterpartyId || counterpartyId.length > 120) return invalid('counterparty_invalid');
+  if (cleanId(counterpartyId, 120) === null) return invalid('counterparty_invalid');
   if (finalMinor === null) return invalid('final_price_invalid');
   if (cid === 'invalid') return invalid('client_deal_id_invalid');
   if (cid !== null) {
@@ -1511,7 +2031,9 @@ async function createDealConfirmation(actor: Actor, listingId: string,
       'SELECT * FROM deal_confirmations WHERE initiator_id = ? AND client_deal_id = ?',
     ).bind(actor.user.id, cid).first<DealRow>();
     if (replay) {
-      if (replay.listing_id !== listingId || replay.final_price_minor !== finalMinor) {
+      if (!dealRowSane(replay) || replay.initiator_id !== actor.user.id ||
+          replay.country_code !== actor.country ||
+          replay.listing_id !== listingId || replay.final_price_minor !== finalMinor) {
         return err(409, 'client_deal_id_conflict');
       }
       return jsonNoStore({ ...dealView(replay, actor.user.id), idempotent_replay: true });
@@ -1527,7 +2049,7 @@ async function createDealConfirmation(actor: Actor, listingId: string,
   const confirmed = await actor.db.prepare(
     "SELECT id FROM deal_confirmations WHERE listing_id = ? AND status = 'confirmed'",
   ).bind(listingId).first<{ id: string }>();
-  if (confirmed) return err(409, 'deal_already_confirmed');
+  if (confirmed) return err(409, 'deal_already_confirmed'); // present row fails closed
   const now = Date.now();
   const id = crypto.randomUUID();
   try {
@@ -1544,22 +2066,29 @@ async function createDealConfirmation(actor: Actor, listingId: string,
       JSON.stringify([{ action: 'propose', by: actor.user.id, at: now }]),
       now + 14 * DAY, now, now).run();
   } catch { return err(409, 'deal_pending_exists'); }
-  const row = await actor.db.prepare('SELECT * FROM deal_confirmations WHERE id = ?')
-    .bind(id).first<DealRow>();
+  const row = mustRow(await actor.db.prepare(
+    'SELECT * FROM deal_confirmations WHERE id = ?')
+    .bind(id).first<DealRow>(), true);
+  if (!dealRowSane(row) || row.id !== id ||
+      row.country_code !== actor.country) throw new Error('internal_error');
   await notify(actor, counterpartyId, 'deal_confirmation', '/adjacent',
     `deal:${id}:propose`, { deal_id: id, listing_id: listingId });
   return jsonNoStore(dealView(row as DealRow, actor.user.id));
 }
 
 async function myDeals(actor: Actor, url: URL): Promise<Response> {
-  const limit = clampLimit(url.searchParams.get('limit'), 50, 100);
+  const limit = limitOf(url, 50, 100);
+  if (limit === null) return err(400, 'limit_invalid');
   const { results } = await actor.db.prepare(
     'SELECT * FROM deal_confirmations WHERE country_code = ? ' +
     'AND (seller_id = ? OR buyer_id = ?) ORDER BY created_at DESC, id DESC LIMIT ?',
   ).bind(actor.country, actor.user.id, actor.user.id, limit).all<DealRow>();
   const blocked = await blockedIds(actor);
   const items: Body[] = [];
-  for (const raw of results) {
+  for (const raw of safeResults<DealRow>(results, 100)) {
+    if (!dealRowSane(raw) || raw.country_code !== actor.country ||
+        (raw.seller_id !== actor.user.id &&
+          raw.buyer_id !== actor.user.id)) continue;
     const other = raw.seller_id === actor.user.id ? raw.buyer_id : raw.seller_id;
     if (blocked.has(other)) continue;
     items.push(dealView(await lazyExpireDeal(actor, raw), actor.user.id));
@@ -1577,7 +2106,7 @@ async function respondDeal(actor: Actor, dealId: string, body: Body): Promise<Re
   if (action === 'cancel' && !isInitiator) return err(403, 'initiator_only_cancel');
   if (action !== 'cancel' && isInitiator) return err(403, 'counterparty_only_respond');
   const now = Date.now();
-  const consent = parseJson<Record<string, boolean>>(row.consent_json, {});
+  const consent = consentSafe(row);
   let status = 'cancelled';
   if (action === 'confirm') {
     const finalMinor = moneyMinor(body, 'final_price', 'final_price_minor',
@@ -1594,10 +2123,13 @@ async function respondDeal(actor: Actor, dealId: string, body: Body): Promise<Re
     'confirmed_at = ?, updated_at = ? WHERE id = ? AND status = \'pending\'',
   ).bind(status, JSON.stringify(consent), history,
     action === 'confirm' ? now : row.confirmed_at, now, dealId).run();
-  if ((claim.meta?.changes ?? 0) === 0) return err(409, 'deal_state_changed');
+  if (changesOf(claim) === 0) return err(409, 'deal_state_changed');
   if (action === 'confirm') await markListingSold(actor, row.listing_id, now);
-  const fresh = await actor.db.prepare('SELECT * FROM deal_confirmations WHERE id = ?')
-    .bind(dealId).first<DealRow>() as DealRow;
+  const fresh = mustRow(await actor.db.prepare(
+    'SELECT * FROM deal_confirmations WHERE id = ?')
+    .bind(dealId).first<DealRow>(), true);
+  if (!dealRowSane(fresh) || fresh.id !== dealId ||
+      fresh.country_code !== actor.country) throw new Error('internal_error');
   const other = fresh.buyer_id === actor.user.id ? fresh.seller_id : fresh.buyer_id;
   await notify(actor, other, 'deal_confirmation', '/adjacent',
     `deal:${dealId}:${action}:${now}`, { deal_id: dealId, listing_id: row.listing_id });
@@ -1627,7 +2159,7 @@ async function createDeliveryPin(actor: Actor, dealId: string): Promise<Response
     'delivery_attempts = 0, updated_at = ? WHERE id = ? AND status = \'confirmed\' ' +
     'AND delivered_at IS NULL',
   ).bind(hash, salt, actor.user.id, expiresAt, now, dealId).run();
-  if ((claim.meta?.changes ?? 0) === 0) return err(409, 'already_delivered');
+  if (changesOf(claim) === 0) return err(409, 'already_delivered');
   const other = found.buyer_id === actor.user.id ? found.seller_id : found.buyer_id;
   await notify(actor, other, 'delivery_pin', '/adjacent',
     `deal:${dealId}:pin:${now}`, { deal_id: dealId, listing_id: found.listing_id });
@@ -1637,7 +2169,7 @@ async function createDeliveryPin(actor: Actor, dealId: string): Promise<Response
 
 async function confirmDelivery(actor: Actor, dealId: string, body: Body): Promise<Response> {
   const pin = str(body.pin);
-  if (pin.length < 4 || pin.length > 12) return invalid('pin_invalid');
+  if (pin.length < 4 || pin.length > 12 || CTRL_RE.test(pin)) return invalid('pin_invalid');
   const found = await confirmedDeal(actor, dealId);
   if ('error' in found) return found.error;
   const now = Date.now();
@@ -1665,9 +2197,12 @@ async function confirmDelivery(actor: Actor, dealId: string, body: Body): Promis
     'delivery_pin_hash = NULL, updated_at = ? WHERE id = ? ' +
     "AND status = 'confirmed' AND delivery_pin_hash = ? AND delivered_at IS NULL",
   ).bind(now, actor.user.id, now, dealId, found.delivery_pin_hash).run();
-  if ((claim.meta?.changes ?? 0) === 0) return err(409, 'deal_state_changed');
-  const fresh = await actor.db.prepare('SELECT * FROM deal_confirmations WHERE id = ?')
-    .bind(dealId).first<DealRow>() as DealRow;
+  if (changesOf(claim) === 0) return err(409, 'deal_state_changed');
+  const fresh = mustRow(await actor.db.prepare(
+    'SELECT * FROM deal_confirmations WHERE id = ?')
+    .bind(dealId).first<DealRow>(), true);
+  if (!dealRowSane(fresh) || fresh.id !== dealId ||
+      fresh.country_code !== actor.country) throw new Error('internal_error');
   const other = fresh.buyer_id === actor.user.id ? fresh.seller_id : fresh.buyer_id;
   await notify(actor, other, 'delivery_confirmed', '/adjacent',
     `deal:${dealId}:delivered`, { deal_id: dealId, listing_id: fresh.listing_id });
@@ -1701,9 +2236,16 @@ function blindRatingView(row: DealRatingRow, viewerId: string): Body {
 /** Reveal due blind ratings once; publish into seller_ratings when the
  *  subject is the seller (its trigger requires listing seller = subject). */
 async function revealBlindRatings(actor: Actor, deal: DealRow): Promise<boolean> {
-  const { results: rows } = await actor.db.prepare(
+  const { results: rowsRaw } = await actor.db.prepare(
     'SELECT * FROM deal_ratings WHERE deal_id = ? AND country_code = ? LIMIT 4',
   ).bind(deal.id, actor.country).all<DealRatingRow>();
+  const rows = safeResults<DealRatingRow>(rowsRaw, 4).filter((r) =>
+    ratingRowSane(r) && r.deal_id === deal.id &&
+    r.country_code === actor.country &&
+    ((r.author_id === deal.seller_id && r.subject_id === deal.buyer_id &&
+        r.role === 'seller') ||
+      (r.author_id === deal.buyer_id && r.subject_id === deal.seller_id &&
+        r.role === 'buyer')));
   const hidden = rows.filter((r) => r.status === 'hidden');
   if (hidden.length === 0) return false;
   const now = Date.now();
@@ -1717,7 +2259,7 @@ async function revealBlindRatings(actor: Actor, deal: DealRow): Promise<boolean>
       "UPDATE deal_ratings SET status = 'revealed', revealed_at = ?, updated_at = ? " +
       "WHERE id = ? AND status = 'hidden'",
     ).bind(now, now, row.id).run();
-    if ((claim.meta?.changes ?? 0) === 0) continue;
+    if (changesOf(claim) === 0) continue;
     revealed = true;
     if (row.subject_id === deal.seller_id) {
       await actor.db.prepare(
@@ -1739,7 +2281,7 @@ async function revealBlindRatings(actor: Actor, deal: DealRow): Promise<boolean>
 
 async function submitBlindRating(actor: Actor, dealId: string, body: Body): Promise<Response> {
   const stars = body.stars;
-  const comment = str(body.comment).replace(/\s+/g, ' ');
+  const comment = cleanText(body.comment).replace(/\s+/g, ' ');
   if (typeof stars !== 'number' || !Number.isInteger(stars) || stars < 1 || stars > 5) {
     return invalid('stars_invalid');
   }
@@ -1763,7 +2305,7 @@ async function submitBlindRating(actor: Actor, dealId: string, body: Body): Prom
     ).bind(id, actor.country, dealId, found.listing_id,
       found.listing_title, actor.user.id, subject,
       found.seller_id === actor.user.id ? 'seller' : 'buyer', stars,
-      maskContact(comment),
+      maskSafe(comment),
       body.would_deal_again === undefined || body.would_deal_again === null
         ? null : body.would_deal_again ? 1 : 0,
       closes, now, now).run();
@@ -1773,13 +2315,17 @@ async function submitBlindRating(actor: Actor, dealId: string, body: Body): Prom
     await notify(actor, subject, 'blind_rating_submitted', '/adjacent',
       `deal:${dealId}:blind:${actor.user.id}`, { deal_id: dealId });
   }
-  const row = await actor.db.prepare('SELECT * FROM deal_ratings WHERE id = ?')
-    .bind(id).first<DealRatingRow>() as DealRatingRow;
+  const row = mustRow(await actor.db.prepare(
+    'SELECT * FROM deal_ratings WHERE id = ?')
+    .bind(id).first<DealRatingRow>(), true);
+  if (!ratingRowSane(row) || row.id !== id ||
+      row.country_code !== actor.country) throw new Error('internal_error');
   return jsonNoStore({ ...blindRatingView(row, actor.user.id), revealed_now: revealed });
 }
 
 async function myBlindRatings(actor: Actor, url: URL): Promise<Response> {
-  const limit = clampLimit(url.searchParams.get('limit'), 50, 100);
+  const limit = limitOf(url, 50, 100);
+  if (limit === null) return err(400, 'limit_invalid');
   const { results: deals } = await actor.db.prepare(
     "SELECT * FROM deal_confirmations WHERE country_code = ? AND status = 'confirmed' " +
     'AND (seller_id = ? OR buyer_id = ?) ORDER BY created_at DESC, id DESC LIMIT 100',
@@ -1787,7 +2333,10 @@ async function myBlindRatings(actor: Actor, url: URL): Promise<Response> {
   const blocked = await blockedIds(actor);
   const now = Date.now();
   const awaiting: Body[] = [];
-  for (const deal of deals) {
+  for (const deal of safeResults<DealRow>(deals, 100)) {
+    if (!dealRowSane(deal) || deal.country_code !== actor.country ||
+        (deal.seller_id !== actor.user.id &&
+          deal.buyer_id !== actor.user.id)) continue;
     const other = deal.seller_id === actor.user.id ? deal.buyer_id : deal.seller_id;
     if (blocked.has(other)) continue;
     await revealBlindRatings(actor, deal);
@@ -1795,7 +2344,7 @@ async function myBlindRatings(actor: Actor, url: URL): Promise<Response> {
       const mine = await actor.db.prepare(
         'SELECT id FROM deal_ratings WHERE deal_id = ? AND author_id = ?',
       ).bind(deal.id, actor.user.id).first<{ id: string }>();
-      if (!mine) {
+      if (!mine) { // present row (even malformed) fails closed
         awaiting.push({
           deal_id: deal.id, listing_id: deal.listing_id,
           listing_title: deal.listing_title,
@@ -1809,7 +2358,9 @@ async function myBlindRatings(actor: Actor, url: URL): Promise<Response> {
     'SELECT * FROM deal_ratings WHERE country_code = ? ' +
     'AND (author_id = ? OR subject_id = ?) ORDER BY created_at DESC, id DESC LIMIT ?',
   ).bind(actor.country, actor.user.id, actor.user.id, limit).all<DealRatingRow>();
-  const items = rows
+  const items = safeResults<DealRatingRow>(rows, 100)
+    .filter((r) => ratingRowSane(r) && r.country_code === actor.country &&
+      (r.author_id === actor.user.id || r.subject_id === actor.user.id))
     .filter((r) => !blocked.has(r.author_id === actor.user.id ? r.subject_id : r.author_id))
     .map((r) => blindRatingView(r, actor.user.id));
   return jsonNoStore({ items, awaiting_my_rating: awaiting, country_code: actor.country });
@@ -1828,8 +2379,8 @@ interface ReceiptRow {
 }
 const RECEIPT_CONDITIONS = ['new', 'like_new', 'excellent', 'good', 'fair', 'for_parts'];
 function receiptView(row: ReceiptRow, viewerId: string): Body {
-  const confirmations = parseJson<Record<string, unknown>>(row.confirmations_json, {});
-  const consent = parseJson<Record<string, boolean>>(row.consent_json, {});
+  const confirmations = confirmationsSafe(row);
+  const consent = consentSafe(row);
   return {
     id: row.id, country_code: row.country_code, listing_id: row.listing_id,
     listing_title: row.listing_title, category: row.category_id, city: row.city_id,
@@ -1842,9 +2393,10 @@ function receiptView(row: ReceiptRow, viewerId: string): Body {
     final_price_minor: row.final_price_minor,
     condition: row.condition, currency_code: row.currency_code,
     status: row.status, confirmed_by: Object.keys(confirmations).sort(),
-    my_confirmed: viewerId in confirmations, consent_public: consent,
+    my_confirmed: Object.hasOwn(confirmations, viewerId),
+    consent_public: consent,
     public_display: row.status === 'confirmed'
-      && Object.keys(consent).length === 2 && Object.values(consent).every(Boolean),
+      && consent[row.seller_id] === true && consent[row.buyer_id] === true,
     code_locked: row.code_locked === 1, confirmed_at: row.confirmed_at,
     deal_confirmation_id: row.deal_confirmation_id, expires_at: row.expires_at,
     created_at: row.created_at, updated_at: row.updated_at,
@@ -1866,7 +2418,9 @@ async function loadReceipt(actor: Actor, receiptId: string): Promise<ReceiptRow 
   const row = await actor.db.prepare(
     'SELECT * FROM deal_receipts WHERE id = ? AND country_code = ?',
   ).bind(receiptId, actor.country).first<ReceiptRow>();
-  if (!row || (actor.user.id !== row.seller_id && actor.user.id !== row.buyer_id)) return null;
+  if (!row || !receiptRowSane(row) || row.id !== receiptId ||
+      row.country_code !== actor.country ||
+      (actor.user.id !== row.seller_id && actor.user.id !== row.buyer_id)) return null;
   return lazyExpireReceipt(actor, row);
 }
 
@@ -1875,7 +2429,7 @@ async function createReceipt(actor: Actor, listingId: string, body: Body): Promi
   const finalMinor = moneyMinor(body, 'final_price', 'final_price_minor', { maxMajor: 1e12 });
   const condition = str(body.condition).toLowerCase();
   const cid = clientId(body, 'client_receipt_id');
-  if (!counterpartyId || counterpartyId.length > 120) return invalid('counterparty_invalid');
+  if (cleanId(counterpartyId, 120) === null) return invalid('counterparty_invalid');
   if (finalMinor === null) return invalid('receipt_price_invalid');
   if (!RECEIPT_CONDITIONS.includes(condition)) return invalid('receipt_condition_invalid');
   if (cid === 'invalid') return invalid('client_receipt_id_invalid');
@@ -1884,8 +2438,11 @@ async function createReceipt(actor: Actor, listingId: string, body: Body): Promi
       'SELECT * FROM deal_receipts WHERE initiator_id = ? AND client_receipt_id = ?',
     ).bind(actor.user.id, cid).first<ReceiptRow>();
     if (replay) {
-      if (replay.listing_id !== listingId || replay.final_price_minor !== finalMinor
-        || replay.condition !== condition) return err(409, 'client_receipt_id_conflict');
+      if (!receiptRowSane(replay) ||
+          replay.initiator_id !== actor.user.id ||
+          replay.country_code !== actor.country ||
+          replay.listing_id !== listingId || replay.final_price_minor !== finalMinor
+          || replay.condition !== condition) return err(409, 'client_receipt_id_conflict');
       // The one-time code is never re-served on replay.
       return jsonNoStore({ ...receiptView(replay, actor.user.id), idempotent_replay: true });
     }
@@ -1905,7 +2462,7 @@ async function createReceipt(actor: Actor, listingId: string, body: Body): Promi
     "SELECT COUNT(*) AS n FROM deal_receipts WHERE status = 'pending' " +
     'AND expires_at > ? AND (seller_id = ? OR buyer_id = ?)',
   ).bind(now, actor.user.id, actor.user.id).first<{ n: number }>();
-  if ((open?.n ?? 0) >= 5) return invalid('receipt_too_many_open');
+  if (countOf(open) >= 5) return invalid('receipt_too_many_open');
   const id = crypto.randomUUID();
   const code = randomTokenCode();
   const codeHash = await sha256Hex(`deal-receipt:${id}:${code}`);
@@ -1923,8 +2480,11 @@ async function createReceipt(actor: Actor, listingId: string, body: Body): Promi
     JSON.stringify({ [actor.user.id]: body.consent_public === true }), cid,
     JSON.stringify([{ action: 'issue', by: actor.user.id, at: now }]),
     now + 24 * HOUR, now, now).run();
-  const row = await actor.db.prepare('SELECT * FROM deal_receipts WHERE id = ?')
-    .bind(id).first<ReceiptRow>() as ReceiptRow;
+  const row = mustRow(await actor.db.prepare(
+    'SELECT * FROM deal_receipts WHERE id = ?')
+    .bind(id).first<ReceiptRow>(), true);
+  if (!receiptRowSane(row) || row.id !== id ||
+      row.country_code !== actor.country) throw new Error('internal_error');
   const other = actor.user.id === parties.sellerId ? parties.buyerId : parties.sellerId;
   await notify(actor, other, 'deal_receipt', '/adjacent',
     `receipt:${id}:issue`, { receipt_id: id, listing_id: listingId });
@@ -1933,14 +2493,18 @@ async function createReceipt(actor: Actor, listingId: string, body: Body): Promi
 }
 
 async function myReceipts(actor: Actor, url: URL): Promise<Response> {
-  const limit = clampLimit(url.searchParams.get('limit'), 50, 100);
+  const limit = limitOf(url, 50, 100);
+  if (limit === null) return err(400, 'limit_invalid');
   const { results } = await actor.db.prepare(
     'SELECT * FROM deal_receipts WHERE country_code = ? ' +
     'AND (seller_id = ? OR buyer_id = ?) ORDER BY created_at DESC, id DESC LIMIT ?',
   ).bind(actor.country, actor.user.id, actor.user.id, limit).all<ReceiptRow>();
   const blocked = await blockedIds(actor);
   const items: Body[] = [];
-  for (const raw of results) {
+  for (const raw of safeResults<ReceiptRow>(results, 100)) {
+    if (!receiptRowSane(raw) || raw.country_code !== actor.country ||
+        (raw.seller_id !== actor.user.id &&
+          raw.buyer_id !== actor.user.id)) continue;
     const other = raw.seller_id === actor.user.id ? raw.buyer_id : raw.seller_id;
     if (blocked.has(other)) continue;
     items.push(receiptView(await lazyExpireReceipt(actor, raw), actor.user.id));
@@ -1952,11 +2516,12 @@ async function confirmReceipt(actor: Actor, receiptId: string, body: Body): Prom
   const finalMinor = moneyMinor(body, 'final_price', 'final_price_minor', { maxMajor: 1e12 });
   const condition = str(body.condition).toLowerCase();
   const code = str(body.code);
-  if (code.length > 32) return invalid('code_invalid');
+  if (code.length > 32 || CTRL_RE.test(code)) return invalid('code_invalid');
   const row = await loadReceipt(actor, receiptId);
   if (!row) return notFound('deal_receipt');
-  const confirmations = parseJson<Record<string, Body>>(row.confirmations_json, {});
-  if (actor.user.id in confirmations && ['pending', 'confirmed'].includes(row.status)) {
+  const confirmations = confirmationsSafe(row);
+  if (Object.hasOwn(confirmations, actor.user.id) &&
+      ['pending', 'confirmed'].includes(row.status)) {
     return jsonNoStore(receiptView(row, actor.user.id)); // idempotent replay
   }
   if (row.status !== 'pending') return err(409, 'receipt_invalid_transition');
@@ -1981,9 +2546,10 @@ async function confirmReceipt(actor: Actor, receiptId: string, body: Body): Prom
     at: now, final_price_minor: row.final_price_minor,
     condition: row.condition, via: isInitiator ? 'issuer' : 'qr_code',
   };
-  const consent = parseJson<Record<string, boolean>>(row.consent_json, {});
+  const consent = consentSafe(row);
   consent[actor.user.id] = body.consent_public === true;
-  const both = row.seller_id in confirmations && row.buyer_id in confirmations;
+  const both = Object.hasOwn(confirmations, row.seller_id) &&
+    Object.hasOwn(confirmations, row.buyer_id);
   const history = pushHistory(row, { action: 'confirm', by: actor.user.id, at: now });
   const claim = await actor.db.prepare(
     'UPDATE deal_receipts SET confirmations_json = ?, consent_json = ?, ' +
@@ -1992,9 +2558,12 @@ async function confirmReceipt(actor: Actor, receiptId: string, body: Body): Prom
   ).bind(JSON.stringify(confirmations), JSON.stringify(consent), history,
     both ? 'confirmed' : 'pending', both ? now : row.confirmed_at,
     now, receiptId, row.version).run();
-  if ((claim.meta?.changes ?? 0) === 0) return err(409, 'receipt_state_changed');
-  let fresh = await actor.db.prepare('SELECT * FROM deal_receipts WHERE id = ?')
-    .bind(receiptId).first<ReceiptRow>() as ReceiptRow;
+  if (changesOf(claim) === 0) return err(409, 'receipt_state_changed');
+  let fresh = mustRow(await actor.db.prepare(
+    'SELECT * FROM deal_receipts WHERE id = ?')
+    .bind(receiptId).first<ReceiptRow>(), true);
+  if (!receiptRowSane(fresh) || fresh.id !== receiptId ||
+      fresh.country_code !== actor.country) throw new Error('internal_error');
   if (both) {
     // Feed the both-confirmed sold-price record (idempotent per listing).
     let deal = await actor.db.prepare(
@@ -2023,13 +2592,19 @@ async function confirmReceipt(actor: Actor, receiptId: string, body: Body): Prom
         ).bind(row.listing_id).first<{ id: string }>();
       }
     }
+    if (deal && (!isPlainObj(deal) || cleanId(deal.id) === null)) {
+      throw new Error('internal_error');
+    }
     if (deal) {
       await actor.db.prepare(
         'UPDATE deal_receipts SET deal_confirmation_id = ? WHERE id = ?',
       ).bind(deal.id, receiptId).run();
       await markListingSold(actor, row.listing_id, now);
-      fresh = await actor.db.prepare('SELECT * FROM deal_receipts WHERE id = ?')
-        .bind(receiptId).first<ReceiptRow>() as ReceiptRow;
+      fresh = mustRow(await actor.db.prepare(
+        'SELECT * FROM deal_receipts WHERE id = ?')
+        .bind(receiptId).first<ReceiptRow>(), true);
+      if (!receiptRowSane(fresh) || fresh.id !== receiptId ||
+          fresh.country_code !== actor.country) throw new Error('internal_error');
     }
   }
   const other = fresh.buyer_id === actor.user.id ? fresh.seller_id : fresh.buyer_id;
@@ -2050,25 +2625,28 @@ async function cancelReceipt(actor: Actor, receiptId: string): Promise<Response>
     'version = version + 1, updated_at = ? WHERE id = ? ' +
     "AND status = 'pending' AND version = ?",
   ).bind(history, now, receiptId, row.version).run();
-  if ((claim.meta?.changes ?? 0) === 0) return err(409, 'receipt_state_changed');
-  const fresh = await actor.db.prepare('SELECT * FROM deal_receipts WHERE id = ?')
-    .bind(receiptId).first<ReceiptRow>() as ReceiptRow;
+  if (changesOf(claim) === 0) return err(409, 'receipt_state_changed');
+  const fresh = mustRow(await actor.db.prepare(
+        'SELECT * FROM deal_receipts WHERE id = ?')
+        .bind(receiptId).first<ReceiptRow>(), true);
+      if (!receiptRowSane(fresh) || fresh.id !== receiptId ||
+          fresh.country_code !== actor.country) throw new Error('internal_error');
   return jsonNoStore(receiptView(fresh, actor.user.id));
 }
 
 async function createStory(actor: Actor, dealId: string, body: Body): Promise<Response> {
-  const note = str(body.note);
+  const note = cleanText(body.note);
   if (note.length > 280) return invalid('note_too_long');
   const row = await loadDeal(actor, dealId);
   if (!row) return notFound('deal_confirmation');
   if (row.status !== 'confirmed') return err(409, 'story_requires_confirmed_deal');
-  const consent = parseJson<Record<string, boolean>>(row.consent_json, {});
+  const consent = consentSafe(row);
   consent[actor.user.id] = body.consent_public === undefined
     ? true : body.consent_public === true;
   await actor.db.prepare(
     'UPDATE deal_confirmations SET consent_json = ?, updated_at = ? WHERE id = ?',
   ).bind(JSON.stringify(consent), Date.now(), dealId).run();
-  const both = Object.keys(consent).length >= 2 && Object.values(consent).every(Boolean);
+  const both = consent[row.seller_id] === true && consent[row.buyer_id] === true;
   if (!both) {
     return jsonNoStore({ published: false, story: null, waiting_for_other_consent: true });
   }
@@ -2077,7 +2655,7 @@ async function createStory(actor: Actor, dealId: string, body: Body): Promise<Re
   const days = listing && row.confirmed_at !== null
     && row.confirmed_at >= listing.created_at
     ? Math.floor((row.confirmed_at - listing.created_at) / DAY) : null;
-  const cleanNote = maskContact(note).replace(/\d{7,}/g, '[محذوف]').slice(0, 280);
+  const cleanNote = maskSafe(note).replace(/\d{7,}/g, '[محذوف]').slice(0, 280);
   await actor.db.prepare(
     'INSERT INTO deal_stories (id, country_code, listing_id, category_id, city_id, ' +
     'final_price_minor, asking_price_minor, currency_code, days_to_sell, note, ' +
@@ -2087,9 +2665,14 @@ async function createStory(actor: Actor, dealId: string, body: Body): Promise<Re
   ).bind(dealId, actor.country, row.listing_id, row.category_id, row.city_id,
     row.final_price_minor, listing?.price_minor ?? row.asking_price_minor,
     row.currency_code, days, cleanNote, now, now).run();
-  const story = storyView(await actor.db.prepare(
+  const storyRow = mustRow(await actor.db.prepare(
     'SELECT * FROM deal_stories WHERE id = ?',
-  ).bind(dealId).first<StoryRow>() as StoryRow);
+  ).bind(dealId).first<StoryRow>(), true);
+  if (!storyRowSane(storyRow) || storyRow.id !== dealId ||
+      storyRow.country_code !== actor.country) {
+    throw new Error('internal_error');
+  }
+  const story = storyView(storyRow);
   return jsonNoStore({ published: true, story, waiting_for_other_consent: false });
 }
 
@@ -2116,13 +2699,24 @@ function storyView(row: StoryRow): Body {
 async function listStories(actor: Actor, url: URL): Promise<Response> {
   const category = url.searchParams.get('category');
   const city = url.searchParams.get('city');
+  if (repeatedDiffers(url, 'category') || repeatedDiffers(url, 'city') ||
+      (category !== null && cleanId(category) === null) ||
+      (city !== null && cleanId(city) === null)) {
+    return err(400, 'filter_invalid');
+  }
   const binds: unknown[] = [actor.country];
   let sql = 'SELECT * FROM deal_stories WHERE country_code = ?';
   if (category) { sql += ' AND category_id = ?'; binds.push(category); }
   if (city) { sql += ' AND city_id = ?'; binds.push(city); }
   sql += ' ORDER BY created_at DESC LIMIT 50';
   const { results } = await actor.db.prepare(sql).bind(...binds).all<StoryRow>();
-  return jsonNoStore({ items: results.map(storyView), country_code: actor.country });
+  const items = safeResults<StoryRow>(results, 50)
+    .filter((row) => storyRowSane(row) &&
+      row.country_code === actor.country &&
+      (category === null || row.category_id === category) &&
+      (city === null || row.city_id === city))
+    .map(storyView);
+  return jsonNoStore({ items, country_code: actor.country });
 }
 
 
@@ -2174,7 +2768,8 @@ async function stakeConfig(actor: Actor): Promise<Response> {
     checkin_grace_minutes: 60,
     dispute_window_hours: 48,
     burn_destination: 'community_pool',
-    community_pool_burned_total: pool?.burned_total ?? 0,
+    community_pool_burned_total: isPlainObj(pool) &&
+      intRange(pool.burned_total, 0, 1e12) ? pool.burned_total : 0,
     country_code: actor.country,
     balance: await coinBalance(actor, actor.user.id),
     coins: 'earned_only_never_money',
@@ -2200,26 +2795,42 @@ interface DealCardRow {
 async function dealsToday(
   request: Request, env: Env, url: URL,
 ): Promise<Response> {
-  const explicit = ['country', 'country_code', 'cc']
+  const explicitRaw = ['country', 'country_code', 'cc']
     .flatMap((name) => url.searchParams.getAll(name))
-    .filter((v) => v.trim() !== '')
-    .map((v) => v.trim().toUpperCase());
+    .filter((v) => v.trim() !== '');
+  if (explicitRaw.some((v) => v.trim().length > 8 || CTRL_RE.test(v))) {
+    return err(400, 'country_unsupported', { country: null });
+  }
+  const explicit = explicitRaw.map((v) => v.trim().toUpperCase());
   const distinct = [...new Set(explicit)];
   if (distinct.length > 1) {
     return err(400, 'country_conflict', { countries: distinct });
   }
   const cf = (request as unknown as { cf?: { country?: unknown } }).cf;
-  const resolved = resolveCountry({
+  const fallback = typeof env.DEFAULT_COUNTRY === 'string' &&
+      env.DEFAULT_COUNTRY.trim().length <= 8
+    ? env.DEFAULT_COUNTRY : 'EG';
+  const resolved: unknown = resolveCountry({
     explicit: distinct[0],
-    detected: typeof cf?.country === 'string' ? cf.country : undefined,
-    fallback: env.DEFAULT_COUNTRY ?? 'EG',
+    detected: typeof cf?.country === 'string' &&
+        cf.country.trim().length <= 8 ? cf.country : undefined,
+    fallback,
   });
+  if (!isPlainObj(resolved) ||
+      (resolved.country !== null &&
+        (typeof resolved.country !== 'string' ||
+          !COUNTRY_RE.test(resolved.country) ||
+          !isSupportedCountry(resolved.country))) ||
+      !boundedStr(resolved.source, 32)) {
+    return internalError();
+  }
   if (resolved.country === null) {
     return err(400, 'country_unsupported', { country: distinct[0] ?? null });
   }
-  const country = resolved.country;
-  const db = dbForCountry(env, country);
+  const country = resolved.country as string;
+  const db: unknown = dbForCountry(env, country);
   if (!db) return err(503, 'db_not_configured');
+  if (!dbShapeOk(db)) return internalError();
   let viewerId: string | null = null;
   if (request.headers.get('authorization')) {
     const actorOrError = await requireActor(request, env, url.pathname);
@@ -2232,9 +2843,10 @@ async function dealsToday(
     }
     viewerId = actorOrError.user.id;
   }
-  const limit = clampLimit(url.searchParams.get('limit'), 20, 50);
+  const limit = limitOf(url, 20, 50);
+  if (limit === null) return err(400, 'limit_invalid');
   const now = Date.now();
-  const { results } = await db.prepare(
+  const { results } = await (db as D1Database).prepare(
     'SELECT id, country_code, seller_id, category_id, city_id, slug, ' +
     'title, price_minor, currency_code, price_type, condition, ' +
     'attrs_json, created_at, published_at FROM listings ' +
@@ -2242,15 +2854,20 @@ async function dealsToday(
     'AND price_minor > 0 AND (expires_at IS NULL OR expires_at > ?) ' +
     'ORDER BY created_at DESC LIMIT 500',
   ).bind(country, now).all<DealCardRow>();
-  let items = results;
+  let items = safeResults<DealCardRow>(results, 500).filter((row) =>
+    cardRowSane(row) && row.country_code === country);
   if (viewerId !== null) {
-    const { results: blockRows } = await db.prepare(
+    const { results: blockRows } = await (db as D1Database).prepare(
       'SELECT blocker_id, blocked_id FROM blocks WHERE country_code = ? ' +
       'AND (blocker_id = ? OR blocked_id = ?)',
     ).bind(country, viewerId, viewerId)
       .all<{ blocker_id: string; blocked_id: string }>();
-    const blocked = new Set(blockRows.map((b) =>
-      b.blocker_id === viewerId ? b.blocked_id : b.blocker_id));
+    const blocked = new Set(safeResults<
+      { blocker_id: string; blocked_id: string }>(blockRows, 1000)
+      .filter((b) => isPlainObj(b) &&
+        (b.blocker_id === viewerId || b.blocked_id === viewerId))
+      .map((b) => b.blocker_id === viewerId ? b.blocked_id : b.blocker_id)
+      .filter((id): id is string => cleanId(id) !== null));
     items = items.filter((it) => !blocked.has(it.seller_id));
   }
   const subcategoryOf = (row: DealCardRow): string => {
@@ -2258,7 +2875,10 @@ async function dealsToday(
       const attrs: unknown = JSON.parse(row.attrs_json);
       if (attrs && typeof attrs === 'object' && !Array.isArray(attrs)) {
         const sub = (attrs as Body).subcategory;
-        if (typeof sub === 'string' && sub.trim()) return sub.trim().toLowerCase();
+        if (typeof sub === 'string' && sub.trim() &&
+            sub.trim().length <= 64 && !CTRL_RE.test(sub)) {
+          return sub.trim().toLowerCase();
+        }
       }
     } catch { /* malformed attrs group under the category alone */ }
     return '';
@@ -2436,25 +3056,51 @@ export const PHASE4_OFFERS_ROUTE_COUNT = PHASE4_OFFERS_ROUTES.length;
 export async function handlePhase4OffersRoute(
   request: Request, env: Env, url: URL,
 ): Promise<Response | null> {
-  const method = request.method.toUpperCase();
-  if (url.pathname === '/api/deals/today') {
-    if (method !== 'GET') return methodNotAllowed(['GET']);
-    return dealsToday(request, env, url);
+  try {
+    const method = request.method.toUpperCase();
+    if (url.pathname === '/api/deals/today') {
+      if (method !== 'GET') return methodNotAllowed(['GET']);
+      return await dealsToday(request, env, url);
+    }
+    const pathMatches = ROUTES
+      .map((route) => ({ route, match: route.pattern.exec(url.pathname) }))
+      .filter((entry) => entry.match !== null);
+    if (pathMatches.length === 0) return null;
+    const found = pathMatches.find((entry) => entry.route.method === method);
+    if (!found || !found.match) {
+      return methodNotAllowed([...new Set(pathMatches.map((e) => e.route.method))]);
+    }
+    // Path ids are validated before auth/DB: whitespace, control, bidi,
+    // slash and huge ids are indistinguishable family 404s.
+    const rawParam = found.match[1];
+    if (rawParam !== undefined) {
+      let decoded: string | null = null;
+      try { decoded = decodeURIComponent(rawParam); } catch { decoded = null; }
+      if (decoded === null || cleanId(decoded) === null) {
+        const family = url.pathname.startsWith('/api/listing-offers/')
+          ? 'offer'
+          : url.pathname.startsWith('/api/viewings/') ? 'viewing'
+          : url.pathname.startsWith('/api/deal-confirmations/')
+            ? 'deal_confirmation'
+          : url.pathname.startsWith('/api/deal-receipts/') ? 'deal_receipt'
+          : 'listing';
+        return notFound(family);
+      }
+    }
+    const actorOrError = await requireActor(request, env, url.pathname);
+    if (!isActor(actorOrError)) {
+      const error = (actorOrError as { error?: unknown })?.error;
+      return error instanceof Response ? error : internalError();
+    }
+    const body = method === 'GET' || method === 'DELETE'
+      ? {} : await readBody(request);
+    if (body === null) return invalid('body_invalid');
+    const countryError = countrySwitchError(actorOrError, url, body);
+    if (countryError) return countryError;
+    return await found.route.handler(
+      actorOrError, found.match.slice(1), body, url);
+  } catch {
+    return internalError();
   }
-  const pathMatches = ROUTES
-    .map((route) => ({ route, match: route.pattern.exec(url.pathname) }))
-    .filter((entry) => entry.match !== null);
-  if (pathMatches.length === 0) return null;
-  const found = pathMatches.find((entry) => entry.route.method === method);
-  if (!found || !found.match) {
-    return methodNotAllowed([...new Set(pathMatches.map((e) => e.route.method))]);
-  }
-  const actorOrError = await requireActor(request, env, url.pathname);
-  if (!isActor(actorOrError)) return actorOrError.error;
-  const body = method === 'GET' || method === 'DELETE' ? {} : await readBody(request);
-  if (body === null) return invalid('body_invalid');
-  const countryError = countrySwitchError(actorOrError, url, body);
-  if (countryError) return countryError;
-  return found.route.handler(actorOrError, found.match.slice(1), body, url);
 }
 export const dispatchPhase4Offers = handlePhase4OffersRoute;

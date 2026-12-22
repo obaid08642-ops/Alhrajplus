@@ -162,7 +162,12 @@ async function loadConfig(
   const { results } = await db.prepare(
     'SELECT key, value_json FROM economy_config WHERE country_code = ?',
   ).bind(country).all<{ key: string; value_json: string }>();
+  if (!Array.isArray(results)) return cfg;
   for (const row of results) {
+    if (!row || typeof row !== 'object' || typeof row.key !== 'string' ||
+        typeof row.value_json !== 'string' || row.value_json.length > 65536) {
+      continue;
+    }
     let value: unknown;
     try { value = JSON.parse(row.value_json); } catch { continue; }
     if (row.key === 'boost_products') {
@@ -185,22 +190,77 @@ function isStrictInt(v: unknown, min: number, max: number): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v) &&
     v >= min && v <= max;
 }
+const UNSAFE_TEXT_RE =
+  /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
+const DISPLAY_UNSAFE_RE =
+  /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
 function strictString(
   v: unknown, min: number, max: number, pattern?: RegExp,
 ): string | null {
   if (typeof v !== 'string') return null;
-  const s = v.trim();
-  if (s.length < min || s.length > max) return null;
-  if (pattern && !pattern.test(s)) return null;
-  return s;
+  // Padded or control/bidi-carrying values are malformed, never trimmed
+  // into a different identifier than the client sent.
+  if (v !== v.trim() || UNSAFE_TEXT_RE.test(v)) return null;
+  if (v.length < min || v.length > max) return null;
+  if (pattern && !pattern.test(v)) return null;
+  return v;
 }
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+const safeId = (v: unknown, min = 1, max = 128): string | null =>
+  strictString(v, min, max, ID_RE);
+/** Bounded, control/bidi-free echo of untrusted input in error bodies. */
+function echoSafe(v: unknown): string {
+  return typeof v === 'string'
+    ? v.replace(new RegExp(UNSAFE_TEXT_RE.source, 'g'), '').slice(0, 64)
+    : '';
+}
+const MAX_TS = 253402300799999;
+const safeTs = (v: unknown): v is number =>
+  isStrictInt(v, 0, MAX_TS);
+const safeCount = (v: unknown): number =>
+  isStrictInt(v, 0, Number.MAX_SAFE_INTEGER) ? v : 0;
+const safeSigned = (v: unknown): number =>
+  isStrictInt(v, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER) ? v : 0;
+/** Strict D1 changes: string/BigInt/missing meta is never a success. */
+function changesOf(result: unknown): number {
+  if (!result || typeof result !== 'object') return 0;
+  const meta = (result as Body).meta;
+  if (!meta || typeof meta !== 'object') return 0;
+  const changes = (meta as Body).changes;
+  return isStrictInt(changes, 0, Number.MAX_SAFE_INTEGER) ? changes : 0;
+}
+const batchChanges = (results: unknown, index: number): number =>
+  Array.isArray(results) ? changesOf(results[index]) : 0;
 const IDEMPOTENCY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 
 /** Empty body -> {}; malformed / oversized / non-object -> null. */
 async function readOptionalBody(request: Request): Promise<Body | null> {
   try {
-    const text = await request.text();
-    if (text.length > 65536) return null;
+    // Cap in BYTES while streaming: a char cap lets multibyte bodies
+    // through at multiples of the limit, and text() reads unbounded.
+    let text: string;
+    if (request.body) {
+      const reader = request.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > 65536) {
+          await reader.cancel().catch(() => undefined);
+          return null;
+        }
+        chunks.push(value);
+      }
+      const buf = new Uint8Array(total);
+      let off = 0;
+      for (const chunk of chunks) { buf.set(chunk, off); off += chunk.length; }
+      text = new TextDecoder().decode(buf);
+    } else {
+      text = await request.text();
+      if (new TextEncoder().encode(text).length > 65536) return null;
+    }
     if (text.trim() === '') return {};
     const parsed: unknown = JSON.parse(text);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
@@ -214,41 +274,73 @@ async function readOptionalBody(request: Request): Promise<Body | null> {
  *  allowed so the mismatch check below can see them). */
 function unknownFields(body: Body, allowed: string[]): string[] {
   const ok = new Set([...allowed, 'country', 'country_code', 'cc']);
-  return Object.keys(body).filter((k) => !ok.has(k));
+  return Object.keys(body).filter((k) => !ok.has(k))
+    .slice(0, 20).map(echoSafe);
 }
 
-function countryMismatch(actor: Actor, raw: unknown): Response | null {
-  if (raw === undefined || raw === null ||
-      (typeof raw === 'string' && raw.trim() === '')) return null;
-  if (typeof raw !== 'string') return err(400, 'country_unsupported');
-  const cc = raw.trim().toUpperCase();
-  if (!isSupportedCountry(cc)) {
-    return err(400, 'country_unsupported', { country: cc });
+const COUNTRY_FIELDS = ['country', 'country_code', 'cc'] as const;
+/** Every country value the client sent (query duplicates and all body
+ *  field aliases). A second, differing value is never silently ignored:
+ *  country isolation is absolute, so conflicts are rejected outright. */
+function collectCountries(url: URL | null, body: Body | null): unknown[] {
+  const values: unknown[] = [];
+  if (url) {
+    for (const name of COUNTRY_FIELDS) {
+      for (const value of url.searchParams.getAll(name)) values.push(value);
+    }
   }
-  if (cc !== actor.user.country_code) {
+  if (body) {
+    for (const name of COUNTRY_FIELDS) {
+      if (body[name] !== undefined) values.push(body[name]);
+    }
+  }
+  return values;
+}
+function validateCountries(
+  values: unknown[], expected: string | null,
+): Response | null {
+  const seen = new Set<string>();
+  for (const raw of values) {
+    if (raw === undefined || raw === null || raw === '') continue;
+    if (typeof raw !== 'string' || raw !== raw.trim() ||
+        UNSAFE_TEXT_RE.test(raw) || raw.length > 8) {
+      return err(400, 'country_unsupported', { country: echoSafe(raw) });
+    }
+    const cc = raw.toUpperCase();
+    if (!isSupportedCountry(cc)) {
+      return err(400, 'country_unsupported', { country: echoSafe(cc) });
+    }
+    seen.add(cc);
+  }
+  if (seen.size > 1) {
+    return err(400, 'country_conflict', { countries: [...seen] });
+  }
+  const [only] = [...seen];
+  if (expected !== null && only !== undefined && only !== expected) {
     return err(409, 'country_switch_required', {
-      country: cc, account_country: actor.user.country_code,
+      country: only, account_country: expected,
     });
   }
   return null;
 }
-const bodyCountryMismatch = (actor: Actor, body: Body): Response | null =>
-  countryMismatch(actor, body.country ?? body.country_code ?? body.cc);
 const queryCountryMismatch = (actor: Actor, url: URL): Response | null =>
-  countryMismatch(
-    actor,
-    url.searchParams.get('country') ?? url.searchParams.get('country_code') ??
-      url.searchParams.get('cc'),
-  );
+  validateCountries(collectCountries(url, null), actor.user.country_code);
+const requestCountryMismatch = (
+  actor: Actor, url: URL, body: Body,
+): Response | null => validateCountries(
+  collectCountries(url, body), actor.user.country_code,
+);
 
 /** Strict integer query param: absent -> fallback, garbage -> 'invalid',
  *  out of range clamps (house convention). */
 function intParam(
   url: URL, name: string, fallback: number, min: number, max: number,
 ): number | 'invalid' {
-  const raw = url.searchParams.get(name);
-  if (raw === null || raw.trim() === '') return fallback;
-  if (!/^-?\d+$/.test(raw.trim())) return 'invalid';
+  const all = url.searchParams.getAll(name);
+  if (all.length > 1) return 'invalid';
+  const raw = all[0] ?? null;
+  if (raw === null || raw === '') return fallback;
+  if (!/^-?\d+$/.test(raw)) return 'invalid';
   return Math.max(min, Math.min(max, Number(raw)));
 }
 
@@ -265,6 +357,11 @@ async function optionalPrivate(
 ): Promise<Actor | null | { error: Response }> {
   if (!request.headers.get('authorization')) return null;
   const actor = await requireActor(request, env, 'coins', pathname);
+  if (isActor(actor) && (!actor.user || safeId(actor.user.id) === null ||
+      typeof actor.user.country_code !== 'string' ||
+      !isSupportedCountry(actor.user.country_code) || !actor.db)) {
+    return { error: err(500, 'internal_error') };
+  }
   return isActor(actor) ? actor : actor;
 }
 
@@ -285,6 +382,32 @@ interface LedgerRow {
 const LEDGER_COLUMNS =
   'id, user_id, country_code, delta, balance_after, reason, ref_type, ' +
   'ref_id, idempotency_key, created_at';
+
+/** A ledger row is only ever echoed/acted on when every field is
+ *  well-formed and it belongs to the expected user+country. Garbage or
+ *  foreign rows (BigInt deltas, string timestamps, cross-country rows)
+ *  are dropped/conflict, never serialized. */
+function validLedgerRow(
+  row: unknown, userId?: string, country?: string,
+): row is LedgerRow {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+  const r = row as LedgerRow;
+  return safeId(r.id) !== null &&
+    safeId(r.user_id) !== null &&
+    (userId === undefined || r.user_id === userId) &&
+    typeof r.country_code === 'string' && isSupportedCountry(r.country_code) &&
+    (country === undefined || r.country_code === country) &&
+    isStrictInt(r.delta, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER) &&
+    isStrictInt(r.balance_after, -Number.MAX_SAFE_INTEGER,
+      Number.MAX_SAFE_INTEGER) &&
+    typeof r.reason === 'string' && /^[a-z_]{1,64}$/.test(r.reason) &&
+    (r.ref_type === null || safeId(r.ref_type, 1, 64) !== null) &&
+    (r.ref_id === null || safeId(r.ref_id) !== null) &&
+    typeof r.idempotency_key === 'string' &&
+    r.idempotency_key.length >= 1 && r.idempotency_key.length <= 256 &&
+    !UNSAFE_TEXT_RE.test(r.idempotency_key) &&
+    safeTs(r.created_at);
+}
 
 function publicLedgerRow(row: LedgerRow): Body {
   return {
@@ -316,7 +439,7 @@ async function balanceOf(
     'SELECT COALESCE(SUM(delta), 0) AS balance FROM coins_ledger ' +
     'WHERE user_id = ? AND country_code = ?',
   ).bind(userId, country).first<{ balance: number }>();
-  return row?.balance ?? 0;
+  return safeSigned(row?.balance);
 }
 
 async function ledgerByKey(
@@ -374,7 +497,8 @@ async function creditOnce(
   const { db, user } = actor;
   const existing = await ledgerByKey(db, opts.idempotencyKey);
   if (existing) {
-    if (existing.user_id !== user.id || existing.delta !== opts.amount ||
+    if (!validLedgerRow(existing, user.id, user.country_code) ||
+        existing.delta !== opts.amount ||
         existing.reason !== opts.reason || existing.ref_id !== opts.refId) {
       return { error: err(409, 'idempotency_conflict') };
     }
@@ -412,10 +536,12 @@ async function creditOnce(
     ...(opts.extra ? opts.extra(ledgerId, now) : []),
   ];
   const results = await db.batch(statements);
-  if ((results[0]?.meta.changes ?? 0) === 0) {
+  if (batchChanges(results, 0) === 0) {
     // Lost a race (replay) or hit the monthly earn cap.
     const raced = await ledgerByKey(db, opts.idempotencyKey);
-    if (raced && raced.user_id === user.id && raced.delta === opts.amount) {
+    if (raced && validLedgerRow(raced, user.id, user.country_code) &&
+        raced.delta === opts.amount && raced.reason === opts.reason &&
+        raced.ref_id === opts.refId) {
       return { row: raced, replayed: true };
     }
     return {
@@ -425,7 +551,9 @@ async function creditOnce(
     };
   }
   const row = await ledgerByKey(db, opts.idempotencyKey);
-  if (!row) return { error: err(500, 'ledger_write_failed') };
+  if (!row || !validLedgerRow(row, user.id, user.country_code)) {
+    return { error: err(500, 'ledger_write_failed') };
+  }
   return { row, replayed: false };
 }
 
@@ -463,16 +591,17 @@ async function coinsMe(actor: Actor, env: Env): Promise<Response> {
     'WHERE user_id = ? AND country_code = ? ' +
     'ORDER BY created_at DESC, id DESC LIMIT 10',
   ).bind(actor.user.id, actor.user.country_code).all<LedgerRow>();
-  const balance = agg?.balance ?? 0;
-  const monthlyEarned = agg?.monthly_earned ?? 0;
+  const balance = safeSigned(agg?.balance);
+  const monthlyEarned = safeCount(agg?.monthly_earned);
+  const earned = safeCount(agg?.earned);
   return jsonNoStore({
     balance,
     coins_balance: balance,
     country_code: actor.user.country_code,
-    welcome_claimed: (agg?.welcome_claimed ?? 0) > 0,
+    welcome_claimed: safeCount(agg?.welcome_claimed) > 0,
     welcome_coins: cfg.welcome_coins,
-    level: levelOf(agg?.earned ?? 0),
-    lifetime_earned: agg?.earned ?? 0,
+    level: levelOf(earned),
+    lifetime_earned: earned,
     monthly_earn_cap: cfg.monthly_earn_cap,
     monthly_earned: monthlyEarned,
     monthly_earn_remaining: Math.max(0, cfg.monthly_earn_cap - monthlyEarned),
@@ -484,7 +613,9 @@ async function coinsMe(actor: Actor, env: Env): Promise<Response> {
     pending_coins: 0,
     purchasable: false,
     coins: 'earned_only_never_money',
-    ledger: results.map(publicLedgerRow),
+    ledger: (Array.isArray(results) ? results : [])
+      .filter((r) => validLedgerRow(r, actor.user.id, actor.user.country_code))
+      .map(publicLedgerRow),
   });
 }
 
@@ -502,7 +633,7 @@ async function coinsLedger(actor: Actor, url: URL): Promise<Response> {
     'meetup_stake_hold', 'meetup_stake_refund',
   ];
   if (reasonRaw !== null && reasonRaw !== '' && !reasons.includes(reasonRaw)) {
-    return err(422, 'reason_invalid', { reason: reasonRaw });
+    return err(422, 'reason_invalid', { reason: echoSafe(reasonRaw) });
   }
   const filter = reasonRaw ? ' AND reason = ?' : '';
   const binds: unknown[] = [actor.user.id, actor.user.country_code];
@@ -516,25 +647,27 @@ async function coinsLedger(actor: Actor, url: URL): Promise<Response> {
     `WHERE user_id = ? AND country_code = ?${filter} ` +
     'ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
   ).bind(...binds, limit, offset).all<LedgerRow>();
-  const items = results.map(publicLedgerRow);
+  const items = (Array.isArray(results) ? results : [])
+    .filter((r) => validLedgerRow(r, actor.user.id, actor.user.country_code))
+    .map(publicLedgerRow);
   return jsonNoStore({
     items,
     transactions: items,
     balance: await balanceOf(actor.db, actor.user.id, actor.user.country_code),
-    total: total?.n ?? 0,
+    total: safeCount(total?.n),
     limit,
     offset,
   });
 }
 
 async function claimWelcome(
-  request: Request, actor: Actor, env: Env,
+  request: Request, actor: Actor, env: Env, url: URL,
 ): Promise<Response> {
   const body = await readOptionalBody(request);
   if (!body) return err(400, 'invalid_body');
   const unknown = unknownFields(body, []);
   if (unknown.length) return err(422, 'unknown_fields', { fields: unknown });
-  const mismatch = bodyCountryMismatch(actor, body);
+  const mismatch = requestCountryMismatch(actor, url, body);
   if (mismatch) return mismatch;
   const cfg = await loadConfig(actor.db, actor.user.country_code, env);
   if (cfg.welcome_coins <= 0) return err(403, 'welcome_bonus_disabled');
@@ -568,7 +701,7 @@ interface ListingSpendRow {
 }
 
 async function spendCoins(
-  request: Request, actor: Actor, env: Env,
+  request: Request, actor: Actor, env: Env, url: URL,
 ): Promise<Response> {
   const body = await readOptionalBody(request);
   if (!body) return err(400, 'invalid_body');
@@ -577,22 +710,36 @@ async function spendCoins(
     'idempotency_key', 'client_spend_id',
   ]);
   if (unknown.length) return err(422, 'unknown_fields', { fields: unknown });
-  const mismatch = bodyCountryMismatch(actor, body);
+  const mismatch = requestCountryMismatch(actor, url, body);
   if (mismatch) return mismatch;
 
+  if (body.idempotency_key !== undefined &&
+      body.client_spend_id !== undefined &&
+      body.idempotency_key !== body.client_spend_id) {
+    return err(422, 'idempotency_key_conflict');
+  }
   const idemRaw = body.idempotency_key ?? body.client_spend_id;
   const idem = strictString(idemRaw, 8, 128, IDEMPOTENCY_RE);
   if (!idem) return err(422, 'idempotency_key_required');
-  const listingId = strictString(body.listing_id, 1, 128);
+  const listingId = safeId(body.listing_id);
   if (!listingId) return err(422, 'listing_id_invalid');
 
   const cfg = await loadConfig(actor.db, actor.user.country_code, env);
+  if (body.purpose !== undefined && body.kind !== undefined &&
+      body.purpose !== body.kind) {
+    return err(422, 'purpose_invalid', { allowed: ['boost', 'feature'] });
+  }
   let product: BoostProduct | undefined;
   if (body.product_id !== undefined) {
     const pid = strictString(body.product_id, 2, 64, /^[a-z0-9_]+$/);
     if (!pid) return err(422, 'product_id_invalid');
     product = cfg.boost_products.find((p) => p.id === pid);
     if (!product) return err(422, 'product_not_found', { product_id: pid });
+    const purpose = body.purpose ?? body.kind;
+    if (purpose !== undefined && purpose !== product.kind &&
+        purpose !== `${product.kind}_spend`) {
+      return err(422, 'purpose_invalid', { allowed: ['boost', 'feature'] });
+    }
   } else {
     const purpose = body.purpose ?? body.kind;
     const kind = purpose === 'boost' || purpose === 'boost_spend'
@@ -624,7 +771,7 @@ async function spendCoins(
   const idempotencyKey = `spend:${actor.user.id}:${idem}`;
   const existing = await ledgerByKey(actor.db, idempotencyKey);
   if (existing) {
-    if (existing.user_id !== actor.user.id ||
+    if (!validLedgerRow(existing, actor.user.id, actor.user.country_code) ||
         existing.delta !== -product.cost ||
         existing.reason !== `${product.kind}_spend` ||
         existing.ref_id !== listingId) {
@@ -642,7 +789,7 @@ async function spendCoins(
       amount: product.cost,
       balance: await balanceOf(actor.db, actor.user.id, actor.user.country_code),
       listing_id: listingId,
-      boosted_until: listing?.boosted_until
+      boosted_until: safeTs(listing?.boosted_until) && listing.boosted_until > 0
         ? iso(listing.boosted_until) : null,
       ledger: publicLedgerRow(existing),
     });
@@ -652,9 +799,15 @@ async function spendCoins(
     'SELECT id, seller_id, status, boosted_until, deleted_at, expires_at ' +
     'FROM listings WHERE id = ? AND country_code = ?',
   ).bind(listingId, actor.user.country_code).first<ListingSpendRow>();
-  // Foreign-country, missing and non-owner are the same 404.
-  if (!listing || listing.seller_id !== actor.user.id ||
-      listing.deleted_at !== null) {
+  // Foreign-country, missing, non-owner and malformed rows are the
+  // same 404 (garbage timestamps must never reach the boost math).
+  if (!listing || listing.id !== listingId ||
+      listing.seller_id !== actor.user.id ||
+      listing.deleted_at !== null ||
+      typeof listing.status !== 'string' ||
+      !/^[a-z_]{1,32}$/.test(listing.status) ||
+      (listing.boosted_until !== null && !safeTs(listing.boosted_until)) ||
+      (listing.expires_at !== null && !safeTs(listing.expires_at))) {
     return err(404, 'listing_not_found');
   }
   const now = Date.now();
@@ -698,9 +851,10 @@ async function spendCoins(
       duration_hours: product.duration_hours,
     }, now, ledgerId),
   ]);
-  if ((results[0]?.meta.changes ?? 0) === 0) {
+  if (batchChanges(results, 0) === 0) {
     const raced = await ledgerByKey(actor.db, idempotencyKey);
-    if (raced && raced.user_id === actor.user.id &&
+    if (raced &&
+        validLedgerRow(raced, actor.user.id, actor.user.country_code) &&
         raced.delta === -product.cost && raced.ref_id === listingId) {
       return jsonNoStore({
         ok: true, replayed: true, product_id: product.id,
@@ -715,6 +869,8 @@ async function spendCoins(
     });
   }
   const row = await ledgerByKey(actor.db, idempotencyKey);
+  const validRow = row &&
+    validLedgerRow(row, actor.user.id, actor.user.country_code) ? row : null;
   const boostedUntil = Math.max(listing.boosted_until ?? 0, now) + durationMs;
   return jsonNoStore({
     ok: true,
@@ -723,12 +879,12 @@ async function spendCoins(
     kind: product.kind,
     amount: product.cost,
     duration_hours: product.duration_hours,
-    balance: row?.balance_after ?? await balanceOf(actor.db, actor.user.id, actor.user.country_code),
+    balance: validRow?.balance_after ?? await balanceOf(actor.db, actor.user.id, actor.user.country_code),
     listing_id: listingId,
     is_boosted: true,
     boosted_until: iso(boostedUntil),
     boosted_until_ms: boostedUntil,
-    ledger: row ? publicLedgerRow(row) : null,
+    ledger: validRow ? publicLedgerRow(validRow) : null,
   });
 }
 
@@ -736,9 +892,11 @@ async function spendCoins(
  *  No auth gate first: the refusal itself is the honest answer, and a
  *  guest must not be funnelled into sign-up for a purchase that cannot
  *  exist. */
-async function topupRefused(request: Request): Promise<Response> {
+async function topupRefused(request: Request, url: URL): Promise<Response> {
   const body = await readOptionalBody(request);
   if (!body) return err(400, 'invalid_body');
+  const countryError = validateCountries(collectCountries(url, body), null);
+  if (countryError) return countryError;
   return err(403, 'coins_not_for_sale', {
     purchasable: false,
     coins: 'earned_only_never_money',
@@ -752,6 +910,8 @@ async function topupRefused(request: Request): Promise<Response> {
 async function economyConfigRoute(
   request: Request, env: Env, url: URL,
 ): Promise<Response> {
+  const countryError = validateCountries(collectCountries(url, null), null);
+  if (countryError) return countryError;
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   const actor = await optionalPrivate(request, env, '/api/economy/config');
@@ -836,7 +996,11 @@ async function missionProgress(actor: Actor): Promise<MissionProgress> {
     actor.user.id, actor.user.country_code,
     actor.user.id,
   ).first<MissionProgress>();
-  return row ?? { published: 0, renewed: 0, profile_complete: 0 };
+  return {
+    published: safeCount(row?.published),
+    renewed: safeCount(row?.renewed),
+    profile_complete: safeCount(row?.profile_complete) > 0 ? 1 : 0,
+  };
 }
 
 async function missionsList(actor: Actor): Promise<Response> {
@@ -847,7 +1011,13 @@ async function missionsList(actor: Actor): Promise<Response> {
   ).bind(actor.user.id, actor.user.country_code).all<{
     mission_key: string; coins: number; claimed_at: number;
   }>();
-  const claimed = new Map(results.map((r) => [r.mission_key, r]));
+  const claimed = new Map(
+    (Array.isArray(results) ? results : [])
+      .filter((r) => r && typeof r === 'object' &&
+        MISSIONS.some((m) => m.key === r.mission_key) &&
+        isStrictInt(r.coins, 0, 100000) && safeTs(r.claimed_at))
+      .map((r) => [r.mission_key, r]),
+  );
   return jsonNoStore({
     coins: 'earned_only_never_money',
     country_code: actor.user.country_code,
@@ -872,15 +1042,15 @@ async function missionsList(actor: Actor): Promise<Response> {
 }
 
 async function missionClaim(
-  request: Request, actor: Actor, env: Env, key: string,
+  request: Request, actor: Actor, env: Env, key: string, url: URL,
 ): Promise<Response> {
   const mission = MISSIONS.find((m) => m.key === key);
-  if (!mission) return err(404, 'mission_not_found', { key });
+  if (!mission) return err(404, 'mission_not_found', { key: echoSafe(key) });
   const body = await readOptionalBody(request);
   if (!body) return err(400, 'invalid_body');
   const unknown = unknownFields(body, []);
   if (unknown.length) return err(422, 'unknown_fields', { fields: unknown });
-  const mismatch = bodyCountryMismatch(actor, body);
+  const mismatch = requestCountryMismatch(actor, url, body);
   if (mismatch) return mismatch;
   const progress = await missionProgress(actor);
   const done = mission.progress(progress);
@@ -937,18 +1107,21 @@ async function ensureReferralProfile(actor: Actor): Promise<string> {
   const existing = await actor.db.prepare(
     'SELECT code FROM referral_profiles WHERE user_id = ? AND country_code = ?',
   ).bind(actor.user.id, actor.user.country_code).first<{ code: string }>();
-  if (existing) return existing.code;
+  if (existing && typeof existing.code === 'string' &&
+      /^[A-Z0-9]{6,32}$/.test(existing.code)) return existing.code;
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = newReferralCode();
     const res = await actor.db.prepare(
       'INSERT OR IGNORE INTO referral_profiles ' +
       '(user_id, country_code, code, created_at) VALUES (?, ?, ?, ?)',
     ).bind(actor.user.id, actor.user.country_code, code, Date.now()).run();
-    if ((res.meta.changes ?? 0) > 0) return code;
+    if (changesOf(res) > 0) return code;
     const raced = await actor.db.prepare(
-      'SELECT code FROM referral_profiles WHERE user_id = ?',
-    ).bind(actor.user.id).first<{ code: string }>();
-    if (raced) return raced.code;
+      'SELECT code FROM referral_profiles WHERE user_id = ? ' +
+      'AND country_code = ?',
+    ).bind(actor.user.id, actor.user.country_code).first<{ code: string }>();
+    if (raced && typeof raced.code === 'string' &&
+        /^[A-Z0-9]{6,32}$/.test(raced.code)) return raced.code;
   }
   throw new Error('referral_code_unavailable');
 }
@@ -1009,7 +1182,17 @@ async function qualifyReferrals(
     eventId, key, now, userId, country, monthStart, amount,
     cfg.monthly_earn_cap, key,
   );
-  for (const event of results) {
+  for (const event of (Array.isArray(results) ? results : [])) {
+    // Garbage or self-referral rows never credit and never stop the
+    // bounded scan for the remaining events.
+    if (!event || typeof event !== 'object' ||
+        safeId(event.id) === null ||
+        safeId(event.referrer_id) === null ||
+        safeId(event.invitee_id) === null ||
+        event.referrer_id === event.invitee_id) {
+      continue;
+    }
+    try {
     const referrerKey = `referral:${event.id}:referrer`;
     const inviteeKey = `referral:${event.id}:invitee`;
     const statements: D1PreparedStatement[] = [];
@@ -1053,6 +1236,10 @@ async function qualifyReferrals(
       ),
     );
     await db.batch(statements);
+    } catch {
+      // One bad event retries on a later read; others still qualify.
+      continue;
+    }
   }
 }
 
@@ -1080,25 +1267,31 @@ async function referralMe(actor: Actor, env: Env): Promise<Response> {
     id: string; status: string; created_at: number;
     qualified_at: number | null;
   }>();
-  const qualified = agg?.qualified ?? 0;
+  const qualified = safeCount(agg?.qualified);
+  const rewardCoins = safeSigned(earned?.coins);
   const milestones = [1, 5, 10, 25, 50, 100];
   return jsonNoStore({
     code,
     country_code: actor.user.country_code,
-    invited_count: agg?.invited ?? 0,
+    invited_count: safeCount(agg?.invited),
     qualified_count: qualified,
-    reward_coins: earned?.coins ?? 0,
-    reward_points: earned?.coins ?? 0,
+    reward_coins: rewardCoins,
+    reward_points: rewardCoins,
     referral_coins: cfg.referral_coins,
     referral_invitee_coins: cfg.referral_invitee_coins,
     referral_qualify_days: cfg.referral_qualify_days,
     next_milestone: milestones.find((m) => m > qualified) ?? null,
-    events: events.map((e) => ({
-      id: e.id,
-      status: e.status,
-      created_at: iso(e.created_at),
-      qualified_at: e.qualified_at ? iso(e.qualified_at) : null,
-    })),
+    events: (Array.isArray(events) ? events : [])
+      .filter((e) => e && typeof e === 'object' && safeId(e.id) !== null &&
+        typeof e.status === 'string' && /^[a-z_]{1,32}$/.test(e.status) &&
+        safeTs(e.created_at) &&
+        (e.qualified_at === null || safeTs(e.qualified_at)))
+      .map((e) => ({
+        id: e.id,
+        status: e.status,
+        created_at: iso(e.created_at),
+        qualified_at: e.qualified_at ? iso(e.qualified_at) : null,
+      })),
   });
 }
 
@@ -1111,7 +1304,7 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 async function referralOpen(
-  request: Request, env: Env,
+  request: Request, env: Env, url: URL,
 ): Promise<Response> {
   const body = await readOptionalBody(request);
   if (!body) return err(400, 'invalid_body');
@@ -1146,8 +1339,16 @@ async function referralOpen(
       if (profile) break;
     }
   }
-  if (!profile) return err(404, 'referral_code_not_found');
+  if (!profile || safeId(profile.user_id) === null ||
+      typeof profile.country_code !== 'string' ||
+      !isSupportedCountry(profile.country_code)) {
+    return err(404, 'referral_code_not_found');
+  }
   const country = profile.country_code;
+  const countryError = validateCountries(
+    collectCountries(url, body), country,
+  );
+  if (countryError) return countryError;
   const countryDb = actor ? actor.db : dbForCountry(env, country) ?? db;
 
   const visitorRaw = body.visitor_id;
@@ -1155,7 +1356,7 @@ async function referralOpen(
   if (actor) {
     visitorHash = await sha256Hex(`user:${actor.user.id}`);
   } else {
-    const visitorId = strictString(visitorRaw, 8, 128);
+    const visitorId = safeId(visitorRaw, 8, 128);
     if (!visitorId) return err(422, 'visitor_id_required');
     visitorHash = await sha256Hex(`visitor:${visitorId}`);
   }
@@ -1166,7 +1367,7 @@ async function referralOpen(
     newId(), country, code, profile.user_id, visitorHash,
     actor ? actor.user.id : null, Date.now(),
   ).run();
-  const recorded = (openRes.meta.changes ?? 0) > 0;
+  const recorded = changesOf(openRes) > 0;
 
   if (!actor) {
     return jsonNoStore({ ok: true, recorded, country_code: country });
@@ -1175,17 +1376,23 @@ async function referralOpen(
     return err(422, 'self_referral_not_allowed');
   }
   const existing = await actor.db.prepare(
-    'SELECT id, referrer_id, status FROM referral_events WHERE invitee_id = ?',
-  ).bind(actor.user.id).first<{
-    id: string; referrer_id: string; status: string;
+    'SELECT id, referrer_id, status, country_code FROM referral_events ' +
+    'WHERE invitee_id = ? AND country_code = ?',
+  ).bind(actor.user.id, country).first<{
+    id: string; referrer_id: string; status: string; country_code: string;
   }>();
+  if (existing && existing.country_code !== country) {
+    return err(409, 'already_referred');
+  }
   if (existing) {
     if (existing.referrer_id !== profile.user_id) {
       return err(409, 'already_referred');
     }
     return jsonNoStore({
       ok: true, recorded, linked: true, replayed: true,
-      status: existing.status, country_code: country,
+      status: typeof existing.status === 'string' &&
+        /^[a-z_]{1,32}$/.test(existing.status) ? existing.status : 'pending',
+      country_code: country,
     });
   }
   const eventId = newId();
@@ -1206,7 +1413,8 @@ async function referralOpen(
     recorded,
     linked: true,
     replayed: false,
-    status: after?.status ?? 'pending',
+    status: typeof after?.status === 'string' &&
+      /^[a-z_]{1,32}$/.test(after.status) ? after.status : 'pending',
     country_code: country,
   }, 201);
 }
@@ -1255,14 +1463,23 @@ async function referralLeaderboard(
   }>();
   return json({
     country_code: country,
-    items: results.map((r, i) => ({
-      rank: i + 1,
-      user_id: r.user_id,
-      display_name: r.display_name,
-      qualified_count: r.qualified_count,
-      reward_coins: r.reward_coins,
-      reward_points: r.reward_coins,
-    })),
+    items: (Array.isArray(results) ? results : [])
+      .filter((r) => r && typeof r === 'object' &&
+        safeId(r.user_id) !== null &&
+        typeof r.display_name === 'string' &&
+        r.display_name.length >= 1 && r.display_name.length <= 128 &&
+        !DISPLAY_UNSAFE_RE.test(r.display_name) &&
+        isStrictInt(r.qualified_count, 0, Number.MAX_SAFE_INTEGER) &&
+        isStrictInt(r.reward_coins, -Number.MAX_SAFE_INTEGER,
+          Number.MAX_SAFE_INTEGER))
+      .map((r, i) => ({
+        rank: i + 1,
+        user_id: r.user_id,
+        display_name: r.display_name,
+        qualified_count: r.qualified_count,
+        reward_coins: r.reward_coins,
+        reward_points: r.reward_coins,
+      })),
   }, 200, { 'cache-control': 'private, max-age=60', 'x-country-code': country });
 }
 
@@ -1284,6 +1501,35 @@ interface AdRow {
 const AD_COLUMNS =
   'id, country_code, title, body, ad_type, image_url, link_url, ' +
   'iframe_url, iframe_width, iframe_height, placement';
+function safeAdUrl(v: unknown): boolean {
+  if (v === '') return true;
+  if (typeof v !== 'string' || v.length > 2048 ||
+      UNSAFE_TEXT_RE.test(v) || v !== v.trim()) return false;
+  try {
+    const parsed = new URL(v);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+/** House-ad rows are admin-written but still untrusted at render time:
+ *  javascript:/data: URLs, foreign-country rows and bidi/huge text are
+ *  dropped, never served to clients. */
+function validAdRow(row: unknown, country: string): row is AdRow {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+  const r = row as AdRow;
+  const text = (v: unknown, max: number): boolean =>
+    typeof v === 'string' && v.length <= max && !DISPLAY_UNSAFE_RE.test(v);
+  return safeId(r.id) !== null && r.country_code === country &&
+    text(r.title, 200) && text(r.body, 1000) &&
+    typeof r.ad_type === 'string' && /^[a-z0-9_-]{1,64}$/.test(r.ad_type) &&
+    safeAdUrl(r.image_url) && safeAdUrl(r.link_url) &&
+    safeAdUrl(r.iframe_url) &&
+    (r.iframe_width === null || isStrictInt(r.iframe_width, 1, 10000)) &&
+    (r.iframe_height === null || isStrictInt(r.iframe_height, 1, 10000)) &&
+    typeof r.placement === 'string' &&
+    /^[a-z0-9_-]{1,64}$/.test(r.placement);
+}
 const adLive = (): string =>
   'is_active = 1 AND (starts_at IS NULL OR starts_at <= ?) ' +
   'AND (ends_at IS NULL OR ends_at > ?)';
@@ -1330,7 +1576,8 @@ async function adsList(
   ).bind(...binds, limit).all<AdRow>();
   return json({
     country_code: country,
-    items: results,
+    items: (Array.isArray(results) ? results : [])
+      .filter((r) => validAdRow(r, country)),
   }, 200, { 'cache-control': 'private, max-age=60', 'x-country-code': country });
 }
 
@@ -1366,8 +1613,11 @@ async function adEvent(
     `SELECT ${AD_COLUMNS} FROM ads WHERE id = ? AND country_code = ? ` +
     `AND ${adLive()}`,
   ).bind(adId, country, now, now).first<AdRow>();
-  // Foreign-country, inactive, expired and missing are the same 404.
-  if (!ad) return err(404, 'ad_not_found');
+  // Foreign-country, inactive, expired, malformed and missing are the
+  // same 404; a client country that disagrees is rejected, not ignored.
+  if (!ad || !validAdRow(ad, country)) return err(404, 'ad_not_found');
+  const countryError = validateCountries(collectCountries(url, body), country);
+  if (countryError) return countryError;
 
   const dedupeRaw = body.client_event_id ?? body.idempotency_key ??
     body.visitor_id;
@@ -1395,7 +1645,7 @@ async function adEvent(
       'AND dedupe_key = ? AND counted = 0',
     ).bind(adId, kind, dedupeKey),
   ]);
-  const counted = (results[1]?.meta.changes ?? 0) > 0;
+  const counted = batchChanges(results, 1) > 0;
   return jsonNoStore({
     ok: true,
     ad_id: adId,
@@ -1443,6 +1693,9 @@ function validateEvent(raw: unknown): { name: string; props: Body } | Response {
     if (PII_KEYS.has(key)) return err(422, 'pii_not_allowed', { key });
     if (typeof value === 'string') {
       if (value.length > 128) return err(422, 'prop_value_too_long', { key });
+      if (UNSAFE_TEXT_RE.test(value)) {
+        return err(422, 'prop_value_invalid', { key });
+      }
       if (EMAIL_LIKE_RE.test(value)) {
         return err(422, 'pii_not_allowed', { key });
       }
@@ -1502,6 +1755,11 @@ async function analyticsEvents(
     db = dbForCountry(env, country) ?? env.DB;
   }
   if (!db) return dbNotConfigured();
+  // Syntax/conflicts are rejected; a well-formed client country is
+  // still never trusted for stamping (account/resolved country wins,
+  // per the documented analytics contract).
+  const countryError = validateCountries(collectCountries(url, body), null);
+  if (countryError) return countryError;
   const now = Date.now();
   await db.batch(events.map((event) => db.prepare(
     'INSERT INTO analytics_events (id, country_code, user_id, event_name, ' +
@@ -1540,6 +1798,16 @@ export async function awardPublishCoins(
   opts: { sellerId: string; country: string; listingId: string },
 ): Promise<{ awarded: number; replayed: boolean; reason: string }> {
   try {
+    // Internal callers are still a boundary: garbage ids/countries must
+    // never mint coins or bind malformed values.
+    if (!db || typeof db !== 'object' || !env || typeof env !== 'object' ||
+        !opts || typeof opts !== 'object' ||
+        safeId(opts.sellerId) === null || safeId(opts.listingId) === null ||
+        typeof opts.country !== 'string' ||
+        !/^[A-Z]{2}$/.test(opts.country) ||
+        !isSupportedCountry(opts.country)) {
+      return { awarded: 0, replayed: false, reason: 'invalid_input' };
+    }
     const cfg = await loadConfig(db, opts.country, env);
     if (cfg.publish_coins <= 0) return { awarded: 0, replayed: false, reason: 'disabled' };
     const actor = {
@@ -1556,7 +1824,11 @@ export async function awardPublishCoins(
       action: 'coins.publish_award',
     });
     if ('error' in result) {
-      return { awarded: 0, replayed: false, reason: 'monthly_earn_cap_reached' };
+      return {
+        awarded: 0, replayed: false,
+        reason: result.error.status === 409
+          ? 'idempotency_conflict' : 'monthly_earn_cap_reached',
+      };
     }
     return {
       awarded: result.replayed ? 0 : cfg.publish_coins,
@@ -1565,14 +1837,28 @@ export async function awardPublishCoins(
     };
   } catch (err) {
     console.error(JSON.stringify({
-      event: 'coins.publish_award_failed', country: opts.country,
-      listing_id: opts.listingId, error: String((err as Error)?.message ?? err),
+      event: 'coins.publish_award_failed',
+      country: echoSafe(opts?.country),
+      listing_id: echoSafe(opts?.listingId),
+      error: String((err as Error)?.message ?? err),
     }));
     return { awarded: 0, replayed: false, reason: 'unavailable' };
   }
 }
 
 export async function handlePhase5CoinsRoute(
+  request: Request, env: Env, url: URL,
+): Promise<Response | null> {
+  try {
+    return await handlePhase5CoinsRouteInner(request, env, url);
+  } catch {
+    // Containment: auth/DB/driver failures are a generic 500, never a
+    // thrown error or a leaked internal message.
+    return err(500, 'internal_error');
+  }
+}
+
+async function handlePhase5CoinsRouteInner(
   request: Request, env: Env, url: URL,
 ): Promise<Response | null> {
   const { pathname } = url;
@@ -1597,7 +1883,7 @@ export async function handlePhase5CoinsRoute(
 
   if (pathname === '/api/wallet/topup') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
-    return topupRefused(request);
+    return topupRefused(request, url);
   }
   if (pathname === '/api/economy/config') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
@@ -1605,7 +1891,7 @@ export async function handlePhase5CoinsRoute(
   }
   if (pathname === '/api/referral/open') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
-    return referralOpen(request, env);
+    return referralOpen(request, env, url);
   }
   if (pathname === '/api/referral/leaderboard') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
@@ -1617,8 +1903,8 @@ export async function handlePhase5CoinsRoute(
   }
   if (adMatch) {
     if (method !== 'POST') return methodNotAllowed(['POST']);
-    const adId = decode(adMatch[1] ?? '');
-    if (!adId || adId.length > 128) return err(404, 'ad_not_found');
+    const adId = safeId(decode(adMatch[1] ?? ''));
+    if (!adId) return err(404, 'ad_not_found');
     return adEvent(
       request, env, url, adId,
       adMatch[2] === 'click' ? 'click' : 'impression',
@@ -1635,11 +1921,19 @@ export async function handlePhase5CoinsRoute(
   if (!isGet && method !== 'POST') return methodNotAllowed(['POST']);
   const actor = await requirePrivate(request, env, 'coins', pathname);
   if (!isActor(actor)) return actor.error;
+  if (!actor.user || safeId(actor.user.id) === null ||
+      typeof actor.user.country_code !== 'string' ||
+      !isSupportedCountry(actor.user.country_code) || !actor.db) {
+    return err(500, 'internal_error');
+  }
 
   if (missionMatch) {
     const key = decode(missionMatch[1] ?? '');
-    if (!key) return err(404, 'mission_not_found');
-    return missionClaim(request, actor, env, key);
+    if (!key || key.length > 128 || UNSAFE_TEXT_RE.test(key) ||
+        key !== key.trim()) {
+      return err(404, 'mission_not_found');
+    }
+    return missionClaim(request, actor, env, key, url);
   }
   switch (pathname) {
     case '/api/coins/me':
@@ -1666,10 +1960,10 @@ export async function handlePhase5CoinsRoute(
     }
     case '/api/coins/claim-welcome-bonus':
     case '/api/wallet/claim-welcome-bonus':
-      return claimWelcome(request, actor, env);
+      return claimWelcome(request, actor, env, url);
     case '/api/coins/spend':
     case '/api/wallet/spend':
-      return spendCoins(request, actor, env);
+      return spendCoins(request, actor, env, url);
     default:
       return null;
   }
