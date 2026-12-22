@@ -50,10 +50,98 @@ function safeDecode(s: string): string | null {
   try { return decodeURIComponent(s); } catch { return null; }
 }
 
+// Malformed-input guards (2026-12-22 audit): actor/helper results, path
+// ids, body country, DB row shapes and counts are never trusted verbatim.
+// Admin actions fail closed: validation completes before any write, and
+// wrong-id / wrong-country rows are indistinguishable from missing rows.
+const CTRL_RE =
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+const INVISIBLE_RE =
+  /[\u0000-\u0020\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+const cleanId = (raw: unknown, max = 128): string | null =>
+  typeof raw === 'string' && raw.length >= 1 && raw.length <= max &&
+  !INVISIBLE_RE.test(raw) && !raw.includes('/') && !raw.includes('\\')
+    ? raw : null;
+const isPlainObj = (raw: unknown): raw is Row =>
+  raw !== null && typeof raw === 'object' && !Array.isArray(raw);
+const boundedStr = (raw: unknown, max: number): raw is string =>
+  typeof raw === 'string' && raw.length <= max && !CTRL_RE.test(raw);
+const optBoundedStr = (raw: unknown, max: number): boolean =>
+  raw === null || raw === undefined || boundedStr(raw, max);
+const optFinite = (raw: unknown): boolean =>
+  raw === null || raw === undefined ||
+  (typeof raw === 'number' && Number.isFinite(raw));
+const internalError = (): Response =>
+  errorJson(500, 'internal_error', 'internal_error');
+const dbSane = (raw: unknown): raw is D1Database =>
+  isPlainObj(raw) && typeof (raw as Row).prepare === 'function';
+function supportedList(): string[] {
+  const raw: unknown = SUPPORTED_COUNTRIES;
+  const list = Array.isArray(raw)
+    ? [...new Set(raw.filter((c): c is string =>
+        typeof c === 'string' && /^[A-Z]{2}$/.test(c)))] : [];
+  if (list.length === 0) throw new Error('supported_countries_malformed');
+  return list;
+}
+/** meta.changes is a non-negative integer or the write is unproven. */
+function changesOf(run: unknown): number {
+  const changes = isPlainObj(run) && isPlainObj(run.meta)
+    ? run.meta.changes : undefined;
+  const n = typeof changes === 'bigint' ? Number(changes) : changes;
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) {
+    throw new Error('changes_malformed');
+  }
+  return n;
+}
+/** Flat DB rows only: bounded primitives, clean *_id fields, and (when a
+ *  scope country is given) no foreign-country row is ever echoed. */
+function safeRows(raw: unknown, country?: string): Row[] {
+  if (!Array.isArray(raw)) throw new Error('rows_malformed');
+  return raw.filter((r): r is Row => {
+    if (!isPlainObj(r)) return false;
+    for (const [k, v] of Object.entries(r)) {
+      if (v === null || typeof v === 'boolean') continue;
+      if (typeof v === 'number') { if (!Number.isFinite(v)) return false; continue; }
+      if (typeof v === 'string') {
+        if (v.length > 4096 || CTRL_RE.test(v.replace(/[\n\t]/g, ''))) return false;
+        if (k === 'id' || k.endsWith('_id')) { if (cleanId(v) === null) return false; }
+        continue;
+      }
+      return false;
+    }
+    if (country !== undefined && 'country_code' in r &&
+        r.country_code !== country) return false;
+    return true;
+  });
+}
+const escapeLike = (v: string): string =>
+  v.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+function normText(v: string): string {
+  const out: unknown = normalizeArabic(v);
+  if (typeof out !== 'string' || out.length > 4096 || CTRL_RE.test(out)) {
+    throw new Error('normalize_malformed');
+  }
+  return out;
+}
+function actorSane(actor: unknown): actor is Actor {
+  if (!isPlainObj(actor) || !isPlainObj(actor.user)) return false;
+  const u = actor.user as Row;
+  return cleanId(u.id) !== null &&
+    typeof u.country_code === 'string' &&
+    supportedList().includes(u.country_code) &&
+    boundedStr(u.display_name, 200) &&
+    u.status === 'active' &&
+    (u.deleted_at === null || u.deleted_at === undefined) &&
+    dbSane(actor.db);
+}
+
 async function readBody(request: Request): Promise<Row | null> {
   try {
+    const declared = request.headers.get('content-length');
+    if (declared !== null && (!/^\d+$/.test(declared.trim()) ||
+        Number(declared) > 65_536)) return null;
     const text = await request.text();
-    if (text.length > 65_536) return null;
+    if (new TextEncoder().encode(text).length > 65_536) return null;
     if (text.trim() === '') return {};
     const parsed: unknown = JSON.parse(text);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
@@ -62,32 +150,42 @@ async function readBody(request: Request): Promise<Row | null> {
 }
 
 function str(v: unknown, max = 1000): string | null {
-  return typeof v === 'string' && v.trim().length > 0 && v.length <= max ? v.trim() : null;
+  return typeof v === 'string' && v.trim().length > 0 && v.length <= max &&
+    !CTRL_RE.test(v) ? v.trim() : null;
+}
+/** Free text (ad body) may carry newlines/tabs, never other controls. */
+function strText(v: unknown, max = 1000): string | null {
+  return typeof v === 'string' && v.trim().length > 0 && v.length <= max &&
+    !CTRL_RE.test(v.replace(/[\n\t]/g, '')) ? v.trim() : null;
 }
 function intIn(v: unknown, min: number, max: number): number | null {
   return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null;
 }
 
 /** Bounded pagination; malformed values are 400, never silently clamped. */
+function decimalParam(url: URL, name: string): number | null | 'invalid' {
+  const values = url.searchParams.getAll(name);
+  if (values.length === 0) return null;
+  if (values.length > 1 || !/^\d+$/.test(values[0]!)) return 'invalid';
+  const n = Number(values[0]);
+  return Number.isSafeInteger(n) ? n : 'invalid';
+}
 function paging(url: URL): { limit: number; offset: number } | { error: Response } {
-  const rawLimit = url.searchParams.get('limit');
-  const rawOffset = url.searchParams.get('offset');
-  const rawPage = url.searchParams.get('page');
+  const rawLimit = decimalParam(url, 'limit');
+  const rawOffset = decimalParam(url, 'offset');
+  const rawPage = decimalParam(url, 'page');
   let limit = 50;
   let offset = 0;
   if (rawLimit !== null) {
-    const n = Number(rawLimit);
-    if (!Number.isInteger(n) || n < 1) return { error: bad('limit_invalid') };
-    limit = Math.min(n, 100);
+    if (rawLimit === 'invalid' || rawLimit < 1) return { error: bad('limit_invalid') };
+    limit = Math.min(rawLimit, 100);
   }
   if (rawOffset !== null) {
-    const n = Number(rawOffset);
-    if (!Number.isInteger(n) || n < 0 || n > 100_000) return { error: bad('offset_invalid') };
-    offset = n;
+    if (rawOffset === 'invalid' || rawOffset > 100_000) return { error: bad('offset_invalid') };
+    offset = rawOffset;
   } else if (rawPage !== null) {
-    const n = Number(rawPage);
-    if (!Number.isInteger(n) || n < 1 || n > 10_000) return { error: bad('page_invalid') };
-    offset = (n - 1) * limit;
+    if (rawPage === 'invalid' || rawPage < 1 || rawPage > 10_000) return { error: bad('page_invalid') };
+    offset = (rawPage - 1) * limit;
   }
   return { limit, offset };
 }
@@ -95,19 +193,36 @@ function paging(url: URL): { limit: number; offset: number } | { error: Response
 function explicitCountry(url: URL, body?: Row): string | null | 'invalid' {
   const values: string[] = [];
   for (const name of ['country', 'country_code', 'cc']) {
-    for (const v of url.searchParams.getAll(name)) if (v.trim()) values.push(v.trim().toUpperCase());
+    for (const v of url.searchParams.getAll(name)) {
+      if (!v.trim() || v.trim().length > 8 || CTRL_RE.test(v)) return 'invalid';
+      values.push(v.trim().toUpperCase());
+    }
   }
   if (body) {
-    for (const name of ['country', 'country_code']) {
+    for (const name of ['country', 'country_code', 'cc']) {
       const v = body[name];
-      if (typeof v === 'string' && v.trim()) values.push(v.trim().toUpperCase());
-      else if (v !== undefined && v !== null && typeof v !== 'string') return 'invalid';
+      if (v === undefined || v === null) continue;
+      if (typeof v !== 'string' || !v.trim() || v.trim().length > 8 ||
+          CTRL_RE.test(v)) return 'invalid';
+      values.push(v.trim().toUpperCase());
     }
   }
   const distinct = [...new Set(values)];
   if (distinct.length === 0) return null;
   if (distinct.length > 1) return 'invalid';
-  return isSupportedCountry(distinct[0]) ? distinct[0]! : 'invalid';
+  return supportedList().includes(distinct[0]!) &&
+    isSupportedCountry(distinct[0]) === true ? distinct[0]! : 'invalid';
+}
+
+/** A mutation body naming another country never silently applies to the
+ *  staff scope: admin gets 400, moderator the same 404 as a missing row. */
+function bodyCountryError(ctx: Ctx, url: URL, body: Row): Response | null {
+  const explicit = explicitCountry(url, body);
+  if (explicit === 'invalid') return bad('country_unsupported');
+  if (explicit && explicit !== ctx.country) {
+    return ctx.role === 'admin' ? bad('country_unsupported') : notFoundRow();
+  }
+  return null;
 }
 
 /**
@@ -120,7 +235,13 @@ async function requireStaff(
   level: 'admin' | 'moderator', body?: Row,
 ): Promise<Ctx | { error: Response }> {
   const actor = await requireActor(request, env, 'admin', url.pathname);
-  if (!isActor(actor)) return actor;
+  let is = false;
+  try { is = isActor(actor); } catch { is = false; }
+  if (!is) {
+    const err = isPlainObj(actor) ? actor.error : undefined;
+    return { error: err instanceof Response ? err : internalError() };
+  }
+  if (!actorSane(actor)) return { error: internalError() };
   const role = actor.user.role;
   if (role !== 'admin' && role !== 'moderator') {
     return { error: errorJson(403, 'admin_required', 'admin_required') };
@@ -134,7 +255,9 @@ async function requireStaff(
     return { error: notFoundRow() };
   }
   const country = explicit ?? actor.user.country_code;
-  const db = dbForCountry(env, country) ?? actor.db;
+  const routed: unknown = dbForCountry(env, country);
+  const db = routed === undefined || routed === null ? actor.db : routed;
+  if (!dbSane(db)) return { error: internalError() };
   return { actor, db, country, role };
 }
 function isCtx(v: Ctx | { error: Response }): v is Ctx { return !('error' in v); }
@@ -149,19 +272,28 @@ async function audit(
   ).bind(
     crypto.randomUUID(), ctx.country, ctx.actor.user.id,
     ctx.role === 'admin' ? 'admin' : 'user', action, targetType, targetId,
-    JSON.stringify({ reason, ...details }), Date.now(),
+    (() => { try {
+      const text = JSON.stringify({ reason, ...details });
+      return text.length <= 8192 ? text : JSON.stringify({ reason });
+    } catch { return JSON.stringify({ reason }); } })(), Date.now(),
   ).run();
 }
 
 async function count(db: D1Database, sql: string, ...binds: unknown[]): Promise<number> {
-  const row = await db.prepare(sql).bind(...binds).first<{ n: number }>();
-  return row?.n ?? 0;
+  const row: unknown = await db.prepare(sql).bind(...binds).first();
+  if (row === null || row === undefined) return 0;
+  if (!isPlainObj(row)) throw new Error('count_malformed');
+  const n = typeof row.n === 'bigint' ? Number(row.n) : row.n;
+  if (typeof n !== 'number' || !Number.isFinite(n)) {
+    throw new Error('count_malformed');
+  }
+  return n;
 }
 async function tableExists(db: D1Database, name: string): Promise<boolean> {
-  const row = await db.prepare(
+  const row: unknown = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type='table' AND name = ?",
-  ).bind(name).first<{ name: string }>();
-  return row !== null;
+  ).bind(name).first();
+  return isPlainObj(row) && row.name === name;
 }
 async function listRows(
   ctx: Ctx, url: URL, sql: string, binds: unknown[],
@@ -171,23 +303,30 @@ async function listRows(
   const { results } = await ctx.db.prepare(`${sql} LIMIT ? OFFSET ?`)
     .bind(...binds, page.limit, page.offset).all<Row>();
   return jsonNoStore({
-    items: results, country: ctx.country, limit: page.limit, offset: page.offset,
+    items: safeRows(results, ctx.country), country: ctx.country,
+    limit: page.limit, offset: page.offset,
   });
 }
 
 async function getControl(db: D1Database, country: string, key: string): Promise<unknown> {
   try {
-    const row = await db.prepare(
+    const row: unknown = await db.prepare(
       'SELECT value_json FROM admin_controls WHERE country_code = ? AND key = ?',
-    ).bind(country, key).first<{ value_json: string }>();
-    return row ? JSON.parse(row.value_json) as unknown : null;
+    ).bind(country, key).first();
+    if (!isPlainObj(row) || typeof row.value_json !== 'string' ||
+        row.value_json.length > 65_536) return null;
+    return JSON.parse(row.value_json) as unknown;
   } catch { return null; }
 }
 async function putControl(ctx: Ctx, key: string, value: unknown): Promise<void> {
+  const text = JSON.stringify(value);
+  if (typeof text !== 'string' || text.length > 16_384) {
+    throw new Error('control_value_too_large');
+  }
   await ctx.db.prepare(
     'INSERT INTO admin_controls (country_code, key, value_json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?) ' +
     'ON CONFLICT(country_code, key) DO UPDATE SET value_json = excluded.value_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at',
-  ).bind(ctx.country, key, JSON.stringify(value), ctx.actor.user.id, Date.now()).run();
+  ).bind(ctx.country, key, text, ctx.actor.user.id, Date.now()).run();
 }
 
 const DEFAULT_FLAGS: Record<string, boolean> = {
@@ -197,8 +336,8 @@ const DEFAULT_FLAGS: Record<string, boolean> = {
 async function featureFlags(env: Env, db: D1Database, country: string): Promise<Record<string, boolean>> {
   const stored = await getControl(db, country, 'feature_flags');
   const flags = { ...DEFAULT_FLAGS };
-  if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
-    for (const [k, v] of Object.entries(stored as Row)) {
+  if (isPlainObj(stored) && Object.keys(stored).length <= 128) {
+    for (const [k, v] of Object.entries(stored)) {
       if (typeof v === 'boolean' && /^[a-z0-9_]{1,60}$/.test(k)) flags[k] = v;
     }
   }
@@ -237,11 +376,16 @@ async function countryOverview(request: Request, env: Env, url: URL): Promise<Re
   const ctx = await requireStaff(request, env, url, 'admin');
   if (!isCtx(ctx)) return ctx.error;
   const explicit = explicitCountry(url);
-  const countries = explicit && explicit !== 'invalid' ? [explicit] : [...SUPPORTED_COUNTRIES];
+  const countries = explicit && explicit !== 'invalid' ? [explicit] : supportedList();
   const items: Row[] = [];
   for (const cc of countries) {
-    const db = dbForCountry(env, cc);
+    let db: unknown;
+    try { db = dbForCountry(env, cc); } catch { db = undefined; }
     if (!db) { items.push({ country: cc, db_configured: false }); continue; }
+    if (!dbSane(db)) {
+      items.push({ country: cc, db_configured: true, error: 'query_failed' });
+      continue;
+    }
     try { items.push({ ...(await countryCounts(db, cc, Date.now())), db_configured: true }); }
     catch { items.push({ country: cc, db_configured: true, error: 'query_failed' }); }
   }
@@ -265,10 +409,9 @@ async function stats(ctx: Ctx): Promise<Response> {
 }
 
 function daysParam(url: URL): number | null {
-  const raw = url.searchParams.get('days');
-  if (raw === null) return 30;
-  const n = Number(raw);
-  return Number.isInteger(n) && n >= 1 && n <= 90 ? n : null;
+  const n = decimalParam(url, 'days');
+  if (n === null) return 30;
+  return n !== 'invalid' && n >= 1 && n <= 90 ? n : null;
 }
 
 async function analytics(ctx: Ctx, url: URL, kind: string): Promise<Response> {
@@ -289,7 +432,7 @@ async function analytics(ctx: Ctx, url: URL, kind: string): Promise<Response> {
     ).bind(ctx.country, since).all<Row>();
     return jsonNoStore({
       country: ctx.country, days, new_users: users, new_listings: listings,
-      searches, listing_views: views, listing_clicks: clicks, daily_listings: daily,
+      searches, listing_views: views, listing_clicks: clicks, daily_listings: safeRows(daily),
     });
   }
   if (kind === 'visitors') {
@@ -308,7 +451,7 @@ async function analytics(ctx: Ctx, url: URL, kind: string): Promise<Response> {
   // breakdown
   const group = async (sql: string): Promise<Row[]> => {
     const { results } = await ctx.db.prepare(sql).bind(ctx.country).all<Row>();
-    return results;
+    return safeRows(results);
   };
   const [byStatus, byCategory, usersByRole, reportsByReason] = await Promise.all([
     group('SELECT status, COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL GROUP BY status ORDER BY n DESC LIMIT 20'),
@@ -337,20 +480,21 @@ async function financeSummary(ctx: Ctx): Promise<Response> {
     ctx.country);
   return jsonNoStore({
     country: ctx.country, currency: 'coins', money: null,
-    coins_outstanding: outstanding, coin_holders: holders, by_reason: byReason,
+    coins_outstanding: outstanding, coin_holders: holders, by_reason: safeRows(byReason),
   });
 }
 
 async function liveInfra(ctx: Ctx, env: Env): Promise<Response> {
   const present = (v: unknown): boolean => v !== undefined && v !== null && v !== '';
   const countryDbs: Record<string, boolean> = {};
-  for (const cc of SUPPORTED_COUNTRIES) {
+  for (const cc of supportedList()) {
     countryDbs[cc] = present((env as unknown as Row)[`DB_${cc}`]);
   }
   let dbOk = false;
   try { dbOk = (await count(ctx.db, 'SELECT 1 n')) === 1; } catch { dbOk = false; }
   return jsonNoStore({
-    country: ctx.country, environment: env.ENVIRONMENT ?? null,
+    country: ctx.country,
+    environment: boundedStr(env.ENVIRONMENT, 64) ? env.ENVIRONMENT : null,
     db_ok: dbOk, shared_db: present(env.DB), country_dbs: countryDbs,
     media_r2: present(env.MEDIA), chat_do: present(env.CHAT_DO),
     auction_do: present(env.AUCTION_DO), cron_secret_configured: present(env.CRON_SECRET),
@@ -377,13 +521,18 @@ async function monitoring(ctx: Ctx, run: boolean): Promise<Response> {
     'SELECT id, country_code, ok, metrics_json, checked_at FROM monitoring_snapshots ' +
     'WHERE country_code = ? ORDER BY checked_at DESC LIMIT 20',
   ).bind(ctx.country).all<Row>();
-  return jsonNoStore({
-    country: ctx.country,
-    items: results.map((r) => ({
-      id: r.id, country: r.country_code, ok: r.ok === 1, checked_at: r.checked_at,
-      metrics: JSON.parse(String(r.metrics_json)) as unknown,
-    })),
-  });
+  const items: Row[] = [];
+  for (const r of safeRows(results, ctx.country)) {
+    if (cleanId(r.id) === null || (r.ok !== 0 && r.ok !== 1) ||
+        typeof r.checked_at !== 'number' ||
+        typeof r.metrics_json !== 'string' || r.metrics_json.length > 65_536) continue;
+    let metrics: unknown;
+    try { metrics = JSON.parse(r.metrics_json); } catch { continue; }
+    if (!isPlainObj(metrics)) continue;
+    items.push({ id: r.id, country: r.country_code, ok: r.ok === 1,
+      checked_at: r.checked_at, metrics });
+  }
+  return jsonNoStore({ country: ctx.country, items });
 }
 
 // ---------------------------------------------------------------------------
@@ -401,23 +550,27 @@ async function configPut(
   ctx: Ctx, env: Env, key: string, body: Row, action: string,
 ): Promise<Response> {
   let value: unknown = body.value ?? body.config ?? body;
+  // Economy rows are written only after every value (incl. total size)
+  // validates, so malformed input never partially applies.
+  let economyWrites: [string, unknown][] = [];
   if (key === 'feature_flags') {
-    const raw = (body.feature_flags ?? body.value ?? body) as Row;
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return bad('feature_flags_invalid');
+    const raw: unknown = body.feature_flags ?? body.value ?? body;
+    if (!isPlainObj(raw)) return bad('feature_flags_invalid');
     const flags: Record<string, boolean> = {};
     for (const [k, v] of Object.entries(raw)) {
-      if (k === 'reason' || k === 'country' || k === 'country_code') continue;
+      if (k === 'reason' || k === 'country' || k === 'country_code' || k === 'cc') continue;
       if (!/^[a-z0-9_]{1,60}$/.test(k) || typeof v !== 'boolean') return bad('feature_flags_invalid');
       flags[k] = v;
     }
     if (Object.keys(flags).length > 64) return bad('feature_flags_invalid');
     value = flags;
   } else if (key === 'ai_config') {
-    const raw = (body.config ?? body.value ?? body) as Row;
+    const raw: unknown = body.config ?? body.value ?? body;
+    if (!isPlainObj(raw)) return bad('ai_config_invalid');
     if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') return bad('ai_config_invalid');
     if (raw.provider_order !== undefined &&
         (!Array.isArray(raw.provider_order) || raw.provider_order.length > 8 ||
-         raw.provider_order.some((p) => typeof p !== 'string' || p.length > 60))) {
+         raw.provider_order.some((p) => !boundedStr(p, 60) || p.length === 0))) {
       return bad('ai_config_invalid');
     }
     value = {
@@ -433,16 +586,37 @@ async function configPut(
       referral_qualify_days: [0, 365], monthly_earn_cap: [1, 1000000],
       coins_expiry_days: [1, 3650],
     };
-    const raw = (body.config ?? body.value ?? body) as Row;
+    const raw: unknown = body.config ?? body.value ?? body;
+    if (!isPlainObj(raw)) return bad('config_invalid');
     const clean: Row = {};
     for (const [k, v] of Object.entries(raw)) {
-      if (['reason', 'country', 'country_code'].includes(k)) continue;
+      if (['reason', 'country', 'country_code', 'cc'].includes(k)) continue;
       if (/(price|money|purchase|topup|payment|wallet)/.test(k)) {
         return bad('config_money_forbidden', { key: k });
       }
       if (k === 'boost_products') {
+        // Same shape the coins routes accept; extra/money fields reject.
         if (!Array.isArray(v) || v.length < 1 || v.length > 20) return bad('config_invalid');
-        clean[k] = v;
+        const seen = new Set<string>();
+        const products: Row[] = [];
+        for (const item of v) {
+          if (!isPlainObj(item) ||
+              Object.keys(item).some((ik) =>
+                !['id', 'kind', 'cost', 'duration_hours', 'strength'].includes(ik)) ||
+              typeof item.id !== 'string' || !/^[a-z0-9_]{2,64}$/.test(item.id) ||
+              seen.has(item.id) ||
+              (item.kind !== 'boost' && item.kind !== 'feature') ||
+              intIn(item.cost, 1, 100000) === null ||
+              intIn(item.duration_hours, 1, 24 * 30) === null ||
+              (item.strength !== undefined && intIn(item.strength, 1, 10) === null)) {
+            return bad('config_invalid');
+          }
+          seen.add(item.id);
+          products.push({ id: item.id, kind: item.kind, cost: item.cost,
+            duration_hours: item.duration_hours,
+            strength: item.strength === undefined ? 1 : item.strength });
+        }
+        clean[k] = products;
         continue;
       }
       const range = ranges[k];
@@ -451,15 +625,11 @@ async function configPut(
       clean[k] = v;
     }
     if (Object.keys(clean).length === 0) return bad('config_invalid');
-    for (const [k, v] of Object.entries(clean)) {
-      await ctx.db.prepare(
-        'INSERT INTO economy_config (country_code, key, value_json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?) ' +
-        'ON CONFLICT(country_code, key) DO UPDATE SET value_json = excluded.value_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at',
-      ).bind(ctx.country, k, JSON.stringify(v), ctx.actor.user.id, Date.now()).run();
-    }
     value = clean;
+    economyWrites = Object.entries(clean);
   } else if (key === 'theme') {
-    const raw = (body.theme ?? body.value ?? body) as Row;
+    const raw: unknown = body.theme ?? body.value ?? body;
+    if (!isPlainObj(raw)) return bad('theme_invalid');
     const clean: Row = {};
     for (const k of ['primary_color', 'accent_color', 'background_color', 'mode', 'logo_url']) {
       if (raw[k] === undefined) continue;
@@ -467,11 +637,39 @@ async function configPut(
       if (!v) return bad('theme_invalid');
       if (k.endsWith('_color') && !/^#[0-9a-fA-F]{3,8}$/.test(v)) return bad('theme_invalid');
       if (k === 'mode' && !['light', 'dark', 'auto'].includes(v)) return bad('theme_invalid');
+      if (k === 'logo_url' && validUrl(v) === 'invalid') return bad('theme_invalid');
       clean[k] = v;
+    }
+    value = clean;
+  } else if (key === 'site_banner') {
+    const raw: unknown = body.value ?? body;
+    if (!isPlainObj(raw)) return bad('banner_invalid');
+    const text = str(raw.text, 500);
+    if (!text) return bad('banner_invalid');
+    if (raw.is_active !== undefined && typeof raw.is_active !== 'boolean') {
+      return bad('banner_invalid');
+    }
+    const clean: Row = { text, is_active: raw.is_active !== false };
+    for (const k of ['starts_at', 'ends_at'] as const) {
+      if (raw[k] === undefined || raw[k] === null) continue;
+      const n = intIn(raw[k], 0, 4_102_444_800_000);
+      if (n === null) return bad('banner_invalid');
+      clean[k] = n;
+    }
+    if (raw.link_url !== undefined && raw.link_url !== null) {
+      const link = validUrl(raw.link_url);
+      if (link === 'invalid' || link === null) return bad('banner_invalid');
+      clean.link_url = link;
     }
     value = clean;
   }
   if (JSON.stringify(value).length > 16_384) return bad('value_too_large');
+  for (const [k, v] of economyWrites) {
+    await ctx.db.prepare(
+      'INSERT INTO economy_config (country_code, key, value_json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?) ' +
+      'ON CONFLICT(country_code, key) DO UPDATE SET value_json = excluded.value_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at',
+    ).bind(ctx.country, k, JSON.stringify(v), ctx.actor.user.id, Date.now()).run();
+  }
   await putControl(ctx, key, value);
   await audit(ctx, action, 'admin_control', key, str(body.reason, 500) ?? action);
   if (key === 'feature_flags') {
@@ -493,11 +691,12 @@ async function aiUsage(ctx: Ctx, env: Env, url: URL): Promise<Response> {
     ctx.country, since).catch(() => 0);
   // Cost is only reported when the owner configured prices; never invented.
   let pricesConfigured = false;
-  if (env.AI_USAGE_PRICES_JSON) {
+  if (typeof env.AI_USAGE_PRICES_JSON === 'string' &&
+      env.AI_USAGE_PRICES_JSON.length <= 65_536) {
     try { JSON.parse(env.AI_USAGE_PRICES_JSON); pricesConfigured = true; } catch { pricesConfigured = false; }
   }
   return jsonNoStore({
-    country: ctx.country, days, by_provider: byProvider,
+    country: ctx.country, days, by_provider: safeRows(byProvider),
     assistant_messages: assistantMessages,
     prices_configured: pricesConfigured,
     estimated_cost: null,
@@ -512,8 +711,8 @@ const PLACEMENTS = ['home', 'browse', 'listing', 'search', 'banner'];
 function validUrl(v: unknown): string | null | 'invalid' {
   if (v === undefined || v === null) return null;
   const s = str(v, 1000);
-  if (!s) return 'invalid';
-  if (s.startsWith('/')) return s;
+  if (!s || INVISIBLE_RE.test(s) || s.includes('\\')) return 'invalid';
+  if (s.startsWith('/')) return s.startsWith('//') ? 'invalid' : s;
   try {
     const u = new URL(s);
     return u.protocol === 'https:' || u.protocol === 'http:' ? s : 'invalid';
@@ -530,11 +729,15 @@ async function adsRoute(ctx: Ctx, request: Request, url: URL, aid: string | null
   if (method === 'POST' && aid === null) {
     const body = await readBody(request);
     if (!body) return bad('body_invalid');
+    const countryError = bodyCountryError(ctx, url, body);
+    if (countryError) return countryError;
     const title = str(body.title, 160);
     const placement = typeof body.placement === 'string' ? body.placement : 'home';
     const image = validUrl(body.image_url);
     const link = validUrl(body.link_url);
-    if (!title || !PLACEMENTS.includes(placement) || image === 'invalid' || link === 'invalid') {
+    if (!title || !PLACEMENTS.includes(placement) || image === 'invalid' || link === 'invalid' ||
+        (body.is_active !== undefined && typeof body.is_active !== 'boolean') ||
+        (body.body !== undefined && body.body !== null && strText(body.body, 1000) === null)) {
       return bad('ad_invalid');
     }
     const starts = body.starts_at === undefined || body.starts_at === null ? null : intIn(body.starts_at, 0, 4_102_444_800_000);
@@ -546,31 +749,36 @@ async function adsRoute(ctx: Ctx, request: Request, url: URL, aid: string | null
     await ctx.db.prepare(
       'INSERT INTO ads (id, country_code, title, body, image_url, link_url, placement, is_active, starts_at, ends_at, created_by, created_at, updated_at) ' +
       'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).bind(id, ctx.country, title, str(body.body, 1000) ?? '', image ?? '', link ?? '', placement,
+    ).bind(id, ctx.country, title, strText(body.body, 1000) ?? '', image ?? '', link ?? '', placement,
       body.is_active === false ? 0 : 1, starts, ends, ctx.actor.user.id, now, now).run();
     await audit(ctx, 'admin.ads.create', 'admin_ad', id, str(body.reason, 500) ?? 'admin.ads.create');
     return jsonNoStore({ id, country: ctx.country, title, placement }, 201);
   }
   if (aid !== null && (method === 'PUT' || method === 'DELETE')) {
-    const existing = await ctx.db.prepare(
+    const existing: unknown = await ctx.db.prepare(
       'SELECT id FROM ads WHERE id = ? AND country_code = ?',
-    ).bind(aid, ctx.country).first<Row>();
-    if (!existing) return notFoundRow('ad_not_found');
+    ).bind(aid, ctx.country).first();
+    if (!isPlainObj(existing) || existing.id !== aid) return notFoundRow('ad_not_found');
     if (method === 'DELETE') {
       await ctx.db.prepare('DELETE FROM ads WHERE id = ? AND country_code = ?')
         .bind(aid, ctx.country).run();
-      await audit(ctx, 'admin.ads.delete', 'admin_ad', aid, url.searchParams.get('reason') ?? 'admin.ads.delete');
+      await audit(ctx, 'admin.ads.delete', 'admin_ad', aid, str(url.searchParams.get('reason'), 500) ?? 'admin.ads.delete');
       return jsonNoStore({ id: aid, deleted: true });
     }
     const body = await readBody(request);
     if (!body) return bad('body_invalid');
+    const countryError = bodyCountryError(ctx, url, body);
+    if (countryError) return countryError;
     const sets: string[] = [];
     const binds: unknown[] = [];
     if (body.title !== undefined) {
       const t = str(body.title, 160); if (!t) return bad('ad_invalid');
       sets.push('title = ?'); binds.push(t);
     }
-    if (body.body !== undefined) { sets.push('body = ?'); binds.push(str(body.body, 1000) ?? ''); }
+    if (body.body !== undefined) {
+      if (body.body !== null && strText(body.body, 1000) === null) return bad('ad_invalid');
+      sets.push('body = ?'); binds.push(strText(body.body, 1000) ?? '');
+    }
     if (body.placement !== undefined) {
       if (typeof body.placement !== 'string' || !PLACEMENTS.includes(body.placement)) return bad('ad_invalid');
       sets.push('placement = ?'); binds.push(body.placement);
@@ -605,25 +813,33 @@ async function bannedWordsRoute(ctx: Ctx, request: Request, url: URL, wordPath: 
   if (method === 'POST') {
     const body = await readBody(request);
     if (!body) return bad('body_invalid');
+    const countryError = bodyCountryError(ctx, url, body);
+    if (countryError) return countryError;
     const word = str(body.word, 80);
     if (!word) return bad('word_invalid');
     const res = await ctx.db.prepare(
       'INSERT OR IGNORE INTO banned_words (country_code, word, word_norm, created_by, created_at) VALUES (?, ?, ?, ?, ?)',
-    ).bind(ctx.country, word, normalizeArabic(word), ctx.actor.user.id, Date.now()).run();
+    ).bind(ctx.country, word, normText(word), ctx.actor.user.id, Date.now()).run();
     await audit(ctx, 'admin.banned_words.add', 'banned_word', word, str(body.reason, 500) ?? 'admin.banned_words.add');
-    return jsonNoStore({ word, country: ctx.country, created: (res.meta?.changes ?? 0) > 0 }, 201);
+    return jsonNoStore({ word, country: ctx.country, created: changesOf(res) > 0 }, 201);
   }
   if (method === 'DELETE') {
     let word = wordPath ?? url.searchParams.get('word');
     if (!word) {
       const body = await readBody(request);
+      if (body) {
+        const countryError = bodyCountryError(ctx, url, body);
+        if (countryError) return countryError;
+      }
       word = body ? str(body.word, 80) : null;
     }
-    if (!word || word.length > 80) return bad('word_invalid');
+    if (!word || word.trim().length === 0 || word.length > 80 ||
+        CTRL_RE.test(word)) return bad('word_invalid');
+    word = word.trim();
     const res = await ctx.db.prepare(
       'DELETE FROM banned_words WHERE country_code = ? AND word_norm = ?',
-    ).bind(ctx.country, normalizeArabic(word)).run();
-    if ((res.meta?.changes ?? 0) === 0) return notFoundRow('word_not_found');
+    ).bind(ctx.country, normText(word)).run();
+    if (changesOf(res) === 0) return notFoundRow('word_not_found');
     await audit(ctx, 'admin.banned_words.delete', 'banned_word', word, 'admin.banned_words.delete');
     return jsonNoStore({ word, deleted: true });
   }
@@ -633,30 +849,49 @@ async function bannedWordsRoute(ctx: Ctx, request: Request, url: URL, wordPath: 
 // ---------------------------------------------------------------------------
 // Coins grant (earned-economy admin grant: audited + idempotent)
 // ---------------------------------------------------------------------------
-async function coinsGrant(ctx: Ctx, request: Request): Promise<Response> {
+async function coinsGrant(ctx: Ctx, request: Request, url: URL): Promise<Response> {
   const body = await readBody(request);
   if (!body) return bad('body_invalid');
-  const userId = str(body.user_id ?? body.target_id, 128);
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
+  const userId = cleanId(body.user_id ?? body.target_id);
   const amount = intIn(body.amount, 1, 100_000);
   const reason = str(body.reason, 500);
-  const idem = str(body.idempotency_key, 200) ?? request.headers.get('idempotency-key');
+  const rawIdem = body.idempotency_key !== undefined
+    ? body.idempotency_key : request.headers.get('idempotency-key');
+  const idem = typeof rawIdem === 'string' && rawIdem.length >= 1 &&
+    rawIdem.length <= 200 && !INVISIBLE_RE.test(rawIdem) ? rawIdem : null;
   if (!userId || amount === null) return bad('grant_invalid');
   if (!reason) return bad('reason_required');
-  if (!idem || idem.length > 200) return bad('idempotency_key_required');
-  const target = await ctx.db.prepare(
+  if (!idem) return bad('idempotency_key_required');
+  const target: unknown = await ctx.db.prepare(
     'SELECT id, country_code, status, deleted_at FROM users WHERE id = ?',
-  ).bind(userId).first<Row>();
-  if (!target || target.country_code !== ctx.country || target.deleted_at !== null) {
+  ).bind(userId).first();
+  if (!isPlainObj(target) || target.id !== userId ||
+      target.country_code !== ctx.country || target.deleted_at !== null) {
     return notFoundRow('user_not_found');
   }
-  const existing = await ctx.db.prepare(
+  const ledgerSane = (row: unknown): row is Row =>
+    isPlainObj(row) && cleanId(row.id) !== null && row.user_id === userId &&
+    row.delta === amount &&
+    (typeof row.balance_after === 'number' ||
+      typeof row.balance_after === 'bigint') &&
+    Number.isSafeInteger(Number(row.balance_after)) &&
+    typeof row.created_at === 'number' && Number.isFinite(row.created_at);
+  const ledgerView = (row: Row): Row => ({
+    id: row.id, user_id: row.user_id, delta: row.delta,
+    balance_after: Number(row.balance_after), created_at: row.created_at,
+  });
+  const existing: unknown = await ctx.db.prepare(
     'SELECT id, user_id, delta, balance_after, created_at FROM coins_ledger WHERE idempotency_key = ?',
-  ).bind(`admin_grant:${idem}`).first<Row>();
-  if (existing) {
-    if (existing.user_id !== userId || existing.delta !== amount) {
+  ).bind(`admin_grant:${idem}`).first();
+  if (existing !== null && existing !== undefined) {
+    if (!isPlainObj(existing) || existing.user_id !== userId ||
+        existing.delta !== amount) {
       return errorJson(409, 'idempotency_conflict', 'idempotency_conflict');
     }
-    return jsonNoStore({ ...existing, idempotent_replay: true });
+    if (!ledgerSane(existing)) return internalError();
+    return jsonNoStore({ ...ledgerView(existing), idempotent_replay: true });
   }
   const id = crypto.randomUUID();
   const now = Date.now();
@@ -669,26 +904,31 @@ async function coinsGrant(ctx: Ctx, request: Request): Promise<Response> {
     'WHERE NOT EXISTS (SELECT 1 FROM coins_ledger WHERE idempotency_key = ?)',
   ).bind(id, userId, ctx.country, amount, userId, ctx.country, amount, ctx.actor.user.id,
     `admin_grant:${idem}`, now, `admin_grant:${idem}`).run();
-  if ((res.meta?.changes ?? 0) === 0) {
-    const replay = await ctx.db.prepare(
+  if (changesOf(res) === 0) {
+    const replay: unknown = await ctx.db.prepare(
       'SELECT id, user_id, delta, balance_after, created_at FROM coins_ledger WHERE idempotency_key = ?',
-    ).bind(`admin_grant:${idem}`).first<Row>();
-    return jsonNoStore({ ...replay, idempotent_replay: true });
+    ).bind(`admin_grant:${idem}`).first();
+    if (!ledgerSane(replay)) return internalError();
+    return jsonNoStore({ ...ledgerView(replay), idempotent_replay: true });
   }
-  const row = await ctx.db.prepare(
+  const row: unknown = await ctx.db.prepare(
     'SELECT id, user_id, delta, balance_after, created_at FROM coins_ledger WHERE id = ?',
-  ).bind(id).first<Row>();
+  ).bind(id).first();
+  if (!ledgerSane(row) || row.id !== id) return internalError();
   await audit(ctx, 'admin.coins.grant', 'user', userId, reason, { amount, ledger_id: id });
-  return jsonNoStore({ ...row, idempotent_replay: false }, 201);
+  return jsonNoStore({ ...ledgerView(row), idempotent_replay: false }, 201);
 }
 
 // ---------------------------------------------------------------------------
 // Users / team / verification
 // ---------------------------------------------------------------------------
 function maskEmail(email: unknown): string | null {
-  if (typeof email !== 'string' || !email.includes('@')) return null;
-  const [local, domain] = email.split('@');
-  return `${(local ?? '').slice(0, 1)}***@${domain}`;
+  if (typeof email !== 'string' || email.length > 254 ||
+      CTRL_RE.test(email) || email.includes(' ')) return null;
+  const parts = email.split('@');
+  if (parts.length !== 2 || !parts[0] || parts[0].length > 64 ||
+      !/^[A-Za-z0-9.-]+$/.test(parts[1] ?? '')) return null;
+  return `${parts[0].slice(0, 1)}***@${parts[1]}`;
 }
 
 async function usersList(ctx: Ctx, url: URL): Promise<Response> {
@@ -709,26 +949,41 @@ async function usersList(ctx: Ctx, url: URL): Promise<Response> {
     sql += ' AND role = ?'; binds.push(role);
   }
   if (q) {
-    if (q.length > 100) return bad('q_too_long');
-    sql += ' AND (display_name LIKE ? OR email LIKE ? OR id = ?)';
-    binds.push(`%${q}%`, `%${q}%`, q);
+    if (q.length > 100 || CTRL_RE.test(q)) return bad('q_too_long');
+    sql += " AND (display_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR id = ?)";
+    binds.push(`%${escapeLike(q)}%`, `%${escapeLike(q)}%`, q);
   }
   sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
   const { results } = await ctx.db.prepare(sql).bind(...binds, page.limit, page.offset).all<Row>();
   return jsonNoStore({
-    items: results.map((r) => ({ ...r, email: maskEmail(r.email) })),
+    items: safeRows(results, ctx.country)
+      .filter((r) => boundedStr(r.display_name, 200) &&
+        ['user', 'moderator', 'admin'].includes(String(r.role)) &&
+        boundedStr(r.status, 32))
+      .map((r) => ({ ...r, email: maskEmail(r.email) })),
     country: ctx.country, limit: page.limit, offset: page.offset,
   });
 }
 
+function userRowSane(row: unknown, uid: string, country: string): row is Row {
+  return isPlainObj(row) && row.id === uid && row.country_code === country &&
+    row.deleted_at === null && boundedStr(row.display_name, 200) &&
+    optBoundedStr(row.email, 254) && optBoundedStr(row.phone_e164, 32) &&
+    ['user', 'moderator', 'admin'].includes(String(row.role)) &&
+    ['active', 'suspended', 'banned'].includes(String(row.status)) &&
+    optBoundedStr(row.locale, 32) && optFinite(row.email_verified_at) &&
+    optFinite(row.phone_verified_at) && optFinite(row.last_seen_at) &&
+    optFinite(row.created_at) && optFinite(row.updated_at) &&
+    optBoundedStr(row.banned_reason, 500) && optFinite(row.banned_at) &&
+    optFinite(row.identity_verified_at) && optFinite(row.licence_verified_at);
+}
 async function loadScopedUser(ctx: Ctx, uid: string): Promise<Row | null> {
-  const user = await ctx.db.prepare(
+  const user: unknown = await ctx.db.prepare(
     'SELECT id, country_code, display_name, email, phone_e164, role, status, locale, ' +
     'email_verified_at, phone_verified_at, last_seen_at, created_at, updated_at, deleted_at, ' +
     'banned_reason, banned_at, identity_verified_at, licence_verified_at FROM users WHERE id = ?',
-  ).bind(uid).first<Row>();
-  if (!user || user.country_code !== ctx.country || user.deleted_at !== null) return null;
-  return user;
+  ).bind(uid).first();
+  return userRowSane(user, uid, ctx.country) ? user : null;
 }
 
 async function userGet(ctx: Ctx, uid: string): Promise<Response> {
@@ -744,9 +999,11 @@ async function userGet(ctx: Ctx, uid: string): Promise<Response> {
   return jsonNoStore({ ...pub, listings, reports_against: reportsAgainst, coin_balance: coinBalance });
 }
 
-async function userBan(ctx: Ctx, request: Request, uid: string, ban: boolean): Promise<Response> {
+async function userBan(ctx: Ctx, request: Request, url: URL, uid: string, ban: boolean): Promise<Response> {
   const body = await readBody(request);
   if (!body) return bad('body_invalid');
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
   const reason = str(body.reason, 500);
   if (ban && !reason) return bad('reason_required');
   if (uid === ctx.actor.user.id) return bad('cannot_ban_self');
@@ -771,10 +1028,12 @@ async function userBan(ctx: Ctx, request: Request, uid: string, ban: boolean): P
 }
 
 async function verificationPut(
-  ctx: Ctx, env: Env, request: Request, uid: string, kind: 'identity' | 'licence',
+  ctx: Ctx, env: Env, request: Request, url: URL, uid: string, kind: 'identity' | 'licence',
 ): Promise<Response> {
   const body = await readBody(request);
   if (!body) return bad('body_invalid');
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
   const status = typeof body.status === 'string' ? body.status : '';
   if (!['pending', 'approved', 'rejected'].includes(status)) return bad('status_invalid');
   const reason = str(body.reason, 500);
@@ -811,17 +1070,21 @@ async function teamRoute(ctx: Ctx, request: Request, url: URL, uid: string | nul
   if (method !== 'POST') return methodNotAllowed(uid === null && !grantByEmail ? ['GET', 'POST'] : ['POST']);
   const body = await readBody(request);
   if (!body) return bad('body_invalid');
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
   const role = typeof body.role === 'string' ? body.role : '';
   if (!['user', 'moderator', 'admin'].includes(role)) return bad('role_invalid');
   let targetId = uid;
   if (grantByEmail) {
     const email = str(body.email, 254)?.toLowerCase();
     if (!email || !email.includes('@')) return bad('email_invalid');
-    const found = await ctx.db.prepare(
+    const found: unknown = await ctx.db.prepare(
       'SELECT id FROM users WHERE email = ? AND country_code = ? AND deleted_at IS NULL',
-    ).bind(email, ctx.country).first<Row>();
-    if (!found) return notFoundRow('user_not_found');
-    targetId = String(found.id);
+    ).bind(email, ctx.country).first();
+    if (!isPlainObj(found) || cleanId(found.id) === null) {
+      return notFoundRow('user_not_found');
+    }
+    targetId = found.id as string;
   }
   if (!targetId) return bad('user_required');
   const user = await loadScopedUser(ctx, targetId);
@@ -862,15 +1125,24 @@ async function adminListings(ctx: Ctx, url: URL, pendingOnly: boolean): Promise<
     sql += ' AND status = ?'; binds.push(status);
   }
   const seller = url.searchParams.get('seller_id');
-  if (seller) { sql += ' AND seller_id = ?'; binds.push(seller); }
+  if (seller) {
+    if (cleanId(seller) === null) return bad('seller_invalid');
+    sql += ' AND seller_id = ?'; binds.push(seller);
+  }
   const q = url.searchParams.get('q');
   if (q) {
-    if (q.length > 100) return bad('q_too_long');
-    sql += ' AND title_norm LIKE ?'; binds.push(`%${normalizeArabic(q)}%`);
+    if (q.length > 100 || CTRL_RE.test(q)) return bad('q_too_long');
+    sql += " AND title_norm LIKE ? ESCAPE '\\'";
+    binds.push(`%${escapeLike(normText(q))}%`);
   }
   sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
   const { results } = await ctx.db.prepare(sql).bind(...binds, page.limit, page.offset).all<Row>();
-  return jsonNoStore({ items: results, country: ctx.country, limit: page.limit, offset: page.offset });
+  return jsonNoStore({
+    items: safeRows(results, ctx.country).filter((r) =>
+      cleanId(r.id) !== null && cleanId(r.seller_id) !== null &&
+      boundedStr(r.title, 500) && boundedStr(r.status, 32)),
+    country: ctx.country, limit: page.limit, offset: page.offset,
+  });
 }
 
 async function listingLifecycle(ctx: Ctx): Promise<Response> {
@@ -884,22 +1156,40 @@ async function listingLifecycle(ctx: Ctx): Promise<Response> {
     count(ctx.db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND is_demo = 1 AND deleted_at IS NULL', ctx.country),
   ]);
   return jsonNoStore({
-    country: ctx.country, by_status: byStatus, expiring_24h: expiring24h,
+    country: ctx.country, by_status: safeRows(byStatus), expiring_24h: expiring24h,
     boosted_active: boosted, demo_listings: demo,
   });
 }
 
 async function loadScopedListing(ctx: Ctx, lid: string): Promise<Row | null> {
-  const row = await ctx.db.prepare(
+  const row: unknown = await ctx.db.prepare(
     `SELECT ${LISTING_ADMIN_COLS}, deleted_at FROM listings WHERE id = ?`,
-  ).bind(lid).first<Row>();
-  if (!row || row.country_code !== ctx.country || row.deleted_at !== null) return null;
+  ).bind(lid).first();
+  if (!isPlainObj(row) || row.id !== lid ||
+      row.country_code !== ctx.country || row.deleted_at !== null ||
+      cleanId(row.seller_id) === null ||
+      !(row.category_id === null || cleanId(row.category_id) !== null) ||
+      !(row.city_id === null || cleanId(row.city_id) !== null) ||
+      !boundedStr(row.title, 500) || !optFinite(row.price_minor) ||
+      !optBoundedStr(row.currency_code, 8) ||
+      !['draft', 'pending_review', 'active', 'paused', 'sold', 'expired',
+        'hidden', 'rejected', 'deleted'].includes(String(row.status)) ||
+      !optFinite(row.view_count) || !optFinite(row.favorite_count) ||
+      !optFinite(row.comment_count) || !optFinite(row.click_count) ||
+      !optFinite(row.boosted_until) ||
+      !(row.is_demo === 0 || row.is_demo === 1 || row.is_demo === null ||
+        row.is_demo === undefined) ||
+      !optFinite(row.published_at) || !optFinite(row.expires_at) ||
+      !optFinite(row.created_at) || !optFinite(row.updated_at) ||
+      !optFinite(row.version)) return null;
   return row;
 }
 
-async function listingDecide(ctx: Ctx, request: Request, lid: string, decision: 'approve' | 'reject' | 'delete'): Promise<Response> {
+async function listingDecide(ctx: Ctx, request: Request, url: URL, lid: string, decision: 'approve' | 'reject' | 'delete'): Promise<Response> {
   const body = await readBody(request);
   if (!body) return bad('body_invalid');
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
   const reason = str(body.reason, 500);
   const row = await loadScopedListing(ctx, lid);
   if (!row || row.seller_id === ctx.actor.user.id) return notFoundRow('listing_not_found');
@@ -931,12 +1221,14 @@ async function listingDecide(ctx: Ctx, request: Request, lid: string, decision: 
   return jsonNoStore({ id: lid, decision, status: decision === 'approve' ? 'active' : decision === 'reject' ? 'rejected' : 'deleted' });
 }
 
-async function listingsBulkDelete(ctx: Ctx, request: Request): Promise<Response> {
+async function listingsBulkDelete(ctx: Ctx, request: Request, url: URL): Promise<Response> {
   const body = await readBody(request);
   if (!body) return bad('body_invalid');
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
   const ids = body.ids;
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100 ||
-      ids.some((i) => typeof i !== 'string' || i.length > 128)) return bad('ids_invalid');
+      ids.some((i) => cleanId(i) === null)) return bad('ids_invalid');
   if (body.confirm !== true) return bad('confirm_required');
   const reason = str(body.reason, 500);
   if (!reason) return bad('reason_required');
@@ -948,7 +1240,7 @@ async function listingsBulkDelete(ctx: Ctx, request: Request): Promise<Response>
       "UPDATE listings SET status = 'deleted', deleted_at = ?, version = version + 1, updated_at = ? " +
       'WHERE id = ? AND country_code = ? AND deleted_at IS NULL AND seller_id != ?',
     ).bind(now, now, id, ctx.country, ctx.actor.user.id).run();
-    deleted += res.meta?.changes ?? 0;
+    deleted += changesOf(res);
   }
   await audit(ctx, 'admin.listings.bulk_delete', 'listing', null, reason,
     { requested: unique.length, deleted, ids: unique.slice(0, 100) });
@@ -956,17 +1248,21 @@ async function listingsBulkDelete(ctx: Ctx, request: Request): Promise<Response>
 }
 
 async function demoListingsDelete(ctx: Ctx, request: Request, url: URL): Promise<Response> {
-  const body = request.method.toUpperCase() === 'DELETE' ? await readBody(request) : {};
-  const confirm = url.searchParams.get('confirm') === 'true' || body?.confirm === true;
+  const body = request.method.toUpperCase() === 'DELETE'
+    ? await readBody(request) : {};
+  if (!body) return bad('body_invalid');
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
+  const confirm = url.searchParams.get('confirm') === 'true' || body.confirm === true;
   if (!confirm) return bad('confirm_required');
   const now = Date.now();
   const res = await ctx.db.prepare(
     "UPDATE listings SET status = 'deleted', deleted_at = ?, version = version + 1, updated_at = ? " +
     'WHERE country_code = ? AND is_demo = 1 AND deleted_at IS NULL',
   ).bind(now, now, ctx.country).run();
-  const deleted = res.meta?.changes ?? 0;
+  const deleted = changesOf(res);
   await audit(ctx, 'admin.demo_listings.delete', 'listing', null,
-    (body ? str(body.reason, 500) : null) ?? 'admin.demo_listings.delete', { deleted });
+    str(body.reason, 500) ?? 'admin.demo_listings.delete', { deleted });
   return jsonNoStore({ deleted, country: ctx.country });
 }
 
@@ -979,10 +1275,14 @@ async function questionsRoute(ctx: Ctx, request: Request, url: URL, qid: string 
   }
   const body = await readBody(request);
   if (!body) return bad('body_invalid');
-  const row = await ctx.db.prepare(
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
+  const row: unknown = await ctx.db.prepare(
     'SELECT id, country_code, asker_id FROM listing_questions WHERE id = ?',
-  ).bind(qid).first<Row>();
-  if (!row || row.country_code !== ctx.country) return notFoundRow('question_not_found');
+  ).bind(qid).first();
+  if (!isPlainObj(row) || row.id !== qid ||
+      row.country_code !== ctx.country ||
+      cleanId(row.asker_id) === null) return notFoundRow('question_not_found');
   const approve = decision === 'approve';
   const now = Date.now();
   await ctx.db.prepare(
@@ -999,6 +1299,8 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
   if (rid !== null && action !== null) {
     const body = await readBody(request);
     if (!body) return bad('body_invalid');
+    const countryError = bodyCountryError(ctx, url, body);
+    if (countryError) return countryError;
     let status = 'actioned';
     if (action === 'status') {
       status = typeof body.status === 'string' ? body.status : '';
@@ -1007,10 +1309,12 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
       if (body.status !== 'actioned' && body.status !== 'dismissed') return bad('status_invalid');
       status = body.status;
     }
-    const row = await ctx.db.prepare(
+    const row: unknown = await ctx.db.prepare(
       'SELECT id, country_code, status FROM reports WHERE id = ?',
-    ).bind(rid).first<Row>();
-    if (!row || row.country_code !== ctx.country) return notFoundRow('report_not_found');
+    ).bind(rid).first();
+    if (!isPlainObj(row) || row.id !== rid ||
+        row.country_code !== ctx.country ||
+        !boundedStr(row.status, 32)) return notFoundRow('report_not_found');
     const now = Date.now();
     const resolved = status === 'actioned' || status === 'dismissed';
     await ctx.db.prepare(
@@ -1032,10 +1336,13 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
       sql += ' AND status = ?'; binds.push(status);
     }
     const targetType = url.searchParams.get('target_type');
-    if (targetType) { sql += ' AND target_type = ?'; binds.push(targetType); }
+    if (targetType) {
+      if (!/^[a-z0-9_-]{1,40}$/.test(targetType)) return bad('target_type_invalid');
+      sql += ' AND target_type = ?'; binds.push(targetType);
+    }
     sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
     const { results } = await ctx.db.prepare(sql).bind(...binds, page.limit, page.offset).all<Row>();
-    return jsonNoStore({ items: results, country: ctx.country, limit: page.limit, offset: page.offset });
+    return jsonNoStore({ items: safeRows(results, ctx.country), country: ctx.country, limit: page.limit, offset: page.offset });
   }
   if (sub === 'center' || sub === 'funnel') {
     const { results: byStatus } = await ctx.db.prepare(
@@ -1044,12 +1351,16 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
     const { results: byReason } = await ctx.db.prepare(
       'SELECT reason, COUNT(*) n FROM reports WHERE country_code = ? GROUP BY reason ORDER BY n DESC LIMIT 10',
     ).bind(ctx.country).all<Row>();
-    const total = byStatus.reduce((a, r) => a + Number(r.n), 0);
-    const resolved = byStatus
+    const statusRows = safeRows(byStatus).filter((r) =>
+      boundedStr(r.status, 32) && typeof r.n === 'number' &&
+      Number.isSafeInteger(r.n) && r.n >= 0);
+    const total = statusRows.reduce((a, r) => a + (r.n as number), 0);
+    const resolved = statusRows
       .filter((r) => r.status === 'actioned' || r.status === 'dismissed')
-      .reduce((a, r) => a + Number(r.n), 0);
+      .reduce((a, r) => a + (r.n as number), 0);
     return jsonNoStore({
-      country: ctx.country, total, by_status: byStatus, by_reason: byReason,
+      country: ctx.country, total, by_status: statusRows,
+      by_reason: safeRows(byReason),
       resolution_rate: total ? Math.round((resolved / total) * 1000) / 1000 : null,
     });
   }
@@ -1061,16 +1372,19 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
       'SELECT q_norm, COUNT(*) searches FROM search_events WHERE country_code = ? AND created_at >= ? ' +
       'GROUP BY q_norm ORDER BY searches DESC LIMIT 50',
     ).bind(ctx.country, since).all<Row>();
-    const out: Row = { country: ctx.country, days, top_searches: top };
+    const out: Row = { country: ctx.country, days, top_searches: safeRows(top) };
     if (sub === 'keyword-evidence') {
       const { results: words } = await ctx.db.prepare(
         'SELECT word, word_norm FROM banned_words WHERE country_code = ? LIMIT 100',
       ).bind(ctx.country).all<Row>();
       const hits: Row[] = [];
-      for (const w of words) {
+      for (const w of safeRows(words)) {
+        if (!boundedStr(w.word, 80) || !boundedStr(w.word_norm, 80) ||
+            w.word_norm.length === 0) continue;
+        const pattern = `%${escapeLike(w.word_norm)}%`;
         const n = await count(ctx.db,
-          "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL AND (title_norm LIKE ? OR desc_norm LIKE ?)",
-          ctx.country, `%${w.word_norm}%`, `%${w.word_norm}%`);
+          "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL AND (title_norm LIKE ? ESCAPE '\\' OR desc_norm LIKE ? ESCAPE '\\')",
+          ctx.country, pattern, pattern);
         hits.push({ word: w.word, listing_hits: n });
       }
       out.banned_word_hits = hits;
@@ -1090,7 +1404,7 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
     ).bind(ctx.country).all<Row>();
     return jsonNoStore({
       country: ctx.country, active_total: total, short_description: noDesc,
-      missing_price: noPrice, missing_photo: noPhoto, sample,
+      missing_price: noPrice, missing_photo: noPhoto, sample: safeRows(sample),
     });
   }
   return notFoundRow();
@@ -1114,8 +1428,10 @@ async function fraudAlerts(ctx: Ctx, url: URL): Promise<Response> {
   ).bind(ctx.country).all<Row>();
   return jsonNoStore({
     country: ctx.country, limit: page.limit, offset: page.offset,
-    items: stored.map((r) => ({ ...r, source: 'stored' })),
-    derived_signals: derived.map((r) => ({
+    items: safeRows(stored, ctx.country).map((r) => ({ ...r, source: 'stored' })),
+    derived_signals: safeRows(derived).filter((r) =>
+      cleanId(r.user_id) !== null && typeof r.open_reports === 'number')
+      .map((r) => ({
       user_id: r.user_id, kind: 'repeated_reports', open_reports: r.open_reports,
       source: 'derived', auto_action: 'none',
     })),
@@ -1135,14 +1451,16 @@ async function appealsList(ctx: Ctx, url: URL, kind: string): Promise<Response> 
   }
   sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
   const { results } = await ctx.db.prepare(sql).bind(...binds, page.limit, page.offset).all<Row>();
-  return jsonNoStore({ items: results, country: ctx.country, limit: page.limit, offset: page.offset });
+  return jsonNoStore({ items: safeRows(results, ctx.country), country: ctx.country, limit: page.limit, offset: page.offset });
 }
 
 async function appealDecide(
-  ctx: Ctx, request: Request, appealId: string, kind: string,
+  ctx: Ctx, request: Request, url: URL, appealId: string, kind: string,
 ): Promise<Response> {
   const body = await readBody(request);
   if (!body) return bad('body_invalid');
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
   const decision = typeof body.decision === 'string' ? body.decision
     : typeof body.status === 'string' ? body.status : '';
   const status = decision === 'approve' || decision === 'approved' ? 'approved'
@@ -1150,10 +1468,15 @@ async function appealDecide(
   if (!status) return bad('decision_invalid');
   const reason = str(body.reason, 500);
   if (!reason) return bad('reason_required');
-  const appeal = await ctx.db.prepare(
+  const appeal: unknown = await ctx.db.prepare(
     'SELECT id, country_code, kind, user_id, listing_id, status FROM admin_appeals WHERE id = ?',
-  ).bind(appealId).first<Row>();
-  if (!appeal || appeal.country_code !== ctx.country || appeal.kind !== kind) {
+  ).bind(appealId).first();
+  if (!isPlainObj(appeal) || appeal.id !== appealId ||
+      appeal.country_code !== ctx.country || appeal.kind !== kind ||
+      cleanId(appeal.user_id) === null ||
+      !(appeal.listing_id === null || appeal.listing_id === undefined ||
+        cleanId(appeal.listing_id) !== null) ||
+      !boundedStr(appeal.status, 32)) {
     return notFoundRow('appeal_not_found');
   }
   if (appeal.status !== 'pending') {
@@ -1164,7 +1487,7 @@ async function appealDecide(
     "UPDATE admin_appeals SET status = ?, decision_reason = ?, decided_by = ?, decided_at = ?, updated_at = ? " +
     "WHERE id = ? AND country_code = ? AND status = 'pending'",
   ).bind(status, reason, ctx.actor.user.id, now, now, appealId, ctx.country).run();
-  if ((res.meta?.changes ?? 0) === 0) return errorJson(409, 'already_decided', 'already_decided');
+  if (changesOf(res) === 0) return errorJson(409, 'already_decided', 'already_decided');
   if (kind === 'listing') {
     // Mirror the decision into the trust group's listing_appeals row.
     await ctx.db.prepare(
@@ -1215,7 +1538,7 @@ async function fraudTrace(ctx: Ctx, url: URL, uid: string): Promise<Response> {
     listings, reports_by: reportsBy, reports_against: reportsAgainst,
     blocks_by: blocksBy, blocks_against: blocksAgainst,
     active_sessions: sessions, coin_balance: coinBalance, fraud_alerts: alerts,
-    recent_admin_actions: recentAudit,
+    recent_admin_actions: safeRows(recentAudit),
   });
 }
 
@@ -1231,7 +1554,7 @@ async function referrals(ctx: Ctx, url: URL): Promise<Response> {
     count(ctx.db, "SELECT COUNT(*) n FROM referral_events WHERE country_code = ? AND status = 'qualified'", ctx.country),
   ]);
   return jsonNoStore({
-    items: results, country: ctx.country, source: 'referral_events',
+    items: safeRows(results, ctx.country), country: ctx.country, source: 'referral_events',
     referral_profiles: profiles, qualified, limit: page.limit, offset: page.offset,
   });
 }
@@ -1260,13 +1583,15 @@ async function integrityFindings(db: D1Database, country: string, now: number): 
   };
 }
 
-async function integrityRoute(ctx: Ctx, request: Request, kind: 'fix' | 'repair' | 'rollback' | null): Promise<Response> {
+async function integrityRoute(ctx: Ctx, request: Request, url: URL, kind: 'fix' | 'repair' | 'rollback' | null): Promise<Response> {
   const now = Date.now();
   if (kind === null) {
     return jsonNoStore({ country: ctx.country, findings: await integrityFindings(ctx.db, ctx.country, now), checked_at: now });
   }
   const body = await readBody(request);
   if (!body) return bad('body_invalid');
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
   const dryRun = body.dry_run !== false;
   if (!dryRun && body.confirm !== true) return bad('confirm_required');
   const reason = str(body.reason, 500) ?? `admin.data_integrity.${kind}`;
@@ -1275,23 +1600,28 @@ async function integrityRoute(ctx: Ctx, request: Request, kind: 'fix' | 'repair'
   let rollbackOf: string | null = null;
 
   if (!dryRun && kind === 'rollback') {
-    const runId = str(body.run_id, 128);
+    const runId = cleanId(body.run_id);
     if (!runId) return bad('run_id_required');
-    const run = await ctx.db.prepare(
+    const run: unknown = await ctx.db.prepare(
       'SELECT id, country_code, applied_json FROM data_integrity_runs WHERE id = ?',
-    ).bind(runId).first<Row>();
-    if (!run || run.country_code !== ctx.country) return notFoundRow('run_not_found');
+    ).bind(runId).first();
+    if (!isPlainObj(run) || run.id !== runId ||
+        run.country_code !== ctx.country) return notFoundRow('run_not_found');
+    if (typeof run.applied_json !== 'string' ||
+        run.applied_json.length > 65_536) return internalError();
+    let prev: unknown;
+    try { prev = JSON.parse(run.applied_json); } catch { return internalError(); }
+    if (!isPlainObj(prev)) return internalError();
     rollbackOf = runId;
-    const prev = JSON.parse(String(run.applied_json)) as Row;
     let restored = 0;
     const expiredIds = Array.isArray(prev.expired_ids) ? prev.expired_ids : [];
     for (const id of expiredIds.slice(0, 500)) {
-      if (typeof id !== 'string') continue;
+      if (cleanId(id) === null) continue;
       const res = await ctx.db.prepare(
         "UPDATE listings SET status = 'active', version = version + 1, updated_at = ? " +
         "WHERE id = ? AND country_code = ? AND status = 'expired'",
       ).bind(now, id, ctx.country).run();
-      restored += res.meta?.changes ?? 0;
+      restored += changesOf(res);
     }
     applied.restored_listings = restored;
   } else if (!dryRun) {
@@ -1299,7 +1629,9 @@ async function integrityRoute(ctx: Ctx, request: Request, kind: 'fix' | 'repair'
     const { results: expired } = await ctx.db.prepare(
       "SELECT id FROM listings WHERE country_code = ? AND status = 'active' AND expires_at IS NOT NULL AND expires_at <= ? LIMIT 500",
     ).bind(ctx.country, now).all<Row>();
-    const expiredIds = expired.map((r) => String(r.id));
+    const expiredIds = safeRows(expired)
+      .map((r) => r.id as string)
+      .filter((id) => cleanId(id) !== null);
     for (const id of expiredIds) {
       await ctx.db.prepare(
         "UPDATE listings SET status = 'expired', version = version + 1, updated_at = ? WHERE id = ? AND country_code = ? AND status = 'active'",
@@ -1309,13 +1641,13 @@ async function integrityRoute(ctx: Ctx, request: Request, kind: 'fix' | 'repair'
     const boostRes = await ctx.db.prepare(
       'UPDATE listings SET boosted_until = NULL, updated_at = ? WHERE country_code = ? AND boosted_until IS NOT NULL AND boosted_until <= ?',
     ).bind(now, ctx.country, now).run();
-    applied.boosts_cleared = boostRes.meta?.changes ?? 0;
+    applied.boosts_cleared = changesOf(boostRes);
     const counterRes = await ctx.db.prepare(
       'UPDATE listings SET favorite_count = (SELECT COUNT(*) FROM favorites f WHERE f.listing_id = listings.id), ' +
       "comment_count = (SELECT COUNT(*) FROM listing_comments c WHERE c.listing_id = listings.id AND c.status = 'visible' AND c.deleted_at IS NULL), " +
       'updated_at = ? WHERE country_code = ? AND deleted_at IS NULL',
     ).bind(now, ctx.country).run();
-    applied.counters_reconciled_rows = counterRes.meta?.changes ?? 0;
+    applied.counters_reconciled_rows = changesOf(counterRes);
     if (kind === 'repair') {
       // Rebuild balance_after chains for mismatched users (bounded).
       const { results: users } = await ctx.db.prepare(
@@ -1323,13 +1655,21 @@ async function integrityRoute(ctx: Ctx, request: Request, kind: 'fix' | 'repair'
         'HAVING SUM(delta) != (SELECT balance_after FROM coins_ledger c2 WHERE c2.user_id = coins_ledger.user_id AND c2.country_code = coins_ledger.country_code ORDER BY created_at DESC, rowid DESC LIMIT 1) LIMIT 50',
       ).bind(ctx.country).all<Row>();
       let repaired = 0;
-      for (const u of users) {
+      for (const u of safeRows(users)) {
+        if (cleanId(u.user_id) === null) continue;
         const { results: entries } = await ctx.db.prepare(
           'SELECT id, delta FROM coins_ledger WHERE user_id = ? AND country_code = ? ORDER BY created_at ASC, rowid ASC LIMIT 5000',
         ).bind(u.user_id, ctx.country).all<Row>();
+        const rows = safeRows(entries);
+        // Validate the whole chain before writing any of it.
+        if (rows.length !== entries.length ||
+            rows.some((e) => cleanId(e.id) === null ||
+              typeof e.delta !== 'number' || !Number.isSafeInteger(e.delta))) {
+          continue;
+        }
         let balance = 0;
-        for (const e of entries) {
-          balance += Number(e.delta);
+        for (const e of rows) {
+          balance += e.delta as number;
           await ctx.db.prepare('UPDATE coins_ledger SET balance_after = ? WHERE id = ?')
             .bind(Math.max(balance, 0), e.id).run();
         }
@@ -1368,10 +1708,12 @@ export interface Phase5CronSummary {
 async function expireCoins(db: D1Database, country: string, now: number): Promise<number> {
   let days = 180;
   try {
-    const row = await db.prepare(
+    const row: unknown = await db.prepare(
       "SELECT value_json FROM economy_config WHERE country_code = ? AND key = 'coins_expiry_days'",
-    ).bind(country).first<{ value_json: string }>();
-    const v = row ? JSON.parse(row.value_json) as unknown : null;
+    ).bind(country).first();
+    const v = isPlainObj(row) && typeof row.value_json === 'string' &&
+      row.value_json.length <= 4096
+      ? JSON.parse(row.value_json) as unknown : null;
     if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 3650) days = v;
   } catch { /* economy_config not migrated yet: code default */ }
   const cutoff = now - days * DAY;
@@ -1381,11 +1723,14 @@ async function expireCoins(db: D1Database, country: string, now: number): Promis
     'ORDER BY c.created_at ASC LIMIT 200',
   ).bind(country, cutoff).all<Row>();
   let expired = 0;
-  for (const grant of candidates) {
+  for (const grant of safeRows(candidates)) {
+    if (cleanId(grant.id) === null || cleanId(grant.user_id) === null ||
+        typeof grant.delta !== 'number' ||
+        !Number.isSafeInteger(grant.delta) || grant.delta <= 0) continue;
     const balance = await count(db,
       'SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE user_id = ? AND country_code = ?',
       grant.user_id, country);
-    const amount = Math.min(Number(grant.delta), balance);
+    const amount = Math.min(grant.delta, balance);
     if (amount <= 0) continue;
     const res = await db.prepare(
       'INSERT INTO coins_ledger (id, user_id, country_code, delta, balance_after, reason, ref_type, ref_id, idempotency_key, created_at) ' +
@@ -1394,7 +1739,7 @@ async function expireCoins(db: D1Database, country: string, now: number): Promis
       'WHERE NOT EXISTS (SELECT 1 FROM coins_ledger WHERE idempotency_key = ?)',
     ).bind(crypto.randomUUID(), grant.user_id, country, -amount, grant.user_id, country, amount,
       grant.id, `expiry:${grant.id}`, now, `expiry:${grant.id}`).run();
-    expired += res.meta?.changes ?? 0;
+    expired += changesOf(res);
   }
   return expired;
 }
@@ -1408,27 +1753,32 @@ async function flushCounters(db: D1Database, country: string, now: number): Prom
     'updated_at = ? WHERE country_code = ? AND deleted_at IS NULL AND id IN ' +
     '(SELECT listing_id FROM listing_counter_events WHERE country_code = ? AND created_at >= ?)',
   ).bind(now, country, country, now - DAY).run();
-  let flushed = res.meta?.changes ?? 0;
+  let flushed = changesOf(res);
   if (await tableExists(db, 'outbox')) {
     const out = await db.prepare(
       "UPDATE outbox SET processed_at = ? WHERE processed_at IS NULL AND kind = 'counter_flush' " +
       'AND (country_code = ? OR country_code IS NULL) AND available_at <= ?',
     ).bind(now, country, now).run();
-    flushed += out.meta?.changes ?? 0;
+    flushed += changesOf(out);
   }
   return flushed;
 }
 
 export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise<Phase5CronSummary> {
+  if (typeof now !== 'number' || !Number.isSafeInteger(now) || now < 0) {
+    throw new RangeError('cron_now_invalid');
+  }
   const summary: Phase5CronSummary = { now, countries: {} };
-  for (const country of SUPPORTED_COUNTRIES) {
+  for (const country of supportedList()) {
     const entry = {
       listings_expired: 0, boosts_cleared: 0, coins_expired: 0,
       counters_flushed: 0, monitoring_snapshot: false, errors: [] as string[],
     };
     summary.countries[country] = entry;
-    const db = dbForCountry(env, country);
+    let db: unknown;
+    try { db = dbForCountry(env, country); } catch { db = undefined; }
     if (!db) { entry.errors.push('db_not_configured'); continue; }
+    if (!dbSane(db)) { entry.errors.push('db_malformed'); continue; }
     try {
       for (let i = 0; i < 20; i += 1) {
         const res = await db.prepare(
@@ -1436,7 +1786,7 @@ export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise
           "WHERE id IN (SELECT id FROM listings WHERE country_code = ? AND status = 'active' " +
           'AND expires_at IS NOT NULL AND expires_at <= ? LIMIT 500)',
         ).bind(now, country, now).run();
-        const changed = res.meta?.changes ?? 0;
+        const changed = changesOf(res);
         entry.listings_expired += changed;
         if (changed === 0) break;
       }
@@ -1446,7 +1796,7 @@ export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise
         'UPDATE listings SET boosted_until = NULL, updated_at = ? WHERE country_code = ? ' +
         'AND boosted_until IS NOT NULL AND boosted_until <= ?',
       ).bind(now, country, now).run();
-      entry.boosts_cleared = res.meta?.changes ?? 0;
+      entry.boosts_cleared = changesOf(res);
     } catch { entry.errors.push('boosts_clear_failed'); }
     try { entry.coins_expired = await expireCoins(db, country, now); }
     catch { entry.errors.push('coin_expiry_failed'); }
@@ -1461,8 +1811,9 @@ export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise
 }
 
 function cronAuthorized(request: Request, env: Env): Response | null {
-  const secret = env.CRON_SECRET;
-  if (!secret || secret.trim() === '') {
+  const secret: unknown = isPlainObj(env) ? env.CRON_SECRET : undefined;
+  if (typeof secret !== 'string' || secret.trim() === '' ||
+      secret.length > 4096) {
     return errorJson(503, 'cron_not_configured', 'cron_not_configured');
   }
   const header = request.headers.get('x-cron-secret')
@@ -1482,21 +1833,26 @@ async function cronRoute(request: Request, env: Env, _url: URL, job: string): Pr
   const now = Date.now();
   if (job === 'monitoring' && request.method.toUpperCase() === 'GET') {
     const items: Row[] = [];
-    for (const country of SUPPORTED_COUNTRIES) {
-      const db = dbForCountry(env, country);
-      if (!db) continue;
-      const row = await db.prepare(
+    for (const country of supportedList()) {
+      let db: unknown;
+      try { db = dbForCountry(env, country); } catch { db = undefined; }
+      if (!dbSane(db)) continue;
+      const row: unknown = await db.prepare(
         'SELECT id, ok, checked_at FROM monitoring_snapshots WHERE country_code = ? ORDER BY checked_at DESC LIMIT 1',
-      ).bind(country).first<Row>().catch(() => null);
-      items.push({ country, latest: row });
+      ).bind(country).first().catch(() => null);
+      items.push({ country, latest: isPlainObj(row) &&
+        cleanId(row.id) !== null && (row.ok === 0 || row.ok === 1) &&
+        typeof row.checked_at === 'number' && Number.isFinite(row.checked_at)
+        ? { id: row.id, ok: row.ok, checked_at: row.checked_at } : null });
     }
     return jsonNoStore({ items });
   }
   if (job === 'counters') {
     const out: Record<string, number> = {};
-    for (const country of SUPPORTED_COUNTRIES) {
-      const db = dbForCountry(env, country);
-      if (db) out[country] = await flushCounters(db, country, now).catch(() => 0);
+    for (const country of supportedList()) {
+      let db: unknown;
+      try { db = dbForCountry(env, country); } catch { db = undefined; }
+      if (dbSane(db)) out[country] = await flushCounters(db, country, now).catch(() => 0);
     }
     return jsonNoStore({ job, flushed: out, ran_at: now });
   }
@@ -1505,9 +1861,10 @@ async function cronRoute(request: Request, env: Env, _url: URL, job: string): Pr
     // outbox depth so the owner/Phase 7 worker can drain it; never fake a
     // submission. Rows stay pending until a real submitter marks them.
     const out: Record<string, number> = {};
-    for (const country of SUPPORTED_COUNTRIES) {
-      const db = dbForCountry(env, country);
-      if (!db) continue;
+    for (const country of supportedList()) {
+      let db: unknown;
+      try { db = dbForCountry(env, country); } catch { db = undefined; }
+      if (!dbSane(db)) continue;
       out[country] = await count(db,
         "SELECT COUNT(*) n FROM outbox WHERE processed_at IS NULL AND kind IN ('indexnow','indexing','snapshot_rebuild') " +
         'AND (country_code = ? OR country_code IS NULL)', country).catch(() => 0);
@@ -1522,8 +1879,14 @@ async function cronRoute(request: Request, env: Env, _url: URL, job: string): Pr
 // Health / metrics / debug / meta / banner
 // ---------------------------------------------------------------------------
 async function healthReady(env: Env): Promise<Response> {
-  const db = env.DB ?? dbForCountry(env, env.DEFAULT_COUNTRY ?? 'EG');
-  if (!db) {
+  let db: unknown;
+  try {
+    const fallback = typeof env.DEFAULT_COUNTRY === 'string' &&
+      supportedList().includes(env.DEFAULT_COUNTRY)
+      ? env.DEFAULT_COUNTRY : 'EG';
+    db = env.DB ?? dbForCountry(env, fallback);
+  } catch { db = undefined; }
+  if (!dbSane(db)) {
     return jsonNoStore({ status: 'not_ready', db: false, reason: 'db_not_configured' }, 503);
   }
   try {
@@ -1540,13 +1903,16 @@ async function healthReady(env: Env): Promise<Response> {
 
 async function metrics(ctx: Ctx): Promise<Response> {
   const base = await countryCounts(ctx.db, ctx.country, Date.now());
-  const latest = await ctx.db.prepare(
+  const latest: unknown = await ctx.db.prepare(
     'SELECT checked_at FROM monitoring_snapshots WHERE country_code = ? ORDER BY checked_at DESC LIMIT 1',
-  ).bind(ctx.country).first<Row>().catch(() => null);
+  ).bind(ctx.country).first().catch(() => null);
   const audit24h = await count(ctx.db,
     'SELECT COUNT(*) n FROM audit_log WHERE country_code = ? AND created_at >= ?',
     ctx.country, Date.now() - DAY);
-  return jsonNoStore({ ...base, audit_events_24h: audit24h, last_monitoring_at: latest?.checked_at ?? null });
+  return jsonNoStore({ ...base, audit_events_24h: audit24h,
+    last_monitoring_at: isPlainObj(latest) &&
+      typeof latest.checked_at === 'number' &&
+      Number.isFinite(latest.checked_at) ? latest.checked_at : null });
 }
 
 async function debugRoute(ctx: Ctx, url: URL, kind: string): Promise<Response> {
@@ -1556,12 +1922,16 @@ async function debugRoute(ctx: Ctx, url: URL, kind: string): Promise<Response> {
     ).all<Row>();
     let integrity: string | null = null;
     try {
-      const row = await ctx.db.prepare('PRAGMA integrity_check').first<Row>();
-      integrity = row ? String(Object.values(row)[0]) : null;
+      const row: unknown = await ctx.db.prepare('PRAGMA integrity_check').first();
+      const first = isPlainObj(row) ? Object.values(row)[0] : null;
+      integrity = boundedStr(first, 128) ? first : null;
     } catch { integrity = null; }
+    const names = safeRows(tables)
+      .filter((t) => boundedStr(t.name, 128))
+      .map((t) => t.name as string);
     return jsonNoStore({
       country: ctx.country, integrity_check: integrity,
-      table_count: tables.length, tables: tables.map((t) => t.name),
+      table_count: names.length, tables: names,
     });
   }
   // listings-raw: bounded, structural fields only — no title/description/PII.
@@ -1573,45 +1943,82 @@ async function debugRoute(ctx: Ctx, url: URL, kind: string): Promise<Response> {
     'view_count, click_count, version, created_at, updated_at, expires_at, deleted_at ' +
     'FROM listings WHERE country_code = ? ORDER BY created_at DESC LIMIT ? OFFSET ?',
   ).bind(ctx.country, limit, page.offset).all<Row>();
-  return jsonNoStore({ items: results, country: ctx.country, limit, offset: page.offset });
+  return jsonNoStore({ items: safeRows(results, ctx.country), country: ctx.country, limit, offset: page.offset });
 }
 
 async function metaRoute(request: Request, env: Env, url: URL, pathname: string): Promise<Response> {
   if (pathname === '/api/meta/client-contract') {
     return json({
       contract_version: 5,
-      countries: [...SUPPORTED_COUNTRIES],
+      countries: supportedList(),
       coins: { earned_only: true, money_wallet: false, topup: false },
       classifieds: { direct_only: true, payments: false, escrow: false, shipping: false },
       kyc_enabled: envFlag(env, 'KYC_ENABLED'),
     }, 200, { 'cache-control': 'public, max-age=300' });
   }
-  const resolved = resolveRequestCountry(request, url, env);
-  if ('error' in resolved) return resolved.error;
-  const { country, explicit } = resolved;
-  const db = dbForCountry(env, country);
-  if (!db) return errorJson(503, 'db_not_configured', 'db_not_configured');
-  const headers = publicCacheHeaders(country, explicit);
+  const resolved: unknown = resolveRequestCountry(request, url, env);
+  if (!isPlainObj(resolved)) return internalError();
+  if ('error' in resolved) {
+    return resolved.error instanceof Response ? resolved.error : internalError();
+  }
+  const country = resolved.country;
+  if (typeof country !== 'string' || !supportedList().includes(country) ||
+      typeof resolved.explicit !== 'boolean') return internalError();
+  const explicit = resolved.explicit;
+  const routed: unknown = dbForCountry(env, country);
+  if (!routed) return errorJson(503, 'db_not_configured', 'db_not_configured');
+  if (!dbSane(routed)) return internalError();
+  const db = routed;
+  const rawHeaders: unknown = publicCacheHeaders(country, explicit);
+  if (!isPlainObj(rawHeaders) ||
+      Object.entries(rawHeaders).some(([k, v]) =>
+        !/^[a-z0-9-]{1,64}$/.test(k) || !boundedStr(v, 256))) {
+    return internalError();
+  }
+  const headers = rawHeaders as Record<string, string>;
   if (pathname === '/api/meta/feature-flags') {
     return json({ country, feature_flags: await featureFlags(env, db, country) }, 200, headers);
   }
   if (pathname === '/api/meta/theme') {
-    const theme = await getControl(db, country, 'theme');
+    const stored = await getControl(db, country, 'theme');
+    const clean: Row = {};
+    if (isPlainObj(stored)) {
+      for (const k of ['primary_color', 'accent_color', 'background_color']) {
+        if (typeof stored[k] === 'string' &&
+            /^#[0-9a-fA-F]{3,8}$/.test(stored[k] as string)) clean[k] = stored[k];
+      }
+      if (typeof stored.mode === 'string' &&
+          ['light', 'dark', 'auto'].includes(stored.mode)) clean.mode = stored.mode;
+      if (typeof stored.logo_url === 'string' &&
+          validUrl(stored.logo_url) !== 'invalid') clean.logo_url = stored.logo_url;
+    }
+    const configured = Object.keys(clean).length > 0;
     return json({
       country,
-      theme: theme ?? { primary_color: '#0f766e', mode: 'auto' },
-      configured: theme !== null,
+      theme: configured ? clean : { primary_color: '#0f766e', mode: 'auto' },
+      configured,
     }, 200, headers);
   }
-  // /api/site/banner
+  // /api/site/banner: only the known, bounded banner shape is public.
   const banner = await getControl(db, country, 'site_banner');
   const now = Date.now();
-  let active: unknown = null;
-  if (banner && typeof banner === 'object' && !Array.isArray(banner)) {
-    const b = banner as Row;
-    const startsOk = typeof b.starts_at !== 'number' || b.starts_at <= now;
-    const endsOk = typeof b.ends_at !== 'number' || b.ends_at > now;
-    if (b.is_active !== false && startsOk && endsOk && typeof b.text === 'string') active = b;
+  let active: Row | null = null;
+  if (isPlainObj(banner)) {
+    const text = str(banner.text, 500);
+    const startsOk = banner.starts_at === undefined || banner.starts_at === null ||
+      (typeof banner.starts_at === 'number' &&
+        Number.isSafeInteger(banner.starts_at) && banner.starts_at <= now);
+    const endsOk = banner.ends_at === undefined || banner.ends_at === null ||
+      (typeof banner.ends_at === 'number' &&
+        Number.isSafeInteger(banner.ends_at) && banner.ends_at > now);
+    const linkOk = banner.link_url === undefined || banner.link_url === null ||
+      validUrl(banner.link_url) !== 'invalid';
+    if (text && banner.is_active === true && startsOk && endsOk && linkOk) {
+      active = { text, is_active: true };
+      if (typeof banner.starts_at === 'number') active.starts_at = banner.starts_at;
+      if (typeof banner.ends_at === 'number') active.ends_at = banner.ends_at;
+      if (typeof banner.link_url === 'string') active.link_url = banner.link_url;
+    }
   }
   return json({ country, banner: active }, 200, headers);
 }
@@ -1624,8 +2031,24 @@ const MODERATOR_PREFIXES = ['/api/admin/listings', '/api/admin/reports', '/api/a
 export async function handlePhase5AdminRoute(
   request: Request, env: Env, url: URL,
 ): Promise<Response | null> {
-  const { pathname } = url;
-  const method = request.method.toUpperCase() === 'HEAD' ? 'GET' : request.method.toUpperCase();
+  try {
+    return await handlePhase5AdminRouteInner(request, env, url);
+  } catch {
+    // DB/auth/helper throws fail closed; internals never leak.
+    return internalError();
+  }
+}
+
+async function handlePhase5AdminRouteInner(
+  request: Request, env: Env, url: URL,
+): Promise<Response | null> {
+  const pathname: unknown = isPlainObj(url) ? url.pathname : undefined;
+  const rawMethod: unknown = isPlainObj(request) ? request.method : undefined;
+  if (typeof pathname !== 'string' || pathname.length > 2048 ||
+      typeof rawMethod !== 'string' || !isPlainObj(env)) {
+    return internalError();
+  }
+  const method = rawMethod.toUpperCase() === 'HEAD' ? 'GET' : rawMethod.toUpperCase();
 
   if (OWNED_META.has(pathname)) return null;
   if (pathname === '/api/meta/client-contract' || pathname === '/api/meta/feature-flags' ||
@@ -1673,6 +2096,17 @@ export async function handlePhase5AdminRoute(
   const seg = p.split('/').map((s) => safeDecode(s));
   if (seg.some((s) => s === null)) return notFoundRow();
   const parts = seg as string[];
+  // Decoded path segments: no empty/oversize/control segments anywhere;
+  // ids additionally carry no whitespace, bidi or slash. Banned-word
+  // phrases may contain spaces/slashes (length/control checked there).
+  for (const part of parts) {
+    if (part.length === 0 || part.length > 128 || CTRL_RE.test(part)) {
+      return notFoundRow();
+    }
+    if (parts[0] !== 'banned-words' &&
+        (INVISIBLE_RE.test(part) || part.includes('/') ||
+         part.includes('\\'))) return notFoundRow();
+  }
 
   const get = method === 'GET';
   // Simple GET aggregates.
@@ -1705,15 +2139,17 @@ export async function handlePhase5AdminRoute(
       [ctx.country]);
   }
   if (get && p === 'referrals') return referrals(ctx, url);
-  if (get && p === 'data-integrity') return integrityRoute(ctx, request, null);
+  if (get && p === 'data-integrity') return integrityRoute(ctx, request, url, null);
   if (method === 'POST' && ['data-integrity/fix', 'data-integrity/repair', 'data-integrity/rollback'].includes(p)) {
-    return integrityRoute(ctx, request, parts[1] as 'fix' | 'repair' | 'rollback');
+    return integrityRoute(ctx, request, url, parts[1] as 'fix' | 'repair' | 'rollback');
   }
   if (method === 'DELETE' && p === 'demo-listings') return demoListingsDelete(ctx, request, url);
-  if (method === 'POST' && p === 'coins/grant') return coinsGrant(ctx, request);
+  if (method === 'POST' && p === 'coins/grant') return coinsGrant(ctx, request, url);
   if (method === 'POST' && p === 'theme') {
     const body = await readBody(request);
     if (!body) return bad('body_invalid');
+    const countryError = bodyCountryError(ctx, url, body);
+    if (countryError) return countryError;
     return configPut(ctx, env, 'theme', body, 'admin.theme.update');
   }
 
@@ -1730,6 +2166,8 @@ export async function handlePhase5AdminRoute(
     if (method === 'GET') return configGet(ctx, env, key);
     const body = await readBody(request);
     if (!body) return bad('body_invalid');
+    const countryError = bodyCountryError(ctx, url, body);
+    if (countryError) return countryError;
     return configPut(ctx, env, key, body, `admin.${key}.update`);
   }
   if (parts[0] === 'controls' && parts.length === 2) {
@@ -1739,6 +2177,8 @@ export async function handlePhase5AdminRoute(
     if (method === 'PUT') {
       const body = await readBody(request);
       if (!body) return bad('body_invalid');
+      const countryError = bodyCountryError(ctx, url, body);
+      if (countryError) return countryError;
       return configPut(ctx, env, key, body, 'admin.controls.update');
     }
     return methodNotAllowed(['GET', 'PUT']);
@@ -1757,12 +2197,12 @@ export async function handlePhase5AdminRoute(
   if (get && p === 'seriousness-appeals') return appealsList(ctx, url, 'seriousness');
   const appealDecideMatch = p.match(/^(fraud\/appeals|listings\/appeals)\/([^/]+)\/decide$/);
   if (method === 'POST' && appealDecideMatch) {
-    return appealDecide(ctx, request, safeDecode(appealDecideMatch[2]!) ?? '',
+    return appealDecide(ctx, request, url, safeDecode(appealDecideMatch[2]!) ?? '',
       appealDecideMatch[1]!.startsWith('fraud') ? 'fraud' : 'listing');
   }
   const seriousnessPut = p.match(/^seriousness-appeals\/([^/]+)$/);
   if (method === 'PUT' && seriousnessPut) {
-    return appealDecide(ctx, request, safeDecode(seriousnessPut[1]!) ?? '', 'seriousness');
+    return appealDecide(ctx, request, url, safeDecode(seriousnessPut[1]!) ?? '', 'seriousness');
   }
   const trace = p.match(/^fraud\/users\/([^/]+)\/trace$/);
   if (get && trace) return fraudTrace(ctx, url, safeDecode(trace[1]!) ?? '');
@@ -1778,15 +2218,15 @@ export async function handlePhase5AdminRoute(
   if (get && p === 'listings') return adminListings(ctx, url, false);
   if (get && p === 'listings/pending') return adminListings(ctx, url, true);
   if (get && p === 'listings/lifecycle') return listingLifecycle(ctx);
-  if (method === 'POST' && p === 'listings/bulk-delete') return listingsBulkDelete(ctx, request);
+  if (method === 'POST' && p === 'listings/bulk-delete') return listingsBulkDelete(ctx, request, url);
   const listingAction = p.match(/^listings\/([^/]+)\/(approve|reject)$/);
   if (method === 'POST' && listingAction) {
-    return listingDecide(ctx, request, safeDecode(listingAction[1]!) ?? '',
+    return listingDecide(ctx, request, url, safeDecode(listingAction[1]!) ?? '',
       listingAction[2] as 'approve' | 'reject');
   }
   const listingDelete = p.match(/^listings\/([^/]+)$/);
   if (method === 'DELETE' && listingDelete) {
-    return listingDecide(ctx, request, safeDecode(listingDelete[1]!) ?? '', 'delete');
+    return listingDecide(ctx, request, url, safeDecode(listingDelete[1]!) ?? '', 'delete');
   }
 
   // Reports (moderator subset).
@@ -1808,11 +2248,11 @@ export async function handlePhase5AdminRoute(
   if (get && p === 'users') return usersList(ctx, url);
   const userAction = p.match(/^users\/([^/]+)\/(ban|unban)$/);
   if (method === 'POST' && userAction) {
-    return userBan(ctx, request, safeDecode(userAction[1]!) ?? '', userAction[2] === 'ban');
+    return userBan(ctx, request, url, safeDecode(userAction[1]!) ?? '', userAction[2] === 'ban');
   }
   const userVerification = p.match(/^users\/([^/]+)\/(identity-verification|licence-verification)$/);
   if (method === 'PUT' && userVerification) {
-    return verificationPut(ctx, env, request, safeDecode(userVerification[1]!) ?? '',
+    return verificationPut(ctx, env, request, url, safeDecode(userVerification[1]!) ?? '',
       userVerification[2]!.startsWith('identity') ? 'identity' : 'licence');
   }
   const userGetMatch = p.match(/^users\/([^/]+)$/);
