@@ -12,7 +12,6 @@ import { adminMfaEnrollmentRequired, canAccessAdmin } from "@/lib/accessControl"
 import { CountryProvider, useCountry } from "@/contexts/CountryContext";
 import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 import TopBar from "@/components/layout/TopBar";
-import BottomNav from "@/components/layout/BottomNav";
 import SplashScreen from "@/components/SplashScreen";
 import { detectPlatform } from "@/lib/platform";
 // CountryPicker renders null until showPicker (only set by a user click
@@ -26,6 +25,7 @@ const SmartAppBanner = lazy(() => import("@/components/SmartAppBanner"));
 // desktop-gated in Layout so phones never fetch its chunk at all.
 const SiteBanner = lazy(() => import("@/components/SiteBanner"));
 const Footer = lazy(() => import("@/components/layout/Footer"));
+const BottomNav = lazy(() => import("@/components/layout/BottomNav"));
 import HomePage from "@/pages/HomePage";
 // Auth screens lazy: entry visitors (home/SEO landings) should not pay for them.
 const AuthModule = () => import("@/pages/Auth");
@@ -169,7 +169,9 @@ function Layout({ children, hideNav = false }) {
     // Same platforms SmartAppBanner itself shows on; desktop/unknown never
     // mount it, so its chunk is never fetched there.
     const appBannerPlatform = detectPlatform();
-    // Footer is `hidden lg:block`: only mount (and fetch) it at >=1024px,
+    // Footer is `hidden lg:block` and BottomNav is `lg:hidden`: only mount
+    // (and fetch) each on its side of 1024px — desktop also skips BottomNav's
+    // 15s unread polling, which previously ran while CSS-hidden.
     // tracking viewport changes so rotation/resize across the breakpoint
     // still shows/hides it exactly like the CSS did.
     const [isDesktop, setIsDesktop] = useState(
@@ -194,7 +196,9 @@ function Layout({ children, hideNav = false }) {
             {!hideNav && isDesktop && (
                 <Suspense fallback={null}><Footer /></Suspense>
             )}
-            {!hideNav && <BottomNav />}
+            {!hideNav && !isDesktop && (
+                <Suspense fallback={null}><BottomNav /></Suspense>
+            )}
         </div>
     );
 }
