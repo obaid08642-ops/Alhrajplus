@@ -9,7 +9,7 @@
 // configured:false, never fake submitted), no invented stats/guides.
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
-import { requireActor, isActor, readBody, resolveRequestCountry, publicCacheHeaders, dbNotConfigured } from './listings-routes.ts';
+import { requireActor, isActor, resolveRequestCountry, publicCacheHeaders, dbNotConfigured } from './listings-routes.ts';
 import { dbForCountry, isSupportedCountry, SUPPORTED_COUNTRIES, normalizeArabic } from './logic.mjs';
 
 type Row = Record<string, unknown>;
@@ -38,19 +38,180 @@ export const PHASE7_ROUTES = [
   'GET /sitemaps/listings-index/{shard}.xml', 'GET /sitemaps/listings/{page}.xml', 'GET /sitemaps/static.xml',
 ] as const;
 
-const esc = (v: unknown): string => String(v ?? '').replace(/[&<>"']/g, (c) =>
+class HttpError extends Error {
+  status: number; code: string;
+  constructor(status: number, code: string) { super(code); this.status = status; this.code = code; }
+}
+const bad = (code = 'bad_request'): never => { throw new HttpError(400, code); };
+// Strip C0/C1 controls, bidi overrides and lone surrogates: stored titles
+// must never break XML validity or spoof rendered text direction.
+const stripBad = (s: string): string => s
+  .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+  .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '\ufffd');
+const esc = (v: unknown): string => stripBad(String(v ?? '')).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const dec = (s: string): string | null => { try { return decodeURIComponent(s); } catch { return null; } };
 const slugOk = (s: string): boolean => /^[a-z0-9][a-z0-9\-_]{0,119}$/i.test(s);
-function site(env: Env, url: URL): string {
-  const raw = (env.PUBLIC_SITE_URL ?? '').trim().replace(/\/+$/, '');
-  return /^https?:\/\/[^\s/]+/.test(raw) ? raw : url.origin;
+// Listing/share refs: bounded, no whitespace/control/bidi/traversal/URL
+// metacharacters. Arabic slugs stay valid; ':' is refused so a stored
+// slug can never smuggle a scheme (javascript:) into a canonical.
+const refOk = (s: unknown): s is string => typeof s === 'string' && s.length >= 1 && s.length <= 128 &&
+  !/[\s\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069/\\?#<>"'`:]/.test(s) &&
+  s !== '.' && s !== '..' && !s.includes('..');
+const hasBadChars = (s: string): boolean =>
+  /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufeff]/.test(s);
+const envStr = (v: unknown): string => (typeof v === 'string' ? v : '');
+// Only a clean http(s) origin (optional plain path) may become the base
+// for canonicals/sitemaps/robots/IndexNow; anything else falls back.
+function validBase(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length > 2048 || /[\s\u0000-\u001f\u007f<>"'\\]/.test(raw)) return null;
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { return null; }
+  if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password ||
+      u.search || u.hash || !u.host) return null;
+  const path = u.pathname.replace(/\/+$/, '');
+  if (path && !/^[a-z0-9\-._~/]+$/i.test(path)) return null;
+  return u.origin + path;
 }
+function site(env: Env, url: URL): string {
+  return validBase(env.PUBLIC_SITE_URL) ?? validBase(url.origin) ?? 'https://invalid.local';
+}
+const safeInt = (v: unknown, min: number, max: number): number | null => {
+  let n: number;
+  if (typeof v === 'bigint') { if (v > BigInt(max) || v < BigInt(min)) return null; n = Number(v); }
+  else if (typeof v === 'number') n = v;
+  else if (typeof v === 'string' && /^-?\d{1,15}$/.test(v)) n = Number(v);
+  else return null;
+  return Number.isSafeInteger(n) && n >= min && n <= max ? n : null;
+};
+const DATE_MAX = 4102444800000; // 2100-01-01 in epoch ms
+const safeDate = (v: unknown): number | null => safeInt(v, 0, DATE_MAX);
+const boundedStr = (v: unknown, max: number): string | null =>
+  typeof v === 'string' ? stripBad(v).slice(0, max) : null;
+const isRow = (v: unknown): v is Row =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+function rowsOf(result: unknown): Row[] {
+  if (!isRow(result) || !Array.isArray(result.results)) throw new Error('db_shape');
+  return result.results.filter(isRow);
+}
+// meta.changes is strict: only a real integer number proves a write
+// (string/BigInt/NaN/missing must never fake success).
+const changesOf = (result: unknown): number | null =>
+  isRow(result) && isRow(result.meta) && typeof result.meta.changes === 'number' &&
+  Number.isSafeInteger(result.meta.changes) && result.meta.changes >= 0 &&
+  result.meta.changes <= 1000000 ? result.meta.changes : null;
+async function readBodyStrict(request: Request, allowEmpty = false): Promise<Row | null> {
+  // Streaming byte cap (65,536 bytes): a char cap is bypassed multibyte.
+  const reader = request.body?.getReader();
+  if (!reader) return allowEmpty ? {} : null;
+  const chunks: Uint8Array[] = []; let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > 65536) { await reader.cancel().catch(() => undefined); return null; }
+    chunks.push(value);
+  }
+  const buf = new Uint8Array(total); let off = 0;
+  for (const ch of chunks) { buf.set(ch, off); off += ch.byteLength; }
+  const text = new TextDecoder().decode(buf);
+  if (!text.trim()) return allowEmpty ? {} : null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return isRow(parsed) ? parsed : null;
+  } catch { return null; }
+}
+// One country, every alias, no duplicates/padding: a second or aliased
+// country value must never be silently ignored (isolation/cache key).
+function queryCountries(url: URL): string[] {
+  const out: string[] = [];
+  for (const name of ['country', 'country_code', 'cc']) {
+    for (const v of url.searchParams.getAll(name)) {
+      if (!/^[A-Za-z]{2}$/.test(v)) bad('country_invalid');
+      out.push(v.toUpperCase());
+    }
+  }
+  if (new Set(out).size > 1) bad('country_conflict');
+  return out;
+}
+function bodyCountries(body: Row): string[] {
+  const out: string[] = [];
+  for (const name of ['country', 'country_code', 'cc']) {
+    if (body[name] === undefined) continue;
+    const v = body[name];
+    if (typeof v === 'string' && /^[A-Za-z]{2}$/.test(v)) out.push(v.toUpperCase());
+    else bad('country_invalid');
+  }
+  if (new Set(out).size > 1) bad('country_conflict');
+  return out;
+}
+function singleParam(url: URL, name: string): string | null {
+  const vals = url.searchParams.getAll(name);
+  if (vals.length > 1) bad('duplicate_param');
+  return vals[0] ?? null;
+}
+function slugParam(url: URL, name: string): string | null {
+  const v = singleParam(url, name);
+  if (v !== null && !slugOk(v)) bad('param_invalid');
+  return v;
+}
+function categoryParam(url: URL): string | null {
+  const a = slugParam(url, 'category');
+  const b = slugParam(url, 'category_key');
+  if (a !== null && b !== null && a !== b) bad('param_conflict');
+  return a ?? b;
+}
+function qParam(url: URL): string {
+  const v = singleParam(url, 'q') ?? '';
+  if (v.length > 200 || hasBadChars(v)) bad('q_invalid');
+  return v;
+}
+const qValue = (v: unknown): string => {
+  if (v === undefined) return '';
+  if (typeof v === 'string' && v.length <= 200 && !hasBadChars(v)) return v;
+  return bad('q_invalid');
+};
 function priceText(r: Row): string {
   if (r.price_type === 'free') return 'مجاني';
-  if (r.price_minor === null || r.price_minor === undefined) return 'السعر عند التواصل';
-  const major = Number(r.price_minor) / 100;
-  return `${major.toLocaleString('ar-EG')} ${String(r.currency_code ?? '')}`.trim();
+  const minor = safeInt(r.price_minor, 0, 1000000000000);
+  if (minor === null) return 'السعر عند التواصل';
+  const cur = typeof r.currency_code === 'string' && /^[A-Z]{3}$/.test(r.currency_code)
+    ? r.currency_code : '';
+  return `${(minor / 100).toLocaleString('ar-EG')} ${cur}`.trim();
+}
+// A DB row is untrusted input: foreign/inactive/garbage rows are dropped,
+// every echoed field is type-checked and bounded (BigInt-safe for JSON).
+function cleanListing(r: unknown, country: string): Row | null {
+  if (!isRow(r) || r.country_code !== country || r.status !== 'active') return null;
+  if (r.deleted_at !== null && r.deleted_at !== undefined) return null;
+  const expires = r.expires_at === null || r.expires_at === undefined
+    ? null : safeDate(r.expires_at);
+  if (r.expires_at !== null && r.expires_at !== undefined &&
+      (expires === null || expires <= Date.now())) return null;
+  if (!refOk(r.id)) return null;
+  const slug = r.slug === null || r.slug === undefined ? null : (refOk(r.slug) ? r.slug : undefined);
+  if (slug === undefined) return null;
+  const title = boundedStr(r.title, 500);
+  if (!title) return null;
+  const minor = r.price_minor === null || r.price_minor === undefined
+    ? null : safeInt(r.price_minor, 0, 1000000000000);
+  return {
+    id: r.id, slug, title,
+    description: boundedStr(r.description, 5000) ?? '',
+    country_code: country,
+    category_slug: slugOk(String(r.category_slug ?? '')) ? r.category_slug : null,
+    category_name: boundedStr(r.category_name, 200),
+    city_slug: slugOk(String(r.city_slug ?? '')) ? r.city_slug : null,
+    city_name: boundedStr(r.city_name, 200),
+    price_minor: minor,
+    currency_code: typeof r.currency_code === 'string' && /^[A-Z]{3}$/.test(r.currency_code)
+      ? r.currency_code : null,
+    price_type: r.price_type === 'free' ? 'free' : 'fixed',
+    condition: boundedStr(r.condition, 64),
+    view_count: safeInt(r.view_count, 0, 1000000000) ?? 0,
+    published_at: safeDate(r.published_at), updated_at: safeDate(r.updated_at),
+    created_at: safeDate(r.created_at),
+  };
 }
 async function sha256(text: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -59,9 +220,9 @@ async function sha256(text: string): Promise<string> {
 interface Ctx { country: string; explicit: boolean; db: D1Database | null; base: string; lang: string }
 function ctxOf(request: Request, env: Env, url: URL, pathCountry: string | null): Ctx | { error: Response } {
   let country: string; let explicit: boolean;
+  const qCountries = queryCountries(url);
   if (pathCountry) {
-    const q = url.searchParams.get('country') ?? url.searchParams.get('country_code');
-    if (q && q.trim().toUpperCase() !== pathCountry) {
+    if (qCountries.length && qCountries[0] !== pathCountry) {
       return { error: errorJson(400, 'country_conflict', 'country_conflict') };
     }
     country = pathCountry; explicit = true;
@@ -70,7 +231,11 @@ function ctxOf(request: Request, env: Env, url: URL, pathCountry: string | null)
     if ('error' in r) return r;
     country = r.country; explicit = r.explicit;
   }
-  const langRaw = (url.searchParams.get('lang') ?? 'ar').toLowerCase();
+  const langVals = url.searchParams.getAll('lang');
+  if (langVals.length > 1 || (langVals[0] !== undefined && !/^[A-Za-z-]{1,16}$/.test(langVals[0]))) {
+    return { error: errorJson(400, 'lang_invalid', 'lang_invalid') };
+  }
+  const langRaw = (langVals[0] ?? 'ar').toLowerCase();
   return { country, explicit, db: dbForCountry(env, country) ?? null, base: site(env, url), lang: langRaw === 'en' ? 'en' : 'ar' };
 }
 const isCtx = (v: Ctx | { error: Response }): v is Ctx => !('error' in v);
@@ -102,14 +267,14 @@ function page(c: Ctx, title: string, desc: string, path: string, inner: string, 
   const url = canon(c, path);
   const dir = c.lang === 'ar' ? 'rtl' : 'ltr';
   return `<!doctype html><html lang="${c.lang}" dir="${dir}"><head><meta charset="utf-8">` +
-    `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>` +
+    `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title.slice(0, 300))}</title>` +
     `<meta name="description" content="${esc(desc.slice(0, 300))}">` +
     `<link rel="canonical" href="${esc(url)}">` +
     `<link rel="alternate" hreflang="${c.lang}-${c.country}" href="${esc(url)}">` +
     `<link rel="alternate" hreflang="x-default" href="${esc(url)}">` +
-    `<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc.slice(0, 300))}">` +
+    `<meta property="og:title" content="${esc(title.slice(0, 300))}"><meta property="og:description" content="${esc(desc.slice(0, 300))}">` +
     `<meta property="og:url" content="${esc(url)}"><meta property="og:type" content="website">` +
-    (jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>` : '') +
+    (jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}</script>` : '') +
     `</head><body><main>${inner}</main></body></html>`;
 }
 const LISTING_SQL =
@@ -118,10 +283,11 @@ const LISTING_SQL =
   'JOIN locations loc ON loc.id = l.city_id AND loc.country_code = l.country_code ';
 const ACTIVE = "l.status = 'active' AND l.deleted_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?)";
 async function listingCards(db: D1Database, c: Ctx, where: string, binds: unknown[], limit = 50): Promise<Row[]> {
-  const { results } = await db.prepare(
+  const lim = safeInt(limit, 1, 500) ?? 50;
+  const results = rowsOf(await db.prepare(
     `${LISTING_SQL} WHERE l.country_code = ? AND ${ACTIVE} ${where} ORDER BY l.sort_at DESC, l.id DESC LIMIT ?`,
-  ).bind(c.country, Date.now(), ...binds, limit).all<Row>();
-  return results.filter((r) => r.country_code === c.country);
+  ).bind(c.country, Date.now(), ...binds, lim).all<Row>());
+  return results.map((r) => cleanListing(r, c.country)).filter((r): r is Row => r !== null);
 }
 function cardsHtml(c: Ctx, rows: Row[]): string {
   if (!rows.length) return '<p>لا توجد إعلانات حاليًا.</p>';
@@ -139,27 +305,43 @@ function publicListing(c: Ctx, r: Row): Row {
   };
 }
 async function findListing(db: D1Database, c: Ctx, ref: string): Promise<Row | null> {
+  if (!refOk(ref)) return null;
   const row = await db.prepare(`${LISTING_SQL} WHERE l.country_code = ? AND ${ACTIVE} AND (l.id = ? OR l.slug = ?) LIMIT 1`)
     .bind(c.country, Date.now(), ref, ref).first<Row>();
-  return row && row.country_code === c.country ? row : null;
+  const clean = cleanListing(row, c.country);
+  return clean && (clean.id === ref || clean.slug === ref) ? clean : null;
 }
 async function categoryRow(db: D1Database, c: Ctx, key: string): Promise<Row | null> {
+  if (!slugOk(key)) return null;
   const row = await db.prepare('SELECT * FROM categories WHERE country_code = ? AND slug = ? AND is_active = 1')
     .bind(c.country, key).first<Row>();
-  return row && row.country_code === c.country ? row : null;
+  if (!isRow(row) || row.country_code !== c.country || row.slug !== key) return null;
+  const name = boundedStr(row.name_ar, 200);
+  return name ? { country_code: c.country, slug: key, name_ar: name } : null;
 }
 async function cityRow(db: D1Database, c: Ctx, slug: string): Promise<Row | null> {
+  if (!slugOk(slug)) return null;
   const row = await db.prepare('SELECT * FROM locations WHERE country_code = ? AND slug = ? AND is_active = 1')
     .bind(c.country, slug).first<Row>();
-  return row && row.country_code === c.country ? row : null;
+  if (!isRow(row) || row.country_code !== c.country || row.slug !== slug) return null;
+  const name = boundedStr(row.name_ar, 200);
+  return name ? { country_code: c.country, slug, name_ar: name } : null;
 }
 const notFoundPage = (): Response => errorJson(404, 'not_found', 'not_found');
+function compareIds(url: URL): string[] {
+  const raw = singleParam(url, 'ids');
+  if (raw === null || raw === '') return [];
+  const ids = raw.split(',');
+  if (ids.length > 4 || ids.some((id) => !refOk(id))) bad('ids_invalid');
+  return [...new Set(ids)];
+}
 
 const xmlEsc = esc;
 function urlset(urls: Array<{ loc: string; lastmod?: number | null }>): string {
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-    urls.map((u) => `<url><loc>${xmlEsc(u.loc)}</loc>` +
-      (u.lastmod ? `<lastmod>${new Date(Number(u.lastmod)).toISOString()}</lastmod>` : '') + '</url>').join('') +
+    urls.map((u) => { const lm = safeDate(u.lastmod);
+      return `<url><loc>${xmlEsc(u.loc)}</loc>` +
+      (lm ? `<lastmod>${new Date(lm).toISOString()}</lastmod>` : '') + '</url>'; }).join('') +
     '</urlset>';
 }
 const PAGE_SIZE = 1000;
@@ -167,7 +349,14 @@ async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
   if (!c.db) return dbNotConfigured();
   const n = await c.db.prepare(`SELECT COUNT(*) AS n FROM listings l WHERE l.country_code = ? AND ${ACTIVE}`)
     .bind(c.country, Date.now()).first<Row>();
-  const pages = Math.max(1, Math.ceil(Number(n?.n ?? 0) / PAGE_SIZE));
+  const rawCount = isRow(n) ? n.n : null;
+  const count = typeof rawCount === 'bigint' && rawCount >= 0n
+    ? Number(rawCount > 100000000n ? 100000000n : rawCount)
+    : typeof rawCount === 'number' && Number.isFinite(rawCount) && rawCount >= 0
+      ? Math.min(100000000, Math.floor(rawCount))
+      : safeInt(rawCount, 0, 100000000);
+  if (count === null) throw new Error('db_shape');
+  const pages = Math.min(100000, Math.max(1, Math.ceil(count / PAGE_SIZE)));
   const cc = c.country.toLowerCase();
   const maps = [`${c.base}/${cc}/sitemaps/static.xml`, `${c.base}/${cc}/sitemaps/landings/1.xml`];
   for (let i = 1; i <= pages; i += 1) maps.push(`${c.base}/${cc}/sitemaps/listings/${i}.xml`);
@@ -177,43 +366,50 @@ async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
 }
 async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: string): Promise<Response> {
   if (!c.db) return dbNotConfigured();
+  if (!/^[1-9]\d{0,5}$/.test(pageRaw)) return notFoundPage();
   const pageNo = Number(pageRaw);
-  if (!Number.isInteger(pageNo) || pageNo < 1 || pageNo > 100000) return notFoundPage();
+  if (pageNo > 100000) return notFoundPage();
   if (kind === 'static') {
-    const cats = await c.db.prepare('SELECT slug, updated_at FROM categories WHERE country_code = ? AND is_active = 1 ORDER BY sort_order LIMIT 5000')
-      .bind(c.country).all<Row>();
-    const cities = await c.db.prepare("SELECT slug, updated_at FROM locations WHERE country_code = ? AND is_active = 1 AND level = 'adm2' ORDER BY sort_order LIMIT 5000")
-      .bind(c.country).all<Row>();
-    const guides = await c.db.prepare('SELECT slug, updated_at FROM seo_guides WHERE country_code = ? LIMIT 1000')
-      .bind(c.country).all<Row>().catch(() => ({ results: [] as Row[] }));
+    const cats = rowsOf(await c.db.prepare('SELECT slug, updated_at FROM categories WHERE country_code = ? AND is_active = 1 ORDER BY sort_order LIMIT 5000')
+      .bind(c.country).all<Row>());
+    const cities = rowsOf(await c.db.prepare("SELECT slug, updated_at FROM locations WHERE country_code = ? AND is_active = 1 AND level = 'adm2' ORDER BY sort_order LIMIT 5000")
+      .bind(c.country).all<Row>());
+    const guides = rowsOf(await c.db.prepare('SELECT slug, updated_at FROM seo_guides WHERE country_code = ? LIMIT 1000')
+      .bind(c.country).all<Row>().catch(() => ({ results: [] as Row[] })));
+    const slugUrls = (rows: Row[], prefix: string) => rows
+      .filter((r) => slugOk(String(r.slug ?? '')))
+      .map((r) => ({ loc: canon(c, `${prefix}/${encodeURIComponent(String(r.slug))}`), lastmod: safeDate(r.updated_at) }));
     const urls = [
       { loc: canon(c, '/'), lastmod: null },
-      ...cats.results.map((r) => ({ loc: canon(c, `/category/${encodeURIComponent(String(r.slug))}`), lastmod: r.updated_at as number })),
-      ...cities.results.map((r) => ({ loc: canon(c, `/city/${encodeURIComponent(String(r.slug))}`), lastmod: r.updated_at as number })),
-      ...guides.results.map((r) => ({ loc: canon(c, `/guides/${encodeURIComponent(String(r.slug))}`), lastmod: r.updated_at as number })),
+      ...slugUrls(cats, '/category'), ...slugUrls(cities, '/city'), ...slugUrls(guides, '/guides'),
     ];
     return textResponse(request, c, urlset(urls), 'application/xml; charset=utf-8');
   }
   if (kind === 'landings') {
     const min = Math.max(1, Number.parseInt('1', 10) || 1);
-    const { results } = await c.db.prepare(
+    const results = rowsOf(await c.db.prepare(
       'SELECT loc.slug AS city_slug, c.slug AS category_slug, COUNT(*) AS n, MAX(l.updated_at) AS lastmod ' +
       'FROM listings l JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
       'JOIN locations loc ON loc.id = l.city_id AND loc.country_code = l.country_code ' +
       `WHERE l.country_code = ? AND ${ACTIVE} GROUP BY loc.slug, c.slug HAVING COUNT(*) >= ? ` +
       'ORDER BY n DESC LIMIT ? OFFSET ?',
-    ).bind(c.country, Date.now(), min, PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>();
-    return textResponse(request, c, urlset(results.map((r) => ({
-      loc: canon(c, `/city/${encodeURIComponent(String(r.city_slug))}/${encodeURIComponent(String(r.category_slug))}`),
-      lastmod: r.lastmod as number,
-    }))), 'application/xml; charset=utf-8');
+    ).bind(c.country, Date.now(), min, PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>());
+    return textResponse(request, c, urlset(results
+      .filter((r) => slugOk(String(r.city_slug ?? '')) && slugOk(String(r.category_slug ?? '')))
+      .map((r) => ({
+        loc: canon(c, `/city/${encodeURIComponent(String(r.city_slug))}/${encodeURIComponent(String(r.category_slug))}`),
+        lastmod: safeDate(r.lastmod),
+      }))), 'application/xml; charset=utf-8');
   }
-  const { results } = await c.db.prepare(
+  const results = rowsOf(await c.db.prepare(
     `SELECT id, slug, updated_at FROM listings l WHERE l.country_code = ? AND ${ACTIVE} ORDER BY l.sort_at DESC, l.id DESC LIMIT ? OFFSET ?`,
-  ).bind(c.country, Date.now(), PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>();
-  return textResponse(request, c, urlset(results.map((r) => ({
-    loc: canon(c, `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`), lastmod: r.updated_at as number,
-  }))), 'application/xml; charset=utf-8');
+  ).bind(c.country, Date.now(), PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>());
+  return textResponse(request, c, urlset(results
+    .filter((r) => refOk(r.slug ?? r.id))
+    .map((r) => ({
+      loc: canon(c, `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`),
+      lastmod: safeDate(r.updated_at),
+    }))), 'application/xml; charset=utf-8');
 }
 function robotsBody(c: Ctx): string {
   const lines = [
@@ -232,7 +428,7 @@ async function feed(request: Request, c: Ctx, atom: boolean): Promise<Response> 
   const rows = await listingCards(c.db, c, '', [], 50);
   const items = rows.map((r) => {
     const link = canon(c, `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`);
-    const when = new Date(Number(r.published_at ?? r.updated_at ?? Date.now())).toISOString();
+    const when = new Date(safeDate(r.published_at) ?? safeDate(r.updated_at) ?? Date.now()).toISOString();
     return atom
       ? `<entry><title>${xmlEsc(r.title)}</title><link href="${xmlEsc(link)}"/><id>${xmlEsc(link)}</id><updated>${when}</updated><summary>${xmlEsc(`${priceText(r)} — ${String(r.description ?? '').slice(0, 200)}`)}</summary></entry>`
       : `<item><title>${xmlEsc(r.title)}</title><link>${xmlEsc(link)}</link><guid>${xmlEsc(link)}</guid><pubDate>${new Date(when).toUTCString()}</pubDate><description>${xmlEsc(`${priceText(r)} — ${String(r.description ?? '').slice(0, 200)}`)}</description></item>`;
@@ -282,8 +478,8 @@ async function htmlListing(request: Request, c: Ctx, ref: string): Promise<Respo
   const inner = `<h1>${esc(r.title)}</h1><p class="price">${esc(priceText(r))}</p>` +
     `<p>${esc(r.description)}</p><p>${esc(r.category_name ?? '')} — ${esc(r.city_name ?? '')}</p>`;
   const ld = { '@context': 'https://schema.org', '@type': 'Product', name: r.title, description: r.description,
-    offers: r.price_minor !== null && r.price_minor !== undefined
-      ? { '@type': 'Offer', priceCurrency: r.currency_code, price: Number(r.price_minor) / 100, availability: 'https://schema.org/InStock' }
+    offers: safeInt(r.price_minor, 0, 1000000000000) !== null
+      ? { '@type': 'Offer', priceCurrency: r.currency_code, price: (r.price_minor as number) / 100, availability: 'https://schema.org/InStock' }
       : undefined };
   return htmlResponse(request, c, page(c, String(r.title), String(r.description ?? ''), path, inner, ld));
 }
@@ -304,51 +500,71 @@ async function aggregates(db: D1Database, c: Ctx, categoryKey: string | null): P
     'JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
     `WHERE l.country_code = ? AND ${ACTIVE} AND l.price_minor IS NOT NULL ${where}`,
   ).bind(c.country, Date.now(), ...binds).first<Row>();
-  const n = Number(row?.n ?? 0);
-  return { country_code: c.country, category_key: categoryKey, listings: n, sellers: Number(row?.sellers ?? 0),
-    avg_price_minor: n && row?.avg_minor !== null ? Math.round(Number(row?.avg_minor)) : null,
-    min_price_minor: row?.min_minor ?? null, max_price_minor: row?.max_minor ?? null,
+  const n = isRow(row) ? (safeInt(row.n, 0, 100000000) ?? 0) : 0;
+  const avgRaw = isRow(row) && typeof row.avg_minor === 'number' && Number.isFinite(row.avg_minor)
+    ? Math.round(row.avg_minor) : (isRow(row) ? safeInt(row.avg_minor, 0, 1000000000000) : null);
+  return { country_code: c.country, category_key: categoryKey, listings: n,
+    sellers: isRow(row) ? (safeInt(row.sellers, 0, 100000000) ?? 0) : 0,
+    avg_price_minor: n && avgRaw !== null && avgRaw >= 0 ? avgRaw : null,
+    min_price_minor: isRow(row) ? safeInt(row.min_minor, 0, 1000000000000) : null,
+    max_price_minor: isRow(row) ? safeInt(row.max_minor, 0, 1000000000000) : null,
     sample_sufficient: n >= 5 };
 }
 async function searchListings(db: D1Database, c: Ctx, q: string, limit: number): Promise<Row[]> {
-  const norm = normalizeArabic(q).trim();
+  const norm = normalizeArabic(q.slice(0, 200)).trim().slice(0, 200);
   if (!norm) return listingCards(db, c, '', [], limit);
   const terms = norm.split(/\s+/).filter(Boolean).slice(0, 6)
     .map((t) => `"${t.replace(/"/g, '')}"*`).join(' ');
   try {
-    const { results } = await db.prepare(
+    const results = rowsOf(await db.prepare(
       `${LISTING_SQL} JOIN listings_fts f ON f.listing_id = l.id AND f.country_code = l.country_code ` +
       `WHERE l.country_code = ? AND ${ACTIVE} AND listings_fts MATCH ? ORDER BY rank LIMIT ?`,
-    ).bind(c.country, Date.now(), terms, limit).all<Row>();
-    return results.filter((r) => r.country_code === c.country);
-  } catch {
-    return listingCards(db, c, 'AND (l.title_norm LIKE ? OR l.desc_norm LIKE ?)', [`%${norm}%`, `%${norm}%`], limit);
+    ).bind(c.country, Date.now(), terms, safeInt(limit, 1, 500) ?? 20).all<Row>());
+    return results.map((r) => cleanListing(r, c.country)).filter((r): r is Row => r !== null);
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    const like = `%${norm.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+    return listingCards(db, c, "AND (l.title_norm LIKE ? ESCAPE '\\' OR l.desc_norm LIKE ? ESCAPE '\\')",
+      [like, like], limit);
   }
 }
 async function requireAdmin(request: Request, env: Env, url: URL): Promise<{ db: D1Database; country: string; actorId: string } | { error: Response }> {
   const actor = await requireActor(request, env, 'admin', url.pathname);
   if (!isActor(actor)) return actor;
-  if (actor.user.role !== 'admin') return { error: errorJson(403, 'admin_required', 'admin_required') };
-  return { db: actor.db, country: actor.user.country_code, actorId: actor.user.id };
+  const user = (actor as unknown as Row).user;
+  if (!isRow(user) || user.role !== 'admin' || !refOk(user.id) ||
+      typeof user.country_code !== 'string' || !isSupportedCountry(user.country_code) ||
+      user.country_code !== user.country_code.toUpperCase() ||
+      !actor.db || typeof actor.db.prepare !== 'function') {
+    return { error: errorJson(403, 'admin_required', 'admin_required') };
+  }
+  return { db: actor.db, country: user.country_code, actorId: user.id };
 }
 
 export async function generateSnapshots(env: Env, country: string, base: string, limit = 500): Promise<{ generated: number; configured: boolean }> {
+  const cleanBase = validBase(base);
+  const lim = safeInt(limit, 0, 500);
+  if (!/^[A-Z]{2}$/.test(country) || !isSupportedCountry(country) || !cleanBase || lim === null) {
+    return { generated: 0, configured: false };
+  }
   const db = dbForCountry(env, country);
   if (!db || !env.MEDIA) return { generated: 0, configured: false };
-  const c: Ctx = { country, explicit: true, db, base, lang: 'ar' };
-  const rows = await listingCards(db, c, '', [], Math.min(limit, 500));
+  const c: Ctx = { country, explicit: true, db, base: cleanBase, lang: 'ar' };
+  const rows = await listingCards(db, c, '', [], Math.max(1, lim));
   let generated = 0;
-  for (const r of rows) {
-    const path = `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`;
-    const body = page(c, String(r.title), String(r.description ?? ''), path,
-      `<h1>${esc(r.title)}</h1><p class="price">${esc(priceText(r))}</p><p>${esc(r.description)}</p>`);
-    const key = `snapshots/${country.toLowerCase()}${path}.html`;
-    const etag = await sha256(body);
-    await env.MEDIA.put(key, body, { httpMetadata: { contentType: 'text/html; charset=utf-8', cacheControl: 'public, max-age=300, stale-while-revalidate=3600' } });
-    await db.prepare('INSERT INTO seo_snapshots (country_code, path, r2_key, etag, bytes, generated_at) VALUES (?,?,?,?,?,?) ' +
-      'ON CONFLICT(country_code, path) DO UPDATE SET r2_key = excluded.r2_key, etag = excluded.etag, bytes = excluded.bytes, generated_at = excluded.generated_at')
-      .bind(country, path, key, etag, new TextEncoder().encode(body).length, Date.now()).run();
-    generated += 1;
+  for (const r of rows.slice(0, lim)) {
+    try {
+      const path = `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`;
+      const body = page(c, String(r.title), String(r.description ?? ''), path,
+        `<h1>${esc(r.title)}</h1><p class="price">${esc(priceText(r))}</p><p>${esc(r.description)}</p>`);
+      const key = `snapshots/${country.toLowerCase()}${path}.html`;
+      const etag = await sha256(body);
+      await env.MEDIA.put(key, body, { httpMetadata: { contentType: 'text/html; charset=utf-8', cacheControl: 'public, max-age=300, stale-while-revalidate=3600' } });
+      const out = await db.prepare('INSERT INTO seo_snapshots (country_code, path, r2_key, etag, bytes, generated_at) VALUES (?,?,?,?,?,?) ' +
+        'ON CONFLICT(country_code, path) DO UPDATE SET r2_key = excluded.r2_key, etag = excluded.etag, bytes = excluded.bytes, generated_at = excluded.generated_at')
+        .bind(country, path, key, etag, new TextEncoder().encode(body).length, Date.now()).run();
+      if (changesOf(out) === 1) generated += 1;
+    } catch { /* one garbage row never stops the country batch */ }
   }
   return { generated, configured: true };
 }
@@ -357,23 +573,30 @@ export interface Phase7CronSummary {
   countries: Record<string, { generated: number; configured: boolean; error?: string }>;
 }
 export async function runPhase7Cron(env: Env): Promise<Phase7CronSummary> {
-  const base = (env.PUBLIC_SITE_URL ?? '').trim().replace(/\/+$/, '');
-  const summary: Phase7CronSummary = { configured: /^https?:\/\//.test(base), countries: {} };
+  const base = validBase(env.PUBLIC_SITE_URL) ?? '';
+  const summary: Phase7CronSummary = { configured: base !== '', countries: {} };
   if (!summary.configured) return summary; // no public origin yet: honest no-op
   for (const cc of SUPPORTED_COUNTRIES) {
     try {
       summary.countries[cc] = await generateSnapshots(env, cc, base, 200);
-    } catch (err) {
-      // Per-country isolation of failures, but never silent.
-      const error = String((err as Error)?.message ?? err);
-      summary.countries[cc] = { generated: 0, configured: true, error };
-      console.error(JSON.stringify({ event: 'cron.phase7_country_failed', country: cc, error }));
+    } catch {
+      // Per-country isolation of failures, but never silent or leaking.
+      summary.countries[cc] = { generated: 0, configured: true, error: 'snapshot_failed' };
+      console.error(JSON.stringify({ event: 'cron.phase7_country_failed', country: cc, error: 'snapshot_failed' }));
     }
   }
   return summary;
 }
 
 export async function handlePhase7Route(request: Request, env: Env, url: URL): Promise<Response | null> {
+  try {
+    return await handlePhase7RouteInner(request, env, url);
+  } catch (err) {
+    if (err instanceof HttpError) return errorJson(err.status, err.code, err.code);
+    return errorJson(500, 'internal_error', 'internal_error');
+  }
+}
+async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Promise<Response | null> {
   const method = request.method.toUpperCase();
   let path = url.pathname;
   // Explicit country prefix /{cc}/... is the canonical SEO form.
@@ -404,7 +627,11 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
     const m = path.match(re);
     if (!m) return null;
     const out: string[] = [];
-    for (const g of m.slice(1)) { const d = dec(g); if (d === null) return null; out.push(d); }
+    for (const g of m.slice(1)) {
+      const d = dec(g);
+      if (d === null || !refOk(d)) throw new HttpError(404, 'not_found');
+      out.push(d);
+    }
     while (out.length < 4) out.push('');
     return out as [string, string, string, string];
   };
@@ -421,14 +648,17 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
   }
   if (path === '/.well-known/apple-app-site-association') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    const ids = (env.IOS_UNIVERSAL_LINK_APP_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const ids = envStr(env.IOS_UNIVERSAL_LINK_APP_IDS).split(',').map((s) => s.trim())
+      .filter((s) => /^[A-Za-z0-9][A-Za-z0-9.-]{2,127}$/.test(s)).slice(0, 10);
     return json({ applinks: { apps: [], details: ids.map((appID) => ({ appID, paths: ['/listing/*', '/*/listing/*'] })) },
       configured: ids.length > 0 }, 200, publicCacheHeaders(c.country, c.explicit));
   }
   if (path === '/.well-known/assetlinks.json') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    const pkg = (env.ANDROID_APP_LINK_PACKAGE ?? '').trim();
-    const fps = (env.ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const pkgRaw = envStr(env.ANDROID_APP_LINK_PACKAGE).trim();
+    const pkg = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(pkgRaw) && pkgRaw.length <= 128 ? pkgRaw : '';
+    const fps = envStr(env.ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS).split(',').map((s) => s.trim())
+      .filter((s) => /^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/i.test(s)).slice(0, 10);
     return json(pkg && fps.length ? [{ relation: ['delegate_permission/common.handle_all_urls'],
       target: { namespace: 'android_app', package_name: pkg, sha256_cert_fingerprints: fps } }] : [],
       200, publicCacheHeaders(c.country, c.explicit));
@@ -454,23 +684,33 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
   }
   if (path === '/api/mcp') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
-    const body = await readBody(request);
+    const body = await readBodyStrict(request);
     if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-    const id = body.id ?? null;
+    const idRaw = body.id ?? null;
+    const id = (typeof idRaw === 'string' && idRaw.length <= 128 && !hasBadChars(idRaw)) ||
+      (typeof idRaw === 'number' && Number.isFinite(idRaw)) || idRaw === null ? idRaw : undefined;
+    if (id === undefined) return jsonNoStore({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'invalid_request' } });
     if (body.method === 'tools/list') {
       return jsonNoStore({ jsonrpc: '2.0', id, result: { tools: [{ name: 'search_listings',
         description: 'Search active listings in exactly one country',
         inputSchema: { type: 'object', properties: { country: { type: 'string' }, q: { type: 'string' } }, required: ['country'] } }] } });
     }
     if (body.method === 'tools/call') {
-      const params = (body.params ?? {}) as Row;
-      const args = (params.arguments ?? {}) as Row;
-      const cc = typeof args.country === 'string' ? args.country.trim().toUpperCase() : '';
+      const params = isRow(body.params) ? body.params : null;
+      const args = params && isRow(params.arguments) ? params.arguments : null;
+      if (!params || !args) return jsonNoStore({ jsonrpc: '2.0', id, error: { code: -32602, message: 'invalid_params' } });
+      const cc = typeof args.country === 'string' && /^[A-Za-z]{2}$/.test(args.country)
+        ? args.country.toUpperCase() : '';
       if (params.name !== 'search_listings') return jsonNoStore({ jsonrpc: '2.0', id, error: { code: -32602, message: 'unknown_tool' } });
       if (!isSupportedCountry(cc)) return jsonNoStore({ jsonrpc: '2.0', id, error: { code: -32602, message: 'country_unsupported' } });
+      if (c.explicit && cc !== c.country) return jsonNoStore({ jsonrpc: '2.0', id, error: { code: -32602, message: 'country_conflict' } });
+      let q: string;
+      try { q = qValue(args.q); } catch {
+        return jsonNoStore({ jsonrpc: '2.0', id, error: { code: -32602, message: 'q_invalid' } });
+      }
       const db = dbForCountry(env, cc);
       if (!db) return dbNotConfigured();
-      const rows = await searchListings(db, { ...c, country: cc, db }, typeof args.q === 'string' ? args.q : '', 20);
+      const rows = await searchListings(db, { ...c, country: cc, db }, q, 20);
       return jsonNoStore({ jsonrpc: '2.0', id, result: { listings: rows.map((r) => publicListing({ ...c, country: cc }, r)) } });
     }
     return jsonNoStore({ jsonrpc: '2.0', id, error: { code: -32601, message: 'method_not_found' } });
@@ -517,9 +757,11 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
+    if (!slugOk(m[1])) return notFoundPage();
     const city = await cityRow(c.db, c, m[0]);
     if (!city) return notFoundPage();
-    return htmlListingList(request, c, `وظائف ${String(city.name_ar)}`, path,
+    return htmlListingList(request, c, `وظائف ${String(city.name_ar)}`,
+      `/city/${encodeURIComponent(m[0])}/jobs/${encodeURIComponent(m[1])}`,
       "AND loc.slug = ? AND c.slug LIKE '%job%'", [m[0]]);
   }
   m = seg(/^\/city\/([^/]+)\/(?:market|model)\/([^/]+)\/([^/]+)\/([^/]+)$/);
@@ -527,8 +769,9 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
     const city = await cityRow(c.db, c, m[0]);
-    if (!city || !slugOk(m[2]) || !slugOk(m[3])) return notFoundPage();
-    return htmlListingList(request, c, `${m[2]} ${m[3]} — ${String(city.name_ar)}`, path,
+    if (!city || !slugOk(m[1]) || !slugOk(m[2]) || !slugOk(m[3])) return notFoundPage();
+    return htmlListingList(request, c, `${m[2]} ${m[3]} — ${String(city.name_ar)}`,
+      `/city/${encodeURIComponent(m[0])}/${path.includes('/market/') ? 'market' : 'model'}/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}/${encodeURIComponent(m[3])}`,
       'AND loc.slug = ? AND c.slug = ? AND (l.title_norm LIKE ? OR l.desc_norm LIKE ?)',
       [m[0], m[1], `%${normalizeArabic(m[3])}%`, `%${normalizeArabic(m[3])}%`]);
   }
@@ -539,7 +782,8 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
     const city = await cityRow(c.db, c, m[0]);
     const cat = await categoryRow(c.db, c, m[1]);
     if (!city || !cat) return notFoundPage();
-    return htmlListingList(request, c, `${String(cat.name_ar)} — ${String(city.name_ar)}`, path,
+    return htmlListingList(request, c, `${String(cat.name_ar)} — ${String(city.name_ar)}`,
+      `/city/${encodeURIComponent(m[0])}/${encodeURIComponent(m[1])}`,
       'AND loc.slug = ? AND c.slug = ?', [m[0], m[1]]);
   }
   m = seg(/^\/city\/([^/]+)$/);
@@ -554,8 +798,9 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
   m = seg(/^\/(?:market|model)\/([^/]+)\/([^/]+)\/([^/]+)$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    if (!slugOk(m[1]) || !slugOk(m[2])) return notFoundPage();
-    return htmlListingList(request, c, `${m[1]} ${m[2]}`, path,
+    if (!slugOk(m[0]) || !slugOk(m[1]) || !slugOk(m[2])) return notFoundPage();
+    return htmlListingList(request, c, `${m[1]} ${m[2]}`,
+      `/${path.startsWith('/market/') ? 'market' : 'model'}/${encodeURIComponent(m[0])}/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}`,
       'AND c.slug = ? AND (l.title_norm LIKE ? OR l.desc_norm LIKE ?)',
       [m[0], `%${normalizeArabic(m[2])}%`, `%${normalizeArabic(m[2])}%`]);
   }
@@ -563,20 +808,24 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
+    if (!slugOk(m[1])) return notFoundPage();
     const city = await cityRow(c.db, c, m[0]);
     if (!city) return notFoundPage();
-    return htmlListingList(request, c, `${m[1]} — ${String(city.name_ar)}`, path,
+    return htmlListingList(request, c, `${m[1]} — ${String(city.name_ar)}`,
+      `/market/city/${encodeURIComponent(m[0])}/${encodeURIComponent(m[1])}`,
       'AND loc.slug = ? AND c.slug = ?', [m[0], m[1]]);
   }
   m = seg(/^\/jobs\/([^/]+)$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    return htmlListingList(request, c, `وظائف ${m[0]}`, path, "AND c.slug LIKE '%job%'", []);
+    if (!slugOk(m[0])) return notFoundPage();
+    return htmlListingList(request, c, `وظائف ${m[0]}`, `/jobs/${encodeURIComponent(m[0])}`,
+      "AND c.slug LIKE '%job%'", []);
   }
   if (path === '/compare') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
-    const ids = (url.searchParams.get('ids') ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 4);
+    const ids = compareIds(url);
     const rows: Row[] = [];
     for (const id of ids) { const r = await findListing(c.db, c, id); if (r) rows.push(r); }
     const inner = `<h1>مقارنة</h1>${rows.length ? cardsHtml(c, rows) : '<p>اختر إعلانات للمقارنة.</p>'}`;
@@ -585,47 +834,57 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
   if (path === '/guides') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
-    const { results } = await c.db.prepare('SELECT slug, title FROM seo_guides WHERE country_code = ? ORDER BY updated_at DESC LIMIT 200')
-      .bind(c.country).all<Row>().catch(() => ({ results: [] as Row[] }));
+    const results = rowsOf(await c.db.prepare('SELECT slug, title, country_code FROM seo_guides WHERE country_code = ? ORDER BY updated_at DESC LIMIT 200')
+      .bind(c.country).all<Row>().catch(() => ({ results: [] as Row[] })))
+      .filter((r) => r.country_code === c.country && slugOk(String(r.slug ?? '')) && boundedStr(r.title, 300));
     const inner = '<h1>أدلة</h1><ul>' + results.map((r) =>
-      `<li><a href="${esc(canon(c, `/guides/${encodeURIComponent(String(r.slug))}`))}">${esc(r.title)}</a></li>`).join('') + '</ul>';
+      `<li><a href="${esc(canon(c, `/guides/${encodeURIComponent(String(r.slug))}`))}">${esc(boundedStr(r.title, 300))}</a></li>`).join('') + '</ul>';
     return htmlResponse(request, c, page(c, 'أدلة', 'أدلة الشراء والبيع', '/guides', inner));
   }
   m = seg(/^\/guides\/([^/]+)$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
+    if (!slugOk(m[0])) return notFoundPage();
     const g = await c.db.prepare('SELECT * FROM seo_guides WHERE country_code = ? AND slug = ?')
       .bind(c.country, m[0]).first<Row>().catch(() => null);
-    if (!g) return notFoundPage();
-    return htmlResponse(request, c, page(c, String(g.title), String(g.body).slice(0, 300),
-      `/guides/${encodeURIComponent(m[0])}`, `<h1>${esc(g.title)}</h1><article>${esc(g.body)}</article>`));
+    if (!isRow(g) || g.country_code !== c.country || g.slug !== m[0]) return notFoundPage();
+    const gTitle = boundedStr(g.title, 300); const gBody = boundedStr(g.body, 20000);
+    if (!gTitle || gBody === null) return notFoundPage();
+    return htmlResponse(request, c, page(c, gTitle, gBody.slice(0, 300),
+      `/guides/${encodeURIComponent(m[0])}`, `<h1>${esc(gTitle)}</h1><article>${esc(gBody)}</article>`));
   }
   m = seg(/^\/answer\/([^/]+)\/([^/]+)\/([^/]+)$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
+    if (!slugOk(m[0]) || !slugOk(m[1]) || !slugOk(m[2])) return notFoundPage();
     const agg = await aggregates(c.db, c, m[2]);
     const inner = `<h1>${esc(m[1])}</h1><p>إعلانات نشطة: ${esc(agg.listings)}، بائعون: ${esc(agg.sellers)}` +
       (agg.avg_price_minor !== null ? `، متوسط السعر: ${esc(Number(agg.avg_price_minor) / 100)}` : '') + '</p>';
-    return htmlResponse(request, c, page(c, m[1], 'إجابة من بيانات السوق الفعلية', path, inner));
+    return htmlResponse(request, c, page(c, m[1], 'إجابة من بيانات السوق الفعلية',
+      `/answer/${encodeURIComponent(m[0])}/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}`, inner));
   }
 
   // ---- JSON API ----
   if (path === '/api/agent/search' || path === '/api/discovery/listings') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
-    const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit') ?? 20) || 20));
-    const rows = await searchListings(c.db, c, url.searchParams.get('q') ?? '', limit);
+    const limitRaw = singleParam(url, 'limit');
+    if (limitRaw !== null && !/^[1-9]\d{0,9}$/.test(limitRaw)) bad('limit_invalid');
+    const limit = Math.min(50, limitRaw === null ? 20 : Number(limitRaw));
+    const rows = await searchListings(c.db, c, qParam(url), limit);
     return json({ country_code: c.country, listings: rows.map((r) => publicListing(c, r)) },
       200, publicCacheHeaders(c.country, c.explicit));
   }
   if (path === '/api/listings/discovery-preview') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     if (!c.db) return dbNotConfigured();
-    const body = await readBody(request);
+    const body = await readBodyStrict(request);
     if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-    const rows = await searchListings(c.db, c, typeof body.q === 'string' ? body.q : '', 10);
+    const bc = bodyCountries(body);
+    if (bc.length && bc[0] !== c.country) return errorJson(400, 'country_conflict', 'country_conflict');
+    const rows = await searchListings(c.db, c, qValue(body.q), 10);
     return jsonNoStore({ country_code: c.country, listings: rows.map((r) => publicListing(c, r)) });
   }
   m = seg(/^\/api\/listings\/([^/]+)\/discovery-profile$/);
@@ -640,23 +899,33 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
   if (m) {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     if (!c.db) return dbNotConfigured();
+    const shareBody = await readBodyStrict(request, true);
+    if (!shareBody) return errorJson(400, 'body_invalid', 'body_invalid');
+    const sbc = bodyCountries(shareBody);
+    if (sbc.length && sbc[0] !== c.country) return errorJson(400, 'country_conflict', 'country_conflict');
     const share = await c.db.prepare('SELECT * FROM listing_shares WHERE id = ? AND country_code = ?')
       .bind(m[0], c.country).first<Row>().catch(() => null);
-    if (!share) return notFoundPage();
+    if (!isRow(share) || share.id !== m[0] || share.country_code !== c.country ||
+        !refOk(share.listing_id)) return notFoundPage();
     // Deduped counted open per visitor (0023): refresh loops cannot inflate
     // counts or grow the table unboundedly. Hash only, never a raw IP.
     const shareId = m[0];
-    const ip = request.headers.get('cf-connecting-ip')?.trim();
+    const ipRaw = request.headers.get('cf-connecting-ip')?.trim();
+    const ip = ipRaw && ipRaw.length <= 64 && !hasBadChars(ipRaw) ? ipRaw : null;
     const visitorHash = ip ? await sha256(`share-open:${env.SESSION_SIGNING_KEY ?? ''}:${ip}`) : null;
-    await c.db.prepare(
-      'INSERT INTO share_opens (id, country_code, share_id, opened_at, visitor_hash) VALUES (?,?,?,?,?) ' +
-      'ON CONFLICT(country_code, share_id, visitor_hash) WHERE visitor_hash IS NOT NULL DO NOTHING',
-    ).bind(crypto.randomUUID(), c.country, shareId, Date.now(), visitorHash).run()
-      .catch(async () => {
-        // Pre-0023 deploy: fall back to the original insert shape.
-        await c.db!.prepare('INSERT INTO share_opens (id, country_code, share_id, opened_at) VALUES (?,?,?,?)')
-          .bind(crypto.randomUUID(), c.country, shareId, Date.now()).run();
-      });
+    let openOut: unknown;
+    try {
+      openOut = await c.db.prepare(
+        'INSERT INTO share_opens (id, country_code, share_id, opened_at, visitor_hash) VALUES (?,?,?,?,?) ' +
+        'ON CONFLICT(country_code, share_id, visitor_hash) WHERE visitor_hash IS NOT NULL DO NOTHING',
+      ).bind(crypto.randomUUID(), c.country, shareId, Date.now(), visitorHash).run();
+    } catch {
+      // Pre-0023 deploy: fall back to the original insert shape.
+      openOut = await c.db.prepare('INSERT INTO share_opens (id, country_code, share_id, opened_at) VALUES (?,?,?,?)')
+        .bind(crypto.randomUUID(), c.country, shareId, Date.now()).run();
+    }
+    const openChanges = changesOf(openOut);
+    if (openChanges !== 0 && openChanges !== 1) throw new Error('db_shape');
     const r = await findListing(c.db, c, String(share.listing_id));
     return jsonNoStore({ opened: true, listing: r ? publicListing(c, r) : null });
   }
@@ -664,33 +933,46 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
+    if (!slugOk(m[0])) return notFoundPage();
     const p = await c.db.prepare('SELECT * FROM seo_static_pages WHERE country_code = ? AND slug = ?')
       .bind(c.country, m[0]).first<Row>().catch(() => null);
-    if (!p) return notFoundPage();
-    return json({ country_code: c.country, slug: p.slug, title: p.title, body: p.body, updated_at: p.updated_at },
+    if (!isRow(p) || p.country_code !== c.country || p.slug !== m[0]) return notFoundPage();
+    const pTitle = boundedStr(p.title, 300); const pBody = boundedStr(p.body, 20000);
+    if (!pTitle || pBody === null) return notFoundPage();
+    return json({ country_code: c.country, slug: m[0], title: pTitle, body: pBody,
+      updated_at: safeDate(p.updated_at) },
       200, publicCacheHeaders(c.country, c.explicit));
   }
   if (path.startsWith('/api/market/')) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
-    const cat = url.searchParams.get('category') ?? url.searchParams.get('category_key');
+    const cat = categoryParam(url);
     if (path === '/api/market/heat' || path === '/api/market/heat/top') {
-      const { results } = await c.db.prepare(
+      const results = rowsOf(await c.db.prepare(
         'SELECT c.slug AS category_key, COUNT(*) AS listings, SUM(l.view_count) AS views FROM listings l ' +
         'JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
         `WHERE l.country_code = ? AND ${ACTIVE} GROUP BY c.slug ORDER BY listings DESC LIMIT 20`,
-      ).bind(c.country, Date.now()).all<Row>();
-      return json({ country_code: c.country, heat: results }, 200, publicCacheHeaders(c.country, c.explicit));
+      ).bind(c.country, Date.now()).all<Row>());
+      const heat = results.filter((r) => slugOk(String(r.category_key ?? '')))
+        .map((r) => ({ category_key: r.category_key,
+          listings: safeInt(r.listings, 0, 100000000) ?? 0,
+          views: safeInt(r.views, 0, 1000000000) ?? 0 }));
+      return json({ country_code: c.country, heat }, 200, publicCacheHeaders(c.country, c.explicit));
     }
     if (path === '/api/market/price-trend') {
       const since = Date.now() - 90 * 86_400_000;
-      const { results } = await c.db.prepare(
+      const results = rowsOf(await c.db.prepare(
         'SELECT CAST(l.created_at / 604800000 AS INTEGER) AS week, COUNT(*) AS listings, AVG(l.price_minor) AS avg_minor ' +
         'FROM listings l JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
         `WHERE l.country_code = ? AND ${ACTIVE} AND l.price_minor IS NOT NULL AND l.created_at >= ? ` +
         (cat ? 'AND c.slug = ? ' : '') + 'GROUP BY week ORDER BY week',
-      ).bind(c.country, Date.now(), since, ...(cat ? [cat] : [])).all<Row>();
-      return json({ country_code: c.country, category_key: cat, trend: results }, 200, publicCacheHeaders(c.country, c.explicit));
+      ).bind(c.country, Date.now(), since, ...(cat ? [cat] : [])).all<Row>());
+      const trend = results.map((r) => ({
+        week: safeInt(r.week, 0, 100000), listings: safeInt(r.listings, 0, 100000000) ?? 0,
+        avg_minor: typeof r.avg_minor === 'number' && Number.isFinite(r.avg_minor) && r.avg_minor >= 0
+          ? r.avg_minor : safeInt(r.avg_minor, 0, 1000000000000),
+      })).filter((r) => r.week !== null);
+      return json({ country_code: c.country, category_key: cat, trend }, 200, publicCacheHeaders(c.country, c.explicit));
     }
     if (path === '/api/market/season') {
       const agg = await aggregates(c.db, c, cat);
@@ -700,7 +982,9 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
   }
   if (path === '/api/seo/indexnow/key') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    const key = (env.INDEXNOW_KEY ?? '').trim();
+    const keyRaw = envStr(env.INDEXNOW_KEY).trim();
+    const key = /^[A-Za-z0-9-]{8,128}$/.test(keyRaw) ? keyRaw : '';
+    if (singleParam(url, 'format') !== null && singleParam(url, 'format') !== 'json') bad('format_invalid');
     // IndexNow verifies ownership by fetching keyLocation and expecting the
     // bare key as text/plain — JSON here would fail verification live.
     // ?format=json keeps the honest configured probe for admin tooling.
@@ -717,8 +1001,10 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
     if (method !== 'POST') return methodNotAllowed(['POST']);
     const admin = await requireAdmin(request, env, url);
     if ('error' in admin) return admin.error;
-    const body = await readBody(request) ?? {};
-    const rawCc = typeof body.country === 'string' ? body.country.trim().toUpperCase() : admin.country;
+    const body = await readBodyStrict(request, true);
+    if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+    const bc = bodyCountries(body);
+    const rawCc = bc[0] ?? admin.country;
     if (!isSupportedCountry(rawCc)) return errorJson(400, 'country_unsupported', 'country_unsupported');
     // Admin authority is country-scoped everywhere else; IndexNow is not an
     // exception (a foreign admin must not submit/queue another country's URLs).
@@ -730,12 +1016,14 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
     const cc2: Ctx = { ...c, country: rawCc, db };
     const rows = await listingCards(db, cc2, '', [], 500);
     const urls = rows.map((r) => canon(cc2, `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`));
-    const key = (env.INDEXNOW_KEY ?? '').trim();
+    const keyRaw2 = envStr(env.INDEXNOW_KEY).trim();
+    const key = /^[A-Za-z0-9-]{8,128}$/.test(keyRaw2) ? keyRaw2 : '';
     if (key.length < 8) {
       for (const u of urls) {
-        await db.prepare('INSERT INTO indexnow_submissions (id, country_code, url, url_hash, status, created_at) VALUES (?,?,?,?,?,?) ' +
+        const out = await db.prepare('INSERT INTO indexnow_submissions (id, country_code, url, url_hash, status, created_at) VALUES (?,?,?,?,?,?) ' +
           'ON CONFLICT(country_code, url_hash) DO UPDATE SET status = excluded.status')
           .bind(crypto.randomUUID(), rawCc, u, await sha256(u), 'unconfigured', Date.now()).run();
+        if (changesOf(out) !== 1) throw new Error('db_shape');
       }
       return jsonNoStore({ configured: false, queued: urls.length, submitted: 0, country_code: rawCc });
     }
@@ -748,10 +1036,11 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
       if (res.ok || res.status === 202) submitted = urls.length; else lastError = `http_${res.status}`;
     } catch { lastError = 'network_error'; }
     for (const u of urls) {
-      await db.prepare('INSERT INTO indexnow_submissions (id, country_code, url, url_hash, status, attempts, last_error, created_at, submitted_at) VALUES (?,?,?,?,?,1,?,?,?) ' +
+      const out = await db.prepare('INSERT INTO indexnow_submissions (id, country_code, url, url_hash, status, attempts, last_error, created_at, submitted_at) VALUES (?,?,?,?,?,1,?,?,?) ' +
         'ON CONFLICT(country_code, url_hash) DO UPDATE SET status = excluded.status, attempts = attempts + 1, last_error = excluded.last_error, submitted_at = excluded.submitted_at')
         .bind(crypto.randomUUID(), rawCc, u, await sha256(u), submitted ? 'submitted' : 'failed',
           lastError, Date.now(), submitted ? Date.now() : null).run();
+      if (changesOf(out) !== 1) throw new Error('db_shape');
     }
     return jsonNoStore({ configured: true, queued: urls.length, submitted, error: lastError, country_code: rawCc });
   }
@@ -763,23 +1052,48 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
         .bind(admin.country).first<Row>().catch(() => null);
       const snaps = await admin.db.prepare('SELECT COUNT(*) AS n, MAX(generated_at) AS last FROM seo_snapshots WHERE country_code = ?')
         .bind(admin.country).first<Row>().catch(() => null);
+      let settings: Row = {};
+      if (isRow(row) && typeof row.settings_json === 'string' && row.settings_json.length <= 20000) {
+        try { const parsed: unknown = JSON.parse(row.settings_json);
+          if (isRow(parsed)) settings = parsed; } catch { settings = {}; }
+      }
       return jsonNoStore({ country_code: admin.country,
-        settings: row ? JSON.parse(String(row.settings_json)) : {},
-        snapshots: { count: Number(snaps?.n ?? 0), last_generated_at: snaps?.last ?? null },
-        indexnow_configured: (env.INDEXNOW_KEY ?? '').trim().length >= 8 });
+        settings,
+        snapshots: { count: isRow(snaps) ? (safeInt(snaps.n, 0, 100000000) ?? 0) : 0,
+          last_generated_at: isRow(snaps) ? safeDate(snaps.last) : null },
+        indexnow_configured: /^[A-Za-z0-9-]{8,128}$/.test(envStr(env.INDEXNOW_KEY).trim()) });
     }
     if (method === 'POST') {
-      const body = await readBody(request);
+      const body = await readBodyStrict(request);
       if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+      const abc = bodyCountries(body);
+      if (abc.length && abc[0] !== admin.country) {
+        return errorJson(403, 'country_scope_forbidden', 'country_scope_forbidden');
+      }
+      if (body.action !== undefined && body.action !== 'rebuild_snapshots') {
+        return errorJson(400, 'action_invalid', 'action_invalid');
+      }
       if (body.action === 'rebuild_snapshots') {
         const out = await generateSnapshots(env, admin.country, c.base, 500);
         return jsonNoStore({ country_code: admin.country, ...out });
       }
-      const settings = body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings) ? body.settings : null;
+      const settings = isRow(body.settings) ? body.settings : null;
       if (!settings) return errorJson(400, 'settings_invalid', 'settings_invalid');
-      await admin.db.prepare('INSERT INTO seo_settings (country_code, settings_json, updated_by, updated_at) VALUES (?,?,?,?) ' +
+      const settingsJson = JSON.stringify(settings);
+      const badKey = (v: unknown, depth: number): boolean => {
+        if (depth > 5) return true;
+        if (Array.isArray(v)) return v.some((x) => badKey(x, depth + 1));
+        if (isRow(v)) return Object.entries(v).some(([k, x]) =>
+          k === '__proto__' || k === 'constructor' || k === 'prototype' || badKey(x, depth + 1));
+        return false;
+      };
+      if (settingsJson.length > 20000 || badKey(settings, 0)) {
+        return errorJson(400, 'settings_invalid', 'settings_invalid');
+      }
+      const saveOut = await admin.db.prepare('INSERT INTO seo_settings (country_code, settings_json, updated_by, updated_at) VALUES (?,?,?,?) ' +
         'ON CONFLICT(country_code) DO UPDATE SET settings_json = excluded.settings_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at')
-        .bind(admin.country, JSON.stringify(settings).slice(0, 20000), admin.actorId, Date.now()).run();
+        .bind(admin.country, settingsJson, admin.actorId, Date.now()).run();
+      if (changesOf(saveOut) !== 1) throw new Error('db_shape');
       return jsonNoStore({ country_code: admin.country, saved: true });
     }
     return methodNotAllowed(['GET', 'POST']);
@@ -787,14 +1101,14 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
   if (path.startsWith('/api/seo/')) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
-    const cat = url.searchParams.get('category') ?? url.searchParams.get('category_key');
-    const city = url.searchParams.get('city');
+    const cat = categoryParam(url);
+    const city = slugParam(url, 'city');
     if (path === '/api/seo/landing') {
       const rows = await listingCards(c.db, c,
         `${cat ? 'AND c.slug = ?' : ''} ${city ? 'AND loc.slug = ?' : ''}`,
         [...(cat ? [cat] : []), ...(city ? [city] : [])]);
       return json({ country_code: c.country, category_key: cat, city, listings: rows.map((r) => publicListing(c, r)),
-        canonical_url: canon(c, city && cat ? `/city/${city}/${cat}` : cat ? `/category/${cat}` : city ? `/city/${city}` : '/') },
+        canonical_url: canon(c, city && cat ? `/city/${encodeURIComponent(city)}/${encodeURIComponent(cat)}` : cat ? `/category/${encodeURIComponent(cat)}` : city ? `/city/${encodeURIComponent(city)}` : '/') },
         200, publicCacheHeaders(c.country, c.explicit));
     }
     m = seg(/^\/api\/seo\/listing\/([^/]+)$/);
@@ -804,16 +1118,23 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
       return json({ listing: publicListing(c, r), robots: 'index,follow' }, 200, publicCacheHeaders(c.country, c.explicit));
     }
     if (path === '/api/seo/guides' || path === '/api/seo/guide') {
-      const slug = url.searchParams.get('slug');
+      const slug = slugParam(url, 'slug');
       if (path === '/api/seo/guide' && slug) {
         const g = await c.db.prepare('SELECT * FROM seo_guides WHERE country_code = ? AND slug = ?')
           .bind(c.country, slug).first<Row>().catch(() => null);
-        if (!g) return notFoundPage();
-        return json({ country_code: c.country, slug: g.slug, title: g.title, body: g.body }, 200, publicCacheHeaders(c.country, c.explicit));
+        if (!isRow(g) || g.country_code !== c.country || g.slug !== slug) return notFoundPage();
+        const gTitle = boundedStr(g.title, 300); const gBody = boundedStr(g.body, 20000);
+        if (!gTitle || gBody === null) return notFoundPage();
+        return json({ country_code: c.country, slug, title: gTitle, body: gBody }, 200, publicCacheHeaders(c.country, c.explicit));
       }
-      const { results } = await c.db.prepare('SELECT slug, title, category_key, updated_at FROM seo_guides WHERE country_code = ? ORDER BY updated_at DESC LIMIT 200')
-        .bind(c.country).all<Row>().catch(() => ({ results: [] as Row[] }));
-      return json({ country_code: c.country, guides: results }, 200, publicCacheHeaders(c.country, c.explicit));
+      const results = rowsOf(await c.db.prepare('SELECT slug, title, category_key, updated_at, country_code FROM seo_guides WHERE country_code = ? ORDER BY updated_at DESC LIMIT 200')
+        .bind(c.country).all<Row>().catch(() => ({ results: [] as Row[] })));
+      const guides = results
+        .filter((r) => r.country_code === c.country && slugOk(String(r.slug ?? '')) && boundedStr(r.title, 300))
+        .map((r) => ({ slug: r.slug, title: boundedStr(r.title, 300),
+          category_key: slugOk(String(r.category_key ?? '')) ? r.category_key : null,
+          updated_at: safeDate(r.updated_at) }));
+      return json({ country_code: c.country, guides }, 200, publicCacheHeaders(c.country, c.explicit));
     }
     if (path === '/api/seo/answer' || path === '/api/seo/market-report' || path === '/api/seo/price-guides') {
       const agg = await aggregates(c.db, c, cat);
@@ -821,7 +1142,7 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
         200, publicCacheHeaders(c.country, c.explicit));
     }
     if (path === '/api/seo/compare') {
-      const ids = (url.searchParams.get('ids') ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 4);
+      const ids = compareIds(url);
       const rows: Row[] = [];
       for (const id of ids) { const r = await findListing(c.db, c, id); if (r) rows.push(r); }
       return json({ country_code: c.country, listings: rows.map((r) => publicListing(c, r)) },
@@ -837,7 +1158,7 @@ export async function handlePhase7Route(request: Request, env: Env, url: URL): P
         { name: 'sitemap', url: `${c.base}/${c.country.toLowerCase()}/sitemap.xml` },
         { name: 'robots', url: `${c.base}/robots.txt` },
         { name: 'llms', url: `${c.base}/llms.txt` },
-        { name: 'indexnow', configured: (env.INDEXNOW_KEY ?? '').trim().length >= 8 },
+        { name: 'indexnow', configured: /^[A-Za-z0-9-]{8,128}$/.test(envStr(env.INDEXNOW_KEY).trim()) },
         { name: 'snapshots_r2', configured: Boolean(env.MEDIA) },
       ] }, 200, publicCacheHeaders(c.country, c.explicit));
     }
