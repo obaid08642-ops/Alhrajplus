@@ -5,6 +5,7 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // Phase 4 slice 4W-web item 1: create a price alert with a chosen
 // target price — POST /price-alerts/{listing_id} {target_price}.
@@ -82,7 +83,7 @@ export function PriceAlertCardButton({ listing }) {
     const onClick = async (e) => {
         e.preventDefault(); e.stopPropagation();
         if (!user) return nav("/login");
-        const proposed = window.prompt(tr("السعر المستهدف"), listing.price ? String(listing.price) : "");
+        const proposed = await promptDialog(tr("السعر المستهدف"), listing.price ? String(listing.price) : "");
         if (proposed == null) return;
         const value = Number(proposed);
         if (!Number.isFinite(value) || value <= 0) { toast.error(tr("أدخل سعراً مستهدفاً صحيحاً")); return; }

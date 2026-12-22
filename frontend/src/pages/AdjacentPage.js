@@ -13,6 +13,7 @@ import {
     BUNDLE_STATUS_LABELS, DEAL_STATUS_LABELS, MATCH_REASON_LABELS,
     RENTAL_STATUS_LABELS, RESERVATION_STATUS_LABELS, labelOf,
 } from "@/lib/adjacent";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // Final sweep Phase A hub: bundle offers, reservations, rental
 // requests (photo verification), sold-price confirmations + gated
@@ -261,8 +262,8 @@ export default function AdjacentPage() {
                                         {tr("قبول الحزمة")}</button>
                                     <button className={btn}
                                         disabled={busyId === item.id}
-                                        onClick={() => {
-                                            const pct = window.prompt(
+                                        onClick={async () => {
+                                            const pct = await promptDialog(
                                                 tr("نسبة الخصم المضادة ٪"), "5");
                                             if (pct) act(item.id, () => api.post(`/bundle-offers/${item.id}/respond`, { action: "counter",
                                                   counter_discount_percent: Number(pct) }));

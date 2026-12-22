@@ -8,6 +8,7 @@ import LocationPicker from "@/components/LocationPicker";
 import { selectionToIds, selectionNames } from "@/lib/locationSelection";
 import { SupportTicketThread } from "@/components/account/AccountPanels";
 import { WantedMatches } from "@/components/NovelBits";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 export default function WorkflowPage({ kind = "buy" }) {
   const { t } = useI18n();
@@ -41,7 +42,7 @@ export default function WorkflowPage({ kind = "buy" }) {
   };
   const set = (key, value) => setForm((x) => ({ ...x, [key]: value }));
   const respond = async (row) => {
-    const text = window.prompt(t("اكتب ردك للبائع أو المشتري"));
+    const text = await promptDialog(t("اكتب ردك للبائع أو المشتري"));
     if (!text || !text.trim()) return;
     try { await api.post(`/buy-requests/${row.id}/respond`, { message: text.trim() }); setMessage(t("تم إرسال ردك")); }
     catch (e) { setMessage(e?.response?.data?.detail || t("تعذر حفظ البيانات")); }

@@ -8,6 +8,7 @@ import {
     REPORT_STATUS_LABELS, gradeForScore, isAppealable, isRejectedListing,
     labelKey, reportSlaState,
 } from "@/lib/sellerOps";
+import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // Batch 3 slice B shared seller-ops pieces: quality summary, rejection
 // reason + appeal form, still-available reconfirm prompt, confirmed-
@@ -162,7 +163,7 @@ export function ReconfirmPrompt({ item, onDone }) {
     const reasonKey = labelKey(RECONFIRM_REASON_LABELS, item.reason);
     const act = async (action) => {
         if (action === "sold"
-            && !window.confirm(tr("تعليم هذا الإعلان كمباع؟ سيختفي من نتائج البحث."))) return;
+            && !await confirmDialog(tr("تعليم هذا الإعلان كمباع؟ سيختفي من نتائج البحث."))) return;
         setBusy(action); setError("");
         try {
             await api.post(`/listings/${item.id}/reconfirm`, { action });
