@@ -10,31 +10,35 @@ import { MODE_LABELS, isReserved, modeOf } from "@/lib/adjacent";
 
 export function ModeBadge({ listing }) {
     const mode = modeOf(listing);
+    // Strict true only: a malformed "false"/1 from the payload must
+    // not badge a listing as having a short video.
+    const hasShortVideo = listing?.short_video?.enabled === true;
+    const isLive = listing?.live_room?.status === "live";
     if (mode === "standard" && !isReserved(listing)
-        && !listing?.short_video?.enabled) return null;
+        && !hasShortVideo && !isLive) return null;
     return (
         <span className="flex flex-wrap gap-1">
             {mode !== "standard" && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-2 py-0.5 text-[10px] font-black font-arabic">
                     {mode === "barter"
-                        ? <ArrowLeftRight className="w-3 h-3" />
-                        : <CalendarClock className="w-3 h-3" />}
+                        ? <ArrowLeftRight aria-hidden="true" className="w-3 h-3" />
+                        : <CalendarClock aria-hidden="true" className="w-3 h-3" />}
                     {tr(MODE_LABELS[mode])}
                 </span>
             )}
             {isReserved(listing) && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[10px] font-black font-arabic">
-                    <Lock className="w-3 h-3" /> {tr("محجوز")}
+                    <Lock aria-hidden="true" className="w-3 h-3" /> {tr("محجوز")}
                 </span>
             )}
-            {listing?.short_video?.enabled && (
+            {hasShortVideo && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] px-2 py-0.5 text-[10px] font-black font-arabic">
-                    <Film className="w-3 h-3" /> {tr("فيديو قصير")}
+                    <Film aria-hidden="true" className="w-3 h-3" /> {tr("فيديو قصير")}
                 </span>
             )}
-            {listing?.live_room?.status === "live" && (
+            {isLive && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-red-600 text-white px-2 py-0.5 text-[10px] font-black font-arabic">
-                    <Radio className="w-3 h-3" /> {tr("غرفة مزاد مباشرة")}
+                    <Radio aria-hidden="true" className="w-3 h-3" /> {tr("غرفة مزاد مباشرة")}
                 </span>
             )}
         </span>

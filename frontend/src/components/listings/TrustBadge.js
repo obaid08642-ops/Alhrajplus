@@ -36,29 +36,42 @@ const TIER_ICON = {
     contact_verified: PhoneCall, // i18n-data: tr() key, translated in auto_translations.json
 };
 
+// trust is a server payload: prototype keys ("toString", "constructor")
+// must not pass the tier/criterion lookups (they resolved to inherited
+// functions, leaving Icon/label undefined), and a non-array or duplicated
+// `earned` must not crash (.filter on a string) or flood the card.
+const safeClassName = (v) => (typeof v === "string" ? v.slice(0, 200) : "");
+const safeEarned = (v) => (Array.isArray(v)
+    ? [...new Set(v.filter((k) => typeof k === "string"
+        && Object.hasOwn(TRUST_CRITERION_LABELS, k)))].slice(0, 7)
+    : []);
+
 export default function TrustBadge({ trust, className = "" }) {
-    if (!trust?.badge || !TIER_STYLE[trust.tier]) return null;
+    if (!trust || typeof trust !== "object" || Array.isArray(trust) || !trust.badge
+        || typeof trust.tier !== "string" || !Object.hasOwn(TIER_STYLE, trust.tier)
+        || !Object.hasOwn(TRUST_TIER_LABELS, trust.tier)) return null;
     const Icon = TIER_ICON[trust.tier];
+    if (!Icon) return null;
     return (
         <span
             data-testid={`trust-badge-${trust.tier}`}
             title={tr("مستوى مبني على التوثيق والصفقات والتقييمات — التوثيق لا يعني ضمانًا")}
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-black font-arabic ${TIER_STYLE[trust.tier]} ${className}`}
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black font-arabic ${TIER_STYLE[trust.tier]} ${safeClassName(className)}`}
         >
-            <Icon className="w-2.5 h-2.5" />
+            <Icon aria-hidden="true" className="w-3 h-3" />
             {tr(TRUST_TIER_LABELS[trust.tier])}
         </span>
     );
 }
 
 export function TrustEarnedChips({ trust }) {
-    const earned = (trust?.earned || []).filter((k) => TRUST_CRITERION_LABELS[k]);
+    const earned = safeEarned(trust && typeof trust === "object" ? trust.earned : null);
     if (!earned.length) return null;
     return (
         <div className="flex flex-wrap gap-1.5" data-testid="trust-earned-chips">
             {earned.map((key) => (
                 <span key={key} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-arabic font-bold">
-                    <BadgeCheck className="w-3 h-3" />
+                    <BadgeCheck aria-hidden="true" className="w-3 h-3" />
                     {tr(TRUST_CRITERION_LABELS[key])}
                 </span>
             ))}
