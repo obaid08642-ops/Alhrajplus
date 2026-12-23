@@ -23,44 +23,80 @@ const isRecord = v => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 // Number() coercion minted prices from true (-> 1), ["5"] (-> 5)
 // and "0x10" (-> 16), so a malformed payload rendered a fabricated
 // fixed price instead of the honest no-price label.
+// Amounts are capped at 1e12: a malformed 1e308 / 300-digit payload
+// otherwise formats into an unbounded label string.
 const num = v => {
-  if (typeof v === "number") return Number.isFinite(v) && v > 0 ? v : null;
+  if (typeof v === "number") return Number.isFinite(v) && v > 0 && v <= 1e12 ? v : null;
   if (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim())) {
     const n = Number(v.trim());
-    return Number.isFinite(n) && n > 0 ? n : null;
+    return Number.isFinite(n) && n > 0 && n <= 1e12 ? n : null;
   }
   return null;
 };
-const str = v => (typeof v === "string" && v.trim() ? v.trim() : "");
+const str = (v, max = 64) => (typeof v === "string" && v.trim() && v.trim().length <= max ? v.trim() : "");
+function field(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+}
+function wrapT(tRaw, cap) {
+    // t throwing / returning a non-string or a huge value falls back
+    // to the source Arabic label instead of handing <Text> an object
+    // child or an unbounded string.
+    return (key) => {
+        try {
+            const value = typeof tRaw === "function" ? tRaw(key) : null;
+            return typeof value === "string" && value ? value.slice(0, cap) : key;
+        } catch (_) {
+            return key;
+        }
+    };
+}
+function safeT(useI18nFn, cap) {
+    // A missing/throwing i18n context (provider not yet mounted,
+    // malformed value) degrades to the source Arabic label, never a
+    // crash of the host screen.
+    let i18n = null;
+    try { i18n = useI18nFn(); } catch (_) { i18n = null; }
+    return wrapT(field(i18n, "t"), cap);
+}
+
 const fmt = n => Number(n).toLocaleString();
 
 // Pure classification — no i18n, unit-testable in plain node.
 // kind: salary | salary_tbd | service_from | service_on_request | free |
 //       on_request | negotiable | fixed | legacy_som
 export function priceInfo(listing) {
+  // Throwing getters anywhere in the payload are malformed data to
+  // degrade from (honest no-price label), never a crash; currency
+  // is length-capped so it cannot flood the price line.
   const l = isRecord(listing) ? listing : {};
-  const cf = isRecord(l.custom_fields) ? l.custom_fields : {};
-  const category = str(l.category);
-  const subcategory = str(l.subcategory);
+  const rawCf = field(l, "custom_fields");
+  const cf = isRecord(rawCf) ? rawCf : {};
+  const category = str(field(l, "category"));
+  const subcategory = str(field(l, "subcategory"));
   const isJob = category === "jobs"
     || subcategory === "job_offer" || subcategory === "job_seeker";
-  const currency = (isJob && str(cf.salary_currency)) || str(l.currency) || str(cf.currency);
-  const mode = str(cf.price_mode) || str(l.price_mode)
-    || (cf.negotiable === true || cf.negotiable === "yes" || cf.negotiable === "true" ? "negotiable" : null);
-  const price = num(l.price);
+  const currency = (isJob && str(field(cf, "salary_currency"), 16)) || str(field(l, "currency"), 16) || str(field(cf, "currency"), 16);
+  const negotiable = field(cf, "negotiable");
+  const mode = str(field(cf, "price_mode")) || str(field(l, "price_mode"))
+    || (negotiable === true || negotiable === "yes" || negotiable === "true" ? "negotiable" : null);
+  const price = num(field(l, "price"));
 
   if (isJob) {
-    const min = num(cf.salary_min ?? l.salary_min)
-      ?? num(cf.expected_salary_min) ?? num(cf.expected_salary ?? l.expected_salary)
+    const min = num(field(cf, "salary_min") ?? field(l, "salary_min"))
+      ?? num(field(cf, "expected_salary_min")) ?? num(field(cf, "expected_salary") ?? field(l, "expected_salary"))
       ?? price;
-    const max = num(cf.salary_max ?? l.salary_max) ?? num(cf.expected_salary_max);
+    const max = num(field(cf, "salary_max") ?? field(l, "salary_max")) ?? num(field(cf, "expected_salary_max"));
     // A reversed stored range still renders low – high, never 5,000 – 3,000.
     const lo = min && max ? Math.min(min, max) : min || max;
     const hi = min && max && max !== min ? Math.max(min, max) : null;
     if (min || max) {
       return {
         kind: "salary", amount: lo, amountMax: hi,
-        currency, period: str(cf.salary_period) || str(l.salary_period) || null, hasPrice: true,
+        currency, period: str(field(cf, "salary_period")) || str(field(l, "salary_period")) || null, hasPrice: true,
       };
     }
     return { kind: "salary_tbd", currency, hasPrice: false };
@@ -70,11 +106,11 @@ export function priceInfo(listing) {
   if (mode === "on_request") return { kind: "on_request", currency, hasPrice: false };
 
   if (category === "services") {
-    const rate = price ?? num(cf.rate ?? l.rate);
+    const rate = price ?? num(field(cf, "rate") ?? field(l, "rate"));
     if (rate) {
       return {
         kind: "service_from", amount: rate, currency,
-        period: str(cf.pricing_type) || null, hasPrice: true,
+        period: str(field(cf, "pricing_type")) || null, hasPrice: true,
       };
     }
     return { kind: "service_on_request", currency, hasPrice: false };
@@ -94,11 +130,13 @@ export function priceInfo(listing) {
 // Offer / price-alert actions only make sense on a real numeric price and
 // never on jobs (salary is not an offer target), free or no-price ads.
 export function canOfferOrAlert(listing) {
-  if (!isRecord(listing) || listing.category === "jobs") return false;
+  if (!isRecord(listing) || field(listing, "category") === "jobs") return false;
   // Auctions take bids, not offers/alerts — never both at once.
-  const cf = isRecord(listing.custom_fields) ? listing.custom_fields : {};
-  if (listing.category === "auctions" || listing.listing_format === "auction"
-    || cf.is_auction === true || cf.is_auction === "yes" || cf.is_auction === "true") return false;
+  const rawCf = field(listing, "custom_fields");
+  const cf = isRecord(rawCf) ? rawCf : {};
+  const isAuction = field(cf, "is_auction");
+  if (field(listing, "category") === "auctions" || field(listing, "listing_format") === "auction"
+    || isAuction === true || isAuction === "yes" || isAuction === "true") return false;
   const info = priceInfo(listing);
   return info.hasPrice && ["fixed", "negotiable", "service_from"].includes(info.kind);
 }
@@ -108,30 +146,40 @@ const SERVICE_PERIOD_KEYS = { hourly: "بالساعة", daily: "يومياً", m
 
 export function priceLabel(listing, t) {
   const info = priceInfo(listing);
-  const cur = info.currency || t("ر.س");
+  const tt = wrapT(t, 500);
+  const cur = info.currency || tt("ر.س");
   switch (info.kind) {
     case "salary": {
       const range = info.amountMax ? `${fmt(info.amount)} – ${fmt(info.amountMax)}` : fmt(info.amount);
       const periodKey = Object.prototype.hasOwnProperty.call(SALARY_PERIOD_KEYS, info.period) ? SALARY_PERIOD_KEYS[info.period] : null;
-      return `${range} ${cur}${periodKey ? ` ${t(periodKey)}` : ""}`;
+      return `${range} ${cur}${periodKey ? ` ${tt(periodKey)}` : ""}`;
     }
-    case "salary_tbd": return t("يُحدد بعد المقابلة");
+    case "salary_tbd": return tt("يُحدد بعد المقابلة");
     case "service_from": {
       const periodKey = Object.prototype.hasOwnProperty.call(SERVICE_PERIOD_KEYS, info.period) ? SERVICE_PERIOD_KEYS[info.period] : null;
-      return `${t("يبدأ من")} ${fmt(info.amount)} ${cur}${periodKey ? ` ${t(periodKey)}` : ""}`;
+      return `${tt("يبدأ من")} ${fmt(info.amount)} ${cur}${periodKey ? ` ${tt(periodKey)}` : ""}`;
     }
-    case "service_on_request": return t("حسب الطلب");
-    case "free": return t("مجاني");
-    case "on_request": return t("السعر عند التواصل");
+    case "service_on_request": return tt("حسب الطلب");
+    case "free": return tt("مجاني");
+    case "on_request": return tt("السعر عند التواصل");
     case "negotiable":
-      return info.amount ? `${fmt(info.amount)} ${cur} · ${t("قابل للتفاوض")}` : t("قابل للتفاوض");
+      return info.amount ? `${fmt(info.amount)} ${cur} · ${tt("قابل للتفاوض")}` : tt("قابل للتفاوض");
     case "fixed": return `${fmt(info.amount)} ${cur}`;
-    default: return t("على السوم");
+    default: return tt("على السوم");
   }
 }
 
-export default function PriceDisplay({ listing, size = "card", color, testID }) {
-  const { t } = useI18n();
+export default function PriceDisplay(props = {}) {
+  // Omitted/null props, throwing prop getters, and a missing or
+  // throwing i18n context render the honest label, never a crash;
+  // color/testID only pass through as bounded strings.
+  const listing = field(props, "listing");
+  const size = field(props, "size") ?? "card";
+  const rawColor = field(props, "color");
+  const color = typeof rawColor === "string" && rawColor.length <= 32 ? rawColor : null;
+  const rawTestID = field(props, "testID");
+  const testID = typeof rawTestID === "string" && rawTestID && rawTestID.length <= 128 ? rawTestID : null;
+  const t = safeT(useI18n, 500);
   const info = priceInfo(listing);
   const label = priceLabel(listing, t);
   const muted = !info.hasPrice && info.kind !== "free";

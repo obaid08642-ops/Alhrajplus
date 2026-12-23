@@ -17,48 +17,82 @@ import { useI18n } from "../I18nContext";
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const shortText = (v, max) => (typeof v === "string" && v.trim() && v.trim().length <= max
     ? v.trim() : "");
+function field(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+}
+function wrapT(tRaw, cap) {
+    // t throwing / returning a non-string or a huge value falls back
+    // to the source Arabic label instead of handing <Text> an object
+    // child or an unbounded string.
+    return (key) => {
+        try {
+            const value = typeof tRaw === "function" ? tRaw(key) : null;
+            return typeof value === "string" && value ? value.slice(0, cap) : key;
+        } catch (_) {
+            return key;
+        }
+    };
+}
+function safeT(useI18nFn, cap) {
+    // A missing/throwing i18n context (provider not yet mounted,
+    // malformed value) degrades to the source Arabic label, never a
+    // crash of the host screen.
+    let i18n = null;
+    try { i18n = useI18nFn(); } catch (_) { i18n = null; }
+    return wrapT(field(i18n, "t"), cap);
+}
 
 export function countryRowsOf(countries) {
     if (!Array.isArray(countries)) return [];
     const seen = new Set();
     const rows = [];
-    for (const item of countries) {
+    // Bounded scan (real country lists are ~200 rows) and throwing
+    // getters on the array or its records are malformed data to
+    // skip, never a crash or an unbounded render loop.
+    const limit = Math.min(countries.length, 1000);
+    for (let i = 0; i < limit; i += 1) {
+        const item = field(countries, i);
         if (!isRecord(item)) continue;
-        const code = shortText(item.code, 8);
+        const code = shortText(field(item, "code"), 8);
         if (!/^[A-Za-z0-9_-]+$/.test(code) || seen.has(code)) continue;
         seen.add(code);
-        rows.push({ code, flag: shortText(item.flag, 16),
-            name_ar: shortText(item.name_ar, 80) || code,
-            currency_code: shortText(item.currency_code, 8) });
+        rows.push({ code, flag: shortText(field(item, "flag"), 16),
+            name_ar: shortText(field(item, "name_ar"), 80) || code,
+            currency_code: shortText(field(item, "currency_code"), 8) });
     }
     return rows;
 }
 
 export function currentCountryOf(current) {
     if (!isRecord(current)) return null;
-    const code = shortText(current.code, 8);
-    const flag = shortText(current.flag, 16);
+    const code = shortText(field(current, "code"), 8);
+    const flag = shortText(field(current, "flag"), 16);
     if (!flag && !code) return null;
     return { code: /^[A-Za-z0-9_-]+$/.test(code) ? code : "", flag };
 }
 
-export default function CountrySwitcher({
-  tintLight = false
-}) {
-  const { t } = useI18n();
-  
-  const {
-    current,
-    countries,
-    setCountry
-  } = useCountry();
+export default function CountrySwitcher(props = {}) {
+  // Omitted/null props, throwing prop getters, and a missing or
+  // throwing i18n/country context render the pill with no rows
+  // instead of crashing the host screen.
+  const tintLight = field(props, "tintLight");
+  const t = safeT(useI18n, 500);
+  let countryCtx = null;
+  try { countryCtx = useCountry(); } catch (_) { countryCtx = null; }
+  const current = field(countryCtx, "current");
+  const countries = field(countryCtx, "countries");
+  const setCountry = field(countryCtx, "setCountry");
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const light = tintLight === true;
   const rows = countryRowsOf(countries);
   const cur = currentCountryOf(current);
   return <>
-            <TouchableOpacity onPress={() => setOpen(true)} style={[styles.btn, light && styles.btnLight]} testID="country-switcher-btn" activeOpacity={0.85} hitSlop={6}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("اختر الدولة")} onPress={() => setOpen(true)} style={[styles.btn, light && styles.btnLight]} testID="country-switcher-btn" activeOpacity={0.85} hitSlop={6}>
                 {cur?.flag ? <Text style={[styles.flag, light && {
         color: "#fff"
       }]}>{cur.flag}</Text> : <Globe2 size={18} color={light ? "#fff" : colors.text} />}
@@ -78,7 +112,7 @@ export default function CountrySwitcher({
             item
           }) => {
             const isCur = !!cur?.code && cur.code === item.code;
-            return <TouchableOpacity disabled={picking} onPress={async () => {
+            return <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.name_ar} accessibilityState={{ selected: isCur, disabled: picking }} disabled={picking} onPress={async () => {
               if (picking || typeof setCountry !== "function") return;
               setPicking(true);
               try {

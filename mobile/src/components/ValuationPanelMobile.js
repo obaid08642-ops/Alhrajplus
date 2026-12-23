@@ -37,40 +37,70 @@ const countNum = (v) => (typeof v === "number" && Number.isInteger(v) && v > 0 &
 const dayNum = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 36500 ? v : null);
 const ownLabel = (map, key) => (typeof key === "string"
     && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null);
+// Throwing getters / null or throwing contexts must never crash the
+// panel: every external read degrades to the Arabic fallback text.
+const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const safeTOf = (ctx) => {
+    const raw = safeGet(ctx, "t");
+    return (key) => {
+        try {
+            const v = typeof raw === "function" ? raw(key) : null;
+            return typeof v === "string" && v.trim() ? v.slice(0, 500) : String(key).slice(0, 500);
+        } catch { return String(key).slice(0, 500); }
+    };
+};
+const i18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
+const fmtOf = () => {
+    let raw = null;
+    try { raw = useMoneyFormatter(); } catch { raw = null; }
+    return (v) => {
+        try {
+            const r = typeof raw === "function" ? raw(v) : null;
+            if (typeof r === "string" && r.trim()) return r.slice(0, 64);
+            if (typeof r === "number" && Number.isFinite(r)) return String(r).slice(0, 64);
+        } catch { /* fall through */ }
+        return String(v).slice(0, 64);
+    };
+};
+const safeCall = (fn) => { try { fn(); } catch { /* best-effort */ } };
 
 export function valuationView(payload) {
     const data = isRecord(payload) ? payload : null;
     let estimate = null;
-    if (isRecord(data?.estimate)) {
-        const p25 = moneyNum(data.estimate.p25);
-        const median = moneyNum(data.estimate.median);
-        const p75 = moneyNum(data.estimate.p75);
-        const samples = countNum(data.estimate.samples);
+    const est = safeGet(data, "estimate");
+    if (isRecord(est)) {
+        const p25 = moneyNum(safeGet(est, "p25"));
+        const median = moneyNum(safeGet(est, "median"));
+        const p75 = moneyNum(safeGet(est, "p75"));
+        const samples = countNum(safeGet(est, "samples"));
         if (p25 !== null && median !== null && p75 !== null && samples !== null
             && p25 <= median && median <= p75) {
             estimate = { p25, median, p75, samples,
-                confidenceKey: ownLabel(CONFIDENCE_LABELS, data.estimate.confidence) };
+                confidenceKey: ownLabel(CONFIDENCE_LABELS, safeGet(est, "confidence")) };
         }
     }
     let days = null;
-    if (isRecord(data?.expected_days_to_sell)) {
-        const median = dayNum(data.expected_days_to_sell.median_days);
+    const exp = safeGet(data, "expected_days_to_sell");
+    if (isRecord(exp)) {
+        const median = dayNum(safeGet(exp, "median_days"));
         if (median !== null) {
-            const p25 = dayNum(data.expected_days_to_sell.p25_days);
-            const p75 = dayNum(data.expected_days_to_sell.p75_days);
+            const p25 = dayNum(safeGet(exp, "p25_days"));
+            const p75 = dayNum(safeGet(exp, "p75_days"));
             days = { median,
                 range: (p25 !== null && p75 !== null && p25 <= median && median <= p75)
                     ? [p25, p75] : null,
-                bandKey: ownLabel(DAYS_BAND_LABELS, data.expected_days_to_sell.band),
-                samples: countNum(data.expected_days_to_sell.samples) };
+                bandKey: ownLabel(DAYS_BAND_LABELS, safeGet(exp, "band")),
+                samples: countNum(safeGet(exp, "samples")) };
         }
     }
-    const band = isRecord(data?.position) && typeof data.position.band === "string"
-        && data.position.band.trim() && data.position.band.length <= 32
-        ? data.position.band.trim() : null;
+    const pos = safeGet(data, "position");
+    const bandRaw = isRecord(pos) ? safeGet(pos, "band") : null;
+    const band = typeof bandRaw === "string"
+        && bandRaw.trim() && bandRaw.length <= 32
+        ? bandRaw.trim() : null;
     return { data, estimate, days, band,
-        insufficient: data?.estimate_reason === "insufficient_samples"
-            || data?.reason === "insufficient_samples" };
+        insufficient: safeGet(data, "estimate_reason") === "insufficient_samples"
+            || safeGet(data, "reason") === "insufficient_samples" };
 }
 
 export function listingIdPath(listingId) {
@@ -91,10 +121,10 @@ export function allValuationLabelKeys() {
 }
 
 /** Expected-days line. Renders nothing without data. */
-export function ExpectedDaysLineMobile({ days }) {
-    const { t } = useI18n();
-    const fmt = useMoneyFormatter();
-    const view = valuationView({ expected_days_to_sell: days }).days;
+export function ExpectedDaysLineMobile(props) {
+    const t = safeTOf(i18nOf());
+    const fmt = fmtOf();
+    const view = valuationView({ expected_days_to_sell: safeGet(props, "days") }).days;
     if (!view) return null;
     const text = `${t("مدة البيع المتوقعة")}: ${fmt(Math.round(view.median))} ${t("يوم")}`
         + (view.range
@@ -103,33 +133,39 @@ export function ExpectedDaysLineMobile({ days }) {
         + (view.bandKey ? ` — ${t(view.bandKey)}` : "")
         + (view.samples ? ` · ${fmt(view.samples)} ${t("إعلان مباع فعلياً")}` : "");
     return (
-        <View testID="expected-days-to-sell" style={s.daysRow}>
+        <View testID="expected-days-to-sell" style={s.daysRow} accessible accessibilityRole="text" accessibilityLabel={text.slice(0, 500)}>
             <Clock size={14} color={colors.primaryHover} />
             <Text style={s.bodyText}>{text}</Text>
         </View>
     );
 }
 
-export default function ValuationPanelMobile({ listingId, currency }) {
-    const { t, lang } = useI18n();
-    const fmt = useMoneyFormatter();
+export default function ValuationPanelMobile(props) {
+    const ctx = i18nOf();
+    const t = safeTOf(ctx);
+    const langRaw = safeGet(ctx, "lang");
+    const lang = typeof langRaw === "string" ? langRaw.slice(0, 16) : "";
+    const fmt = fmtOf();
+    const listingId = safeGet(props, "listingId");
+    let currency = safeGet(props, "currency");
     const [data, setData] = useState(null);
     const [loaded, setLoaded] = useState(false);
     const idPath = listingIdPath(listingId);
     useEffect(() => {
-        setData(null);
-        setLoaded(false);
+        safeCall(() => setData(null));
+        safeCall(() => setLoaded(false));
         if (!idPath) return undefined;
         let cancelled = false;
         Promise.resolve()
             .then(() => api.get(`/listings/${idPath}/valuation`))
             .then((res) => {
                 if (!cancelled) {
-                    setData(isRecord(res?.data) ? res.data : null);
-                    setLoaded(true);
+                    const resData = safeGet(res, "data");
+                    safeCall(() => setData(isRecord(resData) ? resData : null));
+                    safeCall(() => setLoaded(true));
                 }
             })
-            .catch(() => { if (!cancelled) setLoaded(true); });
+            .catch(() => { if (!cancelled) safeCall(() => setLoaded(true)); });
         return () => { cancelled = true; };
     }, [idPath]);
 
@@ -143,7 +179,7 @@ export default function ValuationPanelMobile({ listingId, currency }) {
     if (!estimate && !days) {
         if (!view.insufficient) return null;
         return (
-            <View testID="valuation-panel-empty" style={[s.panel, s.panelRow]}>
+            <View testID="valuation-panel-empty" style={[s.panel, s.panelRow]} accessible accessibilityRole="text" accessibilityLabel={t("كم يساوي؟")}>
                 <Scale size={16} color={colors.primaryHover} />
                 <Text style={[s.bodyText, s.flexText]}>
                     <Text style={s.boldText}>{t("كم يساوي؟")}</Text>
@@ -161,7 +197,11 @@ export default function ValuationPanelMobile({ listingId, currency }) {
                 ? t("قريب من أسعار إعلانات مشابهة في دولتك")
                 : null;
     const confidenceKey = estimate ? estimate.confidenceKey : null;
-    currency = currencySymbol(data?.currency_code, currency);
+    try { currency = currencySymbol(safeGet(data, "currency_code"), currency); }
+    catch { currency = null; }
+    currency = typeof currency === "string" ? currency.slice(0, 16)
+        : (typeof currency === "number" && Number.isFinite(currency)
+            ? String(currency).slice(0, 16) : null);
     const sep = lang === "ar" ? "، " : ", "; // i18n-data: list separator
     const estimateText = estimate
         ? `${t("تقدير السوق")}: ${fmt(estimate.p25)} – ${fmt(estimate.p75)} ${currency || ""}`
@@ -171,7 +211,7 @@ export default function ValuationPanelMobile({ listingId, currency }) {
         : null;
 
     return (
-        <View testID="valuation-panel" style={s.panel}>
+        <View testID="valuation-panel" style={s.panel} accessible accessibilityRole="text" accessibilityLabel={t("كم يساوي؟")}>
             <View style={s.headRow}>
                 <Scale size={16} color={colors.primaryHover} />
                 <Text style={s.headText}>{t("كم يساوي؟")}</Text>
@@ -189,7 +229,7 @@ export default function ValuationPanelMobile({ listingId, currency }) {
                     {estimateText}
                 </Text>
             )}
-            {!!days && <ExpectedDaysLineMobile days={data.expected_days_to_sell} />}
+            {!!days && <ExpectedDaysLineMobile days={safeGet(data, "expected_days_to_sell")} />}
         </View>
     );
 }

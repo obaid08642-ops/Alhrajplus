@@ -35,6 +35,22 @@ const DISCOVERY_MAX_ITEMS = 20;
 export function discoveryRecordOf(v) {
   return v && typeof v === "object" && !Array.isArray(v) ? v : {};
 }
+// Throwing getters / null or throwing contexts must never crash the
+// home rails: every external read degrades, text falls back to Arabic.
+const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const hookOf = (fn) => {
+  try { return discoveryRecordOf(fn()); } catch { return {}; }
+};
+const safeKeysLen = (o) => {
+  try { return Object.keys(discoveryRecordOf(o)).length; } catch { return 0; }
+};
+const safeCall = (fn, arg, owner) => {
+  try {
+    const r = typeof fn === "function" ? fn.call(owner, arg) : undefined;
+    if (r && typeof r.catch === "function") r.catch(() => {});
+    return true;
+  } catch { return false; }
+};
 export function discoveryIdOf(v) {
   if (typeof v === "number" && Number.isSafeInteger(v) && v > 0) return String(v);
   if (typeof v !== "string") return null;
@@ -42,15 +58,17 @@ export function discoveryIdOf(v) {
   return id && id.length <= 128 && !/[\s\u0000-\u001f\u007f]/.test(id) ? id : null;
 }
 export function discoveryItemsOf(data) {
-  const rows = Array.isArray(data) ? data
-    : (Array.isArray(discoveryRecordOf(data).items) ? data.items : []);
+  const nested = safeGet(discoveryRecordOf(data), "items");
+  const rows = Array.isArray(data) ? data : (Array.isArray(nested) ? nested : []);
   const out = [];
   const seen = new Set();
-  const scan = Math.min(rows.length, DISCOVERY_MAX_SCAN);
-  for (let i = 0; i < scan && out.length < DISCOVERY_MAX_ITEMS; i++) {
-    const item = rows[i];
+  let len = 0;
+  try { len = Math.min(rows.length, DISCOVERY_MAX_SCAN); } catch { return []; }
+  for (let i = 0; i < len && out.length < DISCOVERY_MAX_ITEMS; i++) {
+    let item;
+    try { item = rows[i]; } catch { continue; }
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-    const id = discoveryIdOf(item.id);
+    const id = discoveryIdOf(safeGet(item, "id"));
     if (!id || seen.has(id)) continue;
     seen.add(id);
     out.push(item);
@@ -63,23 +81,40 @@ export function discoveryTitleOf(v) {
   return "";
 }
 export function discoveryCoverOf(item) {
-  const images = discoveryRecordOf(item).images;
+  const images = safeGet(discoveryRecordOf(item), "images");
   if (!Array.isArray(images)) return null;
-  const scan = Math.min(images.length, 50);
-  for (let i = 0; i < scan; i++) {
-    const v = images[i];
+  let len = 0;
+  try { len = Math.min(images.length, 50); } catch { return null; }
+  for (let i = 0; i < len; i++) {
+    let v;
+    try { v = images[i]; } catch { continue; }
     if (typeof v !== "string") continue;
     const url = v.trim();
     if (url && url.length <= 2048 && !/[\u0000-\u001f\u007f]/.test(url)) return url;
   }
   return null;
 }
+export function discoveryCoverUriOf(item) {
+  const cover = discoveryCoverOf(item);
+  if (!cover) return null;
+  try {
+    const uri = thumbUrl(cover, 200);
+    return typeof uri === "string" && uri && uri.length <= 2048 ? uri : null;
+  } catch { return null; }
+}
+export function discoveryNavigateOf(nav) {
+  return safeCall(safeGet(discoveryRecordOf(nav), "navigate"), "ReelsTab", nav);
+}
+export function discoveryRetryOf(state) {
+  const load = safeGet(discoveryRecordOf(state), "load");
+  return typeof load === "function" ? () => safeCall(load) : undefined;
+}
 export function discoveryTextOf(t, key) {
   try {
     const v = typeof t === "function" ? t(key) : null;
     if (typeof v === "string" && v.trim()) return v.slice(0, 500);
   } catch (_) {}
-  return key;
+  return typeof key === "string" ? key.slice(0, 500) : "";
 }
 export function tr(key) {
   return discoveryTextOf(globalTr, key);
@@ -94,50 +129,69 @@ function useSection(loader, deps) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
-    setLoading(true);
-    setFailed(false);
+    safeCall(setLoading, true);
+    safeCall(setFailed, false);
     try {
       const data = await loader();
-      setItems(discoveryItemsOf(data));
+      safeCall(setItems, discoveryItemsOf(data));
     } catch (_) {
-      setItems([]);
-      setFailed(true);
+      safeCall(setItems, []);
+      safeCall(setFailed, true);
     } finally {
-      setLoading(false);
+      safeCall(setLoading, false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, Array.isArray(deps) ? deps : []);
-  useEffect(() => { load(); }, [load]);
+  }, Array.isArray(deps) ? deps.slice(0, 10) : []);
+  useEffect(() => { safeCall(load); }, [load]);
   return { items, loading, failed, load };
 }
 
 function SectionShell(props) {
-  const { title, Icon, iconColor, state: rawState, testID, children } = discoveryRecordOf(props);
-  const state = discoveryRecordOf(rawState);
-  const items = discoveryItemsOf(state.items);
-  const { t } = discoveryRecordOf(useI18n());
+  const rec = discoveryRecordOf(props);
+  const title = safeGet(rec, "title");
+  const Icon = safeGet(rec, "Icon");
+  const iconColor = safeGet(rec, "iconColor");
+  const state = discoveryRecordOf(safeGet(rec, "state"));
+  const rawTestID = safeGet(rec, "testID");
+  const testID = typeof rawTestID === "string" && rawTestID.length <= 64
+    ? rawTestID : "home-section";
+  const children = safeGet(rec, "children");
+  const items = discoveryItemsOf(safeGet(state, "items"));
+  const t = safeGet(hookOf(useI18n), "t");
   const tr = (key) => discoveryTextOf(t, key);
-  const palette = discoveryRecordOf(discoveryRecordOf(useThemeMode()).palette);
+  const palette = discoveryRecordOf(safeGet(hookOf(useThemeMode), "palette"));
   const IconComp = Icon && (typeof Icon === "function" || typeof Icon === "object") ? Icon : Film;
-  const retry = typeof state.load === "function" ? state.load : undefined;
+  const retry = discoveryRetryOf(state);
+  const titleText = discoveryTitleOf(title);
+  const errorText = tr("تعذر تحميل هذا القسم");
+  const retryLabel = tr("إعادة المحاولة");
+  const emptyText = tr("لا توجد إعلانات هنا بعد");
+  const loading = safeGet(state, "loading") === true;
+  const failed = safeGet(state, "failed") === true;
+  const primary = discoveryColorOf(safeGet(colors, "primary"));
   return (
     <View style={s.section} testID={testID}>
       <View style={s.head}>
         <IconComp size={17} color={discoveryColorOf(iconColor)} />
-        <Text style={[s.title, { color: discoveryColorOf(palette.text) }]}>{discoveryTitleOf(title)}</Text>
+        <Text style={[s.title, { color: discoveryColorOf(safeGet(palette, "text")) }]}
+          accessibilityRole="text" accessibilityLabel={titleText}>{titleText}</Text>
       </View>
-      {state.loading === true ? (
-        <ActivityIndicator color={discoveryColorOf(colors?.primary)} style={{ paddingVertical: 22 }} testID={`${testID}-loading`} />
-      ) : state.failed === true ? (
+      {loading ? (
+        <ActivityIndicator color={primary} style={{ paddingVertical: 22 }} testID={`${testID}-loading`} />
+      ) : failed ? (
         <View style={s.stateRow} testID={`${testID}-error`}>
-          <Text style={[s.stateText, { color: discoveryColorOf(palette.textMuted) }]}>{tr("تعذر تحميل هذا القسم")}</Text>
-          <TouchableOpacity onPress={retry} testID={`${testID}-retry`}>
-            <Text style={s.retryText}>{tr("إعادة المحاولة")}</Text>
+          <Text style={[s.stateText, { color: discoveryColorOf(safeGet(palette, "textMuted")) }]}
+            accessibilityRole="text" accessibilityLabel={errorText}>{errorText}</Text>
+          <TouchableOpacity onPress={retry} testID={`${testID}-retry`}
+            accessibilityRole="button" accessibilityLabel={retryLabel}
+            accessibilityState={{ disabled: !retry }}>
+            <Text style={s.retryText}>{retryLabel}</Text>
           </TouchableOpacity>
         </View>
       ) : items.length === 0 ? (
-        <Text style={[s.stateText, s.statePad, { color: discoveryColorOf(palette.textMuted) }]} testID={`${testID}-empty`}>
-          {tr("لا توجد إعلانات هنا بعد")}
+        <Text style={[s.stateText, s.statePad, { color: discoveryColorOf(safeGet(palette, "textMuted")) }]} testID={`${testID}-empty`}
+          accessibilityRole="text" accessibilityLabel={emptyText}>
+          {emptyText}
         </Text>
       ) : children}
     </View>
@@ -145,11 +199,11 @@ function SectionShell(props) {
 }
 
 function ListingRail(props) {
-  const items = discoveryItemsOf(discoveryRecordOf(props).items);
+  const items = discoveryItemsOf(safeGet(discoveryRecordOf(props), "items"));
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail}>
       {items.slice(0, 10).map((item) => (
-        <View key={discoveryIdOf(item.id)} style={s.railCard}>
+        <View key={discoveryIdOf(safeGet(item, "id"))} style={s.railCard}>
           <ListingCard listing={item} />
         </View>
       ))}
@@ -158,58 +212,58 @@ function ListingRail(props) {
 }
 
 export default function HomeDiscovery() {
-  const { t } = discoveryRecordOf(useI18n());
+  const t = safeGet(hookOf(useI18n), "t");
   const tr = (key) => discoveryTextOf(t, key);
-  const { user } = discoveryRecordOf(useAuth());
-  const authUser = discoveryRecordOf(user);
-  const signedIn = Object.keys(authUser).length > 0;
-  const { dataVersion } = discoveryRecordOf(useCountry());
-  const palette = discoveryRecordOf(discoveryRecordOf(useThemeMode()).palette);
-  const nav = discoveryRecordOf(useNavigation());
+  const authUser = discoveryRecordOf(safeGet(hookOf(useAuth), "user"));
+  const signedIn = safeKeysLen(authUser) > 0;
+  const dataVersion = safeGet(hookOf(useCountry), "dataVersion");
+  const palette = discoveryRecordOf(safeGet(hookOf(useThemeMode), "palette"));
+  const nav = hookOf(useNavigation);
+  const primary = discoveryColorOf(safeGet(colors, "primary"));
+  const storiesTitle = tr("قصص حية");
+  const fetchData = async (path, limit) => {
+    const get = safeGet(api, "get");
+    if (typeof get !== "function") throw new Error("api");
+    const res = await get.call(api, path, { params: { limit } });
+    return safeGet(res, "data");
+  };
 
-  const stories = useSection(async () => {
-    const { data } = await api.get("/listings/stories", { params: { limit: 20 } });
-    return data;
-  }, [dataVersion]);
-  const trending = useSection(async () => {
-    const { data } = await api.get("/listings/trending", { params: { limit: 10 } });
-    return data;
-  }, [dataVersion]);
-  const recommended = useSection(async () => {
-    const { data } = await api.get("/listings/recommended", { params: { limit: 10 } });
-    return data;
-  }, [dataVersion]);
+  const stories = useSection(() => fetchData("/listings/stories", 20), [dataVersion]);
+  const trending = useSection(() => fetchData("/listings/trending", 10), [dataVersion]);
+  const recommended = useSection(() => fetchData("/listings/recommended", 10), [dataVersion]);
   const recent = useSection(async () => {
     if (!signedIn) return [];
-    const { data } = await api.get("/listings/recent", { params: { limit: 10 } });
-    return data;
-  }, [dataVersion, discoveryIdOf(authUser.id)]);
+    return fetchData("/listings/recent", 10);
+  }, [dataVersion, discoveryIdOf(safeGet(authUser, "id"))]);
 
   return (
     <View testID="home-discovery">
-      <SectionShell title={tr("قصص حية")} Icon={Film} iconColor="#EC4899" state={stories} testID="home-stories">
+      <SectionShell title={storiesTitle} Icon={Film} iconColor="#EC4899" state={stories} testID="home-stories">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail}>
-          {discoveryItemsOf(stories.items).slice(0, 12).map((item) => {
-            const cover = discoveryCoverOf(item);
-            const coverUri = cover ? thumbUrl(cover, 200) : null;
+          {discoveryItemsOf(safeGet(stories, "items")).slice(0, 12).map((item) => {
+            const coverUri = discoveryCoverUriOf(item);
+            const storyId = discoveryIdOf(safeGet(item, "id"));
+            const storyTitle = discoveryTitleOf(safeGet(item, "title"));
+            const storyLabel = storyTitle || storiesTitle;
             return (
               <TouchableOpacity
-                key={discoveryIdOf(item.id)}
+                key={storyId}
                 style={s.storyItem}
                 activeOpacity={0.85}
-                onPress={() => { if (typeof nav.navigate === "function") nav.navigate("ReelsTab"); }}
-                testID={`home-story-${discoveryIdOf(item.id)}`}
+                onPress={() => discoveryNavigateOf(nav)}
+                accessibilityRole="button" accessibilityLabel={storyLabel}
+                testID={`home-story-${storyId}`}
               >
                 <View style={s.storyRing}>
                    {(typeof coverUri === "string" && coverUri) ? (
-                    <Image source={{ uri: coverUri }} style={s.storyImg} />
+                    <Image source={{ uri: coverUri }} style={s.storyImg} accessibilityRole="image" accessibilityLabel={storyLabel} />
                   ) : (
                     <View style={[s.storyImg, s.storyPlaceholder]}>
                       <Film size={22} color="#EC4899" />
                     </View>
                   )}
                 </View>
-                <Text style={[s.storyLabel, { color: discoveryColorOf(palette.text) }]} numberOfLines={1}>{discoveryTitleOf(item.title)}</Text>
+                <Text style={[s.storyLabel, { color: discoveryColorOf(safeGet(palette, "text")) }]} numberOfLines={1}>{storyTitle}</Text>
               </TouchableOpacity>
             );
           })}
@@ -217,16 +271,16 @@ export default function HomeDiscovery() {
       </SectionShell>
 
       <SectionShell title={tr("الأكثر رواجًا")} Icon={Flame} iconColor="#EF4444" state={trending} testID="home-trending">
-        <ListingRail items={trending.items} />
+        <ListingRail items={safeGet(trending, "items")} />
       </SectionShell>
 
-      <SectionShell title={tr("مقترح لك")} Icon={Sparkles} iconColor={discoveryColorOf(colors?.primary)} state={recommended} testID="home-recommended">
-        <ListingRail items={recommended.items} />
+      <SectionShell title={tr("مقترح لك")} Icon={Sparkles} iconColor={primary} state={recommended} testID="home-recommended">
+        <ListingRail items={safeGet(recommended, "items")} />
       </SectionShell>
 
       {signedIn && (
-        <SectionShell title={tr("شاهدت مؤخرًا")} Icon={Clock} iconColor={discoveryColorOf(colors?.primary)} state={recent} testID="home-recent">
-          <ListingRail items={recent.items} />
+        <SectionShell title={tr("شاهدت مؤخرًا")} Icon={Clock} iconColor={primary} state={recent} testID="home-recent">
+          <ListingRail items={safeGet(recent, "items")} />
         </SectionShell>
       )}
     </View>
@@ -242,7 +296,7 @@ const s = StyleSheet.create({
   stateRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 14 },
   stateText: { fontSize: 12.5 },
   statePad: { paddingHorizontal: 12, paddingVertical: 14 },
-  retryText: { color: discoveryColorOf(colors?.primary), fontWeight: "900", fontSize: 12.5 },
+  retryText: { color: discoveryColorOf(safeGet(colors, "primary")), fontWeight: "900", fontSize: 12.5 },
   storyItem: { width: 74, alignItems: "center", gap: 5 },
   storyRing: {
     width: 66, height: 66, borderRadius: 999, borderWidth: 2.5,
