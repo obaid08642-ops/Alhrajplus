@@ -1,8 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform } from "react-native";
 import api, { formatApiError } from "../api";
 import { theme, shadow } from "../theme";
 import { useI18n } from "../I18nContext";
+function goTo(navigation, route) {
+  try { if (typeof navigation?.navigate === "function") navigation.navigate(route); } catch (_) {}
+}
+function errText(e, fallback) {
+  try {
+    const m = formatApiError(e);
+    if (typeof m === "string" && m) return m;
+  } catch (_) {}
+  return fallback;
+}
 export function ForgotPasswordScreen({
   navigation
 }) {
@@ -12,20 +22,25 @@ export function ForgotPasswordScreen({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState(false);
+  const busyRef = useRef(false);
+  const aliveRef = useRef(true);
+  useEffect(() => () => { aliveRef.current = false; }, []);
   const submit = async () => {
+    const cleanEmail = email.trim();
+    if (busyRef.current || !cleanEmail) return;
+    busyRef.current = true;
     setErr("");
     setBusy(true);
     try {
-      const {
-        data
-      } = await api.post("/auth/forgot-password", {
-        email
+      await api.post("/auth/forgot-password", {
+        email: cleanEmail
       });
-      setDone(true);
+      if (aliveRef.current) setDone(true);
     } catch (e) {
-      setErr(formatApiError(e) || t("حدث خطأ. حاول مرة أخرى."));
+      if (aliveRef.current) setErr(errText(e, t("حدث خطأ. حاول مرة أخرى.")));
     } finally {
-      setBusy(false);
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
     }
   };
   return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}><ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
@@ -34,16 +49,16 @@ export function ForgotPasswordScreen({
                 {err ? <Text style={styles.err}>{err}</Text> : null}
                 {done ? <>
                         <Text style={styles.success}>{t("تحقق من بريدك الإلكتروني للرابط")}</Text>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة تعيين كلمة المرور")} onPress={() => navigation.navigate("ResetPassword")} style={styles.btn}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة تعيين كلمة المرور")} onPress={() => goTo(navigation, "ResetPassword")} style={styles.btn}>
                             <Text style={styles.btnText}>{t("إعادة تعيين كلمة المرور")}</Text>
                         </TouchableOpacity>
                     </> : <>
                         <TextInput accessibilityLabel={t("البريد الإلكتروني")} placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address" style={styles.input} testID="mobile-forgot-email" />
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال رابط الاستعادة")} accessibilityState={{ disabled: busy || !email, busy }} onPress={submit} disabled={busy || !email} style={[styles.btn, (busy || !email) && styles.btnDisabled]} testID="mobile-forgot-submit">
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال رابط الاستعادة")} accessibilityState={{ disabled: busy || !email.trim(), busy }} onPress={submit} disabled={busy || !email.trim()} style={[styles.btn, (busy || !email.trim()) && styles.btnDisabled]} testID="mobile-forgot-submit">
                             <Text style={styles.btnText}>{busy ? "..." : t("إرسال رابط الاستعادة")}</Text>
                         </TouchableOpacity>
                     </>}
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => navigation.navigate("Login")} style={{
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goTo(navigation, "Login")} style={{
         marginTop: 12,
         alignItems: "center"
       }}>
@@ -65,20 +80,27 @@ export function ResetPasswordScreen({
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const busyRef = useRef(false);
+  const aliveRef = useRef(true);
+  useEffect(() => () => { aliveRef.current = false; }, []);
   const submit = async () => {
+    const cleanToken = token.trim();
+    if (busyRef.current || !cleanToken || pw.length < 8) return;
+    busyRef.current = true;
     setErr("");
     setBusy(true);
     try {
       await api.post("/auth/reset-password", {
-        token,
+        token: cleanToken,
         new_password: pw
       });
-      Alert.alert("تم تغيير كلمة المرور بنجاح");
-      navigation.navigate("Login");
+      Alert.alert(t("تم تغيير كلمة المرور بنجاح"));
+      goTo(navigation, "Login");
     } catch (e) {
-      setErr(formatApiError(e) || t("حدث خطأ. حاول مرة أخرى."));
+      if (aliveRef.current) setErr(errText(e, t("حدث خطأ. حاول مرة أخرى.")));
     } finally {
-      setBusy(false);
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
     }
   };
   return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}><ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
@@ -87,7 +109,7 @@ export function ResetPasswordScreen({
                 {err ? <Text style={styles.err}>{err}</Text> : null}
                 <TextInput accessibilityLabel={t("رمز التحقق")} placeholder={t("رمز التحقق")} placeholderTextColor={theme.colors.textMuted} value={token} onChangeText={setToken} autoCapitalize="none" autoCorrect={false} autoComplete="one-time-code" textContentType="oneTimeCode" style={styles.input} testID="mobile-reset-token" />
                 <TextInput accessibilityLabel={t("كلمة المرور الجديدة")} placeholder={t("كلمة المرور الجديدة")} placeholderTextColor={theme.colors.textMuted} value={pw} onChangeText={setPw} secureTextEntry autoComplete="new-password" textContentType="newPassword" style={styles.input} testID="mobile-reset-password" />
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} accessibilityState={{ disabled: busy || !token || pw.length < 8, busy }} onPress={submit} disabled={busy || !token || pw.length < 8} style={[styles.btn, (busy || !token || pw.length < 8) && styles.btnDisabled]} testID="mobile-reset-submit">
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} accessibilityState={{ disabled: busy || !token.trim() || pw.length < 8, busy }} onPress={submit} disabled={busy || !token.trim() || pw.length < 8} style={[styles.btn, (busy || !token.trim() || pw.length < 8) && styles.btnDisabled]} testID="mobile-reset-submit">
                     <Text style={styles.btnText}>{busy ? "..." : t("حفظ")}</Text>
                 </TouchableOpacity>
             </View>
@@ -101,16 +123,21 @@ export function VerifyEmailScreen({ navigation, route }) {
     const token = String(route?.params?.token || "");
     if (!token) { setState("err"); setMsg(t("رابط تأكيد غير صالح")); return; }
     let alive = true;
-    api.get("/auth/verify-email", { params: { token } })
-      .then(({ data }) => { if (alive) { setState("ok"); setMsg(data?.message || t("تم التأكيد")); } })
-      .catch((e) => { if (alive) { setState("err"); setMsg(formatApiError(e) || t("تعذر تأكيد البريد")); } });
+    (async () => {
+      try {
+        const { data } = await api.get("/auth/verify-email", { params: { token } });
+        if (alive) { setState("ok"); setMsg(typeof data?.message === "string" && data.message ? data.message : t("تم التأكيد")); }
+      } catch (e) {
+        if (alive) { setState("err"); setMsg(errText(e, t("تعذر تأكيد البريد"))); }
+      }
+    })();
     return () => { alive = false; };
   }, [route?.params?.token]); // eslint-disable-line react-hooks/exhaustive-deps
   return <View style={[styles.scroll, { justifyContent: "center" }]} testID="verify-email-screen"><View style={styles.card}>
     <Text style={styles.title}>{t("تأكيد البريد الإلكتروني")}</Text>
     {state === "loading" ? <Text style={styles.success}>{t("جاري تأكيد بريدك الإلكتروني...")}</Text>
       : <Text style={state === "ok" ? styles.success : styles.err}>{msg}</Text>}
-    <TouchableOpacity onPress={() => navigation.navigate("Login")} style={styles.btn} testID="verify-email-login-btn">
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goTo(navigation, "Login")} style={styles.btn} testID="verify-email-login-btn">
       <Text style={styles.btnText}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View></View>;

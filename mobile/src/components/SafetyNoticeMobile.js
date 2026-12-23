@@ -61,6 +61,11 @@ export default function SafetyNoticeMobile(props) {
       <View style={{ flex: 1 }}>
         <Text style={styles.text}>{t(SAFETY_NOTICE_AR)}</Text>
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={t("مركز السلامة")}
+          accessibilityState={{ disabled: typeof field(nav, "navigate") !== "function" }}
+          disabled={typeof field(nav, "navigate") !== "function"}
+          hitSlop={8}
           onPress={openSafety}
           testID={`${testID}-centre-link`}>
           <Text style={styles.link}>{t("مركز السلامة")}</Text>

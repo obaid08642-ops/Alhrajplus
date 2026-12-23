@@ -24,14 +24,33 @@ const OSM_RASTER_STYLE = {
   layers: [{ id: "osm", type: "raster", source: "osm" }],
 };
 
-function validCoordinate(item) {
-  return Number.isFinite(Number(item?.lat)) && Number.isFinite(Number(item?.lng));
+function coordOf(v, min, max) {
+  if (typeof v !== "number" && !(typeof v === "string" && v.trim())) return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
+function validCoordinate(item) {
+  return !!item && typeof item === "object" && !Array.isArray(item)
+    && coordOf(item.lat, -90, 90) !== null && coordOf(item.lng, -180, 180) !== null;
+}
+function mapRowOf(item) {
+  if (!validCoordinate(item)) return null;
+  const id = typeof item.id === "number" && Number.isSafeInteger(item.id) && item.id > 0 ? String(item.id)
+    : typeof item.id === "string" && item.id.trim() && item.id.length <= 128 ? item.id.trim() : null;
+  if (!id) return null;
+  return { id, lat: coordOf(item.lat, -90, 90), lng: coordOf(item.lng, -180, 180),
+    title: typeof item.title === "string" ? item.title.slice(0, 200) : "",
+    category: typeof item.category === "string" ? item.category.slice(0, 64) : "" };
+}
+const MAP_CATEGORIES = new Set(["", "cars", "realestate", "phones", "jobs", "services"]);
 
 export default function MapScreen() {
   const { t } = useI18n();
   const nav = useNavigation();
   const cameraRef = useRef(null);
+  const seqRef = useRef(0);
+  const centeredRef = useRef("");
+  const loadedRef = useRef(false);
   const [items, setItems] = useState([]);
   const [myPos, setMyPos] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -39,34 +58,43 @@ export default function MapScreen() {
   const [category, setCategory] = useState("");
   const [err, setErr] = useState(null);
 
+  const [reloadTick, setReloadTick] = useState(0);
   useEffect(() => {
+    const seq = ++seqRef.current;
     const timer = setTimeout(async () => {
       try {
         const params = { limit: 500 };
-        if (category) params.category = category;
-        if (query.trim()) params.q = query.trim();
+        if (MAP_CATEGORIES.has(category) && category) params.category = category;
+        if (query.trim()) params.q = query.trim().slice(0, 120);
         const { data } = await api.get("/listings/map/nearby", { params });
-        setItems(Array.isArray(data) ? data : []);
+        if (seq !== seqRef.current) return;
+        const rows = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+        setItems(rows.slice(0, 500).map(mapRowOf).filter(Boolean));
         setErr(null);
       } catch (error) {
-        setErr(error?.message || "load_failed");
-        setItems([]);
+        if (seq !== seqRef.current) return;
+        setErr("load_failed");
+        if (!loadedRef.current) setItems([]);
       } finally {
-        setLoading(false);
+        if (seq === seqRef.current) { loadedRef.current = true; setLoading(false); }
       }
     }, 350);
-    return () => clearTimeout(timer);
-  }, [category, query]);
+    return () => { clearTimeout(timer); if (seqRef.current === seq) seqRef.current++; };
+  }, [category, query, reloadTick]);
 
   useEffect(() => {
+    let alive = true;
     (async () => {
       try {
         const permission = await Location.requestForegroundPermissionsAsync();
-        if (!permission.granted) return;
+        if (!alive || !permission?.granted) return;
         const position = await Location.getCurrentPositionAsync({});
-        setMyPos({ lat: position.coords.latitude, lng: position.coords.longitude });
+        const lat = coordOf(position?.coords?.latitude, -90, 90);
+        const lng = coordOf(position?.coords?.longitude, -180, 180);
+        if (alive && lat !== null && lng !== null) setMyPos({ lat, lng });
       } catch (_) {}
     })();
+    return () => { alive = false; };
   }, []);
 
   const visibleItems = useMemo(() => {
@@ -94,8 +122,13 @@ export default function MapScreen() {
 
   const center = useMemo(() => myPos || (visibleItems[0] ? { lat: Number(visibleItems[0].lat), lng: Number(visibleItems[0].lng) } : RIYADH), [myPos, visibleItems]);
   useEffect(() => {
-    cameraRef.current?.easeTo?.({ center: [center.lng, center.lat], zoom: 11, duration: 450, easing: "ease" });
-  }, [center.lat, center.lng]);
+    // Ease only for my position / first result — re-centering on every
+    // filter change fought the user's own pan/zoom.
+    const key = myPos ? `me:${center.lat},${center.lng}` : visibleItems[0] ? "first" : "";
+    if (!key || centeredRef.current === key) return;
+    centeredRef.current = key;
+    try { cameraRef.current?.easeTo?.({ center: [center.lng, center.lat], zoom: 11, duration: 450, easing: "ease" }); } catch (_) {}
+  }, [center.lat, center.lng, myPos, visibleItems]);
 
   const openListing = useCallback(event => {
     const feature = event?.nativeEvent?.features?.[0];
@@ -103,12 +136,15 @@ export default function MapScreen() {
     // navigate to a bogus listing id (the cluster's own feature id).
     if (feature?.properties?.point_count) {
       const coords = feature.geometry?.coordinates;
-      if (coords) cameraRef.current?.easeTo?.({
-        center: coords, zoom: 13, duration: 450, easing: "ease" });
+      const lng = Array.isArray(coords) ? coordOf(coords[0], -180, 180) : null;
+      const lat = Array.isArray(coords) ? coordOf(coords[1], -90, 90) : null;
+      if (lng !== null && lat !== null) { try { cameraRef.current?.easeTo?.({ center: [lng, lat], zoom: 13, duration: 450, easing: "ease" }); } catch (_) {} }
       return;
     }
-    const id = feature?.properties?.id;
-    if (id) nav.navigate("ListingDetail", { id: String(id) });
+    const rawId = feature?.properties?.id;
+    const id = typeof rawId === "number" && Number.isSafeInteger(rawId) && rawId > 0 ? String(rawId)
+      : typeof rawId === "string" && rawId.trim() && rawId.length <= 128 ? rawId.trim() : null;
+    if (id) { try { nav?.navigate?.("ListingDetail", { id }); } catch (_) {} }
   }, [nav]);
 
   if (loading) {
@@ -125,10 +161,10 @@ export default function MapScreen() {
       <Text style={styles.sub}>{visibleItems.length} {t("إعلان بالقرب منك")}</Text>
       <View style={styles.searchRow}>
         <SearchIcon size={16} color={theme.colors.primary} />
-        <TextInput value={query} onChangeText={setQuery} placeholder={t("ابحث في الخريطة...")} placeholderTextColor="#94A3B8" style={styles.searchInput} testID="map-search-input" returnKeyType="search" />
+        <TextInput value={query} onChangeText={(v) => setQuery(typeof v === "string" ? v.slice(0, 120) : "")} placeholder={t("ابحث في الخريطة...")} placeholderTextColor="#94A3B8" style={styles.searchInput} testID="map-search-input" returnKeyType="search" maxLength={120} accessibilityLabel={t("ابحث في الخريطة...")} />
       </View>
       <View style={styles.chipsRow}>
-        {chips.map(([value, label]) => <TouchableOpacity key={value || "all"} onPress={() => setCategory(value)} style={[styles.chip, category === value && styles.chipActive]} accessibilityRole="button"><Text style={[styles.chipText, category === value && styles.chipTextActive]}>{label}</Text></TouchableOpacity>)}
+        {chips.map(([value, label]) => <TouchableOpacity key={value || "all"} onPress={() => setCategory(MAP_CATEGORIES.has(value) ? value : "")} style={[styles.chip, category === value && styles.chipActive]} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: category === value }}><Text style={[styles.chipText, category === value && styles.chipTextActive]}>{label}</Text></TouchableOpacity>)}
       </View>
     </View>
     <View style={styles.mapWrap}>
@@ -142,7 +178,8 @@ export default function MapScreen() {
         </GeoJSONSource>
         {myPos && <GeoJSONSource id="my-location" data={{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [myPos.lng, myPos.lat] } }}><Layer id="my-location-ring" type="circle" paint={{ "circle-radius": 15, "circle-color": theme.colors.brandSky, "circle-opacity": 0.22 }} /><Layer id="my-location-core" type="circle" paint={{ "circle-radius": 7, "circle-color": theme.colors.brandSky, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 3 }} /></GeoJSONSource>}
       </Map>
-      {err && <View style={styles.error}><Text style={styles.errorText}>{t("تعذر تحديث الخريطة، حاول مرة أخرى.")}</Text></View>}
+      {err ? <View style={styles.error}><Text style={styles.errorText}>{t("تعذر تحديث الخريطة، حاول مرة أخرى.")}</Text><TouchableOpacity onPress={() => { setErr(null); setReloadTick((n) => n + 1); }} accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")}><Text style={styles.errorText}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>
+      : visibleItems.length === 0 ? <View style={styles.error}><Text style={styles.errorText}>{t("لا توجد إعلانات في هذه المنطقة")}</Text></View> : null}
     </View>
     <StandaloneFloatingTabBar />
   </SafeAreaView>;

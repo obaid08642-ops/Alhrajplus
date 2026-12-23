@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { CheckCircle2, Eye, EyeOff, Flag, Trash2 } from "lucide-react-native";
 import api from "../api";
@@ -86,50 +86,59 @@ export default function PublicRepliesMobile(props) {
     const [busy, setBusy] = useState(false);
     const [answerDrafts, setAnswerDrafts] = useState({});
     const [answerBusy, setAnswerBusy] = useState("");
+    const [loading, setLoading] = useState(true);
+    const seqRef = useRef(0); const moreRef = useRef(false);
+    const submitRef = useRef(false); const answerRef = useRef(""); const actRef = useRef(false);
+    const countRef = useRef(0);
     const listingId = replyIdOf(listing.id);
     const countryCode = replyCountryOf(listing.country_code);
     const isSeller = !!user && replyIdOf(user.id) !== null && replyIdOf(user.id) === replyIdOf(listing.user_id);
 
     const load = useCallback(async (offset = 0) => {
-        if (!listingId) return;
+        if (!listingId) { setLoading(false); return []; }
+        const seq = ++seqRef.current;
         try {
             const safeOffset = typeof offset === "number" && Number.isFinite(offset) ? Math.min(100000, Math.max(0, Math.floor(offset))) : 0;
             const { data } = await api.get(`/listings/${encodeURIComponent(listingId)}/questions`, {
                 params: { ...(countryCode ? { country_code: countryCode } : {}),
                           offset: safeOffset },
             });
+            if (seq !== seqRef.current) return [];
             const page = replyRowsOf(replyRecordOf(data).items);
-            setItems((prev) => safeOffset
-                ? [...prev, ...page.filter((q) => !prev.some((x) => x.id === q.id))]
-                : page);
+            setItems((prev) => {
+                const next = safeOffset ? [...prev, ...page.filter((q) => !prev.some((x) => x.id === q.id))] : page;
+                countRef.current = next.length; return next;
+            });
             setTotal(replyTotalOf(replyRecordOf(data).total));
             setHasMore(replyRecordOf(data).has_more === true);
             setError("");
             return page;
         } catch (e) {
+            if (seq !== seqRef.current) return [];
             setError(replyErrorOf(e, t("تعذر تحميل الأسئلة")));
             return [];
         } finally {
-            setLoadingMore(false);
+            if (seq === seqRef.current) { setLoading(false); setLoadingMore(false); moreRef.current = false; }
         }
     }, [listingId, countryCode]);
 
     const loadMore = () => {
-        if (loadingMore) return;
+        if (moreRef.current || !hasMore) return;
+        moreRef.current = true;
         setLoadingMore(true);
-        load(items.length);
+        load(countRef.current);
     };
 
     useEffect(() => { load(); }, [load]);
 
     const submitQuestion = async () => {
-        const text = questionText.trim();
-        if (!text || busy) return;
+        const text = replyTextOf(questionText, 500).trim();
+        if (!text || !listingId || submitRef.current) return;
+        submitRef.current = true;
         const client_question_id = clientId || `mobile-question-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         setClientId(client_question_id);
         setBusy(true);
         try {
-            if (!listingId) return;
             const { data } = await api.post(`/listings/${encodeURIComponent(listingId)}/questions`,
                 { text, client_question_id },
                 { params: countryCode ? { country_code: countryCode } : {} });
@@ -145,15 +154,15 @@ export default function PublicRepliesMobile(props) {
         } catch (e) {
             setError(replyErrorOf(e, t("تعذر إرسال السؤال")));
         } finally {
-            setBusy(false);
+            submitRef.current = false; setBusy(false);
         }
     };
 
     const submitAnswer = async (question) => {
         const qid = replyIdOf(replyRecordOf(question).id);
         const text = replyTextOf(answerDrafts[qid], 1000).trim();
-        if (!qid || !text || answerBusy) return;
-        setAnswerBusy(qid);
+        if (!qid || !text || answerRef.current) return;
+        answerRef.current = qid; setAnswerBusy(qid);
         try {
             const { data } = await api.post(`/listing-questions/${encodeURIComponent(qid)}/answer`, { text });
             if (replyRecordOf(replyRecordOf(data).answer).status === "pending") Alert.alert(t("تم"), t("تم إرسال إجابتك وهي بانتظار المراجعة"));
@@ -162,13 +171,16 @@ export default function PublicRepliesMobile(props) {
         } catch (e) {
             setError(replyErrorOf(e, t("تعذر إرسال الإجابة")));
         } finally {
-            setAnswerBusy("");
+            answerRef.current = ""; setAnswerBusy("");
         }
     };
 
     const act = async (fn) => {
+        if (actRef.current || typeof fn !== "function") return;
+        actRef.current = true;
         try { await fn(); await load(); }
         catch (e) { setError(replyErrorOf(e, t("تعذر تحميل الأسئلة"))); }
+        finally { actRef.current = false; }
     };
     const hide = (q) => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.post(`/listing-questions/${encodeURIComponent(id)}/hide`)); };
     const unhide = (q) => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.post(`/listing-questions/${encodeURIComponent(id)}/unhide`)); };
@@ -176,7 +188,10 @@ export default function PublicRepliesMobile(props) {
         { text: t("إلغاء"), style: "cancel" },
         { text: t("حذف"), style: "destructive", onPress: () => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.delete(`/listing-questions/${encodeURIComponent(id)}`)); } },
     ]);
-    const removeAnswer = (q) => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.delete(`/listing-questions/${encodeURIComponent(id)}/answer`)); };
+    const removeAnswer = (q) => Alert.alert(t("حذف"), t("هل تريد حذف سؤالك؟"), [
+        { text: t("إلغاء"), style: "cancel" },
+        { text: t("حذف"), style: "destructive", onPress: () => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.delete(`/listing-questions/${encodeURIComponent(id)}/answer`)); } },
+    ]);
     const report = (q, target) => Alert.alert(t("الإبلاغ عن السؤال"), t("تم استلام بلاغك"), [
         { text: t("إلغاء"), style: "cancel" },
         { text: t("إبلاغ"), style: "destructive", onPress: () => act(async () => {
@@ -191,28 +206,28 @@ export default function PublicRepliesMobile(props) {
             <Text style={styles.sectionTitle}>{t("أسئلة وأجوبة")}{total ? ` (${total})` : ""}</Text>
             {!isSeller && (user ? (
                 <View style={styles.composer}>
-                    <TextInput value={questionText} onChangeText={setQuestionText} maxLength={500}
+                    <TextInput value={questionText} onChangeText={(v) => setQuestionText(replyTextOf(v, 500))} maxLength={500} accessibilityLabel={t("اسأل البائع سؤالًا عامًا...")}
                         placeholder={t("اسأل البائع سؤالًا عامًا...")}
                         placeholderTextColor={theme.colors.textMuted}
                         style={styles.input} multiline testID="mobile-question-input" />
-                    <TouchableOpacity onPress={submitQuestion} disabled={busy || !questionText.trim()}
+                    <TouchableOpacity onPress={submitQuestion} accessibilityRole="button" accessibilityLabel={t("إرسال السؤال")} accessibilityState={{ disabled: busy || !questionText.trim(), busy }} disabled={busy || !questionText.trim()}
                         style={[styles.submit, (busy || !questionText.trim()) && { opacity: 0.5 }]}
                         testID="mobile-question-submit">
                         <Text style={styles.submitText}>{busy ? t("جارٍ النشر...") : t("إرسال السؤال")}</Text>
                     </TouchableOpacity>
                 </View>
             ) : (
-                <TouchableOpacity onPress={() => { try { navigation?.navigate?.("Login"); } catch (_) {} }} style={styles.login}>
+                <TouchableOpacity onPress={() => { try { navigation?.navigate?.("Login"); } catch (_) {} }} accessibilityRole="button" accessibilityLabel={t("سجل الدخول لطرح سؤال")} style={styles.login}>
                     <Text style={styles.loginText}>{t("سجل الدخول لطرح سؤال")}</Text>
                 </TouchableOpacity>
             ))}
             {error ? (
                 <View style={styles.errorRow}>
                     <Text style={styles.errorText}>{error}</Text>
-                    <TouchableOpacity onPress={load}><Text style={styles.retry}>{t("إعادة المحاولة")}</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={() => load()} accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")}><Text style={styles.retry}>{t("إعادة المحاولة")}</Text></TouchableOpacity>
                 </View>
             ) : null}
-            {items.length === 0 && !error ? (
+            {items.length === 0 && !error && !loading ? (
                 <Text style={styles.empty}>{t("لا توجد أسئلة بعد")}{!isSeller ? ` — ${t("كن أول من يسأل البائع عن هذا الإعلان")}` : ""}</Text>
             ) : items.map((q) => (
                 <View key={q.id} style={[styles.card, focusQuestionId === q.id && styles.focused]}>
@@ -237,12 +252,12 @@ export default function PublicRepliesMobile(props) {
                     {isSeller && q.status === "approved" && (
                         <View style={styles.composer}>
                             <TextInput value={replyTextOf(answerDrafts[q.id], 1000)}
-                                onChangeText={(v) => setAnswerDrafts((d) => ({ ...d, [q.id]: v }))}
+                                onChangeText={(v) => setAnswerDrafts((d) => ({ ...d, [q.id]: replyTextOf(v, 1000) }))} accessibilityLabel={t("اكتب إجابتك للجميع...")}
                                 maxLength={1000} placeholder={t("اكتب إجابتك للجميع...")}
                                 placeholderTextColor={theme.colors.textMuted}
                                 style={[styles.input, styles.answerInput]} multiline
                                 testID={`mobile-answer-input-${q.id}`} />
-                            <TouchableOpacity onPress={() => submitAnswer(q)}
+                            <TouchableOpacity onPress={() => submitAnswer(q)} accessibilityRole="button" accessibilityLabel={t("إرسال الإجابة")} accessibilityState={{ disabled: answerBusy === q.id || !replyTextOf(answerDrafts[q.id], 1000).trim(), busy: answerBusy === q.id }}
                                 disabled={answerBusy === q.id || !replyTextOf(answerDrafts[q.id], 1000).trim()}
                                 style={[styles.submit, (answerBusy === q.id || !replyTextOf(answerDrafts[q.id], 1000).trim()) && { opacity: 0.5 }]}
                                 testID={`mobile-answer-submit-${q.id}`}>
@@ -253,32 +268,32 @@ export default function PublicRepliesMobile(props) {
                     {user && (
                         <View style={styles.actions}>
                             {isSeller && q.status === "approved" && (
-                                <TouchableOpacity onPress={() => hide(q)} style={styles.action}>
+                                <TouchableOpacity onPress={() => hide(q)} accessibilityRole="button" accessibilityLabel={t("إخفاء السؤال")} style={styles.action}>
                                     <EyeOff size={14} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("إخفاء السؤال")}</Text>
                                 </TouchableOpacity>
                             )}
                             {isSeller && q.status === "hidden" && (
-                                <TouchableOpacity onPress={() => unhide(q)} style={styles.action}>
+                                <TouchableOpacity onPress={() => unhide(q)} accessibilityRole="button" accessibilityLabel={t("إظهار السؤال")} style={styles.action}>
                                     <Eye size={14} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("إظهار السؤال")}</Text>
                                 </TouchableOpacity>
                             )}
                             {isSeller && q.answer ? (
-                                <TouchableOpacity onPress={() => removeAnswer(q)} style={styles.action}>
+                                <TouchableOpacity onPress={() => removeAnswer(q)} accessibilityRole="button" accessibilityLabel={t("حذف")} style={styles.action}>
                                     <Trash2 size={14} color="#DC2626" /><Text style={[styles.actionText, { color: "#DC2626" }]}>{t("حذف")}</Text>
                                 </TouchableOpacity>
                             ) : null}
                             {replyIdOf(user.id) !== null && replyIdOf(user.id) === q.asker_id && (
-                                <TouchableOpacity onPress={() => remove(q)} style={styles.action}>
+                                <TouchableOpacity onPress={() => remove(q)} accessibilityRole="button" accessibilityLabel={t("حذف السؤال")} style={styles.action}>
                                     <Trash2 size={14} color="#DC2626" /><Text style={[styles.actionText, { color: "#DC2626" }]}>{t("حذف السؤال")}</Text>
                                 </TouchableOpacity>
                             )}
                             {replyIdOf(user.id) !== q.asker_id && q.status === "approved" && (
-                                <TouchableOpacity onPress={() => report(q, "question")} style={styles.action}>
+                                <TouchableOpacity onPress={() => report(q, "question")} accessibilityRole="button" accessibilityLabel={t("الإبلاغ عن السؤال")} style={styles.action}>
                                     <Flag size={14} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("الإبلاغ عن السؤال")}</Text>
                                 </TouchableOpacity>
                             )}
                             {!isSeller && q.answer?.status === "approved" && (
-                                <TouchableOpacity onPress={() => report(q, "answer")} style={styles.action}>
+                                <TouchableOpacity onPress={() => report(q, "answer")} accessibilityRole="button" accessibilityLabel={t("إبلاغ")} style={styles.action}>
                                     <Flag size={14} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("إبلاغ")}</Text>
                                 </TouchableOpacity>
                             )}
@@ -287,7 +302,7 @@ export default function PublicRepliesMobile(props) {
                 </View>
             ))}
             {hasMore ? (
-                <TouchableOpacity onPress={loadMore} disabled={loadingMore}
+                <TouchableOpacity onPress={loadMore} accessibilityRole="button" accessibilityLabel={t("عرض المزيد")} accessibilityState={{ disabled: loadingMore, busy: loadingMore }} disabled={loadingMore}
                     style={[styles.login, loadingMore && { opacity: 0.5 }]}
                     testID="mobile-questions-more">
                     <Text style={styles.loginText}>

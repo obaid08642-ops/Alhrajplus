@@ -14,12 +14,12 @@ import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useMoneyFormatter } from "./DecisionNumbersMobile";
 
-export const RESPONSE_BUCKET_LABELS = {
+export const RESPONSE_BUCKET_LABELS = Object.freeze({
     within_hour: "يرد عادة خلال ساعة", // i18n-data: t() key
     same_day: "يرد عادة في نفس اليوم", // i18n-data: t() key
     within_day: "يرد عادة خلال يوم", // i18n-data: t() key
     slower: "يرد عادة بعد أكثر من يوم", // i18n-data: t() key
-};
+});
 
 function field(obj, key) {
     try {
@@ -57,8 +57,10 @@ export function responseTimeView(data) {
     const raw = field(data, "samples");
     const n = typeof raw === "number" ? raw
         : (typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN);
+    const labelKey = RESPONSE_BUCKET_LABELS[bucket];
+    if (typeof labelKey !== "string" || !labelKey) return null;
     return {
-        labelKey: RESPONSE_BUCKET_LABELS[bucket],
+        labelKey,
         samples: Number.isSafeInteger(n) && n > 0 ? n : null,
     };
 }
@@ -93,12 +95,15 @@ export function SellerResponseTimeLineMobile({ data } = {}) {
     const view = responseTimeView(data);
     if (!view) return null;
     const { labelKey, samples } = view;
+    const label = t(labelKey);
+    const samplesLabel = samples !== null ? `(${fmt(samples)} ${t("محادثة")})` : "";
     return (
-        <View testID="seller-response-time" style={s.row}>
+        <View testID="seller-response-time" style={s.row} accessible
+            accessibilityLabel={samplesLabel ? `${label} ${samplesLabel}` : label}>
             <MessageCircle size={14} color={colorOf("primaryHover", "#0A84FF")} />
-            <Text style={s.label}>{t(labelKey)}</Text>
+            <Text style={s.label}>{label}</Text>
             {samples !== null && (
-                <Text style={s.samples}>({fmt(samples)} {t("محادثة")})</Text>
+                <Text style={s.samples}>{samplesLabel}</Text>
             )}
         </View>
     );
@@ -106,6 +111,6 @@ export function SellerResponseTimeLineMobile({ data } = {}) {
 
 const s = StyleSheet.create({
     row: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
-    label: { fontSize: 12, fontWeight: "800", color: colorOf("text", "#111111") },
+    label: { fontSize: 12, fontWeight: "800", color: colorOf("text", "#111111"), flexShrink: 1 },
     samples: { fontSize: 12, color: colorOf("textMuted", "#666666") },
 });

@@ -8,139 +8,152 @@ import api from "../api";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
+
+const safeGet=(o,k)=>{try{return o&&typeof o==="object"?o[k]:undefined;}catch(_){return undefined;}};
+const asObj=(v)=>v&&typeof v==="object"&&!Array.isArray(v)?v:null;
+const str=(v,max)=>typeof v==="string"?v.slice(0,max):"";
+const idVal=(v)=>{if(typeof v==="number"&&Number.isFinite(v))return v;if(typeof v==="string"&&v.trim())return v.trim().slice(0,128);return null;};
+const tryCall=(fn,fb)=>{try{const v=fn();return v===undefined?fb:v;}catch(_){return fb;}};
+const callApi=(fn)=>{try{return Promise.resolve(fn());}catch(e){return Promise.reject(e);}};
+const clampNum=(v,min,max,fb)=>{const n=typeof v==="number"?v:(typeof v==="string"&&v.trim()?Number(v):NaN);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fb;};
+const detailText=(e,fb)=>{const d=str(safeGet(safeGet(safeGet(e,"response"),"data"),"detail"),300);return d||fb;};
+const safeT=(ctx)=>{const raw=safeGet(asObj(ctx),"t");return typeof raw==="function"?(k)=>{if(typeof k!=="string")return "";const v=tryCall(()=>raw(k),k);return typeof v==="string"&&v?v:k;}:(k)=>typeof k==="string"?k:"";};
+const safeAlert=(...a)=>{tryCall(()=>Alert.alert(...a),undefined);};
+const safeNav=(nav,route,params)=>{tryCall(()=>{const fn=safeGet(asObj(nav),"navigate");if(typeof fn==="function")fn.call(nav,route,params);},undefined);};
+
+const safeColors=tryCall(()=>({...asObj(colors)}),{});
+const platformOS=str(tryCall(()=>Platform.OS,""),16);
+const cleanMessages=(v)=>{if(!Array.isArray(v))return[];const out=[];for(let i=0;i<v.length&&out.length<100;i++){let raw;try{raw=v[i];}catch(_){continue;}const o=asObj(raw);if(!o)continue;const role=safeGet(o,"role");const text=safeGet(o,"text");if((role==="user"||role==="assistant")&&typeof text==="string")out.push({role,text:text.slice(0,4000),created_at:str(safeGet(o,"created_at"),64)||null});}return out;};
+const storageGet=async(k)=>{try{const v=await AsyncStorage.getItem(k);return typeof v==="string"?v:null;}catch(_){return null;}};
+const storageSet=async(k,v)=>{try{await AsyncStorage.setItem(k,str(v,200000));}catch(_){}};
+const storageRemove=async(k)=>{try{await AsyncStorage.removeItem(k);}catch(_){}};
 const SESSION_KEY = "hp_ai_session_id";
 const HIST_KEY = "hp_ai_history";
 async function getSessionId() {
-  // Server-issued ids only (round 9): stored id or null; send()
-  // persists the id the server returns.
-  return (await AsyncStorage.getItem(SESSION_KEY).catch(() => null)) || null;
+  const sid=await storageGet(SESSION_KEY);
+  return sid?sid.slice(0,128):null;
 }
 const SUGGESTION_KEYS = ["كيف أنشر إعلاناً جديداً؟", "ما متوسط سعر سيارة كامري 2020؟", "هل البيع آمن؟ نصائح للحماية من الاحتيال"];
 export default function AIAssistantScreen() {
-  const { t } = useI18n();
-  const { palette } = useThemeMode();
-  
-  const SUGGESTIONS = SUGGESTION_KEYS.map(k => t(k));
-  const [messages, setMessages] = useState([]);
-  const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyError, setHistoryError] = useState("");
-  const listRef = useRef(null);
-  // Server history (GET /ai/assistant/history?session_id=) is authoritative
-  // when it has rows; the on-device copy is the offline fallback.
-  const loadServerHistory = async () => {
-    setHistoryLoading(true);
-    setHistoryError("");
-    try {
-      const sid = await AsyncStorage.getItem(SESSION_KEY);
-      if (!sid) return [];
-      const { data } = await api.get("/ai/assistant/history", { params: { session_id: sid, limit: 100 } });
-      const rows = (Array.isArray(data) ? data : [])
-        .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string")
-        .map(m => ({ role: m.role, text: m.text, created_at: m.created_at || null }));
-      if (rows.length) setMessages(rows);
+  const t=safeT(tryCall(()=>useI18n(),null));
+  const themeCtx=asObj(tryCall(()=>useThemeMode(),null));
+  const palette=asObj(safeGet(themeCtx,"palette"))||{};
+  const SUGGESTIONS=SUGGESTION_KEYS.map(k=>str(t(k),300));
+  const [messagesRaw,setMessages]=useState([]);
+  const [inputRaw,setInput]=useState("");
+  const [busyRaw,setBusy]=useState(false);
+  const [historyOpenRaw,setHistoryOpen]=useState(false);
+  const [historyLoadingRaw,setHistoryLoading]=useState(false);
+  const [historyErrorRaw,setHistoryError]=useState("");
+  const listRef=useRef(null);
+  const sendRef=useRef(false);
+  const historyRef=useRef(false);
+  const deleteRef=useRef(false);
+  const messages=cleanMessages(messagesRaw);
+  const input=str(inputRaw,2000);
+  const busy=busyRaw===true;
+  const historyOpen=historyOpenRaw===true;
+  const historyLoading=historyLoadingRaw===true;
+  const historyError=str(historyErrorRaw,300);
+  const titleText=t("المساعد الذكي");
+  const historyTitleText=t("سجل محادثات المساعد");
+  const retryText=t("إعادة المحاولة");
+  const deleteTitleText=t("حذف سجل المحادثة");
+  const inputPlaceholder=t("اكتب رسالتك...");
+  const sendText=t("إرسال");
+  const onInputChange=(v)=>setInput(str(v,2000));
+  const closeHistory=()=>setHistoryOpen(false);
+  const loadServerHistory=async()=>{
+    if(historyRef.current)return[];
+    historyRef.current=true;
+    setHistoryLoading(true);setHistoryError("");
+    try{
+      const sid=await getSessionId();
+      if(!sid)return[];
+      const res=await callApi(()=>api.get("/ai/assistant/history",{params:{session_id:sid,limit:100}}));
+      const rows=cleanMessages(safeGet(res,"data"));
+      if(rows.length)setMessages(rows);
       return rows;
-    } catch (_) {
+    }catch(_){
       setHistoryError(t("تعذر تحميل سجل محادثات المساعد"));
-      return [];
-    } finally {
-      setHistoryLoading(false);
-    }
+      return[];
+    }finally{historyRef.current=false;setHistoryLoading(false);}
   };
-  useEffect(() => {
-    (async () => {
-      const raw = await AsyncStorage.getItem(HIST_KEY).catch(() => null);
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw);
-          // Shape-check like loadServerHistory: a corrupt/legacy stored
-          // value that parses to a non-array (or bad rows) would crash
-          // messages.slice/map on render.
-          if (Array.isArray(parsed)) {
-            setMessages(parsed.filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string"));
-          }
-        } catch (_) {}
+  const openHistory=()=>{setHistoryOpen(true);loadServerHistory();};
+  useEffect(()=>{
+    (async()=>{
+      const raw=await storageGet(HIST_KEY);
+      if(raw){
+        const parsed=tryCall(()=>JSON.parse(raw.slice(0,200000)),null);
+        const rows=cleanMessages(parsed);
+        if(rows.length)setMessages(rows);
       }
       loadServerHistory();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => {
-    AsyncStorage.setItem(HIST_KEY, JSON.stringify(messages.slice(-30))).catch(() => {});
-    setTimeout(() => listRef.current?.scrollToEnd({
-      animated: true
-    }), 100);
-  }, [messages]);
-  const send = async textOverride => {
-    const text = (textOverride ?? input).trim();
-    if (!text || busy) return;
+  },[]);
+  useEffect(()=>{
+    const payload=tryCall(()=>JSON.stringify(cleanMessages(messages).slice(-30)),"[]");
+    storageSet(HIST_KEY,payload);
+    tryCall(()=>setTimeout(()=>{tryCall(()=>{const fn=safeGet(asObj(safeGet(listRef,"current")),"scrollToEnd");if(typeof fn==="function")fn.call(listRef.current,{animated:true});},undefined);},100),undefined);
+  },[messages]);
+  const send=async(textOverride)=>{
+    if(sendRef.current)return false;
+    const rawText=textOverride===undefined||textOverride===null?input:textOverride;
+    const text=str(rawText,2000).trim();
+    if(!text)return false;
+    sendRef.current=true;
     setInput("");
-    const next = [...messages, {
-      role: "user",
-      text
-    }];
-    setMessages(next);
-    setBusy(true);
-    try {
-      const sid = await getSessionId();
-      const lang = (await AsyncStorage.getItem("hp_lang").catch(() => null)) || "ar";
-      const {
-        data
-      } = await api.post("/ai/assistant", {
-        message: text,
-        session_id: sid || undefined,
-        lang
-      });
-      if (data.session_id) await AsyncStorage.setItem(SESSION_KEY, data.session_id).catch(() => {});
-      setMessages([...next, {
-        role: "assistant",
-        text: data.reply || ""
-      }]);
-    } catch (e) {
-      const err = e.response?.data?.detail || t("تعذر الوصول للمساعد");
-      setMessages([...next, {
-        role: "assistant",
-        text: typeof err === "string" ? err : t("خطأ")
-      }]);
-    } finally {
-      setBusy(false);
-    }
+    const next=cleanMessages([...messages.slice(-99),{role:"user",text}]);
+    setMessages(next);setBusy(true);
+    try{
+      const sid=await getSessionId();
+      const lang=str(await storageGet("hp_lang"),8)||"ar";
+      const res=await callApi(()=>api.post("/ai/assistant",{message:text,session_id:sid||undefined,lang}));
+      const data=asObj(safeGet(res,"data"))||{};
+      const newSid=str(safeGet(data,"session_id"),128);
+      if(newSid)await storageSet(SESSION_KEY,newSid);
+      setMessages(cleanMessages([...next.slice(-99),{role:"assistant",text:str(safeGet(data,"reply"),4000)}]));
+      return true;
+    }catch(e){
+      const err=detailText(e,t("تعذر الوصول للمساعد"));
+      setMessages(cleanMessages([...next.slice(-99),{role:"assistant",text:err||t("خطأ")}]));
+      return false;
+    }finally{sendRef.current=false;setBusy(false);}
   };
-  const reset = async () => {
-    await AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
-    await AsyncStorage.removeItem(HIST_KEY).catch(() => {});
+  const reset=async()=>{
+    await storageRemove(SESSION_KEY);
+    await storageRemove(HIST_KEY);
     setMessages([]);
   };
-  // DELETE /ai/assistant/history?session_id= erases the server rows for
-  // this session; then clear the on-device copy and rotate the session id.
-  const deleteHistory = () => {
-    Alert.alert(t("حذف سجل المحادثة"), t("سيُحذف سجل هذه المحادثة وتبدأ محادثة جديدة."), [
-      { text: t("إلغاء"), style: "cancel" },
-      {
-        text: t("حذف"), style: "destructive",
-        onPress: async () => {
-          try {
-            const sid = await AsyncStorage.getItem(SESSION_KEY);
-            if (sid) await api.delete("/ai/assistant/history", { params: { session_id: sid } });
-          } catch (_) {
-            Alert.alert(t("خطأ"), t("تعذر حذف سجل محادثات المساعد"));
-            return;
-          }
-          await reset();
-          setHistoryOpen(false);
-        },
-      },
+  const deleteHistory=()=>{
+    if(deleteRef.current)return;
+    safeAlert(deleteTitleText,t("سيُحذف سجل هذه المحادثة وتبدأ محادثة جديدة."),[
+      {text:t("إلغاء"),style:"cancel"},
+      {text:t("حذف"),style:"destructive",onPress:async()=>{
+        if(deleteRef.current)return;
+        deleteRef.current=true;
+        try{
+          const sid=await getSessionId();
+          if(sid)await callApi(()=>api.delete("/ai/assistant/history",{params:{session_id:sid}}));
+        }catch(_){
+          deleteRef.current=false;
+          safeAlert(t("خطأ"),t("تعذر حذف سجل محادثات المساعد"));
+          return;
+        }
+        await reset();
+        setHistoryOpen(false);
+        deleteRef.current=false;
+      }},
     ]);
   };
-  return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{
+  return <KeyboardAvoidingView behavior={platformOS === "ios" ? "padding" : undefined} style={{
     flex: 1,
     backgroundColor: palette.bg
   }}>
             {/* Header */}
             <View style={styles.header}>
-                <LinearGradient colors={[colors.primary, colors.accent]} style={StyleSheet.absoluteFillObject} start={{
+                <LinearGradient colors={[safeColors.primary, safeColors.accent]} style={StyleSheet.absoluteFillObject} start={{
         x: 0,
         y: 0
       }} end={{
@@ -148,14 +161,14 @@ export default function AIAssistantScreen() {
         y: 1
       }} />
                 <View style={styles.headerInner}>
-                    <View style={styles.botIcon}><Bot size={20} color={colors.primary} /></View>
+                    <View style={styles.botIcon}><Bot size={20} color={safeColors.primary} /></View>
                     <View style={{
           flex: 1
         }}>
-                        <Text style={styles.headerTitle}>{t("المساعد الذكي")}</Text>
+                        <Text accessibilityRole="header" style={styles.headerTitle}>{titleText}</Text>
                         <Text style={styles.headerSub}>{t("اسألني عن أي شيء في الحراج بلس")}</Text>
                     </View>
-                    <TouchableOpacity onPress={() => { setHistoryOpen(true); loadServerHistory(); }} style={styles.resetBtn} testID="ai-history-btn" accessibilityLabel={t("سجل محادثات المساعد")}>
+                    <TouchableOpacity accessibilityRole="button" onPress={openHistory} style={styles.resetBtn} testID="ai-history-btn" accessibilityLabel={historyTitleText}>
                             <History size={14} color="#fff" />
                         </TouchableOpacity>
                     {messages.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("محادثة جديدة")} onPress={reset} style={styles.resetBtn} testID="ai-reset-btn">
@@ -166,11 +179,11 @@ export default function AIAssistantScreen() {
 
             {/* Messages */}
             {messages.length === 0 ? <View style={styles.empty} testID="ai-empty">
-                    <Sparkles size={40} color={colors.primary} style={{
+                    <Sparkles size={40} color={safeColors.primary} style={{
         opacity: 0.5
       }} />
                     <Text style={styles.emptyTitle}>{t("اقتراحات سريعة:")}</Text>
-                    {SUGGESTIONS.map((s, i) => <TouchableOpacity key={i} onPress={() => send(s)} style={styles.suggBtn} testID={`ai-suggestion-${i}`}>
+                    {SUGGESTIONS.map((s, i) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={s} key={i} onPress={() => send(s)} style={styles.suggBtn} testID={`ai-suggestion-${i}`}>
                             <Text style={styles.suggText}>{s}</Text>
                         </TouchableOpacity>)}
                 </View> : <FlatList ref={listRef} data={messages} keyExtractor={(_, i) => String(i)} contentContainerStyle={{
@@ -196,39 +209,39 @@ export default function AIAssistantScreen() {
         gap: 5,
         alignItems: "center"
       }]}>
-                                <ActivityIndicator size="small" color={colors.textMuted} />
+                                <ActivityIndicator size="small" color={safeColors.textMuted} />
                                 <Text style={{
-          color: colors.textMuted,
+          color: safeColors.textMuted,
           fontSize: 12
         }}>{t("يكتب...")}</Text>
                             </View>
                         </View> : null} />}
 
             {/* History list / delete */}
-            <Modal visible={historyOpen} transparent animationType="fade" onRequestClose={() => setHistoryOpen(false)}>
+            <Modal visible={historyOpen} transparent animationType="fade" onRequestClose={closeHistory}>
                 <View style={styles.historyBg}>
                     <View style={[styles.historySheet, { backgroundColor: palette.surface }]}>
                         <View style={styles.historyHead}>
-                            <Text style={[styles.historyTitle, { color: palette.text }]}>{t("سجل محادثات المساعد")}</Text>
-                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={() => setHistoryOpen(false)} hitSlop={8} testID="ai-history-close">
+                            <Text accessibilityRole="header" style={[styles.historyTitle, { color: palette.text }]}>{t("سجل محادثات المساعد")}</Text>
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={closeHistory} hitSlop={8} testID="ai-history-close">
                                 <X size={18} color={palette.textMuted} />
                             </TouchableOpacity>
                         </View>
-                        {historyLoading ? <ActivityIndicator color={colors.primary} style={{ padding: 24 }} testID="ai-history-loading" />
+                        {historyLoading ? <ActivityIndicator color={safeColors.primary} style={{ padding: 24 }} testID="ai-history-loading" />
                           : historyError ? <View style={{ padding: 16, gap: 10 }}>
-                              <Text style={{ color: "#DC2626", fontSize: 13 }}>{historyError}</Text>
-                              <TouchableOpacity onPress={loadServerHistory} testID="ai-history-retry"><Text style={{ color: colors.primary, fontWeight: "900" }}>{t("إعادة المحاولة")}</Text></TouchableOpacity>
+                              <Text accessibilityRole="alert" style={{ color: "#DC2626", fontSize: 13 }}>{historyError}</Text>
+                              <TouchableOpacity accessibilityRole="button" accessibilityLabel={retryText} onPress={loadServerHistory} testID="ai-history-retry"><Text style={{ color: safeColors.primary, fontWeight: "900" }}>{retryText}</Text></TouchableOpacity>
                             </View>
                           : messages.length === 0 ? <Text style={{ color: palette.textMuted, fontSize: 13, padding: 16 }} testID="ai-history-empty">{t("لا توجد محادثات سابقة مع المساعد")}</Text>
                           : <ScrollView style={{ maxHeight: 380 }}>
                               {messages.map((m, i) => (
                                 <View key={i} style={styles.historyRow} testID={`ai-history-row-${i}`}>
-                                    <Text style={[styles.historyRole, { color: m.role === "user" ? colors.primary : palette.textMuted }]}>{m.role === "user" ? t("أنت") : t("المساعد الذكي")}</Text>
+                                    <Text style={[styles.historyRole, { color: m.role === "user" ? safeColors.primary : palette.textMuted }]}>{m.role === "user" ? t("أنت") : t("المساعد الذكي")}</Text>
                                     <Text style={[styles.historyText, { color: palette.text }]} numberOfLines={3}>{m.text}</Text>
                                 </View>
                               ))}
                             </ScrollView>}
-                        {messages.length > 0 && <TouchableOpacity onPress={deleteHistory} style={styles.historyDelete} testID="ai-history-delete">
+                        {messages.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={deleteTitleText} onPress={deleteHistory} style={styles.historyDelete} testID="ai-history-delete">
                             <Trash2 size={15} color="#DC2626" />
                             <Text style={styles.historyDeleteText}>{t("حذف سجل المحادثة")}</Text>
                         </TouchableOpacity>}
@@ -238,8 +251,8 @@ export default function AIAssistantScreen() {
 
             {/* Input bar */}
             <View style={styles.inputBar}>
-                <TextInput value={input} onChangeText={setInput} placeholder={t("اكتب رسالتك...")} placeholderTextColor={colors.textMuted} style={styles.input} testID="ai-input" editable={!busy} multiline maxLength={2000} />
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} onPress={() => send()} testID="ai-send-btn" disabled={busy || !input.trim()} style={[styles.sendBtn, (busy || !input.trim()) && {
+                <TextInput accessibilityLabel={inputPlaceholder} accessibilityState={{disabled:busy}} value={input} onChangeText={onInputChange} placeholder={inputPlaceholder} placeholderTextColor={safeColors.textMuted} style={styles.input} testID="ai-input" editable={!busy} multiline maxLength={2000} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={sendText} accessibilityState={{disabled:busy||!input.trim(),busy}} onPress={() => send()} testID="ai-send-btn" disabled={busy || !input.trim()} style={[styles.sendBtn, (busy || !input.trim()) && {
         opacity: 0.5
       }]}>
                     {busy ? <ActivityIndicator color="#fff" size="small" /> : <Send size={16} color="#fff" />}
@@ -290,21 +303,21 @@ const styles = StyleSheet.create({
     gap: 8
   },
   emptyTitle: {
-    color: colors.textMuted,
+    color: safeColors.textMuted,
     fontSize: 12,
     textAlign: "center",
     marginTop: 6,
     marginBottom: 6
   },
   suggBtn: {
-    backgroundColor: colors.surface,
+    backgroundColor: safeColors.surface,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: safeColors.border,
     padding: 12
   },
   suggText: {
-    color: colors.text,
+    color: safeColors.text,
     fontSize: 13,
     fontWeight: "600"
   },
@@ -318,16 +331,16 @@ const styles = StyleSheet.create({
     paddingVertical: 9
   },
   userBubble: {
-    backgroundColor: colors.primary
+    backgroundColor: safeColors.primary
   },
   botBubble: {
-    backgroundColor: colors.surface,
+    backgroundColor: safeColors.surface,
     borderWidth: 1,
-    borderColor: colors.border
+    borderColor: safeColors.border
   },
   bubbleText: {
     fontSize: 13.5,
-    color: colors.text,
+    color: safeColors.text,
     lineHeight: 20
   },
   inputBar: {
@@ -336,17 +349,17 @@ const styles = StyleSheet.create({
     gap: 6,
     padding: 10,
     borderTopWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface
+    borderColor: safeColors.border,
+    backgroundColor: safeColors.surface
   },
   input: {
     flex: 1,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: safeColors.surfaceElevated,
     borderRadius: 22,
     paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 13,
-    color: colors.text,
+    color: safeColors.text,
     maxHeight: 100
   },
   historyBg: {
@@ -355,7 +368,7 @@ const styles = StyleSheet.create({
   historySheet: { borderRadius: 20, padding: 16, maxHeight: "85%" },
   historyHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   historyTitle: { fontSize: 16, fontWeight: "900" },
-  historyRow: { paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: colors.border },
+  historyRow: { paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: safeColors.border },
   historyRole: { fontSize: 11, fontWeight: "900", marginBottom: 2 },
   historyText: { fontSize: 13, lineHeight: 19 },
   historyDelete: {
@@ -367,7 +380,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 999,
-    backgroundColor: colors.primary,
+    backgroundColor: safeColors.primary,
     alignItems: "center",
     justifyContent: "center"
   }
