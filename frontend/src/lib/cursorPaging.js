@@ -22,6 +22,15 @@ export const LISTINGS_PAGE_LIMIT = 20;
 // never drive paging: a limit of 0 made every short page look full
 // (endless paging), NaN truncated a full feed, and page "2" produced
 // page "21". Limits clamp to the backend hard cap; counts fall back.
+// Counts are also capped: page/offset/loaded of 1e308 used to be sent
+// straight back to the backend, and an unbounded cursor string (or
+// one carrying whitespace/control characters) breaks the request URL.
+const MAX_COUNT = 1000000000;
+const MAX_CURSOR_LENGTH = 4096;
+const MAX_PAGE_ITEMS = 1000;
+const MAX_APPEND_SCAN = 5000;
+const MAX_ID_LENGTH = 256;
+
 const cleanLimit = (value, fallback) => (
     typeof value === "number" && Number.isFinite(value) && Math.floor(value) >= 1
         ? Math.min(fallback, Math.floor(value))
@@ -29,15 +38,53 @@ const cleanLimit = (value, fallback) => (
 );
 const cleanCount = (value, fallback = 0) => (
     typeof value === "number" && Number.isFinite(value) && value >= 0
-        ? Math.floor(value)
+        ? Math.min(MAX_COUNT, Math.floor(value))
         : fallback
 );
-const cleanCursor = (value) => (
-    typeof value === "string" && value ? value : null
-);
+const cleanCursor = (value) => {
+    if (typeof value !== "string") return null;
+    const cursor = value.trim();
+    if (!cursor || cursor.length > MAX_CURSOR_LENGTH) return null;
+    // Opaque cursors never legitimately contain whitespace or control
+    // characters; sending one back only earns a 422 / broken URL.
+    if (/[\s\u0000-\u001f\u007f]/.test(cursor)) return null;
+    return cursor;
+};
+
+// One throwing getter (response, options, item id) must not crash the
+// feed: every field is read in isolation.
+const readField = (source, key) => {
+    try {
+        return source == null ? undefined : source[key];
+    } catch (_) {
+        return undefined;
+    }
+};
 const asOptions = (value) => (
     value && typeof value === "object" ? value : {}
 );
+
+// Bounded copy of a response page: a malformed/huge items array must
+// not be handed to the renderer (or retained by reference, so caller
+// mutation rewrites the response) wholesale. The raw length still
+// drives hasMore, so a legitimately full page behaves as before.
+const pageItems = (data) => {
+    const raw = Array.isArray(data) ? data : readField(data, "items");
+    if (!Array.isArray(raw)) return { items: [], rawLength: 0 };
+    let rawLength = 0;
+    try {
+        rawLength = raw.length;
+    } catch (_) {
+        rawLength = 0;
+    }
+    let items;
+    try {
+        items = raw.slice(0, MAX_PAGE_ITEMS);
+    } catch (_) {
+        items = [];
+    }
+    return { items, rawLength: Number.isFinite(rawLength) ? rawLength : items.length };
+};
 
 export function cursorSortSupported(sort) {
     return sort == null || sort === "" || sort === "newest" || sort === "oldest";
@@ -47,26 +94,25 @@ export function cursorSortSupported(sort) {
 // `loaded` = items already on screen before this page (for the exact
 // total check; approximate totals never end a cursor chain).
 export function listingPageState(data, options) {
-    const { limit: rawLimit, loaded: rawLoaded } = asOptions(options);
-    const limit = cleanLimit(rawLimit, LISTINGS_PAGE_LIMIT);
-    const loaded = cleanCount(rawLoaded);
-    const items = Array.isArray(data)
-        ? data
-        : (Array.isArray(data?.items) ? data.items : []);
-    let nextCursor = Array.isArray(data) ? null : cleanCursor(data?.next_cursor);
+    const opts = asOptions(options);
+    const limit = cleanLimit(readField(opts, "limit"), LISTINGS_PAGE_LIMIT);
+    const loaded = cleanCount(readField(opts, "loaded"));
+    const { items, rawLength } = pageItems(data);
+    let nextCursor = Array.isArray(data) ? null : cleanCursor(readField(data, "next_cursor"));
+    const total = Array.isArray(data) ? undefined : readField(data, "total");
     let hasMore;
-    if (!items.length || data?.fuzzy === true) {
+    if (!rawLength || (!Array.isArray(data) && readField(data, "fuzzy") === true)) {
         hasMore = false;
-    } else if (typeof data?.total === "number" && Number.isInteger(data.total)
-        && data.total >= 0 && data?.total_approx !== true
-        && loaded + items.length >= data.total) {
+    } else if (typeof total === "number" && Number.isSafeInteger(total)
+        && total >= 0 && readField(data, "total_approx") !== true
+        && loaded + rawLength >= total) {
         hasMore = false;
     } else if (nextCursor) {
         hasMore = true;
     } else {
         // Full page without a cursor: offset fallback page exists.
         // Short page: feed exhausted.
-        hasMore = items.length >= limit;
+        hasMore = rawLength >= limit;
     }
     if (!hasMore) nextCursor = null;
     return { items, nextCursor, hasMore };
@@ -76,27 +122,59 @@ export function listingPageState(data, options) {
 // Uses the cursor when one is held and the sort supports it; otherwise
 // the legacy offset page. Never sends both.
 export function nextListingPageParams(options) {
-    const { cursor: rawCursor, page: rawPage, sort, limit: rawLimit } = asOptions(options);
-    const limit = cleanLimit(rawLimit, LISTINGS_PAGE_LIMIT);
-    const cursor = cleanCursor(rawCursor);
-    if (cursor && cursorSortSupported(sort)) return { limit, cursor };
-    return { limit, page: Math.max(1, cleanCount(rawPage, 1)) + 1 };
+    const opts = asOptions(options);
+    const limit = cleanLimit(readField(opts, "limit"), LISTINGS_PAGE_LIMIT);
+    const cursor = cleanCursor(readField(opts, "cursor"));
+    if (cursor && cursorSortSupported(readField(opts, "sort"))) return { limit, cursor };
+    return { limit, page: cleanCount(readField(opts, "page"), 1) + 1 };
 }
+
+// Only string / finite-number ids can be list keys; object, boolean,
+// NaN or oversized ids are treated as "no id" (item kept, never
+// deduped against a fabricated key). 1 and "1" stay distinct, as
+// they were under the previous Set-of-raw-ids behaviour.
+const idKey = (item) => {
+    const id = readField(item, "id");
+    if (typeof id === "string") {
+        return id && id.length <= MAX_ID_LENGTH && !/[\u0000-\u001f\u007f]/.test(id)
+            ? `s:${id}`
+            : null;
+    }
+    if (typeof id === "number" && Number.isFinite(id)) return `n:${id}`;
+    return null;
+};
 
 // Append a page without duplicating ids already shown (offset pages
 // can overlap when new listings land between fetches; FlatList/grid
-// keys must stay unique either way).
+// keys must stay unique either way). Duplicates already inside `prev`
+// are dropped too (first occurrence wins), a throwing id getter keeps
+// its item instead of crashing, and the incoming scan is bounded —
+// contract pages are 20/50 items, never thousands.
 export function appendUniqueById(prev, next) {
     const before = Array.isArray(prev) ? prev : [];
     const incoming = Array.isArray(next) ? next : [];
-    const seen = new Set(before.map((it) => it?.id).filter((id) => id != null));
-    const fresh = incoming.filter((it) => {
-        if (it?.id == null) return true;
-        if (seen.has(it.id)) return false;
-        seen.add(it.id); // duplicates inside one page stay unique too
-        return true;
-    });
-    return [...before, ...fresh];
+    const seen = new Set();
+    const result = [];
+    for (const item of before) {
+        const key = idKey(item);
+        if (key !== null) {
+            if (seen.has(key)) continue;
+            seen.add(key);
+        }
+        result.push(item);
+    }
+    let scanned = 0;
+    for (const item of incoming) {
+        if (scanned >= MAX_APPEND_SCAN) break;
+        scanned += 1;
+        const key = idKey(item);
+        if (key !== null) {
+            if (seen.has(key)) continue;
+            seen.add(key);
+        }
+        result.push(item);
+    }
+    return result;
 }
 
 // ---- Job applications cursor paging -----------------------------------
@@ -108,23 +186,24 @@ export function appendUniqueById(prev, next) {
 export const JOBS_PAGE_LIMIT = 50;
 
 export function applicationPageState(data, options) {
-    const limit = cleanLimit(asOptions(options).limit, JOBS_PAGE_LIMIT);
+    const limit = cleanLimit(readField(asOptions(options), "limit"), JOBS_PAGE_LIMIT);
+    const { items, rawLength } = pageItems(data);
     if (Array.isArray(data)) {
-        return { items: data, nextCursor: null, hasMore: data.length >= limit };
+        return { items, nextCursor: null, hasMore: rawLength >= limit };
     }
-    const items = Array.isArray(data?.items) ? data.items : [];
-    const nextCursor = cleanCursor(data?.next_cursor);
-    return { items, nextCursor, hasMore: Boolean(items.length && nextCursor) };
+    const nextCursor = cleanCursor(readField(data, "next_cursor"));
+    const hasMore = Boolean(rawLength && nextCursor);
+    return { items, nextCursor: hasMore ? nextCursor : null, hasMore };
 }
 
 // First page opts into cursor mode; later pages pass the opaque
 // cursor back, or offset when the backend answered the legacy shape.
 export function applicationPageParams(options) {
-    const { cursor: rawCursor, offset: rawOffset, limit: rawLimit } = asOptions(options);
-    const limit = cleanLimit(rawLimit, JOBS_PAGE_LIMIT);
-    const cursor = cleanCursor(rawCursor);
+    const opts = asOptions(options);
+    const limit = cleanLimit(readField(opts, "limit"), JOBS_PAGE_LIMIT);
+    const cursor = cleanCursor(readField(opts, "cursor"));
     if (cursor) return { limit, cursor };
-    const offset = cleanCount(rawOffset);
+    const offset = cleanCount(readField(opts, "offset"));
     if (offset > 0) return { limit, offset };
     return { limit, cursor: "" };
 }
