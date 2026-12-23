@@ -17,9 +17,6 @@ const authSucceeded = (result) => {
     try { return isPlainObject(result) && result.success === true; }
     catch (_) { return false; }
 };
-const safeAlert = (title, message) => {
-    try { Alert.alert(title(), message()); } catch (_) {}
-};
 // Serialize enable/disable/login: concurrent calls double-prompted,
 // and a disable racing an enable could delete first and then watch
 // the enable resurrect the credentials the user just cleared.
@@ -64,7 +61,9 @@ async function enableBiometricImpl(email, password) {
     if (!validCreds(email, password)) return false;
     const { available } = await isBiometricAvailable();
     if (!available) {
-        safeAlert(() => tr("تعذّر التفعيل"), () => tr("جهازك لا يدعم البصمة أو لم تُسجّل بصمة/FaceID في الإعدادات."));
+        try {
+        Alert.alert(tr("تعذّر التفعيل"), tr("جهازك لا يدعم البصمة أو لم تُسجّل بصمة/FaceID في الإعدادات."));
+        } catch (_) {}
         return false;
     }
     // Authenticate once to confirm user's identity BEFORE we store creds
@@ -87,7 +86,9 @@ async function enableBiometricImpl(email, password) {
     } catch (e) {
         try { await SecureStore.deleteItemAsync(CRED_KEY); } catch (_) {}
         try { await SecureStore.deleteItemAsync(FLAG_KEY); } catch (_) {}
-        safeAlert(() => tr("خطأ"), () => tr("تعذّر حفظ بيانات الدخول بأمان"));
+        try {
+        Alert.alert(tr("خطأ"), tr("تعذّر حفظ بيانات الدخول بأمان"));
+        } catch (_) {}
         return false;
     }
 }
