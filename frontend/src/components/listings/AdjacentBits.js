@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import useFocusTrap from "@/hooks/useFocusTrap";
 import { Link } from "react-router-dom";
 import {
     ArrowLeftRight, CalendarClock, Camera, HandCoins,
@@ -19,7 +20,61 @@ import { confirmDialog, promptDialog } from "@/lib/appDialog";
 // room panel. No payments anywhere: every action records an
 // agreement for the offline deal; copy says so wherever money shows.
 
+// Malformed-payload guards: listing sub-blocks, bundle rows and the
+// auction room are not trusted shapes; object text fields crash React
+// render, NaN/Infinity must not render as prices, and ids must be
+// encoded before they reach request paths.
+const isRecord=(v)=>Boolean(v)&&typeof v==="object"&&!Array.isArray(v);
+const safeText=(v,cap)=>{const t=typeof v==="string"?v:(typeof v==="number"&&Number.isFinite(v)?String(v):"");return t.slice(0,cap);};
+const safeId=(v)=>safeText(v,128).trim();
+const clampNum=(v,lo,hi)=>{const n=typeof v==="string"&&v.trim()?Number(v):v;
+    return typeof n==="number"&&Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):null;};
+const clampInt=(v,lo,hi,fb)=>{const n=clampNum(v,lo,hi);return n===null?fb:Math.floor(n);};
+const fmtMoney=(v)=>{const n=clampNum(v,0,1000000000000);
+    return (n===null?0:Math.round(n)).toLocaleString();};
+const errText=(err,fb)=>{let t="";try{t=formatApiError(err?.response?.data?.detail);}catch(_){t="";}
+    return typeof t==="string"&&t.trim()?t.slice(0,300):fb;};
+const normBundleItems=(data)=>{
+    const rows=Array.isArray(data?.items)?data.items:(Array.isArray(data)?data:[]);
+    const out=[];const seen=new Set();
+    for(const i of rows.slice(0,200)){
+        if(!isRecord(i))continue;
+        const id=safeId(i.id);if(!id||seen.has(id))continue;
+        if((safeText(i.listing_mode,32)||"standard")!=="standard")continue;
+        if(i.status!=="active")continue;
+        const price=clampNum(i.price,0,1000000000000);
+        if(price===null||price<=1)continue;
+        seen.add(id);
+        out.push({id,title:safeText(i.title,200),price});
+        if(out.length>=50)break;
+    }
+    return out;};
+const normRoom=(room)=>{
+    if(!isRecord(room))return null;
+    return {...room,
+        status:safeText(room.status,32),
+        title:safeText(room.title,200),
+        pinned_message:safeText(room.pinned_message,500),
+        presence_count:clampInt(room.presence_count,0,1000000000,0),
+        slow_mode_seconds:clampInt(room.slow_mode_seconds,0,3600,0)};};
+const normMessage=(m)=>{
+    if(!isRecord(m))return null;
+    const id=safeId(m.id);if(!id)return null;
+    return {id,author_name:safeText(m.author_name,80),
+        is_seller:m.is_seller===true,text:safeText(m.text,1000)};};
+const normMessages=(rows)=>{
+    if(!Array.isArray(rows))return[];
+    const out=[];const seen=new Set();
+    for(const m of rows.slice(0,400)){
+        const n=normMessage(m);
+        if(!n||seen.has(n.id))continue;
+        seen.add(n.id);out.push(n);
+        if(out.length>=200)break;
+    }
+    return out;};
+
 const fmtDate = (iso) => {
+    if (typeof iso !== "string" && typeof iso !== "number") return "";
     if (!iso) return "";
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? "" : d.toLocaleString();
@@ -40,17 +95,22 @@ function Block({ icon, title, children }) {
 
 export function AdjacentDetailBlocks({ listing }) {
     const mode = modeOf(listing);
-    const barter = listing?.barter;
-    const terms = listing?.rental_terms;
-    const vacation = listing?.seller_vacation;
-    const sold = listing?.confirmed_sold_price;
+    const barter = isRecord(listing?.barter) ? listing.barter : null;
+    const terms = isRecord(listing?.rental_terms)
+        ? listing.rental_terms : null;
+    const vacation = isRecord(listing?.seller_vacation)
+        ? listing.seller_vacation : null;
+    const sold = isRecord(listing?.confirmed_sold_price)
+        ? listing.confirmed_sold_price : null;
+    const deposit = terms ? clampNum(terms.deposit_amount,
+        0, 1000000000000) : null;
     return (
         <div className="space-y-3">
             {vacation && (
                 <Block icon={<Palmtree className="w-4 h-4 text-[var(--primary)]" />}
                     title={tr("البائع في إجازة")}>
                     <p className="text-sm text-[var(--text-muted)]">
-                        {vacation.message || tr("إعلانات البائع موقوفة مؤقتًا حتى عودته")}
+                        {safeText(vacation.message, 500) || tr("إعلانات البائع موقوفة مؤقتًا حتى عودته")}
                         {vacation.ends_at
                             ? ` — ${tr("العودة المتوقعة")}: ${fmtDate(vacation.ends_at)}`
                             : ""}
@@ -62,7 +122,7 @@ export function AdjacentDetailBlocks({ listing }) {
                     title={tr("هذا الإعلان محجوز")}>
                     <p className="text-sm text-[var(--text-muted)]">
                         {tr("حجزه البائع لمشترٍ حتى")}
-                        {" "}{fmtDate(listing.reservation.expires_at)}
+                        {" "}{fmtDate(listing.reservation?.expires_at)}
                         {" — "}{tr("إن لم تتم الصفقة يعود متاحًا تلقائيًا")}
                     </p>
                 </Block>
@@ -73,11 +133,11 @@ export function AdjacentDetailBlocks({ listing }) {
                     <dl className="text-sm space-y-1.5">
                         <div className="flex gap-2">
                             <dt className="font-black text-[var(--text)]">{tr("عندي")}:</dt>
-                            <dd className="text-[var(--text-muted)]">{barter.have_text}</dd>
+                            <dd className="text-[var(--text-muted)]">{safeText(barter.have_text, 500)}</dd>
                         </div>
                         <div className="flex gap-2">
                             <dt className="font-black text-[var(--text)]">{tr("أريد بدلًا")}:</dt>
-                            <dd className="text-[var(--text-muted)]">{barter.want_text}</dd>
+                            <dd className="text-[var(--text-muted)]">{safeText(barter.want_text, 500)}</dd>
                         </div>
                         <div className="flex gap-2">
                             <dt className="font-black text-[var(--text)]">{tr("الفرق النقدي")}:</dt>
@@ -98,18 +158,18 @@ export function AdjacentDetailBlocks({ listing }) {
                     title={tr("إيجار باليوم")}>
                     <ul className="text-sm text-[var(--text-muted)] space-y-1.5">
                         <li>{tr("سعر اليوم")}: <b className="text-[var(--text)]">
-                            {Number(terms.price_per_day).toLocaleString()}
-                            {" "}{listing.currency || listing.currency_code || ""}</b></li>
-                        <li>{tr("المدة")}: {terms.min_days}–{terms.max_days} {tr("يوم")}</li>
-                        {terms.deposit_amount != null && (
+                            {fmtMoney(terms.price_per_day)}
+                            {" "}{safeText(listing.currency, 12) || safeText(listing.currency_code, 12)}</b></li>
+                        <li>{tr("المدة")}: {clampInt(terms.min_days, 0, 3650, 0)}–{clampInt(terms.max_days, 0, 3650, 0)} {tr("يوم")}</li>
+                        {deposit !== null && (
                             <li>{tr("تأمين مُعلن من المالك (يُسلَّم خارج المنصة، لا تحتفظ به المنصة)")}:
-                                {" "}{Number(terms.deposit_amount).toLocaleString()}</li>
+                                {" "}{fmtMoney(deposit)}</li>
                         )}
                         <li className="flex items-center gap-1">
                             <Camera className="w-3.5 h-3.5" />
                             {tr("توثيق بالصور عند التسليم والإرجاع يؤكده الطرفان")}
                         </li>
-                        {terms.id_check_at_handover_declared && (
+                        {terms.id_check_at_handover_declared === true && (
                             <li className="flex items-center gap-1">
                                 <ShieldCheck className="w-3.5 h-3.5" />
                                 {tr("المالك يتحقق من الهوية شخصيًا عند التسليم")}
@@ -123,8 +183,8 @@ export function AdjacentDetailBlocks({ listing }) {
                     title={tr("سعر بيع مؤكد من الطرفين")}>
                     <p className="text-sm text-[var(--text-muted)]">
                         <b className="text-[var(--text)]">
-                            {Number(sold.price).toLocaleString()}
-                            {" "}{sold.currency_code || ""}</b>
+                            {fmtMoney(sold.price)}
+                            {" "}{safeText(sold.currency_code, 12)}</b>
                         {" — "}{tr("أكّد البائع والمشتري نفس السعر ووافقا على عرضه")}
                     </p>
                 </Block>
@@ -134,14 +194,16 @@ export function AdjacentDetailBlocks({ listing }) {
 }
 
 function Modal({ title, onClose, children }) {
+    const trapRef = useFocusTrap(onClose);
     return (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-3"
-            role="dialog" aria-modal="true" aria-label={title}>
+            role="dialog" aria-modal="true" aria-label={title} ref={trapRef}
+            onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
             <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                 <div className="flex items-center justify-between mb-3">
                     <h3 className="font-black text-[var(--text)]">{title}</h3>
                     <button type="button" onClick={onClose}
-                        className="text-[var(--text-muted)] text-xl min-w-11 min-h-11"
+                        className="text-[var(--text-muted)] text-xl min-w-12 min-h-12"
                         aria-label={tr("إغلاق")}>×</button>
                 </div>
                 {children}
@@ -151,36 +213,41 @@ function Modal({ title, onClose, children }) {
 }
 
 const inputCls = "w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3";
-const primaryBtn = "w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60 min-h-11";
+const primaryBtn = "w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60 min-h-12";
 
 export function ReserveAction({ listing, user, onLogin }) {
     const [open, setOpen] = useState(false);
     const [hours, setHours] = useState(24);
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
-    if (modeOf(listing) === "rental"
+    const busyRef = useRef(false);
+    if (!isRecord(listing) || !safeId(listing.id)
+        || modeOf(listing) === "rental"
         || listing.listing_format === "auction"
         || listing.status !== "active" || isReserved(listing)) {
         return null;
     }
     const submit = async (e) => {
         e.preventDefault();
+        if (busyRef.current) return;
+        busyRef.current = true;
         setBusy(true);
         try {
-            await api.post(`/listings/${listing.id}/reserve-request`,
-                { hold_hours: Number(hours), message });
+            await api.post(
+                `/listings/${encodeURIComponent(safeId(listing.id))}/reserve-request`,
+                { hold_hours: clampInt(hours, 1, 168, 24),
+                  message: safeText(message, 500) });
             toast.success(tr("أُرسل طلب الحجز إلى البائع"));
             setOpen(false);
         } catch (err) {
-            toast.error(formatApiError(err.response?.data?.detail)
-                || tr("تعذر إرسال طلب الحجز"));
-        } finally { setBusy(false); }
+            toast.error(errText(err, tr("تعذر إرسال طلب الحجز")));
+        } finally { busyRef.current = false; setBusy(false); }
     };
     return (
         <>
             <button type="button" data-testid="reserve-btn"
                 onClick={() => (user ? setOpen(true) : onLogin?.())}
-                className="w-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic min-h-11">
+                className="w-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic min-h-12">
                 <Lock className="w-4 h-4" /> {tr("اطلب حجز الإعلان")}
             </button>
             {open && (
@@ -201,7 +268,7 @@ export function ReserveAction({ listing, user, onLogin }) {
                             onChange={(e) => setMessage(e.target.value)}
                             className={inputCls}
                             placeholder={tr("رسالة للبائع (اختياري)")} />
-                        <button disabled={busy} className={primaryBtn}>
+                        <button type="submit" disabled={busy} className={primaryBtn}>
                             {busy ? tr("جارٍ الإرسال...") : tr("إرسال طلب الحجز")}
                         </button>
                     </form>
@@ -217,36 +284,43 @@ export function RentalAction({ listing, user, onLogin }) {
     const [end, setEnd] = useState("");
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
-    if (modeOf(listing) !== "rental" || listing.status !== "active") {
+    const busyRef = useRef(false);
+    if (!isRecord(listing) || !safeId(listing.id)
+        || modeOf(listing) !== "rental" || listing.status !== "active") {
         return null;
     }
-    const terms = listing.rental_terms || {};
+    const terms = isRecord(listing.rental_terms)
+        ? listing.rental_terms : {};
     const submit = async (e) => {
         e.preventDefault();
+        if (busyRef.current) return;
+        busyRef.current = true;
         setBusy(true);
         try {
-            await api.post(`/listings/${listing.id}/rental-requests`,
-                { start_date: start, end_date: end, message });
+            await api.post(
+                `/listings/${encodeURIComponent(safeId(listing.id))}/rental-requests`,
+                { start_date: safeText(start, 32),
+                  end_date: safeText(end, 32),
+                  message: safeText(message, 500) });
             toast.success(tr("أُرسل طلب الإيجار إلى المالك"));
             setOpen(false);
         } catch (err) {
-            toast.error(formatApiError(err.response?.data?.detail)
-                || tr("تعذر إرسال طلب الإيجار"));
-        } finally { setBusy(false); }
+            toast.error(errText(err, tr("تعذر إرسال طلب الإيجار")));
+        } finally { busyRef.current = false; setBusy(false); }
     };
     return (
         <>
             <button type="button" data-testid="rental-btn"
                 onClick={() => (user ? setOpen(true) : onLogin?.())}
-                className="w-full bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic min-h-11">
+                className="w-full bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic min-h-12">
                 <CalendarClock className="w-4 h-4" />
                 {tr("اطلب الإيجار بالتواريخ")}
             </button>
             {open && (
                 <Modal title={tr("طلب إيجار")} onClose={() => setOpen(false)}>
                     <p className="text-sm text-[var(--text-muted)] mb-3">
-                        {tr("سعر اليوم")}: {Number(terms.price_per_day || 0).toLocaleString()}
-                        {" · "}{terms.min_days}–{terms.max_days} {tr("يوم")}
+                        {tr("سعر اليوم")}: {fmtMoney(terms.price_per_day)}
+                        {" · "}{clampInt(terms.min_days, 0, 3650, 0)}–{clampInt(terms.max_days, 0, 3650, 0)} {tr("يوم")}
                         {" — "}{tr("المبلغ تقديري والدفع والتأمين خارج المنصة بين الطرفين.")}
                     </p>
                     <form onSubmit={submit}>
@@ -266,7 +340,7 @@ export function RentalAction({ listing, user, onLogin }) {
                             onChange={(e) => setMessage(e.target.value)}
                             className={inputCls}
                             placeholder={tr("رسالة للمالك (اختياري)")} />
-                        <button disabled={busy} className={primaryBtn}>
+                        <button type="submit" disabled={busy} className={primaryBtn}>
                             {busy ? tr("جارٍ الإرسال...") : tr("إرسال طلب الإيجار")}
                         </button>
                     </form>
@@ -283,21 +357,28 @@ export function BundleAction({ listing, user, onLogin }) {
     const [discount, setDiscount] = useState(10);
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
-    const sellerId = listing.user_id || listing.seller?.id;
-    if (modeOf(listing) !== "standard"
+    const busyRef = useRef(false);
+    const loadRef = useRef(0);
+    const sellerId = isRecord(listing)
+        ? safeId(listing.user_id || listing.seller?.id) : "";
+    if (!isRecord(listing) || !safeId(listing.id)
+        || modeOf(listing) !== "standard"
         || listing.listing_format === "auction"
         || listing.status !== "active" || !sellerId) return null;
     const load = async () => {
+        const seq = ++loadRef.current;
         setOpen(true);
-        setSelected(new Set([listing.id]));
+        setItems(null);
+        setSelected(new Set([safeId(listing.id)]));
         try {
-            const { data } = await api.get(`/sellers/${sellerId}/listings`,
+            const { data } = await api.get(
+                `/sellers/${encodeURIComponent(sellerId)}/listings`,
                 { params: { limit: 50 } });
-            const rows = (data?.items || data || []).filter(
-                (i) => (i.listing_mode || "standard") === "standard"
-                    && i.status === "active" && Number(i.price) > 1);
-            setItems(rows);
-        } catch (_) { setItems([]); }
+            if (loadRef.current !== seq) return;
+            setItems(normBundleItems(data));
+        } catch (_) {
+            if (loadRef.current === seq) setItems([]);
+        }
     };
     const chosen = (items || []).filter((i) => selected.has(i.id));
     const totals = bundleTotals(chosen.map((i) => i.price), discount);
@@ -308,26 +389,29 @@ export function BundleAction({ listing, user, onLogin }) {
     });
     const submit = async (e) => {
         e.preventDefault();
+        if (busyRef.current) return;
+        busyRef.current = true;
         setBusy(true);
         try {
             await api.post("/bundle-offers", {
-                listing_ids: [...selected],
-                discount_percent: Number(discount), message,
+                listing_ids: [...selected].map(safeId)
+                    .filter(Boolean).slice(0, 10),
+                discount_percent: clampInt(discount, 1, 90, 10),
+                message: safeText(message, 500),
                 client_bundle_id: globalThis.crypto?.randomUUID?.()
                     || `web-bundle-${Date.now()}`,
             });
             toast.success(tr("أُرسل عرض الحزمة إلى البائع"));
             setOpen(false);
         } catch (err) {
-            toast.error(formatApiError(err.response?.data?.detail)
-                || tr("تعذر إرسال عرض الحزمة"));
-        } finally { setBusy(false); }
+            toast.error(errText(err, tr("تعذر إرسال عرض الحزمة")));
+        } finally { busyRef.current = false; setBusy(false); }
     };
     return (
         <>
             <button type="button" data-testid="bundle-btn"
                 onClick={() => (user ? load() : onLogin?.())}
-                className="w-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic min-h-11">
+                className="w-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic min-h-12">
                 <Package className="w-4 h-4" />
                 {tr("اعرض شراء حزمة بخصم")}
             </button>
@@ -345,7 +429,7 @@ export function BundleAction({ listing, user, onLogin }) {
                             <div className="space-y-2 mb-3 max-h-56 overflow-y-auto">
                                 {items.map((item) => (
                                     <label key={item.id}
-                                        className="flex items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-sm">
+                                        className="flex items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-sm min-h-12">
                                         <input type="checkbox"
                                             checked={selected.has(item.id)}
                                             onChange={() => toggle(item.id)}
@@ -353,7 +437,7 @@ export function BundleAction({ listing, user, onLogin }) {
                                         <span className="flex-1 text-[var(--text)] line-clamp-1">
                                             {item.title}</span>
                                         <b className="text-[var(--text)]">
-                                            {Number(item.price).toLocaleString()}</b>
+                                            {fmtMoney(item.price)}</b>
                                     </label>
                                 ))}
                             </div>
@@ -366,16 +450,16 @@ export function BundleAction({ listing, user, onLogin }) {
                             </label>
                             {totals && (
                                 <p className="text-sm text-[var(--text-muted)] mb-3">
-                                    {tr("المجموع قبل الخصم")}: {totals.subtotal.toLocaleString()}
+                                    {tr("المجموع قبل الخصم")}: {fmtMoney(totals.subtotal)}
                                     {" · "}{tr("بعد الخصم")}: <b className="text-[var(--text)]">
-                                        {totals.total.toLocaleString()}</b>
+                                        {fmtMoney(totals.total)}</b>
                                 </p>
                             )}
                             <textarea aria-label={tr("رسالة للبائع (اختياري)")} rows={2} value={message} maxLength={500}
                                 onChange={(e) => setMessage(e.target.value)}
                                 className={inputCls}
                                 placeholder={tr("رسالة للبائع (اختياري)")} />
-                            <button disabled={busy || !totals}
+                            <button type="submit" disabled={busy || !totals}
                                 className={primaryBtn}>
                                 {busy ? tr("جارٍ الإرسال...") : tr("إرسال عرض الحزمة")}
                             </button>
@@ -393,30 +477,37 @@ export function DealConfirmAction({ listing, user, isOwner, onLogin }) {
     const [price, setPrice] = useState("");
     const [consent, setConsent] = useState(false);
     const [busy, setBusy] = useState(false);
-    if (modeOf(listing) !== "standard"
+    const busyRef = useRef(false);
+    if (!isRecord(listing) || !safeId(listing.id)
+        || modeOf(listing) !== "standard"
         || !["active", "paused", "sold"].includes(listing.status)
         || listing.confirmed_sold_price) return null;
-    const sellerId = listing.user_id || listing.seller?.id;
+    const sellerId = safeId(listing.user_id || listing.seller?.id);
     const submit = async (e) => {
         e.preventDefault();
+        if (busyRef.current) return;
+        const finalPrice = clampNum(price, 2, 1000000000000);
+        if (finalPrice === null) return;
+        busyRef.current = true;
         setBusy(true);
         try {
-            await api.post(`/listings/${listing.id}/deal-confirmation`, {
-                counterparty_id: isOwner ? counterparty.trim() : sellerId,
-                final_price: Number(price), consent_public: consent,
+            await api.post(
+                `/listings/${encodeURIComponent(safeId(listing.id))}/deal-confirmation`, {
+                counterparty_id: isOwner
+                    ? safeId(counterparty) : sellerId,
+                final_price: finalPrice, consent_public: consent === true,
             });
             toast.success(tr("أُرسل تأكيد السعر إلى الطرف الآخر"));
             setOpen(false);
         } catch (err) {
-            toast.error(formatApiError(err.response?.data?.detail)
-                || tr("تعذر إرسال تأكيد السعر"));
-        } finally { setBusy(false); }
+            toast.error(errText(err, tr("تعذر إرسال تأكيد السعر")));
+        } finally { busyRef.current = false; setBusy(false); }
     };
     return (
         <>
             <button type="button" data-testid="deal-confirm-btn"
                 onClick={() => (user ? setOpen(true) : onLogin?.())}
-                className="w-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic min-h-11">
+                className="w-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic min-h-12">
                 <HandCoins className="w-4 h-4" />
                 {tr("تأكيد سعر البيع النهائي")}
             </button>
@@ -442,13 +533,13 @@ export function DealConfirmAction({ listing, user, isOwner, onLogin }) {
                                 onChange={(e) => setPrice(e.target.value)}
                                 className={inputCls} />
                         </label>
-                        <label className="flex items-center gap-2 text-sm text-[var(--text)] mb-3">
+                        <label className="flex items-center gap-2 text-sm text-[var(--text)] mb-3 min-h-12">
                             <input type="checkbox" checked={consent}
                                 onChange={(e) => setConsent(e.target.checked)}
                                 className="w-5 h-5" />
                             {tr("أوافق على عرض السعر المؤكد علنًا")}
                         </label>
-                        <button disabled={busy} className={primaryBtn}>
+                        <button type="submit" disabled={busy} className={primaryBtn}>
                             {busy ? tr("جارٍ الإرسال...") : tr("إرسال التأكيد")}
                         </button>
                     </form>
@@ -463,67 +554,83 @@ export function DealConfirmAction({ listing, user, isOwner, onLogin }) {
 // Camera streaming is infrastructure still owed; the panel labels
 // that honestly instead of faking a stream.
 export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
-    const [room, setRoom] = useState(listing.live_room || null);
+    const [room, setRoom] = useState(
+        () => normRoom(listing?.live_room));
     const [messages, setMessages] = useState([]);
     const [text, setText] = useState("");
     const [busy, setBusy] = useState(false);
     const seqRef = useRef(0);
+    const busyRef = useRef(false);
+    const listingId = safeId(listing?.id);
 
     const load = useCallback(async () => {
+        if (!listingId) return;
         const seq = ++seqRef.current;
         try {
             const { data } = await api.get(
-                `/auctions/${listing.id}/room`);
+                `/auctions/${encodeURIComponent(listingId)}/room`);
             if (seqRef.current !== seq) return;
-            setRoom(data.room);
-            setMessages(data.messages || []);
+            setRoom(normRoom(data?.room));
+            setMessages(normMessages(data?.messages));
         } catch (_) { /* room is additive; auction panel stands */ }
-    }, [listing.id]);
+    }, [listingId]);
 
     useEffect(() => {
+        setRoom(normRoom(listing?.live_room));
+        setMessages([]);
         load();
         const timer = window.setInterval(load, 15000);
         return () => window.clearInterval(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [load]);
 
     useEffect(() => {
-        if (!user) return undefined;
+        if (!user || !listingId) return undefined;
         const beat = () => api.post(
-            `/auctions/${listing.id}/room/presence`)
+            `/auctions/${encodeURIComponent(listingId)}/room/presence`)
             .then(({ data }) => setRoom((prev) => (prev
-                ? { ...prev, presence_count: data.presence_count }
+                ? { ...prev, presence_count: clampInt(
+                    data?.presence_count, 0, 1000000000,
+                    prev.presence_count) }
                 : prev)))
             .catch(() => {});
         beat();
         const timer = window.setInterval(beat, 30000);
         return () => window.clearInterval(timer);
-    }, [listing.id, user]);
+    }, [listingId, user]);
 
     const act = async (body) => {
+        if (busyRef.current || !listingId) return;
+        busyRef.current = true;
         setBusy(true);
         try {
             const { data } = await api.post(
-                `/auctions/${listing.id}/room/live`, body);
-            setRoom(data.room);
+                `/auctions/${encodeURIComponent(listingId)}/room/live`,
+                body);
+            setRoom(normRoom(data?.room));
         } catch (err) {
-            toast.error(formatApiError(err.response?.data?.detail)
-                || tr("تعذر تحديث الغرفة"));
-        } finally { setBusy(false); }
+            toast.error(errText(err, tr("تعذر تحديث الغرفة")));
+        } finally { busyRef.current = false; setBusy(false); }
     };
 
     const send = async (e) => {
         e.preventDefault();
         if (!user) { onLogin?.(); return; }
+        if (busyRef.current || !listingId) return;
+        busyRef.current = true;
         setBusy(true);
         try {
             const { data } = await api.post(
-                `/auctions/${listing.id}/room/messages`, { text });
-            setMessages((prev) => [...prev, data]);
+                `/auctions/${encodeURIComponent(listingId)}/room/messages`,
+                { text: safeText(text, 300) });
+            const msg = normMessage(data);
+            if (msg) {
+                setMessages((prev) => normMessages([...prev, msg]));
+            }
             setText("");
         } catch (err) {
-            toast.error(formatApiError(err.response?.data?.detail)
-                || tr("تعذر إرسال الرسالة"));
-        } finally { setBusy(false); }
+            toast.error(errText(err, tr("تعذر إرسال الرسالة")));
+        } finally { busyRef.current = false; setBusy(false); }
     };
 
     if (!room) return null;
@@ -536,7 +643,7 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
                     <Radio className={`w-4 h-4 ${live ? "text-red-600" : "text-[var(--text-muted)]"}`} />
                     {tr("غرفة المزاد المباشرة")}
                 </h3>
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${live ? "bg-red-600 text-white" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-black ${live ? "bg-red-600 text-white" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
                     {live ? tr("مباشر الآن") : tr("لا جلسة مباشرة")}
                 </span>
                 <span className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]">
@@ -582,8 +689,8 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
                         onChange={(e) => setText(e.target.value)}
                         className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]"
                         placeholder={tr("رسالة في الغرفة (دون بيانات تواصل)")} />
-                    <button disabled={busy || !text.trim()}
-                        className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 font-black disabled:opacity-60 min-h-11">
+                    <button type="submit" disabled={busy || !text.trim()}
+                        className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 font-black disabled:opacity-60 min-h-12">
                         {tr("إرسال")}
                     </button>
                 </form>
@@ -593,13 +700,13 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
                     {!live ? (
                         <button type="button" disabled={busy}
                             onClick={() => act({ action: "start" })}
-                            className="rounded-xl bg-red-600 text-white px-4 py-2.5 font-black text-sm min-h-11">
+                            className="rounded-xl bg-red-600 text-white px-4 py-2.5 font-black text-sm min-h-12">
                             {tr("بدء الجلسة المباشرة")}
                         </button>
                     ) : (
                         <button type="button" disabled={busy}
                             onClick={() => act({ action: "end" })}
-                            className="rounded-xl border border-[var(--border)] px-4 py-2.5 font-black text-sm text-[var(--text)] min-h-11">
+                            className="rounded-xl border border-[var(--border)] px-4 py-2.5 font-black text-sm text-[var(--text)] min-h-12">
                             {tr("إنهاء الجلسة")}
                         </button>
                     )}
@@ -607,13 +714,14 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
                         onClick={async () => {
                             const pinned = await promptDialog(
                                 tr("الرسالة المثبتة (فارغة للإزالة)"),
-                                room.pinned_message || "");
+                                safeText(room.pinned_message, 500));
                             if (pinned !== null) {
                                 act({ action: "pin",
-                                      pinned_message: pinned });
+                                      pinned_message:
+                                          safeText(pinned, 500) });
                             }
                         }}
-                        className="rounded-xl border border-[var(--border)] px-4 py-2.5 font-black text-sm text-[var(--text)] min-h-11">
+                        className="rounded-xl border border-[var(--border)] px-4 py-2.5 font-black text-sm text-[var(--text)] min-h-12">
                         {tr("تثبيت رسالة")}
                     </button>
                     <button type="button" disabled={busy}
@@ -621,7 +729,7 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
                             action: "slow_mode",
                             slow_mode_seconds:
                                 room.slow_mode_seconds ? 0 : 30 })}
-                        className="rounded-xl border border-[var(--border)] px-4 py-2.5 font-black text-sm text-[var(--text)] min-h-11">
+                        className="rounded-xl border border-[var(--border)] px-4 py-2.5 font-black text-sm text-[var(--text)] min-h-12">
                         {room.slow_mode_seconds
                             ? tr("إيقاف الوضع البطيء")
                             : tr("تفعيل الوضع البطيء")}
