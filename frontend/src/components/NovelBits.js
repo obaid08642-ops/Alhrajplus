@@ -365,8 +365,8 @@ export function PriceDropPanel({ listing }) {
                         if (!payload) { fail(null); return; }
                         run(() => api.put(
                             `/listings/${eid}/price-drop-schedule`, payload),
-                            "تم تفعيل جدولة التخفيض");
-                    }}> // i18n-data: tr() key
+                            "تم تفعيل جدولة التخفيض"); // i18n-data: tr() key (toast copy via run())
+                    }}>
                     {tr("تفعيل الجدولة")}
                 </button>
                 {schedule?.status === "active" && (

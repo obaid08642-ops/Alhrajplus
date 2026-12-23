@@ -147,7 +147,7 @@ export function JobDetailSections({ listing, category, onApply }) {
     try { rawRows = buildSpecRows(isRecord(category) ? category : {}, safeText(safeListing.subcategory, 80), cf, lang); } catch (_) { rawRows = []; }
     const rows = normSpecRows(rawRows);
     const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
-    const skills = [...new Set([...chipsFrom(rows, "skills"), ...splitChips(typeof cf.skills_other === "string" ? cf.skills_other.replace(/،/g, ",") : "")])].slice(0, 30);
+    const skills = [...new Set([...chipsFrom(rows, "skills"), ...splitChips(typeof cf.skills_other === "string" ? cf.skills_other.replace(/\u060C/g, ",") : "")])].slice(0, 30);
     const benefits = chipsFrom(rows, "benefits");
     const deadline = seeker ? null : deadlineInfo(cf, tr);
     const [employer, setEmployer] = useState(null);
