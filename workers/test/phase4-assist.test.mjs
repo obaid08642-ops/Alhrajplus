@@ -229,3 +229,77 @@ test('duplicated routes pass through to their single owners (A/B)', async () => 
     assert.equal(await call(env, path, init), null, path);
   }
 });
+
+test('AI assistant: Gemini wired when key configured, turn persisted owner-scoped', async () => {
+  const { db } = makeDb();
+  const env = { ...makeEnv(db), GEMINI_API_KEY: 'test-gemini-key' };
+  const realFetch = globalThis.fetch;
+  let seenUrl = ''; let seenKey = '';
+  globalThis.fetch = async (url, init) => {
+    seenUrl = String(url);
+    seenKey = init.headers['x-goog-api-key'];
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'أهلًا بك، كيف أساعدك؟' }] } }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    // Client-invented session id with no rows is replaced server-side.
+    const guest = await bodyOf(await call(env, '/api/ai/assistant',
+      jsonInit({ 'content-type': 'application/json' },
+        { message: 'عايز عربية', lang: 'ar', session_id: 'invented-id' })));
+    assert.equal(guest.status, 200);
+    assert.equal(guest.body.reply, 'أهلًا بك، كيف أساعدك؟');
+    assert.match(guest.body.session_id, /^srv-/);
+    assert.match(seenUrl, /gemini-2\.5-flash:generateContent$/);
+    assert.equal(seenKey, 'test-gemini-key');
+    assert.equal(count(db, 'SELECT COUNT(*) n FROM ai_assistant_messages'), 2);
+    // Same session continues; history is readable via the issued id.
+    const again = await bodyOf(await call(env, '/api/ai/assistant',
+      jsonInit({ 'content-type': 'application/json' },
+        { message: 'بكام؟', session_id: guest.body.session_id })));
+    assert.equal(again.status, 200);
+    assert.equal(again.body.session_id, guest.body.session_id);
+    const hist = await bodyOf(await call(env,
+      `/api/ai/assistant/history?session_id=${guest.body.session_id}&country_code=EG`));
+    assert.equal(hist.body.length, 4);
+    // Authed caller never claims the anon session: it forks.
+    const authed = await bodyOf(await call(env, '/api/ai/assistant',
+      jsonInit(await auth('buyer-eg', 'EG'),
+        { message: 'hi', session_id: guest.body.session_id })));
+    assert.equal(authed.status, 200);
+    assert.notEqual(authed.body.session_id, guest.body.session_id);
+    // Provider failure is an honest 502 and writes nothing.
+    globalThis.fetch = async () => new Response('nope', { status: 500 });
+    const before = count(db, 'SELECT COUNT(*) n FROM ai_assistant_messages');
+    const failed = await bodyOf(await call(env, '/api/ai/assistant',
+      jsonInit({ 'content-type': 'application/json' }, { message: 'تاني' })));
+    assert.equal(failed.status, 502);
+    assert.equal(count(db, 'SELECT COUNT(*) n FROM ai_assistant_messages'), before);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('AI assistant: guest paid-provider quota is 5/min per IP', async () => {
+  const { db } = makeDb();
+  const env = { ...makeEnv(db), GEMINI_API_KEY: 'test-gemini-key' };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+  }), { status: 200, headers: { 'content-type': 'application/json' } });
+  try {
+    const headers = {
+      'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.9',
+    };
+    for (let i = 0; i < 5; i++) {
+      const res = await bodyOf(await call(env, '/api/ai/assistant',
+        jsonInit(headers, { message: `سؤال ${i}` })));
+      assert.equal(res.status, 200);
+    }
+    const sixth = await bodyOf(await call(env, '/api/ai/assistant',
+      jsonInit(headers, { message: 'سؤال زيادة' })));
+    assert.equal(sixth.status, 429);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
