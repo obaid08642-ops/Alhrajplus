@@ -77,12 +77,12 @@ function ProfileLocationCard() {
     const { lang } = useI18n();
     const [selection, setSelection] = useState({});
     const [busy, setBusy] = useState(false);
-    const cc = (country || user?.country_code || "SA").toUpperCase();
+    const cc = [country, user?.country_code].map((v) => (typeof v === "string" ? v.trim().toUpperCase() : "")).find((v) => /^[A-Z]{2}$/.test(v)) || "";
 
     useEffect(() => {
         let cancelled = false;
         setSelection({});
-        if (!user || (user.country_code && user.country_code.toUpperCase() !== cc)) return undefined;
+        if (!user || !cc || (user.country_code && user.country_code.toUpperCase() !== cc)) return undefined;
         const storedId = user.location_id || user.city_id;
         const preselect = storedId
             ? fetchSelectionById(storedId, cc, lang)
@@ -118,7 +118,7 @@ function ProfileLocationCard() {
         finally { setBusy(false); }
     };
 
-    if (!user) return null;
+    if (!user || !cc) return null;
     return (
         <div className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] mb-6" data-testid="profile-location-card">
             <div className="font-arabic font-black text-base text-[var(--text)] mb-1">{tr("مدينتك")}</div>

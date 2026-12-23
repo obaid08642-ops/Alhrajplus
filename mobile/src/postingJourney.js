@@ -67,8 +67,10 @@ export function fullCustomPhone(form, countryCode) {
   }
   const local = raw.replace(/\D/g, "").replace(/^0+/, "");
   if (!local) return "";
-  const cc = ownDial(f.custom_phone_country) || ownDial(countryCode) || "SA";
-  return `${DIAL_CODES[cc]}${local}`;
+  const cc = ownDial(f.custom_phone_country) || ownDial(countryCode);
+  // Unknown dial country: return the local number as entered rather
+  // than silently prefixing Saudi +966 to another country's number.
+  return cc ? `${DIAL_CODES[cc]}${local}` : local;
 }
 
 // Map any stored contact shape (listing, draft, last-contact default) onto
@@ -313,7 +315,7 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
         phone_source: phoneSource,
         custom_phone: strOrEmpty(f.custom_phone),
         custom_phone_country: ownDial(f.custom_phone_country)
-          || ownDial(countryCode) || "SA",
+          || ownDial(countryCode) || null,
         format: ["story", "auction"].includes(f.format) ? f.format : null,
       },
     },
