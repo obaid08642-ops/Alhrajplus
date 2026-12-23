@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Alert, TextInput, Share } from "react-native";
 import api from "../api";
 import { SITE_URL } from "../siteConfig";
@@ -18,20 +18,45 @@ const KIND_LABELS = {
     mileage: "عداد", document: "مستند", other: "أخرى", // i18n-data: tr()/t() key, translated in dictionary
 };
 
-export function CarFileTrustBlockMobile({ carFile }) {
-    const { t } = useI18n();
-    if (!carFile) return null;
-    const docs = carFile.documents || {};
+const safeGet=(o,k)=>{try{return o&&typeof o==="object"?o[k]:undefined;}catch(_){return undefined;}};
+const asObj=(v)=>v&&typeof v==="object"&&!Array.isArray(v)?v:null;
+const str=(v,max)=>typeof v==="string"?v.slice(0,max):"";
+const idVal=(v)=>{if(typeof v==="number"&&Number.isFinite(v))return v;if(typeof v==="string"&&v.trim())return v.trim().slice(0,128);return null;};
+const tryCall=(fn,fb)=>{try{const v=fn();return v===undefined?fb:v;}catch(_){return fb;}};
+const callApi=(fn)=>{try{return Promise.resolve(fn());}catch(e){return Promise.reject(e);}};
+const clampNum=(v,min,max,fb)=>{const n=typeof v==="number"?v:(typeof v==="string"&&v.trim()?Number(v):NaN);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fb;};
+const detailText=(e,fb)=>{const d=str(safeGet(safeGet(safeGet(e,"response"),"data"),"detail"),300);return d||fb;};
+const safeT=(ctx)=>{const raw=safeGet(asObj(ctx),"t");return typeof raw==="function"?(k)=>{if(typeof k!=="string")return "";const v=tryCall(()=>raw(k),k);return typeof v==="string"&&v?v:k;}:(k)=>typeof k==="string"?k:"";};
+const safeAlert=(...a)=>{tryCall(()=>Alert.alert(...a),undefined);};
+const safeNav=(nav,route,params)=>{tryCall(()=>{const fn=safeGet(asObj(nav),"navigate");if(typeof fn==="function")fn.call(nav,route,params);},undefined);};
+
+const themeColors=tryCall(()=>({...asObj(safeGet(asObj(theme),"colors"))}),{});
+const safeSiteUrl=str(tryCall(()=>SITE_URL,""),500);
+const cleanDocs=(v)=>{const o=asObj(v)||{};const out={};for(const k of Object.keys(DOC_LABELS)){const d=asObj(safeGet(o,k))||{};out[k]={status:str(safeGet(d,"status"),32),expiry:str(safeGet(d,"expiry"),32)};}return out;};
+const cleanCarFields=(o)=>({brand:str(safeGet(o,"brand"),120),model:str(safeGet(o,"model"),120),trim:str(safeGet(o,"trim"),120),plate:str(safeGet(o,"plate"),32),year:clampNum(safeGet(o,"year"),1900,2100,null),mileage_km:clampNum(safeGet(o,"mileage_km"),0,10000000,null),documents:cleanDocs(safeGet(o,"documents")),service_records_count:clampNum(safeGet(o,"service_records_count"),0,1000000,0),last_service_date:str(safeGet(o,"last_service_date"),32),accidents_count:clampNum(safeGet(o,"accidents_count"),0,1000000,0)});
+const cleanCar=(raw)=>{const o=asObj(raw);if(!o)return null;const id=idVal(safeGet(o,"id"));if(id===null)return null;const summary=asObj(safeGet(o,"summary"))||{};const share=asObj(safeGet(o,"share"))||{};const remindersRaw=safeGet(o,"reminders");const recordsRaw=safeGet(o,"records");const reminders=[];if(Array.isArray(remindersRaw))for(let i=0;i<remindersRaw.length&&reminders.length<20;i++){let r;try{r=remindersRaw[i];}catch(_){continue;}const ro=asObj(r);if(ro)reminders.push({type:str(safeGet(ro,"type"),32),document:str(safeGet(ro,"document"),32),status:str(safeGet(ro,"status"),32),expiry:str(safeGet(ro,"expiry"),32)});}const records=[];if(Array.isArray(recordsRaw))for(let i=0;i<recordsRaw.length&&records.length<100;i++){let r;try{r=recordsRaw[i];}catch(_){continue;}const ro=asObj(r);if(!ro)continue;const rid=idVal(safeGet(ro,"id"));if(rid===null)continue;records.push({id:rid,kind:str(safeGet(ro,"kind"),32),title:str(safeGet(ro,"title"),300),date:str(safeGet(ro,"date"),32)});}return {...cleanCarFields(o),id,summary:{service_records_count:clampNum(safeGet(summary,"service_records_count"),0,1000000,0)},share:{enabled:safeGet(share,"enabled")===true,token:str(safeGet(share,"token"),500)},reminders,records};};
+const cleanCars=(v)=>{if(!Array.isArray(v))return[];const out=[];const seen=new Set();for(let i=0;i<v.length&&out.length<100;i++){let raw;try{raw=v[i];}catch(_){continue;}const c=cleanCar(raw);if(c&&!seen.has(String(c.id))){seen.add(String(c.id));out.push(c);}}return out;};
+const cleanDetails=(v)=>{const o=asObj(v)||{};const out={};let n=0;for(const k of tryCall(()=>Object.keys(o),[])){if(n>=100)break;const c=cleanCar(safeGet(o,k));if(c){out[String(c.id)]=c;n++;}}return out;};
+const cleanStringMap=(v,max)=>{const o=asObj(v)||{};const out={};let n=0;for(const k of tryCall(()=>Object.keys(o),[])){if(n>=100)break;if(k==="__proto__"||k==="constructor"||k==="prototype")continue;out[str(k,128)]=str(safeGet(o,k),max);n++;}return out;};
+const cleanBoolMap=(v)=>{const o=asObj(v)||{};const out={};let n=0;for(const k of tryCall(()=>Object.keys(o),[])){if(n>=100)break;if(k==="__proto__"||k==="constructor"||k==="prototype")continue;out[str(k,128)]=safeGet(o,k)===true;n++;}return out;};
+const cleanForm=(v)=>{const o=asObj(v)||{};return{brand:str(safeGet(o,"brand"),120),model:str(safeGet(o,"model"),120),year:str(safeGet(o,"year"),8),mileage_km:str(safeGet(o,"mileage_km"),16),plate:str(safeGet(o,"plate"),32)};};
+
+export function CarFileTrustBlockMobile(props) {
+    const t=safeT(tryCall(()=>useI18n(),null));
+    const raw=asObj(safeGet(asObj(props),"carFile"));
+    if (!raw) return null;
+    const carFileClean=cleanCarFields(raw);
+    const docs=carFileClean.documents;
     return (
         <View style={styles.trustBox}>
-            <Text style={styles.trustTitle}>{t("سجل صيانة موثق من المالك")}</Text>
+            <Text accessibilityRole="header" style={styles.trustTitle}>{t("سجل صيانة موثق من المالك")}</Text>
             <Text style={styles.muted}>{t("بيانات سجلها المالك في ملف سيارته — ليست فحصًا من المنصة")}</Text>
             <Text style={styles.line}>
-                {carFile.service_records_count} {t("سجل صيانة")}
-                {carFile.last_service_date ? ` · ${t("آخر صيانة")}: ${carFile.last_service_date}` : ""}
-                {" · "}{carFile.accidents_count === 0
+                {carFileClean.service_records_count} {t("سجل صيانة")}
+                {carFileClean.last_service_date ? ` · ${t("آخر صيانة")}: ${carFileClean.last_service_date}` : ""}
+                {" · "}{carFileClean.accidents_count === 0
                     ? t("لا حوادث مسجلة من المالك")
-                    : `${carFile.accidents_count} ${t("حادث مسجل من المالك")}`}
+                    : `${carFileClean.accidents_count} ${t("حادث مسجل من المالك")}`}
             </Text>
             {Object.entries(DOC_LABELS).map(([key, label]) => {
                 const doc = docs[key] || {};
@@ -48,96 +73,140 @@ export function CarFileTrustBlockMobile({ carFile }) {
     );
 }
 
-export function MyCarsScreen({ navigation }) {
-    const { t } = useI18n();
-    const { user } = useAuth();
-    const [cars, setCars] = useState([]);
-    const [error, setError] = useState("");
-    const [form, setForm] = useState({ brand: "", model: "", year: "", mileage_km: "", plate: "" });
-    const [recordTitle, setRecordTitle] = useState({});
-    const [docExpiry, setDocExpiry] = useState({});
-    // Round16-D: list cars are summaries (no records/share token);
-    // detail is fetched on expand and merged over the summary.
-    const [expanded, setExpanded] = useState({});
-    const [details, setDetails] = useState({});
-
-    const load = useCallback(async () => {
-        try {
-            const { data } = await api.get("/users/me/cars");
-            setCars(data.cars || []); setError("");
-        } catch (e) {
-            setError(e.response?.data?.detail || t("تعذر تحميل البيانات"));
-        }
-    }, [t]);
-    useEffect(() => { if (user) load(); }, [load, user]);
-
-    const loadDetail = useCallback(async (carId) => {
-        try {
-            const { data } = await api.get(`/users/me/cars/${carId}`);
-            setDetails((d) => ({ ...d, [carId]: data }));
-            return data;
-        } catch (e) {
-            Alert.alert(t("خطأ"), e.response?.data?.detail || t("حدث خطأ"));
-            return null;
-        }
-    }, [t]);
-    const toggleExpand = (car) => {
-        const next = !expanded[car.id];
-        setExpanded((x) => ({ ...x, [car.id]: next }));
-        if (next && !details[car.id]) loadDetail(car.id);
+export function MyCarsScreen(props) {
+    const navigation=asObj(safeGet(asObj(props),"navigation"));
+    const t=safeT(tryCall(()=>useI18n(),null));
+    const authCtx=asObj(tryCall(()=>useAuth(),null));
+    const user=asObj(safeGet(authCtx,"user"));
+    const [carsRaw,setCars]=useState([]);
+    const [errorRaw,setError]=useState("");
+    const [formRaw,setForm]=useState({ brand: "", model: "", year: "", mileage_km: "", plate: "" });
+    const [recordTitleRaw,setRecordTitle]=useState({});
+    const [docExpiryRaw,setDocExpiry]=useState({});
+    const [expandedRaw,setExpanded]=useState({});
+    const [detailsRaw,setDetails]=useState({});
+    const loadRef=useRef(false);
+    const callRef=useRef(false);
+    const detailRef=useRef(new Set());
+    const cars=cleanCars(carsRaw);
+    const error=str(errorRaw,300);
+    const form=cleanForm(formRaw);
+    const recordTitle=cleanStringMap(recordTitleRaw,300);
+    const docExpiry=cleanStringMap(docExpiryRaw,32);
+    const expanded=cleanBoolMap(expandedRaw);
+    const details=cleanDetails(detailsRaw);
+    const guestLoginText=t("تسجيل الدخول");
+    const titleText=t("ملف سيارتي");
+    const saveDocsText=t("حفظ المستندات");
+    const addRecordText=t("إضافة سجل");
+    const sellText=t("بيع هذه السيارة");
+    const shareText=t("مشاركة تقرير التاريخ");
+    const unshareText=t("إيقاف مشاركة التقرير");
+    const deleteFileText=t("حذف الملف");
+    const createText=t("إنشاء الملف");
+    const recordPlaceholder=t("عنوان السجل (مثال: تغيير زيت)");
+    const guestLogin=()=>safeNav(navigation,"Login");
+    const onFormChange=(key,v)=>{if(!["brand","model","year","mileage_km","plate"].includes(key))return;setForm({...form,[key]:str(v,key==="brand"||key==="model"?120:key==="plate"?32:16)});};
+    const onRecordTitleChange=(carId,v)=>{const id=idVal(carId);if(id===null)return;setRecordTitle({...recordTitle,[String(id)]:str(v,300)});};
+    const onDocExpiryChange=(carId,key,v)=>{const id=idVal(carId);if(id===null||!Object.keys(DOC_LABELS).includes(key))return;setDocExpiry({...docExpiry,[`${id}:${key}`]:str(v,32)});};
+    const load=useCallback(async()=>{
+        if(loadRef.current)return false;
+        loadRef.current=true;
+        try{
+            const res=await callApi(()=>api.get("/users/me/cars"));
+            const data=asObj(safeGet(res,"data"))||{};
+            setCars(cleanCars(safeGet(data,"cars")));setError("");
+            return true;
+        }catch(e){setError(detailText(e,t("تعذر تحميل البيانات")));return false;}
+        finally{loadRef.current=false;}
+    },[t]);
+    useEffect(()=>{if(user)load();},[load,user]);
+    const loadDetail=useCallback(async(carId)=>{
+        const id=idVal(carId);
+        if(id===null||detailRef.current.has(String(id)))return null;
+        detailRef.current.add(String(id));
+        try{
+            const res=await callApi(()=>api.get(`/users/me/cars/${id}`));
+            const car=cleanCar(safeGet(res,"data"));
+            if(car)setDetails((d)=>({...cleanDetails(d),[String(car.id)]:car}));
+            return car;
+        }catch(e){safeAlert(t("خطأ"),detailText(e,t("حدث خطأ")));return null;}
+        finally{detailRef.current.delete(String(id));}
+    },[t]);
+    const toggleExpand=(car)=>{
+        const clean=cleanCar(car);if(!clean)return;
+        const next=!expanded[String(clean.id)];
+        setExpanded({...expanded,[String(clean.id)]:next});
+        if(next&&!details[String(clean.id)])loadDetail(clean.id);
     };
-    const call = async (fn, carId) => {
-        try {
+    const call=async(fn,carId)=>{
+        if(callRef.current||typeof fn!=="function")return false;
+        callRef.current=true;
+        try{
             await fn();
-            if (carId && expanded[carId]) await loadDetail(carId);
-            load();
-        }
-        catch (e) { Alert.alert(t("خطأ"), e.response?.data?.detail || t("حدث خطأ")); }
+        }catch(e){safeAlert(t("خطأ"),detailText(e,t("حدث خطأ")));callRef.current=false;return false;}
+        const id=idVal(carId);
+        if(id!==null&&expanded[String(id)]){try{await loadDetail(id);}catch(_){}}
+        try{await load();}catch(_){}
+        callRef.current=false;
+        return true;
     };
-    const sell = (car) => call(async () => {
-        await api.post(`/users/me/cars/${car.id}/sell-draft`, { payload: {} });
-        Alert.alert(t("تم"), t("تم تجهيز مسودة إعلان من ملف سيارتك"));
-        navigation.navigate("Post");
-    });
-    const share = (summaryCar) => call(async () => {
-        // Summary share has no token — work from the detail car.
-        let car = details[summaryCar.id]
-            || await loadDetail(summaryCar.id) || summaryCar;
-        if (!car.share?.enabled || !car.share?.token) {
-            const { data } = await api.put(`/users/me/cars/${car.id}/share`, { enabled: true });
-            car = data;
-            setDetails((d) => ({ ...d, [car.id]: data }));
+    const sell=(car)=>{const clean=cleanCar(car);if(!clean)return Promise.resolve(false);return call(async()=>{
+        await callApi(()=>api.post(`/users/me/cars/${clean.id}/sell-draft`,{payload:{}}));
+        safeAlert(t("تم"),t("تم تجهيز مسودة إعلان من ملف سيارتك"));
+        safeNav(navigation,"Post");
+    });};
+    const share=(summaryCar)=>{const summary=cleanCar(summaryCar);if(!summary)return Promise.resolve(false);return call(async()=>{
+        let car=details[String(summary.id)]||await loadDetail(summary.id)||summary;
+        if(!car.share.enabled||!car.share.token){
+            const res=await callApi(()=>api.put(`/users/me/cars/${car.id}/share`,{enabled:true}));
+            const updated=cleanCar(safeGet(res,"data"));
+            if(!updated)throw new Error("share");
+            car=updated;
+            setDetails((d)=>({...cleanDetails(d),[String(car.id)]:car}));
         }
-        const url = `${SITE_URL}/car-report/${car.id}?token=${encodeURIComponent(car.share.token)}`;
-        await Share.share({ message: `${car.brand} ${car.model} ${car.year}\n${t("تقرير تاريخ السيارة")}: ${url}`, url });
-    });
-    const unshare = (car) => call(() =>
-        api.put(`/users/me/cars/${car.id}/share`, { enabled: false }), car.id);
+        const url=`${safeSiteUrl}/car-report/${car.id}?token=${encodeURIComponent(car.share.token)}`;
+        await callApi(()=>Share.share({message:`${car.brand} ${car.model} ${car.year||""}\n${t("تقرير تاريخ السيارة")}: ${url}`,url}));
+    });};
+    const unshare=(car)=>{const clean=cleanCar(car);if(!clean)return Promise.resolve(false);return call(()=>callApi(()=>api.put(`/users/me/cars/${clean.id}/share`,{enabled:false})),clean.id);};
+    const saveDocuments=(car)=>{const clean=cleanCar(car);if(!clean)return Promise.resolve(false);const documents={};for(const k of Object.keys(DOC_LABELS)){const v=docExpiry[`${clean.id}:${k}`]||clean.documents[k].expiry||"";documents[k]={expiry:/^\d{4}-\d{2}-\d{2}$/.test(v)?v:null};}return call(()=>callApi(()=>api.put(`/users/me/cars/${clean.id}`,{payload:{documents}})),clean.id);};
+    const deleteRecord=(car,record)=>{const clean=cleanCar(car);const rid=idVal(safeGet(asObj(record),"id"));if(!clean||rid===null)return Promise.resolve(false);return call(()=>callApi(()=>api.delete(`/users/me/cars/${clean.id}/records/${rid}`)),clean.id);};
+    const addRecord=(car)=>{const clean=cleanCar(car);if(!clean)return Promise.resolve(false);return call(()=>callApi(()=>api.post(`/users/me/cars/${clean.id}/records`,{payload:{kind:"service",title:str(recordTitle[String(clean.id)],300)}})),clean.id);};
+    const confirmDeleteCar=(car)=>{const clean=cleanCar(car);if(!clean)return;safeAlert(deleteFileText,t("تم حذف ملف السيارة"),[
+        {text:t("إلغاء"),style:"cancel"},
+        {text:t("حذف"),style:"destructive",onPress:()=>call(async()=>{
+            await callApi(()=>api.delete(`/users/me/cars/${clean.id}`));
+            setDetails((d)=>{const n={...cleanDetails(d)};delete n[String(clean.id)];return n;});
+        })},
+    ]);};
+    const createCar=()=>call(()=>callApi(()=>api.post("/users/me/cars",{payload:{...form,year:clampNum(form.year,1900,2100,null),mileage_km:form.mileage_km?clampNum(form.mileage_km,0,10000000,null):null}})));
+    const insightsFor=(car)=>{const ins=asObj(tryCall(()=>carInsights(cleanCar(car)||{}),null))||{};return{ageYears:clampNum(safeGet(ins,"ageYears"),0,200,null),avgKmPerYear:clampNum(safeGet(ins,"avgKmPerYear"),0,10000000,null),lastService:str(safeGet(ins,"lastService"),64),totalRecordedCost:clampNum(safeGet(ins,"totalRecordedCost"),0,1000000000000,null)};};
 
     if (!user) return (<View testID="my-cars-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
         <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-        <TouchableOpacity testID="my-cars-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
-            <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={guestLoginText} testID="my-cars-guest-login-btn" onPress={guestLogin} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+            <Text style={{ color: "#fff", fontWeight: "800" }}>{guestLoginText}</Text>
         </TouchableOpacity>
     </View>);
 
     return (
         <ScrollView testID="my-cars-screen" style={styles.root} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingTop: 16 }]}>
-            <Text style={styles.title}>{t("ملف سيارتي")}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{titleText}</Text>
             <Text style={styles.muted}>
                 {t("سجل صيانة ومستندات سيارتك في مكان واحد، وتنبيه قبل انتهاء الاستمارة والفحص والتأمين، وبيع بضغطة واحدة بسجل يثق فيه المشتري")}
             </Text>
-            {!!error && <Text style={styles.error}>{error}</Text>}
+            {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
             {cars.length === 0 && !error && (
                 <Text style={styles.line}>{t("لا توجد سيارات في ملفك بعد")}</Text>
             )}
             {cars.map((summaryCar) => {
-                const car = details[summaryCar.id] || summaryCar;
-                const isOpen = !!expanded[car.id];
+                const car = details[String(summaryCar.id)] || summaryCar;
+                const isOpen = !!expanded[String(car.id)];
+                const carTitleText = `${car.brand} ${car.model} ${car.trim || ""} ${car.year || ""}`.trim();
                 return (
                 <View key={car.id} style={styles.card}>
-                    <TouchableOpacity onPress={() => toggleExpand(summaryCar)}>
-                    <Text style={styles.carTitle}>{car.brand} {car.model} {car.trim || ""} {car.year}</Text>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={carTitleText} accessibilityState={{expanded:isOpen}} onPress={() => toggleExpand(summaryCar)}>
+                    <Text style={styles.carTitle}>{carTitleText}</Text>
                     </TouchableOpacity>
                     <Text style={styles.muted}>
                         {car.mileage_km ? `${car.mileage_km.toLocaleString()} ${t("كم")}` : t("الممشى غير مسجل")}
@@ -150,25 +219,22 @@ export function MyCarsScreen({ navigation }) {
                                 : t("موعد الصيانة القادمة اقترب")}
                         </Text>
                     ))}
-                    {isOpen && !details[car.id] && (
+                    {isOpen && !details[String(car.id)] && (
                         <Text style={styles.muted}>{t("جارٍ التحميل...")}</Text>
                     )}
-                    {isOpen && details[car.id] && (<>
+                    {isOpen && details[String(car.id)] && (<>
                     {Object.entries(DOC_LABELS).map(([key, label]) => (
                         <View key={key} style={styles.row}>
                             <Text style={styles.line}>{t(label)} — {t("تاريخ الانتهاء")}</Text>
-                            <TextInput style={styles.input} placeholder="YYYY-MM-DD"
-                                value={docExpiry[`${car.id}:${key}`] ?? (car.documents?.[key]?.expiry || "")}
-                                onChangeText={(v) => setDocExpiry({ ...docExpiry, [`${car.id}:${key}`]: v })} />
+                            <TextInput accessibilityLabel={t(label)} style={styles.input} placeholder="YYYY-MM-DD"
+                                value={docExpiry[`${car.id}:${key}`] ?? (car.documents[key]?.expiry || "")}
+                                onChangeText={(v) => onDocExpiryChange(car.id, key, v)} />
                         </View>
                     ))}
-                    <TouchableOpacity style={styles.btn} onPress={() => call(() =>
-                        api.put(`/users/me/cars/${car.id}`, { payload: { documents:
-                            Object.fromEntries(Object.keys(DOC_LABELS).map((k) =>
-                                [k, { expiry: docExpiry[`${car.id}:${k}`] || car.documents?.[k]?.expiry || null }])) } }), car.id)}>
-                        <Text style={styles.btnText}>{t("حفظ المستندات")}</Text>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={saveDocsText} style={styles.btn} onPress={() => saveDocuments(car)}>
+                        <Text style={styles.btnText}>{saveDocsText}</Text>
                     </TouchableOpacity>
-                    {(() => { const ins = carInsights(car); return (
+                    {(() => { const ins = insightsFor(car); return (
                     <View testID={`car-insights-${car.id}`}>
                         <Text style={styles.carTitle}>{t("رؤى سيارتي")}</Text>
                         {!!ins.ageYears && <Text style={styles.line}>{t("عمر السيارة")}: {ins.ageYears} {t("سنة")}</Text>}
@@ -182,45 +248,36 @@ export function MyCarsScreen({ navigation }) {
                             <Text style={[styles.line, { flex: 1 }]}>
                                 {t(KIND_LABELS[r.kind] || r.kind)} · {r.title} · {r.date}
                             </Text>
-                            <TouchableOpacity testID={`car-record-delete-${r.id}`}
+                            <TouchableOpacity accessibilityRole="button" testID={`car-record-delete-${r.id}`}
                                 accessibilityLabel={t("حذف")}
-                                onPress={() => call(() => api.delete(
-                                    `/users/me/cars/${car.id}/records/${r.id}`), car.id)}>
+                                onPress={() => deleteRecord(car, r)}>
                                 <Text style={styles.error}>{t("حذف")}</Text>
                             </TouchableOpacity>
                         </View>
                     ))}
                     <View style={styles.row}>
-                        <TextInput style={[styles.input, { flex: 1 }]}
-                            placeholder={t("عنوان السجل (مثال: تغيير زيت)")}
-                            value={recordTitle[car.id] || ""}
-                            onChangeText={(v) => setRecordTitle({ ...recordTitle, [car.id]: v })} />
-                        <TouchableOpacity style={styles.btn} onPress={() => call(() =>
-                            api.post(`/users/me/cars/${car.id}/records`,
-                                { payload: { kind: "service", title: recordTitle[car.id] || "" } }), car.id)}>
-                            <Text style={styles.btnText}>{t("إضافة سجل")}</Text>
+                        <TextInput accessibilityLabel={recordPlaceholder} style={[styles.input, { flex: 1 }]}
+                            placeholder={recordPlaceholder}
+                            value={recordTitle[String(car.id)] || ""}
+                            onChangeText={(v) => onRecordTitleChange(car.id, v)} />
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={addRecordText} style={styles.btn} onPress={() => addRecord(car)}>
+                            <Text style={styles.btnText}>{addRecordText}</Text>
                         </TouchableOpacity>
                     </View>
                     <View style={styles.row}>
-                        <TouchableOpacity style={[styles.btn, styles.sellBtn]} onPress={() => sell(car)}>
-                            <Text style={styles.btnText}>{t("بيع هذه السيارة")}</Text>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={sellText} style={[styles.btn, styles.sellBtn]} onPress={() => sell(car)}>
+                            <Text style={styles.btnText}>{sellText}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity style={styles.btn} onPress={() => share(car)}>
-                            <Text style={styles.btnText}>{t("مشاركة تقرير التاريخ")}</Text>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={shareText} style={styles.btn} onPress={() => share(car)}>
+                            <Text style={styles.btnText}>{shareText}</Text>
                         </TouchableOpacity>
-                        {!!car.share?.enabled && (
-                            <TouchableOpacity style={styles.btn} onPress={() => unshare(car)}>
-                                <Text style={styles.btnText}>{t("إيقاف مشاركة التقرير")}</Text>
+                        {!!car.share.enabled && (
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={unshareText} style={styles.btn} onPress={() => unshare(car)}>
+                                <Text style={styles.btnText}>{unshareText}</Text>
                             </TouchableOpacity>
                         )}
-                        <TouchableOpacity style={styles.btn} testID={`car-delete-${car.id}`}
-                            onPress={() => Alert.alert(t("حذف الملف"), t("تم حذف ملف السيارة"), [
-                                { text: t("إلغاء"), style: "cancel" },
-                                { text: t("حذف"), style: "destructive", onPress: () => call(async () => {
-                                    await api.delete(`/users/me/cars/${car.id}`);
-                                    setDetails((d) => { const n = { ...d }; delete n[car.id]; return n; });
-                                }) },
-                            ])}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={deleteFileText} style={styles.btn} testID={`car-delete-${car.id}`}
+                            onPress={() => confirmDeleteCar(car)}>
                             <Text style={[styles.btnText, styles.error]}>{t("حذف الملف")}</Text>
                         </TouchableOpacity>
                     </View>
@@ -231,18 +288,15 @@ export function MyCarsScreen({ navigation }) {
             <View style={styles.card}>
                 <Text style={styles.carTitle}>{t("أضف سيارتك")}</Text>
                 {["brand", "model", "year", "mileage_km", "plate"].map((key) => (
-                    <TextInput key={key} style={styles.input}
+                    <TextInput accessibilityLabel={key} key={key} style={styles.input}
                         placeholder={t({ brand: "الماركة", model: "الموديل", year: "سنة الصنع",
                             mileage_km: "الممشى الحالي (كم)", // i18n-data: tr()/t() key, translated in dictionary
                             plate: "رقم اللوحة (خاص، لا يظهر أبدًا)" /* i18n-data: t() key */ }[key])}
                         value={form[key]}
-                        onChangeText={(v) => setForm({ ...form, [key]: v })} />
+                        onChangeText={(v) => onFormChange(key, v)} />
                 ))}
-                <TouchableOpacity style={[styles.btn, styles.sellBtn]} onPress={() => call(() =>
-                    api.post("/users/me/cars", { payload: { ...form,
-                        year: Number(form.year) || null,
-                        mileage_km: form.mileage_km ? Number(form.mileage_km) : null } }))}>
-                    <Text style={styles.btnText}>{t("إنشاء الملف")}</Text>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={createText} style={[styles.btn, styles.sellBtn]} onPress={createCar}>
+                    <Text style={styles.btnText}>{createText}</Text>
                 </TouchableOpacity>
             </View>
         </ScrollView>
@@ -250,20 +304,20 @@ export function MyCarsScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-    root: { flex: 1, backgroundColor: theme.colors.bg },
+    root: { flex: 1, backgroundColor: themeColors.bg },
     content: { padding: 16, gap: 12 },
-    title: { fontSize: 20, fontWeight: "900", color: theme.colors.text },
-    carTitle: { fontSize: 16, fontWeight: "800", color: theme.colors.text },
-    muted: { fontSize: 13, color: theme.colors.textMuted },
-    line: { fontSize: 13, color: theme.colors.text },
+    title: { fontSize: 20, fontWeight: "900", color: themeColors.text },
+    carTitle: { fontSize: 16, fontWeight: "800", color: themeColors.text },
+    muted: { fontSize: 13, color: themeColors.textMuted },
+    line: { fontSize: 13, color: themeColors.text },
     error: { fontSize: 13, color: "#dc2626" },
     reminder: { fontSize: 13, fontWeight: "700", color: "#d97706" },
-    card: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 16, padding: 14, gap: 8 },
-    trustBox: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 16, padding: 14, gap: 6, marginVertical: 8 },
-    trustTitle: { fontSize: 15, fontWeight: "900", color: theme.colors.text },
+    card: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 16, padding: 14, gap: 8 },
+    trustBox: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 16, padding: 14, gap: 6, marginVertical: 8 },
+    trustTitle: { fontSize: 15, fontWeight: "900", color: themeColors.text },
     row: { flexDirection: "row", alignItems: "center", gap: 8 },
-    input: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, color: theme.colors.text, minWidth: 130 },
-    btn: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+    input: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, color: themeColors.text, minWidth: 130 },
+    btn: { borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
     sellBtn: { backgroundColor: "#10b981", borderColor: "#10b981" },
-    btnText: { fontWeight: "800", color: theme.colors.text, fontSize: 13 },
+    btnText: { fontWeight: "800", color: themeColors.text, fontSize: 13 },
 });

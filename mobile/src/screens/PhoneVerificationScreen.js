@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, ScrollView } from "react-native";
 import { ShieldCheck, Smartphone, ArrowLeft } from "lucide-react-native";
 import { useNavigation } from "@react-navigation/native";
@@ -8,71 +8,109 @@ import { useThemeMode } from "../ThemeContext";
 import { colors } from "../theme";
 import api from "../api";
 
+const safeGet=(o,k)=>{try{return o&&typeof o==="object"?o[k]:undefined;}catch(_){return undefined;}};
+const asObj=(v)=>v&&typeof v==="object"&&!Array.isArray(v)?v:null;
+const str=(v,max)=>typeof v==="string"?v.slice(0,max):"";
+const idVal=(v)=>{if(typeof v==="number"&&Number.isFinite(v))return v;if(typeof v==="string"&&v.trim())return v.trim().slice(0,128);return null;};
+const tryCall=(fn,fb)=>{try{const v=fn();return v===undefined?fb:v;}catch(_){return fb;}};
+
+const detailText=(e,fb)=>{const d=str(safeGet(safeGet(safeGet(e,"response"),"data"),"detail"),300);return d||fb;};
+
 export default function PhoneVerificationScreen() {
-  const { user, refresh } = useAuth();
-  const { t } = useI18n();
-  const { palette } = useThemeMode();
-  const nav = useNavigation();
-  const [phone, setPhone] = useState(user?.phone || "");
+  const authCtx = asObj(tryCall(() => useAuth(), null));
+  const user = asObj(safeGet(authCtx, "user"));
+  const refresh = safeGet(authCtx, "refresh");
+  const i18nCtx = asObj(tryCall(() => useI18n(), null));
+  const tRaw = safeGet(i18nCtx, "t");
+  const t = typeof tRaw === "function" ? (k) => { const v = tryCall(() => tRaw(k), k); return typeof v === "string" && v ? v : k; } : (k) => k;
+  const themeCtx = asObj(tryCall(() => useThemeMode(), null));
+  const palette = asObj(safeGet(themeCtx, "palette")) || {};
+  const nav = asObj(tryCall(() => useNavigation(), null));
+  const safeColors = asObj(tryCall(() => colors, null)) || {};
+  const userPhone = str(safeGet(user, "phone"), 32);
+  const verified = safeGet(user, "phone_verified") === true;
+  const countryCode = str(safeGet(user, "country_code"), 8) || undefined;
+  const verifiedPhone = str(safeGet(user, "phone_full"), 32) || userPhone;
+  const [phone, setPhone] = useState(userPhone);
   const [code, setCode] = useState("");
-  const [stage, setStage] = useState(user?.phone_verified ? "verified" : "entry");
+  const [stage, setStage] = useState(verified ? "verified" : "entry");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [last4, setLast4] = useState("");
-  const verified = Boolean(user?.phone_verified);
+  const busyRef = useRef(false);
+  const phoneClean = str(phone, 32);
+  const codeClean = str(code, 10).replace(/\D/g, "").slice(0, 10);
+  const stageClean = stage === "confirm" || stage === "verified" ? stage : "entry";
+  const busyClean = busy === true;
+  const errorClean = str(error, 300);
+  const last4Clean = str(last4, 4).replace(/\D/g, "").slice(0, 4);
   const heading = useMemo(() => verified ? t("رقم الهاتف موثّق") : t("توثيق رقم الهاتف"), [verified, t]);
+  const guestLogin = () => { tryCall(() => { const navFn = safeGet(nav, "navigate"); if (typeof navFn === "function") navFn.call(nav, "Login"); }, undefined); };
+  const onPhoneChange = (v) => setPhone(str(v, 32));
+  const onCodeChange = (v) => setCode(str(v, 10).replace(/\D/g, "").slice(0, 10));
+  const changeNumber = () => { setStage("entry"); setCode(""); setError(""); };
 
   const start = async () => {
-    const normalized = phone.replace(/[^\d+]/g, "");
-    if (normalized.replace(/\D/g, "").length < 6) {
+    if (busyRef.current) return false;
+    const normalized = phoneClean.replace(/[^\d+]/g, "");
+    const digits = normalized.replace(/\D/g, "");
+    if (digits.length < 6 || digits.length > 15) {
       setError(t("أدخل رقم هاتف صالحًا"));
-      return;
+      return false;
     }
+    busyRef.current = true;
     setBusy(true); setError("");
     try {
-      const { data } = await api.post("/auth/phone-verification/start", { phone: normalized, country_code: user?.country_code });
-      setLast4(data?.phone_last4 || "");
+      const res = await api.post("/auth/phone-verification/start", { phone: normalized, country_code: countryCode });
+      const data = asObj(safeGet(res, "data"));
+      setLast4(str(safeGet(data, "phone_last4"), 4).replace(/\D/g, "").slice(0, 4));
       setStage("confirm");
+      return true;
     } catch (e) {
-      setError(e?.response?.data?.detail || t("تعذر إرسال رمز التحقق"));
-    } finally { setBusy(false); }
+      setError(detailText(e, t("تعذر إرسال رمز التحقق")));
+      return false;
+    } finally { busyRef.current = false; setBusy(false); }
   };
 
   const confirm = async () => {
-    if (!/^\d{4,10}$/.test(code.trim())) {
+    if (busyRef.current) return false;
+    if (!/^\d{4,10}$/.test(codeClean.trim())) {
       setError(t("أدخل رمز التحقق الصحيح"));
-      return;
+      return false;
     }
+    busyRef.current = true;
     setBusy(true); setError("");
     try {
-      await api.post("/auth/phone-verification/confirm", { phone, code: code.trim(), country_code: user?.country_code });
-      await refresh?.();
+      await api.post("/auth/phone-verification/confirm", { phone: phoneClean, code: codeClean.trim(), country_code: countryCode });
+      if (typeof refresh === "function") { try { await refresh(); } catch (_) {} }
       setStage("verified");
-      Alert.alert(t("تم التحقق"), t("أصبح رقم حسابك صالحًا للاستخدام في الإعلانات"));
+      tryCall(() => Alert.alert(t("تم التحقق"), t("أصبح رقم حسابك صالحًا للاستخدام في الإعلانات")), undefined);
+      return true;
     } catch (e) {
-      setError(e?.response?.data?.detail || t("تعذر تأكيد رمز التحقق"));
-    } finally { setBusy(false); }
+      setError(detailText(e, t("تعذر تأكيد رمز التحقق")));
+      return false;
+    } finally { busyRef.current = false; setBusy(false); }
   };
 
   if (!user) {
     return <View testID="phone-verification-guest" style={[s.wrap, { backgroundColor: palette.bg, alignItems: "center", justifyContent: "center" }]}>
-      <ShieldCheck size={40} color={colors.primary} />
-      <Text style={[s.title, { color: palette.text, marginTop: 16 }]}>{t("توثيق رقم الهاتف")}</Text>
-      <TouchableOpacity testID="phone-verification-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => nav.navigate("Login")} style={[s.submit, { backgroundColor: colors.primary, paddingHorizontal: 28, marginTop: 18 }]}><Text style={s.submitText}>{t("تسجيل الدخول")}</Text></TouchableOpacity>
+      <ShieldCheck size={40} color={safeColors.primary} />
+      <Text accessibilityRole="header" style={[s.title, { color: palette.text, marginTop: 16 }]}>{t("توثيق رقم الهاتف")}</Text>
+      <TouchableOpacity testID="phone-verification-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={guestLogin} style={[s.submit, { backgroundColor: safeColors.primary, paddingHorizontal: 28, marginTop: 18 }]}><Text style={s.submitText}>{t("تسجيل الدخول")}</Text></TouchableOpacity>
     </View>;
   }
 
   return <ScrollView contentContainerStyle={[s.wrap, { backgroundColor: palette.bg }]} keyboardShouldPersistTaps="handled">
-    <View style={[s.icon, { backgroundColor: `${colors.primary}18` }]}><ShieldCheck size={31} color={colors.primary} /></View>
-    <Text style={[s.title, { color: palette.text }]}>{heading}</Text>
+    <View style={[s.icon, { backgroundColor: `${safeColors.primary}18` }]}><ShieldCheck size={31} color={safeColors.primary} /></View>
+    <Text accessibilityRole="header" style={[s.title, { color: palette.text }]}>{heading}</Text>
     <Text style={[s.subtitle, { color: palette.textMuted }]}>{t("لن يظهر رقم الحساب في الإعلانات إلا بعد تأكيده برسالة SMS.")}</Text>
-    {stage === "verified" ? <View style={[s.success, { backgroundColor: "#DCFCE7" }]}><ShieldCheck size={20} color="#15803D" /><View style={{ flex: 1 }}><Text style={s.successTitle}>{t("تم توثيق الهاتف")}</Text><Text style={s.successSub}>{user?.phone_full || user?.phone}</Text></View></View> : <>
+    {stageClean === "verified" ? <View style={[s.success, { backgroundColor: "#DCFCE7" }]}><ShieldCheck size={20} color="#15803D" /><View style={{ flex: 1 }}><Text style={s.successTitle}>{t("تم توثيق الهاتف")}</Text><Text style={s.successSub}>{verifiedPhone}</Text></View></View> : <>
       <Text style={[s.label, { color: palette.text }]}>{t("رقم الهاتف")}</Text>
-      <View style={[s.inputWrap, { backgroundColor: palette.surface, borderColor: palette.border }]}><Smartphone size={19} color={colors.primary} /><TextInput testID="phone-verification-phone" accessibilityLabel={t("أدخل رقمك بدون مسافات")} accessibilityState={{ disabled: busy || stage === "confirm" }} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder={t("أدخل رقمك بدون مسافات")} placeholderTextColor={palette.textMuted} style={[s.input, { color: palette.text }]} textAlign="left" editable={!busy && stage !== "confirm"} /></View>
-      {stage === "confirm" && <><Text style={[s.label, { color: palette.text }]}>{t("رمز التحقق")}{last4 ? ` ••••${last4}` : ""}</Text><TextInput testID="phone-verification-code" accessibilityLabel={t("رمز التحقق")} value={code} onChangeText={value => setCode(value.replace(/\D/g, ""))} keyboardType="number-pad" maxLength={10} placeholder="123456" placeholderTextColor={palette.textMuted} style={[s.codeInput, { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border }]} textAlign="center" /></>}
-      {!!error && <Text testID="phone-verification-error" style={s.error}>{error}</Text>}
-      <TouchableOpacity testID="phone-verification-submit" accessibilityRole="button" accessibilityLabel={stage === "confirm" ? t("تأكيد الرمز") : t("إرسال رمز التحقق")} accessibilityState={{ disabled: busy, busy }} onPress={stage === "confirm" ? confirm : start} disabled={busy} style={[s.submit, { backgroundColor: colors.primary }, busy && { opacity: .6 }]}>{busy ? <ActivityIndicator color="#fff" /> : <><Text style={s.submitText}>{stage === "confirm" ? t("تأكيد الرمز") : t("إرسال رمز التحقق")}</Text><ArrowLeft size={18} color="#fff" /></>}</TouchableOpacity>
-      {stage === "confirm" && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تغيير الرقم")} onPress={() => { setStage("entry"); setCode(""); setError(""); }} style={s.link}><Text style={{ color: colors.primary, fontWeight: "800" }}>{t("تغيير الرقم")}</Text></TouchableOpacity>}
+      <View style={[s.inputWrap, { backgroundColor: palette.surface, borderColor: palette.border }]}><Smartphone size={19} color={safeColors.primary} /><TextInput testID="phone-verification-phone" accessibilityLabel={t("أدخل رقمك بدون مسافات")} accessibilityState={{ disabled: busyClean || stageClean === "confirm" }} value={phoneClean} onChangeText={onPhoneChange} keyboardType="phone-pad" placeholder={t("أدخل رقمك بدون مسافات")} placeholderTextColor={palette.textMuted} style={[s.input, { color: palette.text }]} textAlign="left" editable={!busyClean && stageClean !== "confirm"} /></View>
+      {stageClean === "confirm" && <><Text style={[s.label, { color: palette.text }]}>{t("رمز التحقق")}{last4Clean ? ` ••••${last4Clean}` : ""}</Text><TextInput testID="phone-verification-code" accessibilityLabel={t("رمز التحقق")} accessibilityState={{ disabled: busyClean }} value={codeClean} onChangeText={onCodeChange} keyboardType="number-pad" maxLength={10} placeholder="123456" placeholderTextColor={palette.textMuted} style={[s.codeInput, { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border }]} textAlign="center" /></>}
+      {!!errorClean && <Text testID="phone-verification-error" accessibilityRole="alert" style={s.error}>{errorClean}</Text>}
+      <TouchableOpacity testID="phone-verification-submit" accessibilityRole="button" accessibilityLabel={stageClean === "confirm" ? t("تأكيد الرمز") : t("إرسال رمز التحقق")} accessibilityState={{ disabled: busyClean, busy: busyClean }} onPress={stageClean === "confirm" ? confirm : start} disabled={busyClean} style={[s.submit, { backgroundColor: safeColors.primary }, busyClean && { opacity: .6 }]}>{busyClean ? <ActivityIndicator color="#fff" /> : <><Text style={s.submitText}>{stageClean === "confirm" ? t("تأكيد الرمز") : t("إرسال رمز التحقق")}</Text><ArrowLeft size={18} color="#fff" /></>}</TouchableOpacity>
+      {stageClean === "confirm" && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تغيير الرقم")} onPress={changeNumber} style={s.link}><Text style={{ color: safeColors.primary, fontWeight: "800" }}>{t("تغيير الرقم")}</Text></TouchableOpacity>}
     </>}
     <Text style={[s.note, { color: palette.textMuted }]}>{t("إذا ظهرت رسالة أن خدمة الرسائل غير مهيأة، يلزم مسؤول المنصة إضافة إعدادات مزود SMS؛ لا يتم اعتبار الرقم موثقًا بدون تأكيد فعلي.")}</Text>
   </ScrollView>;

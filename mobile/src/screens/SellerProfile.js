@@ -16,228 +16,257 @@ import {
   VERIFICATION_STATUS_LABELS, labelOf,
 } from "../trustSweep";
 import { BadgeCheck, Star, MessageCircle } from "lucide-react-native";
-export default function SellerProfileScreen({
-  route,
-  navigation
-}) {
-  const { t } = useI18n();
-  const { palette } = useThemeMode();
-  const {
-    sellerId
-  } = route.params || {};
-  
-  const {
-    user
-  } = useAuth();
-  const [seller, setSeller] = useState(null);
-  const [listings, setListings] = useState([]);
-  const [listingTotal, setListingTotal] = useState(0);
-  const [ratings, setRatings] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [following, setFollowing] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [blocked, setBlocked] = useState(false);
-  const [showRate, setShowRate] = useState(false);
-  const [stars, setStars] = useState(5);
-  const [comment, setComment] = useState("");
-  // D8: a 404 (seller gone) and a load failure (network/5xx) are different
-  // states — only the latter gets a retry, and neither renders as the old
-  // generic "no data" for the whole profile.
-  const [loadState, setLoadState] = useState("loading"); // loading|ready|not_found|error
-  const loadSeqRef = useRef(0);
-  const userId = user?.id || null;
-  const load = useCallback(async () => {
-    if (!sellerId) { setLoadState("not_found"); setLoading(false); return; }
-    const seq = ++loadSeqRef.current;
-    setLoading(true);
-    setLoadState("loading");
-    try {
-      const sRes = await api.get(`/sellers/${sellerId}`);
-      if (seq !== loadSeqRef.current) return;
-      setSeller(sRes.data);
-      setLoadState("ready");
-    } catch (e) {
-      if (seq !== loadSeqRef.current) return;
+
+const safeGet=(o,k)=>{try{return o&&typeof o==="object"?o[k]:undefined;}catch(_){return undefined;}};
+const asObj=(v)=>v&&typeof v==="object"&&!Array.isArray(v)?v:null;
+const str=(v,max)=>typeof v==="string"?v.slice(0,max):"";
+const idVal=(v)=>{if(typeof v==="number"&&Number.isFinite(v))return v;if(typeof v==="string"&&v.trim())return v.trim().slice(0,128);return null;};
+const tryCall=(fn,fb)=>{try{const v=fn();return v===undefined?fb:v;}catch(_){return fb;}};
+const callApi=(fn)=>{try{return Promise.resolve(fn());}catch(e){return Promise.reject(e);}};
+const clampNum=(v,min,max,fb)=>{const n=typeof v==="number"?v:(typeof v==="string"&&v.trim()?Number(v):NaN);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fb;};
+const detailText=(e,fb)=>{const d=str(safeGet(safeGet(safeGet(e,"response"),"data"),"detail"),300);return d||fb;};
+const safeT=(ctx)=>{const raw=safeGet(asObj(ctx),"t");return typeof raw==="function"?(k)=>{if(typeof k!=="string")return "";const v=tryCall(()=>raw(k),k);return typeof v==="string"&&v?v:k;}:(k)=>typeof k==="string"?k:"";};
+const safeAlert=(...a)=>{tryCall(()=>Alert.alert(...a),undefined);};
+const safeNav=(nav,route,params)=>{tryCall(()=>{const fn=safeGet(asObj(nav),"navigate");if(typeof fn==="function")fn.call(nav,route,params);},undefined);};
+
+const themeColors=tryCall(()=>({...asObj(safeGet(asObj(theme),"colors"))}),{});
+const themeRadius=tryCall(()=>({...asObj(safeGet(asObj(theme),"radius"))}),{});
+const platformOS=str(tryCall(()=>Platform.OS,""),16);
+const safeLabel=(labels,key)=>str(tryCall(()=>labelOf(labels,str(key,64)),""),200);
+const safeThumb=(url)=>str(tryCall(()=>thumbUrl(str(url,2000),300),""),2000);
+const cleanSeller=(raw)=>{const o=asObj(raw);if(!o)return null;const ver=asObj(safeGet(o,"verification"))||{};const levelsRaw=safeGet(ver,"levels");const levels=[];if(Array.isArray(levelsRaw))for(let i=0;i<levelsRaw.length&&levels.length<20;i++){let r;try{r=levelsRaw[i];}catch(_){continue;}const ro=asObj(r);if(ro)levels.push({key:str(safeGet(ro,"key"),64),status:str(safeGet(ro,"status"),64),number_masked:str(safeGet(ro,"number_masked"),64)});}const ser=asObj(safeGet(o,"seriousness"))||{};const created=str(safeGet(o,"created_at"),64);const yr=created?tryCall(()=>new Date(created).getFullYear(),NaN):NaN;return{name:str(safeGet(o,"name"),200),store_name:str(safeGet(o,"store_name"),200),store_logo:str(safeGet(o,"store_logo"),2000),avatar_url:str(safeGet(o,"avatar_url"),2000),verified:safeGet(o,"verified")===true,store_description:str(safeGet(o,"store_description"),2000),bio:str(safeGet(o,"bio"),2000),store_slug:str(safeGet(o,"store_slug"),120),city:str(safeGet(o,"city"),120),created_at:created,created_year:Number.isFinite(yr)&&yr>=1970&&yr<=2100?yr:null,rating_avg:clampNum(safeGet(o,"rating_avg"),0,5,0),rating_count:clampNum(safeGet(o,"rating_count"),0,1000000000,0),followers:clampNum(safeGet(o,"followers"),0,1000000000,0),verification:{levels},seriousness:{available:safeGet(ser,"available")===true,score:clampNum(safeGet(ser,"score"),0,100,0),level:str(safeGet(ser,"level"),64)}};};
+const cleanListings=(v)=>{if(!Array.isArray(v))return[];const out=[];const seen=new Set();for(let i=0;i<v.length&&out.length<100;i++){let raw;try{raw=v[i];}catch(_){continue;}const o=asObj(raw);if(!o)continue;const id=idVal(safeGet(o,"id"));if(id===null||seen.has(String(id)))continue;seen.add(String(id));const copy=tryCall(()=>({...o}),{id});out.push({...copy,id,title:str(safeGet(o,"title"),300)});}return out;};
+const cleanRatings=(v)=>{if(!Array.isArray(v))return[];const out=[];for(let i=0;i<v.length&&out.length<100;i++){let raw;try{raw=v[i];}catch(_){continue;}const o=asObj(raw);if(!o)continue;const id=idVal(safeGet(o,"id"));const author=asObj(safeGet(o,"author"))||{};out.push({id:id===null?`row-${i}`:id,author:{name:str(safeGet(author,"name"),200)},stars:Math.round(clampNum(safeGet(o,"stars"),0,5,0)),comment:str(safeGet(o,"comment"),2000)});}return out;};
+export default function SellerProfileScreen(props) {
+  const route=asObj(safeGet(asObj(props),"route"));
+  const navigation=asObj(safeGet(asObj(props),"navigation"));
+  const t=safeT(tryCall(()=>useI18n(),null));
+  const themeCtx=asObj(tryCall(()=>useThemeMode(),null));
+  const palette=asObj(safeGet(themeCtx,"palette"))||{};
+  const sellerId=idVal(safeGet(asObj(safeGet(route,"params")),"sellerId"));
+  const authCtx=asObj(tryCall(()=>useAuth(),null));
+  const user=asObj(safeGet(authCtx,"user"));
+  const [sellerRaw,setSeller]=useState(null);
+  const [listingsRaw,setListings]=useState([]);
+  const [listingTotalRaw,setListingTotal]=useState(0);
+  const [ratingsRaw,setRatings]=useState([]);
+  const [loadingRaw,setLoading]=useState(true);
+  const [followingRaw,setFollowing]=useState(false);
+  const [loadingMoreRaw,setLoadingMore]=useState(false);
+  const [blockedRaw,setBlocked]=useState(false);
+  const [showRateRaw,setShowRate]=useState(false);
+  const [starsRaw,setStars]=useState(5);
+  const [commentRaw,setComment]=useState("");
+  const [loadStateRaw,setLoadState]=useState("loading");
+  const loadSeqRef=useRef(0);
+  const followRef=useRef(false);
+  const moreRef=useRef(false);
+  const ratingRef=useRef(false);
+  const blockRef=useRef(false);
+  const seller=cleanSeller(sellerRaw);
+  const listings=cleanListings(listingsRaw);
+  const listingTotal=Math.round(clampNum(listingTotalRaw,0,1000000000,0));
+  const ratings=cleanRatings(ratingsRaw);
+  const loading=loadingRaw===true;
+  const following=followingRaw===true;
+  const loadingMore=loadingMoreRaw===true;
+  const blocked=blockedRaw===true;
+  const showRate=showRateRaw===true;
+  const stars=Math.round(clampNum(starsRaw,1,5,5));
+  const comment=str(commentRaw,2000);
+  const loadState=["loading","ready","not_found","error"].includes(loadStateRaw)?loadStateRaw:"error";
+  const userId=idVal(safeGet(user,"id"));
+  const retryText=t("إعادة المحاولة");
+  const followText=following?t("متابَع"):t("متابعة");
+  const rateText=t("تقييم");
+  const moreText=t("عرض المزيد");
+  const loadingMoreText=t("جاري التحميل...");
+  const commentPlaceholder=t("اكتب تعليقك (اختياري)");
+  const cancelText=t("إلغاء");
+  const optionsText=t("خيارات");
+  const sendText=t("إرسال");
+  const goLogin=()=>safeNav(navigation,"Login");
+  const openRate=()=>{if(!user){goLogin();return;}setShowRate(true);};
+  const closeRate=()=>setShowRate(false);
+  const onCommentChange=(v)=>setComment(str(v,2000));
+  const onStarsChange=(n)=>setStars(Math.round(clampNum(n,1,5,5)));
+  const chatSeller=()=>{if(!user){goLogin();return;}safeNav(navigation,"Chat",{to:sellerId,seller_id:sellerId,seller_name:seller?seller.name:""});};
+  const load=useCallback(async()=>{
+    if(sellerId===null){setLoadState("not_found");setLoading(false);return false;}
+    const seq=++loadSeqRef.current;
+    setLoading(true);setLoadState("loading");
+    try{
+      const res=await callApi(()=>api.get(`/sellers/${sellerId}`));
+      if(seq!==loadSeqRef.current)return false;
+      const clean=cleanSeller(safeGet(res,"data"));
+      if(!clean)throw new Error("seller");
+      setSeller(clean);setLoadState("ready");
+    }catch(e){
+      if(seq!==loadSeqRef.current)return false;
       setSeller(null);
-      setLoadState(e?.response?.status === 404 ? "not_found" : "error");
+      setLoadState(safeGet(safeGet(e,"response"),"status")===404?"not_found":"error");
       setLoading(false);
-      return;
+      return false;
     }
-    // Listings/ratings/follow/block are best-effort: their failure must not
-    // blank a profile that loaded fine.
-    const [lRes, rRes] = await Promise.allSettled([
-      api.get(`/sellers/${sellerId}/listings`, { params: { limit: 20 } }),
-      api.get(`/sellers/${sellerId}/ratings`, { params: { limit: 20 } }),
+    const [lRes,rRes]=await Promise.allSettled([
+      callApi(()=>api.get(`/sellers/${sellerId}/listings`,{params:{limit:20}})),
+      callApi(()=>api.get(`/sellers/${sellerId}/ratings`,{params:{limit:20}})),
     ]);
-    if (seq !== loadSeqRef.current) return;
-    if (lRes.status === "fulfilled") {
-      setListings(lRes.value.data?.items || []);
-      setListingTotal(Number(lRes.value.data?.total || 0));
+    if(seq!==loadSeqRef.current)return false;
+    if(lRes.status==="fulfilled"){
+      const data=asObj(safeGet(lRes.value,"data"))||{};
+      setListings(cleanListings(safeGet(data,"items")));
+      setListingTotal(Math.round(clampNum(safeGet(data,"total"),0,1000000000,0)));
     }
-    if (rRes.status === "fulfilled") setRatings(rRes.value.data || []);
-    if (userId) {
-      try {
-        const fs = await api.get(`/sellers/${sellerId}/follow-status`);
-        if (seq === loadSeqRef.current) setFollowing(!!fs.data?.following);
-      } catch (_) {}
-      try {
-        const bs = await api.get(`/blocks/${sellerId}/status`);
-        if (seq === loadSeqRef.current) setBlocked(!!bs.data?.blocked);
-      } catch (_) {}
+    if(rRes.status==="fulfilled")setRatings(cleanRatings(safeGet(rRes.value,"data")));
+    if(userId!==null){
+      try{const fs=await callApi(()=>api.get(`/sellers/${sellerId}/follow-status`));if(seq===loadSeqRef.current)setFollowing(safeGet(safeGet(fs,"data"),"following")===true);}catch(_){}
+      try{const bs=await callApi(()=>api.get(`/blocks/${sellerId}/status`));if(seq===loadSeqRef.current)setBlocked(safeGet(safeGet(bs,"data"),"blocked")===true);}catch(_){}
     }
-    if (seq === loadSeqRef.current) setLoading(false);
-  }, [sellerId, userId]);
-  useEffect(() => { load(); }, [load]);
-  const toggleFollow = async () => {
-    if (!user) {
-      navigation.navigate("Login");
-      return;
-    }
-    try {
-      const {
-        data
-      } = await api.post(`/sellers/${sellerId}/follow`);
-      setFollowing(!!data?.following);
-    } catch (_) {
-      Alert.alert(t("خطأ"), t("حدث خطأ. حاول مرة أخرى."));
-    }
+    if(seq===loadSeqRef.current)setLoading(false);
+    return true;
+  },[sellerId,userId]);
+  useEffect(()=>{load();},[load]);
+  const toggleFollow=async()=>{
+    if(!user){goLogin();return false;}
+    if(followRef.current||sellerId===null)return false;
+    followRef.current=true;
+    try{
+      const res=await callApi(()=>api.post(`/sellers/${sellerId}/follow`));
+      setFollowing(safeGet(safeGet(res,"data"),"following")===true);
+      return true;
+    }catch(_){safeAlert(t("خطأ"),t("حدث خطأ. حاول مرة أخرى."));return false;}
+    finally{followRef.current=false;}
   };
-  const loadMoreListings = async () => {
-    setLoadingMore(true);
-    try {
-      const { data } = await api.get(`/sellers/${sellerId}/listings`, {
-        params: { limit: 20, skip: listings.length },
-      });
-      const next = data?.items || [];
-      setListings((prev) => [...prev, ...next.filter(
-        (n) => !prev.some((x) => x.id === n.id))]);
-      setListingTotal(Number(data?.total || listingTotal));
-    } catch (_) {} finally { setLoadingMore(false); }
+  const loadMoreListings=async()=>{
+    if(moreRef.current||sellerId===null)return false;
+    moreRef.current=true;setLoadingMore(true);
+    try{
+      const res=await callApi(()=>api.get(`/sellers/${sellerId}/listings`,{params:{limit:20,skip:listings.length}}));
+      const data=asObj(safeGet(res,"data"))||{};
+      const next=cleanListings(safeGet(data,"items"));
+      setListings(cleanListings([...listings,...next]).slice(0,100));
+      setListingTotal(Math.round(clampNum(safeGet(data,"total"),0,1000000000,listingTotal)));
+      return true;
+    }catch(_){return false;}
+    finally{moreRef.current=false;setLoadingMore(false);}
   };
-  const submitRating = async () => {
-    try {
-      await api.post(`/sellers/${sellerId}/ratings`, {
-        stars,
-        comment
-      });
-      Alert.alert(t("شكراً لك!"));
-      setShowRate(false);
-      const r = await api.get(`/sellers/${sellerId}/ratings`, {
-        params: {
-          limit: 20
-        }
-      });
-      setRatings(r.data || []);
-      const latestSeller = await api.get(`/sellers/${sellerId}`);
-      setSeller(latestSeller.data);
-    } catch (e) {
-      Alert.alert(t("خطأ"), e.response?.data?.detail || t("حدث خطأ. حاول مرة أخرى."));
+  const submitRating=async()=>{
+    if(ratingRef.current||sellerId===null)return false;
+    ratingRef.current=true;
+    try{
+      await callApi(()=>api.post(`/sellers/${sellerId}/ratings`,{stars,comment}));
+    }catch(e){
+      ratingRef.current=false;
+      safeAlert(t("خطأ"),detailText(e,t("حدث خطأ. حاول مرة أخرى.")));
+      return false;
     }
+    setShowRate(false);
+    safeAlert(t("شكراً لك!"));
+    try{const r=await callApi(()=>api.get(`/sellers/${sellerId}/ratings`,{params:{limit:20}}));setRatings(cleanRatings(safeGet(r,"data")));}catch(_){}
+    try{const latest=await callApi(()=>api.get(`/sellers/${sellerId}`));const clean=cleanSeller(safeGet(latest,"data"));if(clean)setSeller(clean);}catch(_){}
+    ratingRef.current=false;
+    return true;
   };
-  if (loading && !seller) return <View style={s.center} testID="seller-profile-screen"><ActivityIndicator color={theme.colors.primary} /></View>;
+  const reportSeller=async()=>{
+    if(blockRef.current||sellerId===null)return false;
+    blockRef.current=true;
+    try{
+      await callApi(()=>api.post("/reports",{target_type:"user",target_id:sellerId,reason:"inappropriate"}));
+      safeAlert(t("تم استلام بلاغك"));
+      return true;
+    }catch(_){return false;}
+    finally{blockRef.current=false;}
+  };
+  const toggleBlock=async()=>{
+    if(blockRef.current||sellerId===null)return false;
+    blockRef.current=true;
+    try{
+      if(blocked){
+        await callApi(()=>api.delete(`/blocks/${sellerId}`));
+        setBlocked(false);
+        safeAlert(t("تم إلغاء حظر المستخدم"));
+      }else{
+        await callApi(()=>api.post(`/blocks/${sellerId}`));
+        setBlocked(true);
+        safeAlert(t("تم الحظر"));
+      }
+      return true;
+    }catch(_){
+      safeAlert(t("خطأ"),blocked?t("تعذر إلغاء الحظر"):t("تعذر الحظر"));
+      return false;
+    }finally{blockRef.current=false;}
+  };
+  const openOptions=()=>{safeAlert(optionsText,"",[
+    {text:t("الإبلاغ"),onPress:reportSeller},
+    {text:blocked?t("إلغاء حظر المستخدم"):t("حظر"),style:blocked?"default":"destructive",onPress:toggleBlock},
+    {text:cancelText,style:"cancel"},
+  ]);};
+  if (loading && !seller) return <View style={s.center} testID="seller-profile-screen"><ActivityIndicator color={themeColors.primary} /></View>;
   if (!seller && loadState === "not_found") return <View style={s.center} testID="seller-not-found"><Text style={{
-      color: theme.colors.text
+      color: themeColors.text
     }}>{t("البائع غير موجود")}</Text></View>;
   if (!seller) return <View style={s.center} testID="seller-load-error">
-      <Text style={{ color: theme.colors.text }}>{t("تعذر تحميل ملف البائع")}</Text>
-      <TouchableOpacity onPress={load} testID="seller-retry" style={[s.actionBtn, { marginTop: 14 }]}>
-        <Text style={s.actionText}>{t("إعادة المحاولة")}</Text>
+      <Text style={{ color: themeColors.text }}>{t("تعذر تحميل ملف البائع")}</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={retryText} onPress={load} testID="seller-retry" style={[s.actionBtn, { marginTop: 14 }]}>
+        <Text style={s.actionText}>{retryText}</Text>
       </TouchableOpacity>
     </View>;
   return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} testID="seller-profile-screen">
             <View style={[s.header, { paddingTop: 18 }]}>
-                <View style={s.avatar}>{(seller.store_logo || seller.avatar_url) ? <Image source={{ uri: thumbUrl(seller.store_logo || seller.avatar_url, 300) }} style={{ width: 80, height: 80, borderRadius: 40 }} accessibilityLabel={seller.store_name || seller.name || ""} /> : <Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text>}</View>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color="#059669" accessibilityLabel={t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} testID="seller-verified-badge" /> : null}</View>
-                {blocked && <Text style={[s.muted, { color: "#DC2626", fontWeight: "800" }]} testID="seller-blocked-status">{t("هذا المستخدم محظور")}</Text>}
+                <View style={s.avatar}>{(seller.store_logo || seller.avatar_url) ? <Image source={{ uri: safeThumb(seller.store_logo || seller.avatar_url) }} style={{ width: 80, height: 80, borderRadius: 40 }} accessibilityLabel={seller.store_name || seller.name || ""} /> : <Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text>}</View>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text accessibilityRole="header" style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color="#059669" accessibilityLabel={t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} testID="seller-verified-badge" /> : null}</View>
+                {blocked && <Text accessibilityRole="alert" style={[s.muted, { color: "#DC2626", fontWeight: "800" }]} testID="seller-blocked-status">{t("هذا المستخدم محظور")}</Text>}
                 {(seller.store_description || seller.bio) ? <Text style={s.bio}>{seller.store_description || seller.bio}</Text> : null}
                 {seller.store_slug ? <Text style={s.muted}>{seller.store_slug}</Text> : null}
-                {(seller.city || seller.created_at) ? <Text style={s.muted}>{[seller.city, seller.created_at ? `${t("عضو منذ")} ${new Date(seller.created_at).getFullYear()}` : null].filter(Boolean).join(" · ")}</Text> : null}
+                {(seller.city || seller.created_year) ? <Text style={s.muted}>{[seller.city, seller.created_year ? `${t("عضو منذ")} ${seller.created_year}` : null].filter(Boolean).join(" · ")}</Text> : null}
                 {seller.verified ? <Text style={[s.muted, { color: "#059669", fontWeight: "800" }]}>{t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}</Text> : null}
                 <View style={s.stats}>
-                    <View style={s.stat}><Text style={s.statNum}>{seller.rating_avg || "—"}</Text><View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}><Star size={11} color={theme.colors.textMuted} /><Text style={s.statLbl}>{t("التقييم")}</Text></View></View>
+                    <View style={s.stat}><Text style={s.statNum}>{seller.rating_avg || "—"}</Text><View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}><Star size={11} color={themeColors.textMuted} /><Text style={s.statLbl}>{t("التقييم")}</Text></View></View>
                     <View style={s.stat}><Text style={s.statNum}>{seller.rating_count || 0}</Text><Text style={s.statLbl}>{t("تقييمات")}</Text></View>
                     <View style={s.stat}><Text style={s.statNum}>{seller.followers || 0}</Text><Text style={s.statLbl}>{t("متابعون")}</Text></View>
                     <View style={s.stat}><Text style={s.statNum}>{listingTotal || listings.length}</Text><Text style={s.statLbl}>{t("إعلانات")}</Text></View>
                 </View>
-                {(!user || user.id !== sellerId) && <View style={s.actionRow}>
-                        <TouchableOpacity onPress={toggleFollow} style={[s.actionBtn, following && s.actionBtnActive]} testID="mobile-follow-btn">
-                            <Text style={[s.actionText, following && s.actionTextActive]}>{following ? t("متابَع") : t("متابعة")}</Text>
+                {(!user || userId !== sellerId) && <View style={s.actionRow}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={followText} accessibilityState={{selected:following}} onPress={toggleFollow} style={[s.actionBtn, following && s.actionBtnActive]} testID="mobile-follow-btn">
+                            <Text style={[s.actionText, following && s.actionTextActive]}>{followText}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => !user ? navigation.navigate("Login") : setShowRate(true)} style={[s.actionBtn, { flexDirection: "row", alignItems: "center", gap: 5 }]} testID="mobile-rate-btn">
-                            <Star size={15} color={theme.colors.text} /><Text style={s.actionText}>{t("تقييم")}</Text>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={rateText} onPress={openRate} style={[s.actionBtn, { flexDirection: "row", alignItems: "center", gap: 5 }]} testID="mobile-rate-btn">
+                            <Star size={15} color={themeColors.text} /><Text style={s.actionText}>{rateText}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مراسلة البائع")} onPress={() => !user ? navigation.navigate("Login") : navigation.navigate("Chat", {
-          to: sellerId,
-          seller_id: sellerId,
-          seller_name: seller.name,
-        })} style={[s.actionBtn, {
-          backgroundColor: theme.colors.primary
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مراسلة البائع")} onPress={chatSeller} style={[s.actionBtn, {
+          backgroundColor: themeColors.primary
         }]} testID="mobile-chat-seller-btn">
-                            <MessageCircle size={18} color={theme.colors.primaryFg} />
+                            <MessageCircle size={18} color={themeColors.primaryFg} />
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => {
-          Alert.alert(t("خيارات"), "", [{
-            text: t("الإبلاغ"),
-            onPress: async () => {
-              try {
-                await api.post("/reports", {
-                  target_type: "user",
-                  target_id: sellerId,
-                  reason: "inappropriate"
-                });
-                Alert.alert(t("تم استلام بلاغك"));
-              } catch (_) {}
-            }
-          }, {
-            text: blocked ? t("إلغاء حظر المستخدم") : t("حظر"),
-            style: blocked ? "default" : "destructive",
-            onPress: async () => {
-              try {
-                if (blocked) {
-                  await api.delete(`/blocks/${sellerId}`);
-                  setBlocked(false);
-                  Alert.alert(t("تم إلغاء حظر المستخدم"));
-                } else {
-                  await api.post(`/blocks/${sellerId}`);
-                  setBlocked(true);
-                  Alert.alert(t("تم الحظر"));
-                }
-              } catch (_) {
-                Alert.alert(t("خطأ"), blocked ? t("تعذر إلغاء الحظر") : t("تعذر الحظر"));
-              }
-            }
-          }, {
-            text: t("إلغاء"),
-            style: "cancel"
-          }]);
-        }} style={s.actionBtn} testID="mobile-seller-more">
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={optionsText} onPress={openOptions} style={s.actionBtn} testID="mobile-seller-more">
                             <Text style={s.actionText}>⋮</Text>
                         </TouchableOpacity>
                     </View>}
             </View>
 
-            {(seller?.verification?.levels || []).length > 0 && (
+            {seller.verification.levels.length > 0 && (
               <View>
                 <Text style={s.sectionTitle}>{t("مستويات توثيق البائع")}</Text>
                 {seller.verification.levels.map(level => (
                   <Text key={level.key} style={s.muted}>
-                    {t(labelOf(VERIFICATION_LEVEL_LABELS, level.key) || level.key)}
+                    {t(safeLabel(VERIFICATION_LEVEL_LABELS, level.key) || level.key)}
                     {": "}
-                    {t(labelOf(VERIFICATION_STATUS_LABELS, level.status) || level.status)}
+                    {t(safeLabel(VERIFICATION_STATUS_LABELS, level.status) || level.status)}
                     {level.key === "licence" && level.number_masked ? ` ${level.number_masked}` : ""}
                   </Text>
                 ))}
-                {seller.seriousness?.available && (
+                {seller.seriousness.available && (
                   <Text style={s.muted}>
                     {t("سجل الجدية")}: {seller.seriousness.score}/100
                     {" · "}
-                    {t(labelOf(SERIOUSNESS_LEVEL_LABELS, seller.seriousness.level) || "")}
+                    {t(safeLabel(SERIOUSNESS_LEVEL_LABELS, seller.seriousness.level) || "")}
                   </Text>
                 )}
               </View>
             )}
             <Text style={s.sectionTitle}>{t("إعلانات البائع")}</Text>
-            <FlatList data={listings} keyExtractor={item => item.id} numColumns={2} scrollEnabled={false} contentContainerStyle={{
+            <FlatList data={listings} keyExtractor={item => String(item.id)} numColumns={2} scrollEnabled={false} contentContainerStyle={{
       paddingHorizontal: 8
     }} renderItem={({
       item
@@ -247,7 +276,7 @@ export default function SellerProfileScreen({
     }}>
                         <ListingCard listing={item} />
                     </View>} ListEmptyComponent={<Text style={s.muted}>{t("لا توجد بيانات")}</Text>} />
-            {listings.length < listingTotal && <TouchableOpacity onPress={loadMoreListings} disabled={loadingMore} testID="seller-listings-more" style={[s.actionBtn, { alignSelf: "center", marginTop: 8 }]}><Text style={s.actionText}>{loadingMore ? t("جاري التحميل...") : t("عرض المزيد")}</Text></TouchableOpacity>}
+            {listings.length < listingTotal && <TouchableOpacity accessibilityRole="button" accessibilityLabel={moreText} accessibilityState={{disabled:loadingMore,busy:loadingMore}} onPress={loadMoreListings} disabled={loadingMore} testID="seller-listings-more" style={[s.actionBtn, { alignSelf: "center", marginTop: 8 }]}><Text style={s.actionText}>{loadingMore ? loadingMoreText : moreText}</Text></TouchableOpacity>}
 
             <Text style={s.sectionTitle}>{t("التقييمات")}</Text>
             {ratings.length === 0 ? <Text style={s.muted}>{t("لا توجد تقييمات بعد")}</Text> : ratings.map(r => <View key={r.id} style={s.ratingItem}>
@@ -255,35 +284,35 @@ export default function SellerProfileScreen({
                         {r.comment ? <Text style={s.ratingComment}>{r.comment}</Text> : null}
                     </View>)}
 
-            <Modal visible={showRate} transparent animationType="fade" onRequestClose={() => setShowRate(false)}>
-                <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalBg}>
+            <Modal visible={showRate} transparent animationType="fade" onRequestClose={closeRate}>
+                <KeyboardAvoidingView behavior={platformOS === "ios" ? "padding" : undefined} style={s.modalBg}>
                     <View style={s.modalCard}>
                         <Text style={s.modalTitle}>{t("قيّم البائع")}</Text>
                         <View style={s.starsRow}>
-                            {[1, 2, 3, 4, 5].map(n => <TouchableOpacity key={n} onPress={() => setStars(n)}>
+                            {[1, 2, 3, 4, 5].map(n => <TouchableOpacity accessibilityRole="button" accessibilityLabel={String(n)} accessibilityState={{selected:n===stars}} key={n} onPress={() => onStarsChange(n)}>
                                     <Text style={[s.star, n <= stars && s.starActive]}>★</Text>
                                 </TouchableOpacity>)}
                         </View>
-                        <TextInput value={comment} onChangeText={setComment} placeholder={t("اكتب تعليقك (اختياري)")} placeholderTextColor={theme.colors.textMuted} multiline style={s.input} testID="mobile-rating-comment" />
+                        <TextInput accessibilityLabel={commentPlaceholder} value={comment} onChangeText={onCommentChange} placeholder={commentPlaceholder} placeholderTextColor={themeColors.textMuted} multiline style={s.input} testID="mobile-rating-comment" />
                         <View style={{
             flexDirection: "row",
             gap: 8
           }}>
-                            <TouchableOpacity onPress={() => setShowRate(false)} style={[s.modalBtn, {
-              backgroundColor: theme.colors.surfaceElevated
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={cancelText} onPress={closeRate} style={[s.modalBtn, {
+              backgroundColor: themeColors.surfaceElevated
             }]}>
                                 <Text style={{
-                color: theme.colors.text,
+                color: themeColors.text,
                 fontWeight: "800"
               }}>{t("إلغاء")}</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity onPress={submitRating} style={[s.modalBtn, {
-              backgroundColor: theme.colors.primary
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={sendText} onPress={submitRating} style={[s.modalBtn, {
+              backgroundColor: themeColors.primary
             }]} testID="mobile-rating-submit">
                                 <Text style={{
-                color: theme.colors.primaryFg,
+                color: themeColors.primaryFg,
                 fontWeight: "900"
-              }}>{t("إرسال")}</Text>
+              }}>{sendText}</Text>
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -294,7 +323,7 @@ export default function SellerProfileScreen({
 const s = StyleSheet.create({
   wrap: {
     flex: 1,
-    backgroundColor: theme.colors.bg
+    backgroundColor: themeColors.bg
   },
   center: {
     flex: 1,
@@ -302,39 +331,39 @@ const s = StyleSheet.create({
     alignItems: "center"
   },
   muted: {
-    color: theme.colors.textMuted,
+    color: themeColors.textMuted,
     textAlign: "center",
     padding: 16
   },
   header: {
     padding: 18,
     alignItems: "center",
-    backgroundColor: theme.colors.surface,
+    backgroundColor: themeColors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border
+    borderBottomColor: themeColors.border
   },
   avatar: {
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: theme.colors.primary,
+    backgroundColor: themeColors.primary,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 8
   },
   avatarText: {
-    color: theme.colors.primaryFg,
+    color: themeColors.primaryFg,
     fontSize: 32,
     fontWeight: "900"
   },
   name: {
-    color: theme.colors.text,
+    color: themeColors.text,
     fontSize: 18,
     fontWeight: "900",
     marginTop: 4
   },
   bio: {
-    color: theme.colors.textMuted,
+    color: themeColors.textMuted,
     fontSize: 13,
     marginTop: 6,
     textAlign: "center",
@@ -349,12 +378,12 @@ const s = StyleSheet.create({
     alignItems: "center"
   },
   statNum: {
-    color: theme.colors.text,
+    color: themeColors.text,
     fontSize: 16,
     fontWeight: "900"
   },
   statLbl: {
-    color: theme.colors.textMuted,
+    color: themeColors.textMuted,
     fontSize: 11
   },
   actionRow: {
@@ -365,45 +394,45 @@ const s = StyleSheet.create({
   actionBtn: {
     paddingHorizontal: 18,
     paddingVertical: 10,
-    borderRadius: theme.radius.md,
+    borderRadius: themeRadius.md,
     borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surfaceElevated
+    borderColor: themeColors.border,
+    backgroundColor: themeColors.surfaceElevated
   },
   actionBtnActive: {
-    backgroundColor: theme.colors.success,
-    borderColor: theme.colors.success
+    backgroundColor: themeColors.success,
+    borderColor: themeColors.success
   },
   actionText: {
-    color: theme.colors.text,
+    color: themeColors.text,
     fontWeight: "800"
   },
   actionTextActive: {
     color: "#fff"
   },
   sectionTitle: {
-    color: theme.colors.text,
+    color: themeColors.text,
     fontSize: 16,
     fontWeight: "900",
     margin: 12,
     marginTop: 18
   },
   ratingItem: {
-    backgroundColor: theme.colors.surface,
+    backgroundColor: themeColors.surface,
     marginHorizontal: 12,
     marginBottom: 8,
     padding: 12,
-    borderRadius: theme.radius.md,
+    borderRadius: themeRadius.md,
     borderWidth: 1,
-    borderColor: theme.colors.border
+    borderColor: themeColors.border
   },
   ratingAuthor: {
-    color: theme.colors.text,
+    color: themeColors.text,
     fontWeight: "800",
     marginBottom: 4
   },
   ratingComment: {
-    color: theme.colors.textMuted,
+    color: themeColors.textMuted,
     fontSize: 13
   },
   modalBg: {
@@ -413,12 +442,12 @@ const s = StyleSheet.create({
     padding: 24
   },
   modalCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
+    backgroundColor: themeColors.surface,
+    borderRadius: themeRadius.lg,
     padding: 18
   },
   modalTitle: {
-    color: theme.colors.text,
+    color: themeColors.text,
     fontSize: 17,
     fontWeight: "900",
     textAlign: "center",
@@ -432,26 +461,26 @@ const s = StyleSheet.create({
   },
   star: {
     fontSize: 36,
-    color: theme.colors.textMuted
+    color: themeColors.textMuted
   },
   starActive: {
     color: "#fbbf24"
   },
   input: {
     borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.md,
+    borderColor: themeColors.border,
+    borderRadius: themeRadius.md,
     padding: 10,
     marginBottom: 14,
     minHeight: 60,
-    color: theme.colors.text,
+    color: themeColors.text,
     textAlign: "right",
     textAlignVertical: "top"
   },
   modalBtn: {
     flex: 1,
     padding: 12,
-    borderRadius: theme.radius.md,
+    borderRadius: themeRadius.md,
     alignItems: "center"
   }
 });

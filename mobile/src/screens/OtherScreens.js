@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { View, Text, FlatList, StyleSheet, SafeAreaView, TouchableOpacity, ActivityIndicator, RefreshControl, Alert } from "react-native";
 import { Flame, Plane, Bell, Trash2, Star, Rocket } from "lucide-react-native";
 import api from "../api";
@@ -19,7 +19,20 @@ const FLAT_PERF = {
   windowSize: 7,
   removeClippedSubviews: true
 };
-const keyExtractor = (x, i) => String(x?.id || x?._tempKey || `row-${i}`);
+const keyExtractor = (x, i) => {
+  const id = x && typeof x === "object" ? (x.id ?? x.listing_id ?? x.listing?.id) : null;
+  return typeof id === "string" || typeof id === "number" ? String(id) : `row-${i}`;
+};
+function rowsOf(data) {
+  const rows = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+  return rows.slice(0, 200).filter((r) => r && typeof r === "object" && !Array.isArray(r));
+}
+function safeIdOf(v) {
+  if (typeof v === "number" && Number.isSafeInteger(v) && v > 0) return String(v);
+  return typeof v === "string" && v.trim() && v.length <= 128 && !/[\s\u0000-\u001f\u007f]/.test(v.trim()) ? v.trim() : null;
+}
+function safeTextOf(v, max = 120) { return typeof v === "string" ? v.slice(0, max) : ""; }
+function goLogin(navigation) { try { navigation?.navigate?.("Login"); } catch (_) {} }
 function LoadingBlock() {
   return <View style={styles.center}><ActivityIndicator color={theme.colors.primary} size="large" /></View>;
 }
@@ -42,18 +55,20 @@ export function FavoritesScreen({ navigation }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const seqRef = useRef(0);
   const load = useCallback(async (showSpinner = true) => {
+    const seq = ++seqRef.current;
     if (showSpinner) setLoading(true);
     try {
-      const {
-        data
-      } = await api.get("/favorites");
-      setItems(Array.isArray(data) ? data : data?.items || []);
+      const { data } = await api.get("/favorites");
+      if (seq !== seqRef.current) return;
+      setItems(rowsOf(data)); setLoadError(false);
     } catch (_) {
-      setItems([]);
+      if (seq !== seqRef.current) return;
+      setLoadError(true);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (seq === seqRef.current) { setLoading(false); setRefreshing(false); }
     }
   }, []);
   useEffect(() => {
@@ -68,7 +83,7 @@ export function FavoritesScreen({ navigation }) {
   }) => <ListingCard listing={item} />, []);
   if (!user) return (<View testID="favorites-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="favorites-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+    <TouchableOpacity testID="favorites-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation)} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
       <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View>);
@@ -77,7 +92,7 @@ export function FavoritesScreen({ navigation }) {
             {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={renderItem} contentContainerStyle={{
       padding: 8,
       paddingBottom: 130
-    }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />} ListEmptyComponent={<EmptyBlock text={t("لا توجد إعلانات في المفضلة")} />} {...FLAT_PERF} />}
+    }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات في المفضلة")} />} {...FLAT_PERF} />}
         </SafeAreaView>;
 }
 
@@ -91,27 +106,34 @@ export function WatchlistScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState("");
+  const [loadError, setLoadError] = useState(false);
+  const seqRef = useRef(0); const busyRef = useRef("");
   const load = useCallback(async (showSpinner = true) => {
+    const seq = ++seqRef.current;
     if (showSpinner) setLoading(true);
-    try { const { data } = await api.get("/watches"); setItems(Array.isArray(data) ? data : data?.items || []); }
-    catch (_) { setItems([]); }
-    finally { setLoading(false); setRefreshing(false); }
+    try { const { data } = await api.get("/watches"); if (seq !== seqRef.current) return; setItems(rowsOf(data)); setLoadError(false); }
+    catch (_) { if (seq === seqRef.current) setLoadError(true); }
+    finally { if (seq === seqRef.current) { setLoading(false); setRefreshing(false); } }
   }, []);
   useEffect(() => { if (user) load(); }, [load, dataVersion, user]);
   const remove = async (listingId) => {
-    setBusy(listingId);
-    try { await api.delete(`/watches/${listingId}`); setItems(rows => rows.filter(row => (row.listing_id || row.listing?.id) !== listingId)); }
-    finally { setBusy(""); }
+    const id = safeIdOf(listingId);
+    if (!id || busyRef.current) return;
+    busyRef.current = id; setBusy(id);
+    try { await api.delete(`/watches/${encodeURIComponent(id)}`);
+      setItems(rows => rows.filter(row => safeIdOf(row?.listing_id ?? row?.listing?.id) !== id)); }
+    catch (_) { try { Alert.alert(t("خطأ"), t("تعذر تنفيذ الطلب.")); } catch (_) {} }
+    finally { busyRef.current = ""; setBusy(""); }
   };
   if (!user) return (<View testID="watchlist-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="watchlist-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+    <TouchableOpacity testID="watchlist-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation)} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
       <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View>);
   return <SafeAreaView testID="watchlist-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingTop: 8 }}><Bell size={21} color={theme.colors.primary} /><Text style={[styles.title, { color: palette.text, paddingHorizontal: 0 }]}>{t("قائمة المتابعة")}</Text></View>
-    {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={({ item }) => { const listing = item.listing || item; const id = item.listing_id || listing?.id; return <View style={{ flex: 1, margin: 4 }}><ListingCard listing={listing} /><TouchableOpacity testID={`watch-remove-${id}`} disabled={busy === id} onPress={() => remove(id)} style={{ marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: "#FEF2F2", flexDirection: "row", justifyContent: "center", gap: 5, alignItems: "center" }}><Trash2 size={14} color="#DC2626" /><Text style={{ color: "#B91C1C", fontWeight: "800", fontSize: 11 }}>{t("إلغاء المتابعة")}</Text></TouchableOpacity></View>; }} contentContainerStyle={{ padding: 8, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(false); }} />} ListEmptyComponent={<EmptyBlock text={t("لا توجد إعلانات في قائمة المتابعة")} />} {...FLAT_PERF} />}
+    {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={({ item }) => { const listing = item.listing && typeof item.listing === "object" && !Array.isArray(item.listing) ? item.listing : item; const id = safeIdOf(item.listing_id ?? listing?.id) || ""; return <View style={{ flex: 1, margin: 4 }}><ListingCard listing={listing} /><TouchableOpacity testID={`watch-remove-${id}`} accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} accessibilityState={{ disabled: busy === id, busy: busy === id }} disabled={busy === id} onPress={() => remove(id)} style={{ marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: "#FEF2F2", flexDirection: "row", justifyContent: "center", gap: 5, alignItems: "center" }}><Trash2 size={14} color="#DC2626" /><Text style={{ color: "#B91C1C", fontWeight: "800", fontSize: 11 }}>{t("إلغاء المتابعة")}</Text></TouchableOpacity></View>; }} contentContainerStyle={{ padding: 8, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(false); }} />} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات في قائمة المتابعة")} />} {...FLAT_PERF} />}
   </SafeAreaView>;
 }
 
@@ -129,58 +151,66 @@ export function MyListingsScreen({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState("");
+  const [loadError, setLoadError] = useState(false);
+  const seqRef = useRef(0); const busyRef = useRef("");
   const load = useCallback(async (showSpinner = true) => {
+    const seq = ++seqRef.current;
     if (showSpinner) setLoading(true);
     try {
-      const {
-        data
-      } = await api.get("/listings/me/mine");
-      setItems(Array.isArray(data) ? data : data?.items || []);
+      const { data } = await api.get("/listings/me/mine");
+      if (seq !== seqRef.current) return;
+      setItems(rowsOf(data)); setLoadError(false);
       // Batch 3: still-available prompts keyed by listing id (web
       // AccountCollectionPage parity; was fetched in Favorites where
       // setReconfirmDue does not exist and never rendered).
       try {
         const { data: due } = await api.get("/listings/reconfirm-due");
-        setReconfirmDue(Object.fromEntries((due?.items || []).map(d => [d.id, d])));
-      } catch (_) { setReconfirmDue({}); }
+        if (seq === seqRef.current) setReconfirmDue(Object.fromEntries(rowsOf(due).filter(d => safeIdOf(d.id)).map(d => [safeIdOf(d.id), d])));
+      } catch (_) { if (seq === seqRef.current) setReconfirmDue({}); }
     } catch (_) {
-      setItems([]);
+      if (seq === seqRef.current) setLoadError(true);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (seq === seqRef.current) { setLoading(false); setRefreshing(false); }
     }
   }, []);
   useEffect(() => {
     if (!user) return;
     load();
-    api.get("/economy/config").then(({ data }) => setProducts(Array.isArray(data?.boost_products) ? data.boost_products : [])).catch(() => setProducts([]));
+    let alive = true;
+    api.get("/economy/config").then(({ data }) => { if (alive) setProducts(rowsOf({ items: data?.boost_products })); }).catch(() => { if (alive) setProducts([]); });
+    return () => { alive = false; };
   }, [load, user]);
   const onRefresh = () => {
     setRefreshing(true);
     load(false);
   };
   const toggleBoost = useCallback(async item => {
+    const itemId = safeIdOf(item?.id);
+    if (!itemId || busyRef.current) return;
     try {
       if (item.is_boosted) {
         Alert.alert(t("إلغاء الترويج"), t("مُروَّج"), [
           { text: t("إلغاء"), style: "cancel" },
           { text: t("إلغاء الترويج"), style: "destructive", onPress: async () => {
-            try { await api.delete(`/listings/${item.id}/boost`); await load(false); }
-            catch (e) { Alert.alert(t("تعذر الترويج"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail : t("تعذر تنفيذ الطلب.")); }
+            if (busyRef.current) return; busyRef.current = itemId; setBusyId(itemId); try { await api.delete(`/listings/${encodeURIComponent(itemId)}/boost`); await load(false); }
+            catch (e) { Alert.alert(t("تعذر الترويج"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail.slice(0, 300) : t("تعذر تنفيذ الطلب.")); }
+            finally { busyRef.current = ""; setBusyId(""); }
           } },
         ]);
         return;
       }
-      promptFeatureBoost({ t, listingId: item.id, products, onDone: () => load(false) });
+      promptFeatureBoost({ t, listingId: itemId, products, onDone: () => load(false) });
     } catch (e) {
       Alert.alert(t("تعذر الترويج"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail : t("تعذر تنفيذ الطلب."));
     }
   }, [load, products, t]);
-  const listingAction = useCallback(async (item, path) => {
-    setBusyId(item.id);
-    try { await api.post(path, {}); await load(false); }
-    catch (e) { Alert.alert(t("خطأ"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail : t("تعذر تنفيذ الطلب.")); }
-    finally { setBusyId(""); }
+  const listingAction = useCallback(async (item, kind) => {
+    const itemId = safeIdOf(item?.id);
+    if (!itemId || busyRef.current || !["confirm-availability", "renew"].includes(kind)) return;
+    busyRef.current = itemId; setBusyId(itemId);
+    try { await api.post(`/listings/${encodeURIComponent(itemId)}/${kind}`, {}); await load(false); }
+    catch (e) { try { Alert.alert(t("خطأ"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail.slice(0, 300) : t("تعذر تنفيذ الطلب.")); } catch (_) {} }
+    finally { busyRef.current = ""; setBusyId(""); }
   }, [load, t]);
   const renderItem = useCallback(({
     item
@@ -190,10 +220,10 @@ export function MyListingsScreen({
   }}>
             <ListingCard listing={item} />
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, paddingHorizontal: 5, marginTop: 3 }} testID={`my-listing-meta-${item.id}`}>
-              <Text numberOfLines={1} style={{ flex: 1, color: palette.textMuted, fontSize: 10, fontWeight: "600" }}>{item.subcategory_label || item.category_label || t("إعلان")}</Text>
-              <Text style={{ color: item.status === "active" ? "#047857" : item.status === "sold" ? "#0369A1" : "#B45309", backgroundColor: item.status === "active" ? "#D1FAE5" : item.status === "sold" ? "#E0F2FE" : "#FEF3C7", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 99, fontSize: 9, fontWeight: "800" }}>{item.status_label || t("قيد المراجعة")}</Text>
+              <Text numberOfLines={1} style={{ flex: 1, color: palette.textMuted, fontSize: 10, fontWeight: "600" }}>{safeTextOf(item.subcategory_label) || safeTextOf(item.category_label) || t("إعلان")}</Text>
+              <Text style={{ color: item.status === "active" ? "#047857" : item.status === "sold" ? "#0369A1" : "#B45309", backgroundColor: item.status === "active" ? "#D1FAE5" : item.status === "sold" ? "#E0F2FE" : "#FEF3C7", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 99, fontSize: 9, fontWeight: "800" }}>{safeTextOf(item.status_label) || t("قيد المراجعة")}</Text>
             </View>
-            <TouchableOpacity onPress={() => toggleBoost(item)} style={[styles.boostBtn, item.is_boosted && styles.boostBtnActive]} testID={`boost-${item.id}`}>
+            <TouchableOpacity onPress={() => toggleBoost(item)} disabled={busyId === String(item.id)} accessibilityRole="button" accessibilityLabel={item.is_boosted ? t("إلغاء الترويج") : t("رَوِّج")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id), selected: !!item.is_boosted }} style={[styles.boostBtn, item.is_boosted && styles.boostBtnActive]} testID={`boost-${item.id}`}>
                 {item.is_boosted ? <Star size={12} color="#fff" fill="#fff" /> : <Rocket size={12} color={theme.colors.primary} />}
                 <Text style={[styles.boostText, item.is_boosted && {
         color: "#fff"
@@ -202,9 +232,9 @@ export function MyListingsScreen({
                 </Text>
             </TouchableOpacity>
             {["active", "expired"].includes(item.status) && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6, paddingHorizontal: 2, alignItems: "center" }}>
-              {item.status === "active" && !reconfirmDue[item.id] && <TouchableOpacity testID={`avail-${item.id}`} disabled={busyId === item.id} onPress={() => listingAction(item, `/listings/${item.id}/confirm-availability`)} style={styles.boostBtn}><Text style={styles.boostText}>{t("تأكيد التوفر")}</Text></TouchableOpacity>}
-              <TouchableOpacity testID={`renew-${item.id}`} disabled={busyId === item.id} onPress={() => listingAction(item, `/listings/${item.id}/renew`)} style={styles.boostBtn}><Text style={styles.boostText}>{t("تجديد الإعلان")}</Text></TouchableOpacity>
-              {item.days_left != null && item.status === "active" && <Text testID={`expiry-${item.id}`} style={{ fontSize: 10, color: item.days_left <= 3 ? "#B45309" : palette.textMuted, fontWeight: item.days_left <= 3 ? "800" : "400" }}>{t("ينتهي خلال")} {item.days_left} {t("يوم")}</Text>}
+              {item.status === "active" && !reconfirmDue[item.id] && <TouchableOpacity testID={`avail-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تأكيد التوفر")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id) }} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "confirm-availability")} style={styles.boostBtn}><Text style={styles.boostText}>{t("تأكيد التوفر")}</Text></TouchableOpacity>}
+              <TouchableOpacity testID={`renew-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تجديد الإعلان")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id) }} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "renew")} style={styles.boostBtn}><Text style={styles.boostText}>{t("تجديد الإعلان")}</Text></TouchableOpacity>
+              {Number.isFinite(item.days_left) && item.status === "active" && <Text testID={`expiry-${item.id}`} style={{ fontSize: 10, color: item.days_left <= 3 ? "#B45309" : palette.textMuted, fontWeight: item.days_left <= 3 ? "800" : "400" }}>{t("ينتهي خلال")} {item.days_left} {t("يوم")}</Text>}
               {item.status === "expired" && <Text style={{ fontSize: 10, color: "#DC2626", fontWeight: "800" }}>{t("انتهى — جدّده ليظهر مجددًا")}</Text>}
             </View>}
             {(item.quality_score != null || item.moderation === "rejected" || item.status === "rejected" || reconfirmDue[item.id]) && <View style={{ gap: 6, marginTop: 6, paddingHorizontal: 2 }}>
@@ -215,21 +245,21 @@ export function MyListingsScreen({
         </View>, [toggleBoost, reconfirmDue, load, listingAction, busyId, palette, t]);
   if (!user) return (<View testID="my-listings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="my-listings-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+    <TouchableOpacity testID="my-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation)} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
       <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View>);
   return <SafeAreaView testID="my-listings-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
             <View style={styles.titleRow}>
                 <Text style={[styles.title, { color: palette.text }]}>{t("إعلاناتي")}</Text>
-                <TouchableOpacity onPress={() => navigation?.navigate?.("Post")} style={styles.addBtn} testID="mylistings-add-btn">
+                <TouchableOpacity onPress={() => { try { navigation?.navigate?.("Post"); } catch (_) {} }} accessibilityRole="button" accessibilityLabel={t("+ إضافة")} style={styles.addBtn} testID="mylistings-add-btn">
                     <Text style={styles.addText}>{t("+ إضافة")}</Text>
                 </TouchableOpacity>
             </View>
             {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={renderItem} contentContainerStyle={{
       padding: 8,
       paddingBottom: 130
-    }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />} ListEmptyComponent={<EmptyBlock text={t("لا توجد إعلانات بعد")} />} {...FLAT_PERF} />}
+    }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات بعد")} />} {...FLAT_PERF} />}
         </SafeAreaView>;
 }
 
@@ -243,6 +273,7 @@ export function DealsScreen() {
   } = useCountry();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -253,9 +284,9 @@ export function DealsScreen() {
     }).then(({
       data
     }) => {
-      if (alive) setItems(Array.isArray(data) ? data : data?.items || []);
+      if (alive) { setItems(rowsOf(data)); setLoadError(false); }
     }).catch(() => {
-      if (alive) setItems([]);
+      if (alive) setLoadError(true);
     }).finally(() => {
       if (alive) setLoading(false);
     });
@@ -270,8 +301,8 @@ export function DealsScreen() {
     padding: 4
   }}>
             <ListingCard listing={item} />
-            {item.discount_pct != null && <View style={styles.dealBadge}>
-                    <Text style={styles.dealBadgeText}>-{item.discount_pct}%</Text>
+            {typeof item.discount_pct === "number" && Number.isFinite(item.discount_pct) && item.discount_pct >= 1 && item.discount_pct <= 99 && <View style={styles.dealBadge}>
+                    <Text style={styles.dealBadgeText}>-{Math.round(item.discount_pct)}%</Text>
                 </View>}
         </View>, []);
   return <SafeAreaView testID="deals-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
@@ -287,7 +318,7 @@ export function DealsScreen() {
             {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={renderItem} contentContainerStyle={{
       padding: 4,
       paddingBottom: 130
-    }} ListEmptyComponent={<EmptyBlock text={t("لا توجد صفقات بارزة الآن")} />} {...FLAT_PERF} />}
+    }} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات") : t("لا توجد صفقات بارزة الآن")} />} {...FLAT_PERF} />}
         </SafeAreaView>;
 }
 const styles = StyleSheet.create({

@@ -96,29 +96,53 @@ export default function AIAssistantFab({ navRef }) {
         } catch (_) { off = undefined; }
         return () => {
             clearTimeout(initial);
-            if (typeof off === "function") off();
+            if (typeof off === "function") { try { off(); } catch (_) {} }
         };
     }, [navRef]);
     const hideOnRoute = hideOnRouteOf(routeName);
 
     const [hidden, setHidden] = useState(false);
     const pan = useRef(new Animated.ValueXY({ x: W - FAB_SIZE - 16, y: H - 200 })).current;
+    // Latest dims/nav for the once-created PanResponder and the
+    // mount-only restore effect (first-render closures went stale on
+    // rotation / a swapped navRef).
+    const dimsRef = useRef({ W, H });
+    dimsRef.current = { W, H };
+    const navRefRef = useRef(navRef);
+    navRefRef.current = navRef;
+    const navAtRef = useRef(0);
+    const openAssistant = () => {
+        const now = Date.now();
+        if (now - navAtRef.current < 600) return; // double-tap guard
+        navAtRef.current = now;
+        try {
+            const nav = navRefRef.current?.current;
+            if (typeof nav?.navigate === "function") nav.navigate("AIAssistant");
+            else navAtRef.current = 0;
+        } catch (_) { navAtRef.current = 0; }
+    };
     useEffect(() => { pan.stopAnimation((v) => pan.setValue(clampFabPosition(v, { width: W, height: H, size: FAB_SIZE }))); }, [W, H, pan]);
 
-    // Restore persisted state on mount.
+    // Restore persisted state on mount only. Deps must not include W/H:
+    // re-running on rotation re-hid a just-restored FAB (removeItem not
+    // yet landed) and snapped a dragged position back to the persisted
+    // one; the clamp effect above already handles resize.
     useEffect(() => {
+        let alive = true;
         (async () => {
             try {
                 const h = await AsyncStorage.getItem(HIDDEN_KEY);
+                if (!alive) return;
                 if (h === "1") setHidden(true);
                 const p = await AsyncStorage.getItem(POS_KEY);
-                if (p) {
-                    const pos = fabPositionOf(JSON.parse(p), W, H);
-                    if (pos) pan.setValue(clampFabPosition(pos, { width: W, height: H, size: FAB_SIZE }));
-                }
+                if (!alive || !p) return;
+                const { W: w, H: hgt } = dimsRef.current;
+                const pos = fabPositionOf(JSON.parse(p), w, hgt);
+                if (pos) pan.setValue(clampFabPosition(pos, { width: w, height: hgt, size: FAB_SIZE }));
             } catch (_) {}
         })();
-    }, [pan, W, H]);
+        return () => { alive = false; };
+    }, [pan]);
 
     // PanResponder for smooth dragging.
     const panResponder = useRef(
@@ -130,7 +154,7 @@ export default function AIAssistantFab({ navRef }) {
             onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
             onPanResponderRelease: async (_, g) => {
                 pan.flattenOffset();
-                const rel = fabReleaseOf(g, W, H);
+                const rel = fabReleaseOf(g, dimsRef.current.W, dimsRef.current.H);
                 if (!rel) return;
                 // Snap to nearest edge horizontally.
                 Animated.spring(pan, { toValue: { x: rel.x, y: rel.y }, useNativeDriver: false, friction: 7 }).start();
@@ -138,21 +162,18 @@ export default function AIAssistantFab({ navRef }) {
                     await AsyncStorage.setItem(POS_KEY, JSON.stringify({ x: rel.x, y: rel.y }));
                 } catch (_) {}
                 // Detect a "tap" (negligible movement): open the assistant.
-                if (rel.isTap) {
-                    try {
-                        if (typeof navRef?.current?.navigate === "function") {
-                            navRef.current.navigate("AIAssistant");
-                        }
-                    } catch (_) {}
-                }
+                if (rel.isTap) openAssistant();
             },
+            // Gesture taken over (call/scroll): flatten the extracted
+            // offset or the FAB jumps on the next drag.
+            onPanResponderTerminate: () => { pan.flattenOffset(); },
         })
     ).current;
 
     if (hideOnRoute) return null;
     if (hidden) {
         return (
-            <TouchableOpacity onPress={async () => { setHidden(false); try { await AsyncStorage.removeItem(HIDDEN_KEY); } catch (_) {} }} style={styles.restorePill} testID="ai-fab-restore">
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إظهار المساعد الذكي")} onPress={async () => { setHidden(false); try { await AsyncStorage.removeItem(HIDDEN_KEY); } catch (_) {} }} style={styles.restorePill} testID="ai-fab-restore">
                     <Sparkles size={14} color="#fff" />
                     <Text style={styles.restorePillText}>{t("إظهار المساعد الذكي")}</Text>
             </TouchableOpacity>
@@ -165,7 +186,7 @@ export default function AIAssistantFab({ navRef }) {
             {...panResponder.panHandlers}
             testID="ai-fab-mobile-wrap"
         >
-            <View style={styles.fab}>
+            <View style={styles.fab} accessible accessibilityRole="button" accessibilityLabel={t("فتح المساعد الذكي")} onAccessibilityTap={openAssistant}>
                 <Sparkles size={22} color="#fff" strokeWidth={2.4} />
                 <View style={styles.aiBadge}><Text style={styles.aiBadgeText}>AI</Text></View>
             </View>

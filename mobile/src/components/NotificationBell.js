@@ -9,6 +9,7 @@ import api from "../api";
 import { useAuth } from "../AuthContext";
 import { onNotificationReceived } from "../notifications";
 import { colors } from "../theme";
+import { useI18n } from "../I18nContext";
 
 
 // Unread count is a badge number, never a coerced guess: only a real
@@ -26,6 +27,8 @@ export function unreadCountOf(data) {
 
 export default function NotificationBell({ tintLight = false }) {
     const nav = useNavigation();
+    const { t } = useI18n();
+    const navAtRef = useRef(0);
     const { user } = useAuth();
     const [count, setCount] = useState(0);
     const seqRef = useRef(0);
@@ -62,7 +65,14 @@ export default function NotificationBell({ tintLight = false }) {
 
     return (
         <TouchableOpacity
-            onPress={() => nav.navigate(user ? "Notifications" : "Login")}
+            accessibilityRole="button"
+            accessibilityLabel={count > 0 ? `${t("الإشعارات")} (${count > 99 ? "99+" : count})` : t("الإشعارات")}
+            onPress={() => {
+                const now = Date.now();
+                if (now - navAtRef.current < 600) return;
+                navAtRef.current = now;
+                try { nav.navigate(user ? "Notifications" : "Login"); } catch { navAtRef.current = 0; }
+            }}
             style={[styles.btn, light && styles.btnLight]}
             testID="notification-bell-btn"
             hitSlop={6}

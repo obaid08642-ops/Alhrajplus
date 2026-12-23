@@ -12,9 +12,22 @@ export default function OfflineBanner() {
 
   useEffect(() => {
     let alive = true;
-    fetchConnectivity().then((s) => { if (alive) setOnline(s.online); });
-    const unsub = subscribeConnectivity((s) => setOnline(s.online));
-    return () => { alive = false; unsub(); };
+    let sawEvent = false;
+    const apply = (s, fromEvent) => {
+      if (!alive || !s || typeof s.online !== "boolean") return;
+      if (fromEvent) sawEvent = true;
+      else if (sawEvent) return; // stale initial fetch never overwrites a live event
+      setOnline(s.online);
+    };
+    try {
+      const pending = fetchConnectivity();
+      if (pending && typeof pending.then === "function") {
+        pending.then((s) => apply(s, false)).catch(() => {});
+      }
+    } catch (_) {}
+    let unsub = null;
+    try { unsub = subscribeConnectivity((s) => apply(s, true)); } catch (_) { unsub = null; }
+    return () => { alive = false; if (typeof unsub === "function") { try { unsub(); } catch (_) {} } };
   }, []);
 
   if (online !== false) return null;
