@@ -258,7 +258,7 @@ export function publicCacheHeaders(country: string, explicit: boolean): Record<s
   }
   return explicit
     ? {
-        'cache-control': 'public, max-age=60, stale-while-revalidate=300',
+        'cache-control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600',
         'x-country-code': country,
       }
     : { 'cache-control': 'private, max-age=60', 'x-country-code': country };
@@ -533,11 +533,12 @@ async function browseListings(
   // Primary expression + direction per sort; every expression is a
   // repeatable SQL fragment with its own binds so the keyset predicate
   // below can reuse it verbatim.
-  // No bind: unixepoch-ms in SQL keeps browse bind order stable
-  // (country, expiry-now, ...). Second precision is enough for boost expiry.
-  const boostedExpr =
-    '(CASE WHEN l.boosted_until IS NOT NULL AND ' +
-    "l.boosted_until > CAST(strftime('%s', 'now') AS INTEGER) * 1000 THEN 1 ELSE 0 END)";
+  // boost_rank (migration 0031) materialises the boosted bit so the
+  // ordering tuple is index-served; a CASE over boosted_until vs now()
+  // forced a temp B-tree sort of the whole country slice per page.
+  // Triggers derive it from boosted_until on write and the minute cron
+  // sweep clears elapsed boosts (<=1 sweep interval of rank overrun).
+  const boostedExpr = 'l.boost_rank';
   let primaryExpr: string;
   let primaryDir: 'ASC' | 'DESC';
   const primaryBinds: unknown[] = [];

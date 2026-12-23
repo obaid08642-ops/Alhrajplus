@@ -607,7 +607,7 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
     return new Response(method === 'HEAD' ? null : md, {
       status: 200,
       headers: { 'content-type': 'text/markdown; charset=utf-8',
-        'cache-control': 'public, max-age=3600' } });
+        'cache-control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400' } });
   }
   if (pathname === '/.well-known/oauth-authorization-server' ||
       pathname === '/.well-known/openid-configuration' ||
@@ -621,7 +621,7 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
       const u = new URL(rawSite ?? '');
       if (u.protocol === 'https:' && !u.username && !u.password) site = u.origin;
     } catch { site = ''; } // malformed owner URL must not 500 discovery
-    const cache = { 'cache-control': 'public, max-age=3600' };
+    const cache = { 'cache-control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400' };
     let discovery: Response;
     if (pathname.endsWith('ai-catalog.json') || pathname.endsWith('api-catalog')) {
       discovery = json({ name: 'alhrajplus', ...(site ? { url: site } : {}), apis: [
@@ -878,6 +878,10 @@ async function cleanupDb(db: D1Database, now: number): Promise<void> {
     ['DELETE FROM listing_counter_events WHERE id IN (SELECT id FROM listing_counter_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
     ['DELETE FROM search_events WHERE id IN (SELECT id FROM search_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
     ["UPDATE listings SET status = 'expired', version = version + 1, updated_at = ? WHERE id IN (SELECT id FROM listings WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at <= ? LIMIT 500)", [now, now]],
+    // boost_rank expiry (migration 0031): time passing is not a write,
+    // so the sweep clears elapsed boosts in bounded batches; browse
+    // ordering stays a plain index scan between sweeps.
+    ['UPDATE listings SET boost_rank = 0 WHERE id IN (SELECT id FROM listings WHERE boost_rank = 1 AND (boosted_until IS NULL OR boosted_until <= ?) LIMIT 500)', [now]],
   ];
   for (const [sql, binds] of statements) {
     try {
