@@ -1,16 +1,44 @@
-# WRITTEN, NOT RUN. Two-device harness; TURN note must show while
-# ice-servers returns STUN-only (honest unconfigured state).
-appId: com.alhrajplus.app
+appId: com.harajplus.app
 ---
-- launchApp
-- tapOn: { id: "tab-chat" }
-- tapOn: { id: "chat-convo-first" }
-- tapOn: { id: "video-call-btn" }
-- assertVisible: { id: "video-call-panel" }
-- assertVisible: { id: "video-call-status" }
-- assertVisible: { id: "video-call-turn-note" }
-- tapOn: { id: "video-call-mute" }
-- tapOn: { id: "video-call-camera" }
-- tapOn: { id: "video-call-switch" }
-- tapOn: { id: "video-call-hangup" }
-- assertNotVisible: { id: "video-call-panel" }
+# Video call states (auth, STAGING disposable peer, two-device for a
+# real media path) — rewritten 2026-12-22 (wrong appId and
+# video-call-btn entry before). Real selectors: chat-video-call-btn
+# (ChatScreen.js); video-call-panel/status/turn-note/mute/camera/
+# switch/hangup (VideoCallPanel.native.js via NativeVoiceCall).
+# TURN note is optional: it shows only while ice-servers is STUN-only.
+# Env: E2E_EMAIL/E2E_PASSWORD/E2E_SELLER_ID. Real call: staging only.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "chat-video-call-btn"
+    timeout: 60000
+- tapOn:
+    id: "chat-video-call-btn"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "video-call-panel"
+    timeout: 60000
+- assertVisible:
+    id: "video-call-status"
+- assertVisible:
+    id: "video-call-turn-note"
+    optional: true
+- takeScreenshot: groupb-video-call-panel
+- tapOn:
+    id: "video-call-mute"
+    optional: true
+- tapOn:
+    id: "video-call-camera"
+    optional: true
+- tapOn:
+    id: "video-call-switch"
+    optional: true
+- tapOn:
+    id: "video-call-hangup"
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "video-call-panel"

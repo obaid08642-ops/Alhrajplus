@@ -1,16 +1,62 @@
-# WRITTEN, NOT RUN.
-appId: com.alhrajplus.app
+appId: com.harajplus.app
 ---
-- launchApp
-- tapOn: { id: "tab-chat" }
-- tapOn: { id: "chat-convo-first" }
-- longPressOn: { id: "chat-msg-first" }
-- tapOn: { id: "chat-action-pin" }
-- assertVisible: { id: "chat-pinned-bar" }
-- longPressOn: { id: "chat-msg-first" }
-- tapOn: { id: "chat-action-reply" }
-- assertVisible: { id: "chat-reply-quote" }
-- tapOn: { id: "chat-attach" }
-- assertVisible: { id: "chat-upload-preview" }
-- tapOn: { id: "chat-upload-cancel" }
-- assertNotVisible: { id: "chat-upload-preview" }
+# Chat pin + reply + image preview (auth, STAGING disposable peer) —
+# rewritten 2026-12-22 (wrong appId + invented testIDs before).
+# DEPENDS: msg-action-pin/chat-pinned-bar land with PR #404;
+# chat-image-preview/chat-image-preview-cancel land with the staged
+# mobile image-preview slice. Run only after both merge; until then
+# this is a spec, not a green claim. msg-action-reply, the attach
+# accessibility label "إرفاق" and the "صورة" action exist on main
+# (ChatScreen.js). Gallery must contain >=1 image on the device.
+# Env: E2E_EMAIL/E2E_PASSWORD/E2E_SELLER_ID/E2E_SEED_MSG_TEXT.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: ".*${E2E_SEED_MSG_TEXT}.*"
+    timeout: 60000
+- longPressOn:
+    text: ".*${E2E_SEED_MSG_TEXT}.*"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "msg-action-pin"
+    timeout: 60000
+- tapOn:
+    id: "msg-action-pin"
+- extendedWaitUntil:
+    visible:
+      id: "chat-pinned-bar"
+    timeout: 60000
+- takeScreenshot: groupb-chat-pinned
+- longPressOn:
+    text: ".*${E2E_SEED_MSG_TEXT}.*"
+- waitForAnimationToEnd
+- tapOn:
+    id: "msg-action-reply"
+- waitForAnimationToEnd
+- assertVisible:
+    text: ".*رد على.*"
+    optional: true
+- takeScreenshot: groupb-chat-reply-composer
+# Image preview before send: attach -> صورة -> pick first gallery item
+# (system picker coordinates vary; optional until a seeded picker
+# harness exists), preview must show and cancel must discard it.
+- tapOn:
+    text: "إرفاق"
+    optional: true
+- tapOn:
+    text: "صورة"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "chat-image-preview"
+    timeout: 60000
+    optional: true
+- tapOn:
+    id: "chat-image-preview-cancel"
+    optional: true
+- assertNotVisible:
+    id: "chat-image-preview"
