@@ -11,12 +11,37 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
+# Feed-entry retry (2026-12-23 android runs on #464/#465/#411/#412
+# and #492-#495): exactly one of these card-entry flows per run
+# failed "No visible element found: id: listing-card" while its
+# siblings passed in the same run -- the home feed fetch is
+# transiently empty/slow (live backend), not a missing card in the
+# layout. First scroll is bounded+optional; if no card rendered,
+# relaunch once (fresh feed fetch) and scroll again. The final
+# scroll is NOT optional: a truly empty feed still fails here.
 - scrollUntilVisible:
     element:
       id: "listing-card"
     direction: DOWN
     centerElement: true
-    timeout: 60000
+    timeout: 45000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "listing-card"
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible:
+            id: "home-search-box"
+          timeout: 60000
+      - scrollUntilVisible:
+          element:
+            id: "listing-card"
+          direction: DOWN
+          centerElement: true
+          timeout: 60000
 - waitForAnimationToEnd
 - tapOn:
     id: "listing-card"
