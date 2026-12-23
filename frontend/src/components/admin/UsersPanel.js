@@ -1,8 +1,84 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { X } from "lucide-react";
+
+// safe-helpers-start
+const safeText=(v,max=300)=>typeof v==="string"?v.slice(0,max):typeof v==="number"&&Number.isFinite(v)?String(v).slice(0,max):"";
+const safeNum=(v,min=0,max=1000000000)=>{const n=typeof v==="number"?v:Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):0;};
+const clampInt=(v,min,max,fb)=>{if(v===""||v==null||typeof v==="boolean")return fb;const n=typeof v==="number"?v:Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,Math.floor(n))):fb;};
+const safeId=(v)=>{const s=safeText(v,128).trim();return /^[A-Za-z0-9._~-]+$/.test(s)?s:"";};
+const isObj=(v)=>!!v&&typeof v==="object"&&!Array.isArray(v);
+const safeBool=(v)=>v===true||v===1;
+const errText=(e,fallback)=>{const d=e?.response?.data?.detail;return typeof d==="string"&&d?d.slice(0,300):fallback;};
+const safeCountry=(v)=>{const s=typeof v==="string"?v.trim().toUpperCase():"";return /^[A-Z]{2}$/.test(s)?s:"";};
+const safeDate=(v)=>{if(typeof v==="number"&&Number.isFinite(v)){const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():"";}const s=safeText(v,64).trim();return s&&Number.isFinite(Date.parse(s))?s:"";};
+// safe-helpers-end
+
+const safeCurrency=(v)=>{const s=typeof v==="string"?v.trim().toUpperCase():"";return /^[A-Z]{3}$/.test(s)?s:"";};
+const safeUserAction=(v)=>["verify","ban","unban"].includes(v)?v:"";
+const safeUserParams=(f)=>{
+    const params={limit:200};
+    const q=safeText(f?.q,100).trim();if(q)params.q=q;
+    const cc=safeCountry(f?.country_code);if(cc)params.country_code=cc;
+    if(f?.banned==="true"||f?.banned==="false")params.banned=f.banned;
+    if(f?.verified==="true"||f?.verified==="false")params.verified=f.verified;
+    return params;
+};
+const normUsers=(data)=>{
+    const rows=Array.isArray(data)?data:Array.isArray(data?.items)?data.items:[];
+    return rows.map((u)=>isObj(u)&&safeId(u.id)?{
+        id:safeId(u.id),name:safeText(u.name,120),email:safeText(u.email,200),
+        country_code:safeCountry(u.country_code),banned:safeBool(u.banned),verified:safeBool(u.verified),
+    }:null).filter(Boolean).slice(0,200);
+};
+const normUserDetails=(d)=>{
+    if(!isObj(d))return{error:true};
+    const u=isObj(d.user)?d.user:{};
+    const st=isObj(d.stats)?d.stats:{};
+    const trust=isObj(d.trust)?{
+        tier:safeText(d.trust.tier,40),score:clampInt(d.trust.score,0,100,0),
+        criteria:(Array.isArray(d.trust.criteria)?d.trust.criteria:[]).map((c)=>isObj(c)?{
+            key:safeText(c.key,80),value:c.value==null?null:safeText(c.value,80),
+            earned:safeBool(c.earned),points:safeNum(c.points,0,100000),max_points:safeNum(c.max_points,0,100000),
+        }:null).filter(Boolean).slice(0,50),
+    }:null;
+    return{
+        user:{
+            name:safeText(u.name,120),email:safeText(u.email,200),phone_full:safeText(u.phone_full,40),
+            city:safeText(u.city,80),country_code:safeCountry(u.country_code),role:safeText(u.role,40),
+            created_at:safeDate(u.created_at),last_seen:safeDate(u.last_seen),
+            avatar_url:safeText(u.avatar_url,500),verified:safeBool(u.verified),banned:safeBool(u.banned),
+            identity_expires_at:safeDate(u.identity_expires_at),identity_method:safeText(u.identity_method,80),
+        },
+        stats:{
+            listings_total:safeNum(st.listings_total),offers_sent:safeNum(st.offers_sent),
+            offers_received:safeNum(st.offers_received),referrals_qualified:safeNum(st.referrals_qualified),
+            referrals_count:safeNum(st.referrals_count),referral_points:safeNum(st.referral_points),
+            sessions_total:safeNum(st.sessions_total),reports_against:safeNum(st.reports_against),
+            last_message_at:safeDate(st.last_message_at),
+        },
+        trust,
+        recent_sessions:(Array.isArray(d.recent_sessions)?d.recent_sessions:[]).map((s,i)=>isObj(s)?{
+            session_id:safeText(s.session_id,128)||`s${i}`,device_type:safeText(s.device_type,60),
+            os:safeText(s.os,60),browser:safeText(s.browser,60),last_path:safeText(s.last_path,300),
+            last_seen:safeDate(s.last_seen),
+        }:null).filter(Boolean).slice(0,50),
+        listings:(Array.isArray(d.listings)?d.listings:[]).map((l)=>{
+            if(!isObj(l)||!safeId(l.id))return null;
+            const img=Array.isArray(l.images)?safeText(l.images[0],500):"";
+            return{id:safeId(l.id),title:safeText(l.title,200),price:safeNum(l.price,0,1000000000000),
+                currency:safeCurrency(l.currency),status:safeText(l.status,40),moderation:safeText(l.moderation,40),
+                images:img?[img]:[],
+                moderation_flags:[...new Set((Array.isArray(l.moderation_flags)?l.moderation_flags:[]).map((c)=>safeText(c,120)).filter(Boolean))].slice(0,20)};
+        }).filter(Boolean).slice(0,50),
+    };
+};
+const safeIdentity=(days,method)=>{
+    const m=safeText(method,80).trim();
+    return{expires_days:clampInt(days,1,3650,365),method:/^[A-Za-z0-9_ -]+$/.test(m)?m:"admin_review"};
+};
 
 export default function UsersPanel() {
     const [users, setUsers] = useState([]);
@@ -10,33 +86,43 @@ export default function UsersPanel() {
     const [loading, setLoading] = useState(false);
     const [activeUserId, setActiveUserId] = useState(null);
 
+    const [busyId, setBusyId] = useState("");
+    const loadSeq = useRef(0);
+    const busyRef = useRef(new Set());
     const reload = useCallback(async () => {
+        const seq = ++loadSeq.current;
         setLoading(true);
         try {
-            const params = { limit: 200 };
-            if (filters.q) params.q = filters.q;
-            if (filters.country_code) params.country_code = filters.country_code;
-            if (filters.banned !== "") params.banned = filters.banned;
-            if (filters.verified !== "") params.verified = filters.verified;
-            const { data } = await api.get("/admin/users", { params });
-            setUsers(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []));
-        } catch (_) { setUsers([]); }
-        finally { setLoading(false); }
+            const { data } = await api.get("/admin/users", { params: safeUserParams(filters) });
+            if (seq !== loadSeq.current) return;
+            setUsers(normUsers(data));
+        } catch (_) { if (seq === loadSeq.current) setUsers([]); }
+        finally { if (seq === loadSeq.current) setLoading(false); }
     }, [filters]);
+    const actRow = async (u, action) => {
+        const id = safeId(u?.id);
+        const actName = safeUserAction(action);
+        if (!id || !actName || busyRef.current.has(id)) return;
+        busyRef.current.add(id);
+        setBusyId(id);
+        try { await api.post(`/admin/users/${encodeURIComponent(id)}/${actName}`); await reload(); }
+        catch (_) { /* swallow */ }
+        finally { busyRef.current.delete(id); setBusyId(""); }
+    };
     useEffect(() => { reload(); }, [reload]);
     const submitSearch = (e) => { e.preventDefault(); reload(); };
 
     return (
         <div className="space-y-3">
             <form onSubmit={submitSearch} className="bg-[var(--surface)] rounded-2xl p-3 border border-[var(--border)] grid grid-cols-2 sm:grid-cols-5 gap-2" data-testid="users-filters">
-                <input aria-label={tr("بحث (اسم / بريد / جوال)")} data-testid="users-q" placeholder={tr("بحث (اسم / بريد / جوال)")} value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} className="col-span-2 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-arabic-body" />
-                <input aria-label={tr("الدولة")} data-testid="users-cc" placeholder={tr("الدولة")} maxLength={3} value={filters.country_code} onChange={(e) => setFilters({ ...filters, country_code: e.target.value.toUpperCase() })} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm uppercase" />
-                <select aria-label={tr("الحالة")} data-testid="users-status" value={filters.banned} onChange={(e) => setFilters({ ...filters, banned: e.target.value })} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm">
+                <input aria-label={tr("بحث (اسم / بريد / جوال)")} data-testid="users-q" placeholder={tr("بحث (اسم / بريد / جوال)")} value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value.slice(0, 100) })} maxLength={100} className="col-span-2 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 min-h-[48px] text-sm font-arabic-body" />
+                <input aria-label={tr("الدولة")} data-testid="users-cc" placeholder={tr("الدولة")} maxLength={2} value={filters.country_code} onChange={(e) => setFilters({ ...filters, country_code: e.target.value.slice(0, 2).toUpperCase() })} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 min-h-[48px] text-sm uppercase" />
+                <select aria-label={tr("الحالة")} data-testid="users-status" value={filters.banned} onChange={(e) => setFilters({ ...filters, banned: ["true", "false"].includes(e.target.value) ? e.target.value : "" })} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 min-h-[48px] text-sm">
                     <option value="">{tr("كل الحالات")}</option>
                     <option value="false">{tr("نشطون")}</option>
                     <option value="true">{tr("محظورون")}</option>
                 </select>
-                <select aria-label={tr("حالة التوثيق")} data-testid="users-verified" value={filters.verified} onChange={(e) => setFilters({ ...filters, verified: e.target.value })} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm">
+                <select aria-label={tr("حالة التوثيق")} data-testid="users-verified" value={filters.verified} onChange={(e) => setFilters({ ...filters, verified: ["true", "false"].includes(e.target.value) ? e.target.value : "" })} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 min-h-[48px] text-sm">
                     <option value="">{tr("التوثيق")}</option>
                     <option value="true">{tr("موثّقون")}</option>
                     <option value="false">{tr("غير موثّقين")}</option>
@@ -58,7 +144,7 @@ export default function UsersPanel() {
                             {users.map((u) => (
                                 <tr key={u.id} className="border-t border-[var(--border)] hover:bg-[var(--surface-elevated)]/50">
                                     <td className="p-3 font-bold text-[var(--text)]">
-                                        <button data-testid={`user-open-${u.id}`} onClick={() => setActiveUserId(u.id)} className="text-start hover:text-[var(--primary)] hover:underline">{u.name}</button>
+                                        <button type="button" data-testid={`user-open-${u.id}`} onClick={() => setActiveUserId(u.id)} className="text-start min-h-[48px] inline-flex items-center hover:text-[var(--primary)] hover:underline">{u.name}</button>
                                     </td>
                                     <td className="p-3 text-[var(--text-muted)] hidden sm:table-cell text-xs">{u.email}</td>
                                     <td className="p-3 text-[var(--text-muted)]">{u.country_code}</td>
@@ -66,11 +152,11 @@ export default function UsersPanel() {
                                         {u.banned ? <span className="text-red-500 font-bold">{tr("محظور")}</span> : u.verified ? <span className="text-[var(--success)] font-bold">{tr("موثّق")}</span> : <span className="text-[var(--text-muted)]">{tr("عادي")}</span>}
                                     </td>
                                     <td className="p-3 flex gap-1">
-                                        {!u.verified && <button data-testid={`user-verify-${u.id}`} onClick={async () => { await api.post(`/admin/users/${u.id}/verify`); reload(); }} className="bg-[var(--primary)]/15 text-[var(--primary)] px-2 py-1 rounded-full text-xs font-bold">{tr("توثيق")}</button>}
+                                        {!u.verified && <button type="button" disabled={busyId === u.id} data-testid={`user-verify-${u.id}`} onClick={() => actRow(u, "verify")} className="bg-[var(--primary)]/15 text-[var(--primary)] px-3 py-1 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("توثيق")}</button>}
                                         {u.banned ? (
-                                            <button data-testid={`user-unban-${u.id}`} onClick={async () => { await api.post(`/admin/users/${u.id}/unban`); reload(); }} className="bg-[var(--success)]/15 text-[var(--success)] px-2 py-1 rounded-full text-xs font-bold">{tr("إلغاء حظر")}</button>
+                                            <button type="button" disabled={busyId === u.id} data-testid={`user-unban-${u.id}`} onClick={() => actRow(u, "unban")} className="bg-[var(--success)]/15 text-[var(--success)] px-3 py-1 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("إلغاء حظر")}</button>
                                         ) : (
-                                            <button data-testid={`user-ban-${u.id}`} onClick={async () => { await api.post(`/admin/users/${u.id}/ban`); reload(); }} className="bg-red-500/15 text-red-500 px-2 py-1 rounded-full text-xs font-bold">{tr("حظر")}</button>
+                                            <button type="button" disabled={busyId === u.id} data-testid={`user-ban-${u.id}`} onClick={() => actRow(u, "ban")} className="bg-red-500/15 text-red-500 px-3 py-1 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("حظر")}</button>
                                         )}
                                     </td>
                                 </tr>
@@ -90,33 +176,42 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
     const [busy, setBusy] = useState(false);
     const [idDays, setIdDays] = useState(365);
     const [idMethod, setIdMethod] = useState("admin_review");
+    const uid = safeId(userId);
+    const busyRef = useRef(false);
     useEffect(() => {
         let cancelled = false;
-        api.get(`/admin/users/${userId}`).then(({ data }) => { if (!cancelled) setData(data); }).catch(() => { if (!cancelled) setData({ error: true }); });
+        if (!uid) { setData({ error: true }); return undefined; }
+        api.get(`/admin/users/${encodeURIComponent(uid)}`).then(({ data }) => { if (!cancelled) setData(normUserDetails(data)); }).catch(() => { if (!cancelled) setData({ error: true }); });
         return () => { cancelled = true; };
-    }, [userId]);
+    }, [uid]);
 
     const actIdentity = async (verified) => {
+        if (!uid || busyRef.current) return;
+        busyRef.current = true;
         setBusy(true);
         try {
-            await api.put(`/admin/users/${userId}/identity-verification`,
-                { verified, expires_days: Number(idDays) || 365, method: idMethod || "admin_review" });
-            const { data: fresh } = await api.get(`/admin/users/${userId}`);
-            setData(fresh);
+            const safe = safeIdentity(idDays, idMethod);
+            await api.put(`/admin/users/${encodeURIComponent(uid)}/identity-verification`,
+                { verified: verified === true, expires_days: safe.expires_days, method: safe.method });
+            const { data: fresh } = await api.get(`/admin/users/${encodeURIComponent(uid)}`);
+            setData(normUserDetails(fresh));
             onChanged?.();
         } catch (_) { /* swallow */ }
-        finally { setBusy(false); }
+        finally { busyRef.current = false; setBusy(false); }
     };
 
     const act = async (action) => {
+        const actName = safeUserAction(action);
+        if (!uid || !actName || busyRef.current) return;
+        busyRef.current = true;
         setBusy(true);
         try {
-            await api.post(`/admin/users/${userId}/${action}`);
-            const { data: fresh } = await api.get(`/admin/users/${userId}`);
-            setData(fresh);
+            await api.post(`/admin/users/${encodeURIComponent(uid)}/${actName}`);
+            const { data: fresh } = await api.get(`/admin/users/${encodeURIComponent(uid)}`);
+            setData(normUserDetails(fresh));
             onChanged?.();
         } catch (_) { /* swallow */ }
-        finally { setBusy(false); }
+        finally { busyRef.current = false; setBusy(false); }
     };
 
     return (
@@ -124,7 +219,7 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
             <div className="w-full sm:w-[480px] max-w-full h-full bg-[var(--bg)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
                 <div className="sticky top-0 bg-[var(--surface)] border-b border-[var(--border)] flex items-center justify-between px-4 py-3">
                     <h3 className="font-arabic font-black text-lg text-[var(--text)]">{tr("تفاصيل المستخدم")}</h3>
-                    <button data-testid="user-drawer-close" onClick={onClose} className="bg-[var(--surface-elevated)] rounded-full w-9 h-9 flex items-center justify-center" aria-label={tr("إغلاق")}><X className="w-4 h-4" /></button>
+                    <button type="button" data-testid="user-drawer-close" onClick={onClose} className="bg-[var(--surface-elevated)] rounded-full w-12 h-12 flex items-center justify-center" aria-label={tr("إغلاق")}><X className="w-4 h-4" /></button>
                 </div>
                 {!data ? <div className="p-8 text-center font-arabic">{tr("جاري التحميل...")}</div> : data.error ? <div className="p-8 text-center text-red-500 font-arabic-body">{tr("تعذر تحميل البيانات")}</div> : (
                     <div className="p-4 space-y-4">
@@ -148,24 +243,24 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                                 <div><span className="text-[var(--text-muted)]">{tr("آخر دخول")}:</span> <span className="font-bold">{(data.user?.last_seen || "—").slice(0, 16)}</span></div>
                             </div>
                             <div className="flex flex-wrap gap-2 pt-2">
-                                {!data.user?.verified && <button data-testid="drawer-verify" disabled={busy} onClick={() => act("verify")} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-full text-xs font-bold disabled:opacity-50">{tr("توثيق الحساب")}</button>}
+                                {!data.user?.verified && <button type="button" data-testid="drawer-verify" disabled={busy} onClick={() => act("verify")} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("توثيق الحساب")}</button>}
                                 {data.user?.banned
-                                    ? <button data-testid="drawer-unban" disabled={busy} onClick={() => act("unban")} className="bg-[var(--success)] text-white px-3 py-1.5 rounded-full text-xs font-bold disabled:opacity-50">{tr("إلغاء الحظر")}</button>
-                                    : <button data-testid="drawer-ban" disabled={busy} onClick={() => act("ban")} className="bg-red-500 text-white px-3 py-1.5 rounded-full text-xs font-bold disabled:opacity-50">{tr("حظر")}</button>
+                                    ? <button type="button" data-testid="drawer-unban" disabled={busy} onClick={() => act("unban")} className="bg-[var(--success)] text-white px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("إلغاء الحظر")}</button>
+                                    : <button type="button" data-testid="drawer-ban" disabled={busy} onClick={() => act("ban")} className="bg-red-500 text-white px-3 py-1.5 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("حظر")}</button>
                                 }
                             </div>
                         </div>
 
                         <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] space-y-2" data-testid="identity-verification-panel">
                             <h4 className="font-arabic font-bold text-sm text-[var(--text)]">{tr("توثيق الهوية")}{data.user?.verified ? ` · ${tr("موثّق")}` : ""}</h4>
-                            {data.user?.identity_expires_at && <p className="text-[11px] text-[var(--text-muted)] font-latin">{String(data.user.identity_expires_at).slice(0, 10)}{data.user.identity_method ? ` · ${data.user.identity_method}` : ""}</p>}
+                            {data.user?.identity_expires_at && <p className="text-xs text-[var(--text-muted)] font-latin">{String(data.user.identity_expires_at).slice(0, 10)}{data.user.identity_method ? ` · ${data.user.identity_method}` : ""}</p>}
                             <div className="flex flex-wrap gap-2">
-                                <input aria-label={tr("مدة التوثيق (يوم)")} data-testid="identity-days" type="number" min="1" value={idDays} onChange={(e) => setIdDays(e.target.value)} className="w-28 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 min-h-11 text-sm text-[var(--text)]" />
-                                <input aria-label={tr("طريقة التوثيق")} data-testid="identity-method" value={idMethod} onChange={(e) => setIdMethod(e.target.value)} className="flex-1 min-w-32 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 min-h-11 text-sm text-[var(--text)]" />
+                                <input aria-label={tr("مدة التوثيق (يوم)")} data-testid="identity-days" type="number" min="1" max="3650" value={idDays} onChange={(e) => setIdDays(e.target.value.slice(0, 4))} className="w-28 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 min-h-[48px] text-sm text-[var(--text)]" />
+                                <input aria-label={tr("طريقة التوثيق")} data-testid="identity-method" value={idMethod} maxLength={80} onChange={(e) => setIdMethod(e.target.value.slice(0, 80))} className="flex-1 min-w-32 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 min-h-[48px] text-sm text-[var(--text)]" />
                             </div>
                             <div className="flex flex-wrap gap-2">
-                                <button data-testid="identity-verify" disabled={busy} onClick={() => actIdentity(true)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 min-h-11 rounded-full text-xs font-bold disabled:opacity-50">{tr("توثيق الهوية")}</button>
-                                {data.user?.verified && <button data-testid="identity-revoke" disabled={busy} onClick={() => actIdentity(false)} className="bg-red-500 text-white px-3 py-2 min-h-11 rounded-full text-xs font-bold disabled:opacity-50">{tr("إلغاء التوثيق")}</button>}
+                                <button type="button" data-testid="identity-verify" disabled={busy} onClick={() => actIdentity(true)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("توثيق الهوية")}</button>
+                                {data.user?.verified && <button type="button" data-testid="identity-revoke" disabled={busy} onClick={() => actIdentity(false)} className="bg-red-500 text-white px-3 py-2 min-h-[48px] rounded-full text-xs font-bold disabled:opacity-50">{tr("إلغاء التوثيق")}</button>}
                             </div>
                         </div>
 
@@ -206,9 +301,9 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                                         <div key={l.id} className="bg-[var(--surface)] rounded-xl border border-[var(--border)] p-2 flex items-center gap-2">
                                             {l.images?.[0] && <img src={l.images[0]} alt={l.title || ""} loading="lazy" decoding="async" width={48} height={48} className="w-12 h-12 rounded-lg object-cover shrink-0" />}
                                             <div className="flex-1 min-w-0">
-                                                <Link to={`/listing/${l.id}`} target="_blank" rel="noreferrer" className="font-arabic font-bold text-xs text-[var(--text)] hover:text-[var(--primary)] block truncate">{l.title}</Link>
-                                                <div className="text-[10px] text-[var(--text-muted)] font-latin">{l.price} {l.currency} • {l.status} • {l.moderation}</div>
-                                                {l.moderation_flags?.length > 0 && <div className="text-[9px] text-red-500 font-arabic-body">{tr("علامات")}: {l.moderation_flags.join(", ")}</div>}
+                                                <Link to={`/listing/${encodeURIComponent(l.id)}`} target="_blank" rel="noreferrer" className="font-arabic font-bold text-xs text-[var(--text)] hover:text-[var(--primary)] block truncate">{l.title}</Link>
+                                                <div className="text-xs text-[var(--text-muted)] font-latin">{l.price} {l.currency} • {l.status} • {l.moderation}</div>
+                                                {l.moderation_flags?.length > 0 && <div className="text-xs text-red-500 font-arabic-body">{tr("علامات")}: {l.moderation_flags.join(", ")}</div>}
                                             </div>
                                         </div>
                                     ))}
@@ -226,7 +321,7 @@ function Stat({ label, value }) {
     return (
         <div className="bg-[var(--surface)] rounded-2xl p-3 border border-[var(--border)]">
             <div className="font-latin font-black text-xl text-[var(--text)]">{value}</div>
-            <div className="text-[10px] text-[var(--text-muted)] font-arabic-body mt-0.5">{label}</div>
+            <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{label}</div>
         </div>
     );
 }

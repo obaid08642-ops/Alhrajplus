@@ -25,17 +25,24 @@ export function allResponseTimeLabelKeys() {
 
 export function SellerResponseTimeLine({ data }) {
     const { lang } = useI18n();
-    const labelKey = data?.bucket ? RESPONSE_BUCKET_LABELS[data.bucket] : null;
+    const bucket = (data && typeof data === "object"
+        && typeof data.bucket === "string") ? data.bucket : "";
+    // Object.hasOwn: prototype keys ("toString") are not real buckets.
+    const labelKey = Object.hasOwn(RESPONSE_BUCKET_LABELS, bucket)
+        ? RESPONSE_BUCKET_LABELS[bucket] : null;
     if (!labelKey) return null;
+    const rawSamples = Number(data.samples);
+    const samples = Number.isFinite(rawSamples) && rawSamples > 0
+        ? Math.min(Math.floor(rawSamples), 1000000) : 0;
     const locale = lang === "ar" ? "ar-SA" : lang === "fr" ? "fr-FR"
         : lang === "tr" ? "tr-TR" : "en-US";
     return (
         <div data-testid="seller-response-time"
             className="mt-1 flex items-center gap-1 text-xs text-[var(--text-muted)] font-arabic-body">
-            <MessageCircleReply className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+            <MessageCircleReply aria-hidden="true" className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
             <span className="font-arabic font-bold text-[var(--text)]">{tr(labelKey)}</span>
-            {data.samples ? (
-                <span>({Number(data.samples).toLocaleString(locale)} {tr("محادثة")})</span>
+            {samples ? (
+                <span>({samples.toLocaleString(locale)} {tr("محادثة")})</span>
             ) : null}
         </div>
     );

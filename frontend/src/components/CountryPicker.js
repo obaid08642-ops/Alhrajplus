@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
+import { useEscapeKey } from "../hooks/useEscapeKey";
 import { X, Globe } from "lucide-react";
 
 /**
@@ -15,7 +16,7 @@ import { X, Globe } from "lucide-react";
  */
 export default function CountryPicker() {
     const { COUNTRIES, country, setCountry, showPicker, dismissPicker } = useCountry();
-    const [selected, setSelected] = useState(country || "SA");
+    const [selected, setSelected] = useState(country || "");
     const [saving, setSaving] = useState(false);
 
     // Mounted once in App (renders null until showPicker), so the initial
@@ -25,8 +26,10 @@ export default function CountryPicker() {
     useEffect(() => {
         if (!showPicker) return;
         const valid = COUNTRIES.some(c => c.code === country);
-        setSelected(valid ? country : (COUNTRIES[0]?.code || "SA"));
+        setSelected(valid ? country : "");
     }, [showPicker, country, COUNTRIES]);
+
+    useEscapeKey(dismissPicker, showPicker);
 
     if (!showPicker) return null;
 
@@ -44,10 +47,9 @@ export default function CountryPicker() {
         <div
             data-testid="country-picker-modal"
             className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
-            dir="rtl"
             onClick={(e) => { if (e.target === e.currentTarget) dismissPicker(); }}
         >
-            <div role="dialog" aria-modal="true" className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 shadow-2xl relative">
+            <div role="dialog" aria-modal="true" aria-label={tr("اختر دولتك")} className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 shadow-2xl relative">
                 <button
                     data-testid="country-picker-close"
                     onClick={dismissPicker}
@@ -75,7 +77,7 @@ export default function CountryPicker() {
                                     : "border-[var(--border)] hover:border-[var(--primary)]/50 bg-[var(--surface-elevated)]"
                             }`}
                         >
-                            <span className="text-2xl shrink-0">{c.flag}</span>
+                            <span className="text-2xl shrink-0" aria-hidden="true">{c.flag}</span>
                             <span className="font-arabic-body text-sm text-[var(--text)] flex-1 truncate">{c.name_ar}</span>
                         </button>
                     ))}
@@ -84,7 +86,7 @@ export default function CountryPicker() {
                 <button
                     data-testid="country-picker-submit"
                     onClick={submit}
-                    disabled={saving}
+                    disabled={saving || !selected}
                     className="w-full py-3 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-bold font-arabic disabled:opacity-60"
                 >
                     {saving ? tr("جاري الحفظ...") : tr("تطبيق")}

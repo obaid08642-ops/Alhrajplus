@@ -247,15 +247,15 @@ export function LoginPage() {
 
                 {mfaChallenge ? <form onSubmit={submitMfa} className="space-y-3" data-testid="mfa-login-form">
                     <div className="rounded-xl bg-[var(--accent)]/10 border border-[var(--accent)]/30 p-3 text-xs text-[var(--text)] font-arabic-body">{tr("أدخل رمز تطبيق المصادقة المكوّن من 6 أرقام أو أحد رموز الاسترداد. ينتهي الطلب خلال 5 دقائق.")}</div>
-                    <input aria-label={tr("رمز التحقق أو رمز الاسترداد")} data-testid="mfa-login-code" autoFocus required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]" />
+                    <input aria-label={tr("رمز التحقق أو رمز الاسترداد")} data-testid="mfa-login-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" autoFocus required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                     <button data-testid="mfa-login-submit" disabled={busy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic disabled:opacity-50">{busy ? t("loading") : tr("تأكيد التحقق")}</button>
                     <button type="button" onClick={() => { clearMfaChallenge(); setMfaCode(""); }} className="w-full text-xs text-[var(--text-muted)] font-arabic-body">{tr("العودة إلى تسجيل الدخول")}</button>
                 </form> : <><form onSubmit={submit} className="space-y-3">
-                    <Field icon={Mail} type="email" placeholder={t("email")} value={email} onChange={setEmail} testid="login-email" />
+                    <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={email} onChange={setEmail} testid="login-email" />
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <Lock className="w-4 h-4 text-[var(--text-muted)]" />
-                        <input aria-label={t("password")} data-testid="login-password" type={showPw ? "text" : "password"} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("password")} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
-                        <button type="button" onClick={() => setShowPw(!showPw)} className="text-[var(--text-muted)]">{showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
+                        <input aria-label={t("password")} data-testid="login-password" name="password" autoComplete="current-password" type={showPw ? "text" : "password"} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("password")} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
+                        <button type="button" onClick={() => setShowPw(!showPw)} aria-label={tr(showPw ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")} aria-pressed={showPw} className="text-[var(--text-muted)] p-2 -m-1">{showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
                     </div>
                     <div className="flex justify-end"><Link to="/forgot-password" data-testid="forgot-password-link" className="text-xs text-[var(--primary)] font-bold font-arabic-body">{t("forgot_password")}</Link></div>
                     <button data-testid="login-submit" disabled={busy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{busy ? t("loading") : t("login")}</button>
@@ -363,19 +363,19 @@ export function RegisterPage() {
                     <span className="font-arabic font-bold text-base text-[var(--primary)]">{tr("بلس")}</span>
                 </div>
                 <h1 className="font-arabic font-bold text-xl text-center text-[var(--text)] mb-1">{t("register")}</h1>
-                <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("انضم لمجتمع الخليج 🇸🇦🇦🇪🇰🇼🇶🇦🇧🇭🇴🇲")}</p>
+                <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("انضم لمجتمع الخليج 🇸🇦🇦🇪🇰🇼🇶🇦🇧🇭🇴🇲")} 🇪🇬</p>
 
                 {err && <div data-testid="register-error" className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 mb-4 font-arabic-body">{err}</div>}
 
                 <form onSubmit={submit} className="space-y-3">
-                    <Field icon={User} placeholder={t("name")} value={form.name} onChange={(v) => setForm({ ...form, name: v })} testid="reg-name" />
-                    <Field icon={Mail} type="email" placeholder={t("email")} value={form.email} onChange={(v) => setForm({ ...form, email: v })} testid="reg-email" />
+                    <Field icon={User} autoComplete="name" name="name" placeholder={t("name")} value={form.name} onChange={(v) => setForm({ ...form, name: v })} testid="reg-name" />
+                    <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={form.email} onChange={(v) => setForm({ ...form, email: v })} testid="reg-email" />
                     <PasswordFieldWithStrength value={form.password} onChange={(v) => setForm({ ...form, password: v })} placeholder={`${t("password")} (8 أحرف على الأقل)`} testid="reg-password" />
                     <PasswordFieldWithStrength value={confirmPw} onChange={setConfirmPw} placeholder={tr("تأكيد كلمة المرور")} testid="reg-confirm-password" />
 
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <Globe className="w-4 h-4 text-[var(--text-muted)]" />
-                        <select aria-label={tr("الدولة")} data-testid="reg-country" value={form.country_code} onChange={(e) => setForm({ ...form, country_code: e.target.value, city: "", phone: "" })} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
+                        <select aria-label={tr("الدولة")} data-testid="reg-country" name="country" autoComplete="country" value={form.country_code} onChange={(e) => setForm({ ...form, country_code: e.target.value, city: "", phone: "" })} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
                             {safeCountries.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.name_ar} ({c.phone_code})</option>)}
                         </select>
                     </div>
@@ -384,7 +384,7 @@ export function RegisterPage() {
                         <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                             <Phone className="w-4 h-4 text-[var(--text-muted)]" />
                             <span className="text-sm text-[var(--text-muted)] font-arabic-body px-2">{cur?.phone_code}</span>
-                            <input aria-label={tr("رقم الجوال")} data-testid="reg-phone" required value={form.phone} onChange={(e) => setForm({ ...form, phone: normalizePhoneInput(e.target.value, cur?.phone_code, cur?.phone_length) })} placeholder={tr("رقم الجوال")} maxLength={(cur?.phone_length || 9) + 8}
+                            <input aria-label={tr("رقم الجوال")} data-testid="reg-phone" name="phone" autoComplete="tel-national" type="tel" inputMode="tel" required value={form.phone} onChange={(e) => setForm({ ...form, phone: normalizePhoneInput(e.target.value, cur?.phone_code, cur?.phone_length) })} placeholder={tr("رقم الجوال")} maxLength={(cur?.phone_length || 9) + 8}
                                 className="flex-1 bg-transparent outline-none px-2 py-3 text-sm text-[var(--text)] font-arabic-body" />
                         </div>
                         <p className="text-[10px] text-[var(--text-muted)] mt-1 font-arabic-body">{phoneHint}</p>
@@ -392,7 +392,7 @@ export function RegisterPage() {
 
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <MapPin className="w-4 h-4 text-[var(--text-muted)]" />
-                        <select aria-label={tr("المدينة")} data-testid="reg-city" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
+                        <select aria-label={tr("المدينة")} data-testid="reg-city" name="city" autoComplete="address-level2" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
                             <option value="">{tr("اختر المدينة")}</option>
                             {(Array.isArray(cur?.cities) ? cur.cities : []).map((ct) => <option key={ct.name_ar} value={ct.name_ar}>{ct.name_ar}</option>)}
                         </select>
@@ -443,7 +443,7 @@ export function ForgotPasswordPage() {
                     </div>
                 ) : (
                     <form onSubmit={submit} className="space-y-3">
-                        <Field icon={Mail} type="email" placeholder={t("email")} value={email} onChange={setEmail} testid="forgot-email" />
+                        <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={email} onChange={setEmail} testid="forgot-email" />
                         <button data-testid="forgot-submit" disabled={busy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
                             {busy ? t("loading") : "إرسال رابط الاستعادة"}
                         </button>
@@ -478,9 +478,9 @@ function PasswordFieldWithStrength({ value, onChange, placeholder, testid }) {
         <div>
             <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                 <Lock className="w-4 h-4 text-[var(--text-muted)]" />
-                <input aria-label={placeholder} data-testid={testid} type={show ? "text" : "password"} required minLength={8} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+                <input aria-label={placeholder} data-testid={testid} name="new-password" autoComplete="new-password" type={show ? "text" : "password"} required minLength={8} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
                     className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
-                <button type="button" onClick={() => setShow(!show)} className="text-[var(--text-muted)]">
+                <button type="button" onClick={() => setShow(!show)} aria-label={tr(show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")} aria-pressed={show} className="text-[var(--text-muted)] p-2 -m-1">
                     {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
             </div>
@@ -545,11 +545,11 @@ export function ResetPasswordPage() {
     );
 }
 
-function Field({ icon: Icon, type = "text", placeholder, value, onChange, testid, minLength, required = true }) {
+function Field({ icon: Icon, type = "text", placeholder, value, onChange, testid, minLength, required = true, autoComplete, name }) {
     return (
         <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
             <Icon className="w-4 h-4 text-[var(--text-muted)]" />
-            <input aria-label={placeholder} data-testid={testid} type={type} required={required} minLength={minLength} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+            <input aria-label={placeholder} data-testid={testid} type={type} name={name} autoComplete={autoComplete} required={required} minLength={minLength} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
                 className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
         </div>
     );

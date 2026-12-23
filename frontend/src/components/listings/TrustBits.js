@@ -16,34 +16,97 @@ import {
 // gated block with sample/scope/date, risk copy never accuses and
 // never invents per-reason points.
 
+// Malformed-payload guards: disclosure/identifier/percentile blocks
+// and dialog props are not trusted shapes; null rows and object text
+// crash React render, NaN/Infinity must not render as percentages,
+// and a circular draft must not crash JSON.stringify in render.
+const isRecord=(v)=>Boolean(v)&&typeof v==="object"&&!Array.isArray(v);
+const safeText=(v,cap)=>{const t=typeof v==="string"?v:(typeof v==="number"&&Number.isFinite(v)?String(v):"");return t.slice(0,cap);};
+const safeId=(v)=>safeText(v,128).trim();
+const clampNum=(v,lo,hi)=>{const n=typeof v==="string"&&v.trim()?Number(v):v;
+    return typeof n==="number"&&Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):null;};
+const errText=(err,fb)=>{let t="";try{t=formatApiError(err?.response?.data?.detail);}catch(_){t="";}
+    return typeof t==="string"&&t.trim()?t.slice(0,300):fb;};
+const normDisclosureItems=(rows)=>{
+    if(!Array.isArray(rows))return[];
+    const out=[];const seen=new Set();
+    for(const i of rows.slice(0,100)){
+        if(!isRecord(i))continue;
+        const code=safeText(i.code,64).trim();
+        if(!code||seen.has(code))continue;
+        seen.add(code);
+        out.push({code,note:safeText(i.note,300)});
+        if(out.length>=20)break;
+    }
+    return out;};
+const normIdentifiers=(identifiers)=>{
+    if(!isRecord(identifiers))return[];
+    const out=[];
+    for(const kind of ["imei","vin"]){
+        const row=identifiers[kind];
+        if(!isRecord(row))continue;
+        const masked=safeText(row.masked,64).trim();
+        if(masked)out.push({kind,masked});
+    }
+    return out;};
+const normPercentile=(block)=>{
+    if(!isRecord(block))return null;
+    const pct=clampNum(block.cheaper_than_pct,0,100);
+    const rawSamples=typeof block.samples==="string"
+        &&block.samples.trim()?Number(block.samples):block.samples;
+    if(typeof rawSamples!=="number"||!Number.isFinite(rawSamples)
+        ||rawSamples<1)return null;
+    const samples=Math.min(1000000000,rawSamples);
+    if(pct===null)return null;
+    return {pct:Math.round(pct),samples:Math.floor(samples),
+        scope:safeText(block.scope,64),
+        computed_at:(typeof block.computed_at==="string"
+            ||typeof block.computed_at==="number")
+            ?block.computed_at:null,
+        warning:block.warning===true};};
+const normKeys=(keys,cap)=>{
+    const out=[];const seen=new Set();
+    for(const k of keys){
+        if(typeof k!=="string"||!k||seen.has(k))continue;
+        seen.add(k);out.push(k);
+        if(out.length>=cap)break;
+    }
+    return out;};
+const safeDraftKey=(draft)=>{
+    try{return JSON.stringify(isRecord(draft)?draft:{});}
+    catch(_){return "{}";}};
+
 const cardCls = "bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]";
-const inputCls = "w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-arabic-body text-[var(--text)]";
+const inputCls = "w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-arabic-body text-[var(--text)] min-h-12";
 
 // ---- post/edit: defect declaration step ---------------------------
 
 export function DisclosureField({ category, declaration, onChange, error }) {
-    const status = declaration?.status || "";
-    const items = Array.isArray(declaration?.items)
-        ? declaration.items : [];
-    const codes = defectCodesFor(category);
+    const status = safeText(declaration?.status, 32);
+    const items = normDisclosureItems(declaration?.items);
+    const emit = typeof onChange === "function" ? onChange : () => {};
+    const errMsg = safeText(error, 300);
+    const codes = (Array.isArray(defectCodesFor(category))
+        ? defectCodesFor(category) : [])
+        .filter((c) => typeof c === "string" && c).slice(0, 40);
     const toggle = (code) => {
         const has = items.some((i) => i.code === code);
         const next = has
             ? items.filter((i) => i.code !== code)
             : [...items, { code, note: "" }];
-        onChange({ status: "has_defects", items: next });
+        emit({ status: "has_defects", items: next });
     };
-    const setNote = (code, note) => onChange({
+    const setNote = (code, note) => emit({
         status: "has_defects",
         items: items.map((i) => (i.code === code ? { ...i, note } : i)),
     });
     const radio = (value, label, testid) => (
         <button type="button" data-testid={testid}
             aria-pressed={status === value}
-            onClick={() => onChange(value === "none_declared"
+            onClick={() => emit(value === "none_declared"
                 ? { status: value, items: [] }
                 : { status: value, items })}
-            className={`flex-1 px-3 py-2.5 rounded-xl border text-sm font-arabic font-bold transition-colors ${status === value
+            className={`flex-1 px-3 py-2.5 rounded-xl border text-sm font-arabic font-bold transition-colors min-h-12 ${status === value
                 ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
                 : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
             {label}
@@ -57,7 +120,7 @@ export function DisclosureField({ category, declaration, onChange, error }) {
                     <ShieldCheck className="w-4 h-4 text-[var(--primary)]" />
                     {tr("الإفصاح عن العيوب")}
                 </h3>
-                <p className="text-[11px] font-arabic-body text-[var(--text-muted)] mt-1">
+                <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-1">
                     {tr("إجابتك تظهر للمشترين كما كتبتها — إفصاح البائع، غير موثّق من المنصة. الصدق هنا يبني ثقة ويقلل النزاعات.")}
                 </p>
             </div>
@@ -75,7 +138,7 @@ export function DisclosureField({ category, declaration, onChange, error }) {
                                     data-testid={`defect-${code}`}
                                     aria-pressed={active}
                                     onClick={() => toggle(code)}
-                                    className={`px-2.5 py-1.5 rounded-full border text-xs font-arabic font-bold transition-colors ${active
+                                    className={`px-3 py-1.5 rounded-full border text-xs font-arabic font-bold transition-colors min-h-12 ${active
                                         ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/50"
                                         : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
                                     {tr(DEFECT_LABELS[code])}
@@ -85,12 +148,12 @@ export function DisclosureField({ category, declaration, onChange, error }) {
                     </div>
                     {items.map((item) => (
                         <label key={item.code} className="block">
-                            <span className="text-[11px] font-arabic-body text-[var(--text-muted)]">
+                            <span className="text-xs font-arabic-body text-[var(--text-muted)]">
                                 {tr(DEFECT_LABELS[item.code])}
                                 {item.code === "other" ? " *" : ""}
                             </span>
                             <input aria-label={tr("تفصيل قصير (اختياري) — سيظهر للمشترين")} data-testid={`defect-note-${item.code}`}
-                                value={item.note || ""} maxLength={300}
+                                value={item.note} maxLength={300}
                                 onChange={(e) => setNote(item.code, e.target.value)}
                                 placeholder={tr("تفصيل قصير (اختياري) — سيظهر للمشترين")}
                                 className={inputCls} />
@@ -98,10 +161,10 @@ export function DisclosureField({ category, declaration, onChange, error }) {
                     ))}
                 </div>
             )}
-            {error && (
+            {errMsg && (
                 <p data-testid="disclosure-error" role="alert"
                     className="text-xs font-arabic-body font-bold text-[var(--danger)]">
-                    {error}
+                    {errMsg}
                 </p>
             )}
         </section>
@@ -111,7 +174,10 @@ export function DisclosureField({ category, declaration, onChange, error }) {
 // ---- post/edit: optional masked identifier ------------------------
 
 export function IdentifierField({ kind, value, onChange, existingMasked, onClearExisting }) {
-    if (!kind) return null;
+    if (kind !== "imei" && kind !== "vin") return null;
+    const safeValue = safeText(value, 32);
+    const masked = safeText(existingMasked, 64).trim();
+    const emit = typeof onChange === "function" ? onChange : () => {};
     const label = kind === "imei"
         ? tr("رقم IMEI (مُدخل من البائع) — اختياري")
         : tr("رقم الهيكل/الشاسيه (مُدخل من البائع) — اختياري");
@@ -123,28 +189,29 @@ export function IdentifierField({ kind, value, onChange, existingMasked, onClear
                     {label}
                 </span>
                 <input data-testid={`identifier-input-${kind}`}
-                    value={value || ""} dir="ltr"
+                    value={safeValue} dir="ltr"
                     inputMode={kind === "imei" ? "numeric" : "text"}
                     maxLength={kind === "imei" ? 20 : 17}
-                    onChange={(e) => onChange(e.target.value)}
+                    onChange={(e) => emit(e.target.value)}
                     placeholder={kind === "imei" ? "15" : "17"}
                     className={`${inputCls} mt-1 text-left`} />
             </label>
-            {existingMasked && !value && (
-                <p className="text-[11px] font-arabic-body text-[var(--text-muted)] flex flex-wrap items-center gap-2">
+            {masked && !safeValue && (
+                <p className="text-xs font-arabic-body text-[var(--text-muted)] flex flex-wrap items-center gap-2">
                     <span>
                         {tr("المُعلن حاليًا")}:{" "}
-                        <span dir="ltr" className="font-latin">{existingMasked}</span>
+                        <span dir="ltr" className="font-latin">{masked}</span>
                         {" — "}{tr("اتركه فارغًا للإبقاء عليه، أو اكتب رقمًا جديدًا لاستبداله.")}
                     </span>
                     <button type="button" data-testid="identifier-clear"
-                        onClick={onClearExisting}
-                        className="font-bold text-[var(--danger)] hover:underline">
+                        onClick={typeof onClearExisting === "function"
+                            ? onClearExisting : undefined}
+                        className="font-bold text-[var(--danger)] hover:underline min-h-12 px-2">
                         {tr("حذف الرقم المُعلن")}
                     </button>
                 </p>
             )}
-            <p className="text-[11px] font-arabic-body text-[var(--text-muted)]">
+            <p className="text-xs font-arabic-body text-[var(--text-muted)]">
                 {tr("يُحفظ مقنّعًا فقط (لا يُخزَّن الرقم الكامل) ويظهر للمشترين مقنّعًا مع وسم «غير موثّق من المنصة». يساعد على كشف إعادة استخدام الرقم في إعلانات أخرى.")}
             </p>
         </section>
@@ -156,19 +223,23 @@ export function IdentifierField({ kind, value, onChange, existingMasked, onClear
 export function RiskPreviewPanel({ draft, countryCode }) {
     const [result, setResult] = useState(null);
     const seqRef = useRef(0);
-    const draftKey = JSON.stringify(draft || {});
-    const ready = Boolean(draft?.category);
+    const draftKey = safeDraftKey(draft);
+    const ready = Boolean(safeText(draft?.category, 64).trim());
 
     useEffect(() => {
         if (!ready) { setResult(null); return undefined; }
+        setResult(null);
         const seq = ++seqRef.current;
         const tid = setTimeout(() => {
             let body;
             try { body = JSON.parse(draftKey); } catch (_) { return; }
             api.post("/listings/risk-preview",
-                { ...body, country_code: countryCode || undefined })
+                { ...body, country_code:
+                    safeText(countryCode, 8).trim() || undefined })
                 .then(({ data }) => {
-                    if (seqRef.current === seq) setResult(data || null);
+                    if (seqRef.current === seq) {
+                        setResult(isRecord(data) ? data : null);
+                    }
                 })
                 .catch(() => {
                     // Advisory only: a failed preview never blocks
@@ -181,8 +252,11 @@ export function RiskPreviewPanel({ draft, countryCode }) {
 
     if (!result) return null;
     const levelKey = labelOf(RISK_LEVEL_LABELS, result.level);
-    const reasons = (Array.isArray(result.reasons) ? result.reasons : [])
-        .map((r) => labelOf(RISK_REASON_LABELS, r?.code)).filter(Boolean);
+    const reasons = normKeys(
+        (Array.isArray(result.reasons) ? result.reasons : [])
+            .slice(0, 100)
+            .map((r) => labelOf(RISK_REASON_LABELS,
+                isRecord(r) ? safeText(r.code, 64) : "")), 10);
     const tone = result.level === "high"
         ? "border-amber-500/50 bg-amber-500/5"
         : "border-[var(--border)] bg-[var(--surface)]";
@@ -205,20 +279,20 @@ export function RiskPreviewPanel({ draft, countryCode }) {
                 <ul className="space-y-1">
                     {reasons.map((key) => (
                         <li key={key}
-                            className="text-[11px] font-arabic-body text-[var(--text)] flex gap-1.5">
+                            className="text-xs font-arabic-body text-[var(--text)] flex gap-1.5">
                             <TriangleAlert className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400 mt-px" />
                             {tr(key)}
                         </li>
                     ))}
                 </ul>
             ) : (
-                <p className="text-[11px] font-arabic-body text-[var(--text-muted)]">
+                <p className="text-xs font-arabic-body text-[var(--text-muted)]">
                     {tr("لا ملاحظات ثقة على إعلانك حتى الآن.")}
                 </p>
             )}
-            {result.routes_to_review && (
+            {result.routes_to_review === true && (
                 <p data-testid="risk-review-note"
-                    className="text-[11px] font-arabic-body font-bold text-amber-700 dark:text-amber-300">
+                    className="text-xs font-arabic-body font-bold text-amber-700 dark:text-amber-300">
                     {tr("قد يحتاج إعلانك مراجعة يدوية قبل النشر — عدّل النقاط أعلاه لتسريع النشر. المراجعة ليست رفضًا.")}
                 </p>
             )}
@@ -229,15 +303,17 @@ export function RiskPreviewPanel({ draft, countryCode }) {
 // ---- detail: disclosure + identifiers + percentile ----------------
 
 export function DisclosureBlock({ disclosure }) {
-    if (!disclosure || disclosure.status === "not_required") return null;
-    const items = Array.isArray(disclosure.items) ? disclosure.items : [];
+    if (!isRecord(disclosure)
+        || !["not_declared", "none_declared", "has_defects"]
+            .includes(disclosure.status)) return null;
+    const items = normDisclosureItems(disclosure.items);
     return (
         <section data-testid="disclosure-block" className={cardCls}>
             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-1 flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-[var(--primary)]" />
                 {tr("الإفصاح عن العيوب")}
             </h2>
-            <p className="text-[11px] font-arabic-body text-[var(--text-muted)] mb-3">
+            <p className="text-xs font-arabic-body text-[var(--text-muted)] mb-3">
                 {tr("إفصاح البائع — غير موثّق من المنصة")}
             </p>
             {disclosure.status === "not_declared" && (
@@ -260,7 +336,7 @@ export function DisclosureBlock({ disclosure }) {
                             <li key={item.code}
                                 className="flex flex-wrap items-baseline gap-2 text-sm font-arabic-body">
                                 <span className="inline-flex px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/40 text-amber-700 dark:text-amber-300 text-xs font-bold">
-                                    {key ? tr(key) : item.code}
+                                    {key ? tr(key) : safeText(item.code, 64)}
                                 </span>
                                 {item.note && (
                                     <span className="text-[var(--text)]">{item.note}</span>
@@ -275,9 +351,7 @@ export function DisclosureBlock({ disclosure }) {
 }
 
 export function IdentifiersBlock({ identifiers }) {
-    const rows = ["imei", "vin"]
-        .filter((kind) => identifiers?.[kind]?.masked)
-        .map((kind) => ({ kind, ...identifiers[kind] }));
+    const rows = normIdentifiers(identifiers);
     if (!rows.length) return null;
     return (
         <section data-testid="identifiers-block" className={cardCls}>
@@ -296,13 +370,13 @@ export function IdentifiersBlock({ identifiers }) {
                         <span dir="ltr" className="font-latin text-[var(--text)]">
                             {row.masked}
                         </span>
-                        <span className="text-[11px] text-[var(--text-muted)]">
+                        <span className="text-xs text-[var(--text-muted)]">
                             {tr("غير موثّق من المنصة")}
                         </span>
                     </li>
                 ))}
             </ul>
-            <p className="text-[11px] font-arabic-body text-[var(--text-muted)] mt-2">
+            <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-2">
                 {tr("قارن الرقم الكامل على السلعة وأوراقها عند المعاينة قبل أي دفع.")}
             </p>
         </section>
@@ -310,12 +384,12 @@ export function IdentifiersBlock({ identifiers }) {
 }
 
 export function PricePercentileBadge({ block }) {
-    if (!block || typeof block.cheaper_than_pct !== "number"
-        || !block.samples) return null;
-    const pct = Math.round(block.cheaper_than_pct);
-    const scope = tr(percentileScopeKey(block.scope));
-    const computed = block.computed_at
-        ? new Date(block.computed_at) : null;
+    const norm = normPercentile(block);
+    if (!norm) return null;
+    const pct = norm.pct;
+    const scope = tr(percentileScopeKey(norm.scope));
+    const computed = norm.computed_at
+        ? new Date(norm.computed_at) : null;
     const dateText = computed && !Number.isNaN(computed.getTime())
         ? computed.toLocaleDateString() : "";
     const body = (
@@ -325,12 +399,12 @@ export function PricePercentileBadge({ block }) {
                     .replace("{pct}", String(pct))
                     .replace("{scope}", scope)}
             </p>
-            <p className="text-[11px] font-arabic-body opacity-80">
+            <p className="text-xs font-arabic-body opacity-80">
                 {tr("بناءً على {samples} إعلانًا مشابهًا")
-                    .replace("{samples}", String(block.samples))}
+                    .replace("{samples}", String(norm.samples))}
                 {dateText ? ` · ${tr("حُسب في")} ${dateText}` : ""}
             </p>
-            {block.warning && (
+            {norm.warning && (
                 <p data-testid="price-percentile-warning"
                     className="text-xs font-arabic-body font-bold mt-1 flex items-center gap-1.5">
                     <TriangleAlert className="w-4 h-4 shrink-0" />
@@ -339,10 +413,10 @@ export function PricePercentileBadge({ block }) {
             )}
         </>
     );
-    const cls = block.warning
+    const cls = norm.warning
         ? "block rounded-2xl border border-amber-500/60 bg-amber-500/10 text-amber-800 dark:text-amber-200 p-3"
         : "block rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] p-3";
-    return block.warning ? (
+    return norm.warning ? (
         <Link to="/safety" data-testid="price-percentile-badge" className={cls}>
             {body}
         </Link>
@@ -354,10 +428,13 @@ export function PricePercentileBadge({ block }) {
 // ---- viewings ------------------------------------------------------
 
 export function SafetyTipsList({ tips }) {
-    const rows = (Array.isArray(tips) ? tips : [])
-        .map((tip) => labelOf(SAFETY_TIP_LABELS, tip?.code || tip))
-        .filter(Boolean);
-    const shown = rows.length ? rows : Object.values(SAFETY_TIP_LABELS);
+    const rows = normKeys((Array.isArray(tips) ? tips : [])
+        .slice(0, 100)
+        .map((tip) => labelOf(SAFETY_TIP_LABELS,
+            isRecord(tip) ? safeText(tip.code, 64)
+                : safeText(tip, 64))), 12);
+    const shown = rows.length ? rows
+        : normKeys(Object.values(SAFETY_TIP_LABELS), 12);
     return (
         <ul data-testid="safety-tips" className="space-y-1.5">
             {shown.map((key) => (
@@ -378,15 +455,28 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState("");
     const [tips, setTips] = useState(null);
+    const busyRef = useRef(false);
+    const tipsSeqRef = useRef(0);
 
     useEffect(() => {
+        const seq = ++tipsSeqRef.current;
+        setTips(null);
         api.get("/viewings/safety-tips",
-            { params: { country_code: countryCode || undefined } })
-            .then(({ data }) => setTips(data?.tips || null))
-            .catch(() => setTips(null));
+            { params: { country_code:
+                safeText(countryCode, 8).trim() || undefined } })
+            .then(({ data }) => {
+                if (tipsSeqRef.current === seq) {
+                    setTips(Array.isArray(data?.tips)
+                        ? data.tips.slice(0, 100) : null);
+                }
+            })
+            .catch(() => {
+                if (tipsSeqRef.current === seq) setTips(null);
+            });
     }, [countryCode]);
 
     const submit = async () => {
+        if (busyRef.current) return;
         setErr("");
         const at = when ? new Date(when) : null;
         if (!at || Number.isNaN(at.getTime())
@@ -398,22 +488,29 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
             setErr(tr("اكتب اسم مكان عام للمقابلة"));
             return;
         }
+        const listingId = safeId(listing?.id);
+        const failMsg = tr("تعذر إرسال اقتراح المعاينة");
+        if (!listingId) {
+            setErr(failMsg);
+            return;
+        }
+        busyRef.current = true;
         setBusy(true);
         try {
             await api.post("/viewings", {
-                listing_id: listing.id,
+                listing_id: listingId,
                 proposed_at: at.toISOString(),
-                place_name: place.trim(),
-                note: note.trim() || undefined,
-                conversation_id: conversationId || undefined,
-                country_code: countryCode || undefined,
+                place_name: safeText(place.trim(), 120),
+                note: safeText(note.trim(), 500) || undefined,
+                conversation_id: safeId(conversationId) || undefined,
+                country_code:
+                    safeText(countryCode, 8).trim() || undefined,
             });
-            onDone?.();
-            onClose?.();
+            if (typeof onDone === "function") onDone();
+            if (typeof onClose === "function") onClose();
         } catch (e) {
-            setErr(formatApiError(e.response?.data?.detail)
-                || tr("تعذر إرسال اقتراح المعاينة"));
-        } finally { setBusy(false); }
+            setErr(errText(e, failMsg));
+        } finally { busyRef.current = false; setBusy(false); }
     };
 
     return (
@@ -425,8 +522,11 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
                         <CalendarClock className="w-5 h-5 text-[var(--primary)]" />
                         {tr("موعد معاينة آمن")}
                     </h2>
-                    <button type="button" onClick={onClose} aria-label={tr("إغلاق")}
-                        className="p-1.5 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)]">
+                    <button type="button"
+                        onClick={typeof onClose === "function"
+                            ? onClose : undefined}
+                        aria-label={tr("إغلاق")}
+                        className="p-1.5 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] min-w-12 min-h-12 grid place-items-center">
                         <X className="w-4 h-4" />
                     </button>
                 </div>
@@ -463,7 +563,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
                 </label>
                 <SafetyTipsList tips={tips} />
                 <Link to="/safety"
-                    className="text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                    className="text-xs font-arabic font-bold text-[var(--primary)] hover:underline inline-flex items-center min-h-12">
                     {tr("مركز السلامة")}
                 </Link>
                 {err && (
@@ -474,7 +574,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
                 )}
                 <button type="button" data-testid="viewing-submit"
                     disabled={busy} onClick={submit}
-                    className="w-full py-3 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm disabled:opacity-50">
+                    className="w-full py-3 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm disabled:opacity-50 min-h-12">
                     {busy ? tr("جاري الإرسال...") : tr("اقترح موعد معاينة")}
                 </button>
             </div>

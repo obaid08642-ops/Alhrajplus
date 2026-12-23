@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-23T06:50:11.250Z",
+  "node": "v24.22.1",
+  "seededRows": 90000,
+  "shards": 18,
+  "results": [
+    {
+      "name": "shard-router fnv1a",
+      "ops": 200000,
+      "opsPerSec": 1318653,
+      "p50ms": 0,
+      "p95ms": 0,
+      "p99ms": 0.003
+    },
+    {
+      "name": "indexed search page 20 rows (routed)",
+      "ops": 20000,
+      "opsPerSec": 17990,
+      "p50ms": 0.044,
+      "p95ms": 0.082,
+      "p99ms": 0.115
+    },
+    {
+      "name": "listing detail by PK",
+      "ops": 50000,
+      "opsPerSec": 49657,
+      "p50ms": 0.014,
+      "p95ms": 0.029,
+      "p99ms": 0.041
+    },
+    {
+      "name": "ANTI-PATTERN unindexed LIKE scan",
+      "ops": 2000,
+      "opsPerSec": 11148,
+      "p50ms": 0.089,
+      "p95ms": 0.133,
+      "p99ms": 0.233
+    },
+    {
+      "name": "single insert (publish)",
+      "ops": 10000,
+      "opsPerSec": 37703,
+      "p50ms": 0.011,
+      "p95ms": 0.145,
+      "p99ms": 0.247
+    },
+    {
+      "name": "cache hit lookup (90% hit mix)",
+      "ops": 200000,
+      "opsPerSec": 1041722,
+      "p50ms": 0,
+      "p95ms": 0.001,
+      "p99ms": 0.003
+    }
+  ],
+  "queueing": {
+    "assumption": "viral hour EG 1,440 rps reaching D1, 1ms indexed query, mu=1,000 qps per D1",
+    "oneShard": {
+      "lambdaPerShard": 1440,
+      "utilization": 1.44,
+      "meanLatencyMs": "UNSTABLE (queue grows)"
+    },
+    "eightShards": {
+      "lambdaPerShard": 180,
+      "utilization": 0.18,
+      "meanLatencyMs": 1.22
+    },
+    "eightShardsPlus90pctCache": {
+      "lambdaPerShard": 18,
+      "utilization": 0.018,
+      "meanLatencyMs": 1.02
+    }
+  },
+  "honestLimits": [
+    "Local single-core in-memory SQLite; no network, TLS, edge, D1 replication or DO hibernation measured",
+    "Node loop is serial: ops/sec is per-core query-shape capacity, NOT concurrent-user proof",
+    "Production gate: k6 staging test at 2x expected peak + D1 rows_read audit before ad spend"
+  ]
+}

@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { TriangleAlert } from "lucide-react";
 import { tokenStore } from "@/lib/api";
-import { consumeOAuthPending } from "@/lib/oauthPending";
+import { consumeOAuthPendingDestination } from "@/lib/oauthPending";
 import { PENDING_ACTION_KEY, parsePendingAction, resolvePendingAction } from "@/lib/guestGate";
 
 /**
@@ -67,7 +67,11 @@ export default function AuthCallback() {
         const loginProvider = hashParams.get("login") || undefined;
         const hasCredential = !!(hashParams.get("access_token")
             || (isTruthyFlag(hashParams.get("mfa_required")) && hashParams.get("challenge_id")));
-        if (hasCredential && !consumeOAuthPending(loginProvider)) {
+        // Capture the returnTo stashed at flow start before the
+        // marker is consumed; only trusted after the gate below.
+        const oauthReturnTo = hasCredential
+            ? consumeOAuthPendingDestination(loginProvider) : null;
+        if (hasCredential && !oauthReturnTo) {
             try { window.history.replaceState({}, "", "/login"); } catch (_) {}
             setErrorMsg("invalid_state");
             setStatus("error");
@@ -129,7 +133,9 @@ export default function AuthCallback() {
                     const pending = parsePendingAction(
                         window.localStorage.getItem(PENDING_ACTION_KEY));
                     window.localStorage.removeItem(PENDING_ACTION_KEY);
-                    destination = safeDestination(resolvePendingAction(pending, signedIn)?.returnTo);
+                    destination = safeDestination(
+                        resolvePendingAction(pending, signedIn)?.returnTo
+                        || oauthReturnTo);
                 } catch (_) {}
                 // Small delay so the user sees the success state briefly
                 setTimeout(() => nav(destination, { replace: true }), 250);

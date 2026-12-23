@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import api, { tokenStore } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
-import { consumeOAuthBinder } from "@/lib/oauthPending";
+import { consumeOAuthBinder, consumeOAuthPendingDestination } from "@/lib/oauthPending";
 
 export default function SnapAuthCallback() {
     const nav = useNavigate();
@@ -45,7 +45,7 @@ export default function SnapAuthCallback() {
                     tokenStore.save({ access_token: data.access_token, refresh_token: data.refresh_token });
                 }
                 await refresh();
-                nav("/", { replace: true });
+                nav(consumeOAuthPendingDestination("snapchat") || "/", { replace: true });
             } catch {
                 nav("/login?error=snap", { replace: true });
             }

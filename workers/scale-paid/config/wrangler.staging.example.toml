@@ -1,0 +1,256 @@
+# Alhrajplus paid-scale staging EXAMPLE - no secrets, REPLACE_* must be filled by owner/agent at provisioning.
+# Direct classifieds only: no payments/escrow/shipping bindings exist here by design.
+name = "alhrajplus-api-staging"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true  # staging only; protect with Cloudflare Access
+
+[placement]
+mode = "smart"
+
+[vars]
+APP_ENV = "staging"
+CACHE_VERSION = "v3"
+COUNTRIES = "EG,SA,AE,KW,QA,BH,OM"
+SHARD_COUNTS = "EG:8,SA:4,AE:2,KW:1,QA:1,BH:1,OM:1"
+PUBLIC_BASE_URL = "REPLACE_PUBLIC_BASE_URL"
+MEDIA_BASE_URL = "REPLACE_MEDIA_BASE_URL"
+FEATURE_CHAT = "on"
+FEATURE_AUCTIONS = "on"
+FEATURE_CALLS = "off"  # on only after TURN secrets set (env-guard fail-closed)
+FEATURE_PUSH = "off"   # on only after push secrets set
+KILL_PUBLISH = "off"
+KILL_SEARCH_HEAVY = "off"
+
+# --- D1: 1 global identity + 18 country shards + 7 per-country search = 26 databases.
+# Enable read replication per DB in dashboard (D1 > database > Settings) AND use Sessions API withSession() in code; writes always primary.
+[[d1_databases]]
+binding = "DB_GLOBAL"
+database_name = "alhraj-global-staging"
+database_id = "REPLACE_DB_GLOBAL_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_EG_0"
+database_name = "alhraj-eg-0-staging"
+database_id = "REPLACE_DB_EG_0_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_EG_1"
+database_name = "alhraj-eg-1-staging"
+database_id = "REPLACE_DB_EG_1_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_EG_2"
+database_name = "alhraj-eg-2-staging"
+database_id = "REPLACE_DB_EG_2_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_EG_3"
+database_name = "alhraj-eg-3-staging"
+database_id = "REPLACE_DB_EG_3_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_EG_4"
+database_name = "alhraj-eg-4-staging"
+database_id = "REPLACE_DB_EG_4_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_EG_5"
+database_name = "alhraj-eg-5-staging"
+database_id = "REPLACE_DB_EG_5_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_EG_6"
+database_name = "alhraj-eg-6-staging"
+database_id = "REPLACE_DB_EG_6_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_EG_7"
+database_name = "alhraj-eg-7-staging"
+database_id = "REPLACE_DB_EG_7_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_SA_0"
+database_name = "alhraj-sa-0-staging"
+database_id = "REPLACE_DB_SA_0_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_SA_1"
+database_name = "alhraj-sa-1-staging"
+database_id = "REPLACE_DB_SA_1_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_SA_2"
+database_name = "alhraj-sa-2-staging"
+database_id = "REPLACE_DB_SA_2_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_SA_3"
+database_name = "alhraj-sa-3-staging"
+database_id = "REPLACE_DB_SA_3_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_AE_0"
+database_name = "alhraj-ae-0-staging"
+database_id = "REPLACE_DB_AE_0_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_AE_1"
+database_name = "alhraj-ae-1-staging"
+database_id = "REPLACE_DB_AE_1_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_KW_0"
+database_name = "alhraj-kw-0-staging"
+database_id = "REPLACE_DB_KW_0_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_QA_0"
+database_name = "alhraj-qa-0-staging"
+database_id = "REPLACE_DB_QA_0_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_BH_0"
+database_name = "alhraj-bh-0-staging"
+database_id = "REPLACE_DB_BH_0_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_OM_0"
+database_name = "alhraj-om-0-staging"
+database_id = "REPLACE_DB_OM_0_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_SEARCH_EG"
+database_name = "alhraj-search-eg-staging"
+database_id = "REPLACE_DB_SEARCH_EG_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_SEARCH_SA"
+database_name = "alhraj-search-sa-staging"
+database_id = "REPLACE_DB_SEARCH_SA_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_SEARCH_AE"
+database_name = "alhraj-search-ae-staging"
+database_id = "REPLACE_DB_SEARCH_AE_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_SEARCH_KW"
+database_name = "alhraj-search-kw-staging"
+database_id = "REPLACE_DB_SEARCH_KW_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_SEARCH_QA"
+database_name = "alhraj-search-qa-staging"
+database_id = "REPLACE_DB_SEARCH_QA_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_SEARCH_BH"
+database_name = "alhraj-search-bh-staging"
+database_id = "REPLACE_DB_SEARCH_BH_ID"
+migrations_dir = "migrations"
+[[d1_databases]]
+binding = "DB_SEARCH_OM"
+database_name = "alhraj-search-om-staging"
+database_id = "REPLACE_DB_SEARCH_OM_ID"
+migrations_dir = "migrations"
+
+# --- R2 media (custom domain + Cache Rules; no egress fees)
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "alhraj-media-staging"
+[[r2_buckets]]
+binding = "MEDIA_ARCHIVE"  # Infrequent Access class set at bucket creation for expired listings
+bucket_name = "alhraj-media-archive-staging"
+
+# --- KV: config/flags/taxonomy ONLY (writes expensive, eventual consistency)
+[[kv_namespaces]]
+binding = "CONFIG"
+id = "REPLACE_CONFIG_KV_ID"
+
+# --- Durable Objects (SQLite-backed, WebSocket Hibernation mandatory in code)
+[[durable_objects.bindings]]
+name = "CHAT"
+class_name = "ChatRoom"
+[[durable_objects.bindings]]
+name = "AUCTION"
+class_name = "AuctionRoom"
+[[durable_objects.bindings]]
+name = "RATE_LIMIT"
+class_name = "RateLimiter"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatRoom", "AuctionRoom", "RateLimiter"]
+
+# --- Queues: producers + consumers for ALL THREE queues (media consumer was missing in PR479 example)
+# Create queues + DLQs first (runbook step 6); DLQs intentionally have NO consumer: alert on depth, inspect, replay manually.
+[[queues.producers]]
+binding = "Q_INDEX"
+queue = "alhraj-index-staging"
+[[queues.producers]]
+binding = "Q_NOTIFY"
+queue = "alhraj-notify-staging"
+[[queues.producers]]
+binding = "Q_MEDIA"
+queue = "alhraj-media-staging"
+[[queues.consumers]]
+queue = "alhraj-index-staging"
+max_batch_size = 100
+max_batch_timeout = 5
+max_retries = 5
+retry_delay = 60
+max_concurrency = 50
+dead_letter_queue = "alhraj-index-dlq-staging"
+[[queues.consumers]]
+queue = "alhraj-notify-staging"
+max_batch_size = 100
+max_batch_timeout = 5
+max_retries = 5
+retry_delay = 60
+max_concurrency = 20
+dead_letter_queue = "alhraj-notify-dlq-staging"
+[[queues.consumers]]
+queue = "alhraj-media-staging"
+max_batch_size = 100
+max_batch_timeout = 5
+max_retries = 5
+retry_delay = 60
+max_concurrency = 20
+dead_letter_queue = "alhraj-media-dlq-staging"
+
+# --- Workers Rate Limiting bindings (approximate, per-location; WAF rules are the edge layer, DO limiter the exact per-user layer)
+# namespace_id: unique positive integer string per limit, account-wide. Period must be 10 or 60.
+[[ratelimits]]
+name = "RL_SEARCH"
+namespace_id = "1001"
+simple = { limit = 120, period = 60 }
+[[ratelimits]]
+name = "RL_PUBLISH"
+namespace_id = "1002"
+simple = { limit = 2, period = 60 }
+[[ratelimits]]
+name = "RL_CHAT"
+namespace_id = "1003"
+simple = { limit = 60, period = 60 }
+[[ratelimits]]
+name = "RL_AUTH"
+namespace_id = "1004"
+simple = { limit = 2, period = 60 }
+[[ratelimits]]
+name = "RL_BID"
+namespace_id = "1005"
+simple = { limit = 120, period = 60 }
+[[ratelimits]]
+name = "RL_UPLOAD"
+namespace_id = "1006"
+simple = { limit = 2, period = 60 }
+
+[triggers]
+crons = ["*/5 * * * *", "17 3 * * *"]  # counter aggregation + nightly archive/cleanup
+
+[observability]
+enabled = true
+head_sampling_rate = 1.0  # staging: full logs
+
+# Secrets are NEVER written here. Set via dashboard Settings > Variables and Secrets (Encrypt) or: wrangler secret put NAME
+# Required/optional list + fail-closed rules: docs/06-env-vars-ar.md, enforced by src/env-guard.mjs

@@ -1,0 +1,87 @@
+# مثال إعدادات مدفوعة — بدون أي أسرار. انسخ واستبدل REPLACE_* عند الإنشاء الفعلي.
+# الأسرار (TURN key / push / admin) عبر: wrangler secret put NAME  — لا تُكتب هنا أبدًا.
+name = "alhrajplus-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+# placement: قرّب الـ Worker من D1 primary للدول (أوروبا/الشرق) لتقليل زمن الكتابة.
+[placement]
+mode = "smart"
+
+[vars]
+CACHE_VERSION = "v3"
+COUNTRIES = "EG,SA,AE,KW,QA,BH,OM"
+
+# --- D1: شارد لكل دولة، مصر 8 والسعودية 4 (انظر docs/03). فعّل read replication
+# من لوحة D1 (Settings) لكل قاعدة + Sessions API (withSession) في الكود.
+[[d1_databases]]
+binding = "DB_GLOBAL"
+database_name = "alhraj-global"
+database_id = "REPLACE_GLOBAL_ID"
+[[d1_databases]]
+binding = "DB_EG_0"
+database_name = "alhraj-eg-0"
+database_id = "REPLACE_EG_0_ID"
+# ... كرر DB_EG_1..7, DB_SA_0..3, DB_AE_0..1, DB_KW_0, DB_QA_0, DB_BH_0, DB_OM_0
+[[d1_databases]]
+binding = "DB_SEARCH_EG"
+database_name = "alhraj-search-eg"
+database_id = "REPLACE_SEARCH_EG_ID"
+# ... كرر DB_SEARCH_* لكل دولة (7)
+
+# --- R2: صور/فيديو. دومين عام مخصص + Cache Rules؛ لا egress.
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "alhraj-media"
+[[r2_buckets]]
+binding = "MEDIA_ARCHIVE"   # Infrequent Access للإعلانات المنتهية
+bucket_name = "alhraj-media-archive"
+
+# --- KV: إعدادات/أعلام/ taxonomy فقط (كتابة KV غالية وبطيئة الانتشار — ليست DB)
+[[kv_namespaces]]
+binding = "CONFIG"
+id = "REPLACE_KV_ID"
+
+# --- Durable Objects (SQLite-backed): محادثة لكل conversation، مزاد لكل auction
+[[durable_objects.bindings]]
+name = "CHAT"
+class_name = "ChatRoom"
+[[durable_objects.bindings]]
+name = "AUCTION"
+class_name = "AuctionRoom"
+[[durable_objects.bindings]]
+name = "RATE_LIMIT"
+class_name = "RateLimiter"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatRoom", "AuctionRoom", "RateLimiter"]
+
+# --- Queues: فصل الكتابة الثقيلة عن طلب المستخدم
+[[queues.producers]]
+binding = "Q_INDEX"
+queue = "alhraj-index"        # تحديث فهرس البحث + counters مجمعة
+[[queues.producers]]
+binding = "Q_NOTIFY"
+queue = "alhraj-notify"       # push/email
+[[queues.producers]]
+binding = "Q_MEDIA"
+queue = "alhraj-media"        # فحص/تصغير/حذف وسائط منتهية
+[[queues.consumers]]
+queue = "alhraj-index"
+max_batch_size = 100
+max_batch_timeout = 5
+max_retries = 5
+dead_letter_queue = "alhraj-index-dlq"
+[[queues.consumers]]
+queue = "alhraj-notify"
+max_batch_size = 100
+max_batch_timeout = 5
+max_retries = 5
+dead_letter_queue = "alhraj-notify-dlq"
+
+[triggers]
+crons = ["*/5 * * * *", "17 3 * * *"]  # تجميع counters + تنظيف/أرشفة ليلية
+
+[observability]
+enabled = true
+head_sampling_rate = 0.1   # خفض تكلفة اللوجات عند الملايين؛ ارفعها وقت الحوادث
