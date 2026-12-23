@@ -46,7 +46,7 @@ function goHome(navigation) {
 let pendingResumeInFlight = null;
 let lastResumeKey = null;
 let lastResumeAt = 0;
-async function resumeOrHome(navigation, user) {
+async function resumeOrHome(navigation, user, routeParams) {
   if (!navigation) return;
   if (!isAuthenticated(user)) { goHome(navigation); return; }
   const key = String(user.id ?? user.user_id);
@@ -68,6 +68,12 @@ async function resumeOrHome(navigation, user) {
   }
   let route = null;
   try { route = await pendingResumeInFlight; } finally { pendingResumeInFlight = null; }
+  // Explicit guest-publish return (PostScreen) wins over the stash and
+  // carries its params (edit/video) that the pending action cannot.
+  if (routeParams?.returnTo === "Post") {
+    const rp = routeParams.returnParams;
+    route = { name: "Post", params: rp && typeof rp === "object" && !Array.isArray(rp) ? rp : {} };
+  }
   if (route) {
     try {
       const routes = route.name === "Main" ? [route] : [{ name: "Main" }, route];
@@ -173,7 +179,8 @@ function SocialButtons({
         </View>;
 }
 export function LoginScreen({
-  navigation
+  navigation,
+  route
 }) {
   const insets = useSafeAreaInsets();
   const { t } = useI18n();
@@ -201,7 +208,7 @@ export function LoginScreen({
   // (e.g., social OAuth deep-link returns a token), navigate to Main
   // immediately so we never get stuck on this screen.
   useEffect(() => {
-    if (user && user.id) resumeOrHome(navigation, user);
+    if (user && user.id) resumeOrHome(navigation, user, route?.params);
   }, [user, navigation]);
   useEffect(() => {
     (async () => {
@@ -220,7 +227,7 @@ export function LoginScreen({
           setBusy(true);
           try {
             const signedIn = await login(creds.email, creds.password);
-            await resumeOrHome(navigation, signedIn);
+            await resumeOrHome(navigation, signedIn, route?.params);
           } catch (_) {} finally {
             setBusy(false);
           }
@@ -238,7 +245,7 @@ export function LoginScreen({
       // the user never gets stranded on this screen. The biometric enrollment
       // prompt (if available) is shown AFTER navigation via Alert.alert so
       // it never blocks the redirect.
-      await resumeOrHome(navigation, result);
+      await resumeOrHome(navigation, result, route?.params);
       try {
         const enabled = await isBiometricEnabled();
         if (!enabled && bioAvailable) {
@@ -263,7 +270,7 @@ export function LoginScreen({
   };
   const submitMfa = async () => {
     setErr(""); setBusy(true);
-    try { const signedIn = await verifyMfa(mfaCode); await resumeOrHome(navigation, signedIn); }
+    try { const signedIn = await verifyMfa(mfaCode); await resumeOrHome(navigation, signedIn, route?.params); }
     catch (e) { setErr(formatApiError(e) || t("حدث خطأ. حاول مرة أخرى.")); }
     finally { setBusy(false); }
   };
@@ -274,7 +281,7 @@ export function LoginScreen({
       Alert.alert(`${t("تفعيل الدخول بـ")}${bioLabel}.`);
     }
     setAskEnable(false);
-    goHome(navigation);
+    resumeOrHome(navigation, user, route?.params);
   };
   const doBiometricLogin = async () => {
     setBusy(true);
@@ -282,7 +289,7 @@ export function LoginScreen({
       const creds = await tryBiometricLogin();
       if (creds?.email && creds?.password) {
         const signedIn = await login(creds.email, creds.password);
-        await resumeOrHome(navigation, signedIn);
+        await resumeOrHome(navigation, signedIn, route?.params);
       } else {
         setErr(t("حدث خطأ. حاول مرة أخرى."));
       }
@@ -305,11 +312,11 @@ export function LoginScreen({
                     {err ? <View style={styles.errorBox}><Text style={styles.errorText}>{err}</Text></View> : null}
 
                     {mfaChallenge ? <><Text style={[styles.enableBioText, { textAlign: "center", marginBottom: 10 }]}>{t("أدخل رمز تطبيق المصادقة أو أحد رموز الاسترداد لإتمام تسجيل الدخول")}</Text>
-                        <TextInput placeholder={t("رمز التحقق أو رمز الاسترداد")} placeholderTextColor={theme.colors.textMuted} value={mfaCode} onChangeText={setMfaCode} autoCapitalize="characters" style={styles.input} testID="mobile-mfa-code" />
+                        <TextInput placeholder={t("رمز التحقق أو رمز الاسترداد")} placeholderTextColor={theme.colors.textMuted} value={mfaCode} onChangeText={setMfaCode} autoCapitalize="characters" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق أو رمز الاسترداد")} style={styles.input} testID="mobile-mfa-code" />
                         <TouchableOpacity onPress={submitMfa} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-mfa-submit"><Text style={styles.btnText}>{busy ? "..." : t("تأكيد التحقق")}</Text></TouchableOpacity>
                         <TouchableOpacity onPress={() => { clearMfaChallenge(); setMfaCode(""); }} style={styles.linkWrap} testID="mobile-mfa-back"><Text style={styles.linkText}>{t("العودة إلى تسجيل الدخول")}</Text></TouchableOpacity>
-                    </> : <><TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.input} testID="mobile-login-email" />
-                    <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={theme.colors.textMuted} value={password} onChangeText={setPassword} secureTextEntry style={styles.input} testID="mobile-login-password" />
+                    </> : <><TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} testID="mobile-login-email" />
+                    <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={theme.colors.textMuted} value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" textContentType="password" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="mobile-login-password" />
                     <TouchableOpacity onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("تسجيل الدخول")}</Text></TouchableOpacity>
                     {bioEnabled && bioAvailable && <TouchableOpacity onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={20} color={theme.colors.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
 
@@ -319,7 +326,7 @@ export function LoginScreen({
                                 <TouchableOpacity onPress={doEnableBio} style={styles.enableBioYes} testID="mobile-enable-bio-yes">
                                     <Text style={styles.enableBioYesText}>{t("تفعيل")}</Text>
                                 </TouchableOpacity>
-                                <TouchableOpacity onPress={() => { setAskEnable(false); goHome(navigation); }} style={styles.enableBioNo}>
+                                <TouchableOpacity onPress={() => { setAskEnable(false); resumeOrHome(navigation, user, route?.params); }} style={styles.enableBioNo}>
                                     <Text style={styles.enableBioNoText}>{t("ليس الآن")}</Text>
                                 </TouchableOpacity>
                             </View>
@@ -328,7 +335,7 @@ export function LoginScreen({
                     <View style={styles.divider}><View style={styles.line} /><Text style={styles.dividerText}>{t("أو")}</Text><View style={styles.line} /></View>
                     <SocialButtons navigation={navigation} onSuccess={() => refresh()} />
 
-                    <TouchableOpacity onPress={() => navigation.navigate("Register")} style={styles.linkWrap}>
+                    <TouchableOpacity onPress={() => navigation.navigate("Register", { returnTo: route?.params?.returnTo, returnParams: route?.params?.returnParams })} style={styles.linkWrap}>
                         <Text style={styles.linkText}>{t("ليس لديك حساب؟")} <Text style={styles.linkStrong}>{t("إنشاء حساب")}</Text></Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => navigation.navigate("ForgotPassword")} style={{
@@ -368,7 +375,7 @@ export function RegisterScreen({
   // Mirror LoginScreen: if user becomes truthy (e.g., social auth),
   // resume any stashed guest action, else bail to home.
   useEffect(() => {
-    if (user && user.id) resumeOrHome(navigation, user);
+    if (user && user.id) resumeOrHome(navigation, user, route?.params);
   }, [user, navigation]);
   // D4: funnel entry — reaching the register screen starts a signup.
   useEffect(() => { trackEvent("signup_started", { path: "/register" }); }, []);
@@ -394,7 +401,7 @@ export function RegisterScreen({
         ...form,
         phone: v.normalized
       });
-      await resumeOrHome(navigation, signedIn);
+      await resumeOrHome(navigation, signedIn, route?.params);
     } catch (e) {
       setErr(formatApiError(e) || t("حدث خطأ. حاول مرة أخرى."));
     } finally {
@@ -416,19 +423,19 @@ export function RegisterScreen({
                     <TextInput placeholder={t("الاسم الكامل")} placeholderTextColor={theme.colors.textMuted} value={form.name} onChangeText={v => setForm({
           ...form,
           name: v
-        })} style={styles.input} />
+        })} autoComplete="name" textContentType="name" accessibilityLabel={t("الاسم الكامل")} style={styles.input} />
                     <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={form.email} onChangeText={v => setForm({
           ...form,
           email: v
-        })} autoCapitalize="none" keyboardType="email-address" style={styles.input} />
+        })} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} />
                     <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={theme.colors.textMuted} value={form.password} onChangeText={v => setForm({
           ...form,
           password: v
-        })} secureTextEntry style={styles.input} />
+        })} secureTextEntry autoComplete="new-password" textContentType="newPassword" accessibilityLabel={t("كلمة المرور")} style={styles.input} />
                     <TextInput placeholder={t("رقم الجوال") + ` (${phoneExampleFor(form.country_code)})`} placeholderTextColor={theme.colors.textMuted} value={form.phone} onChangeText={v => setForm({
           ...form,
           phone: toLatinDigits(v).replace(/\D/g, "")
-        })} keyboardType="phone-pad" style={styles.input} testID="register-phone-input" />
+        })} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال")} style={styles.input} testID="register-phone-input" />
 
                     <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={theme.colors.textMuted} value={form.referral_code} onChangeText={v => setForm({
           ...form,

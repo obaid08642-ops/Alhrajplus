@@ -1,0 +1,17 @@
+appId: com.harajplus.app
+---
+# Guest: web-path deep-link aliases land on real screens (terms/guides/trust)
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://terms
+- waitForAnimationToEnd
+- takeScreenshot: deeplink-terms
+- openLink: harajplus://guides
+- waitForAnimationToEnd
+- takeScreenshot: deeplink-guides
+- openLink: harajplus://trust-transparency
+- waitForAnimationToEnd
+- takeScreenshot: deeplink-trust

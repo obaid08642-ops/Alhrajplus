@@ -74,7 +74,25 @@ function normalizedValue(field, cf, allFields) {
   return hit ? hit.key : raw;
 }
 
-export function isFieldVisible(field, category, subcategory, cf) {
+// Parity with web TaxonomyFields.resolveFieldVariant: the server merges
+// same-key fields defined per subcategory (cars model/year/condition,
+// phones brand/model) into one field with `variants`; the merged union
+// ORs `required` and keeps the first variant's type/catalog, so rendering
+// or validating the merged field asks e.g. phone_accessories for a
+// required catalog brand/model and motorcycles for a catalog model.
+// Always resolve the exact subcategory variant first.
+export function resolveFieldVariant(field, subcategory) {
+  if (!field?.variants?.length) return field;
+  if (subcategory) {
+    const match = field.variants.find(
+      v => !v.subcategories?.length || v.subcategories.includes(subcategory));
+    if (match) return match;
+  }
+  return field;
+}
+
+export function isFieldVisible(rawField, category, subcategory, cf) {
+  const field = resolveFieldVariant(rawField, subcategory);
   const subs = field.subcategories || [];
   const knownSubs = (category?.subcategories || []).map(s => s.key);
   // Legacy/empty subcategory (edit of pre-taxonomy listing): show the
@@ -129,7 +147,8 @@ export function groupFieldsByProminence(fields) {
 // First required+visible field with no value (legacy keys count), or null.
 export function missingRequiredField(category, subcategory, cf, excludeKeys = []) {
   if (!category) return null;
-  for (const field of category.fields || []) {
+  for (const rawField of category.fields || []) {
+    const field = resolveFieldVariant(rawField, subcategory);
     if (!field.required || excludeKeys.includes(field.key)) continue;
     if (isDerivedHidden(field)) continue;
     if (!isFieldVisible(field, category, subcategory, cf)) continue;
@@ -148,7 +167,9 @@ export const COMPOSITE_CHILDREN = ["salary_max", "salary_period", "rate"];
 
 export function missingRequiredFields(category, subcategory, cf, excludeKeys = []) {
   if (!category) return [];
-  return (category.fields || []).filter(field =>
+  return (category.fields || [])
+    .map(field => resolveFieldVariant(field, subcategory))
+    .filter(field =>
     field.required && !excludeKeys.includes(field.key) && !isDerivedHidden(field)
     && isFieldVisible(field, category, subcategory, cf)
     && isEmpty(fieldValue(cf, field.key))
@@ -193,6 +214,7 @@ export default function TaxonomyFieldsMobile({
   const [moreOpen, setMoreOpen] = useState(false);
 
   const fields = useMemo(() => (category?.fields || [])
+    .map(f => resolveFieldVariant(f, subcategory))
     .filter(f => !excludeKeys.includes(f.key))
     .filter(f => isFieldVisible(f, category, subcategory, cf)),
   // cf intentionally excluded: visibility re-evaluates on every render via

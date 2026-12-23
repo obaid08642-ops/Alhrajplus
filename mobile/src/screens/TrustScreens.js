@@ -254,13 +254,18 @@ export function ViewingsScreen({ navigation, route }) {
     );
 }
 
-export function GuidesScreen({ navigation }) {
+export function GuidesScreen({ navigation, route }) {
     const { t } = useI18n();
     const { current: country } = useCountry();
     const [guides, setGuides] = useState(null);
     const [priceGuides, setPriceGuides] = useState(null);
     const [openGuide, setOpenGuide] = useState(null);
 
+    useEffect(() => {
+        const slug = route?.params?.slug;
+        if (slug) openEditorial({ slug });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [route?.params?.slug]);
     useEffect(() => {
         api.get("/seo/guides")
             .then(({ data }) => setGuides(data?.guides || []))

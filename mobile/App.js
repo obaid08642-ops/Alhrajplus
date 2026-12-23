@@ -51,6 +51,7 @@ const getLoginScreen = () => require("./src/screens/AuthScreens").LoginScreen;
 const getRegisterScreen = () => require("./src/screens/AuthScreens").RegisterScreen;
 const getForgotPasswordScreen = () => require("./src/screens/PasswordReset").ForgotPasswordScreen;
 const getResetPasswordScreen = () => require("./src/screens/PasswordReset").ResetPasswordScreen;
+const getVerifyEmailScreen = () => require("./src/screens/PasswordReset").VerifyEmailScreen;
 const getCategoriesScreen = () => require("./src/screens/MoreScreens").CategoriesScreen;
 const getCategoryListingsScreen = () => require("./src/screens/MoreScreens").CategoryListingsScreen;
 const getNotificationsScreen = () => require("./src/screens/MoreScreens").NotificationsScreen;
@@ -237,7 +238,7 @@ function Navigation() {
                 Viewings: "viewings/:id?",
                 Adjacent: "adjacent",
                 Trust: "trust",
-                Guides: "guides",
+                Guides: "guides/:slug?",
                 SellerTools: "seller-tools",
                 HiddenListings: "hidden-listings",
                 VerifySeller: "verify-seller",
@@ -265,6 +266,14 @@ function Navigation() {
                 SavedSearches: "saved-searches",
                 Following: "following",
                 StaticPage: "page/:slug",
+                Terms: "terms",
+                Privacy: "privacy",
+                Refunds: "refunds",
+                About: "about",
+                Contact: "contact",
+                Safety: "safety",
+                TrustTransparency: "trust-transparency",
+                VerifyEmail: "verify-email",
                 Login: "login",
                 Register: "register",
                 ForgotPassword: "forgot-password",
@@ -355,6 +364,14 @@ function Navigation() {
                 <Stack.Screen name="Register" getComponent={getRegisterScreen} options={{ title: t("إنشاء حساب") }} />
                 <Stack.Screen name="ForgotPassword" getComponent={getForgotPasswordScreen} options={{ title: t("نسيت كلمة المرور؟") }} />
                 <Stack.Screen name="ResetPassword" getComponent={getResetPasswordScreen} options={{ title: t("إعادة تعيين كلمة المرور") }} />
+                <Stack.Screen name="VerifyEmail" getComponent={getVerifyEmailScreen} options={{ title: t("تأكيد البريد الإلكتروني") }} />
+                <Stack.Screen name="Terms" getComponent={getStaticPageScreen} initialParams={{ slug: "terms" }} options={{ title: t("الشروط والأحكام") }} />
+                <Stack.Screen name="Privacy" getComponent={getStaticPageScreen} initialParams={{ slug: "privacy" }} options={{ title: t("سياسة الخصوصية") }} />
+                <Stack.Screen name="Refunds" getComponent={getStaticPageScreen} initialParams={{ slug: "refunds" }} options={{ title: t("سياسة الاسترداد ونقاط Coins") }} />
+                <Stack.Screen name="About" getComponent={getStaticPageScreen} initialParams={{ slug: "about" }} options={{ title: t("عن التطبيق") }} />
+                <Stack.Screen name="Contact" getComponent={getStaticPageScreen} initialParams={{ slug: "contact" }} options={{ title: t("تواصل معنا") }} />
+                <Stack.Screen name="Safety" getComponent={getStaticPageScreen} initialParams={{ slug: "safety" }} options={{ title: t("مركز السلامة") }} />
+                <Stack.Screen name="TrustTransparency" getComponent={getTrustSweepScreen} options={{ title: t("مركز الثقة — التقييم الأعمى والجدية والتوثيق") }} />
             </Stack.Navigator>
             {/* Global floating AI assistant — draggable, closable, persists position.
                 Receives the container ref so it can navigate without using

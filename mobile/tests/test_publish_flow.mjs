@@ -1,0 +1,69 @@
+// Run: node test_publish_flow.mjs   (from this directory)
+import assert from "node:assert";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const read = (rel) => fs.readFileSync(path.join(here, "..", "..", rel), "utf8");
+
+// --- 1. Mobile variant resolution (extracted verbatim from patched file) ---
+const tax = read("mobile/src/components/TaxonomyFieldsMobile.js");
+const m = tax.match(/export function resolveFieldVariant[\s\S]*?\n}\n/);
+assert(m, "resolveFieldVariant exported");
+const resolveFieldVariant = eval(`(${m[0].replace("export function", "function")})`);
+
+// Server-merged fixture: phones brand (catalog+required for phones,
+// optional text for accessories), cars model (catalog vs text vs optional).
+const brand = { key: "brand", field_type: "catalog", required: true,
+  subcategories: ["smartphones", "phone_accessories"],
+  variants: [
+    { key: "brand", field_type: "catalog", required: true, subcategories: ["smartphones"] },
+    { key: "brand", field_type: "text", required: false, subcategories: ["phone_accessories"] },
+  ] };
+assert.equal(resolveFieldVariant(brand, "phone_accessories").required, false);
+assert.equal(resolveFieldVariant(brand, "phone_accessories").field_type, "text");
+assert.equal(resolveFieldVariant(brand, "smartphones").required, true);
+assert.equal(resolveFieldVariant(brand, "").required, true); // merged fallback
+assert.equal(resolveFieldVariant({ key: "x" }, "any").key, "x");
+// Render + both missing-required paths resolve variants.
+assert.equal((tax.match(/resolveFieldVariant\(/g) || []).length >= 5, true);
+
+// --- 2. Guest gate resume ---
+const post = read("mobile/src/screens/PostScreen.js");
+assert(post.includes('navigation.navigate("Login", { returnTo: "Post"'));
+const authM = read("mobile/src/screens/AuthScreens.js");
+assert(authM.includes('returnTo === "Post"'), "allow-listed resume only");
+assert(!authM.includes('route?.params?.returnTo === "http'), "no external resume");
+const postW = read("frontend/src/pages/PostListing.js");
+// Integration 2026-12-23: bcc058b already carries the returnTo guest
+// gate (sanitizeReturnTo + pending action), superseding publish's
+// ?next=/safeNext. The publish intent kept: ?edit=/?video=1 search is
+// preserved inside returnTo.
+assert(postW.includes("/login?returnTo=${encodeURIComponent(`/post${window.location.search"));
+const authW = read("frontend/src/pages/Auth.js");
+assert(authW.includes("sanitizeReturnTo(searchParams.get(\"returnTo\"))"));
+assert(authW.includes("nav(postAuthDestination(returnTo, result))"));
+assert(authW.includes("nav(postAuthDestination(returnTo, signedIn))"));
+assert(!authW.includes("safeNext"), "no duplicate next mechanism");
+
+// --- 3. Story continue gate (both) + duplicate quick chips removed ---
+assert(post.includes("isStoryFormat || !cat?.subcategories?.length"));
+assert(postW.includes("!form.custom_fields?.is_story && cat?.subcategories?.length"));
+for (const s of [post, postW]) {
+  assert(!s.includes("quick-jobs") && !s.includes("quick-services"),
+    "jobs/services already in category grid; duplicate chips removed");
+  assert(s.includes("entry-story") || s.includes("post-entry-story"));
+}
+
+// --- 4. Length caps parity (draft sanitize truncates 120/4000) ---
+assert(post.includes("maxLength={120}") && post.includes("maxLength={4000}"));
+assert(postW.includes('data-testid="post-description" maxLength={4000}'));
+assert(postW.includes("form.description.length > 4000"));
+assert(postW.includes("form.title.length > 120"));
+
+// --- 5. Web country-switch isolation (no cross-market draft clobber) ---
+assert(postW.includes("hp_post_draft:${user?.id}:${activeCountryCode}:create"));
+assert(postW.includes("isMeaningfulDraft(local.form)"));
+
+console.log("ALL PUBLISH-FLOW TESTS PASSED");
