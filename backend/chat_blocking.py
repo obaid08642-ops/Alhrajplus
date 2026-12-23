@@ -75,6 +75,13 @@ _FILE_TLDS = {"jpg", "jpeg", "png", "gif", "webp", "mp4", "mov", "pdf",
 # Candidate = run of digits with phone separators, 7..17 chars.
 _PHONE_CANDIDATE = re.compile(r"\+?\d[\d\s\-().]{5,18}\d")
 _ZERO_WIDTH = re.compile(r"[​-‏‪-‮﻿]")
+# IDNA label separators browsers accept in a host: U+3002 (。) and
+# U+FF61 (｡) are NOT folded to "." by the NFKC pass in
+# chat_safety.normalize (U+FF0E/U+2024 are), so "pay。example。com"
+# resolves/clicks as an external link yet matched no domain shape
+# and evaded the hard block. Fold them before scanning; an
+# own-platform host written this way then allowlists correctly too.
+_UNICODE_DOTS = str.maketrans({"。": ".", "｡": "."})
 # Spelled-out digits (Arabic + English) — only a long run blocks,
 # so "خمسة آلاف" (a price in words) is safe.
 _DIGIT_WORDS = {
@@ -153,7 +160,7 @@ def check_chat_block(text, allowed_hosts=None) -> dict:
                for h in (allowed_hosts or ()) if str(h).strip()}
     allowed |= set(DEFAULT_ALLOWED_HOSTS)
 
-    s = _ZERO_WIDTH.sub("", _warn.normalize(raw))
+    s = _ZERO_WIDTH.sub("", _warn.normalize(raw)).translate(_UNICODE_DOTS)
     s_no_uuid = _UUID_RE.sub(" ", s)
     codes = set()
 

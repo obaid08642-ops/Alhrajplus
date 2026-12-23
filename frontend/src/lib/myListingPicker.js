@@ -10,42 +10,79 @@
 // string — with string-only title/status; anything else is dropped
 // or omitted, and ids are de-duplicated by their string form (the
 // form a <select> actually carries).
+//
+// Hardening: every field is read through a guarded getter (one
+// throwing accessor must not crash the whole picker), the scan and
+// the output are capped (a malformed/huge payload must not allocate
+// unbounded option rows on a seller device), string ids are length-
+// and control-char-checked (the id is sent back to the API verbatim),
+// and title/status are control-stripped and truncated for display.
+const MAX_ROWS_SCANNED = 10000;
+const MAX_ROWS_OUT = 5000;
+const MAX_ID_LENGTH = 128;
+const MAX_TITLE_LENGTH = 300;
+const MAX_STATUS_LENGTH = 64;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
 const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+const safeGet = (obj, key) => {
+    try { return obj[key]; } catch (_) { return undefined; }
+};
 
 const cleanId = (value) => {
     if (typeof value === "number") {
         return Number.isSafeInteger(value) && value > 0 ? value : null;
     }
     if (typeof value === "string") {
+        if (value.length > MAX_ID_LENGTH + 32) return null;
         const trimmed = value.trim();
-        return trimmed ? trimmed : null;
+        if (!trimmed || trimmed.length > MAX_ID_LENGTH) return null;
+        if (CONTROL_CHARS.test(trimmed) || /\s/.test(trimmed)) return null;
+        return trimmed;
     }
     return null;
 };
 
-const cleanText = (value) => (
-    typeof value === "string" && value.trim() ? value : undefined
-);
+const cleanText = (value, maxLength) => {
+    if (typeof value !== "string" || !value.trim()) return undefined;
+    const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+    return cleaned ? cleaned.slice(0, maxLength) : undefined;
+};
 
 export function rowsOfMine(payload) {
-    const rows = Array.isArray(payload) ? payload
-        : Array.isArray(payload?.items) ? payload.items : [];
+    let rows = [];
+    try {
+        if (Array.isArray(payload)) rows = payload;
+        else if (isRecord(payload)) {
+            const items = safeGet(payload, "items");
+            if (Array.isArray(items)) rows = items;
+        }
+    } catch (_) { return []; }
+    let total = 0;
+    try { total = Math.min(rows.length, MAX_ROWS_SCANNED); } catch (_) { return []; }
+    if (!Number.isSafeInteger(total) || total < 0) return [];
     const seen = new Set();
     const out = [];
-    for (const row of rows) {
+    for (let i = 0; i < total && out.length < MAX_ROWS_OUT; i += 1) {
+        let row;
+        try { row = rows[i]; } catch (_) { continue; }
         if (!isRecord(row)) continue;
         // A present-but-malformed listing wrapper drops the row rather
-        // than falling back to wrapper fields of unknown meaning.
-        const listing = row.listing == null ? row
-            : isRecord(row.listing) ? row.listing : null;
+        // than falling back to wrapper fields of unknown meaning. A
+        // throwing wrapper getter is malformed, not absent.
+        let wrapper;
+        try { wrapper = row.listing; } catch (_) { continue; }
+        const listing = wrapper == null ? row
+            : isRecord(wrapper) ? wrapper : null;
         if (!listing) continue;
-        const id = cleanId(listing.id);
+        const id = cleanId(safeGet(listing, "id"));
         if (id === null || seen.has(String(id))) continue;
         seen.add(String(id));
         const clean = { id };
-        const title = cleanText(listing.title);
+        const title = cleanText(safeGet(listing, "title"), MAX_TITLE_LENGTH);
         if (title !== undefined) clean.title = title;
-        const status = cleanText(listing.status);
+        const status = cleanText(safeGet(listing, "status"), MAX_STATUS_LENGTH);
         if (status !== undefined) clean.status = status;
         out.push(clean);
     }

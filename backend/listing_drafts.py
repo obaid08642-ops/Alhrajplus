@@ -201,8 +201,12 @@ def sanitize_payload(payload: dict) -> dict:
             if value is None:
                 out[field] = None
             elif isinstance(value, (int, float)) and not isinstance(value, bool):
-                if not math.isfinite(value) or value < 0 \
-                        or value > 1_000_000_000_000:
+                # Bounds first: math.isfinite() raises OverflowError on a
+                # huge JSON int (10**400) instead of returning False, so
+                # the range check must reject it before isfinite runs.
+                # NaN fails both comparisons and is caught by isfinite.
+                if value < 0 or value > 1_000_000_000_000 \
+                        or not math.isfinite(value):
                     raise DraftError(422, "السعر خارج النطاق المسموح")
                 out[field] = float(value)
             else:
@@ -263,7 +267,9 @@ def sanitize_payload(payload: dict) -> dict:
                 out[field] = None
             elif isinstance(value, (int, float)) and not isinstance(value, bool):
                 bound = 90 if field == "lat" else 180
-                if not math.isfinite(value) or not -bound <= value <= bound:
+                # Bounds first, same OverflowError reason as price above.
+                if not -bound <= value <= bound \
+                        or not math.isfinite(value):
                     raise DraftError(422, f"حقل {field} خارج النطاق")
                 out[field] = float(value)
             else:

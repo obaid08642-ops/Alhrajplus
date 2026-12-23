@@ -77,6 +77,24 @@ def test_own_custom_host_allowlisted():
     assert verdict["blocked"] is True
 
 
+def test_unicode_dot_external_links_blocked():
+    # U+3002/U+FF61 are IDNA label separators: browsers resolve
+    # these as real external hosts, so they must hard-block exactly
+    # like their ASCII-dot forms.
+    for text in ("ادفع هنا evil。com/pay", "pay｡example｡com",
+                 "t。me/scam", "ايميلي ahmed@gmail。com"):
+        verdict = chat_blocking.check_chat_block(text)
+        assert verdict["blocked"] is True, text
+        assert verdict["codes"] == ["external_link"], text
+    # Own-platform host written with unicode dots still allowlists,
+    # and the character as plain punctuation never blocks.
+    assert chat_blocking.check_chat_block(
+        "استفسار عن سيارة\nhttps://www。alhraj。online/listing/abc-123"
+    )["blocked"] is False
+    assert chat_blocking.check_chat_block(
+        "تمام。شكرا لك")["blocked"] is False
+
+
 # ---------------------------------------------------------- fixtures
 @pytest.fixture()
 def db(monkeypatch):

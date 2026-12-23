@@ -414,3 +414,23 @@ def test_naive_storage_datetimes_do_not_crash_reads(db):
             db.listing_drafts, "u1", created["id"], "SA", "naive-key-1")
         assert already is False and doc["status"] == "publishing"
     run(go())
+
+
+def test_sanitize_huge_int_numeric_fields_are_422_not_crash():
+    # math.isfinite(10**400) raises OverflowError; a huge JSON int in a
+    # draft numeric field must surface the existing 422, never a 500.
+    for payload in ({"price": 10**400},
+                    {"min_offer_amount": -(10**400)},
+                    {"lat": 10**400},
+                    {"lng": -(10**400)}):
+        with pytest.raises(drafts.DraftError) as exc:
+            drafts.sanitize_payload(payload)
+        assert exc.value.status == 422
+    # NaN/Inf and normal values keep their previous behaviour.
+    for payload in ({"price": float("nan")}, {"price": float("inf")},
+                    {"lat": float("nan")}):
+        with pytest.raises(drafts.DraftError) as exc:
+            drafts.sanitize_payload(payload)
+        assert exc.value.status == 422
+    assert drafts.sanitize_payload({"price": 100, "lat": 24.7}) == {
+        "price": 100.0, "lat": 24.7}

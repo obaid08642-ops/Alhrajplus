@@ -165,6 +165,28 @@ UTM_SOURCES = ("whatsapp", "telegram", "x", "facebook", "instagram",
 UTM_MEDIUMS = ("social", "share", "referral", "qr")
 
 
+def _valid_absolute_http_url(raw) -> bool:
+    """True only for a well-formed absolute http(s) URL.
+
+    Python validates the port lazily (only on ``.port`` access) and
+    ``urlparse`` itself raises on malformed bracketed hosts, so both
+    must be touched inside the guard. Userinfo, port 0, backslashes
+    (browsers normalise ``\\`` to ``//``) and whitespace/control
+    characters never belong in a share-card or UTM URL.
+    """
+    if not raw or "\\" in raw or any(ord(c) <= 0x20 for c in raw):
+        return False
+    try:
+        parts = urlparse(raw)
+        port = parts.port
+        host = parts.hostname
+        userinfo = parts.username or parts.password
+    except ValueError:
+        return False
+    return (parts.scheme in ("http", "https") and bool(host)
+            and not userinfo and port != 0)
+
+
 def _utm_slug(value, fallback):
     slug = re.sub(r"[^a-z0-9]+", "-", str(value or "").strip().lower())
     return slug.strip("-")[:60] or fallback
@@ -180,9 +202,9 @@ def build_utm_url(url, *, source, medium="social", campaign="deal",
         raise ValueError(f"unknown utm_source: {source!r}")
     if medium not in UTM_MEDIUMS:
         raise ValueError(f"unknown utm_medium: {medium!r}")
-    parts = urlparse(str(url or ""))
-    if parts.scheme not in ("http", "https") or not parts.netloc:
+    if not _valid_absolute_http_url(str(url or "")):
         raise ValueError("utm target must be an absolute http(s) URL")
+    parts = urlparse(str(url or ""))
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
     query.update({
         "utm_source": source,
@@ -326,9 +348,11 @@ def absolute_image_url(image, site) -> str:
     blob:/javascript: never reach a share card."""
     raw = str(image or "").strip()
     site = str(site or "").rstrip("/")
-    if raw.startswith(("https://", "http://")):
+    if _valid_absolute_http_url(raw):
         return raw
-    if raw.startswith("/") and not raw.startswith("//"):
+    if (raw.startswith("/") and not raw.startswith("//")
+            and "\\" not in raw
+            and not any(ord(c) <= 0x20 for c in raw)):
         return site + raw
     return f"{site}/og-image.png"
 
