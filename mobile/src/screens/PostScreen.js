@@ -477,7 +477,7 @@ export default function PostScreen({
   if (!user) {
     return <View style={s.guestWrap} testID="post-guest">
                 <Text style={s.guestTitle}>{t("سجّل دخولك للنشر")}</Text>
-                <TouchableOpacity onPress={() => { const pending = createPendingAction("publish", {}); if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {}); navigation.navigate("Login"); }} style={s.guestBtn} testID="post-guest-login-btn">
+                <TouchableOpacity onPress={() => { const pending = createPendingAction("publish", {}); if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {}); navigation.navigate("Login", { returnTo: "Post", returnParams: route.params || {} }); }} style={s.guestBtn} testID="post-guest-login-btn">
                     <Text style={s.guestBtnText}>{t("تسجيل الدخول")}</Text>
                 </TouchableOpacity>
             </View>;
@@ -1260,7 +1260,11 @@ function Step1({
       subcategory: f.subcategory,
     }));
   };
-  const canContinue = Boolean(form.category && (!cat?.subcategories?.length || form.subcategory) &&
+  // Story is a format over a real category: collectErrors exempts it
+  // from the subcategory requirement, so the continue gate must too
+  // (toggling story clears subcategory; requiring it dead-ends step 1).
+  const isStoryFormat = form.format === "story" || form.custom_fields?.is_story;
+  const canContinue = Boolean(form.category && (isStoryFormat || !cat?.subcategories?.length || form.subcategory) &&
     (!["jobs", "services"].includes(form.category) || form.custom_fields?.post_type));
   const lastCat = lastCategory && categories.find(c => c.key === lastCategory.category);
   const lastSub = lastCat?.subcategories?.find(x => x.key === lastCategory?.subcategory);
@@ -1374,15 +1378,7 @@ function Step1({
                     <Gavel size={15} color={form.format === "auction" ? "#fff" : colors.primary} />
                     <Text style={[s.subChipText, form.format === "auction" && { color: "#fff" }]}>{t("إنشاء مزاد")}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity testID="post-quick-jobs" onPress={() => pickCategory("jobs")}
-                    style={[s.subChip, form.category === "jobs" && s.subChipActive]}>
-                    <Text style={[s.subChipText, form.category === "jobs" && { color: "#fff" }]}>{t("وظائف")}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity testID="post-quick-services" onPress={() => pickCategory("services")}
-                    style={[s.subChip, form.category === "services" && s.subChipActive]}>
-                    <Text style={[s.subChipText, form.category === "services" && { color: "#fff" }]}>{t("خدمات")}</Text>
-                </TouchableOpacity>
-            </View>
+                </View>
             {form.format === "story" && <Text style={s.formatHint}>{t("صيغة ستوري: اختر الفئة الحقيقية ثم ارفع فيديو قصيرًا في الخطوة التالية")}</Text>}
             {form.format === "auction" && <Text style={s.formatHint}>{t("صيغة مزاد: اختر الفئة الحقيقية ثم حدد سعر البداية والمدة")}</Text>}
 
@@ -1919,7 +1915,7 @@ function Step2({
                       custom_fields: f.category === "jobs"
                         ? { ...f.custom_fields, job_title: v } : f.custom_fields }))}
                     placeholder={form.category === "jobs" ? t("مثال: مندوب مبيعات") : t("مثال: تويوتا كامري 2020 ممتازة")} placeholderTextColor={colors.textMuted}
-                    style={[s.input, errors.title && s.inputError]} testID="post-title-input" />
+                    maxLength={120} style={[s.input, errors.title && s.inputError]} testID="post-title-input" />
                 {form.category !== "jobs" && !!titleSuggestion && titleSuggestion !== form.title && <TouchableOpacity
                     style={s.suggestChip} onPress={() => update("title", titleSuggestion)} testID="post-title-suggestion">
                     <Sparkles size={13} color={colors.primary} />
@@ -1944,7 +1940,7 @@ function Step2({
                 <TextInput ref={descRef} value={form.description} onChangeText={v => update("description", v)}
                     placeholder={t("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} placeholderTextColor={colors.textMuted}
                     style={[s.input, { height: 110, textAlignVertical: "top" }, errors.description && s.inputError]}
-                    multiline testID="post-description-input" />
+                    multiline maxLength={4000} testID="post-description-input" />
                 {!!errors.description && <Text style={s.fieldError}>{errors.description}</Text>}
             </Field>
             </View>

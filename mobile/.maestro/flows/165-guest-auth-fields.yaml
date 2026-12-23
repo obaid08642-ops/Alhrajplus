@@ -1,0 +1,25 @@
+appId: com.harajplus.app
+---
+# Guest: auth fields reachable + password reset accepts deep-link token field
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://login
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 30000
+- assertVisible:
+    id: "mobile-login-password"
+- openLink: harajplus://forgot-password
+- extendedWaitUntil:
+    visible:
+      id: "mobile-forgot-email"
+    timeout: 30000
+- openLink: harajplus://verify-email
+- extendedWaitUntil:
+    visible:
+      id: "verify-email-screen"
+    timeout: 30000

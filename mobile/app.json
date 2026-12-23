@@ -208,6 +208,201 @@
               "scheme": "https",
               "host": "alhrajplus.com",
               "pathPrefix": "/reels"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/guides"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/terms"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/privacy"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/refunds"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/about"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/contact"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/safety"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/trust"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/trust-transparency"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/verify-email"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/search"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/map"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/compare"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/guides"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/terms"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/privacy"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/refunds"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/about"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/contact"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/safety"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/trust"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/trust-transparency"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/verify-email"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/search"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/map"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/compare"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/guides"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/terms"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/privacy"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/refunds"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/about"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/contact"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/safety"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/trust"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/trust-transparency"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/verify-email"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/search"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/map"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/compare"
             }
           ]
         }

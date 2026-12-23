@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform } from "react-native";
 import api, { formatApiError } from "../api";
 import { theme, shadow } from "../theme";
@@ -38,7 +38,7 @@ export function ForgotPasswordScreen({
                             <Text style={styles.btnText}>{t("إعادة تعيين كلمة المرور")}</Text>
                         </TouchableOpacity>
                     </> : <>
-                        <TextInput accessibilityLabel={t("البريد الإلكتروني")} placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.input} testID="mobile-forgot-email" />
+                        <TextInput accessibilityLabel={t("البريد الإلكتروني")} placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address" style={styles.input} testID="mobile-forgot-email" />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال رابط الاستعادة")} accessibilityState={{ disabled: busy || !email, busy }} onPress={submit} disabled={busy || !email} style={[styles.btn, (busy || !email) && styles.btnDisabled]} testID="mobile-forgot-submit">
                             <Text style={styles.btnText}>{busy ? "..." : t("إرسال رابط الاستعادة")}</Text>
                         </TouchableOpacity>
@@ -56,11 +56,12 @@ export function ForgotPasswordScreen({
         </ScrollView></KeyboardAvoidingView>;
 }
 export function ResetPasswordScreen({
-  navigation
+  navigation,
+  route
 }) {
   const { t } = useI18n();
   
-  const [token, setToken] = useState("");
+  const [token, setToken] = useState(String(route?.params?.token || "")); // deep-link ?token= was dropped
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -84,13 +85,35 @@ export function ResetPasswordScreen({
             <View style={styles.card}>
                 <Text style={styles.title}>{t("إعادة تعيين كلمة المرور")}</Text>
                 {err ? <Text style={styles.err}>{err}</Text> : null}
-                <TextInput accessibilityLabel={t("رمز التحقق")} placeholder={t("رمز التحقق")} placeholderTextColor={theme.colors.textMuted} value={token} onChangeText={setToken} autoCapitalize="none" style={styles.input} testID="mobile-reset-token" />
-                <TextInput accessibilityLabel={t("كلمة المرور الجديدة")} placeholder={t("كلمة المرور الجديدة")} placeholderTextColor={theme.colors.textMuted} value={pw} onChangeText={setPw} secureTextEntry style={styles.input} testID="mobile-reset-password" />
+                <TextInput accessibilityLabel={t("رمز التحقق")} placeholder={t("رمز التحقق")} placeholderTextColor={theme.colors.textMuted} value={token} onChangeText={setToken} autoCapitalize="none" autoCorrect={false} autoComplete="one-time-code" textContentType="oneTimeCode" style={styles.input} testID="mobile-reset-token" />
+                <TextInput accessibilityLabel={t("كلمة المرور الجديدة")} placeholder={t("كلمة المرور الجديدة")} placeholderTextColor={theme.colors.textMuted} value={pw} onChangeText={setPw} secureTextEntry autoComplete="new-password" textContentType="newPassword" style={styles.input} testID="mobile-reset-password" />
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} accessibilityState={{ disabled: busy || !token || pw.length < 8, busy }} onPress={submit} disabled={busy || !token || pw.length < 8} style={[styles.btn, (busy || !token || pw.length < 8) && styles.btnDisabled]} testID="mobile-reset-submit">
                     <Text style={styles.btnText}>{busy ? "..." : t("حفظ")}</Text>
                 </TouchableOpacity>
             </View>
         </ScrollView></KeyboardAvoidingView>;
+}
+export function VerifyEmailScreen({ navigation, route }) {
+  const { t } = useI18n();
+  const [state, setState] = useState("loading");
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    const token = String(route?.params?.token || "");
+    if (!token) { setState("err"); setMsg(t("رابط تأكيد غير صالح")); return; }
+    let alive = true;
+    api.get("/auth/verify-email", { params: { token } })
+      .then(({ data }) => { if (alive) { setState("ok"); setMsg(data?.message || t("تم التأكيد")); } })
+      .catch((e) => { if (alive) { setState("err"); setMsg(formatApiError(e) || t("تعذر تأكيد البريد")); } });
+    return () => { alive = false; };
+  }, [route?.params?.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <View style={[styles.scroll, { justifyContent: "center" }]} testID="verify-email-screen"><View style={styles.card}>
+    <Text style={styles.title}>{t("تأكيد البريد الإلكتروني")}</Text>
+    {state === "loading" ? <Text style={styles.success}>{t("جاري تأكيد بريدك الإلكتروني...")}</Text>
+      : <Text style={state === "ok" ? styles.success : styles.err}>{msg}</Text>}
+    <TouchableOpacity onPress={() => navigation.navigate("Login")} style={styles.btn} testID="verify-email-login-btn">
+      <Text style={styles.btnText}>{t("تسجيل الدخول")}</Text>
+    </TouchableOpacity>
+  </View></View>;
 }
 const styles = StyleSheet.create({
   scroll: {

@@ -1,0 +1,20 @@
+appId: com.harajplus.app
+---
+# Guest: tab bar targets + search input (48dp bar regression guard)
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-HomeTab"
+    timeout: 60000
+- assertVisible:
+    id: "tab-fab-post"
+- tapOn:
+    id: "home-search-box"
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 30000
+- inputText: "سيارة"
+- pressKey: Enter
+- waitForAnimationToEnd
+- takeScreenshot: search-results-18
