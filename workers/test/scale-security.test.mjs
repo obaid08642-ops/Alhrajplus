@@ -67,10 +67,15 @@ test('body cap: oversized JSON refused 413 before routing, audio allowed', async
     body: '{}',
   }), {});
   assert.equal(big.status, 413);
-  assert.equal(bodyTooLarge('/x', new Headers({
+  assert.equal(bodyTooLarge('/api/ai/transcribe', new Headers({
     'content-type': 'multipart/form-data; boundary=a',
     'content-length': String(20 * 1024 * 1024),
   })), false);
+  // The 26MiB multipart wall is transcription-only, not every route.
+  assert.equal(bodyTooLarge('/x', new Headers({
+    'content-type': 'multipart/form-data; boundary=a',
+    'content-length': String(20 * 1024 * 1024),
+  })), true);
   assert.equal(bodyTooLarge('/x', new Headers({ 'content-length': 'junk' })), true);
 });
 
