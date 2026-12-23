@@ -22,22 +22,52 @@ function pickerIdOf(value) {
     return null;
 }
 
+function field(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+}
+function safeT(useI18nFn, cap) {
+    // A missing/throwing i18n context (provider not yet mounted,
+    // malformed value) degrades to the source Arabic label, never a
+    // crash of the host screen. t throwing / returning a non-string
+    // or a huge value likewise falls back instead of handing <Text>
+    // an object child or an unbounded string.
+    let i18n = null;
+    try { i18n = useI18nFn(); } catch (_) { i18n = null; }
+    const tRaw = field(i18n, "t");
+    return (key) => {
+        try {
+            const value = typeof tRaw === "function" ? tRaw(key) : null;
+            return typeof value === "string" && value ? value.slice(0, cap) : key;
+        } catch (_) {
+            return key;
+        }
+    };
+}
 export function listingPickerRowsOf(data) {
+    // Throwing getters on the payload or its rows are malformed data
+    // to skip/fall back from, never a crash of the host screen.
+    const items = field(data, "items");
     const rows = Array.isArray(data) ? data
-        : (data && typeof data === "object" && Array.isArray(data.items) ? data.items : []);
+        : (Array.isArray(items) ? items : []);
     const out = [];
     const seen = new Set();
     const scan = Math.min(rows.length, PICKER_MAX_SCAN);
     for (let i = 0; i < scan && out.length < PICKER_MAX_ROWS; i += 1) {
-        const row = rows[i];
+        const row = field(rows, i);
         if (!row || typeof row !== "object" || Array.isArray(row)) continue;
-        const listing = row.listing && typeof row.listing === "object"
-            && !Array.isArray(row.listing) ? row.listing : row;
-        const id = pickerIdOf(listing.id);
+        const nested = field(row, "listing");
+        const listing = nested && typeof nested === "object"
+            && !Array.isArray(nested) ? nested : row;
+        const id = pickerIdOf(field(listing, "id"));
         if (!id || seen.has(id)) continue;
         seen.add(id);
-        const title = typeof listing.title === "string" && listing.title.trim()
-            ? listing.title.trim().slice(0, 200) : id;
+        const rawTitle = field(listing, "title");
+        const title = typeof rawTitle === "string" && rawTitle.trim()
+            ? rawTitle.trim().slice(0, 200) : id;
         out.push({ id, title });
     }
     return out;
@@ -53,9 +83,17 @@ export function listingPickerSelectedOf(value, id) {
     return selected !== null && selected === id;
 }
 
-export default function MyListingPickerMobile({ value, onChange, countryCode }) {
-    const { t } = useI18n();
-    const { user } = useAuth();
+export default function MyListingPickerMobile(props = {}) {
+    // Omitted/null props, throwing prop getters, and a missing or
+    // throwing i18n/auth context are a malformed payload (picker
+    // still renders its rows / stays hidden), not a crash.
+    const value = field(props, "value");
+    const onChange = field(props, "onChange");
+    const countryCode = field(props, "countryCode");
+    const t = safeT(useI18n, 500);
+    let auth = null;
+    try { auth = useAuth(); } catch (_) { auth = null; }
+    const user = field(auth, "user");
     const [mine, setMine] = useState([]);
     useEffect(() => {
         if (!user) { setMine([]); return undefined; }
@@ -76,6 +114,11 @@ export default function MyListingPickerMobile({ value, onChange, countryCode }) 
         }).catch(() => { if (alive) setMine([]); });
         return () => { alive = false; };
     }, [countryCode, user]);
+    const pressListing = (id) => {
+        try {
+            if (typeof onChange === "function") onChange(id);
+        } catch (_) {}
+    };
     if (!mine.length) return null;
     return (
         <View testID="my-listing-picker">
@@ -87,9 +130,7 @@ export default function MyListingPickerMobile({ value, onChange, countryCode }) 
                     <TouchableOpacity key={l.id}
                         accessibilityRole="button"
                         accessibilityLabel={l.title}
-                        onPress={() => {
-                            if (typeof onChange === "function") onChange(l.id);
-                        }}
+                        onPress={() => pressListing(l.id)}
                         style={[s.chip, selected && s.chipActive]}>
                         <Text style={[s.chipText,
                             selected && s.chipTextActive]}

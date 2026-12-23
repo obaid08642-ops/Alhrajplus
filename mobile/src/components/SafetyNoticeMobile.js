@@ -12,17 +12,56 @@ export function safetyTestIdOf(v) {
   return typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v.trim()) ? v.trim() : "safety-notice";
 }
 
+function field(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+}
+function safeT(useI18nFn, cap) {
+    // A missing/throwing i18n context (provider not yet mounted,
+    // malformed value) degrades to the source Arabic label, never a
+    // crash of the host screen. t throwing / returning a non-string
+    // or a huge value likewise falls back instead of handing <Text>
+    // an object child or an unbounded string.
+    let i18n = null;
+    try { i18n = useI18nFn(); } catch (_) { i18n = null; }
+    const tRaw = field(i18n, "t");
+    return (key) => {
+        try {
+            const value = typeof tRaw === "function" ? tRaw(key) : null;
+            return typeof value === "string" && value ? value.slice(0, cap) : key;
+        } catch (_) {
+            return key;
+        }
+    };
+}
 export default function SafetyNoticeMobile(props) {
-  const testID = safetyTestIdOf(props?.testID);
-  const { t } = useI18n();
-  const nav = useNavigation();
+  // A throwing testID getter, a missing/throwing i18n context, or
+  // rendering outside a NavigationContainer (useNavigation throws)
+  // must never take the canonical safety warning itself down: the
+  // notice still renders with the source Arabic copy and the centre
+  // link simply becomes a no-op without navigation.
+  const testID = safetyTestIdOf(field(props, "testID"));
+  const t = safeT(useI18n, 2000);
+  let nav = null;
+  try { nav = useNavigation(); } catch (_) { nav = null; }
+  const openSafety = () => {
+    try {
+      const navigate = field(nav, "navigate");
+      if (typeof navigate !== "function") return;
+      const r = navigate.call(nav, "StaticPage", { slug: "safety" });
+      if (r && typeof r.catch === "function") r.catch(() => {});
+    } catch (_) {}
+  };
   return (
     <View style={styles.box} testID={testID}>
       <ShieldAlert size={16} color="#D97706" />
       <View style={{ flex: 1 }}>
         <Text style={styles.text}>{t(SAFETY_NOTICE_AR)}</Text>
         <TouchableOpacity
-          onPress={() => { try { const r = nav.navigate("StaticPage", { slug: "safety" }); if (r && typeof r.catch === "function") r.catch(() => {}); } catch (_) {} }}
+          onPress={openSafety}
           testID={`${testID}-centre-link`}>
           <Text style={styles.link}>{t("مركز السلامة")}</Text>
         </TouchableOpacity>

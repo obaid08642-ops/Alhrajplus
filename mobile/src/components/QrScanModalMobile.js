@@ -40,25 +40,76 @@ export function qrScanVisibleOf(visible) {
     return visible === true;
 }
 
+function field(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+}
+function safeT(useI18nFn, cap) {
+    // A missing/throwing i18n context (provider not yet mounted,
+    // malformed value) degrades to the source Arabic label, never a
+    // crash of the host screen. t throwing / returning a non-string
+    // or a huge value likewise falls back instead of handing <Text>
+    // an object child or an unbounded string.
+    let i18n = null;
+    try { i18n = useI18nFn(); } catch (_) { i18n = null; }
+    const tRaw = field(i18n, "t");
+    return (key) => {
+        try {
+            const value = typeof tRaw === "function" ? tRaw(key) : null;
+            return typeof value === "string" && value ? value.slice(0, cap) : key;
+        } catch (_) {
+            return key;
+        }
+    };
+}
 export function qrPermissionGrantedOf(permission) {
+    // A throwing granted/data getter is untrusted input: not granted
+    // / no code, never a crash of the scanner.
     return !!permission && typeof permission === "object"
-        && permission.granted === true;
+        && field(permission, "granted") === true;
 }
 
 export function qrScanEventCodeOf(event) {
     if (!event || typeof event !== "object" || Array.isArray(event)) return "";
-    return extractReceiptCode(event.data);
+    return extractReceiptCode(field(event, "data"));
 }
 
 
-function ScannerInner({ CameraView, useCameraPermissions, onCode, onClose }) {
-    const { t } = useI18n();
+function ScannerInner(props = {}) {
+    // Omitted/null props, throwing prop getters, a missing/throwing
+    // i18n context, and a throwing or non-function permission hook
+    // (or throwing entries in its result) degrade to the permission
+    // screen with the source Arabic copy, never a scanner crash.
+    const CameraView = field(props, "CameraView");
+    const useCameraPermissions = field(props, "useCameraPermissions");
+    const onCode = field(props, "onCode");
+    const onClose = field(props, "onClose");
+    const t = safeT(useI18n, 500);
     const scannedRef = useRef(false);
-    const hookResult = useCameraPermissions();
-    const permission = Array.isArray(hookResult) ? hookResult[0] : null;
-    const requestPermission = Array.isArray(hookResult) ? hookResult[1] : null;
+    let hookResult = null;
+    try { hookResult = useCameraPermissions(); } catch (_) { hookResult = null; }
+    let permission = null;
+    let requestPermission = null;
+    try {
+        if (Array.isArray(hookResult)) {
+            permission = field(hookResult, 0);
+            requestPermission = field(hookResult, 1);
+        }
+    } catch (_) { permission = null; requestPermission = null; }
     const safeClose = () => {
-        if (typeof onClose === "function") onClose();
+        try {
+            if (typeof onClose === "function") onClose();
+        } catch (_) {}
+    };
+    const handleScan = (event) => {
+        if (scannedRef.current) return;
+        const code = qrScanEventCodeOf(event);
+        if (!code || typeof onCode !== "function") return;
+        scannedRef.current = true;
+        try { onCode(code); } catch (_) {}
     };
     if (!qrPermissionGrantedOf(permission)) {
         return (
@@ -88,13 +139,7 @@ function ScannerInner({ CameraView, useCameraPermissions, onCode, onClose }) {
         <View style={s.fill} testID="qr-scan-camera">
             <CameraView style={s.fill} facing="back"
                 barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-                onBarcodeScanned={(event) => {
-                    if (scannedRef.current) return;
-                    const code = qrScanEventCodeOf(event);
-                    if (!code || typeof onCode !== "function") return;
-                    scannedRef.current = true;
-                    onCode(code);
-                }} />
+                onBarcodeScanned={handleScan} />
             <TouchableOpacity style={[s.btn, s.close]} accessibilityRole="button"
                 accessibilityLabel={t("إلغاء")} onPress={safeClose} testID="qr-scan-cancel-btn">
                 <Text style={s.btnText}>{t("إلغاء")}</Text>
@@ -103,24 +148,36 @@ function ScannerInner({ CameraView, useCameraPermissions, onCode, onClose }) {
     );
 }
 
-export default function QrScanModalMobile({ visible, onCode, onClose }) {
-    const { t } = useI18n();
+export default function QrScanModalMobile(props = {}) {
+    // Omitted/null props, throwing prop getters, and a missing or
+    // throwing i18n context are a hidden modal or the manual-entry
+    // fallback with the source Arabic copy, not a crash. A throwing
+    // getter on the lazily required camera module likewise degrades
+    // to manual entry instead of taking the modal down.
+    const visible = field(props, "visible");
+    const onCode = field(props, "onCode");
+    const onClose = field(props, "onClose");
+    const t = safeT(useI18n, 500);
     if (!qrScanVisibleOf(visible)) return null;
     const safeClose = () => {
-        if (typeof onClose === "function") onClose();
+        try {
+            if (typeof onClose === "function") onClose();
+        } catch (_) {}
     };
     let camera = null;
     try {
         // eslint-disable-next-line global-require
         camera = require("expo-camera");
     } catch (_) { camera = null; }
+    const CameraView = field(camera, "CameraView");
+    const useCameraPermissions = field(camera, "useCameraPermissions");
     return (
         <Modal visible animationType="slide" onRequestClose={safeClose}>
-            {camera && (typeof camera.CameraView === "function"
-                || (camera.CameraView && typeof camera.CameraView === "object"))
-                && typeof camera.useCameraPermissions === "function" ? (
-                <ScannerInner CameraView={camera.CameraView}
-                    useCameraPermissions={camera.useCameraPermissions}
+            {CameraView && (typeof CameraView === "function"
+                || (typeof CameraView === "object"))
+                && typeof useCameraPermissions === "function" ? (
+                <ScannerInner CameraView={CameraView}
+                    useCameraPermissions={useCameraPermissions}
                     onCode={onCode} onClose={onClose} />
             ) : (
                 <View style={s.center} testID="qr-scan-unavailable">
