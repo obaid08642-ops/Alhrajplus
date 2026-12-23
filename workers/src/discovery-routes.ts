@@ -218,7 +218,7 @@ function resolveBodyCountry(
 
 function publicCacheHeaders(country: string, explicit: boolean): Record<string, string> {
   return explicit
-    ? { 'cache-control': 'public, max-age=60, stale-while-revalidate=300', 'x-country-code': country }
+    ? { 'cache-control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600', 'x-country-code': country }
     : { 'cache-control': 'private, max-age=60', 'x-country-code': country };
 }
 const dbNotConfigured = (): Response => errorJson(503, 'db_not_configured', 'db_not_configured');

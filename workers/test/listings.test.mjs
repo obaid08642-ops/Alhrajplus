@@ -310,7 +310,7 @@ test('browse isolation: EG never sees SA rows, crafted params fail closed', asyn
   let body = await res.json();
   assert.ok(body.items.every((i) => i.country_code === 'EG'));
   assert.ok(!JSON.stringify(body).includes('sa-moto'));
-  assert.equal(res.headers.get('cache-control'), 'public, max-age=60, stale-while-revalidate=300');
+  assert.equal(res.headers.get('cache-control'), 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600');
   // conflicting country params
   res = await handleRequest(req('/api/listings?country=EG&country_code=SA'), env);
   assert.equal(res.status, 400);

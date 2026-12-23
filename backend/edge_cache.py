@@ -268,8 +268,13 @@ def edge_policy(*, method: str, path: str, query_string: str,
         browser = 0
     browser = max(0, min(browser, cap))
     return {
+        # s-maxage mirrors the edge TTL for shared caches that do not
+        # read CDN-Cache-Control, so public polling hits the edge, not
+        # the origin; browser max-age stays as computed above.
         "Cache-Control": (f"public, max-age={browser}, "
-                          f"stale-while-revalidate={swr}"),
+                          f"s-maxage={edge}, "
+                          f"stale-while-revalidate={swr}, "
+                          f"stale-if-error={sie}"),
         "CDN-Cache-Control": (f"public, max-age={edge}, "
                               f"stale-while-revalidate={swr}, "
                               f"stale-if-error={sie}"),
