@@ -8,6 +8,11 @@ const _TRANSFORM_SEG = /^[a-z]{1,3}_[^/]+$/;
 
 export function thumbUrl(uri, width = 600) {
   if (!uri || typeof uri !== "string") return uri;
+  // Malformed/hostile strings are returned untouched, never scanned or
+  // normalized into a trusted delivery URL: oversized URIs, raw spaces/
+  // controls/backslashes (the URL parser silently strips or rewrites
+  // them), and anything beyond a generous real listing-photo length.
+  if (uri.length > 8192 || /[\u0000-\u0020\u007f\\]/.test(uri)) return uri;
   let parsed;
   try {
     parsed = new URL(uri);
@@ -17,13 +22,22 @@ export function thumbUrl(uri, width = 600) {
   if (parsed.protocol !== "https:" || parsed.hostname !== "res.cloudinary.com") {
     return uri;
   }
+  // Embedded credentials or a non-default port are never part of a real
+  // Cloudinary delivery URL; transforming would propagate the secret
+  // into every card's image loader and logs.
+  if (parsed.username || parsed.password || parsed.port) return uri;
   const parts = parsed.pathname.split("/").filter(Boolean);
   // /<cloud>/image/upload/<...>
-  if (parts.length < 4 || parts[1] !== "image" || parts[2] !== "upload") {
+  if (parts.length < 4 || parts.length > 64
+      || parts[1] !== "image" || parts[2] !== "upload") {
     return uri;
   }
   const next = parts[3];
-  if (next.includes(",") || _TRANSFORM_SEG.test(next)) return uri;
+  // A signed delivery segment (s--...--) covers the exact path after
+  // it: inserting a transform in front breaks the signature (403).
+  // An oversized next segment is not a real file/transform either.
+  if (next.length > 512 || /^s--[^/]+--$/.test(next)
+      || next.includes(",") || _TRANSFORM_SEG.test(next)) return uri;
   // Bool/string widths are malformed (true became w_80, "600" was
   // coerced); only a finite number sizes the thumb, else default.
   const w = typeof width === "number" && Number.isFinite(width)

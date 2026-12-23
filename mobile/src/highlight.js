@@ -25,7 +25,16 @@ export function normalizeForHighlight(text) {
 
 export function highlightParts(text, query) {
   const original = typeof text === "string" ? text : "";
-  const tokens = normalizeForHighlight(query).split(/\s+/).filter((t) => t.length >= 2);
+  // Bounded work on hostile input: a huge title/description renders
+  // unhighlighted instead of building a per-character map and thousands
+  // of nested <Text> parts; the query is capped, de-duplicated (a
+  // repeated token used to rescan the whole text per copy) and limited
+  // to a realistic number of search terms. Healthy titles/queries are
+  // far below every cap and behave exactly as before.
+  if (original.length > 10000) return [{ text: original, match: false }];
+  const boundedQuery = typeof query === "string" ? query.slice(0, 512) : query;
+  const tokens = [...new Set(normalizeForHighlight(boundedQuery)
+    .split(/\s+/).filter((t) => t.length >= 2))].slice(0, 16);
   if (!original || tokens.length === 0) return [{ text: original, match: false }];
   let norm = "";
   const map = [];
@@ -44,12 +53,16 @@ export function highlightParts(text, query) {
   const spans = [];
   for (const token of tokens) {
     let from = 0;
-    for (;;) {
+    // Cap collected spans: a repeated term in a long text used to
+    // produce unbounded spans/parts; text after the cap still renders
+    // (unhighlighted) via the tail part below.
+    while (spans.length < 256) {
       const at = norm.indexOf(token, from);
       if (at < 0) break;
       spans.push([map[at], map[at + token.length]]);
       from = at + token.length;
     }
+    if (spans.length >= 256) break;
   }
   if (spans.length === 0) return [{ text: original, match: false }];
   spans.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -70,7 +83,13 @@ export function highlightParts(text, query) {
   return parts;
 }
 
-export default function HighlightedText({ text, query, style, highlightStyle }) {
+export default function HighlightedText(props) {
+  const safe = props && typeof props === "object" ? props : {};
+  const read = (key) => { try { return safe[key]; } catch (_) { return undefined; } };
+  const text = read("text");
+  const query = read("query");
+  const style = read("style");
+  const highlightStyle = read("highlightStyle");
   const parts = highlightParts(text, query);
   return (
     <Text style={style}>

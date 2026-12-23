@@ -6,19 +6,26 @@ const SESSION_KEY = "hp_session_id";
 const SESSION_STARTED_KEY = "hp_session_started_at";
 
 function randomId(prefix) {
-    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    // Math.random() can be 0 (or a short fraction), whose base36 form has
+    // no fractional digits: the suffix was empty, minting an id that
+    // fails ID_RE and is regenerated on every read instead of persisting.
+    const suffix = (Math.random().toString(36).slice(2, 12) + "0000000000").slice(0, 10);
+    return `${prefix}_${Date.now().toString(36)}_${suffix}`;
 }
 
 // A malformed stored id (blank, non-string, foreign shape from an older
 // build or corrupted storage) must not be sent to the backend forever:
 // only ids in the shape randomId mints are reused, anything else is
 // regenerated and overwritten.
-const ID_RE = /^[vs]_[a-z0-9]+_[a-z0-9]+$/;
+// Bounded segments: an unbounded stored id (corrupted/foreign storage,
+// e.g. a megabyte of "a") matched the old regex and was sent to the
+// backend on every event forever.
+const ID_RE = /^[vs]_[a-z0-9]{1,16}_[a-z0-9]{1,16}$/;
 
 async function getOrCreate(key, prefix) {
     try {
         let value = await AsyncStorage.getItem(key);
-        if (typeof value !== "string" || !ID_RE.test(value) || !value.startsWith(`${prefix}_`)) {
+        if (typeof value !== "string" || value.length > 40 || !ID_RE.test(value) || !value.startsWith(`${prefix}_`)) {
             value = randomId(prefix);
             await AsyncStorage.setItem(key, value);
         }
@@ -35,13 +42,24 @@ async function getOrCreate(key, prefix) {
 const MAX_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
 function cleanDetails(details) {
-    return details && typeof details === "object" && !Array.isArray(details) ? details : {};
+    try {
+        return details && typeof details === "object" && !Array.isArray(details) ? details : {};
+    } catch (_) { return {}; } // revoked proxy etc.
 }
 
+// A throwing getter on a caller-supplied details object must not crash
+// session start/end (those reads sat outside any try) or drop the event.
+function safeGet(obj, key) {
+    try { return obj ? obj[key] : undefined; } catch (_) { return undefined; }
+}
+
+// Cap field length: a huge path/source string was posted to the backend
+// verbatim on every event (bandwidth/storage abuse at millions scale).
+const MAX_FIELD_CHARS = 1024;
 function cleanField(value) {
     if (typeof value !== "string") return undefined;
     const trimmed = value.trim();
-    return trimmed ? trimmed : undefined;
+    return trimmed ? trimmed.slice(0, MAX_FIELD_CHARS) : undefined;
 }
 
 function cleanDuration(value) {
@@ -70,12 +88,12 @@ export async function trackEvent(event, details = {}) {
             event: cleanEvent,
             visitor_id,
             session_id,
-            path: cleanField(d.path),
-            category: cleanField(d.category),
-            listing_id: cleanField(d.listing_id),
-            country_code: cleanField(d.country_code),
-            source: cleanField(d.source),
-            duration_ms: cleanDuration(d.duration_ms),
+            path: cleanField(safeGet(d, "path")),
+            category: cleanField(safeGet(d, "category")),
+            listing_id: cleanField(safeGet(d, "listing_id")),
+            country_code: cleanField(safeGet(d, "country_code")),
+            source: cleanField(safeGet(d, "source")),
+            duration_ms: cleanDuration(safeGet(d, "duration_ms")),
         });
     } catch (_) {
         // Analytics must never block mobile navigation or surface an error.
@@ -92,7 +110,7 @@ let sessionStartedAt = 0;
 
 export async function startAnalyticsSession(details = {}) {
     const d = cleanDetails(details);
-    if (sessionActive && !d.force) return;
+    if (sessionActive && !safeGet(d, "force")) return;
     sessionActive = true;
     sessionStartedAt = Date.now();
     try {
@@ -103,7 +121,7 @@ export async function startAnalyticsSession(details = {}) {
             [SESSION_STARTED_KEY, String(sessionStartedAt)],
         ]);
     } catch (_) { /* trackEvent falls back to getOrCreate */ }
-    trackEvent("session_start", { path: d.path, source: d.source });
+    trackEvent("session_start", { path: safeGet(d, "path"), source: safeGet(d, "source") });
 }
 
 export async function endAnalyticsSession(details = {}) {
@@ -113,7 +131,10 @@ export async function endAnalyticsSession(details = {}) {
     let startedAt = sessionStartedAt;
     if (!startedAt) {
         try {
-            startedAt = Number(await AsyncStorage.getItem(SESSION_STARTED_KEY)) || 0;
+            const raw = await AsyncStorage.getItem(SESSION_STARTED_KEY);
+            // Only a short digit string is a timestamp; never Number() a
+            // huge/corrupt stored value.
+            startedAt = typeof raw === "string" && /^\d{1,16}$/.test(raw) ? Number(raw) : 0;
         } catch (_) { startedAt = 0; }
     }
     sessionStartedAt = 0;
@@ -123,8 +144,8 @@ export async function endAnalyticsSession(details = {}) {
     const saneStart = Number.isFinite(startedAt) && startedAt > 0 && startedAt <= now
         && now - startedAt <= MAX_DURATION_MS;
     trackEvent("session_end", {
-        path: d.path,
-        source: d.source,
+        path: safeGet(d, "path"),
+        source: safeGet(d, "source"),
         duration_ms: saneStart ? now - startedAt : undefined,
     });
 }

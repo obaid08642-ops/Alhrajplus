@@ -19,21 +19,45 @@ export const SUPPORTED_COUNTRIES = Object.freeze(["SA", "AE", "KW", "QA", "BH", 
 
 export const COUNTRY_KEY_PREFIX = "hp";
 
+// Field/element reads on caller objects must never crash the guard: a
+// throwing getter is treated as an absent value (fail closed).
+const safeGet = (obj, key) => {
+    try { return obj == null ? undefined : obj[key]; } catch { return undefined; }
+};
+
+// The supported list is a handful of countries. Scan is capped so a
+// corrupt/huge list cannot make every key parse O(list) (plan/filter
+// used to rebuild this set per key), and element reads are guarded.
+const MAX_SUPPORTED_SCAN = 64;
 function supportedSet(supported) {
-    const list = Array.isArray(supported) && supported.length ? supported : SUPPORTED_COUNTRIES;
-    return new Set(list
-        .filter((c) => typeof c === "string")
-        .map((c) => c.trim().toUpperCase())
-        .filter((c) => /^[A-Z]{2}$/.test(c)));
+    let list = SUPPORTED_COUNTRIES;
+    try {
+        if (Array.isArray(supported) && supported.length) list = supported;
+    } catch { list = SUPPORTED_COUNTRIES; }
+    const out = new Set();
+    const scan = Math.min(safeGet(list, "length") || 0, MAX_SUPPORTED_SCAN);
+    for (let i = 0; i < scan; i++) {
+        const c = safeGet(list, i);
+        if (typeof c !== "string" || c.length > 16) continue;
+        const code = c.trim().toUpperCase();
+        if (/^[A-Z]{2}$/.test(code)) out.add(code);
+    }
+    return out;
+}
+
+function normalizeWithSet(value, set) {
+    if (typeof value !== "string" || value.length > 16) return null;
+    const code = value.trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(code)) return null;
+    return set.has(code) ? code : null;
 }
 
 // Normalise a country code, or return null when malformed/unsupported.
 // Never substitutes another country.
 export function normalizeCountryCode(value, supported) {
-    if (typeof value !== "string") return null;
-    const code = value.trim().toUpperCase();
-    if (!/^[A-Z]{2}$/.test(code)) return null;
-    return supportedSet(supported).has(code) ? code : null;
+    // Length is checked before trim/upper-case so a huge corrupt value
+    // is rejected without copying it.
+    return normalizeWithSet(value, supportedSet(supported));
 }
 
 export function isSupportedCountry(value, supported) {
@@ -41,10 +65,21 @@ export function isSupportedCountry(value, supported) {
 }
 
 function cleanCacheKey(key) {
-    if (typeof key !== "string") return null;
+    if (typeof key !== "string" || key.length > 1024) return null;
     const cleaned = key.trim().replace(/^:+/, "");
-    if (!cleaned || cleaned.length > 256 || /[\s]/.test(cleaned)) return null;
+    if (!cleaned || cleaned.length > 256
+        || /[\s\u0000-\u001f\u007f]/.test(cleaned)) return null;
     return cleaned;
+}
+
+function parseWithSet(scopedKey, set) {
+    if (typeof scopedKey !== "string" || scopedKey.length > 512) return null;
+    const match = scopedKey.match(/^hp:([A-Za-z]{2}):(.+)$/);
+    if (!match) return null;
+    const code = normalizeWithSet(match[1], set);
+    const key = cleanCacheKey(match[2]);
+    if (!code || !key) return null;
+    return { country: code, key };
 }
 
 // Namespaced cache key for a country, or null when the country is
@@ -59,19 +94,14 @@ export function scopedCacheKey(country, key, supported) {
 // Parse a namespaced key back into { country, key }, or null when the
 // key is unscoped, malformed, or scoped to an unsupported country.
 export function parseScopedCacheKey(scopedKey, supported) {
-    if (typeof scopedKey !== "string") return null;
-    const match = scopedKey.match(/^hp:([A-Za-z]{2}):(.+)$/);
-    if (!match) return null;
-    const code = normalizeCountryCode(match[1], supported);
-    const key = cleanCacheKey(match[2]);
-    if (!code || !key) return null;
-    return { country: code, key };
+    return parseWithSet(scopedKey, supportedSet(supported));
 }
 
 export function isKeyForCountry(scopedKey, country, supported) {
-    const code = normalizeCountryCode(country, supported);
+    const set = supportedSet(supported);
+    const code = normalizeWithSet(country, set);
     if (!code) return false;
-    const parsed = parseScopedCacheKey(scopedKey, supported);
+    const parsed = parseWithSet(scopedKey, set);
     return Boolean(parsed && parsed.country === code);
 }
 
@@ -82,15 +112,25 @@ export function isKeyForCountry(scopedKey, country, supported) {
 //   country (including the previous country's residue); unscoped keys
 //   are reported separately as `unscoped` and kept, since they may be
 //   country-independent (auth, theme) — callers decide.
-export function planCountrySwitch({ from, to, keys } = {}, supported) {
-    const allKeys = Array.isArray(keys)
-        ? keys.filter((k) => typeof k === "string") : [];
-    const target = normalizeCountryCode(to, supported);
+export function planCountrySwitch(input = {}, supported) {
+    const from = safeGet(input, "from");
+    const to = safeGet(input, "to");
+    const rawKeys = safeGet(input, "keys");
+    const allKeys = [];
+    if (Array.isArray(rawKeys)) {
+        const len = safeGet(rawKeys, "length") || 0;
+        for (let i = 0; i < len; i++) {
+            const k = safeGet(rawKeys, i);
+            if (typeof k === "string") allKeys.push(k);
+        }
+    }
+    const set = supportedSet(supported);
+    const target = normalizeWithSet(to, set);
     if (!target) {
         return {
             ok: false,
             reason: "unsupported_country",
-            from: normalizeCountryCode(from, supported),
+            from: normalizeWithSet(from, set),
             to: null,
             clear: [],
             keep: [...allKeys],
@@ -101,7 +141,7 @@ export function planCountrySwitch({ from, to, keys } = {}, supported) {
     const keep = [];
     const unscoped = [];
     for (const key of allKeys) {
-        const parsed = parseScopedCacheKey(key, supported);
+        const parsed = parseWithSet(key, set);
         if (!parsed) {
             // Keys that look scoped but carry an unsupported country are
             // residue too and must not survive a switch.
@@ -116,7 +156,7 @@ export function planCountrySwitch({ from, to, keys } = {}, supported) {
     return {
         ok: true,
         reason: "ok",
-        from: normalizeCountryCode(from, supported),
+        from: normalizeWithSet(from, set),
         to: target,
         clear,
         keep,
@@ -128,19 +168,30 @@ export function planCountrySwitch({ from, to, keys } = {}, supported) {
 // to the given country, re-keyed by their unscoped key. Entries from
 // any other country (or unscoped/malformed) are dropped.
 export function filterScopedEntries(entries, country, supported) {
-    const code = normalizeCountryCode(country, supported);
+    const set = supportedSet(supported);
+    const code = normalizeWithSet(country, set);
     if (!code || !entries || typeof entries !== "object" || Array.isArray(entries)) return {};
     const out = {};
-    for (const [scopedKey, value] of Object.entries(entries)) {
-        const parsed = parseScopedCacheKey(scopedKey, supported);
-        if (parsed && parsed.country === code) out[parsed.key] = value;
+    let scopedKeys;
+    try { scopedKeys = Object.keys(entries); } catch { return {}; }
+    for (const scopedKey of scopedKeys) {
+        const parsed = parseWithSet(scopedKey, set);
+        if (!parsed || parsed.country !== code) continue;
+        // A cached key named __proto__/constructor/prototype must never
+        // be assigned onto a plain object (prototype mutation/loss).
+        if (parsed.key === "__proto__" || parsed.key === "constructor"
+            || parsed.key === "prototype") continue;
+        const value = safeGet(entries, scopedKey);
+        if (value === undefined && !(scopedKey in entries)) continue;
+        out[parsed.key] = value;
     }
     return out;
 }
 
 // True only when both sides resolve to the same supported country.
 export function sameCountryScope(a, b, supported) {
-    const left = normalizeCountryCode(a, supported);
-    const right = normalizeCountryCode(b, supported);
+    const set = supportedSet(supported);
+    const left = normalizeWithSet(a, set);
+    const right = normalizeWithSet(b, set);
     return Boolean(left && right && left === right);
 }

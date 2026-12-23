@@ -20,7 +20,9 @@ function isRecord(value) {
 // coercion turned "1e999" into Infinity sessions and kept negative
 // or fractional counts alive forever.
 function parseSessionCount(raw) {
-    if (typeof raw !== "string") return 0;
+    // A safe-integer count fits in 16 digits; longer stored text is
+    // malformed and must not be trimmed/regex-scanned unboundedly.
+    if (typeof raw !== "string" || raw.length > 32) return 0;
     const trimmed = raw.trim();
     if (!/^\d+$/.test(trimmed)) return 0;
     const value = Number(trimmed);
@@ -28,10 +30,15 @@ function parseSessionCount(raw) {
 }
 
 export function ratingPromptAllowed(state, now = Date.now()) {
-    if (!isRecord(state) || typeof now !== "number" || !Number.isFinite(now)) {
-        return false;
-    }
-    const { sessions, lastPromptAt } = state;
+    // A state object with throwing getters (or a revoked proxy) is
+    // malformed storage, not a reason to crash the success path.
+    let sessions, lastPromptAt;
+    try {
+        if (!isRecord(state) || typeof now !== "number" || !Number.isFinite(now)) {
+            return false;
+        }
+        ({ sessions, lastPromptAt } = state);
+    } catch (_) { return false; }
     if (typeof sessions !== "number" || !Number.isSafeInteger(sessions)
         || sessions < 3) {
         return false;
@@ -48,21 +55,45 @@ export function ratingPromptAllowed(state, now = Date.now()) {
     return now - lastPromptAt >= NINETY_DAYS;
 }
 
-export async function noteAppSession() {
-    try {
-        const raw = await AsyncStorage.getItem(SESSION_KEY);
-        const next = parseSessionCount(raw) + 1;
-        await AsyncStorage.setItem(SESSION_KEY, String(next));
-        return next;
-    } catch (_) { return 0; }
+let sessionChain = Promise.resolve();
+export function noteAppSession() {
+    // Serialize increments: two overlapping calls both read the same
+    // count and both wrote count+1, losing a session every race.
+    const run = sessionChain.then(async () => {
+        try {
+            const raw = await AsyncStorage.getItem(SESSION_KEY);
+            const next = parseSessionCount(raw) + 1;
+            await AsyncStorage.setItem(SESSION_KEY, String(next));
+            return next;
+        } catch (_) { return 0; }
+    });
+    sessionChain = run.then(() => {}, () => {});
+    return run;
 }
 
+let ratingRequestInFlight = false;
 export async function maybeRequestRatingAfterSuccess() {
+    // Overlapping success moments both read "not prompted yet" and both
+    // fired the store prompt, bypassing the once-per-90-days cap.
+    if (ratingRequestInFlight) return false;
+    ratingRequestInFlight = true;
+    try {
+        return await maybeRequestRatingAfterSuccessInner();
+    } finally {
+        ratingRequestInFlight = false;
+    }
+}
+
+async function maybeRequestRatingAfterSuccessInner() {
     try {
         const [raw, sessionsRaw] = await Promise.all([
             AsyncStorage.getItem(KEY),
             AsyncStorage.getItem(SESSION_KEY),
         ]);
+        // The stored state is one timestamp; oversized text is malformed
+        // storage and must fail closed, not be JSON-parsed unboundedly
+        // (and a huge padded old stamp must not re-arm the prompt).
+        if (typeof raw === "string" && raw.length > 1024) return false;
         const parsed = raw ? JSON.parse(raw) : {};
         const state = {
             ...(isRecord(parsed) ? parsed : {}),

@@ -57,7 +57,13 @@ export const colors = {
 // `sm` is reserved for chips/badges; full=pill.
 export const radius = { sm: 12, md: 16, lg: 20, xl: 24, "2xl": 28, "3xl": 32, full: 999 };
 
-export const space = (n) => n * 4;
+// Spacing scale: fail closed to 0 for non-number/non-finite input (a
+// throwing valueOf must not crash layout) and clamp to a sane layout range
+// instead of emitting NaN/Infinity/huge dimensions.
+export const space = (n) => {
+    if (typeof n !== "number" || !Number.isFinite(n)) return 0;
+    return Math.min(64, Math.max(-16, n)) * 4;
+};
 
 export const font = {
     family: "System",
@@ -65,7 +71,7 @@ export const font = {
     arabicBlack: { fontWeight: "900" },
     body:        { fontWeight: "400" },
     caption:     { fontSize: 13, fontWeight: "600" },
-    label:       { fontSize: 11, fontWeight: "700" },
+    label:       { fontSize: 12, fontWeight: "700" },
     title:       { fontSize: 22, fontWeight: "800" },
 };
 
@@ -129,3 +135,18 @@ export const theme = {
     spacing: space,
     shadow,
 };
+
+// Design tokens are shared by every screen: freeze them (deep) so one
+// screen accidentally mutating a token cannot pollute the whole app.
+function deepFreeze(value) {
+    if (value && typeof value === "object" && !Object.isFrozen(value)) {
+        for (const key of Object.keys(value)) deepFreeze(value[key]);
+        Object.freeze(value);
+    }
+    return value;
+}
+deepFreeze(colors);
+deepFreeze(radius);
+deepFreeze(font);
+deepFreeze(shadow);
+deepFreeze(theme);
