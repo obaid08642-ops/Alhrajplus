@@ -4,7 +4,7 @@
   "buildCommand": "cd frontend && yarn install --frozen-lockfile && CI=false GENERATE_SOURCEMAP=false yarn build",
   "outputDirectory": "frontend/build",
   "installCommand": "echo 'skip-root-install'",
-  "ignoreCommand": "if [ -n \"$VERCEL_GIT_PREVIOUS_SHA\" ] && git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- frontend vercel.json .vercelignore; then exit 0; else exit 1; fi",
+  "ignoreCommand": "git fetch --depth=2 origin \"$VERCEL_GIT_COMMIT_REF\" >/dev/null 2>&1; BASE=\"$VERCEL_GIT_PREVIOUS_SHA\"; if [ -z \"$BASE\" ] || ! git cat-file -e \"$BASE^{commit}\" 2>/dev/null; then BASE=HEAD^; fi; if git diff --quiet \"$BASE\" HEAD -- frontend .vercelignore; then exit 0; else exit 1; fi",
   "framework": null,
   "proxy": {
     "entrypoint": "frontend/agent-markdown-proxy.ts"
