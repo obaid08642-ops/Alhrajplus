@@ -10,9 +10,9 @@ describe("adminCrm healthy behaviour preserved", () => {
   test("country scope, Arabic search, tabs", () => {
     expect(safeCountryScope("eg")).toBe("EG");
     expect(safeCountryScope("XX")).toBe("ALL");
-    expect(normalizeAdminSearch("الإعلانات")).toBe(normalizeAdminSearch("اعلانات"));
-    const tabs = [{ key: "users", label: "المستخدمون" }, { key: "ads", label: "الإعلانات" }];
-    expect(filterAdminTabs(tabs, "اعلانات").map((x) => x.key)).toEqual(["ads"]);
+    expect(normalizeAdminSearch("الإعلانات")).toBe(normalizeAdminSearch("اعلانات")); // i18n-data: Arabic search/tab fixtures, not UI copy
+    const tabs = [{ key: "users", label: "المستخدمون" }, { key: "ads", label: "الإعلانات" }]; // i18n-data: Arabic search/tab fixtures, not UI copy
+    expect(filterAdminTabs(tabs, "اعلانات").map((x) => x.key)).toEqual(["ads"]); // i18n-data: Arabic search/tab fixtures, not UI copy
     expect(filterAdminTabs(tabs, "")).toHaveLength(2);
   });
   test("favorites/recents/segments/bulk/csv/compare", () => {
