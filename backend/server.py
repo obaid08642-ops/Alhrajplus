@@ -1019,6 +1019,9 @@ _RL_LIMITS = {
     "listing_event": int(os.environ.get("RATE_LIMIT_LISTING_EVENT", "120")),
     "location_share": int(os.environ.get("RATE_LIMIT_LOCATION_SHARE", "60")),
     "masked_call": int(os.environ.get("RATE_LIMIT_MASKED_CALL", "10")),
+    # Reveal-contact returns a seller number: tight per-IP bucket on
+    # top of the per-viewer hourly cap + audit ledger in the handler.
+    "reveal_contact": int(os.environ.get("RATE_LIMIT_REVEAL_CONTACT", "30")),
     "buy_request": int(os.environ.get("RATE_LIMIT_BUY_REQUEST", "30")),
     # Smoke16-B: authenticated private reads/writes (chat, support,
     # buy-request lists, jobs, resume, recent, discovery profile,
@@ -1237,6 +1240,9 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
     if method == "POST" and path.startswith("/api/listings/") and \
             path.endswith("/masked-call"):
         return "masked_call"
+    if method == "POST" and path.startswith("/api/listings/") and \
+            path.endswith("/reveal-contact"):
+        return "reveal_contact"
     if method in ("POST", "PATCH") and (
             path == "/api/chat/location-share"
             or path.startswith("/api/chat/location-share/")):
@@ -17574,9 +17580,25 @@ async def story_feed(request: Request, country_code: Optional[str] = None,
 def _detail_listing_filter(country_code, extra):
     """Direct-link detail filter (4D-4): discovery stays active-only,
     but a shared link to a sold/paused/ended listing must open and show
-    its state instead of 404. Moderation/demo/test-title/country rules
-    are unchanged."""
-    query = public_listing_filter_for_country(country_code, extra)
+    its state instead of 404. Moderation/demo/test-title rules are
+    unchanged.
+
+    Country isolation (2026-12-23 EG 404 fix): an explicitly supplied
+    country pins the lookup to exactly that market -- a foreign
+    listing is an indistinguishable 404, never another market's row.
+    No country supplied is a direct-link/public-API lookup: it must
+    resolve the listing's OWN country instead of silently defaulting
+    to SA, which 404'd every non-SA (e.g. Egypt) listing detail hit
+    without a country parameter. An explicitly supplied unsupported
+    country matches nothing (fail closed), never the SA default."""
+    requested = country_code.strip().upper() \
+        if isinstance(country_code, str) else ""
+    if requested:
+        merged = dict(extra or {})
+        merged["country_code"] = requested
+        query = public_listing_filter(merged)
+    else:
+        query = public_listing_filter(extra)
     query["$and"][0] = {"status": {
         "$in": ["active", "sold", "paused", "ended", "expired"]}}
     # 5B: an active-but-past-expires_at listing is out of discovery yet
@@ -17646,9 +17668,10 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
     # Phase 9 parity with id detail: seeker contact privacy applies on
     # the canonical slug URL too, not only the id path.
     item["contact_hidden"] = _jobs.seeker_contact_hidden(item)
-    # Guest phone secrecy: full number only for signed-in viewers
-    # (owner/self unchanged); show_phone off / contact_hidden hides
-    # it from everyone. Guests get has_phone + reveal-requires-auth.
+    # Phone secrecy: the number never rides the detail payload to a
+    # non-owner (guest or signed-in); it leaves only via the
+    # authenticated, rate-limited, audited reveal-contact endpoint.
+    # Owner/self unchanged; show_phone off / contact_hidden hides it.
     _phone_privacy.apply_detail_phone_privacy(item, seller, _viewer)
     if seller:
         _smap = await _seller_signals_map([seller["id"]])
@@ -17704,6 +17727,87 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
                            separators=(",", ":")).encode(),
         media_type="application/json",
         headers={"Cache-Control": "private, no-cache",
+                 "Vary": "Accept-Encoding"})
+
+
+REVEAL_CONTACT_LIMIT_PER_HOUR = 30
+
+
+@api.post("/listings/{listing_id}/reveal-contact")
+async def reveal_listing_contact(listing_id: str, request: Request,
+                                 country_code: Optional[str] = None,
+                                 user: dict = Depends(get_current_user)):
+    """Reveal a seller's phone number (parity with Workers).
+
+    The detail payload never carries the number to a non-owner, and
+    direct call/WhatsApp actions must be built from this response
+    only. Auth is mandatory (guests get 401 from get_current_user);
+    the listing must live in the viewer's active country (explicit
+    mismatch is rejected by _require_active_country, a foreign
+    listing is an indistinguishable 404); blocked pairs get 404;
+    show_phone off / seeker contact_hidden is 403. A non-owner
+    reveal is rate-limited per viewer (30/hour) and the audit row is
+    written BEFORE the number is returned -- if the audit write
+    fails, no number leaves. Direct classifieds only: this returns
+    contact details for buyer/seller to deal directly; no payment,
+    escrow, shipping or guarantee is involved.
+    """
+    active_cc = _require_active_country(
+        user, country_code, action="إظهار رقم التواصل")
+    item = await db.listings.find_one(
+        _detail_listing_filter(
+            active_cc, {"$or": [{"id": listing_id},
+                                {"slug": listing_id}]}),
+        {"_id": 0, "id": 1, "slug": 1, "user_id": 1, "country_code": 1,
+         "status": 1, "expires_at": 1, "show_phone": 1,
+         "contact_phone": 1, "contact_phone_source": 1,
+         "category": 1, "subcategory": 1, "custom_fields": 1})
+    if not item:
+        raise HTTPException(404, "Listing not found")
+    is_owner = user.get("id") == item.get("user_id")
+    if not is_owner:
+        # Only a live public listing reveals; sold/paused/ended/
+        # expired direct links stay readable but reveal nothing.
+        _exp = _trust._parse_dt(item.get("expires_at"))
+        if str(item.get("status") or "").lower() != "active" or (
+                _exp and _exp <= datetime.now(timezone.utc)):
+            raise HTTPException(404, "Listing not found")
+        if item.get("user_id") in await _blocked_user_ids(user["id"]):
+            raise HTTPException(404, "Listing not found")
+    item["contact_hidden"] = _jobs.seeker_contact_hidden(item)
+    seller = await db.users.find_one(
+        {"id": item["user_id"]},
+        {"_id": 0, "id": 1, "phone": 1, "phone_full": 1,
+         "country_code": 1, "banned": 1})
+    if not is_owner and (not seller or seller.get("banned")):
+        raise HTTPException(404, "Listing not found")
+    phone = _phone_privacy.contact_phone_for_reveal(
+        item, seller, is_owner=is_owner)
+    if phone is None:
+        if _phone_privacy.contact_hidden(item) and not is_owner:
+            raise HTTPException(403, "contact_hidden")
+        raise HTTPException(404, "contact_unavailable")
+    if not is_owner:
+        cutoff = (datetime.now(timezone.utc)
+                  - timedelta(hours=1)).isoformat()
+        recent = await db.listing_contact_reveals.count_documents(
+            {"viewer_id": user["id"], "created_at": {"$gte": cutoff}})
+        if recent >= REVEAL_CONTACT_LIMIT_PER_HOUR:
+            raise HTTPException(429, "reveal_rate_limited")
+        # Audit first, fail closed: the ledger row is both the audit
+        # trail and the rate-limit counter for the next reveal.
+        await db.listing_contact_reveals.insert_one({
+            "id": str(uuid.uuid4()),
+            "country_code": active_cc,
+            "listing_id": item["id"],
+            "viewer_id": user["id"],
+            "seller_id": item.get("user_id"),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+    return JSONResponse(
+        content={"listing_id": item["id"],
+                 "country_code": active_cc, "phone": phone},
+        headers={"Cache-Control": "private, no-store",
                  "Vary": "Accept-Encoding"})
 
 
@@ -17796,9 +17900,10 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
     # 4J-3 seeker privacy: job seekers are reached via in-app chat;
     # phone/WhatsApp stay hidden unless they opted to publish contact.
     item["contact_hidden"] = _jobs.seeker_contact_hidden(item)
-    # Guest phone secrecy: full number only for signed-in viewers
-    # (owner/self unchanged); show_phone off / contact_hidden hides
-    # it from everyone. Guests get has_phone + reveal-requires-auth.
+    # Phone secrecy: the number never rides the detail payload to a
+    # non-owner (guest or signed-in); it leaves only via the
+    # authenticated, rate-limited, audited reveal-contact endpoint.
+    # Owner/self unchanged; show_phone off / contact_hidden hides it.
     _phone_privacy.apply_detail_phone_privacy(item, seller, _viewer)
     if seller:
         _smap = await _seller_signals_map([seller["id"]])
@@ -42703,6 +42808,9 @@ async def _run_index_migrations() -> dict:
                       [("target_type", 1), ("target_id", 1),
                        ("status", 1)],
                       name="reports_target_status")
+    await _safe_index(db.listing_contact_reveals,
+                      [("viewer_id", 1), ("created_at", -1)],
+                      name="reveal_viewer_created")
     await _safe_index(db.listing_comments,
                       [("listing_id", 1), ("deleted", 1),
                        ("created_at", -1)],

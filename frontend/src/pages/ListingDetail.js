@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { telLink, whatsappLink, normalizePhone } from "@/lib/phone";
@@ -82,6 +82,11 @@ export default function ListingDetail() {
     const [showViewer, setShowViewer] = useState(false);
     const [show3D, setShow3D] = useState(false);
     const [showPhone, setShowPhone] = useState(false);
+    // Seller number obtained ONLY from the authenticated, audited
+    // reveal-contact endpoint -- never from the detail payload.
+    const [revealedPhone, setRevealedPhone] = useState("");
+    const [revealBusy, setRevealBusy] = useState(false);
+    const revealPhoneRef = useRef(null);
     const [categories, setCategories] = useState([]);
     const [following, setFollowing] = useState(false);
     const [watching, setWatching] = useState(false);
@@ -117,6 +122,8 @@ export default function ListingDetail() {
         const load = async () => {
             setLoadError("");
             setListing(null);
+            setRevealedPhone("");
+            setShowPhone(false);
             try {
                 // The listing itself is required. Optional metadata must never
                 // be able to redirect a valid detail page to the home screen.
@@ -247,7 +254,7 @@ export default function ListingDetail() {
         const resume = new URLSearchParams(location.search).get("resume");
         if (!resume) return;
         window.history.replaceState({}, "", `/listing/${id}`);
-        if (resume === "reveal_number") setShowPhone(true);
+        if (resume === "reveal_number") revealPhoneRef.current?.();
         else if (resume === "contact" && listing.user_id && listing.user_id !== user.id) {
             nav(`/chat?to=${listing.user_id}&listing=${listing.id}`);
         } else if (resume === "comment") {
@@ -456,9 +463,46 @@ export default function ListingDetail() {
     const priceInfo = resolvePriceDisplay(listing);
     const canPriceActions = priceActionsAllowed(listing);
     const isAuction = listing.listing_format === "auction" || listing.category === "auctions" || listing.auction_meta || listing.is_auction || listing.custom_fields?.is_auction;
-    const phone = listing.show_phone !== false ? (listing.contact_phone || listing.seller?.phone_full) : null;
-    const phoneCc = listing.country_code || listing.seller?.country_code || "";
+    // Phone secrecy: a non-owner NEVER uses a number from the detail
+    // payload (guest/auth payloads carry none; a legacy payload that
+    // still does is treated as existence-only). Direct call/WhatsApp
+    // actions are built only from the reveal-contact response.
+    const payloadPhone = listing.show_phone !== false
+        ? (listing.contact_phone || listing.seller?.phone_full || "") : "";
+    const hasPhone = !isOwner && (listing.seller?.has_phone === true
+        || listing.seller?.phone_reveal_available === true
+        || !!payloadPhone);
+    const phone = revealedPhone || (isOwner ? payloadPhone : "");
     const waMsg = `${tr("مرحباً، بخصوص إعلان")}: ${listing.title}`;
+    const phoneCc = listing.country_code || listing.seller?.country_code || "";
+    const revealPhone = async () => {
+        if (phone) { setShowPhone(true); return phone; }
+        if (!user) { goLoginForAction("reveal_number"); return ""; }
+        if (revealBusy) return "";
+        setRevealBusy(true);
+        try {
+            const { data } = await api.post(
+                `/listings/${listing.id}/reveal-contact`, null,
+                { params: { country_code: listing.country_code } });
+            const num = typeof data?.phone === "string" ? data.phone : "";
+            if (!num) throw new Error("contact_unavailable");
+            setRevealedPhone(num);
+            setShowPhone(true);
+            return num;
+        } catch (e) {
+            toast.error(e?.response?.data?.detail || tr("تعذر تنفيذ الإجراء"));
+            return "";
+        } finally { setRevealBusy(false); }
+    };
+    revealPhoneRef.current = revealPhone;
+    const callSeller = async () => {
+        const num = await revealPhone();
+        if (num) window.location.href = telLink(num, phoneCc);
+    };
+    const whatsappSeller = async () => {
+        const num = await revealPhone();
+        if (num) window.open(whatsappLink(num, waMsg, phoneCc), "_blank", "noopener,noreferrer");
+    };
     const publishedAgo = (() => {
         if (!listing.created_at) return "";
         const diff = Math.max(0, (Date.now() - new Date(listing.created_at).getTime()) / 1000);
@@ -537,19 +581,19 @@ export default function ListingDetail() {
                 </details>
             )}
             <div className="space-y-2.5">
-                {phone && (
+                {(hasPhone || phone) && (
                     <>
-                        <a data-testid={variant === "desktop" ? "call-link" : "call-link-mobile"} href={telLink(phone, phoneCc)} className="w-full bg-[var(--success)] hover:opacity-90 text-white rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
-                            <Phone className="w-4 h-4" /> {showPhone ? normalizePhone(phone, phoneCc) : tr("اتصال مباشر")}
-                        </a>
+                        <button type="button" data-testid={variant === "desktop" ? "call-link" : "call-link-mobile"} onClick={callSeller} disabled={revealBusy} className="w-full bg-[var(--success)] hover:opacity-90 text-white rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic disabled:opacity-60">
+                            <Phone className="w-4 h-4" /> {showPhone && phone ? normalizePhone(phone, phoneCc) : tr("اتصال مباشر")}
+                        </button>
                         {!showPhone && (
-                            <button data-testid={variant === "desktop" ? "show-phone-btn" : "show-phone-btn-mobile"} onClick={() => { if (!user) return goLoginForAction("reveal_number"); setShowPhone(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic">
+                            <button data-testid={variant === "desktop" ? "show-phone-btn" : "show-phone-btn-mobile"} onClick={() => revealPhone()} disabled={revealBusy} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic disabled:opacity-60">
                                 <Eye className="w-3.5 h-3.5" /> {tr("إظهار رقم الجوال")}
                             </button>
                         )}
-                        <a data-testid={variant === "desktop" ? "whatsapp-link" : "whatsapp-link-mobile"} href={whatsappLink(phone, waMsg, phoneCc)} rel="noopener noreferrer" className="w-full bg-[#25D366] text-white rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic hover:opacity-90">
+                        <button type="button" data-testid={variant === "desktop" ? "whatsapp-link" : "whatsapp-link-mobile"} onClick={whatsappSeller} disabled={revealBusy} className="w-full bg-[#25D366] text-white rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic hover:opacity-90 disabled:opacity-60">
                             <MessageCircle className="w-4 h-4" /> {t("whatsapp")}
-                        </a>
+                        </button>
                     </>
                 )}
                 {!isOwner && canPriceActions && modeOf(listing) === "standard" && !isReserved(listing) && (
@@ -931,15 +975,15 @@ export default function ListingDetail() {
                         <button data-testid="listing-sticky-favorite-btn" onClick={toggleFav} aria-pressed={fav} title={tr("حفظ في المفضلة")} className={`shrink-0 w-12 rounded-2xl flex items-center justify-center border transition-colors ${fav ? "bg-red-500/10 text-red-600 border-red-200" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] border-[var(--border)]"}`}>
                             <Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} />
                         </button>
-                        {phone && !isAuction && (
-                            <a data-testid="listing-sticky-call-btn" href={telLink(phone, phoneCc)} title={tr("اتصال مباشر")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[var(--success)] text-white">
+                        {(hasPhone || phone) && !isAuction && (
+                            <button type="button" data-testid="listing-sticky-call-btn" onClick={callSeller} disabled={revealBusy} title={tr("اتصال مباشر")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[var(--success)] text-white disabled:opacity-60">
                                 <Phone className="w-5 h-5" />
-                            </a>
+                            </button>
                         )}
-                        {phone && !isAuction && (
-                            <a data-testid="listing-sticky-whatsapp-btn" href={whatsappLink(phone, waMsg, phoneCc)} rel="noopener noreferrer" title={t("whatsapp")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[#25D366] text-white">
+                        {(hasPhone || phone) && !isAuction && (
+                            <button type="button" data-testid="listing-sticky-whatsapp-btn" onClick={whatsappSeller} disabled={revealBusy} title={t("whatsapp")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[#25D366] text-white disabled:opacity-60">
                                 <MessageCircle className="w-5 h-5" />
-                            </a>
+                            </button>
                         )}
                         {isJobListing(listing) && !isSeekerListing(listing) ? (
                             <button
