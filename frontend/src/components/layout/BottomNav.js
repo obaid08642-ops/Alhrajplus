@@ -40,11 +40,17 @@ export default function BottomNav() {
         const fetchUnread = async () => {
             try {
                 const { data } = await api.get("/chat/conversations");
-                setUnread((data || []).reduce((sum, conversation) => sum + (conversation.unread || 0), 0));
+                const rows = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
+                setUnread(rows.reduce((sum, conversation) => {
+                    const n = Number(conversation?.unread);
+                    return sum + (Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0);
+                }, 0));
             } catch (_) {}
         };
         fetchUnread();
-        const id = setInterval(fetchUnread, 15000);
+        // No polling from a hidden tab: unread refreshes on return
+        // via the next tick once visible again.
+        const id = setInterval(() => { if (!document.hidden) fetchUnread(); }, 15000);
         return () => clearInterval(id);
     }, [user]);
 

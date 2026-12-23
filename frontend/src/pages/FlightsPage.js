@@ -1,6 +1,8 @@
 import { Plane, MapPin, Calendar, Users, Search, ExternalLink, Globe, BadgeCheck } from "lucide-react";
 import { useState, useMemo } from "react";
 import { tr } from "@/contexts/I18nContext";
+import { useCountry } from "@/contexts/CountryContext";
+import { currencyForCountry } from "../lib/currency";
 import { toast } from "sonner";
 
 // Comprehensive global airport database (IATA + Arabic names)
@@ -189,6 +191,8 @@ function localToday() {
 }
 
 export default function FlightsPage() {
+    const { country } = useCountry();
+    const flightCurrency = currencyForCountry(country)?.code || "SAR";
     const [from, setFrom] = useState("RUH");
     const [to, setTo] = useState("DXB");
     const [date, setDate] = useState("");
@@ -202,9 +206,9 @@ export default function FlightsPage() {
         const rDay = returnDate ? yymmdd(returnDate) : "";
         // YYYY-MM-DD format for Wego/Kayak
         return {
-            skyscanner: `https://www.skyscanner.net/transport/flights/${from.toLowerCase()}/${to.toLowerCase()}/${dDay}${tripType === "round" && rDay ? `/${rDay}` : ""}/?adults=${pax}&currency=SAR&utm_source=harajplus`,
+            skyscanner: `https://www.skyscanner.net/transport/flights/${from.toLowerCase()}/${to.toLowerCase()}/${dDay}${tripType === "round" && rDay ? `/${rDay}` : ""}/?adults=${pax}&currency=${flightCurrency}&utm_source=harajplus`,
             wego: `https://www.wego.com/flights/searches/${from}-${to}${tripType === "round" && returnDate ? `-${returnDate}` : ""}-${date}/economy/${pax}adults`,
-            kayak: `https://www.kayak.com/flights/${from}-${to}/${date}${tripType === "round" && returnDate ? `/${returnDate}` : ""}/${pax}adults?currency=SAR`,
+            kayak: `https://www.kayak.com/flights/${from}-${to}/${date}${tripType === "round" && returnDate ? `/${returnDate}` : ""}/${pax}adults?currency=${flightCurrency}`,
             googleFlights: `https://www.google.com/travel/flights?q=Flights%20to%20${to}%20from%20${from}%20on%20${date}${tripType === "round" && returnDate ? `%20returning%20${returnDate}` : ""}`,
         };
     };

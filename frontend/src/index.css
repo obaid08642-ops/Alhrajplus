@@ -44,23 +44,30 @@ code {
         --bg: #F1F6FA;
         --surface: #FFFFFF;
         --surface-elevated: #E8F2FA;
-        --primary: #4FB6E6;
-        --primary-hover: #2196D9;
+        /* Functional primary is the AA-darkened brand sky: white text
+           on #4FB6E6 was 2.29:1 (WCAG AA needs 4.5:1); #0B6FA4 is
+           5.49:1 and as text on --bg 5.05:1. The bright sky survives
+           as --brand-sky for logo/splash identity surfaces. */
+        --primary: #0B6FA4;
+        --primary-hover: #095A86;
         --primary-fg: #FFFFFF;
-        --nav-bg: #4FB6E6;
-        --nav-active-bg: #2196D9;
+        --nav-bg: #0B6FA4;
+        --nav-active-bg: #095A86;
         --nav-fg: #FFFFFF;
-        --nav-inactive-fg: rgba(255,255,255,0.78);
+        --nav-inactive-fg: rgba(255,255,255,0.88);
         --focus-ring: #0F1B3A;
         --info: #2563EB;
         --secondary: #0A1128;
-        --accent: #D4AF37;
+        /* AA-darkened functional accents (gold/emerald/amber/red were
+           2.1-3.8:1 as text and under white text; these are >=4.9:1
+           both ways on white). Bright gold stays --brand-gold. */
+        --accent: #8A6D1F;
         --text: #0F172A;
         --text-muted: #475569;
         --border: #CBD5E1;
-        --success: #10B981;
-        --warning: #F59E0B;
-        --danger: #EF4444;
+        --success: #047857;
+        --warning: #B45309;
+        --danger: #B91C1C;
         /* Fixed brand identity (always-dark surfaces: splash,
            admin sidebar) — same in both themes by design. */
         --brand-navy: #0A1128;

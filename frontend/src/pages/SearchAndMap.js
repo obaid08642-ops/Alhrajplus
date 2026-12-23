@@ -1,3 +1,4 @@
+import { currencyLabelFor } from "../lib/currency";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents } from "react-leaflet";
@@ -63,8 +64,10 @@ function svgForCategory(category) {
 
 // Hologram pin: floating, glowing price chip + category SVG icon
 function buildHologramIcon({ price, currency, category }) {
-    const display = price ? Number(price).toLocaleString() : "★";
-    const sub = price ? (currency || "ر.س") : (category || "—");
+    const amount = Number(price);
+    const hasPrice = Number.isFinite(amount) && amount > 0;
+    const display = hasPrice ? amount.toLocaleString() : "★";
+    const sub = hasPrice ? (currency || "") : (category || "—");
     const svg = svgForCategory(category);
     return L.divIcon({
         className: "hologram-pin-wrap",
@@ -194,7 +197,7 @@ export function SearchPage() {
             try {
                 // Backend caps /listings at 20/page; asking for the cap
                 // makes a full page recognisable for load-more.
-                const params = { q: q || undefined, country_code: country || "SA", limit: LISTINGS_PAGE_LIMIT, sort: sortBy };
+                const params = { q: q || undefined, country_code: country || undefined, limit: LISTINGS_PAGE_LIMIT, sort: sortBy };
                 if (days) params.days = days;
                 if (categoryKey) params.category = categoryKey;
                 if (categoryKey && subcategoryKey) params.subcategory = subcategoryKey;
@@ -227,7 +230,7 @@ export function SearchPage() {
                 // Log a search event so the smart-notif worker can re-engage the user
                 // if they bounce. Fire-and-forget; ignore errors for guests / aborts.
                 if (q && q.trim().length >= 2) {
-                    api.post("/search/log", { query: q.trim(), country_code: country || "SA", results: nextItems.length }).catch(() => {});
+                    api.post("/search/log", { query: q.trim(), country_code: country || undefined, results: nextItems.length }).catch(() => {});
                     if (nextItems.length === 0) {
                         // Dialect dictionary learning from empty search.
                         api.post("/search/empty", { term: q.trim(), result_count: 0 }).catch(() => {});
@@ -540,7 +543,7 @@ function ClusterLayer({ items, onSelect }) {
         if (group.length === 1) {
             const it = group[0];
             return (
-                <Marker key={it.id} position={[lat, lng]} icon={buildHologramIcon({ price: it.price, currency: it.currency, category: it.category })} eventHandlers={{ click: () => onSelect(it) }}>
+                <Marker key={it.id} position={[lat, lng]} icon={buildHologramIcon({ price: it.price, currency: currencyLabelFor(it), category: it.category })} eventHandlers={{ click: () => onSelect(it) }}>
                     <Popup>
                         <div className="font-arabic" data-testid={`map-popup-${it.id}`}>
                             {it.images?.[0] && <img src={it.images[0]} alt={it.title || ""} width={320} height={96} decoding="async" className="w-full h-24 object-cover rounded-lg mb-2" loading="lazy" />}
