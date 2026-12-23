@@ -14,9 +14,32 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 const KEY = "hp_oauth_pending";
 const TTL_MS = 10 * 60 * 1000; // matches the backend state TTL
 const MAX_CLOCK_SKEW_MS = 60 * 1000;
+// A real marker is a short provider name, a short opaque state and
+// a timestamp. Caps keep a malformed start response or tampered
+// storage from writing/parsing a giant value on the login path.
+const MAX_STATE_LENGTH = 512;
+const MAX_PROVIDER_LENGTH = 64;
+const MAX_RAW_LENGTH = 4096;
 
 function isUsableState(value) {
-    return typeof value === "string" && value.trim().length > 0;
+    // Exact-match token: whitespace/control anywhere (including
+    // padding the callback echo will not reproduce) or a huge
+    // value can never be a state this app initiated.
+    return typeof value === "string" && value.length > 0
+        && value.length <= MAX_STATE_LENGTH
+        && !/[\s\u0000-\u001f\u007f]/.test(value);
+}
+
+function isUsableProvider(value) {
+    return typeof value === "string" && value.length > 0
+        && value.length <= MAX_PROVIDER_LENGTH
+        && !/[\s\u0000-\u001f\u007f]/.test(value);
+}
+
+async function removePending() {
+    // removeItem may throw synchronously or return a non-promise
+    // on a malformed storage shim; neither may crash the callback.
+    try { await AsyncStorage.removeItem(KEY); } catch (_) {}
 }
 
 export async function markOAuthPending(provider, state) {
@@ -25,7 +48,7 @@ export async function markOAuthPending(provider, state) {
     if (!isUsableState(state)) return;
     try {
         await AsyncStorage.setItem(KEY, JSON.stringify({
-            provider: typeof provider === "string" ? provider : null,
+            provider: isUsableProvider(provider) ? provider : null,
             state,
             ts: Date.now(),
         }));
@@ -36,13 +59,18 @@ export async function consumeOAuthPending(expectedState) {
     let raw = null;
     try { raw = await AsyncStorage.getItem(KEY); } catch (_) { return false; }
     if (!raw || !isUsableState(expectedState)) return false;
+    // Anything that is not a short string is not a marker we wrote.
+    if (typeof raw !== "string" || raw.length > MAX_RAW_LENGTH) {
+        await removePending();
+        return false;
+    }
     let parsed = null;
     try { parsed = JSON.parse(raw); } catch (_) { parsed = null; }
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        await AsyncStorage.removeItem(KEY).catch(() => {});
+        await removePending();
         return false;
     }
-    const { state, ts } = parsed;
+    const { provider, state, ts } = parsed;
     // The expiry check must fail closed on a malformed timestamp:
     // Date.now() - "abc" (or - {}) is NaN, and NaN > TTL_MS is
     // false, so a garbage/future ts used to pass as "fresh"
@@ -52,12 +80,14 @@ export async function consumeOAuthPending(expectedState) {
         ? Date.now() - ts
         : NaN;
     if (!isUsableState(state)
+        || !(provider === null || provider === undefined
+            || isUsableProvider(provider))
         || !(age >= -MAX_CLOCK_SKEW_MS && age <= TTL_MS)) {
-        await AsyncStorage.removeItem(KEY).catch(() => {});
+        await removePending();
         return false;
     }
     // A forged deep link must not burn the legitimate marker.
     if (state !== expectedState) return false;
-    await AsyncStorage.removeItem(KEY).catch(() => {});
+    await removePending();
     return true;
 }
