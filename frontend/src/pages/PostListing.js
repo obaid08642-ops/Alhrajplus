@@ -140,7 +140,7 @@ export default function PostListing() {
     const originalDisclosureRef = useRef(null);
 
     useEffect(() => {
-        if (!loading && !user) { stashPendingAction(window.localStorage, "publish", {}); nav("/login?returnTo=%2Fpost"); }
+        if (!loading && !user) { stashPendingAction(window.localStorage, "publish", {}); nav(`/login?returnTo=${encodeURIComponent(`/post${window.location.search || ""}`)}`); }
     }, [loading, user, nav]);
 
     useEffect(() => {
@@ -459,7 +459,34 @@ export default function PostListing() {
         setDraftMeta(null); draftMetaRef.current = null;
         setDraftConflict(null); setDraftState("");
         publishKeyRef.current = null;
-        setForm((f) => ({ ...f, city: "", district: "", location: {}, lat: null, lng: null }));
+        // Drafts are country-scoped: carrying the in-memory form into
+        // the new market autosaves it under the new country's draft key
+        // (clobbering that market's saved draft) and silently re-prices
+        // the same amount in the new currency. Resume the new market's
+        // own local draft, or start clean like mobile hydration does.
+        let local = null;
+        try {
+            local = JSON.parse(localStorage.getItem(
+                `hp_post_draft:${user?.id}:${activeCountryCode}:create`) || "null");
+        } catch (_) { /* storage unavailable */ }
+        if (local?.form && isMeaningfulDraft(local.form)) {
+            setForm((f) => ({ ...f, ...local.form }));
+            if (local.meta) { setDraftMeta(local.meta); draftMetaRef.current = local.meta; }
+            publishKeyRef.current = local.publishKey || null;
+            setStep(local.step === 2 || local.form.category ? 2 : 1);
+            setDraftState("saved");
+        } else {
+            setForm((f) => ({
+                ...f, category: "", subcategory: "", title: "",
+                description: "", price: "", custom_fields: {},
+                images: [], videos: [], city: "", district: "",
+                location: {}, lat: null, lng: null,
+                defects_declaration: null, listing_mode: "standard",
+                barter: null, rental_terms: null, short_video: null,
+                min_offer_amount: "",
+            }));
+            setStep(1);
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeCountryCode, editId]);
 
@@ -693,7 +720,11 @@ export default function PostListing() {
             errors.subcategory = tr("اختر الفئة الفرعية");
         }
         if (!form.title || form.title.trim().length < 4) errors.title = tr("أدخل عنوانًا من 4 أحرف على الأقل");
+        else if (form.title.length > 120) errors.title = tr("العنوان طويل جدًا (120 حرفًا كحد أقصى)");
         if (!form.description || form.description.trim().length < 5) errors.description = tr("أدخل وصفًا من 5 أحرف على الأقل");
+        // Draft sanitize truncates at 4000 silently; block instead of
+        // losing the tail of a long description without telling the user.
+        else if (form.description.length > 4000) errors.description = tr("الوصف طويل جدًا (4000 حرف كحد أقصى)");
         if (!form.city) errors.city = tr("اختر المدينة");
         if (cf.is_story && !(form.videos || []).length) {
             errors.media = tr("الستوري يحتاج فيديو");
@@ -1962,14 +1993,6 @@ export default function PostListing() {
                             className={`px-3 py-2 rounded-full text-xs font-arabic font-bold border inline-flex items-center gap-1.5 ${form.custom_fields?.is_auction ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
                             <Gavel className="w-4 h-4" /> {tr("إنشاء مزاد")}
                         </button>
-                        <button type="button" data-testid="quick-jobs" onClick={() => chooseCategory("jobs", "", {}, { stayStage1: true })}
-                            className={`px-3 py-2 rounded-full text-xs font-arabic font-bold border inline-flex items-center gap-1.5 ${form.category === "jobs" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
-                            <Briefcase className="w-4 h-4" /> {tr("وظائف")}
-                        </button>
-                        <button type="button" data-testid="quick-services" onClick={() => chooseCategory("services", "", {}, { stayStage1: true })}
-                            className={`px-3 py-2 rounded-full text-xs font-arabic font-bold border inline-flex items-center gap-1.5 ${form.category === "services" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
-                            <Wrench className="w-4 h-4" /> {tr("خدمات")}
-                        </button>
                     </div>
                     {(form.custom_fields?.is_story || form.custom_fields?.is_auction) && (
                         <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-2">
@@ -2170,7 +2193,7 @@ export default function PostListing() {
                                 <Sparkles className="w-3 h-3" /> {tr("توليد الوصف من المواصفات")}
                             </button>
                         </div>
-                        <textarea aria-label={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} data-testid="post-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} onBlur={() => setFieldErrors((e) => ({ ...e, description: form.description.trim().length >= 5 ? undefined : tr("أدخل وصفًا من 5 أحرف على الأقل") }))} rows={4} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.description ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} />
+                        <textarea aria-label={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} data-testid="post-description" maxLength={4000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} onBlur={() => setFieldErrors((e) => ({ ...e, description: form.description.trim().length >= 5 ? undefined : tr("أدخل وصفًا من 5 أحرف على الأقل") }))} rows={4} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.description ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} />
                         {fieldErrors.description && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.description}</p>}
                     </div>
 
@@ -2725,7 +2748,7 @@ export default function PostListing() {
                             data-testid="continue-no-photos-btn"
                             disabled={!form.category
                                 || (["jobs", "services"].includes(form.category) && !form.custom_fields?.post_type)
-                                || (cat?.subcategories?.length && !form.subcategory)}
+                                || (!form.custom_fields?.is_story && cat?.subcategories?.length && !form.subcategory)}
                             onClick={() => setStep(2)}
                             className="px-6 py-2.5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-bold font-arabic disabled:opacity-40 flex items-center gap-1.5 text-sm hover:bg-[var(--primary-hover)]"
                         >
