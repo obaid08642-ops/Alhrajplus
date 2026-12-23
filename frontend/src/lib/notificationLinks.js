@@ -7,57 +7,108 @@ const LISTING_TYPES = new Set([
 
 import { SITE_URL, OWN_HOSTS } from "./siteConfig";
 
+// Push payloads are small; bounds run before any scan/parse so a corrupt
+// bridge value cannot force unbounded work on the notifications screen.
+const MAX_DATA_CHARS = 16384;
+const MAX_DATA_KEYS = 100;
+const MAX_URL_CHARS = 2048;
+const MAX_ID_CHARS = 128;
+const MAX_QUERY_CHARS = 256;
+const MAX_TYPE_CHARS = 128;
+
 function isRecord(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+// One guarded read: a throwing getter is an absent field, never a crash,
+// and must not shadow a later valid candidate.
+function readGuarded(object, key) {
+  try { return isRecord(object) ? object[key] : undefined; } catch (_) { return undefined; }
+}
+
+// Bounded shallow copy: callers never receive a live reference into the
+// push payload, a throwing getter drops only its own key, and
+// prototype-polluting keys are never copied.
+function copyBounded(source, into) {
+  let keys;
+  try { keys = Object.keys(source); } catch (_) { return into; }
+  for (const key of keys.slice(0, MAX_DATA_KEYS)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    const value = readGuarded(source, key);
+    if (value !== undefined) into[key] = value;
+  }
+  return into;
+}
+
 function parseData(notification) {
-  const raw = notification?.data;
-  if (isRecord(raw)) return raw;
-  if (typeof raw === "string") {
+  const raw = readGuarded(notification, "data");
+  if (isRecord(raw)) return copyBounded(raw, {});
+  if (typeof raw === "string" && raw.length <= MAX_DATA_CHARS) {
     try {
       const parsed = JSON.parse(raw);
-      return isRecord(parsed) ? parsed : {};
+      return isRecord(parsed) ? copyBounded(parsed, {}) : {};
     } catch (_) {}
   }
   return {};
 }
 
-// Ids and search text arrive from push bridges that sometimes wrap or
-// corrupt values. Only a non-empty string or a finite number is usable;
-// an object/array/boolean candidate must not shadow a later valid one
-// or stringify into the route as "[object Object]".
-function firstScalar(...candidates) {
+// Ids arrive from push bridges that sometimes wrap or corrupt values.
+// Only a trimmed, space/control-free bounded string or a positive safe
+// integer is usable; an unsafe/float/negative number or a huge string
+// must not shadow a later valid candidate or enter the route.
+function firstId(...candidates) {
   for (const candidate of candidates) {
-    if (typeof candidate === "string" && candidate) return candidate;
-    if (typeof candidate === "number" && Number.isFinite(candidate)) return String(candidate);
+    if (typeof candidate === "string") {
+      const value = candidate.trim();
+      if (value && value.length <= MAX_ID_CHARS && !/[\s\u0000-\u001f\u007f]/.test(value)) return value;
+    }
+    if (typeof candidate === "number" && Number.isSafeInteger(candidate) && candidate > 0) {
+      return String(candidate);
+    }
+  }
+  return "";
+}
+
+// Search text may contain spaces, but stays bounded and control-free.
+function firstQuery(...candidates) {
+  for (const candidate of candidates) {
+    if (typeof candidate === "string") {
+      const value = candidate.trim();
+      if (value && value.length <= MAX_QUERY_CHARS && !/[\u0000-\u001f\u007f]/.test(value)) return value;
+    }
+    if (typeof candidate === "number" && Number.isSafeInteger(candidate)) return String(candidate);
   }
   return "";
 }
 
 function firstString(...candidates) {
   for (const candidate of candidates) {
-    if (typeof candidate === "string" && candidate) return candidate;
+    if (typeof candidate === "string") {
+      const value = candidate.trim();
+      if (value && value.length <= MAX_TYPE_CHARS) return value;
+    }
   }
   return "";
 }
 
 function internalize(url) {
-  if (!url || typeof url !== "string") return "";
+  if (!url || typeof url !== "string" || url.length > MAX_URL_CHARS) return "";
   // WHATWG URL parsing strips tab/newline/CR anywhere in the string and
   // treats backslashes as slashes for special schemes, so "//host",
-  // "/\host", "\\host" and "/<tab>/host" are protocol-relative EXTERNAL
+  // "/\\host", "\\\\host" and "/<tab>/host" are protocol-relative EXTERNAL
   // URLs despite the leading slash — never internal paths. Reject them
   // instead of letting the leading-slash shortcut bypass the host check.
+  // Any other control character or backslash is likewise not a route.
   const value = url.replace(/[\t\n\r]/g, "").trim();
-  if (/^[/\\][/\\]/.test(value)) return "";
+  if (!value || /[\\\u0000-\u001f\u007f]/.test(value)) return "";
   if (value.startsWith("/")) return value;
   try {
-    const parsed = new URL(value, globalThis.location?.origin || SITE_URL);
-    const origin = globalThis.location?.origin;
+    const origin = readGuarded(globalThis, "location")?.origin;
+    const safeOrigin = typeof origin === "string" && origin.length <= MAX_URL_CHARS ? origin : "";
+    const parsed = new URL(value, safeOrigin || SITE_URL);
     // No location origin (SSR/tests) must not internalise every host:
     // only our own hosts qualify then.
-    if ((origin && parsed.origin === origin) || OWN_HOSTS.includes(parsed.hostname)) {
+    if ((safeOrigin && parsed.origin === safeOrigin) || OWN_HOSTS.includes(parsed.hostname)) {
       return `${parsed.pathname}${parsed.search}${parsed.hash}`;
     }
   } catch (_) {}
@@ -67,27 +118,52 @@ function internalize(url) {
 export function notificationData(notification) {
   const data = parseData(notification);
   // Some push bridges wrap the original payload inside data.payload.
-  if (isRecord(data.payload)) return { ...data.payload, ...data };
+  const payload = readGuarded(data, "payload");
+  if (isRecord(payload)) return copyBounded(data, copyBounded(payload, {}));
   return data;
 }
 
 export function notificationUrl(notification) {
   const data = notificationData(notification);
-  const type = firstString(notification?.type, data.type, data.notification_type).toLowerCase();
+  const type = firstString(
+    readGuarded(notification, "type"),
+    readGuarded(data, "type"),
+    readGuarded(data, "notification_type"),
+  ).toLowerCase();
   // A malformed or external first candidate must not shadow a later
   // valid internal route from another bridge field.
   let explicit = "";
-  for (const candidate of [data.route, data.url, data.deep_link, data.link, notification?.url]) {
+  for (const candidate of [
+    readGuarded(data, "route"), readGuarded(data, "url"),
+    readGuarded(data, "deep_link"), readGuarded(data, "link"),
+    readGuarded(notification, "url"),
+  ]) {
     explicit = internalize(candidate);
     if (explicit) break;
   }
   if (explicit) return explicit;
 
-  const listingId = firstScalar(data.listing_id, data.listingId, data.ad_id, notification?.listing_id);
-  const commentId = firstScalar(data.comment_id, data.commentId, data.entity === "comment" ? data.entity_id : null);
-  const conversationId = firstScalar(data.conversation_id, data.convo_id, data.conversationId);
-  const senderId = firstScalar(data.sender_id, data.senderId, data.from_user_id, data.caller_id, data.user_id);
-  const query = firstScalar(data.query, data.search_query, data.q);
+  const listingId = firstId(
+    readGuarded(data, "listing_id"), readGuarded(data, "listingId"),
+    readGuarded(data, "ad_id"), readGuarded(notification, "listing_id"),
+  );
+  const commentId = firstId(
+    readGuarded(data, "comment_id"), readGuarded(data, "commentId"),
+    readGuarded(data, "entity") === "comment" ? readGuarded(data, "entity_id") : null,
+  );
+  const conversationId = firstId(
+    readGuarded(data, "conversation_id"), readGuarded(data, "convo_id"),
+    readGuarded(data, "conversationId"),
+  );
+  const senderId = firstId(
+    readGuarded(data, "sender_id"), readGuarded(data, "senderId"),
+    readGuarded(data, "from_user_id"), readGuarded(data, "caller_id"),
+    readGuarded(data, "user_id"),
+  );
+  const query = firstQuery(
+    readGuarded(data, "query"), readGuarded(data, "search_query"),
+    readGuarded(data, "q"),
+  );
 
   if (["new_message", "message", "chat", "incoming_call", "voice_call"].includes(type)) {
     const params = new URLSearchParams();

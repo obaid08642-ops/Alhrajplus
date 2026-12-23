@@ -3,7 +3,7 @@
 // The backend binds each OAuth state to the initiating browser with
 // an httpOnly cookie, but tokens still arrive on /auth/callback in
 // the URL fragment — and anyone can link a victim straight to
-// /auth/callback#access_token=<attacker's token>, bypassing the
+// /auth/callback#access_token=<redacted>
 // backend callback entirely. So the page that starts a flow leaves
 // a short-lived marker in sessionStorage (same tab, survives the
 // provider redirect, not writable cross-origin), and the callback
@@ -13,6 +13,8 @@ const KEY = "hp_oauth_pending";
 const TTL_MS = 10 * 60 * 1000; // matches the backend state TTL
 
 const SKEW_MS = 60 * 1000; // tolerate a small backward clock adjustment
+const MAX_PENDING_RAW = 4096;
+const MAX_BINDER_RAW = 8192;
 
 function isFresh(ts) {
     if (typeof ts !== "number" || !Number.isFinite(ts)) return false;
@@ -25,6 +27,42 @@ function isRecord(value) {
     return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+// Provider names become storage keys (binder) and marker fields, so
+// they must be short plain identifiers, never unbounded/free text.
+function isProvider(value) {
+    return typeof value === "string"
+        && /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(value);
+}
+
+function isToken(value, max) {
+    return typeof value === "string" && value.length > 0
+        && value.length <= max && !/[\s\u0000-\u001f\u007f]/.test(value);
+}
+
+function removeKey(key) {
+    try { sessionStorage.removeItem(key); } catch (_) {}
+}
+
+// Bounded read + parse: a poisoned/huge marker is removed, never
+// parsed unbounded and never left behind to fail every callback.
+function readMarker(key, maxRaw) {
+    let raw = null;
+    try { raw = sessionStorage.getItem(key); } catch (_) { return null; }
+    if (!raw) return null;
+    if (typeof raw !== "string" || raw.length > maxRaw) {
+        removeKey(key);
+        return null;
+    }
+    try {
+        const parsed = JSON.parse(raw);
+        if (!isRecord(parsed)) { removeKey(key); return null; }
+        return parsed;
+    } catch (_) {
+        removeKey(key);
+        return null;
+    }
+}
+
 // Same-site path only: an OAuth returnTo must never become an open
 // redirect, however it was supplied.
 export function sanitizeOAuthReturnTo(value) {
@@ -34,20 +72,26 @@ export function sanitizeOAuthReturnTo(value) {
     if (!path.startsWith("/") || path.startsWith("//")
         || path.includes("\\")) return null;
     if (/[\s<>"'\u0000-\u001f\u007f]/.test(path)) return null;
+    // Encoded slash/backslash/control can be decoded by a later
+    // router into "//host" or a traversal: reject, do not decode.
+    if (/%(?:2f|5c|00|01|02|03|04|05|06|07|08|09|0a|0b|0c|0d|0e|0f|10|11|12|13|14|15|16|17|18|19|1a|1b|1c|1d|1e|1f|7f)/i.test(path)) return null;
     if (path.startsWith("/login") || path.startsWith("/register")
-        || path.startsWith("/auth/")) return null;
+        || path === "/auth" || path.startsWith("/auth/")
+        || path.startsWith("/auth?") || path.startsWith("/auth#")) return null;
     return path;
 }
 
 function currentReturnTo() {
     try {
+        const search = window.location.search;
+        if (typeof search !== "string" || search.length > 4096) return null;
         return sanitizeOAuthReturnTo(
-            new URLSearchParams(window.location.search).get("returnTo"));
+            new URLSearchParams(search).get("returnTo"));
     } catch (_) { return null; }
 }
 
 export function markOAuthPending(provider, returnTo) {
-    if (typeof provider !== "string" || !provider) return;
+    if (!isProvider(provider)) return;
     // Callers on /login?returnTo=... need not thread the value through:
     // the marker captures it before the external provider redirect,
     // which is exactly where it used to be lost.
@@ -64,44 +108,40 @@ export function markOAuthPending(provider, returnTo) {
 // valid marker without one, or null when the marker is absent, stale,
 // malformed, or for another provider (login-CSRF gate).
 export function consumeOAuthPendingDestination(expectedProvider) {
-    let raw = null;
-    try { raw = sessionStorage.getItem(KEY); } catch (_) { return null; }
-    if (!raw) return null;
-    try {
-        const parsed = JSON.parse(raw);
-        if (!isRecord(parsed) || !isFresh(parsed.ts)) {
-            try { sessionStorage.removeItem(KEY); } catch (_) {}
-            return null;
-        }
-        if (expectedProvider && parsed.provider !== expectedProvider) {
-            return null;
-        }
-        try { sessionStorage.removeItem(KEY); } catch (_) {}
-        return sanitizeOAuthReturnTo(parsed.returnTo) || "/";
-    } catch (_) {
+    if (expectedProvider !== undefined && expectedProvider !== null
+        && expectedProvider !== "" && !isProvider(expectedProvider)) {
         return null;
     }
+    const parsed = readMarker(KEY, MAX_PENDING_RAW);
+    if (!parsed) return null;
+    const { provider, ts, returnTo } = parsed;
+    if (!isProvider(provider) || !isFresh(ts)) {
+        removeKey(KEY);
+        return null;
+    }
+    if (expectedProvider && provider !== expectedProvider) {
+        return null;
+    }
+    removeKey(KEY);
+    return sanitizeOAuthReturnTo(returnTo) || "/";
 }
 
 export function consumeOAuthPending(expectedProvider) {
-    let raw = null;
-    try { raw = sessionStorage.getItem(KEY); } catch (_) { return false; }
-    if (!raw) return false;
-    try {
-        const parsed = JSON.parse(raw);
-        if (!isRecord(parsed)) return false;
-        const { provider, ts } = parsed;
-        if (!isFresh(ts)) {
-            try { sessionStorage.removeItem(KEY); } catch (_) {}
-            return false;
-        }
-        // A forged callback must not burn the legitimate marker.
-        if (expectedProvider && provider !== expectedProvider) return false;
-        try { sessionStorage.removeItem(KEY); } catch (_) {}
-        return true;
-    } catch (_) {
+    if (expectedProvider !== undefined && expectedProvider !== null
+        && expectedProvider !== "" && !isProvider(expectedProvider)) {
         return false;
     }
+    const parsed = readMarker(KEY, MAX_PENDING_RAW);
+    if (!parsed) return false;
+    const { provider, ts } = parsed;
+    if (!isProvider(provider) || !isFresh(ts)) {
+        removeKey(KEY);
+        return false;
+    }
+    // A forged callback must not burn the legitimate marker.
+    if (expectedProvider && provider !== expectedProvider) return false;
+    removeKey(KEY);
+    return true;
 }
 
 // X (and the legacy Snapchat POST page) finish via a frontend page
@@ -111,9 +151,8 @@ export function consumeOAuthPending(expectedProvider) {
 const binderKey = (provider) => `hp_oauth_binder_${provider}`;
 
 export function storeOAuthBinder(provider, state, binder) {
-    if (typeof provider !== "string" || !provider
-        || typeof state !== "string" || !state
-        || typeof binder !== "string" || !binder) return;
+    if (!isProvider(provider) || !isToken(state, 512)
+        || !isToken(binder, 2048)) return;
     try {
         sessionStorage.setItem(binderKey(provider),
             JSON.stringify({ state, binder, ts: Date.now() }));
@@ -121,22 +160,19 @@ export function storeOAuthBinder(provider, state, binder) {
 }
 
 export function consumeOAuthBinder(provider, expectedState) {
-    if (typeof provider !== "string" || !provider) return null;
-    let raw = null;
-    try { raw = sessionStorage.getItem(binderKey(provider)); } catch (_) { return null; }
-    if (!raw) return null;
-    try {
-        const parsed = JSON.parse(raw);
-        if (!isRecord(parsed)) return null;
-        const { state, binder, ts } = parsed;
-        if (!isFresh(ts)) {
-            try { sessionStorage.removeItem(binderKey(provider)); } catch (_) {}
-            return null;
-        }
-        if (expectedState && state !== expectedState) return null;
-        try { sessionStorage.removeItem(binderKey(provider)); } catch (_) {}
-        return typeof binder === "string" && binder ? binder : null;
-    } catch (_) {
+    if (!isProvider(provider)) return null;
+    // A missing/malformed expected state must never widen the gate
+    // to "any state"; fail closed without burning the marker.
+    if (!isToken(expectedState, 512)) return null;
+    const key = binderKey(provider);
+    const parsed = readMarker(key, MAX_BINDER_RAW);
+    if (!parsed) return null;
+    const { state, binder, ts } = parsed;
+    if (!isFresh(ts) || !isToken(state, 512) || !isToken(binder, 2048)) {
+        removeKey(key);
         return null;
     }
+    if (state !== expectedState) return null;
+    removeKey(key);
+    return binder;
 }
