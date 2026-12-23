@@ -26,7 +26,19 @@ appId: com.harajplus.app
 - assertVisible:
     id: "home-lang-opt-en"
 - takeScreenshot: guest-home-lang-sheet
-- pressKey: Back
+# Android hardware Back does not exist on iOS: keep it Android-only,
+# use the iOS equivalent (edge-swipe back / backdrop tap / hide keyboard).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: 50%, 10%
 - extendedWaitUntil:
     visible:
       id: "home-search-box"
@@ -51,7 +63,20 @@ appId: com.harajplus.app
       id: "deals-screen"
     timeout: 60000
 - takeScreenshot: guest-home-quick-deals
-- pressKey: Back
+# Android hardware Back does not exist on iOS: keep it Android-only,
+# use the iOS equivalent (edge-swipe back / backdrop tap / hide keyboard).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 0%, 50%
+          end: 90%, 50%
 - extendedWaitUntil:
     visible:
       id: "home-search-box"
