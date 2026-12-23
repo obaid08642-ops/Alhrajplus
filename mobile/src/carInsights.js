@@ -6,10 +6,25 @@
 // (year from 1920, mileage 0..5,000,000 km, cost 0..100,000,000), and a
 // service date must be a real calendar date not beyond tomorrow
 // (backend rejects record dates more than one day in the future).
+// Every field read is getter-guarded and every scan is capped: a
+// malformed payload must degrade to null/hidden, never crash the
+// screen, hang it on a huge list/string, or surface a fake date/cost.
+const MAX_RECORDS = 10000;
+const MAX_NUMBER_TEXT = 32;
+const MAX_DATE_TEXT = 64;
+
+function safeGet(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+}
+
 function cleanNumber(value, lo, hi, integer = false) {
     let num;
     if (typeof value === "number") num = value;
-    else if (typeof value === "string"
+    else if (typeof value === "string" && value.length <= MAX_NUMBER_TEXT
         && /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(value.trim())) {
         num = Number(value.trim());
     } else return null;
@@ -18,36 +33,75 @@ function cleanNumber(value, lo, hi, integer = false) {
 }
 
 function validServiceDate(value, now) {
-    if (typeof value !== "string") return null;
+    if (typeof value !== "string" || value.length > MAX_DATE_TEXT) return null;
     const text = value.trim();
-    const day = text.slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}($|[T ])/.test(text)) return null;
+    // Date only, or a real ISO time -- "2025-01-01Tgarbage" and
+    // "2025-01-01 99:99" used to pass on the date prefix alone and
+    // be shown verbatim as the last-service date.
+    const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})?)?$/
+        .exec(text);
+    if (!match) return null;
+    const [, day, hh, mm, ss, tz] = match;
+    if (hh !== undefined
+        && (Number(hh) > 23 || Number(mm) > 59 || Number(ss || 0) > 59)) {
+        return null;
+    }
     const parsed = new Date(`${day}T00:00:00Z`);
     if (Number.isNaN(parsed.getTime())
         || parsed.toISOString().slice(0, 10) !== day) return null;
     const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     if (day > tomorrow.toISOString().slice(0, 10)) return null;
+    if (hh !== undefined && tz !== undefined) {
+        // A zoned datetime more than one day ahead is beyond the
+        // backend window even when its calendar day is only
+        // "tomorrow". Naive times keep the calendar-day rule, since
+        // their zone is the device's, not UTC.
+        const instant = new Date(text.replace(" ", "T"));
+        if (!Number.isNaN(instant.getTime())
+            && instant.getTime() > now.getTime() + 24 * 60 * 60 * 1000) {
+            return null;
+        }
+    }
     return text;
 }
 
 export function carInsights(car, now = new Date()) {
     if (!car || typeof car !== "object" || Array.isArray(car)) return null;
-    const at = now instanceof Date && Number.isFinite(now.getTime())
-        ? now : new Date();
-    const year = cleanNumber(car.year, 1920, at.getFullYear() + 1, true);
-    const mileage = cleanNumber(car.mileage_km, 0, 5_000_000, true);
+    let at = new Date();
+    try {
+        if (now instanceof Date && Number.isFinite(now.getTime())) at = now;
+    } catch (_) { /* keep the fresh date */ }
+    const year = cleanNumber(safeGet(car, "year"), 1920, at.getFullYear() + 1, true);
+    const mileage = cleanNumber(safeGet(car, "mileage_km"), 0, 5_000_000, true);
     const ageYears = year && year <= at.getFullYear()
         ? Math.max(1, at.getFullYear() - year + 1) : null;
-    const records = (Array.isArray(car.records) ? car.records : [])
-        .filter((r) => r && typeof r === "object" && !Array.isArray(r));
-    const serviceDates = records.filter((r) => r.kind === "service")
-        .map((r) => validServiceDate(r.date, at)).filter(Boolean).sort();
-    const summary = car.summary && typeof car.summary === "object"
-        && !Array.isArray(car.summary) ? car.summary : {};
+    const rawRecords = safeGet(car, "records");
+    const records = [];
+    if (Array.isArray(rawRecords)) {
+        const limit = Math.min(rawRecords.length, MAX_RECORDS);
+        for (let i = 0; i < limit; i += 1) {
+            let record;
+            try {
+                record = rawRecords[i];
+            } catch (_) {
+                continue;
+            }
+            if (record && typeof record === "object" && !Array.isArray(record)) {
+                records.push(record);
+            }
+        }
+    }
+    const serviceDates = records
+        .filter((r) => safeGet(r, "kind") === "service")
+        .map((r) => validServiceDate(safeGet(r, "date"), at))
+        .filter(Boolean).sort();
+    const rawSummary = safeGet(car, "summary");
+    const summary = rawSummary && typeof rawSummary === "object"
+        && !Array.isArray(rawSummary) ? rawSummary : {};
     const lastService = serviceDates.pop()
-        || validServiceDate(summary.last_service_date, at);
+        || validServiceDate(safeGet(summary, "last_service_date"), at);
     const costs = records
-        .map((r) => cleanNumber(r.cost, 0, 100_000_000))
+        .map((r) => cleanNumber(safeGet(r, "cost"), 0, 100_000_000))
         .filter((c) => c !== null && c > 0);
     return {
         ageYears,
