@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, BellOff, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { tr } from "@/contexts/I18nContext";
 import { isWebPushSupported, getWebPushStatus, subscribeWebPush, unsubscribeWebPush, sendTestPush, getWebPushUnsupportedReason } from "@/lib/webPush";
@@ -48,9 +48,11 @@ function isPrefOn(value) {
 
 function normalizePrefs(data) {
     if (!isPlainObject(data)) return null;
-    const next = { ...data };
+    // Keep only known keys: an unbounded/malformed payload must not be
+    // spread back to the server or retained in state.
+    const next = {};
     for (const { key } of PREF_KEYS) {
-        if (key in next) next[key] = isPrefOn(next[key]);
+        if (Object.prototype.hasOwnProperty.call(data, key)) next[key] = isPrefOn(data[key]);
     }
     return next;
 }
@@ -84,6 +86,13 @@ export default function NotificationsPanel() {
     const [busy, setBusy] = useState(false);
     const [prefs, setPrefs] = useState(null);
     const [msg, setMsg] = useState("");
+    const busyRef = useRef(false);
+    const togglingRef = useRef(new Set());
+    const mountedRef = useRef(true);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+    }, []);
 
     const refreshStatus = async (isCancelled) => {
         try {
@@ -97,13 +106,17 @@ export default function NotificationsPanel() {
     useEffect(() => {
         let cancelled = false;
         if (supported) refreshStatus(() => cancelled);
-        api.get("/push/preferences")
-            .then(({ data }) => { if (!cancelled) setPrefs(normalizePrefs(data)); })
+        let pending;
+        try { pending = api.get("/push/preferences"); } catch (_) { pending = null; }
+        Promise.resolve(pending)
+            .then((res) => { if (!cancelled) setPrefs(normalizePrefs(res?.data)); })
             .catch(() => {});
         return () => { cancelled = true; };
     }, [supported]);
 
     const enable = async () => {
+        if (busyRef.current) return;
+        busyRef.current = true;
         setBusy(true); setMsg("");
         try {
             const r = safePushResult(await subscribeWebPush());
@@ -115,11 +128,14 @@ export default function NotificationsPanel() {
         } catch (err) {
             setMsg(tr("❌ تعذّر التفعيل: ") + safeReason(err?.message));
         } finally {
-            setBusy(false);
+            busyRef.current = false;
+            if (mountedRef.current) setBusy(false);
         }
     };
 
     const disable = async () => {
+        if (busyRef.current) return;
+        busyRef.current = true;
         setBusy(true); setMsg("");
         try {
             await unsubscribeWebPush();
@@ -128,11 +144,14 @@ export default function NotificationsPanel() {
         } catch (_) {
             setMsg(tr("تعذر حفظ التفضيل — حاول مجدداً"));
         } finally {
-            setBusy(false);
+            busyRef.current = false;
+            if (mountedRef.current) setBusy(false);
         }
     };
 
     const testIt = async () => {
+        if (busyRef.current) return;
+        busyRef.current = true;
         setBusy(true); setMsg("");
         try {
             const r = safePushResult(await sendTestPush());
@@ -140,20 +159,32 @@ export default function NotificationsPanel() {
         } catch (err) {
             setMsg(tr("❌ تعذّر الإرسال: ") + safeReason(err?.message));
         } finally {
-            setBusy(false);
+            busyRef.current = false;
+            if (mountedRef.current) setBusy(false);
         }
     };
 
     const togglePref = async (key) => {
         if (!isPlainObject(prefs) || !PREF_KEYS.some((p) => p.key === key)) return;
+        if (togglingRef.current.has(key)) return;
+        togglingRef.current.add(key);
         const prevValue = !!prefs[key];
         const nextValue = !prevValue;
         setPrefs((cur) => (isPlainObject(cur) ? { ...cur, [key]: nextValue } : cur));
-        try { await api.put("/push/preferences", { [key]: nextValue }); }
-        catch (_) {
-            // Revert only this key so a concurrent toggle is not clobbered.
-            setPrefs((cur) => (isPlainObject(cur) ? { ...cur, [key]: prevValue } : cur));
-            setMsg(tr("تعذر حفظ التفضيل — حاول مجدداً"));
+        try {
+            let pending;
+            try { pending = api.put("/push/preferences", { [key]: nextValue }); }
+            catch (err) { pending = Promise.reject(err); }
+            await pending;
+        } catch (_) {
+            // Revert only if nobody changed this key meanwhile.
+            if (mountedRef.current) {
+                setPrefs((cur) => (isPlainObject(cur) && cur[key] === nextValue
+                    ? { ...cur, [key]: prevValue } : cur));
+                setMsg(tr("تعذر حفظ التفضيل — حاول مجدداً"));
+            }
+        } finally {
+            togglingRef.current.delete(key);
         }
     };
 
@@ -188,20 +219,20 @@ export default function NotificationsPanel() {
                     </div>
                     {supported && status === "subscribed" ? (
                         <div className="flex gap-2">
-                            <button data-testid="webpush-test" onClick={testIt} disabled={busy} className="px-3 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border)] text-xs font-bold text-[var(--text)] hover:border-[var(--primary)]">
+                            <button type="button" data-testid="webpush-test" onClick={testIt} disabled={busy} className="min-h-12 px-4 py-2 rounded-full bg-[var(--surface)] border border-[var(--border)] text-xs font-bold text-[var(--text)] hover:border-[var(--primary)]">
                                 {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : tr("اختبار")}
                             </button>
-                            <button data-testid="webpush-disable" onClick={disable} disabled={busy} className="px-3 py-1.5 rounded-full bg-red-500/10 text-red-600 text-xs font-bold border border-red-500/30">
+                            <button type="button" data-testid="webpush-disable" onClick={disable} disabled={busy} className="min-h-12 px-4 py-2 rounded-full bg-red-500/10 text-red-600 text-xs font-bold border border-red-500/30">
                                 {tr("إيقاف")}
                             </button>
                         </div>
                     ) : supported && status !== "denied" ? (
-                        <button data-testid="webpush-enable" onClick={enable} disabled={busy} className="px-3 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-bold disabled:opacity-50">
+                        <button type="button" data-testid="webpush-enable" onClick={enable} disabled={busy} className="min-h-12 px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-bold disabled:opacity-50">
                             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : tr("تفعيل")}
                         </button>
                     ) : null}
                 </div>
-                {msg && <div className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body">{msg}</div>}
+                {msg && <div role="status" aria-live="polite" className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body">{msg}</div>}
             </div>
 
             {/* Per-type prefs */}
@@ -209,15 +240,17 @@ export default function NotificationsPanel() {
                 <div className="space-y-1.5">
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body mb-2">{tr("اختر أنواع الإشعارات التي تريد استلامها:")}</div>
                     {PREF_KEYS.map((p) => (
-                        <label key={p.key} data-testid={`pref-${p.key}`} className="flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-[var(--surface-elevated)] cursor-pointer">
+                        <label key={p.key} data-testid={`pref-${p.key}`} className="flex min-h-12 items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-[var(--surface-elevated)] cursor-pointer">
                             <span className="font-arabic-body text-sm text-[var(--text)]">{tr(p.label)}</span>
                             <button
                                 type="button"
                                 onClick={() => togglePref(p.key)}
                                 data-testid={`pref-toggle-${p.key}`}
-                                role="switch" aria-checked={!!prefs[p.key]} aria-label={tr(p.label)} className={`relative w-11 h-6 rounded-full transition-all shrink-0 ${prefs[p.key] ? "bg-[var(--primary)]" : "bg-[var(--border)]"}`}
+                                role="switch" aria-checked={!!prefs[p.key]} aria-label={tr(p.label)} className="relative flex h-12 w-14 shrink-0 items-center justify-center rounded-full"
                             >
-                                <span className={`absolute top-0.5 ${prefs[p.key] ? "start-0.5" : "start-[22px]"} w-5 h-5 bg-white rounded-full transition-all shadow`}></span>
+                                <span className={`relative block h-6 w-11 rounded-full transition-all ${prefs[p.key] ? "bg-[var(--primary)]" : "bg-[var(--border)]"}`}>
+                                    <span className={`absolute top-0.5 ${prefs[p.key] ? "start-0.5" : "start-[22px]"} h-5 w-5 rounded-full bg-white shadow transition-all`}></span>
+                                </span>
                             </button>
                         </label>
                     ))}

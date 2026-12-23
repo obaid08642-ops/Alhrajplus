@@ -1592,17 +1592,17 @@ function ChatThread({
             {/* Image preview before send */}
             {pendingImage ? <Modal visible transparent animationType="fade" onRequestClose={() => setPendingImage(null)}>
                 <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", padding: 16 }} testID="chat-image-preview">
-                    <Image source={{ uri: pendingImage.uri }} style={{ width: "100%", height: "62%", borderRadius: 16 }} resizeMode="contain" />
+                    <Image source={{ uri: pendingImage.uri }} style={{ width: "100%", height: "62%", borderRadius: 16 }} resizeMode="contain" accessible accessibilityLabel={t("عرض الصورة")} />
                     <TextInput value={imageCaption} onChangeText={setImageCaption} testID="chat-image-caption"
                         accessibilityLabel={t("تعليق على الصورة")} placeholder={t("تعليق على الصورة")}
                         placeholderTextColor="#94A3B8" maxLength={1000}
                         style={{ marginTop: 14, borderWidth: 1, borderColor: "#334155", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: "#fff" }} />
                     <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
-                        <TouchableOpacity onPress={() => setPendingImage(null)} testID="chat-image-preview-cancel"
+                        <TouchableOpacity onPress={() => setPendingImage(null)} testID="chat-image-preview-cancel" accessibilityRole="button" accessibilityLabel={t("إلغاء")}
                             style={{ flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: "#475569", alignItems: "center", justifyContent: "center" }}>
                             <Text style={{ color: "#fff", fontWeight: "800" }}>{t("إلغاء")}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={confirmSendImage} disabled={uploading} testID="chat-image-preview-send"
+                        <TouchableOpacity onPress={confirmSendImage} disabled={uploading} testID="chat-image-preview-send" accessibilityRole="button" accessibilityLabel={t("إرسال")} accessibilityState={{ disabled: uploading, busy: uploading }}
                             style={{ flex: 1, minHeight: 48, borderRadius: 12, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", opacity: uploading ? 0.5 : 1 }}>
                             <Text style={{ color: "#fff", fontWeight: "900" }}>{t("إرسال")}</Text>
                         </TouchableOpacity>

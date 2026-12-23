@@ -12,12 +12,17 @@ import { toast } from "sonner";
 // country isolation; hidden listings leave only this user's
 // search/discovery/recommended feeds in this market).
 
-const errText = (e, fallback) =>
-    (typeof e?.response?.data?.detail === "string"
-        ? e.response.data.detail : fallback);
+const cleanText = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, max) : "");
+const errText = (e, fallback) => cleanText(e?.response?.data?.detail, 200) || fallback;
+const safeId = (v) => {
+    if (typeof v === "number") return Number.isSafeInteger(v) && v > 0 ? String(v) : "";
+    const s = cleanText(v, 128);
+    return s && !/[\s/?#\\]/.test(s) ? s : "";
+};
+const safeScope = (v) => (/^[a-z][a-z0-9_]{0,31}$/.test(typeof v === "string" ? v : "") ? v : "");
 
 const detailBtnCls = (active) =>
-    `w-full mb-2.5 rounded-xl py-2.5 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-all disabled:opacity-50 ${active
+    `w-full min-h-[48px] mb-2.5 rounded-xl py-2.5 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-all disabled:opacity-50 ${active
         ? "bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-300/50"
         : "bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)]"}`;
 
@@ -33,26 +38,27 @@ export function HideListingButton({ listing, variant = "detail", onHidden, onUnh
     const nav = useNavigate();
     const [hidden, setHidden] = useState(false);
     const [busy, setBusy] = useState(false);
-    const isOwner = user && listing?.user_id === user.id;
+    const listingId = safeId(listing?.id);
+    const isOwner = !!(user && listing?.user_id != null && user.id != null && String(listing.user_id) === String(user.id));
 
     useEffect(() => {
         let cancelled = false;
-        if (variant !== "detail" || !user || !listing?.id || isOwner) {
+        if (variant !== "detail" || !user || !listingId || isOwner) {
             return undefined;
         }
-        api.get(`/hidden-listings/${listing.id}/check`).then(({ data }) => {
-            if (!cancelled) setHidden(!!data?.hidden);
+        api.get(`/hidden-listings/${encodeURIComponent(listingId)}/check`).then(({ data }) => {
+            if (!cancelled) setHidden(data?.hidden === true);
         }).catch(() => { if (!cancelled) setHidden(false); });
         return () => { cancelled = true; };
-    }, [variant, user, listing?.id, isOwner]);
+    }, [variant, user, listingId, isOwner]);
 
-    if (!listing?.id || isOwner) return null;
+    if (!listingId || isOwner) return null;
     if (variant === "card" && !user) return null;
 
     const unhide = async () => {
-        await api.delete(`/hidden-listings/${listing.id}`);
+        await api.delete(`/hidden-listings/${encodeURIComponent(listingId)}`);
         setHidden(false);
-        onUnhidden?.();
+        if (typeof onUnhidden === "function") onUnhidden();
     };
 
     const toggle = async (e) => {
@@ -65,9 +71,9 @@ export function HideListingButton({ listing, variant = "detail", onHidden, onUnh
                 await unhide();
                 toast.success(tr("إظهار الإعلان"));
             } else {
-                await api.post(`/hidden-listings/${listing.id}`);
+                await api.post(`/hidden-listings/${encodeURIComponent(listingId)}`);
                 setHidden(true);
-                onHidden?.();
+                if (typeof onHidden === "function") onHidden();
                 toast.success(tr("تم إخفاء الإعلان"), {
                     description: tr("لن يظهر هذا الإعلان في نتائجك بعد الآن"),
                     action: {
@@ -83,19 +89,19 @@ export function HideListingButton({ listing, variant = "detail", onHidden, onUnh
 
     if (variant === "card") {
         return (
-            <button onClick={toggle} disabled={busy}
-                data-testid={`hide-btn-${listing.id}`}
+            <button type="button" onClick={toggle} disabled={busy}
+                data-testid={`hide-btn-${listingId}`}
                 aria-label={tr("غير مهتم")} title={tr("غير مهتم")}
-                className="absolute top-11 end-2 w-8 h-8 rounded-full bg-white/85 hover:bg-white flex items-center justify-center shadow-md backdrop-blur disabled:opacity-50">
-                <EyeOff className="w-3.5 h-3.5 text-[var(--secondary)]" />
+                className="absolute top-16 end-2 w-12 h-12 rounded-full bg-white/85 hover:bg-white flex items-center justify-center shadow-md backdrop-blur disabled:opacity-50">
+                <EyeOff aria-hidden="true" className="w-4 h-4 text-[var(--secondary)]" />
             </button>
         );
     }
     return (
-        <button onClick={toggle} disabled={busy}
-            data-testid={`hide-listing-btn-${variant}`}
+        <button type="button" onClick={toggle} disabled={busy}
+            data-testid={`hide-listing-btn-${variant === "card" ? "card" : "detail"}`}
             aria-pressed={hidden} className={detailBtnCls(hidden)}>
-            {hidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+            {hidden ? <Eye aria-hidden="true" className="w-3.5 h-3.5" /> : <EyeOff aria-hidden="true" className="w-3.5 h-3.5" />}
             {hidden ? tr("إظهار الإعلان") : tr("غير مهتم")}
         </button>
     );
@@ -106,25 +112,29 @@ export function HideListingButton({ listing, variant = "detail", onHidden, onUnh
  * search. Pass initialMuted when the parent already fetched
  * /notification-mutes (saved-search list) to avoid N requests.
  */
-export function MuteButton({ scope, targetId, label, unlabel, variant = "detail", initialMuted }) {
+export function MuteButton({ scope: rawScope, targetId: rawTargetId, label, unlabel, variant = "detail", initialMuted }) {
+    const scope = safeScope(rawScope);
+    const targetId = safeId(rawTargetId);
+    const safeLabel = cleanText(label, 120);
+    const safeUnlabel = cleanText(unlabel, 120);
     const { user } = useAuth();
     const nav = useNavigate();
-    const [muted, setMuted] = useState(!!initialMuted);
+    const [muted, setMuted] = useState(initialMuted === true);
     const [busy, setBusy] = useState(false);
 
-    useEffect(() => { setMuted(!!initialMuted); }, [initialMuted]);
+    useEffect(() => { setMuted(initialMuted === true); }, [initialMuted]);
     useEffect(() => {
         let cancelled = false;
-        if (initialMuted !== undefined || !user || !targetId) {
+        if (initialMuted !== undefined || !user || !targetId || !scope) {
             return undefined;
         }
-        api.get(`/notification-mutes/${scope}/${targetId}`).then(({ data }) => {
-            if (!cancelled) setMuted(!!data?.muted);
+        api.get(`/notification-mutes/${encodeURIComponent(scope)}/${encodeURIComponent(targetId)}`).then(({ data }) => {
+            if (!cancelled) setMuted(data?.muted === true);
         }).catch(() => { if (!cancelled) setMuted(false); });
         return () => { cancelled = true; };
     }, [initialMuted, user, scope, targetId]);
 
-    if (!targetId) return null;
+    if (!targetId || !scope) return null;
 
     const toggle = async (e) => {
         e?.preventDefault(); e?.stopPropagation();
@@ -133,7 +143,7 @@ export function MuteButton({ scope, targetId, label, unlabel, variant = "detail"
         setBusy(true);
         try {
             if (muted) {
-                await api.delete(`/notification-mutes/${scope}/${targetId}`);
+                await api.delete(`/notification-mutes/${encodeURIComponent(scope)}/${encodeURIComponent(targetId)}`);
                 setMuted(false);
                 toast.success(tr("تم إلغاء كتم الإشعارات"));
             } else {
@@ -148,19 +158,19 @@ export function MuteButton({ scope, targetId, label, unlabel, variant = "detail"
 
     if (variant === "inline") {
         return (
-            <button onClick={toggle} disabled={busy}
+            <button type="button" onClick={toggle} disabled={busy}
                 data-testid={`mute-${scope}-${targetId}`}
-                aria-pressed={muted}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50 ${muted ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-200" : "bg-[var(--primary)]/10 text-[var(--primary)]"}`}>
-                <BellOff className="w-3.5 h-3.5" />{muted ? unlabel : label}
+                aria-pressed={muted} aria-label={muted ? safeUnlabel : safeLabel}
+                className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50 ${muted ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-200" : "bg-[var(--primary)]/10 text-[var(--primary)]"}`}>
+                <BellOff aria-hidden="true" className="w-3.5 h-3.5" />{muted ? safeUnlabel : safeLabel}
             </button>
         );
     }
     return (
-        <button onClick={toggle} disabled={busy}
-            data-testid={`mute-${scope}-btn-${variant}`}
-            aria-pressed={muted} className={detailBtnCls(muted)}>
-            <BellOff className="w-3.5 h-3.5" /> {muted ? unlabel : label}
+        <button type="button" onClick={toggle} disabled={busy}
+            data-testid={`mute-${scope}-btn-${variant === "inline" ? "inline" : "detail"}`}
+            aria-pressed={muted} aria-label={muted ? safeUnlabel : safeLabel} className={detailBtnCls(muted)}>
+            <BellOff aria-hidden="true" className="w-3.5 h-3.5" /> {muted ? safeUnlabel : safeLabel}
         </button>
     );
 }

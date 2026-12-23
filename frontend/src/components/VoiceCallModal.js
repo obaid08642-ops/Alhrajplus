@@ -7,12 +7,73 @@ import VideoCallPanel from "@/components/VideoCallPanel";
 const DEFAULT_ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
 
 // Mirrors backend chat_upgrade.classify_call_quality thresholds.
+// No valid metric means unknown (null), never a fake "good" badge;
+// negative/out-of-range samples are invalid, not excellent.
 export function classifyCallQuality(lossPct, jitterMs, rttMs) {
-    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-    const [loss, jitter, rtt] = [num(lossPct), num(jitterMs), num(rttMs)];
+    const num = (v, max) => (typeof v === "number" && Number.isFinite(v)
+        && v >= 0 && v <= max ? v : null);
+    const loss = num(lossPct, 100);
+    const jitter = num(jitterMs, 10000);
+    const rtt = num(rttMs, 60000);
+    if (loss === null && jitter === null && rtt === null) return null;
     if ((loss !== null && loss >= 8) || (jitter !== null && jitter >= 80) || (rtt !== null && rtt >= 600)) return "poor";
     if ((loss !== null && loss >= 3) || (jitter !== null && jitter >= 40) || (rtt !== null && rtt >= 300)) return "fair";
     return "good";
+}
+
+// Malformed-payload guards: props, socket events, ICE/SDP payloads and
+// stats may be null, objects, duplicated, or oversized.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const safeId = (v) => (typeof v === "string" ? v.trim().slice(0, 128)
+    : typeof v === "number" && Number.isFinite(v) ? String(v).slice(0, 128) : "");
+function normPerson(raw) {
+    if (!isRecord(raw)) return { id: "", name: "" };
+    return { id: safeId(raw.id), name: safeText(raw.name) };
+}
+function normIceServers(raw) {
+    const out = [];
+    for (const entry of Array.isArray(raw) ? raw : []) {
+        if (!isRecord(entry)) continue;
+        const urls = (Array.isArray(entry.urls) ? entry.urls : [entry.urls])
+            .filter((u) => typeof u === "string" && u.trim())
+            .map((u) => u.trim().slice(0, 500)).slice(0, 5);
+        if (!urls.length) continue;
+        const server = { urls: urls.length === 1 ? urls[0] : urls };
+        if (typeof entry.username === "string" && entry.username) {
+            server.username = entry.username.slice(0, 256);
+        }
+        if (typeof entry.credential === "string" && entry.credential) {
+            server.credential = entry.credential.slice(0, 256);
+        }
+        out.push(server);
+        if (out.length >= 10) break;
+    }
+    return out;
+}
+function normSdp(raw) {
+    if (!isRecord(raw)) return null;
+    if (!["offer", "answer", "pranswer", "rollback"].includes(raw.type)) return null;
+    if (raw.type !== "rollback" && typeof raw.sdp !== "string") return null;
+    return { type: raw.type,
+        sdp: typeof raw.sdp === "string" ? raw.sdp.slice(0, 65536) : "" };
+}
+function normCandidate(raw) {
+    if (!isRecord(raw) || typeof raw.candidate !== "string"
+        || !raw.candidate) return null;
+    const out = { candidate: raw.candidate.slice(0, 2048) };
+    if (typeof raw.sdpMid === "string") out.sdpMid = raw.sdpMid.slice(0, 64);
+    if (Number.isInteger(raw.sdpMLineIndex)
+        && raw.sdpMLineIndex >= 0 && raw.sdpMLineIndex <= 1000) {
+        out.sdpMLineIndex = raw.sdpMLineIndex;
+    }
+    if (typeof raw.usernameFragment === "string") {
+        out.usernameFragment = raw.usernameFragment.slice(0, 256);
+    }
+    return out;
+}
+function sendSignal(socket, payload) {
+    if (!isRecord(socket) || typeof socket.send !== "function") return false;
+    try { socket.send(payload); return true; } catch (_) { return false; }
 }
 
 function makeCallId() {
@@ -22,10 +83,14 @@ function makeCallId() {
 // Server/user payloads are not trusted shapes: a non-string name rendered
 // directly crashes React, so names degrade to empty instead.
 function safeText(v) {
-    return typeof v === "string" && v.trim() ? v : "";
+    return typeof v === "string" ? v.trim().slice(0, 100) : "";
 }
 
-function CallControl({ label, onClick, children, tone = "neutral", disabled = false }) {
+function CallControl(props) {
+    const label = safeText(props?.label);
+    const { onClick, children } = isRecord(props) ? props : {};
+    const tone = typeof props?.tone === "string" ? props.tone : "neutral";
+    const disabled = props?.disabled === true;
     const tones = {
         neutral: "bg-white/10 text-white hover:bg-white/15",
         active: "bg-[#8bd9f4] text-[#07152f] hover:bg-[#a8e7fb]",
@@ -35,11 +100,21 @@ function CallControl({ label, onClick, children, tone = "neutral", disabled = fa
     const handler = typeof onClick === "function" ? onClick : undefined;
     return <button type="button" onClick={handler} disabled={disabled || !handler} className={`h-20 rounded-[22px] ${tones[tone] || tones.neutral} disabled:opacity-40 transition-colors flex flex-col items-center justify-center gap-1.5 shadow-lg`} aria-label={label}>
         {children}
-        <span className="text-[11px] font-semibold">{label}</span>
+        <span className="text-xs font-semibold">{label}</span>
     </button>;
 }
 
-export default function VoiceCallModal({ socket, convoId, other, user, start = false, video = false, onStarted, onActiveChange }) {
+export default function VoiceCallModal(props) {
+    const socket = isRecord(props?.socket) ? props.socket : null;
+    const convoId = safeId(props?.convoId);
+    const other = normPerson(props?.other);
+    const user = normPerson(props?.user);
+    const start = props?.start === true;
+    const video = props?.video === true;
+    const onStarted = typeof props?.onStarted === "function"
+        ? props.onStarted : null;
+    const onActiveChange = typeof props?.onActiveChange === "function"
+        ? props.onActiveChange : null;
     const [call, setCall] = useState(null);
     const [status, setStatus] = useState("idle");
     const [muted, setMuted] = useState(false);
@@ -56,7 +131,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     const [iceResponse, setIceResponse] = useState(null);
     const localVideoRef = useRef(null);
     const remoteVideoRef = useRef(null);
-    const videoMode = Boolean(video || call?.video);
+    const videoMode = video || call?.video === true;
     const roleRef = useRef(null); // "caller" drives ICE restart
     const iceRestartsRef = useRef(0);
     const callRef = useRef(null);
@@ -69,6 +144,14 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     const iceServersRef = useRef(DEFAULT_ICE_SERVERS);
     const ringContextRef = useRef(null);
     const ringTimerRef = useRef(null);
+    const buildingRef = useRef(null);
+    const generationRef = useRef(0);
+    const startingRef = useRef(false);
+    const acceptingRef = useRef(false);
+    const shareBusyRef = useRef(false);
+    const speakerBusyRef = useRef(false);
+    const socketRef = useRef(null);
+    socketRef.current = socket;
 
     const stopRing = useCallback(() => {
         if (ringTimerRef.current) clearInterval(ringTimerRef.current);
@@ -87,7 +170,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             // Browsers may create AudioContext in a suspended state after a
             // WebSocket event. Resume when policy allows; the in-call visual
             // and notification fallback remain available otherwise.
-            context.resume?.().catch(() => {});
+            try { Promise.resolve(context.resume?.()).catch(() => {}); } catch (_) {}
             const tone = () => {
                 if (context.state === "closed") return;
                 [0, 0.32].forEach((offset) => {
@@ -108,10 +191,16 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     }, [stopRing]);
 
     const cleanup = useCallback((notify = false) => {
+        generationRef.current += 1;
+        buildingRef.current = null;
+        startingRef.current = false;
+        acceptingRef.current = false;
+        shareBusyRef.current = false;
+        speakerBusyRef.current = false;
         try { screenTrackRef.current?.stop?.(); } catch (_) {}
         screenTrackRef.current = null; setSharing(false); setBlurPreview(false);
         if (notify && call?.call_id && call?.peer_id) {
-            socket?.send({ type: "call_hangup", to: call.peer_id, convo_id: call.convo_id, call_id: call.call_id });
+            sendSignal(socket, { type: "call_hangup", to: call.peer_id, convo_id: call.convo_id, call_id: call.call_id });
         }
         try { pcRef.current?.close(); } catch (_) {}
         pcRef.current = null;
@@ -137,6 +226,22 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         onActiveChange?.(false);
     }, [call, onActiveChange, socket, stopRing]);
 
+    useEffect(() => () => {
+        generationRef.current += 1;
+        const active = callRef.current;
+        if (active?.call_id && active?.peer_id) {
+            sendSignal(socketRef.current, { type: "call_hangup",
+                to: active.peer_id, convo_id: active.convo_id,
+                call_id: active.call_id });
+        }
+        try { screenTrackRef.current?.stop?.(); } catch (_) {}
+        try { pcRef.current?.close(); } catch (_) {}
+        try {
+            streamRef.current?.getTracks?.().forEach((t) => t.stop());
+        } catch (_) {}
+        stopRing();
+    }, [stopRing]);
+
     useEffect(() => {
         if (status === "calling" || status === "incoming") startRing(); else stopRing();
         return stopRing;
@@ -148,7 +253,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             return undefined;
         }
         if (!startedAtRef.current) startedAtRef.current = Date.now();
-        const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)));
+        const tick = () => setElapsed(Math.min(359999, Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000))));
         tick();
         const timer = setInterval(tick, 1000);
         return () => clearInterval(timer);
@@ -164,14 +269,23 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             try {
                 const stats = await pc.getStats();
                 let loss = null; let jitter = null; let rtt = null;
-                stats.forEach((r) => {
+                const count = (v) => (typeof v === "number"
+                    && Number.isFinite(v) && v >= 0 ? v : 0);
+                if (typeof stats?.forEach === "function") stats.forEach((r) => {
+                    if (!isRecord(r)) return;
                     if (r.type === "inbound-rtp" && r.kind === "audio") {
-                        const total = (r.packetsLost || 0) + (r.packetsReceived || 0);
-                        if (total > 0) loss = ((r.packetsLost || 0) / total) * 100;
-                        if (typeof r.jitter === "number") jitter = r.jitter * 1000;
+                        const lost = count(r.packetsLost);
+                        const total = lost + count(r.packetsReceived);
+                        if (total > 0) loss = (lost / total) * 100;
+                        if (typeof r.jitter === "number"
+                            && Number.isFinite(r.jitter) && r.jitter >= 0) {
+                            jitter = r.jitter * 1000;
+                        }
                     }
                     if (r.type === "candidate-pair" && r.state === "succeeded"
-                        && typeof r.currentRoundTripTime === "number") {
+                        && typeof r.currentRoundTripTime === "number"
+                        && Number.isFinite(r.currentRoundTripTime)
+                        && r.currentRoundTripTime >= 0) {
                         rtt = r.currentRoundTripTime * 1000;
                     }
                 });
@@ -185,21 +299,41 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
 
     const buildPeer = useCallback(async (callInfo) => {
         if (pcRef.current) return pcRef.current;
-        const wantVideo = Boolean(callInfo?.video);
+        if (buildingRef.current) return buildingRef.current;
+        const gen = generationRef.current;
+        const task = (async () => {
+        const wantVideo = callInfo?.video === true;
+        if (typeof navigator === "undefined"
+            || typeof navigator.mediaDevices?.getUserMedia !== "function") {
+            throw new Error("media-unavailable");
+        }
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: wantVideo ? { facingMode: "user" } : false });
+        if (gen !== generationRef.current) {
+            stream.getTracks().forEach((t) => t.stop());
+            throw new Error("call-ended");
+        }
         if (wantVideo && localVideoRef.current) localVideoRef.current.srcObject = stream;
         streamRef.current = stream;
         if (iceServersRef.current === DEFAULT_ICE_SERVERS) {
             try {
                 const { data } = await api.get("/voice/ice-servers");
-                setIceResponse(data || null);
-                if (Array.isArray(data?.ice_servers) && data.ice_servers.length) iceServersRef.current = data.ice_servers;
+                const servers = normIceServers(
+                    isRecord(data) ? data.ice_servers : null);
+                if (gen === generationRef.current) {
+                    setIceResponse(servers.length
+                        ? { ice_servers: servers } : null);
+                }
+                if (servers.length) iceServersRef.current = servers;
             } catch (_) { /* A direct STUN fallback remains available. */ }
+        }
+        if (gen !== generationRef.current) {
+            stream.getTracks().forEach((t) => t.stop());
+            throw new Error("call-ended");
         }
         const pc = new RTCPeerConnection({ iceServers: iceServersRef.current });
         stream.getTracks().forEach((track) => pc.addTrack(track, stream));
         pc.ontrack = (event) => {
-            const [remote] = event.streams || [];
+            const [remote] = Array.isArray(event?.streams) ? event.streams : [];
             if (audioRef.current && remote) {
                 audioRef.current.srcObject = remote;
                 audioRef.current.play?.().catch(() => {});
@@ -210,12 +344,13 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             }
         };
         pc.onicecandidate = (event) => {
-            if (event.candidate) socket?.send({
+            if (event.candidate) sendSignal(socket, {
                 type: "call_ice", to: callInfo.peer_id, convo_id: callInfo.convo_id,
                 call_id: callInfo.call_id, data: event.candidate,
             });
         };
         pc.onconnectionstatechange = async () => {
+            if (gen !== generationRef.current) return;
             if (pc.connectionState === "connected") { setStatus("connected"); setError(""); iceRestartsRef.current = 0; }
             if (pc.connectionState === "disconnected") setStatus("reconnecting");
             if (pc.connectionState === "closed") setStatus("ended");
@@ -230,7 +365,8 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
                     pc.restartIce?.();
                     const offer = await pc.createOffer({ iceRestart: true, offerToReceiveAudio: true });
                     await pc.setLocalDescription(offer);
-                    socket?.send({ type: "call_offer", to: callRef.current.peer_id, convo_id: callRef.current.convo_id, call_id: callRef.current.call_id, data: offer });
+                    if (gen !== generationRef.current) return;
+                    sendSignal(socket, { type: "call_offer", to: callRef.current.peer_id, convo_id: callRef.current.convo_id, call_id: callRef.current.call_id, data: offer });
                 } catch (_) {}
             } else if (pc.connectionState === "failed") {
                 setStatus("failed");
@@ -238,15 +374,31 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             }
         };
         pcRef.current = pc;
-        for (const candidate of pendingIceRef.current.splice(0)) {
-            try { await pc.addIceCandidate(candidate); } catch (_) {}
+        for (const candidate of pendingIceRef.current.splice(0, 50)) {
+            const norm = normCandidate(candidate);
+            if (norm) {
+                try { await pc.addIceCandidate(norm); } catch (_) {}
+            }
+        }
+        if (gen !== generationRef.current) {
+            try { pc.close(); } catch (_) {}
+            stream.getTracks().forEach((t) => t.stop());
+            if (pcRef.current === pc) pcRef.current = null;
+            throw new Error("call-ended");
         }
         return pc;
+        })();
+        buildingRef.current = task;
+        try { return await task; } finally {
+            if (buildingRef.current === task) buildingRef.current = null;
+        }
     }, [socket]);
 
     const startOutgoing = useCallback(async () => {
-        if (!other?.id || !convoId || !user?.id) return;
-        const callInfo = { call_id: makeCallId(), convo_id: convoId, peer_id: other.id, peer_name: safeText(other.name), video: Boolean(video) };
+        if (startingRef.current || callRef.current) return;
+        if (!other.id || !convoId || !user.id) return;
+        startingRef.current = true;
+        const callInfo = { call_id: makeCallId(), convo_id: convoId, peer_id: other.id, peer_name: other.name, video };
         roleRef.current = "caller";
         callRef.current = callInfo;
         setCall(callInfo);
@@ -256,15 +408,20 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         onActiveChange?.(true);
         try {
             const pc = await buildPeer(callInfo);
-            socket?.send({ type: "call_invite", to: other.id, convo_id: convoId, call_id: callInfo.call_id, data: { caller_name: safeText(user.name), video: Boolean(video) } });
-            const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: Boolean(video) });
+            if (callRef.current !== callInfo) return;
+            sendSignal(socket, { type: "call_invite", to: other.id, convo_id: convoId, call_id: callInfo.call_id, data: { caller_name: user.name, video } });
+            const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: video });
             await pc.setLocalDescription(offer);
-            socket?.send({ type: "call_offer", to: other.id, convo_id: convoId, call_id: callInfo.call_id, data: offer });
+            if (callRef.current !== callInfo) return;
+            sendSignal(socket, { type: "call_offer", to: other.id, convo_id: convoId, call_id: callInfo.call_id, data: offer });
         } catch (_) {
-            setError(tr("تعذر الوصول إلى الميكروفون أو بدء المكالمة"));
-            setStatus("failed");
-        }
-    }, [buildPeer, convoId, onActiveChange, other, socket, user, video]);
+            if (callRef.current === callInfo) {
+                setError(tr("تعذر الوصول إلى الميكروفون أو بدء المكالمة"));
+                setStatus("failed");
+            }
+        } finally { startingRef.current = false; }
+    }, [buildPeer, convoId, onActiveChange, other.id, other.name,
+        socket, user.id, user.name, video]);
 
     useEffect(() => {
         if (start && !call && status === "idle") {
@@ -274,11 +431,25 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     }, [call, onStarted, start, startOutgoing, status]);
 
     useEffect(() => {
-        if (!socket?.subscribe || !user?.id) return undefined;
+        if (!socket || typeof socket.subscribe !== "function"
+            || !user.id) return undefined;
         const acceptEvent = (event) => {
-            if (!event || event.from === user.id || (convoId && event.convo_id !== convoId)) return;
-            const info = { call_id: event.call_id, convo_id: event.convo_id, peer_id: event.from, peer_name: safeText(other?.name) || tr("مكالمة واردة"), video: event.type === "call_invite" ? Boolean(event.data?.video) : Boolean(call?.video) };
+            if (!isRecord(event)) return;
+            const from = safeId(event.from);
+            const eventCallId = safeId(event.call_id);
+            const eventConvoId = safeId(event.convo_id);
+            if (!from || !eventCallId || from === user.id) return;
+            if (convoId && eventConvoId !== convoId) return;
+            const activeId = callRef.current?.call_id || "";
+            const info = { call_id: eventCallId, convo_id: eventConvoId,
+                peer_id: from,
+                peer_name: other.name || tr("مكالمة واردة"),
+                video: event.type === "call_invite"
+                    ? isRecord(event.data) && event.data.video === true
+                    : call?.video === true };
             if (event.type === "call_invite") {
+                // Never let a second invite hijack/replace an active call.
+                if (callRef.current) return;
                 roleRef.current = "receiver";
                 callRef.current = info;
                 setCall(info);
@@ -286,86 +457,130 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
                 setMinimized(false);
                 onActiveChange?.(true);
             } else if (event.type === "call_offer") {
-                if (pcRef.current && call?.call_id === event.call_id) {
+                const sdp = normSdp(event.data);
+                if (!sdp || sdp.type !== "offer") return;
+                if (pcRef.current && activeId === eventCallId) {
                     // ICE-restart renegotiation from the caller.
                     roleRef.current = "receiver";
-                    pcRef.current.setRemoteDescription(event.data)
-                        .then(() => pcRef.current.createAnswer())
+                    const pc = pcRef.current;
+                    pc.setRemoteDescription(sdp)
+                        .then(() => pc.createAnswer())
                         .then(async (answer) => {
-                            await pcRef.current.setLocalDescription(answer);
-                            socket?.send({ type: "call_answer", to: event.from, convo_id: event.convo_id, call_id: event.call_id, data: answer });
+                            await pc.setLocalDescription(answer);
+                            if (pcRef.current !== pc) return;
+                            sendSignal(socket, { type: "call_answer", to: from, convo_id: eventConvoId, call_id: eventCallId, data: answer });
                         }).catch(() => {});
-                } else pendingOfferRef.current = event;
+                } else if (!activeId || activeId === eventCallId) {
+                    pendingOfferRef.current = { ...event, data: sdp,
+                        from, call_id: eventCallId, convo_id: eventConvoId };
+                }
             } else if (event.type === "call_ice") {
-                const candidate = event.data;
-                if (pcRef.current) pcRef.current.addIceCandidate(candidate).catch(() => {});
-                else pendingIceRef.current.push(candidate);
-            } else if (event.type === "call_answer" && pcRef.current && event.call_id === call?.call_id) {
-                pcRef.current.setRemoteDescription(event.data).then(() => setStatus("connected")).catch(() => {});
-            } else if (event.type === "call_reject" && event.call_id === call?.call_id) {
+                if (activeId && activeId !== eventCallId) return;
+                const candidate = normCandidate(event.data);
+                if (!candidate) return;
+                if (pcRef.current && activeId === eventCallId) {
+                    pcRef.current.addIceCandidate(candidate).catch(() => {});
+                } else if (pendingIceRef.current.length < 50) {
+                    pendingIceRef.current.push(candidate);
+                }
+            } else if (event.type === "call_answer" && pcRef.current
+                && eventCallId === activeId) {
+                const sdp = normSdp(event.data);
+                if (!sdp || sdp.type !== "answer") return;
+                const pc = pcRef.current;
+                pc.setRemoteDescription(sdp)
+                    .then(() => {
+                        if (pcRef.current === pc) setStatus("connected");
+                    }).catch(() => {});
+            } else if (event.type === "call_reject"
+                && eventCallId === activeId) {
                 setError(tr("تم رفض المكالمة"));
                 setStatus("failed");
                 try { pcRef.current?.close(); } catch (_) {}
                 streamRef.current?.getTracks?.().forEach((track) => track.stop());
-            } else if (event.type === "call_hangup" && event.call_id === call?.call_id) {
+            } else if (event.type === "call_hangup"
+                && eventCallId === activeId) {
                 cleanup(false);
             }
         };
-        const offs = ["call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup"].map((type) => socket.subscribe(type, acceptEvent));
-        return () => offs.forEach((off) => off?.());
-    }, [call?.call_id, cleanup, convoId, onActiveChange, other?.name, socket, user?.id]);
+        const offs = ["call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup"]
+            .map((type) => {
+                try { return socket.subscribe(type, acceptEvent); }
+                catch (_) { return null; }
+            })
+            .filter((off) => typeof off === "function");
+        return () => offs.forEach((off) => { try { off(); } catch (_) {} });
+    }, [call?.call_id, call?.video, cleanup, convoId, onActiveChange,
+        other.name, socket, user.id]);
 
     const acceptIncoming = async () => {
-        if (!call) return;
+        if (!call || acceptingRef.current) return;
+        if (callRef.current?.call_id !== call.call_id) return;
+        acceptingRef.current = true;
         setStatus("connecting");
         setError("");
         try {
             const pc = await buildPeer(call);
+            if (callRef.current?.call_id !== call.call_id) return;
             const offer = pendingOfferRef.current;
-            if (!offer) {
+            const sdp = isRecord(offer) && offer.call_id === call.call_id
+                ? normSdp(offer.data) : null;
+            if (!sdp || sdp.type !== "offer") {
                 setError(tr("انتظر عرض المكالمة ثم حاول مرة أخرى"));
                 setStatus("incoming");
                 return;
             }
-            await pc.setRemoteDescription(offer.data);
+            await pc.setRemoteDescription(sdp);
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
-            socket?.send({ type: "call_answer", to: call.peer_id, convo_id: call.convo_id, call_id: call.call_id, data: answer });
+            if (callRef.current?.call_id !== call.call_id) return;
+            pendingOfferRef.current = null;
+            sendSignal(socket, { type: "call_answer", to: call.peer_id, convo_id: call.convo_id, call_id: call.call_id, data: answer });
             setStatus("connected");
         } catch (_) {
-            setError(tr("تعذر قبول المكالمة"));
-            setStatus("failed");
-        }
+            if (callRef.current?.call_id === call.call_id) {
+                setError(tr("تعذر قبول المكالمة"));
+                setStatus("failed");
+            }
+        } finally { acceptingRef.current = false; }
     };
 
     const rejectIncoming = () => {
-        if (!call) return;
-        socket?.send({ type: "call_reject", to: call.peer_id, convo_id: call.convo_id, call_id: call.call_id, data: {} });
+        if (!call || callRef.current?.call_id !== call.call_id) return;
+        sendSignal(socket, { type: "call_reject", to: call.peer_id, convo_id: call.convo_id, call_id: call.call_id, data: {} });
         cleanup(false);
     };
 
     const toggleMute = () => {
+        const tracks = streamRef.current?.getAudioTracks?.() || [];
+        if (!tracks.length) return;
         const next = !muted;
-        streamRef.current?.getAudioTracks?.().forEach((track) => { track.enabled = !next; });
+        tracks.forEach((track) => { track.enabled = !next; });
         setMuted(next);
     };
 
     const toggleCamera = () => {
+        const tracks = streamRef.current?.getVideoTracks?.() || [];
+        if (!tracks.length) return;
         const next = !cameraOn;
-        streamRef.current?.getVideoTracks?.().forEach((track) => { track.enabled = next; });
+        tracks.forEach((track) => { track.enabled = next; });
         setCameraOn(next);
     };
 
     const switchCamera = async () => {
         const next = facing === "user" ? "environment" : "user";
         const track = streamRef.current?.getVideoTracks?.()[0];
-        try { await track?.applyConstraints?.({ facingMode: next }); setFacing(next); } catch (_) {}
+        if (!track || typeof track.applyConstraints !== "function") return;
+        try { await track.applyConstraints({ facingMode: next }); setFacing(next); } catch (_) {}
     };
 
     // Screen share: replace the outgoing video track, restore camera on
     // stop (browser chrome stop included via track.onended). Honest error
     // when getDisplayMedia is unavailable (mobile browsers).
     const toggleShare = useCallback(async () => {
+        if (shareBusyRef.current) return;
+        shareBusyRef.current = true;
+        try {
         const pc = pcRef.current;
         const sender = pc?.getSenders?.().find((x) => x.track?.kind === "video");
         if (!sender) { setError(tr("مشاركة الشاشة غير متاحة في هذا المتصفح")); return; }
@@ -380,22 +595,30 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
                 setError(tr("مشاركة الشاشة غير متاحة في هذا المتصفح")); return;
             }
             const display = await navigator.mediaDevices.getDisplayMedia({ video: true });
-            const track = display.getVideoTracks()[0];
+            const track = display.getVideoTracks?.()[0];
+            if (!track) throw new Error("no-screen-track");
             screenTrackRef.current = track;
-            track.onended = () => { toggleShareRef.current?.(); };
+            track.onended = () => {
+                if (screenTrackRef.current === track) {
+                    toggleShareRef.current?.();
+                }
+            };
             await sender.replaceTrack(track);
             setSharing(true); setError("");
         } catch (_) {
             setError(tr("تعذر بدء مشاركة الشاشة"));
         }
+        } finally { shareBusyRef.current = false; }
     }, [sharing]);
     const toggleShareRef = useRef(null);
     toggleShareRef.current = toggleShare;
 
     const toggleSpeaker = useCallback(async () => {
+        if (speakerBusyRef.current) return;
         const audio = audioRef.current;
         const next = !speakerEnabled;
         if (!audio) return;
+        speakerBusyRef.current = true;
         try {
             // `setSinkId` is the browser-supported route selector.  Selecting
             // `default` requests the system's current speaker/output, while the
@@ -406,7 +629,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             setError("");
         } catch (_) {
             setError(tr("تعذر تغيير مخرج الصوت في هذا المتصفح. استخدم إعدادات الصوت في الجهاز."));
-        }
+        } finally { speakerBusyRef.current = false; }
     }, [speakerEnabled]);
 
     const label = status === "incoming" ? tr("مكالمة واردة")
@@ -415,7 +638,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             : status === "failed" ? tr("فشلت المكالمة")
                 : status === "ended" ? tr("انتهت المكالمة")
                     : tr("جاري الاتصال");
-    const peerName = safeText(other?.name) || safeText(call?.peer_name);
+    const peerName = other.name || safeText(call?.peer_name);
     const duration = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;
 
     if (!call && status === "idle") return null;
@@ -456,12 +679,12 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         return <div className="fixed bottom-5 inset-x-4 z-[100] mx-auto max-w-md rounded-2xl border border-white/15 bg-[#0b1f42]/95 px-3 py-2 text-white shadow-2xl backdrop-blur" role="dialog" aria-label={tr("مكالمة جارية")}>
             <audio ref={audioRef} autoPlay playsInline />
             <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setMinimized(false)} className="min-w-0 flex-1 text-start px-2 py-1" aria-label={tr("العودة إلى المكالمة")}>
+                <button type="button" onClick={() => setMinimized(false)} className="min-h-[48px] min-w-0 flex-1 text-start px-2 py-1" aria-label={tr("العودة إلى المكالمة")}>
                     <span className="block truncate text-sm font-bold">{peerName || tr("مكالمة صوتية")}</span>
                     <span className="block text-xs text-[#8bd9f4]">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</span>
                 </button>
-                <button type="button" onClick={toggleMute} className={`h-10 w-10 rounded-xl grid place-items-center ${muted ? "bg-[#8bd9f4] text-[#07152f]" : "bg-white/10 text-white"}`} aria-label={muted ? tr("تشغيل الميكروفون") : tr("كتم الميكروفون")}>{muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}</button>
-                <button type="button" onClick={() => cleanup(true)} className="h-10 w-10 rounded-xl bg-red-500 text-white grid place-items-center" aria-label={tr("إنهاء المكالمة")}><PhoneOff className="w-4 h-4" /></button>
+                <button type="button" onClick={toggleMute} className={`h-12 w-12 rounded-xl grid place-items-center ${muted ? "bg-[#8bd9f4] text-[#07152f]" : "bg-white/10 text-white"}`} aria-label={muted ? tr("تشغيل الميكروفون") : tr("كتم الميكروفون")}>{muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}</button>
+                <button type="button" onClick={() => cleanup(true)} className="h-12 w-12 rounded-xl bg-red-500 text-white grid place-items-center" aria-label={tr("إنهاء المكالمة")}><PhoneOff className="w-4 h-4" /></button>
             </div>
         </div>;
     }
@@ -494,7 +717,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
                         <CallControl label={tr("المحادثة")} onClick={() => setMinimized(true)} tone="neutral" disabled={status === "failed" || status === "ended"}><MessageCircle className="w-6 h-6" /></CallControl>
                         <CallControl label={tr("إنهاء")} onClick={() => cleanup(true)} tone="end"><PhoneOff className="w-6 h-6" /></CallControl>
                     </div>
-                    <button type="button" onClick={() => setMinimized(true)} disabled={status === "failed" || status === "ended"} className="mt-7 inline-flex items-center gap-2 text-sm text-[#8bd9f4] disabled:opacity-40"><MessageCircle className="w-4 h-4" />{tr("العودة إلى المحادثة")}</button>
+                    <button type="button" onClick={() => setMinimized(true)} disabled={status === "failed" || status === "ended"} className="mt-7 inline-flex min-h-[48px] items-center gap-2 px-3 text-sm text-[#8bd9f4] disabled:opacity-40"><MessageCircle className="w-4 h-4" />{tr("العودة إلى المحادثة")}</button>
                 </>}
             </div>
         </div>

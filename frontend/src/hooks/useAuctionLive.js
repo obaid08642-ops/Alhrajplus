@@ -1,5 +1,110 @@
 import { useEffect, useState, useRef } from "react";
 
+const MAX_WS_MESSAGE_CHARS = 65536;
+const isRecord = (v) => {
+    try { return !!v && typeof v === "object" && !Array.isArray(v); }
+    catch (_) { return false; }
+};
+const safeGet = (o, k) => { try { return o?.[k]; } catch (_) { return undefined; } };
+// Ids are path segments: bounded, no whitespace/control/slash/query
+// characters, so a malformed id can never reshape the socket URL.
+const safeListingId = (v) => {
+    if (typeof v === "number") {
+        return Number.isSafeInteger(v) && v > 0 ? String(v) : null;
+    }
+    if (typeof v !== "string") return null;
+    const t = v.trim();
+    return t.length >= 1 && t.length <= 128 && t !== "." && t !== ".."
+        && !/[\s\u0000-\u001f\u007f/?#\\]/.test(t) ? t : null;
+};
+const safeCountryCode = (v) => {
+    if (typeof v !== "string") return "";
+    const t = v.trim().toUpperCase();
+    return /^[A-Z]{2}$/.test(t) ? t : "";
+};
+const safeBaseUrl = (v) => {
+    if (typeof v !== "string") return "";
+    const t = v.trim().replace(/\/+$/, "");
+    if (t.length < 1 || t.length > 2048
+        || !/^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(t)) return "";
+    return t.replace(/^http/i, "ws");
+};
+const safeSeq = (v) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0
+    ? v : null);
+// Money/counts: real finite numbers (or short numeric strings) inside
+// sane bounds; NaN/Infinity/negative/huge/object values never reach UI.
+const safeMoney = (v) => {
+    const n = typeof v === "number" ? v
+        : (typeof v === "string" && v.trim().length >= 1 && v.trim().length <= 32
+            ? Number(v) : NaN);
+    return Number.isFinite(n) && n >= 0 && n <= 1e15 ? n : null;
+};
+const safeCount = (v) => {
+    const n = safeMoney(v);
+    return n !== null && Number.isSafeInteger(n) && n <= 1e9 ? n : null;
+};
+const safeStatus = (v) => (typeof v === "string" && v.trim().length <= 64
+    && /^[A-Za-z0-9_-]+$/.test(v.trim()) ? v.trim() : null);
+const safeCurrency = (v) => {
+    if (typeof v !== "string") return null;
+    const t = v.trim().toUpperCase();
+    return /^[A-Z]{3}$/.test(t) ? t : null;
+};
+const safeEndAt = (v) => {
+    if (typeof v === "number") {
+        return Number.isFinite(v) && v >= 946684800000 && v <= 4102444800000 ? v : null;
+    }
+    if (typeof v !== "string" || v.length < 1 || v.length > 64) return null;
+    return Number.isFinite(Date.parse(v)) ? v : null;
+};
+// A top bid is a record whose amount must be real money; copy it bounded
+// and getter-safe (<=32 keys, <=512-char strings, depth <=2) so a huge
+// or cyclic payload cannot reach rendering. A bare numeric top becomes
+// { amount } so amount consumers work either way.
+function sanitizeBidValue(v, depth) {
+    if (typeof v === "string") return v.length <= 512 ? v : v.slice(0, 512);
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    if (typeof v === "boolean" || v === null) return v;
+    if (isRecord(v) && depth < 2) {
+        const out = {};
+        let n = 0;
+        try {
+            for (const k in v) {
+                if (n >= 32) break;
+                if (!Object.prototype.hasOwnProperty.call(v, k)) continue;
+                if (k.length > 64 || k === "__proto__" || k === "constructor"
+                    || k === "prototype") continue;
+                const val = safeGet(v, k);
+                if (val === undefined) continue;
+                out[k] = sanitizeBidValue(val, depth + 1);
+                n += 1;
+            }
+        } catch (_) { /* keep what was validated */ }
+        return Object.freeze(out);
+    }
+    return null;
+}
+const safeTopBid = (v) => {
+    const money = safeMoney(v);
+    if (money !== null) return Object.freeze({ amount: money });
+    if (!isRecord(v)) return null;
+    const amount = safeMoney(safeGet(v, "amount"));
+    if (amount === null) return null;
+    const clean = sanitizeBidValue(v, 0);
+    return Object.freeze({ ...clean, amount });
+};
+// Only bounded JSON text records with a known type are events; null /
+// array / Blob / huge frames are dropped instead of crashing onmessage.
+const parseAuctionMessage = (data) => {
+    if (typeof data !== "string" || data.length > MAX_WS_MESSAGE_CHARS) return null;
+    let msg;
+    try { msg = JSON.parse(data); } catch (_) { return null; }
+    if (!isRecord(msg)) return null;
+    const type = safeGet(msg, "type");
+    return type === "snapshot" || type === "bid" || type === "ended"
+        || type === "heartbeat" ? msg : null;
+};
+
 /**
  * Live auction subscription via the backend's WebSocket bridge.
  *
@@ -34,96 +139,158 @@ export function useAuctionLive(listingId, countryCode) {
     const lastSeqRef = useRef(-1);
 
     useEffect(() => {
-        if (!listingId) return;
+        // Reset per listing: switching auctions must never show the
+        // previous auction's bid/status/ended state while connecting.
+        setTopBid(null); setBidCount(0); setStatus(null);
+        setStartingPrice(null); setAuctionEndAt(null); setConnected(false);
+        setReserveMet(null); setEnded(false); setBuyNow(null);
+        setMinIncrement(null); setCurrency(null); setLastEventAt(null);
+        lastSeqRef.current = -1;
+        backoffMs.current = 1000;
         stopRef.current = false;
-        const base = (process.env.REACT_APP_BACKEND_URL || "").replace(/^http/, "ws");
-        if (!base) return;
+        const id = safeListingId(listingId);
+        if (!id) return undefined;
+        let base = "";
+        try { base = safeBaseUrl(process.env.REACT_APP_BACKEND_URL); } catch (_) {}
+        if (!base) return undefined;
         // The listing's own country scopes the socket server-side;
         // without it a non-default-country auction is rejected (1008).
-        const qs = countryCode
-            ? `?country_code=${encodeURIComponent(countryCode)}` : "";
-        const url = `${base}/api/ws/auctions/${listingId}${qs}`;
+        const country = safeCountryCode(countryCode);
+        const qs = country ? `?country_code=${encodeURIComponent(country)}` : "";
+        const url = `${base}/api/ws/auctions/${encodeURIComponent(id)}${qs}`;
+        let stopped = false;
+        const isCurrent = (ws) => !stopped && wsRef.current === ws;
+        const clearPing = () => {
+            if (pingTimer.current) { clearInterval(pingTimer.current); pingTimer.current = null; }
+        };
+        const scheduleReconnect = () => {
+            if (stopped || stopRef.current || reconnectTimer.current) return;
+            reconnectTimer.current = setTimeout(() => {
+                reconnectTimer.current = null;
+                connect();
+            }, backoffMs.current);
+            backoffMs.current = Math.min(backoffMs.current * 2, 16000);
+        };
+        const terminate = (ws) => {
+            stopRef.current = true; // terminal: no reconnect
+            clearPing();
+            setConnected(false);
+            try { ws.close(); } catch (_) { /* ignore */ }
+        };
+        const applyCommon = (msg) => {
+            const reserve = safeGet(msg, "reserve_met");
+            if (typeof reserve === "boolean") setReserveMet(reserve);
+            setLastEventAt(Date.now());
+        };
 
         const connect = () => {
-            if (stopRef.current) return;
+            if (stopped || stopRef.current) return;
+            const existing = wsRef.current;
+            if (existing && (existing.readyState === 0 || existing.readyState === 1)) return;
             try {
                 const ws = new WebSocket(url);
                 wsRef.current = ws;
                 ws.onopen = () => {
+                    if (!isCurrent(ws)) return;
                     backoffMs.current = 1000; // reset backoff on success
                     setConnected(true);
                     // Heartbeat — keeps proxies + load balancers from idling us out.
-                    if (pingTimer.current) clearInterval(pingTimer.current);
+                    clearPing();
                     pingTimer.current = setInterval(() => {
                         try { ws.readyState === 1 && ws.send("ping"); } catch (_) { /* ignore */ }
                     }, 25000);
                 };
                 ws.onmessage = (e) => {
-                    if (e.data === "pong") return;
-                    let msg;
-                    try { msg = JSON.parse(e.data); } catch (_) { return; }
-                    if (msg.type === "snapshot") {
-                        if (typeof msg.seq === "number") lastSeqRef.current = msg.seq;
-                        setTopBid(msg.top_bid || msg.top || null);
-                        setBidCount(msg.bid_count || 0);
-                        setStatus(msg.status || null);
-                        setStartingPrice(msg.starting_price ?? null);
-                        setAuctionEndAt(msg.auction_end_at || null);
-                        if (msg.reserve_met != null) setReserveMet(!!msg.reserve_met);
-                        if (msg.buy_now != null) setBuyNow(msg.buy_now);
-                        if (msg.min_increment != null) setMinIncrement(msg.min_increment);
-                        if (msg.currency) setCurrency(msg.currency);
-                        if (msg.ended) { setEnded(true); stopRef.current = true; }
-                        setLastEventAt(Date.now());
-                    } else if (typeof msg.seq === "number"
-                        && msg.seq <= lastSeqRef.current
-                        && (msg.type === "bid" || msg.type === "ended")) {
+                    if (!isCurrent(ws)) return;
+                    if (safeGet(e, "data") === "pong") return;
+                    const msg = parseAuctionMessage(safeGet(e, "data"));
+                    if (!msg) return;
+                    const type = safeGet(msg, "type");
+                    const seq = safeSeq(safeGet(msg, "seq"));
+                    if (type === "snapshot") {
+                        // A replayed older snapshot must not regress
+                        // newer bid state; an equal-seq refresh may.
+                        if (seq !== null && seq < lastSeqRef.current) return;
+                        if (seq !== null) lastSeqRef.current = seq;
+                        setTopBid(safeTopBid(safeGet(msg, "top_bid") ?? safeGet(msg, "top")));
+                        const count = safeCount(safeGet(msg, "bid_count"));
+                        if (count !== null) setBidCount(count);
+                        setStatus(safeStatus(safeGet(msg, "status")));
+                        const start = safeGet(msg, "starting_price");
+                        if (start != null) setStartingPrice(safeMoney(start));
+                        const endAt = safeEndAt(safeGet(msg, "auction_end_at"));
+                        if (endAt !== null) setAuctionEndAt(endAt);
+                        const buy = safeGet(msg, "buy_now");
+                        if (buy != null) setBuyNow(safeMoney(buy));
+                        const inc = safeGet(msg, "min_increment");
+                        if (inc != null) setMinIncrement(safeMoney(inc));
+                        const cur = safeCurrency(safeGet(msg, "currency"));
+                        if (cur) setCurrency(cur);
+                        applyCommon(msg);
+                        if (safeGet(msg, "ended") === true) {
+                            setEnded(true);
+                            terminate(ws);
+                        }
+                    } else if (seq !== null && seq <= lastSeqRef.current
+                        && (type === "bid" || type === "ended")) {
                         return; // stale/replayed event — never regress
-                    } else if (msg.type === "bid") {
-                        if (typeof msg.seq === "number") lastSeqRef.current = msg.seq;
-                        setTopBid(msg.bid || null);
-                        setBidCount(msg.bid_count || 0);
-                        if (msg.extended_to) setAuctionEndAt(msg.extended_to);
-                        if (msg.reserve_met != null) setReserveMet(!!msg.reserve_met);
-                        setLastEventAt(Date.now());
-                    } else if (msg.type === "ended") {
-                        if (typeof msg.seq === "number") lastSeqRef.current = msg.seq;
-                        if (msg.bid || msg.top) setTopBid(msg.bid || msg.top);
-                        if (msg.bid_count != null) setBidCount(msg.bid_count);
-                        setStatus(msg.status || "ended");
+                    } else if (type === "bid") {
+                        if (seq !== null) lastSeqRef.current = seq;
+                        const bid = safeTopBid(safeGet(msg, "bid"));
+                        if (bid) setTopBid(bid);
+                        const count = safeCount(safeGet(msg, "bid_count"));
+                        if (count !== null) setBidCount(count);
+                        const extended = safeEndAt(safeGet(msg, "extended_to"));
+                        if (extended !== null) setAuctionEndAt(extended);
+                        applyCommon(msg);
+                    } else if (type === "ended") {
+                        if (seq !== null) lastSeqRef.current = seq;
+                        const bid = safeTopBid(safeGet(msg, "bid") ?? safeGet(msg, "top"));
+                        if (bid) setTopBid(bid);
+                        const count = safeCount(safeGet(msg, "bid_count"));
+                        if (count !== null) setBidCount(count);
+                        setStatus(safeStatus(safeGet(msg, "status")) || "ended");
                         setEnded(true);
-                        stopRef.current = true; // terminal: no reconnect
-                        setLastEventAt(Date.now());
-                    } else if (msg.type === "heartbeat") {
-                        // server-side keep-alive, ignore
+                        applyCommon(msg);
+                        terminate(ws);
                     }
+                    // heartbeat: server-side keep-alive, ignore
                 };
                 ws.onclose = (event) => {
+                    if (!isCurrent(ws)) return;
+                    wsRef.current = null;
                     setConnected(false);
-                    if (pingTimer.current) clearInterval(pingTimer.current);
+                    clearPing();
                     // 1008 = wrong country / nonexistent / not public:
                     // reconnecting can never succeed. 1000 = terminal
                     // final snapshot delivered. Stop for both.
-                    if (event && (event.code === 1008 || event.code === 1000)) {
-                        stopRef.current = true;
-                    }
-                    if (stopRef.current) return;
-                    // Exponential backoff capped at 16s.
-                    reconnectTimer.current = setTimeout(connect, backoffMs.current);
-                    backoffMs.current = Math.min(backoffMs.current * 2, 16000);
+                    const code = safeGet(event, "code");
+                    if (code === 1008 || code === 1000) stopRef.current = true;
+                    scheduleReconnect();
                 };
-                ws.onerror = () => { try { ws.close(); } catch (_) { /* ignore */ } };
+                ws.onerror = () => {
+                    if (isCurrent(ws)) { try { ws.close(); } catch (_) { /* ignore */ } }
+                };
             } catch (_) {
-                reconnectTimer.current = setTimeout(connect, backoffMs.current);
-                backoffMs.current = Math.min(backoffMs.current * 2, 16000);
+                scheduleReconnect();
             }
         };
         connect();
         return () => {
+            stopped = true;
             stopRef.current = true;
-            if (pingTimer.current) clearInterval(pingTimer.current);
-            if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
-            try { wsRef.current && wsRef.current.close(); } catch (_) { /* ignore */ }
+            clearPing();
+            if (reconnectTimer.current) {
+                clearTimeout(reconnectTimer.current);
+                reconnectTimer.current = null;
+            }
+            const ws = wsRef.current;
+            wsRef.current = null;
+            if (ws) {
+                ws.onopen = null; ws.onmessage = null;
+                ws.onclose = null; ws.onerror = null;
+                try { ws.close(); } catch (_) { /* ignore */ }
+            }
         };
     }, [listingId, countryCode]);
 

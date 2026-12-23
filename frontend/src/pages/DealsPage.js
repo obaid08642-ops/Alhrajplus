@@ -1,3 +1,4 @@
+import { currencyLabelFor } from "../lib/currency";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
@@ -87,7 +88,7 @@ function DealCard({ deal }) {
                 <div className="mt-auto">
                     <div className="flex items-baseline gap-1.5">
                         <span className="font-latin font-black text-base text-emerald-600">{Number(deal.price).toLocaleString()}</span>
-                        <span className="text-[10px] text-[var(--text-muted)] font-arabic-body">{deal.currency || "ر.س"}</span>
+                        <span className="text-[10px] text-[var(--text-muted)] font-arabic-body">{currencyLabelFor(deal)}</span>
                     </div>
                     <div className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] font-arabic-body mt-0.5">
                         <span className="line-through">{Number(deal.market_median).toLocaleString()}</span>

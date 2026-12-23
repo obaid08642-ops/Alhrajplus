@@ -1,16 +1,55 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { Flag, Trash2, Check, X } from "lucide-react";
 import RejectListingForm from "@/components/admin/RejectListingForm";
-import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import { confirmDialog } from "@/lib/appDialog";
+
+const cleanText = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").slice(0, max) : "");
+const safeId = (v) => {
+    if (typeof v === "number" && Number.isSafeInteger(v) && v > 0) return String(v);
+    const s = cleanText(v, 128).trim();
+    return s && !/[\s/\\]/.test(s) ? s : "";
+};
+const safeImage = (v) => {
+    const s = cleanText(Array.isArray(v) ? v[0] : "", 2048).trim();
+    return /^(https?:\/\/|\/)/i.test(s) ? s : "";
+};
+const safeFlags = (v) => {
+    if (!Array.isArray(v)) return [];
+    const seen = new Set(); const out = [];
+    for (const c of v) {
+        const code = cleanText(c, 160).trim();
+        if (!code || seen.has(code)) continue;
+        seen.add(code); out.push(code);
+        if (out.length >= 20) break;
+    }
+    return out;
+};
+const safeItems = (v) => {
+    if (!Array.isArray(v)) return [];
+    const seen = new Set(); const out = [];
+    for (const l of v) {
+        if (!l || typeof l !== "object" || Array.isArray(l)) continue;
+        const id = safeId(l.id);
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        out.push({ id, title: cleanText(l.title, 300), description: cleanText(l.description, 1000), image: safeImage(l.images), flags: safeFlags(l.moderation_flags) });
+        if (out.length >= 200) break;
+    }
+    return out;
+};
+const safeDetail = (err) => cleanText(err?.response?.data?.detail, 300).trim();
 
 export default function ModerationPanel() {
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [rejecting, setRejecting] = useState(null);
     const [error, setError] = useState("");
+    const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
+    const loadSeq = useRef(0);
 
     // Map moderation flag codes to human-readable Arabic labels.
     // Codes match the backend `detect_moderation_flags()` output.
@@ -21,55 +60,72 @@ export default function ModerationPanel() {
         bank_request: tr("طلب تحويل بنكي / IBAN"),
     };
     const flagLabel = (code) => {
-        if (code?.startsWith("banned_word:")) return tr("كلمة محظورة: ") + code.split(":", 1)[1];
-        return FLAG_LABELS[code] || code;
+        const c = cleanText(code, 160).trim();
+        if (c.startsWith("banned_word:")) return tr("كلمة محظورة: ") + cleanText(c.slice("banned_word:".length), 60);
+        return FLAG_LABELS[c] || c;
     };
 
     const reload = () => {
+        const seq = ++loadSeq.current;
         setLoading(true);
         api.get("/admin/listings/pending")
-            .then(({ data }) => setItems(data || []))
-            .catch(() => setItems([]))
-            .finally(() => setLoading(false));
+            .then(({ data }) => { if (seq === loadSeq.current) setItems(safeItems(data)); })
+            .catch(() => { if (seq === loadSeq.current) setItems([]); })
+            .finally(() => { if (seq === loadSeq.current) setLoading(false); });
     };
-    useEffect(() => { reload(); }, []);
+    useEffect(() => { reload(); return () => { loadSeq.current += 1; }; }, []);
 
     const approve = async (id) => {
-        try { await api.post(`/admin/listings/${id}/approve`); reload(); }
-        catch (e) { setError(e.response?.data?.detail || tr("تعذر تنفيذ الإجراء")); }
+        const safe = safeId(id);
+        if (!safe || busyRef.current) return;
+        busyRef.current = true; setBusy(true);
+        try { await api.post(`/admin/listings/${encodeURIComponent(safe)}/approve`); reload(); }
+        catch (e) { setError(safeDetail(e) || tr("تعذر تنفيذ الإجراء")); }
+        finally { busyRef.current = false; setBusy(false); }
     };
     const del = async (id) => {
-        if (!await confirmDialog(tr("هل تريد حذف هذا الإعلان نهائياً؟"))) return;
-        try { await api.delete(`/admin/listings/${id}`); reload(); }
-        catch (e) { setError(e.response?.data?.detail || tr("تعذر تنفيذ الإجراء")); }
+        const safe = safeId(id);
+        if (!safe || busyRef.current) return;
+        let ok = false;
+        try { ok = await confirmDialog(tr("هل تريد حذف هذا الإعلان نهائياً؟")); } catch (_) { return; }
+        if (!ok || busyRef.current) return;
+        busyRef.current = true; setBusy(true);
+        try { await api.delete(`/admin/listings/${encodeURIComponent(safe)}`); reload(); }
+        catch (e) { setError(safeDetail(e) || tr("تعذر تنفيذ الإجراء")); }
+        finally { busyRef.current = false; setBusy(false); }
     };
 
     if (loading) return <div className="p-8 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div>;
-    if (items.length === 0) return <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)] text-[var(--text-muted)] font-arabic-body" data-testid="moderation-empty">{tr("لا توجد إعلانات بانتظار المراجعة")}</div>;
+    if (items.length === 0) return (
+        <div className="space-y-3">
+            {error && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}
+            <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)] text-[var(--text-muted)] font-arabic-body" data-testid="moderation-empty">{tr("لا توجد إعلانات بانتظار المراجعة")}</div>
+        </div>
+    );
 
     return (
         <div className="space-y-3" data-testid="moderation-list">
             {error && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}
             {items.map((l) => (
                 <div key={l.id} className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] flex flex-col sm:flex-row sm:flex-wrap gap-3 items-start sm:items-center">
-                    {l.images?.[0] && <img src={l.images[0]} alt={l.title || ""} loading="lazy" decoding="async" width={80} height={80} className="w-20 h-20 rounded-xl object-cover shrink-0" />}
+                    {l.image && <img src={l.image} alt={l.title} loading="lazy" decoding="async" width={80} height={80} className="w-20 h-20 rounded-xl object-cover shrink-0" />}
                     <div className="flex-1 min-w-0">
-                        <Link to={`/listing/${l.id}`} target="_blank" rel="noreferrer" className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] block">{l.title}</Link>
-                        <p className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2">{l.description}</p>
-                        {l.moderation_flags?.length > 0 && (
+                        <Link to={`/listing/${encodeURIComponent(l.id)}`} target="_blank" rel="noreferrer" className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] block break-words">{l.title}</Link>
+                        <p className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2 break-words">{l.description}</p>
+                        {l.flags.length > 0 && (
                             <div className="flex flex-wrap gap-1 mt-2" data-testid={`flags-${l.id}`}>
-                                {l.moderation_flags.map((c) => (
-                                    <span key={c} className="inline-flex items-center gap-1 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/30 text-[10px] font-arabic-body font-bold px-2 py-0.5 rounded-full">
+                                {l.flags.map((c) => (
+                                    <span key={c} className="inline-flex items-center gap-1 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/30 text-xs font-arabic-body font-bold px-2 py-0.5 rounded-full break-words">
                                         <Flag className="w-2.5 h-2.5" /> {flagLabel(c)}
                                     </span>
                                 ))}
                             </div>
                         )}
                     </div>
-                    <div className="flex gap-2 shrink-0">
-                        <button data-testid={`approve-${l.id}`} onClick={() => approve(l.id)} className="bg-[var(--success)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1"><Check className="w-3 h-3" />{tr("موافقة")}</button>
-                        <button data-testid={`reject-${l.id}`} onClick={() => setRejecting(rejecting === l.id ? null : l.id)} className="bg-[var(--warning)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1"><X className="w-3 h-3" />{tr("رفض")}</button>
-                        <button data-testid={`delete-${l.id}`} onClick={() => del(l.id)} className="bg-[var(--danger)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1"><Trash2 className="w-3 h-3" />{tr("حذف")}</button>
+                    <div className="flex gap-2 shrink-0 flex-wrap">
+                        <button type="button" disabled={busy} data-testid={`approve-${l.id}`} onClick={() => approve(l.id)} className="min-h-[48px] bg-[var(--success)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><Check className="w-3 h-3" />{tr("موافقة")}</button>
+                        <button type="button" disabled={busy} data-testid={`reject-${l.id}`} onClick={() => setRejecting(rejecting === l.id ? null : l.id)} className="min-h-[48px] bg-[var(--warning)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><X className="w-3 h-3" />{tr("رفض")}</button>
+                        <button type="button" disabled={busy} data-testid={`delete-${l.id}`} onClick={() => del(l.id)} className="min-h-[48px] bg-[var(--danger)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 disabled:opacity-50"><Trash2 className="w-3 h-3" />{tr("حذف")}</button>
                     </div>
                     {rejecting === l.id && (
                         <RejectListingForm listingId={l.id}

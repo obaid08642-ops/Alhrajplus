@@ -37,12 +37,12 @@ export default function ReelsPage() {
             feedGenRef.current += 1;
             let shortItems = [];
             try {
-                const { data: shortData } = await api.get("/listings/short-videos", { params: { limit: LISTINGS_PAGE_LIMIT, country_code: country || "SA" }, signal });
+                const { data: shortData } = await api.get("/listings/short-videos", { params: { limit: LISTINGS_PAGE_LIMIT, country_code: country || undefined }, signal });
                 const first = listingPageState(shortData);
                 shortItems = first.items.filter((i) => (i.videos || []).length);
                 setNextCursor(first.nextCursor);
             } catch (_) { setNextCursor(null); /* feed still loads below */ }
-            const { data } = await api.get("/listings", { params: { limit: LISTINGS_PAGE_LIMIT, country_code: country || "SA" }, signal });
+            const { data } = await api.get("/listings", { params: { limit: LISTINGS_PAGE_LIMIT, country_code: country || undefined }, signal });
             const items = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
             const withVideos = items.map((listing) => {
                 const videos = Array.isArray(listing?.videos) && listing.videos.length
@@ -82,7 +82,7 @@ export default function ReelsPage() {
         const gen = feedGenRef.current;
         try {
             const { data } = await api.get("/listings/short-videos", {
-                params: { limit: LISTINGS_PAGE_LIMIT, country_code: country || "SA", cursor: nextCursor } });
+                params: { limit: LISTINGS_PAGE_LIMIT, country_code: country || undefined, cursor: nextCursor } });
             if (gen !== feedGenRef.current) return;
             const next = listingPageState(data);
             const fresh = next.items.filter((i) => (i.videos || []).length);
