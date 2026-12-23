@@ -166,7 +166,7 @@ function QuickActions() {
                 {items.map((it) => (
                     <Link key={it.label} to={it.to} data-testid={`quick-${it.label}`} className={`relative bg-gradient-to-br ${it.color} rounded-2xl p-1.5 sm:p-4 border border-[var(--border)] hover:border-[var(--primary)] hover:-translate-y-0.5 transition-all flex flex-col items-center gap-1.5`}>
                         <span className="w-8 h-8 sm:w-12 sm:h-12 rounded-2xl bg-[var(--primary)]/15 text-[var(--primary)] flex items-center justify-center"><it.Icon className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2.2} /></span>
-                        <span className="font-arabic font-bold text-[10px] sm:text-sm text-[var(--text)] text-center">{it.label}</span>
+                        <span className="font-arabic font-bold text-xs sm:text-sm text-[var(--text)] text-center">{it.label}</span>
                     </Link>
                 ))}
             </div>
@@ -183,7 +183,7 @@ function Hero({ t }) {
                 <div className="relative px-5 py-7 sm:px-12 sm:py-10 flex items-center gap-5">
                     <picture className="hidden sm:block shrink-0"><source media="(min-width: 640px)" srcSet="/logo-haraj-320.png" /><img src="/logo-haraj-72.png" alt={tr("الحراج بلس")} width={128} height={128} fetchPriority="high" decoding="async" className="w-24 h-24 lg:w-32 lg:h-32 object-contain drop-shadow-2xl" /></picture>
                     <div className="flex-1">
-                        <span className="inline-flex items-center gap-1.5 bg-[var(--primary)]/15 backdrop-blur-md border border-[var(--primary)]/30 text-[var(--primary)] rounded-full px-2.5 py-1 text-[10px] font-bold mb-2 font-arabic">
+                        <span className="inline-flex items-center gap-1.5 bg-[var(--primary)]/15 backdrop-blur-md border border-[var(--primary)]/30 text-[var(--primary)] rounded-full px-2.5 py-1 text-xs font-bold mb-2 font-arabic">
                             <Sparkles className="w-3 h-3" /> {tr("مدعوم بالذكاء الاصطناعي")}
                         </span>
                         <h1 className="font-arabic font-black text-2xl sm:text-4xl text-white leading-tight tracking-tight mb-2">
@@ -225,7 +225,7 @@ function CategoriesStrip({ categories, t, pickName, expanded, onToggle }) {
                             <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[var(--primary)]/15 group-hover:bg-[var(--primary)]/25 flex items-center justify-center transition-all">
                                 <PremiumCategoryIcon categoryKey={c.key} size={24} className="text-[var(--primary)]" />
                             </div>
-                            <span className="font-arabic font-bold text-[11px] sm:text-xs text-[var(--text)] text-center line-clamp-1">{pickName(c)}</span>
+                            <span className="font-arabic font-bold text-xs sm:text-xs text-[var(--text)] text-center line-clamp-1">{pickName(c)}</span>
                         </Link>
                     );
                 })}
@@ -240,12 +240,12 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
             <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
                 <div>
                     <h2 className="font-arabic font-black text-lg sm:text-xl text-[var(--text)]">{t("sec_nearby")}</h2>
-                    <p className="text-[10px] sm:text-xs text-[var(--text-muted)] font-arabic-body">{t("sec_nearby_sub")}</p>
+                    <p className="text-xs sm:text-xs text-[var(--text-muted)] font-arabic-body">{t("sec_nearby_sub")}</p>
                 </div>
                 <div className="flex items-center gap-2">
                     <div className="bg-[var(--surface-elevated)] rounded-full p-1 flex border border-[var(--border)]">
-                        <button data-testid="layout-grid" onClick={() => setLayout("grid")} className={`px-2.5 py-1 rounded-full text-[10px] font-arabic font-bold ${layout === "grid" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "text-[var(--text-muted)]"}`}>{t("layout_grid")}</button>
-                        <button data-testid="layout-wide" onClick={() => setLayout("wide")} className={`px-2.5 py-1 rounded-full text-[10px] font-arabic font-bold ${layout === "wide" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "text-[var(--text-muted)]"}`}>{t("layout_wide")}</button>
+                        <button data-testid="layout-grid" onClick={() => setLayout("grid")} className={`px-2.5 py-1 rounded-full text-xs font-arabic font-bold ${layout === "grid" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "text-[var(--text-muted)]"}`}>{t("layout_grid")}</button>
+                        <button data-testid="layout-wide" onClick={() => setLayout("wide")} className={`px-2.5 py-1 rounded-full text-xs font-arabic font-bold ${layout === "wide" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "text-[var(--text-muted)]"}`}>{t("layout_wide")}</button>
                     </div>
                 </div>
             </div>
@@ -331,7 +331,7 @@ function WideListingCard({ listing }) {
             <div className="w-32 sm:w-48 shrink-0 aspect-square overflow-hidden bg-[var(--surface-elevated)]">
                 {listing.images?.[0] ? (
                     <img src={optimizeImage(listing.images[0], { w: 480 })} srcSet={buildSrcSet(listing.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 128px, 192px" alt={listing.title || ""} loading="lazy" decoding="async" width={480} height={480} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                ) : <div className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-2 p-3 text-center"><span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={30} /></span><span className="text-[11px] font-arabic font-bold text-[var(--text)] line-clamp-3">{listing.title}</span></div>}
+                ) : <div className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-2 p-3 text-center"><span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={30} /></span><span className="text-xs font-arabic font-bold text-[var(--text)] line-clamp-3">{listing.title}</span></div>}
             </div>
             <div className="flex-1 p-3 sm:p-4 flex flex-col justify-between min-w-0">
                 <div>
@@ -340,7 +340,7 @@ function WideListingCard({ listing }) {
                 </div>
                 <div className="flex items-baseline justify-between mt-2 gap-2">
                     <div><PriceDisplay listing={listing} size="wide" /></div>
-                    <span className="text-[10px] text-[var(--text-muted)] font-arabic-body truncate">{listing.city}</span>
+                    <span className="text-xs text-[var(--text-muted)] font-arabic-body truncate">{listing.city}</span>
                 </div>
             </div>
         </Link>

@@ -1,7 +1,32 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { RefreshCw } from "lucide-react";
+
+const cleanText = (value, max = 120) => (typeof value === "string" || typeof value === "number" ? String(value).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, max) : "");
+const safeCount = (value) => { const n = typeof value === "number" || typeof value === "string" ? Number(value) : NaN; return Number.isFinite(n) && n > 0 ? Math.min(n, 1000000000) : 0; };
+const safeCountry = (value) => { const text = cleanText(value, 8).toUpperCase(); return /^[A-Z]{2}$/.test(text) ? text : ""; };
+const safeDaily = (value) => {
+    if (!Array.isArray(value)) return [];
+    const seen = new Set(); const out = [];
+    for (const row of value.slice(0, 60)) {
+        if (!row || typeof row !== "object") continue;
+        const date = cleanText(row.date, 10);
+        if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date) || seen.has(date)) continue;
+        seen.add(date); out.push({ date, events: Math.round(safeCount(row.events)) });
+        if (out.length >= 31) break;
+    }
+    return out;
+};
+const safeChips = (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+    const seen = new Set(); const out = [];
+    for (const [rawKey, rawValue] of Object.entries(value).slice(0, 100)) {
+        const key = cleanText(rawKey, 60); if (!key || seen.has(key)) continue; seen.add(key);
+        out.push([key, Math.round(safeCount(rawValue))]);
+    }
+    return out.sort((a, b) => b[1] - a[1]).slice(0, 30);
+};
 
 function Section({ title, children }) {
     return (
@@ -15,20 +40,20 @@ function Section({ title, children }) {
 function Stat({ label, value }) {
     return (
         <div className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5">
-            <div className="font-latin font-black text-xl text-[var(--primary)]">{Number(value || 0).toLocaleString()}</div>
-            <div className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-0.5">{label}</div>
+            <div className="font-latin font-black text-xl text-[var(--primary)]">{safeCount(value).toLocaleString()}</div>
+            <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{label}</div>
         </div>
     );
 }
 
 function Chips({ map }) {
-    const entries = Object.entries(map || {}).sort((a, b) => b[1] - a[1]);
+    const entries = safeChips(map);
     if (!entries.length) return <div className="text-xs font-arabic-body text-[var(--text-muted)]">{tr("لا توجد بيانات بعد")}</div>;
     return (
         <div className="flex flex-wrap gap-1.5">
             {entries.map(([k, v]) => (
-                <span key={k} className="inline-flex items-center gap-1.5 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-full px-2.5 py-1 text-[11px] font-arabic-body text-[var(--text)]">
-                    <span className="font-latin">{k}</span><b className="font-latin text-[var(--primary)]">{Number(v).toLocaleString()}</b>
+                <span key={k} className="inline-flex items-center gap-1.5 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-full px-2.5 py-1 text-xs font-arabic-body text-[var(--text)]">
+                    <span className="font-latin">{k}</span><b className="font-latin text-[var(--primary)]">{v.toLocaleString()}</b>
                 </span>
             ))}
         </div>
@@ -38,30 +63,35 @@ function Chips({ map }) {
 export default function ReportsCenterPanel({ country = "ALL" }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState(false);
+    const seqRef = useRef(0);
     const load = useCallback(() => {
-        api.get(`/admin/reports/center?days=14${country && country !== "ALL" ? `&country_code=${country}` : ""}`).then(({ data }) => { setData(data); setError(false); }).catch(() => setError(true));
+        const seq = ++seqRef.current;
+        const code = safeCountry(country);
+        const params = code ? { days: 14, country_code: code } : { days: 14 };
+        api.get("/admin/reports/center", { params }).then(({ data: next }) => { if (seq !== seqRef.current) return; setData(next && typeof next === "object" && !Array.isArray(next) ? next : {}); setError(false); }).catch(() => { if (seq === seqRef.current) setError(true); });
     }, [country]);
-    useEffect(() => { load(); }, [load]);
+    useEffect(() => { load(); return () => { seqRef.current++; }; }, [load]);
 
-    if (error) return <div className="p-6 text-center font-arabic text-[var(--danger)]">{tr("تعذر تحميل مركز التقارير")}</div>;
+    if (error && !data) return <div className="p-6 text-center font-arabic text-[var(--danger)]">{tr("تعذر تحميل مركز التقارير")}</div>;
     if (!data) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
 
-    const daily = data.activity?.daily || [];
-    const maxBar = Math.max(1, ...daily.map((d) => d.events || 0));
+    const daily = safeDaily(data.activity?.daily);
+    const maxBar = Math.max(1, ...daily.map((d) => d.events));
 
     return (
         <div className="space-y-4" data-testid="reports-center-panel">
             <div className="flex items-center justify-between">
                 <h2 className="font-arabic font-black text-lg text-[var(--text)]">{tr("مركز التقارير")}</h2>
-                <button onClick={load} className="flex items-center gap-1.5 text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><RefreshCw className="w-3.5 h-3.5" />{tr("تحديث")}</button>
+                <button type="button" onClick={load} className="min-h-[48px] flex items-center gap-1.5 text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><RefreshCw className="w-3.5 h-3.5" />{tr("تحديث")}</button>
             </div>
+            {error && <p className="text-xs font-arabic text-[var(--danger)]">{tr("تعذر تحميل مركز التقارير")}</p>}
 
             <Section title={tr("نشاط المنصة")}>
                 <div className="flex items-end gap-1.5 h-28 mb-3" dir="ltr">
                     {daily.map((d) => (
                         <div key={d.date} className="flex-1 flex flex-col items-center gap-1">
-                            <div className="w-full bg-[var(--primary)] rounded-t" style={{ height: `${Math.max(3, ((d.events || 0) / maxBar) * 100)}%` }} title={`${d.date}: ${d.events}`} />
-                            <div className="text-[9px] text-[var(--text-muted)] font-latin">{String(d.date || "").slice(5)}</div>
+                            <div className="w-full bg-[var(--primary)] rounded-t" style={{ height: `${Math.min(100, Math.max(3, (d.events / maxBar) * 100))}%` }} title={`${d.date}: ${d.events}`} />
+                            <div className="text-xs text-[var(--text-muted)] font-latin">{d.date.slice(5)}</div>
                         </div>
                     ))}
                 </div>
@@ -80,7 +110,7 @@ export default function ReportsCenterPanel({ country = "ALL" }) {
                     <div className="grid grid-cols-3 gap-2">
                         <Stat label={tr("أُرسلت")} value={data.notifications?.sent} />
                         <Stat label={tr("قُرئت")} value={data.notifications?.read} />
-                        <Stat label={tr("نسبة القراءة %")} value={data.notifications?.read_rate} />
+                        <Stat label={tr("نسبة القراءة %")} value={Math.min(safeCount(data.notifications?.read_rate), 100)} />
                     </div>
                 </Section>
                 <Section title={tr("تذاكر الدعم")}>

@@ -1,6 +1,7 @@
 import { Helmet } from "react-helmet-async";
 
 import { SITE_URL as SITE } from "@/lib/siteConfig"; // single domain plug-in (REACT_APP_SITE_URL)
+import { currencyCodeFor, currencyLabelFor } from "../lib/currency";
 export { NoIndexSEO } from "./NoIndexSEO"; // split out: App.js entry must not pull ListingSEO/PageSEO
 const BRAND = "الحراج بلس"; // i18n-data: brand name in SEO metadata
 const LANG_LOCALE = { ar: "ar_SA", en: "en_US", hi: "hi_IN", ur: "ur_PK", bn: "bn_BD", fr: "fr_FR" };
@@ -53,7 +54,7 @@ export function ListingSEO({ listing, language = "ar" }) {
     const salePrice = !isJobOrService && !isAuction && priceMode !== "on_request"
         && listing.status === "active" && Number(listing.price) > 0
         ? Number(listing.price) : null;
-    const title = `${listing.title} ${salePrice ? `بسعر ${salePrice.toLocaleString("en-US")} ${listing.currency || "ر.س"}` : ""} | ${listing.city || ""} - ${BRAND}`.slice(0, 200); // i18n-data: SEO title template
+    const title = `${listing.title} ${salePrice ? `بسعر ${salePrice.toLocaleString("en-US")} ${currencyLabelFor(listing)}`.trimEnd() : ""} | ${listing.city || ""} - ${BRAND}`.slice(0, 200); // i18n-data: SEO title template
     const description = (listing.description || listing.title).slice(0, 300);
     const hasOwnImage = Boolean(listing.images?.[0]);
     const image = listing.images?.[0] || `${SITE}/og-image.png`;
@@ -99,7 +100,7 @@ export function ListingSEO({ listing, language = "ar" }) {
         return {
             "@type": "Offer",
             "url": url,
-            "priceCurrency": listing.currency_code || "SAR",
+            ...(currencyCodeFor(listing) ? { "priceCurrency": currencyCodeFor(listing) } : {}),
             "price": priceMode === "free" ? 0 : offerPrice,
             "availability": ended
                 ? (listing.status === "sold" ? "https://schema.org/SoldOut" : "https://schema.org/OutOfStock")
@@ -170,7 +171,7 @@ export function ListingSEO({ listing, language = "ar" }) {
             }
             schema.baseSalary = {
                 "@type": "MonetaryAmount",
-                currency: cf.salary_currency || listing.currency_code || "SAR",
+                ...(currencyCodeFor({ currency: cf.salary_currency, currency_code: listing.currency_code, country_code: listing.country_code }) ? { currency: currencyCodeFor({ currency: cf.salary_currency, currency_code: listing.currency_code, country_code: listing.country_code }) } : {}),
                 value,
             };
         }

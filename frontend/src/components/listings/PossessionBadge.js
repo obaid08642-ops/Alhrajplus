@@ -10,7 +10,7 @@ export function PossessionBadge({ listing }) {
     if (!possessionFresh(listing)) return null;
     return (
         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-black font-arabic">
-            <BadgeCheck className="w-3 h-3" />
+            <BadgeCheck className="w-3 h-3" aria-hidden="true" />
             {tr("صورة حيازة حديثة")}
         </span>
     );

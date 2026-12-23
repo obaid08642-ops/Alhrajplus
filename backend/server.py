@@ -561,11 +561,15 @@ _CORS_REGEX = os.environ.get(
 # event loop. Level 6 is ~the same size for JSON at a fraction of
 # the CPU (cache hits already serve pre-gzipped bytes).
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
+# Deep-audit 2026-12-23: a wildcard origin must never combine with
+# credentialed CORS (any site could read authenticated responses if an
+# operator sets CORS_ORIGINS=*). Wildcard => credentials off, fail-safe.
+_CORS_WILDCARD = "*" in cors_origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=cors_origins if "*" not in cors_origins else ["*"],
-    allow_origin_regex=_CORS_REGEX if "*" not in cors_origins else None,
-    allow_credentials=True,
+    allow_origins=["*"] if _CORS_WILDCARD else cors_origins,
+    allow_origin_regex=None if _CORS_WILDCARD else _CORS_REGEX,
+    allow_credentials=not _CORS_WILDCARD,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -1462,7 +1466,12 @@ class _RateLimitMiddleware:
         headers = _scope_headers(scope)
         # Abuse protection: cap request body size on writes (10 MB).
         # Reject early -- protects DB, JSON parser, and memory.
-        if method in ("POST", "PUT", "PATCH"):
+        # Deep-audit 2026-12-23: Content-Length alone is bypassable with
+        # chunked transfer-encoding (no CL header). When CL is absent on
+        # a write, buffer up to the cap before the app runs; over-cap
+        # gets 413 and the app/DB never sees the body. Bounded memory
+        # (<=10MB) and only on the no-CL path; CL requests unchanged.
+        if method in ("POST", "PUT", "PATCH", "DELETE"):
             cl = headers.get("content-length")
             try:
                 if cl and int(cl) > 10 * 1024 * 1024:
@@ -1472,6 +1481,32 @@ class _RateLimitMiddleware:
                     return
             except (TypeError, ValueError):
                 pass
+            if not cl:
+                _chunks, _total = [], 0
+                while True:
+                    _msg = await receive()
+                    if _msg.get("type") == "http.disconnect":
+                        return
+                    if _msg.get("type") != "http.request":
+                        continue
+                    _body = _msg.get("body", b"") or b""
+                    _total += len(_body)
+                    if _total > 10 * 1024 * 1024:
+                        await _send_json_asgi(
+                            send, 413,
+                            {"detail": "Payload too large (max 10MB)"})
+                        return
+                    _chunks.append(_body)
+                    if not _msg.get("more_body"):
+                        break
+                _replayed = {"done": False}
+                async def _capped_receive(_chunks=_chunks, _st=_replayed):
+                    if _st["done"]:
+                        return {"type": "http.disconnect"}
+                    _st["done"] = True
+                    return {"type": "http.request",
+                            "body": b"".join(_chunks), "more_body": False}
+                receive = _capped_receive
         kind = _rl_kind(path, method)
         if not kind:
             await self.app(scope, receive, send)
@@ -28263,6 +28298,56 @@ async def admin_country_overview(country_code: str):
     }
 
 
+@admin_router.get("/reports/market-gap")
+async def admin_market_gap_report(country_code: Optional[str] = None,
+                                  min_demand: int = Query(5, ge=1, le=1000),
+                                  limit: int = Query(50, ge=1, le=200)):
+    """Market-gap radar: unmet demand (zero-result searches + open buy
+    requests) vs active supply, per country/category/city. Admin action
+    queue only — direct classifieds, no payments/escrow/shipping."""
+    from market_gap import score_gaps
+    cc = _admin_country_param(country_code)
+    ccq = {"country_code": cc} if cc else {}
+    zero_rows = await db.search_terms.aggregate([
+        {"$match": {**ccq, "zero_count": {"$gt": 0}}},
+        {"$group": {"_id": {"country_code": "$country_code",
+                            "category": "$category", "city": "$city"},
+                    "zero_searches": {"$sum": "$zero_count"}}},
+        {"$sort": {"zero_searches": -1}}, {"$limit": 500},
+    ]).to_list(length=500)
+    wanted_rows = await db.buy_requests.aggregate([
+        {"$match": {**ccq, "status": {"$nin": ["closed", "deleted"]}}},
+        {"$group": {"_id": {"country_code": "$country_code",
+                            "category": "$category", "city": "$city"},
+                    "buy_requests": {"$sum": 1}}},
+        {"$limit": 500},
+    ]).to_list(length=500)
+    supply_rows = await db.listings.aggregate([
+        {"$match": {**ccq, "status": "active", "moderation": "approved"}},
+        {"$group": {"_id": {"country_code": "$country_code",
+                            "category": "$category", "city": "$city"},
+                    "active_listings": {"$sum": 1}}},
+        {"$limit": 1000},
+    ]).to_list(length=1000)
+    def flat(rows, field):
+        return [{**(r.get("_id") or {}), field: r.get(field)} for r in rows
+                if (r.get("_id") or {}).get("category")]
+    demand = {}
+    for r in flat(zero_rows, "zero_searches") + flat(wanted_rows, "buy_requests"):
+        key = (r.get("country_code"), r.get("category"), r.get("city") or "")
+        demand.setdefault(key, {"country_code": key[0], "category": key[1],
+                                "city": key[2], "zero_searches": 0,
+                                "buy_requests": 0})
+        for f in ("zero_searches", "buy_requests"):
+            if r.get(f):
+                demand[key][f] += int(r[f])
+    rows = score_gaps(list(demand.values()),
+                      flat(supply_rows, "active_listings"),
+                      min_demand=min_demand, limit=limit)
+    return {"country_code": cc, "min_demand": min_demand, "rows": rows,
+            "scope": "zero_searches_all_time_plus_open_buy_requests_vs_active_listings"}
+
+
 @admin_router.get("/reports/center")
 async def admin_reports_center(days: int = 14, country_code: Optional[str] = None):
     """Reports center: every major activity area of the site and the app in
@@ -33694,6 +33779,10 @@ class SearchLogIn(BaseModel):
     query: str
     country_code: Optional[str] = None
     results: Optional[int] = None
+    # Market-gap radar dimensions (optional; older clients omit them and
+    # their zero-result demand stays country-level only).
+    category: Optional[str] = Field(default=None, max_length=80)
+    city: Optional[str] = Field(default=None, max_length=120)
 
 
 @api.post("/search/log")
@@ -33763,9 +33852,16 @@ async def log_search(body: SearchLogIn, request: Request, country_code: Optional
         # the submit-time log already incremented `count`.
         _results = max(0, min(int(body.results), 1000000))
         inc = {"zero_count": 1} if _results <= 0 else {"hit_count": 1}
+        _dims = {}
+        if body.category:
+            _cat = resolve_category_key(body.category.strip().lower())
+            if _cat and any(c.get("key") == _cat for c in CATEGORIES):
+                _dims["category"] = _cat
+        if body.city and body.city.strip():
+            _dims["city"] = body.city.strip()[:120]
         await db.search_terms.update_one(
             {"country_code": cc, "q_lower": q.lower()},
-            {"$inc": inc, "$set": {"last_seen": now, "q": q, "country_code": cc, "last_results": _results}},
+            {"$inc": inc, "$set": {"last_seen": now, "q": q, "country_code": cc, "last_results": _results, **_dims}},
             upsert=True,
         )
     # personal history (if authed)

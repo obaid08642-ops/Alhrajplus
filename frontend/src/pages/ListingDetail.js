@@ -588,10 +588,10 @@ export default function ListingDetail() {
                     <ShieldAlert className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
                     <div>
                         <div className="font-arabic font-bold text-xs text-[var(--text)] mb-1">{t("disclaimer_short")}</div>
-                        <p className="text-[11px] text-[var(--text-muted)] font-arabic-body leading-relaxed">{t("disclaimer_text")}</p>
+                        <p className="text-xs text-[var(--text-muted)] font-arabic-body leading-relaxed">{t("disclaimer_text")}</p>
                         <div className="mt-2"><SafetyNotice compact testId="detail-safety-notice" /></div>
-                        <Link to="/verify-seller" className="inline-block mt-2 text-[11px] font-arabic font-bold text-[var(--primary)] underline underline-offset-2">{t("تحقق من البائع برقم الجوال")}</Link>
-                        <Link to="/safety" data-testid="detail-safety-link" className="inline-block mt-2 ms-3 text-[11px] font-arabic font-bold text-[var(--primary)] underline underline-offset-2">{tr("مركز السلامة")}</Link>
+                        <Link to="/verify-seller" className="inline-block mt-2 text-xs font-arabic font-bold text-[var(--primary)] underline underline-offset-2">{t("تحقق من البائع برقم الجوال")}</Link>
+                        <Link to="/safety" data-testid="detail-safety-link" className="inline-block mt-2 ms-3 text-xs font-arabic font-bold text-[var(--primary)] underline underline-offset-2">{tr("مركز السلامة")}</Link>
                     </div>
                 </div>
             </div>
@@ -728,7 +728,7 @@ export default function ListingDetail() {
                             <div data-testid="quick-facts" className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
                                 {quickFacts.map((fact) => (
                                     <div key={fact.key} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 border border-[var(--border)]">
-                                        <div className="text-[11px] text-[var(--text-muted)] font-arabic-body">{fact.label}</div>
+                                        <div className="text-xs text-[var(--text-muted)] font-arabic-body">{fact.label}</div>
                                         <div className="text-sm font-bold text-[var(--text)] font-arabic truncate">{formatQuickFactValue(fact, lang)}</div>
                                     </div>
                                 ))}
@@ -979,6 +979,6 @@ export default function ListingDetail() {
 
 function CommentCard({ comment, user, lang, tr, onReply, onDelete, onReport }) {
     const mine = user?.id === comment.user_id;
-    return <div className="group"><div className="flex items-center gap-2 mb-1"><span className="font-arabic font-bold text-xs text-[var(--text)]">{comment.author?.name || tr("مستخدم")}</span>{comment.author?.verified && <CheckCircle2 className="w-3 h-3 text-[var(--primary)]" />}<span className="text-[10px] text-[var(--text-muted)] font-latin ms-auto">{new Date(comment.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en")}</span></div><p className="text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{comment.text}</p>{user && <div className="mt-2 flex gap-3 text-[11px] font-arabic"><button type="button" onClick={() => onReply(comment)} className="inline-flex items-center gap-1 text-[var(--primary)]"><Reply className="w-3 h-3" />{tr("رد")}</button>{mine ? <button type="button" onClick={() => onDelete(comment.id)} className="inline-flex items-center gap-1 text-red-600"><Trash2 className="w-3 h-3" />{tr("حذف")}</button> : <button type="button" onClick={() => onReport(comment.id)} className="inline-flex items-center gap-1 text-[var(--text-muted)]"><Flag className="w-3 h-3" />{tr("إبلاغ")}</button>}</div>}</div>;
+    return <div className="group"><div className="flex items-center gap-2 mb-1"><span className="font-arabic font-bold text-xs text-[var(--text)]">{comment.author?.name || tr("مستخدم")}</span>{comment.author?.verified && <CheckCircle2 className="w-3 h-3 text-[var(--primary)]" />}<span className="text-xs text-[var(--text-muted)] font-latin ms-auto">{new Date(comment.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en")}</span></div><p className="text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{comment.text}</p>{user && <div className="mt-2 flex gap-3 text-xs font-arabic"><button type="button" onClick={() => onReply(comment)} className="inline-flex items-center gap-1 text-[var(--primary)]"><Reply className="w-3 h-3" />{tr("رد")}</button>{mine ? <button type="button" onClick={() => onDelete(comment.id)} className="inline-flex items-center gap-1 text-red-600"><Trash2 className="w-3 h-3" />{tr("حذف")}</button> : <button type="button" onClick={() => onReport(comment.id)} className="inline-flex items-center gap-1 text-[var(--text-muted)]"><Flag className="w-3 h-3" />{tr("إبلاغ")}</button>}</div>}</div>;
 }
 

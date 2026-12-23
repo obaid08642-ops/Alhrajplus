@@ -46,25 +46,26 @@ const TYPE_ICONS = {
 // empty/zero instead of crashing render or freezing the badge.
 const isRecord = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const safeId = (v) => {
-    if (typeof v === "string") return v.trim() ? v : "";
-    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+    if (typeof v === "string") return v.trim() ? v.slice(0, 128) : "";
+    if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, 128);
     return "";
 };
-const safeText = (v) => {
-    if (typeof v === "string") return v;
-    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+const safeText = (v, cap = 500) => {
+    if (typeof v === "string") return v.slice(0, cap);
+    if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, cap);
     return "";
 };
 const safeCount = (v, fallback) => {
     const n = typeof v === "string" && v.trim() ? Number(v) : v;
-    if (typeof n === "number" && Number.isFinite(n) && n >= 0) return Math.floor(n);
-    return fallback;
+    if (typeof n === "number" && Number.isFinite(n) && n >= 0) return Math.min(999999, Math.floor(n));
+    return Math.min(999999, Math.max(0, Math.floor(fallback) || 0));
 };
 const safeRows = (list) => {
     if (!Array.isArray(list)) return [];
     const seen = new Set();
     const rows = [];
     for (const n of list) {
+        if (rows.length >= 50) break;
         if (!isRecord(n)) continue;
         const id = safeId(n.id);
         if (!id || seen.has(id)) continue;
@@ -72,9 +73,9 @@ const safeRows = (list) => {
         rows.push({
             ...n,
             id,
-            title: safeText(n.title),
-            body: safeText(n.body),
-            type: typeof n.type === "string" ? n.type : "",
+            title: safeText(n.title, 200),
+            body: safeText(n.body, 500),
+            type: typeof n.type === "string" ? n.type.slice(0, 64) : "",
             read: Boolean(n.read),
         });
     }
@@ -111,6 +112,7 @@ export default function NotificationBell() {
     const lastUnreadRef = useRef(null);
     const fetchSeqRef = useRef(0);
     const ownerRef = useRef(null);
+    const guardRef = useRef(new Set());
     const { subscribe } = useChatSocket();
 
     const fetchList = useCallback(async () => {
@@ -183,6 +185,9 @@ export default function NotificationBell() {
     }, [open]);
 
     const markAllRead = async () => {
+        if (guardRef.current.has("mark-all")) return;
+        guardRef.current.add("mark-all");
+        try {
         const seq = fetchSeqRef.current;
         const prevUnread = unread;
         const changedIds = new Set(items.filter((n) => !n.read).map((n) => n.id));
@@ -199,35 +204,37 @@ export default function NotificationBell() {
             setItems((xs) => xs.map((n) => changedIds.has(n.id) ? { ...n, read: false } : n));
             setUnread(prevUnread);
         }
+        } finally { guardRef.current.delete("mark-all"); }
     };
 
     const markOneRead = async (id) => {
         const safe = safeId(id);
         const row = items.find((n) => n.id === safe);
-        if (!safe || !row || row.read) return;
+        if (!safe || !row || row.read || guardRef.current.has(`mark-${safe}`)) return;
+        guardRef.current.add(`mark-${safe}`);
         const seq = fetchSeqRef.current;
         setItems((xs) => xs.map((n) => n.id === safe ? { ...n, read: true } : n));
         setUnread((u) => Math.max(0, u - 1));
         try { await api.post(`/notifications/${encodeURIComponent(safe)}/read`); } catch (_) {
             if (seq !== fetchSeqRef.current) return;
             setItems((xs) => xs.map((n) => n.id === safe ? { ...n, read: false } : n));
-            setUnread((u) => u + 1);
-        }
+            setUnread((u) => Math.min(999999, u + 1));
+        } finally { guardRef.current.delete(`mark-${safe}`); }
     };
 
     if (!user || user === false) return null;
 
     return (
         <div className="relative" ref={ref}>
-            <button
+            <button type="button"
                 data-testid="notif-bell-btn"
                 onClick={() => nav("/notifications")}
-                className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/15 hover:bg-white/30 dark:bg-white/10 dark:hover:bg-white/20 border border-white/25 dark:border-white/15 flex items-center justify-center transition-all backdrop-blur"
+                className="relative w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-white/15 hover:bg-white/30 dark:bg-white/10 dark:hover:bg-white/20 border border-white/25 dark:border-white/15 flex items-center justify-center transition-all backdrop-blur"
                 aria-label={tr("الإشعارات")}
             >
                 <Bell className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-white" />
                 {unread > 0 && (
-                    <span data-testid="notif-badge" className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center border border-white/40">
+                    <span data-testid="notif-badge" className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-xs font-bold flex items-center justify-center border border-white/40">
                         {unread > 99 ? "99+" : unread}
                     </span>
                 )}
@@ -238,7 +245,7 @@ export default function NotificationBell() {
                     <div className="flex items-center justify-between gap-2 p-3 border-b border-[var(--border)] min-w-0">
                         <h3 className="font-arabic font-bold text-sm text-[var(--text)] flex-1">{tr("الإشعارات")}</h3>
                         {unread > 0 && (
-                            <button data-testid="notif-mark-all" onClick={markAllRead} className="text-[11px] text-[var(--primary)] hover:underline font-bold">
+                            <button type="button" data-testid="notif-mark-all" onClick={markAllRead} className="text-xs text-[var(--primary)] hover:underline font-bold min-h-[48px] px-2">
                                 {tr("تعليم الكل كمقروء")}
                             </button>
                         )}
@@ -253,11 +260,13 @@ export default function NotificationBell() {
                             </div>
                         ) : items.map((n) => {
                             const meta = iconMeta(n.type);
+                            const rawHref = notificationUrl(n);
+                            const href = typeof rawHref === "string" && rawHref ? rawHref.slice(0, 500) : "/notifications";
                             const Icon = meta.Icon;
                             return (
                                 <Link
                                     key={n.id}
-                                    to={notificationUrl(n)}
+                                    to={href}
                                     onClick={() => { setOpen(false); if (!n.read) markOneRead(n.id); }}
                                     data-testid={`notif-item-${n.id}`}
                                     className={`flex items-start gap-3 p-3 min-w-0 overflow-hidden hover:bg-[var(--surface-elevated)] border-b border-[var(--border)] ${!n.read ? "bg-[var(--primary)]/5" : ""}`}
@@ -268,7 +277,7 @@ export default function NotificationBell() {
                                     <div className="flex-1 min-w-0">
                                         <div className="font-arabic font-bold text-sm text-[var(--text)] truncate min-w-0">{n.title}</div>
                                         {n.body && <div className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2 mt-0.5">{n.body}</div>}
-                                        <div className="text-[10px] text-[var(--text-muted)] mt-1">{safeDateLabel(n.created_at || n.ts, locale)}</div>
+                                        <div className="text-xs text-[var(--text-muted)] mt-1">{safeDateLabel(n.created_at || n.ts, locale)}</div>
                                     </div>
                                     {!n.read && <span className="w-2 h-2 rounded-full bg-[var(--primary)] mt-2 shrink-0" />}
                                 </Link>

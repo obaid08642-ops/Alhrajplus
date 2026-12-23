@@ -79,14 +79,14 @@ export default function ListingTypeBadge({ listing, className = "", size = "sm" 
 
     const sizeCls = size === "lg"
         ? "text-xs px-2.5 py-1"
-        : "text-[9px] px-1.5 py-0.5";
+        : "text-[10px] px-1.5 py-0.5";
 
     return (
         <span
             data-testid={`listing-type-${tone}`}
-            className={`inline-flex items-center gap-0.5 ${sizeCls} ${toneCls} rounded-full font-arabic font-bold shadow-sm ${className}`}
+            className={`inline-flex items-center gap-0.5 ${sizeCls} ${toneCls} rounded-full font-arabic font-bold shadow-sm ${typeof className === "string" ? className.slice(0, 200) : ""}`}
         >
-            {Icon && <Icon className={size === "lg" ? "w-3.5 h-3.5" : "w-3 h-3"} strokeWidth={2.2} />}
+            {Icon && <Icon className={size === "lg" ? "w-3.5 h-3.5" : "w-3 h-3"} strokeWidth={2.2} aria-hidden="true" />}
             <span>{tr(label)}</span>
         </span>
     );

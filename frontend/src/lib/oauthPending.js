@@ -25,11 +25,62 @@ function isRecord(value) {
     return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-export function markOAuthPending(provider) {
-    if (typeof provider !== "string" || !provider) return;
+// Same-site path only: an OAuth returnTo must never become an open
+// redirect, however it was supplied.
+export function sanitizeOAuthReturnTo(value) {
+    if (typeof value !== "string") return null;
+    const path = value.trim();
+    if (!path || path.length > 512) return null;
+    if (!path.startsWith("/") || path.startsWith("//")
+        || path.includes("\\")) return null;
+    if (/[\s<>"'\u0000-\u001f\u007f]/.test(path)) return null;
+    if (path.startsWith("/login") || path.startsWith("/register")
+        || path.startsWith("/auth/")) return null;
+    return path;
+}
+
+function currentReturnTo() {
     try {
-        sessionStorage.setItem(KEY, JSON.stringify({ provider, ts: Date.now() }));
+        return sanitizeOAuthReturnTo(
+            new URLSearchParams(window.location.search).get("returnTo"));
+    } catch (_) { return null; }
+}
+
+export function markOAuthPending(provider, returnTo) {
+    if (typeof provider !== "string" || !provider) return;
+    // Callers on /login?returnTo=... need not thread the value through:
+    // the marker captures it before the external provider redirect,
+    // which is exactly where it used to be lost.
+    const dest = sanitizeOAuthReturnTo(returnTo) || currentReturnTo();
+    try {
+        sessionStorage.setItem(KEY, JSON.stringify({
+            provider, ts: Date.now(),
+            ...(dest ? { returnTo: dest } : {}),
+        }));
     } catch (_) { /* storage unavailable: callback will fail closed */ }
+}
+
+// Consume the marker: returns its sanitized destination, "/" for a
+// valid marker without one, or null when the marker is absent, stale,
+// malformed, or for another provider (login-CSRF gate).
+export function consumeOAuthPendingDestination(expectedProvider) {
+    let raw = null;
+    try { raw = sessionStorage.getItem(KEY); } catch (_) { return null; }
+    if (!raw) return null;
+    try {
+        const parsed = JSON.parse(raw);
+        if (!isRecord(parsed) || !isFresh(parsed.ts)) {
+            try { sessionStorage.removeItem(KEY); } catch (_) {}
+            return null;
+        }
+        if (expectedProvider && parsed.provider !== expectedProvider) {
+            return null;
+        }
+        try { sessionStorage.removeItem(KEY); } catch (_) {}
+        return sanitizeOAuthReturnTo(parsed.returnTo) || "/";
+    } catch (_) {
+        return null;
+    }
 }
 
 export function consumeOAuthPending(expectedProvider) {

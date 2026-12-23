@@ -4,7 +4,7 @@
 // /api/locations/admin/*. Edits are admin_edited server-side, so seed
 // re-import never overwrites them; deactivation is soft (listings may
 // reference the id).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import { toast } from "sonner";
@@ -15,17 +15,51 @@ const COUNTRIES = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"];
 const LEVELS = ["adm1", "adm2", "adm3", "city"];
 
 function levelLabel(level) {
-    return {
+    const labels = {
         adm1: tr("منطقة / محافظة"),
         adm2: tr("مدينة"),
         adm3: tr("حي"),
         city: tr("قرية / منطقة"),
-    }[level] || level;
+    };
+    return Object.prototype.hasOwnProperty.call(labels, level) ? labels[level] : safeText(level, 32);
 }
 
-const inputCls = "bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body w-full";
-const btnCls = "bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-4 py-2 text-sm font-arabic font-bold disabled:opacity-50";
-const ghostCls = "rounded-full px-3 py-1.5 text-xs font-arabic font-bold border border-[var(--border)] text-[var(--text)] disabled:opacity-50";
+// Malformed-payload guards: node/overview rows are not trusted shapes.
+const isRecord = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const safeText = (v, cap) => { const t = typeof v === "string" ? v : (typeof v === "number" && Number.isFinite(v) ? String(v) : ""); return t.slice(0, cap); };
+const safeId = (v) => safeText(v, 128).trim();
+const clampCount = (v) => { const n = typeof v === "string" && v.trim() ? Number(v) : v; return typeof n === "number" && Number.isFinite(n) ? Math.min(1000000000, Math.max(0, Math.floor(n))) : 0; };
+const errText = (e, fb) => { const d = e?.response?.data?.detail; return typeof d === "string" && d.trim() ? d.slice(0, 300) : fb; };
+const safeNames = (v) => Array.isArray(v) ? v.map((x) => safeText(x, 120)).filter(Boolean).slice(0, 10) : [];
+const normNode = (raw) => {
+    if (!isRecord(raw)) return null;
+    const id = safeId(raw.id); if (!id) return null;
+    return { ...raw, id, level: LEVELS.includes(raw.level) ? raw.level : safeText(raw.level, 32),
+        parent_id: safeId(raw.parent_id) || null,
+        name_ar: safeText(raw.name_ar, 120), name_en: safeText(raw.name_en, 120),
+        name_short_ar: safeText(raw.name_short_ar, 120),
+        path_names_ar: safeNames(raw.path_names_ar), path_names_en: safeNames(raw.path_names_en),
+        aliases: Array.isArray(raw.aliases) ? raw.aliases.map((a) => safeText(a, 80)).filter(Boolean).slice(0, 20) : [],
+        children_count: clampCount(raw.children_count),
+        needs_parent: Boolean(raw.needs_parent), active: raw.active !== false,
+        lat: typeof raw.lat === "number" && Number.isFinite(raw.lat) ? raw.lat : "",
+        lng: typeof raw.lng === "number" && Number.isFinite(raw.lng) ? raw.lng : "" };
+};
+const normNodes = (list, cap) => { if (!Array.isArray(list)) return []; const seen = new Set(), out = []; for (const r of list) { if (out.length >= cap) break; const n = normNode(r); if (!n || seen.has(n.id)) continue; seen.add(n.id); out.push(n); } return out; };
+const normOverview = (data) => {
+    if (!isRecord(data)) return null;
+    const out = {};
+    for (const cc of COUNTRIES) {
+        const r = data[cc]; if (!isRecord(r)) continue;
+        const levels = {}; for (const lv of LEVELS) levels[lv] = clampCount(isRecord(r.levels) ? r.levels[lv] : 0);
+        out[cc] = { total: clampCount(r.total), inactive: clampCount(r.inactive), needs_parent: clampCount(r.needs_parent), levels };
+    }
+    return out;
+};
+
+const inputCls = "bg-[var(--surface-elevated)] rounded-xl px-3 py-2 min-h-[48px] text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body w-full";
+const btnCls = "bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-4 py-2 min-h-[48px] inline-flex items-center justify-center gap-1 text-sm font-arabic font-bold disabled:opacity-50";
+const ghostCls = "rounded-full px-3 py-1.5 min-h-[48px] inline-flex items-center justify-center text-xs font-arabic font-bold border border-[var(--border)] text-[var(--text)] disabled:opacity-50";
 
 export default function LocationsPanel({ country: adminCountry }) {
     const { lang } = useI18n();
@@ -45,37 +79,45 @@ export default function LocationsPanel({ country: adminCountry }) {
     const [parentQ, setParentQ] = useState("");
     const [parentHits, setParentHits] = useState([]);
     const [busy, setBusy] = useState(false);
+    const guardRef = useRef(new Set());
+    const seqRef = useRef({ load: 0, overview: 0, parents: 0 });
+    const acquire = (key) => { if (guardRef.current.has(key)) return false; guardRef.current.add(key); return true; };
+    const release = (key) => guardRef.current.delete(key);
 
     const parent = stack.length ? stack[stack.length - 1] : null;
     const searching = Boolean(q.trim() || level || needsParentOnly);
 
     const loadOverview = useCallback(async () => {
+        const seq = ++seqRef.current.overview;
         try {
             const { data } = await api.get("/locations/admin/overview");
-            setOverview(data || null);
-        } catch (_) { setOverview(null); }
+            if (seq === seqRef.current.overview) setOverview(normOverview(data));
+        } catch (_) { if (seq === seqRef.current.overview) setOverview(null); }
     }, []);
 
     const load = useCallback(async () => {
+        const seq = ++seqRef.current.load;
         setLoading(true);
         try {
             const params = {
-                country, limit: 500, include_inactive: includeInactive,
+                country: COUNTRIES.includes(country) ? country : "SA", limit: 500, include_inactive: Boolean(includeInactive),
             };
             if (searching) {
-                if (q.trim()) params.q = q.trim();
-                if (level) params.level = level;
+                if (q.trim()) params.q = q.trim().slice(0, 100);
+                if (LEVELS.includes(level)) params.level = level;
                 if (needsParentOnly) params.needs_parent = true;
             } else if (parent) {
-                params.parent_id = parent.id;
+                params.parent_id = safeId(parent.id);
             }
             const { data } = await api.get("/locations/admin/nodes", { params });
-            setRows(data?.items || []);
-            setTotal(data?.total || 0);
+            if (seq !== seqRef.current.load) return;
+            setRows(normNodes(isRecord(data) ? data.items : null, 500));
+            setTotal(clampCount(isRecord(data) ? data.total : 0));
         } catch (e) {
+            if (seq !== seqRef.current.load) return;
             setRows([]); setTotal(0);
-            toast.error(e.response?.data?.detail || tr("تعذر تحميل المواقع"));
-        } finally { setLoading(false); }
+            toast.error(errText(e, tr("تعذر تحميل المواقع")));
+        } finally { if (seq === seqRef.current.load) setLoading(false); }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [country, parent?.id, q, level, needsParentOnly, includeInactive]);
 
@@ -86,6 +128,7 @@ export default function LocationsPanel({ country: adminCountry }) {
     }, [load, q]);
 
     const pickCountry = (cc) => {
+        if (!COUNTRIES.includes(cc)) return;
         setCountry(cc); setStack([]); setSelected(null); setForm(null);
         setQ(""); setLevel(""); setNeedsParentOnly(false);
     };
@@ -94,89 +137,105 @@ export default function LocationsPanel({ country: adminCountry }) {
         setSelected(null);
         setForm({
             mode: "create", level: parent ? nextLevel(parent.level) : "adm1",
-            parent_id: parent?.id || null, parent_name: parent?.name_ar || "",
+            parent_id: safeId(parent?.id) || null, parent_name: safeText(parent?.name_ar, 120),
             name_ar: "", name_en: "", aliases: "", lat: "", lng: "",
         });
         setParentQ(""); setParentHits([]);
     };
 
-    const startEdit = (node) => {
+    const startEdit = (raw) => {
+        const node = normNode(raw); if (!node) return;
         setSelected(node);
         setForm({
             mode: "edit", id: node.id, level: node.level,
             parent_id: node.parent_id || null,
-            parent_name: (node.path_names_ar || []).slice(0, -1).join(" ← "),
-            name_ar: node.name_ar || "", name_en: node.name_en || "",
-            aliases: (node.aliases || []).join(", "),
-            lat: node.lat ?? "", lng: node.lng ?? "",
-            active: node.active !== false,
+            parent_name: node.path_names_ar.slice(0, -1).join(" ← "),
+            name_ar: node.name_ar, name_en: node.name_en,
+            aliases: node.aliases.join(", "),
+            lat: node.lat, lng: node.lng,
+            active: node.active,
         });
         setParentQ(""); setParentHits([]);
     };
 
-    const searchParents = async (text) => {
+    const searchParents = async (rawText) => {
+        const text = safeText(rawText, 100);
         setParentQ(text);
+        const seq = ++seqRef.current.parents;
         if (text.trim().length < 2) { setParentHits([]); return; }
         try {
             const { data } = await api.get("/locations/admin/nodes", {
-                params: { country, q: text.trim(), limit: 20 },
+                params: { country: COUNTRIES.includes(country) ? country : "SA", q: text.trim(), limit: 20 },
             });
-            setParentHits((data?.items || []).filter((n) => n.id !== form?.id));
-        } catch (_) { setParentHits([]); }
+            if (seq !== seqRef.current.parents) return;
+            setParentHits(normNodes(isRecord(data) ? data.items : null, 20).filter((n) => n.id !== form?.id));
+        } catch (_) { if (seq === seqRef.current.parents) setParentHits([]); }
     };
 
     const submit = async () => {
-        if (!form?.name_ar.trim()) { toast.error(tr("الاسم بالعربية مطلوب")); return; }
+        if (!isRecord(form) || !safeText(form.name_ar, 120).trim()) { toast.error(tr("الاسم بالعربية مطلوب")); return; }
+        const lat = form.lat === "" || form.lat == null ? null : Number(form.lat);
+        const lng = form.lng === "" || form.lng == null ? null : Number(form.lng);
+        if ((lat !== null && (!Number.isFinite(lat) || lat < -90 || lat > 90)) ||
+            (lng !== null && (!Number.isFinite(lng) || lng < -180 || lng > 180))) {
+            toast.error(tr("تعذر حفظ الموقع")); return;
+        }
+        if (!acquire("submit")) return;
         setBusy(true);
-        const aliases = form.aliases.split(",").map((a) => a.trim()).filter(Boolean);
-        const lat = form.lat === "" ? null : Number(form.lat);
-        const lng = form.lng === "" ? null : Number(form.lng);
+        const aliases = safeText(form.aliases, 2000).split(",").map((a) => a.trim().slice(0, 80)).filter(Boolean).slice(0, 20);
+        const nameAr = safeText(form.name_ar, 120).trim();
+        const nameEn = safeText(form.name_en, 120).trim() || null;
+        const parentId = safeId(form.parent_id) || null;
         try {
             if (form.mode === "create") {
                 await api.post("/locations/admin/nodes", {
-                    country, level: form.level,
-                    parent_id: form.parent_id || null,
-                    name_ar: form.name_ar.trim(),
-                    name_en: form.name_en.trim() || null,
+                    country: COUNTRIES.includes(country) ? country : "SA",
+                    level: LEVELS.includes(form.level) ? form.level : "adm1",
+                    parent_id: parentId,
+                    name_ar: nameAr,
+                    name_en: nameEn,
                     aliases, lat, lng,
                 });
                 toast.success(tr("تمت إضافة الموقع"));
             } else {
-                await api.patch(`/locations/admin/nodes/${form.id}`, {
-                    name_ar: form.name_ar.trim(),
-                    name_en: form.name_en.trim() || null,
+                const id = safeId(form.id); if (!id) { toast.error(tr("تعذر حفظ الموقع")); return; }
+                await api.patch(`/locations/admin/nodes/${encodeURIComponent(id)}`, {
+                    name_ar: nameAr,
+                    name_en: nameEn,
                     aliases, lat, lng,
-                    parent_id: form.parent_id || null,
-                    active: form.active,
+                    parent_id: parentId,
+                    active: Boolean(form.active),
                 });
                 toast.success(tr("تم حفظ الموقع"));
             }
             setForm(null); setSelected(null);
             await Promise.all([load(), loadOverview()]);
         } catch (e) {
-            toast.error(e.response?.data?.detail || tr("تعذر حفظ الموقع"));
-        } finally { setBusy(false); }
+            toast.error(errText(e, tr("تعذر حفظ الموقع")));
+        } finally { setBusy(false); release("submit"); }
     };
 
-    const toggleActive = async (node) => {
+    const toggleActive = async (raw) => {
+        const node = normNode(raw); if (!node) return;
+        if (!acquire(`toggle-${node.id}`)) return;
         setBusy(true);
         try {
             if (node.active === false) {
-                await api.patch(`/locations/admin/nodes/${node.id}`, { active: true });
+                await api.patch(`/locations/admin/nodes/${encodeURIComponent(node.id)}`, { active: true });
             } else {
                 if (!await confirmDialog(`${tr("تعطيل الموقع:")} ${node.name_ar}؟`)) return;
-                await api.delete(`/locations/admin/nodes/${node.id}`);
+                await api.delete(`/locations/admin/nodes/${encodeURIComponent(node.id)}`);
             }
             setForm(null); setSelected(null);
             await Promise.all([load(), loadOverview()]);
         } catch (e) {
-            toast.error(e.response?.data?.detail || tr("تعذر حفظ الموقع"));
-        } finally { setBusy(false); }
+            toast.error(errText(e, tr("تعذر حفظ الموقع")));
+        } finally { setBusy(false); release(`toggle-${node.id}`); }
     };
 
     const nodeName = (node) => (lang === "ar"
-        ? node.name_short_ar || node.name_ar
-        : node.name_en || node.name_ar);
+        ? safeText(node?.name_short_ar, 120) || safeText(node?.name_ar, 120)
+        : safeText(node?.name_en, 120) || safeText(node?.name_ar, 120));
 
     return (
         <div className="space-y-5" data-testid="locations-panel">
@@ -191,27 +250,27 @@ export default function LocationsPanel({ country: adminCountry }) {
                     {COUNTRIES.map((cc) => {
                         const stats = overview?.[cc];
                         return (
-                            <button
+                            <button type="button"
                                 key={cc}
                                 data-testid={`locations-country-${cc}`}
                                 onClick={() => pickCountry(cc)}
-                                className={`rounded-full px-3 py-1.5 text-xs font-arabic font-bold border ${country === cc ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
+                                className={`rounded-full px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold border ${country === cc ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
                             >
                                 {cc}{stats ? ` (${stats.total.toLocaleString()})` : ""}
                                 {stats?.needs_parent > 0 && (
-                                    <span className="ms-1 rounded-full bg-amber-500 text-white px-1.5 py-0.5 text-[9px]">
+                                    <span className="ms-1 rounded-full bg-amber-500 text-white px-1.5 py-0.5 text-xs">
                                         {stats.needs_parent}
                                     </span>
                                 )}
                             </button>
                         );
                     })}
-                    <button onClick={() => { load(); loadOverview(); }} className={ghostCls} data-testid="locations-refresh">
+                    <button type="button" onClick={() => { load(); loadOverview(); }} className={ghostCls} data-testid="locations-refresh">
                         <RefreshCw className="w-3.5 h-3.5 inline" /> {tr("تحديث")}
                     </button>
                 </div>
                 {overview?.[country] && (
-                    <div className="flex gap-2 flex-wrap mt-3 text-[11px] font-arabic-body text-[var(--text-muted)]">
+                    <div className="flex gap-2 flex-wrap mt-3 text-xs font-arabic-body text-[var(--text-muted)]">
                         {LEVELS.map((lv) => (
                             <span key={lv} className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2.5 py-1">
                                 {levelLabel(lv)}: {(overview[country].levels?.[lv] || 0).toLocaleString()}
@@ -234,36 +293,36 @@ export default function LocationsPanel({ country: adminCountry }) {
                         <input aria-label={tr("ابحث في كل مستويات الدولة...")}
                             data-testid="locations-search"
                             value={q}
-                            onChange={(e) => setQ(e.target.value)}
+                            onChange={(e) => setQ(e.target.value.slice(0, 100))} maxLength={100}
                             placeholder={tr("ابحث في كل مستويات الدولة...")}
                             className="flex-1 bg-transparent outline-none text-sm font-arabic-body text-[var(--text)]"
                         />
-                        {q && <button onClick={() => setQ("")} className="p-0.5"><X className="w-3.5 h-3.5" /></button>}
+                        {q && <button type="button" onClick={() => setQ("")} className="p-0.5 min-h-[48px] min-w-[48px] inline-flex items-center justify-center"><X className="w-3.5 h-3.5" /></button>}
                     </div>
-                    <select aria-label={tr("المستوى")} data-testid="locations-level" value={level} onChange={(e) => setLevel(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] font-arabic">
+                    <select aria-label={tr("المستوى")} data-testid="locations-level" value={level} onChange={(e) => setLevel(LEVELS.includes(e.target.value) ? e.target.value : "")} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] font-arabic">
                         <option value="">{tr("كل المستويات")}</option>
                         {LEVELS.map((lv) => <option key={lv} value={lv}>{levelLabel(lv)}</option>)}
                     </select>
-                    <label className="flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--text)] cursor-pointer">
+                    <label className="flex items-center gap-1.5 min-h-[48px] text-xs font-arabic font-bold text-[var(--text)] cursor-pointer">
                         <input type="checkbox" data-testid="locations-needs-parent" checked={needsParentOnly} onChange={(e) => setNeedsParentOnly(e.target.checked)} className="accent-[var(--primary)]" />
                         {tr("تحتاج أباً فقط")}
                     </label>
-                    <label className="flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--text)] cursor-pointer">
+                    <label className="flex items-center gap-1.5 min-h-[48px] text-xs font-arabic font-bold text-[var(--text)] cursor-pointer">
                         <input type="checkbox" checked={includeInactive} onChange={(e) => setIncludeInactive(e.target.checked)} className="accent-[var(--primary)]" />
                         {tr("إظهار المعطّلة")}
                     </label>
-                    <button onClick={startCreate} data-testid="locations-create" className={btnCls}>
+                    <button type="button" onClick={startCreate} data-testid="locations-create" className={btnCls}>
                         <Plus className="w-4 h-4 inline" /> {tr("إضافة موقع")}
                     </button>
                 </div>
 
                 {!searching && (
                     <div className="flex items-center gap-1 flex-wrap mb-3 text-xs font-arabic font-bold">
-                        <button onClick={() => setStack([])} className="text-[var(--primary)] hover:underline">{country}</button>
+                        <button type="button" onClick={() => setStack([])} className="text-[var(--primary)] hover:underline min-h-[48px] px-2 inline-flex items-center">{country}</button>
                         {stack.map((node, i) => (
                             <span key={node.id} className="flex items-center gap-1">
                                 <ChevronLeft className="w-3.5 h-3.5 text-[var(--text-muted)] rotate-180" />
-                                <button onClick={() => setStack(stack.slice(0, i + 1))} className="text-[var(--primary)] hover:underline">
+                                <button type="button" onClick={() => setStack(stack.slice(0, i + 1))} className="text-[var(--primary)] hover:underline min-h-[48px] px-2 inline-flex items-center">
                                     {nodeName(node)}
                                 </button>
                             </span>
@@ -288,26 +347,26 @@ export default function LocationsPanel({ country: adminCountry }) {
                             data-testid={`location-row-${node.id}`}
                             className={`flex items-center gap-2 px-3 py-2.5 border-b border-[var(--border)]/50 last:border-0 ${selected?.id === node.id ? "bg-[var(--primary)]/10" : ""} ${node.active === false ? "opacity-50" : ""}`}
                         >
-                            <button
+                            <button type="button"
                                 onClick={() => { setQ(""); setLevel(""); setNeedsParentOnly(false); setStack([...stack, node]); }}
                                 disabled={searching || node.children_count === 0}
                                 className="flex-1 min-w-0 text-start disabled:cursor-default"
                             >
                                 <span className="text-sm font-arabic-body font-bold text-[var(--text)] truncate block">{nodeName(node)}</span>
-                                <span className="text-[10px] text-[var(--text-muted)] truncate block">
-                                    {(lang === "ar" ? node.path_names_ar : node.path_names_en)?.join(" ← ")}
+                                <span className="text-xs text-[var(--text-muted)] truncate block">
+                                    {(lang === "ar" ? node.path_names_ar : node.path_names_en).join(" ← ")}
                                     {" · "}{levelLabel(node.level)}
                                     {node.children_count > 0 && ` · ${node.children_count} ${tr("فرعي")}`}
                                 </span>
                             </button>
                             {node.needs_parent && (
-                                <span className="rounded-full bg-amber-500 text-white px-2 py-0.5 text-[9px] font-arabic font-bold shrink-0">{tr("يحتاج أباً")}</span>
+                                <span className="rounded-full bg-amber-500 text-white px-2 py-0.5 text-xs font-arabic font-bold shrink-0">{tr("يحتاج أباً")}</span>
                             )}
                             {node.active === false && (
-                                <span className="rounded-full bg-red-500 text-white px-2 py-0.5 text-[9px] font-arabic font-bold shrink-0">{tr("معطّل")}</span>
+                                <span className="rounded-full bg-red-500 text-white px-2 py-0.5 text-xs font-arabic font-bold shrink-0">{tr("معطّل")}</span>
                             )}
-                            <button onClick={() => startEdit(node)} data-testid={`location-edit-${node.id}`} className={ghostCls}>{tr("تعديل")}</button>
-                            <button onClick={() => toggleActive(node)} disabled={busy} data-testid={`location-toggle-${node.id}`} className={`${ghostCls} ${node.active === false ? "text-emerald-600" : "text-red-500"}`}>
+                            <button type="button" onClick={() => startEdit(node)} data-testid={`location-edit-${node.id}`} className={ghostCls}>{tr("تعديل")}</button>
+                            <button type="button" onClick={() => toggleActive(node)} disabled={busy} data-testid={`location-toggle-${node.id}`} className={`${ghostCls} ${node.active === false ? "text-emerald-600" : "text-red-500"}`}>
                                 {node.active === false ? tr("تفعيل") : tr("تعطيل")}
                             </button>
                         </div>
@@ -322,37 +381,37 @@ export default function LocationsPanel({ country: adminCountry }) {
                     </h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <label className="block">
-                            <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("الاسم بالعربية *")}</span>
-                            <input data-testid="location-name-ar" value={form.name_ar} onChange={(e) => setForm({ ...form, name_ar: e.target.value })} className={inputCls} />
+                            <span className="text-xs font-arabic font-bold text-[var(--text-muted)]">{tr("الاسم بالعربية *")}</span>
+                            <input data-testid="location-name-ar" value={form.name_ar} onChange={(e) => setForm({ ...form, name_ar: e.target.value.slice(0, 120) })} maxLength={120} className={inputCls} />
                         </label>
                         <label className="block">
-                            <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">English name</span>
-                            <input data-testid="location-name-en" value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value })} className={inputCls} dir="ltr" />
+                            <span className="text-xs font-arabic font-bold text-[var(--text-muted)]">English name</span>
+                            <input data-testid="location-name-en" value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value.slice(0, 120) })} maxLength={120} className={inputCls} dir="ltr" />
                         </label>
                         {form.mode === "create" && (
                             <label className="block">
-                                <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("المستوى")}</span>
-                                <select data-testid="location-level" value={form.level} onChange={(e) => setForm({ ...form, level: e.target.value })} className={inputCls}>
+                                <span className="text-xs font-arabic font-bold text-[var(--text-muted)]">{tr("المستوى")}</span>
+                                <select data-testid="location-level" value={form.level} onChange={(e) => setForm({ ...form, level: LEVELS.includes(e.target.value) ? e.target.value : "adm1" })} className={inputCls}>
                                     {LEVELS.map((lv) => <option key={lv} value={lv}>{levelLabel(lv)}</option>)}
                                 </select>
                             </label>
                         )}
                         <label className="block">
-                            <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("أسماء بديلة (مفصولة بفاصلة)")}</span>
-                            <input value={form.aliases} onChange={(e) => setForm({ ...form, aliases: e.target.value })} className={inputCls} />
+                            <span className="text-xs font-arabic font-bold text-[var(--text-muted)]">{tr("أسماء بديلة (مفصولة بفاصلة)")}</span>
+                            <input value={form.aliases} onChange={(e) => setForm({ ...form, aliases: e.target.value.slice(0, 2000) })} maxLength={2000} className={inputCls} />
                         </label>
                         <label className="block">
-                            <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("خط العرض")}</span>
-                            <input type="number" step="any" value={form.lat} onChange={(e) => setForm({ ...form, lat: e.target.value })} className={inputCls} dir="ltr" />
+                            <span className="text-xs font-arabic font-bold text-[var(--text-muted)]">{tr("خط العرض")}</span>
+                            <input type="number" step="any" min="-90" max="90" value={form.lat} onChange={(e) => setForm({ ...form, lat: e.target.value })} className={inputCls} dir="ltr" />
                         </label>
                         <label className="block">
-                            <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("خط الطول")}</span>
-                            <input type="number" step="any" value={form.lng} onChange={(e) => setForm({ ...form, lng: e.target.value })} className={inputCls} dir="ltr" />
+                            <span className="text-xs font-arabic font-bold text-[var(--text-muted)]">{tr("خط الطول")}</span>
+                            <input type="number" step="any" min="-180" max="180" value={form.lng} onChange={(e) => setForm({ ...form, lng: e.target.value })} className={inputCls} dir="ltr" />
                         </label>
                     </div>
 
                     <div className="mt-3">
-                        <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">
+                        <span className="text-xs font-arabic font-bold text-[var(--text-muted)]">
                             {tr("الأب الحالي")}: {form.parent_name || tr("بدون أب (جذر)")}
                         </span>
                         <div className="flex gap-2 mt-1.5">
@@ -374,13 +433,13 @@ export default function LocationsPanel({ country: adminCountry }) {
                                         key={hit.id}
                                         type="button"
                                         onClick={() => {
-                                            setForm({ ...form, parent_id: hit.id, parent_name: (hit.path_names_ar || []).join(" ← ") });
+                                            setForm({ ...form, parent_id: hit.id, parent_name: hit.path_names_ar.join(" ← ") });
                                             setParentHits([]); setParentQ("");
                                         }}
-                                        className="w-full text-start px-3 py-2 hover:bg-[var(--primary)]/10 border-b border-[var(--border)]/50 last:border-0"
+                                        className="w-full text-start px-3 py-2 min-h-[48px] hover:bg-[var(--primary)]/10 border-b border-[var(--border)]/50 last:border-0"
                                     >
                                         <span className="text-sm font-arabic-body text-[var(--text)]">{hit.name_ar}</span>
-                                        <span className="text-[10px] text-[var(--text-muted)] block">{(hit.path_names_ar || []).join(" ← ")} · {levelLabel(hit.level)}</span>
+                                        <span className="text-xs text-[var(--text-muted)] block">{hit.path_names_ar.join(" ← ")} · {levelLabel(hit.level)}</span>
                                     </button>
                                 ))}
                             </div>
@@ -395,10 +454,10 @@ export default function LocationsPanel({ country: adminCountry }) {
                     )}
 
                     <div className="flex gap-2 mt-4">
-                        <button onClick={submit} disabled={busy} data-testid="location-save" className={btnCls}>
+                        <button type="button" onClick={submit} disabled={busy} data-testid="location-save" className={btnCls}>
                             {busy ? "..." : tr("حفظ")}
                         </button>
-                        <button onClick={() => { setForm(null); setSelected(null); }} className={ghostCls}>{tr("إلغاء")}</button>
+                        <button type="button" onClick={() => { setForm(null); setSelected(null); }} className={ghostCls}>{tr("إلغاء")}</button>
                     </div>
                 </div>
             )}

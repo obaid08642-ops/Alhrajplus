@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Heart, MapPin, TrendingUp, Star, Camera } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
@@ -18,6 +18,38 @@ import { ModeBadge } from "@/components/listings/ModeBadge";
 import { PossessionBadge } from "@/components/listings/PossessionBadge";
 import HighlightedText from "@/lib/highlight";
 
+
+// Malformed-payload guards: listing rows from grids/search are not
+// trusted shapes; object fields crash React render and join().
+const isRecord=(v)=>Boolean(v)&&typeof v==="object"&&!Array.isArray(v);
+const safeText=(v,cap)=>{const t=typeof v==="string"?v:(typeof v==="number"&&Number.isFinite(v)?String(v):"");return t.slice(0,cap);};
+const safeId=(v)=>safeText(v,128).trim();
+const clampInt=(v,lo,hi,fb)=>{const n=typeof v==="string"&&v.trim()?Number(v):v;return typeof n==="number"&&Number.isFinite(n)?Math.min(hi,Math.max(lo,Math.floor(n))):fb;};
+const normImages=(v)=>Array.isArray(v)?v.map((x)=>safeText(x,2000).trim()).filter(Boolean).slice(0,20):[];
+const normFacts=(v)=>Array.isArray(v)?v.map((x)=>safeText(x,80).trim()).filter(Boolean).slice(0,6):[];
+const normListing=(v)=>{
+    const r=isRecord(v)?v:{};
+    const cf=isRecord(r.custom_fields)?r.custom_fields:{};
+    return {...r,
+        id:safeId(r.id), title:safeText(r.title,200),
+        city:safeText(r.city,80), district:safeText(r.district,80),
+        category:safeText(r.category,64), subcategory:safeText(r.subcategory,64),
+        category_name:safeText(r.category_name,80),
+        category_label:safeText(r.category_label,80),
+        seller_type:safeText(r.seller_type,32)||undefined,
+        country_code:safeText(r.country_code,8)||undefined,
+        status:safeText(r.status,32), ai_badge:safeText(r.ai_badge,32),
+        images:normImages(r.images), card_facts:normFacts(r.card_facts),
+        custom_fields:{...cf,post_type:safeText(cf.post_type,32),
+            company_name:safeText(cf.company_name,120)},
+        seller_trust:isRecord(r.seller_trust)&&typeof r.seller_trust.badge==="string"
+            ?r.seller_trust:undefined,
+        condition_block:isRecord(r.condition_block)?r.condition_block:undefined,
+        decision_numbers:isRecord(r.decision_numbers)?r.decision_numbers:undefined};
+};
+const safeDate=(v)=>(typeof v==="string"||typeof v==="number")
+    &&Number.isFinite(new Date(v).getTime())?new Date(v):null;
+
 /**
  * Listing card (Phase 4 slice 4D-3): static cover + photo count (no
  * auto-rotation — a grid of moving cards is noise and battery), one
@@ -28,54 +60,59 @@ import HighlightedText from "@/lib/highlight";
  * empty box.
  */
 export default function ListingCard({ listing, compact = true, showPriceAlert = false, eager = false, showHide = true, highlightQuery = "" }) {
+    listing = normListing(listing);
+    highlightQuery = safeText(highlightQuery, 100);
     const { user } = useAuth();
     const { lang } = useI18n();
     const [fav, setFav] = useState(false);
     const [hidden, setHidden] = useState(false);
-    const images = (listing.images || []).filter(Boolean);
+    const favBusyRef = useRef(false);
+    const images = listing.images;
     const cover = images[0];
-    const imageCount = Math.max(
-        Number(listing.image_count) || 0, images.length);
+    const imageCount = Math.min(9999, Math.max(
+        clampInt(listing.image_count, 0, 9999, 0), images.length));
 
     useEffect(() => {
         let cancelled = false;
-        if (!user || !listing?.id) {
+        if (!user || !listing.id) {
             setFav(false);
             return undefined;
         }
-        api.get(`/favorites/${listing.id}/check`).then(({ data }) => {
+        api.get(`/favorites/${encodeURIComponent(listing.id)}/check`).then(({ data }) => {
             if (!cancelled) setFav(!!data?.favorited);
         }).catch(() => { if (!cancelled) setFav(false); });
         return () => { cancelled = true; };
-    }, [user, listing?.id]);
+    }, [user, listing.id]);
 
     // Slice A: hiding removes the card immediately (undo via toast).
     if (hidden) return null;
 
     const toggleFav = async (e) => {
         e.preventDefault(); e.stopPropagation();
-        if (!user) return;
+        if (!user || !listing.id || favBusyRef.current) return;
+        favBusyRef.current = true;
         try {
-            const { data } = await api.post(`/favorites/${listing.id}`);
-            setFav(data.favorited);
-        } catch (_) {}
+            const { data } = await api.post(
+                `/favorites/${encodeURIComponent(listing.id)}`);
+            setFav(Boolean(data?.favorited));
+        } catch (_) {} finally { favBusyRef.current = false; }
     };
 
-    const ts = listing.created_at ? new Date(listing.created_at) : null;
+    const ts = safeDate(listing.created_at);
     // Batch 3: server stamps confirmed_available_at only while the
     // seller confirmation is fresh (<=14d); owner payloads without it
     // fall back to the same rule. A stale stamp shows nothing.
     const confirmedRaw = listing.confirmed_available_at
         || (!("confirmed_available_at" in listing)
             ? listing.availability_confirmed_at : null);
-    const confirmedAt = confirmedRaw ? new Date(confirmedRaw) : null;
+    const confirmedAt = safeDate(confirmedRaw);
     const availabilityFresh = Boolean(confirmedAt
         && Number.isFinite(confirmedAt.getTime())
         && confirmedAt.getTime() <= Date.now()
         && (Date.now() - confirmedAt.getTime()) <= 14 * 24 * 3600 * 1000);
     const timeAgo = ts ? formatTimeAgo(ts, lang) : "";
     const place = [listing.city, listing.district].filter(Boolean).join(" - ");
-    const facts = Array.isArray(listing.card_facts) ? listing.card_facts : [];
+    const facts = listing.card_facts;
     const isJob = listing.category === "jobs";
     const isService = listing.category === "services";
     const coverLabel = isJob
@@ -101,8 +138,8 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
 
     return (
         <Link
-            to={`/listing/${listing.id}`}
-            onClick={() => { api.post(`/listings/${listing.id}/click`).catch(() => {}); }}
+            to={`/listing/${encodeURIComponent(listing.id)}`}
+            onClick={() => { if (listing.id) api.post(`/listings/${encodeURIComponent(listing.id)}/click`).catch(() => {}); }}
             data-testid={`listing-card-${listing.id}`}
             className="group bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:-translate-y-1 hover:shadow-xl hover:shadow-[var(--primary)]/15 transition-all duration-300 cursor-pointer flex flex-col"
         >
@@ -112,23 +149,23 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 ) : (
                     <div data-testid={`text-cover-${listing.id}`} className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-1.5 p-4 text-center">
                         <span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={34} /></span>
-                        {coverLabel && <span className="text-[11px] font-arabic font-black text-[var(--primary)]">{coverLabel}</span>}
+                        {coverLabel && <span className="text-xs font-arabic font-black text-[var(--primary)]">{coverLabel}</span>}
                         <span className="text-xs font-arabic font-bold text-[var(--text)] line-clamp-2"><HighlightedText text={listing.title} query={highlightQuery} /></span>
-                        {company && <span className="text-[10px] font-arabic-body text-[var(--text-muted)] line-clamp-1">{company}</span>}
+                        {company && <span className="text-xs font-arabic-body text-[var(--text-muted)] line-clamp-1">{company}</span>}
                     </div>
                 )}
                 {imageCount > 1 && (
-                    <span data-testid={`image-count-${listing.id}`} className="absolute bottom-2 start-2 bg-black/60 text-white rounded-full px-1.5 py-0.5 text-[9px] font-bold font-latin flex items-center gap-1 backdrop-blur">
+                    <span data-testid={`image-count-${listing.id}`} className="absolute bottom-2 start-2 bg-black/60 text-white rounded-full px-1.5 py-0.5 text-xs font-bold font-latin flex items-center gap-1 backdrop-blur">
                         <Camera className="w-2.5 h-2.5" /> {imageCount}
                     </span>
                 )}
                 {showPriceAlert && <PriceAlertCardButton listing={listing} />}
                 {showHide && <HideListingButton listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />}
-                <button onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-label={tr("حفظ في المفضلة")} className="absolute top-2 end-2 w-10 h-10 rounded-full bg-white/85 hover:bg-white flex items-center justify-center shadow-md backdrop-blur">
+                <button type="button" onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-label={tr("حفظ في المفضلة")} className="absolute top-2 end-2 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-white/85 hover:bg-white flex items-center justify-center shadow-md backdrop-blur">
                     <Heart className={`w-3.5 h-3.5 ${fav ? "fill-red-500 text-red-500" : "text-[var(--secondary)]"}`} />
                 </button>
                 {badge && (
-                    <span data-testid={`card-badge-${listing.id}`} className={`absolute top-2 start-2 ${badge.cls} rounded-full px-2 py-0.5 text-[9px] font-black font-arabic flex items-center gap-1`}>
+                    <span data-testid={`card-badge-${listing.id}`} className={`absolute top-2 start-2 ${badge.cls} rounded-full px-2 py-0.5 text-xs font-black font-arabic flex items-center gap-1`}>
                         {badge.dot && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
                         {badge.icon} {badge.text}
                     </span>
@@ -153,11 +190,11 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                     <span className="flex flex-wrap gap-1 mb-0.5"><ModeBadge listing={listing} /><PossessionBadge listing={listing} /></span>
                     <DecisionNumbersLine numbers={listing.decision_numbers} currency={resolvePriceDisplay(listing).currency} countryCode={listing.country_code} />
                     {facts.length > 0 && (
-                        <div data-testid={`card-facts-${listing.id}`} className="text-[10px] text-[var(--text-muted)] font-arabic-body truncate mb-1">
+                        <div data-testid={`card-facts-${listing.id}`} className="text-xs text-[var(--text-muted)] font-arabic-body truncate mb-1">
                             {facts.join(" · ")}
                         </div>
                     )}
-                    <div className="flex items-center justify-between gap-1 text-[10px] text-[var(--text-muted)] font-arabic-body">
+                    <div className="flex items-center justify-between gap-1 text-xs text-[var(--text-muted)] font-arabic-body">
                         <span className="flex items-center gap-0.5 truncate"><MapPin className="w-2.5 h-2.5 shrink-0" /> {place}</span>
                         <SellerTypeBadge sellerType={listing.seller_type} />
                         <span className="shrink-0">{timeAgo}</span>
@@ -169,6 +206,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
 }
 
 function formatTimeAgo(date, lang = "ar") {
+    if (!date || !Number.isFinite(date.getTime())) return "";
     const diff = Math.max(0, (Date.now() - date.getTime()) / 1000);
     const locale = lang === "ar" ? "ar-SA" : lang === "fr" ? "fr-FR" : lang === "tr" ? "tr-TR" : "en-US";
     const rtf = typeof Intl !== "undefined" && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat(locale, { numeric: "auto" }) : null;

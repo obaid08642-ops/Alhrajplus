@@ -4,6 +4,7 @@ import { Sparkles, Loader2, X, AlertTriangle } from "lucide-react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { fill, featureProducts, quoteBlock } from "@/lib/coinsEconomy";
+import { useEscapeKey } from "../hooks/useEscapeKey";
 
 // Feature confirm flow (Slice C): pick 1h/2h/24h, fetch the
 // server quote, disclose base price, level discount and any scarcity
@@ -59,6 +60,7 @@ function safeQuote(raw) {
 }
 
 export default function FeatureBoostDialog({ listingId, products, onClose, onDone }) {
+    useEscapeKey(onClose);
     const seenIds = new Set();
     const options = featureProducts(products).filter((p) => {
         if (!validId(p.id) || seenIds.has(String(p.id))) return false;
@@ -141,7 +143,7 @@ export default function FeatureBoostDialog({ listingId, products, onClose, onDon
     }[block];
 
     return (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" data-testid="feature-boost-dialog">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={tr("تمييز الإعلان")} data-testid="feature-boost-dialog">
             <div className="bg-[var(--surface)] rounded-3xl border border-[var(--border)] w-full max-w-md p-5 max-h-[92vh] overflow-y-auto">
                 <div className="flex items-center gap-2 mb-1">
                     <Sparkles className="w-5 h-5 text-amber-600" />

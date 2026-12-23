@@ -5,6 +5,7 @@
  * (currently /meta/categories).
  */
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { dialectize } from "./dialect";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { I18nManager, View } from "react-native";
 import * as Localization from "expo-localization";
@@ -101,12 +102,14 @@ export function stripStatusEmoji(text) {
 }
 
 export function currentLang() { return _currentLang; }
+let _dialectCountry = "";
+export function setDialectCountry(cc) { _dialectCountry = String(cc || "").toUpperCase(); }
 
 // Global translator for utility files (helpers, axios interceptors, etc.) that
 // can't use the useI18n() hook. Falls back to the original Arabic key if no
 // translation is found — same behavior as t() inside components.
 export function tr(key) {
-    if (_currentLang === "ar") return stripStatusEmoji(key);
+    if (_currentLang === "ar") return stripStatusEmoji(dialectize(key, _dialectCountry));
     const table = _currentTable || loadTable(_currentLang);
     return stripStatusEmoji((table && table[key]) || key);
 }
@@ -122,6 +125,7 @@ export function I18nProvider({ children }) {
             let manual = false;
             try {
                 saved = await AsyncStorage.getItem(KEY);
+                setDialectCountry(await AsyncStorage.getItem("hp_country").catch(() => ""));
                 manual = (await AsyncStorage.getItem(MANUAL_KEY)) === "1";
             } catch (_) {}
             const initial = manual && saved && SUPPORTED.includes(saved) ? saved : detectDeviceLanguage();
@@ -177,7 +181,7 @@ export function I18nProvider({ children }) {
     // Translate by canonical Arabic key. Pass-through for ar; fall back to key itself.
     const t = useCallback((key) => {
         if (!key) return key;
-        if (lang === "ar") return stripStatusEmoji(key);
+        if (lang === "ar") return stripStatusEmoji(dialectize(key, _dialectCountry));
         const table = loadTable(lang);
         return stripStatusEmoji((table && table[key]) || key);
     }, [lang]);
