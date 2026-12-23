@@ -18,7 +18,7 @@ export default function SafetyNotice({ compact = false, testId = "safety-notice"
         >
             <div className="flex items-start gap-2">
                 <ShieldAlert aria-hidden="true" className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <p className="text-[11px] font-arabic-body leading-relaxed flex-1">
+                <p className="text-xs font-arabic-body leading-relaxed flex-1">
                     {tr(SAFETY_NOTICE_AR)}{" "}
                     <Link
                         to="/safety"

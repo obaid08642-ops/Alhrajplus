@@ -138,25 +138,25 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
     const showNav = safeImages.length > 1;
 
     return (
-        <div className="fixed inset-0 z-[100] bg-black/95 flex items-center justify-center" data-testid="image-viewer-overlay">
-            <button data-testid="iv-close" onClick={safeOnClose} aria-label={tr("إغلاق")} className="absolute top-3 end-3 w-14 h-14 rounded-full bg-red-500/95 hover:bg-red-500 shadow-2xl text-white flex items-center justify-center z-[110] border-2 border-white/40"><X className="w-7 h-7" /></button>
+        <div className="fixed inset-0 z-[100] bg-black/95 flex items-center justify-center" data-testid="image-viewer-overlay" role="dialog" aria-modal="true" aria-label={tr("عارض الصور")}>
+            <button type="button" data-testid="iv-close" onClick={safeOnClose} aria-label={tr("إغلاق")} className="absolute top-3 end-3 w-14 h-14 rounded-full bg-red-500/95 hover:bg-red-500 shadow-2xl text-white flex items-center justify-center z-[110] border-2 border-white/40"><X className="w-7 h-7" /></button>
 
             <div className="absolute top-5 start-4 bg-white/15 backdrop-blur text-white rounded-full px-4 py-1.5 text-sm font-bold font-arabic-body shadow-lg z-[105]">
                 {safeIdx + 1} / {safeImages.length}
             </div>
 
             <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex gap-2 items-center bg-white/15 backdrop-blur rounded-full p-1.5 z-[105] shadow-lg">
-                <button data-testid="iv-zoom-out" aria-label={tr("تصغير الصورة")} onClick={() => setZoom((z) => clampZoom(clampZoom(z, 5) - 0.5))} className="w-10 h-10 rounded-full text-white hover:bg-white/25 flex items-center justify-center"><ZoomOut className="w-5 h-5" /></button>
+                <button type="button" data-testid="iv-zoom-out" aria-label={tr("تصغير الصورة")} onClick={() => setZoom((z) => clampZoom(clampZoom(z, 5) - 0.5))} className="w-10 h-10 rounded-full text-white hover:bg-white/25 flex items-center justify-center"><ZoomOut className="w-5 h-5" /></button>
                 <span className="text-white text-xs font-bold font-mono px-2 min-w-[3em] text-center">{Math.round(safeZoom * 100)}%</span>
-                <button data-testid="iv-zoom-in" aria-label={tr("تكبير الصورة")} onClick={() => setZoom((z) => clampZoom(clampZoom(z, 5) + 0.5))} className="w-10 h-10 rounded-full text-white hover:bg-white/25 flex items-center justify-center"><ZoomIn className="w-5 h-5" /></button>
+                <button type="button" data-testid="iv-zoom-in" aria-label={tr("تكبير الصورة")} onClick={() => setZoom((z) => clampZoom(clampZoom(z, 5) + 0.5))} className="w-10 h-10 rounded-full text-white hover:bg-white/25 flex items-center justify-center"><ZoomIn className="w-5 h-5" /></button>
             </div>
 
             {showNav && (
                 <>
                     {/* Previous (right side in RTL) */}
-                    <button data-testid="iv-prev" onClick={prev} aria-label={tr("السابق")} className="absolute end-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white/15 hover:bg-white/30 active:bg-white/40 backdrop-blur text-white flex items-center justify-center shadow-lg z-[105] mt-7"><ChevronRight className="w-6 h-6" /></button>
+                    <button type="button" data-testid="iv-prev" onClick={prev} aria-label={tr("السابق")} className="absolute end-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white/15 hover:bg-white/30 active:bg-white/40 backdrop-blur text-white flex items-center justify-center shadow-lg z-[105] mt-7"><ChevronRight className="w-6 h-6" /></button>
                     {/* Next (left side in RTL) */}
-                    <button data-testid="iv-next" onClick={next} aria-label={tr("التالي")} className="absolute start-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white/15 hover:bg-white/30 active:bg-white/40 backdrop-blur text-white flex items-center justify-center shadow-lg z-[105] mt-7"><ChevronLeft className="w-6 h-6" /></button>
+                    <button type="button" data-testid="iv-next" onClick={next} aria-label={tr("التالي")} className="absolute start-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white/15 hover:bg-white/30 active:bg-white/40 backdrop-blur text-white flex items-center justify-center shadow-lg z-[105] mt-7"><ChevronLeft className="w-6 h-6" /></button>
                 </>
             )}
 
@@ -164,7 +164,7 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
             {showNav && (
                 <div className="absolute bottom-20 left-1/2 -translate-x-1/2 flex gap-1.5 max-w-[92vw] overflow-x-auto px-2 py-1 z-[105]">
                     {safeImages.map((src, i) => (
-                        <button
+                        <button type="button"
                             key={i}
                             data-testid={`iv-thumb-${i}`}
                             onClick={() => setIdx(i)}

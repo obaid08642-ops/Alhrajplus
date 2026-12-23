@@ -43,7 +43,7 @@ export default function Model3DViewer({ src, onClose }) {
         };
     }, [close]);
     const showViewer = ready && !failed && modelSrc;
-    return <div role="dialog" aria-modal="true" className="fixed inset-0 z-[110] bg-black/90 flex items-center justify-center p-3" data-testid="model-3d-modal">
+    return <div role="dialog" aria-modal="true" aria-label={tr("عارض النموذج ثلاثي الأبعاد")} className="fixed inset-0 z-[110] bg-black/90 flex items-center justify-center p-3" data-testid="model-3d-modal">
         <button type="button" onClick={close} className="absolute top-4 end-4 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-white/15 text-white flex items-center justify-center z-10" aria-label={tr("إغلاق")}><X className="w-5 h-5" aria-hidden="true" /></button>
         {!showViewer ? <div className="text-center text-white font-arabic space-y-3"><Box className="w-10 h-10 mx-auto text-cyan-300" aria-hidden="true" />{failed || !modelSrc ? <p>{tr("تعذر تحميل عارض 3D لهذا الملف")}</p> : <p>{tr("جاري تحميل العارض...")}</p>}</div> : <div className="w-full max-w-5xl h-[80vh] rounded-3xl overflow-hidden bg-gradient-to-b from-slate-900 to-slate-950 border border-white/10"><model-viewer src={modelSrc} alt={tr("نموذج ثلاثي الأبعاد للإعلان")} camera-controls auto-rotate shadow-intensity="1" exposure="1" style={{ width: "100%", height: "100%" }} onError={() => setFailed(true)}><div slot="progress-bar" className="h-1 bg-cyan-400" /></model-viewer></div>}
         <div className="absolute bottom-5 left-1/2 -translate-x-1/2 text-white/80 text-xs font-arabic-body bg-white/10 backdrop-blur px-4 py-2 rounded-full flex items-center gap-2"><RotateCw className="w-3.5 h-3.5" aria-hidden="true" />{tr("اسحب للتدوير، واستخدم إصبعين للتكبير")}</div>

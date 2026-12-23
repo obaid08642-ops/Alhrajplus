@@ -56,7 +56,7 @@ export default function TrustBadge({ trust, className = "" }) {
         <span
             data-testid={`trust-badge-${trust.tier}`}
             title={tr("مستوى مبني على التوثيق والصفقات والتقييمات — التوثيق لا يعني ضمانًا")}
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black font-arabic ${TIER_STYLE[trust.tier]} ${safeClassName(className)}`}
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-black font-arabic ${TIER_STYLE[trust.tier]} ${safeClassName(className)}`}
         >
             <Icon aria-hidden="true" className="w-3 h-3" />
             {tr(TRUST_TIER_LABELS[trust.tier])}
@@ -70,7 +70,7 @@ export function TrustEarnedChips({ trust }) {
     return (
         <div className="flex flex-wrap gap-1.5" data-testid="trust-earned-chips">
             {earned.map((key) => (
-                <span key={key} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-arabic font-bold">
+                <span key={key} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-xs font-arabic font-bold">
                     <BadgeCheck aria-hidden="true" className="w-3 h-3" />
                     {tr(TRUST_CRITERION_LABELS[key])}
                 </span>

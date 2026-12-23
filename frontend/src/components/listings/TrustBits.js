@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import useFocusTrap from "@/hooks/useFocusTrap";
 import {
     DEFECT_LABELS, RISK_LEVEL_LABELS, RISK_REASON_LABELS,
     SAFETY_TIP_LABELS, defectCodesFor, labelOf, percentileScopeKey,
@@ -457,6 +458,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
     const [tips, setTips] = useState(null);
     const busyRef = useRef(false);
     const tipsSeqRef = useRef(0);
+    const trapRef = useFocusTrap(typeof onClose === "function" ? onClose : undefined);
 
     useEffect(() => {
         const seq = ++tipsSeqRef.current;
@@ -515,7 +517,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
 
     return (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-3"
-            role="dialog" aria-modal="true" data-testid="viewing-dialog">
+            role="dialog" aria-modal="true" aria-label={tr("موعد معاينة آمن")} ref={trapRef} data-testid="viewing-dialog">
             <div className="bg-[var(--surface)] rounded-3xl border border-[var(--border)] w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                     <h2 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2">

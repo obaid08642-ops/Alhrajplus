@@ -7,6 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { useAuctionLive } from "@/hooks/useAuctionLive";
+import useFocusTrap from "@/hooks/useFocusTrap";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 
 export default function AuctionsPage() {
@@ -83,7 +84,7 @@ export default function AuctionsPage() {
                 <div className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-red-500/20">
                     <WifiOff className="w-12 h-12 text-red-500 mx-auto mb-3" />
                     <p className="text-[var(--text)] font-arabic-body mb-4">{loadError}</p>
-                    <button onClick={() => setRefreshKey((k) => k + 1)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
+                    <button type="button" onClick={() => setRefreshKey((k) => k + 1)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
                 </div>
             ) : items.length === 0 ? (
                 <div className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--border)]">
@@ -114,10 +115,10 @@ function AuctionCard({ listing, onBid }) {
                 ) : (
                     <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)] font-arabic">{tr("لا توجد صورة")}</div>
                 )}
-                <span className="absolute top-2 start-2 bg-red-500 text-white text-[10px] font-bold px-2 py-1 rounded-full font-arabic flex items-center gap-1">
+                <span className="absolute top-2 start-2 bg-red-500 text-white text-xs font-bold px-2 py-1 rounded-full font-arabic flex items-center gap-1">
                     <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span> {tr("مباشر")}
                 </span>
-                <span className="absolute top-2 end-2 bg-black/70 backdrop-blur text-white text-[10px] font-bold px-2 py-1 rounded-full font-arabic flex items-center gap-1">
+                <span className="absolute top-2 end-2 bg-black/70 backdrop-blur text-white text-xs font-bold px-2 py-1 rounded-full font-arabic flex items-center gap-1">
                     <Clock className="w-3 h-3" /> {listing.bid_count} {tr("مزايدة")}
                 </span>
             </Link>
@@ -127,10 +128,10 @@ function AuctionCard({ listing, onBid }) {
                 <AuctionCountdown iso={listing.auction_end_at || listing.custom_fields?.end_time} compact />
                 <div className="flex items-end justify-between gap-2 mt-auto pt-2 border-t border-[var(--border)] flex-wrap">
                     <div className="min-w-0">
-                        <div className="text-[10px] text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
-                        <div className="font-latin font-black text-lg text-[var(--accent)] truncate">{Number(currentPrice).toLocaleString()} <span className="text-[10px] text-[var(--text-muted)]">{currencyLabelFor(listing)}</span></div>
+                        <div className="text-xs text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
+                        <div className="font-latin font-black text-lg text-[var(--accent)] truncate">{Number(currentPrice).toLocaleString()} <span className="text-xs text-[var(--text-muted)]">{currencyLabelFor(listing)}</span></div>
                     </div>
-                    <button data-testid={`bid-btn-${listing.id}`} onClick={onBid} className="shrink-0 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-4 py-2 text-xs font-bold font-arabic flex items-center gap-1 active:scale-95 transition-transform">
+                    <button type="button" data-testid={`bid-btn-${listing.id}`} onClick={onBid} className="shrink-0 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-4 py-2 text-xs font-bold font-arabic flex items-center gap-1 active:scale-95 transition-transform">
                         <Gavel className="w-3 h-3" /> {tr("زايد الآن")}
                     </button>
                 </div>
@@ -155,7 +156,7 @@ function AuctionCountdown({ iso, compact = false }) {
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     const seconds = totalSeconds % 60;
     return (
-        <div data-testid="auction-countdown" className={`${compact ? "mb-2" : "mb-3"} text-[10px] font-arabic-body ${remaining ? "text-[var(--text-muted)]" : "text-red-600 font-bold"}`}>
+        <div data-testid="auction-countdown" className={`${compact ? "mb-2" : "mb-3"} text-xs font-arabic-body ${remaining ? "text-[var(--text-muted)]" : "text-red-600 font-bold"}`}>
             {remaining ? `${tr("متبقي")} ${days} ${tr("ي")} ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}` : tr("انتهى المزاد — محفوظ في ملفك")}
         </div>
     );
@@ -168,6 +169,7 @@ function BidDialog({ listing, onClose, onPlaced }) {
     const [amount, setAmount] = useState("");
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState("");
+    const trapRef = useFocusTrap(onClose);
     // Live subscription — replaces 2-3s polling. Returns latest top bid + count
     // pushed directly from the server via WebSocket. Falls back to REST bids
     // history below for the timeline list.
@@ -229,26 +231,26 @@ function BidDialog({ listing, onClose, onPlaced }) {
 
     return (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-3" onClick={onClose}>
-            <div data-testid="bid-dialog" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" className="bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[92dvh] overflow-y-auto border border-[var(--border)] shadow-2xl">
+            <div data-testid="bid-dialog" ref={trapRef} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={tr("المزايدة على الإعلان")} className="bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[92dvh] overflow-y-auto border border-[var(--border)] shadow-2xl">
                 <div className="flex items-center justify-between p-4 border-b border-[var(--border)]">
                     <h3 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2 min-w-0 truncate"><Gavel className="w-5 h-5 text-[var(--primary)]" /> {tr("المزايدة على")} {listing.title}</h3>
                     <div className="flex items-center gap-1.5">
-                        <span data-testid="bid-live-status" title={live.connected ? "Live updates ON" : "Reconnecting..."} className={`inline-flex items-center gap-1 text-[10px] font-arabic font-bold px-2 py-1 rounded-full ${live.connected ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
+                        <span data-testid="bid-live-status" title={live.connected ? "Live updates ON" : "Reconnecting..."} className={`inline-flex items-center gap-1 text-xs font-arabic font-bold px-2 py-1 rounded-full ${live.connected ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
                             {live.connected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
                             {live.connected ? tr("مباشر") : tr("جاري الاتصال")}
                         </span>
-                        <button data-testid="bid-close-btn" onClick={onClose} className="w-10 h-10 shrink-0 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]" aria-label={tr("إغلاق")}><X className="w-4 h-4" /></button>
+                        <button type="button" data-testid="bid-close-btn" onClick={onClose} className="w-10 h-10 shrink-0 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]" aria-label={tr("إغلاق")}><X className="w-4 h-4" /></button>
                     </div>
                 </div>
                 <div className="p-4 space-y-4">
                     <AuctionCountdown iso={auctionEndAt} />
                     <div className="bg-[var(--surface-elevated)] rounded-xl p-3 flex items-center justify-between">
                         <div>
-                            <div className="text-[10px] text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
+                            <div className="text-xs text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
                             <div className="font-latin font-black text-2xl text-[var(--accent)]">{Number(top?.amount || listing.price || 0).toLocaleString()} <span className="text-xs">{currencyLabelFor(listing)}</span></div>
                         </div>
                         <div className="text-end">
-                            <div className="text-[10px] text-[var(--text-muted)] font-arabic-body">{tr("عدد المزايدات")}</div>
+                            <div className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("عدد المزايدات")}</div>
                             <div className="font-arabic font-black text-xl text-[var(--text)]" data-testid="bid-live-count">{liveCount}</div>
                         </div>
                     </div>
@@ -257,7 +259,7 @@ function BidDialog({ listing, onClose, onPlaced }) {
                         <label className="block text-xs font-arabic font-bold text-[var(--text)]">{tr("مبلغ المزايدة ")}<span className="text-[var(--text-muted)] font-arabic-body">(الحد الأدنى: {minRequired.toLocaleString()})</span></label>
                         <input aria-label={tr("مبلغ المزايدة")} data-testid="bid-amount" type="number" min={minRequired} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`${minRequired}`} className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
                         {err && <div className="text-xs text-red-600 font-arabic-body">{err}</div>}
-                        <button data-testid="bid-submit" disabled={busy || !amount} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                        <button type="button" data-testid="bid-submit" disabled={busy || !amount} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <Gavel className="w-4 h-4" /> {busy ? tr("جاري الإيداع...") : tr("أكد المزايدة")}
                         </button>
                     </form>
