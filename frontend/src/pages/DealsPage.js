@@ -105,7 +105,7 @@ function DealCard({ deal }) {
                     </div>
                     <div className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] font-arabic-body mt-0.5">
                         <span className="line-through">{safeMoney(deal.market_median)}</span>
-                        <span className="text-emerald-600 font-bold">وفّر {safeMoney(deal.savings)}</span>
+                        <span className="text-emerald-600 font-bold">{tr("وفّر")} {safeMoney(deal.savings)}</span>
                     </div>
                     <div className="text-[10px] text-[var(--text-muted)] font-arabic-body mt-1 truncate">{deal.city}</div>
                 </div>
