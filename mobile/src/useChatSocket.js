@@ -11,15 +11,7 @@ import * as SecureStore from "expo-secure-store";
 import { BACKEND_URL } from "./api";
 
 const TOKEN_KEY = "hp_access_token";
-const REPLAYABLE_SOCKET_EVENTS = new Set([
-  "read", "call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup",
-]);
-
-function queuedEventKey(event) {
-  if (event?.type === "call_ice") return null;
-  if (event?.type === "read") return `read:${event.convo_id || ""}`;
-  return `${event?.type || "event"}:${event?.call_id || ""}:${event?.to || ""}`;
-}
+import { enqueueSocketEvent, drainFreshSocketEvents } from "./socketQueue";
 
 async function readToken() {
     try {
@@ -65,7 +57,7 @@ export function useChatSocket() {
             // Flush only control events that are safe to replay after a
             // reconnect. Message bodies are persisted through REST with a
             // client_message_id and are not sent through this queue.
-            const queued = outboundQueue.current.splice(0, outboundQueue.current.length);
+            const queued = drainFreshSocketEvents(outboundQueue.current.splice(0, outboundQueue.current.length));
             queued.forEach(item => {
                 try { if (ws.readyState === 1) ws.send(JSON.stringify(item)); } catch (_) {}
             });
@@ -109,11 +101,7 @@ export function useChatSocket() {
         }
         // Chat bodies use idempotent REST. Keep call/control signals while
         // reconnecting; every ICE candidate is retained in arrival order.
-        if (REPLAYABLE_SOCKET_EVENTS.has(obj?.type)) {
-            const key = queuedEventKey(obj);
-            const retained = key ? outboundQueue.current.filter(item => queuedEventKey(item) !== key) : outboundQueue.current;
-            outboundQueue.current = [...retained, obj].slice(-128);
-        }
+        outboundQueue.current = enqueueSocketEvent(outboundQueue.current, obj);
         return false;
     }, []);
 

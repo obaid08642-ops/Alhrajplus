@@ -1,7 +1,7 @@
 // SearchScreen — advanced search with generated taxonomy filters (1G).
 // Mirrors web /app/frontend/src/pages/SearchPage.js + filter bar from listings.
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
-import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Modal, StatusBar, Dimensions, RefreshControl, Alert } from "react-native";
+import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Modal, StatusBar, useWindowDimensions, RefreshControl, Alert } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Search, X, ChevronLeft, SlidersHorizontal, Check, MapPin, Mic, Camera, Bookmark } from "lucide-react-native";
@@ -24,10 +24,8 @@ import HighlightedText from "../highlight";
 import LocationPicker, { selectionIds, selectionPathLabel, leafNode } from "../components/LocationPicker";
 import TaxonomyFiltersMobile, { cfParams, activeFilterCount as cfActiveCount } from "../components/TaxonomyFiltersMobile";
 import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
-const {
-  width: SCREEN_W
-} = Dimensions.get("window");
-const CARD_W = (SCREEN_W - 16 * 2 - 10) / 2;
+import { columnsForWidth, cardWidthFor } from "../responsive";
+
 // Same FlatList perf defaults already used by Home/Other/More screens —
 // defined once at module scope so renders don't re-allocate the object.
 const FLAT_PERF = {
@@ -56,6 +54,9 @@ export default function SearchScreen({
   navigation,
   route
 }) {
+  const { width: SCREEN_W } = useWindowDimensions();
+  const COLUMNS = columnsForWidth(SCREEN_W);
+  const CARD_W = cardWidthFor(SCREEN_W, COLUMNS, { gap: 10 });
   const { t, lang } = useI18n();
   const insets = useSafeAreaInsets();
   const { isDark, palette } = useThemeMode();
@@ -587,7 +588,7 @@ export default function SearchScreen({
       }} />
                     <Text style={s.emptyTitle}>{t("لا توجد نتائج")}</Text>
                     <Text style={s.emptySub}>{t("جرّب كلمات أخرى أو غيّر الفلاتر")}</Text>
-                </View> : <FlatList data={results} keyExtractor={it => it.id} numColumns={2} columnWrapperStyle={{
+                </View> : <FlatList key={`cols-${COLUMNS}`} data={results} keyExtractor={it => String(it.id)} numColumns={COLUMNS} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} removeClippedSubviews columnWrapperStyle={{
       gap: 10,
       paddingHorizontal: 12,
       marginBottom: 10

@@ -1,6 +1,6 @@
 // HomeScreen — full visual parity with web /app/frontend/src/pages/HomePage.js
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
-import { View, Text, ScrollView, TouchableOpacity, FlatList, Image, StyleSheet, RefreshControl, ActivityIndicator, Dimensions, StatusBar } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, FlatList, Image, StyleSheet, RefreshControl, ActivityIndicator, StatusBar, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,12 +21,12 @@ import { SkeletonListingGrid } from "../components/Skeleton";
 import HomeDiscovery from "../components/HomeDiscovery";
 import { resolveCategoryIcon } from "../categoryIcons";
 import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
-const {
-  width: SCREEN_W
-} = Dimensions.get("window");
+import { columnsForWidth, cardWidthFor } from "../responsive";
 const CARD_GAP = 10;
-const CARD_W = (SCREEN_W - 16 * 2 - CARD_GAP) / 2;
 export default function HomeScreen() {
+  const { width: SCREEN_W } = useWindowDimensions();
+  const COLUMNS = columnsForWidth(SCREEN_W);
+  const CARD_W = cardWidthFor(SCREEN_W, COLUMNS, { gap: CARD_GAP });
   const { t, lang } = useI18n();
   const nav = useNavigation();
   const insets = useSafeAreaInsets();
@@ -127,7 +127,7 @@ export default function HomeScreen() {
     width: CARD_W
   }}>
             <ListingCard listing={item} />
-        </View>, []);
+        </View>, [CARD_W]);
   const keyExtractor = useCallback(item => String(item?.id), []);
   const visibleCats = showAllCats ? categories : categories.slice(0, 8);
   const Header = useMemo(() => <View>
@@ -148,7 +148,7 @@ export default function HomeScreen() {
     backgroundColor: palette.bg
   }}>
             <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={palette.bg} />
-            <FlatList data={listings} keyExtractor={keyExtractor} numColumns={2} columnWrapperStyle={{
+            <FlatList key={`cols-${COLUMNS}`} data={listings} keyExtractor={keyExtractor} numColumns={COLUMNS} columnWrapperStyle={{
       gap: CARD_GAP,
       paddingHorizontal: 12,
       marginBottom: CARD_GAP
@@ -736,7 +736,7 @@ const styles = StyleSheet.create({
     gap: 8
   },
   catItem: {
-    width: (SCREEN_W - 24 - 8 * 3) / 4,
+    width: "23%",
     backgroundColor: colors.surfaceCard,
     borderRadius: 20,
     alignItems: "center",

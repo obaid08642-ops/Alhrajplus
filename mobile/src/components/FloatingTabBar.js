@@ -2,7 +2,7 @@
 // The bar color follows the administrator-controlled navigation theme.
 // The lime-green capsule is intentionally independent and hangs over a real
 // SVG cut-out so page content remains visible around it.
-import { View, Text, TouchableOpacity, StyleSheet, Animated, I18nManager, Dimensions } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, Animated, I18nManager, useWindowDimensions } from "react-native";
 import { useRef } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
@@ -12,7 +12,7 @@ import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import { useFeatureFlags } from "../featureFlags";
 
-const BAR_HEIGHT = 32;
+const BAR_HEIGHT = 48; // >=48dp touch target (was 32)
 const HOLE_RADIUS = 46;
 const FAB_W = 52;
 const FAB_H = 74;
@@ -111,6 +111,7 @@ export default function FloatingTabBar({ state, descriptors, navigation }) {
     tabBarColorsOf(theme?.palette, theme?.isDark);
   const premiumNavigationEnabled = premiumNavigationOf(useFeatureFlags());
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const view = floatingTabViewOf(state, descriptors);
   const hidden = view.hidden;
   const fabPress = useRef(new Animated.Value(1)).current;
@@ -140,7 +141,7 @@ export default function FloatingTabBar({ state, descriptors, navigation }) {
   };
 
   const { W, barTotalH, barPath, fabBottom } =
-    tabBarGeometryOf(Dimensions.get("window")?.width, insets?.bottom);
+    tabBarGeometryOf(windowWidth, insets?.bottom);
 
   return (
     <View pointerEvents="box-none" style={styles.wrap}>

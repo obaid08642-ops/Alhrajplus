@@ -9,7 +9,8 @@
  *   never one-way; tapping it restores the FAB.
  */
 import { useEffect, useRef, useState } from "react";
-import { Animated, Dimensions, PanResponder, StyleSheet, TouchableOpacity, View, Text } from "react-native";
+import { Animated, PanResponder, StyleSheet, TouchableOpacity, View, Text, useWindowDimensions } from "react-native";
+import { clampFabPosition } from "../responsive";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Sparkles, X } from "lucide-react-native";
 import { theme } from "../theme";
@@ -77,7 +78,7 @@ export function fabReleaseOf(g, W, H) {
 
 export default function AIAssistantFab({ navRef }) {
     const { t } = useI18n();
-    const { width: W, height: H } = Dimensions.get("window");
+    const { width: W, height: H } = useWindowDimensions();
 
     // We can't subscribe to the navigation ref via hooks, so we poll it
     // using a "listener" pattern: subscribe to navRef.addListener('state').
@@ -102,6 +103,7 @@ export default function AIAssistantFab({ navRef }) {
 
     const [hidden, setHidden] = useState(false);
     const pan = useRef(new Animated.ValueXY({ x: W - FAB_SIZE - 16, y: H - 200 })).current;
+    useEffect(() => { pan.stopAnimation((v) => pan.setValue(clampFabPosition(v, { width: W, height: H, size: FAB_SIZE }))); }, [W, H, pan]);
 
     // Restore persisted state on mount.
     useEffect(() => {
@@ -112,7 +114,7 @@ export default function AIAssistantFab({ navRef }) {
                 const p = await AsyncStorage.getItem(POS_KEY);
                 if (p) {
                     const pos = fabPositionOf(JSON.parse(p), W, H);
-                    if (pos) pan.setValue(pos);
+                    if (pos) pan.setValue(clampFabPosition(pos, { width: W, height: H, size: FAB_SIZE }));
                 }
             } catch (_) {}
         })();
