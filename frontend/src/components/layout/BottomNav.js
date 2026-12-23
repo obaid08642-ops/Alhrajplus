@@ -82,12 +82,12 @@ export default function BottomNav() {
                         fill="none"
                     />
                     {badge > 0 && (
-                        <span data-testid={`nav-badge-${key}`} className="absolute -end-2 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#EF4444] px-1 text-[10px] font-bold leading-none text-white ring-2 ring-[var(--nav-bg)]">
+                        <span data-testid={`nav-badge-${key}`} className="absolute -end-2 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#EF4444] px-1 text-xs font-bold leading-none text-white ring-2 ring-[var(--nav-bg)]">
                             {badge > 9 ? "9+" : badge}
                         </span>
                     )}
                 </div>
-                <span className="font-arabic text-[9.5px] font-bold leading-tight sm:text-[10px]" style={{ color: active ? "var(--nav-fg)" : "var(--nav-inactive-fg)" }}>
+                <span className="font-arabic text-xs font-bold leading-tight" style={{ color: active ? "var(--nav-fg)" : "var(--nav-inactive-fg)" }}>
                     {label}
                 </span>
             </Link>
@@ -96,14 +96,14 @@ export default function BottomNav() {
 
     return (
         <nav data-testid="bottom-nav-pill" className="fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-xl lg:hidden" dir={isRTL ? "rtl" : "ltr"}>
-            <div className="relative" style={{ height: "calc(46px + env(safe-area-inset-bottom, 0px))" }}>
+            <div className="relative" style={{ height: "calc(54px + env(safe-area-inset-bottom, 0px))" }}>
                 {/* This masked surface is the bar itself. The notch has no background layer,
                     so cards, maps, or any page content visibly pass through the cut-out. */}
                 <div
                     data-testid="bottom-nav-surface"
                     className="absolute inset-x-0 bottom-0 flex items-center justify-around px-2 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-7px_24px_-12px_rgba(15,27,58,0.32)]"
                     style={{
-                        height: "calc(46px + env(safe-area-inset-bottom, 0px))",
+                        height: "calc(54px + env(safe-area-inset-bottom, 0px))",
                         backgroundColor: "var(--nav-bg)",
                         borderTop: "1px solid color-mix(in srgb, var(--nav-fg) 26%, transparent)",
                         maskImage: TRANSPARENT_NOTCH_MASK,
@@ -121,14 +121,14 @@ export default function BottomNav() {
                     to="/post"
                     data-testid="nav-post-fab"
                     aria-label={tr("نشر إعلان")}
-                    className="group absolute left-1/2 top-0 z-20 flex h-[74px] w-[52px] -translate-x-1/2 -translate-y-[52%] flex-col items-center justify-center rounded-full px-1 transition-transform duration-200 hover:scale-105 active:scale-95"
+                    className="group absolute left-1/2 top-0 z-20 flex h-[74px] w-[68px] -translate-x-1/2 -translate-y-[52%] flex-col items-center justify-center rounded-full px-1 transition-transform duration-200 hover:scale-105 active:scale-95"
                     style={{
                         backgroundColor: FLOATING_FAB_COLOR,
                         boxShadow: "0 8px 20px -6px rgba(2, 32, 26, 0.38)",
                     }}
                 >
                     <Plus className="relative z-10 h-6 w-6" style={{ color: FLOATING_FAB_FOREGROUND }} strokeWidth={3.2} />
-                    <span className="relative z-10 mt-0.5 whitespace-nowrap font-arabic text-[9px] font-black leading-none" style={{ color: FLOATING_FAB_FOREGROUND }}>{tr("أضف إعلان")}</span>
+                    <span className="relative z-10 mt-0.5 whitespace-nowrap font-arabic text-xs font-black leading-none" style={{ color: FLOATING_FAB_FOREGROUND }}>{tr("أضف إعلان")}</span>
                 </Link>
             </div>
         </nav>

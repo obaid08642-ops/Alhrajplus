@@ -250,7 +250,14 @@ def test_employer_inbox_country_scoped_and_banned_applicant():
 def test_resume_url_validation_and_duplicate_apply_race():
     for bad in ("https://trusted.example@evil.example/cv.pdf",
                 "javascript:alert(1)", "https://x/cv pdf",
-                "ftp://x/cv.pdf"):
+                "ftp://x/cv.pdf",
+                # Malformed bracketed host: urlparse raises ValueError,
+                # which must surface as 400 / scrub-to-None, not a 500.
+                "https://[::1/cv.pdf", "https://[]/cv.pdf",
+                # urlparse accepts these until .port is accessed; they
+                # must not store/render as dead employer links.
+                "https://x:99999/cv.pdf", "https://x:abc/cv.pdf",
+                "https://x:0/cv.pdf"):
         with pytest.raises(HTTPException):
             jobs.validate_resume_url(bad)
     assert jobs.validate_resume_url(" https://x/cv.pdf ") == \

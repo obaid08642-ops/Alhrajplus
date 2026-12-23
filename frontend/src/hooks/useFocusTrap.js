@@ -13,11 +13,40 @@ const FOCUSABLE = [
     "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
+const MAX_FOCUSABLE_SCAN = 512;
+
+function safeFocus(el) {
+    try {
+        if (!el || typeof el.focus !== "function") return false;
+        el.focus();
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
 export function focusableWithin(root) {
-    if (!root || typeof root.querySelectorAll !== "function") return [];
-    return [...root.querySelectorAll(FOCUSABLE)]
-        .filter((el) => !el.hasAttribute("disabled")
-            && el.getAttribute("aria-hidden") !== "true");
+    let found;
+    try {
+        if (!root || typeof root.querySelectorAll !== "function") return [];
+        found = root.querySelectorAll(FOCUSABLE);
+    } catch (_) {
+        return [];
+    }
+    if (!found || typeof found[Symbol.iterator] !== "function") return [];
+    const items = [];
+    let scanned = 0;
+    for (const el of found || []) {
+        scanned += 1;
+        if (scanned > MAX_FOCUSABLE_SCAN) break;
+        try {
+            if (el && !el.hasAttribute("disabled")
+                && el.getAttribute("aria-hidden") !== "true") items.push(el);
+        } catch (_) {
+            // Skip a malformed element instead of killing the whole trap.
+        }
+    }
+    return items;
 }
 
 export default function useFocusTrap(onClose) {
@@ -30,24 +59,28 @@ export default function useFocusTrap(onClose) {
         if (!root) return undefined;
         const previouslyFocused = document.activeElement;
         const first = focusableWithin(root)[0];
-        if (first) first.focus();
-        else if (typeof root.focus === "function") root.focus();
+        if (!first || !safeFocus(first)) safeFocus(root);
 
         const onKey = (e) => {
-            if (e.key === "Escape" && closeRef.current) {
-                e.preventDefault();
-                closeRef.current();
+            let key;
+            try { key = e && e.key; } catch (_) { return; }
+            const prevent = () => { try { e.preventDefault(); } catch (_) {} };
+            if (key === "Escape" && closeRef.current) {
+                prevent();
+                try { closeRef.current(); } catch (_) {}
                 return;
             }
-            if (e.key !== "Tab") return;
+            if (key !== "Tab") return;
             const items = focusableWithin(root);
-            if (!items.length) { e.preventDefault(); return; }
+            if (!items.length) { prevent(); return; }
             const idx = items.indexOf(document.activeElement);
-            const next = e.shiftKey
+            let shift = false;
+            try { shift = Boolean(e.shiftKey); } catch (_) {}
+            const next = shift
                 ? items[(idx <= 0 ? items.length : idx) - 1]
                 : items[(idx + 1) % items.length];
-            e.preventDefault();
-            next.focus();
+            prevent();
+            safeFocus(next);
         };
         document.addEventListener("keydown", onKey, true);
         return () => {

@@ -17,11 +17,17 @@ const LETTER_MAP = {
     "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", // i18n-data: Arabic normalization table, not UI copy
     "ى": "ي", "ئ": "ي", "ؤ": "و", "ة": "ه", // i18n-data: Arabic normalization table, not UI copy
 };
+const MAX_NORMALIZE_CHARS = 4000;
+const MAX_HIGHLIGHT_CHARS = 4000;
+const MAX_QUERY_CHARS = 512;
+const MAX_TOKENS = 16;
+const MAX_SPANS = 256;
 const DIGITS = "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹"; // i18n-data: Arabic normalization table, not UI copy
 
 export function normalizeForHighlight(text) {
     let out = "";
-    for (const ch of (typeof text === "string" ? text : "")) {
+    const bounded = typeof text === "string" ? text.slice(0, MAX_NORMALIZE_CHARS) : "";
+    for (const ch of bounded) {
         const code = ch.codePointAt(0);
         if ((code >= 0x064b && code <= 0x0652) || code === 0x0670 || code === 0x0640) continue;
         const digit = DIGITS.indexOf(ch);
@@ -52,15 +58,21 @@ function normalizedWithMap(text) {
 
 export function highlightParts(text, query) {
     const original = typeof text === "string" ? text : "";
-    const tokens = normalizeForHighlight(query).split(/\s+/).filter((t) => t.length >= 2);
+    // Oversized text is returned unhighlighted instead of scanning it
+    // token-by-token and building an unbounded parts list for React.
+    if (original.length > MAX_HIGHLIGHT_CHARS) return [{ text: original, match: false }];
+    const queryText = typeof query === "string" ? query.slice(0, MAX_QUERY_CHARS) : "";
+    const tokens = [...new Set(normalizeForHighlight(queryText)
+        .split(/\s+/).filter((t) => t.length >= 2))].slice(0, MAX_TOKENS);
     if (!original || tokens.length === 0) return [{ text: original, match: false }];
     const { norm, map } = normalizedWithMap(original);
     const spans = [];
     for (const token of tokens) {
+        if (spans.length >= MAX_SPANS) break;
         let from = 0;
         for (;;) {
             const at = norm.indexOf(token, from);
-            if (at < 0) break;
+            if (at < 0 || spans.length >= MAX_SPANS) break;
             spans.push([map[at], map[at + token.length]]);
             from = at + token.length;
         }

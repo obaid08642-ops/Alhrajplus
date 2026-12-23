@@ -439,3 +439,28 @@ def test_server_wiring_guard():
     assert "CAR_DOCUMENT_LABELS" in server
     # Dispatch goes through the existing notification+push path.
     assert "_alerts.dispatch_saved_search_alerts(\n            db, listing, _send_user_notification" in server
+
+
+def test_date_range_and_malformed_bounds_do_not_break_matching():
+    # Date fields save {min, max} ISO bounds (valid at save time and
+    # matched as a date range by the run path); the alert matcher
+    # must fire for an in-range listing, not silently never alert.
+    listing = {"id": "L1", "status": "active", "price": 100,
+               "custom_fields": {"event_date": "2026-12-25",
+                                 "quantity": 3}}
+    saved = {"q": "x", "custom_fields": {
+        "event_date": {"min": "2026-12-01", "max": "2026-12-31"}}}
+    assert ad.saved_search_matches(saved, listing, blob="x") is True
+    saved["custom_fields"]["event_date"] = {"min": "2027-01-01"}
+    assert ad.saved_search_matches(saved, listing, blob="x") is False
+    # One malformed legacy row must not crash the fan-out for every
+    # other recipient; it simply never matches.
+    for bad in ({"q": "x", "min_price": "abc"},
+                {"q": "x", "max_price": float("nan")},
+                {"q": "x", "custom_fields": {"quantity": {"min": [1]}}},
+                {"q": "x", "custom_fields": {
+                    "event_date": {"max": "abc"}}}):
+        assert ad.saved_search_matches(bad, listing, blob="x") is False
+    # Numeric ranges keep working, string bounds included.
+    ok = {"q": "x", "custom_fields": {"quantity": {"min": "1", "max": "5"}}}
+    assert ad.saved_search_matches(ok, listing, blob="x") is True
