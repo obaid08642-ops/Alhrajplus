@@ -87,7 +87,7 @@ export function buildReturnTo(action, context = {}) {
         // the comment box / phone number exactly once.
         case "contact":
             if (listingId && sellerId) return `/chat?to=${sellerId}&listing=${listingId}`;
-            return listingId ? `/listing/${listingId}?resume=contact` : "/messages";
+            return listingId ? `/listing/${listingId}?resume=contact` : "/chat";
         case "comment": return listingId ? `/listing/${listingId}?resume=comment#comments` : "/";
         case "reveal_number": return listingId ? `/listing/${listingId}?resume=reveal_number` : "/";
         default: return "/";

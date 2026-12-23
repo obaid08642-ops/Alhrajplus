@@ -1,3 +1,4 @@
+import { currencyLabelFor } from "../../lib/currency";
 import { useEffect, useState } from "react";
 import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, Wifi, WifiOff, BadgeCheck } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
@@ -24,7 +25,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
     const [notice, setNotice] = useState("");
     const [endedLocal, setEndedLocal] = useState(false);
 
-    const currency = listing.currency || "ر.س"; // i18n-data: source key rendered via tr()/t() or test fixture
+    const currency = currencyLabelFor(listing);
     const starting = Number(state.starting_bid ?? listing.price ?? 0) || 0;
     const topAmount = Number(
         live.topBid?.amount ?? bids[0]?.amount ?? state.current_bid ?? 0) || 0;

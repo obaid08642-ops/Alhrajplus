@@ -1,4 +1,5 @@
 import { useI18n, tr } from "@/contexts/I18nContext";
+import { currencyLabelFor } from "../../lib/currency";
 
 /**
  * Single honest price renderer (Phase 4 slices 4D-1/4D-2).
@@ -46,14 +47,20 @@ const num = (v) => {
 };
 
 export function resolvePriceDisplay(listing) {
-    const cf = (listing && listing.custom_fields) || {};
+    const cf = (listing && listing.custom_fields && typeof listing.custom_fields === "object" && !Array.isArray(listing.custom_fields)) ? listing.custom_fields : {};
     const category = listing?.category || "";
     const subcategory = listing?.subcategory || "";
     const postType = cf.post_type || listing?.post_type || "";
     const isJob = category === "jobs"
         || subcategory === "job_offer" || subcategory === "job_seeker";
     const isService = category === "services";
-    const currency = (isJob && cf.salary_currency) || listing?.currency || cf.salary_currency || "ر.س"; // i18n-data: currency fallback label
+    // Never another country's currency: explicit label, else the
+    // listing's own country, else omit (see lib/currency).
+    const currency = currencyLabelFor({
+        currency: (isJob && cf.salary_currency) || listing?.currency || cf.salary_currency,
+        currency_code: listing?.currency_code,
+        country_code: listing?.country_code,
+    });
     const price = num(listing?.price);
     let mode = PRICE_MODES.includes(cf.price_mode) ? cf.price_mode : null;
     if (!mode && (cf.negotiable === true || cf.negotiable === "yes")) {
@@ -146,7 +153,7 @@ export default function PriceDisplay({ listing, size = "card", className = "" })
             <span className={amountCls}>
                 {fmt(r.amount)}{r.amountMax ? ` – ${fmt(r.amountMax)}` : ""}
             </span>
-            <span className={subCls}>{r.currency}</span>
+            {r.currency && <span className={subCls}>{r.currency}</span>}
             {r.period && <span className={subCls}>/ {tr(r.period)}</span>}
             {r.kind === "negotiable" && (
                 <span className={`${subCls} rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2 py-0.5 font-arabic font-bold`}>
