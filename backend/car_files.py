@@ -100,14 +100,25 @@ def _clean_url(value, *, cap: int = 2048):
     if value is None or value == "":
         return None
     text = str(value).strip()
-    if len(text) > cap or any(ord(c) <= 32 or ord(c) == 127
-                              for c in text):
+    if len(text) > cap or "\\" in text or any(
+            ord(c) <= 32 or ord(c) == 127 for c in text):
         raise CarFileError(422, "رابط غير صالح")
     if text.startswith("/") and not text.startswith("//"):
         return text
-    parsed = urlparse(text)
-    if parsed.scheme not in ("https", "http") or not parsed.hostname \
-            or parsed.username or parsed.password:
+    try:
+        parsed = urlparse(text)
+        # .port/.hostname validate lazily: malformed bracketed hosts
+        # raise in urlparse itself, bad ports only on .port access.
+        # Unguarded, both escaped as ValueError — a 500 on write and,
+        # via _url_ok catching only CarFileError, on every read of a
+        # legacy row (public report / sell draft) instead of scrubbing.
+        port = parsed.port
+        hostname = parsed.hostname
+        username, password = parsed.username, parsed.password
+    except ValueError:
+        raise CarFileError(422, "رابط غير صالح")
+    if parsed.scheme not in ("https", "http") or not hostname \
+            or username or password or port == 0:
         raise CarFileError(422, "رابط غير صالح")
     return text
 
