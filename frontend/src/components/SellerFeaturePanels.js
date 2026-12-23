@@ -26,21 +26,51 @@ function Panel({ title, testId, children }) {
 // listing/share id produced /listing/[object Object] links. Healthy
 // payloads pass through unchanged; malformed pieces degrade to empty.
 const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const safeRows = (v) => (Array.isArray(v) ? v.filter(isRecord) : []);
-const safeText = (v) => (typeof v === "string" ? v
-    : (typeof v === "number" && Number.isFinite(v) ? String(v) : ""));
-const safeId = (v) => ((typeof v === "string" && v.trim())
-    || (typeof v === "number" && Number.isFinite(v)) ? String(v) : "");
-const safeAmount = (v) => {
-    const n = (typeof v === "number" || typeof v === "string") ? Number(v) : NaN;
-    return Number.isFinite(n) ? n : 0;
+const safeRows = (v) => (Array.isArray(v) ? v.slice(0, 500).filter(isRecord).slice(0, 100) : []);
+const safeText = (v, max = 500) => (typeof v === "string"
+    ? v.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "").slice(0, max)
+    : (typeof v === "number" && Number.isFinite(v) ? String(v).slice(0, max) : ""));
+const safeId = (v) => {
+    if (typeof v === "number") {
+        return Number.isSafeInteger(v) && v >= 0 ? String(v) : "";
+    }
+    if (typeof v !== "string") return "";
+    const s = v.trim();
+    return s && s.length <= 128 && !/[\s\u0000-\u001f\u007f]/.test(s) ? s : "";
 };
-const safeList = (v) => (Array.isArray(v)
-    ? v.map(safeText).filter(Boolean)
-    : (safeText(v) ? [safeText(v)] : []));
-const safeDate = (v, n) => safeText(v).slice(0, n);
-const safeScore = (v) => (typeof v === "number" && Number.isFinite(v) ? v
-    : (typeof v === "string" && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null));
+const safeAmount = (v) => {
+    const n = (typeof v === "number" || (typeof v === "string" && v.trim())) ? Number(v) : NaN;
+    return Number.isFinite(n) && n >= 0 && n <= 1e15 ? n : 0;
+};
+const safePct = (v) => Math.min(100, safeAmount(v));
+const safeDays = (v) => Math.min(3650, Math.floor(safeAmount(v)));
+const safeList = (v) => {
+    const rows = Array.isArray(v) ? v.slice(0, 200) : (safeText(v) ? [v] : []);
+    const out = []; const seen = new Set();
+    for (const row of rows) {
+        const s = safeText(row, 120);
+        if (!s || seen.has(s)) continue;
+        seen.add(s); out.push(s);
+        if (out.length >= 50) break;
+    }
+    return out;
+};
+const safeDate = (v, n) => safeText(v, 64).slice(0, n);
+const safeScore = (v) => {
+    const n = (typeof v === "number" || (typeof v === "string" && v.trim())) ? Number(v) : NaN;
+    return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : null;
+};
+const safeCountryCode = (v) => {
+    const s = typeof v === "string" ? v.trim().toUpperCase() : "";
+    return /^[A-Z]{2}$/.test(s) ? s : "";
+};
+const safeErrorText = (detail) => {
+    try { return safeText(formatApiError(detail), 300); } catch (_) { return ""; }
+};
+const apiGet = (url, config) => {
+    try { return Promise.resolve(api.get(url, config)); }
+    catch (err) { return Promise.reject(err); }
+};
 
 const muted = "text-sm font-arabic-body text-[var(--text-muted)]";
 const rowCls = "flex flex-wrap items-center gap-2 text-sm font-arabic-body text-[var(--text)] border-b border-[var(--border)] pb-2";
@@ -57,21 +87,21 @@ export default function SellerFeaturePanels({ country, userId }) {
         mountedRef.current = true;
         return () => { mountedRef.current = false; };
     }, []);
-    const safeCountry = (typeof country === "string" && country.trim()) ? country : "";
+    const safeCountry = safeCountryCode(country);
     const safeListingId = safeId(listingId);
 
     const loadShares = useCallback(() => {
-        api.get("/chat/location-share")
-            .then(({ data }) => { if (mountedRef.current) setShares(safeRows(data)); })
+        apiGet("/chat/location-share")
+            .then((res) => { if (mountedRef.current) setShares(safeRows(res?.data)); })
             .catch(() => { if (mountedRef.current) setShares([]); });
     }, []);
 
     useEffect(() => {
         let alive = true;
         setDrops(null);
-        api.get("/users/me/price-drop-schedules",
+        apiGet("/users/me/price-drop-schedules",
             { params: { country_code: safeCountry || undefined } })
-            .then(({ data }) => { if (alive) setDrops(safeRows(isRecord(data) ? data.items : null)); })
+            .then((res) => { if (alive) setDrops(safeRows(isRecord(res?.data) ? res.data.items : null)); })
             .catch(() => { if (alive) setDrops([]); });
         loadShares();
         return () => { alive = false; };
@@ -85,30 +115,37 @@ export default function SellerFeaturePanels({ country, userId }) {
         // stay on screen under the newly picked listing while loading.
         setOffers(null);
         setProfile(null);
-        api.get(`/listings/${encodeURIComponent(safeListingId)}/offers`,
+        apiGet(`/listings/${encodeURIComponent(safeListingId)}/offers`,
             { params: { country_code: safeCountry || undefined } })
-            .then(({ data }) => { if (alive) setOffers(safeRows(data)); })
+            .then((res) => { if (alive) setOffers(safeRows(res?.data)); })
             .catch((e) => {
                 if (!alive) return;
                 setOffers([]);
-                setError(safeText(formatApiError(e.response?.data?.detail)) || tr("تعذر تحميل البيانات"));
+                setError(safeErrorText(e?.response?.data?.detail) || tr("تعذر تحميل البيانات"));
             });
-        api.get(`/listings/${encodeURIComponent(safeListingId)}/discovery-profile`)
-            .then(({ data }) => { if (alive) setProfile(isRecord(data) ? data : null); })
+        apiGet(`/listings/${encodeURIComponent(safeListingId)}/discovery-profile`)
+            .then((res) => { if (alive) setProfile(isRecord(res?.data) ? res.data : null); })
             .catch(() => { if (alive) setProfile(null); });
         return () => { alive = false; };
     }, [safeListingId, safeCountry]);
 
+    const stoppingRef = useRef(new Set());
     const stopShare = async (id) => {
         const shareId = safeId(id);
-        if (!shareId) return;
+        if (!shareId || stoppingRef.current.has(shareId)) return;
+        stoppingRef.current.add(shareId);
         try {
-            await api.post(`/chat/location-share/${encodeURIComponent(shareId)}/stop`);
-            loadShares();
+            let pending;
+            try { pending = api.post(`/chat/location-share/${encodeURIComponent(shareId)}/stop`); }
+            catch (err) { pending = Promise.reject(err); }
+            await pending;
+            if (mountedRef.current) loadShares();
         } catch (e) {
             if (mountedRef.current) {
-                setError(safeText(formatApiError(e.response?.data?.detail)) || tr("حدث خطأ"));
+                setError(safeErrorText(e?.response?.data?.detail) || tr("حدث خطأ"));
             }
+        } finally {
+            stoppingRef.current.delete(shareId);
         }
     };
 
@@ -124,16 +161,16 @@ export default function SellerFeaturePanels({ country, userId }) {
                 {drops === null ? <p className={muted}>{tr("جاري التحميل...")}</p>
                     : drops.length === 0 ? <p className={muted}>{tr("لا جدولة تخفيض نشطة أو متوقفة")}</p>
                     : drops.map((d, i) => (
-                        <div key={safeId(d.id) || i} className={rowCls}>
+                        <div key={`${safeId(d.id) || "drop"}-${i}`} className={rowCls}>
                             {safeId(d.listing_id) ? (
                                 <Link to={`/listing/${encodeURIComponent(safeId(d.listing_id))}`}
-                                    className="font-bold text-[var(--primary)] hover:underline">
+                                    className="inline-flex min-h-12 items-center font-bold text-[var(--primary)] hover:underline">
                                     {tr("إعلان")}
                                 </Link>
                             ) : (
                                 <span className="font-bold">{tr("إعلان")}</span>
                             )}
-                            <span>{safeText(d.pct)}% · {safeText(d.interval_days)} {tr("يوم")}</span>
+                            <span>{safePct(d.pct)}% · {safeDays(d.interval_days)} {tr("يوم")}</span>
                             <span>{tr("الحالة")}: {safeText(d.status)}</span>
                             {safeDate(d.next_drop_at, 10) && (
                                 <span>{tr("التخفيض القادم")}: {safeDate(d.next_drop_at, 10)}</span>
@@ -143,14 +180,14 @@ export default function SellerFeaturePanels({ country, userId }) {
             </Panel>
 
             <Panel title={tr("عروض إعلان محدد")} testId="dashboard-listing-offers">
-                <MyListingPicker value={listingId} onChange={setListingId}
+                <MyListingPicker value={listingId} onChange={(v) => setListingId(safeId(v))}
                     countryCode={safeCountry} />
                 {safeListingId && offers === null && <p className={muted}>{tr("جاري التحميل...")}</p>}
                 {safeListingId && offers?.length === 0 && (
                     <p className={muted}>{tr("لا عروض على هذا الإعلان بعد")}</p>
                 )}
                 {(offers || []).map((o, i) => (
-                    <div key={safeId(o.id) || i} className={rowCls}>
+                    <div key={`${safeId(o.id) || "offer"}-${i}`} className={rowCls}>
                         <span className="font-black">{safeAmount(o.amount).toLocaleString()}</span>
                         <span>{tr("الحالة")}: {safeText(o.status)}</span>
                         {safeText(o.message) && <span className="text-[var(--text-muted)]">{safeText(o.message)}</span>}
@@ -180,13 +217,13 @@ export default function SellerFeaturePanels({ country, userId }) {
                 {shares === null ? <p className={muted}>{tr("جاري التحميل...")}</p>
                     : shares.length === 0 ? <p className={muted}>{tr("لا مشاركات موقع")}</p>
                     : shares.map((sh, i) => (
-                        <div key={safeId(sh.id) || i} className={rowCls}>
+                        <div key={`${safeId(sh.id) || "share"}-${i}`} className={rowCls}>
                             <span>{sh.active ? tr("مشاركة نشطة") : tr("انتهت المشاركة")}</span>
                             {safeDate(sh.expires_at, 16) && <span>{safeDate(sh.expires_at, 16).replace("T", " ")}</span>}
-                            {sh.active && sh.sender_id === userId && safeId(sh.id) && (
+                            {sh.active && safeId(sh.sender_id) && safeId(sh.sender_id) === safeId(userId) && safeId(sh.id) && (
                                 <button type="button" onClick={() => stopShare(sh.id)}
                                     data-testid={`stop-share-${safeId(sh.id)}`}
-                                    className="rounded-xl border border-red-300 text-red-600 px-3 py-1 text-xs font-bold min-h-11">
+                                    className="min-h-12 rounded-xl border border-red-300 px-4 py-2 text-xs font-bold text-red-600">
                                     {tr("إيقاف المشاركة")}
                                 </button>
                             )}

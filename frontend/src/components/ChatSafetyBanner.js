@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ShieldAlert, Flag, X } from "lucide-react";
 import api from "@/lib/api";
@@ -30,7 +30,7 @@ const MAX_DRAFT_LENGTH = 10000;
 // whitespace/control/bidi text, unbounded) are not usable ids.
 function safeId(value) {
     if (typeof value === "number") {
-        return Number.isFinite(value) ? value : null;
+        return Number.isSafeInteger(value) && value >= 0 ? value : null;
     }
     if (typeof value !== "string" || !value || value.length > MAX_ID_LENGTH
         || /[\s\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(value)) {
@@ -61,8 +61,13 @@ export function safetyWarningCodes(message) {
                 ? message.safety_warnings.map(
                     (w) => (typeof w === "string" ? w : w?.code))
                 : []);
-        return [...new Set(codes.slice(0, MAX_WARNING_CODES).filter(
-            (c) => typeof c === "string" && Object.hasOwn(WARNING_LABELS, c)))];
+        const out = [];
+        for (const c of codes.slice(0, MAX_WARNING_CODES * 4)) {
+            if (typeof c === "string" && Object.hasOwn(WARNING_LABELS, c)
+                && !out.includes(c)) out.push(c);
+            if (out.length >= MAX_WARNING_CODES) break;
+        }
+        return out;
     } catch (_) {
         return [];
     }
@@ -72,40 +77,59 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
     const [dismissedFor, setDismissedFor] = useState(null);
     const [reportedFor, setReportedFor] = useState(null);
     const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
+    const mountedRef = useRef(true);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+    }, []);
 
     const flagged = useMemo(() => {
         let latest = null;
         const codeSet = new Set();
-        for (const m of (Array.isArray(messages) ? messages : [])) {
-            if (!m || typeof m !== "object" || sameId(m.sender_id, currentUserId)) {
-                continue;
-            }
-            const codes = safetyWarningCodes(m);
-            if (!codes.length) continue;
-            latest = m;
-            for (const code of codes) codeSet.add(code);
+        // Only the newest rows can be the latest flag; scanning an
+        // unbounded history on every render freezes long chats.
+        const rows = Array.isArray(messages) ? messages.slice(-1000) : [];
+        for (const m of rows) {
+            try {
+                if (!m || typeof m !== "object" || Array.isArray(m)
+                    || sameId(m.sender_id, currentUserId)) {
+                    continue;
+                }
+                const codes = safetyWarningCodes(m);
+                if (!codes.length) continue;
+                latest = m;
+                for (const code of codes) codeSet.add(code);
+            } catch (_) { /* one malformed row never hides the rest */ }
         }
         if (!latest) return null;
         return { latest, codes: [...codeSet] };
     }, [messages, currentUserId]);
 
-    const latestId = safeId(flagged?.latest?.id);
-    const flagKey = latestId ?? flagged?.codes?.join(",");
+    let latestId = null;
+    let latestSender = null;
+    try {
+        latestId = safeId(flagged?.latest?.id);
+        latestSender = safeId(flagged?.latest?.sender_id);
+    } catch (_) { latestId = null; latestSender = null; }
+    const flagKey = latestId ?? `${latestSender ?? ""}:${flagged?.codes?.join(",") ?? ""}`;
     if (!flagged || dismissedFor === flagKey) return null;
 
     const report = async () => {
-        if (busy || latestId === null || reportedFor === latestId) return;
+        if (busyRef.current || latestId === null || reportedFor === latestId) return;
+        busyRef.current = true;
         setBusy(true);
         try {
             await api.post(
                 `/chat/messages/${encodeURIComponent(latestId)}/report`,
                 { reason: `scam_safety_warning:${flagged.codes.join(",")}` });
-            setReportedFor(latestId);
+            if (mountedRef.current) setReportedFor(latestId);
             try { toast.success(tr("تم استلام بلاغك")); } catch (_) {}
         } catch (_) {
             try { toast.error(tr("تعذر إرسال البلاغ")); } catch (_) {}
         } finally {
-            setBusy(false);
+            busyRef.current = false;
+            if (mountedRef.current) setBusy(false);
         }
     };
 
@@ -129,7 +153,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                             <span
                                 key={code}
                                 data-testid={`chat-safety-flag-${code}`}
-                                className="text-[11px] font-arabic font-bold rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5"
+                                className="text-[12px] font-arabic font-bold rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5"
                             >
                                 {WARNING_LABELS[code]()}
                             </span>
@@ -139,9 +163,10 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                         <button
                             type="button"
                             onClick={report}
+                            aria-busy={busy}
                             disabled={busy || latestId === null || reportedFor === latestId}
                             data-testid="chat-safety-report-btn"
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-red-600 text-white text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
+                            className="inline-flex min-h-12 items-center gap-1.5 rounded-full bg-red-600 text-white text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
                         >
                             <Flag className="w-3.5 h-3.5" />
                             {tr("إبلاغ عن الرسالة")}
@@ -149,7 +174,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                         <Link
                             to="/safety"
                             data-testid="chat-safety-centre-link"
-                            className="inline-flex min-h-11 items-center text-xs font-arabic font-bold text-[var(--primary)] underline underline-offset-2"
+                            className="inline-flex min-h-12 items-center text-xs font-arabic font-bold text-[var(--primary)] underline underline-offset-2"
                         >
                             {tr("اقرأ إرشادات السلامة")}
                         </Link>
@@ -160,7 +185,7 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
                     onClick={() => setDismissedFor(flagKey)}
                     aria-label={tr("إخفاء التحذير")}
                     data-testid="chat-safety-dismiss-btn"
-                    className="inline-flex min-h-11 min-w-11 items-center justify-center text-[var(--text-muted)] shrink-0"
+                    className="inline-flex min-h-12 min-w-12 items-center justify-center text-[var(--text-muted)] shrink-0"
                 >
                     <X className="w-4 h-4" />
                 </button>
@@ -200,6 +225,12 @@ export function parseChatBlocked(error) {
 
 export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss }) {
     const [appealRecord, setAppealRecord] = useState({ key: null, state: null });
+    const appealBusyRef = useRef(false);
+    const mountedRef = useRef(true);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+    }, []);
     if (!blocked || typeof blocked !== "object" || Array.isArray(blocked)) return null;
     const blockedCodes = safeBlockedCodes(blocked.blocked_codes);
     const safeDraft = typeof draftText === "string"
@@ -211,18 +242,22 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
     const appealState = appealRecord.key === appealKey ? appealRecord.state : null;
     const setAppealState = (state) => setAppealRecord({ key: appealKey, state });
     const appeal = async () => {
-        if (appealState === "busy" || appealState === "sent") return;
+        if (appealBusyRef.current || appealState === "busy" || appealState === "sent"
+            || !safeDraft.trim()) return;
+        appealBusyRef.current = true;
         setAppealState("busy");
         try {
             await api.post("/chat/safety/appeal", {
                 text: safeDraft,
                 receiver_id: safeReceiverId,
             });
-            setAppealState("sent");
+            if (mountedRef.current) setAppealState("sent");
             try { toast.success(tr("تم إرسال طلب المراجعة — لم تُرسل الرسالة")); } catch (_) {}
         } catch (_) {
-            setAppealState("error");
+            if (mountedRef.current) setAppealState("error");
             try { toast.error(tr("تعذر إرسال طلب المراجعة")); } catch (_) {}
+        } finally {
+            appealBusyRef.current = false;
         }
     };
     return (
@@ -245,7 +280,7 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                             <span
                                 key={code}
                                 data-testid={`chat-blocked-code-${code}`}
-                                className="text-[11px] font-arabic font-bold rounded-full bg-red-500/15 text-red-700 dark:text-red-300 px-2 py-0.5"
+                                className="text-[12px] font-arabic font-bold rounded-full bg-red-500/15 text-red-700 dark:text-red-300 px-2 py-0.5"
                             >
                                 {BLOCK_LABELS[code]()}
                             </span>
@@ -255,9 +290,10 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                         <button
                             type="button"
                             onClick={appeal}
-                            disabled={appealState === "busy" || appealState === "sent"}
+                            aria-busy={appealState === "busy"}
+                            disabled={appealState === "busy" || appealState === "sent" || !safeDraft.trim()}
                             data-testid="chat-blocked-appeal-btn"
-                            className="inline-flex min-h-11 items-center rounded-full bg-[var(--surface-elevated)] border border-red-500/40 text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
+                            className="inline-flex min-h-12 items-center rounded-full bg-[var(--surface-elevated)] border border-red-500/40 text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
                         >
                             {appealState === "sent"
                                 ? tr("تم إرسال طلب المراجعة")
@@ -265,7 +301,7 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                         </button>
                         <Link
                             to="/safety"
-                            className="inline-flex min-h-11 items-center text-xs font-arabic font-bold text-[var(--primary)] underline underline-offset-2"
+                            className="inline-flex min-h-12 items-center text-xs font-arabic font-bold text-[var(--primary)] underline underline-offset-2"
                         >
                             {tr("اقرأ إرشادات السلامة")}
                         </Link>
@@ -280,7 +316,7 @@ export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss })
                     }}
                     aria-label={tr("إخفاء التحذير")}
                     data-testid="chat-blocked-dismiss-btn"
-                    className="inline-flex min-h-11 min-w-11 items-center justify-center text-[var(--text-muted)] shrink-0"
+                    className="inline-flex min-h-12 min-w-12 items-center justify-center text-[var(--text-muted)] shrink-0"
                 >
                     <X className="w-4 h-4" />
                 </button>

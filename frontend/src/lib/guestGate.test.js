@@ -87,8 +87,8 @@ describe("guestGate return-to-action", () => {
   });
 
   test("malformed listing ids never reach the return path", () => {
-    expect(buildReturnTo("contact", { listingId: "../admin" })).toBe("/messages");
-    expect(buildReturnTo("contact", { listingId: {} })).toBe("/messages");
+    expect(buildReturnTo("contact", { listingId: "../admin" })).toBe("/chat");
+    expect(buildReturnTo("contact", { listingId: {} })).toBe("/chat");
   });
 
   test("pending action resumes after sign-in", () => {

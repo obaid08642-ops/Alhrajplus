@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import api from "@/lib/api";
+import { dialectize } from "@/i18n/dialect";
+const _dialectCountry = () => { try { return localStorage.getItem("hp_country") || ""; } catch { return ""; } };
 
 // Phase 9 slice B: per-language translation chunks. The canonical table
 // (frontend/src/auto_translations.json) is split by
@@ -345,7 +347,7 @@ loadAutoTranslations(_currentLang);
 export function tr(text) {
     if (text == null) return text;
     if (typeof text !== "string") return text;
-    if (_currentLang === "ar") return stripStatusEmoji(text);
+    if (_currentLang === "ar") return stripStatusEmoji(dialectize(text, _dialectCountry()));
     const trimmed = text.trim();
     if (!trimmed) return text;
     const translated = _autoTables[_currentLang]?.[trimmed];
@@ -407,9 +409,10 @@ export function I18nProvider({ children }) {
     const t = (key) => {
         if (key == null) return key;
         const direct = TRANSLATIONS[lang]?.[key];
-        if (direct) return stripStatusEmoji(direct);
+        if (direct) return stripStatusEmoji(lang === "ar" ? dialectize(direct, _dialectCountry()) : direct);
         const auto = typeof key === "string" ? _autoTables[lang]?.[key.trim()] : null;
-        return stripStatusEmoji((typeof auto === "string" && auto) || TRANSLATIONS.ar[key] || key);
+        const resolved = (typeof auto === "string" && auto) || TRANSLATIONS.ar[key] || key;
+        return stripStatusEmoji(lang === "ar" ? dialectize(resolved, _dialectCountry()) : resolved);
     };
     const isRTL = RTL_LANGS.includes(lang);
     // helper: pick best name from object {name, name_ar, name_en}

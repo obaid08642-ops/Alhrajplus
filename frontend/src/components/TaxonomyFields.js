@@ -21,38 +21,135 @@ import { ChevronUp, ChevronDown } from "lucide-react";
 
 const catalogCache = new Map();
 
+// Malformed-payload guards: taxonomy/catalog/props may be null,
+// objects, duplicated, or oversized; nothing below may crash render
+// or leak into a request/callback.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const safeText = (v, max) => (typeof v === "string" ? v.trim().slice(0, max)
+    : typeof v === "number" && Number.isFinite(v) ? String(v).slice(0, max) : "");
+const safeKey = (v) => (/^[A-Za-z0-9_-]{1,128}$/.test(safeText(v, 128))
+    ? safeText(v, 128) : "");
+const safeLang = (v) => (/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(safeText(v, 12))
+    ? safeText(v, 12) : "ar");
+const safeOrder = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const safeBound = (v) => (typeof v === "number" && Number.isFinite(v) ? v
+    : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))
+        ? Number(v) : undefined);
+const clip = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+function normOptions(raw, cap = 2000) {
+    const seen = new Set(); const out = [];
+    for (const d of Array.isArray(raw) ? raw : []) {
+        if (!isRecord(d)) continue;
+        const key = safeText(d.key, 128);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        out.push({ key,
+            label: safeText(d.label, 200) || safeText(d.label_ar, 200) || key,
+            label_ar: safeText(d.label_ar, 200) });
+        if (out.length >= cap) break;
+    }
+    return out;
+}
+function normFields(raw) {
+    const seen = new Set(); const out = [];
+    for (const f of Array.isArray(raw) ? raw : []) {
+        if (!isRecord(f)) continue;
+        const key = safeKey(f.key);
+        if (!key || seen.has(key)) continue;
+        seen.add(key); out.push(f);
+        if (out.length >= 200) break;
+    }
+    return out;
+}
+const normValues = (v) => (isRecord(v) ? v : {});
+function normErrors(raw) {
+    const out = {};
+    if (!isRecord(raw)) return out;
+    for (const [k, v] of Object.entries(raw)) {
+        const t = safeText(v, 500);
+        if (t) out[k] = t;
+    }
+    return out;
+}
+const safeInputValue = (v) => (typeof v === "string" ? v.slice(0, 2000)
+    : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
+function normSelected(v) {
+    const rows = Array.isArray(v) ? v : (v === undefined || v === null || v === "" ? [] : [v]);
+    const seen = new Set(); const out = [];
+    for (const row of rows) {
+        const t = safeText(row, 200);
+        if (!t || seen.has(t)) continue;
+        seen.add(t); out.push(t);
+        if (out.length >= 100) break;
+    }
+    return out;
+}
+function safeDateValue(v, withTime) {
+    if (typeof v !== "string") return "";
+    const re = withTime ? /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
+        : /^\d{4}-\d{2}-\d{2}$/;
+    return re.test(v) ? v.slice(0, withTime ? 16 : 10) : "";
+}
+function safeStringify(v) {
+    try { return JSON.stringify(v) || ""; } catch (_) { return ""; }
+}
+const stringList = (v) => (Array.isArray(v)
+    ? v.filter((x) => typeof x === "string") : []);
+
+
+
 /** Stored country code, or "" when storage is blocked/unavailable.
  *  `typeof localStorage !== "undefined"` is not enough: with site data
  *  blocked, merely reading localStorage (or getItem) throws a
  *  SecurityError, which crashed the posting form and search filters
  *  during render. Callers already treat "" as "no stored country". */
 export function storedCountry() {
-    try { return localStorage.getItem("hp_country") || ""; } catch (_) { return ""; }
+    try { return safeText(localStorage.getItem("hp_country"), 8); } catch (_) { return ""; }
 }
 
 export function fetchCatalog(name, lang, params = {}) {
+    const safeName = safeKey(name);
+    if (!safeName) return Promise.resolve(null);
+    const safeParams = {};
+    if (isRecord(params)) {
+        if (safeText(params.brand, 128)) safeParams.brand = safeText(params.brand, 128);
+        if (safeText(params.model, 128)) safeParams.model = safeText(params.model, 128);
+    }
+    const safeLangValue = safeLang(lang);
     // Dialect labels are country-scoped: cache must key on country too
     // (the api interceptor attaches the same hp_country to the request).
     const cc = storedCountry();
-    const cacheKey = [name, lang, cc, params.brand || "", params.model || ""].join("|");
+    const cacheKey = [safeName, safeLangValue, cc, safeParams.brand || "",
+        safeParams.model || ""].join("|");
     if (!catalogCache.has(cacheKey)) {
-        catalogCache.set(
-            cacheKey,
-            api.get(`/meta/catalog/${name}`, { params: { lang, ...params } })
-                .then(({ data }) => data)
-                .catch(() => null)
-        );
+        if (catalogCache.size >= 100) {
+            catalogCache.delete(catalogCache.keys().next().value);
+        }
+        let request;
+        try {
+            request = api.get(`/meta/catalog/${encodeURIComponent(safeName)}`,
+                { params: { lang: safeLangValue, ...safeParams } })
+                .then(({ data }) => (isRecord(data) ? data : null))
+                .catch(() => null);
+        } catch (_) { request = Promise.resolve(null); }
+        // A transient failure must not poison the cache for the session.
+        catalogCache.set(cacheKey, request.then((data) => {
+            if (!data) catalogCache.delete(cacheKey);
+            return data;
+        }));
     }
     return catalogCache.get(cacheKey);
 }
 
 /** Pick the per-subcategory variant of a merged field, if any. */
 export function resolveFieldVariant(field, subcategory) {
-    if (!field?.variants?.length) return field;
-    if (subcategory) {
-        const match = field.variants.find(
-            (v) => !v.subcategories?.length || v.subcategories.includes(subcategory)
-        );
+    if (!isRecord(field) || !Array.isArray(field.variants)
+        || !field.variants.length) return field;
+    const sub = safeText(subcategory, 100);
+    if (sub) {
+        const match = field.variants.find((v) => isRecord(v) && safeKey(v.key)
+            && (!stringList(v.subcategories).length
+                || stringList(v.subcategories).includes(sub)));
         if (match) return match;
     }
     return field;
@@ -60,29 +157,36 @@ export function resolveFieldVariant(field, subcategory) {
 
 /** Fields applicable to a subcategory (unscoped fields always apply). */
 export function applicableFields(category, subcategory) {
-    if (!category?.fields) return [];
-    return category.fields
-        .map((f) => resolveFieldVariant(f, subcategory))
-        .filter((f) => !f.subcategories?.length
-            || (subcategory && f.subcategories.includes(subcategory)));
+    if (!isRecord(category)) return [];
+    const sub = safeText(subcategory, 100);
+    return normFields(normFields(category.fields)
+        .map((f) => resolveFieldVariant(f, sub)))
+        .filter((f) => !stringList(f.subcategories).length
+            || (sub && stringList(f.subcategories).includes(sub)));
 }
 
 export function isFieldVisible(field, subcategory, values) {
+    if (!isRecord(field)) return false;
     const vw = field.visible_when;
-    if (!vw) return true;
-    if (vw.subcategory_in && !vw.subcategory_in.includes(subcategory)) return false;
-    if (vw.subcategory_not_in && vw.subcategory_not_in.includes(subcategory)) return false;
-    if (vw.field) {
-        const current = values?.[vw.field];
-        const wanted = vw.in || [];
-        if (!wanted.some((w) => String(w) === String(current))) return false;
+    if (!isRecord(vw)) return true;
+    const sub = safeText(subcategory, 100);
+    if ("subcategory_in" in vw
+        && !stringList(vw.subcategory_in).includes(sub)) return false;
+    if (Array.isArray(vw.subcategory_not_in)
+        && stringList(vw.subcategory_not_in).includes(sub)) return false;
+    if (safeKey(vw.field)) {
+        const current = normValues(values)[vw.field];
+        const wanted = Array.isArray(vw.in) ? vw.in : [];
+        if (!wanted.some((w) => (typeof w === "string"
+            || typeof w === "number") && String(w) === String(current))) return false;
     }
     return true;
 }
 
 export function visibleFields(category, subcategory, values, excludeKeys = []) {
+    const excluded = new Set(stringList(excludeKeys));
     return applicableFields(category, subcategory)
-        .filter((f) => !excludeKeys.includes(f.key))
+        .filter((f) => !excluded.has(f.key))
         .filter((f) => isFieldVisible(f, subcategory, values));
 }
 
@@ -96,13 +200,13 @@ export function visibleFields(category, subcategory, values, excludeKeys = []) {
 const HIDDEN_DERIVE_SOURCES = ["experience", "subcategory"];
 
 export function isDerivedHidden(field) {
-    return HIDDEN_DERIVE_SOURCES.includes(field.derive_from);
+    return isRecord(field) && HIDDEN_DERIVE_SOURCES.includes(field.derive_from);
 }
 
 export function groupFieldsByProminence(fields) {
     const primary = [];
     const more = [];
-    for (const f of fields) {
+    for (const f of normFields(fields)) {
         if (isDerivedHidden(f)) continue;
         // Required + suggest_from (e.g. seller_type from account) is
         // prefilled and correctable in more-details (design §8.3), not a
@@ -114,7 +218,7 @@ export function groupFieldsByProminence(fields) {
             more.push(f);
         }
     }
-    const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+    const byOrder = (a, b) => safeOrder(a.order) - safeOrder(b.order);
     primary.sort(byOrder);
     more.sort(byOrder);
     return { primary, more };
@@ -131,8 +235,8 @@ const isEmpty = (v) => v === undefined || v === null || v === "" || (Array.isArr
 export function firstMissingRequired(category, subcategory, values, excludeKeys = []) {
     for (const f of visibleFields(category, subcategory, values, excludeKeys)) {
         if (!f.required || isDerivedHidden(f)) continue;
-        if (!isEmpty(values?.[f.key])) continue;
-        if (f.key === "experience" && !isEmpty(values?.experience_level)) continue;
+        if (!isEmpty(normValues(values)[f.key])) continue;
+        if (f.key === "experience" && !isEmpty(normValues(values).experience_level)) continue;
         return f;
     }
     return null;
@@ -152,8 +256,8 @@ export const COMPOSITE_CHILDREN = ["salary_max", "salary_period", "rate"];
 export function missingRequiredFields(category, subcategory, values, excludeKeys = []) {
     return visibleFields(category, subcategory, values, excludeKeys)
         .filter((f) => f.required && !isDerivedHidden(f)
-            && isEmpty(values?.[f.key])
-            && !(f.key === "experience" && !isEmpty(values?.experience_level)));
+            && isEmpty(normValues(values)[f.key])
+            && !(f.key === "experience" && !isEmpty(normValues(values).experience_level)));
 }
 
 export default function TaxonomyFields({
@@ -161,7 +265,7 @@ export default function TaxonomyFields({
     subcategory,
     value,
     onChange,
-    tr,
+    tr: trProp,
     lang,
     excludeKeys = [],
     title,
@@ -174,19 +278,30 @@ export default function TaxonomyFields({
     onMoreToggle = null,
     currency = "",
 }) {
-    const values = value || {};
+    const values = normValues(value);
+    const safeErrors = normErrors(errors);
+    const safeContext = isRecord(context) ? context : {};
+    const tr = typeof trProp === "function" ? trProp : (v) => safeText(v, 500);
+    const emit = typeof onChange === "function" ? onChange : () => {};
+    const sub = safeText(subcategory, 100);
+    const langSafe = safeLang(lang);
+    const exclude = stringList(excludeKeys);
+    const catKey = isRecord(category) ? safeKey(category.key) : "";
+    const safeTitle = typeof title === "string" || (typeof title === "number"
+        && Number.isFinite(title)) ? title : null;
+    const safeCurrency = safeText(currency, 12);
     const fields = useMemo(
-        () => visibleFields(category, subcategory, values, excludeKeys),
+        () => visibleFields(category, sub, values, exclude),
         // values change identity every keystroke; visible_when depends on
         // a handful of trigger fields, so recompute is cheap and correct.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [category, subcategory, JSON.stringify(values), excludeKeys.join(",")]
+        [category, sub, safeStringify(values), exclude.join(",")]
     );
     const [catalogs, setCatalogs] = useState({});
     const [moreOpen, setMoreOpen] = useState(false);
 
     const catalogNames = useMemo(
-        () => [...new Set(fields.map((f) => f.catalog).filter(Boolean))],
+        () => [...new Set(fields.map((f) => safeKey(f.catalog)).filter(Boolean))],
         [fields]
     );
 
@@ -194,9 +309,9 @@ export default function TaxonomyFields({
         let cancelled = false;
         const cc = storedCountry();
         catalogNames.forEach((name) => {
-            const cacheKey = `${name}|${lang}|${cc}`;
+            const cacheKey = `${name}|${langSafe}|${cc}`;
             if (catalogs[cacheKey]) return;
-            fetchCatalog(name, lang).then((data) => {
+            fetchCatalog(name, langSafe).then((data) => {
                 if (!cancelled && data) {
                     setCatalogs((c) => ({ ...c, [cacheKey]: data }));
                 }
@@ -204,13 +319,13 @@ export default function TaxonomyFields({
         });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [catalogNames.join(","), lang]);
+    }, [catalogNames.join(","), langSafe]);
 
     // Cars/phones cascade children (models / trims) keyed by parent values.
-    const brandValue = values.brand || "";
-    const modelValue = values.model || "";
-    const cascadeCatalog = category?.key === "cars" ? "cars"
-        : category?.key === "phones" ? "phones" : null;
+    const brandValue = safeText(values.brand, 128);
+    const modelValue = safeText(values.model, 128);
+    const cascadeCatalog = catKey === "cars" ? "cars"
+        : catKey === "phones" ? "phones" : null;
     const [cascade, setCascade] = useState({ models: [], trims: [] });
 
     useEffect(() => {
@@ -219,13 +334,14 @@ export default function TaxonomyFields({
             return;
         }
         let cancelled = false;
-        fetchCatalog(cascadeCatalog, lang, { brand: brandValue }).then((data) => {
+        setCascade({ models: [], trims: [] });
+        fetchCatalog(cascadeCatalog, langSafe, { brand: brandValue }).then((data) => {
             if (!cancelled) {
-                setCascade((c) => ({ ...c, models: data?.entries || [] }));
+                setCascade((c) => ({ ...c, models: normOptions(data?.entries) }));
             }
         });
         return () => { cancelled = true; };
-    }, [cascadeCatalog, brandValue, lang]);
+    }, [cascadeCatalog, brandValue, langSafe]);
 
     useEffect(() => {
         if (cascadeCatalog !== "cars" || !brandValue || !modelValue) {
@@ -233,13 +349,14 @@ export default function TaxonomyFields({
             return;
         }
         let cancelled = false;
-        fetchCatalog("cars", lang, { brand: brandValue, model: modelValue }).then((data) => {
+        setCascade((c) => (c.trims.length ? { ...c, trims: [] } : c));
+        fetchCatalog("cars", langSafe, { brand: brandValue, model: modelValue }).then((data) => {
             if (!cancelled) {
-                setCascade((c) => ({ ...c, trims: data?.entries || [] }));
+                setCascade((c) => ({ ...c, trims: normOptions(data?.entries) }));
             }
         });
         return () => { cancelled = true; };
-    }, [cascadeCatalog, brandValue, modelValue, lang]);
+    }, [cascadeCatalog, brandValue, modelValue, langSafe]);
 
     // suggest_from honoured generally (closure item 6): prefill from the
     // source (listing title / subcategory / account type / starting bid /
@@ -250,25 +367,28 @@ export default function TaxonomyFields({
         const patch = {};
         const sourceFor = (field) => {
             switch (field.suggest_from) {
-                case "listing_title": return context.title || "";
-                case "profile:account_type": return context.sellerType || "";
-                case "intent": return values.post_type || "";
+                case "listing_title": return safeText(safeContext.title, 500);
+                case "profile:account_type": return safeText(safeContext.sellerType, 100);
+                case "intent": return safeText(values.post_type, 100);
                 case "starting_bid": {
-                    const start = parseFloat(context.startingBid);
-                    return start > 0 ? String(Math.max(1, Math.round(start * 0.01))) : "";
+                    const start = typeof safeContext.startingBid === "number"
+                        ? safeContext.startingBid
+                        : parseFloat(safeText(safeContext.startingBid, 32));
+                    return Number.isFinite(start) && start > 0 && start <= 1e12
+                        ? String(Math.max(1, Math.round(start * 0.01))) : "";
                 }
                 case "subcategory": {
                     if (field.key === "appliance_type") {
-                        if (subcategory === "ac_cooling") return "split_ac";
+                        if (sub === "ac_cooling") return "split_ac";
                         // Generic appliances: match a catalog label named
                         // in the title (e.g. a fridge) instead of guessing.
                         const opts = catalogOptions(field);
-                        const title = String(context.title || "");
+                        const title = safeText(safeContext.title, 500);
                         const hit = opts.find((o) => [o.label, o.label_ar]
                             .some((l) => l && title.includes(l)));
                         return hit ? String(hit.key) : "";
                     }
-                    return subcategory || "";
+                    return sub;
                 }
                 default: return "";
             }
@@ -289,24 +409,26 @@ export default function TaxonomyFields({
         }
         // service_area defaults to the listing city (collapsed optional
         // unless the subcategory needs an area); syncs while untouched.
-        if (fields.some((f) => f.key === "service_area") && context.city) {
+        const safeCity = safeText(safeContext.city, 200);
+        if (fields.some((f) => f.key === "service_area") && safeCity) {
             const prev = suggestStateRef.current.service_area || {};
             const current = values.service_area;
             const untouched = isEmpty(current)
                 || String(current) === String(prev.applied ?? "");
             suggestStateRef.current.service_area = {
-                source: context.city, applied: untouched ? context.city : prev.applied,
+                source: safeCity, applied: untouched ? safeCity : prev.applied,
             };
-            if (untouched && String(current ?? "") !== String(context.city)) {
-                patch.service_area = context.city;
+            if (untouched && String(current ?? "") !== safeCity) {
+                patch.service_area = safeCity;
             }
         }
-        if (Object.keys(patch).length) onChange(patch);
+        if (Object.keys(patch).length) emit(patch);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [fields.map((f) => f.key).join(","), subcategory, context.title,
-        context.city, context.sellerType, context.startingBid, values.post_type]);
+    }, [fields.map((f) => f.key).join(","), sub, safeContext.title,
+        safeContext.city, safeContext.sellerType, safeContext.startingBid,
+        values.post_type]);
 
-    if (!category || (!fields.length && !priceCell && !children)) return null;
+    if (!isRecord(category) || (!fields.length && !priceCell && !children)) return null;
 
     const setField = (field, next) => {
         const patch = { [field.key]: next };
@@ -317,21 +439,22 @@ export default function TaxonomyFields({
             if (cascadeCatalog === "cars") patch.trim = "";
         }
         if (field.key === "model" && cascadeCatalog === "cars") patch.trim = "";
-        onChange(patch);
+        emit(patch);
     };
 
     const catalogOptions = (field) => {
         if (field.key === "model" && cascadeCatalog) return cascade.models;
         if (field.key === "trim" && cascadeCatalog === "cars") return cascade.trims;
         const cc = storedCountry();
-        const data = catalogs[`${field.catalog}|${lang}|${cc}`];
-        if (!data) return field.options_detail || [];
-        if (data.groups) {
-            return data.groups[subcategory]
-                || Object.values(data.groups).flat()
-                    .filter((e, i, arr) => arr.findIndex((x) => x.key === e.key) === i);
+        const data = catalogs[`${safeKey(field.catalog)}|${langSafe}|${cc}`];
+        if (!isRecord(data)) return normOptions(field.options_detail);
+        if (isRecord(data.groups)) {
+            return normOptions(Array.isArray(data.groups[sub])
+                ? data.groups[sub]
+                : Object.values(data.groups).flat());
         }
-        return data.entries || field.options_detail || [];
+        return normOptions(Array.isArray(data.entries)
+            ? data.entries : field.options_detail);
     };
 
     const grouped = groupFieldsByProminence(
@@ -343,7 +466,7 @@ export default function TaxonomyFields({
     let primary = grouped.primary;
     let more = grouped.more;
     if (areaField) {
-        const needsArea = SERVICE_AREA_SUBCATEGORIES.includes(subcategory);
+        const needsArea = SERVICE_AREA_SUBCATEGORIES.includes(sub);
         primary = primary.filter((f) => f.key !== "service_area");
         more = more.filter((f) => f.key !== "service_area");
         if (needsArea) primary = [...primary, areaField];
@@ -353,9 +476,10 @@ export default function TaxonomyFields({
     // existing data is never hidden behind the collapse. A service_area
     // still equal to the city default is not a reason to expand.
     const moreHasValues = more.some((f) => !isEmpty(values[f.key])
-        && !(f.key === "service_area" && String(values[f.key]) === String(context.city || "")));
-    const moreHasError = more.some((f) => errors[f.key]);
-    const showMore = forceMoreOpen || moreHasError || moreOpen || moreHasValues;
+        && !(f.key === "service_area"
+            && String(values[f.key]) === safeText(safeContext.city, 200)));
+    const moreHasError = more.some((f) => safeErrors[f.key]);
+    const showMore = forceMoreOpen === true || moreHasError || moreOpen || moreHasValues;
 
     const fieldByKey = (key) => fields.find((f) => f.key === key);
     const renderCell = (field) => {
@@ -364,29 +488,29 @@ export default function TaxonomyFields({
             const period = fieldByKey("salary_period");
             return (
                 <div key="salary-composite" className="col-span-2" data-testid="salary-composite">
-                    <span className="block text-[10px] font-arabic font-bold text-[var(--text-muted)] mb-1">
-                        {tr("الراتب")} {currency ? `(${currency})` : ""}
+                    <span className="block text-xs font-arabic font-bold text-[var(--text-muted)] mb-1">
+                        {tr("الراتب")} {safeCurrency ? `(${safeCurrency})` : ""}
                     </span>
                     <div className="grid grid-cols-3 gap-2">
-                        <input aria-label={tr("من")} type="number" inputMode="numeric" data-testid="field-salary_min"
-                            value={values.salary_min ?? ""} placeholder={tr("من")}
-                            onChange={(e) => onChange({ salary_min: e.target.value })}
-                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
-                        <input aria-label={tr("إلى")} type="number" inputMode="numeric" data-testid="field-salary_max"
-                            value={values.salary_max ?? ""} placeholder={tr("إلى")}
-                            onChange={(e) => onChange({ salary_max: e.target.value })}
-                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
-                        <select aria-label={tr("فترة الراتب")} data-testid="field-salary_period" value={values.salary_period || ""}
-                            onChange={(e) => onChange({ salary_period: e.target.value })}
-                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]">
+                        <input aria-label={tr("من")} type="number" inputMode="numeric" min="0" data-testid="field-salary_min"
+                            value={safeInputValue(values.salary_min)} placeholder={tr("من")}
+                            onChange={(e) => emit({ salary_min: clip(e.target.value, 20) })}
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl min-h-[48px] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                        <input aria-label={tr("إلى")} type="number" inputMode="numeric" min="0" data-testid="field-salary_max"
+                            value={safeInputValue(values.salary_max)} placeholder={tr("إلى")}
+                            onChange={(e) => emit({ salary_max: clip(e.target.value, 20) })}
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl min-h-[48px] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                        <select aria-label={tr("فترة الراتب")} data-testid="field-salary_period" value={safeText(values.salary_period, 64)}
+                            onChange={(e) => emit({ salary_period: e.target.value })}
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl min-h-[48px] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]">
                             <option value="">—</option>
-                            {(period?.options_detail || []).map((d) => (
-                                <option key={String(d.key)} value={String(d.key)}>{d.label || d.label_ar || d.key}</option>
+                            {normOptions(period?.options_detail).map((d) => (
+                                <option key={d.key} value={d.key}>{d.label}</option>
                             ))}
                         </select>
                     </div>
-                    {(errors.salary_min || errors.salary_max) && (
-                        <p className="text-[11px] text-red-500 font-arabic-body mt-1">{errors.salary_min || errors.salary_max}</p>
+                    {(safeErrors.salary_min || safeErrors.salary_max) && (
+                        <p className="text-xs text-red-500 font-arabic-body mt-1">{safeErrors.salary_min || safeErrors.salary_max}</p>
                     )}
                 </div>
             );
@@ -398,35 +522,35 @@ export default function TaxonomyFields({
                 || values.pricing_type === "negotiable";
             return (
                 <div key="pricing-composite" className="col-span-2" data-testid="pricing-composite">
-                    <span className="block text-[10px] font-arabic font-bold text-[var(--text-muted)] mb-1">
-                        {field.label || field.label_ar || field.key} {field.required && <span className="text-red-500">*</span>}
-                        {currency ? ` (${currency})` : ""}
+                    <span className="block text-xs font-arabic font-bold text-[var(--text-muted)] mb-1">
+                        {safeText(field.label, 200) || safeText(field.label_ar, 200) || field.key} {field.required && <span className="text-red-500">*</span>}
+                        {safeCurrency ? ` (${safeCurrency})` : ""}
                     </span>
                     <div className="grid grid-cols-2 gap-2">
                         <select aria-label={tr("نوع التسعير")} data-testid="field-pricing_type"
-                            value={values.pricing_type === "negotiable" ? "" : (values.pricing_type || "")}
-                            onChange={(e) => onChange({ pricing_type: e.target.value })}
-                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]">
+                            value={values.pricing_type === "negotiable" ? "" : safeText(values.pricing_type, 64)}
+                            onChange={(e) => emit({ pricing_type: e.target.value })}
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl min-h-[48px] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]">
                             <option value="">—</option>
-                            {(field.options_detail || []).filter((d) => d.key !== "negotiable").map((d) => (
-                                <option key={String(d.key)} value={String(d.key)}>{d.label || d.label_ar || d.key}</option>
+                            {normOptions(field.options_detail).filter((d) => d.key !== "negotiable").map((d) => (
+                                <option key={d.key} value={d.key}>{d.label}</option>
                             ))}
                         </select>
-                        <input aria-label={tr("الأجر")} type="number" inputMode="numeric" data-testid="field-rate"
-                            value={values.rate ?? ""} placeholder={tr("الأجر")}
-                            onChange={(e) => onChange({ rate: e.target.value })}
-                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                        <input aria-label={tr("الأجر")} type="number" inputMode="numeric" min="0" data-testid="field-rate"
+                            value={safeInputValue(values.rate)} placeholder={tr("الأجر")}
+                            onChange={(e) => emit({ rate: clip(e.target.value, 20) })}
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl min-h-[48px] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
                     </div>
                     <button type="button" data-testid="pricing-negotiable-toggle"
-                        onClick={() => onChange({
+                        onClick={() => emit({
                             price_mode: negotiable ? "fixed" : "negotiable",
                             ...(values.pricing_type === "negotiable" ? { pricing_type: "" } : {}),
                         })}
-                        className={`mt-1.5 px-2.5 py-1 rounded-full text-[11px] font-arabic font-bold border ${negotiable ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
+                        className={`mt-1.5 min-h-[48px] px-2.5 py-1 rounded-full text-xs font-arabic font-bold border ${negotiable ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
                         {tr("قابل للتفاوض")}
                     </button>
-                    {(errors.pricing_type || errors.rate) && (
-                        <p className="text-[11px] text-red-500 font-arabic-body mt-1">{errors.pricing_type || errors.rate}</p>
+                    {(safeErrors.pricing_type || safeErrors.rate) && (
+                        <p className="text-xs text-red-500 font-arabic-body mt-1">{safeErrors.pricing_type || safeErrors.rate}</p>
                     )}
                 </div>
             );
@@ -443,9 +567,9 @@ export default function TaxonomyFields({
                     || (field.key === "trim" && cascadeCatalog === "cars" && !modelValue)
                 }
                 tr={tr}
-                error={errors[field.key]}
+                error={safeErrors[field.key]}
                 onChange={(next) => setField(field, next)}
-                onOtherChange={(next) => onChange({ [`${field.key}_other`]: next })}
+                onOtherChange={(next) => emit({ [`${field.key}_other`]: next })}
             />
         );
     };
@@ -453,11 +577,11 @@ export default function TaxonomyFields({
     return (
         <div
             className="bg-[var(--surface)] rounded-2xl p-3 border border-[var(--border)] space-y-2"
-            data-testid={`taxonomy-fields-${category.key}`}
+            data-testid={`taxonomy-fields-${catKey}`}
         >
-            {title && (
+            {safeTitle !== null && safeTitle !== "" && (
                 <h4 className="text-xs font-arabic font-black text-[var(--text)] mb-1 flex items-center gap-1">
-                    {icon} {title}
+                    {icon} {safeTitle}
                 </h4>
             )}
             <div className="grid grid-cols-2 gap-2">
@@ -469,9 +593,9 @@ export default function TaxonomyFields({
                 <>
                     <button
                         type="button"
-                        onClick={() => { if (!showMore && onMoreToggle) onMoreToggle(); setMoreOpen((v) => !v); }}
+                        onClick={() => { if (!showMore && typeof onMoreToggle === "function") onMoreToggle(); setMoreOpen((v) => !v); }}
                         data-testid="taxonomy-more-details"
-                        className="w-full flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-arabic font-bold text-[var(--text)]"
+                        className="w-full min-h-[48px] flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-arabic font-bold text-[var(--text)]"
                     >
                         <span>{tr("مزيد من التفاصيل")} ({more.length})</span>
                         {showMore ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -487,29 +611,33 @@ export default function TaxonomyFields({
     );
 }
 
-function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, onOtherChange, error }) {
-    const label = field.label || field.label_ar || field.key;
-    const ftype = field.field_type || field.type;
+function FieldCell({ field, value, otherValue, options, disabled, tr: trProp, onChange, onOtherChange, error }) {
+    const tr = typeof trProp === "function" ? trProp : (v) => safeText(v, 500);
+    const emit = typeof onChange === "function" ? onChange : () => {};
+    const emitOther = typeof onOtherChange === "function" ? onOtherChange : () => {};
+    const safeError = safeText(error, 500);
+    const label = safeText(field.label, 200) || safeText(field.label_ar, 200) || field.key;
+    const ftype = safeText(field.field_type, 32) || safeText(field.type, 32);
     const testid = `field-${field.key}`;
 
     const labelEl = (
-        <span className="block text-[10px] font-arabic font-bold text-[var(--text-muted)] mb-1">
+        <span className="block text-xs font-arabic font-bold text-[var(--text-muted)] mb-1">
             {label} {field.required && <span className="text-red-500">*</span>}
         </span>
     );
-    const inputCls = `w-full bg-[var(--surface-elevated)] border ${error ? "border-red-400" : "border-[var(--border)]"} rounded-xl px-2 py-2 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary)] disabled:cursor-not-allowed`;
-    const errorEl = error ? <p className="text-[11px] text-red-500 font-arabic-body mt-1" data-testid={`${testid}-error`}>{error}</p> : null;
+    const inputCls = `w-full min-h-[48px] bg-[var(--surface-elevated)] border ${safeError ? "border-red-400" : "border-[var(--border)]"} rounded-xl px-2 py-2 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary)] disabled:cursor-not-allowed`;
+    const errorEl = safeError ? <p className="text-xs text-red-500 font-arabic-body mt-1" data-testid={`${testid}-error`}>{safeError}</p> : null;
 
     if (ftype === "multi") {
-        const selected = Array.isArray(value) ? value : (value ? [value] : []);
-        const detail = field.options_detail || [];
+        const selected = normSelected(value);
+        const detail = normOptions(field.options_detail);
         const known = new Set(detail.map((d) => String(d.key)));
         const extras = selected.filter((v) => !known.has(String(v)));
         const toggle = (key) => {
             const next = selected.some((v) => String(v) === String(key))
                 ? selected.filter((v) => String(v) !== String(key))
                 : [...selected, key];
-            onChange(next);
+            emit(next);
         };
         return (
             <div className="col-span-2" data-testid={testid}>
@@ -522,7 +650,7 @@ function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, 
                                 key={String(d.key)}
                                 type="button"
                                 onClick={() => toggle(d.key)}
-                                className={`rounded-full px-2.5 py-1 text-[11px] font-arabic font-bold border transition-all ${active
+                                className={`inline-flex min-h-[48px] items-center rounded-full px-2.5 py-1 text-xs font-arabic font-bold border transition-all ${active
                                     ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
                                     : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
                             >
@@ -535,7 +663,7 @@ function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, 
                             key={String(v)}
                             type="button"
                             onClick={() => toggle(v)}
-                            className="rounded-full px-2.5 py-1 text-[11px] font-arabic font-bold border bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
+                            className="inline-flex min-h-[48px] items-center rounded-full px-2.5 py-1 text-xs font-arabic font-bold border bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
                         >
                             {String(v)}
                         </button>
@@ -547,17 +675,16 @@ function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, 
     }
 
     if (ftype === "select" || ftype === "catalog" || ftype === "boolean") {
-        const detail = ftype === "catalog"
-            ? (options || [])
-            : (field.options_detail || []);
-        const current = value === undefined || value === null ? "" : String(value);
+        const detail = normOptions(ftype === "catalog" ? options : field.options_detail);
+        const current = typeof value === "boolean" ? String(value)
+            : safeText(value, 200);
         const known = new Set(detail.map((d) => String(d.key)));
         const showLegacy = current !== "" && !known.has(current);
         const handle = (raw) => {
             if (ftype === "boolean") {
-                onChange(raw === "" ? "" : raw === "true");
+                emit(raw === "" ? "" : raw === "true");
             } else {
-                onChange(raw);
+                emit(raw);
             }
         };
         return (
@@ -573,16 +700,16 @@ function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, 
                     <option value="">—</option>
                     {showLegacy && <option value={current}>{current}</option>}
                     {detail.map((d) => (
-                        <option key={String(d.key)} value={String(d.key)}>
-                            {d.label || d.label_ar || d.key}
+                        <option key={d.key} value={d.key}>
+                            {d.label}
                         </option>
                     ))}
                 </select>
                 {current === "other" && (
                     <input aria-label={tr("حدد...")}
                         type="text"
-                        value={otherValue || ""}
-                        onChange={(e) => onOtherChange(e.target.value)}
+                        value={safeInputValue(otherValue)}
+                        onChange={(e) => emitOther(clip(e.target.value, 200))}
                         placeholder={tr("حدد...")}
                         data-testid={`${testid}-other`}
                         className={`${inputCls} mt-1.5`}
@@ -597,22 +724,24 @@ function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, 
         : ftype === "date" ? "date"
         : ftype === "datetime" ? "datetime-local"
         : ftype === "url" ? "url" : "text";
-    const display = value === undefined || value === null ? ""
-        : ftype === "datetime" ? String(value).slice(0, 16) : value;
+    const display = ftype === "datetime" ? safeDateValue(value, true)
+        : ftype === "date" ? safeDateValue(value, false)
+        : safeInputValue(value);
     return (
         <label className="block">
             {labelEl}
             <input
                 type={inputType}
                 inputMode={ftype === "number" ? "numeric" : undefined}
-                min={field.min}
-                max={field.max}
+                min={safeBound(field.min)}
+                max={safeBound(field.max)}
                 value={display}
-                onChange={(e) => onChange(e.target.value)}
-                placeholder={field.placeholder || ""}
+                onChange={(e) => emit(clip(e.target.value,
+                    ftype === "number" || ftype === "date" || ftype === "datetime" ? 32 : 2000))}
+                placeholder={safeText(field.placeholder, 200)}
                 data-testid={testid}
                 className={`${inputCls} ${ftype === "number" || ftype === "date" || ftype === "datetime" ? "font-latin" : ""}`}
-                aria-invalid={error ? "true" : undefined}
+                aria-invalid={safeError ? "true" : undefined}
             />
             {errorEl}
         </label>

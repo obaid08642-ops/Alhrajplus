@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { BellRing, MonitorSmartphone, Trophy, Phone, Store, MailCheck, Bot, Trash2, RefreshCw, Send } from "lucide-react";
 import api from "@/lib/api";
@@ -17,41 +17,150 @@ const card = "bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-5 
 const head = "flex items-center gap-2 mb-3";
 const title = "font-arabic font-black text-base text-[var(--text)]";
 const muted = "text-xs text-[var(--text-muted)] font-arabic-body";
-const btn = "bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-4 py-2 text-xs font-arabic font-bold disabled:opacity-50";
-const ghost = "rounded-full px-3 py-1.5 text-xs font-arabic font-bold border border-[var(--border)] text-[var(--text-muted)] disabled:opacity-50";
-const danger = "rounded-full px-3 py-1.5 text-xs font-arabic font-bold bg-red-50 dark:bg-red-900/20 text-red-600 disabled:opacity-50";
-const field = "w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]";
+const btn = "bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-4 py-2 text-xs font-arabic font-bold disabled:opacity-50 min-h-12 inline-flex items-center justify-center";
+const ghost = "rounded-full px-3 py-1.5 text-xs font-arabic font-bold border border-[var(--border)] text-[var(--text-muted)] disabled:opacity-50 min-h-12 inline-flex items-center justify-center";
+const danger = "rounded-full px-3 py-1.5 text-xs font-arabic font-bold bg-red-50 dark:bg-red-900/20 text-red-600 disabled:opacity-50 min-h-12 inline-flex items-center justify-center";
+const field = "w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] min-h-12";
+
+// Malformed-payload guards: account panel payloads are not trusted
+// shapes; object text fields crash React render, NaN/Infinity must
+// not render as prices/counts, truthy strings must not act as flags,
+// and ids must be encoded before they reach request paths.
+const isRecord=(v)=>Boolean(v)&&typeof v==="object"&&!Array.isArray(v);
+const safeText=(v,cap)=>{const t=typeof v==="string"?v:(typeof v==="number"&&Number.isFinite(v)?String(v):"");return t.slice(0,cap);};
+const safeId=(v)=>safeText(v,128).trim();
+const clampNum=(v,lo,hi)=>{const n=typeof v==="string"&&v.trim()?Number(v):v;
+    return typeof n==="number"&&Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):null;};
+const fmtNum=(v)=>{const n=clampNum(v,0,1000000000000);
+    return (n===null?0:Math.round(n)).toLocaleString();};
+const safeDate=(v)=>{if(typeof v!=="string"&&typeof v!=="number")return "";
+    const d=new Date(v);return Number.isNaN(d.getTime())?"":d.toLocaleString();};
+const errText=(e,fb)=>{const t=e?.response?.data?.detail;
+    return typeof t==="string"&&t.trim()?t.slice(0,300):fb;};
+const normPriceAlerts=(data)=>{
+    if(!Array.isArray(data))return[];
+    const out=[];const seen=new Set();
+    for(const a of data.slice(0,200)){
+        if(!isRecord(a))continue;
+        const listing_id=safeId(a.listing_id);
+        if(!listing_id||seen.has(listing_id))continue;
+        seen.add(listing_id);
+        const cur=clampNum(a.current_price,0,1000000000000);
+        out.push({id:safeId(a.id)||listing_id,listing_id,
+            title:safeText(a.title,200),
+            target_price:clampNum(a.target_price,0,1000000000000)??0,
+            current_price:a.current_price==null?null:cur});
+        if(out.length>=100)break;
+    }
+    return out;};
+const normSessions=(data)=>{
+    const rows=isRecord(data)&&Array.isArray(data.sessions)?data.sessions:[];
+    const out=[];const seen=new Set();
+    for(const x of rows.slice(0,200)){
+        if(!isRecord(x))continue;
+        const id=safeId(x.id);if(!id||seen.has(id))continue;
+        seen.add(id);
+        out.push({id,user_agent:safeText(x.user_agent,300),
+            ip:safeText(x.ip,64),current:x.current===true,
+            last_seen_at:safeDate(x.last_seen_at)});
+        if(out.length>=100)break;
+    }
+    return out;};
+const normReferrals=(data)=>{
+    if(!Array.isArray(data))return[];
+    const out=[];
+    for(const r of data.slice(0,200)){
+        if(!isRecord(r))continue;
+        out.push({name:safeText(r.name,100),city:safeText(r.city,100),
+            verified:r.verified===true,
+            invites:clampNum(r.invites,0,1000000000)??0});
+        if(out.length>=100)break;
+    }
+    return out;};
+const normCalls=(data)=>{
+    if(!Array.isArray(data))return[];
+    const out=[];const seen=new Set();
+    for(const c of data.slice(0,200)){
+        if(!isRecord(c))continue;
+        const id=safeId(c.id);if(!id||seen.has(id))continue;
+        seen.add(id);
+        out.push({id,status:safeText(c.status,32),
+            caller_id:safeId(c.caller_id),
+            created_at:safeDate(c.created_at)});
+        if(out.length>=100)break;
+    }
+    return out;};
+const normStorefront=(data)=>{
+    if(!isRecord(data))return null;
+    const hours=isRecord(data.business_hours)
+        ? safeText(data.business_hours.text,200)
+        : safeText(data.business_hours,200);
+    return {store_name:safeText(data.store_name,100),
+        store_description:safeText(data.store_description,1000),
+        store_logo:safeText(data.store_logo,500),
+        store_cover:safeText(data.store_cover,500),
+        business_hours:hours};};
+const normAiRows=(data)=>{
+    if(!Array.isArray(data))return[];
+    const out=[];
+    for(const m of data.slice(0,200)){
+        if(!isRecord(m))continue;
+        const text=safeText(m.text,2000);if(!text)continue;
+        out.push({role:m.role==="user"?"user":"assistant",text,
+            created_at:safeDate(m.created_at)});
+        if(out.length>=100)break;
+    }
+    return out;};
+const normSupportMessages=(data)=>{
+    const rows=isRecord(data)&&Array.isArray(data.messages)?data.messages:[];
+    const out=[];const seen=new Set();
+    for(const m of rows.slice(0,400)){
+        if(!isRecord(m))continue;
+        const id=safeId(m.id);
+        if(id&&seen.has(id))continue;
+        if(id)seen.add(id);
+        out.push({id:id||`row-${out.length}`,
+            author_id:safeId(m.author_id),
+            message:safeText(m.message,2000),
+            created_at:safeDate(m.created_at)});
+        if(out.length>=200)break;
+    }
+    return out;};
 
 function PanelState({ loading, error, empty, emptyText, onRetry }) {
-    if (loading) return <p className={muted} data-testid="panel-loading">{tr("جاري التحميل...")}</p>;
-    if (error) return (
+    if (loading === true) return <p className={muted} data-testid="panel-loading">{tr("جاري التحميل...")}</p>;
+    const err = safeText(error, 300);
+    if (err) return (
         <div role="alert" className="flex items-center gap-3">
-            <p className="flex-1 text-xs font-arabic-body text-red-600">{error}</p>
-            <button onClick={onRetry} className={ghost}><RefreshCw className="w-3.5 h-3.5 inline" /> {tr("إعادة المحاولة")}</button>
+            <p className="flex-1 text-xs font-arabic-body text-red-600">{err}</p>
+            <button type="button" disabled={typeof onRetry !== "function"} onClick={typeof onRetry === "function" ? onRetry : undefined} className={ghost}><RefreshCw className="w-3.5 h-3.5 inline" /> {tr("إعادة المحاولة")}</button>
         </div>
     );
-    if (empty) return <p className={muted}>{emptyText}</p>;
+    if (empty === true) return <p className={muted}>{safeText(emptyText, 300)}</p>;
     return null;
 }
-
-const errText = (e, fallback) => (typeof e?.response?.data?.detail === "string" ? e.response.data.detail : fallback);
 
 /* 1 ─ Price alerts: GET/DELETE /price-alerts (create lives on detail/search) */
 export function PriceAlertsPanel() {
     const [rows, setRows] = useState(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState("");
+    const busyRef = useRef("");
+    const seqRef = useRef(0);
     const load = useCallback(async () => {
+        const seq = ++seqRef.current;
         setError("");
-        try { const { data } = await api.get("/price-alerts"); setRows(Array.isArray(data) ? data : []); }
-        catch (e) { setRows(null); setError(errText(e, tr("تعذر تحميل البيانات"))); }
+        try { const { data } = await api.get("/price-alerts"); if (seqRef.current === seq) setRows(normPriceAlerts(data)); }
+        catch (e) { if (seqRef.current === seq) { setRows(null); setError(errText(e, tr("تعذر تحميل البيانات"))); } }
     }, []);
     useEffect(() => { load(); }, [load]);
     const remove = async (listingId) => {
-        setBusy(listingId);
-        try { await api.delete(`/price-alerts/${listingId}`); setRows((r) => (r || []).filter((x) => x.listing_id !== listingId)); }
+        const id = safeId(listingId);
+        if (!id || busyRef.current) return;
+        busyRef.current = id; setBusy(id);
+        try { await api.delete(`/price-alerts/${encodeURIComponent(id)}`); setRows((r) => (r || []).filter((x) => x.listing_id !== id)); }
         catch (e) { toast.error(errText(e, tr("تعذر الحذف"))); }
-        finally { setBusy(""); }
+        finally { busyRef.current = ""; setBusy(""); }
     };
     return (
         <section className={card} data-testid="price-alerts-panel">
@@ -61,10 +170,10 @@ export function PriceAlertsPanel() {
                 {(rows || []).map((a) => (
                     <div key={a.id || a.listing_id} className="flex items-center gap-3 rounded-2xl border border-[var(--border)] p-3" data-testid={`price-alert-${a.listing_id}`}>
                         <div className="flex-1 min-w-0">
-                            <Link to={`/listing/${a.listing_id}`} className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] line-clamp-1">{a.title || tr("إعلان غير متاح")}</Link>
-                            <p className={muted}>{tr("تنبيه عند")} {Number(a.target_price || 0).toLocaleString()}{a.current_price != null ? ` · ${tr("السعر الحالي")} ${Number(a.current_price).toLocaleString()}` : ""}</p>
+                            <Link to={`/listing/${encodeURIComponent(a.listing_id)}`} className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] line-clamp-1">{a.title || tr("إعلان غير متاح")}</Link>
+                            <p className={muted}>{tr("تنبيه عند")} {fmtNum(a.target_price)}{a.current_price != null ? ` · ${tr("السعر الحالي")} ${fmtNum(a.current_price)}` : ""}</p>
                         </div>
-                        <button disabled={busy === a.listing_id} onClick={() => remove(a.listing_id)} className={danger} data-testid={`price-alert-delete-${a.listing_id}`}><Trash2 className="w-3.5 h-3.5 inline" /> {tr("إلغاء التنبيه")}</button>
+                        <button type="button" disabled={busy === a.listing_id} onClick={() => remove(a.listing_id)} className={danger} data-testid={`price-alert-delete-${a.listing_id}`}><Trash2 className="w-3.5 h-3.5 inline" /> {tr("إلغاء التنبيه")}</button>
                     </div>
                 ))}
             </div>
@@ -78,32 +187,41 @@ export function SessionsPanel() {
     const [rows, setRows] = useState(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState("");
+    const busyRef = useRef("");
+    const seqRef = useRef(0);
     const load = useCallback(async () => {
+        const seq = ++seqRef.current;
         setError("");
-        try { const { data } = await api.get("/auth/sessions"); setRows(Array.isArray(data?.sessions) ? data.sessions : []); }
-        catch (e) { setRows(null); setError(errText(e, tr("تعذر تحميل الجلسات"))); }
+        try { const { data } = await api.get("/auth/sessions"); if (seqRef.current === seq) setRows(normSessions(data)); }
+        catch (e) { if (seqRef.current === seq) { setRows(null); setError(errText(e, tr("تعذر تحميل الجلسات"))); } }
     }, []);
     useEffect(() => { load(); }, [load]);
     const revoke = async (s) => {
-        setBusy(s.id);
+        const id = safeId(s?.id);
+        if (!id || busyRef.current) return;
+        busyRef.current = id; setBusy(id);
         try {
-            await api.delete(`/auth/sessions/${s.id}`);
+            await api.delete(`/auth/sessions/${encodeURIComponent(id)}`);
             toast.success(tr("تم إنهاء الجلسة"));
-            if (s.current) { await logout(); window.location.href = "/login"; return; }
-            setRows((r) => (r || []).filter((x) => x.id !== s.id));
+            if (s.current === true) { if (typeof logout === "function") await logout(); window.location.href = "/login"; return; }
+            setRows((r) => (r || []).filter((x) => x.id !== id));
         } catch (e) { toast.error(errText(e, tr("تعذر إنهاء الجلسة"))); }
-        finally { setBusy(""); }
+        finally { busyRef.current = ""; setBusy(""); }
     };
     const logoutAll = async () => {
-        if (!await confirmDialog(tr("تسجيل الخروج من كل الأجهزة"))) return;
+        if (busyRef.current) return;
+        busyRef.current = "all";
+        let confirmed = false;
+        try { confirmed = await confirmDialog(tr("تسجيل الخروج من كل الأجهزة")); } catch (_) { confirmed = false; }
+        if (!confirmed) { busyRef.current = ""; return; }
         setBusy("all");
-        try { await api.post("/auth/sessions/logout-all"); await logout(); window.location.href = "/login"; }
-        catch (e) { toast.error(errText(e, tr("تعذر إنهاء الجلسة"))); setBusy(""); }
+        try { await api.post("/auth/sessions/logout-all"); if (typeof logout === "function") await logout(); window.location.href = "/login"; }
+        catch (e) { toast.error(errText(e, tr("تعذر إنهاء الجلسة"))); busyRef.current = ""; setBusy(""); }
     };
     return (
         <section className={card} data-testid="sessions-panel">
             <div className={head}><MonitorSmartphone className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("الجلسات")}</h3>
-                <button disabled={busy === "all"} onClick={logoutAll} className={`${danger} ms-auto`} data-testid="sessions-logout-all">{tr("تسجيل الخروج من كل الأجهزة")}</button></div>
+                <button type="button" disabled={busy === "all"} onClick={logoutAll} className={`${danger} ms-auto`} data-testid="sessions-logout-all">{tr("تسجيل الخروج من كل الأجهزة")}</button></div>
             <PanelState loading={rows === null && !error} error={error} empty={rows?.length === 0} emptyText={tr("لا توجد جلسات نشطة")} onRetry={load} />
             <div className="space-y-2">
                 {(rows || []).map((s) => (
@@ -112,10 +230,10 @@ export function SessionsPanel() {
                             <p className="font-arabic font-bold text-sm text-[var(--text)] truncate" dir="ltr">{s.user_agent || "—"}</p>
                             <p className={muted}>
                                 {s.current && <span className="text-emerald-600 font-bold">{tr("الجهاز الحالي")} · </span>}
-                                {s.ip ? `${s.ip} · ` : ""}{tr("آخر ظهور")} {s.last_seen_at ? new Date(s.last_seen_at).toLocaleString() : "—"}
+                                {s.ip ? `${s.ip} · ` : ""}{tr("آخر ظهور")} {s.last_seen_at || "—"}
                             </p>
                         </div>
-                        <button disabled={busy === s.id} onClick={() => revoke(s)} className={danger} data-testid={`session-revoke-${s.id}`}>{tr("إنهاء الجلسة")}</button>
+                        <button type="button" disabled={busy === s.id} onClick={() => revoke(s)} className={danger} data-testid={`session-revoke-${s.id}`}>{tr("إنهاء الجلسة")}</button>
                     </div>
                 ))}
             </div>
@@ -127,10 +245,12 @@ export function SessionsPanel() {
 export function ReferralLeaderboard() {
     const [rows, setRows] = useState(null);
     const [error, setError] = useState("");
+    const seqRef = useRef(0);
     const load = useCallback(async () => {
+        const seq = ++seqRef.current;
         setError("");
-        try { const { data } = await api.get("/referral/leaderboard"); setRows(Array.isArray(data) ? data : []); }
-        catch (e) { setRows(null); setError(errText(e, tr("تعذر تحميل البيانات"))); }
+        try { const { data } = await api.get("/referral/leaderboard"); if (seqRef.current === seq) setRows(normReferrals(data)); }
+        catch (e) { if (seqRef.current === seq) { setRows(null); setError(errText(e, tr("تعذر تحميل البيانات"))); } }
     }, []);
     useEffect(() => { load(); }, [load]);
     return (
@@ -142,7 +262,7 @@ export function ReferralLeaderboard() {
                     <li key={`${r.name}-${i}`} className="flex items-center gap-3 rounded-2xl border border-[var(--border)] p-3">
                         <span className="font-latin font-black text-[var(--primary)] w-6 text-center">{i + 1}</span>
                         <span className="flex-1 min-w-0 font-arabic font-bold text-sm text-[var(--text)] truncate">{r.name}{r.verified ? ` · ${tr("موثّق")}` : ""}{r.city ? ` · ${r.city}` : ""}</span>
-                        <span className={muted}>{Number(r.invites || 0).toLocaleString()} {tr("دعوات")}</span>
+                        <span className={muted}>{fmtNum(r.invites)} {tr("دعوات")}</span>
                     </li>
                 ))}
             </ol>
@@ -155,16 +275,18 @@ export function VoiceCallHistoryPanel() {
     const { user } = useAuth();
     const [rows, setRows] = useState(null);
     const [error, setError] = useState("");
+    const seqRef = useRef(0);
     const load = useCallback(async () => {
+        const seq = ++seqRef.current;
         setError("");
-        try { const { data } = await api.get("/voice/calls", { params: { limit: 50 } }); setRows(Array.isArray(data) ? data : []); }
-        catch (e) { setRows(null); setError(errText(e, tr("تعذر تحميل سجل المكالمات"))); }
+        try { const { data } = await api.get("/voice/calls", { params: { limit: 50 } }); if (seqRef.current === seq) setRows(normCalls(data)); }
+        catch (e) { if (seqRef.current === seq) { setRows(null); setError(errText(e, tr("تعذر تحميل سجل المكالمات"))); } }
     }, []);
     useEffect(() => { load(); }, [load]);
     const label = (c) => c.status === "missed" ? tr("مكالمة فائتة")
         : c.status === "rejected" ? tr("تم رفض المكالمة")
         : c.status === "connected" || c.status === "ringing" ? tr("مكالمة جارية")
-        : c.caller_id === user?.id ? tr("مكالمة صادرة") : tr("مكالمة واردة");
+        : c.caller_id && c.caller_id === safeId(user?.id) ? tr("مكالمة صادرة") : tr("مكالمة واردة");
     return (
         <section className={card} data-testid="voice-call-history">
             <div className={head}><Phone className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("سجل المكالمات")}</h3></div>
@@ -175,7 +297,7 @@ export function VoiceCallHistoryPanel() {
                         <Phone className={`w-4 h-4 ${c.status === "missed" || c.status === "rejected" ? "text-red-500" : "text-[var(--primary)]"}`} />
                         <div className="flex-1 min-w-0">
                             <p className="font-arabic font-bold text-sm text-[var(--text)]">{label(c)}</p>
-                            <p className={muted}>{c.created_at ? new Date(c.created_at).toLocaleString() : ""}</p>
+                            <p className={muted}>{c.created_at}</p>
                         </div>
                         <Link to="/chat" className={ghost}>{tr("المحادثات")}</Link>
                     </div>
@@ -191,48 +313,53 @@ export function StorefrontSettingsForm() {
     const [form, setForm] = useState(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
+    const seqRef = useRef(0);
+    const userId = safeId(user?.id);
     const load = useCallback(async () => {
-        if (!user?.id) return;
-        setError("");
+        const seq = ++seqRef.current;
+        if (!userId) { setForm(null); return; }
+        setForm(null); setError("");
         try {
-            const { data } = await api.get(`/sellers/${user.id}`);
-            setForm({
-                store_name: data.store_name || "", store_description: data.store_description || "",
-                store_logo: data.store_logo || "", store_cover: data.store_cover || "",
-                business_hours: typeof data.business_hours === "object" && data.business_hours
-                    ? (data.business_hours.text || "") : "",
-            });
-        } catch (e) { setForm(null); setError(errText(e, tr("تعذر تحميل البيانات"))); }
-    }, [user?.id]);
+            const { data } = await api.get(`/sellers/${encodeURIComponent(userId)}`);
+            const next = normStorefront(data);
+            if (!next) throw new Error("bad storefront payload");
+            if (seqRef.current === seq) setForm(next);
+        } catch (e) { if (seqRef.current === seq) { setForm(null); setError(errText(e, tr("تعذر تحميل البيانات"))); } }
+    }, [userId]);
     useEffect(() => { load(); }, [load]);
     const save = async (e) => {
-        e.preventDefault(); setBusy(true);
+        e.preventDefault();
+        if (busyRef.current || !isRecord(form)) return;
+        busyRef.current = true; setBusy(true);
         try {
             await api.put("/users/me/storefront", {
-                store_name: form.store_name, store_description: form.store_description,
-                store_logo: form.store_logo || null, store_cover: form.store_cover || null,
-                business_hours: form.business_hours ? { text: form.business_hours } : {},
+                store_name: safeText(form.store_name, 100),
+                store_description: safeText(form.store_description, 1000),
+                store_logo: safeText(form.store_logo, 500) || null,
+                store_cover: safeText(form.store_cover, 500) || null,
+                business_hours: safeText(form.business_hours, 200) ? { text: safeText(form.business_hours, 200) } : {},
             });
             toast.success(tr("تم الحفظ بنجاح"));
         } catch (err) { toast.error(errText(err, tr("تعذر الحفظ"))); }
-        finally { setBusy(false); }
+        finally { busyRef.current = false; setBusy(false); }
     };
-    const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+    const set = (k, v) => setForm((f) => (isRecord(f) ? { ...f, [k]: safeText(v, 1000) } : f));
     return (
         <section className={card} data-testid="storefront-settings">
             <div className={head}><Store className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("إعدادات المتجر")}</h3>
-                {user?.id && <Link to={`/seller/${user.id}`} className={`${ghost} ms-auto`}>{tr("عرض الكل")}</Link>}</div>
+                {userId && <Link to={`/seller/${encodeURIComponent(userId)}`} className={`${ghost} ms-auto`}>{tr("عرض الكل")}</Link>}</div>
             <PanelState loading={form === null && !error} error={error} empty={false} onRetry={load} />
             {form && (
                 <form onSubmit={save} className="space-y-3">
                     <input aria-label={tr("اسم المتجر")} value={form.store_name} onChange={(e) => set("store_name", e.target.value)} placeholder={tr("اسم المتجر")} maxLength={100} className={field} data-testid="storefront-name" />
                     <textarea aria-label={tr("وصف المتجر")} value={form.store_description} onChange={(e) => set("store_description", e.target.value)} placeholder={tr("وصف المتجر")} maxLength={1000} rows={3} className={field} data-testid="storefront-description" />
                     <div className="grid sm:grid-cols-2 gap-3">
-                        <input aria-label={tr("رابط الشعار")} value={form.store_logo} onChange={(e) => set("store_logo", e.target.value)} placeholder={tr("رابط الشعار")} dir="ltr" className={field} data-testid="storefront-logo" />
-                        <input aria-label={tr("رابط الغلاف")} value={form.store_cover} onChange={(e) => set("store_cover", e.target.value)} placeholder={tr("رابط الغلاف")} dir="ltr" className={field} data-testid="storefront-cover" />
+                        <input aria-label={tr("رابط الشعار")} value={form.store_logo} onChange={(e) => set("store_logo", e.target.value)} placeholder={tr("رابط الشعار")} dir="ltr" maxLength={500} className={field} data-testid="storefront-logo" />
+                        <input aria-label={tr("رابط الغلاف")} value={form.store_cover} onChange={(e) => set("store_cover", e.target.value)} placeholder={tr("رابط الغلاف")} dir="ltr" maxLength={500} className={field} data-testid="storefront-cover" />
                     </div>
-                    <input aria-label={tr("ساعات العمل")} value={form.business_hours} onChange={(e) => set("business_hours", e.target.value)} placeholder={tr("ساعات العمل")} className={field} data-testid="storefront-hours" />
-                    <button disabled={busy} className={btn} data-testid="storefront-save">{busy ? tr("جاري التحميل...") : tr("حفظ")}</button>
+                    <input aria-label={tr("ساعات العمل")} value={form.business_hours} onChange={(e) => set("business_hours", e.target.value)} placeholder={tr("ساعات العمل")} maxLength={200} className={field} data-testid="storefront-hours" />
+                    <button type="submit" disabled={busy} className={btn} data-testid="storefront-save">{busy ? tr("جاري التحميل...") : tr("حفظ")}</button>
                 </form>
             )}
         </section>
@@ -244,14 +371,16 @@ export function ResendVerificationButton() {
     const { user } = useAuth();
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState("");
-    if (!user || user.email_verified) return null;
+    const busyRef = useRef(false);
+    if (!isRecord(user) || user.email_verified === true) return null;
     const resend = async () => {
-        setBusy(true); setNotice("");
+        if (busyRef.current) return;
+        busyRef.current = true; setBusy(true); setNotice("");
         try {
             const { data } = await api.post("/auth/resend-verification");
-            setNotice(data?.already_verified ? tr("بريدك موثّق بالفعل") : data?.sent ? tr("تم إرسال رسالة التحقق") : tr("تعذر إرسال رسالة التحقق"));
+            setNotice(isRecord(data) && data.already_verified === true ? tr("بريدك موثّق بالفعل") : isRecord(data) && data.sent === true ? tr("تم إرسال رسالة التحقق") : tr("تعذر إرسال رسالة التحقق"));
         } catch (e) { setNotice(errText(e, tr("تعذر إرسال رسالة التحقق"))); }
-        finally { setBusy(false); }
+        finally { busyRef.current = false; setBusy(false); }
     };
     return (
         <section className={card} data-testid="resend-verification">
@@ -259,10 +388,10 @@ export function ResendVerificationButton() {
                 <MailCheck className="w-5 h-5 text-[var(--primary)] shrink-0" />
                 <div className="flex-1 min-w-0">
                     <h3 className={title}>{tr("إعادة إرسال رسالة التحقق")}</h3>
-                    <p className={muted}>{user.email}</p>
-                    {notice && <p role="status" className="text-xs font-arabic-body text-[var(--text)] mt-1">{notice}</p>}
+                    <p className={muted}>{safeText(user.email, 254)}</p>
+                    {notice && <p role="status" className="text-xs font-arabic-body text-[var(--text)] mt-1">{safeText(notice, 300)}</p>}
                 </div>
-                <button disabled={busy} onClick={resend} className={btn} data-testid="resend-verification-btn">{busy ? tr("جاري التحميل...") : tr("إرسال")}</button>
+                <button type="button" disabled={busy} onClick={resend} className={btn} data-testid="resend-verification-btn">{busy ? tr("جاري التحميل...") : tr("إرسال")}</button>
             </div>
         </section>
     );
@@ -274,22 +403,26 @@ export function ResendVerificationButton() {
 export function AiAssistantHistoryPanel() {
     const [rows, setRows] = useState(null);
     const [error, setError] = useState("");
+    const seqRef = useRef(0);
+    const busyRef = useRef(false);
     const load = useCallback(async () => {
+        const seq = ++seqRef.current;
         setError("");
         let sid = null;
-        try { sid = localStorage.getItem("hp_ai_session_id"); } catch (_) { /* blocked storage: no local session */ }
+        try { sid = safeId(localStorage.getItem("hp_ai_session_id")); } catch (_) { /* blocked storage: no local session */ }
         if (!sid) { setRows([]); return; }
         try {
             const { data } = await api.get("/ai/assistant/history", { params: { session_id: sid, limit: 50 } });
-            setRows(Array.isArray(data) ? data : []);
-        } catch (e) { setRows(null); setError(errText(e, tr("تعذر تحميل سجل المساعد"))); }
+            if (seqRef.current === seq) setRows(normAiRows(data));
+        } catch (e) { if (seqRef.current === seq) { setRows(null); setError(errText(e, tr("تعذر تحميل سجل المساعد"))); } }
     }, []);
     useEffect(() => { load(); }, [load]);
     const [clearing, setClearing] = useState(false);
     const clear = async () => {
+        if (busyRef.current) return;
         let sid = null;
-        try { sid = localStorage.getItem("hp_ai_session_id"); } catch (_) { /* blocked storage: clear UI only */ }
-        setClearing(true);
+        try { sid = safeId(localStorage.getItem("hp_ai_session_id")); } catch (_) { /* blocked storage: clear UI only */ }
+        busyRef.current = true; setClearing(true);
         try {
             if (sid) await api.delete("/ai/assistant/history", { params: { session_id: sid } });
             try { localStorage.removeItem("hp_ai_session_id"); } catch (_) {}
@@ -297,17 +430,17 @@ export function AiAssistantHistoryPanel() {
             setRows([]);
             toast.success(tr("تم مسح سجل المساعد"));
         } catch (e) { toast.error(errText(e, tr("تعذر مسح سجل المساعد"))); }
-        finally { setClearing(false); }
+        finally { busyRef.current = false; setClearing(false); }
     };
     return (
         <section className={card} data-testid="ai-history-panel">
             <div className={head}><Bot className="w-5 h-5 text-[var(--primary)]" /><h3 className={title}>{tr("سجل المساعد الذكي")}</h3>
-                {(rows?.length > 0) && <button disabled={clearing} onClick={clear} className={`${danger} ms-auto`} data-testid="ai-history-clear"><Trash2 className="w-3.5 h-3.5 inline" /> {tr("مسح السجل")}</button>}</div>
+                {(rows?.length > 0) && <button type="button" disabled={clearing} onClick={clear} className={`${danger} ms-auto`} data-testid="ai-history-clear"><Trash2 className="w-3.5 h-3.5 inline" /> {tr("مسح السجل")}</button>}</div>
             <PanelState loading={rows === null && !error} error={error} empty={rows?.length === 0} emptyText={tr("لا يوجد سجل للمساعد بعد")} onRetry={load} />
             <div className="space-y-2 max-h-80 overflow-y-auto">
                 {(rows || []).map((m, i) => (
                     <div key={i} className={`rounded-2xl border border-[var(--border)] p-3 ${m.role === "user" ? "bg-[var(--primary)]/5" : ""}`}>
-                        <p className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{m.role === "user" ? tr("أنت") : tr("المساعد الذكي")}{m.created_at ? ` · ${new Date(m.created_at).toLocaleString()}` : ""}</p>
+                        <p className="text-xs font-arabic font-bold text-[var(--text-muted)]">{m.role === "user" ? tr("أنت") : tr("المساعد الذكي")}{m.created_at ? ` · ${m.created_at}` : ""}</p>
                         <p className="text-sm font-arabic-body text-[var(--text)] whitespace-pre-wrap">{m.text}</p>
                     </div>
                 ))}
@@ -324,42 +457,52 @@ export function SupportTicketThread({ ticketId, onReplied }) {
     const [error, setError] = useState("");
     const [reply, setReply] = useState("");
     const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
+    const seqRef = useRef(0);
+    const tid = safeId(ticketId);
     const load = useCallback(async () => {
-        setError("");
-        try { const { data } = await api.get(`/support/tickets/${ticketId}`); setTicket(data); }
-        catch (e) { setTicket(null); setError(errText(e, tr("تعذر تحميل البيانات"))); }
-    }, [ticketId]);
+        const seq = ++seqRef.current;
+        setTicket(null); setError("");
+        const loadFail = tr("تعذر تحميل البيانات");
+        if (!tid) { setError(loadFail); return; }
+        try {
+            const { data } = await api.get(`/support/tickets/${encodeURIComponent(tid)}`);
+            if (!isRecord(data)) throw new Error("bad ticket payload");
+            if (seqRef.current === seq) setTicket({ messages: normSupportMessages(data) });
+        } catch (e) { if (seqRef.current === seq) { setTicket(null); setError(errText(e, loadFail)); } }
+    }, [tid]);
     useEffect(() => { load(); }, [load]);
     const send = async (e) => {
         e.preventDefault();
-        if (!reply.trim()) return;
-        setBusy(true);
+        const message = safeText(reply.trim(), 2000);
+        if (!message || !tid || busyRef.current) return;
+        busyRef.current = true; setBusy(true);
         try {
-            await api.post(`/support/tickets/${ticketId}/replies`, { message: reply.trim() });
+            await api.post(`/support/tickets/${encodeURIComponent(tid)}/replies`, { message });
             setReply("");
             await load();
-            onReplied?.();
+            if (typeof onReplied === "function") onReplied();
         } catch (err) { toast.error(errText(err, tr("تعذر الحفظ"))); }
-        finally { setBusy(false); }
+        finally { busyRef.current = false; setBusy(false); }
     };
     const messages = Array.isArray(ticket?.messages) ? ticket.messages : [];
     return (
-        <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]/50 p-3" data-testid={`support-thread-${ticketId}`}>
+        <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]/50 p-3" data-testid={`support-thread-${tid}`}>
             <PanelState loading={ticket === null && !error} error={error} empty={ticket !== null && messages.length === 0} emptyText={tr("لا توجد ردود بعد")} onRetry={load} />
             <div className="space-y-2">
                 {messages.map((m) => (
-                    <div key={m.id} className={`rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 ${m.author_id === user?.id ? "border-[var(--primary)]/40" : ""}`}>
-                        <p className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">
-                            {m.author_id === user?.id ? tr("أنت") : tr("فريق الدعم")}
-                            {m.created_at ? ` · ${new Date(m.created_at).toLocaleString()}` : ""}
+                    <div key={m.id} className={`rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 ${m.author_id && m.author_id === safeId(user?.id) ? "border-[var(--primary)]/40" : ""}`}>
+                        <p className="text-xs font-arabic font-bold text-[var(--text-muted)]">
+                            {m.author_id && m.author_id === safeId(user?.id) ? tr("أنت") : tr("فريق الدعم")}
+                            {m.created_at ? ` · ${m.created_at}` : ""}
                         </p>
                         <p className="text-sm font-arabic-body text-[var(--text)] whitespace-pre-wrap">{m.message}</p>
                     </div>
                 ))}
             </div>
             <form onSubmit={send} className="flex gap-2 mt-3">
-                <input aria-label={tr("اكتب ردك")} value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("اكتب ردك")} className={field} data-testid={`support-reply-input-${ticketId}`} />
-                <button disabled={busy || !reply.trim()} className={`${btn} shrink-0 inline-flex items-center gap-1`} data-testid={`support-reply-send-${ticketId}`}>
+                <input aria-label={tr("اكتب ردك")} value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("اكتب ردك")} maxLength={2000} className={field} data-testid={`support-reply-input-${tid}`} />
+                <button type="submit" disabled={busy || !reply.trim()} className={`${btn} shrink-0 inline-flex items-center gap-1`} data-testid={`support-reply-send-${tid}`}>
                     <Send className="w-3.5 h-3.5" /> {tr("إرسال الرد")}
                 </button>
             </form>
@@ -376,28 +519,33 @@ export function BlockStatusBanner({ userId, onStatus }) {
     const { user } = useAuth();
     const [blocked, setBlocked] = useState(null);
     const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
+    const uid = safeId(userId);
+    const selfId = safeId(user?.id);
     useEffect(() => {
-        if (!user || !userId || user.id === userId) { setBlocked(false); return; }
+        setBlocked(null);
+        if (!isRecord(user) || !uid || selfId === uid) { setBlocked(false); return; }
         let cancelled = false;
-        api.get(`/blocks/${userId}/status`).then(({ data }) => { if (!cancelled) { setBlocked(!!data?.blocked); onStatus?.(!!data?.blocked); } })
+        api.get(`/blocks/${encodeURIComponent(uid)}/status`).then(({ data }) => { if (!cancelled) { const b = isRecord(data) && data.blocked === true; setBlocked(b); if (typeof onStatus === "function") onStatus(b); } })
             .catch(() => { if (!cancelled) setBlocked(null); });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user, userId]);
-    if (!blocked) return null;
+    }, [user, uid]);
+    if (blocked !== true) return null;
     const unblock = async () => {
-        setBusy(true);
-        try { await api.delete(`/blocks/${userId}`); setBlocked(false); onStatus?.(false); toast.success(tr("تم إلغاء الحظر")); }
+        if (!uid || busyRef.current) return;
+        busyRef.current = true; setBusy(true);
+        try { await api.delete(`/blocks/${encodeURIComponent(uid)}`); setBlocked(false); if (typeof onStatus === "function") onStatus(false); toast.success(tr("تم إلغاء الحظر")); }
         catch (e) { toast.error(errText(e, tr("تعذر إلغاء الحظر"))); }
-        finally { setBusy(false); }
+        finally { busyRef.current = false; setBusy(false); }
     };
     return (
         <div role="alert" data-testid="blocked-banner" className="flex items-center gap-3 bg-red-50 dark:bg-red-900/20 border border-red-300/50 rounded-2xl px-4 py-3">
             <div className="flex-1 min-w-0">
                 <p className="font-arabic font-bold text-sm text-red-700 dark:text-red-300">{tr("هذا المستخدم محظور")}</p>
-                <p className="text-[11px] font-arabic-body text-red-600/80 dark:text-red-300/80">{tr("لن تتمكن من مراسلة هذا المستخدم")}</p>
+                <p className="text-xs font-arabic-body text-red-600/80 dark:text-red-300/80">{tr("لن تتمكن من مراسلة هذا المستخدم")}</p>
             </div>
-            <button disabled={busy} onClick={unblock} className={danger} data-testid="unblock-btn">{tr("إلغاء الحظر")}</button>
+            <button type="button" disabled={busy} onClick={unblock} className={danger} data-testid="unblock-btn">{tr("إلغاء الحظر")}</button>
         </div>
     );
 }
@@ -406,27 +554,37 @@ export function BlockToggleButton({ userId }) {
     const { user } = useAuth();
     const [blocked, setBlocked] = useState(null);
     const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
+    const uid = safeId(userId);
+    const selfId = safeId(user?.id);
     useEffect(() => {
-        if (!user || !userId || user.id === userId) { setBlocked(false); return; }
+        setBlocked(null);
+        if (!isRecord(user) || !uid || selfId === uid) { setBlocked(false); return; }
         let cancelled = false;
-        api.get(`/blocks/${userId}/status`).then(({ data }) => { if (!cancelled) setBlocked(!!data?.blocked); })
+        api.get(`/blocks/${encodeURIComponent(uid)}/status`).then(({ data }) => { if (!cancelled) setBlocked(isRecord(data) && data.blocked === true); })
             .catch(() => { if (!cancelled) setBlocked(null); });
         return () => { cancelled = true; };
-    }, [user, userId]);
-    if (!user || !userId || user.id === userId || blocked === null) return null;
+    }, [user, uid]);
+    if (!isRecord(user) || !uid || selfId === uid || blocked === null) return null;
     const toggle = async () => {
-        if (!blocked && !await confirmDialog(tr("حظر هذا المستخدم"))) return;
+        if (busyRef.current) return;
+        busyRef.current = true;
+        if (blocked !== true) {
+            let confirmed = false;
+            try { confirmed = await confirmDialog(tr("حظر هذا المستخدم")); } catch (_) { confirmed = false; }
+            if (!confirmed) { busyRef.current = false; return; }
+        }
         setBusy(true);
         try {
-            if (blocked) { await api.delete(`/blocks/${userId}`); toast.success(tr("تم إلغاء الحظر")); }
-            else { await api.post(`/blocks/${userId}`); toast.success(tr("هذا المستخدم محظور")); }
-            setBlocked(!blocked);
-        } catch (e) { toast.error(errText(e, blocked ? tr("تعذر إلغاء الحظر") : tr("تعذر الحظر"))); }
-        finally { setBusy(false); }
+            if (blocked === true) { await api.delete(`/blocks/${encodeURIComponent(uid)}`); toast.success(tr("تم إلغاء الحظر")); }
+            else { await api.post(`/blocks/${encodeURIComponent(uid)}`); toast.success(tr("هذا المستخدم محظور")); }
+            setBlocked(blocked !== true);
+        } catch (e) { toast.error(errText(e, blocked === true ? tr("تعذر إلغاء الحظر") : tr("تعذر الحظر"))); }
+        finally { busyRef.current = false; setBusy(false); }
     };
     return (
-        <button disabled={busy} onClick={toggle} data-testid="block-toggle-btn"
-            className="flex items-center gap-2 px-4 py-2 rounded-xl border border-red-300/60 text-red-600 font-arabic font-bold text-sm disabled:opacity-50">
+        <button type="button" disabled={busy} onClick={toggle} data-testid="block-toggle-btn"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl border border-red-300/60 text-red-600 font-arabic font-bold text-sm disabled:opacity-50 min-h-12">
             {blocked ? tr("إلغاء الحظر") : tr("حظر")}
         </button>
     );

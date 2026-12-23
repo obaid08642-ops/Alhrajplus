@@ -15,18 +15,23 @@ export const SELLER_TYPE_LABELS = {
 };
 
 export default function SellerTypeBadge({ sellerType, className = "" }) {
-    if (!SELLER_TYPE_LABELS[sellerType]) return null;
+    // Object.hasOwn: prototype keys ("toString"/"constructor") from a
+    // malformed payload must not pass as a real classification.
+    if (typeof sellerType !== "string"
+        || !Object.hasOwn(SELLER_TYPE_LABELS, sellerType)) return null;
+    const extraClass = typeof className === "string"
+        ? className.slice(0, 200) : "";
     const trader = sellerType === "trader";
     const Icon = trader ? Store : User;
     return (
         <span
             data-testid={`seller-type-${sellerType}`}
             title={tr("تصنيف مبني على إشارات معلنة كالمتجر وحجم الإعلانات — ليس توثيقًا")}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-black font-arabic ${trader
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black font-arabic ${trader
                 ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40"
-                : "bg-[var(--surface-elevated)] text-[var(--text-muted)] border border-[var(--border)]"} ${className}`}
+                : "bg-[var(--surface-elevated)] text-[var(--text-muted)] border border-[var(--border)]"} ${extraClass}`}
         >
-            <Icon className="w-2.5 h-2.5" />
+            <Icon aria-hidden="true" className="w-2.5 h-2.5" />
             {tr(SELLER_TYPE_LABELS[sellerType])}
         </span>
     );

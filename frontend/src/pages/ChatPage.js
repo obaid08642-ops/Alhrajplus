@@ -125,7 +125,7 @@ const Bubble = ({ m, mine, myId, firstOfRun, onReply, onImageClick, onTranslate,
             <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2 text-[var(--text-muted)] shadow-sm">
                 <Phone className={`w-4 h-4 ${call.status === "missed" || call.status === "rejected" ? "text-red-500" : "text-[var(--primary)]"}`} />
                 <span className="text-xs font-semibold">{statusLabel}{durationLabel ? ` · ${durationLabel}` : ""}</span>
-                <span className="text-[11px] opacity-70">{new Date(m.ts).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}</span>
+                <span className="text-xs opacity-70">{new Date(m.ts).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}</span>
             </div>
         </div>;
     }
@@ -147,42 +147,42 @@ const Bubble = ({ m, mine, myId, firstOfRun, onReply, onImageClick, onTranslate,
                             {!m.deleted && (
                                 <button
                                     onClick={(e) => { e.stopPropagation(); onDeleteForMe?.(m); setShowReactStrip(false); }}
-                                    className="text-[11px] text-[var(--text-muted)] hover:underline px-1.5"
+                                    className="text-xs text-[var(--text-muted)] hover:underline px-1.5"
                                     data-testid={`delete-for-me-${m.id}`}
                                 >{tr("حذف لدي")}</button>
                             )}
                             {mine && !m.deleted && m.text && Date.now() - new Date(m.ts).getTime() < 15 * 60 * 1000 && (
                                 <button
                                     onClick={(e) => { e.stopPropagation(); onEdit?.(m); setShowReactStrip(false); }}
-                                    className="text-[11px] text-[var(--text-muted)] hover:underline px-1.5"
+                                    className="text-xs text-[var(--text-muted)] hover:underline px-1.5"
                                     data-testid={`edit-${m.id}`}
                                 >{tr("تعديل")}</button>
                             )}
                             {!m.deleted && (
                                 <button
                                     onClick={(e) => { e.stopPropagation(); onStar?.(m); setShowReactStrip(false); }}
-                                    className="text-[11px] text-[var(--text-muted)] hover:underline px-1.5"
+                                    className="text-xs text-[var(--text-muted)] hover:underline px-1.5"
                                     data-testid={`star-${m.id}`}
                                 >{(m.starred_by || []).includes(myId) ? tr("إلغاء التمييز") : tr("تمييز بنجمة")}</button>
                             )}
                             {!m.deleted && !String(m.id).startsWith("tmp_") && (
                                 <button
                                     onClick={(e) => { e.stopPropagation(); onPin?.(m); setShowReactStrip(false); }}
-                                    className="text-[11px] text-[var(--text-muted)] hover:underline px-1.5"
+                                    className="text-xs text-[var(--text-muted)] hover:underline px-1.5"
                                     data-testid={`pin-${m.id}`}
                                 >{isPinned ? tr("إلغاء تثبيت الرسالة") : tr("تثبيت الرسالة")}</button>
                             )}
                             {!m.deleted && !String(m.id).startsWith("tmp_") && (
                                 <button
                                     onClick={(e) => { e.stopPropagation(); onForward?.(m); setShowReactStrip(false); }}
-                                    className="text-[11px] text-[var(--text-muted)] hover:underline px-1.5"
+                                    className="text-xs text-[var(--text-muted)] hover:underline px-1.5"
                                     data-testid={`forward-${m.id}`}
                                 >{tr("إعادة توجيه")}</button>
                             )}
                             {mine && !m.deleted && (
                                 <button
                                     onClick={(e) => { e.stopPropagation(); onDelete?.(m); setShowReactStrip(false); }}
-                                    className="text-[11px] text-red-600 hover:underline px-1.5"
+                                    className="text-xs text-red-600 hover:underline px-1.5"
                                     data-testid={`delete-${m.id}`}
                                 >{tr("حذف")}</button>
                             )}
@@ -199,13 +199,13 @@ const Bubble = ({ m, mine, myId, firstOfRun, onReply, onImageClick, onTranslate,
                 </div>
             )}
             {m.forwarded_from && !m.deleted && (
-                <div className="flex items-center gap-1 text-[11px] italic opacity-70 mb-1" data-testid={`forwarded-${m.id}`}>
+                <div className="flex items-center gap-1 text-xs italic opacity-70 mb-1" data-testid={`forwarded-${m.id}`}>
                     <Forward className="w-3 h-3" /> {tr("معاد توجيهها")}{m.forwarded_from.name ? ` · ${m.forwarded_from.name}` : ""}
                 </div>
             )}
             {m.reply_to && (
                 <div className="reply-quote">
-                    <div className="font-bold text-[11px]">{m.reply_to.sender_name || (mine ? tr("أنت") : tr("الطرف الآخر"))}</div>
+                    <div className="font-bold text-xs">{m.reply_to.sender_name || (mine ? tr("أنت") : tr("الطرف الآخر"))}</div>
                     <div className="line-clamp-2">{
                         m.reply_to.image || /^📷\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5" /> {tr("صورة")}</span>
                         : m.reply_to.voice || /^🎙️\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><Mic className="w-3.5 h-3.5" /> {tr("رسالة صوتية")}</span>
@@ -230,11 +230,11 @@ const Bubble = ({ m, mine, myId, firstOfRun, onReply, onImageClick, onTranslate,
                         <Radio className={`w-4 h-4 text-red-500 ${(!m.location.expires_at || new Date(m.location.expires_at) > new Date()) ? "animate-pulse" : ""}`} />
                         <div>
                             <div className="font-bold text-red-500 text-xs">{tr("موقع حي مباشر")}</div>
-                            {m.location.expires_at && <div className="text-[10px] opacity-70">{new Date(m.location.expires_at).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}</div>}
+                            {m.location.expires_at && <div className="text-xs opacity-70">{new Date(m.location.expires_at).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}</div>}
                         </div>
                     </a>
                     {mine && onStopLiveShare && (!m.location.expires_at || new Date(m.location.expires_at) > new Date()) && (
-                        <button onClick={() => onStopLiveShare(m)} data-testid={`stop-live-share-${m.id}`} className="mt-1 text-[11px] font-bold text-red-600 hover:underline">{tr("إيقاف المشاركة")}</button>
+                        <button onClick={() => onStopLiveShare(m)} data-testid={`stop-live-share-${m.id}`} className="mt-1 text-xs font-bold text-red-600 hover:underline">{tr("إيقاف المشاركة")}</button>
                     )}
                 </div>
             )}
@@ -289,9 +289,9 @@ const Bubble = ({ m, mine, myId, firstOfRun, onReply, onImageClick, onTranslate,
             {m.reactions && !m.deleted && Object.keys(m.reactions).length > 0 && (
                 <div className="absolute -bottom-3 end-2 flex gap-0.5" data-testid={`bubble-reactions-${m.id}`}>
                     {Object.entries(m.reactions).map(([em, users]) => (
-                        <span key={em} className="bg-[var(--surface)] shadow-sm border border-[var(--border)] rounded-full px-1.5 py-0.5 text-[11px] flex items-center gap-0.5">
+                        <span key={em} className="bg-[var(--surface)] shadow-sm border border-[var(--border)] rounded-full px-1.5 py-0.5 text-xs flex items-center gap-0.5">
                             <span>{em}</span>
-                            {(users || []).length > 1 && <span className="text-[9px] text-[var(--text-muted)] font-bold">{(users || []).length}</span>}
+                            {(users || []).length > 1 && <span className="text-xs text-[var(--text-muted)] font-bold">{(users || []).length}</span>}
                         </span>
                     ))}
                 </div>
@@ -1131,11 +1131,11 @@ export default function ChatPage() {
                     <div className="p-4 border-b border-[var(--border)] sticky top-0 bg-[var(--surface)] z-10">
                         <div className="flex items-center gap-2">
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex-1">{tr("المحادثات")}</h2>
-                            <span className={`text-[10px] px-2 py-0.5 rounded-full ${connected ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
+                            <span className={`text-xs px-2 py-0.5 rounded-full ${connected ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
                                 <span className={`inline-block w-2 h-2 rounded-full align-middle me-1 ${connected ? "bg-emerald-500" : "border border-amber-500"}`} />{connected ? tr("مباشر") : tr("جاري إعادة الاتصال...")}
                             </span>
-                            <button onClick={toggleStarred} data-testid="chat-starred-toggle" aria-label={tr("الرسائل المميزة")} className={`text-[11px] px-2 py-1 min-h-11 rounded-full border inline-flex items-center gap-1 ${starred !== null ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}><Star className="w-3.5 h-3.5" />{tr("الرسائل المميزة")}</button>
-                            <button onClick={() => setShowArchived((v) => !v)} data-testid="chat-archived-toggle" className={`text-[11px] px-2 py-1 rounded-full border ${showArchived ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}>{tr("المؤرشفة")}</button>
+                            <button onClick={toggleStarred} data-testid="chat-starred-toggle" aria-label={tr("الرسائل المميزة")} className={`text-xs px-2 py-1 min-h-11 rounded-full border inline-flex items-center gap-1 ${starred !== null ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}><Star className="w-3.5 h-3.5" />{tr("الرسائل المميزة")}</button>
+                            <button onClick={() => setShowArchived((v) => !v)} data-testid="chat-archived-toggle" className={`text-xs px-2 py-1 rounded-full border ${showArchived ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border)] text-[var(--text-muted)]"}`}>{tr("المؤرشفة")}</button>
                             <button onClick={loadPrivacy} data-testid="chat-privacy-btn" aria-label={tr("خصوصية المحادثة")} className="w-8 h-8 rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] flex items-center justify-center"><Shield className="w-4 h-4" /></button>
                         </div>
                         {showPrivacy && privacy && (
@@ -1165,7 +1165,7 @@ export default function ChatPage() {
                                     className="w-full p-3 flex items-start gap-2 text-start border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] disabled:opacity-60">
                                     <Star className="w-4 h-4 text-amber-500 fill-current shrink-0 mt-0.5" />
                                     <span className="min-w-0"><span className="block text-sm text-[var(--text)] truncate">{m.text || tr("محادثة")}</span>
-                                    <span className="block text-[11px] text-[var(--text-muted)]">{c?.other?.name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</span></span>
+                                    <span className="block text-xs text-[var(--text-muted)]">{c?.other?.name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</span></span>
                                 </button>); })}
                         </div>
                     ) : convos.length === 0 ? (
@@ -1182,7 +1182,7 @@ export default function ChatPage() {
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{c.other?.name || tr("محادثة")}</div>
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body truncate">{c.last_message}</div>
                                 </div>
-                                {c.unread > 0 && <span className="bg-[var(--danger)] text-white text-[10px] rounded-full w-5 h-5 flex items-center justify-center font-bold">{c.unread}</span>}
+                                {c.unread > 0 && <span className="bg-[var(--danger)] text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold">{c.unread}</span>}
                             </button>
                             <div className="flex flex-col gap-1 shrink-0">
                                 <button onClick={() => toggleConvoState(c, { pinned: !c.pinned })} data-testid={`convo-pin-${c.id}`} aria-label={c.pinned ? tr("إلغاء التثبيت") : tr("تثبيت المحادثة")} title={c.pinned ? tr("مثبتة") : tr("تثبيت المحادثة")} className={`w-7 h-7 rounded-full flex items-center justify-center ${c.pinned ? "bg-[var(--primary)]/15 text-[var(--primary)]" : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]"}`}><Pin className="w-3.5 h-3.5" /></button>
@@ -1211,7 +1211,7 @@ export default function ChatPage() {
                                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--primary)] to-[var(--primary-hover)] text-[var(--primary-fg)] flex items-center justify-center font-bold font-arabic text-sm shadow">{activeOther.name?.[0]}</div>
                                 <div className="flex-1 min-w-0">
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{activeOther.name}</div>
-                                    <div className="text-[11px] text-[var(--text-muted)] font-arabic-body" data-testid="presence-status">
+                                    <div className="text-xs text-[var(--text-muted)] font-arabic-body" data-testid="presence-status">
                                         {peerTyping ? <span className="text-emerald-500">{peerActivity === "recording" ? tr("يسجل رسالة صوتية...") : tr("يكتب الآن...")}</span>
                                           : peerPresence?.online ? <span className="text-emerald-500"><span className="inline-block w-2 h-2 rounded-full bg-emerald-500 align-middle me-1" />{tr("متصل الآن")}</span>
                                           : peerPresence?.last_seen ? `${tr("آخر ظهور")} ${formatLastSeen(peerPresence.last_seen, lang)}`

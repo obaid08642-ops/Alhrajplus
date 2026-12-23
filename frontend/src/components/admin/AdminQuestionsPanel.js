@@ -18,34 +18,70 @@ import { confirmDialog, promptDialog } from "@/lib/appDialog";
 // row) once the question is approved, matching the API's 409 rules.
 const PAGE = 50;
 
-const errText = (e, fallback) =>
-    (typeof e?.response?.data?.detail === "string" ? e.response.data.detail : fallback);
+// safe-helpers-start
+const safeText=(v,max=300)=>typeof v==="string"?v.slice(0,max):typeof v==="number"&&Number.isFinite(v)?String(v).slice(0,max):"";
+const safeNum=(v,min=0,max=1000000000)=>{const n=typeof v==="number"?v:Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):0;};
+const clampInt=(v,min,max,fb)=>{if(v===""||v==null||typeof v==="boolean")return fb;const n=typeof v==="number"?v:Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,Math.floor(n))):fb;};
+const safeId=(v)=>{const s=safeText(v,128).trim();return /^[A-Za-z0-9._~-]+$/.test(s)?s:"";};
+const isObj=(v)=>!!v&&typeof v==="object"&&!Array.isArray(v);
+const safeBool=(v)=>v===true||v===1;
+const errText=(e,fallback)=>{const d=e?.response?.data?.detail;return typeof d==="string"&&d?d.slice(0,300):fallback;};
+const safeCountry=(v)=>{const s=typeof v==="string"?v.trim().toUpperCase():"";return /^[A-Z]{2}$/.test(s)?s:"";};
+const safeDate=(v)=>{if(typeof v==="number"&&Number.isFinite(v)){const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():"";}const s=safeText(v,64).trim();return s&&Number.isFinite(Date.parse(s))?s:"";};
+// safe-helpers-end
+
+const COUNTRY_CODES=["ALL","SA","AE","KW","QA","BH","OM","EG"];
+const safeFilter=(v)=>COUNTRY_CODES.includes(v)?v:"ALL";
+const safeAction=(v)=>v==="approve"||v==="reject"?v:"";
+const normFlags=(v)=>[...new Set((Array.isArray(v)?v:[]).map((c)=>safeText(c,120)).filter(Boolean))].slice(0,20);
+const normAnswer=(a)=>isObj(a)&&safeText(a.text,2000)?{text:safeText(a.text,2000),status:["pending","approved","rejected"].includes(a.status)?a.status:"",created_at:safeDate(a.created_at)}:null;
+const normQuestions=(data,page)=>{
+    const raw=Array.isArray(data?.items)?data.items:[];
+    const rows=raw.map((r)=>isObj(r)&&safeId(r.id)?{
+        id:safeId(r.id),
+        pending_target:r.pending_target==="answer"?"answer":"question",
+        country_code:safeCountry(r.country_code),
+        created_at:safeDate(r.created_at),
+        author:{name:isObj(r.author)?safeText(r.author.name,120):"",verified:isObj(r.author)&&safeBool(r.author.verified)},
+        listing_id:safeId(r.listing_id),
+        listing:{title:isObj(r.listing)?safeText(r.listing.title,200):""},
+        text:safeText(r.text,2000),
+        moderation_flags:normFlags(r.moderation_flags),
+        answer:normAnswer(r.answer),
+        answer_moderation_flags:normFlags(r.answer_moderation_flags),
+    }:null).filter(Boolean).slice(0,PAGE);
+    const t=data?.total;
+    const total=typeof t==="number"&&Number.isFinite(t)?Math.min(1000000000,Math.max(0,Math.floor(t))):clampInt(page,0,1000000,0)*PAGE+rows.length;
+    return{rows,total};
+};
+
 
 export default function AdminQuestionsPanel({ country = "ALL" }) {
     const [items, setItems] = useState([]);
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
-    const [filter, setFilter] = useState(country || "ALL");
+    const [filter, setFilter] = useState(() => safeFilter(country));
     const [page, setPage] = useState(0);
     const [busy, setBusy] = useState("");
     const seq = useRef(0);
 
     // The shell's global country selector drives the initial filter;
     // the in-panel select can then narrow/widen independently.
-    useEffect(() => { setFilter(country || "ALL"); setPage(0); }, [country]);
+    useEffect(() => { setFilter(safeFilter(country)); setPage(0); }, [country]);
 
     const load = useCallback(async () => {
         const mine = ++seq.current;
         setLoading(true);
         setError(false);
         try {
-            const params = { limit: PAGE, offset: page * PAGE };
-            if (filter && filter !== "ALL") params.country_code = filter;
+            const safePage = clampInt(page, 0, 1000000, 0);
+            const params = { limit: PAGE, offset: safePage * PAGE };
+            const cc = safeFilter(filter);
+            if (cc !== "ALL") params.country_code = cc;
             const { data } = await api.get("/admin/listing-questions/pending", { params });
             if (seq.current !== mine) return;
-            const rows = Array.isArray(data?.items) ? data.items : [];
-            const depth = typeof data?.total === "number" ? data.total : rows.length;
+            const { rows, total: depth } = normQuestions(data, safePage);
             setTotal(depth);
             // Acting on the last rows of a page (or another admin
             // draining the queue) can leave this page past the end:
@@ -65,18 +101,18 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
     }, [filter, page]);
     useEffect(() => { load(); }, [load]);
 
+    const busyRef = useRef(new Set());
     const act = async (row, action) => {
+        const id = safeId(row?.id);
+        const actName = safeAction(action);
+        if (!id || !actName || busyRef.current.has(id)) return;
+        busyRef.current.add(id);
         const target = row.pending_target === "answer" ? "answer" : "question";
-        if (action === "reject" && !await confirmDialog(tr("هل تريد الرفض؟ لن يظهر هذا المحتوى للمستخدمين."))) return;
-        setBusy(`${row.id}:${action}`);
         try {
-            if (action === "approve") {
-                await api.post(`/admin/listing-questions/${row.id}/approve`, { target });
-                toast.success(tr("تم اعتماد المحتوى"));
-            } else {
-                await api.post(`/admin/listing-questions/${row.id}/reject`, { target });
-                toast.success(tr("تم رفض المحتوى"));
-            }
+            if (actName === "reject" && !await confirmDialog(tr("هل تريد الرفض؟ لن يظهر هذا المحتوى للمستخدمين."))) return;
+            setBusy(`${id}:${actName}`);
+            await api.post(`/admin/listing-questions/${encodeURIComponent(id)}/${actName}`, { target });
+            toast.success(actName === "approve" ? tr("تم اعتماد المحتوى") : tr("تم رفض المحتوى"));
             await load();
         } catch (e) {
             toast.error(errText(e, tr("تعذر تنفيذ الإجراء")));
@@ -84,6 +120,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
             // refresh so the queue shows the true state.
             if (e?.response?.status === 409) await load();
         } finally {
+            busyRef.current.delete(id);
             setBusy("");
         }
     };
@@ -97,25 +134,26 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
         bank_request: tr("طلب تحويل بنكي / IBAN"),
     };
     const flagLabel = (code) => {
-        if (code?.startsWith("banned_word:")) return `${tr("كلمة محظورة")}: ${code.slice("banned_word:".length)}`;
-        return FLAG_LABELS[code] || code;
+        const c = safeText(code, 120);
+        if (c.startsWith("banned_word:")) return `${tr("كلمة محظورة")}: ${c.slice("banned_word:".length)}`;
+        return Object.prototype.hasOwnProperty.call(FLAG_LABELS, c) ? FLAG_LABELS[c] : c;
     };
-    const flagChips = (flags, testid) => flags?.length > 0 && (
+    const flagChips = (flags, testid) => Array.isArray(flags) && flags.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-2" data-testid={testid}>
             {flags.map((c) => (
-                <span key={c} className="inline-flex items-center gap-1 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/30 text-[10px] font-arabic-body font-bold px-2 py-0.5 rounded-full">
+                <span key={c} className="inline-flex items-center gap-1 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/30 text-xs font-arabic-body font-bold px-2 py-0.5 rounded-full">
                     <Flag className="w-2.5 h-2.5" /> {flagLabel(c)}
                 </span>
             ))}
         </div>
     );
     const statusChip = (status) => {
-        if (status === "pending") return <span className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[10px] font-arabic font-bold">{tr("بانتظار المراجعة")}</span>;
-        if (status === "approved") return <span className="rounded-full bg-[var(--success)]/15 text-[var(--success)] px-2 py-0.5 text-[10px] font-arabic font-bold">{tr("معتمدة")}</span>;
-        if (status === "rejected") return <span className="rounded-full bg-[var(--danger)]/15 text-[var(--danger)] px-2 py-0.5 text-[10px] font-arabic font-bold">{tr("مرفوضة")}</span>;
+        if (status === "pending") return <span className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-xs font-arabic font-bold">{tr("بانتظار المراجعة")}</span>;
+        if (status === "approved") return <span className="rounded-full bg-[var(--success)]/15 text-[var(--success)] px-2 py-0.5 text-xs font-arabic font-bold">{tr("معتمدة")}</span>;
+        if (status === "rejected") return <span className="rounded-full bg-[var(--danger)]/15 text-[var(--danger)] px-2 py-0.5 text-xs font-arabic font-bold">{tr("مرفوضة")}</span>;
         return null;
     };
-    const when = (iso) => (iso || "").slice(0, 16).replace("T", " ");
+    const when = (iso) => safeDate(iso).slice(0, 16).replace("T", " ");
 
     const COUNTRIES = [
         ["ALL", tr("كل الدول")],
@@ -148,14 +186,14 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                 <div className="flex items-center gap-2">
                     <select
                         value={filter}
-                        onChange={(e) => { setFilter(e.target.value); setPage(0); }}
+                        onChange={(e) => { setFilter(safeFilter(e.target.value)); setPage(0); }}
                         data-testid="admin-questions-country"
                         aria-label={tr("الدولة")}
-                        className="bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] rounded-xl px-2.5 py-1.5 text-xs font-arabic font-bold outline-none"
+                        className="bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] rounded-xl px-2.5 py-1.5 min-h-[48px] text-xs font-arabic font-bold outline-none"
                     >
                         {COUNTRIES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
                     </select>
-                    <button onClick={load} className="p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")} data-testid="admin-questions-refresh">
+                    <button type="button" onClick={load} className="p-2 min-h-[48px] min-w-[48px] rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")} data-testid="admin-questions-refresh">
                         <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                     </button>
                 </div>
@@ -171,7 +209,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
             {error && (
                 <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)]" data-testid="admin-questions-error">
                     {tr("تعذر التحميل")}{" "}
-                    <button onClick={load} className="font-bold text-[var(--primary)]">{tr("إعادة المحاولة")}</button>
+                    <button type="button" onClick={load} className="font-bold text-[var(--primary)] min-h-[48px] px-2">{tr("إعادة المحاولة")}</button>
                 </div>
             )}
             {!error && loading && items.length === 0 && (
@@ -189,10 +227,10 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                 return (
                     <article key={row.id} className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)]" data-testid={`admin-question-${row.id}`}>
                         <div className="flex items-center justify-between gap-3 flex-wrap">
-                            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-arabic font-bold ${isAnswer ? "bg-[var(--primary)]/10 text-[var(--primary)]" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
+                            <span className={`rounded-full px-2.5 py-0.5 text-xs font-arabic font-bold ${isAnswer ? "bg-[var(--primary)]/10 text-[var(--primary)]" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
                                 {isAnswer ? tr("إجابة بانتظار المراجعة") : tr("سؤال بانتظار المراجعة")}
                             </span>
-                            <span className="text-[11px] text-[var(--text-muted)] font-latin">{row.country_code || ""} · {when(row.created_at)}</span>
+                            <span className="text-xs text-[var(--text-muted)] font-latin">{row.country_code || ""} · {when(row.created_at)}</span>
                         </div>
 
                         <div className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body">
@@ -200,7 +238,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                             {row.author?.verified && <span className="text-[var(--primary)]"> · {tr("موثّق")}</span>}
                             {" · "}
                             {row.listing_id
-                                ? <Link to={`/listing/${row.listing_id}`} target="_blank" rel="noreferrer" className="font-bold text-[var(--text)] hover:text-[var(--primary)]">{row.listing?.title || tr("إعلان غير متاح")}</Link>
+                                ? <Link to={`/listing/${encodeURIComponent(row.listing_id)}`} target="_blank" rel="noreferrer" className="font-bold text-[var(--text)] hover:text-[var(--primary)]">{row.listing?.title || tr("إعلان غير متاح")}</Link>
                                 : <span>{tr("إعلان غير متاح")}</span>}
                         </div>
 
@@ -209,7 +247,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
 
                         {row.answer?.text && (
                             <div className="mt-3 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] p-3">
-                                <div className="flex items-center gap-2 text-[11px] font-arabic font-bold text-[var(--text-muted)]">
+                                <div className="flex items-center gap-2 text-xs font-arabic font-bold text-[var(--text-muted)]">
                                     {tr("إجابة البائع")} {statusChip(row.answer.status)}
                                     <span className="font-latin font-normal">{when(row.answer.created_at)}</span>
                                 </div>
@@ -219,19 +257,19 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                         )}
 
                         <div className="flex gap-2 mt-3">
-                            <button
+                            <button type="button"
                                 data-testid={`question-approve-${row.id}`}
                                 disabled={rowBusy}
                                 onClick={() => act(row, "approve")}
-                                className="bg-[var(--success)] text-white px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
+                                className="bg-[var(--success)] text-white px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
                             >
                                 <Check className="w-3 h-3" />{isAnswer ? tr("اعتماد الإجابة") : tr("اعتماد السؤال")}
                             </button>
-                            <button
+                            <button type="button"
                                 data-testid={`question-reject-${row.id}`}
                                 disabled={rowBusy}
                                 onClick={() => act(row, "reject")}
-                                className="bg-amber-500 text-white px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
+                                className="bg-amber-500 text-white px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
                             >
                                 <X className="w-3 h-3" />{isAnswer ? tr("رفض الإجابة") : tr("رفض السؤال")}
                             </button>
@@ -242,10 +280,10 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
 
             {total > PAGE && (
                 <div className="flex items-center justify-between gap-3 flex-wrap" data-testid="admin-questions-pager">
-                    <button
+                    <button type="button"
                         onClick={() => setPage((p) => Math.max(0, p - 1))}
                         disabled={loading || page === 0}
-                        className="px-3 py-2 rounded-xl text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)] disabled:opacity-50"
+                        className="px-3 py-2 min-h-[48px] rounded-xl text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)] disabled:opacity-50"
                         data-testid="admin-questions-prev"
                     >
                         {tr("السابق")}
@@ -253,10 +291,10 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                     <span className="text-xs text-[var(--text-muted)] font-latin" data-testid="admin-questions-page">
                         {rangeFrom}–{rangeTo} / {total} · {Math.min(page + 1, pageCount)} / {pageCount}
                     </span>
-                    <button
+                    <button type="button"
                         onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
                         disabled={loading || page >= pageCount - 1}
-                        className="px-3 py-2 rounded-xl text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)] disabled:opacity-50"
+                        className="px-3 py-2 min-h-[48px] rounded-xl text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)] disabled:opacity-50"
                         data-testid="admin-questions-next"
                     >
                         {tr("التالي")}
