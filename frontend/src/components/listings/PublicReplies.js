@@ -11,8 +11,43 @@ import { toast } from "sonner";
 // answers (one public answer), pending questions/answers are visible
 // only to their author until moderation approves them, and the seller
 // can hide a question. Approved Q&A is what bot HTML/FAQ schema reuse.
+
+// Malformed-payload guards: listing/question rows are not trusted
+// shapes; object text/author fields crash React render, and ids must
+// be encoded before they reach request paths.
+const isRecord=(v)=>Boolean(v)&&typeof v==="object"&&!Array.isArray(v);
+const safeText=(v,cap)=>{const t=typeof v==="string"?v:(typeof v==="number"&&Number.isFinite(v)?String(v):"");return t.slice(0,cap);};
+const safeId=(v)=>safeText(v,128).trim();
+const clampInt=(v,lo,hi,fb)=>{const n=typeof v==="string"&&v.trim()?Number(v):v;return typeof n==="number"&&Number.isFinite(n)?Math.min(hi,Math.max(lo,Math.floor(n))):fb;};
+const normQuestion=(q)=>{
+    if(!isRecord(q))return null;
+    const id=safeId(q.id); if(!id)return null;
+    const author=isRecord(q.author)?q.author:{};
+    const answer=isRecord(q.answer)?q.answer:null;
+    return {...q,id,
+        text:safeText(q.text,2000),
+        status:safeText(q.status,32),
+        asker_id:safeId(q.asker_id),
+        author:{name:safeText(author.name,80),verified:author.verified===true},
+        answer:answer?{...answer,text:safeText(answer.text,4000),
+            status:safeText(answer.status,32)}:null};};
+const normQuestions=(v,cap=200)=>{
+    if(!Array.isArray(v))return[];
+    const seen=new Set(),out=[];
+    for(const q of v){const n=normQuestion(q);
+        if(!n||seen.has(n.id))continue;
+        seen.add(n.id);out.push(n);if(out.length>=cap)break;}
+    return out;};
+const mergeQuestions=(prev,page,cap=500)=>{
+    const seen=new Set(),out=[];
+    for(const q of [...normQuestions(prev,cap),...normQuestions(page,cap)]){
+        if(seen.has(q.id))continue;
+        seen.add(q.id);out.push(q);if(out.length>=cap)break;}
+    return out;};
+const normTotal=(v)=>clampInt(v,0,1000000000,0);
+
 const errText = (e, fallback) =>
-    (typeof e?.response?.data?.detail === "string" ? e.response.data.detail : fallback);
+    safeText(e?.response?.data?.detail, 300).trim() || safeText(fallback, 300);
 
 export default function PublicReplies({ listing }) {
     const { user } = useAuth();
@@ -29,41 +64,60 @@ export default function PublicReplies({ listing }) {
     const [answerDrafts, setAnswerDrafts] = useState({});
     const [answerBusy, setAnswerBusy] = useState("");
     const sectionRef = useRef(null);
-    const listingId = listing?.id;
-    const countryCode = listing?.country_code;
-    const isSeller = !!user && user.id === listing?.user_id;
+    const busyRef = useRef(false);
+    const answerBusyRef = useRef("");
+    const actBusyRef = useRef(false);
+    const loadingMoreRef = useRef(false);
+    const loadSeqRef = useRef(0);
+    const listingId = safeId(listing?.id);
+    const countryCode = safeText(listing?.country_code, 8).trim();
+    const isSeller = Boolean(safeId(user?.id))
+        && safeId(user?.id) === safeId(listing?.user_id);
     const focusQuestion = typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("question") : null;
+        ? safeId(new URLSearchParams(window.location.search).get("question")) : "";
 
     const load = useCallback(async (offset = 0) => {
-        if (!listingId) return;
+        if (!listingId) return [];
+        const safeOffset = clampInt(offset, 0, 100000, 0);
+        const seq = ++loadSeqRef.current;
         setError("");
         try {
-            const { data } = await api.get(`/listings/${listingId}/questions`, {
+            const { data } = await api.get(
+                `/listings/${encodeURIComponent(listingId)}/questions`, {
                 params: { ...(countryCode ? { country_code: countryCode } : {}),
-                          offset },
+                          offset: safeOffset },
             });
-            const page = Array.isArray(data?.items) ? data.items : [];
-            setItems((prev) => offset
-                ? [...prev, ...page.filter((q) => !prev.some((x) => x.id === q.id))]
-                : page);
-            setTotal(Number(data?.total || 0));
-            setHasMore(!!data?.has_more);
+            const page = normQuestions(data?.items);
+            if (seq !== loadSeqRef.current) return page;
+            setItems((prev) => safeOffset ? mergeQuestions(prev, page) : page);
+            setTotal(normTotal(data?.total));
+            setHasMore(data?.has_more === true);
             return page;
         } catch (e) {
-            setError(errText(e, tr("تعذر تحميل الأسئلة")));
+            if (seq === loadSeqRef.current) {
+                setError(errText(e, tr("تعذر تحميل الأسئلة")));
+            }
             return [];
         } finally {
-            setLoading(false);
-            setLoadingMore(false);
+            if (seq === loadSeqRef.current) {
+                setLoading(false);
+                setLoadingMore(false);
+                loadingMoreRef.current = false;
+            }
         }
     }, [listingId, countryCode]);
 
     const loadMore = () => {
-        if (loadingMore) return;
+        if (loadingMore || loadingMoreRef.current) return;
+        loadingMoreRef.current = true;
         setLoadingMore(true);
         load(items.length);
     };
+
+    useEffect(() => {
+        setItems([]); setTotal(0); setHasMore(false);
+        setLoading(true); setError("");
+    }, [listingId]);
 
     useEffect(() => { load(); }, [load]);
 
@@ -77,13 +131,15 @@ export default function PublicReplies({ listing }) {
 
     const submitQuestion = async (e) => {
         e.preventDefault();
-        const text = questionText.trim();
-        if (!text || busy) return;
+        const text = safeText(questionText, 500).trim();
+        if (!text || busy || busyRef.current || !listingId) return;
+        busyRef.current = true;
         const requestId = clientId || `web-question-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         setClientId(requestId);
         setBusy(true);
         try {
-            const { data } = await api.post(`/listings/${listingId}/questions`,
+            const { data } = await api.post(
+                `/listings/${encodeURIComponent(listingId)}/questions`,
                 { text, client_question_id: requestId },
                 { params: countryCode ? { country_code: countryCode } : {} });
             setQuestionText("");
@@ -92,48 +148,57 @@ export default function PublicReplies({ listing }) {
             const page = await load();
             // Oldest-first paging: a new question can sit past page 1;
             // keep the asker's own row visible instead of vanishing.
-            if (data?.id && !page.some((q) => q.id === data.id)) {
-                setItems((prev) => prev.some((q) => q.id === data.id)
-                    ? prev : [...prev, data]);
+            const created = normQuestion(data);
+            if (created && !page.some((q) => q.id === created.id)) {
+                setItems((prev) => mergeQuestions(prev, [created]));
             }
         } catch (err) {
             toast.error(errText(err, tr("تعذر إرسال السؤال")));
         } finally {
+            busyRef.current = false;
             setBusy(false);
         }
     };
 
     const submitAnswer = async (question) => {
-        const text = (answerDrafts[question.id] || "").trim();
-        if (!text || answerBusy) return;
-        setAnswerBusy(question.id);
+        const qid = safeId(question?.id);
+        const text = safeText(answerDrafts[qid], 1000).trim();
+        if (!qid || !text || answerBusy || answerBusyRef.current) return;
+        answerBusyRef.current = qid;
+        setAnswerBusy(qid);
         try {
-            const { data } = await api.post(`/listing-questions/${question.id}/answer`, { text });
+            const { data } = await api.post(
+                `/listing-questions/${encodeURIComponent(qid)}/answer`, { text });
             if (data?.answer?.status === "pending") toast.success(tr("تم إرسال إجابتك وهي بانتظار المراجعة"));
-            setAnswerDrafts((d) => ({ ...d, [question.id]: "" }));
+            setAnswerDrafts((d) => ({ ...d, [qid]: "" }));
             await load();
         } catch (err) {
             toast.error(errText(err, tr("تعذر إرسال الإجابة")));
         } finally {
+            answerBusyRef.current = "";
             setAnswerBusy("");
         }
     };
 
-    const act = async (fn) => {
-        try { await fn(); await load(); }
+    const act = async (q, fn) => {
+        const qid = safeId(q?.id);
+        if (!qid || actBusyRef.current) return;
+        actBusyRef.current = true;
+        try { await fn(encodeURIComponent(qid)); await load(); }
         catch (err) { toast.error(errText(err, tr("تعذر تحميل الأسئلة"))); }
+        finally { actBusyRef.current = false; }
     };
-    const hide = (q) => act(() => api.post(`/listing-questions/${q.id}/hide`));
-    const unhide = (q) => act(() => api.post(`/listing-questions/${q.id}/unhide`));
-    const remove = (q) => act(() => api.delete(`/listing-questions/${q.id}`));
-    const removeAnswer = (q) => act(() => api.delete(`/listing-questions/${q.id}/answer`));
-    const report = (q, target) => act(async () => {
-        await api.post(`/listing-questions/${q.id}/report`,
+    const hide = (q) => act(q, (id) => api.post(`/listing-questions/${id}/hide`));
+    const unhide = (q) => act(q, (id) => api.post(`/listing-questions/${id}/unhide`));
+    const remove = (q) => act(q, (id) => api.delete(`/listing-questions/${id}`));
+    const removeAnswer = (q) => act(q, (id) => api.delete(`/listing-questions/${id}/answer`));
+    const report = (q, target) => act(q, async (id) => {
+        await api.post(`/listing-questions/${id}/report`,
             { reason: "inappropriate_content", target });
         toast.success(tr("تم استلام بلاغك"));
     });
 
-    const actionBtn = "inline-flex items-center gap-1 text-xs font-arabic font-bold text-[var(--text-muted)] hover:text-[var(--primary)]";
+    const actionBtn = "inline-flex items-center gap-1 min-h-[48px] px-2 text-xs font-arabic font-bold text-[var(--text-muted)] hover:text-[var(--primary)]";
 
     return (
         <div ref={sectionRef} id="questions" data-testid="public-replies"
@@ -148,17 +213,17 @@ export default function PublicReplies({ listing }) {
             {!isSeller && (user ? (
                 <form onSubmit={submitQuestion} className="flex gap-2 mb-4">
                     <input aria-label={tr("اسأل البائع سؤالًا عامًا...")} data-testid="listing-question-input" value={questionText}
-                        onChange={(e) => setQuestionText(e.target.value)} maxLength={500}
+                        onChange={(e) => setQuestionText(e.target.value.slice(0, 500))} maxLength={500}
                         placeholder={tr("اسأل البائع سؤالًا عامًا...")}
-                        className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
-                    <button data-testid="listing-question-submit" disabled={busy || !questionText.trim()}
-                        className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 inline-flex items-center gap-1">
+                        className="flex-1 min-w-0 min-h-[48px] bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
+                    <button type="submit" data-testid="listing-question-submit" disabled={busy || !questionText.trim()}
+                        className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 min-h-[48px] font-arabic font-bold text-xs disabled:opacity-50 inline-flex items-center gap-1">
                         <Send className="w-3.5 h-3.5" /> {busy ? tr("جارٍ النشر...") : tr("إرسال السؤال")}
                     </button>
                 </form>
             ) : (
-                <button onClick={() => nav("/login")}
-                    className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">
+                <button type="button" onClick={() => nav("/login")}
+                    className="w-full mb-4 rounded-xl py-2.5 min-h-[48px] bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">
                     {tr("سجل الدخول لطرح سؤال")}
                 </button>
             ))}
@@ -166,7 +231,7 @@ export default function PublicReplies({ listing }) {
             {error ? (
                 <div className="text-xs text-red-600 font-arabic-body flex justify-between gap-2">
                     <span>{error}</span>
-                    <button onClick={load} className="underline font-bold">{tr("إعادة المحاولة")}</button>
+                    <button type="button" onClick={() => load()} className="underline font-bold min-h-[48px] px-2">{tr("إعادة المحاولة")}</button>
                 </div>
             ) : loading ? null : items.length === 0 ? (
                 <p className="text-sm text-[var(--text-muted)] font-arabic-body">
@@ -199,15 +264,15 @@ export default function PublicReplies({ listing }) {
 
                             {isSeller && q.status === "approved" && (
                                 <div className="mt-2 flex gap-2">
-                                    <input aria-label={tr("اكتب إجابتك للجميع...")} value={answerDrafts[q.id] || ""}
-                                        onChange={(e) => setAnswerDrafts((d) => ({ ...d, [q.id]: e.target.value }))}
+                                    <input aria-label={tr("اكتب إجابتك للجميع...")} value={safeText(answerDrafts[q.id], 1000)}
+                                        onChange={(e) => setAnswerDrafts((d) => ({ ...d, [q.id]: e.target.value.slice(0, 1000) }))}
                                         maxLength={1000} placeholder={tr("اكتب إجابتك للجميع...")}
                                         data-testid={`listing-answer-input-${q.id}`}
-                                        className="flex-1 min-w-0 bg-[var(--surface)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
-                                    <button onClick={() => submitAnswer(q)}
-                                        disabled={answerBusy === q.id || !(answerDrafts[q.id] || "").trim()}
+                                        className="flex-1 min-w-0 min-h-[48px] bg-[var(--surface)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
+                                    <button type="button" onClick={() => submitAnswer(q)}
+                                        disabled={answerBusy === q.id || !safeText(answerDrafts[q.id], 1000).trim()}
                                         data-testid={`listing-answer-submit-${q.id}`}
-                                        className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-3 py-2 font-arabic font-bold text-xs disabled:opacity-50">
+                                        className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-3 py-2 min-h-[48px] font-arabic font-bold text-xs disabled:opacity-50">
                                         {answerBusy === q.id ? tr("جارٍ النشر...") : tr("إرسال الإجابة")}
                                     </button>
                                 </div>
@@ -216,31 +281,31 @@ export default function PublicReplies({ listing }) {
                             {user && (
                                 <div className="mt-2 flex flex-wrap gap-3">
                                     {isSeller && q.status === "approved" && (
-                                        <button onClick={() => hide(q)} className={actionBtn}><EyeOff className="w-3.5 h-3.5" /> {tr("إخفاء السؤال")}</button>
+                                        <button type="button" onClick={() => hide(q)} className={actionBtn}><EyeOff className="w-3.5 h-3.5" /> {tr("إخفاء السؤال")}</button>
                                     )}
                                     {isSeller && q.status === "hidden" && (
-                                        <button onClick={() => unhide(q)} className={actionBtn}><Eye className="w-3.5 h-3.5" /> {tr("إظهار السؤال")}</button>
+                                        <button type="button" onClick={() => unhide(q)} className={actionBtn}><Eye className="w-3.5 h-3.5" /> {tr("إظهار السؤال")}</button>
                                     )}
                                     {isSeller && q.answer?.text && (
-                                        <button onClick={() => removeAnswer(q)} className={`${actionBtn} hover:text-red-600`}><Trash2 className="w-3.5 h-3.5" /> {tr("حذف")}</button>
+                                        <button type="button" onClick={() => removeAnswer(q)} className={`${actionBtn} hover:text-red-600`}><Trash2 className="w-3.5 h-3.5" /> {tr("حذف")}</button>
                                     )}
-                                    {user.id === q.asker_id && (
-                                        <button onClick={() => remove(q)} className={`${actionBtn} hover:text-red-600`}><Trash2 className="w-3.5 h-3.5" /> {tr("حذف السؤال")}</button>
+                                    {safeId(user.id) === q.asker_id && (
+                                        <button type="button" onClick={() => remove(q)} className={`${actionBtn} hover:text-red-600`}><Trash2 className="w-3.5 h-3.5" /> {tr("حذف السؤال")}</button>
                                     )}
-                                    {user.id !== q.asker_id && q.status === "approved" && (
-                                        <button onClick={() => report(q, "question")} className={actionBtn}><Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن السؤال")}</button>
+                                    {safeId(user.id) !== q.asker_id && q.status === "approved" && (
+                                        <button type="button" onClick={() => report(q, "question")} className={actionBtn}><Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن السؤال")}</button>
                                     )}
                                     {!isSeller && q.answer?.status === "approved" && (
-                                        <button onClick={() => report(q, "answer")} className={actionBtn}><Flag className="w-3.5 h-3.5" /> {tr("إبلاغ")}</button>
+                                        <button type="button" onClick={() => report(q, "answer")} className={actionBtn}><Flag className="w-3.5 h-3.5" /> {tr("إبلاغ")}</button>
                                     )}
                                 </div>
                             )}
                         </div>
                     ))}
                     {hasMore && (
-                        <button onClick={loadMore} disabled={loadingMore}
+                        <button type="button" onClick={loadMore} disabled={loadingMore}
                             data-testid="listing-questions-more"
-                            className="w-full rounded-xl py-2.5 bg-[var(--surface)] text-[var(--primary)] font-arabic font-bold text-sm disabled:opacity-50">
+                            className="w-full rounded-xl py-2.5 min-h-[48px] bg-[var(--surface)] text-[var(--primary)] font-arabic font-bold text-sm disabled:opacity-50">
                             {loadingMore ? tr("جارٍ النشر...") : tr("عرض المزيد")}
                         </button>
                     )}

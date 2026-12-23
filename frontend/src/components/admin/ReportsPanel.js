@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Link2, RefreshCw } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
@@ -17,18 +17,35 @@ import {
 // carry a compatible outcome code. The internal note never reaches
 // the reporter.
 
-const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-arabic font-bold";
+const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-arabic font-bold";
 const TRANSITIONS = ["under_review", "action_taken", "no_violation"];
 const SLA_HOURS = { critical: 12, high: 24, medium: 72, low: 120 };
+
+// safe-helpers-start
+const safeText=(v,max=300)=>typeof v==="string"?v.slice(0,max):typeof v==="number"&&Number.isFinite(v)?String(v).slice(0,max):"";
+const safeNum=(v,min=0,max=1000000000)=>{const n=typeof v==="number"?v:Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):0;};
+const clampInt=(v,min,max,fb)=>{if(v===""||v==null||typeof v==="boolean")return fb;const n=typeof v==="number"?v:Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,Math.floor(n))):fb;};
+const safeId=(v)=>{const s=safeText(v,128).trim();return /^[A-Za-z0-9._~-]+$/.test(s)?s:"";};
+const isObj=(v)=>!!v&&typeof v==="object"&&!Array.isArray(v);
+const errText=(e,fb)=>{try{return safeText(formatApiError(e?.response?.data?.detail),300)||fb;}catch{return fb;}};
+const safeCountry=(v)=>{const s=typeof v==="string"?v.trim().toUpperCase():"";return /^[A-Z]{2}$/.test(s)?s:"";};
+const safeDate=(v)=>{if(typeof v==="number"&&Number.isFinite(v)){const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():"";}const s=safeText(v,64).trim();return s&&Number.isFinite(Date.parse(s))?s:"";};
+// safe-helpers-end
+
+const SEVERITIES=["critical","high","medium","low"];
+const normReport=(r)=>{if(!isObj(r)||!safeId(r.id))return null;return{...r,id:safeId(r.id),target_type:["listing","user"].includes(r.target_type)?r.target_type:"",target_id:safeId(r.target_id),reporter_id:safeText(r.reporter_id,128),status:safeText(r.status,32),review_status:safeText(r.review_status,32),category:safeText(r.category,64),severity:SEVERITIES.includes(r.severity)?r.severity:"",outcome_code:safeText(r.outcome_code,64),reason:safeText(r.reason,2000),created_at:safeDate(r.created_at),sla_due_at:safeDate(r.sla_due_at)};};
+const normReports=(data,headers,page)=>{const rows=(Array.isArray(data)?data:Array.isArray(data?.items)?data.items:[]).map(normReport).filter(Boolean).slice(0,100);const raw=headers?.["x-total-count"];const headerTotal=(typeof raw==="string"&&raw.trim()!=="")||typeof raw==="number"?Number(raw):NaN;return{rows,total:Number.isFinite(headerTotal)?clampInt(headerTotal,0,1000000000,rows.length):clampInt(page,0,1000000,0)*PAGE_SIZE+rows.length};};
+const safeReportParams=(country,statusFilter,page)=>{const params={limit:PAGE_SIZE,skip:clampInt(page,0,1000000,0)*PAGE_SIZE};const cc=safeCountry(country);if(cc)params.country_code=cc;if(["open","closed"].includes(statusFilter))params.status=statusFilter;return params;};
 
 function publicStatus(r) {
     // Mirror backend report_public_status: a bare close (status
     // closed, non-terminal review_status) is closed, not received.
-    if (["action_taken", "no_violation"].includes(r.review_status)) {
-        return r.review_status;
+    const review = safeText(r?.review_status, 32);
+    if (["action_taken", "no_violation"].includes(review)) {
+        return review;
     }
-    if (r.status === "closed" || r.review_status === "closed") return "closed";
-    return REPORT_STATUS_LABELS[r.review_status] ? r.review_status : "received";
+    if (r?.status === "closed" || review === "closed") return "closed";
+    return Object.prototype.hasOwnProperty.call(REPORT_STATUS_LABELS, review) ? review : "received";
 }
 
 function TransitionForm({ report, onDone }) {
@@ -38,61 +55,66 @@ function TransitionForm({ report, onDone }) {
     const [note, setNote] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const outcomes = REPORT_OUTCOMES_FOR[status] || [];
+    const outcomes = (Array.isArray(REPORT_OUTCOMES_FOR[status]) ? REPORT_OUTCOMES_FOR[status] : []).filter((c) => typeof c === "string" && c);
+    const busyRef = useRef(false);
     const apply = async () => {
+        if (!TRANSITIONS.includes(status) || !safeId(report?.id) || busyRef.current) return;
+        if (outcome && !outcomes.includes(outcome)) return;
+        if (severity && !SEVERITIES.includes(severity)) return;
+        busyRef.current = true;
         setBusy(true); setError("");
         try {
-            await api.post(`/admin/reports/${report.id}/status`, {
+            await api.post(`/admin/reports/${encodeURIComponent(report.id)}/status`, {
                 status,
                 outcome_code: outcome || undefined,
                 severity: severity || undefined,
-                note: note.trim() || undefined,
+                note: note.trim().slice(0, 500) || undefined,
             });
-            onDone?.();
+            try { onDone?.(); } catch { /* reload handles its own errors */ }
         } catch (e) {
             const detail = e.response?.data?.detail;
             setError(detail === "invalid_outcome_code"
                 ? tr("اختر نتيجة متوافقة مع الحالة")
-                : formatApiError(detail) || tr("تعذر تنفيذ الإجراء"));
-        } finally { setBusy(false); }
+                : errText(e, tr("تعذر تنفيذ الإجراء")));
+        } finally { busyRef.current = false; setBusy(false); }
     };
-    const selectCls = "rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]";
+    const selectCls = "rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 min-h-[48px] text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]";
     return (
         <div data-testid={`report-transition-${report.id}`} className="space-y-2">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                 <select data-testid={`report-status-${report.id}`} value={status}
                     aria-label={tr("الحالة")}
-                    onChange={(e) => { setStatus(e.target.value); setOutcome(""); }}
+                    onChange={(e) => { setStatus(TRANSITIONS.includes(e.target.value) ? e.target.value : "under_review"); setOutcome(""); }}
                     className={selectCls}>
                     {TRANSITIONS.map((s) => (
-                        <option key={s} value={s}>{tr(REPORT_STATUS_LABELS[s])}</option>
+                        <option key={s} value={s}>{tr(REPORT_STATUS_LABELS[s] || s)}</option>
                     ))}
                 </select>
                 <select data-testid={`report-outcome-${report.id}`} value={outcome}
                     aria-label={tr("النتيجة")} disabled={outcomes.length === 0}
-                    onChange={(e) => setOutcome(e.target.value)} className={selectCls}>
+                    onChange={(e) => setOutcome(outcomes.includes(e.target.value) ? e.target.value : "")} className={selectCls}>
                     <option value="">{tr("النتيجة")}</option>
                     {outcomes.map((code) => (
-                        <option key={code} value={code}>{tr(REPORT_OUTCOME_LABELS[code])}</option>
+                        <option key={code} value={code}>{tr(REPORT_OUTCOME_LABELS[code] || code)}</option>
                     ))}
                 </select>
                 <select data-testid={`report-severity-${report.id}`} value={severity}
                     aria-label={tr("الخطورة")}
-                    onChange={(e) => setSeverity(e.target.value)}
+                    onChange={(e) => setSeverity(SEVERITIES.includes(e.target.value) ? e.target.value : "")}
                     className={selectCls}>
                     <option value="">{tr("الخطورة")}</option>
-                    {Object.keys(REPORT_SEVERITY_LABELS).map((code) => (
-                        <option key={code} value={code}>{tr(REPORT_SEVERITY_LABELS[code])}</option>
+                    {Object.keys(REPORT_SEVERITY_LABELS).filter((code) => SEVERITIES.includes(code)).map((code) => (
+                        <option key={code} value={code}>{tr(REPORT_SEVERITY_LABELS[code] || code)}</option>
                     ))}
                 </select>
                 <input aria-label={tr("ملاحظة داخلية (لا تظهر للمُبلِّغ)")} data-testid={`report-note-${report.id}`} value={note}
-                    onChange={(e) => setNote(e.target.value)} maxLength={500}
+                    onChange={(e) => setNote(e.target.value.slice(0, 500))} maxLength={500}
                     placeholder={tr("ملاحظة داخلية (لا تظهر للمُبلِّغ)")}
                     className={selectCls} />
             </div>
             <button type="button" data-testid={`report-apply-${report.id}`}
                 disabled={busy} onClick={apply}
-                className="rounded-full bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 text-xs font-arabic font-bold disabled:opacity-50">
+                className="rounded-full bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
                 {busy ? tr("جاري التحميل...") : tr("تحديث حالة البلاغ")}
             </button>
             {error && <p className="text-xs font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}
@@ -112,27 +134,22 @@ export default function ReportsPanel({ country = "ALL" }) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     useEffect(() => { setPage(0); }, [country, statusFilter]);
-    const reload = useCallback(() => {
+    const loadSeq = useRef(0);
+    const reload = useCallback(async () => {
+        const seq = ++loadSeq.current;
         setLoading(true); setError("");
-        const params = { limit: PAGE_SIZE, skip: page * PAGE_SIZE };
-        if (country && country !== "ALL") params.country_code = country;
-        if (statusFilter) params.status = statusFilter;
-        api.get("/admin/reports", { params })
-            .then(({ data, headers }) => {
-                const rows = Array.isArray(data) ? data
-                    : (Array.isArray(data?.items) ? data.items : []);
-                setReports(rows);
-                // Honest total from the server header; page length
-                // is only a fallback for an older backend.
-                const headerTotal = Number(headers?.["x-total-count"]);
-                setTotal(Number.isFinite(headerTotal)
-                    ? headerTotal : page * PAGE_SIZE + rows.length);
-            })
-            .catch((e) => {
-                setReports([]); setTotal(0);
-                setError(formatApiError(e.response?.data?.detail) || tr("تعذر تحميل البيانات"));
-            })
-            .finally(() => setLoading(false));
+        try {
+            const { data, headers } = await api.get("/admin/reports", { params: safeReportParams(country, statusFilter, page) });
+            if (seq !== loadSeq.current) return;
+            // Honest total from the server header; page length
+            // is only a fallback for an older backend.
+            const norm = normReports(data, headers, page);
+            setReports(norm.rows); setTotal(norm.total);
+        } catch (e) {
+            if (seq !== loadSeq.current) return;
+            setReports([]); setTotal(0);
+            setError(errText(e, tr("تعذر تحميل البيانات")));
+        } finally { if (seq === loadSeq.current) setLoading(false); }
     }, [country, page, statusFilter]);
     useEffect(() => { reload(); }, [reload]);
     // A transition can empty the last page (e.g. closing the final
@@ -149,14 +166,14 @@ export default function ReportsPanel({ country = "ALL" }) {
                 <span className="text-xs font-latin text-[var(--text-muted)]">{total}</span>
                 <select value={statusFilter} aria-label={tr("الحالة")}
                     data-testid="reports-status-filter"
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-arabic font-bold text-[var(--text)] outline-none">
+                    onChange={(e) => setStatusFilter(["open", "closed"].includes(e.target.value) ? e.target.value : "")}
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold text-[var(--text)] outline-none">
                     <option value="">{tr("الكل")}</option>
                     <option value="open">{tr("مفتوح")}</option>
                     <option value="closed">{tr("مغلق")}</option>
                 </select>
                 <button type="button" onClick={reload} aria-label={tr("تحديث")}
-                    className="ms-auto p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
+                    className="ms-auto p-2 min-h-[48px] min-w-[48px] rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
                     <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 </button>
             </div>
@@ -177,7 +194,7 @@ export default function ReportsPanel({ country = "ALL" }) {
                 const outcomeKey = labelKey(REPORT_OUTCOME_LABELS, r.outcome_code);
                 const timelineReport = {
                     ...r, status, overdue,
-                    sla_target_hours: SLA_HOURS[r.severity] || 72,
+                    sla_target_hours: SEVERITIES.includes(r.severity) ? SLA_HOURS[r.severity] : 72,
                 };
                 return (
                     <div key={r.id} data-testid={`admin-report-${r.id}`}
@@ -203,7 +220,7 @@ export default function ReportsPanel({ country = "ALL" }) {
                                         </span>
                                     )}
                                     <span className="font-arabic font-bold text-sm text-[var(--text)]">#{String(r.target_id || "").slice(0, 8)}</span>
-                                    <span className="text-[10px] text-[var(--text-muted)] font-arabic-body">{fmt(r.created_at, true)}</span>
+                                    <span className="text-xs text-[var(--text-muted)] font-arabic-body">{fmt(r.created_at, true)}</span>
                                 </div>
                                 <div className="text-xs text-[var(--text)] font-arabic-body mt-1 line-clamp-1">{tr("السبب")}: {r.reason || "—"}</div>
                                 {outcomeKey && (
@@ -211,7 +228,7 @@ export default function ReportsPanel({ country = "ALL" }) {
                                 )}
                             </div>
                             <button type="button" onClick={() => setExpanded(isOpen ? null : r.id)}
-                                className="bg-[var(--surface-elevated)] text-[var(--text)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold">
+                                className="bg-[var(--surface-elevated)] text-[var(--text)] px-3 py-1.5 min-h-[48px] rounded-full text-xs font-arabic font-bold">
                                 {isOpen ? tr("إخفاء") : tr("تفاصيل")}
                             </button>
                         </div>
@@ -222,8 +239,8 @@ export default function ReportsPanel({ country = "ALL" }) {
                                 <div><b>{tr("الهدف ID:")}</b> {r.target_id}</div>
                                 <ReportTimeline report={timelineReport} />
                                 {r.target_type === "listing" && r.target_id && (
-                                    <Link to={`/listing/${r.target_id}`} target="_blank" rel="noopener noreferrer"
-                                        className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold">
+                                    <Link to={`/listing/${encodeURIComponent(r.target_id)}`} target="_blank" rel="noopener noreferrer"
+                                        className="inline-flex items-center min-h-[48px] bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-full text-xs font-arabic font-bold">
                                         <Link2 className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("فتح الإعلان")}
                                     </Link>
                                 )}
@@ -234,7 +251,7 @@ export default function ReportsPanel({ country = "ALL" }) {
                 );
             })}
             <Pagination page={page} total={total} pageSize={PAGE_SIZE}
-                onPage={setPage} testId="reports-pagination" />
+                onPage={(p) => setPage(clampInt(p, 0, 1000000, 0))} testId="reports-pagination" />
         </div>
     );
 }
