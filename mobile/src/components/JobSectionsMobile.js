@@ -115,7 +115,7 @@ const moneyOf = (v) => {
 const hookAuth = () => {
     try { return recOf(useAuth()); } catch { return {}; }
 };
-const splitChips = (v) => strOf(v, 4000).split(/،|,/).slice(0, 100)
+const splitChips = (v) => strOf(v, 4000).split(/،|,/).slice(0, 100) // i18n-data: Arabic comma is a list separator, not UI copy
     .map((x) => strOf(x, 100).trim()).filter(Boolean).slice(0, 50);
 const urlOf = (v) => {
     const u = strOf(v, 2048);

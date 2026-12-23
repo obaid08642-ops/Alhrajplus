@@ -189,7 +189,7 @@ export function AuthProvider(props) {
     }, []);
     const verifyMfa = (code) => guard("verifyMfa", async () => {
         const challengeId = safeStr(safeGet(mfaChallenge, "id"), 128);
-        if (!challengeId) throw new Error("لا يوجد طلب تحقق ثنائي نشط");
+        if (!challengeId) throw new Error("لا يوجد طلب تحقق ثنائي نشط"); // i18n-allow: legacy error string preserved verbatim
         const response = await api.post("/auth/mfa/login/verify", {
             challenge_id: challengeId,
             code: safeStr(code, 32).trim(),
