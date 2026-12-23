@@ -7,42 +7,78 @@
 // along for display/drafts and are re-derived server-side anyway.
 import api from "@/lib/api";
 
-export const LOCATION_LEVELS = ["adm1", "adm2", "adm3", "city"];
+export const LOCATION_LEVELS = Object.freeze(["adm1", "adm2", "adm3", "city"]);
 
 // Malformed-input guards: API/draft payloads are not always well-typed, and
 // a non-string name, object id or NaN coordinate must degrade to the next
 // fallback instead of reaching React, the map, or the submit payload.
 function isNode(value) {
-    return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+    try {
+        return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+    } catch (_) {
+        return false;
+    }
+}
+
+// Guarded field read: API/draft objects with throwing getters must
+// degrade to the next fallback, never crash rendering or submit.
+function field(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
 }
 
 function textOf(value) {
-    return typeof value === "string" && value.trim() ? value : "";
+    if (typeof value !== "string" || !value.trim()) return "";
+    // Bounded, control/bidi-stripped: a huge or spoofing name from the
+    // API must not reach React, the map, or a submit payload whole.
+    const cleaned = value
+        .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ")
+        .slice(0, 200);
+    return cleaned.trim() ? cleaned : "";
 }
 
 function validId(value) {
     if (typeof value === "number") {
-        return Number.isInteger(value) && value > 0 ? value : null;
+        return Number.isSafeInteger(value) && value > 0 ? value : null;
     }
     if (typeof value === "string") {
         const trimmed = value.trim();
-        return /^[0-9]+$/.test(trimmed) && Number(trimmed) > 0 ? trimmed : null;
+        return trimmed.length <= 15 && /^[0-9]+$/.test(trimmed)
+            && Number.isSafeInteger(Number(trimmed)) && Number(trimmed) > 0
+            ? trimmed : null;
     }
     return null;
 }
 
 function validCoord(value, min, max) {
+    // Decimal strings only: "0x10"/"1e2"/"Infinity" are not coordinates.
     const num = typeof value === "number" ? value
-        : typeof value === "string" && value.trim() ? Number(value) : NaN;
+        : typeof value === "string"
+            && /^[+-]?[0-9]+(\.[0-9]+)?$/.test(value.trim())
+            ? Number(value.trim()) : NaN;
     return Number.isFinite(num) && num >= min && num <= max ? num : null;
 }
 
 function countryCode(country) {
-    return typeof country === "string" ? country.trim().toUpperCase() : "";
+    return typeof country === "string" && /^[A-Za-z]{2}$/.test(country.trim())
+        ? country.trim().toUpperCase() : "";
 }
 
 function langCode(lang) {
-    return typeof lang === "string" && lang.trim() ? lang.trim() : "ar";
+    return typeof lang === "string"
+        && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(lang.trim())
+        ? lang.trim() : "ar";
+}
+
+function queryOf(value) {
+    if (typeof value !== "string") return "";
+    const query = value.trim();
+    return query.length <= 80
+        && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(query)
+        ? query : "";
 }
 
 export function levelsForCountry(country) {
@@ -53,22 +89,24 @@ export function levelsForCountry(country) {
 export function nodeLabel(node, lang) {
     if (!isNode(node)) return "";
     if (lang === "ar") {
-        return textOf(node.name_short_ar) || textOf(node.name_ar)
-            || textOf(node.name) || textOf(node.name_en);
+        return textOf(field(node, "name_short_ar")) || textOf(field(node, "name_ar"))
+            || textOf(field(node, "name")) || textOf(field(node, "name_en"));
     }
-    return textOf(node.name_en) || textOf(node.name)
-        || textOf(node.name_short_ar) || textOf(node.name_ar);
+    return textOf(field(node, "name_en")) || textOf(field(node, "name"))
+        || textOf(field(node, "name_short_ar")) || textOf(field(node, "name_ar"));
 }
 
 export function nodeArabicName(node) {
     if (!isNode(node)) return "";
-    return textOf(node.name_short_ar) || textOf(node.name_ar) || textOf(node.name);
+    return textOf(field(node, "name_short_ar")) || textOf(field(node, "name_ar"))
+        || textOf(field(node, "name"));
 }
 
 export function selectionLeaf(selection) {
     if (!isNode(selection)) return null;
     for (const level of ["city", "adm3", "adm2", "adm1"]) {
-        if (isNode(selection[level])) return selection[level];
+        const node = field(selection, level);
+        if (isNode(node)) return node;
     }
     return null;
 }
@@ -76,28 +114,33 @@ export function selectionLeaf(selection) {
 export function selectionToIds(selection) {
     const sel = isNode(selection) ? selection : {};
     const leaf = selectionLeaf(sel);
+    const adm1 = field(sel, "adm1");
+    const adm2 = field(sel, "adm2");
+    const adm3 = field(sel, "adm3");
+    const city = field(sel, "city");
     return {
-        region_id: validId(isNode(sel.adm1) ? sel.adm1.id : null),
-        city_id: validId(isNode(sel.adm2) ? sel.adm2.id : null),
+        region_id: validId(isNode(adm1) ? field(adm1, "id") : null),
+        city_id: validId(isNode(adm2) ? field(adm2, "id") : null),
         // district_id may point at adm3 or the EG village level ("city").
-        district_id: validId(isNode(sel.city) ? sel.city.id : null)
-            || validId(isNode(sel.adm3) ? sel.adm3.id : null),
-        location_id: validId(leaf ? leaf.id : null),
+        district_id: validId(isNode(city) ? field(city, "id") : null)
+            || validId(isNode(adm3) ? field(adm3, "id") : null),
+        location_id: validId(leaf ? field(leaf, "id") : null),
     };
 }
 
 export function selectionNames(selection) {
     const sel = isNode(selection) ? selection : {};
+    const adm2 = field(sel, "adm2");
     return {
-        city: nodeArabicName(isNode(sel.adm2) ? sel.adm2 : sel.adm1),
-        district: nodeArabicName(sel.adm3),
+        city: nodeArabicName(isNode(adm2) ? adm2 : field(sel, "adm1")),
+        district: nodeArabicName(field(sel, "adm3")),
     };
 }
 
 export function selectionPathLabel(selection, lang) {
     if (!isNode(selection)) return "";
     return LOCATION_LEVELS
-        .map((level) => nodeLabel(selection[level], lang))
+        .map((level) => nodeLabel(field(selection, level), lang))
         .filter(Boolean)
         .join(" ← ");
 }
@@ -107,10 +150,10 @@ export function selectionPathLabel(selection, lang) {
 export function selectionCoords(selection) {
     if (!isNode(selection)) return null;
     for (const level of ["city", "adm3", "adm2", "adm1"]) {
-        const node = selection[level];
+        const node = field(selection, level);
         if (!isNode(node)) continue;
-        const lat = validCoord(node.lat, -90, 90);
-        const lng = validCoord(node.lng, -180, 180);
+        const lat = validCoord(field(node, "lat"), -90, 90);
+        const lng = validCoord(field(node, "lng"), -180, 180);
         if (lat !== null && lng !== null) return { lat, lng };
     }
     return null;
@@ -119,11 +162,12 @@ export function selectionCoords(selection) {
 export function selectionFromPath(pathNodes) {
     const selection = {};
     if (!Array.isArray(pathNodes)) return selection;
-    for (const node of pathNodes) {
-        if (isNode(node)
-            && Object.prototype.hasOwnProperty.call(node, "level")
-            && LOCATION_LEVELS.includes(node.level)) {
-            selection[node.level] = node;
+    // A real path has at most 4 nodes: cap the scan so a huge malformed
+    // payload cannot force an unbounded walk on the client.
+    for (const node of pathNodes.slice(0, 100)) {
+        const level = isNode(node) ? field(node, "level") : undefined;
+        if (isNode(node) && LOCATION_LEVELS.includes(level)) {
+            selection[level] = node;
         }
     }
     return selection;
@@ -132,19 +176,35 @@ export function selectionFromPath(pathNodes) {
 export async function fetchSelectionById(locationId, country, lang) {
     const id = validId(locationId);
     if (id === null) return {};
-    const { data } = await api.get(`/locations/path/${encodeURIComponent(id)}`, {
-        params: { country: countryCode(country) || undefined, lang: langCode(lang) },
-    });
-    return selectionFromPath(Array.isArray(data) ? data : []);
+    try {
+        const response = await api.get(`/locations/path/${encodeURIComponent(id)}`, {
+            params: { country: countryCode(country) || undefined, lang: langCode(lang) },
+            timeout: 10000,
+        });
+        const data = field(response, "data");
+        return selectionFromPath(Array.isArray(data) ? data : []);
+    } catch (_) {
+        // Fail closed like resolveLegacySelection: callers keep their
+        // legacy name payload instead of an unhandled rejection.
+        return {};
+    }
 }
 
 function exactNameMatch(rows, name) {
-    const wanted = typeof name === "string" ? name.trim() : "";
+    const wanted = queryOf(name);
     if (!wanted || !Array.isArray(rows)) return null;
-    return rows.find((row) => isNode(row)
-        && [row.name_ar, row.name_short_ar, row.name_en, row.name]
-            .some((candidate) => typeof candidate === "string"
-                && candidate.trim() === wanted)) || null;
+    // Server is asked for limit 50: never scan beyond a bounded window.
+    return rows.slice(0, 100).find((row) => isNode(row)
+        && ["name_ar", "name_short_ar", "name_en", "name"]
+            .some((key) => {
+                const candidate = field(row, key);
+                return typeof candidate === "string"
+                    && candidate.trim() === wanted;
+            })) || null;
+}
+
+function firstNode(rows) {
+    return Array.isArray(rows) ? rows.slice(0, 100).find(isNode) || null : null;
 }
 
 // Resolve legacy name-only data (old listings, profile city, ?city= links)
@@ -152,28 +212,31 @@ function exactNameMatch(rows, name) {
 // nothing resolves — callers keep the legacy name payload as fallback.
 export async function resolveLegacySelection(country, cityName, districtName, lang) {
     const code = countryCode(country);
-    const cityQuery = typeof cityName === "string" ? cityName.trim() : "";
-    const districtQuery = typeof districtName === "string" ? districtName.trim() : "";
+    const cityQuery = queryOf(cityName);
+    const districtQuery = queryOf(districtName);
     if (!code || !cityQuery) return {};
     try {
-        const { data } = await api.get("/locations/children", {
+        const response = await api.get("/locations/children", {
             params: { country: code, level: "adm2", q: cityQuery, lang: langCode(lang), limit: 50 },
+            timeout: 10000,
         });
-        const city = exactNameMatch(data, cityQuery)
-            || (Array.isArray(data) ? data.find(isNode) : null);
-        if (!city || validId(city.id) === null) return {};
-        let selection = await fetchSelectionById(city.id, code, lang);
+        const data = field(response, "data");
+        const city = exactNameMatch(data, cityQuery) || firstNode(data);
+        if (!city || validId(field(city, "id")) === null) return {};
+        let selection = await fetchSelectionById(field(city, "id"), code, lang);
         if (districtQuery) {
-            const { data: districts } = await api.get("/locations/children", {
+            const districtResponse = await api.get("/locations/children", {
                 params: {
-                    country: code, parent_id: validId(city.id), level: "adm3,city",
+                    country: code, parent_id: validId(field(city, "id")), level: "adm3,city",
                     q: districtQuery, lang: langCode(lang), limit: 50,
                 },
+                timeout: 10000,
             });
+            const districts = field(districtResponse, "data");
             const district = exactNameMatch(districts, districtQuery)
-                || (Array.isArray(districts) ? districts.find(isNode) : null);
-            if (district && validId(district.id) !== null) {
-                selection = await fetchSelectionById(district.id, code, lang);
+                || firstNode(districts);
+            if (district && validId(field(district, "id")) !== null) {
+                selection = await fetchSelectionById(field(district, "id"), code, lang);
             }
         }
         return selection;

@@ -38,7 +38,7 @@ const cleanDecimal = (value) => {
     if (typeof value === "number") {
         return Number.isFinite(value) ? value : null;
     }
-    if (typeof value === "string"
+    if (typeof value === "string" && value.length <= 64
         && /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(value.trim())) {
         const num = Number(value.trim());
         return Number.isFinite(num) ? num : null;
@@ -49,28 +49,48 @@ const cleanCount = (value) => {
     const num = cleanDecimal(value);
     return num != null && num >= 0 ? Math.trunc(num) : null;
 };
-const cleanString = (value) => (typeof value === "string" ? value : "");
+const cleanString = (value, max = 512) => (typeof value === "string"
+    ? value.slice(0, max) : "");
 const isRecord = (value) => Boolean(value) && typeof value === "object"
     && !Array.isArray(value);
+// Guarded field read: payload objects with throwing getters degrade
+// to undefined instead of crashing the landing render.
+const field = (obj, key) => {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+};
+// Short normalized code (" Jobs " / "AUCTION" are still jobs/auction;
+// a huge or non-string value is no code at all, never String()-coerced).
+const codeOf = (value) => (typeof value === "string" && value.length <= 128
+    ? value.trim().toLowerCase() : "");
+const shortString = (value, max = 64) => (typeof value === "string"
+    && value.length <= max ? value.trim() : "");
 
 const sellerKey = (listing) => {
-    const key = listing?.seller_id || listing?.seller?.id
-        || listing?.company_id || null;
-    return typeof key === "string" && key ? key
+    const key = field(listing, "seller_id")
+        || field(field(listing, "seller"), "id")
+        || field(listing, "company_id") || null;
+    const text = shortString(key, 128);
+    return text ? text
         : typeof key === "number" && Number.isFinite(key) ? key : null;
 };
 
 /** Honest sale price only: jobs/services (salary/rate), auctions
  *  (starting bid) and on-request listings never feed a price capsule. */
 export function honestPrice(listing) {
-    const category = String(listing?.category || "").toLowerCase();
+    const category = codeOf(field(listing, "category"));
     if (["jobs", "services", "auctions"].includes(category)) return null;
-    if (listing?.listing_format === "auction") return null;
-    if (listing?.custom_fields?.is_auction === true
-        || listing?.custom_fields?.is_auction === "yes") return null;
-    const mode = listing?.custom_fields?.price_mode;
+    if (codeOf(field(listing, "listing_format")) === "auction") return null;
+    const custom = field(listing, "custom_fields");
+    const isAuction = field(custom, "is_auction");
+    if (isAuction === true || codeOf(isAuction) === "yes"
+        || codeOf(isAuction) === "true") return null;
+    const mode = codeOf(field(custom, "price_mode"));
     if (mode === "on_request" || mode === "free") return null;
-    const price = cleanDecimal(listing?.price);
+    const price = cleanDecimal(field(listing, "price"));
     return price != null && price > 0 ? price : null;
 }
 
@@ -81,7 +101,9 @@ export function honestPrice(listing) {
  * sample are a lower bound on the true count.
  */
 export function factCapsule(listings, total) {
-    const items = Array.isArray(listings) ? listings : [];
+    // Bounded sample scan: a malformed huge array must not turn the
+    // fallback capsule into an unbounded loop / spread.
+    const items = (Array.isArray(listings) ? listings : []).slice(0, 2000);
     // Never pool currencies into one median: keep the largest
     // single-currency group (the endpoint capsule is authoritative;
     // this is only the fail-closed fallback).
@@ -89,8 +111,8 @@ export function factCapsule(listings, total) {
     for (const item of items) {
         const price = honestPrice(item);
         if (price == null) continue;
-        const cur = cleanString(item?.currency_code)
-            || cleanString(item?.currency);
+        const cur = shortString(field(item, "currency_code"), 16)
+            || shortString(field(item, "currency"), 16);
         if (!byCurrency.has(cur)) byCurrency.set(cur, []);
         byCurrency.get(cur).push(price);
     }
@@ -99,7 +121,11 @@ export function factCapsule(listings, total) {
     prices.sort((a, b) => a - b);
     const sellers = new Set(items.map(sellerKey).filter(Boolean));
     const stamps = items
-        .map((l) => Date.parse(l?.updated_at || l?.created_at || ""))
+        .map((l) => {
+            const raw = shortString(field(l, "updated_at"))
+                || shortString(field(l, "created_at"));
+            return raw ? Date.parse(raw) : NaN;
+        })
         .filter((t) => Number.isFinite(t));
     const median = prices.length >= CAPSULE_MIN_PRICED
         ? (prices.length % 2
@@ -114,9 +140,10 @@ export function factCapsule(listings, total) {
         priceMin: median != null ? prices[0] : null,
         priceMax: median != null ? prices[prices.length - 1] : null,
         priceMedian: median,
-        currency: cleanString(items.find((l) => honestPrice(l) != null
-            && (cleanString(l?.currency_code)
-                || cleanString(l?.currency)) === currencyKey)?.currency)
+        currency: shortString(field(items.find((l) => honestPrice(l) != null
+            && (shortString(field(l, "currency_code"), 16)
+                || shortString(field(l, "currency"), 16)) === currencyKey),
+            "currency"), 16)
             || currencyKey || null,
         updatedAt: stamps.length ? new Date(Math.max(...stamps)).toISOString() : null,
     };
@@ -126,15 +153,17 @@ export function factCapsule(listings, total) {
 export function landingGate(kind, capsule) {
     // Own keys only: "constructor"/"__proto__" kinds otherwise
     // resolved through Object.prototype to a function threshold.
-    const known = typeof kind === "string"
-        && Object.prototype.hasOwnProperty.call(LANDING_MIN_LISTINGS, kind);
-    const threshold = known ? LANDING_MIN_LISTINGS[kind] : 8;
-    const minSellers = known ? LANDING_MIN_SELLERS[kind] : 3;
-    const count = cleanCount(capsule?.count) ?? 0;
+    const kindKey = codeOf(kind);
+    const known = Boolean(kindKey)
+        && Object.prototype.hasOwnProperty.call(LANDING_MIN_LISTINGS, kindKey);
+    const threshold = known ? LANDING_MIN_LISTINGS[kindKey] : 8;
+    const minSellers = known ? LANDING_MIN_SELLERS[kindKey] : 3;
+    const count = cleanCount(field(capsule, "count")) ?? 0;
     if (count <= 0) return { state: "empty", indexable: false, threshold, minSellers };
     // Sellers unknown (sample carried no seller ids) must not mint an
     // indexable page the bot side would reject: stay thin.
-    const sellersOk = (cleanCount(capsule?.distinctSellers) ?? 0) >= minSellers;
+    const sellersOk = (cleanCount(field(capsule, "distinctSellers")) ?? 0)
+        >= minSellers;
     const indexable = count >= threshold && sellersOk;
     return { state: indexable ? "indexable" : "thin", indexable, threshold, minSellers };
 }
@@ -144,7 +173,7 @@ export function landingGate(kind, capsule) {
 export function catalogSlug(name) {
     const text = typeof name === "string" ? name
         : typeof name === "number" && Number.isFinite(name) ? String(name) : "";
-    return text.toLowerCase().replace(/\+/g, " plus ")
+    return text.slice(0, 256).toLowerCase().replace(/\+/g, " plus ")
         .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
@@ -152,16 +181,19 @@ export function catalogSlug(name) {
 export function entryBySlug(entries, slug) {
     const wanted = catalogSlug(slug);
     if (!wanted || !Array.isArray(entries)) return null;
-    return entries.find((e) => isRecord(e)
-        && [e.key, e.label, e.label_ar, e.name].some(
-            (v) => v != null && catalogSlug(v) === wanted)) || null;
+    return entries.slice(0, 2000).find((e) => isRecord(e)
+        && ["key", "label", "label_ar", "name"].some((k) => {
+            const v = field(e, k);
+            return v != null && catalogSlug(v) === wanted;
+        })) || null;
 }
 
 export function fillTemplate(template, values) {
     if (typeof template !== "string") return "";
-    return template.replace(/\{(\w+)\}/g, (m, key) => {
-        const value = isRecord(values) ? values[key] : null;
-        return typeof value === "string" && value !== "" ? value
+    return template.slice(0, 8192).replace(/\{(\w+)\}/g, (m, key) => {
+        const value = isRecord(values) ? field(values, key) : null;
+        return typeof value === "string" && value !== ""
+            ? value.slice(0, 512)
             : typeof value === "number" && Number.isFinite(value)
                 ? String(value) : m;
     });
@@ -181,61 +213,70 @@ export const LANDING_TYPES = Object.keys(LANDING_MIN_LISTINGS);
  */
 export function landingFromEndpoint(data) {
     if (!isRecord(data)) return null;
-    if (!isRecord(data.gate) || typeof data.gate.indexable !== "boolean") return null;
-    const canonicalPath = pathFromUrl(data.canonical_path);
-    const count = cleanCount(data.count);
+    const gate = field(data, "gate");
+    if (!isRecord(gate) || typeof field(gate, "indexable") !== "boolean") {
+        return null;
+    }
+    const canonicalPath = pathFromUrl(field(data, "canonical_path"));
+    const count = cleanCount(field(data, "count"));
     if (!canonicalPath || count == null) return null;
-    const alternates = (Array.isArray(data.alternates) ? data.alternates : [])
+    const rawAlternates = field(data, "alternates");
+    const alternates = (Array.isArray(rawAlternates) ? rawAlternates : [])
+        .slice(0, 64)
         .map((alt) => ({
-            lang: cleanString(alt?.hreflang) || cleanString(alt?.lang),
-            path: pathFromUrl(alt?.url || alt?.path || ""),
+            lang: shortString(field(alt, "hreflang"), 35)
+                || shortString(field(alt, "lang"), 35),
+            path: pathFromUrl(field(alt, "url") || field(alt, "path") || ""),
         }))
         .filter((alt) => alt.lang && alt.path);
     return {
-        type: cleanString(data.type),
-        countryCode: cleanString(data.country_code),
-        cityId: typeof data.city_id === "string" && data.city_id
-            ? data.city_id
-            : typeof data.city_id === "number"
-                && Number.isFinite(data.city_id) ? data.city_id : null,
-        category: cleanString(data.category) || null,
+        type: shortString(field(data, "type")),
+        countryCode: shortString(field(data, "country_code"), 8),
+        cityId: shortString(field(data, "city_id"), 128)
+            || (typeof field(data, "city_id") === "number"
+                && Number.isFinite(field(data, "city_id"))
+                ? field(data, "city_id") : null),
+        category: shortString(field(data, "category")) || null,
         canonicalPath,
         count,
-        distinctSellers: cleanCount(data.distinct_sellers),
-        pricedCount: cleanCount(data.priced_count) ?? 0,
-        sampleSize: cleanCount(data.sample_n) ?? 0,
-        sampleTruncated: data.sample_truncated === true,
-        priceMin: cleanPrice(data.price_min),
-        priceMedian: cleanPrice(data.price_median),
-        priceMax: cleanPrice(data.price_max),
-        statsKind: cleanString(data.stats_kind) || null,
-        statsPeriod: cleanString(data.stats_period) || null,
-        currency: cleanString(data.currency) || null,
-        updatedAt: cleanString(data.updated_at) || null,
-        capsuleTextAr: cleanString(data.capsule_text_ar),
-        facets: Array.isArray(data.facets)
-            ? data.facets.filter(isRecord) : [],
+        distinctSellers: cleanCount(field(data, "distinct_sellers")),
+        pricedCount: cleanCount(field(data, "priced_count")) ?? 0,
+        sampleSize: cleanCount(field(data, "sample_n")) ?? 0,
+        sampleTruncated: field(data, "sample_truncated") === true,
+        priceMin: cleanPrice(field(data, "price_min")),
+        priceMedian: cleanPrice(field(data, "price_median")),
+        priceMax: cleanPrice(field(data, "price_max")),
+        statsKind: shortString(field(data, "stats_kind")) || null,
+        statsPeriod: shortString(field(data, "stats_period")) || null,
+        currency: shortString(field(data, "currency"), 16) || null,
+        updatedAt: shortString(field(data, "updated_at")) || null,
+        capsuleTextAr: cleanString(field(data, "capsule_text_ar"), 4096),
+        facets: (Array.isArray(field(data, "facets"))
+            ? field(data, "facets").slice(0, 64) : []).filter(isRecord),
         gate: {
-            state: ["empty", "thin", "indexable"].includes(data.gate.state)
-                ? data.gate.state
-                : (data.gate.indexable ? "indexable" : "thin"),
-            indexable: data.gate.indexable,
-            threshold: cleanCount(data.gate.threshold),
-            minSellers: cleanCount(data.gate.min_sellers),
-            reasons: Array.isArray(data.gate.reasons)
-                ? data.gate.reasons.filter((r) => typeof r === "string") : [],
+            state: ["empty", "thin", "indexable"]
+                    .includes(codeOf(field(gate, "state")))
+                ? codeOf(field(gate, "state"))
+                : (field(gate, "indexable") ? "indexable" : "thin"),
+            indexable: field(gate, "indexable"),
+            threshold: cleanCount(field(gate, "threshold")),
+            minSellers: cleanCount(field(gate, "min_sellers")),
+            reasons: (Array.isArray(field(gate, "reasons"))
+                ? field(gate, "reasons").slice(0, 32) : [])
+                .filter((r) => typeof r === "string" && r.length <= 128),
         },
-        labels: isRecord(data.labels) ? data.labels : {},
-        availableLanguages: Array.isArray(data.available_languages)
-            ? data.available_languages.filter(
-                (lang) => typeof lang === "string" && lang)
+        labels: cleanLabels(field(data, "labels")),
+        availableLanguages: Array.isArray(field(data, "available_languages"))
+            ? field(data, "available_languages").slice(0, 64)
+                .map((lang) => shortString(lang, 35)).filter(Boolean)
             : alternates.map((a) => a.lang),
         alternates,
         siblings: {
-            cities: siblingLinks(data.siblings?.cities),
-            models: siblingLinks(data.siblings?.models),
-            categories: siblingLinks(data.siblings?.categories),
-            sectors: siblingLinks(data.siblings?.sectors),
+            cities: siblingLinks(field(field(data, "siblings"), "cities")),
+            models: siblingLinks(field(field(data, "siblings"), "models")),
+            categories: siblingLinks(
+                field(field(data, "siblings"), "categories")),
+            sectors: siblingLinks(field(field(data, "siblings"), "sectors")),
         },
     };
 }
@@ -245,27 +286,50 @@ const cleanPrice = (value) => {
     return num != null && num >= 0 ? num : null;
 };
 
+function cleanLabels(labels) {
+    if (!isRecord(labels)) return {};
+    const out = {};
+    let keys = [];
+    try {
+        keys = Object.keys(labels).slice(0, 64);
+    } catch (_) {
+        return {};
+    }
+    for (const key of keys) {
+        if (key.length > 128) continue;
+        const value = field(labels, key);
+        if (typeof value === "string") out[key] = value.slice(0, 512);
+    }
+    return out;
+}
+
 function siblingLinks(rows) {
-    return (Array.isArray(rows) ? rows : [])
+    return (Array.isArray(rows) ? rows.slice(0, 64) : [])
         .map((row) => ({
-            label: cleanString(row?.label),
+            label: cleanString(field(row, "label"), 256),
             // path is untrusted too: javascript:/protocol-relative
             // values must never become a rendered href.
-            href: pathFromUrl(row?.path) || pathFromUrl(row?.url),
+            href: pathFromUrl(field(row, "path"))
+                || pathFromUrl(field(row, "url")),
         }))
         .filter((row) => row.label && row.href);
 }
 
 /** Site-relative path (+query) from an absolute or relative URL. */
 export function pathFromUrl(url) {
-    if (typeof url !== "string" || !url) return "";
+    if (typeof url !== "string" || !url || url.length > 2048) return "";
+    // Control characters / backslashes are how browsers get talked
+    // into re-reading a "local" href as protocol-relative.
+    if (/[\u0000-\u001f\u007f\\]/.test(url)) return "";
+    const trimmed = url.trim();
+    if (!trimmed) return "";
     // Site-relative only: "//host" and "/\\host" are protocol-
     // relative open redirects, not local paths.
-    if (url.startsWith("/")) {
-        return url.startsWith("//") || url.startsWith("/\\") ? "" : url;
+    if (trimmed.startsWith("/")) {
+        return trimmed.startsWith("//") ? "" : trimmed;
     }
     try {
-        const parsed = new URL(url);
+        const parsed = new URL(trimmed);
         if (!["http:", "https:"].includes(parsed.protocol)) return "";
         return `${parsed.pathname}${parsed.search}`;
     } catch {

@@ -20,11 +20,31 @@ const _CROP_MODES = new Set([
     "imagga_crop", "imagga_scale",
 ]);
 const _MAX_DIM = 4000;
+// A delivery URL longer than this is not a real asset URL; never
+// parse/transform/re-emit it into src/srcset. Width lists are
+// caller-shaped, so their scan is bounded too.
+const _MAX_URL = 4096;
+const _MAX_WIDTH_SCAN = 64;
+
+// Guarded option read: opts/widths with throwing getters degrade to
+// defaults instead of crashing image rendering.
+function _field(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+}
 
 function _cloudinaryUrl(url) {
+    if (typeof url !== "string" || url.length > _MAX_URL) return null;
     try {
         const u = new URL(url);
+        // Exact https host only; a nonstandard port is not the CDN.
+        // Embedded credentials are stripped in _splice so they never
+        // reach a transformed src/srcset.
         return u.protocol === "https:" && u.hostname === CLOUDINARY_HOST
+            && !u.port
             ? u : null;
     } catch {
         return null;
@@ -50,14 +70,20 @@ function _cleanDim(value) {
 }
 
 function _cleanDpr(value) {
-    if (typeof value === "number" && Number.isFinite(value)
-        && value > 0 && value <= 4) return `dpr_${value}`;
+    // Round to 2dp: raw values produced dpr_1e-7 / dpr_2.555555555,
+    // which Cloudinary rejects, breaking the image.
+    if (typeof value === "number" && Number.isFinite(value)) {
+        const dpr = Math.round(value * 100) / 100;
+        if (dpr >= 0.1 && dpr <= 4) return `dpr_${dpr}`;
+    }
     return "dpr_auto";
 }
 
 function _splice(url, transform) {
     const u = _cloudinaryUrl(url);
     if (!u) return url;
+    u.username = "";
+    u.password = "";
     if (u.pathname.includes("/upload/")) {
         u.pathname = u.pathname.replace(/\/upload\//, `/upload/${transform}/`);
     }
@@ -75,17 +101,18 @@ export function optimizeImage(url, opts = {}) {
     if (!u) return url;
     // Avoid double-transforming any already-transformed delivery URL,
     // not only f_auto/q_auto ones (w_100/... was transformed twice).
-    if (_alreadyTransformed(u)) return url;
+    if (_alreadyTransformed(u) || !_uploadSegment(u)) return url;
     const options = opts && typeof opts === "object" ? opts : {};
-    const w = _cleanDim(options.w);
-    const h = _cleanDim(options.h);
+    const w = _cleanDim(_field(options, "w"));
+    const h = _cleanDim(_field(options, "h"));
+    const crop = _field(options, "crop");
     const parts = ["f_auto", "q_auto"];
     // dpr_auto lets Cloudinary pick the right resolution for retina/2x/3x displays.
-    parts.push(_cleanDpr(options.dpr));
+    parts.push(_cleanDpr(_field(options, "dpr")));
     if (w) parts.push(`w_${w}`);
     if (h) parts.push(`h_${h}`);
-    if (typeof options.crop === "string" && _CROP_MODES.has(options.crop)) {
-        parts.push(`c_${options.crop}`);
+    if (typeof crop === "string" && _CROP_MODES.has(crop)) {
+        parts.push(`c_${crop}`);
     } else if (w || h) parts.push("c_fill");
     return _splice(url, parts.join(","));
 }
@@ -98,8 +125,10 @@ export function optimizeImage(url, opts = {}) {
 export function lqipUrl(url) {
     if (!url || typeof url !== "string") return url;
     const u = _cloudinaryUrl(url);
-    if (!u) return url;
-    if ((_uploadSegment(u) || "").includes("e_blur")) return url;
+    if (!u || !_uploadSegment(u)) return url;
+    // Same no-double-transform rule as optimizeImage: splicing LQIP
+    // before an existing w_100/... chained two transforms.
+    if (_alreadyTransformed(u)) return url;
     return _splice(url, "f_auto,q_10,w_24,e_blur:800");
 }
 
@@ -124,8 +153,11 @@ export function buildSrcSet(url, widths = [320, 480, 768, 1024]) {
     // fixed-size image mislabelled with each requested width.
     if (!u || !_uploadSegment(u) || _alreadyTransformed(u)) return undefined;
     const list = Array.isArray(widths) ? widths : [320, 480, 768, 1024];
-    const clean = [...new Set(list.map(_cleanDim).filter(Boolean))]
-        .slice(0, 12);
+    const scanned = [];
+    for (let i = 0; i < Math.min(list.length, _MAX_WIDTH_SCAN); i++) {
+        scanned.push(_cleanDim(_field(list, i)));
+    }
+    const clean = [...new Set(scanned.filter(Boolean))].slice(0, 12);
     if (!clean.length) return undefined;
     return clean
         .map((w) => `${optimizeImage(url, { w }).replace(/ /g, "%20")} ${w}w`)
