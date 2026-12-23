@@ -18,6 +18,7 @@ import {
 } from "@/lib/locationSelection";
 import TaxonomyFilters, { cfParams, cfFromSearchParams } from "@/components/TaxonomyFilters";
 import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "@/lib/cursorPaging";
+import { zeroResultRecovery, normalizeRecentSearches, pushRecentSearch } from "@/lib/searchRecovery";
 import { Search as SearchIcon, Mic, Image as ImageIcon, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -146,6 +147,25 @@ export function SearchPage() {
     const [hasRealPrice, setHasRealPrice] = useState(searchParams.get("has_real_price") === "true");
     const [photoOnly, setPhotoOnly] = useState(searchParams.get("photo_only") === "true");
     const [userLoc, setUserLoc] = useState(null);
+    const [recentSearches, setRecentSearches] = useState([]);
+    const recentKey = `hp_recent_searches_${country || "XX"}`;
+    useEffect(() => {
+        try { setRecentSearches(normalizeRecentSearches(window.localStorage.getItem(recentKey))); }
+        catch (_) { setRecentSearches([]); }
+    }, [recentKey]);
+    const rememberSearch = (value) => {
+        setRecentSearches((prev) => {
+            const next = pushRecentSearch(prev, value);
+            try { window.localStorage.setItem(recentKey, JSON.stringify(next)); } catch (_) { /* private mode */ }
+            return next;
+        });
+    };
+    const clearAllFilters = () => {
+        setDays(""); setMinPrice(""); setMaxPrice(""); setCategoryKey("");
+        setSubcategoryKey(""); setCfFilters({}); setSellerType("");
+        setVerifiedOnly(false); setMinTrust(""); setHasRealPrice(false);
+        setPhotoOnly(false); setLocationFilter({});
+    };
 
     // Preselect from ?location_id= (canonical) or legacy ?city= name.
     const preselectedRef = useRef(false);
@@ -230,6 +250,7 @@ export function SearchPage() {
                 // Log a search event so the smart-notif worker can re-engage the user
                 // if they bounce. Fire-and-forget; ignore errors for guests / aborts.
                 if (q && q.trim().length >= 2) {
+                    rememberSearch(q);
                     api.post("/search/log", { query: q.trim(), country_code: country || undefined, results: nextItems.length }).catch(() => {});
                     if (nextItems.length === 0) {
                         // Dialect dictionary learning from empty search.
@@ -388,6 +409,14 @@ export function SearchPage() {
                     {voiceSearchEnabled && <button type="button" data-testid="voice-search-btn-page" onClick={startVoice} className={`me-2 p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary)] ${voiceActive ? "animate-pulse text-[var(--danger)]" : ""}`} title={tr("البحث الصوتي")} aria-label={tr("البحث الصوتي")}><Mic className="w-4 h-4" /></button>}
                 </div>
                 {voiceMessage && <p className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body">{voiceMessage}</p>}
+                {!q && recentSearches.length > 0 && (
+                    <div data-testid="recent-searches" className="mt-3 flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-arabic font-bold text-[var(--text-muted)]">{tr("عمليات بحث أخيرة")}</span>
+                        {recentSearches.map((term) => (
+                            <button key={term} type="button" onClick={() => { setQ(term); setSearchParams({ q: term }); }} className="min-h-11 px-3 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-arabic text-[var(--text)] hover:bg-[var(--primary)]/15">{term}</button>
+                        ))}
+                    </div>
+                )}
                 {/* Filter pills */}
                 <div className="mt-3 flex flex-wrap gap-2 items-center">
                     <Link data-testid="search-map-link" to={`/map?${new URLSearchParams({ ...(q ? { q } : {}), ...(categoryKey ? { category: categoryKey } : {}), ...(subcategoryKey ? { sub: subcategoryKey } : {}) }).toString()}`} className="px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-bold font-arabic text-[var(--text)] hover:bg-[var(--primary)]/15">{tr("عرض على الخريطة")}</Link>
@@ -504,8 +533,19 @@ export function SearchPage() {
                     {Array.from({ length: 10 }).map((_, i) => <div key={i} className="aspect-[4/3] rounded-2xl bg-[var(--surface-elevated)] animate-pulse"></div>)}
                 </div>
             ) : results.length === 0 ? (
-                <div className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--border)]">
+                <div data-testid="zero-result-recovery" className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--border)]">
                     <p className="text-[var(--text-muted)] font-arabic-body">{t("no_results")}</p>
+                    <p className="mt-2 text-sm text-[var(--text-muted)] font-arabic-body">{tr("جرّب توسيع البحث أو فعّل تنبيهًا ليصلك جديد الإعلانات المطابقة")}</p>
+                    <div className="mt-5 flex flex-wrap justify-center gap-2">
+                        {zeroResultRecovery({ query: q, filters: { days, minPrice, maxPrice, categoryKey, subcategoryKey, sellerType, verifiedOnly, minTrust, hasRealPrice, photoOnly, locationFilter, cfFilters } }).map((action) => {
+                            const cls = "min-h-11 inline-flex items-center px-4 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-sm font-arabic font-bold text-[var(--text)] hover:bg-[var(--primary)]/15";
+                            if (action.id === "clear_filters") return <button key={action.id} type="button" data-testid="recovery-clear-filters" onClick={clearAllFilters} className={cls}>{tr("مسح كل الفلاتر")}</button>;
+                            if (action.id === "broaden") return <button key={action.id} type="button" data-testid="recovery-broaden" onClick={() => { setQ(action.query); setSearchParams({ q: action.query }); }} className={cls}>{tr("وسّع البحث")}: {action.query}</button>;
+                            if (action.id === "save_alert") return <Link key={action.id} data-testid="recovery-save-alert" to={user ? action.href : `/login?returnTo=${encodeURIComponent(action.href)}`} className={cls}>{tr("نبّهني عند توفر إعلان مطابق")}</Link>;
+                            if (action.id === "buy_request") return <Link key={action.id} data-testid="recovery-buy-request" to={user ? action.href : `/login?returnTo=${encodeURIComponent(action.href)}`} className={cls}>{tr("انشر طلب شراء")}</Link>;
+                            return <Link key={action.id} data-testid="recovery-browse-all" to={action.href} className={cls}>{tr("تصفح كل الإعلانات")}</Link>;
+                        })}
+                    </div>
                 </div>
             ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
