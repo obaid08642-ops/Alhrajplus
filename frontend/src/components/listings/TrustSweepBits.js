@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import useFocusTrap from "@/hooks/useFocusTrap";
 import { Camera, HandCoins, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatApiError } from "@/lib/api";
@@ -152,9 +153,11 @@ export function TrustDetailBlocks({ listing }) {
 
 function Modal({ title, onClose, children }) {
     title = safeText(title, 200);
+    const trapRef = useFocusTrap(onClose);
     return (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-3"
-            role="dialog" aria-modal="true" aria-label={title}>
+            role="dialog" aria-modal="true" aria-label={title} ref={trapRef}
+            onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
             <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                 <div className="flex items-center justify-between mb-3">
                     <h3 className="font-black text-[var(--text)]">{title}</h3>
