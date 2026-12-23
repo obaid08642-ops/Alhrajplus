@@ -68,7 +68,7 @@ export function TrustSweepScreen({ navigation, route }) {
     const load = useCallback(() => {
         const seq = ++seqRef.current;
         setData(null);
-        const countryCode = country?.code || "SA";
+        const countryCode = /^[A-Z]{2}$/.test(country?.code || "") ? country.code : null;
         const jobs = {
             ratings: () => Promise.all([
                 api.get("/deal-confirmations/mine"),
@@ -84,7 +84,7 @@ export function TrustSweepScreen({ navigation, route }) {
             "seller-offers": () => api.get("/seller-offers/mine")
                 .then((r) => r.data),
             transparency: () => api.get("/trust/transparency", {
-                params: { country_code: countryCode },
+                params: countryCode ? { country_code: countryCode } : {},
             }).then((r) => r.data),
         };
         if (!user && tab !== "transparency") {

@@ -212,7 +212,7 @@ export function PriceVotePanel(props) {
             .catch(() => {
                 if (loadSeq.current === seq) setData(null);
             });
-    }, [listing.id, listing.country_code, user]);
+    }, [listing.id, listing.country_code, user?.id]);
     useEffect(() => { load(); }, [load]);
     const vote = async (value) => {
         if (busyRef.current || !listing.id
@@ -297,7 +297,7 @@ export function HagglePanel(props) {
             .catch(() => {
                 if (loadSeq.current === seq) setRule(null);
             });
-    }, [listing.id, user]);
+    }, [listing.id, user?.id]);
     useEffect(() => { load(); }, [load]);
     if (!user) return null;
     const save = async () => {

@@ -302,7 +302,7 @@ export default function CategoryPage() {
                         <option value="30">{tr("آخر شهر")}</option>
                     </select>
                     <div className="col-span-2 sm:col-span-5">
-                        <LocationPicker country={effectiveCountry || "SA"} value={locationFilter} onChange={updateLocationFilter} />
+                        {effectiveCountry ? <LocationPicker country={effectiveCountry} value={locationFilter} onChange={updateLocationFilter} /> : null}
                         {Object.keys(locationFilter).length > 0 && (
                             <div className="flex items-center gap-2 flex-wrap mt-2">
                                 <span data-testid="category-location-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[11px] font-arabic font-bold text-[var(--text)]">
