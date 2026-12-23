@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback, useLayoutEffect } from "react";
 import { SITE_URL } from "../siteConfig";
-import { View, Text, FlatList, StyleSheet, Dimensions, Image, TouchableOpacity, ActivityIndicator, Share, Alert, StatusBar, PanResponder } from "react-native";
+import { View, Text, FlatList, StyleSheet, useWindowDimensions, Image, TouchableOpacity, ActivityIndicator, Share, Alert, StatusBar, PanResponder } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { Volume2, VolumeX, Play, Film, Heart, Share2, MapPin, X } from "lucide-react-native";
@@ -14,17 +14,14 @@ import { useCountry } from "../CountryContext";
 import PriceDisplay from "../components/PriceDisplay";
 import { LISTINGS_PAGE_LIMIT, listingPageState, appendUniqueById } from "../cursorPaging";
 import { setFavoriteCached } from "../listingFlags";
-const {
-  height: SCREEN_H,
-  width: SCREEN_W
-} = Dimensions.get("window");
+// Reel size follows the CURRENT window (rotation/fold/split).
 // Full-screen reels — bottom nav is hidden while this screen is focused, so
 // each reel takes the whole device height (TikTok / YT-Shorts behaviour).
-const REEL_H = SCREEN_H;
 
 // Reels-style vertical feed of listings with REAL video playback (expo-video).
 // Each reel auto-plays when visible, pauses when scrolled away.
 export default function ReelsScreen() {
+  const { height: REEL_H, width: SCREEN_W } = useWindowDimensions();
   const {
     t
   } = useI18n();
@@ -222,13 +219,15 @@ export default function ReelsScreen() {
               renderItem={({
                 item,
                 index
-              }) => <ReelItem item={item} active={index === activeIndex} muted={muted} onToggleMute={() => setMuted(m => !m)} onOpen={() => nav.navigate("ListingDetail", {
+              }) => <ReelItem item={item} height={REEL_H} width={SCREEN_W} active={index === activeIndex} muted={muted} onToggleMute={() => setMuted(m => !m)} onOpen={() => nav.navigate("ListingDetail", {
                 id: item.id
               })} user={user} />}
             />
         </View>;
 }
 function ReelItem({
+  height,
+  width,
   item,
   active,
   muted,
@@ -310,7 +309,7 @@ function ReelItem({
     } catch (_) {}
   };
 
-  return <TouchableOpacity activeOpacity={0.95} onPress={onTapVideo} style={styles.reel} testID={`reel-${item.id}`}>
+  return <TouchableOpacity activeOpacity={0.95} onPress={onTapVideo} style={[styles.reel, { width, height }]} testID={`reel-${item.id}`}>
             {videoUrl ? <VideoView player={player} style={styles.media} contentFit="cover" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} /> : item.images?.[0] ? <Image source={{
       uri: item.images[0]
     }} style={styles.media} resizeMode="cover" /> : <View style={[styles.media, {
@@ -437,8 +436,8 @@ const styles = StyleSheet.create({
     fontSize: 13
   },
   reel: {
-    width: SCREEN_W,
-    height: REEL_H,
+    width: "100%",
+    height: "100%",
     backgroundColor: "#000",
     position: "relative"
   },

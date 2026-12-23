@@ -179,13 +179,13 @@ function ListingCard(props) {
                     <HighlightedText text={title} query={highlightQuery} style={styles.textCoverTitle} />
                 </View>;
   if (wide) {
-    return <TouchableOpacity activeOpacity={0.9} onPress={open} style={[styles.wide, shadow.card]} testID="listing-card">
+    return <TouchableOpacity activeOpacity={0.9} onPress={open} style={[styles.wide, shadow.card]} testID="listing-card" accessibilityRole="button" accessibilityLabel={listing.title || ""}>
                 <View style={styles.wideImgBox}>
                     {img ? <Image source={{
           uri: thumbUrl(img, 600)
         }} style={styles.wideImg} /> : textCover}
                     {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
-                    <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={8} testID={`fav-btn-${listing.id}`}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={12} testID={`fav-btn-${listing.id}`}>
                         <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
                     </TouchableOpacity>
                     <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
@@ -210,13 +210,13 @@ function ListingCard(props) {
                 </View>
             </TouchableOpacity>;
   }
-  return <TouchableOpacity activeOpacity={0.85} onPress={open} style={[styles.card, shadow.card]} testID="listing-card">
+  return <TouchableOpacity activeOpacity={0.85} onPress={open} style={[styles.card, shadow.card]} testID="listing-card" accessibilityRole="button" accessibilityLabel={listing.title || ""}>
             <View style={styles.imgBox}>
                 {img ? <Image source={{
           uri: thumbUrl(img, 600)
         }} style={styles.img} /> : textCover}
                 {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
-                <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={8} testID={`fav-btn-${listing.id}`}>
+                <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={12} testID={`fav-btn-${listing.id}`}>
                     <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
                 </TouchableOpacity>
                 <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
