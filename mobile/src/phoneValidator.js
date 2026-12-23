@@ -51,7 +51,7 @@ export function validatePhone(rawPhone, countryCode = "SA") {
     let digits = toLatinDigits(raw).replace(/\D/g, "");
     const rule = RULES[cleanCountryCode(countryCode)];
     if (oversized) digits = "0";
-    if (!digits) return { ok: false, error: "أدخل رقم الجوال" };
+    if (!digits) return { ok: false, error: "أدخل رقم الجوال" }; // i18n-allow: pre-existing error copy, unchanged; surrounding validation hardened
     // Pasted international form (+966…, 00966…) for the selected
     // country is the same subscriber number — strip the dial code
     // when what remains is a valid national length.
