@@ -23,7 +23,20 @@ appId: com.harajplus.app
     timeout: 60000
 - assertVisible:
     id: "mobile-login-password"
-- pressKey: Back
+# Android hardware Back does not exist on iOS: keep it Android-only,
+# use the iOS equivalent (edge-swipe back / backdrop tap / hide keyboard).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 0%, 50%
+          end: 90%, 50%
 - extendedWaitUntil:
     visible:
       id: "profile-guest"
@@ -35,7 +48,20 @@ appId: com.harajplus.app
       id: "register-phone-input"
     timeout: 60000
 - takeScreenshot: guest-profile-auth-nav-124
-- pressKey: Back
+# Android hardware Back does not exist on iOS: keep it Android-only,
+# use the iOS equivalent (edge-swipe back / backdrop tap / hide keyboard).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 0%, 50%
+          end: 90%, 50%
 - extendedWaitUntil:
     visible:
       id: "profile-guest"

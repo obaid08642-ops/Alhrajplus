@@ -32,7 +32,19 @@ appId: com.harajplus.app
 - assertVisible:
     id: "country-opt-KW"
 - takeScreenshot: guest-settings-country-sheet-122
-- pressKey: Back
+# Android hardware Back does not exist on iOS: keep it Android-only,
+# use the iOS equivalent (edge-swipe back / backdrop tap / hide keyboard).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: 50%, 10%
 - extendedWaitUntil:
     visible:
       id: "settings-screen"
