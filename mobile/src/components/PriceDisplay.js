@@ -146,26 +146,26 @@ const SERVICE_PERIOD_KEYS = { hourly: "بالساعة", daily: "يومياً", m
 
 export function priceLabel(listing, t) {
   const info = priceInfo(listing);
-  const tt = wrapT(t, 500);
-  const cur = info.currency || tt("ر.س");
+  const tr = wrapT(t, 500);
+  const cur = info.currency || tr("ر.س");
   switch (info.kind) {
     case "salary": {
       const range = info.amountMax ? `${fmt(info.amount)} – ${fmt(info.amountMax)}` : fmt(info.amount);
       const periodKey = Object.prototype.hasOwnProperty.call(SALARY_PERIOD_KEYS, info.period) ? SALARY_PERIOD_KEYS[info.period] : null;
-      return `${range} ${cur}${periodKey ? ` ${tt(periodKey)}` : ""}`;
+      return `${range} ${cur}${periodKey ? ` ${tr(periodKey)}` : ""}`;
     }
-    case "salary_tbd": return tt("يُحدد بعد المقابلة");
+    case "salary_tbd": return tr("يُحدد بعد المقابلة");
     case "service_from": {
       const periodKey = Object.prototype.hasOwnProperty.call(SERVICE_PERIOD_KEYS, info.period) ? SERVICE_PERIOD_KEYS[info.period] : null;
-      return `${tt("يبدأ من")} ${fmt(info.amount)} ${cur}${periodKey ? ` ${tt(periodKey)}` : ""}`;
+      return `${tr("يبدأ من")} ${fmt(info.amount)} ${cur}${periodKey ? ` ${tr(periodKey)}` : ""}`;
     }
-    case "service_on_request": return tt("حسب الطلب");
-    case "free": return tt("مجاني");
-    case "on_request": return tt("السعر عند التواصل");
+    case "service_on_request": return tr("حسب الطلب");
+    case "free": return tr("مجاني");
+    case "on_request": return tr("السعر عند التواصل");
     case "negotiable":
-      return info.amount ? `${fmt(info.amount)} ${cur} · ${tt("قابل للتفاوض")}` : tt("قابل للتفاوض");
+      return info.amount ? `${fmt(info.amount)} ${cur} · ${tr("قابل للتفاوض")}` : tr("قابل للتفاوض");
     case "fixed": return `${fmt(info.amount)} ${cur}`;
-    default: return tt("على السوم");
+    default: return tr("على السوم");
   }
 }
 
