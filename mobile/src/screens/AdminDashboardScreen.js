@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, TextInput } from "react-native";
 import { Shield, Users, FileText, Flag, MessageCircle, Eye, MousePointerClick, RefreshCw } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
@@ -20,6 +20,7 @@ export default function AdminDashboardScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [sectionQ, setSectionQ] = useState("");
   const adminMfaRequired = user?.role === "admin" && user?.admin_mfa_required && (!user?.mfa_enabled || !user?.mfa_session_verified);
 
   const load = useCallback(async () => {
@@ -73,7 +74,8 @@ export default function AdminDashboardScreen({ navigation }) {
     <AdminMonitoringPanel />
     <View style={styles.sections} testID="admin-sections">
       <Text style={styles.sectionsTitle}>{t("أقسام الإدارة")} ({adminParitySummary().mobile}/{adminParitySummary().total})</Text>
-      {ADMIN_SECTIONS.map((sec) => (
+      <TextInput testID="admin-sections-search" accessibilityLabel={t("بحث في أقسام الإدارة")} value={sectionQ} onChangeText={(v) => setSectionQ(String(v).slice(0, 60))} placeholder={t("بحث في الأقسام...")} placeholderTextColor={colors.textMuted} style={styles.sectionSearch} />
+      {ADMIN_SECTIONS.filter((sec) => !sectionQ.trim() || t(sec.label).includes(sectionQ.trim()) || sec.key.includes(sectionQ.trim().toLowerCase())).map((sec) => (
         <TouchableOpacity key={sec.key} testID={`admin-section-${sec.key}`}
           accessibilityRole="button" accessibilityLabel={t(sec.label)}
           disabled={!sec.route}
@@ -97,5 +99,6 @@ const styles = StyleSheet.create({
   sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border },
   sectionLabel: { flex: 1, color: colors.text, fontSize: 13, fontWeight: "700" },
   sectionState: { color: colors.textMuted, fontSize: 12 },
+  sectionSearch: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12, marginBottom: 8, color: colors.text, fontSize: 14 },
   note: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 13, marginTop: 14 }, noteText: { flex: 1, color: colors.textMuted, fontSize: 12, lineHeight: 18 },
 });

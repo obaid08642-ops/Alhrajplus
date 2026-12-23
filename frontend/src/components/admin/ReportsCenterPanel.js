@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Download } from "lucide-react";
+import { compareDailySeries, toCsv, downloadCsv } from "@/lib/adminCrm";
 
 const cleanText = (value, max = 120) => (typeof value === "string" || typeof value === "number" ? String(value).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, max) : "");
 const safeCount = (value) => { const n = typeof value === "number" || typeof value === "string" ? Number(value) : NaN; return Number.isFinite(n) && n > 0 ? Math.min(n, 1000000000) : 0; };
@@ -63,13 +64,15 @@ function Chips({ map }) {
 export default function ReportsCenterPanel({ country = "ALL" }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState(false);
+    const [days, setDays] = useState(14);
     const seqRef = useRef(0);
     const load = useCallback(() => {
         const seq = ++seqRef.current;
         const code = safeCountry(country);
-        const params = code ? { days: 14, country_code: code } : { days: 14 };
+        const d = [7, 14, 30].includes(days) ? days : 14;
+        const params = code ? { days: d, country_code: code } : { days: d };
         api.get("/admin/reports/center", { params }).then(({ data: next }) => { if (seq !== seqRef.current) return; setData(next && typeof next === "object" && !Array.isArray(next) ? next : {}); setError(false); }).catch(() => { if (seq === seqRef.current) setError(true); });
-    }, [country]);
+    }, [country, days]);
     useEffect(() => { load(); return () => { seqRef.current++; }; }, [load]);
 
     if (error && !data) return <div className="p-6 text-center font-arabic text-[var(--danger)]">{tr("تعذر تحميل مركز التقارير")}</div>;
@@ -82,7 +85,13 @@ export default function ReportsCenterPanel({ country = "ALL" }) {
         <div className="space-y-4" data-testid="reports-center-panel">
             <div className="flex items-center justify-between">
                 <h2 className="font-arabic font-black text-lg text-[var(--text)]">{tr("مركز التقارير")}</h2>
-                <button type="button" onClick={load} className="min-h-[48px] flex items-center gap-1.5 text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><RefreshCw className="w-3.5 h-3.5" />{tr("تحديث")}</button>
+                <span className="flex items-center gap-2">
+                    <select aria-label={tr("الفترة")} data-testid="reports-center-days" value={days} onChange={(e) => { const v = Number(e.target.value); setDays([7, 14, 30].includes(v) ? v : 14); }} className="min-h-[48px] bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 text-xs font-arabic font-bold text-[var(--text)]">
+                        <option value={7}>{tr("7 أيام")}</option><option value={14}>{tr("14 يومًا")}</option><option value={30}>{tr("30 يومًا")}</option>
+                    </select>
+                    <button type="button" data-testid="reports-center-export" onClick={() => downloadCsv(`admin-reports-center-${days}d.csv`, toCsv(["date", "events"], daily.map((d) => [d.date, d.events])))} className="min-h-[48px] flex items-center gap-1.5 text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><Download className="w-3.5 h-3.5" />CSV</button>
+                    <button type="button" onClick={load} className="min-h-[48px] flex items-center gap-1.5 text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><RefreshCw className="w-3.5 h-3.5" />{tr("تحديث")}</button>
+                </span>
             </div>
             {error && <p className="text-xs font-arabic text-[var(--danger)]">{tr("تعذر تحميل مركز التقارير")}</p>}
 
@@ -96,6 +105,16 @@ export default function ReportsCenterPanel({ country = "ALL" }) {
                     ))}
                 </div>
                 <Chips map={data.activity?.by_event} />
+                {compareDailySeries(daily) && (
+                    <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-3" data-testid="reports-center-compare">
+                        {tr("مقارنة النصف الحالي بالنصف السابق من الفترة")}:{" "}
+                        <b className="font-latin text-[var(--text)]">{compareDailySeries(daily).current.toLocaleString()}</b>{" "}
+                        {tr("مقابل")} <b className="font-latin text-[var(--text)]">{compareDailySeries(daily).previous.toLocaleString()}</b>{" "}
+                        <span className={compareDailySeries(daily).direction === "up" ? "text-emerald-600 font-bold" : compareDailySeries(daily).direction === "down" ? "text-red-500 font-bold" : "font-bold"}>
+                            {compareDailySeries(daily).pct == null ? "—" : `${compareDailySeries(daily).delta >= 0 ? "+" : ""}${compareDailySeries(daily).pct}%`}
+                        </span>
+                    </p>
+                )}
             </Section>
 
             <div className="grid gap-4 md:grid-cols-2">

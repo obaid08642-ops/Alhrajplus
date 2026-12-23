@@ -2,7 +2,9 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
-import { X } from "lucide-react";
+import { X, Download, Bookmark, CheckSquare } from "lucide-react";
+import { confirmDialog } from "@/lib/appDialog";
+import { USER_SEGMENTS, applyUserSegment, segmentCounts, sanitizeSavedViews, planBulkAction, toCsv, downloadCsv, userReviewFlags, safeCountryScope } from "@/lib/adminCrm";
 
 // safe-helpers-start
 const safeText=(v,max=300)=>typeof v==="string"?v.slice(0,max):typeof v==="number"&&Number.isFinite(v)?String(v).slice(0,max):"";
@@ -80,9 +82,14 @@ const safeIdentity=(days,method)=>{
     return{expires_days:clampInt(days,1,3650,365),method:/^[A-Za-z0-9_ -]+$/.test(m)?m:"admin_review"};
 };
 
-export default function UsersPanel() {
+export default function UsersPanel({ country = "ALL" }) {
+    const scope = safeCountryScope(country);
     const [users, setUsers] = useState([]);
     const [filters, setFilters] = useState({ q: "", country_code: "", banned: "", verified: "" });
+    const [segment, setSegment] = useState("all");
+    const [selected, setSelected] = useState(() => new Set());
+    const [bulkMsg, setBulkMsg] = useState("");
+    const [views, setViews] = useState(() => { try { return sanitizeSavedViews(JSON.parse(localStorage.getItem("hp_admin_user_views") || "[]")); } catch { return []; } });
     const [loading, setLoading] = useState(false);
     const [activeUserId, setActiveUserId] = useState(null);
 
@@ -93,16 +100,22 @@ export default function UsersPanel() {
         const seq = ++loadSeq.current;
         setLoading(true);
         try {
-            const { data } = await api.get("/admin/users", { params: safeUserParams(filters) });
+            const effective = scope !== "ALL" ? { ...filters, country_code: scope } : filters;
+            const { data } = await api.get("/admin/users", { params: safeUserParams(effective) });
             if (seq !== loadSeq.current) return;
             setUsers(normUsers(data));
         } catch (_) { if (seq === loadSeq.current) setUsers([]); }
         finally { if (seq === loadSeq.current) setLoading(false); }
-    }, [filters]);
+    }, [filters, scope]);
     const actRow = async (u, action) => {
         const id = safeId(u?.id);
         const actName = safeUserAction(action);
         if (!id || !actName || busyRef.current.has(id)) return;
+        if (actName === "ban") {
+            let ok = false;
+            try { ok = await confirmDialog(`${tr("حظر هذا المستخدم؟")} ${safeText(u?.name, 120)} — ${tr("قرار فردي يُسجل في سجل الإدارة ويمكن التراجع عنه بإلغاء الحظر.")}`); } catch { return; }
+            if (!ok) return;
+        }
         busyRef.current.add(id);
         setBusyId(id);
         try { await api.post(`/admin/users/${encodeURIComponent(id)}/${actName}`); await reload(); }
@@ -111,6 +124,37 @@ export default function UsersPanel() {
     };
     useEffect(() => { reload(); }, [reload]);
     const submitSearch = (e) => { e.preventDefault(); reload(); };
+    const visible = applyUserSegment(users, segment);
+    const counts = segmentCounts(users);
+    const toggleSelect = (id) => setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else if (n.size < 100) n.add(id); return n; });
+    const runBulk = async (action) => {
+        // Bulk is preview+confirm and only for reversible actions
+        // (verify/unban). Ban is never bulk and never automatic.
+        const plan = planBulkAction(action, [...selected], users);
+        if (!plan.ok) { setBulkMsg(plan.reason === "over_cap" ? tr("تجاوزت الحد الأقصى للإجراء الجماعي (50)") : tr("لا توجد صفوف مؤهلة لهذا الإجراء")); return; }
+        let ok = false;
+        try { ok = await confirmDialog(`${action === "verify" ? tr("توثيق") : tr("إلغاء حظر")} ${plan.ids.length} ${tr("مستخدم؟ سيُسجل كل إجراء في سجل الإدارة.")}`); } catch { return; }
+        if (!ok) return;
+        let done = 0;
+        for (const id of plan.ids) {
+            try { await api.post(`/admin/users/${encodeURIComponent(id)}/${action}`); done += 1; } catch { /* counted below */ }
+        }
+        setBulkMsg(`${tr("تم تنفيذ")} ${done}/${plan.ids.length}`);
+        setSelected(new Set());
+        await reload();
+    };
+    const exportCsv = () => {
+        downloadCsv(`admin-users-${scope.toLowerCase()}-${segment}.csv`, toCsv(
+            ["id", "name", "email", "country_code", "verified", "banned"],
+            visible.map((u) => [u.id, u.name, u.email, u.country_code, u.verified ? 1 : 0, u.banned ? 1 : 0])));
+    };
+    const saveView = () => {
+        const name = `${segment} · ${scope} · ${filters.q || tr("الكل")}`.slice(0, 60);
+        const next = sanitizeSavedViews([{ name, filters: { ...filters, segment } }, ...views.filter((v) => v.name !== name)]);
+        setViews(next);
+        try { localStorage.setItem("hp_admin_user_views", JSON.stringify(next)); } catch { /* ignore */ }
+    };
+    const applyView = (v) => { setFilters({ q: v.filters.q, country_code: v.filters.country_code, banned: v.filters.banned, verified: v.filters.verified }); setSegment(v.filters.segment); };
 
     return (
         <div className="space-y-3">
@@ -128,11 +172,41 @@ export default function UsersPanel() {
                     <option value="false">{tr("غير موثّقين")}</option>
                 </select>
             </form>
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="users-segments">
+                {USER_SEGMENTS.map((seg) => (
+                    <button key={seg.key} type="button" data-testid={`users-segment-${seg.key}`} aria-pressed={segment === seg.key} onClick={() => setSegment(seg.key)}
+                        className={`min-h-[40px] px-3 rounded-full text-xs font-arabic font-bold border ${segment === seg.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-transparent" : "bg-[var(--surface)] border-[var(--border)] text-[var(--text-muted)]"}`}>
+                        {tr(seg.label)} <span className="font-latin">({counts[seg.key] || 0})</span>
+                    </button>
+                ))}
+                <span className="text-[11px] font-arabic-body text-[var(--text-muted)]">{scope === "ALL" ? tr("النطاق: كل الدول") : `${tr("معزول على دولة")}: ${scope}`}</span>
+                <span className="ms-auto flex flex-wrap gap-1.5">
+                    <button type="button" data-testid="users-export-csv" onClick={exportCsv} className="min-h-[40px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] inline-flex items-center gap-1"><Download className="w-3.5 h-3.5" />CSV</button>
+                    <button type="button" data-testid="users-save-view" onClick={saveView} className="min-h-[40px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] inline-flex items-center gap-1"><Bookmark className="w-3.5 h-3.5" />{tr("حفظ العرض")}</button>
+                </span>
+            </div>
+            {views.length > 0 && (
+                <div className="flex flex-wrap gap-1.5" data-testid="users-saved-views">
+                    {views.map((v) => <button key={v.name} type="button" onClick={() => applyView(v)} className="min-h-[36px] px-2.5 rounded-full text-[11px] font-arabic font-bold bg-[var(--surface-elevated)] text-[var(--text-muted)]">{v.name}</button>)}
+                </div>
+            )}
+            {selected.size > 0 && (
+                <div className="flex flex-wrap items-center gap-2 bg-[var(--surface)] border border-[var(--border)] rounded-2xl px-3 py-2" data-testid="users-bulk-bar">
+                    <CheckSquare className="w-4 h-4 text-[var(--primary)]" />
+                    <span className="text-xs font-arabic font-bold text-[var(--text)]">{selected.size} {tr("محدد")}</span>
+                    <button type="button" data-testid="users-bulk-verify" onClick={() => runBulk("verify")} className="min-h-[40px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--primary)]/15 text-[var(--primary)]">{tr("توثيق المحدد")}</button>
+                    <button type="button" data-testid="users-bulk-unban" onClick={() => runBulk("unban")} className="min-h-[40px] px-3 rounded-full text-xs font-arabic font-bold bg-[var(--success)]/15 text-[var(--success)]">{tr("إلغاء حظر المحدد")}</button>
+                    <button type="button" onClick={() => setSelected(new Set())} className="min-h-[40px] px-3 rounded-full text-xs font-arabic font-bold text-[var(--text-muted)]">{tr("إلغاء التحديد")}</button>
+                    <span className="text-[11px] font-arabic-body text-[var(--text-muted)]">{tr("الحظر لا يكون جماعيًا ولا تلقائيًا أبدًا — قرار فردي مؤكد فقط.")}</span>
+                </div>
+            )}
+            {bulkMsg && <div role="status" className="text-xs font-arabic-body text-[var(--text-muted)]">{bulkMsg}</div>}
             {loading ? <div className="p-6 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div> : (
                 <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-x-auto">
                     <table className="w-full text-sm font-arabic-body">
                         <thead className="bg-[var(--surface-elevated)]">
                             <tr>
+                                <th className="p-3 w-10"><span className="sr-only">{tr("تحديد")}</span></th>
                                 <th className="text-start p-3 font-arabic">{tr("الاسم")}</th>
                                 <th className="text-start p-3 font-arabic hidden sm:table-cell">{tr("البريد")}</th>
                                 <th className="text-start p-3 font-arabic">{tr("الدولة")}</th>
@@ -141,8 +215,9 @@ export default function UsersPanel() {
                             </tr>
                         </thead>
                         <tbody>
-                            {users.map((u) => (
+                            {visible.map((u) => (
                                 <tr key={u.id} className="border-t border-[var(--border)] hover:bg-[var(--surface-elevated)]/50">
+                                    <td className="p-3"><input type="checkbox" aria-label={tr("تحديد")} data-testid={`user-select-${u.id}`} checked={selected.has(u.id)} onChange={() => toggleSelect(u.id)} className="w-5 h-5 accent-[var(--primary)]" /></td>
                                     <td className="p-3 font-bold text-[var(--text)]">
                                         <button type="button" data-testid={`user-open-${u.id}`} onClick={() => setActiveUserId(u.id)} className="text-start min-h-[48px] inline-flex items-center hover:text-[var(--primary)] hover:underline">{u.name}</button>
                                     </td>
@@ -161,7 +236,7 @@ export default function UsersPanel() {
                                     </td>
                                 </tr>
                             ))}
-                            {users.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-xs text-[var(--text-muted)]">{tr("لا توجد نتائج")}</td></tr>}
+                            {visible.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-xs text-[var(--text-muted)]">{tr("لا توجد نتائج")}</td></tr>}
                         </tbody>
                     </table>
                 </div>
@@ -203,6 +278,11 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
     const act = async (action) => {
         const actName = safeUserAction(action);
         if (!uid || !actName || busyRef.current) return;
+        if (actName === "ban") {
+            let ok = false;
+            try { ok = await confirmDialog(tr("حظر هذا المستخدم؟ قرار فردي يُسجل في سجل الإدارة ويمكن التراجع عنه.")); } catch { return; }
+            if (!ok) return;
+        }
         busyRef.current = true;
         setBusy(true);
         try {
@@ -264,6 +344,24 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                             </div>
                         </div>
 
+                        {userReviewFlags(data.stats, data.user).length > 0 && (
+                            <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]" data-testid="user-review-flags">
+                                <h4 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">{tr("مؤشرات مراجعة (لا إجراء تلقائي)")}</h4>
+                                <div className="flex flex-wrap gap-1.5">{userReviewFlags(data.stats, data.user).map((f) => (
+                                    <span key={f.key} className={`px-2.5 py-1 rounded-full text-[11px] font-arabic font-bold ${f.level === "high" ? "bg-red-500/15 text-red-500" : f.level === "medium" ? "bg-amber-500/15 text-amber-600" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>{tr(f.label)}</span>
+                                ))}</div>
+                                <p className="text-[11px] font-arabic-body text-[var(--text-muted)] mt-2">{tr("المؤشرات للمراجعة البشرية فقط — لا حظر ولا عقوبة تلقائية.")}</p>
+                            </div>
+                        )}
+                        <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]" data-testid="user-timeline">
+                            <h4 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">{tr("الخط الزمني")}</h4>
+                            <ol className="space-y-1.5 text-xs font-arabic-body text-[var(--text-muted)]">
+                                <li>{tr("التسجيل")}: <b className="font-latin text-[var(--text)]">{(data.user?.created_at || "—").slice(0, 10)}</b></li>
+                                <li>{tr("آخر دخول")}: <b className="font-latin text-[var(--text)]">{(data.user?.last_seen || "—").slice(0, 16)}</b></li>
+                                <li>{tr("آخر رسالة")}: <b className="font-latin text-[var(--text)]">{(data.stats?.last_message_at || "—").slice(0, 16)}</b></li>
+                                {data.user?.identity_expires_at && <li>{tr("انتهاء توثيق الهوية")}: <b className="font-latin text-[var(--text)]">{String(data.user.identity_expires_at).slice(0, 10)}</b></li>}
+                            </ol>
+                        </div>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                             <Stat label={tr("الإعلانات")} value={data.stats?.listings_total || 0} />
                             <Stat label={tr("العروض المرسلة/المستلمة")} value={`${data.stats?.offers_sent || 0}/${data.stats?.offers_received || 0}`} />

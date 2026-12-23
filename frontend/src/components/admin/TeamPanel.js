@@ -3,6 +3,7 @@ import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { ShieldCheck, ShieldOff, UserPlus } from "lucide-react";
 import { confirmDialog } from "@/lib/appDialog";
+import { PERMISSION_MATRIX, toCsv, downloadCsv, normalizeAdminSearch } from "@/lib/adminCrm";
 
 const cleanText = (v, max) => (typeof v === "string"
     ? v.replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "").slice(0, max)
@@ -40,6 +41,7 @@ export default function TeamPanel() {
     const [admins, setAdmins] = useState(null);
     const [email, setEmail] = useState("");
     const [msg, setMsg] = useState("");
+    const [query, setQuery] = useState("");
     const [busy, setBusy] = useState(false);
     const busyRef = useRef(false);
     const loadSeq = useRef(0);
@@ -87,8 +89,15 @@ export default function TeamPanel() {
 
     if (!admins) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
 
+    const visible = admins.filter((a) => !query || normalizeAdminSearch(`${a.name} ${a.email}`).includes(normalizeAdminSearch(query)));
+    const noMfa = admins.filter((a) => !a.mfa_enabled).length;
     return (
         <div className="space-y-4" data-testid="team-panel">
+            <div className="flex flex-wrap items-center gap-2">
+                <input aria-label={tr("بحث في الفريق")} data-testid="team-filter" value={query} onChange={(e) => setQuery(cleanText(e.target.value, 80))} placeholder={tr("بحث بالاسم أو البريد...")} className="flex-1 min-w-[220px] min-h-[48px] bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 text-sm font-arabic-body text-[var(--text)]" />
+                <button type="button" data-testid="team-export-csv" onClick={() => downloadCsv("admin-team.csv", toCsv(["id", "name", "email", "mfa_enabled"], visible.map((a) => [a.id, a.name, a.email, a.mfa_enabled ? 1 : 0])))} className="min-h-[48px] px-3 rounded-xl text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] text-[var(--text)]">CSV</button>
+            </div>
+            {noMfa > 0 && <div role="alert" className="bg-red-500/10 border border-red-500/30 rounded-2xl px-4 py-3 text-sm font-arabic font-bold text-red-500" data-testid="team-mfa-warning">{noMfa} {tr("أدمن بدون تحقق بخطوتين — فعّلوه قبل أي إجراء حساس.")}</div>}
             <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-x-auto">
                 <table className="w-full text-sm font-arabic-body">
                     <thead className="bg-[var(--surface-elevated)]">
@@ -100,7 +109,7 @@ export default function TeamPanel() {
                         </tr>
                     </thead>
                     <tbody>
-                        {admins.map((a) => (
+                        {visible.map((a) => (
                             <tr key={a.id} className="border-t border-[var(--border)]">
                                 <td className="p-3 font-arabic font-bold text-[var(--text)]">{a.name || "—"}</td>
                                 <td className="p-3 font-latin text-xs">{a.email || "—"}</td>
@@ -112,6 +121,24 @@ export default function TeamPanel() {
                         ))}
                     </tbody>
                 </table>
+            </div>
+
+            <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-x-auto" data-testid="permission-matrix">
+                <div className="px-4 py-3 border-b border-[var(--border)] font-arabic font-bold text-sm text-[var(--text)]">{tr("مصفوفة الصلاحيات المفعّلة حاليًا")}</div>
+                <table className="w-full text-sm font-arabic-body">
+                    <thead className="bg-[var(--surface-elevated)]"><tr>
+                        <th className="text-start p-3 font-arabic">{tr("القدرة")}</th>
+                        <th className="p-3 font-arabic">Admin</th><th className="p-3 font-arabic">{tr("مستخدم")}</th>
+                    </tr></thead>
+                    <tbody>{PERMISSION_MATRIX.map((r) => (
+                        <tr key={r.capability} className="border-t border-[var(--border)]">
+                            <td className="p-3 text-[var(--text)]">{tr(r.capability)}</td>
+                            <td className="p-3 text-center">{r.admin ? "✓" : "—"}</td>
+                            <td className="p-3 text-center">{r.user ? "✓" : "—"}</td>
+                        </tr>
+                    ))}</tbody>
+                </table>
+                <p className="px-4 py-3 text-[11px] font-arabic-body text-[var(--text-muted)]">{tr("الأدوار الحالية في الخادم: أدمن/مستخدم فقط. أدوار أدق (مشرف/دعم/عرض فقط) تحتاج تغييرًا في الخادم ولا تُدّعى هنا قبل تنفيذها.")}</p>
             </div>
 
             <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4">
