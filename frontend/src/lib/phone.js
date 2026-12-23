@@ -13,7 +13,7 @@
 
 // Known dial codes for the markets we support — used to detect duplicates
 // and to choose the right country code when only the local number was provided.
-const COUNTRY_DIAL = {
+const COUNTRY_DIAL = Object.freeze({
     SA: "966",  // Saudi Arabia
     AE: "971",  // UAE
     KW: "965",  // Kuwait
@@ -37,31 +37,36 @@ const COUNTRY_DIAL = {
     TR: "90",
     IN: "91",
     PK: "92",
-};
+});
 
 const DIAL_CODES = Object.values(COUNTRY_DIAL)
     .sort((a, b) => b.length - a.length);  // longest first (greedy match)
 
 // Convert Arabic-Indic / Persian digits to ASCII
-const ARABIC_DIGIT_MAP = {
+const ARABIC_DIGIT_MAP = Object.freeze({
     "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4",
     "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
     "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4",
     "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9",
-};
+});
 
 function cleanRawPhone(raw) {
     if (typeof raw === "number") {
         if (!Number.isFinite(raw)) return "";
         raw = String(raw);
     }
-    if (typeof raw !== "string") return "";
+    if (typeof raw !== "string" || raw.length > 128) return "";
     // A trailing extension ("... ext 123", "... <arabic-ext> 123") is not part of
     // the subscriber number; concatenating its digits dials a wrong number.
     const main = raw.replace(/(?:ext\.?|extension|\u062a\u062d\u0648\u064a\u0644\u0629|\u062f\u0627\u062e\u0644\u064a)\s*[:#]?\s*[0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]+\s*$/i, "");
-    // Any remaining letter means this is not a plain phone number
-    // (vanity text, pasted labels); never silently harvest its digits.
-    if (/[A-Za-z\u0621-\u064A\u066E-\u06D3]/.test(main)) return "";
+    // Anything beyond digits and plain phone punctuation means this is
+    // not a plain phone number (vanity text, pasted labels, control
+    // characters, "#" / "*" / ";" pause codes); never harvest its digits.
+    if (/[^0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19 \t\u00a0\-.()+]/.test(main)) return "";
+    // A "+" is only the international prefix: at most one, before any digit.
+    const plusAt = main.indexOf("+");
+    if (plusAt !== -1 && (main.indexOf("+", plusAt + 1) !== -1
+        || /[0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/.test(main.slice(0, plusAt)))) return "";
     return main;
 }
 
@@ -123,7 +128,8 @@ export function normalizePhone(raw, countryCode = "") {
 
     // Step 4: if no dial code detected, fall back to the user's country code
     if (!detectedDial && countryCode) {
-        const dc = typeof countryCode === "string"
+        const dc = typeof countryCode === "string" && countryCode.length <= 16
+            && /^[A-Za-z]{2}$/.test(countryCode.trim())
             ? COUNTRY_DIAL[countryCode.trim().toUpperCase()]
             : undefined;
         if (dc) {
@@ -157,7 +163,7 @@ export function whatsappLink(rawPhone, message = "", countryCode = "") {
                 ? whole.charCodeAt(offset + 1) >= 0xDC00 && whole.charCodeAt(offset + 1) <= 0xDFFF
                 : whole.charCodeAt(offset - 1) >= 0xD800 && whole.charCodeAt(offset - 1) <= 0xDBFF;
             return paired ? ch : "\uFFFD";
-        })
+        }).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").slice(0, 1000)
         : "";
     const m = text ? `?text=${encodeURIComponent(text)}` : "";
     return `https://wa.me/${digits}${m}`;

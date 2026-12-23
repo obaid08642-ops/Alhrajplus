@@ -4,105 +4,268 @@
   "buildCommand": "cd frontend && yarn install --frozen-lockfile && CI=false GENERATE_SOURCEMAP=false yarn build",
   "outputDirectory": "frontend/build",
   "installCommand": "echo 'skip-root-install'",
+  "ignoreCommand": "if [ -n \"$VERCEL_GIT_PREVIOUS_SHA\" ] && git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- frontend vercel.json .vercelignore; then exit 0; else exit 1; fi",
   "framework": null,
   "proxy": {
     "entrypoint": "frontend/agent-markdown-proxy.ts"
   },
   "rewrites": [
-    { "source": "/.well-known/assetlinks.json", "destination": "https://alhrajplus.onrender.com/.well-known/assetlinks.json" },
-    { "source": "/.well-known/apple-app-site-association", "destination": "https://alhrajplus.onrender.com/.well-known/apple-app-site-association" },
-    { "source": "/.well-known/api-catalog", "destination": "https://alhrajplus.onrender.com/.well-known/api-catalog" },
-    { "source": "/.well-known/public-openapi.json", "destination": "https://alhrajplus.onrender.com/.well-known/public-openapi.json" },
-    { "source": "/.well-known/oauth-authorization-server", "destination": "https://alhrajplus.onrender.com/.well-known/oauth-authorization-server" },
-    { "source": "/.well-known/openid-configuration", "destination": "https://alhrajplus.onrender.com/.well-known/openid-configuration" },
-    { "source": "/.well-known/oauth-protected-resource", "destination": "https://alhrajplus.onrender.com/.well-known/oauth-protected-resource" },
-    { "source": "/.well-known/mcp/:path*", "destination": "https://alhrajplus.onrender.com/.well-known/mcp/:path*" },
-    { "source": "/.well-known/agent-skills/:path*", "destination": "https://alhrajplus.onrender.com/.well-known/agent-skills/:path*" },
-    { "source": "/.well-known/ai-catalog.json", "destination": "https://alhrajplus.onrender.com/.well-known/ai-catalog.json" },
-    { "source": "/auth.md", "destination": "https://alhrajplus.onrender.com/auth.md" },
-    { "source": "/llms.txt", "destination": "https://alhrajplus.onrender.com/llms.txt" },
-    { "source": "/docs/api", "destination": "https://alhrajplus.onrender.com/docs/api" },
-    { "source": "/openapi.json", "destination": "https://alhrajplus.onrender.com/openapi.json" },
-    { "source": "/api/:path*", "destination": "https://alhrajplus.onrender.com/api/:path*" },
-    { "source": "/sitemap.xml", "destination": "https://alhrajplus.onrender.com/sitemap.xml" },
-    { "source": "/sitemaps/:path*", "destination": "https://alhrajplus.onrender.com/sitemaps/:path*" },
-    { "source": "/robots.txt", "destination": "https://alhrajplus.onrender.com/robots.txt" },
-    { "source": "/feed.xml", "destination": "https://alhrajplus.onrender.com/feed.xml" },
-    { "source": "/feed.atom", "destination": "https://alhrajplus.onrender.com/feed.atom" },
-    { "source": "/listing/:path*", "destination": "https://alhrajplus.onrender.com/listing/:path*" },
-    { "source": "/category/:path*", "destination": "https://alhrajplus.onrender.com/category/:path*" },
-    { "source": "/city/:path*", "destination": "https://alhrajplus.onrender.com/city/:path*" },
-    { "source": "/model/:path*", "destination": "https://alhrajplus.onrender.com/model/:path*" },
-    { "source": "/jobs/:path*", "destination": "https://alhrajplus.onrender.com/jobs/:path*" },
-    { "source": "/answer/:path*", "destination": "https://alhrajplus.onrender.com/answer/:path*" },
-    { "source": "/market/:path*", "destination": "https://alhrajplus.onrender.com/market/:path*" },
-    { "source": "/guides", "destination": "https://alhrajplus.onrender.com/guides" },
-    { "source": "/guides/:path*", "destination": "https://alhrajplus.onrender.com/guides/:path*" },
-    { "source": "/compare", "destination": "https://alhrajplus.onrender.com/compare" },
-    { "source": "/llms-full.txt", "destination": "https://alhrajplus.onrender.com/llms-full.txt" },
-    { "source": "/agent/home.md", "destination": "https://alhrajplus.onrender.com/agent/home.md" },
-    { "source": "/:key([a-f0-9]{16,128}).txt", "destination": "https://alhrajplus.onrender.com/:key.txt" },
-    { "source": "/((?!api|sitemap|robots|auth.md|llms.txt|docs|openapi.json|favicon|logo|assets|static).*)", "destination": "/index.html" }
+    {
+      "source": "/.well-known/assetlinks.json",
+      "destination": "https://alhrajplus.onrender.com/.well-known/assetlinks.json"
+    },
+    {
+      "source": "/.well-known/apple-app-site-association",
+      "destination": "https://alhrajplus.onrender.com/.well-known/apple-app-site-association"
+    },
+    {
+      "source": "/.well-known/api-catalog",
+      "destination": "https://alhrajplus.onrender.com/.well-known/api-catalog"
+    },
+    {
+      "source": "/.well-known/public-openapi.json",
+      "destination": "https://alhrajplus.onrender.com/.well-known/public-openapi.json"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "https://alhrajplus.onrender.com/.well-known/oauth-authorization-server"
+    },
+    {
+      "source": "/.well-known/openid-configuration",
+      "destination": "https://alhrajplus.onrender.com/.well-known/openid-configuration"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "https://alhrajplus.onrender.com/.well-known/oauth-protected-resource"
+    },
+    {
+      "source": "/.well-known/mcp/:path*",
+      "destination": "https://alhrajplus.onrender.com/.well-known/mcp/:path*"
+    },
+    {
+      "source": "/.well-known/agent-skills/:path*",
+      "destination": "https://alhrajplus.onrender.com/.well-known/agent-skills/:path*"
+    },
+    {
+      "source": "/.well-known/ai-catalog.json",
+      "destination": "https://alhrajplus.onrender.com/.well-known/ai-catalog.json"
+    },
+    {
+      "source": "/auth.md",
+      "destination": "https://alhrajplus.onrender.com/auth.md"
+    },
+    {
+      "source": "/llms.txt",
+      "destination": "https://alhrajplus.onrender.com/llms.txt"
+    },
+    {
+      "source": "/docs/api",
+      "destination": "https://alhrajplus.onrender.com/docs/api"
+    },
+    {
+      "source": "/openapi.json",
+      "destination": "https://alhrajplus.onrender.com/openapi.json"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://alhrajplus.onrender.com/api/:path*"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "https://alhrajplus.onrender.com/sitemap.xml"
+    },
+    {
+      "source": "/sitemaps/:path*",
+      "destination": "https://alhrajplus.onrender.com/sitemaps/:path*"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "https://alhrajplus.onrender.com/robots.txt"
+    },
+    {
+      "source": "/feed.xml",
+      "destination": "https://alhrajplus.onrender.com/feed.xml"
+    },
+    {
+      "source": "/feed.atom",
+      "destination": "https://alhrajplus.onrender.com/feed.atom"
+    },
+    {
+      "source": "/listing/:path*",
+      "destination": "https://alhrajplus.onrender.com/listing/:path*"
+    },
+    {
+      "source": "/category/:path*",
+      "destination": "https://alhrajplus.onrender.com/category/:path*"
+    },
+    {
+      "source": "/city/:path*",
+      "destination": "https://alhrajplus.onrender.com/city/:path*"
+    },
+    {
+      "source": "/model/:path*",
+      "destination": "https://alhrajplus.onrender.com/model/:path*"
+    },
+    {
+      "source": "/jobs/:path*",
+      "destination": "https://alhrajplus.onrender.com/jobs/:path*"
+    },
+    {
+      "source": "/answer/:path*",
+      "destination": "https://alhrajplus.onrender.com/answer/:path*"
+    },
+    {
+      "source": "/market/:path*",
+      "destination": "https://alhrajplus.onrender.com/market/:path*"
+    },
+    {
+      "source": "/guides",
+      "destination": "https://alhrajplus.onrender.com/guides"
+    },
+    {
+      "source": "/guides/:path*",
+      "destination": "https://alhrajplus.onrender.com/guides/:path*"
+    },
+    {
+      "source": "/compare",
+      "destination": "https://alhrajplus.onrender.com/compare"
+    },
+    {
+      "source": "/llms-full.txt",
+      "destination": "https://alhrajplus.onrender.com/llms-full.txt"
+    },
+    {
+      "source": "/agent/home.md",
+      "destination": "https://alhrajplus.onrender.com/agent/home.md"
+    },
+    {
+      "source": "/:key([a-f0-9]{16,128}).txt",
+      "destination": "https://alhrajplus.onrender.com/:key.txt"
+    },
+    {
+      "source": "/((?!api|sitemap|robots|auth.md|llms.txt|docs|openapi.json|favicon|logo|assets|static).*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
       "source": "/",
       "headers": [
-        { "key": "Link", "value": "</.well-known/api-catalog>; rel=api-catalog; type=application/linkset+json, </.well-known/ai-catalog.json>; rel=ai-catalog; type=application/json, </openapi.json>; rel=service-desc; type=application/vnd.oai.openapi+json;version=3.1, </docs/api>; rel=service-doc; type=text/markdown, </llms.txt>; rel=alternate; type=text/plain" },
-        { "key": "Content-Signal", "value": "ai-train=no, search=yes, ai-input=yes" },
-        { "key": "Vary", "value": "Accept" }
+        {
+          "key": "Link",
+          "value": "</.well-known/api-catalog>; rel=api-catalog; type=application/linkset+json, </.well-known/ai-catalog.json>; rel=ai-catalog; type=application/json, </openapi.json>; rel=service-desc; type=application/vnd.oai.openapi+json;version=3.1, </docs/api>; rel=service-doc; type=text/markdown, </llms.txt>; rel=alternate; type=text/plain"
+        },
+        {
+          "key": "Content-Signal",
+          "value": "ai-train=no, search=yes, ai-input=yes"
+        },
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
       ]
     },
     {
       "source": "/.well-known/:path*.json",
       "headers": [
-        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600" },
-        { "key": "Access-Control-Allow-Origin", "value": "*" }
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
       ]
     },
     {
       "source": "/.well-known/api-catalog",
       "headers": [
-        { "key": "Content-Type", "value": "application/linkset+json; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600" },
-        { "key": "Access-Control-Allow-Origin", "value": "*" }
+        {
+          "key": "Content-Type",
+          "value": "application/linkset+json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
       ]
     },
     {
       "source": "/.well-known/oauth-authorization-server",
       "headers": [
-        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600" },
-        { "key": "Access-Control-Allow-Origin", "value": "*" }
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
       ]
     },
     {
       "source": "/.well-known/openid-configuration",
       "headers": [
-        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600" },
-        { "key": "Access-Control-Allow-Origin", "value": "*" }
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
       ]
     },
     {
       "source": "/.well-known/oauth-protected-resource",
       "headers": [
-        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600" },
-        { "key": "Access-Control-Allow-Origin", "value": "*" }
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
       ]
     },
     {
       "source": "/static/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
       ]
     },
     {
       "source": "/(.*)\\.(js|css|woff|woff2|ttf|png|jpg|jpeg|webp|svg|ico)",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
       ]
     }
   ]
