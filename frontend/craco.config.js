@@ -81,4 +81,16 @@ webpackConfig.devServer = (devServerConfig) => {
   return devServerConfig;
 };
 
+// Jest must resolve the same "@/..." alias webpack/jsconfig define,
+// otherwise suites importing "@/lib/api" fail to even load.
+webpackConfig.jest = {
+  configure: (jestConfig) => {
+    jestConfig.moduleNameMapper = {
+      ...(jestConfig.moduleNameMapper || {}),
+      "^@/(.*)$": "<rootDir>/src/$1",
+    };
+    return jestConfig;
+  },
+};
+
 module.exports = webpackConfig;

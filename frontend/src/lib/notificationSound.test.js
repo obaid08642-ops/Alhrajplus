@@ -42,13 +42,20 @@ class FakeAudioContext {
 describe("notificationSound malformed inputs", () => {
     beforeAll(() => {
         window.AudioContext = FakeAudioContext;
-        Object.defineProperty(window.navigator, "vibrate", {
-            value: jest.fn(() => { stats.vibrates += 1; }),
-            configurable: true,
+        // jsdom defaults visibilityState to "prerender"; the module
+        // deliberately vibrates only while the page is visible.
+        Object.defineProperty(document, "visibilityState", {
+            value: "visible", configurable: true,
         });
     });
 
     beforeEach(() => {
+        // Defined per-test: CRA jest resetMocks strips implementations
+        // of mocks created in beforeAll before every test.
+        Object.defineProperty(window.navigator, "vibrate", {
+            value: jest.fn(() => { stats.vibrates += 1; }),
+            configurable: true,
+        });
         stats.tones = 0;
         stats.ramps = [];
         stats.vibrates = 0;
