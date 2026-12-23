@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BadgeCheck, RefreshCw, X } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
@@ -19,65 +19,89 @@ const REASONS = [
     ["other", "سبب آخر"], // i18n-data: tr() key
 ];
 
+// safe-helpers-start
+const safeText=(v,max=300)=>typeof v==="string"?v.slice(0,max):typeof v==="number"&&Number.isFinite(v)?String(v).slice(0,max):"";
+const safeNum=(v,min=0,max=1000000000)=>{const n=typeof v==="number"?v:Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):0;};
+const clampInt=(v,min,max,fb)=>{if(v===""||v==null||typeof v==="boolean")return fb;const n=typeof v==="number"?v:Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,Math.floor(n))):fb;};
+const safeId=(v)=>{const s=safeText(v,128).trim();return /^[A-Za-z0-9._~-]+$/.test(s)?s:"";};
+const isObj=(v)=>!!v&&typeof v==="object"&&!Array.isArray(v);
+const errText=(e,fb)=>safeText(e?.response?.data?.detail,300)||fb;
+const safeCountry=(v)=>{const s=typeof v==="string"?v.trim().toUpperCase():"";return /^[A-Z]{2}$/.test(s)?s:"";};
+// safe-helpers-end
+
+const KYC_STATUSES=["pending","approved","rejected"];
+const errTextKyc=(e,fb)=>{try{return safeText(formatApiError(e?.response?.data?.detail),300)||fb;}catch{return fb;}};
+const normKycItem=(v)=>{if(!isObj(v))return null;const id=safeId(v.id);if(!id)return null;return{id,user_id:safeId(v.user_id),user_name:safeText(v.user_name,200),country_code:safeCountry(v.country_code),document_type:safeText(v.document_type,64),document_number_masked:safeText(v.document_number_masked,64),duplicate_suspect:v.duplicate_suspect===true,docs_purged:v.docs_purged===true,has_back:v.has_back===true,status:KYC_STATUSES.includes(v.status)?v.status:"",doc_expires_on:typeof v.doc_expires_on==="string"?v.doc_expires_on.slice(0,10):""};};
+const normKycItems=(v)=>(Array.isArray(v)?v:[]).map(normKycItem).filter(Boolean).slice(0,100);
+const normDetail=(v)=>{if(!isObj(v))return null;return{status:safeText(v.status,64),created_at:typeof v.created_at==="string"?v.created_at.slice(0,10):"",decided_at:typeof v.decided_at==="string"?v.decided_at.slice(0,10):"",reason_code:safeText(v.reason_code,64)};};
+const safeQueueParams=(status,country)=>({status:KYC_STATUSES.includes(status)?status:"pending",country_code:country==="ALL"?"ALL":(safeCountry(country)||"ALL")});
+
 function KycRow({ item, onDone }) {
     const [reason, setReason] = useState("unreadable");
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
     const [imageUrl, setImageUrl] = useState("");
     const [detail, setDetail] = useState(null);
+    const busyRef = useRef(false); const imageRef = useRef("");
+    useEffect(() => () => { if (imageRef.current) URL.revokeObjectURL(imageRef.current); }, []);
 
     // Phase1 audit: wire the admin detail endpoint (queue rows are a
     // summary; detail carries decision/retention state).
     const loadDetail = async () => {
+        if (busyRef.current || !safeId(item.id)) return;
+        busyRef.current = true;
         setBusy("detail"); setError("");
         try {
-            const { data } = await api.get(`/admin/kyc/${item.id}`);
-            setDetail(data);
+            const { data } = await api.get(`/admin/kyc/${encodeURIComponent(item.id)}`);
+            setDetail(normDetail(data));
         } catch (e) {
-            setError(formatApiError(e.response?.data?.detail)
-                || tr("تعذر تحميل البيانات"));
-        } finally { setBusy(""); }
+            setError(errTextKyc(e, tr("تعذر تحميل البيانات")));
+        } finally { busyRef.current = false; setBusy(""); }
     };
 
     const view = async (side) => {
+        if (busyRef.current || !safeId(item.id) || (side !== "front" && side !== "back")) return;
+        busyRef.current = true;
         setBusy(side); setError("");
         try {
             const { data } = await api.get(
-                `/admin/kyc/${item.id}/document/${side}`,
+                `/admin/kyc/${encodeURIComponent(item.id)}/document/${side}`,
                 { responseType: "blob" });
-            setImageUrl((prev) => {
-                if (prev) URL.revokeObjectURL(prev);
-                return URL.createObjectURL(data);
-            });
+            if (!(data instanceof Blob) || !String(data.type || "").startsWith("image/")) throw new Error("not-image");
+            if (imageRef.current) URL.revokeObjectURL(imageRef.current);
+            imageRef.current = URL.createObjectURL(data);
+            setImageUrl(imageRef.current);
         } catch (e) {
-            setError(formatApiError(e.response?.data?.detail)
-                || tr("تعذر تحميل المستند"));
-        } finally { setBusy(""); }
+            setError(errTextKyc(e, tr("تعذر تحميل المستند")));
+        } finally { busyRef.current = false; setBusy(""); }
     };
 
     const decide = async (decision) => {
+        if (busyRef.current || !safeId(item.id) || (decision !== "approve" && decision !== "reject")) return;
+        if (decision === "reject" && !REASONS.some(([code]) => code === reason)) return;
+        busyRef.current = true;
         setBusy(decision); setError("");
         try {
-            await api.post(`/admin/kyc/${item.id}/decision`, {
+            await api.post(`/admin/kyc/${encodeURIComponent(item.id)}/decision`, {
                 decision,
                 reason_code: decision === "reject" ? reason : undefined,
             });
             onDone?.();
         } catch (e) {
-            setError(formatApiError(e.response?.data?.detail)
-                || tr("تعذر تنفيذ الإجراء"));
-        } finally { setBusy(""); }
+            setError(errTextKyc(e, tr("تعذر تنفيذ الإجراء")));
+        } finally { busyRef.current = false; setBusy(""); }
     };
 
     const revoke = async () => {
+        if (busyRef.current || !safeId(item.user_id)) return;
+        busyRef.current = true;
         setBusy("revoke"); setError("");
         try {
-            await api.post(`/admin/kyc/users/${item.user_id}/revoke`);
+            await api.post(`/admin/kyc/users/${encodeURIComponent(item.user_id)}/revoke`);
             onDone?.();
         } catch (e) {
-            setError(formatApiError(e.response?.data?.detail)
-                || tr("تعذر تنفيذ الإجراء"));
-        } finally { setBusy(""); }
+            setError(errTextKyc(e, tr("تعذر تنفيذ الإجراء")));
+        } finally { busyRef.current = false; setBusy(""); }
     };
 
     return (
@@ -87,23 +111,23 @@ function KycRow({ item, onDone }) {
                 <span className="font-arabic font-black text-sm text-[var(--text)]">
                     {item.user_name || item.user_id}
                 </span>
-                <span className="rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] px-2 py-0.5 text-[10px] font-arabic font-bold">
+                <span className="rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] px-2 py-0.5 text-xs font-arabic font-bold">
                     {item.country_code} · {item.document_type} · <span dir="ltr">{item.document_number_masked}</span>
                 </span>
                 {item.duplicate_suspect && (
-                    <span className="rounded-full bg-red-500/15 text-red-600 px-2 py-0.5 text-[10px] font-arabic font-bold">
+                    <span className="rounded-full bg-red-500/15 text-red-600 px-2 py-0.5 text-xs font-arabic font-bold">
                         {tr("مستند مكرر محتمل")}
                     </span>
                 )}
                 {item.docs_purged && (
-                    <span className="rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] px-2 py-0.5 text-[10px] font-arabic font-bold">
+                    <span className="rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)] px-2 py-0.5 text-xs font-arabic font-bold">
                         {tr("حُذفت صور المستند")}
                     </span>
                 )}
             </div>
             <p className="text-xs text-[var(--text-muted)] font-arabic-body">
                 {tr("تحقق أن صورة المستند واضحة وسارية وأن الاسم يطابق اسم الحساب. الاعتماد يعني مراجعة المستند فقط، وليس ضمانًا للبائع.")}
-                {item.doc_expires_on ? ` · ${tr("انتهاء المستند")}: ${String(item.doc_expires_on).slice(0, 10)}` : ""}
+                {item.doc_expires_on ? ` · ${tr("انتهاء المستند")}: ${item.doc_expires_on}` : ""}
             </p>
             {imageUrl && (
                 <img src={imageUrl} alt={tr("صورة مستند الهوية")}
@@ -113,29 +137,29 @@ function KycRow({ item, onDone }) {
                 <p data-testid={`kyc-detail-${item.id}`}
                     className="text-xs text-[var(--text-muted)] font-arabic-body">
                     {tr("الحالة")}: {detail.status}
-                    {detail.created_at ? ` · ${String(detail.created_at).slice(0, 10)}` : ""}
-                    {detail.decided_at ? ` · ${String(detail.decided_at).slice(0, 10)}` : ""}
+                    {detail.created_at ? ` · ${detail.created_at}` : ""}
+                    {detail.decided_at ? ` · ${detail.decided_at}` : ""}
                     {detail.reason_code ? ` · ${detail.reason_code}` : ""}
                 </p>
             )}
             {error && <div role="alert" className="text-sm text-red-600 font-arabic-body">{error}</div>}
             <div className="flex flex-wrap gap-2">
-                <button onClick={loadDetail} disabled={!!busy}
+                <button type="button" onClick={loadDetail} disabled={!!busy}
                     data-testid={`kyc-detail-btn-${item.id}`}
-                    className="rounded-xl bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-11">
+                    className="rounded-xl bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
                     {tr("التفاصيل")}
                 </button>
                 {!item.docs_purged && (
                     <>
-                        <button onClick={() => view("front")} disabled={!!busy}
+                        <button type="button" onClick={() => view("front")} disabled={!!busy}
                             data-testid={`kyc-view-front-${item.id}`}
-                            className="rounded-xl bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">
+                            className="rounded-xl bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
                             {tr("عرض وجه المستند")}
                         </button>
                         {item.has_back && (
-                            <button onClick={() => view("back")} disabled={!!busy}
+                            <button type="button" onClick={() => view("back")} disabled={!!busy}
                                 data-testid={`kyc-view-back-${item.id}`}
-                                className="rounded-xl bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">
+                                className="rounded-xl bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
                                 {tr("عرض ظهر المستند")}
                             </button>
                         )}
@@ -143,29 +167,29 @@ function KycRow({ item, onDone }) {
                 )}
                 {item.status === "pending" && (
                     <>
-                        <button onClick={() => decide("approve")} disabled={!!busy}
+                        <button type="button" onClick={() => decide("approve")} disabled={!!busy}
                             data-testid={`kyc-approve-${item.id}`}
-                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 text-white px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">
+                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 text-white px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
                             <BadgeCheck className="w-4 h-4" />{tr("اعتماد التوثيق")}
                         </button>
                         <select aria-label={tr("سبب الرفض")} value={reason}
-                            onChange={(e) => setReason(e.target.value)}
-                            className="rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text)] px-3 py-2 font-arabic text-xs">
+                            onChange={(e) => setReason(REASONS.some(([code]) => code === e.target.value) ? e.target.value : "unreadable")}
+                            className="rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text)] px-3 py-2 font-arabic text-xs min-h-[48px]">
                             {REASONS.map(([code, label]) => (
                                 <option key={code} value={code}>{tr(label)}</option>
                             ))}
                         </select>
-                        <button onClick={() => decide("reject")} disabled={!!busy}
+                        <button type="button" onClick={() => decide("reject")} disabled={!!busy}
                             data-testid={`kyc-reject-${item.id}`}
-                            className="inline-flex items-center gap-1 rounded-xl bg-red-600 text-white px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">
+                            className="inline-flex items-center gap-1 rounded-xl bg-red-600 text-white px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
                             <X className="w-4 h-4" />{tr("رفض")}
                         </button>
                     </>
                 )}
                 {item.status === "approved" && (
-                    <button onClick={revoke} disabled={!!busy}
+                    <button type="button" onClick={revoke} disabled={!!busy}
                         data-testid={`kyc-revoke-${item.id}`}
-                        className="rounded-xl bg-red-600 text-white px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">
+                        className="rounded-xl bg-red-600 text-white px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50 min-h-[48px]">
                         {tr("إلغاء شارة التوثيق")}
                     </button>
                 )}
@@ -181,17 +205,20 @@ export default function KycReviewPanel({ country }) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
+    const loadSeq = useRef(0);
     const load = useCallback(() => {
+        const seq = ++loadSeq.current;
         setLoading(true); setError("");
         api.get("/admin/kyc/queue", {
-            params: { status, country_code: country || "ALL" },
+            params: safeQueueParams(status, country),
         }).then(({ data }) => {
-            setItems(data.items || []);
-            setEnabled(data.enabled);
+            if (seq !== loadSeq.current) return;
+            setItems(normKycItems(data?.items));
+            setEnabled(typeof data?.enabled === "boolean" ? data.enabled : null);
         }).catch((e) => {
-            setError(formatApiError(e.response?.data?.detail)
-                || tr("تعذر تحميل البيانات"));
-        }).finally(() => setLoading(false));
+            if (seq !== loadSeq.current) return;
+            setError(errTextKyc(e, tr("تعذر تحميل البيانات")));
+        }).finally(() => { if (seq === loadSeq.current) setLoading(false); });
     }, [status, country]);
     useEffect(() => { load(); }, [load]);
 
@@ -204,14 +231,14 @@ export default function KycReviewPanel({ country }) {
             )}
             <div className="flex flex-wrap items-center gap-2">
                 {["pending", "approved", "rejected"].map((s) => (
-                    <button key={s} onClick={() => setStatus(s)}
+                    <button type="button" key={s} onClick={() => setStatus(s)}
                         data-testid={`kyc-queue-${s}`}
-                        className={`rounded-full px-4 py-2 font-arabic font-bold text-xs ${status === s ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "bg-[var(--surface)] text-[var(--text-muted)] border border-[var(--border)]"}`}>
+                        className={`rounded-full px-4 py-2 min-h-[48px] font-arabic font-bold text-xs ${status === s ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "bg-[var(--surface)] text-[var(--text-muted)] border border-[var(--border)]"}`}>
                         {tr(s === "pending" ? "بانتظار المراجعة" : s === "approved" ? "معتمد" : "مرفوض")}
                     </button>
                 ))}
-                <button onClick={load} aria-label={tr("إعادة المحاولة")}
-                    className="ms-auto rounded-full bg-[var(--surface)] border border-[var(--border)] p-2 text-[var(--text-muted)]">
+                <button type="button" onClick={load} aria-label={tr("إعادة المحاولة")}
+                    className="ms-auto rounded-full bg-[var(--surface)] border border-[var(--border)] p-2 text-[var(--text-muted)] min-h-[48px] min-w-[48px] inline-flex items-center justify-center">
                     <RefreshCw className="w-4 h-4" />
                 </button>
             </div>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
@@ -7,11 +7,26 @@ import { ShieldAlert, Search } from "lucide-react";
 // Task B: admin fraud detection. Every access requires a written
 // reason (sent to the API, audit-logged server-side, fail-closed).
 // Trace is metadata-only; there is deliberately no export button.
+
+// safe-helpers-start
+const safeText=(v,max=300)=>typeof v==="string"?v.slice(0,max):typeof v==="number"&&Number.isFinite(v)?String(v).slice(0,max):"";
+const safeNum=(v,min=0,max=1000000000)=>{const n=typeof v==="number"?v:Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):0;};
+const safeId=(v)=>{const s=safeText(v,128).trim();return /^[A-Za-z0-9._~-]+$/.test(s)?s:"";};
+const safeList=(v,max=50)=>Array.isArray(v)?v.filter((x)=>x&&typeof x==="object"&&!Array.isArray(x)).slice(0,max):[];
+const safeCodes=(v)=>Array.isArray(v)?v.map((x)=>safeText(x,64)).filter(Boolean).slice(0,20):[];
+const errText=(e,fb)=>safeText(e?.response?.data?.detail,300)||fb;
+// safe-helpers-end
+
+const normBreakdown=(v)=>safeList(v,20).map((b)=>({label_ar:safeText(b.label_ar,120),value:safeText(b.value,64),points:safeNum(b.points,0,100000)}));
+const normAlerts=(d)=>{const o=d&&typeof d==="object"&&!Array.isArray(d)?d:{};return{total:safeNum(o.total),items:safeList(o.items,50).map((i)=>({user_id:safeId(i.user_id),score:safeNum(i.score,0,100000),name:safeText(i.name,120),country_code:/^[A-Z]{2}$/.test(safeText(i.country_code,2))?safeText(i.country_code,2):"",level:safeText(i.level,32),breakdown:normBreakdown(i.breakdown)})).filter((i)=>i.user_id)};};
+const normTrace=(d)=>{const o=d&&typeof d==="object"&&!Array.isArray(d)?d:{};const u=o.user&&typeof o.user==="object"?o.user:{};const sc=o.score&&typeof o.score==="object"?o.score:{};const ac=o.activity&&typeof o.activity==="object"?o.activity:{};return{user:{id:safeId(u.id),name:safeText(u.name,120)},score:{score:safeNum(sc.score,0,100000),level:safeText(sc.level,32),breakdown:normBreakdown(sc.breakdown)},activity:{listings_total:safeNum(ac.listings_total),messages_sent:safeNum(ac.messages_sent)},block_events:safeList(o.block_events,500),listings:safeList(o.listings,10).map((l)=>({id:safeId(l.id),title:safeText(l.title,200),status:safeText(l.status,32),moderation:safeText(l.moderation,32),country_code:/^[A-Z]{2}$/.test(safeText(l.country_code,2))?safeText(l.country_code,2):""})),chat_metadata:safeList(o.chat_metadata,10).map((m)=>({id:safeId(m.id),ts:safeText(m.ts,40),safety_warning_codes:safeCodes(m.safety_warning_codes)})),appeals:safeList(o.appeals,20).map((a)=>({id:safeId(a.id),status:safeText(a.status,32),codes:safeCodes(a.codes)})).filter((a)=>a.id)};};
 export default function FraudPanel({ country }) {
     const [reason, setReason] = useState("");
     const [alerts, setAlerts] = useState(null);
     const [trace, setTrace] = useState(null);
     const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
+    const seqRef = useRef(0);
 
     const needReason = () => {
         if (reason.trim().length < 5) {
@@ -22,43 +37,56 @@ export default function FraudPanel({ country }) {
     };
 
     const loadAlerts = async () => {
-        if (needReason() || busy) return;
-        setBusy(true);
+        if (needReason() || busyRef.current) return;
+        busyRef.current = true; setBusy(true);
+        const seq = ++seqRef.current;
         try {
-            const params = { reason: reason.trim(), min_score: 25, limit: 50 };
-            if (country && country !== "ALL") params.country_code = country;
+            const params = { reason: reason.trim().slice(0, 500), min_score: 25, limit: 50 };
+            if (/^[A-Z]{2}$/.test(country || "")) params.country_code = country;
             const { data } = await api.get("/admin/fraud/alerts", { params });
-            setAlerts(data);
+            if (seq === seqRef.current) setAlerts(normAlerts(data));
         } catch (e) {
-            toast.error(e?.response?.data?.detail || tr("تعذر تحميل تنبيهات الاحتيال"));
-        } finally { setBusy(false); }
+            if (seq === seqRef.current) toast.error(errText(e, tr("تعذر تحميل تنبيهات الاحتيال")));
+        } finally { busyRef.current = false; setBusy(false); }
+    };
+
+    const fetchTrace = async (uid) => {
+        const { data } = await api.get(`/admin/fraud/users/${encodeURIComponent(uid)}/trace`, {
+            params: { reason: reason.trim().slice(0, 500) },
+        });
+        return normTrace(data);
     };
 
     const loadTrace = async (uid) => {
-        if (needReason() || busy) return;
-        setBusy(true);
+        const id = safeId(uid);
+        if (!id || needReason() || busyRef.current) return;
+        busyRef.current = true; setBusy(true);
+        const seq = ++seqRef.current;
         try {
-            const { data } = await api.get(`/admin/fraud/users/${uid}/trace`, {
-                params: { reason: reason.trim() },
-            });
-            setTrace(data);
+            const t = await fetchTrace(id);
+            if (seq === seqRef.current) setTrace(t);
         } catch (e) {
-            toast.error(e?.response?.data?.detail || tr("تعذر تحميل تتبّع المستخدم"));
-        } finally { setBusy(false); }
+            if (seq === seqRef.current) toast.error(errText(e, tr("تعذر تحميل تتبّع المستخدم")));
+        } finally { busyRef.current = false; setBusy(false); }
     };
 
     const decideAppeal = async (appealId, decision) => {
-        if (needReason() || busy) return;
-        setBusy(true);
+        const id = safeId(appealId);
+        if (!id || !["approved", "rejected"].includes(decision) || needReason() || busyRef.current) return;
+        busyRef.current = true; setBusy(true);
+        const seq = ++seqRef.current;
         try {
-            await api.post(`/admin/fraud/appeals/${appealId}/decide`, {
-                decision, reason: reason.trim(),
+            await api.post(`/admin/fraud/appeals/${encodeURIComponent(id)}/decide`, {
+                decision, reason: reason.trim().slice(0, 500),
             });
             toast.success(tr("تم حسم طلب المراجعة"));
-            if (trace?.user?.id) await loadTrace(trace.user.id);
+            if (trace?.user?.id) {
+                const t = await fetchTrace(trace.user.id);
+                if (seq === seqRef.current) setTrace(t);
+            }
         } catch (e) {
-            toast.error(e?.response?.data?.detail || tr("تعذر حسم طلب المراجعة"));
-        } finally { setBusy(false); }
+            if (seq === seqRef.current) toast.error(errText(e, tr("تعذر حسم طلب المراجعة")));
+        } finally { busyRef.current = false; setBusy(false); }
     };
 
     return (
@@ -76,14 +104,14 @@ export default function FraudPanel({ country }) {
                         aria-label={tr("سبب الوصول (مطلوب ويُسجَّل في التدقيق)")}
                         data-testid="fraud-reason"
                         value={reason}
-                        onChange={(e) => setReason(e.target.value)}
+                        maxLength={500} onChange={(e) => setReason(e.target.value.slice(0, 500))}
                         placeholder={tr("سبب الوصول (مطلوب ويُسجَّل في التدقيق)")}
                         className="flex-1 min-w-[240px] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] outline-none"
                     />
                     <button
                         type="button" onClick={loadAlerts} disabled={busy}
                         data-testid="fraud-load-alerts"
-                        className="rounded-xl bg-red-600 text-white px-4 py-2.5 text-sm font-arabic font-bold disabled:opacity-50 inline-flex items-center gap-1.5"
+                        className="rounded-xl bg-red-600 text-white px-4 py-2.5 min-h-[48px] text-sm font-arabic font-bold disabled:opacity-50 inline-flex items-center gap-1.5"
                     >
                         <Search className="w-4 h-4" /> {tr("قائمة تنبيهات الاحتيال")}
                     </button>
@@ -106,7 +134,7 @@ export default function FraudPanel({ country }) {
                             <button
                                 type="button" onClick={() => loadTrace(item.user_id)} disabled={busy}
                                 data-testid={`fraud-trace-${item.user_id}`}
-                                className="ms-auto rounded-full border border-[var(--border)] px-3 py-1 text-xs font-arabic font-bold disabled:opacity-50"
+                                className="ms-auto rounded-full border border-[var(--border)] px-3 py-1 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50"
                             >
                                 {tr("تتبّع المستخدم")}
                             </button>
@@ -151,11 +179,11 @@ export default function FraudPanel({ country }) {
                         <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-arabic-body">
                             <span>{tr("طلب مراجعة حظر محادثة")}: {(a.codes || []).join(", ")}</span>
                             <button type="button" disabled={busy} onClick={() => decideAppeal(a.id, "approved")}
-                                className="rounded-full bg-emerald-600 text-white px-3 py-1 font-arabic font-bold disabled:opacity-50">
+                                className="rounded-full bg-emerald-600 text-white px-3 py-1 min-h-[48px] font-arabic font-bold disabled:opacity-50">
                                 {tr("قبول (خطأ إيجابي)")}
                             </button>
                             <button type="button" disabled={busy} onClick={() => decideAppeal(a.id, "rejected")}
-                                className="rounded-full bg-red-600 text-white px-3 py-1 font-arabic font-bold disabled:opacity-50">
+                                className="rounded-full bg-red-600 text-white px-3 py-1 min-h-[48px] font-arabic font-bold disabled:opacity-50">
                                 {tr("رفض")}
                             </button>
                         </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BadgeCheck, RefreshCw, X } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
@@ -11,7 +11,7 @@ import { LICENCE_TYPE_LABELS, labelOf } from "@/lib/trustSweep";
 // checked the declared licence with the issuing authority
 // off-platform; rejecting keeps the level "declared", never a badge.
 
-const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-arabic font-bold";
+const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-arabic font-bold";
 const STATUSES = ["pending", "approved", "rejected", "all"];
 const STATUS_LABELS = {
     pending: "بانتظار المراجعة", // i18n-data: tr() key
@@ -20,23 +20,39 @@ const STATUS_LABELS = {
     all: "الكل", // i18n-data: tr() key
 };
 
+
+// safe-helpers-start
+const safeText=(v,max=300)=>typeof v==="string"?v.slice(0,max):typeof v==="number"&&Number.isFinite(v)?String(v).slice(0,max):"";
+const safeNum=(v,min=0,max=1000000000)=>{const n=typeof v==="number"?v:Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):0;};
+const safeId=(v)=>{const s=safeText(v,128).trim();return /^[A-Za-z0-9._~-]+$/.test(s)?s:"";};
+const safeList=(v,max=50)=>Array.isArray(v)?v.filter((x)=>x&&typeof x==="object"&&!Array.isArray(x)).slice(0,max):[];
+const safeCodes=(v)=>Array.isArray(v)?v.map((x)=>safeText(x,64)).filter(Boolean).slice(0,20):[];
+const errText=(e,fb)=>safeText(e?.response?.data?.detail,300)||fb;
+// safe-helpers-end
+
+const safeDate=(v)=>{const t=safeText(v,40);return /^\d{4}-\d{2}-\d{2}/.test(t)?t.slice(0,10):"";};
+const normItem=(i)=>({user_id:safeId(i.user_id),name:safeText(i.name,120),status:["pending","approved","rejected"].includes(i.status)?i.status:"",country_code:/^[A-Z]{2}$/.test(safeText(i.country_code,2))?safeText(i.country_code,2):"",licence_type:safeText(i.licence_type,64),number_masked:safeText(i.number_masked,64),declared_at:safeDate(i.declared_at),declared_expires_at:safeDate(i.declared_expires_at),review:{note:safeText(i.review&&typeof i.review==="object"?i.review.note:"",300)}});
 function LicenceRow({ item, onDone }) {
     const [note, setNote] = useState("");
     const [expiresDays, setExpiresDays] = useState(365);
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
+    const busyRef = useRef(false);
     const decide = async (verified) => {
+        const uid = safeId(item.user_id);
+        if (!uid || busyRef.current) return;
+        busyRef.current = true;
         setBusy(verified ? "approve" : "reject"); setError("");
         try {
             await api.put(
-                `/admin/users/${item.user_id}/licence-verification`,
-                { verified, expires_days: Number(expiresDays) || 365,
-                  note: note.trim() || undefined });
+                `/admin/users/${encodeURIComponent(uid)}/licence-verification`,
+                { verified: !!verified, expires_days: Math.min(3650, Math.max(1, Math.floor(Number(expiresDays)) || 365)),
+                  note: note.trim().slice(0, 300) || undefined });
             onDone?.();
         } catch (e) {
             setError(formatApiError(e.response?.data?.detail)
                 || tr("تعذر تنفيذ الإجراء"));
-        } finally { setBusy(""); }
+        } finally { busyRef.current = false; setBusy(""); }
     };
     const typeKey = labelOf(LICENCE_TYPE_LABELS, item.licence_type);
     const statusKey = labelOf(STATUS_LABELS, item.status);
@@ -70,10 +86,10 @@ function LicenceRow({ item, onDone }) {
                     </b>
                 </div>
                 {item.declared_at && (
-                    <div>{tr("تاريخ الإعلان")}{": "}{item.declared_at.slice(0, 10)}</div>
+                    <div>{tr("تاريخ الإعلان")}{": "}{item.declared_at}</div>
                 )}
                 {item.declared_expires_at && (
-                    <div>{tr("انتهاء الترخيص المُعلن")}{": "}{String(item.declared_expires_at).slice(0, 10)}</div>
+                    <div>{tr("انتهاء الترخيص المُعلن")}{": "}{item.declared_expires_at}</div>
                 )}
                 {item.review?.note && (
                     <div>{tr("ملاحظة المراجعة")}{": "}{item.review.note}</div>
@@ -95,14 +111,14 @@ function LicenceRow({ item, onDone }) {
             </div>
             {error && <p className="text-sm text-red-500 font-arabic">{error}</p>}
             <div className="flex gap-2">
-                <button disabled={!!busy} onClick={() => decide(true)}
+                <button type="button" disabled={!!busy} onClick={() => decide(true)}
                     data-testid={`licence-approve-${item.user_id}`}
-                    className="flex items-center gap-1.5 bg-emerald-600 text-white rounded-xl px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-60 min-h-11">
+                    className="flex items-center gap-1.5 bg-emerald-600 text-white rounded-xl px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-60 min-h-[48px]">
                     <BadgeCheck className="w-4 h-4" /> {tr("اعتماد التوثيق")}
                 </button>
-                <button disabled={!!busy} onClick={() => decide(false)}
+                <button type="button" disabled={!!busy} onClick={() => decide(false)}
                     data-testid={`licence-reject-${item.user_id}`}
-                    className="flex items-center gap-1.5 bg-[var(--surface-elevated)] text-red-500 border border-[var(--border)] rounded-xl px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-60 min-h-11">
+                    className="flex items-center gap-1.5 bg-[var(--surface-elevated)] text-red-500 border border-[var(--border)] rounded-xl px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-60 min-h-[48px]">
                     <X className="w-4 h-4" /> {tr("رفض")}
                 </button>
             </div>
@@ -115,17 +131,22 @@ export default function LicenceReviewPanel({ country }) {
     const [items, setItems] = useState(null);
     const [total, setTotal] = useState(0);
     const [error, setError] = useState("");
+    const seqRef = useRef(0);
     const load = useCallback(async () => {
+        const seq = ++seqRef.current;
         setError("");
         try {
-            const params = { status, limit: 50 };
-            if (country && country !== "ALL") params.country_code = country;
+            const params = { status: STATUSES.includes(status) ? status : "pending", limit: 50 };
+            if (/^[A-Z]{2}$/.test(country || "")) params.country_code = country;
             const r = await api.get("/admin/licence-verifications", { params });
-            setItems(r.data.items || []);
-            setTotal(r.data.total || 0);
+            if (seq !== seqRef.current) return;
+            const d = r.data && typeof r.data === "object" && !Array.isArray(r.data) ? r.data : {};
+            setItems(safeList(d.items, 50).map(normItem).filter((i) => i.user_id));
+            setTotal(safeNum(d.total));
         } catch (e) {
+            if (seq !== seqRef.current) return;
             setItems([]);
-            setError(formatApiError(e.response?.data?.detail)
+            setError(safeText(formatApiError(e.response?.data?.detail), 300)
                 || tr("تعذر تحميل طابور مراجعة التراخيص"));
         }
     }, [status, country]);
@@ -139,16 +160,16 @@ export default function LicenceReviewPanel({ country }) {
                 <span className={`${chip} bg-[var(--surface-elevated)] text-[var(--text-muted)]`}>
                     {total}
                 </span>
-                <button onClick={load} aria-label={tr("تحديث")}
-                    className="ms-auto flex items-center gap-1.5 text-sm font-arabic font-bold text-[var(--text-muted)] min-h-11 px-2">
+                <button type="button" onClick={load} aria-label={tr("تحديث")}
+                    className="ms-auto flex items-center gap-1.5 text-sm font-arabic font-bold text-[var(--text-muted)] min-h-[48px] px-2">
                     <RefreshCw className="w-4 h-4" /> {tr("تحديث")}
                 </button>
             </div>
             <div className="flex flex-wrap gap-2">
                 {STATUSES.map((s) => (
-                    <button key={s} onClick={() => setStatus(s)}
+                    <button type="button" key={s} onClick={() => setStatus(s)}
                         data-testid={`licence-status-${s}`}
-                        className={`rounded-full px-3 py-1.5 text-xs font-arabic font-black min-h-9 ${status === s ? "bg-[var(--brand-gold)] text-[var(--brand-navy)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
+                        className={`rounded-full px-3 py-1.5 text-xs font-arabic font-black min-h-[48px] ${status === s ? "bg-[var(--brand-gold)] text-[var(--brand-navy)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
                         {tr(STATUS_LABELS[s])}
                     </button>
                 ))}
