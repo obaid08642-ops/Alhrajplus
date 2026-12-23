@@ -13,6 +13,23 @@ import { buildUtmUrl, shareIntents } from "@/lib/shareLinks";
  * no competitor names in metadata). Fail-closed: noindex until the
  * payload loads.
  */
+const safeText = (v) => (typeof v === "string" ? v : (typeof v === "number" && Number.isFinite(v) ? String(v) : ""));
+const safeHttpUrl = (v) => { if (typeof v !== "string") return ""; try { const u = new URL(v); return (u.protocol === "https:" || u.protocol === "http:") ? u.href : ""; } catch { return ""; } };
+const sanitizePayload = (raw) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const platforms = (Array.isArray(raw.platforms) ? raw.platforms : [])
+        .filter((p) => p && typeof p === "object" && p.key != null)
+        .map((p) => ({ ...p, name: safeText(p.name), source: safeHttpUrl(p.source) }));
+    const rows = (Array.isArray(raw.rows) ? raw.rows : [])
+        .filter((r) => r && typeof r === "object" && safeText(r.feature))
+        .map((r) => ({ ...r, feature: safeText(r.feature), note: safeText(r.note),
+            values: (r.values && typeof r.values === "object" && !Array.isArray(r.values))
+                ? Object.fromEntries(Object.entries(r.values).map(([k, v]) => [k, safeText(v)])) : {} }));
+    return { ...raw, title: safeText(raw.title), intro: safeText(raw.intro),
+        reviewed_at: safeText(raw.reviewed_at), updated_at: safeText(raw.updated_at),
+        disclaimer: safeText(raw.disclaimer), platforms, rows };
+};
+
 export default function ComparePage() {
     const { tr, lang } = useI18n();
     const [data, setData] = useState(null);
@@ -25,7 +42,9 @@ export default function ComparePage() {
         api.get("/seo/compare", { params: { lang: payloadLang } })
             .then(({ data: payload }) => {
                 if (cancelled) return;
-                setData(payload);
+                const clean = sanitizePayload(payload);
+                if (!clean) { setState("error"); return; }
+                setData(clean);
                 setState("ready");
             })
             .catch(() => { if (!cancelled) setState("error"); });
@@ -38,7 +57,8 @@ export default function ComparePage() {
         ? buildUtmUrl(`${window.location.origin}/compare`,
             { source: "copy", medium: "share", campaign: "compare" })
         : "";
-    const intents = shareUrl ? shareIntents(title, shareUrl) : {};
+    const rawIntents = shareUrl ? shareIntents(title, shareUrl) : {};
+    const intents = Object.fromEntries(Object.entries(rawIntents && typeof rawIntents === "object" ? rawIntents : {}).map(([k, v]) => [k, safeHttpUrl(v)]).filter(([, v]) => v));
 
     return (
         <>
@@ -60,12 +80,12 @@ export default function ComparePage() {
                     {title}
                 </h1>
                 {state === "loading" && (
-                    <p className="text-sm text-[var(--text-muted)] font-arabic-body">
+                    <p role="status" aria-live="polite" className="text-sm text-[var(--text-muted)] font-arabic-body">
                         {tr("جاري التحميل…")}
                     </p>
                 )}
                 {state === "error" && (
-                    <p className="text-sm text-[var(--text-muted)] font-arabic-body">
+                    <p role="alert" className="text-sm text-[var(--text-muted)] font-arabic-body">
                         {tr("تعذر تحميل المقارنة حاليًا.")}
                     </p>
                 )}
@@ -138,7 +158,7 @@ export default function ComparePage() {
                             {Object.entries(intents).map(([channel, href]) => (
                                 <a key={channel} href={href} target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors">
+                                    className="inline-flex min-h-[44px] items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors">
                                     {tr("مشاركة")} · {channel}
                                 </a>
                             ))}
