@@ -20,10 +20,33 @@ export const SKIP_BYTES = 300 * 1024;
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 60 * 1024 * 1024;
 export const MAX_VIDEO_SECONDS = 60;
+// Decode bounds: a tiny file claiming enormous dimensions is a
+// decompression bomb for the canvas/manipulator, never a photo.
+export const MAX_SOURCE_DIM = 65535;
+export const MAX_SOURCE_PIXELS = 268435456; // 16384 x 16384
 
 function _pos(value) {
     return typeof value === "number" && Number.isFinite(value)
         && value > 0 ? value : null;
+}
+
+// Normalised mime base ("image/jpeg" from "IMAGE/JPEG;charset=.."),
+// null when absent/empty (unknown: encoder re-plans), "" when a
+// present value is malformed/huge/control-bearing (fail closed).
+// Length is capped before any copy/normalisation work.
+function _mime(type) {
+    if (type === undefined || type === null || type === "") return null;
+    if (typeof type !== "string" || type.length > 128) return "";
+    const base = type.split(";")[0].trim().toLowerCase();
+    return /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(base)
+        ? base : "";
+}
+
+function _kind(kind) {
+    if (kind === undefined || kind === null || kind === "") return "image";
+    if (typeof kind !== "string" || kind.length > 32) return null;
+    const k = kind.trim().toLowerCase();
+    return k === "image" || k === "video" ? k : null;
 }
 
 /** Fit w×h inside maxDim, never upscale. Null on malformed input. */
@@ -52,17 +75,27 @@ export function pickFormat(webpSupported) {
  * SVG is rejected outright (script-bearing format).
  */
 export function planImage(input) {
-    const { width, height, size, type } = input || {};
+    let width, height, size, type;
+    try {
+        ({ width, height, size, type } = input || {});
+    } catch (e) {
+        return { action: "reject", reason: "malformed_input" };
+    }
     const bytes = _pos(size);
     if (bytes && bytes > MAX_IMAGE_BYTES) {
         return { action: "reject", reason: "image_too_large" };
     }
-    if (type === "image/svg+xml") {
+    const mime = _mime(type);
+    if (mime === "image/svg+xml" || mime === "image/svg") {
         return { action: "reject", reason: "svg_not_allowed" };
     }
-    if (typeof type === "string" && type !== ""
-        && !type.startsWith("image/")) {
+    if (mime === "" || (mime && !mime.startsWith("image/"))) {
         return { action: "reject", reason: "unsupported_type" };
+    }
+    const w = _pos(width), h = _pos(height);
+    if (w && h && (w > MAX_SOURCE_DIM || h > MAX_SOURCE_DIM
+        || w * h > MAX_SOURCE_PIXELS)) {
+        return { action: "reject", reason: "image_dimensions_too_large" };
     }
     const main = fitDimensions(width, height, MAX_IMAGE_DIM);
     const thumb = fitDimensions(width, height, THUMB_DIM);
@@ -73,14 +106,19 @@ export function planImage(input) {
             main: null, thumb: null };
     }
     return { action: "compress",
-        reason: type === "image/gif" ? "gif_first_frame"
+        reason: mime === "image/gif" ? "gif_first_frame"
             : main.scaled ? "resize" : "reencode",
         main, thumb };
 }
 
 /** Validate a picked video. -> { ok, reason } */
 export function validateVideo(input) {
-    const { size, duration } = input || {};
+    let size, duration;
+    try {
+        ({ size, duration } = input || {});
+    } catch (e) {
+        return { ok: false, reason: "malformed_input" };
+    }
     const bytes = _pos(size);
     if (bytes && bytes > MAX_VIDEO_BYTES) {
         return { ok: false, reason: "video_too_large" };
@@ -99,7 +137,7 @@ export function validateVideo(input) {
 
 /** expo-image-picker options: quality re-encode, 60s video cap. */
 export function pickerOptions(kind) {
-    return kind === "video"
+    return _kind(kind) === "video"
         ? { quality: 0.8, videoMaxDuration: MAX_VIDEO_SECONDS }
         : { quality: 0.8 };
 }
@@ -110,13 +148,25 @@ export function pickerOptions(kind) {
  * -> { ok, reason } using the same caps as web.
  */
 export function validateAsset(asset, kind) {
-    const a = asset || {};
-    if (kind === "video") {
-        const secs = _pos(a.duration) ? a.duration / 1000 : null;
-        return validateVideo({ size: a.fileSize, duration: secs });
+    const k = _kind(kind);
+    if (!k) return { ok: false, reason: "unsupported_kind" };
+    let fileSize, durationMs, width, height, mimeType;
+    try {
+        // Each field read exactly once: a flipping getter must not
+        // pass the check with one value and upload with another.
+        const a = asset || {};
+        fileSize = a.fileSize; durationMs = a.duration;
+        width = a.width; height = a.height; mimeType = a.mimeType;
+    } catch (e) {
+        return { ok: false, reason: "malformed_asset" };
     }
-    const plan = planImage({ width: a.width, height: a.height,
-        size: a.fileSize, type: a.mimeType });
+    if (k === "video") {
+        const ms = _pos(durationMs);
+        return validateVideo({ size: fileSize,
+            duration: ms ? ms / 1000 : null });
+    }
+    const plan = planImage({ width, height,
+        size: fileSize, type: mimeType });
     return plan.action === "reject"
         ? { ok: false, reason: plan.reason }
         : { ok: true, reason: null };

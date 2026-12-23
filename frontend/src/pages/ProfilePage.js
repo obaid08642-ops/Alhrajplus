@@ -77,12 +77,12 @@ function ProfileLocationCard() {
     const { lang } = useI18n();
     const [selection, setSelection] = useState({});
     const [busy, setBusy] = useState(false);
-    const cc = (country || user?.country_code || "SA").toUpperCase();
+    const cc = [country, user?.country_code].map((v) => (typeof v === "string" ? v.trim().toUpperCase() : "")).find((v) => /^[A-Z]{2}$/.test(v)) || "";
 
     useEffect(() => {
         let cancelled = false;
         setSelection({});
-        if (!user || (user.country_code && user.country_code.toUpperCase() !== cc)) return undefined;
+        if (!user || !cc || (user.country_code && user.country_code.toUpperCase() !== cc)) return undefined;
         const storedId = user.location_id || user.city_id;
         const preselect = storedId
             ? fetchSelectionById(storedId, cc, lang)
@@ -118,7 +118,7 @@ function ProfileLocationCard() {
         finally { setBusy(false); }
     };
 
-    if (!user) return null;
+    if (!user || !cc) return null;
     return (
         <div className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] mb-6" data-testid="profile-location-card">
             <div className="font-arabic font-black text-base text-[var(--text)] mb-1">{tr("مدينتك")}</div>
@@ -558,7 +558,7 @@ function PhoneEditor({ user, onUpdated }) {
     if (editing) return (
         <div className="mt-2 max-w-sm space-y-2">
             <div className="flex items-center gap-2">
-                <span className="text-sm font-bold font-latin shrink-0 text-[var(--text-muted)]">{user.country_code === "EG" ? "+20" : user.country_code === "AE" ? "+971" : user.country_code === "KW" ? "+965" : user.country_code === "QA" ? "+974" : user.country_code === "BH" ? "+973" : user.country_code === "OM" ? "+968" : "+966"}</span>
+                <span className="text-sm font-bold font-latin shrink-0 text-[var(--text-muted)]">{user.country_code === "EG" ? "+20" : user.country_code === "AE" ? "+971" : user.country_code === "KW" ? "+965" : user.country_code === "QA" ? "+974" : user.country_code === "BH" ? "+973" : user.country_code === "OM" ? "+968" : user.country_code === "SA" ? "+966" : ""}</span>
                 <input aria-label={tr("رقم الجوال")} data-testid="profile-phone-input" type="tel" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d+]/g, ""))} placeholder="5xxxxxxxx" disabled={stage === "confirm" || busy} className="flex-1 bg-[var(--surface-elevated)] rounded-lg px-3 py-1.5 text-sm border border-[var(--primary)] outline-none font-latin tracking-wider disabled:opacity-60" autoFocus />
                 {stage === "entry" && <button data-testid="profile-phone-start" onClick={start} disabled={busy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-lg text-xs font-arabic font-bold disabled:opacity-50">{busy ? "..." : tr("إرسال الرمز")}</button>}
             </div>
