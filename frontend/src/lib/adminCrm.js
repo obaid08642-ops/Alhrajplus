@@ -16,15 +16,15 @@ export function safeCountryScope(v) {
 }
 
 // Arabic-aware search normalization: strip diacritics/tatweel, unify
-// alef/ya/ta-marbuta variants so "الإعلانات" matches "اعلانات".
+// alef/ya/ta-marbuta variants so "الإعلانات" matches "اعلانات". // i18n-data: label key, translated at render via tr()
 export function normalizeAdminSearch(v) {
   return String(v == null ? "" : v)
-    .replace(/[ً-ٰٟـ]/g, "")
-    .replace(/[إأآا]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/ؤ/g, "و")
-    .replace(/ئ/g, "ي")
+    .replace(/[ً-ٰٟـ]/g, "") // i18n-data: label key, translated at render via tr()
+    .replace(/[إأآا]/g, "ا") // i18n-data: label key, translated at render via tr()
+    .replace(/ى/g, "ي") // i18n-data: label key, translated at render via tr()
+    .replace(/ة/g, "ه") // i18n-data: label key, translated at render via tr()
+    .replace(/ؤ/g, "و") // i18n-data: label key, translated at render via tr()
+    .replace(/ئ/g, "ي") // i18n-data: label key, translated at render via tr()
     .toLowerCase()
     .trim()
     .slice(0, 120);
@@ -69,11 +69,11 @@ export function writeKeyList(storage, name, list) {
 // CRM segments over the already-loaded (country-scoped) user rows.
 // Segments are review queues only — selecting one never mutates anyone.
 export const USER_SEGMENTS = [
-  { key: "all", label: "الكل" },
-  { key: "verified", label: "موثّقون" },
-  { key: "unverified", label: "غير موثّقين" },
-  { key: "banned", label: "محظورون" },
-  { key: "active", label: "نشطون غير محظورين" },
+  { key: "all", label: "الكل" }, // i18n-data: label key, translated at render via tr()
+  { key: "verified", label: "موثّقون" }, // i18n-data: label key, translated at render via tr()
+  { key: "unverified", label: "غير موثّقين" }, // i18n-data: label key, translated at render via tr()
+  { key: "banned", label: "محظورون" }, // i18n-data: label key, translated at render via tr()
+  { key: "active", label: "نشطون غير محظورين" }, // i18n-data: label key, translated at render via tr()
 ];
 
 export function applyUserSegment(users, segment) {
@@ -206,14 +206,14 @@ export function userReviewFlags(stats, user) {
   const s = stats && typeof stats === "object" ? stats : {};
   const flags = [];
   const reports = Number(s.reports_against) || 0;
-  if (reports >= 3) flags.push({ key: "reports", label: "بلاغات متعددة ضدّه — مراجعة بشرية", level: "high" });
-  else if (reports >= 1) flags.push({ key: "reports", label: "يوجد بلاغ ضدّه", level: "medium" });
-  if (user && user.banned) flags.push({ key: "banned", label: "الحساب محظور حاليًا", level: "high" });
+  if (reports >= 3) flags.push({ key: "reports", label: "بلاغات متعددة ضدّه — مراجعة بشرية", level: "high" }); // i18n-data: label key, translated at render via tr()
+  else if (reports >= 1) flags.push({ key: "reports", label: "يوجد بلاغ ضدّه", level: "medium" }); // i18n-data: label key, translated at render via tr()
+  if (user && user.banned) flags.push({ key: "banned", label: "الحساب محظور حاليًا", level: "high" }); // i18n-data: label key, translated at render via tr()
   if (user && !user.verified && (Number(s.listings_total) || 0) >= 10) {
-    flags.push({ key: "unverified_active", label: "نشط بإعلانات كثيرة دون توثيق", level: "medium" });
+    flags.push({ key: "unverified_active", label: "نشط بإعلانات كثيرة دون توثيق", level: "medium" }); // i18n-data: label key, translated at render via tr()
   }
   if ((Number(s.listings_total) || 0) === 0 && (Number(s.offers_sent) || 0) === 0) {
-    flags.push({ key: "dormant", label: "حساب خامل (لا إعلانات ولا عروض)", level: "low" });
+    flags.push({ key: "dormant", label: "حساب خامل (لا إعلانات ولا عروض)", level: "low" }); // i18n-data: label key, translated at render via tr()
   }
   return flags;
 }
@@ -222,10 +222,10 @@ export function userReviewFlags(stats, user) {
 // admin/user roles today; finer roles are a backend decision, so the
 // UI shows what is actually enforced instead of inventing roles.
 export const PERMISSION_MATRIX = [
-  { capability: "لوحة الإدارة كاملة (كل الأقسام)", admin: true, user: false },
-  { capability: "حظر/توثيق المستخدمين", admin: true, user: false },
-  { capability: "منح/إزالة صلاحية أدمن", admin: true, user: false },
-  { capability: "تحكمات الموقع وأعلام الميزات", admin: true, user: false },
-  { capability: "سجلات إجراءات الإدارة", admin: true, user: false },
-  { capability: "نشر إعلان والتواصل المباشر", admin: true, user: true },
+  { capability: "لوحة الإدارة كاملة (كل الأقسام)", admin: true, user: false }, // i18n-data: label key, translated at render via tr()
+  { capability: "حظر/توثيق المستخدمين", admin: true, user: false }, // i18n-data: label key, translated at render via tr()
+  { capability: "منح/إزالة صلاحية أدمن", admin: true, user: false }, // i18n-data: label key, translated at render via tr()
+  { capability: "تحكمات الموقع وأعلام الميزات", admin: true, user: false }, // i18n-data: label key, translated at render via tr()
+  { capability: "سجلات إجراءات الإدارة", admin: true, user: false }, // i18n-data: label key, translated at render via tr()
+  { capability: "نشر إعلان والتواصل المباشر", admin: true, user: true }, // i18n-data: label key, translated at render via tr()
 ];

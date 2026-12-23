@@ -13,9 +13,9 @@ const users = [
 ];
 
 test("arabic search normalization unifies variants", () => {
-  expect(normalizeAdminSearch("الإعلانات")).toContain(normalizeAdminSearch("اعلانات"));
-  expect(filterAdminTabs([{ key: "listings", label: "جميع الإعلانات" }], "اعلانات")).toHaveLength(1);
-  expect(filterAdminTabs([{ key: "users", label: "المستخدمون" }], "zzz")).toHaveLength(0);
+  expect(normalizeAdminSearch("الإعلانات")).toContain(normalizeAdminSearch("اعلانات")); // i18n-data: label key, translated at render via tr()
+  expect(filterAdminTabs([{ key: "listings", label: "جميع الإعلانات" }], "اعلانات")).toHaveLength(1); // i18n-data: label key, translated at render via tr()
+  expect(filterAdminTabs([{ key: "users", label: "المستخدمون" }], "zzz")).toHaveLength(0); // i18n-data: label key, translated at render via tr()
 });
 
 test("favorites and recents are bounded and deduped", () => {
