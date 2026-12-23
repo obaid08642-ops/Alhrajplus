@@ -34,16 +34,16 @@ export function ForgotPasswordScreen({
                 {err ? <Text style={styles.err}>{err}</Text> : null}
                 {done ? <>
                         <Text style={styles.success}>{t("تحقق من بريدك الإلكتروني للرابط")}</Text>
-                        <TouchableOpacity onPress={() => navigation.navigate("ResetPassword")} style={styles.btn}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة تعيين كلمة المرور")} onPress={() => navigation.navigate("ResetPassword")} style={styles.btn}>
                             <Text style={styles.btnText}>{t("إعادة تعيين كلمة المرور")}</Text>
                         </TouchableOpacity>
                     </> : <>
-                        <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.input} testID="mobile-forgot-email" />
-                        <TouchableOpacity onPress={submit} disabled={busy || !email} style={[styles.btn, (busy || !email) && styles.btnDisabled]} testID="mobile-forgot-submit">
+                        <TextInput accessibilityLabel={t("البريد الإلكتروني")} placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.input} testID="mobile-forgot-email" />
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال رابط الاستعادة")} accessibilityState={{ disabled: busy || !email, busy }} onPress={submit} disabled={busy || !email} style={[styles.btn, (busy || !email) && styles.btnDisabled]} testID="mobile-forgot-submit">
                             <Text style={styles.btnText}>{busy ? "..." : t("إرسال رابط الاستعادة")}</Text>
                         </TouchableOpacity>
                     </>}
-                <TouchableOpacity onPress={() => navigation.navigate("Login")} style={{
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => navigation.navigate("Login")} style={{
         marginTop: 12,
         alignItems: "center"
       }}>
@@ -84,9 +84,9 @@ export function ResetPasswordScreen({
             <View style={styles.card}>
                 <Text style={styles.title}>{t("إعادة تعيين كلمة المرور")}</Text>
                 {err ? <Text style={styles.err}>{err}</Text> : null}
-                <TextInput placeholder={t("رمز التحقق")} placeholderTextColor={theme.colors.textMuted} value={token} onChangeText={setToken} autoCapitalize="none" style={styles.input} testID="mobile-reset-token" />
-                <TextInput placeholder={t("كلمة المرور الجديدة")} placeholderTextColor={theme.colors.textMuted} value={pw} onChangeText={setPw} secureTextEntry style={styles.input} testID="mobile-reset-password" />
-                <TouchableOpacity onPress={submit} disabled={busy || !token || pw.length < 8} style={[styles.btn, (busy || !token || pw.length < 8) && styles.btnDisabled]} testID="mobile-reset-submit">
+                <TextInput accessibilityLabel={t("رمز التحقق")} placeholder={t("رمز التحقق")} placeholderTextColor={theme.colors.textMuted} value={token} onChangeText={setToken} autoCapitalize="none" style={styles.input} testID="mobile-reset-token" />
+                <TextInput accessibilityLabel={t("كلمة المرور الجديدة")} placeholder={t("كلمة المرور الجديدة")} placeholderTextColor={theme.colors.textMuted} value={pw} onChangeText={setPw} secureTextEntry style={styles.input} testID="mobile-reset-password" />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} accessibilityState={{ disabled: busy || !token || pw.length < 8, busy }} onPress={submit} disabled={busy || !token || pw.length < 8} style={[styles.btn, (busy || !token || pw.length < 8) && styles.btnDisabled]} testID="mobile-reset-submit">
                     <Text style={styles.btnText}>{busy ? "..." : t("حفظ")}</Text>
                 </TouchableOpacity>
             </View>

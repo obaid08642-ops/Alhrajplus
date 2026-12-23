@@ -1,3 +1,4 @@
+import { currencyLabelFor } from "../lib/currency";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import api, { formatApiError } from "@/lib/api";
@@ -127,7 +128,7 @@ function AuctionCard({ listing, onBid }) {
                 <div className="flex items-end justify-between gap-2 mt-auto pt-2 border-t border-[var(--border)] flex-wrap">
                     <div className="min-w-0">
                         <div className="text-[10px] text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
-                        <div className="font-latin font-black text-lg text-[var(--accent)] truncate">{Number(currentPrice).toLocaleString()} <span className="text-[10px] text-[var(--text-muted)]">{listing.currency || "ر.س"}</span></div>
+                        <div className="font-latin font-black text-lg text-[var(--accent)] truncate">{Number(currentPrice).toLocaleString()} <span className="text-[10px] text-[var(--text-muted)]">{currencyLabelFor(listing)}</span></div>
                     </div>
                     <button data-testid={`bid-btn-${listing.id}`} onClick={onBid} className="shrink-0 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-4 py-2 text-xs font-bold font-arabic flex items-center gap-1 active:scale-95 transition-transform">
                         <Gavel className="w-3 h-3" /> {tr("زايد الآن")}
@@ -244,7 +245,7 @@ function BidDialog({ listing, onClose, onPlaced }) {
                     <div className="bg-[var(--surface-elevated)] rounded-xl p-3 flex items-center justify-between">
                         <div>
                             <div className="text-[10px] text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
-                            <div className="font-latin font-black text-2xl text-[var(--accent)]">{Number(top?.amount || listing.price || 0).toLocaleString()} <span className="text-xs">{listing.currency || "ر.س"}</span></div>
+                            <div className="font-latin font-black text-2xl text-[var(--accent)]">{Number(top?.amount || listing.price || 0).toLocaleString()} <span className="text-xs">{currencyLabelFor(listing)}</span></div>
                         </div>
                         <div className="text-end">
                             <div className="text-[10px] text-[var(--text-muted)] font-arabic-body">{tr("عدد المزايدات")}</div>

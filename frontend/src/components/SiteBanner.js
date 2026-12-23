@@ -15,11 +15,20 @@ import { Megaphone, X } from "lucide-react";
 // and a javascript:/data: url would turn the announcement into a script
 // link. Only non-blank string copy and http(s)/same-site path urls render;
 // anything else degrades to plain text or no banner.
-const safeText = (v) => (typeof v === "string" && v.trim() ? v : "");
+const CONTROL_OR_BIDI = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const safeText = (v) => {
+    if (typeof v !== "string") return "";
+    // Admin copy is display-only: strip control/bidi spoofing characters
+    // and cap the length so a malformed payload cannot flood every page.
+    return v.replace(CONTROL_OR_BIDI, " ").replace(/\s+/g, " ").trim().slice(0, 300).trim();
+};
 const safeUrl = (v) => {
     if (typeof v !== "string") return "";
     const url = v.trim();
-    if (/^https?:\/\/[^\s]+$/i.test(url)) return url;
+    if (!url || url.length > 2048 || /[\s\\\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(url)) return "";
+    // Reject embedded credentials (https://trusted@evil.example/) — the
+    // visible host must be the real host.
+    if (/^https?:\/\/[^/@?#]+(?::\d+)?(?:[/?#]|$)/i.test(url)) return url;
     if (/^\/(?![/\\])[^\s]*$/.test(url)) return url;
     return "";
 };
@@ -50,20 +59,22 @@ export default function SiteBanner() {
     if (!text) return null;
     const warning = banner.level === "warning";
     const url = safeUrl(banner.url);
+    const external = /^https?:\/\//i.test(url);
 
     return (
         <div
+            role={warning ? "alert" : "status"}
             data-testid="site-banner"
             className={`w-full px-3 py-2 flex items-center justify-center gap-2 text-center text-xs sm:text-sm font-arabic-body ${warning ? "bg-amber-400 text-amber-950" : "bg-[var(--primary)] text-[var(--primary-fg)]"}`}
         >
-            <Megaphone className="w-4 h-4 shrink-0" />
+            <Megaphone aria-hidden="true" className="w-4 h-4 shrink-0" />
             {url ? (
-                <a href={url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 font-bold">{text}</a>
+                <a href={url} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="underline underline-offset-2 font-bold inline-flex items-center min-h-12">{text}</a>
             ) : (
                 <span className="font-bold">{text}</span>
             )}
-            <button type="button" onClick={() => setDismissed(true)} className="shrink-0 opacity-80 hover:opacity-100" aria-label="close">
-                <X className="w-4 h-4" />
+            <button type="button" onClick={() => setDismissed(true)} className="shrink-0 opacity-80 hover:opacity-100 inline-flex items-center justify-center min-w-12 min-h-12" aria-label="close">
+                <X aria-hidden="true" className="w-4 h-4" />
             </button>
         </div>
     );

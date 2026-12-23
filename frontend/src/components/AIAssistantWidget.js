@@ -10,10 +10,32 @@ const POS_KEY = "hp_ai_fab_pos";          // {x, y}
 const HIDDEN_KEY = "hp_ai_fab_hidden";    // "1" => user dismissed FAB
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-const safeText = (v) => (typeof v === "string" ? v
-    : (typeof v === "number" && Number.isFinite(v) ? String(v) : ""));
+const MAX_MESSAGE_CHARS = 4000;
+const MAX_INPUT_CHARS = 2000;
+const MAX_HISTORY = 30;
+const clipText = (v, max) => (typeof v === "string" ? v.slice(0, max)
+    : (typeof v === "number" && Number.isFinite(v) ? String(v).slice(0, max) : ""));
+const safeText = (v) => clipText(v, MAX_MESSAGE_CHARS);
+// Stored history may be corrupt/legacy/huge: keep only the last
+// MAX_HISTORY well-formed rows with bounded text, or rendering a
+// 100k-row / megabyte-text history freezes or crashes the panel.
+function normMessages(parsed) {
+    if (!Array.isArray(parsed)) return [];
+    const out = [];
+    for (const m of parsed.slice(-MAX_HISTORY * 4)) {
+        if (!isRecord(m) || (m.role !== "user" && m.role !== "assistant")) continue;
+        const text = clipText(m.text, MAX_MESSAGE_CHARS);
+        if (typeof m.text !== "string" && typeof m.text !== "number") continue;
+        out.push({ role: m.role, text });
+    }
+    return out.slice(-MAX_HISTORY);
+}
+// A stored lang value is sent verbatim; only a short language tag is sane.
+const safeLang = (v) => (typeof v === "string"
+    && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(v) ? v : "ar");
 const safeSessionId = (v) => {
-    if (typeof v === "string" && v.trim()
+    if (typeof v === "string" && v.trim() && v.length <= 128
+        && !/[\s\u0000-\u001f\u007f]/.test(v)
         && v !== "[object Object]" && v !== "undefined" && v !== "null") return v;
     return (typeof v === "number" && Number.isFinite(v)) ? String(v) : null;
 };
@@ -42,7 +64,7 @@ function loadInitialPos() {
     } catch { /* noop */ }
     const w = typeof window !== "undefined" ? window.innerWidth : 360;
     const h = typeof window !== "undefined" ? window.innerHeight : 640;
-    return { x: w - 70, y: h - 160 };
+    return { x: Math.max(6, w - 70), y: Math.max(70, h - 160) };
 }
 
 export default function AIAssistantWidget() {
@@ -55,9 +77,7 @@ export default function AIAssistantWidget() {
             // Shape-check like the mobile screen: a corrupt/legacy stored
             // value that parses to a non-array (or bad rows) would crash
             // messages.slice/map on render.
-            return Array.isArray(parsed)
-                ? parsed.filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string")
-                : [];
+            return normMessages(parsed);
         } catch { return []; }
     });
     const [input, setInput] = useState("");
@@ -65,6 +85,7 @@ export default function AIAssistantWidget() {
     const listRef = useRef(null);
     const mountedRef = useRef(true);
     const sendGenRef = useRef(0);
+    const busyRef = useRef(false);
     useEffect(() => {
         mountedRef.current = true;
         return () => { mountedRef.current = false; sendGenRef.current += 1; };
@@ -100,14 +121,14 @@ export default function AIAssistantWidget() {
     // After dismiss, the FAB ONLY renders on profile/settings pages so the user
     // can bring it back. Listen to location changes (the AuthContext etc.).
     const isProfilePage = (() => {
-        const p = location.pathname || "";
+        const p = typeof location?.pathname === "string" ? location.pathname : "";
         return p.startsWith("/profile") || p.startsWith("/settings") || p.startsWith("/account");
     })();
 
     // ----- Smooth dragging via refs + transform (no React state during drag) -----
     const wrapRef = useRef(null);
     const posRef = useRef(loadInitialPos());
-    const dragRef = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0, moved: false });
+    const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, originX: 0, originY: 0, moved: false });
 
     const clampPos = (x, y) => {
         const w = window.innerWidth, h = window.innerHeight;
@@ -139,12 +160,15 @@ export default function AIAssistantWidget() {
     }, [applyTransform]);
 
     const onPointerDown = (e) => {
-        if (e.target.closest("[data-fab-close]")) return; // ignore close button presses
-        e.preventDefault();
+        if (dragRef.current.active) return; // second pointer never hijacks
+        if (typeof e?.target?.closest === "function"
+            && e.target.closest("[data-fab-close]")) return; // ignore close button presses
+        e.preventDefault?.();
         const t = e.touches ? e.touches[0] : e;
         if (!t || !Number.isFinite(t.clientX) || !Number.isFinite(t.clientY)) return;
         dragRef.current = {
             active: true, moved: false,
+            pointerId: e.pointerId !== undefined ? e.pointerId : null,
             startX: t.clientX, startY: t.clientY,
             originX: posRef.current.x, originY: posRef.current.y,
         };
@@ -155,6 +179,8 @@ export default function AIAssistantWidget() {
 
     const onPointerMove = (e) => {
         if (!dragRef.current.active) return;
+        if (dragRef.current.pointerId !== null && e.pointerId !== undefined
+            && e.pointerId !== dragRef.current.pointerId) return;
         const t = e.touches ? e.touches[0] : e;
         if (!t || !Number.isFinite(t.clientX) || !Number.isFinite(t.clientY)) return;
         const dx = t.clientX - dragRef.current.startX;
@@ -166,8 +192,21 @@ export default function AIAssistantWidget() {
         applyTransform();
     };
 
-    const onPointerUp = () => {
+    const onPointerCancel = () => {
+        // A cancelled gesture (scroll takeover, OS interrupt) must not
+        // open the panel or persist a half-drag position as a tap.
+        dragRef.current.active = false;
+        dragRef.current.pointerId = null;
+        dragRef.current.moved = false;
+        posRef.current = clampPos(posRef.current.x, posRef.current.y);
+        applyTransform();
+    };
+
+    const onPointerUp = (e) => {
         if (!dragRef.current.active) return;
+        if (dragRef.current.pointerId !== null && e?.pointerId !== undefined
+            && e.pointerId !== dragRef.current.pointerId) return;
+        dragRef.current.pointerId = null;
         const moved = dragRef.current.moved;
         dragRef.current.active = false;
         if (moved) {
@@ -192,35 +231,45 @@ export default function AIAssistantWidget() {
 
     const send = async (e) => {
         e?.preventDefault?.();
-        const text = input.trim();
-        if (!text || busy) return;
+        const text = clipText(input, MAX_INPUT_CHARS).trim();
+        if (!text || busyRef.current) return;
+        busyRef.current = true;
         setInput("");
-        const nextMsgs = [...messages, { role: "user", text }];
-        setMessages(nextMsgs);
+        setMessages((prev) => [...prev.slice(-(MAX_HISTORY - 1)), { role: "user", text }]);
         setBusy(true);
+        const fallbackText = tr("تعذر الوصول للمساعد");
         const gen = sendGenRef.current;
         const alive = () => mountedRef.current && sendGenRef.current === gen;
         try {
             let lang = "ar";
-            try { lang = localStorage.getItem("hp_lang") || "ar"; } catch { /* blocked storage: keep Arabic default */ }
+            try { lang = safeLang(localStorage.getItem("hp_lang")); } catch { /* blocked storage: keep Arabic default */ }
             const { data } = await api.post("/ai/assistant", { message: text, session_id: getSessionId() || undefined, lang });
             const payload = isRecord(data) ? data : {};
             const sid = safeSessionId(payload.session_id);
             if (sid) { try { localStorage.setItem(SESSION_KEY, sid); } catch { /* reply still shows */ } }
             if (alive()) {
-                setMessages([...nextMsgs, { role: "assistant", text: safeText(payload.reply) }]);
+                const reply = safeText(payload.reply).trim();
+                setMessages((prev) => [...prev.slice(-(MAX_HISTORY - 1)),
+                    { role: "assistant", text: reply || fallbackText }]);
             }
         } catch (e) {
             let errText = "";
             try { errText = safeText(formatApiError(e?.response?.data?.detail)); } catch { errText = ""; }
             if (alive()) {
-                setMessages([...nextMsgs, { role: "assistant", text: errText || tr("تعذر الوصول للمساعد") }]);
+                setMessages((prev) => [...prev.slice(-(MAX_HISTORY - 1)),
+                    { role: "assistant", text: errText || fallbackText }]);
             }
-        } finally { if (mountedRef.current) setBusy(false); }
+        } finally {
+            if (sendGenRef.current === gen) busyRef.current = false;
+            if (mountedRef.current && sendGenRef.current === gen) setBusy(false);
+        }
     };
 
     const reset = () => {
         sendGenRef.current += 1;
+        busyRef.current = false;
+        setBusy(false);
+        setInput("");
         try { localStorage.removeItem(SESSION_KEY); } catch { /* noop */ }
         try { localStorage.removeItem(HIST_KEY); } catch { /* noop */ }
         setMessages([]);
@@ -232,9 +281,10 @@ export default function AIAssistantWidget() {
         if (!isProfilePage) return null;
         return (
             <button
+                type="button"
                 data-testid="ai-fab-restore"
                 onClick={() => setHidden(false)}
-                className="fixed bottom-24 end-4 z-40 bg-gradient-to-br from-[var(--primary)] to-[var(--accent)] text-white px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 font-arabic font-bold text-sm hover:scale-105 transition-transform"
+                className="fixed bottom-24 end-4 z-40 min-h-[48px] bg-gradient-to-br from-[var(--primary)] to-[var(--accent)] text-white px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 font-arabic font-bold text-sm hover:scale-105 transition-transform"
             >
                 <Sparkles className="w-4 h-4" /> {tr("إظهار المساعد الذكي")}
             </button>
@@ -250,7 +300,7 @@ export default function AIAssistantWidget() {
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
-                onPointerCancel={onPointerUp}
+                onPointerCancel={onPointerCancel}
                 style={{
                     position: "fixed", top: 0, left: 0,
                     width: 56, height: 56, zIndex: 40,
@@ -259,44 +309,51 @@ export default function AIAssistantWidget() {
                 }}
             >
                 <button
+                    type="button"
                     data-testid="ai-assistant-fab"
+                    onClick={() => setOpen(true)}
+                    aria-haspopup="dialog"
+                    aria-expanded={open}
                     aria-label={tr("المساعد الذكي")}
                     className="w-full h-full rounded-full bg-gradient-to-br from-[var(--primary)] to-[var(--accent)] text-white shadow-2xl flex items-center justify-center cursor-grab active:cursor-grabbing relative"
                 >
                     <Sparkles className="w-6 h-6 pointer-events-none" />
-                    <span className="absolute -bottom-1 -end-1 bg-red-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full pointer-events-none">AI</span>
+                    <span className="absolute -bottom-1 -end-1 bg-red-500 text-white text-[12px] font-bold px-1.5 py-0.5 rounded-full pointer-events-none">AI</span>
                 </button>
 
                 {/* CLOSE × button — large hitbox, stops drag, hides FAB everywhere */}
                 <button
+                    type="button"
                     data-fab-close
                     data-testid="ai-assistant-close-fab"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => { e.stopPropagation(); setHidden(true); }}
                     aria-label={tr("إخفاء المساعد")}
                     title={tr("إخفاء — يمكن إعادته من البروفايل")}
-                    className="absolute -top-2 -start-2 w-6 h-6 rounded-full bg-white dark:bg-[var(--surface)] border border-[var(--border)] text-red-500 flex items-center justify-center shadow-lg hover:scale-110 transition-transform z-10"
+                    className="absolute -top-5 -start-5 w-12 h-12 rounded-full text-red-500 flex items-center justify-center z-10"
                 >
-                    <X className="w-3.5 h-3.5" strokeWidth={3} />
+                    <span className="w-6 h-6 rounded-full bg-white dark:bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center shadow-lg hover:scale-110 transition-transform">
+                        <X className="w-3.5 h-3.5" strokeWidth={3} />
+                    </span>
                 </button>
             </div>
 
             {/* Panel */}
             {open && (
                 <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4" onClick={() => setOpen(false)}>
-                    <div data-testid="ai-assistant-panel" onClick={(e) => e.stopPropagation()} className="bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md border border-[var(--border)] shadow-2xl flex flex-col max-h-[85vh]">
+                    <div data-testid="ai-assistant-panel" role="dialog" aria-modal="true" aria-labelledby="ai-assistant-title" onClick={(e) => e.stopPropagation()} className="bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md border border-[var(--border)] shadow-2xl flex flex-col max-h-[85vh]">
                         <div className="px-4 py-3 border-b border-[var(--border)] flex items-center gap-3">
                             <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[var(--primary)] to-[var(--accent)] flex items-center justify-center text-white">
                                 <Bot className="w-5 h-5" />
                             </div>
                             <div className="flex-1 min-w-0">
                                 <div className="font-arabic font-bold text-sm text-[var(--text)]">{tr("المساعد الذكي")}</div>
-                                <div className="font-arabic-body text-[10px] text-[var(--text-muted)]">{tr("اسألني عن أي شيء في الحراج بلس")}</div>
+                                <div className="font-arabic-body text-[12px] text-[var(--text-muted)]">{tr("اسألني عن أي شيء في الحراج بلس")}</div>
                             </div>
                             {messages.length > 0 && (
-                                <button data-testid="ai-reset-btn" onClick={reset} className="text-[10px] font-arabic-body text-[var(--text-muted)] hover:text-[var(--text)] px-2 py-1 rounded-md">{tr("جلسة جديدة")}</button>
+                                <button type="button" data-testid="ai-reset-btn" onClick={reset} className="text-[12px] font-arabic-body text-[var(--text-muted)] hover:text-[var(--text)] min-h-[48px] px-3 py-1 rounded-md">{tr("جلسة جديدة")}</button>
                             )}
-                            <button data-testid="ai-close-btn" onClick={() => setOpen(false)} className="w-8 h-8 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]"><X className="w-4 h-4" /></button>
+                            <button type="button" data-testid="ai-close-btn" onClick={() => setOpen(false)} aria-label="Close assistant panel" className="w-12 h-12 shrink-0 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]"><X className="w-4 h-4" /></button>
                         </div>
 
                         <div ref={listRef} className="flex-1 overflow-y-auto p-3 space-y-3 min-h-[280px]">
@@ -306,7 +363,7 @@ export default function AIAssistantWidget() {
                                     <p className="font-arabic-body text-xs text-[var(--text-muted)] mb-4">{tr("اقتراحات سريعة:")}</p>
                                     <div className="flex flex-col gap-2">
                                         {[tr("كيف أنشر إعلاناً جديداً؟"), tr("ما متوسط سعر سيارة كامري 2020؟"), tr("هل البيع آمن؟ ما النصائح للحماية من الاحتيال؟")].map((s, i) => (
-                                            <button key={i} data-testid={`ai-suggest-${i}`} onClick={() => setInput(s)} className="text-start bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 rounded-xl px-3 py-2 font-arabic-body text-xs text-[var(--text)] border border-[var(--border)]">{s}</button>
+                                            <button type="button" key={i} data-testid={`ai-suggest-${i}`} onClick={() => setInput(clipText(s, MAX_INPUT_CHARS))} className="text-start min-h-[48px] bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 rounded-xl px-3 py-2 font-arabic-body text-xs text-[var(--text)] border border-[var(--border)]">{s}</button>
                                         ))}
                                     </div>
                                 </div>
@@ -329,8 +386,8 @@ export default function AIAssistantWidget() {
                         </div>
 
                         <form onSubmit={send} className="p-3 border-t border-[var(--border)] flex items-center gap-2">
-                            <input aria-label={tr("اكتب رسالتك...")} data-testid="ai-input" value={input} onChange={(e) => setInput(e.target.value)} placeholder={tr("اكتب رسالتك...")} className="flex-1 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-full px-4 py-2.5 text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]" disabled={busy} />
-                            <button data-testid="ai-send" type="submit" disabled={busy || !input.trim()} className="w-10 h-10 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] flex items-center justify-center disabled:opacity-50">
+                            <input aria-label={tr("اكتب رسالتك...")} data-testid="ai-input" value={input} maxLength={MAX_INPUT_CHARS} onChange={(e) => setInput(clipText(e.target.value, MAX_INPUT_CHARS))} placeholder={tr("اكتب رسالتك...")} className="flex-1 min-h-[48px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-full px-4 py-2.5 text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]" disabled={busy} />
+                            <button data-testid="ai-send" type="submit" aria-label="Send message" aria-busy={busy} disabled={busy || !input.trim()} className="w-12 h-12 shrink-0 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] flex items-center justify-center disabled:opacity-50">
                                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                             </button>
                         </form>

@@ -2,16 +2,50 @@ import { useState, useEffect } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 
+// Log rows are server-controlled: a non-array payload crashed .map, a null
+// row or numeric admin_id/target_id crashed .slice, an object field crashed
+// React, and a bad ts rendered "Invalid Date". There was also no catch, so
+// a failed request was an unhandled rejection. Everything rendered is now
+// string-only, bounded, control/bidi stripped, capped at 200 rows.
+const cleanText = (v, max) => (typeof v === "string" || (typeof v === "number" && Number.isFinite(v))
+    ? String(v).replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim().slice(0, max)
+    : "");
+const safeLogs = (v) => (Array.isArray(v)
+    ? v.filter((l) => l && typeof l === "object" && !Array.isArray(l)).slice(0, 200)
+    : []);
+const safeDate = (v) => {
+    const n = typeof v === "number" || (typeof v === "string" && v.trim()) ? Number(v) : NaN;
+    const d = Number.isFinite(n) && n > 0 && n <= 4102444800000 ? new Date(n)
+        : typeof v === "string" ? new Date(v) : null;
+    return d && Number.isFinite(d.getTime()) && d.getTime() > 0 && d.getTime() <= 4102444800000
+        ? d.toLocaleString() : "-";
+};
+const rowKey = (l, i) => {
+    const id = cleanText(l.id, 128);
+    return id && !/\s/.test(id) ? `${id}-${i}` : `row-${i}`;
+};
+
 export default function LogsPanel() {
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(true);
     useEffect(() => {
-        api.get("/admin/logs", { params: { limit: 200 } }).then(({ data }) => setLogs(data || [])).finally(() => setLoading(false));
+        let cancelled = false;
+        (async () => {
+            try {
+                const r = await api.get("/admin/logs", { params: { limit: 200 } });
+                if (!cancelled) setLogs(safeLogs(r && typeof r === "object" ? r.data : null));
+            } catch (_) {
+                if (!cancelled) setLogs([]);
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        })();
+        return () => { cancelled = true; };
     }, []);
     if (loading) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
     return (
         <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
-            <div className="grid grid-cols-12 gap-2 px-3 py-2 text-[11px] font-arabic font-bold text-[var(--text-muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]">
+            <div className="grid grid-cols-12 gap-2 px-3 py-2 text-xs font-arabic font-bold text-[var(--text-muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]">
                 <div className="col-span-3">{tr("الإجراء")}</div>
                 <div className="col-span-3">{tr("الأدمن")}</div>
                 <div className="col-span-3">{tr("الهدف")}</div>
@@ -19,15 +53,14 @@ export default function LogsPanel() {
             </div>
             {logs.length === 0 ? (
                 <div className="p-6 text-center text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد سجلات")}</div>
-            ) : logs.map((l) => (
-                <div key={l.id} className="grid grid-cols-12 gap-2 px-3 py-2 text-xs border-b border-[var(--border)]/40 font-latin" data-testid={`admin-log-${l.id}`}>
-                    <div className="col-span-3 font-arabic font-bold text-[var(--text)] truncate">{l.action}</div>
-                    <div className="col-span-3 text-[var(--text-muted)] truncate">{l.admin_id?.slice(0, 8)}</div>
-                    <div className="col-span-3 text-[var(--text-muted)] truncate">{l.target_id?.slice(0, 12) || "-"}</div>
-                    <div className="col-span-3 text-[var(--text-muted)]">{new Date(l.ts).toLocaleString()}</div>
+            ) : logs.map((l, i) => (
+                <div key={rowKey(l, i)} className="grid grid-cols-12 gap-2 px-3 py-2 text-xs border-b border-[var(--border)]/40 font-latin" data-testid={`admin-log-${rowKey(l, i)}`}>
+                    <div className="col-span-3 font-arabic font-bold text-[var(--text)] truncate">{cleanText(l.action, 120)}</div>
+                    <div className="col-span-3 text-[var(--text-muted)] truncate">{cleanText(l.admin_id, 8)}</div>
+                    <div className="col-span-3 text-[var(--text-muted)] truncate">{cleanText(l.target_id, 12) || "-"}</div>
+                    <div className="col-span-3 text-[var(--text-muted)]">{safeDate(l.ts)}</div>
                 </div>
             ))}
         </div>
     );
 }
-

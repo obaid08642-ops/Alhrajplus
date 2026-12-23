@@ -200,7 +200,7 @@ export default function AdminPage() {
                 {tab === "team" && <TeamPanel />}
                 {tab === "controls" && <ControlsPanel />}
                 {tab === "reports" && <ReportsPanel country={adminCountry} />}
-                {tab === "insights" && <InsightsPanel />}
+                {tab === "insights" && <InsightsPanel country={adminCountry} />}
                 {tab === "reports_center" && <ReportsCenterPanel country={adminCountry} />}
                 {tab === "finance" && <FinancePanel />}
                 {tab === "seo" && <SEOPanel />}
