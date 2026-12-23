@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Flame, Sparkles, History, Clapperboard } from "lucide-react";
 import api from "@/lib/api";
@@ -13,43 +13,111 @@ import ListingCard from "@/components/listings/ListingCard";
 // A section with no items renders nothing (home stays clean); a failed
 // load shows an honest inline error with retry instead of fake data.
 
+
+// Malformed-payload guards: API rows/props may be null, objects, or
+// oversized; nothing below may crash render or leak into a request.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const safeText = (v, max) => (typeof v === "string" ? v.trim().slice(0, max)
+    : typeof v === "number" && Number.isFinite(v) ? String(v).slice(0, max) : "");
+const safeId = (v) => safeText(v, 128);
+const safeUrl = (v) => {
+    const u = safeText(v, 2048);
+    if (!u) return "";
+    if (u.startsWith("/") && !u.startsWith("//")) return u;
+    try { const p = new URL(u); return p.protocol === "http:" || p.protocol === "https:" ? u : ""; }
+    catch (_) { return ""; }
+};
 const itemsOf = (data) => (Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : []);
+function normListings(data, cap) {
+    const seen = new Set(); const out = [];
+    for (const l of itemsOf(data)) {
+        if (!isRecord(l)) continue;
+        const id = safeId(l.id);
+        if (!id || seen.has(id)) continue;
+        seen.add(id); out.push({ ...l, id });
+        if (out.length >= cap) break;
+    }
+    return out;
+}
+function normStories(data) {
+    const seen = new Set(); const out = [];
+    for (const l of itemsOf(data)) {
+        if (!isRecord(l)) continue;
+        const id = safeId(l.id);
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const image = safeUrl(Array.isArray(l.images) ? l.images[0] : "");
+        out.push({ id, title: safeText(l.title, 120), image });
+        if (out.length >= 12) break;
+    }
+    return out;
+}
+const safeEndpoint = (v) => {
+    const e = safeText(v, 200);
+    return e.startsWith("/") && !e.startsWith("//") ? e : "";
+};
+function safeParams(params) {
+    if (!isRecord(params)) return {};
+    const out = {};
+    for (const [k, v] of Object.entries(params).slice(0, 20)) {
+        if (k === "limit" || k === "country_code") continue;
+        if (typeof v === "string") out[k] = v.slice(0, 200);
+        else if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
+        else if (typeof v === "boolean") out[k] = v;
+    }
+    return out;
+}
+const safeCountry = (v) => safeText(v, 8) || undefined;
+const isStory = (l) => isRecord(l) && (l.listing_format === "story"
+    || (isRecord(l.custom_fields) && l.custom_fields.is_story === true
+        && !["standard", "auction"].includes(l.listing_format)));
 
 function DiscoverySection({ testid, icon: Icon, heading, endpoint, params, enabled = true }) {
     const { country } = useCountry();
     const [rows, setRows] = useState(null);
     const [error, setError] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const seqRef = useRef(0);
+    const busyRef = useRef(false);
+    const on = enabled === true;
+    const ep = safeEndpoint(endpoint);
+    const tid = safeText(testid, 80) || "home-discovery";
+    const IconCmp = Icon && (typeof Icon === "function" || typeof Icon === "object") ? Icon : Flame;
     const load = useCallback(async () => {
-        if (!enabled) { setRows([]); return; }
+        if (!on || !ep) { setRows([]); return; }
+        const seq = ++seqRef.current;
+        busyRef.current = true; setLoading(true);
         setError(false);
         try {
-            const { data } = await api.get(endpoint, { params: { limit: 10, country_code: country || undefined, ...params } });
-            setRows(itemsOf(data));
-        } catch (_) { setRows(null); setError(true); }
+            const { data } = await api.get(ep, { params: { ...safeParams(params), limit: 10, country_code: safeCountry(country) } });
+            if (seq === seqRef.current) setRows(normListings(data, 10));
+        } catch (_) { if (seq === seqRef.current) { setRows(null); setError(true); } }
+        finally { if (seq === seqRef.current) { busyRef.current = false; setLoading(false); } }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [endpoint, country, enabled]);
-    useEffect(() => { load(); }, [load]);
+    }, [ep, country, on]);
+    useEffect(() => { setRows(null); setError(false); load(); }, [load]);
+    const retry = () => { if (!busyRef.current) load(); };
 
-    if (!enabled) return null;
+    if (!on || !ep) return null;
     if (rows !== null && rows.length === 0 && !error) return null;
     return (
-        <section className="max-w-7xl mx-auto px-3 sm:px-6" data-testid={testid}>
+        <section className="max-w-7xl mx-auto px-3 sm:px-6" data-testid={tid}>
             <div className="flex items-center gap-2 mb-3">
-                <Icon className="w-5 h-5 text-[var(--primary)]" />
-                <h2 className="font-arabic font-black text-lg sm:text-xl text-[var(--text)]">{heading}</h2>
+                <IconCmp className="w-5 h-5 text-[var(--primary)]" />
+                <h2 className="font-arabic font-black text-lg sm:text-xl text-[var(--text)]">{safeText(heading, 120)}</h2>
             </div>
             {error ? (
                 <div role="alert" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 flex items-center gap-3">
                     <p className="flex-1 text-xs font-arabic-body text-[var(--text-muted)]">{tr("تعذر تحميل هذا القسم")}</p>
-                    <button onClick={load} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-1.5 rounded-full font-arabic font-bold text-xs">{tr("إعادة المحاولة")}</button>
+                    <button type="button" onClick={retry} disabled={loading} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-1.5 rounded-full font-arabic font-bold text-xs min-h-12 min-w-12 inline-flex items-center justify-center disabled:opacity-50">{tr("إعادة المحاولة")}</button>
                 </div>
             ) : rows === null ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" data-testid={`${testid}-loading`}>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" data-testid={`${tid}-loading`}>
                     {Array.from({ length: 5 }).map((_, i) => <div key={i} className="aspect-[4/3] rounded-2xl bg-[var(--surface-elevated)] animate-pulse" />)}
                 </div>
             ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                    {rows.slice(0, 10).map((l) => <ListingCard key={l.id} listing={l} compact />)}
+                    {rows.map((l) => <ListingCard key={l.id} listing={l} compact />)}
                 </div>
             )}
         </section>
@@ -76,28 +144,31 @@ export function RecentSection() {
    the same dual-read rule the clause encodes: listing_format=story,
    or legacy custom_fields.is_story without an explicit
    standard/auction format. */
-const isStory = (l) => l?.listing_format === "story"
-    || (l?.custom_fields?.is_story === true && !["standard", "auction"].includes(l?.listing_format));
-
 export function StoryStrip() {
     const { country } = useCountry();
     const [rows, setRows] = useState(null);
     const [error, setError] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const seqRef = useRef(0);
+    const busyRef = useRef(false);
     const load = useCallback(async () => {
+        const seq = ++seqRef.current;
+        busyRef.current = true; setLoading(true);
         setError(false);
         try {
-            const { data } = await api.get("/listings/stories", { params: { limit: 12, country_code: country || undefined } });
+            const { data } = await api.get("/listings/stories", { params: { limit: 12, country_code: safeCountry(country) } });
             // Route exists (story_match_clause feed): an empty items
             // list is the truth, not a reason to fall back.
-            setRows(itemsOf(data));
+            if (seq === seqRef.current) setRows(normStories(data));
         } catch (_) {
             try {
-                const { data } = await api.get("/listings", { params: { limit: 20, page: 1, country_code: country || undefined } });
-                setRows(itemsOf(data).filter(isStory));
-            } catch (_) { setRows(null); setError(true); }
-        }
+                const { data } = await api.get("/listings", { params: { limit: 20, page: 1, country_code: safeCountry(country) } });
+                if (seq === seqRef.current) setRows(normStories({ items: itemsOf(data).filter(isStory) }));
+            } catch (_) { if (seq === seqRef.current) { setRows(null); setError(true); } }
+        } finally { if (seq === seqRef.current) { busyRef.current = false; setLoading(false); } }
     }, [country]);
-    useEffect(() => { load(); }, [load]);
+    useEffect(() => { setRows(null); setError(false); load(); }, [load]);
+    const retry = () => { if (!busyRef.current) load(); };
 
     if (rows !== null && rows.length === 0 && !error) return null;
     return (
@@ -105,12 +176,12 @@ export function StoryStrip() {
             <div className="flex items-center gap-2 mb-3">
                 <Clapperboard className="w-5 h-5 text-[var(--primary)]" />
                 <h2 className="font-arabic font-black text-lg sm:text-xl text-[var(--text)]">{tr("قصص فيديو")}</h2>
-                <Link to="/reels" className="ms-auto text-xs text-[var(--primary)] font-arabic font-bold">{tr("عرض الكل")}</Link>
+                <Link to="/reels" className="ms-auto text-xs text-[var(--primary)] font-arabic font-bold min-h-12 inline-flex items-center px-2">{tr("عرض الكل")}</Link>
             </div>
             {error ? (
                 <div role="alert" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 flex items-center gap-3">
                     <p className="flex-1 text-xs font-arabic-body text-[var(--text-muted)]">{tr("تعذر تحميل القصص")}</p>
-                    <button onClick={load} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-1.5 rounded-full font-arabic font-bold text-xs">{tr("إعادة المحاولة")}</button>
+                    <button type="button" onClick={retry} disabled={loading} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-1.5 rounded-full font-arabic font-bold text-xs min-h-12 min-w-12 inline-flex items-center justify-center disabled:opacity-50">{tr("إعادة المحاولة")}</button>
                 </div>
             ) : rows === null ? (
                 <div className="flex gap-3 overflow-hidden" data-testid="home-stories-loading">
@@ -119,12 +190,12 @@ export function StoryStrip() {
             ) : (
                 <div className="flex gap-3 overflow-x-auto pb-1" data-testid="home-stories-list">
                     {rows.map((l) => (
-                        <Link key={l.id} to={`/listing/${l.id}`} data-testid={`story-${l.id}`}
+                        <Link key={l.id} to={`/listing/${encodeURIComponent(l.id)}`} data-testid={`story-${l.id}`}
                             className="relative w-28 sm:w-32 aspect-[3/4] rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--surface-elevated)] shrink-0 group">
-                            {(l.images?.[0] || l.videos?.[0]) && (
-                                <img src={l.images?.[0] || ""} alt={l.title || ""} loading="lazy" decoding="async" width={384} height={512} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                            {l.image && (
+                                <img src={l.image} alt={l.title} loading="lazy" decoding="async" width={384} height={512} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform" />
                             )}
-                            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6 text-[11px] font-arabic font-bold text-white line-clamp-2">{l.title}</span>
+                            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6 text-xs font-arabic font-bold text-white line-clamp-2">{l.title}</span>
                         </Link>
                     ))}
                 </div>

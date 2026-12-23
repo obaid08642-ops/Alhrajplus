@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BadgeCheck, ShieldCheck } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
@@ -29,6 +29,45 @@ const STATUS_LABELS = {
     expired: "انتهت صلاحية الطلب — يمكنك التقديم مجددًا", // i18n-data: tr() key
 };
 
+// Malformed-payload guards: the KYC status payload is not a trusted
+// shape; a string/array status must not render a phantom panel,
+// truthy strings must not act as enabled/badge flags, object masked
+// numbers crash React render, and document_types must be a clean
+// list of known kinds before it reaches the select.
+const isRecord=(v)=>Boolean(v)&&typeof v==="object"&&!Array.isArray(v);
+const safeText=(v,cap)=>{const t=typeof v==="string"?v:(typeof v==="number"&&Number.isFinite(v)?String(v):"");return t.slice(0,cap);};
+const safeDateText=(v)=>{if(typeof v!=="string"&&typeof v!=="number")return "";
+    const d=new Date(v);return Number.isNaN(d.getTime())?"":d.toLocaleDateString();};
+const DOC_KINDS=["national_id","iqama","emirates_id","civil_id","qid","cpr","passport"];
+const normDocTypes=(v)=>{
+    if(!Array.isArray(v))return[];
+    const out=[];
+    for(const d of v.slice(0,20)){
+        if(typeof d==="string"&&DOC_KINDS.includes(d)&&!out.includes(d))out.push(d);
+    }
+    return out;};
+const normKycStatus=(data)=>{
+    if(!isRecord(data))return null;
+    return {enabled:data.enabled===true,
+        status:safeText(data.status,32)||"none",
+        badge_active:data.badge_active===true,
+        document_types:normDocTypes(data.document_types),
+        document_number_masked:safeText(data.document_number_masked,64),
+        badge_expires_at:safeDateText(data.badge_expires_at),
+        consent_version:typeof data.consent_version==="string"
+            ? safeText(data.consent_version,64)||undefined
+            : (typeof data.consent_version==="number"
+                &&Number.isFinite(data.consent_version)
+                ? data.consent_version:undefined)};};
+const errText=(err,fb)=>{let t="";
+    try{t=formatApiError(err?.response?.data?.detail);}catch(_){t="";}
+    return typeof t==="string"&&t.trim()?t.slice(0,300):fb;};
+const MAX_DOC_BYTES=8*1024*1024;
+const DOC_MIME=["image/jpeg","image/png","image/webp"];
+const validDocFile=(f)=>Boolean(f)&&typeof f==="object"
+    &&typeof f.size==="number"&&Number.isFinite(f.size)
+    &&f.size>0&&f.size<=MAX_DOC_BYTES&&DOC_MIME.includes(f.type);
+
 function fileToBase64(file) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -49,14 +88,20 @@ export default function KycPanel() {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
 
+    const busyRef = useRef(false);
+    const seqRef = useRef(0);
     const load = useCallback(() => {
+        const seq = ++seqRef.current;
         api.get("/users/me/kyc").then(({ data }) => {
-            setStatus(data);
-            if (!docType && data?.document_types?.length) {
-                setDocType(data.document_types[0]);
+            if (seqRef.current !== seq) return;
+            const next = normKycStatus(data);
+            setStatus(next);
+            if (next?.document_types?.length) {
+                setDocType((cur) => (next.document_types.includes(cur)
+                    ? cur : next.document_types[0]));
             }
-        }).catch(() => setStatus(null));
-    }, [docType]);
+        }).catch(() => { if (seqRef.current === seq) setStatus(null); });
+    }, []);
     useEffect(() => { load(); }, [load]);
 
     if (!status) return null;
@@ -66,40 +111,50 @@ export default function KycPanel() {
 
     const submit = async (e) => {
         e.preventDefault();
-        setBusy(true); setError("");
+        if (busyRef.current) return;
+        const failMsg = tr("تعذر إرسال طلب التوثيق");
+        if (!DOC_KINDS.includes(docType) || !validDocFile(front)
+            || (back && !validDocFile(back)) || consent !== true) {
+            setError(failMsg);
+            return;
+        }
+        busyRef.current = true; setBusy(true); setError("");
         try {
             const { data } = await api.post("/users/me/kyc", {
                 document_type: docType,
-                document_number: docNumber.trim(),
-                doc_expires_on: docExpiry || undefined,
+                document_number: safeText(docNumber.trim(), 40),
+                doc_expires_on: /^\d{4}-\d{2}-\d{2}$/.test(docExpiry)
+                    ? docExpiry : undefined,
                 front_image_base64: await fileToBase64(front),
                 back_image_base64: back ? await fileToBase64(back) : undefined,
-                consent,
+                consent: true,
                 consent_version: status.consent_version,
             });
-            setStatus(data);
+            setStatus(normKycStatus(data));
             setDocNumber(""); setFront(null); setBack(null); setConsent(false);
         } catch (err) {
-            setError(formatApiError(err.response?.data?.detail)
-                || tr("تعذر إرسال طلب التوثيق"));
-        } finally { setBusy(false); }
+            setError(errText(err, failMsg));
+        } finally { busyRef.current = false; setBusy(false); }
     };
 
     const withdraw = async () => {
-        if (!await confirmDialog(tr("سحب الموافقة يحذف مستنداتك ويلغي الشارة. متابعة؟"))) return;
+        if (busyRef.current) return;
+        busyRef.current = true;
+        let confirmed = false;
+        try { confirmed = await confirmDialog(tr("سحب الموافقة يحذف مستنداتك ويلغي الشارة. متابعة؟")); } catch (_) { confirmed = false; }
+        if (!confirmed) { busyRef.current = false; return; }
         setBusy(true); setError("");
         try {
             const { data } = await api.delete("/users/me/kyc");
-            setStatus(data);
+            setStatus(normKycStatus(data));
         } catch (err) {
-            setError(formatApiError(err.response?.data?.detail)
-                || tr("تعذر تنفيذ الإجراء"));
-        } finally { setBusy(false); }
+            setError(errText(err, tr("تعذر تنفيذ الإجراء")));
+        } finally { busyRef.current = false; setBusy(false); }
     };
 
     const canSubmit = status.enabled && !status.badge_active
         && status.status !== "pending";
-    const inputCls = "w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm";
+    const inputCls = "w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm min-h-12";
 
     return (
         <section data-testid="kyc-panel" className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] mb-6">
@@ -109,7 +164,7 @@ export default function KycPanel() {
                     {tr("توثيق الهوية بالمستند")}
                 </h3>
                 {status.badge_active && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 text-[11px] font-arabic font-black">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 text-xs font-arabic font-black">
                         <BadgeCheck className="w-3.5 h-3.5" />
                         {tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}
                     </span>
@@ -122,10 +177,10 @@ export default function KycPanel() {
                 <p data-testid="kyc-status" className="text-sm font-arabic font-bold text-[var(--text)] mb-3">
                     {tr(STATUS_LABELS[status.status])}
                     {status.document_number_masked ? ` · ${status.document_number_masked}` : ""}
-                    {status.badge_expires_at ? ` · ${tr("سارٍ حتى")} ${new Date(status.badge_expires_at).toLocaleDateString()}` : ""}
+                    {status.badge_expires_at ? ` · ${tr("سارٍ حتى")} ${status.badge_expires_at}` : ""}
                 </p>
             )}
-            {error && <div role="alert" className="mb-3 p-3 rounded-xl bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-sm font-arabic-body">{error}</div>}
+            {error && <div role="alert" className="mb-3 p-3 rounded-xl bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-sm font-arabic-body">{safeText(error, 300)}</div>}
             {canSubmit && (
                 <form onSubmit={submit} className="space-y-3">
                     <div className="grid sm:grid-cols-2 gap-3">
@@ -134,8 +189,8 @@ export default function KycPanel() {
                             <select aria-label={tr("نوع المستند")} value={docType}
                                 onChange={(e) => setDocType(e.target.value)}
                                 className={inputCls} data-testid="kyc-doc-type">
-                                {(status.document_types || []).map((d) => (
-                                    <option key={d} value={d}>{tr(DOC_LABELS[d] || d)}</option>
+                                {status.document_types.map((d) => (
+                                    <option key={d} value={d}>{tr(DOC_LABELS[d])}</option>
                                 ))}
                             </select>
                         </label>
@@ -169,21 +224,21 @@ export default function KycPanel() {
                                 className={inputCls} data-testid="kyc-back" />
                         </label>
                     </div>
-                    <label className="flex items-start gap-2 text-xs leading-6 font-arabic-body text-[var(--text-muted)]">
+                    <label className="flex items-start gap-2 text-xs leading-6 font-arabic-body text-[var(--text-muted)] min-h-12">
                         <input type="checkbox" required checked={consent}
                             onChange={(e) => setConsent(e.target.checked)}
-                            className="mt-1" data-testid="kyc-consent" />
+                            className="mt-1 w-6 h-6 shrink-0" data-testid="kyc-consent" />
                         <span>{tr("أوافق صراحةً على معالجة صورة مستند هويتي ورقمه لغرض مراجعة التوثيق فقط، وأعلم أنه يمكنني سحب الموافقة وحذف المستندات في أي وقت.")}</span>
                     </label>
-                    <button disabled={busy || !front || !consent} data-testid="kyc-submit"
-                        className="rounded-xl bg-emerald-600 text-white px-5 py-2.5 font-arabic font-bold text-sm disabled:opacity-50">
+                    <button type="submit" disabled={busy || !front || !consent} data-testid="kyc-submit"
+                        className="rounded-xl bg-emerald-600 text-white px-5 py-2.5 font-arabic font-bold text-sm disabled:opacity-50 min-h-12">
                         {busy ? tr("جاري التحميل...") : tr("إرسال للمراجعة")}
                     </button>
                 </form>
             )}
             {(status.status === "pending" || status.badge_active) && (
-                <button onClick={withdraw} disabled={busy} data-testid="kyc-withdraw"
-                    className="mt-3 text-xs font-arabic font-bold text-red-600 hover:underline disabled:opacity-50">
+                <button type="button" onClick={withdraw} disabled={busy} data-testid="kyc-withdraw"
+                    className="mt-3 text-xs font-arabic font-bold text-red-600 hover:underline disabled:opacity-50 min-h-12 inline-flex items-center">
                     {tr("سحب الموافقة وحذف المستندات")}
                 </button>
             )}
