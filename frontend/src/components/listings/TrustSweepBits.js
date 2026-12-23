@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Camera, HandCoins, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatApiError } from "@/lib/api";
@@ -14,22 +14,67 @@ import {
 // for first-paint weight) and is re-exported here for compatibility.
 export { PossessionBadge } from "@/components/listings/PossessionBadge";
 
+
+// Malformed-payload guards: listing/possession/offer/verification
+// payloads are not trusted shapes; object fields crash React render
+// and NaN amounts must never render as a money floor.
+const isRecord=(v)=>Boolean(v)&&typeof v==="object"&&!Array.isArray(v);
+const safeText=(v,cap)=>{const t=typeof v==="string"?v:(typeof v==="number"&&Number.isFinite(v)?String(v):"");return t.slice(0,cap);};
+const safeId=(v)=>safeText(v,128).trim();
+const clampNum=(v,lo,hi)=>{const n=typeof v==="string"&&v.trim()?Number(v):v;
+    return typeof n==="number"&&Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):null;};
+const clampInt=(v,lo,hi,fb)=>{const n=clampNum(v,lo,hi);return n===null?fb:Math.floor(n);};
+const safeUrl=(v)=>{const u=safeText(v,2000).trim();
+    return /^https?:\/\//i.test(u)||u.startsWith("/")?u:"";};
+const normPossession=(p)=>{
+    if(!isRecord(p))return null;
+    return{photo_url:safeUrl(p.photo_url),
+        completed_at:safeText(p.completed_at,64),
+        badge_expires_at:safeText(p.badge_expires_at,64),
+        platform_ocr_verified:p.platform_ocr_verified===true};};
+const normMinOffer=(m)=>{
+    if(!isRecord(m))return null;
+    const amount=clampNum(m.amount,0,1000000000000);
+    if(amount===null||amount<=0)return null;
+    const code=safeText(m.currency_code,12).trim();
+    return{amount:Math.round(amount),
+        currency_code:/^[A-Za-z]{2,12}$/.test(code)?code.toUpperCase():""};};
+const normLevels=(v)=>{
+    if(!Array.isArray(v))return[];
+    const seen=new Set(),out=[];
+    for(const level of v){
+        if(!isRecord(level))continue;
+        const key=safeText(level.key,64).trim();
+        const status=safeText(level.status,64).trim();
+        if((!key&&!status)||seen.has(key))continue;
+        seen.add(key);
+        out.push({key,status,number_masked:safeText(level.number_masked,64)});
+        if(out.length>=12)break;}
+    return out;};
+const normChallenge=(d)=>isRecord(d)?{code:safeText(d.code,64).trim()}:null;
+const normPercent=(v)=>{const n=clampNum(v,1,90);
+    return n===null?null:Math.round(n);};
+const normSent=(v)=>clampInt(v,0,1000000000,0);
+
 const fmtDate = (iso) => {
-    if (!iso) return "";
+    if (typeof iso !== "string" && typeof iso !== "number") return "";
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? "" : d.toLocaleString();
 };
 
 const inputCls = "w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3";
-const primaryBtn = "w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60 min-h-11";
-const ghostBtn = "w-full border border-[var(--border)] text-[var(--text)] rounded-xl py-2.5 font-black disabled:opacity-60 min-h-11";
+const primaryBtn = "w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60 min-h-[48px]";
+const ghostBtn = "w-full border border-[var(--border)] text-[var(--text)] rounded-xl py-2.5 font-black disabled:opacity-60 min-h-[48px]";
 
 
 export function TrustDetailBlocks({ listing }) {
-    const possession = possessionFresh(listing)
-        ? listing.possession : null;
-    const minOffer = listing?.min_offer;
-    const verification = listing?.seller_verification;
+    const safeListing = isRecord(listing) ? listing : {};
+    const possession = possessionFresh(safeListing)
+        ? normPossession(safeListing.possession) : null;
+    const minOffer = normMinOffer(safeListing.min_offer);
+    const levels = isRecord(safeListing.seller_verification)
+        ? normLevels(safeListing.seller_verification.levels) : [];
+    const verification = levels.length ? { levels } : null;
     if (!possession && !minOffer && !verification) return null;
     return (
         <div className="space-y-3">
@@ -39,8 +84,9 @@ export function TrustDetailBlocks({ listing }) {
                         <Camera className="w-4 h-4 text-emerald-600" />
                         {tr("صورة حيازة حديثة بتحدي رمز")}
                     </h3>
+                    {possession.photo_url && (
                     <img src={possession.photo_url} alt="" loading="lazy" decoding="async" width={800} height={512}
-                        className="w-full max-h-64 object-cover rounded-xl mb-2" />
+                        className="w-full max-h-64 object-cover rounded-xl mb-2" />)}
                     <p className="text-sm text-[var(--text-muted)]">
                         {tr("صوّر البائع السلعة بجانب رمز لمرة واحدة بتاريخ")}
                         {" "}{fmtDate(possession.completed_at)}
@@ -61,7 +107,7 @@ export function TrustDetailBlocks({ listing }) {
                     <p className="text-sm text-[var(--text-muted)]">
                         {tr("العروض الأقل من")}{" "}
                         <b className="text-[var(--text)]">
-                            {Number(minOffer.amount).toLocaleString()}
+                            {minOffer.amount.toLocaleString()}
                             {" "}{minOffer.currency_code || ""}</b>
                         {" "}{tr("تُرفض تلقائيًا دون إزعاج البائع.")}
                     </p>
@@ -74,20 +120,20 @@ export function TrustDetailBlocks({ listing }) {
                         {tr("مستويات توثيق البائع")}
                     </h3>
                     <ul className="text-sm space-y-1.5">
-                        {(verification.levels || []).map((level) => (
+                        {verification.levels.map((level) => (
                             <li key={level.key}
                                 className="flex flex-wrap gap-2">
                                 <span className="font-black text-[var(--text)]">
-                                    {tr(labelOf(
+                                    {tr(safeText(labelOf(
                                         VERIFICATION_LEVEL_LABELS,
-                                        level.key) || level.key)}:
+                                        level.key), 120) || level.key)}:
                                 </span>
                                 <span className={level.status === "verified"
                                     ? "text-emerald-600 font-bold"
                                     : "text-[var(--text-muted)]"}>
-                                    {tr(labelOf(
+                                    {tr(safeText(labelOf(
                                         VERIFICATION_STATUS_LABELS,
-                                        level.status) || level.status)}
+                                        level.status), 120) || level.status)}
                                 </span>
                                 {level.key === "licence"
                                     && level.number_masked && (
@@ -105,6 +151,7 @@ export function TrustDetailBlocks({ listing }) {
 }
 
 function Modal({ title, onClose, children }) {
+    title = safeText(title, 200);
     return (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-3"
             role="dialog" aria-modal="true" aria-label={title}>
@@ -112,7 +159,7 @@ function Modal({ title, onClose, children }) {
                 <div className="flex items-center justify-between mb-3">
                     <h3 className="font-black text-[var(--text)]">{title}</h3>
                     <button type="button" onClick={onClose}
-                        className="text-[var(--text-muted)] text-xl min-w-11 min-h-11"
+                        className="text-[var(--text-muted)] text-xl min-w-[48px] min-h-[48px]"
                         aria-label={tr("إغلاق")}>×</button>
                 </div>
                 {children}
@@ -127,8 +174,9 @@ async function uploadPossessionPhoto(file) {
     fd.append("folder", "listings");
     fd.append("resource_type", "image");
     const { data: out } = await api.post("/media/upload", fd);
-    if (!out.url) throw new Error("upload_failed");
-    return out.url;
+    const url = safeUrl(isRecord(out) ? out.url : "");
+    if (!url) throw new Error("upload_failed");
+    return url;
 }
 
 export function PossessionAction({ listing }) {
@@ -136,59 +184,70 @@ export function PossessionAction({ listing }) {
     const [challenge, setChallenge] = useState(null);
     const [photoUrl, setPhotoUrl] = useState("");
     const [busy, setBusy] = useState(false);
-    if (listing.status !== "active") return null;
+    const busyRef = useRef(false);
+    const safeListing = isRecord(listing) ? listing : {};
+    const listingId = safeId(safeListing.id);
+    if (safeListing.status !== "active" || !listingId) return null;
 
     const start = async () => {
+        if (busyRef.current) return;
+        busyRef.current = true;
         setBusy(true);
         try {
             const { data } = await api.post(
-                `/listings/${listing.id}/possession-challenge`, {});
-            setChallenge(data);
+                `/listings/${encodeURIComponent(listingId)}/possession-challenge`, {});
+            setChallenge(normChallenge(data));
         } catch (err) {
             toast.error(formatApiError(err.response?.data?.detail)
                 || tr("تعذر بدء التحدي"));
-        } finally { setBusy(false); }
+        } finally { busyRef.current = false; setBusy(false); }
     };
 
     const complete = async (e) => {
         e.preventDefault();
+        const code = safeText(challenge?.code, 64).trim();
+        const safePhotoUrl = safeUrl(photoUrl);
+        if (!code || !safePhotoUrl || busyRef.current) return;
+        busyRef.current = true;
         setBusy(true);
         try {
             await api.post(
-                `/listings/${listing.id}/possession-challenge/complete`,
-                { code: challenge.code, photo_url: photoUrl });
+                `/listings/${encodeURIComponent(listingId)}/possession-challenge/complete`,
+                { code, photo_url: safePhotoUrl });
             toast.success(tr("ظهرت شارة الحيازة الحديثة على إعلانك"));
             setOpen(false);
             window.location.reload();
         } catch (err) {
             toast.error(formatApiError(err.response?.data?.detail)
                 || tr("تعذر إكمال التحدي"));
-        } finally { setBusy(false); }
+        } finally { busyRef.current = false; setBusy(false); }
     };
 
     return (
         <>
             <button type="button" onClick={() => setOpen(true)}
-                className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-11">
+                className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-[48px]">
                 <Camera className="w-3 h-3" />
                 {tr("تحدي الحيازة بالصورة")}
             </button>
-            {possessionFresh(listing) && (
+            {possessionFresh(safeListing) && (
                 <button type="button" disabled={busy}
                     onClick={async () => {
+                        if (busyRef.current) return;
+                        busyRef.current = true;
                         setBusy(true);
                         try {
                             await api.delete(
-                                `/listings/${listing.id}/possession-challenge`);
+                                `/listings/${encodeURIComponent(listingId)}/possession-challenge`);
                             toast.success(tr("تم التحديث"));
                             window.location.reload();
                         } catch (err) {
                             toast.error(formatApiError(
                                 err.response?.data?.detail)
                                 || tr("تعذر التحديث"));
-                        } finally { setBusy(false); }
+                        } finally { busyRef.current = false; setBusy(false); }
                     }}
-                    className="bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-11">
+                    className="bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-[48px]">
                     {tr("إلغاء شارة الحيازة")}
                 </button>
             )}
@@ -218,23 +277,25 @@ export function PossessionAction({ listing }) {
                                     className="mt-1 w-full text-sm"
                                     onChange={async (e) => {
                                         const file = e.target.files?.[0];
-                                        if (!file) return;
+                                        if (!file || busyRef.current
+                                            || (file.type && !file.type.startsWith("image/"))) return;
+                                        busyRef.current = true;
                                         setBusy(true);
                                         try {
                                             setPhotoUrl(
                                                 await uploadPossessionPhoto(file));
                                         } catch (_) {
                                             toast.error(tr("تعذر رفع الصورة — الصق رابطها بدلًا من ذلك"));
-                                        } finally { setBusy(false); }
+                                        } finally { busyRef.current = false; setBusy(false); }
                                     }} />
                             </label>
                             <input dir="ltr" value={photoUrl}
-                                onChange={(e) => setPhotoUrl(e.target.value)}
+                                onChange={(e) => setPhotoUrl(e.target.value.slice(0, 2000))}
                                 placeholder="https://…"
                                 aria-label={tr("رابط الصورة")}
                                 className={inputCls} />
                             <button type="submit"
-                                disabled={busy || !photoUrl}
+                                disabled={busy || !safeUrl(photoUrl)}
                                 className={primaryBtn}>
                                 {tr("إرسال الصورة وإظهار الشارة")}</button>
                         </form>
@@ -250,32 +311,39 @@ export function OfferToInterestedAction({ listing }) {
     const [percent, setPercent] = useState(10);
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
-    if (listing.status !== "active"
-        || (listing.listing_mode || "standard") !== "standard"
-        || !listing.price) return null;
+    const busyRef = useRef(false);
+    const safeListing = isRecord(listing) ? listing : {};
+    const listingId = safeId(safeListing.id);
+    const price = clampNum(safeListing.price, 0, 1000000000000);
+    if (safeListing.status !== "active"
+        || (safeText(safeListing.listing_mode, 32) || "standard") !== "standard"
+        || !listingId || price === null || price <= 0) return null;
 
     const submit = async (e) => {
         e.preventDefault();
+        const discount = normPercent(percent);
+        if (discount === null || busyRef.current) return;
+        busyRef.current = true;
         setBusy(true);
         try {
             const { data } = await api.post(
-                `/listings/${listing.id}/offer-to-interested`, {
-                    discount_percent: Number(percent),
-                    message,
+                `/listings/${encodeURIComponent(listingId)}/offer-to-interested`, {
+                    discount_percent: discount,
+                    message: safeText(message, 500),
                 });
             toast.success(
-                `${tr("أُرسل العرض إلى المهتمين")}: ${data.sent}`);
+                `${tr("أُرسل العرض إلى المهتمين")}: ${normSent(data?.sent)}`);
             setOpen(false);
         } catch (err) {
             toast.error(formatApiError(err.response?.data?.detail)
                 || tr("تعذر إرسال العرض"));
-        } finally { setBusy(false); }
+        } finally { busyRef.current = false; setBusy(false); }
     };
 
     return (
         <>
             <button type="button" onClick={() => setOpen(true)}
-                className="bg-[var(--primary)]/10 hover:bg-[var(--primary)]/20 text-[var(--primary)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-11">
+                className="bg-[var(--primary)]/10 hover:bg-[var(--primary)]/20 text-[var(--primary)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-[48px]">
                 <HandCoins className="w-3 h-3" />
                 {tr("عرض خاص للمهتمين")}
             </button>
@@ -295,7 +363,7 @@ export function OfferToInterestedAction({ listing }) {
                         </label>
                         <textarea aria-label={tr("رسالة للمهتمين (اختياري — دون بيانات تواصل)")} rows={2} maxLength={500}
                             value={message}
-                            onChange={(e) => setMessage(e.target.value)}
+                            onChange={(e) => setMessage(e.target.value.slice(0, 500))}
                             placeholder={tr("رسالة للمهتمين (اختياري — دون بيانات تواصل)")}
                             className={inputCls} />
                         <button type="submit" disabled={busy}

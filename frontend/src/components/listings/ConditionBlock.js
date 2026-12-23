@@ -67,11 +67,34 @@ const TONE_DOT = {
     bad: "bg-[var(--danger)]",
 };
 
+
+// Malformed-payload guards: grade/badge/tone/key lookups must not leak
+// prototype members ("constructor") and rows are not trusted shapes.
+const isRecord=(v)=>Boolean(v)&&typeof v==="object"&&!Array.isArray(v);
+const safeText=(v,cap)=>{const t=typeof v==="string"?v:(typeof v==="number"&&Number.isFinite(v)?String(v):"");return t.slice(0,cap);};
+const has=(map,k)=>typeof k==="string"&&Object.prototype.hasOwnProperty.call(map,k);
+const gradeKey=(g)=>has(GRADE_LABELS,g)?g:null;
+const badgeKey=(b)=>has(BADGE_LABELS,b)?b:null;
+const toneKey=(t)=>has(TONE_DOT,t)?t:"neutral";
+const clampInt=(v,lo,hi,fb)=>{const n=typeof v==="string"&&v.trim()?Number(v):v;return typeof n==="number"&&Number.isFinite(n)?Math.min(hi,Math.max(lo,Math.floor(n))):fb;};
+const normBadges=(v,cap=12)=>{
+    if(!Array.isArray(v))return[];
+    const seen=new Set(),out=[];
+    for(const b of v){const k=badgeKey(b);if(!k||seen.has(k))continue;
+        seen.add(k);out.push(k);if(out.length>=cap)break;}
+    return out;};
+const normConditionBlock=(b)=>{
+    const r=isRecord(b)?b:{};
+    return{grade:gradeKey(r.grade),badges:normBadges(r.badges),
+        declared_not_verified:Boolean(r.declared_not_verified),
+        items:Array.isArray(r.items)?r.items:[]};};
+
 const isEG = (countryCode) => String(countryCode || "").toUpperCase() === "EG";
 
 export function conditionBadgeLabelKey(badge, countryCode) {
-    if (isEG(countryCode) && BADGE_LABELS_EG[badge]) return BADGE_LABELS_EG[badge];
-    return BADGE_LABELS[badge] || null;
+    if (!badgeKey(badge)) return null;
+    if (isEG(countryCode) && has(BADGE_LABELS_EG, badge)) return BADGE_LABELS_EG[badge];
+    return BADGE_LABELS[badge];
 }
 
 /** Every Arabic key this module can render (i18n coverage test). */
@@ -86,14 +109,10 @@ export function allConditionLabelKeys() {
 
 /** Lean card chips: grade first, then top badges (cap 3 total). */
 export function conditionCardChips(block) {
-    if (!block || typeof block !== "object") return [];
+    const safe = normConditionBlock(block);
     const chips = [];
-    if (block.grade && GRADE_LABELS[block.grade]) {
-        chips.push({ kind: "grade", key: block.grade });
-    }
-    (Array.isArray(block.badges) ? block.badges : [])
-        .filter((b) => BADGE_LABELS[b])
-        .slice(0, chips.length ? 2 : 3)
+    if (safe.grade) chips.push({ kind: "grade", key: safe.grade });
+    safe.badges.slice(0, chips.length ? 2 : 3)
         .forEach((b) => chips.push({ kind: "badge", key: b }));
     return chips;
 }
@@ -104,35 +123,52 @@ export function conditionCardChips(block) {
  * `labelKey` is set only for the fallback path (needs tr()).
  */
 export function resolveConditionRows(block, specRows) {
-    const items = Array.isArray(block?.items) ? block.items : [];
-    const byKey = new Map((specRows || []).map((r) => [r.key, r]));
-    return items.map((item) => {
-        const spec = byKey.get(item.key);
-        let value = spec?.value;
-        if (value == null || value === "") {
-            value = item.key === "battery_health"
-                ? `${item.value}%`
-                : String(item.value ?? "").replace(/_/g, " ");
-        } else if (item.key === "battery_health" && !String(value).includes("%")) {
-            value = `${value}%`;
+    const items = normConditionBlock(block).items;
+    const byKey = new Map();
+    for (const r of (Array.isArray(specRows) ? specRows : [])) {
+        if (!isRecord(r)) continue;
+        const k = safeText(r.key, 64).trim();
+        if (k && !byKey.has(k)) byKey.set(k, r);
+    }
+    const seen = new Set(), out = [];
+    for (const item of items) {
+        if (out.length >= 30) break;
+        if (!isRecord(item)) continue;
+        const key = safeText(item.key, 64).trim();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const spec = byKey.get(key);
+        const specLabel = safeText(spec?.label, 120).trim();
+        const specValue = safeText(spec?.value, 200);
+        let value;
+        if (key === "battery_health") {
+            const raw = specValue !== "" ? specValue : safeText(item.value, 200);
+            value = `${clampInt(String(raw).replace("%", ""), 0, 100, 0)}%`;
+        } else if (specValue !== "") {
+            value = specValue;
+        } else {
+            value = safeText(item.value, 200).replace(/_/g, " ");
         }
-        return {
-            key: item.key,
-            tone: item.tone,
-            label: spec?.label || null,
-            labelKey: spec?.label ? null : (CONDITION_KEY_LABELS[item.key] || null),
-            value: String(value),
-        };
-    });
+        out.push({
+            key,
+            tone: toneKey(item.tone),
+            label: specLabel || null,
+            labelKey: specLabel ? null
+                : (has(CONDITION_KEY_LABELS, key) ? CONDITION_KEY_LABELS[key] : null),
+            value,
+        });
+    }
+    return out;
 }
 
 function GradeChip({ grade, small = false }) {
-    if (!grade || !GRADE_LABELS[grade]) return null;
+    const g = gradeKey(grade);
+    if (!g) return null;
     return (
-        <span data-testid={`condition-grade-${grade}`}
-            className={`inline-flex items-center gap-1 rounded-full border font-arabic font-black ${GRADE_STYLE[grade]} ${small ? "px-1.5 py-px text-[9px]" : "px-2.5 py-1 text-xs"}`}>
+        <span data-testid={`condition-grade-${g}`}
+            className={`inline-flex items-center gap-1 rounded-full border font-arabic font-black ${GRADE_STYLE[g]} ${small ? "px-1.5 py-px text-xs" : "px-2.5 py-1 text-xs"}`}>
             <ShieldCheck className={small ? "w-2.5 h-2.5" : "w-3.5 h-3.5"} />
-            {tr(GRADE_LABELS[grade])}
+            {tr(GRADE_LABELS[g])}
         </span>
     );
 }
@@ -142,7 +178,7 @@ function BadgeChip({ badge, countryCode, small = false }) {
     if (!labelKey) return null;
     return (
         <span data-testid={`condition-badge-${badge}`}
-            className={`inline-flex items-center rounded-full border border-[var(--primary)]/30 bg-[var(--primary)]/10 text-[var(--primary)] font-arabic font-bold ${small ? "px-1.5 py-px text-[9px]" : "px-2.5 py-1 text-xs"}`}>
+            className={`inline-flex items-center rounded-full border border-[var(--primary)]/30 bg-[var(--primary)]/10 text-[var(--primary)] font-arabic font-bold ${small ? "px-1.5 py-px text-xs" : "px-2.5 py-1 text-xs"}`}>
             {tr(labelKey)}
         </span>
     );
@@ -163,7 +199,7 @@ export function ConditionBadgeRow({ block, countryCode }) {
                 ? <GradeChip key={`g-${chip.key}`} grade={chip.key} small />
                 : <BadgeChip key={`b-${chip.key}`} badge={chip.key} countryCode={countryCode} small />)}
             <span data-testid="condition-declared-qualifier"
-                className="text-[9px] font-arabic-body text-[var(--text-muted)]">
+                className="text-xs font-arabic-body text-[var(--text-muted)]">
                 {tr("حسب إعلان البائع")}
             </span>
         </div>
@@ -174,8 +210,8 @@ export function ConditionBadgeRow({ block, countryCode }) {
 export default function ConditionBlock({ block, countryCode, specRows }) {
     const rows = resolveConditionRows(block, specRows);
     if (!rows.length) return null;
-    const badges = (Array.isArray(block.badges) ? block.badges : [])
-        .filter((b) => BADGE_LABELS[b]);
+    const safeBlock = normConditionBlock(block);
+    const badges = safeBlock.badges;
     return (
         <div data-testid="condition-block"
             className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
@@ -183,7 +219,7 @@ export default function ConditionBlock({ block, countryCode, specRows }) {
                 <h2 className="font-arabic font-bold text-lg text-[var(--text)] me-auto">
                     {tr("الحالة والفحص المعلنة")}
                 </h2>
-                <GradeChip grade={block.grade} />
+                <GradeChip grade={safeBlock.grade} />
                 {badges.map((b) => (
                     <BadgeChip key={b} badge={b} countryCode={countryCode} />
                 ))}
@@ -202,9 +238,9 @@ export default function ConditionBlock({ block, countryCode, specRows }) {
                     </div>
                 ))}
             </div>
-            {block.declared_not_verified && (
+            {safeBlock.declared_not_verified && (
                 <p data-testid="condition-disclaimer"
-                    className="mt-3 flex items-start gap-1.5 text-[11px] text-[var(--text-muted)] font-arabic-body leading-relaxed">
+                    className="mt-3 flex items-start gap-1.5 text-xs text-[var(--text-muted)] font-arabic-body leading-relaxed">
                     <Info className="w-3.5 h-3.5 shrink-0 mt-px" />
                     {tr("معلنة من البائع — غير موثقة من المنصة")}
                 </p>
