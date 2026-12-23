@@ -1,7 +1,7 @@
 // Country-isolated currency labelling (web).
 //
 // A listing/deal whose payload omits its currency must NEVER inherit
-// another country's currency (the old `|| "ر.س"` fallback labelled
+// another country's currency (the old `|| "ر.س"` fallback labelled // i18n-data: currency symbol (data, not UI copy)
 // Egyptian/Gulf listings as Saudi riyals). Resolution order:
 //   1. an explicit string currency label/code on the record,
 //   2. the symbol for the record's own supported country_code,
