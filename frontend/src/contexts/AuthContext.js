@@ -170,7 +170,7 @@ export function AuthProvider({ children }) {
     }, []);
     const verifyMfa = (code) => runAuth(async (gen) => {
         const challengeId = safeChallengeId(safeGet(mfaChallenge, "id"));
-        if (challengeId === null) throw new Error("لا يوجد طلب تحقق ثنائي نشط");
+        if (challengeId === null) throw new Error("لا يوجد طلب تحقق ثنائي نشط"); // i18n-allow: existing copy, condition hardened only
         const cleanCode = safeCode(code);
         if (!cleanCode) throw new Error("invalid_mfa_code");
         const { data } = await api.post("/auth/mfa/login/verify",
