@@ -90,6 +90,10 @@ export default function ListingDetailScreen({
   const [fav, setFav] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [numberShown, setNumberShown] = useState(false);
+  // Seller number obtained ONLY from the authenticated, audited
+  // reveal-contact endpoint -- never from the detail payload.
+  const [revealedPhone, setRevealedPhone] = useState("");
+  const [revealBusy, setRevealBusy] = useState(false);
   const [offerOpen, setOfferOpen] = useState(false);
   const [showViewing, setShowViewing] = useState(false);
   const [offerVal, setOfferVal] = useState("");
@@ -112,6 +116,10 @@ export default function ListingDetailScreen({
   const [commentsY, setCommentsY] = useState(null);
   const [questionsY, setQuestionsY] = useState(null);
   const { width: SCREEN_W } = useWindowDimensions();
+  useEffect(() => {
+    setRevealedPhone("");
+    setNumberShown(false);
+  }, [id]);
   useEffect(() => {
     (async () => {
       try {
@@ -272,8 +280,13 @@ export default function ListingDetailScreen({
     TR: "+90", PK: "+92", IN: "+91", BD: "+880", ID: "+62", MY: "+60",
     US: "+1", GB: "+44", FR: "+33",
   };
+  const _payloadPhone = listing.show_phone !== false
+    ? (listing.contact_phone || listing.seller?.phone_full || "") : "";
   const _normalizedPhone = (() => {
-    const raw = (listing.seller?.phone_full || "").trim();
+    // Non-owner: payload number (if a legacy API still sends one) is
+    // existence-only and is discarded; only the reveal response (or
+    // the owner's own number) may be dialled/shown.
+    const raw = (revealedPhone || (isOwner ? _payloadPhone : "") || "").trim();
     if (!raw) return "";
     if (raw.startsWith("+")) return raw;
     // Strip leading ISO code if present (e.g. "SA501234567" → "501234567")
@@ -283,8 +296,6 @@ export default function ListingDetailScreen({
     const cc = (listing.seller?.country_code || listing.country_code || "SA").toUpperCase();
     return `${_DIAL[cc] || "+966"}${raw.replace(/^0+/, "")}`;
   })();
-  const call = () => _normalizedPhone && Linking.openURL(`tel:${_normalizedPhone}`).catch(() => {});
-  const wa = () => _normalizedPhone && Linking.openURL(`https://wa.me/${_normalizedPhone.replace("+", "")}?text=${encodeURIComponent(`${t("مرحباً بخصوص:")} ${listing.title}`)}`).catch(() => {});
   const shareAd = async () => {
     try {
       let url = `${SITE_URL}/listing/${listing.slug || listing.id}`;
@@ -503,7 +514,10 @@ export default function ListingDetailScreen({
   const sellerHeading = isSeekerListing(listing)
     ? t("معلومات الباحث عن عمل")
     : isJobListing(listing) ? t("معلومات جهة التوظيف") : t("معلومات البائع");
-  const showPhone = listing.show_phone !== false && !!_normalizedPhone;
+  const showPhone = listing.show_phone !== false && !isOwner && (
+    listing.seller?.has_phone === true
+    || listing.seller?.phone_reveal_available === true
+    || !!_payloadPhone || !!revealedPhone);
   // Guest gate (plan phase 1): publish/contact/comment/reveal need
   // an account; stash the pending action so login resumes here
   // instead of dropping the intent (guestGate.js, #397).
@@ -514,6 +528,41 @@ export default function ListingDetailScreen({
     if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {});
     navigation.navigate("Login");
     return true;
+  };
+  const revealNumber = async () => {
+    if (gateGuest("reveal_number")) return "";
+    if (_normalizedPhone) { setNumberShown(true); return _normalizedPhone; }
+    if (revealBusy) return "";
+    setRevealBusy(true);
+    try {
+      const { data } = await api.post(
+        `/listings/${listing.id}/reveal-contact`, null,
+        { params: { country_code: listing.country_code } });
+      const num = typeof data?.phone === "string" ? data.phone : "";
+      if (!num) throw new Error("contact_unavailable");
+      setRevealedPhone(num);
+      setNumberShown(true);
+      return num;
+    } catch (e) {
+      Alert.alert(t("خطأ"), e?.response?.data?.detail || t("تعذر التحديث"));
+      return "";
+    } finally { setRevealBusy(false); }
+  };
+  const _dialable = (num) => {
+    const raw = String(num || "").trim();
+    if (raw.startsWith("+")) return raw;
+    const m = raw.match(/^([A-Z]{2})(.+)$/);
+    if (m && _DIAL[m[1]]) return `${_DIAL[m[1]]}${m[2].replace(/^0+/, "")}`;
+    const cc = (listing.seller?.country_code || listing.country_code || "SA").toUpperCase();
+    return `${_DIAL[cc] || "+966"}${raw.replace(/^0+/, "")}`;
+  };
+  const call = async () => {
+    const num = await revealNumber();
+    if (num) Linking.openURL(`tel:${_dialable(num)}`).catch(() => {});
+  };
+  const wa = async () => {
+    const num = await revealNumber();
+    if (num) Linking.openURL(`https://wa.me/${_dialable(num).replace("+", "")}?text=${encodeURIComponent(`${t("مرحباً بخصوص:")} ${listing.title}`)}`).catch(() => {});
   };
   const openChat = () => {
     if (gateGuest("contact")) return;
@@ -719,9 +768,9 @@ export default function ListingDetailScreen({
                             <MoreHorizontal size={18} color={palette.primary} />
                         </TouchableOpacity>
                     </View>}
-                {!isOwner && showPhone && <TouchableOpacity onPress={() => { if (!gateGuest("reveal_number")) setNumberShown(true); }} style={styles.moreBtn} testID="mobile-show-number-btn">
+                {!isOwner && showPhone && <TouchableOpacity onPress={() => revealNumber()} disabled={revealBusy} style={styles.moreBtn} testID="mobile-show-number-btn">
                         <Phone size={14} color={palette.primary} />
-                        <Text style={styles.moreBtnText}>{numberShown ? _normalizedPhone : t("إظهار الرقم")}</Text>
+                        <Text style={styles.moreBtnText}>{numberShown && _normalizedPhone ? _normalizedPhone : t("إظهار الرقم")}</Text>
                     </TouchableOpacity>}
                 {moreOpen && <View style={styles.moreRow}>
                         <TouchableOpacity onPress={shareAd} style={styles.moreBtn} testID="mobile-share-btn">
