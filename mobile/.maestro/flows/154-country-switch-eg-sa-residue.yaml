@@ -19,34 +19,81 @@ appId: com.harajplus.app
     visible:
       id: "settings-screen"
     timeout: 60000
+# Centre the switcher before tapping: scrollUntilVisible alone can
+# stop with the row at the bottom edge (same failure class as flow
+# 03's listing-card), and after a country is picked the settings
+# list re-renders/scroll resets, so re-scroll before EVERY tap.
 - scrollUntilVisible:
     element:
       id: "mobile-country-switcher-settings"
     direction: DOWN
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: "mobile-country-switcher-settings"
+- extendedWaitUntil:
+    visible:
+      id: "country-opt-EG"
     timeout: 60000
 - tapOn:
-    id: "mobile-country-switcher-settings"
-- waitForAnimationToEnd
-- tapOn:
     id: "country-opt-EG"
-    optional: true
 - waitForAnimationToEnd
-# Switch EG -> SA
-- tapOn:
-    id: "mobile-country-switcher-settings"
-- waitForAnimationToEnd
+# Switch EG -> SA (sheet closed on pick; switcher may be below fold)
 - scrollUntilVisible:
     element:
-      id: "country-opt-SA"
+      id: "mobile-country-switcher-settings"
     direction: DOWN
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: "mobile-country-switcher-settings"
+- extendedWaitUntil:
+    visible:
+      id: "country-opt-SA"
     timeout: 60000
 - tapOn:
     id: "country-opt-SA"
 - waitForAnimationToEnd
 - takeScreenshot: country-sa-settings
-# Home must reload scoped to SA, no crash, no guest gate
-- tapOn:
-    id: "tab-HomeTab"
+# Home must reload scoped to SA, no crash, no guest gate.
+# Settings is a stack screen over Main: FloatingTabBar (tab-*) only
+# renders on tab screens, so tab-HomeTab does not exist here, and
+# HomeTab's deep-link path is "" (no harajplus://home route in
+# App.js linking). Back pops Settings onto the Main tabs instead.
+# Android hardware Back does not exist on iOS (411 static checker
+# fails ungated Back in guest flows): gate it, iOS edge-swipe pops
+# the native stack instead.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 0%, 50%
+          end: 80%, 50%
+- runFlow:
+    when:
+      visible:
+        id: "settings-screen"
+    commands:
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - pressKey: Back
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - swipe:
+                start: 0%, 50%
+                end: 80%, 50%
 - extendedWaitUntil:
     visible:
       id: "home-search-box"

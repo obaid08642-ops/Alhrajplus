@@ -23,15 +23,46 @@ appId: com.harajplus.app
     id: "ai-reset-btn"
 - tapOn:
     id: "ai-input"
-- inputText: "مرحبا"
+# ASCII input (flow 77 proven): Arabic inputText depends on the
+# emulator IME and can land empty, leaving ai-send-btn disabled
+# (disabled={busy || !input.trim()}) so no message is ever sent.
+- inputText: "test"
+- extendedWaitUntil:
+    visible:
+      text: "test"
+    timeout: 15000
+    optional: true
 - hideKeyboard:
     optional: true
+- waitForAnimationToEnd
 - tapOn:
     id: "ai-send-btn"
 - extendedWaitUntil:
     visible:
       id: "ai-reset-btn"
     timeout: 30000
+    optional: true
+# One bounded retry if the send tap landed while the keyboard was
+# still dismissing / input had not registered; asserts unchanged.
+- runFlow:
+    when:
+      notVisible:
+        id: "ai-reset-btn"
+    commands:
+      - tapOn:
+          id: "ai-input"
+          optional: true
+      - inputText: "test"
+      - hideKeyboard:
+          optional: true
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "ai-send-btn"
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "ai-reset-btn"
+    timeout: 60000
 - takeScreenshot: guest-ai-reset-before
 - tapOn:
     id: "ai-reset-btn"
