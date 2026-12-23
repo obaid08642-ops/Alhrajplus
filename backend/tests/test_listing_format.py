@@ -110,3 +110,17 @@ def test_auction_match_clause_covers_legacy_shapes():
     assert {"custom_fields.is_auction": True,
             "listing_format": {"$nin": ["standard", "story"]}} in clause
     assert suggested_min_increment(50) == 1.0
+
+
+def test_auction_huge_int_term_is_validation_error_not_crash():
+    # A JSON integer like 10**400 in custom_fields is a finite int, so
+    # it passes upstream non-finite checks, but float() raises
+    # OverflowError on it. It must surface as the existing numeric
+    # validation error, never an uncaught crash (500).
+    huge = 10 ** 400
+    for cf in ({"starting_bid": huge},
+               {"starting_bid": 100, "reserve_price": huge},
+               {"starting_bid": 100, "auction_duration": huge}):
+        _, _, _, _, errors = normalize_format(
+            "auction", "cars", cf, 100, [], now=NOW)
+        assert errors, cf.keys()

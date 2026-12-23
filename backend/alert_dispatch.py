@@ -48,6 +48,7 @@ this module passes template+params only, never raw strings.
 from __future__ import annotations
 
 import logging
+import math
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
@@ -163,17 +164,42 @@ def _custom_value_matches(field_key: str, wanted, listing_cf: dict) -> bool:
               if k in listing_cf and listing_cf[k] is not None]
     if not stored:
         return False
-    if isinstance(wanted, dict):  # {min, max} range
+    if isinstance(wanted, dict):  # {min, max} range (numeric or date)
+        lo, hi = wanted.get("min"), wanted.get("max")
         for value in stored:
             try:
                 num = float(value)
+                lo_num = float(lo) if lo is not None else None
+                hi_num = float(hi) if hi is not None else None
             except (TypeError, ValueError):
-                continue
-            if wanted.get("min") is not None and num < float(wanted["min"]):
-                continue
-            if wanted.get("max") is not None and num > float(wanted["max"]):
-                continue
-            return True
+                num = lo_num = hi_num = None
+            if num is not None and not math.isnan(num) and not (
+                    lo_num is not None and math.isnan(lo_num)) and not (
+                    hi_num is not None and math.isnan(hi_num)):
+                if lo_num is not None and num < lo_num:
+                    continue
+                if hi_num is not None and num > hi_num:
+                    continue
+                return True
+            # Date fields (event_date, delivery_date, ...) save the
+            # same {min, max} shape with ISO date bounds and the run
+            # path matches them as date ranges (_date_range_clause);
+            # mirror that here or such a saved search never alerts.
+            # A malformed legacy bound simply does not match — it
+            # must never crash the whole fan-out for every recipient.
+            if isinstance(value, str) and _parse_date(value) is not None and (
+                    lo is None or _parse_date(lo) is not None) and (
+                    hi is None or _parse_date(hi) is not None):
+                text = value.strip()
+                if lo is not None and text < lo.strip():
+                    continue
+                if hi is not None:
+                    hi_text = hi.strip()
+                    if len(hi_text) == 10:  # inclusive end-of-day
+                        hi_text += "T23:59:59"
+                    if text > hi_text:
+                        continue
+                return True
         return False
     wanted_values = wanted if isinstance(wanted, (list, tuple)) else [wanted]
     for want in wanted_values:
@@ -212,11 +238,21 @@ def saved_search_matches(saved: dict, listing: dict,
             return False
         try:
             price = float(price)
+            min_price = (float(saved["min_price"])
+                         if saved.get("min_price") is not None else None)
+            max_price = (float(saved["max_price"])
+                         if saved.get("max_price") is not None else None)
         except (TypeError, ValueError):
+            # A malformed legacy bound must not crash the fan-out
+            # for every other saved search; it just never matches.
             return False
-        if saved.get("min_price") is not None and price < float(saved["min_price"]):
+        if math.isnan(price) or (
+                min_price is not None and math.isnan(min_price)) or (
+                max_price is not None and math.isnan(max_price)):
             return False
-        if saved.get("max_price") is not None and price > float(saved["max_price"]):
+        if min_price is not None and price < min_price:
+            return False
+        if max_price is not None and price > max_price:
             return False
     custom = saved.get("custom_fields") or {}
     if isinstance(custom, dict) and custom:

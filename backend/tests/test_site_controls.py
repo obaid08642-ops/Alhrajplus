@@ -53,3 +53,17 @@ def test_public_banner_gating():
     b = public_banner({"enabled": True, "text_ar": "صيانة الليلة", "level": "warning", "url": "https://x"})
     assert b["text_ar"] == "صيانة الليلة" and b["level"] == "warning"
     assert public_banner({"enabled": True, "text_en": "Hi", "level": "weird"})["level"] == "info"
+
+
+def test_public_banner_drops_backslash_and_whitespace_url_smuggling():
+    # Legacy stored documents predate the write gate; the public
+    # payload is the defense-in-depth layer and must not serve a
+    # URL browsers normalize into a protocol-relative jump.
+    for bad in ("/\\evil.example/phish", "/\\/evil.example",
+                "/\t/evil.example", "/\n/evil.example",
+                "https://ok.example\\@evil.example"):
+        b = public_banner({"enabled": True, "text_en": "Hi", "url": bad})
+        assert b["url"] == "", bad
+    for good in ("https://ok.example/x", "/listings?c=SA", "/"):
+        b = public_banner({"enabled": True, "text_en": "Hi", "url": good})
+        assert b["url"] == good, good

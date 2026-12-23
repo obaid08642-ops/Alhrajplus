@@ -208,3 +208,20 @@ def test_create_legacy_category_pair_still_works(create_db):
         {"id": "u1", "country_code": "SA", "role": "user"}))
     assert created["subcategory"] == "apartment"
     assert created["custom_fields"]["deal_type"] == "rent"
+
+
+def test_huge_int_number_field_is_validation_error_not_crash():
+    # math.isfinite(10**400) raises OverflowError; a huge JSON integer
+    # in a number custom_field must surface as a 422 validation error,
+    # never an uncaught crash (500).
+    out, errors = validate_custom_fields(
+        "cars", "cars_used", {"year": 10 ** 400})
+    assert errors and "year" in errors[0]
+    assert "year" not in out
+    # Normal / non-finite behaviour unchanged.
+    out, errors = validate_custom_fields(
+        "cars", "cars_used", {"year": 2020})
+    assert errors == [] and out["year"] == 2020
+    _, errors = validate_custom_fields(
+        "cars", "cars_used", {"year": float("inf")})
+    assert errors

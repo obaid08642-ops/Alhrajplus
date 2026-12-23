@@ -146,9 +146,18 @@ def public_banner(settings: dict | None) -> dict:
         return {}
     url = str(settings.get("url") or "").strip()[:300]
     # Defense in depth (round 9): only https or in-app relative
-    # links are ever served publicly, whatever was stored.
-    if url and not (url.startswith("https://")
-                    or (url.startswith("/") and not url.startswith("//"))):
+    # links are ever served publicly, whatever was stored. Mirror
+    # the write gate (_validate_deep_url): whitespace/control/
+    # backslash anywhere is dropped, because browsers strip
+    # tabs/newlines and treat "\" as "/" in special-scheme URLs,
+    # so "/\evil.example" and "/<tab>/evil.example" in a legacy
+    # stored document would normalize to a protocol-relative
+    # jump off-site despite passing the prefix check below.
+    if url and (any(ch.isspace() or ord(ch) < 32 or ch == "\\"
+                    for ch in url)
+                or not (url.startswith("https://")
+                        or (url.startswith("/")
+                            and not url.startswith("//")))):
         url = ""
     return {
         "text_ar": text_ar,

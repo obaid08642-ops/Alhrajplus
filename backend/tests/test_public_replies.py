@@ -508,6 +508,23 @@ def test_masking_cctld_subdomain_offsite_handle_and_obfuscation():
     assert "متاح" in masked and "2022" in masked
 
 
+def test_masking_unicode_dot_links_and_emails():
+    # IDNA label separators (U+3002/U+FF61/U+FF0E/U+2024) resolve
+    # like "." in browsers; they must not smuggle a link/e-mail
+    # past masking with no flag.
+    cases = [
+        "زور evil。com/pay", "زور evil｡com/pay", "زور evil．com/pay",
+        "زور evil․com/pay", "راسلني ahmed@gmail。com",
+        "t。me/scam", "evil。example。com", "زر example.com。sa الآن",
+        "example 。 com", "ahmed at gmail 。 com",
+    ]
+    for text in cases:
+        masked, flags = qa.mask_contact_info(text)
+        assert "external_link" in flags, text
+        for leak in ("evil", "ahmed", "gmail", "example"):
+            assert leak not in masked, (text, masked)
+
+
 def test_pagination_reaches_newer_questions(monkeypatch):
     async def flow(db):
         for i in range(7):

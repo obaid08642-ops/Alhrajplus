@@ -149,3 +149,24 @@ def test_aso_doc_has_no_competitor_names():
                  "السوق المفتوح"):
         assert name not in aso.lower()
     assert "محظور عند المالك" in aso
+
+
+def test_share_urls_reject_malformed_host_port_and_backslash():
+    site = "https://example.test"
+    for bad in (r"/\evil.example/x.jpg", "https://[::1/x.jpg",
+                "https://example.com:abc/x.jpg",
+                "https://example.com:99999/x.jpg",
+                "https://example.com:0/x.jpg",
+                "https://user:pass@example.com/x.jpg",
+                "https:///x.jpg"):
+        assert seo_s5.absolute_image_url(bad, site) == \
+            f"{site}/og-image.png", bad
+        with pytest.raises(ValueError):
+            seo_s5.build_utm_url(bad, source="whatsapp")
+    assert seo_s5.absolute_image_url(
+        "https://res.cloudinary.com/a.jpg", site) == \
+        "https://res.cloudinary.com/a.jpg"
+    assert seo_s5.absolute_image_url(
+        "/uploads/a.jpg", site) == f"{site}/uploads/a.jpg"
+    assert "utm_source=whatsapp" in seo_s5.build_utm_url(
+        "https://example.test:8443/listing/x", source="whatsapp")

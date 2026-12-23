@@ -207,3 +207,22 @@ def test_sell_draft_and_trust_block():
     assert run(cf.trust_summary_for_listing(
         coll, {"user_id": "u1", "country_code": "SA",
                "custom_fields": {}})) is None
+
+
+def test_car_url_malformed_host_and_port_reject_not_crash():
+    # Malformed bracketed hosts raised uncaught ValueError (500 on
+    # write, and on read via _url_ok); invalid ports were stored.
+    for bad in ("https://[::1/car.jpg", "https://[]/car.jpg",
+                "https://img.example:99999/car.jpg",
+                "https://img.example:abc/car.jpg",
+                "https://img.example:0/car.jpg",
+                "/\\evil.example/car.jpg"):
+        with pytest.raises(cf.CarFileError):
+            cf._clean_url(bad)
+        assert cf._url_ok(bad) is False
+    assert cf._clean_url("https://img.example:8443/car.jpg")
+    assert cf._clean_url("/uploads/car.jpg") == "/uploads/car.jpg"
+    legacy = {"id": "c9", "brand": "Kia", "model": "K5", "year": 2021,
+              "photo_url": "https://[::1/car.jpg",
+              "records": [], "documents": {}}
+    assert cf.sell_draft_payload(legacy)["images"] == []

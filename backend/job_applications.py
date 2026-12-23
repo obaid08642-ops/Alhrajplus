@@ -72,13 +72,23 @@ def validate_resume_url(url: str) -> str:
     """Resume links are rendered to employers; reject anything that is
     not a plain absolute http(s) URL (userinfo phishing shapes like
     https://trusted@evil, whitespace/control smuggling)."""
-    url = (url or "").strip()
+    url = (url or "").strip() if isinstance(url, str) else ""
     if not url or len(url) > 2000 or any(
             ord(c) <= 32 or ord(c) == 127 for c in url):
         raise HTTPException(400, "resume_url must be an absolute URL")
-    parsed = urlparse(url)
-    if parsed.scheme not in ("https", "http") or not parsed.hostname \
-            or parsed.username or parsed.password:
+    try:
+        parsed = urlparse(url)
+        # Accessing .port is what validates it: urlparse alone accepts
+        # :99999 / :abc, which then store and render as a dead link.
+        # Malformed bracketed hosts (https://[::1) raise ValueError
+        # from urlparse itself — that must be a 400, never a 500, and
+        # safe_resume_url must scrub such legacy rows to None on read.
+        port = parsed.port
+        hostname = parsed.hostname
+    except ValueError:
+        raise HTTPException(400, "resume_url must be an absolute URL")
+    if parsed.scheme not in ("https", "http") or not hostname \
+            or parsed.username or parsed.password or port == 0:
         raise HTTPException(400, "resume_url must be an absolute URL")
     return url
 
