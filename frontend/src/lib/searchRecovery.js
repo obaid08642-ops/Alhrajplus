@@ -8,23 +8,64 @@
 
 const MAX_QUERY = 120;
 const MAX_RECENT = 8;
+// Bounded scans: stored/caller data is untrusted-shaped, so a huge
+// filter object, recent list or JSON blob must never be walked whole
+// on the zero-result page (millions-scale traffic, cheap per request).
+const MAX_FILTER_SCAN = 100;
+const MAX_RECENT_SCAN = 200;
+const MAX_RECENT_JSON = 65536;
+const MAX_FILTER_KEY = 64;
+
+// Guarded field read: objects with throwing getters degrade to
+// undefined instead of crashing the recovery render.
+function field(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+}
 
 function cleanQuery(value) {
     if (typeof value !== "string") return "";
-    return value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY);
+    // Cap the regex scan, strip bidi/zero-width controls (they spoof
+    // the displayed query and ride into hrefs), and drop lone
+    // surrogates left by the length slice (encodeURIComponent throws
+    // URIError on them, crashing zeroResultRecovery).
+    return value.slice(0, 4096)
+        .replace(/[\u0000-\u001f\u007f\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, " ")
+        .replace(/\s+/g, " ").trim().slice(0, MAX_QUERY)
+        .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "")
+        .trim();
 }
 
 function activeFilterKeys(filters) {
     if (!filters || typeof filters !== "object" || Array.isArray(filters)) return [];
-    return Object.keys(filters).filter((key) => {
-        const v = filters[key];
-        if (v === true) return true;
-        if (typeof v === "string") return v.trim() !== "";
-        if (typeof v === "number") return Number.isFinite(v) && v !== 0;
-        if (Array.isArray(v)) return v.length > 0;
-        if (v && typeof v === "object") return Object.keys(v).length > 0;
-        return false;
-    });
+    let keys;
+    try {
+        keys = Object.keys(filters);
+    } catch (_) {
+        return [];
+    }
+    const out = [];
+    for (const key of keys.slice(0, MAX_FILTER_SCAN)) {
+        // Huge/control/bidi key names never reach the UI or hrefs.
+        if (key.length > MAX_FILTER_KEY
+            || /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/.test(key)) continue;
+        const v = field(filters, key);
+        let active = false;
+        try {
+            if (v === true) active = true;
+            else if (typeof v === "string") active = v.slice(0, 4096).trim() !== "";
+            else if (typeof v === "number") active = Number.isFinite(v) && v !== 0;
+            else if (Array.isArray(v)) active = v.length > 0;
+            else if (v && typeof v === "object") active = Object.keys(v).length > 0;
+        } catch (_) {
+            active = false;
+        }
+        if (active) out.push(key);
+    }
+    return out;
 }
 
 // Broadening drops the last token (usually the most specific: model
@@ -40,9 +81,9 @@ export function broadenQuery(query) {
     return "";
 }
 
-export function zeroResultRecovery({ query, filters } = {}) {
-    const q = cleanQuery(query);
-    const filterKeys = activeFilterKeys(filters);
+export function zeroResultRecovery(input = {}) {
+    const q = cleanQuery(field(input, "query"));
+    const filterKeys = activeFilterKeys(field(input, "filters"));
     const broadened = broadenQuery(q);
     const actions = [];
     if (filterKeys.length) actions.push({ id: "clear_filters", filterKeys });
@@ -60,12 +101,15 @@ export function zeroResultRecovery({ query, filters } = {}) {
 export function normalizeRecentSearches(raw) {
     let list = raw;
     if (typeof raw === "string") {
+        if (raw.length > MAX_RECENT_JSON) return [];
         try { list = JSON.parse(raw); } catch (_) { return []; }
     }
     if (!Array.isArray(list)) return [];
     const seen = new Set();
     const out = [];
+    let scanned = 0;
     for (const item of list) {
+        if (++scanned > MAX_RECENT_SCAN) break;
         const q = cleanQuery(item);
         const key = q.toLowerCase();
         if (!q || seen.has(key)) continue;

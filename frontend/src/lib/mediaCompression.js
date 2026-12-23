@@ -23,6 +23,36 @@ function _pos(value) {
         && value > 0 ? value : null;
 }
 
+// Guarded field read: caller/file objects with throwing getters
+// degrade to undefined instead of crashing the publish flow.
+function _field(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+}
+
+// Sizes/durations sometimes arrive as numeric strings (form/API
+// shaped); parse those (bounded) so a "99999999" size cannot sail
+// past the byte caps just by being a string.
+function _measure(value) {
+    const n = _pos(value);
+    if (n) return n;
+    if (typeof value === "string" && value.length <= 32) {
+        return _pos(Number(value.trim()));
+    }
+    return null;
+}
+
+// MIME types are case-insensitive and may carry parameters:
+// "IMAGE/SVG+XML; charset=utf-8" is still script-bearing SVG.
+function _mime(value) {
+    if (typeof value !== "string") return null;
+    return value.slice(0, 128).trim().toLowerCase()
+        .split(";")[0].trim();
+}
+
 /** Fit w×h inside maxDim, never upscale. Null on malformed input. */
 export function fitDimensions(width, height, maxDim) {
     const w = _pos(width), h = _pos(height), max = _pos(maxDim);
@@ -49,16 +79,22 @@ export function pickFormat(webpSupported) {
  * SVG is rejected outright (script-bearing format).
  */
 export function planImage(input) {
-    const { width, height, size, type } = input || {};
-    const bytes = _pos(size);
+    const width = _field(input, "width");
+    const height = _field(input, "height");
+    const bytes = _measure(_field(input, "size"));
+    const rawType = _field(input, "type");
+    const type = _mime(rawType);
     if (bytes && bytes > MAX_IMAGE_BYTES) {
         return { action: "reject", reason: "image_too_large" };
     }
     if (type === "image/svg+xml") {
         return { action: "reject", reason: "svg_not_allowed" };
     }
-    if (typeof type === "string" && type !== ""
-        && !type.startsWith("image/")) {
+    // A present-but-non-string type is malformed, not "unknown":
+    // fail closed instead of waving it into the encoder.
+    if ((rawType !== undefined && rawType !== null && rawType !== ""
+            && type === null)
+        || (type && !type.startsWith("image/"))) {
         return { action: "reject", reason: "unsupported_type" };
     }
     const main = fitDimensions(width, height, MAX_IMAGE_DIM);
@@ -77,12 +113,11 @@ export function planImage(input) {
 
 /** Validate a picked video. -> { ok, reason } */
 export function validateVideo(input) {
-    const { size, duration } = input || {};
-    const bytes = _pos(size);
+    const bytes = _measure(_field(input, "size"));
     if (bytes && bytes > MAX_VIDEO_BYTES) {
         return { ok: false, reason: "video_too_large" };
     }
-    const secs = _pos(duration);
+    const secs = _measure(_field(input, "duration"));
     if (secs && secs > MAX_VIDEO_SECONDS) {
         return { ok: false, reason: "video_too_long" };
     }
@@ -118,13 +153,34 @@ async function _encode(bitmap, dims, quality) {
 
 function _toFile(blob, name) {
     const ext = blob.type === "image/webp" ? "webp" : "jpg";
-    const base = String(name || "image").replace(/\.[^.]*$/, "");
+    // The picked file's name is untrusted-shaped: strip path
+    // separators, control/bidi characters and leading dots, and
+    // cap the length, so the uploaded name is never a huge,
+    // hidden (".jpg") or spoofed string.
+    let base = (typeof name === "string" ? name.slice(0, 512) : "")
+        .replace(/\.[^.]*$/, "")
+        .replace(/[\\/\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, " ")
+        .replace(/\s+/g, " ").trim()
+        .replace(/^\.+/, "").slice(0, 80).trim();
+    if (!base) base = "image";
     return new File([blob], `${base}.${ext}`, { type: blob.type });
+}
+
+function _closeQuietly(bitmap) {
+    try {
+        if (bitmap && typeof bitmap.close === "function") bitmap.close();
+    } catch (_) { /* a throwing close must not lose the encode */ }
 }
 
 async function _decode(file) {
     if (typeof createImageBitmap === "function") {
-        return createImageBitmap(file);
+        try {
+            return await createImageBitmap(file);
+        } catch (_) {
+            // Some browsers reject createImageBitmap for formats the
+            // <img> decoder handles; fall through instead of failing
+            // closed on a perfectly readable photo.
+        }
     }
     const url = URL.createObjectURL(file);
     try {
@@ -153,10 +209,10 @@ export async function compressImageFile(file) {
     try {
         const bitmap = await _decode(file);
         const width = bitmap.width, height = bitmap.height;
-        const plan = planImage({ width, height, size: file.size,
-            type: file.type });
+        const plan = planImage({ width, height,
+            size: _field(file, "size"), type: _field(file, "type") });
         if (plan.action !== "compress" || !plan.main) {
-            if (bitmap.close) bitmap.close();
+            _closeQuietly(bitmap);
             return { ...fallback, width, height,
                 error: plan.reason || "image_unreadable" };
         }
@@ -165,16 +221,20 @@ export async function compressImageFile(file) {
         const thumbBlob = plan.thumb
             ? await _encode(bitmap, plan.thumb, IMAGE_QUALITY)
             : null;
-        if (bitmap.close) bitmap.close();
+        _closeQuietly(bitmap);
         if (!mainBlob || mainBlob.size > MAX_IMAGE_BYTES) {
             return { ...fallback, width, height };
         }
+        // An over-cap thumbnail is dropped, never uploaded as-is.
+        const thumbOk = thumbBlob
+            && thumbBlob.size <= MAX_IMAGE_BYTES ? thumbBlob : null;
         // A re-encoded blob larger than the original is still used:
         // metadata stripping wins over a few saved bytes.
         return {
-            file: _toFile(mainBlob, file.name),
-            thumbFile: thumbBlob
-                ? _toFile(thumbBlob, `${file.name || "image"}-thumb`)
+            file: _toFile(mainBlob, _field(file, "name")),
+            thumbFile: thumbOk
+                ? _toFile(thumbOk,
+                    `${_field(file, "name") || "image"}-thumb`)
                 : null,
             compressed: true,
             width: plan.main.width,

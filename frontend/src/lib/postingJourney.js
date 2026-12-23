@@ -6,29 +6,53 @@
 export const PRICE_MODES = ["fixed", "negotiable", "on_request", "free"];
 
 const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const normKey = (v) => (typeof v === "string" ? v.trim().toLowerCase() : "");
-const strOf = (v) => (typeof v === "string" ? v.trim() : "");
+// Bounded normalized code: a huge value is no code at all, never scanned
+// whole. codeKey also folds "real-estate" / "on request" spellings to
+// the canonical snake_case key so disguised codes cannot slip past.
+const normKey = (v) => (typeof v === "string" && v.length <= 256
+    ? v.trim().toLowerCase() : "");
+const codeKey = (v) => normKey(v).replace(/[\s-]+/g, "_");
+const strOf = (v) => (typeof v === "string" ? v.trim().slice(0, 256) : "");
+// Guarded field read: payload objects with throwing getters degrade
+// to undefined instead of crashing the posting flow.
+const field = (obj, key) => {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+};
 const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const findCategory = (categories, categoryKey) => (Array.isArray(categories) ? categories : [])
-    .find((c) => isRecord(c) && normKey(c.key) === normKey(categoryKey) && normKey(categoryKey));
-const fieldsOf = (cat) => (Array.isArray(cat?.fields) ? cat.fields : [])
-    .filter((f) => isRecord(f) && typeof f.key === "string" && f.key);
+    .slice(0, 512)
+    .find((c) => isRecord(c) && normKey(field(c, "key")) === normKey(categoryKey)
+        && normKey(categoryKey));
+const fieldsOf = (cat) => {
+    const fields = field(cat, "fields");
+    return (Array.isArray(fields) ? fields : []).slice(0, 1024)
+        .filter((f) => isRecord(f) && typeof field(f, "key") === "string" && field(f, "key"));
+};
 
 // "free" is hidden for cars/real-estate (a free car/property is a scam
 // magnet and never a real intent); on_request stays available there.
 // Jobs/services use their adaptive salary/rate composite instead.
 export function allowedPriceModes(categoryKey) {
-    if (["cars", "realestate"].includes(normKey(categoryKey))) {
+    const key = codeKey(categoryKey);
+    if (["cars", "realestate", "real_estate"].includes(key)) {
         return ["fixed", "negotiable", "on_request"];
     }
     return [...PRICE_MODES];
 }
 
 export function priceModeOf(form) {
-    const cf = isRecord(form?.custom_fields) ? form.custom_fields : {};
-    const mode = normKey(cf.price_mode);
+    const raw = field(form, "custom_fields");
+    const cf = isRecord(raw) ? raw : {};
+    const mode = codeKey(field(cf, "price_mode"));
     if (PRICE_MODES.includes(mode)) return mode;
-    if (cf.negotiable === true || normKey(cf.negotiable) === "yes") return "negotiable";
+    const negotiable = field(cf, "negotiable");
+    if (negotiable === true || ["yes", "true"].includes(codeKey(negotiable))) {
+        return "negotiable";
+    }
     return "fixed";
 }
 
@@ -47,37 +71,40 @@ export const SYSTEM_CF_KEYS = [
     "reserve_price", "buy_now_price", "starting_bid",
 ];
 
-export function fieldApplicable(field, subcategoryKey) {
-    if (field?.subcategories && !Array.isArray(field.subcategories)) return false;
-    const subs = Array.isArray(field?.subcategories) ? field.subcategories : [];
+export function fieldApplicable(fieldDef, subcategoryKey) {
+    const rawSubs = field(fieldDef, "subcategories");
+    if (rawSubs && !Array.isArray(rawSubs)) return false;
+    const subs = (Array.isArray(rawSubs) ? rawSubs : []).slice(0, 256);
     if (!subs.length) return true;
     if (!subcategoryKey) return true; // subcategory not chosen yet
     const wanted = normKey(subcategoryKey);
     return Boolean(wanted) && subs.some((k) => normKey(k) === wanted);
 }
 
-export function valueValidForField(field, value) {
+export function valueValidForField(fieldDef, value) {
     if (isEmptyValue(value)) return true;
-    if (field?.options_detail && !Array.isArray(field.options_detail)) return false;
-    const detail = (Array.isArray(field?.options_detail) ? field.options_detail : [])
-        .filter((d) => isRecord(d) && (typeof d.key === "string" || typeof d.key === "number"));
-    if (Array.isArray(field?.options_detail) && field.options_detail.length && !detail.length) return false;
+    const rawDetail = field(fieldDef, "options_detail");
+    if (rawDetail && !Array.isArray(rawDetail)) return false;
+    const detail = (Array.isArray(rawDetail) ? rawDetail : []).slice(0, 1024)
+        .filter((d) => isRecord(d)
+            && (typeof field(d, "key") === "string" || typeof field(d, "key") === "number"));
+    if (Array.isArray(rawDetail) && rawDetail.length && !detail.length) return false;
     if (!detail.length) {
-        const type = normKey(field?.field_type) || normKey(field?.type);
+        const type = codeKey(field(fieldDef, "field_type")) || codeKey(field(fieldDef, "type"));
         if (type === "number") {
             if (typeof value === "number") return Number.isFinite(value);
-            return typeof value === "string" && value.trim() !== ""
-                && Number.isFinite(Number(value.trim()));
+            return typeof value === "string" && value.length <= 64
+                && value.trim() !== "" && Number.isFinite(Number(value.trim()));
         }
         if (type === "boolean") {
-            return typeof value === "boolean" || ["true", "false"].includes(normKey(value));
+            return typeof value === "boolean" || ["true", "false"].includes(codeKey(value));
         }
         return true;
     }
-    const known = new Set(detail.map((d) => String(d.key)));
+    const known = new Set(detail.map((d) => String(field(d, "key"))));
     const knownValue = (v) => (typeof v === "string" || typeof v === "number")
         && known.has(String(v));
-    if (Array.isArray(value)) return value.every(knownValue);
+    if (Array.isArray(value)) return value.length <= 256 && value.every(knownValue);
     return knownValue(value);
 }
 
@@ -86,20 +113,29 @@ export function valueValidForField(field, value) {
 // when something is actually lost. Media/location/contact/title/price
 // live outside custom_fields and are never touched by a category change.
 export function preserveCompatibleFields(input) {
-    const { categories, categoryKey, subcategoryKey, customFields } = isRecord(input) ? input : {};
+    const src = isRecord(input) ? input : {};
+    const categories = field(src, "categories");
+    const categoryKey = field(src, "categoryKey");
+    const subcategoryKey = field(src, "subcategoryKey");
+    const customFields = field(src, "customFields");
     const cat = findCategory(categories, categoryKey);
-    const fieldsByKey = new Map(fieldsOf(cat).map((f) => [f.key, f]));
+    const fieldsByKey = new Map(fieldsOf(cat).map((f) => [field(f, "key"), f]));
     const kept = {};
     const dropped = [];
-    for (const [key, value] of Object.entries(isRecord(customFields) ? customFields : {})) {
+    // Bounded scan: a malformed huge custom_fields object must not turn
+    // a category switch into an unbounded loop; throwing getters on
+    // individual values degrade to "dropped", never a crash.
+    const cf = isRecord(customFields) ? customFields : {};
+    for (const key of Object.keys(cf).slice(0, 1024)) {
+        const value = field(cf, key);
         if (DANGEROUS_KEYS.has(key)) { if (!isEmptyValue(value)) dropped.push(key); continue; }
         if (isEmptyValue(value)) continue;
         if (SYSTEM_CF_KEYS.includes(key)) { kept[key] = value; continue; }
         // Mirror keys are re-derived from the subcategory by the caller.
         if (["service_type", "animal_type", "property_type"].includes(key)) continue;
-        const field = fieldsByKey.get(key);
-        if (field && fieldApplicable(field, subcategoryKey)
-            && valueValidForField(field, value)) {
+        const fieldDef = fieldsByKey.get(key);
+        if (fieldDef && fieldApplicable(fieldDef, subcategoryKey)
+            && valueValidForField(fieldDef, value)) {
             kept[key] = value;
         } else if (key.endsWith("_other")
             && fieldsByKey.has(key.slice(0, -"_other".length))) {
@@ -112,50 +148,64 @@ export function preserveCompatibleFields(input) {
 }
 
 export function droppedFieldLabels(dropped, categories, pickLabel) {
+    const cats = (Array.isArray(categories) ? categories : []).slice(0, 512);
     const labelOf = (key) => {
-        for (const c of Array.isArray(categories) ? categories : []) {
-            const f = fieldsOf(c).find((x) => x.key === key);
+        for (const c of cats) {
+            const f = fieldsOf(c).find((x) => field(x, "key") === key);
             if (f) {
-                const picked = typeof pickLabel === "function" ? strOf(pickLabel(f)) : "";
-                return picked || strOf(f.label) || strOf(f.label_ar) || key;
+                let picked = "";
+                if (typeof pickLabel === "function") {
+                    try { picked = strOf(pickLabel(f)); } catch (_) { picked = ""; }
+                }
+                return picked || strOf(field(f, "label"))
+                    || strOf(field(f, "label_ar")) || key;
             }
         }
         return key;
     };
-    return (Array.isArray(dropped) ? dropped : [])
-        .filter((k) => typeof k === "string" && k).map(labelOf);
+    return (Array.isArray(dropped) ? dropped : []).slice(0, 512)
+        .filter((k) => typeof k === "string" && k && k.length <= 256).map(labelOf);
 }
 
 // Client-side validation of an AI field suggestion against the taxonomy
 // before it can be applied: known field, applicable subcategory, value
 // inside the option set / numeric / boolean as the field demands.
 export function validateAiFieldSuggestion(input) {
-    const { categories, categoryKey, subcategoryKey, suggestion } = isRecord(input) ? input : {};
-    if (!isRecord(suggestion) || typeof suggestion.key !== "string" || !suggestion.key
-        || isEmptyValue(suggestion.value)) return false;
-    const cat = findCategory(categories, categoryKey);
-    const field = fieldsOf(cat).find((f) => f.key === suggestion.key);
-    if (!field) return false;
-    if (!fieldApplicable(field, subcategoryKey)) return false;
-    return valueValidForField(field, suggestion.value);
+    const src = isRecord(input) ? input : {};
+    const suggestion = field(src, "suggestion");
+    const suggestionKey = isRecord(suggestion) ? field(suggestion, "key") : "";
+    const suggestionValue = isRecord(suggestion) ? field(suggestion, "value") : undefined;
+    if (!isRecord(suggestion) || typeof suggestionKey !== "string" || !suggestionKey
+        || suggestionKey.length > 256 || isEmptyValue(suggestionValue)) return false;
+    const cat = findCategory(field(src, "categories"), field(src, "categoryKey"));
+    const fieldDef = fieldsOf(cat).find((f) => field(f, "key") === suggestionKey);
+    if (!fieldDef) return false;
+    if (!fieldApplicable(fieldDef, field(src, "subcategoryKey"))) return false;
+    return valueValidForField(fieldDef, suggestionValue);
 }
 
 export function isMeaningfulDraft(form) {
     if (!isRecord(form)) return false;
-    const cf = isRecord(form.custom_fields) ? form.custom_fields : {};
+    const rawCf = field(form, "custom_fields");
+    const cf = isRecord(rawCf) ? rawCf : {};
     const hasText = (v) => Boolean(strOf(v));
     const hasScalar = (v) => hasText(v) || (typeof v === "number" && Number.isFinite(v) && v !== 0);
+    const images = field(form, "images");
+    const videos = field(form, "videos");
     return Boolean(
-        hasScalar(form.category) || hasText(form.title) || hasText(form.description)
-        || hasScalar(form.price) || hasScalar(form.city)
-        || (Array.isArray(form.images) && form.images.length)
-        || (Array.isArray(form.videos) && form.videos.length)
-        || Object.values(cf).some((v) => !isEmptyValue(v) && v !== false)
+        hasScalar(field(form, "category")) || hasText(field(form, "title"))
+        || hasText(field(form, "description"))
+        || hasScalar(field(form, "price")) || hasScalar(field(form, "city"))
+        || (Array.isArray(images) && images.length)
+        || (Array.isArray(videos) && videos.length)
+        || Object.keys(cf).slice(0, 2000)
+            .some((k) => { const v = field(cf, k); return !isEmptyValue(v) && v !== false; })
     );
 }
 
 export function sellerTypeDefault(user) {
-    const raw = normKey(user?.account_type) || normKey(user?.seller_type) || normKey(user?.type);
+    const raw = codeKey(field(user, "account_type"))
+        || codeKey(field(user, "seller_type")) || codeKey(field(user, "type"));
     if (["dealer", "business", "store", "showroom", "company"].includes(raw)) return "dealer";
     return "individual";
 }
@@ -166,24 +216,31 @@ export function sellerTypeDefault(user) {
 // unless they are brand/model identity values.
 export function suggestedTitle(form, cat, sub, pickName, labels = {}) {
     const safeLabels = isRecord(labels) ? labels : {};
-    const cf = isRecord(form?.custom_fields) ? form.custom_fields : {};
-    const nameOf = (node) => (typeof pickName === "function"
-        ? strOf(pickName(node)) : (strOf(node?.name) || strOf(node?.name_ar)));
+    const rawCf = field(form, "custom_fields");
+    const cf = isRecord(rawCf) ? rawCf : {};
+    const nameOf = (node) => {
+        if (typeof pickName === "function") {
+            try { return strOf(pickName(node)); } catch (_) { return ""; }
+        }
+        return strOf(field(node, "name")) || strOf(field(node, "name_ar"));
+    };
     const raw = (...keys) => {
         for (const k of keys) {
-            const v = cf[k];
-            if (typeof v === "string" && v.trim()) return v.trim();
+            const v = field(cf, k);
+            if (typeof v === "string" && v.trim()) return v.trim().slice(0, 128);
             if (typeof v === "number" && Number.isFinite(v)) return String(v);
         }
         return "";
     };
-    const category = normKey(form?.category);
+    const category = codeKey(field(form, "category"));
     const parts = [];
     if (category === "realestate") {
         parts.push(nameOf(sub));
-        if (raw("rooms")) parts.push(`${raw("rooms")} ${safeLabels.rooms || ""}`.trim());
-        if (raw("area_m2", "area")) parts.push(`${raw("area_m2", "area")} ${safeLabels.areaUnit || ""}`.trim());
-        if (raw("deal_type") && safeLabels.dealType) parts.push(safeLabels.dealType);
+        if (raw("rooms")) parts.push(`${raw("rooms")} ${strOf(field(safeLabels, "rooms"))}`.trim());
+        if (raw("area_m2", "area")) parts.push(`${raw("area_m2", "area")} ${strOf(field(safeLabels, "areaUnit"))}`.trim());
+        if (raw("deal_type") && strOf(field(safeLabels, "dealType"))) {
+            parts.push(strOf(field(safeLabels, "dealType")));
+        }
     } else if (category === "jobs") {
         parts.push(raw("job_title"));
         if (nameOf(sub)) parts.push(nameOf(sub));
@@ -204,12 +261,15 @@ export function suggestedTitle(form, cat, sub, pickName, labels = {}) {
 // supplies localized "label: value" lines; seller notes stay separate
 // and are never overwritten by regeneration.
 export function generatedDescription(lines) {
-    return (Array.isArray(lines) ? lines : [])
-        .filter((l) => typeof l === "string" && l.trim()).join("\n").slice(0, 4000);
+    // Bounded: cap the line count and each line before joining so a
+    // malformed huge array is never scanned/joined whole.
+    return (Array.isArray(lines) ? lines : []).slice(0, 256)
+        .filter((l) => typeof l === "string" && l.trim())
+        .map((l) => l.slice(0, 4000)).join("\n").slice(0, 4000);
 }
 
 export function makeClientId(prefix) {
-    const safe = (typeof prefix === "string" ? prefix.trim() : "")
+    const safe = (typeof prefix === "string" ? prefix.slice(0, 64).trim() : "")
         .replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "id";
     return `${safe}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }

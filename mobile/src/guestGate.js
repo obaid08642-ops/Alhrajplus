@@ -35,50 +35,96 @@ const ACTION_ALIASES = Object.freeze({
 
 export const PENDING_ACTION_TTL_MS = 30 * 60 * 1000;
 
+// Guarded field read: caller/context/storage objects with throwing
+// getters degrade to undefined instead of crashing the gate.
+const field = (obj, key) => {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+};
+// A sane wall-clock stamp: negative / absurd-future values are
+// malformed config, not a creation time (they made pending actions
+// instantly expired or never expiring).
+const saneNow = (value) => (typeof value === "number"
+    && Number.isFinite(value) && value > 0 && value < 4102444800000
+    ? value : Date.now());
+
 export function normalizeGuestAction(action) {
-    if (typeof action !== "string") return null;
-    const key = action.trim().toLowerCase();
+    if (typeof action !== "string" || action.length > 128) return null;
+    // Fold "post-listing" / "view listing" spellings to snake_case.
+    const key = action.trim().toLowerCase().replace(/[\s-]+/g, "_");
     if (GUEST_FREE_ACTIONS.includes(key) || GUEST_GATED_ACTIONS.includes(key)) return key;
-    return ACTION_ALIASES[key] || null;
+    // Own aliases only: ACTION_ALIASES["constructor"] / ["__proto__"]
+    // used to return inherited Object members as the "action".
+    return Object.prototype.hasOwnProperty.call(ACTION_ALIASES, key)
+        ? ACTION_ALIASES[key] : null;
 }
 
 // A user object counts as authenticated only with a real id and no
 // explicit guest flag; malformed values are treated as guests.
 export function isAuthenticated(user) {
     if (!user || typeof user !== "object" || Array.isArray(user)) return false;
-    if (user.is_guest === true || user.guest === true) return false;
-    const id = user.id ?? user.user_id;
-    if (typeof id === "number") return Number.isFinite(id) && id !== 0;
-    return typeof id === "string" && id.trim().length > 0;
+    // Guest flags fail closed in every common encoding ("true"/1/"yes"
+    // from a JSON payload used to read as authenticated).
+    const guestFlag = (v) => v === true || v === 1
+        || (typeof v === "string" && v.length <= 16
+            && ["true", "yes"].includes(v.trim().toLowerCase()));
+    if (guestFlag(field(user, "is_guest")) || guestFlag(field(user, "guest"))) {
+        return false;
+    }
+    const id = field(user, "id") ?? field(user, "user_id");
+    if (typeof id === "number") return Number.isSafeInteger(id) && id > 0;
+    if (typeof id !== "string" || id.length > 256) return false;
+    const trimmed = id.trim();
+    return trimmed.length > 0 && trimmed.length <= 128
+        && !/[\s\u0000-\u001f\u007f]/.test(trimmed)
+        && !["0", "guest", "null", "undefined", "false"]
+            .includes(trimmed.toLowerCase());
 }
 
 // Only same-app absolute paths may be return targets: no protocol-
 // relative "//host", no backslash tricks, no scheme, bounded length.
 export function sanitizeReturnTo(value) {
-    if (typeof value !== "string") return null;
+    // Bounded before trimming; encoded separators (/%2f%2fhost,
+    // /%5chost), encoded controls (/%09...) and raw control chars
+    // must not decode into a protocol-relative or off-app target
+    // in a downstream router.
+    if (typeof value !== "string" || value.length > 1024) return null;
     const path = value.trim();
     if (!path || path.length > 512) return null;
     if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return null;
-    if (/[\s<>"']/.test(path)) return null;
+    if (/[\s<>"'\u0000-\u001f\u007f]/.test(path)) return null;
+    if (/%(2f|5c|00|0[0-9a-f]|1[0-9a-f]|7f)/i.test(path)) return null;
+    if (/%2e%2e/i.test(path)) return null;
     return path;
 }
 
 function cleanContextId(value) {
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
-    if (typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value.trim())) {
+    // Positive safe integers only: -5 / 1.5 / 1e21 used to be
+    // interpolated verbatim into return-to URLs.
+    if (typeof value === "number") {
+        return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+    }
+    if (typeof value === "string" && value.length <= 256
+            && /^[A-Za-z0-9_-]{1,128}$/.test(value.trim())) {
         return value.trim();
     }
     return null;
 }
+// Context objects: records only, every read guarded.
+const ctxOf = (context) => (context && typeof context === "object"
+    && !Array.isArray(context) ? context : {});
 
 // Default return target per gated action, derived from context ids.
 // An explicit sanitized context.returnTo / context.path always wins.
 export function buildReturnTo(action, context = {}) {
-    const ctx = context && typeof context === "object" ? context : {};
-    const explicit = sanitizeReturnTo(ctx.returnTo ?? ctx.path);
+    const ctx = ctxOf(context);
+    const explicit = sanitizeReturnTo(field(ctx, "returnTo") ?? field(ctx, "path"));
     if (explicit) return explicit;
-    const listingId = cleanContextId(ctx.listingId ?? ctx.listing_id);
-    const sellerId = cleanContextId(ctx.sellerId ?? ctx.seller_id);
+    const listingId = cleanContextId(field(ctx, "listingId") ?? field(ctx, "listing_id"));
+    const sellerId = cleanContextId(field(ctx, "sellerId") ?? field(ctx, "seller_id"));
     switch (normalizeGuestAction(action)) {
         case "publish": return "/post";
         // Resume the actual action after sign-in, not just the page:
@@ -126,12 +172,12 @@ export function canGuestDo(action, user, context = {}) {
 export function createPendingAction(action, context = {}, now = Date.now()) {
     const normalized = normalizeGuestAction(action);
     if (!normalized || !GUEST_GATED_ACTIONS.includes(normalized)) return null;
-    const ctx = context && typeof context === "object" ? context : {};
+    const ctx = ctxOf(context);
     return {
         action: normalized,
         returnTo: buildReturnTo(normalized, ctx),
-        listingId: cleanContextId(ctx.listingId ?? ctx.listing_id),
-        created_at: Number.isFinite(now) ? now : Date.now(),
+        listingId: cleanContextId(field(ctx, "listingId") ?? field(ctx, "listing_id")),
+        created_at: saneNow(now),
     };
 }
 
@@ -139,16 +185,19 @@ export function createPendingAction(action, context = {}, now = Date.now()) {
 // to resume, or null when still a guest, expired, or malformed.
 export function resolvePendingAction(pending, user, now = Date.now()) {
     if (!pending || typeof pending !== "object" || Array.isArray(pending)) return null;
-    const normalized = normalizeGuestAction(pending.action);
+    const normalized = normalizeGuestAction(field(pending, "action"));
     if (!normalized || !GUEST_GATED_ACTIONS.includes(normalized)) return null;
     if (!isAuthenticated(user)) return null;
-    const createdAt = Number.isFinite(pending.created_at) ? pending.created_at : null;
-    const at = Number.isFinite(now) ? now : Date.now();
+    const rawCreated = field(pending, "created_at");
+    const createdAt = typeof rawCreated === "number"
+        && Number.isFinite(rawCreated) && rawCreated > 0 ? rawCreated : null;
+    const at = saneNow(now);
     if (createdAt === null || at - createdAt > PENDING_ACTION_TTL_MS || createdAt > at) return null;
     return {
         action: normalized,
-        returnTo: sanitizeReturnTo(pending.returnTo) || buildReturnTo(normalized, pending),
-        listingId: cleanContextId(pending.listingId ?? pending.listing_id),
+        returnTo: sanitizeReturnTo(field(pending, "returnTo"))
+            || buildReturnTo(normalized, pending),
+        listingId: cleanContextId(field(pending, "listingId") ?? field(pending, "listing_id")),
     };
 }
 
@@ -160,8 +209,17 @@ export const PENDING_ACTION_KEY = "hp_pending_guest_action";
 // written by the stash side or an already-parsed object; anything else
 // (corrupt JSON, arrays, primitives) is null so resume fails closed.
 export function parsePendingAction(raw) {
-    if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw;
-    if (typeof raw !== "string" || !raw.trim()) return null;
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+        // A copy: returning the caller's object let later mutation
+        // rewrite the stashed action. Throwing getters fail closed.
+        try {
+            return { ...raw };
+        } catch (_) {
+            return null;
+        }
+    }
+    // Bounded: a multi-megabyte storage value is corrupt, not parsed.
+    if (typeof raw !== "string" || raw.length > 4096 || !raw.trim()) return null;
     try {
         const parsed = JSON.parse(raw);
         return parsed && typeof parsed === "object" && !Array.isArray(parsed)
@@ -191,10 +249,16 @@ export function pendingActionRoute(pending, user, now = Date.now()) {
 // storage failures never block the sign-in navigation.
 export function stashPendingAction(storage, action, context = {}, now = Date.now()) {
     const pending = createPendingAction(action, context, now);
-    if (!pending || !storage?.setItem) return null;
+    const setItem = field(storage, "setItem");
+    if (!pending || typeof setItem !== "function") return null;
     try {
-        const written = storage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending));
-        if (written?.catch) written.catch(() => {});
+        const written = setItem.call(storage, PENDING_ACTION_KEY,
+            JSON.stringify(pending));
+        // A thenable whose .catch getter throws still counts as
+        // written; only a real write failure returns null.
+        try {
+            if (written?.catch) written.catch(() => {});
+        } catch (_) { /* write already handed off */ }
     } catch (_) { return null; }
     return pending;
 }

@@ -28,8 +28,29 @@ export const PHONE_EXEMPT_SUBCATEGORIES = new Set([
 // mint valid-looking codes (["request"] bypassed the disclosure duty,
 // ["cars"] matched a category), so malformed values normalise to "".
 function normCode(value) {
-    return typeof value === "string" ? value.trim().toLowerCase() : "";
+    // Bounded, separator-folded code: a huge padded value is no code
+    // at all (never scanned whole), and "spare-parts" / "has defects"
+    // spellings resolve to the canonical snake_case key instead of
+    // silently missing an exemption / status / defect code.
+    return typeof value === "string" && value.length <= 256
+        ? value.trim().toLowerCase().replace(/[\s-]+/g, "_") : "";
 }
+// Guarded field read: payload objects with throwing getters degrade
+// to undefined instead of crashing the publish/detail flow.
+const field = (obj, key) => {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+};
+// Private copies for the logic below: the exported sets stay readable
+// for callers, but mutating them (e.g. adding "cars_used" to the
+// exempt set) must never switch off a disclosure duty app-wide.
+const VEHICLE_SUBS = new Set(VEHICLE_SUBCATEGORIES);
+const PHONE_SUBS = new Set(PHONE_DEVICE_SUBCATEGORIES);
+const VEHICLE_EXEMPT = new Set(VEHICLE_EXEMPT_SUBCATEGORIES);
+const PHONE_EXEMPT = new Set(PHONE_EXEMPT_SUBCATEGORIES);
 
 // Mirror of trust_core.disclosure_required: request posts never owe
 // the declaration; electronics always does.
@@ -39,8 +60,12 @@ export function disclosureRequired(category, subcategory, postType) {
     }
     const cat = normCode(category);
     const sub = normCode(subcategory);
-    if (cat === "cars") return !VEHICLE_EXEMPT_SUBCATEGORIES.has(sub);
-    if (cat === "phones") return !PHONE_EXEMPT_SUBCATEGORIES.has(sub);
+    // Fail closed on the subcategory itself: a vehicle/phone-device
+    // subcategory owes the declaration even when the category is
+    // missing or malformed ("" / unknown used to bypass it entirely).
+    if (VEHICLE_SUBS.has(sub) || PHONE_SUBS.has(sub)) return true;
+    if (cat === "cars") return !VEHICLE_EXEMPT.has(sub);
+    if (cat === "phones") return !PHONE_EXEMPT.has(sub);
     return cat === "electronics";
 }
 
@@ -69,7 +94,7 @@ export const DEFECT_LABELS = {
     not_working: "لا يعمل", // i18n-data: tr() key
     other: "عيب آخر", // i18n-data: tr() key
 };
-export const DEFECT_CODES = Object.keys(DEFECT_LABELS);
+export const DEFECT_CODES = Object.freeze(Object.keys(DEFECT_LABELS));
 
 // Defect chips relevant per category family, most useful first; the
 // full coded list stays available (backend accepts any code).
@@ -86,7 +111,9 @@ export function defectCodesFor(category) {
             "electrical_issue", "body_damage", "repaired_before",
             "missing_parts", "not_working", "other"];
     }
-    return DEFECT_CODES;
+    // A copy: returning the shared array let one caller push/sort it
+    // and corrupt the coded list (and declaration validation) for all.
+    return [...DEFECT_CODES];
 }
 
 // Client mirror of validate_defects_declaration for inline errors.
@@ -102,11 +129,11 @@ export function declarationError(declaration, required) {
     // Mirror validate_defects_declaration: only the two real statuses
     // publish; any other truthy status used to fall through to null
     // here and only fail at the backend (or worse, read as answered).
-    const status = normCode(declaration.status);
+    const status = normCode(field(declaration, "status"));
     if (status !== "none_declared" && status !== "has_defects") {
         return mustAnswer;
     }
-    const items = declaration.items;
+    const items = field(declaration, "items");
     if (items !== undefined && !Array.isArray(items)) {
         return status === "has_defects"
             ? chooseOne
@@ -120,14 +147,22 @@ export function declarationError(declaration, required) {
     if (!list.length) {
         return chooseOne;
     }
+    const seenCodes = new Set();
     for (const item of list) {
-        if (!item || typeof item !== "object" || Array.isArray(item)
-                || !DEFECT_CODES.includes(normCode(item.code))) {
+        const code = item && typeof item === "object" && !Array.isArray(item)
+            ? normCode(field(item, "code")) : "";
+        if (!code || !DEFECT_CODES.includes(code) || seenCodes.has(code)) {
+            // Unknown, unreadable (throwing getter), or duplicated
+            // defect codes are not a publishable declaration.
             return chooseOne;
         }
-        if (normCode(item.code) === "other") {
-            const note = typeof item.note === "string"
-                ? item.note.trim() : "";
+        seenCodes.add(code);
+        if (code === "other") {
+            const rawNote = field(item, "note");
+            // Bounded before trimming: a 5000-space padded note is
+            // malformed, not a valid short note after a huge scan.
+            const note = typeof rawNote === "string" && rawNote.length <= 2000
+                ? rawNote.trim() : "";
             if (!note || note.length > 300) { // backend MAX_DEFECT_NOTE
                 return writeNote;
             }
@@ -184,12 +219,22 @@ export function labelOf(map, code) {
     // Own string values only: inherited members ("constructor",
     // "__proto__", "toString") are not labels, and a non-string value
     // must never reach a <Text> child.
-    if (!map || typeof map !== "object" || typeof code !== "string") {
+    if (!map || typeof map !== "object" || typeof code !== "string"
+            || code.length > 256) {
         return null;
     }
-    if (!Object.prototype.hasOwnProperty.call(map, code)) return null;
-    const value = map[code];
-    return typeof value === "string" && value ? value : null;
+    try {
+        // Exact own key first, then the normalized code so disguised
+        // spellings (" Engine-Issue ") still resolve their label.
+        const key = Object.prototype.hasOwnProperty.call(map, code)
+            ? code : normCode(code);
+        if (!key || !Object.prototype.hasOwnProperty.call(map, key)) return null;
+        const value = map[key];
+        return typeof value === "string" && value && value.length <= 2000
+            ? value : null;
+    } catch (_) {
+        return null; // throwing getter / proxy map: no label invented
+    }
 }
 
 // Price-percentile honesty: render only a real gated block.

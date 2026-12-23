@@ -23,14 +23,32 @@ export const PHONE_EXEMPT_SUBCATEGORIES = new Set([
     "phone_accessories", "phone_numbers",
 ]);
 
+// Codes are short strings; anything else (null-prototype objects,
+// throwing toString, huge strings) normalizes to "" instead of
+// crashing String(...) or scanning megabytes on the publish form.
+function _code(value) {
+    return typeof value === "string"
+        ? value.slice(0, 128).trim().toLowerCase() : "";
+}
+
+// Guarded field read: declaration/item objects with throwing
+// getters degrade to undefined (fail closed) instead of crashing.
+function _field(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+}
+
 // Mirror of trust_core.disclosure_required: request posts never owe
 // the declaration; electronics always does.
 export function disclosureRequired(category, subcategory, postType) {
-    if (String(postType || "").trim().toLowerCase() === "request") {
+    if (_code(postType) === "request") {
         return false;
     }
-    const cat = String(category || "").trim().toLowerCase();
-    const sub = String(subcategory || "").trim().toLowerCase();
+    const cat = _code(category);
+    const sub = _code(subcategory);
     if (cat === "cars") return !VEHICLE_EXEMPT_SUBCATEGORIES.has(sub);
     if (cat === "phones") return !PHONE_EXEMPT_SUBCATEGORIES.has(sub);
     return cat === "electronics";
@@ -40,7 +58,7 @@ export function disclosureRequired(category, subcategory, postType) {
 // seller-declared). VIN rides the cars taxonomy field too; the
 // top-level publish-time field is the canonical write path.
 export function identifierKindFor(category) {
-    const cat = String(category || "").trim().toLowerCase();
+    const cat = _code(category);
     if (cat === "phones") return "imei";
     if (cat === "cars") return "vin";
     return null;
@@ -66,7 +84,7 @@ export const DEFECT_CODES = Object.keys(DEFECT_LABELS);
 // Defect chips relevant per category family, most useful first; the
 // full coded list stays available (backend accepts any code).
 export function defectCodesFor(category) {
-    const cat = String(category || "").toLowerCase();
+    const cat = _code(category);
     if (cat === "cars") {
         return ["accident_damage", "engine_issue", "gearbox_issue",
             "mechanical_issue", "electrical_issue", "body_damage",
@@ -89,35 +107,51 @@ export function defectCodesFor(category) {
 // read as publishable, and a null item must never crash the form.
 export function declarationError(declaration, required) {
     const mustAnswer = "يجب الإجابة عن سؤال العيوب قبل النشر"; // i18n-data: tr() key
+    const status = _field(declaration, "status");
     if (!declaration || typeof declaration !== "object"
-        || Array.isArray(declaration) || !declaration.status) {
+        || Array.isArray(declaration) || !status) {
         return required ? mustAnswer : null;
     }
-    if (declaration.status !== "none_declared"
-        && declaration.status !== "has_defects") {
+    if (status !== "none_declared" && status !== "has_defects") {
         return mustAnswer;
     }
-    if (declaration.items !== undefined
-        && !Array.isArray(declaration.items)) {
+    const rawItems = _field(declaration, "items");
+    if (rawItems !== undefined && !Array.isArray(rawItems)) {
         return mustAnswer;
     }
-    const items = declaration.items || [];
-    if (declaration.status === "none_declared") {
+    const items = rawItems || [];
+    // Bounded scan: there are only 13 defect codes, so a huge items
+    // array is malformed and fails closed without walking it whole.
+    if (items.length > 64) return mustAnswer;
+    if (status === "none_declared") {
         return items.length ? mustAnswer : null;
     }
     if (!items.length) {
         return "اختر عيبًا واحدًا على الأقل أو غيّر إجابتك"; // i18n-data: tr() key
     }
+    let other = null;
     for (const item of items) {
+        const code = _field(item, "code");
         if (!item || typeof item !== "object"
+            || typeof code !== "string"
             || !Object.prototype.hasOwnProperty.call(
-                DEFECT_LABELS, item.code)) {
+                DEFECT_LABELS, code)) {
             return mustAnswer;
         }
+        if (code === "other" && !other) other = item;
     }
-    const other = items.find((i) => i.code === "other");
-    if (other && (typeof other.note !== "string" || !other.note.trim())) {
-        return "اكتب وصف العيب الآخر"; // i18n-data: tr() key
+    if (other) {
+        const note = _field(other, "note");
+        // A note of only bidi/zero-width/control characters is
+        // visibly empty and must not read as a written description.
+        const visible = typeof note === "string"
+            ? note.slice(0, 4096)
+                .replace(/[\u0000-\u001f\u007f\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "")
+                .trim()
+            : "";
+        if (!visible) {
+            return "اكتب وصف العيب الآخر"; // i18n-data: tr() key
+        }
     }
     return null;
 }
@@ -170,13 +204,19 @@ export function labelOf(map, code) {
     // Own keys only: "toString"/"constructor"/"__proto__" are not
     // codes and must resolve to null, never an inherited function
     // or object the caller would try to render as a label.
-    if (!map || typeof code !== "string") return null;
+    if (!map || typeof code !== "string" || code.length > 128) {
+        return null;
+    }
     if (!Object.prototype.hasOwnProperty.call(map, code)) return null;
-    return typeof map[code] === "string" ? map[code] : null;
+    const value = _field(map, code);
+    return typeof value === "string" ? value : null;
 }
 
 // Price-percentile honesty: render only a real gated block.
 export function percentileScopeKey(scope) {
-    return String(scope || "").startsWith("city")
+    // "city" must be a whole scope token ("city", "city:riyadh"),
+    // not a prefix of some other word ("cityevil").
+    const s = _code(scope);
+    return s === "city" || /^city[_:\/-]/.test(s)
         ? "مدينتك" : "دولتك"; // i18n-data: tr() key
 }
