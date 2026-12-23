@@ -1,7 +1,8 @@
 // Lightweight pulsing skeleton placeholders. No external libs — uses Animated.
 // Pass `count` to render multiple stacked rows or use <SkeletonCard /> directly.
 import { useEffect, useRef } from "react";
-import { Animated, View, StyleSheet, Dimensions, Easing } from "react-native";
+import { Animated, View, StyleSheet, useWindowDimensions, Easing } from "react-native";
+import { columnsForWidth, cardWidthFor } from "../responsive";
 import { colors, radius } from "../theme";
 
 
@@ -40,8 +41,9 @@ export function skeletonCardWidthOf(windowWidth) {
 function skeletonPropsOf(props) {
   return props && typeof props === "object" && !Array.isArray(props) ? props : {};
 }
-function skeletonWindowWidth() {
-  try { return Dimensions.get("window")?.width; } catch (_) { return undefined; }
+function useSkeletonCardWidth() {
+  const { width } = useWindowDimensions();
+  return cardWidthFor(width, columnsForWidth(width));
 }
 
 function usePulse() {
@@ -79,7 +81,7 @@ export function SkeletonLine(props) {
 
 // Listing card placeholder (matches ListingCard footprint roughly)
 export function SkeletonListingCard() {
-    const cardW = skeletonCardWidthOf(skeletonWindowWidth()); // matches HomeScreen 2-col grid
+    const cardW = useSkeletonCardWidth(); // matches responsive HomeScreen grid
     return (
         <View style={[styles.cardWrap, { width: cardW }]} testID="skeleton-listing-card">
             <SkeletonCard height={cardW} style={{ borderRadius: radius.md }} />
@@ -102,7 +104,7 @@ export function SkeletonListingGrid(props) {
 // Category tile skeleton
 export function SkeletonCategoryGrid(props) {
     const count = skeletonCountOf(skeletonPropsOf(props).count, 8);
-    const cardW = skeletonCardWidthOf(skeletonWindowWidth());
+    const cardW = useSkeletonCardWidth();
     return (
         <View style={styles.grid} testID="skeleton-cat-grid">
             {Array.from({ length: count }).map((_, i) => (

@@ -1,7 +1,7 @@
 // StandaloneFloatingTabBar — same visual as FloatingTabBar but designed to
 // be embedded inside non-tab screens (e.g. Map, which is a Stack screen).
 // Uses the navigation ref directly instead of bottom-tab navigator state.
-import { View, Text, TouchableOpacity, StyleSheet, Animated, I18nManager, Dimensions } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, Animated, I18nManager, useWindowDimensions } from "react-native";
 import { useRef } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
@@ -12,7 +12,7 @@ import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import { useFeatureFlags } from "../featureFlags";
 // ---- Dimensions (approved premium navigation system) ----
-const BAR_HEIGHT = 32;
+const BAR_HEIGHT = 48; // >=48dp touch target (was 32)
 const HOLE_RADIUS = 46;
 const FAB_W = 52;
 const FAB_H = 74;
@@ -84,6 +84,7 @@ export default function StandaloneFloatingTabBar({ activeKey: activeKeyProp = nu
   const premiumNavigationEnabled = premiumNavigationOf(useFeatureFlags());
   const activeKey = standaloneTabKeyOf(activeKeyProp);
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const nav = useNavigation();
   const fabPress = useRef(new Animated.Value(1)).current;
 
@@ -113,7 +114,7 @@ export default function StandaloneFloatingTabBar({ activeKey: activeKeyProp = nu
   };
 
   const { W, barTotalH, barPath, fabBottom } =
-    tabBarGeometryOf(Dimensions.get("window")?.width, insets?.bottom);
+    tabBarGeometryOf(windowWidth, insets?.bottom);
 
   return (
     <View pointerEvents="box-none" style={styles.wrap}>

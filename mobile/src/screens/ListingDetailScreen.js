@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Share, FlatList, Dimensions, Modal, TextInput, PanResponder, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Share, FlatList, useWindowDimensions, Modal, TextInput, PanResponder, KeyboardAvoidingView, Platform } from "react-native";
 import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, Rocket, MoreHorizontal, Tag, Box, CalendarClock, ShieldAlert, BadgeCheck } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -111,7 +111,7 @@ export default function ListingDetailScreen({
   const viewedListingId = useRef(null);
   const [commentsY, setCommentsY] = useState(null);
   const [questionsY, setQuestionsY] = useState(null);
-  const SCREEN_W = Dimensions.get("window").width;
+  const { width: SCREEN_W } = useWindowDimensions();
   useEffect(() => {
     (async () => {
       try {
