@@ -16,6 +16,9 @@ export const FALLBACK_SITE_URL = "https://www.alhraj.online";
 // closed to the fallback. Only strings count, and the host must be
 // localhost, an IP, or a dotted FQDN with valid labels.
 function isUsableHost(host) {
+  // DNS names cap at 253 chars; a longer "host" is malformed config
+  // that would mint a huge origin/deep-link prefix/support address.
+  if (!host || host.length > 253) return false;
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return true;
   if (/^\[[0-9a-f:]+\]$/.test(host)) return true; // IPv6, URL-validated
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true; // IPv4, URL-normalised
@@ -26,7 +29,7 @@ function isUsableHost(host) {
 }
 
 function normalizeOrigin(raw) {
-  if (typeof raw !== "string") return "";
+  if (typeof raw !== "string" || raw.length > 2048) return "";
   const value = raw.trim().replace(/\/+$/, "");
   // Whitespace/control/backslash anywhere is malformed config, not an
   // origin to guess at ("https:\\evil.example" parses as that host).
@@ -64,9 +67,14 @@ function readEnvSiteUrl() {
 }
 
 const extra = readExtra();
+function readExtraSiteUrl() {
+  // A throwing getter on the config object must not crash module
+  // load (every share/deep link imports this); fail to fallback.
+  try { return extra.siteUrl; } catch (_) { return undefined; }
+}
 export const SITE_URL =
   normalizeOrigin(readEnvSiteUrl()) ||
-  normalizeOrigin(extra.siteUrl) ||
+  normalizeOrigin(readExtraSiteUrl()) ||
   FALLBACK_SITE_URL;
 export const SITE_HOST = new URL(SITE_URL).hostname;
 export const APEX_HOST = SITE_HOST.startsWith("www.")
@@ -86,7 +94,7 @@ export const CONTACT_EMAIL = `contact@${APEX_HOST}`;
 export function siteUrl(path = "/") {
   // Non-string paths used to mint /[object Object], /123, /true share
   // links; backslashes and control chars reached the URL verbatim.
-  if (typeof path !== "string") return SITE_URL;
+  if (typeof path !== "string" || path.length > 2048) return SITE_URL;
   const clean = path
     .replace(/[\u0000-\u001f\u007f]/g, "")
     .replace(/\\/g, "/")

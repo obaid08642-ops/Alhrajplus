@@ -7,10 +7,28 @@ const CRED_KEY = "hp_biometric_creds";
 const FLAG_KEY = "hp_biometric_enabled";
 
 const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+// Length caps before trim/store: SecureStore values are size-limited,
+// and an unbounded email/password would be scanned, JSON-encoded and
+// rejected (or worse, half-stored) instead of failing closed here.
 const validCreds = (email, password) =>
-    typeof email === "string" && email.trim().length > 0 &&
-    typeof password === "string" && password.length > 0;
-const authSucceeded = (result) => isPlainObject(result) && result.success === true;
+    typeof email === "string" && email.length <= 320 && email.trim().length > 0 &&
+    typeof password === "string" && password.length > 0 && password.length <= 1024;
+const authSucceeded = (result) => {
+    try { return isPlainObject(result) && result.success === true; }
+    catch (_) { return false; }
+};
+const safeAlert = (title, message) => {
+    try { Alert.alert(title(), message()); } catch (_) {}
+};
+// Serialize enable/disable/login: concurrent calls double-prompted,
+// and a disable racing an enable could delete first and then watch
+// the enable resurrect the credentials the user just cleared.
+let opChain = Promise.resolve();
+const serialized = (fn) => {
+    const run = opChain.then(fn, fn);
+    opChain = run.then(() => {}, () => {});
+    return run;
+};
 
 /**
  * Biometric Login helpers.
@@ -42,11 +60,11 @@ export async function isBiometricEnabled() {
     } catch (_) { return false; }
 }
 
-export async function enableBiometric(email, password) {
+async function enableBiometricImpl(email, password) {
     if (!validCreds(email, password)) return false;
     const { available } = await isBiometricAvailable();
     if (!available) {
-        Alert.alert(tr("تعذّر التفعيل"), tr("جهازك لا يدعم البصمة أو لم تُسجّل بصمة/FaceID في الإعدادات."));
+        safeAlert(() => tr("تعذّر التفعيل"), () => tr("جهازك لا يدعم البصمة أو لم تُسجّل بصمة/FaceID في الإعدادات."));
         return false;
     }
     // Authenticate once to confirm user's identity BEFORE we store creds
@@ -69,12 +87,12 @@ export async function enableBiometric(email, password) {
     } catch (e) {
         try { await SecureStore.deleteItemAsync(CRED_KEY); } catch (_) {}
         try { await SecureStore.deleteItemAsync(FLAG_KEY); } catch (_) {}
-        Alert.alert(tr("خطأ"), tr("تعذّر حفظ بيانات الدخول بأمان"));
+        safeAlert(() => tr("خطأ"), () => tr("تعذّر حفظ بيانات الدخول بأمان"));
         return false;
     }
 }
 
-export async function disableBiometric() {
+async function disableBiometricImpl() {
     try { await SecureStore.deleteItemAsync(CRED_KEY); } catch (_) {}
     try { await SecureStore.deleteItemAsync(FLAG_KEY); } catch (_) {}
 }
@@ -82,7 +100,7 @@ export async function disableBiometric() {
 /**
  * Returns {email, password} after successful biometric prompt, or null if not available / user cancelled.
  */
-export async function tryBiometricLogin() {
+async function tryBiometricLoginImpl() {
     const enabled = await isBiometricEnabled();
     if (!enabled) return null;
     const { available } = await isBiometricAvailable();
@@ -98,9 +116,14 @@ export async function tryBiometricLogin() {
     if (!authSucceeded(result)) return null;
     try {
         const raw = await SecureStore.getItemAsync(CRED_KEY);
-        if (typeof raw !== "string" || !raw) return null;
+        if (typeof raw !== "string" || !raw || raw.length > 4096) return null;
         const parsed = JSON.parse(raw);
         if (!isPlainObject(parsed) || !validCreds(parsed.email, parsed.password)) return null;
         return { email: parsed.email, password: parsed.password };
     } catch (_) { return null; }
 }
+
+export const enableBiometric = (email, password) =>
+    serialized(() => enableBiometricImpl(email, password));
+export const disableBiometric = () => serialized(disableBiometricImpl);
+export const tryBiometricLogin = () => serialized(tryBiometricLoginImpl);
