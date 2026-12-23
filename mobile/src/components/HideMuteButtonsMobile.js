@@ -16,9 +16,55 @@ export function plainIdOf(v) {
   const t = v.trim();
   return /^[A-Za-z0-9_-]{1,128}$/.test(t) ? t : null;
 }
+function field(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+}
+function wrapT(tRaw, cap) {
+    // t throwing / returning a non-string or a huge value falls back
+    // to the source Arabic label instead of handing <Text> an object
+    // child or an unbounded string.
+    return (key) => {
+        try {
+            const value = typeof tRaw === "function" ? tRaw(key) : null;
+            return typeof value === "string" && value ? value.slice(0, cap) : key;
+        } catch (_) {
+            return key;
+        }
+    };
+}
+function safeT(useI18nFn, cap) {
+    // A missing/throwing i18n context (provider not yet mounted,
+    // malformed value) degrades to the source Arabic label, never a
+    // crash of the host screen.
+    let i18n = null;
+    try { i18n = useI18nFn(); } catch (_) { i18n = null; }
+    return wrapT(field(i18n, "t"), cap);
+}
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+function safeHook(fn) {
+  try { return fn(); } catch (_) { return null; }
+}
+async function apiCall(method, ...args) {
+  // A missing/throwing api surface rejects (callers already catch)
+  // instead of throwing synchronously out of an effect or handler.
+  const fn = field(api, method);
+  if (typeof fn !== "function") throw new Error("api unavailable");
+  return fn.apply(api, args);
+}
+function cacheHidden(userId, listingId, value) {
+  try {
+    const r = setHiddenCached(userId, listingId, value);
+    const c = field(r, "catch");
+    if (typeof c === "function") c.call(r, () => {});
+  } catch (_) {}
+}
 export function isOwnerOf(user, listing) {
-  const uid = user && typeof user === "object" && !Array.isArray(user) ? plainIdOf(user.id) : null;
-  const oid = listing && typeof listing === "object" && !Array.isArray(listing) ? plainIdOf(listing.user_id) : null;
+  const uid = isRecord(user) ? plainIdOf(field(user, "id")) : null;
+  const oid = isRecord(listing) ? plainIdOf(field(listing, "user_id")) : null;
   return uid !== null && oid !== null && uid === oid;
 }
 export function boolFlagOf(v) { return v === true; }
@@ -26,12 +72,13 @@ export function muteViewOf(scope, targetId, label, unlabel, initialMuted) {
   const sc = typeof scope === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(scope.trim()) ? scope.trim() : null;
   const tid = plainIdOf(targetId);
   if (!sc || !tid) return null;
-  if (typeof label !== "string" || !label || typeof unlabel !== "string" || !unlabel) return null;
-  return { scope: sc, targetId: tid, label, unlabel,
+  if (typeof label !== "string" || !label.trim() || typeof unlabel !== "string" || !unlabel.trim()) return null;
+  return { scope: sc, targetId: tid, label: label.slice(0, 200), unlabel: unlabel.slice(0, 200),
            initialMuted: typeof initialMuted === "boolean" ? initialMuted : undefined };
 }
-function callSafely(fn) { if (typeof fn === "function") { try { fn(); } catch (_) {} } }
-function stopEvent(e) { if (e && typeof e.stopPropagation === "function") { try { e.stopPropagation(); } catch (_) {} } }
+function callSafely(fn, arg) { if (typeof fn === "function") { try { fn(arg); } catch (_) {} } }
+function stopEvent(e) { const fn = field(e, "stopPropagation"); if (typeof fn === "function") { try { fn.call(e); } catch (_) {} } }
+function goLogin(nav) { callSafely(field(nav, "navigate"), "Login"); }
 
 // Slice A (competitor gap): not-interested/hide listing +
 // notification mutes per listing/seller/saved search — mobile
@@ -44,14 +91,21 @@ function stopEvent(e) { if (e && typeof e.stopPropagation === "function") { try 
  * variant="detail": chip in the detail "more" row that first
  * reads the current hidden state.
  */
-export function HideListingButtonMobile({ listing, variant = "detail", onHidden, onUnhidden }) {
-  const { t } = useI18n();
-  const { user } = useAuth();
-  const nav = useNavigation();
+export function HideListingButtonMobile(props = {}) {
+  // Omitted/null props, throwing prop getters, and missing or
+  // throwing i18n/auth/navigation contexts hide the button or
+  // degrade its label, never crash the host screen.
+  const listing = field(props, "listing");
+  const variant = field(props, "variant") ?? "detail";
+  const onHidden = field(props, "onHidden");
+  const onUnhidden = field(props, "onUnhidden");
+  const t = safeT(useI18n, 500);
+  const user = field(safeHook(useAuth), "user");
+  const nav = safeHook(useNavigation);
   const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState(false);
-  const listingId = plainIdOf(listing && typeof listing === "object" && !Array.isArray(listing) ? listing.id : null);
-  const userId = plainIdOf(user && typeof user === "object" && !Array.isArray(user) ? user.id : null);
+  const listingId = plainIdOf(isRecord(listing) ? field(listing, "id") : null);
+  const userId = plainIdOf(isRecord(user) ? field(user, "id") : null);
   const isCard = variant === "card";
   const isOwner = isOwnerOf(user, listing);
 
@@ -62,7 +116,7 @@ export function HideListingButtonMobile({ listing, variant = "detail", onHidden,
     }
     // Batched/cached via listingFlags.js (error resolves false,
     // same as the old per-button check's catch).
-    checkHidden(userId, listingId).then((value) => {
+    Promise.resolve().then(() => checkHidden(userId, listingId)).then((value) => {
       if (!cancelled) setHidden(boolFlagOf(value));
     }).catch(() => {});
     return () => { cancelled = true; };
@@ -72,30 +126,37 @@ export function HideListingButtonMobile({ listing, variant = "detail", onHidden,
   if (isCard && !userId) return null;
 
   const unhide = async () => {
-    await api.delete(`/hidden-listings/${listingId}`);
+    await apiCall("delete", `/hidden-listings/${listingId}`);
     setHidden(false);
-    if (userId) setHiddenCached(userId, listingId, false);
+    if (userId) cacheHidden(userId, listingId, false);
     callSafely(onUnhidden);
   };
 
   const toggle = async (e) => {
     stopEvent(e);
-    if (!userId) { try { nav.navigate("Login"); } catch (_) {} return; }
+    if (!userId) { goLogin(nav); return; }
     if (busy) return;
     setBusy(true);
     try {
       if (hidden) {
         await unhide();
       } else {
-        await api.post(`/hidden-listings/${listingId}`);
+        await apiCall("post", `/hidden-listings/${listingId}`);
         setHidden(true);
-        setHiddenCached(userId, listingId, true);
+        cacheHidden(userId, listingId, true);
         callSafely(onHidden);
-        Alert.alert(t("تم إخفاء الإعلان"),
-          t("لن يظهر هذا الإعلان في نتائجك بعد الآن"), [
-            { text: t("تراجع"), onPress: () => { unhide().catch(() => {}); } },
-            { text: t("إلغاء"), style: "cancel" },
-          ]);
+        try {
+          const alertFn = field(Alert, "alert");
+          if (typeof alertFn === "function") {
+            const r = alertFn.call(Alert, t("تم إخفاء الإعلان"),
+              t("لن يظهر هذا الإعلان في نتائجك بعد الآن"), [
+                { text: t("تراجع"), onPress: () => { unhide().catch(() => {}); } },
+                { text: t("إلغاء"), style: "cancel" },
+              ]);
+            const c = field(r, "catch");
+            if (typeof c === "function") c.call(r, () => {});
+          }
+        } catch (_) {}
       }
     } catch (_) {} finally { setBusy(false); }
   };
@@ -105,14 +166,19 @@ export function HideListingButtonMobile({ listing, variant = "detail", onHidden,
       <TouchableOpacity onPress={toggle} disabled={busy}
         style={styles.cardBtn} hitSlop={8}
         testID={`hide-btn-${listingId}`}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: busy }}
         accessibilityLabel={t("غير مهتم")}>
         <EyeOff size={16} color="#fff" strokeWidth={2.5} />
       </TouchableOpacity>
     );
   }
   return (
-    <TouchableOpacity onPress={toggle} disabled={busy}
+    <TouchableOpacity onPress={toggle} disabled={busy} hitSlop={8}
       style={[styles.chip, hidden && styles.chipActive]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: busy, selected: hidden }}
+      accessibilityLabel={hidden ? t("إظهار الإعلان") : t("غير مهتم")}
       testID="mobile-hide-listing-btn">
       {hidden
         ? <Eye size={14} color={theme.colors.primary} />
@@ -129,11 +195,11 @@ export function HideListingButtonMobile({ listing, variant = "detail", onHidden,
  * search. Pass initialMuted when the parent already fetched
  * /notification-mutes (saved-search list).
  */
-export function MuteButtonMobile(props) {
-  const { user } = useAuth();
-  const nav = useNavigation();
-  const view = muteViewOf(props?.scope, props?.targetId, props?.label, props?.unlabel, props?.initialMuted);
-  const userId = plainIdOf(user && typeof user === "object" && !Array.isArray(user) ? user.id : null);
+export function MuteButtonMobile(props = {}) {
+  const user = field(safeHook(useAuth), "user");
+  const nav = safeHook(useNavigation);
+  const view = muteViewOf(field(props, "scope"), field(props, "targetId"), field(props, "label"), field(props, "unlabel"), field(props, "initialMuted"));
+  const userId = plainIdOf(isRecord(user) ? field(user, "id") : null);
   const [muted, setMuted] = useState(view?.initialMuted === true);
   const [busy, setBusy] = useState(false);
   const scope = view?.scope; const targetId = view?.targetId; const initialMuted = view?.initialMuted;
@@ -144,8 +210,9 @@ export function MuteButtonMobile(props) {
     if (initialMuted !== undefined || !userId || !scope || !targetId) {
       return undefined;
     }
-    api.get(`/notification-mutes/${scope}/${targetId}`).then(({ data }) => {
-      if (!cancelled) setMuted(boolFlagOf(data && typeof data === "object" ? data.muted : null));
+    apiCall("get", `/notification-mutes/${scope}/${targetId}`).then((res) => {
+      const data = field(res, "data");
+      if (!cancelled) setMuted(boolFlagOf(isRecord(data) ? field(data, "muted") : null));
     }).catch(() => { if (!cancelled) setMuted(false); });
     return () => { cancelled = true; };
   }, [initialMuted, userId, scope, targetId]);
@@ -155,23 +222,26 @@ export function MuteButtonMobile(props) {
 
   const toggle = async (e) => {
     stopEvent(e);
-    if (!userId) { try { nav.navigate("Login"); } catch (_) {} return; }
+    if (!userId) { goLogin(nav); return; }
     if (busy) return;
     setBusy(true);
     try {
       if (muted) {
-        await api.delete(`/notification-mutes/${scope}/${targetId}`);
+        await apiCall("delete", `/notification-mutes/${scope}/${targetId}`);
         setMuted(false);
       } else {
-        await api.post("/notification-mutes", { scope, target_id: targetId });
+        await apiCall("post", "/notification-mutes", { scope, target_id: targetId });
         setMuted(true);
       }
     } catch (_) {} finally { setBusy(false); }
   };
 
   return (
-    <TouchableOpacity onPress={toggle} disabled={busy}
+    <TouchableOpacity onPress={toggle} disabled={busy} hitSlop={8}
       style={[styles.chip, muted && styles.chipActive]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: busy, selected: muted }}
+      accessibilityLabel={muted ? unlabel : label}
       testID={`mobile-mute-${scope}-btn`}>
       <BellOff size={14} color={theme.colors.primary} />
       <Text style={styles.chipText}>{muted ? unlabel : label}</Text>

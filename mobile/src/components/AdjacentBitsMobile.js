@@ -20,145 +20,306 @@ import {
     labelOf, modeOf, rentalDays,
 } from "../adjacent";
 
-export function ModeBadgeMobile({ listing }) {
-    const { t } = useI18n();
-    const mode = modeOf(listing);
-    if (mode === "standard" && !isReserved(listing)) return null;
-    const label = isReserved(listing)
-        ? t("محجوز") : t(labelOf(MODE_LABELS, mode) || "");
+
+// Malformed props/contexts/rows (throwing getters, null, huge or
+// wrong-typed values) must degrade per-field, never crash a screen;
+// callbacks/api/navigation/alerts are best-effort, lists bounded.
+const safeGet = (o, k) => { try { return o == null ? undefined : o[k]; } catch { return undefined; } };
+const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const strOf = (v, max = 500) => (typeof v === "string" ? v.slice(0, max)
+    : (typeof v === "number" && Number.isFinite(v) ? String(v).slice(0, max) : ""));
+const idOf = (v) => strOf(v, 128) || "0";
+const numOf = (v) => {
+    const n = typeof v === "number" ? v
+        : (typeof v === "string" && v.trim() ? Number(v) : NaN);
+    return Number.isFinite(n) ? n : null;
+};
+const clampOf = (v, lo, hi, fallback = null) => {
+    const n = numOf(v);
+    return n == null ? fallback : Math.min(hi, Math.max(lo, n));
+};
+const listOf = (v, scan = 200, show = 50) => {
+    if (!Array.isArray(v)) return [];
+    let len = 0;
+    try { len = Math.min(v.length, scan); } catch { return []; }
+    const out = [];
+    for (let i = 0; i < len && out.length < show; i++) {
+        let x; try { x = v[i]; } catch { continue; }
+        out.push(x);
+    }
+    return out;
+};
+const callOf = (fn, ...args) => {
+    try { return typeof fn === "function" ? fn(...args) : undefined; }
+    catch { return undefined; }
+};
+const callbackOf = (fn, owner, ...args) => {
+    try {
+        if (typeof fn !== "function") return false;
+        const r = fn.call(owner, ...args);
+        if (r && typeof r.catch === "function") r.catch(() => {});
+        return true;
+    } catch { return false; }
+};
+const hookI18n = () => {
+    try { return recOf(useI18n()); } catch { return {}; }
+};
+const makeTr = (i18n) => (key, max = 500) => {
+    const k = strOf(key, max);
+    try {
+        const fn = safeGet(i18n, "t");
+        const r = typeof fn === "function" ? fn.call(i18n, k) : k;
+        return typeof r === "string" && r ? r.slice(0, max) : k;
+    } catch { return k; }
+};
+const alertOf = (msg, msg2) => {
+    const fn = safeGet(Alert, "alert");
+    return msg2 === undefined
+        ? callbackOf(fn, Alert, strOf(msg, 1000))
+        : callbackOf(fn, Alert, strOf(msg, 200), strOf(msg2, 1000));
+};
+const reqOf = (method, ...args) => {
+    try {
+        const fn = safeGet(api, method);
+        if (typeof fn !== "function") return Promise.reject(new Error(method));
+        return Promise.resolve(fn.call(api, ...args));
+    } catch (e) { return Promise.reject(e); }
+};
+const detailOf = (e) => strOf(safeGet(safeGet(safeGet(e, "response"), "data"), "detail"), 500);
+const dateOf = (v, dateOnly = false) => {
+    try {
+        if (typeof v !== "string" && typeof v !== "number") return "";
+        const d = new Date(typeof v === "string" ? v.slice(0, 128) : v);
+        if (!Number.isFinite(d.getTime())) return "";
+        const r = dateOnly ? d.toLocaleDateString() : d.toLocaleString();
+        return typeof r === "string" ? r.slice(0, 64) : "";
+    } catch { return ""; }
+};
+const spreadOf = (v) => {
+    const src = recOf(v); const out = {};
+    let keys = [];
+    try { keys = Object.keys(src).slice(0, 200); } catch { return out; }
+    for (const k of keys) out[k] = safeGet(src, k);
+    return out;
+};
+const boundedSetter = (setter, max) => (v) => {
+    try { setter(strOf(v, max)); } catch { /* best-effort */ }
+};
+const safeSet = (setter, v) => { try { setter(v); } catch { /* best-effort */ } };
+const navOf = (navigation, method, ...args) =>
+    callbackOf(safeGet(navigation, method), navigation, ...args);
+const moneyOf = (v) => {
+    const n = clampOf(v, -1000000000000, 1000000000000);
+    return n == null ? "" : n.toLocaleString();
+};
+
+
+const errOf = (detail, fallback) => {
+    try {
+        const r = formatApiError(detail);
+        return typeof r === "string" && r ? r.slice(0, 500) : fallback;
+    } catch { return fallback; }
+};
+export function ModeBadgeMobile(props) {
+    const tr = makeTr(hookI18n());
+    const listing = safeGet(recOf(props), "listing");
+    const mode = strOf(callOf(modeOf, listing), 32);
+    const reserved = callOf(isReserved, listing) === true;
+    if (mode === "standard" && !reserved) return null;
+    const label = reserved
+        ? tr("محجوز")
+        : tr(strOf(callOf(labelOf, MODE_LABELS, mode), 200));
     if (!label) return null;
     return (
-        <View style={s.badge}>
+        <View style={s.badge} accessibilityRole="text"
+            accessibilityLabel={label}>
             {mode === "barter"
-                ? <Repeat size={11} color={colors.primaryFg} />
+                ? <Repeat size={11} color={safeGet(colors, "primaryFg")} />
                 : mode === "rental"
-                    ? <CalendarDays size={11} color={colors.primaryFg} />
-                    : <Lock size={11} color={colors.primaryFg} />}
-            <Text style={s.badgeText}>{label}</Text>
+                    ? <CalendarDays size={11} color={safeGet(colors, "primaryFg")} />
+                    : <Lock size={11} color={safeGet(colors, "primaryFg")} />}
+            <Text style={s.badgeText} accessibilityRole="text"
+                accessibilityLabel={label}>{label}</Text>
         </View>
     );
 }
 
-export function AdjacentDetailBlocksMobile({ listing }) {
-    const { t } = useI18n();
-    if (!listing) return null;
-    const mode = modeOf(listing);
-    const vac = listing.seller_vacation;
-    const reserved = isReserved(listing);
-    const confirmed = listing.confirmed_sold_price;
-    if (!vac && !reserved && mode === "standard" && !confirmed) {
+export function AdjacentDetailBlocksMobile(props) {
+    const tr = makeTr(hookI18n());
+    const listing = safeGet(recOf(props), "listing");
+    if (!listing || typeof listing !== "object") return null;
+    const mode = strOf(callOf(modeOf, listing), 32);
+    const vac = recOf(safeGet(listing, "seller_vacation"));
+    const hasVac = Object.keys(vac).length > 0;
+    const reserved = callOf(isReserved, listing) === true;
+    const confirmed = recOf(safeGet(listing, "confirmed_sold_price"));
+    const hasConfirmed = Object.keys(confirmed).length > 0;
+    if (!hasVac && !reserved && mode === "standard" && !hasConfirmed) {
         return null;
     }
+    const vacTitle = tr("البائع في إجازة");
+    const vacBody = strOf(safeGet(vac, "message"))
+        || tr("سيرد عند عودته");
+    const vacEnds = dateOf(safeGet(vac, "ends_at"), true);
+    const vacLine = vacBody + (vacEnds
+        ? ` · ${tr("يعود")}: ${vacEnds}` : "");
+    const reservedTitle = tr("محجوز مؤقتًا لمشترٍ آخر");
+    const reservation = recOf(safeGet(listing, "reservation"));
+    const reservedEnds = dateOf(safeGet(reservation, "expires_at"));
+    const reservedLine = reservedEnds
+        ? `${tr("ينتهي الحجز")}: ${reservedEnds}`
+        : tr("قد يتحرر قريبًا");
+    const barter = recOf(safeGet(listing, "barter"));
+    const hasBarter = mode === "barter"
+        && Object.keys(barter).length > 0;
+    const barterTitle = tr("مقايضة");
+    const haveLine = tr("عندي") + ": "
+        + (strOf(safeGet(barter, "have_text"))
+            || strOf(safeGet(listing, "title")));
+    const wantLine = tr("أريد بدلًا") + ": "
+        + strOf(safeGet(barter, "want_text"));
+    const cashLine = tr("فرق نقدي") + ": " + tr(strOf(callOf(
+        labelOf, CASH_DIFFERENCE_LABELS,
+        strOf(safeGet(barter, "cash_difference"), 32)), 200));
+    const rental = recOf(safeGet(listing, "rental_terms"));
+    const hasRental = mode === "rental"
+        && Object.keys(rental).length > 0;
+    const rentalTitle = tr("إيجار باليوم");
+    const minDays = clampOf(safeGet(rental, "min_days"), 1, 3650, 1);
+    const maxDays = clampOf(safeGet(rental, "max_days"), 1, 3650, 30);
+    const rentalLine = tr("السعر لليوم الواحد")
+        + ` · ${minDays}–${maxDays} ${tr("يوم")}`;
+    const deposit = moneyOf(safeGet(rental, "deposit_amount"));
+    const depositLine = deposit
+        ? tr("تأمين معلن") + ": " + deposit + " — "
+            + tr("يُتفق عليه خارج المنصة، لا نحجز أي مبلغ") : "";
+    const handoverLine = tr("التسليم والإرجاع موثّقان بصور حالة من الطرفين")
+        + (safeGet(rental, "id_check_at_handover_declared")
+            ? ` · ${tr("يطلب المالك إثبات هوية عند التسليم (لا تُرفع للمنصة)")}`
+            : "");
+    const confirmedTitle = tr("سعر بيع مؤكد من الطرفين");
+    const confirmedLine = moneyOf(safeGet(confirmed, "final_price"))
+        + " " + strOf(safeGet(confirmed, "currency_code"), 16);
     return (
         <View>
-            {vac && (
-                <View style={s.card}>
+            {hasVac && (
+                <View style={s.card} accessibilityRole="text"
+                    accessibilityLabel={vacTitle}>
                     <View style={s.titleRow}>
-                        <Palmtree size={16} color={colors.primary} />
-                        <Text style={s.title}>{t("البائع في إجازة")}</Text>
+                        <Palmtree size={16} color={safeGet(colors, "primary")} />
+                        <Text style={s.title} accessibilityRole="header"
+                            accessibilityLabel={vacTitle}>{vacTitle}</Text>
                     </View>
-                    <Text style={s.body}>
-                        {vac.message || t("سيرد عند عودته")}
-                        {vac.ends_at
-                            ? ` · ${t("يعود")}: ${new Date(vac.ends_at).toLocaleDateString()}`
-                            : ""}
-                    </Text>
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={vacLine}>{vacLine}</Text>
                 </View>
             )}
             {reserved && (
-                <View style={s.card}>
+                <View style={s.card} accessibilityRole="text"
+                    accessibilityLabel={reservedTitle}>
                     <View style={s.titleRow}>
-                        <Lock size={16} color={colors.primary} />
-                        <Text style={s.title}>
-                            {t("محجوز مؤقتًا لمشترٍ آخر")}</Text>
+                        <Lock size={16} color={safeGet(colors, "primary")} />
+                        <Text style={s.title} accessibilityRole="header"
+                            accessibilityLabel={reservedTitle}>
+                            {reservedTitle}</Text>
                     </View>
-                    <Text style={s.body}>
-                        {listing.reservation?.expires_at
-                            ? `${t("ينتهي الحجز")}: ${new Date(listing.reservation.expires_at).toLocaleString()}`
-                            : t("قد يتحرر قريبًا")}
-                    </Text>
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={reservedLine}>
+                        {reservedLine}</Text>
                 </View>
             )}
-            {mode === "barter" && listing.barter && (
-                <View style={s.card}>
+            {hasBarter && (
+                <View style={s.card} accessibilityRole="text"
+                    accessibilityLabel={barterTitle}>
                     <View style={s.titleRow}>
-                        <Repeat size={16} color={colors.primary} />
-                        <Text style={s.title}>{t("مقايضة")}</Text>
+                        <Repeat size={16} color={safeGet(colors, "primary")} />
+                        <Text style={s.title} accessibilityRole="header"
+                            accessibilityLabel={barterTitle}>
+                            {barterTitle}</Text>
                     </View>
-                    <Text style={s.body}>
-                        {t("عندي")}: {listing.barter.have_text || listing.title}
-                    </Text>
-                    <Text style={s.body}>
-                        {t("أريد بدلًا")}: {listing.barter.want_text}
-                    </Text>
-                    <Text style={s.body}>
-                        {t("فرق نقدي")}: {t(labelOf(
-                            CASH_DIFFERENCE_LABELS,
-                            listing.barter.cash_difference) || "")}
-                    </Text>
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={haveLine}>{haveLine}</Text>
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={wantLine}>{wantLine}</Text>
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={cashLine}>{cashLine}</Text>
                 </View>
             )}
-            {mode === "rental" && listing.rental_terms && (
-                <View style={s.card}>
+            {hasRental && (
+                <View style={s.card} accessibilityRole="text"
+                    accessibilityLabel={rentalTitle}>
                     <View style={s.titleRow}>
-                        <CalendarDays size={16} color={colors.primary} />
-                        <Text style={s.title}>{t("إيجار باليوم")}</Text>
+                        <CalendarDays size={16} color={safeGet(colors, "primary")} />
+                        <Text style={s.title} accessibilityRole="header"
+                            accessibilityLabel={rentalTitle}>
+                            {rentalTitle}</Text>
                     </View>
-                    <Text style={s.body}>
-                        {t("السعر لليوم الواحد")}
-                        {` · ${listing.rental_terms.min_days}–${listing.rental_terms.max_days} ${t("يوم")}`}
-                    </Text>
-                    {listing.rental_terms.deposit_amount ? (
-                        <Text style={s.body}>
-                            {t("تأمين معلن")}: {Number(listing.rental_terms.deposit_amount).toLocaleString()}
-                            {" — "}{t("يُتفق عليه خارج المنصة، لا نحجز أي مبلغ")}
-                        </Text>
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={rentalLine}>{rentalLine}</Text>
+                    {depositLine ? (
+                        <Text style={s.body} accessibilityRole="text"
+                            accessibilityLabel={depositLine}>
+                            {depositLine}</Text>
                     ) : null}
-                    <Text style={s.body}>
-                        {t("التسليم والإرجاع موثّقان بصور حالة من الطرفين")}
-                        {listing.rental_terms.id_check_at_handover_declared
-                            ? ` · ${t("يطلب المالك إثبات هوية عند التسليم (لا تُرفع للمنصة)")}`
-                            : ""}
-                    </Text>
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={handoverLine}>
+                        {handoverLine}</Text>
                 </View>
             )}
-            {confirmed && (
-                <View style={s.card}>
+            {hasConfirmed && (
+                <View style={s.card} accessibilityRole="text"
+                    accessibilityLabel={confirmedTitle}>
                     <View style={s.titleRow}>
-                        <BadgeCheck size={16} color={colors.primary} />
-                        <Text style={s.title}>
-                            {t("سعر بيع مؤكد من الطرفين")}</Text>
+                        <BadgeCheck size={16} color={safeGet(colors, "primary")} />
+                        <Text style={s.title} accessibilityRole="header"
+                            accessibilityLabel={confirmedTitle}>
+                            {confirmedTitle}</Text>
                     </View>
-                    <Text style={s.body}>
-                        {Number(confirmed.final_price).toLocaleString()}
-                        {" "}{confirmed.currency_code || ""}
-                    </Text>
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={confirmedLine}>
+                        {confirmedLine}</Text>
                 </View>
             )}
         </View>
     );
 }
 
-function ActionModal({ visible, title, onClose, children, onSubmit,
-                       submitLabel, busy }) {
+function ActionModal(props) {
+    const p = recOf(props);
+    const visible = safeGet(p, "visible") === true;
+    const title = strOf(safeGet(p, "title"), 200);
+    const submitLabel = strOf(safeGet(p, "submitLabel"), 200);
+    const busy = safeGet(p, "busy") === true;
+    const children = safeGet(p, "children");
+    const closeOf = () => callbackOf(safeGet(p, "onClose"));
+    const submitOf = () => callbackOf(safeGet(p, "onSubmit"));
     return (
         <Modal visible={visible} transparent animationType="slide"
-            onRequestClose={onClose}>
+            onRequestClose={closeOf}>
             <View style={s.overlay}>
-                <View style={s.sheet}>
+                <View style={s.sheet} accessibilityRole="text"
+                    accessibilityLabel={title}>
                     <View style={s.titleRow}>
-                        <Text style={[s.title, { flex: 1 }]}>{title}</Text>
-                        <TouchableOpacity onPress={onClose}
+                        <Text style={[s.title, { flex: 1 }]}
+                            accessibilityRole="header"
+                            accessibilityLabel={title}>{title}</Text>
+                        <TouchableOpacity onPress={closeOf}
+                            accessibilityRole="button"
                             accessibilityLabel="close">
-                            <X size={20} color={colors.text} />
+                            <X size={20} color={safeGet(colors, "text")} />
                         </TouchableOpacity>
                     </View>
                     <ScrollView>{children}</ScrollView>
                     <TouchableOpacity style={s.primaryBtn}
-                        disabled={busy} onPress={onSubmit}>
+                        accessibilityRole="button"
+                        accessibilityLabel={submitLabel}
+                        accessibilityState={{ disabled: busy, busy }}
+                        disabled={busy} onPress={submitOf}>
                         {busy
-                            ? <ActivityIndicator color={colors.primaryFg} />
-                            : <Text style={s.primaryBtnText}>
+                            ? <ActivityIndicator color={safeGet(colors, "primaryFg")} />
+                            : <Text style={s.primaryBtnText}
+                                accessibilityRole="text"
+                                accessibilityLabel={submitLabel}>
                                 {submitLabel}</Text>}
                     </TouchableOpacity>
                 </View>
@@ -167,246 +328,459 @@ function ActionModal({ visible, title, onClose, children, onSubmit,
     );
 }
 
-export function ReserveActionMobile({ listing, user, navigation }) {
-    const { t } = useI18n();
+export function ReserveActionMobile(props) {
+    const tr = makeTr(hookI18n());
+    const p = recOf(props);
+    const listing = safeGet(p, "listing");
+    const user = safeGet(p, "user");
+    const navigation = safeGet(p, "navigation");
+    const listingId = idOf(safeGet(listing, "id"));
     const [open, setOpen] = useState(false);
     const [hours, setHours] = useState("24");
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
+    const cleanHours = strOf(hours, 10);
+    const cleanMessage = strOf(message, 300);
+    const isOpen = open === true;
+    const isBusy = busy === true;
+    const buttonText = tr("اطلب حجز الإعلان");
+    const modalTitle = tr("طلب حجز مؤقت");
+    const submitLabel = tr("إرسال طلب الحجز");
+    const bodyText = tr("إذا قبل البائع يُحجز الإعلان لك وحده حتى انتهاء المدة. لا دفع عبر المنصة.");
+    const hoursLabel = tr("مدة الحجز (ساعات)");
+    const messageLabel = tr("رسالة للبائع (اختياري)");
     const submit = async () => {
-        setBusy(true);
+        if (busyRef.current) return;
+        busyRef.current = true;
+        safeSet(setBusy, true);
         try {
-            await api.post(`/listings/${listing.id}/reserve-request`, {
-                hold_hours: Number(hours), message,
+            await reqOf("post", `/listings/${listingId}/reserve-request`, {
+                hold_hours: clampOf(cleanHours, 1, 720, 24),
+                message: cleanMessage,
             });
-            setOpen(false);
-            Alert.alert(t("أُرسل طلب الحجز للبائع"));
+            safeSet(setOpen, false);
+            alertOf(tr("أُرسل طلب الحجز للبائع"));
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
-                || t("تعذر إرسال طلب الحجز"));
-        } finally { setBusy(false); }
+            alertOf(errOf(detailOf(e), tr("تعذر إرسال طلب الحجز")));
+        } finally { busyRef.current = false; safeSet(setBusy, false); }
+    };
+    const openOf = () => {
+        if (user) safeSet(setOpen, true);
+        else navOf(navigation, "navigate", "Login");
     };
     return (
         <>
             <TouchableOpacity style={s.actionBtn}
-                onPress={() => (user ? setOpen(true)
-                    : navigation.navigate("Login"))}>
-                <Lock size={16} color={colors.primary} />
-                <Text style={s.actionText}>{t("اطلب حجز الإعلان")}</Text>
+                accessibilityRole="button" accessibilityLabel={buttonText}
+                onPress={openOf}>
+                <Lock size={16} color={safeGet(colors, "primary")} />
+                <Text style={s.actionText} accessibilityRole="text"
+                    accessibilityLabel={buttonText}>{buttonText}</Text>
             </TouchableOpacity>
-            <ActionModal visible={open} onClose={() => setOpen(false)}
-                title={t("طلب حجز مؤقت")} onSubmit={submit} busy={busy}
-                submitLabel={t("إرسال طلب الحجز")}>
-                <Text style={s.body}>
-                    {t("إذا قبل البائع يُحجز الإعلان لك وحده حتى انتهاء المدة. لا دفع عبر المنصة.")}
-                </Text>
-                <Text style={s.label}>{t("مدة الحجز (ساعات)")}</Text>
-                <TextInput value={hours} onChangeText={setHours}
+            <ActionModal visible={isOpen}
+                onClose={() => safeSet(setOpen, false)}
+                title={modalTitle} onSubmit={submit} busy={isBusy}
+                submitLabel={submitLabel}>
+                <Text style={s.body} accessibilityRole="text"
+                    accessibilityLabel={bodyText}>{bodyText}</Text>
+                <Text style={s.label} accessibilityRole="text"
+                    accessibilityLabel={hoursLabel}>{hoursLabel}</Text>
+                <TextInput value={cleanHours}
+                    onChangeText={boundedSetter(setHours, 10)}
+                    accessibilityRole="text" accessibilityLabel={hoursLabel}
                     keyboardType="numeric" style={s.input} />
-                <Text style={s.label}>{t("رسالة للبائع (اختياري)")}</Text>
-                <TextInput value={message} onChangeText={setMessage}
+                <Text style={s.label} accessibilityRole="text"
+                    accessibilityLabel={messageLabel}>{messageLabel}</Text>
+                <TextInput value={cleanMessage}
+                    onChangeText={boundedSetter(setMessage, 300)}
+                    accessibilityRole="text"
+                    accessibilityLabel={messageLabel}
                     maxLength={300} multiline style={s.input} />
             </ActionModal>
         </>
     );
 }
 
-export function RentalActionMobile({ listing, user, navigation }) {
-    const { t } = useI18n();
+export function RentalActionMobile(props) {
+    const tr = makeTr(hookI18n());
+    const p = recOf(props);
+    const listing = safeGet(p, "listing");
+    const user = safeGet(p, "user");
+    const navigation = safeGet(p, "navigation");
+    const listingId = idOf(safeGet(listing, "id"));
     const [open, setOpen] = useState(false);
     const [start, setStart] = useState("");
     const [end, setEnd] = useState("");
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
-    const days = rentalDays(start, end);
-    const total = days && listing.price
-        ? Math.round(days * Number(listing.price) * 100) / 100 : null;
+    const busyRef = useRef(false);
+    const cleanStart = strOf(start, 10);
+    const cleanEnd = strOf(end, 10);
+    const cleanMessage = strOf(message, 300);
+    const isOpen = open === true;
+    const isBusy = busy === true;
+    const days = clampOf(callOf(rentalDays, cleanStart, cleanEnd),
+        0, 3650);
+    const price = clampOf(safeGet(listing, "price"),
+        0, 1000000000000);
+    const totalRaw = days && price
+        ? Math.round(days * price * 100) / 100 : null;
+    const total = totalRaw != null && Number.isFinite(totalRaw)
+        ? totalRaw : null;
+    const buttonText = tr("اطلب الإيجار");
+    const modalTitle = tr("طلب إيجار باليوم");
+    const submitLabel = tr("إرسال طلب الإيجار");
+    const startLabel = tr("من تاريخ (YYYY-MM-DD)");
+    const endLabel = tr("إلى تاريخ (YYYY-MM-DD)");
+    const messageLabel = tr("رسالة للمالك (اختياري)");
+    const totalLine = total != null
+        ? `${days} ${tr("يوم")} · ${tr("الإجمالي التقديري")}: ${total.toLocaleString()} — ${tr("الدفع والتأمين خارج المنصة")}`
+        : "";
     const submit = async () => {
-        setBusy(true);
+        if (busyRef.current) return;
+        busyRef.current = true;
+        safeSet(setBusy, true);
         try {
-            await api.post(`/listings/${listing.id}/rental-requests`, {
-                start_date: start, end_date: end, message,
+            await reqOf("post", `/listings/${listingId}/rental-requests`, {
+                start_date: cleanStart, end_date: cleanEnd,
+                message: cleanMessage,
             });
-            setOpen(false);
-            Alert.alert(t("أُرسل طلب الإيجار للمالك"));
+            safeSet(setOpen, false);
+            alertOf(tr("أُرسل طلب الإيجار للمالك"));
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
-                || t("تعذر إرسال طلب الإيجار"));
-        } finally { setBusy(false); }
+            alertOf(errOf(detailOf(e), tr("تعذر إرسال طلب الإيجار")));
+        } finally { busyRef.current = false; safeSet(setBusy, false); }
+    };
+    const openOf = () => {
+        if (user) safeSet(setOpen, true);
+        else navOf(navigation, "navigate", "Login");
     };
     return (
         <>
             <TouchableOpacity style={s.actionBtn}
-                onPress={() => (user ? setOpen(true)
-                    : navigation.navigate("Login"))}>
-                <CalendarDays size={16} color={colors.primary} />
-                <Text style={s.actionText}>{t("اطلب الإيجار")}</Text>
+                accessibilityRole="button" accessibilityLabel={buttonText}
+                onPress={openOf}>
+                <CalendarDays size={16} color={safeGet(colors, "primary")} />
+                <Text style={s.actionText} accessibilityRole="text"
+                    accessibilityLabel={buttonText}>{buttonText}</Text>
             </TouchableOpacity>
-            <ActionModal visible={open} onClose={() => setOpen(false)}
-                title={t("طلب إيجار باليوم")} onSubmit={submit}
-                busy={busy} submitLabel={t("إرسال طلب الإيجار")}>
-                <Text style={s.label}>{t("من تاريخ (YYYY-MM-DD)")}</Text>
-                <TextInput value={start} onChangeText={setStart}
+            <ActionModal visible={isOpen}
+                onClose={() => safeSet(setOpen, false)}
+                title={modalTitle} onSubmit={submit}
+                busy={isBusy} submitLabel={submitLabel}>
+                <Text style={s.label} accessibilityRole="text"
+                    accessibilityLabel={startLabel}>{startLabel}</Text>
+                <TextInput value={cleanStart}
+                    onChangeText={boundedSetter(setStart, 10)}
+                    accessibilityRole="text" accessibilityLabel={startLabel}
                     placeholder="2026-12-20" style={s.input} />
-                <Text style={s.label}>{t("إلى تاريخ (YYYY-MM-DD)")}</Text>
-                <TextInput value={end} onChangeText={setEnd}
+                <Text style={s.label} accessibilityRole="text"
+                    accessibilityLabel={endLabel}>{endLabel}</Text>
+                <TextInput value={cleanEnd}
+                    onChangeText={boundedSetter(setEnd, 10)}
+                    accessibilityRole="text" accessibilityLabel={endLabel}
                     placeholder="2026-12-22" style={s.input} />
                 {total != null && (
-                    <Text style={s.body}>
-                        {days} {t("يوم")} · {t("الإجمالي التقديري")}: {total.toLocaleString()}
-                        {" — "}{t("الدفع والتأمين خارج المنصة")}
-                    </Text>
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={totalLine}>{totalLine}</Text>
                 )}
-                <Text style={s.label}>{t("رسالة للمالك (اختياري)")}</Text>
-                <TextInput value={message} onChangeText={setMessage}
+                <Text style={s.label} accessibilityRole="text"
+                    accessibilityLabel={messageLabel}>{messageLabel}</Text>
+                <TextInput value={cleanMessage}
+                    onChangeText={boundedSetter(setMessage, 300)}
+                    accessibilityRole="text"
+                    accessibilityLabel={messageLabel}
                     maxLength={300} multiline style={s.input} />
             </ActionModal>
         </>
     );
 }
 
-export function BundleActionMobile({ listing, user, navigation }) {
-    const { t } = useI18n();
+export function BundleActionMobile(props) {
+    const tr = makeTr(hookI18n());
+    const p = recOf(props);
+    const listing = safeGet(p, "listing");
+    const user = safeGet(p, "user");
+    const navigation = safeGet(p, "navigation");
+    const listingId = idOf(safeGet(listing, "id"));
+    const sellerId = idOf(safeGet(listing, "user_id"));
     const [open, setOpen] = useState(false);
     const [rows, setRows] = useState(null);
-    const [selected, setSelected] = useState(() => new Set([listing.id]));
+    const [selected, setSelected] = useState(
+        () => new Set([listingId]));
     const [discount, setDiscount] = useState("10");
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
+    const isOpen = open === true;
+    const isBusy = busy === true;
+    const cleanDiscount = strOf(discount, 10);
+    const cleanMessage = strOf(message, 300);
+    const selectedSet = new Set();
+    try {
+        if (selected && typeof selected.forEach === "function") {
+            selected.forEach((v) => {
+                if (selectedSet.size < 10) selectedSet.add(idOf(v));
+            });
+        }
+    } catch { /* malformed selection degrades to empty */ }
+    if (!selectedSet.size) selectedSet.add(listingId);
+    const cleanRows = rows === null ? null : listOf(rows, 200, 20)
+        .map((row) => {
+            const r = recOf(row);
+            return { id: idOf(safeGet(r, "id")),
+                title: strOf(safeGet(r, "title")),
+                price: clampOf(safeGet(r, "price"),
+                    0, 1000000000000, 0) };
+        });
     useEffect(() => {
-        if (!open || rows) return;
-        api.get(`/sellers/${listing.user_id}/listings`, {
+        if (!isOpen || rows) return undefined;
+        let active = true;
+        reqOf("get", `/sellers/${sellerId}/listings`, {
             params: { limit: 20 },
-        }).then(({ data }) => {
-            setRows((data?.items || []).filter((row) => row.price > 1
-                && (!row.listing_mode || row.listing_mode === "standard")
-                && row.reservation?.status !== "reserved"));
-        }).catch(() => setRows([]));
-    }, [open, rows, listing.user_id]);
-    const chosen = (rows || []).filter((row) => selected.has(row.id));
-    const totals = bundleTotals(chosen.map((row) => row.price),
-        Number(discount));
+        }).then((res) => {
+            if (!active) return;
+            const data = recOf(safeGet(res, "data"));
+            const items = listOf(safeGet(data, "items"), 200, 20)
+                .filter((row) => {
+                    const r = recOf(row);
+                    const price = numOf(safeGet(r, "price"));
+                    const mode = strOf(safeGet(r, "listing_mode"), 32);
+                    const reservation = recOf(safeGet(r, "reservation"));
+                    return price != null && price > 1
+                        && (!mode || mode === "standard")
+                        && strOf(safeGet(reservation, "status"), 32)
+                            !== "reserved";
+                });
+            safeSet(setRows, items);
+        }).catch(() => { if (active) safeSet(setRows, []); });
+        return () => { active = false; };
+    }, [isOpen, rows, sellerId]);
+    const chosen = (cleanRows || [])
+        .filter((row) => selectedSet.has(row.id));
+    const totalsRaw = recOf(callOf(bundleTotals,
+        chosen.map((row) => row.price),
+        clampOf(cleanDiscount, 0, 100, 0)));
+    const subtotal = clampOf(safeGet(totalsRaw, "subtotal"),
+        0, 10000000000000);
+    const totalAfter = clampOf(safeGet(totalsRaw, "total"),
+        0, 10000000000000);
+    const totals = subtotal != null && totalAfter != null
+        ? { subtotal, total: totalAfter } : null;
+    const buttonText = tr("اشترِ حزمة بخصم من هذا البائع");
+    const modalTitle = tr("عرض حزمة بخصم");
+    const submitLabel = tr("إرسال عرض الحزمة");
+    const bodyText = tr("اختر ٢–١٠ إعلانات من نفس البائع واقترح نسبة خصم. الدفع خارج المنصة عند الاتفاق.");
+    const discountLabel = tr("نسبة الخصم المقترحة ٪");
+    const messageLabel = tr("رسالة للبائع (اختياري)");
+    const totalsLine = totals
+        ? tr("المجموع قبل الخصم") + ": "
+            + totals.subtotal.toLocaleString() + " · "
+            + tr("الإجمالي بعد الخصم") + ": "
+            + totals.total.toLocaleString() : "";
     const submit = async () => {
-        setBusy(true);
+        if (busyRef.current) return;
+        busyRef.current = true;
+        safeSet(setBusy, true);
         try {
-            await api.post("/bundle-offers", {
-                listing_ids: [...selected],
-                discount_percent: Number(discount),
-                message,
+            await reqOf("post", "/bundle-offers", {
+                listing_ids: [...selectedSet].slice(0, 10),
+                discount_percent: clampOf(cleanDiscount, 0, 100, 0),
+                message: cleanMessage,
                 client_bundle_id: `mob-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
             });
-            setOpen(false);
-            Alert.alert(t("أُرسل عرض الحزمة للبائع"));
+            safeSet(setOpen, false);
+            alertOf(tr("أُرسل عرض الحزمة للبائع"));
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
-                || t("تعذر إرسال عرض الحزمة"));
-        } finally { setBusy(false); }
+            alertOf(errOf(detailOf(e), tr("تعذر إرسال عرض الحزمة")));
+        } finally { busyRef.current = false; safeSet(setBusy, false); }
     };
-    const toggle = (id) => setSelected((prev) => {
-        const next = new Set(prev);
-        if (next.has(id)) next.delete(id); else next.add(id);
-        return next;
-    });
+    const toggle = (id) => {
+        const cleanId = idOf(id);
+        try {
+            setSelected((prev) => {
+                const next = new Set();
+                try {
+                    if (prev && typeof prev.forEach === "function") {
+                        prev.forEach((v) => {
+                            if (next.size < 10) next.add(idOf(v));
+                        });
+                    }
+                } catch { /* malformed selection */ }
+                if (next.has(cleanId)) next.delete(cleanId);
+                else if (next.size < 10) next.add(cleanId);
+                return next;
+            });
+        } catch { /* best-effort */ }
+    };
+    const openOf = () => {
+        if (user) safeSet(setOpen, true);
+        else navOf(navigation, "navigate", "Login");
+    };
     return (
         <>
             <TouchableOpacity style={s.actionBtn}
-                onPress={() => (user ? setOpen(true)
-                    : navigation.navigate("Login"))}>
-                <Text style={s.actionText}>
-                    {t("اشترِ حزمة بخصم من هذا البائع")}</Text>
+                accessibilityRole="button" accessibilityLabel={buttonText}
+                onPress={openOf}>
+                <Text style={s.actionText} accessibilityRole="text"
+                    accessibilityLabel={buttonText}>{buttonText}</Text>
             </TouchableOpacity>
-            <ActionModal visible={open} onClose={() => setOpen(false)}
-                title={t("عرض حزمة بخصم")} onSubmit={submit} busy={busy}
-                submitLabel={t("إرسال عرض الحزمة")}>
-                <Text style={s.body}>
-                    {t("اختر ٢–١٠ إعلانات من نفس البائع واقترح نسبة خصم. الدفع خارج المنصة عند الاتفاق.")}
-                </Text>
-                {rows === null
-                    ? <ActivityIndicator color={colors.primary} />
-                    : rows.map((row) => (
+            <ActionModal visible={isOpen}
+                onClose={() => safeSet(setOpen, false)}
+                title={modalTitle} onSubmit={submit} busy={isBusy}
+                submitLabel={submitLabel}>
+                <Text style={s.body} accessibilityRole="text"
+                    accessibilityLabel={bodyText}>{bodyText}</Text>
+                {cleanRows === null
+                    ? <ActivityIndicator color={safeGet(colors, "primary")} />
+                    : cleanRows.map((row) => (
                         <TouchableOpacity key={row.id}
+                            accessibilityRole="checkbox"
+                            accessibilityLabel={row.title}
+                            accessibilityState={{
+                                checked: selectedSet.has(row.id) }}
                             onPress={() => toggle(row.id)}
                             style={s.checkRow}>
-                            <Text style={s.checkMark}>
-                                {selected.has(row.id) ? "☑" : "☐"}</Text>
-                            <Text style={[s.body, { flex: 1 }]}>
+                            <Text style={s.checkMark}
+                                accessibilityRole="text"
+                                accessibilityLabel={row.title}>
+                                {selectedSet.has(row.id) ? "☑" : "☐"}</Text>
+                            <Text style={[s.body, { flex: 1 }]}
+                                accessibilityRole="text"
+                                accessibilityLabel={row.title}>
                                 {row.title}</Text>
-                            <Text style={s.body}>
-                                {Number(row.price).toLocaleString()}</Text>
+                            <Text style={s.body} accessibilityRole="text"
+                                accessibilityLabel={moneyOf(row.price)}>
+                                {moneyOf(row.price)}</Text>
                         </TouchableOpacity>
                     ))}
-                <Text style={s.label}>{t("نسبة الخصم المقترحة ٪")}</Text>
-                <TextInput value={discount} onChangeText={setDiscount}
+                <Text style={s.label} accessibilityRole="text"
+                    accessibilityLabel={discountLabel}>
+                    {discountLabel}</Text>
+                <TextInput value={cleanDiscount}
+                    onChangeText={boundedSetter(setDiscount, 10)}
+                    accessibilityRole="text"
+                    accessibilityLabel={discountLabel}
                     keyboardType="numeric" style={s.input} />
                 {totals && (
-                    <Text style={s.body}>
-                        {t("المجموع قبل الخصم")}: {totals.subtotal.toLocaleString()}
-                        {" · "}{t("الإجمالي بعد الخصم")}: {totals.total.toLocaleString()}
-                    </Text>
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={totalsLine}>{totalsLine}</Text>
                 )}
-                <Text style={s.label}>{t("رسالة للبائع (اختياري)")}</Text>
-                <TextInput value={message} onChangeText={setMessage}
+                <Text style={s.label} accessibilityRole="text"
+                    accessibilityLabel={messageLabel}>{messageLabel}</Text>
+                <TextInput value={cleanMessage}
+                    onChangeText={boundedSetter(setMessage, 300)}
+                    accessibilityRole="text"
+                    accessibilityLabel={messageLabel}
                     maxLength={300} multiline style={s.input} />
             </ActionModal>
         </>
     );
 }
 
-export function DealConfirmActionMobile({ listing, user, isOwner,
-                                          navigation }) {
-    const { t } = useI18n();
+export function DealConfirmActionMobile(props) {
+    const tr = makeTr(hookI18n());
+    const p = recOf(props);
+    const listing = safeGet(p, "listing");
+    const user = safeGet(p, "user");
+    const isOwner = safeGet(p, "isOwner") === true;
+    const navigation = safeGet(p, "navigation");
+    const listingId = idOf(safeGet(listing, "id"));
+    const sellerId = idOf(safeGet(listing, "user_id"));
     const [open, setOpen] = useState(false);
-    const [price, setPrice] = useState(
-        listing.price ? String(listing.price) : "");
+    const [price, setPrice] = useState(() => {
+        const n = clampOf(safeGet(listing, "price"),
+            0, 1000000000000);
+        return n != null && n > 0 ? String(n) : "";
+    });
     const [buyerId, setBuyerId] = useState("");
     const [consent, setConsent] = useState(true);
     const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
+    const isOpen = open === true;
+    const isBusy = busy === true;
+    const cleanPrice = strOf(price, 20);
+    const cleanBuyerId = strOf(buyerId, 128);
+    const cleanConsent = consent === true;
+    const buttonText = tr("تأكيد سعر البيع النهائي");
+    const modalTitle = tr("تأكيد سعر الصفقة");
+    const submitLabel = tr("إرسال التأكيد");
+    const bodyText = tr("يُسجَّل السعر فقط إذا أكّده الطرفان بنفس الرقم. يساعد سجل الأسعار المؤكدة المشترين على معرفة الأسعار الحقيقية.");
+    const buyerLabel = tr("معرّف المشتري");
+    const priceLabel = tr("السعر النهائي");
+    const consentLabel = tr("أوافق على عرض السعر المؤكد علنًا على الإعلان");
     const submit = async () => {
-        setBusy(true);
+        if (busyRef.current) return;
+        busyRef.current = true;
+        safeSet(setBusy, true);
         try {
-            await api.post(`/listings/${listing.id}/deal-confirmation`, {
-                counterparty_id: isOwner ? buyerId.trim()
-                    : listing.user_id,
-                final_price: Number(price),
-                consent_public: consent,
-            });
-            setOpen(false);
-            Alert.alert(t("أُرسل طلب تأكيد السعر للطرف الآخر"));
+            await reqOf("post",
+                `/listings/${listingId}/deal-confirmation`, {
+                    counterparty_id: isOwner
+                        ? cleanBuyerId.trim() : sellerId,
+                    final_price: clampOf(cleanPrice,
+                        0, 1000000000000, 0),
+                    consent_public: cleanConsent,
+                });
+            safeSet(setOpen, false);
+            alertOf(tr("أُرسل طلب تأكيد السعر للطرف الآخر"));
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
-                || t("تعذر إرسال تأكيد السعر"));
-        } finally { setBusy(false); }
+            alertOf(errOf(detailOf(e), tr("تعذر إرسال تأكيد السعر")));
+        } finally { busyRef.current = false; safeSet(setBusy, false); }
+    };
+    const openOf = () => {
+        if (user) safeSet(setOpen, true);
+        else navOf(navigation, "navigate", "Login");
+    };
+    const toggleConsent = () => {
+        try { setConsent((v) => v !== true); } catch { /* best-effort */ }
     };
     return (
         <>
             <TouchableOpacity style={s.actionBtn}
-                onPress={() => (user ? setOpen(true)
-                    : navigation.navigate("Login"))}>
-                <BadgeCheck size={16} color={colors.primary} />
-                <Text style={s.actionText}>
-                    {t("تأكيد سعر البيع النهائي")}</Text>
+                accessibilityRole="button" accessibilityLabel={buttonText}
+                onPress={openOf}>
+                <BadgeCheck size={16} color={safeGet(colors, "primary")} />
+                <Text style={s.actionText} accessibilityRole="text"
+                    accessibilityLabel={buttonText}>{buttonText}</Text>
             </TouchableOpacity>
-            <ActionModal visible={open} onClose={() => setOpen(false)}
-                title={t("تأكيد سعر الصفقة")} onSubmit={submit}
-                busy={busy} submitLabel={t("إرسال التأكيد")}>
-                <Text style={s.body}>
-                    {t("يُسجَّل السعر فقط إذا أكّده الطرفان بنفس الرقم. يساعد سجل الأسعار المؤكدة المشترين على معرفة الأسعار الحقيقية.")}
-                </Text>
+            <ActionModal visible={isOpen}
+                onClose={() => safeSet(setOpen, false)}
+                title={modalTitle} onSubmit={submit}
+                busy={isBusy} submitLabel={submitLabel}>
+                <Text style={s.body} accessibilityRole="text"
+                    accessibilityLabel={bodyText}>{bodyText}</Text>
                 {isOwner && (
                     <>
-                        <Text style={s.label}>{t("معرّف المشتري")}</Text>
-                        <TextInput value={buyerId}
-                            onChangeText={setBuyerId} style={s.input} />
+                        <Text style={s.label} accessibilityRole="text"
+                            accessibilityLabel={buyerLabel}>
+                            {buyerLabel}</Text>
+                        <TextInput value={cleanBuyerId}
+                            accessibilityRole="text"
+                            accessibilityLabel={buyerLabel}
+                            onChangeText={boundedSetter(setBuyerId, 128)}
+                            style={s.input} />
                     </>
                 )}
-                <Text style={s.label}>{t("السعر النهائي")}</Text>
-                <TextInput value={price} onChangeText={setPrice}
+                <Text style={s.label} accessibilityRole="text"
+                    accessibilityLabel={priceLabel}>{priceLabel}</Text>
+                <TextInput value={cleanPrice}
+                    onChangeText={boundedSetter(setPrice, 20)}
+                    accessibilityRole="text" accessibilityLabel={priceLabel}
                     keyboardType="numeric" style={s.input} />
                 <TouchableOpacity style={s.checkRow}
-                    onPress={() => setConsent((v) => !v)}>
-                    <Text style={s.checkMark}>{consent ? "☑" : "☐"}</Text>
-                    <Text style={[s.body, { flex: 1 }]}>
-                        {t("أوافق على عرض السعر المؤكد علنًا على الإعلان")}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={consentLabel}
+                    accessibilityState={{ checked: cleanConsent }}
+                    onPress={toggleConsent}>
+                    <Text style={s.checkMark} accessibilityRole="text"
+                        accessibilityLabel={consentLabel}>
+                        {cleanConsent ? "☑" : "☐"}</Text>
+                    <Text style={[s.body, { flex: 1 }]}
+                        accessibilityRole="text"
+                        accessibilityLabel={consentLabel}>
+                        {consentLabel}
                     </Text>
                 </TouchableOpacity>
             </ActionModal>
@@ -414,135 +788,206 @@ export function DealConfirmActionMobile({ listing, user, isOwner,
     );
 }
 
-export function AuctionRoomPanelMobile({ listing, user, isOwner,
-                                         navigation }) {
-    const { t } = useI18n();
+export function AuctionRoomPanelMobile(props) {
+    const tr = makeTr(hookI18n());
+    const p = recOf(props);
+    const listing = safeGet(p, "listing");
+    const user = safeGet(p, "user");
+    const isOwner = safeGet(p, "isOwner") === true;
+    const navigation = safeGet(p, "navigation");
+    const listingId = idOf(safeGet(listing, "id"));
     const [room, setRoom] = useState(null);
     const [messages, setMessages] = useState([]);
     const [draft, setDraft] = useState("");
     const [busy, setBusy] = useState(false);
     const aliveRef = useRef(true);
+    const busyRef = useRef(false);
+    const isBusy = busy === true;
+    const cleanDraft = strOf(draft, 300);
+    const cleanRoom = recOf(room);
+    const roomStatus = strOf(safeGet(cleanRoom, "status"), 32);
+    const watchers = clampOf(safeGet(cleanRoom, "watchers"),
+        0, 1000000000, 0);
+    const roomTitle = strOf(safeGet(cleanRoom, "title"));
+    const pinned = strOf(safeGet(cleanRoom, "pinned_message"), 300);
+    const slowSeconds = clampOf(
+        safeGet(cleanRoom, "slow_mode_seconds"), 0, 3600, 0);
+    const cleanMessages = listOf(messages, 500, 500)
+        .slice(-8).map((m, i) => {
+            const r = recOf(m);
+            return { id: strOf(safeGet(r, "id"), 128) || String(i),
+                author: strOf(safeGet(r, "author_name"), 100),
+                text: strOf(safeGet(r, "text"), 300) };
+        });
     const load = useCallback(() => {
-        api.get(`/auctions/${listing.id}/room`).then(({ data }) => {
+        reqOf("get", `/auctions/${listingId}/room`).then((res) => {
             if (!aliveRef.current) return;
-            setRoom(data?.room || null);
-            setMessages(data?.messages || []);
+            const data = recOf(safeGet(res, "data"));
+            safeSet(setRoom, recOf(safeGet(data, "room")));
+            safeSet(setMessages,
+                listOf(safeGet(data, "messages"), 500, 100));
         }).catch(() => {});
-    }, [listing.id]);
+    }, [listingId]);
     useEffect(() => {
         aliveRef.current = true;
         load();
-        const poll = setInterval(load, 15000);
+        const poll = callOf(setInterval, load, 15000);
         let beat = null;
         if (user) {
-            const ping = () => api.post(
-                `/auctions/${listing.id}/room/presence`, {})
-                .catch(() => {});
+            const ping = () => {
+                reqOf("post",
+                    `/auctions/${listingId}/room/presence`, {})
+                    .catch(() => {});
+            };
             ping();
-            beat = setInterval(ping, 30000);
+            beat = callOf(setInterval, ping, 30000);
         }
         return () => {
             aliveRef.current = false;
-            clearInterval(poll);
-            if (beat) clearInterval(beat);
+            callOf(clearInterval, poll);
+            if (beat) callOf(clearInterval, beat);
         };
-    }, [load, user, listing.id]);
+    }, [load, user, listingId]);
     const send = async () => {
-        if (!user) { navigation.navigate("Login"); return; }
-        if (!draft.trim()) return;
-        setBusy(true);
+        if (!user) { navOf(navigation, "navigate", "Login"); return; }
+        if (!cleanDraft.trim() || busyRef.current) return;
+        busyRef.current = true;
+        safeSet(setBusy, true);
         try {
-            await api.post(`/auctions/${listing.id}/room/messages`, {
-                text: draft.trim(),
+            await reqOf("post", `/auctions/${listingId}/room/messages`, {
+                text: cleanDraft.trim().slice(0, 300),
             });
-            setDraft("");
+            safeSet(setDraft, "");
             load();
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
-                || t("تعذر إرسال الرسالة"));
-        } finally { setBusy(false); }
+            alertOf(errOf(detailOf(e), tr("تعذر إرسال الرسالة")));
+        } finally { busyRef.current = false; safeSet(setBusy, false); }
     };
     const live = async (body) => {
-        setBusy(true);
+        if (busyRef.current) return;
+        busyRef.current = true;
+        safeSet(setBusy, true);
         try {
-            await api.post(`/auctions/${listing.id}/room/live`, body);
+            await reqOf("post", `/auctions/${listingId}/room/live`,
+                recOf(body));
             load();
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
-                || t("تعذر تحديث الغرفة"));
-        } finally { setBusy(false); }
+            alertOf(errOf(detailOf(e), tr("تعذر تحديث الغرفة")));
+        } finally { busyRef.current = false; safeSet(setBusy, false); }
     };
-    const isLive = room?.status === "live";
+    const isLive = roomStatus === "live";
+    const titleText = tr("غرفة المزاد المباشر");
+    const liveLine = (isLive ? tr("مباشر الآن") : tr("غير مباشر"))
+        + " · " + watchers + " " + tr("مشاهد");
+    const pinnedLine = pinned ? tr("مثبتة") + ": " + pinned : "";
+    const noteText = tr("البث بالكاميرا غير مفعّل بعد — الغرفة للدردشة والمزايدة النصية حاليًا.");
+    const draftPlaceholder = tr("اكتب في غرفة المزاد");
+    const sendLabel = tr("إرسال");
+    const startLabel = tr("بدء الغرفة المباشرة");
+    const endLabel = tr("إنهاء الغرفة");
+    const slowLabel = slowSeconds
+        ? tr("إيقاف الوضع البطيء")
+        : tr("تفعيل الوضع البطيء (١٠ ثوانٍ)");
+    const pinLabel = tr("تثبيت النص المكتوب");
     return (
-        <View style={s.card}>
+        <View style={s.card} accessibilityRole="text"
+            accessibilityLabel={titleText}>
             <View style={s.titleRow}>
-                <Radio size={16} color={colors.primary} />
-                <Text style={[s.title, { flex: 1 }]}>
-                    {t("غرفة المزاد المباشر")}</Text>
-                <Text style={s.body}>
-                    {isLive ? t("مباشر الآن") : t("غير مباشر")}
-                    {" · "}{room?.watchers ?? 0} {t("مشاهد")}
-                </Text>
+                <Radio size={16} color={safeGet(colors, "primary")} />
+                <Text style={[s.title, { flex: 1 }]}
+                    accessibilityRole="header"
+                    accessibilityLabel={titleText}>
+                    {titleText}</Text>
+                <Text style={s.body} accessibilityRole="text"
+                    accessibilityLabel={liveLine}>{liveLine}</Text>
             </View>
-            {room?.title ? <Text style={s.body}>{room.title}</Text> : null}
-            {room?.pinned_message ? (
-                <Text style={s.body}>
-                    {t("مثبتة")}: {room.pinned_message}</Text>
+            {roomTitle ? <Text style={s.body} accessibilityRole="text"
+                accessibilityLabel={roomTitle}>{roomTitle}</Text> : null}
+            {pinnedLine ? (
+                <Text style={s.body} accessibilityRole="text"
+                    accessibilityLabel={pinnedLine}>{pinnedLine}</Text>
             ) : null}
-            <Text style={s.body}>
-                {t("البث بالكاميرا غير مفعّل بعد — الغرفة للدردشة والمزايدة النصية حاليًا.")}
-            </Text>
-            {messages.slice(-8).map((m) => (
-                <Text key={m.id} style={s.body}>
-                    {m.author_name}: {m.text}
+            <Text style={s.body} accessibilityRole="text"
+                accessibilityLabel={noteText}>{noteText}</Text>
+            {cleanMessages.map((m) => (
+                <Text key={m.id} style={s.body} accessibilityRole="text"
+                    accessibilityLabel={m.author + ": " + m.text}>
+                    {m.author}: {m.text}
                 </Text>
             ))}
             <View style={s.sendRow}>
-                <TextInput value={draft} onChangeText={setDraft}
+                <TextInput value={cleanDraft}
+                    onChangeText={boundedSetter(setDraft, 300)}
+                    accessibilityRole="text"
+                    accessibilityLabel={draftPlaceholder}
                     maxLength={300} style={[s.input, { flex: 1 }]}
-                    placeholder={t("اكتب في غرفة المزاد")} />
-                <TouchableOpacity style={s.sendBtn} disabled={busy}
-                    onPress={send} accessibilityLabel={t("إرسال")}>
-                    <Send size={16} color={colors.primaryFg} />
+                    placeholder={draftPlaceholder} />
+                <TouchableOpacity style={s.sendBtn} disabled={isBusy}
+                    accessibilityRole="button" accessibilityLabel={sendLabel}
+                    accessibilityState={{ disabled: isBusy, busy: isBusy }}
+                    onPress={send}>
+                    <Send size={16} color={safeGet(colors, "primaryFg")} />
                 </TouchableOpacity>
             </View>
             {isOwner && (
                 <View style={s.ownerRow}>
                     {!isLive ? (
                         <TouchableOpacity style={s.smallBtn}
-                            disabled={busy}
+                            disabled={isBusy}
+                            accessibilityRole="button"
+                            accessibilityLabel={startLabel}
+                            accessibilityState={{
+                                disabled: isBusy, busy: isBusy }}
                             onPress={() => live({ action: "start" })}>
-                            <Text style={s.smallBtnText}>
-                                {t("بدء الغرفة المباشرة")}</Text>
+                            <Text style={s.smallBtnText}
+                                accessibilityRole="text"
+                                accessibilityLabel={startLabel}>
+                                {startLabel}</Text>
                         </TouchableOpacity>
                     ) : (
                         <TouchableOpacity style={s.smallBtn}
-                            disabled={busy}
+                            disabled={isBusy}
+                            accessibilityRole="button"
+                            accessibilityLabel={endLabel}
+                            accessibilityState={{
+                                disabled: isBusy, busy: isBusy }}
                             onPress={() => live({ action: "end" })}>
-                            <Text style={s.smallBtnText}>
-                                {t("إنهاء الغرفة")}</Text>
+                            <Text style={s.smallBtnText}
+                                accessibilityRole="text"
+                                accessibilityLabel={endLabel}>
+                                {endLabel}</Text>
                         </TouchableOpacity>
                     )}
-                    <TouchableOpacity style={s.smallBtn} disabled={busy}
+                    <TouchableOpacity style={s.smallBtn} disabled={isBusy}
+                        accessibilityRole="button"
+                        accessibilityLabel={slowLabel}
+                        accessibilityState={{
+                            disabled: isBusy, busy: isBusy }}
                         onPress={() => live({
                             action: "slow_mode",
-                            slow_mode_seconds:
-                                room?.slow_mode_seconds ? 0 : 10 })}>
-                        <Text style={s.smallBtnText}>
-                            {room?.slow_mode_seconds
-                                ? t("إيقاف الوضع البطيء")
-                                : t("تفعيل الوضع البطيء (١٠ ثوانٍ)")}
+                            slow_mode_seconds: slowSeconds ? 0 : 10 })}>
+                        <Text style={s.smallBtnText}
+                            accessibilityRole="text"
+                            accessibilityLabel={slowLabel}>
+                            {slowLabel}
                         </Text>
                     </TouchableOpacity>
-                    {draft.trim() ? (
+                    {cleanDraft.trim() ? (
                         <TouchableOpacity style={s.smallBtn}
-                            disabled={busy}
+                            disabled={isBusy}
+                            accessibilityRole="button"
+                            accessibilityLabel={pinLabel}
+                            accessibilityState={{
+                                disabled: isBusy, busy: isBusy }}
                             onPress={() => live({
                                 action: "pin",
-                                pinned_message: draft.trim() })}>
-                            <Pin size={13} color={colors.primary} />
-                            <Text style={s.smallBtnText}>
-                                {t("تثبيت النص المكتوب")}</Text>
+                                pinned_message:
+                                    cleanDraft.trim().slice(0, 300) })}>
+                            <Pin size={13} color={safeGet(colors, "primary")} />
+                            <Text style={s.smallBtnText}
+                                accessibilityRole="text"
+                                accessibilityLabel={pinLabel}>
+                                {pinLabel}</Text>
                         </TouchableOpacity>
                     ) : null}
                 </View>
@@ -551,147 +996,246 @@ export function AuctionRoomPanelMobile({ listing, user, isOwner,
     );
 }
 
-export function AdjacentModeFieldMobile({ form, setForm, categories }) {
-    const { t } = useI18n();
-    if (["jobs", "services", "auctions"].includes(form.category)) {
-        return null;
-    }
-    const mode = form.listing_mode || "standard";
-    const setMode = (value) => setForm((f) => ({
-        ...f, listing_mode: value,
+export function AdjacentModeFieldMobile(props) {
+    const tr = makeTr(hookI18n());
+    const p = recOf(props);
+    const form = recOf(safeGet(p, "form"));
+    const setForm = safeGet(p, "setForm");
+    const categories = safeGet(p, "categories");
+    const category = strOf(safeGet(form, "category"), 64);
+    const mode = strOf(safeGet(form, "listing_mode"), 32) || "standard";
+    const barter = recOf(safeGet(form, "barter"));
+    const rental = recOf(safeGet(form, "rental_terms"));
+    const shortVideo = recOf(safeGet(form, "short_video"));
+    const wantCategory = strOf(safeGet(barter, "want_category"), 64);
+    const wantText = strOf(safeGet(barter, "want_text"), 200);
+    const cashDifference = strOf(
+        safeGet(barter, "cash_difference"), 32) || "none";
+    const minDays = clampOf(safeGet(rental, "min_days"), 1, 365, 1);
+    const maxDays = clampOf(safeGet(rental, "max_days"), 1, 3650, 30);
+    const deposit = clampOf(safeGet(rental, "deposit_amount"),
+        0, 1000000000000);
+    const conditionPhotos = clampOf(
+        safeGet(rental, "min_condition_photos"), 0, 50, 3);
+    const videoEnabled = safeGet(shortVideo, "enabled") === true;
+    const videoDuration = clampOf(
+        safeGet(shortVideo, "duration_seconds"), 1, 90, 30);
+    const cleanCategories = listOf(categories, 200, 50)
+        .map((c) => {
+            const r = recOf(c);
+            const key = strOf(safeGet(r, "key"), 64);
+            return { key,
+                label: strOf(safeGet(r, "name_ar"), 100)
+                    || strOf(safeGet(r, "name_en"), 100) || key };
+        }).filter((c) => c.key && c.key !== "all");
+    const updateForm = (patch) => {
+        try {
+            if (typeof setForm !== "function") return;
+            const r = setForm((f) => {
+                const base = spreadOf(f);
+                const next = typeof patch === "function"
+                    ? recOf(callOf(patch, base)) : recOf(patch);
+                return { ...base, ...spreadOf(next) };
+            });
+            if (r && typeof r.catch === "function") r.catch(() => {});
+        } catch { /* best-effort */ }
+    };
+    const setMode = (value) => updateForm((f) => ({
+        listing_mode: value,
         barter: value === "barter"
-            ? (f.barter || { want_category: "", want_text: "",
-                             cash_difference: "none" }) : f.barter,
+            ? (Object.keys(recOf(safeGet(f, "barter"))).length
+                ? recOf(safeGet(f, "barter"))
+                : { want_category: "", want_text: "",
+                    cash_difference: "none" })
+            : safeGet(f, "barter"),
         rental_terms: value === "rental"
-            ? (f.rental_terms || { min_days: 1, max_days: 30,
-                                   min_condition_photos: 3 })
-            : f.rental_terms,
+            ? (Object.keys(recOf(safeGet(f, "rental_terms"))).length
+                ? recOf(safeGet(f, "rental_terms"))
+                : { min_days: 1, max_days: 30,
+                    min_condition_photos: 3 })
+            : safeGet(f, "rental_terms"),
     }));
     const chip = (value, label, active, onPress) => (
         <TouchableOpacity key={value} onPress={onPress}
+            accessibilityRole="button" accessibilityLabel={label}
+            accessibilityState={{ selected: active === true }}
             style={[s.chip, active && s.chipActive]}>
-            <Text style={[s.chipText, active && s.chipTextActive]}>
+            <Text style={[s.chipText, active && s.chipTextActive]}
+                accessibilityRole="text" accessibilityLabel={label}>
                 {label}</Text>
         </TouchableOpacity>
     );
+    if (["jobs", "services", "auctions"].includes(category)) {
+        return null;
+    }
+    const titleText = tr("نوع الإعلان");
+    const wantCategoryLabel = tr("أريد بدلًا — الفئة");
+    const wantTextLabel = tr("أريد بدلًا — الوصف");
+    const wantPlaceholder = tr("مثال: دراجة هوائية بحالة ممتازة");
+    const cashLabel = tr("فرق نقدي");
+    const barterNote = tr("عندي: عنوان إعلانك وفئته. السعر تقديري اختياري للمقارنة فقط.");
+    const minDaysLabel = tr("أقل مدة (أيام)");
+    const maxDaysLabel = tr("أقصى مدة (أيام)");
+    const depositLabel = tr("تأمين معلن (اختياري)");
+    const photosLabel = tr("صور حالة مطلوبة");
+    const rentalNote = tr("السعر الذي تدخله هو سعر اليوم. التأمين معلن فقط ويُتفق عليه خارج المنصة — لا نحجز أي مبلغ. أضف صور حالة بعدد كافٍ قبل النشر.");
+    const videoLabel = tr("فيديو قصير (حتى ٩٠ ثانية) — يظهر في خلاصة الفيديوهات القصيرة");
+    const durationLabel = tr("مدة الفيديو بالثواني");
     return (
-        <View style={s.card}>
-            <Text style={s.title}>{t("نوع الإعلان")}</Text>
+        <View style={s.card} accessibilityRole="text"
+            accessibilityLabel={titleText}>
+            <Text style={s.title} accessibilityRole="header"
+                accessibilityLabel={titleText}>{titleText}</Text>
             <View style={s.chipsRow}>
-                {chip("standard", t("بيع عادي"), mode === "standard",
+                {chip("standard", tr("بيع عادي"), mode === "standard",
                     () => setMode("standard"))}
-                {chip("barter", t("مقايضة — عندي / أريد بدلًا"),
+                {chip("barter", tr("مقايضة — عندي / أريد بدلًا"),
                     mode === "barter", () => setMode("barter"))}
-                {chip("rental", t("إيجار باليوم"), mode === "rental",
+                {chip("rental", tr("إيجار باليوم"), mode === "rental",
                     () => setMode("rental"))}
             </View>
             {mode === "barter" && (
                 <View>
-                    <Text style={s.label}>{t("أريد بدلًا — الفئة")}</Text>
+                    <Text style={s.label} accessibilityRole="text"
+                        accessibilityLabel={wantCategoryLabel}>
+                        {wantCategoryLabel}</Text>
                     <ScrollView horizontal
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={s.chipsRow}>
-                        {(categories || [])
-                            .filter((c) => c.key !== "all")
-                            .map((c) => chip(c.key,
-                                c.name_ar || c.name_en || c.key,
-                                form.barter?.want_category === c.key,
-                                () => setForm((f) => ({
-                                    ...f,
-                                    barter: { ...f.barter,
-                                              want_category: c.key },
-                                }))))}
+                        {cleanCategories.map((c) => chip(c.key, c.label,
+                            wantCategory === c.key,
+                            () => updateForm((f) => ({
+                                barter: { ...spreadOf(
+                                        safeGet(f, "barter")),
+                                    want_category: c.key },
+                            }))))}
                     </ScrollView>
-                    <Text style={s.label}>{t("أريد بدلًا — الوصف")}</Text>
-                    <TextInput value={form.barter?.want_text || ""}
+                    <Text style={s.label} accessibilityRole="text"
+                        accessibilityLabel={wantTextLabel}>
+                        {wantTextLabel}</Text>
+                    <TextInput value={wantText}
                         maxLength={200}
-                        placeholder={t("مثال: دراجة هوائية بحالة ممتازة")}
-                        onChangeText={(v) => setForm((f) => ({
-                            ...f, barter: { ...f.barter, want_text: v },
+                        accessibilityRole="text"
+                        accessibilityLabel={wantTextLabel}
+                        placeholder={wantPlaceholder}
+                        onChangeText={(v) => updateForm((f) => ({
+                            barter: { ...spreadOf(safeGet(f, "barter")),
+                                want_text: strOf(v, 200) },
                         }))} style={s.input} />
-                    <Text style={s.label}>{t("فرق نقدي")}</Text>
+                    <Text style={s.label} accessibilityRole="text"
+                        accessibilityLabel={cashLabel}>{cashLabel}</Text>
                     <View style={s.chipsRow}>
                         {[["none", "بدون فرق نقدي"], // i18n-data: t() key
                           ["pay", "أدفع فرقًا"], // i18n-data: t() key
                           ["receive", "أستلم فرقًا"], // i18n-data: t() key
                           ["either", "حسب الاتفاق"]].map(([value, label]) => // i18n-data: t() key
-                            chip(value, t(label),
-                                (form.barter?.cash_difference || "none")
-                                    === value,
-                                () => setForm((f) => ({
-                                    ...f,
-                                    barter: { ...f.barter,
-                                              cash_difference: value },
+                            chip(value, tr(label),
+                                cashDifference === value,
+                                () => updateForm((f) => ({
+                                    barter: { ...spreadOf(
+                                            safeGet(f, "barter")),
+                                        cash_difference: value },
                                 }))))}
                     </View>
-                    <Text style={s.body}>
-                        {t("عندي: عنوان إعلانك وفئته. السعر تقديري اختياري للمقارنة فقط.")}
-                    </Text>
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={barterNote}>{barterNote}</Text>
                 </View>
             )}
             {mode === "rental" && (
                 <View>
-                    <Text style={s.label}>{t("أقل مدة (أيام)")}</Text>
+                    <Text style={s.label} accessibilityRole="text"
+                        accessibilityLabel={minDaysLabel}>
+                        {minDaysLabel}</Text>
                     <TextInput keyboardType="numeric"
-                        value={String(form.rental_terms?.min_days ?? 1)}
-                        onChangeText={(v) => setForm((f) => ({
-                            ...f, rental_terms: { ...f.rental_terms,
-                                min_days: Number(v) || 1 },
+                        accessibilityRole="text"
+                        accessibilityLabel={minDaysLabel}
+                        value={String(minDays)}
+                        onChangeText={(v) => updateForm((f) => ({
+                            rental_terms: { ...spreadOf(
+                                    safeGet(f, "rental_terms")),
+                                min_days: clampOf(v, 1, 365, 1) },
                         }))} style={s.input} />
-                    <Text style={s.label}>{t("أقصى مدة (أيام)")}</Text>
+                    <Text style={s.label} accessibilityRole="text"
+                        accessibilityLabel={maxDaysLabel}>
+                        {maxDaysLabel}</Text>
                     <TextInput keyboardType="numeric"
-                        value={String(form.rental_terms?.max_days ?? 30)}
-                        onChangeText={(v) => setForm((f) => ({
-                            ...f, rental_terms: { ...f.rental_terms,
-                                max_days: Number(v) || 30 },
+                        accessibilityRole="text"
+                        accessibilityLabel={maxDaysLabel}
+                        value={String(maxDays)}
+                        onChangeText={(v) => updateForm((f) => ({
+                            rental_terms: { ...spreadOf(
+                                    safeGet(f, "rental_terms")),
+                                max_days: clampOf(v, 1, 3650, 30) },
                         }))} style={s.input} />
-                    <Text style={s.label}>
-                        {t("تأمين معلن (اختياري)")}</Text>
+                    <Text style={s.label} accessibilityRole="text"
+                        accessibilityLabel={depositLabel}>
+                        {depositLabel}</Text>
                     <TextInput keyboardType="numeric"
-                        value={form.rental_terms?.deposit_amount != null
-                            ? String(form.rental_terms.deposit_amount) : ""}
-                        onChangeText={(v) => setForm((f) => ({
-                            ...f, rental_terms: { ...f.rental_terms,
-                                deposit_amount: v === "" ? null
-                                    : Number(v) },
+                        accessibilityRole="text"
+                        accessibilityLabel={depositLabel}
+                        value={deposit != null ? String(deposit) : ""}
+                        onChangeText={(v) => updateForm((f) => ({
+                            rental_terms: { ...spreadOf(
+                                    safeGet(f, "rental_terms")),
+                                deposit_amount: strOf(v, 20) === ""
+                                    ? null
+                                    : clampOf(v, 0, 1000000000000) },
                         }))} style={s.input} />
-                    <Text style={s.label}>{t("صور حالة مطلوبة")}</Text>
+                    <Text style={s.label} accessibilityRole="text"
+                        accessibilityLabel={photosLabel}>
+                        {photosLabel}</Text>
                     <TextInput keyboardType="numeric"
-                        value={String(
-                            form.rental_terms?.min_condition_photos ?? 3)}
-                        onChangeText={(v) => setForm((f) => ({
-                            ...f, rental_terms: { ...f.rental_terms,
-                                min_condition_photos: Number(v) || 3 },
+                        accessibilityRole="text"
+                        accessibilityLabel={photosLabel}
+                        value={String(conditionPhotos)}
+                        onChangeText={(v) => updateForm((f) => ({
+                            rental_terms: { ...spreadOf(
+                                    safeGet(f, "rental_terms")),
+                                min_condition_photos:
+                                    clampOf(v, 0, 50, 3) },
                         }))} style={s.input} />
-                    <Text style={s.body}>
-                        {t("السعر الذي تدخله هو سعر اليوم. التأمين معلن فقط ويُتفق عليه خارج المنصة — لا نحجز أي مبلغ. أضف صور حالة بعدد كافٍ قبل النشر.")}
-                    </Text>
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={rentalNote}>{rentalNote}</Text>
                 </View>
             )}
             <TouchableOpacity style={s.checkRow}
-                onPress={() => setForm((f) => ({
-                    ...f,
-                    short_video: f.short_video?.enabled ? null
-                        : { enabled: true,
-                            duration_seconds:
-                                f.short_video?.duration_seconds || 30 },
-                }))}>
-                <Text style={s.checkMark}>
-                    {form.short_video?.enabled ? "☑" : "☐"}</Text>
-                <Text style={[s.body, { flex: 1 }]}>
-                    {t("فيديو قصير (حتى ٩٠ ثانية) — يظهر في خلاصة الفيديوهات القصيرة")}
+                accessibilityRole="checkbox"
+                accessibilityLabel={videoLabel}
+                accessibilityState={{ checked: videoEnabled }}
+                onPress={() => updateForm((f) => {
+                    const sv = recOf(safeGet(f, "short_video"));
+                    return {
+                        short_video: safeGet(sv, "enabled") === true
+                            ? null
+                            : { enabled: true,
+                                duration_seconds: clampOf(
+                                    safeGet(sv, "duration_seconds"),
+                                    1, 90, 30) },
+                    };
+                })}>
+                <Text style={s.checkMark} accessibilityRole="text"
+                    accessibilityLabel={videoLabel}>
+                    {videoEnabled ? "☑" : "☐"}</Text>
+                <Text style={[s.body, { flex: 1 }]}
+                    accessibilityRole="text"
+                    accessibilityLabel={videoLabel}>
+                    {videoLabel}
                 </Text>
             </TouchableOpacity>
-            {form.short_video?.enabled && (
+            {videoEnabled && (
                 <View>
-                    <Text style={s.label}>
-                        {t("مدة الفيديو بالثواني")}</Text>
+                    <Text style={s.label} accessibilityRole="text"
+                        accessibilityLabel={durationLabel}>
+                        {durationLabel}</Text>
                     <TextInput keyboardType="numeric"
-                        value={String(
-                            form.short_video.duration_seconds ?? 30)}
-                        onChangeText={(v) => setForm((f) => ({
-                            ...f, short_video: { ...f.short_video,
-                                duration_seconds: Number(v) || 30 },
+                        accessibilityRole="text"
+                        accessibilityLabel={durationLabel}
+                        value={String(videoDuration)}
+                        onChangeText={(v) => updateForm((f) => ({
+                            short_video: { ...spreadOf(
+                                    safeGet(f, "short_video")),
+                                duration_seconds:
+                                    clampOf(v, 1, 90, 30) },
                         }))} style={s.input} />
                 </View>
             )}
@@ -702,75 +1246,75 @@ export function AdjacentModeFieldMobile({ form, setForm, categories }) {
 const s = StyleSheet.create({
     badge: {
         flexDirection: "row", alignItems: "center", gap: 4,
-        backgroundColor: colors.primary, borderRadius: radius.full,
+        backgroundColor: safeGet(colors, "primary"), borderRadius: safeGet(radius, "full"),
         paddingHorizontal: 8, paddingVertical: 3,
     },
-    badgeText: { color: colors.primaryFg, fontSize: 11, fontWeight: "800" },
+    badgeText: { color: safeGet(colors, "primaryFg"), fontSize: 11, fontWeight: "800" },
     card: {
-        backgroundColor: colors.surface, borderWidth: 1,
-        borderColor: colors.border, borderRadius: radius.lg,
+        backgroundColor: safeGet(colors, "surface"), borderWidth: 1,
+        borderColor: safeGet(colors, "border"), borderRadius: safeGet(radius, "lg"),
         padding: 14, marginTop: 12,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    title: { fontSize: 15, fontWeight: "900", color: colors.text },
-    body: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
+    title: { fontSize: 15, fontWeight: "900", color: safeGet(colors, "text") },
+    body: { fontSize: 13, color: safeGet(colors, "textMuted"), marginTop: 4 },
     label: {
-        fontSize: 13, fontWeight: "800", color: colors.text,
+        fontSize: 13, fontWeight: "800", color: safeGet(colors, "text"),
         marginTop: 10, marginBottom: 4,
     },
     input: {
-        backgroundColor: colors.surfaceElevated, borderWidth: 1,
-        borderColor: colors.border, borderRadius: radius.md,
-        paddingHorizontal: 12, paddingVertical: 10, color: colors.text,
+        backgroundColor: safeGet(colors, "surfaceElevated"), borderWidth: 1,
+        borderColor: safeGet(colors, "border"), borderRadius: safeGet(radius, "md"),
+        paddingHorizontal: 12, paddingVertical: 10, color: safeGet(colors, "text"),
     },
     actionBtn: {
         flexDirection: "row", alignItems: "center", justifyContent: "center",
-        gap: 6, backgroundColor: colors.surfaceElevated,
-        borderRadius: radius.md, paddingVertical: 12, marginTop: 8,
+        gap: 6, backgroundColor: safeGet(colors, "surfaceElevated"),
+        borderRadius: safeGet(radius, "md"), paddingVertical: 12, marginTop: 8,
         minHeight: 44,
     },
-    actionText: { fontSize: 14, fontWeight: "800", color: colors.text },
+    actionText: { fontSize: 14, fontWeight: "800", color: safeGet(colors, "text") },
     overlay: {
         flex: 1, backgroundColor: "rgba(0,0,0,0.45)",
         justifyContent: "flex-end",
     },
     sheet: {
-        backgroundColor: colors.surface, borderTopLeftRadius: 20,
+        backgroundColor: safeGet(colors, "surface"), borderTopLeftRadius: 20,
         borderTopRightRadius: 20, padding: 16, maxHeight: "88%",
     },
     primaryBtn: {
-        backgroundColor: colors.primary, borderRadius: radius.md,
+        backgroundColor: safeGet(colors, "primary"), borderRadius: safeGet(radius, "md"),
         paddingVertical: 13, alignItems: "center", marginTop: 12,
         minHeight: 48,
     },
     primaryBtnText: {
-        color: colors.primaryFg, fontSize: 15, fontWeight: "900",
+        color: safeGet(colors, "primaryFg"), fontSize: 15, fontWeight: "900",
     },
     checkRow: {
         flexDirection: "row", alignItems: "center", gap: 8,
         paddingVertical: 8,
     },
-    checkMark: { fontSize: 18, color: colors.primary },
+    checkMark: { fontSize: 18, color: safeGet(colors, "primary") },
     chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 8 },
     chip: {
-        borderWidth: 1, borderColor: colors.border,
-        borderRadius: radius.full, paddingHorizontal: 12,
+        borderWidth: 1, borderColor: safeGet(colors, "border"),
+        borderRadius: safeGet(radius, "full"), paddingHorizontal: 12,
         paddingVertical: 8, minHeight: 44, justifyContent: "center",
     },
-    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-    chipText: { fontSize: 13, fontWeight: "800", color: colors.text },
-    chipTextActive: { color: colors.primaryFg },
+    chipActive: { backgroundColor: safeGet(colors, "primary"), borderColor: safeGet(colors, "primary") },
+    chipText: { fontSize: 13, fontWeight: "800", color: safeGet(colors, "text") },
+    chipTextActive: { color: safeGet(colors, "primaryFg") },
     sendRow: { flexDirection: "row", gap: 8, marginTop: 10 },
     sendBtn: {
-        backgroundColor: colors.primary, borderRadius: radius.md,
+        backgroundColor: safeGet(colors, "primary"), borderRadius: safeGet(radius, "md"),
         paddingHorizontal: 14, justifyContent: "center", minHeight: 44,
     },
     ownerRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
     smallBtn: {
         flexDirection: "row", alignItems: "center", gap: 4,
-        borderWidth: 1, borderColor: colors.border,
-        borderRadius: radius.full, paddingHorizontal: 12,
+        borderWidth: 1, borderColor: safeGet(colors, "border"),
+        borderRadius: safeGet(radius, "full"), paddingHorizontal: 12,
         paddingVertical: 8, minHeight: 44,
     },
-    smallBtnText: { fontSize: 12, fontWeight: "800", color: colors.text },
+    smallBtnText: { fontSize: 12, fontWeight: "800", color: safeGet(colors, "text") },
 });

@@ -21,18 +21,48 @@ const WARNING_LABELS = {
 const ownKey = (o, k) => typeof k === "string"
   && Object.prototype.hasOwnProperty.call(o, k);
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+// Throwing getters / null or throwing contexts must never crash the
+// safety banner: reads degrade, alerts/navigation are best-effort.
+const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const safeTOf = (ctx) => {
+  const raw = safeGet(ctx, "t");
+  return (key) => {
+    try {
+      const v = typeof raw === "function" ? raw(key) : null;
+      return typeof v === "string" && v.trim() ? v.slice(0, 500) : String(key).slice(0, 500);
+    } catch { return String(key).slice(0, 500); }
+  };
+};
+const i18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
+const navOf = () => {
+  let raw = null;
+  try { raw = useNavigation(); } catch { raw = null; }
+  return { navigate: (...a) => {
+    try { const fn = safeGet(raw, "navigate"); if (typeof fn === "function") fn.apply(raw, a); }
+    catch { /* best-effort */ }
+  } };
+};
+const alertOf = (msg) => {
+  try {
+    const r = alertOf(msg);
+    if (r && typeof r.catch === "function") r.catch(() => {});
+  } catch { /* best-effort */ }
+};
+const safeCall = (fn) => { try { fn(); } catch { /* best-effort */ } };
 
 export function plainMessageIdOf(v) {
   if (typeof v === "number" && Number.isSafeInteger(v) && v > 0) return String(v);
-  return typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(v) ? v : null;
+  return typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(v) ? v : null;
 }
 
 export function safetyWarningCodes(message) {
-  if (!isRecord(message) || message.deleted === true) return [];
-  const codes = Array.isArray(message.safety_warning_codes)
-    ? message.safety_warning_codes
-    : (Array.isArray(message.safety_warnings)
-      ? message.safety_warnings.map((w) => (isRecord(w) ? w.code : null))
+  if (!isRecord(message) || safeGet(message, "deleted") === true) return [];
+  const rawCodes = safeGet(message, "safety_warning_codes");
+  const rawWarnings = safeGet(message, "safety_warnings");
+  const codes = Array.isArray(rawCodes)
+    ? rawCodes.slice(0, 1000)
+    : (Array.isArray(rawWarnings)
+      ? rawWarnings.slice(0, 1000).map((w) => (isRecord(w) ? safeGet(w, "code") : null))
       : []);
   return [...new Set(codes.filter((c) => ownKey(WARNING_LABELS, c)))];
 }
@@ -40,19 +70,26 @@ export function safetyWarningCodes(message) {
 export function flaggedSafetyOf(messages, currentUserId) {
   if (!Array.isArray(messages)) return null;
   const cur = plainMessageIdOf(currentUserId);
-  const incoming = messages.filter((m) => isRecord(m)
-    && plainMessageIdOf(m.id)
-    && !(cur && plainMessageIdOf(m.sender_id) === cur)
-    && safetyWarningCodes(m).length > 0);
+  const incoming = [];
+  // Latest flagged message is what matters: scan the recent tail only.
+  for (const m of messages.slice(-1000)) {
+    try {
+      if (isRecord(m) && plainMessageIdOf(safeGet(m, "id"))
+        && !(cur && plainMessageIdOf(safeGet(m, "sender_id")) === cur)
+        && safetyWarningCodes(m).length > 0) incoming.push(m);
+    } catch { /* skip malformed row */ }
+  }
   if (!incoming.length) return null;
   const latest = incoming[incoming.length - 1];
   const codes = [...new Set(incoming.flatMap((m) => safetyWarningCodes(m)))];
-  return { latest, latestId: plainMessageIdOf(latest.id), codes };
+  return { latest, latestId: plainMessageIdOf(safeGet(latest, "id")), codes };
 }
 
-export default function ChatSafetyBannerMobile({ messages, currentUserId }) {
-  const { t } = useI18n();
-  const nav = useNavigation();
+export default function ChatSafetyBannerMobile(props) {
+  const messages = safeGet(props, "messages");
+  const currentUserId = safeGet(props, "currentUserId");
+  const t = safeTOf(i18nOf());
+  const nav = navOf();
   const [dismissedFor, setDismissedFor] = useState(null);
   const [reportedFor, setReportedFor] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -71,9 +108,9 @@ export default function ChatSafetyBannerMobile({ messages, currentUserId }) {
         reason: `scam_safety_warning:${flagged.codes.join(",")}`,
       });
       setReportedFor(flagged.latestId);
-      Alert.alert(t("تم استلام بلاغك"));
+      alertOf(t("تم استلام بلاغك"));
     } catch (_) {
-      Alert.alert(t("تعذر إرسال البلاغ"));
+      alertOf(t("تعذر إرسال البلاغ"));
     } finally {
       setBusy(false);
     }
@@ -100,18 +137,22 @@ export default function ChatSafetyBannerMobile({ messages, currentUserId }) {
         <View style={styles.actions}>
           <TouchableOpacity onPress={report} disabled={busy || reportedFor === flagged.latestId}
             style={[styles.reportBtn, (busy || reportedFor === flagged.latestId) && { opacity: 0.5 }]}
+            accessibilityRole="button" accessibilityLabel={t("إبلاغ عن الرسالة")}
+            accessibilityState={{ disabled: busy || reportedFor === flagged.latestId }}
             testID="chat-safety-report-btn">
             <Flag size={14} color="#fff" />
             <Text style={styles.reportText}>{t("إبلاغ عن الرسالة")}</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => { if (typeof nav?.navigate === "function") nav.navigate("StaticPage", { slug: "safety" }); }}
+            onPress={() => nav.navigate("StaticPage", { slug: "safety" })}
+            accessibilityRole="button" accessibilityLabel={t("اقرأ إرشادات السلامة")}
             testID="chat-safety-centre-link">
             <Text style={styles.link}>{t("اقرأ إرشادات السلامة")}</Text>
           </TouchableOpacity>
         </View>
       </View>
       <TouchableOpacity onPress={() => setDismissedFor(flagged.latestId)}
+        accessibilityRole="button"
         accessibilityLabel={t("إخفاء التحذير")}
         testID="chat-safety-dismiss-btn" hitSlop={8}>
         <X size={16} color="#78716C" />
@@ -153,20 +194,21 @@ const styles = StyleSheet.create({
 
 // Task B: hard-block verdict + appeal-safe notice (mobile mirror).
 export function parseChatBlocked(error) {
-  const detail = error?.response?.data?.detail;
-  if (!isRecord(detail) || detail.code !== "chat_message_blocked") return null;
+  const detail = safeGet(safeGet(safeGet(error, "response"), "data"), "detail");
+  if (!isRecord(detail) || safeGet(detail, "code") !== "chat_message_blocked") return null;
   return detail;
 }
 
 export function blockedCodesOf(blocked) {
-  if (!isRecord(blocked) || !Array.isArray(blocked.blocked_codes)) return [];
-  return [...new Set(blocked.blocked_codes.filter(
-    (c) => typeof c === "string" && /^[a-z][a-z0-9_]*$/.test(c)))];
+  const raw = isRecord(blocked) ? safeGet(blocked, "blocked_codes") : null;
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.slice(0, 1000).filter(
+    (c) => typeof c === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(c)))];
 }
 
 export function appealPayloadOf(draftText, receiverId) {
   return {
-    text: typeof draftText === "string" ? draftText : "",
+    text: typeof draftText === "string" ? draftText.slice(0, 4000) : "",
     receiver_id: plainMessageIdOf(receiverId),
   };
 }
@@ -177,9 +219,13 @@ const BLOCK_LABELS = {
   otp_code: (t) => t("رمز تحقق"),
 };
 
-export function ChatBlockedNoticeMobile({ blocked, draftText, receiverId, onDismiss }) {
-  const { t } = useI18n();
-  const nav = useNavigation();
+export function ChatBlockedNoticeMobile(props) {
+  const blocked = safeGet(props, "blocked");
+  const draftText = safeGet(props, "draftText");
+  const receiverId = safeGet(props, "receiverId");
+  const onDismiss = safeGet(props, "onDismiss");
+  const t = safeTOf(i18nOf());
+  const nav = navOf();
   const [appealState, setAppealState] = useState(null);
   if (!blocked) return null;
   const appeal = async () => {
@@ -188,10 +234,10 @@ export function ChatBlockedNoticeMobile({ blocked, draftText, receiverId, onDism
     try {
       await api.post("/chat/safety/appeal", appealPayloadOf(draftText, receiverId));
       setAppealState("sent");
-      Alert.alert(t("تم إرسال طلب المراجعة — لم تُرسل الرسالة"));
+      alertOf(t("تم إرسال طلب المراجعة — لم تُرسل الرسالة"));
     } catch (_) {
       setAppealState("error");
-      Alert.alert(t("تعذر إرسال طلب المراجعة"));
+      alertOf(t("تعذر إرسال طلب المراجعة"));
     }
   };
   return (
@@ -216,19 +262,24 @@ export function ChatBlockedNoticeMobile({ blocked, draftText, receiverId, onDism
           <TouchableOpacity onPress={appeal}
             disabled={appealState === "busy" || appealState === "sent"}
             style={[styles.reportBtn, (appealState === "busy" || appealState === "sent") && { opacity: 0.5 }]}
+            accessibilityRole="button"
+            accessibilityLabel={appealState === "sent" ? t("تم إرسال طلب المراجعة") : t("أعتقد أن الحظر خطأ — طلب مراجعة")}
+            accessibilityState={{ disabled: appealState === "busy" || appealState === "sent" }}
             testID="chat-blocked-appeal-btn">
             <Text style={styles.reportText}>
               {appealState === "sent" ? t("تم إرسال طلب المراجعة") : t("أعتقد أن الحظر خطأ — طلب مراجعة")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => { if (typeof nav?.navigate === "function") nav.navigate("StaticPage", { slug: "safety" }); }}
+            onPress={() => nav.navigate("StaticPage", { slug: "safety" })}
+            accessibilityRole="button" accessibilityLabel={t("اقرأ إرشادات السلامة")}
             testID="chat-blocked-centre-link">
             <Text style={styles.link}>{t("اقرأ إرشادات السلامة")}</Text>
           </TouchableOpacity>
         </View>
       </View>
-      <TouchableOpacity onPress={() => { if (typeof onDismiss === "function") onDismiss(); }}
+      <TouchableOpacity onPress={() => safeCall(() => { if (typeof onDismiss === "function") onDismiss(); })}
+        accessibilityRole="button"
         accessibilityLabel={t("إخفاء التحذير")}
         testID="chat-blocked-dismiss-btn" hitSlop={8}>
         <X size={16} color="#78716C" />

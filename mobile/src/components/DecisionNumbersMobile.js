@@ -20,7 +20,24 @@ const own = (obj, key) => typeof key === "string"
     && Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined;
 // String-only: ["EG"] must not coerce into the EG dialect.
 const isEG = (countryCode) => typeof countryCode === "string"
-    && countryCode.trim().toUpperCase() === "EG";
+    && countryCode.length <= 8 && countryCode.trim().toUpperCase() === "EG";
+
+// Throwing getters / null or throwing contexts must never crash the
+// decision strip: reads degrade, text falls back to Arabic.
+const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const safeSlice = (v, cap) => {
+    try { return Array.isArray(v) ? v.slice(0, cap) : []; } catch { return []; }
+};
+const safeTOf = (ctx) => {
+    const raw = safeGet(ctx, "t");
+    return (key) => {
+        try {
+            const v = typeof raw === "function" ? raw(key) : null;
+            return typeof v === "string" && v.trim() ? v.slice(0, 500) : String(key).slice(0, 500);
+        } catch { return String(key).slice(0, 500); }
+    };
+};
+const i18nOf = () => { try { const c = useI18n(); return isRecord(c) ? c : {}; } catch { return {}; } };
 
 // Dialect labels mirror backend taxonomy EG wording; other
 // markets keep the standard wording.
@@ -75,8 +92,8 @@ export function currencySymbol(code, fallback) {
 export function decisionFlagLabelKeys(numbers) {
     if (!isRecord(numbers)) return [];
     const raw = [
-        ...(Array.isArray(numbers?.inconsistencies) ? numbers.inconsistencies : []),
-        ...(Array.isArray(numbers?.flags) ? numbers.flags : []),
+        ...safeSlice(safeGet(numbers, "inconsistencies"), 1000),
+        ...safeSlice(safeGet(numbers, "flags"), 1000),
     ];
     const keys = [];
     raw.forEach((flag) => {
@@ -96,21 +113,21 @@ const EMPHASIS = new Set(["total_cost", "takeover_total"]);
 /** Ordered display rows; absent numbers stay absent (never zero). */
 export function resolveDecisionRows(numbers) {
     if (!isRecord(numbers)) return [];
-    return ROW_ORDER
-        .filter((field) => {
-            const v = numbers[field];
-            if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return false;
-            // A term is whole months within a sane bound; money figures
-            // beyond a trillion are malformed, not a declared price.
-            return field === "installment_months"
-                ? Number.isInteger(v) && v <= 1200 : v <= 1e12;
-        })
-        .map((field) => ({
-            field,
-            value: Number(numbers[field]),
-            months: field === "installment_months",
-            emphasis: EMPHASIS.has(field),
-        }));
+    const rows = [];
+    for (const field of ROW_ORDER) {
+        const v = safeGet(numbers, field);
+        if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) continue;
+        // A term is whole months within a sane bound; money figures
+        // beyond a trillion are malformed, not a declared price.
+        const ok = field === "installment_months"
+            ? Number.isInteger(v) && v <= 1200 : v <= 1e12;
+        if (ok) {
+            rows.push({ field, value: v,
+                months: field === "installment_months",
+                emphasis: EMPHASIS.has(field) });
+        }
+    }
+    return rows;
 }
 
 export function allDecisionLabelKeys() {
@@ -124,48 +141,63 @@ export function allDecisionLabelKeys() {
 }
 
 export function useMoneyFormatter() {
-    const { lang } = useI18n();
+    const langRaw = safeGet(i18nOf(), "lang");
+    const lang = typeof langRaw === "string" ? langRaw.slice(0, 16) : "";
     const locale = lang === "ar" ? "ar-SA" : lang === "fr" ? "fr-FR"
         : lang === "hi" ? "hi-IN" : lang === "ur" ? "ur-PK"
         : lang === "bn" ? "bn-BD" : "en-US";
     return (n) => {
-        try { return Number(n).toLocaleString(locale); }
-        catch (_) { return Number(n).toLocaleString(); }
+        let num;
+        try { num = Number(n); } catch { return ""; }
+        if (!Number.isFinite(num)) return "";
+        try { return num.toLocaleString(locale).slice(0, 64); }
+        catch (_) {
+            try { return num.toLocaleString().slice(0, 64); }
+            catch (_) { return String(num).slice(0, 64); }
+        }
     };
 }
 
-function FlagWarnings({ numbers, compact = false }) {
-    const { t } = useI18n();
+function FlagWarnings(props) {
+    const t = safeTOf(i18nOf());
+    const numbers = safeGet(props, "numbers");
     const keys = decisionFlagLabelKeys(numbers);
     if (!keys.length) return null;
-    if (compact === true) {
+    if (safeGet(props, "compact") === true) {
+        const text = keys.map((k) => t(k)).join(" — ").slice(0, 1000);
         return (
-            <View testID="decision-flags-compact" style={s.flagCompactRow}>
+            <View testID="decision-flags-compact" style={s.flagCompactRow}
+                accessible accessibilityRole="text" accessibilityLabel={text}>
                 <AlertTriangle size={11} color={colors.warning} />
-                <Text style={s.flagCompactText} numberOfLines={2}>
-                    {keys.map((k) => t(k)).join(" — ")}
-                </Text>
+                <Text style={s.flagCompactText} numberOfLines={2}>{text}</Text>
             </View>
         );
     }
     return (
         <View testID="decision-flags" style={s.flagBox}>
-            {keys.map((key) => (
-                <View key={key} style={s.flagRow}>
-                    <AlertTriangle size={14} color={colors.warning} />
-                    <Text style={s.flagText}>{t(key)}</Text>
-                </View>
-            ))}
+            {keys.map((key) => {
+                const text = t(key);
+                return (
+                    <View key={key} style={s.flagRow} accessible
+                        accessibilityRole="text" accessibilityLabel={text}>
+                        <AlertTriangle size={14} color={colors.warning} />
+                        <Text style={s.flagText}>{text}</Text>
+                    </View>
+                );
+            })}
         </View>
     );
 }
 
 /** Compact summary for listing cards. */
-export function DecisionNumbersLineMobile({ numbers, currency, countryCode }) {
-    const { t } = useI18n();
+export function DecisionNumbersLineMobile(props) {
+    const t = safeTOf(i18nOf());
     const fmt = useMoneyFormatter();
+    const numbers = safeGet(props, "numbers");
+    const countryCode = safeGet(props, "countryCode");
     const rows = resolveDecisionRows(numbers);
-    currency = currencySymbol(isRecord(numbers) ? numbers.currency_code : null, currency);
+    const currency = currencySymbol(safeGet(numbers, "currency_code"),
+        safeGet(props, "currency"));
     if (!rows.length) {
         return decisionFlagLabelKeys(numbers).length
             ? <FlagWarnings numbers={numbers} compact /> : null;
@@ -187,13 +219,13 @@ export function DecisionNumbersLineMobile({ numbers, currency, countryCode }) {
         parts.push(`${t(decisionLabelKey("paid_amount", countryCode))} ${fmt(byField.paid_amount)}`);
     }
     if (!parts.length) return null;
+    const lineText = parts.join(" · ") + (currency ? ` ${currency}` : "");
     return (
         <View testID="decision-numbers-line">
-            <View style={s.lineRow}>
+            <View style={s.lineRow} accessible accessibilityRole="text"
+                accessibilityLabel={lineText.slice(0, 500)}>
                 <Calculator size={11} color={colors.primaryHover} />
-                <Text style={s.lineText} numberOfLines={1}>
-                    {parts.join(" · ")}{currency ? ` ${currency}` : ""}
-                </Text>
+                <Text style={s.lineText} numberOfLines={1}>{lineText}</Text>
             </View>
             <FlagWarnings numbers={numbers} compact />
         </View>
@@ -201,11 +233,14 @@ export function DecisionNumbersLineMobile({ numbers, currency, countryCode }) {
 }
 
 /** Full strip for the detail screen. */
-export default function DecisionNumbersMobile({ numbers, currency, countryCode }) {
-    const { t } = useI18n();
+export default function DecisionNumbersMobile(props) {
+    const t = safeTOf(i18nOf());
     const fmt = useMoneyFormatter();
+    const numbers = safeGet(props, "numbers");
+    const countryCode = safeGet(props, "countryCode");
     const rows = resolveDecisionRows(numbers);
-    currency = currencySymbol(isRecord(numbers) ? numbers.currency_code : null, currency);
+    const currency = currencySymbol(safeGet(numbers, "currency_code"),
+        safeGet(props, "currency"));
     if (!rows.length) {
         return decisionFlagLabelKeys(numbers).length ? (
             <View testID="decision-numbers" style={s.block}>
@@ -213,33 +248,39 @@ export default function DecisionNumbersMobile({ numbers, currency, countryCode }
             </View>
         ) : null;
     }
+    const title = t("أرقام الصفقة");
+    const declared = safeGet(numbers, "declared_not_verified") === true;
+    const disclaimer = t("أرقام معلنة من البائع — غير موثقة، ولا نتلقى مدفوعات");
     return (
         <View testID="decision-numbers" style={s.block}>
             <View style={s.titleRow}>
                 <Calculator size={16} color={colors.primaryHover} />
-                <Text style={s.title}>{t("أرقام الصفقة")}</Text>
+                <Text style={s.title} accessible accessibilityRole="text"
+                    accessibilityLabel={title}>{title}</Text>
             </View>
             <View style={s.grid}>
-                {rows.map((row) => (
-                    <View key={row.field} testID={`decision-row-${row.field}`}
-                        style={[s.cell, row.emphasis && s.cellEmphasis]}>
-                        <Text style={s.cellLabel}>
-                            {t(decisionLabelKey(row.field, countryCode))}
-                        </Text>
-                        <Text style={[s.cellValue, row.emphasis && s.cellValueEmphasis]}>
-                            {fmt(row.value)}
-                            <Text style={s.cellUnit}>
-                                {" "}{row.months ? t("شهر") : currency}
+                {rows.map((row) => {
+                    const label = t(decisionLabelKey(row.field, countryCode));
+                    const unit = row.months ? t("شهر") : currency;
+                    const valueText = fmt(row.value);
+                    return (
+                        <View key={row.field} testID={`decision-row-${row.field}`}
+                            accessible accessibilityRole="text"
+                            accessibilityLabel={`${label}: ${valueText} ${unit}`.slice(0, 500)}
+                            style={[s.cell, row.emphasis && s.cellEmphasis]}>
+                            <Text style={s.cellLabel}>{label}</Text>
+                            <Text style={[s.cellValue, row.emphasis && s.cellValueEmphasis]}>
+                                {valueText}
+                                <Text style={s.cellUnit}>{" "}{unit}</Text>
                             </Text>
-                        </Text>
-                    </View>
-                ))}
+                        </View>
+                    );
+                })}
             </View>
             <FlagWarnings numbers={numbers} />
-            {numbers.declared_not_verified === true && (
-                <Text style={s.disclaimer}>
-                    {t("أرقام معلنة من البائع — غير موثقة، ولا نتلقى مدفوعات")}
-                </Text>
+            {declared && (
+                <Text style={s.disclaimer} accessible accessibilityRole="text"
+                    accessibilityLabel={disclaimer}>{disclaimer}</Text>
             )}
         </View>
     );

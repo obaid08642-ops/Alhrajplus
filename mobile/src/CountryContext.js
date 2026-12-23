@@ -1,7 +1,7 @@
 // CountryContext (mobile) — matches web /app/frontend/src/contexts/CountryContext.js.
 // STRICT country isolation: the country chosen at signup ALWAYS wins over IP detect.
 // The selected country is also injected into every API call by the axios interceptor.
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import api from "./api";
@@ -9,11 +9,55 @@ import api from "./api";
 // browse/feed/search data must never render under the new country.
 const RESIDUE_KEY = /(listing|feed|search|home|discovery|trending|recent|category|catalog|cache)/i;
 const KEEP_KEY = /(token|auth|session|user|lang|theme|hp_country|seen)/i;
+
+// Hardening helpers: storage/API/location values degrade on their own
+// instead of crashing init or leaving the provider unhydrated forever.
+const safeGet = (obj, key) => {
+    try { return obj == null ? undefined : obj[key]; } catch (_) { return undefined; }
+};
+const safeStr = (value, max) => (typeof value === "string" ? value.slice(0, max) : "");
+const safeSet = (setter, value) => { try { setter(value); } catch (_) {} };
+async function safeAwait(fn, fallback) {
+    try { return await fn(); } catch (_) { return fallback; }
+}
+function cleanRow(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    let keys = [];
+    try { keys = Object.keys(value).slice(0, 50); } catch (_) { return null; }
+    const out = {};
+    for (const key of keys) {
+        if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+        const v = safeGet(value, key);
+        if (typeof v === "string") out[key] = v.slice(0, 300);
+        else if (v === null || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) out[key] = v;
+        else if (Array.isArray(v)) out[key] = v.slice(0, 20).map((item) => (typeof item === "string" ? item.slice(0, 300) : item));
+    }
+    return out;
+}
+
 export async function purgeCountryResidue(storage, keepKeys = []) {
     try {
-        const keys = await storage.getAllKeys();
-        const drop = keys.filter((k) => RESIDUE_KEY.test(k) && !KEEP_KEY.test(k) && !keepKeys.includes(k));
-        if (drop.length) await storage.multiRemove(drop);
+        const getAllKeys = safeGet(storage, "getAllKeys");
+        const multiRemove = safeGet(storage, "multiRemove");
+        if (typeof getAllKeys !== "function" || typeof multiRemove !== "function") return 0;
+        const keys = await getAllKeys.call(storage);
+        if (!Array.isArray(keys)) return 0;
+        const keep = new Set();
+        if (Array.isArray(keepKeys)) {
+            for (let i = 0; i < Math.min(keepKeys.length, 100); i++) {
+                let key;
+                try { key = keepKeys[i]; } catch (_) { continue; }
+                if (typeof key === "string") keep.add(key.slice(0, 512));
+            }
+        }
+        const drop = [];
+        for (let i = 0; i < Math.min(keys.length, 5000) && drop.length < 1000; i++) {
+            let key;
+            try { key = keys[i]; } catch (_) { continue; }
+            if (typeof key !== "string" || key.length > 512) continue;
+            if (RESIDUE_KEY.test(key) && !KEEP_KEY.test(key) && !keep.has(key)) drop.push(key);
+        }
+        if (drop.length) await multiRemove.call(storage, drop);
         return drop.length;
     } catch (_) { return 0; }
 }
@@ -34,10 +78,24 @@ function normalizeCountryCode(value) {
 
 // Keep only well-formed country rows (record with a valid code); a null or
 // malformed API row must not crash rendering or invent a supported code
-// via String() coercion (e.g. ["EG"] or 123).
+// via String() coercion (e.g. ["EG"] or 123). Rows are deduplicated,
+// bounded in count, and their string fields bounded in length.
 function cleanCountries(list) {
     if (!Array.isArray(list)) return [];
-    return list.filter((item) => item && typeof item === "object" && normalizeCountryCode(item.code));
+    const seen = new Set();
+    const out = [];
+    for (let i = 0; i < Math.min(list.length, 500) && out.length < 50; i++) {
+        let item;
+        try { item = list[i]; } catch (_) { continue; }
+        const code = normalizeCountryCode(safeGet(item, "code"));
+        if (!code || seen.has(code)) continue;
+        const row = cleanRow(item);
+        if (!row) continue;
+        row.code = code;
+        seen.add(code);
+        out.push(row);
+    }
+    return out;
 }
 
 function supportedCodesFrom(list) {
@@ -51,87 +109,99 @@ async function detectCountryByGPS() {
     try {
         // Use existing permission if granted; do NOT prompt — we don't want a
         // permission popup just for country detection. If denied/unknown, skip.
-        const { status } = await Location.getForegroundPermissionsAsync();
-        if (status !== "granted") return "";
-        const last = await Location.getLastKnownPositionAsync({}).catch(() => null);
-        const pos = last || await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }).catch(() => null);
-        if (!pos?.coords) return "";
-        const places = await Location.reverseGeocodeAsync({
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-        }).catch(() => []);
-        return normalizeCountryCode(places?.[0]?.isoCountryCode);
+        const permission = await safeAwait(() => Location.getForegroundPermissionsAsync(), null);
+        if (safeGet(permission, "status") !== "granted") return "";
+        const last = await safeAwait(() => Location.getLastKnownPositionAsync({}), null);
+        const pos = last || await safeAwait(
+            () => Location.getCurrentPositionAsync({ accuracy: safeGet(safeGet(Location, "Accuracy"), "Lowest") }),
+            null,
+        );
+        const coords = safeGet(pos, "coords");
+        const latitude = Number(safeGet(coords, "latitude"));
+        const longitude = Number(safeGet(coords, "longitude"));
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+                || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return "";
+        const places = await safeAwait(
+            () => Location.reverseGeocodeAsync({ latitude, longitude }),
+            [],
+        );
+        if (!Array.isArray(places) || !places.length) return "";
+        let first;
+        try { first = places[0]; } catch (_) { return ""; }
+        return normalizeCountryCode(safeGet(first, "isoCountryCode"));
     } catch (_) { return ""; }
 }
 
-export function CountryProvider({ children }) {
+export function CountryProvider(props) {
+    const children = safeGet(props, "children");
     const [country, setCountryState] = useState("");
     const [countries, setCountries] = useState([]);
     const [hydrated, setHydrated] = useState(false);
     // Monotonic counter — bumped on every country change so consumer screens
     // can use it as a useEffect dependency to force a fresh fetch.
     const [dataVersion, setDataVersion] = useState(0);
+    const busyRef = useRef({});
 
     useEffect(() => {
         (async () => {
-            // 1) Restore from storage if any (highest priority).
-            const stored = await AsyncStorage.getItem(STORAGE_KEY).catch(() => null);
-            // 2) Load country list.
-            let list = [];
-            try { const r = await api.get("/meta/countries"); list = Array.isArray(r?.data) ? r.data : (Array.isArray(r?.data?.items) ? r.data.items : []); } catch (_) {}
-            list = cleanCountries(list);
-            setCountries(list);
-            // 3) If we have a stored value, use it only when it is a supported
-            //    marketplace country. Stale/unsupported ISO codes must never
-            //    reach discovery endpoints and produce a misleading empty feed.
-            const normalizedStored = normalizeCountryCode(stored);
-            const supportedCodes = supportedCodesFrom(list);
-            if (normalizedStored && supportedCodes.includes(normalizedStored)) {
-                setCountryState(normalizedStored);
-                setHydrated(true);
-                return;
+            try {
+                // 1) Restore from storage if any (highest priority).
+                const stored = await safeAwait(() => AsyncStorage.getItem(STORAGE_KEY), null);
+                // 2) Load country list.
+                let list = [];
+                const response = await safeAwait(() => api.get("/meta/countries"), null);
+                const data = safeGet(response, "data");
+                list = Array.isArray(data) ? data : (Array.isArray(safeGet(data, "items")) ? safeGet(data, "items") : []);
+                list = cleanCountries(list);
+                safeSet(setCountries, list);
+                // 3) If we have a stored value, use it only when it is a supported
+                //    marketplace country. Stale/unsupported ISO codes must never
+                //    reach discovery endpoints and produce a misleading empty feed.
+                const normalizedStored = normalizeCountryCode(stored);
+                const supportedCodes = supportedCodesFrom(list);
+                if (normalizedStored && supportedCodes.includes(normalizedStored)) {
+                    safeSet(setCountryState, normalizedStored);
+                    return;
+                }
+                // 4) First install: try GPS → profile country → IP detect → default SA.
+                let cc = "";
+                // 4a) GPS (only if permission already granted — never prompts here)
+                cc = await detectCountryByGPS();
+                // 4b) Profile country (after login)
+                if (!cc) {
+                    const me = await safeAwait(() => api.get("/auth/me"), null);
+                    cc = normalizeCountryCode(safeGet(safeGet(me, "data"), "country_code"));
+                }
+                // 4c) IP-based fallback — try our new Geonames detector first
+                //     (multi-provider with internal fallback chain), then the
+                //     legacy /geo endpoint.
+                if (!cc) {
+                    const det = await safeAwait(() => api.get("/locations/detect-country"), null);
+                    cc = normalizeCountryCode(safeGet(safeGet(det, "data"), "country"));
+                }
+                if (!cc) {
+                    const det = await safeAwait(() => api.get("/geo/detect-country"), null);
+                    cc = normalizeCountryCode(safeGet(safeGet(det, "data"), "country"));
+                }
+                // Offline/device fallback: use the region embedded in the OS locale
+                // before falling back to the first configured marketplace country.
+                if (!cc) {
+                    try {
+                        const locale = safeStr(Intl?.DateTimeFormat?.().resolvedOptions?.().locale, 64);
+                        const region = typeof Intl?.Locale === "function" ? new Intl.Locale(locale).region : locale.match(/[-_]([A-Za-z]{2})$/)?.[1];
+                        const regionCode = normalizeCountryCode(region);
+                        if (regionCode && supportedCodes.includes(regionCode)) cc = regionCode;
+                    } catch (_) {}
+                }
+                cc = normalizeCountryCode(cc);
+                if (!supportedCodes.includes(cc)) cc = supportedCodes.includes("SA") ? "SA" : (supportedCodes[0] || "SA");
+                safeSet(setCountryState, cc);
+                await safeAwait(() => AsyncStorage.setItem(STORAGE_KEY, cc), null);
+            } catch (_) {
+                // Init must never strand the app unhydrated.
+            } finally {
+                safeSet(setHydrated, true);
             }
-            // 4) First install: try GPS → profile country → IP detect → default SA.
-            let cc = "";
-            // 4a) GPS (only if permission already granted — never prompts here)
-            cc = await detectCountryByGPS();
-            // 4b) Profile country (after login)
-            if (!cc) {
-                try {
-                    const me = await api.get("/auth/me");
-                    cc = normalizeCountryCode(me?.data?.country_code);
-                } catch (_) {}
-            }
-            // 4c) IP-based fallback — try our new Geonames detector first
-            //     (multi-provider with internal fallback chain), then the
-            //     legacy /geo endpoint.
-            if (!cc) {
-                try {
-                    const det = await api.get("/locations/detect-country");
-                    cc = normalizeCountryCode(det?.data?.country);
-                } catch (_) {}
-            }
-            if (!cc) {
-                try {
-                    const det = await api.get("/geo/detect-country");
-                    cc = normalizeCountryCode(det?.data?.country);
-                } catch (_) {}
-            }
-            // Offline/device fallback: use the region embedded in the OS locale
-            // before falling back to the first configured marketplace country.
-            if (!cc) {
-                try {
-                    const locale = Intl?.DateTimeFormat?.().resolvedOptions?.().locale || "";
-                    const region = typeof Intl?.Locale === "function" ? new Intl.Locale(locale).region : locale.match(/[-_]([A-Za-z]{2})$/)?.[1];
-                    const regionCode = normalizeCountryCode(region);
-                    if (regionCode && supportedCodes.includes(regionCode)) cc = regionCode;
-                } catch (_) {}
-            }
-            cc = normalizeCountryCode(cc);
-            if (!supportedCodes.includes(cc)) cc = supportedCodes.includes("SA") ? "SA" : (supportedCodes[0] || "SA");
-            setCountryState(cc);
-            await AsyncStorage.setItem(STORAGE_KEY, cc).catch(() => {});
-            setHydrated(true);
         })();
     }, []);
 
@@ -141,29 +211,67 @@ export function CountryProvider({ children }) {
     // the (stale) value in the DB. The user changes country only via
     // setCountry(), which itself persists to both storage AND profile.
 
-
-
-    const setCountry = useCallback(async (code) => {
+    const setCountry = useCallback((code) => {
         const requested = normalizeCountryCode(code);
         const supportedCodes = supportedCodesFrom(countries);
         // Strict isolation: a malformed/unsupported request is a no-op —
         // it must never silently move the user to another country.
-        if (!supportedCodes.includes(requested)) return;
-        const c = requested;
-        await purgeCountryResidue(AsyncStorage, [STORAGE_KEY]);
-        setCountryState(c);
-        setDataVersion((v) => v + 1);
-        await AsyncStorage.setItem(STORAGE_KEY, c).catch(() => {});
-        try { await api.put("/users/me", { country_code: c }); } catch (_) {}
+        if (!supportedCodes.includes(requested)) return Promise.resolve();
+        let busy = {};
+        try { busy = busyRef.current && typeof busyRef.current === "object" ? busyRef.current : {}; } catch (_) { busy = {}; }
+        try { busyRef.current = busy; } catch (_) {}
+        if (busy[requested]) return busy[requested];
+        const promise = (async () => {
+            const c = requested;
+            await purgeCountryResidue(AsyncStorage, [STORAGE_KEY]);
+            safeSet(setCountryState, c);
+            safeSet(setDataVersion, (v) => {
+                const n = Number(v);
+                return (Number.isFinite(n) ? Math.min(1000000000, Math.max(0, Math.floor(n))) : 0) + 1;
+            });
+            await safeAwait(() => AsyncStorage.setItem(STORAGE_KEY, c), null);
+            await safeAwait(() => api.put("/users/me", { country_code: c }), null);
+        })();
+        busy[requested] = promise;
+        const clear = () => { if (busy[requested] === promise) delete busy[requested]; };
+        promise.then(clear, clear);
+        return promise;
     }, [countries]);
 
-    const current = countries.find((c) => normalizeCountryCode(c?.code) === country) || null;
+    const cleanList = cleanCountries(countries);
+    const cleanCountry = normalizeCountryCode(country);
+    const current = cleanList.find((c) => normalizeCountryCode(c?.code) === cleanCountry) || null;
+    const versionNumber = Number(dataVersion);
 
     return (
-        <Ctx.Provider value={{ country, setCountry, current, countries, dataVersion, hydrated }}>
+        <Ctx.Provider value={{
+            country: cleanCountry,
+            setCountry,
+            current,
+            countries: cleanList,
+            dataVersion: Number.isFinite(versionNumber) ? Math.min(1000000000, Math.max(0, Math.floor(versionNumber))) : 0,
+            hydrated: hydrated === true,
+        }}>
             {children}
         </Ctx.Provider>
     );
 }
 
-export const useCountry = () => useContext(Ctx) || { country: "", current: null, countries: [], setCountry: () => {}, dataVersion: 0, hydrated: false };
+export const useCountry = () => {
+    let ctx = null;
+    try { ctx = useContext(Ctx); } catch (_) { ctx = null; }
+    const list = cleanCountries(safeGet(ctx, "countries"));
+    const country = normalizeCountryCode(safeGet(ctx, "country"));
+    const rawCurrent = cleanRow(safeGet(ctx, "current"));
+    const version = Number(safeGet(ctx, "dataVersion"));
+    return {
+        country,
+        current: rawCurrent && normalizeCountryCode(rawCurrent.code)
+            ? { ...rawCurrent, code: normalizeCountryCode(rawCurrent.code) }
+            : (list.find((c) => c.code === country) || null),
+        countries: list,
+        setCountry: typeof safeGet(ctx, "setCountry") === "function" ? safeGet(ctx, "setCountry") : () => {},
+        dataVersion: Number.isFinite(version) ? Math.min(1000000000, Math.max(0, Math.floor(version))) : 0,
+        hydrated: safeGet(ctx, "hydrated") === true,
+    };
+};

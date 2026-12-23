@@ -3,7 +3,7 @@
 // smart season, chat guardian, no-fee jobs, waitlist, intent
 // inbox, car timeline, deal stories, unit groups, missions.
 // No payments/escrow/shipping — meet in public.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     View, Text, TouchableOpacity, StyleSheet, TextInput, Alert,
 } from "react-native";
@@ -22,51 +22,227 @@ function localToday() {
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-export function Novel3Hub({ user }) {
-    const { t } = useI18n();
-    const navigation = useNavigation();
-    const [listingId, setListingId] = useState("");
-    const [out, setOut] = useState(null);
-    const [season, setSeason] = useState(null);
-    const [missions, setMissions] = useState([]);
-    const [renewals, setRenewals] = useState([]);
-    const [guardText, setGuardText] = useState("");
-    const [guard, setGuard] = useState(null);
-    const [hold, setHold] = useState(0);
-    const [otherId, setOtherId] = useState("");
-    const [waitCat, setWaitCat] = useState("");
-    const [waitPrice, setWaitPrice] = useState("");
-    const [waitId, setWaitId] = useState("");
-    const [deadline, setDeadline] = useState("");
-    const [discount, setDiscount] = useState("");
-    const [hours, setHours] = useState("24");
-    const [km, setKm] = useState("");
-    const [dealId, setDealId] = useState("");
-    const [evidence, setEvidence] = useState("");
 
-    const fail = useCallback((e) => Alert.alert(
-        formatApiError(e.response?.data?.detail)
-        || t("تعذر تنفيذ الإجراء")), [t]);
+// Malformed props/contexts/rows (throwing getters, null, huge or
+// wrong-typed values) must degrade per-field, never crash a screen;
+// callbacks/api/navigation/alerts are best-effort, lists bounded.
+const safeGet = (o, k) => { try { return o == null ? undefined : o[k]; } catch { return undefined; } };
+const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const strOf = (v, max = 500) => (typeof v === "string" ? v.slice(0, max)
+    : (typeof v === "number" && Number.isFinite(v) ? String(v).slice(0, max) : ""));
+const idOf = (v) => strOf(v, 128) || "0";
+const numOf = (v) => {
+    const n = typeof v === "number" ? v
+        : (typeof v === "string" && v.trim() ? Number(v) : NaN);
+    return Number.isFinite(n) ? n : null;
+};
+const clampOf = (v, lo, hi, fallback = null) => {
+    const n = numOf(v);
+    return n == null ? fallback : Math.min(hi, Math.max(lo, n));
+};
+const listOf = (v, scan = 200, show = 50) => {
+    if (!Array.isArray(v)) return [];
+    let len = 0;
+    try { len = Math.min(v.length, scan); } catch { return []; }
+    const out = [];
+    for (let i = 0; i < len && out.length < show; i++) {
+        let x; try { x = v[i]; } catch { continue; }
+        out.push(x);
+    }
+    return out;
+};
+const callOf = (fn, ...args) => {
+    try { return typeof fn === "function" ? fn(...args) : undefined; }
+    catch { return undefined; }
+};
+const callbackOf = (fn, owner, ...args) => {
+    try {
+        if (typeof fn !== "function") return false;
+        const r = fn.call(owner, ...args);
+        if (r && typeof r.catch === "function") r.catch(() => {});
+        return true;
+    } catch { return false; }
+};
+const hookI18n = () => {
+    try { return recOf(useI18n()); } catch { return {}; }
+};
+const makeTr = (i18n) => (key, max = 500) => {
+    const k = strOf(key, max);
+    try {
+        const fn = safeGet(i18n, "t");
+        const r = typeof fn === "function" ? fn.call(i18n, k) : k;
+        return typeof r === "string" && r ? r.slice(0, max) : k;
+    } catch { return k; }
+};
+const alertOf = (msg, msg2) => {
+    const fn = safeGet(Alert, "alert");
+    return msg2 === undefined
+        ? callbackOf(fn, Alert, strOf(msg, 1000))
+        : callbackOf(fn, Alert, strOf(msg, 200), strOf(msg2, 1000));
+};
+const reqOf = (method, ...args) => {
+    try {
+        const fn = safeGet(api, method);
+        if (typeof fn !== "function") return Promise.reject(new Error(method));
+        return Promise.resolve(fn.call(api, ...args));
+    } catch (e) { return Promise.reject(e); }
+};
+const detailOf = (e) => strOf(safeGet(safeGet(safeGet(e, "response"), "data"), "detail"), 500);
+const dateOf = (v, dateOnly = false) => {
+    try {
+        if (typeof v !== "string" && typeof v !== "number") return "";
+        const d = new Date(typeof v === "string" ? v.slice(0, 128) : v);
+        if (!Number.isFinite(d.getTime())) return "";
+        const r = dateOnly ? d.toLocaleDateString() : d.toLocaleString();
+        return typeof r === "string" ? r.slice(0, 64) : "";
+    } catch { return ""; }
+};
+const spreadOf = (v) => {
+    const src = recOf(v); const out = {};
+    let keys = [];
+    try { keys = Object.keys(src).slice(0, 200); } catch { return out; }
+    for (const k of keys) out[k] = safeGet(src, k);
+    return out;
+};
+const boundedSetter = (setter, max) => (v) => {
+    try { setter(strOf(v, max)); } catch { /* best-effort */ }
+};
+const safeSet = (setter, v) => { try { setter(v); } catch { /* best-effort */ } };
+const navOf = (navigation, method, ...args) =>
+    callbackOf(safeGet(navigation, method), navigation, ...args);
+const moneyOf = (v) => {
+    const n = clampOf(v, -1000000000000, 1000000000000);
+    return n == null ? "" : n.toLocaleString();
+};
 
+
+const errOf = (detail, fallback) => {
+    try {
+        const r = formatApiError(detail);
+        return typeof r === "string" && r ? r.slice(0, 500) : fallback;
+    } catch { return fallback; }
+};
+
+const busyGuard = (ref) => {
+    try {
+        if (ref.current) return false;
+        ref.current = true;
+        return true;
+    } catch { return true; }
+};
+const busyDone = (ref) => { try { ref.current = false; } catch { /* noop */ } };
+const rowsOf = (v, scan, show, clean) =>
+    listOf(v, scan, show).map(clean).filter(Boolean);
+const jsonOf = (v) => {
+    try {
+        const r = JSON.stringify(v, null, 1);
+        return typeof r === "string" ? r.slice(0, 20000) : "";
+    } catch { return ""; }
+};
+const hookNav = () => {
+    try { return recOf(useNavigation()); } catch { return {}; }
+};
+
+export function Novel3Hub(props) {
+    const pr = recOf(props);
+    const user = safeGet(pr, "user");
+    const tr = makeTr(hookI18n());
+    const t = tr;
+    const navigation = hookNav();
+    const [listingIdRaw, setListingIdRaw] = useState("");
+    const [outRaw, setOutRaw] = useState(null);
+    const [seasonRaw, setSeasonRaw] = useState(null);
+    const [missionsRaw, setMissionsRaw] = useState([]);
+    const [renewalsRaw, setRenewalsRaw] = useState([]);
+    const [guardTextRaw, setGuardTextRaw] = useState("");
+    const [guardRaw, setGuardRaw] = useState(null);
+    const [holdRaw, setHoldRaw] = useState(0);
+    const [otherIdRaw, setOtherIdRaw] = useState("");
+    const [waitCatRaw, setWaitCatRaw] = useState("");
+    const [waitPriceRaw, setWaitPriceRaw] = useState("");
+    const [waitIdRaw, setWaitIdRaw] = useState("");
+    const [deadlineRaw, setDeadlineRaw] = useState("");
+    const [discountRaw, setDiscountRaw] = useState("");
+    const [hoursRaw, setHoursRaw] = useState("24");
+    const [kmRaw, setKmRaw] = useState("");
+    const [dealIdRaw, setDealIdRaw] = useState("");
+    const [evidenceRaw, setEvidenceRaw] = useState("");
+    const listingId = strOf(listingIdRaw, 128);
+    const setListingId = boundedSetter(setListingIdRaw, 128);
+    const out = outRaw && typeof outRaw === "object" ? outRaw : null;
+    const setOut = (v) => safeSet(setOutRaw, v);
+    const season = seasonRaw && typeof seasonRaw === "object"
+        && !Array.isArray(seasonRaw) ? seasonRaw : null;
+    const setSeason = (v) => safeSet(setSeasonRaw, v);
+    const setMissions = (v) => safeSet(setMissionsRaw, v);
+    const setRenewals = (v) => safeSet(setRenewalsRaw, v);
+    const guardText = strOf(guardTextRaw, 5000);
+    const setGuardText = boundedSetter(setGuardTextRaw, 5000);
+    const guard = guardRaw && typeof guardRaw === "object"
+        && !Array.isArray(guardRaw) ? guardRaw : null;
+    const setGuard = (v) => safeSet(setGuardRaw, v);
+    const hold = clampOf(holdRaw, 0, 3600, 0);
+    const setHold = (v) => safeSet(setHoldRaw, clampOf(v, 0, 3600, 0));
+    const otherId = strOf(otherIdRaw, 128);
+    const setOtherId = boundedSetter(setOtherIdRaw, 128);
+    const waitCat = strOf(waitCatRaw, 128);
+    const setWaitCat = boundedSetter(setWaitCatRaw, 128);
+    const waitPrice = strOf(waitPriceRaw, 32);
+    const setWaitPrice = boundedSetter(setWaitPriceRaw, 32);
+    const waitId = strOf(waitIdRaw, 128);
+    const setWaitId = boundedSetter(setWaitIdRaw, 128);
+    const deadline = strOf(deadlineRaw, 64);
+    const setDeadline = boundedSetter(setDeadlineRaw, 64);
+    const discount = strOf(discountRaw, 32);
+    const setDiscount = boundedSetter(setDiscountRaw, 32);
+    const hours = strOf(hoursRaw, 16);
+    const setHours = boundedSetter(setHoursRaw, 16);
+    const km = strOf(kmRaw, 32);
+    const setKm = boundedSetter(setKmRaw, 32);
+    const dealId = strOf(dealIdRaw, 128);
+    const setDealId = boundedSetter(setDealIdRaw, 128);
+    const evidence = strOf(evidenceRaw, 256);
+    const setEvidence = boundedSetter(setEvidenceRaw, 256);
+    const busyRef = useRef({});
+    const once = (key, fn) => async () => {
+        const bag = recOf(busyRef.current);
+        if (bag[key]) return;
+        bag[key] = true; busyRef.current = bag;
+        try { await fn(); } catch { /* best-effort */ }
+        finally { bag[key] = false; }
+    };
+    const fail = useCallback((e) => alertOf(
+        errOf(detailOf(e), t("تعذر تنفيذ الإجراء"))),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        []);
     useEffect(() => {
         if (!user) return;
-        api.get("/market/season")
-            .then(({ data }) => setSeason(data)).catch(() => {});
-        api.get("/missions")
-            .then(({ data }) => setMissions(data.items || []))
+        reqOf("get", "/market/season")
+            .then((res) => {
+                const d = safeGet(res, "data");
+                setSeason(d && typeof d === "object" && !Array.isArray(d)
+                    ? d : null);
+            }).catch(() => {});
+        reqOf("get", "/missions")
+            .then((res) => setMissions(
+                safeGet(safeGet(res, "data"), "items")))
             .catch(() => {});
-        api.get("/users/me/possession-renewals")
-            .then(({ data }) => setRenewals(data.items || []))
+        reqOf("get", "/users/me/possession-renewals")
+            .then((res) => setRenewals(
+                safeGet(safeGet(res, "data"), "items")))
             .catch(() => setRenewals([]));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user]);
-
     useEffect(() => {
         if (!hold) return undefined;
         const timer = setInterval(
-            () => setHold((h) => Math.max(0, h - 1)), 1000);
+            () => safeSet(setHoldRaw, (h) => Math.max(0,
+                clampOf(h, 0, 3600, 0) - 1)), 1000);
         return () => clearInterval(timer);
     }, [hold > 0]); // eslint-disable-line react-hooks/exhaustive-deps
-
+    const titleText = t("أدوات الجدية والثقة");
+    const mainTitleText = t("أدوات الجدية والثقة");
+    const guestText = t("سجّل دخولك لاستخدام هذه الأدوات");
     if (!user) {
         // Keep the hub testID in the guest state (Novel2Hub renders its
         // hub for guests too): without it the guest deep link
@@ -75,292 +251,447 @@ export function Novel3Hub({ user }) {
         return (
             <View testID="novel3-hub">
                 <View style={s.card}>
-                    <Text style={s.cardTitle}>{t("أدوات الجدية والثقة")}</Text>
-                    <Text style={s.body} testID="novel3-guest">
-                        {t("سجّل دخولك لاستخدام هذه الأدوات")}</Text>
+                    <Text style={s.cardTitle} accessibilityRole="header"
+                        accessibilityLabel={titleText}>{titleText}</Text>
+                    <Text style={s.body} testID="novel3-guest"
+                        accessibilityRole="text"
+                        accessibilityLabel={guestText}>
+                        {guestText}</Text>
                 </View>
             </View>
         );
     }
     const lid = listingId.trim();
-    const show = (promise) => promise
-        .then(({ data }) => setOut(data)).catch(fail);
+    const show = (key, makeReq) => once(key, async () => {
+        try {
+            const res = await makeReq();
+            const d = safeGet(res, "data");
+            setOut(d && typeof d === "object" ? d : null);
+        } catch (e) { try { fail(e); } catch { /* noop */ } }
+    });
+    const enc = encodeURIComponent;
     const tools = [
-        ["سلاسل مقايضة ثلاثية", () => show(api.get( // i18n-data: t() key
+        ["سلاسل مقايضة ثلاثية", show("swap", () => reqOf("get", // i18n-data: t() key
             "/barter/swap-chains", { params: { listing_id: lid } })), lid],
-        ["وضع المغادرة والنقل", () => show(api.get( // i18n-data: t() key
-            `/listings/${lid}/moving-mode`)), lid],
-        ["دائرة الثقة", () => show(api.get( // i18n-data: t() key
-            `/listings/${lid}/trust-circle`)), lid],
-        ["لماذا نحذّرك؟", () => show(api.get( // i18n-data: t() key
-            `/listings/${lid}/why-we-warn`)), lid],
-        ["وظيفة بلا رسوم أبدًا", () => show(api.get( // i18n-data: t() key
-            `/listings/${lid}/no-fee-job`)), lid],
-        ["خط زمني العداد", () => show(api.get( // i18n-data: t() key
-            `/listings/${lid}/car-timeline`)), lid],
-        ["ترجمة الإعلان", () => show(api.post( // i18n-data: t() key
-            `/listings/${lid}/translate`, { target_lang: "en" })), lid],
-        ["تجديد الحيازة الدوري", () => show(api.get( // i18n-data: t() key
+        ["وضع المغادرة والنقل", show("moving", () => reqOf("get", // i18n-data: t() key
+            `/listings/${enc(lid)}/moving-mode`)), lid],
+        ["دائرة الثقة", show("circle", () => reqOf("get", // i18n-data: t() key
+            `/listings/${enc(lid)}/trust-circle`)), lid],
+        ["لماذا نحذّرك؟", show("warn", () => reqOf("get", // i18n-data: t() key
+            `/listings/${enc(lid)}/why-we-warn`)), lid],
+        ["وظيفة بلا رسوم أبدًا", show("nofee", () => reqOf("get", // i18n-data: t() key
+            `/listings/${enc(lid)}/no-fee-job`)), lid],
+        ["خط زمني العداد", show("timeline", () => reqOf("get", // i18n-data: t() key
+            `/listings/${enc(lid)}/car-timeline`)), lid],
+        ["ترجمة الإعلان", show("translate", () => reqOf("post", // i18n-data: t() key
+            `/listings/${enc(lid)}/translate`, { target_lang: "en" })), lid],
+        ["تجديد الحيازة الدوري", show("renewals", () => reqOf("get", // i18n-data: t() key
             "/users/me/possession-renewals")), true],
-        ["صندوق وارد مصنّف بالنية", () => show(api.get( // i18n-data: t() key
+        ["صندوق وارد مصنّف بالنية", show("intents", () => reqOf("get", // i18n-data: t() key
             "/inbox/intents")), true],
-        ["قصص صفقات موثقة", () => show(api.get( // i18n-data: t() key
+        ["قصص صفقات موثقة", show("stories", () => reqOf("get", // i18n-data: t() key
             "/deal-stories")), true],
-        ["وحدة واحدة بطاقة واحدة", () => show(api.get( // i18n-data: t() key
+        ["وحدة واحدة بطاقة واحدة", show("units", () => reqOf("get", // i18n-data: t() key
             "/real-estate/unit-groups")), true],
     ];
+    const seasonLabel = strOf(safeGet(season, "label_ar"), 300);
+    const seasonCats = listOf(safeGet(season, "categories"), 200, 20)
+        .map((c) => strOf(c, 128)).filter(Boolean).join(" · ");
+    const seasonTemplates = listOf(safeGet(season, "templates"), 200, 20)
+        .map((c) => strOf(c, 200)).filter(Boolean).join(" · ");
+    const seasonLine = seasonLabel
+        ? t("موسم ذكي") + ": " + t(seasonLabel)
+            + (seasonCats ? " · " + seasonCats : "") : "";
+    const templatesLine = seasonTemplates
+        ? t("قوالب الموسم") + ": " + seasonTemplates : "";
+    const renewals = rowsOf(renewalsRaw, 200, 20, (r) => {
+        const id = strOf(safeGet(r, "listing_id"), 128);
+        if (!id) return null;
+        return { listing_id: id,
+            title: strOf(safeGet(r, "title"), 300) || id };
+    });
+    const renewalLabel = t("إعادة تحدي الحيازة");
+    const renewalText = t("إعادة تحدي الحيازة");
+    const bodyText = t("لا مدفوعات ولا حجز أموال عندنا — قابل في مكان عام وافحص وادفع بنفسك");
+    const idLabel = t("معرّف الإعلان");
+    const outText = out ? jsonOf(out) : "";
+    const guardTitle = t("حارس المحادثة");
+    const guardPlaceholder = t("الصق رسالة للتحقق منها قبل الإرسال");
+    const guardCheckLabel = t("تحقق قبل الإرسال");
+    const guardPatterns = rowsOf(safeGet(guard, "patterns"), 200, 20, (pt) => {
+        const code = strOf(safeGet(pt, "code"), 128);
+        const warning = strOf(safeGet(pt, "warning_ar"), 500);
+        return code || warning ? { code: code || warning, warning_ar: warning } : null;
+    });
+    const guardRisk = safeGet(guard, "risk") === true;
+    const reportLabel = t("إبلاغ");
+    const continueLabel = t("أفهم، أكمل");
+    const guardSafeText = t("لا نمط احتيال معروف في هذه الرسالة");
+    const guardCheck = once("guard-check", async () => {
+        try {
+            const res = await reqOf("post", "/chat/guardian/check",
+                { text: guardText });
+            const d = safeGet(res, "data");
+            const clean = d && typeof d === "object" && !Array.isArray(d)
+                ? d : null;
+            setGuard(clean);
+            if (safeGet(clean, "risk")) {
+                setHold(clampOf(safeGet(clean, "hold_seconds"), 0, 3600, 10));
+            }
+        } catch (e) { try { fail(e); } catch { /* noop */ } }
+    });
+    const guardAct = (action) => once("guard-" + action, async () => {
+        try {
+            await reqOf("post", "/chat/guardian/check",
+                { text: guardText, action });
+            setGuard(null);
+        } catch (e) { try { fail(e); } catch { /* noop */ } }
+    });
+    const agreementTitle = t("ملخص اتفاق قبل اللقاء");
+    const otherLabel = t("معرّف المستخدم");
+    const otherTrim = otherId.trim();
+    const agreementTools = [
+        ["ملخص اتفاق قبل اللقاء", show("agreement", () => reqOf("get", // i18n-data: t()/tr() key or canonical copy
+            "/chat/agreement-summary",
+            { params: { other_user_id: otherTrim,
+                        listing_id: lid || undefined } }))],
+        ["تأكيد", show("agreement-confirm", () => reqOf("post", // i18n-data: t()/tr() key or canonical copy
+            "/chat/agreement-summary/confirm",
+            { other_user_id: otherTrim,
+              listing_id: lid || null }))],
+        ["أوصي بهذا المستخدم", show("vouch", () => reqOf("post", // i18n-data: t()/tr() key or canonical copy
+            "/trust-circle/vouch",
+            { user_id: otherTrim }))],
+        ["إلغاء التوصية", show("unvouch", () => reqOf("delete", // i18n-data: t()/tr() key or canonical copy
+            `/trust-circle/vouch/${enc(otherTrim)}`))],
+    ];
+    const waitTitle = t("قائمة انتظار السلعة النادرة");
+    const waitCatLabel = t("الفئة");
+    const waitPriceLabel = t("سقف السعر");
+    const waitIdLabel = t("معرّف قائمة الانتظار");
+    const waitJoinLabel = t("سجّل انتظاري");
+    const waitListLabel = t("قائمة الانتظار");
+    const waitDemandLabel = t("الطلب قبل النشر");
+    const waitLeaveLabel = t("مغادرة قائمة الانتظار");
+    const cleanWaitPrice = clampOf(waitPrice, 0, 1000000000000);
+    const waitJoin = show("wait-join", () => reqOf("post", "/waitlist",
+        { category: waitCat.trim(), max_price: cleanWaitPrice }));
+    const waitList = show("wait-list", () => reqOf("get", "/waitlist"));
+    const waitDemand = show("wait-demand", () => reqOf("get",
+        "/waitlist/demand", { params: { category: waitCat.trim() } }));
+    const waitLeave = show("wait-leave", () => reqOf("delete",
+        `/waitlist/${enc(waitId.trim())}`));
+    const actionsTitle = t("إجراءات على إعلاني");
+    const deadlineLabel = t("الموعد النهائي");
+    const discountLabel = t("أقصى خصم");
+    const hoursLabel = t("عدد الساعات");
+    const kmLabel = t("قراءة العداد");
+    const dealLabel = t("معرّف الصفقة");
+    const cleanDiscount = clampOf(discount, 0, 100);
+    const cleanHours = clampOf(hours, 1, 720, 24);
+    const cleanKm = clampOf(km, 0, 2000000);
+    const actionTools = [
+        ["تفعيل وضع المغادرة", show("moving-on", () => reqOf("put", // i18n-data: t()/tr() key or canonical copy
+            `/listings/${enc(lid)}/moving-mode`,
+            { deadline, max_discount_pct: cleanDiscount })),
+         lid && deadline && cleanDiscount != null],
+        ["إيقاف وضع المغادرة", show("moving-off", () => reqOf("delete", // i18n-data: t()/tr() key or canonical copy
+            `/listings/${enc(lid)}/moving-mode`)), lid],
+        ["عرض خاص للمتابعين", show("follower-offer", () => reqOf("post", // i18n-data: t()/tr() key or canonical copy
+            `/listings/${enc(lid)}/follower-offer`,
+            { discount_pct: cleanDiscount, hours: cleanHours })),
+         lid && cleanDiscount != null],
+        ["إضافة قراءة عداد", show("odometer", () => reqOf("put", // i18n-data: t()/tr() key or canonical copy
+            `/listings/${enc(lid)}/car-timeline`,
+            { entries: [{
+                date: localToday(), odometer_km: cleanKm }] })),
+         lid && cleanKm != null],
+        ["نشر قصة الصفقة", show("deal-story", () => reqOf("post", // i18n-data: t()/tr() key or canonical copy
+            `/deal-confirmations/${enc(dealId.trim())}/story`,
+            { note: "", consent_public: true })),
+         dealId.trim()],
+    ];
+    const missionsTitle = t("مهام جودة بالكوينز");
+    const evidenceLabel = t("معرّف الدليل");
+    const claimLabel = t("مطالبة بالكوينز");
+    const missions = rowsOf(missionsRaw, 200, 20, (m) => {
+        const key = strOf(safeGet(m, "key"), 128);
+        if (!key) return null;
+        return { key,
+            label_ar: strOf(safeGet(m, "label_ar"), 300),
+            coins: clampOf(safeGet(m, "coins"), 0, 1000000, 0),
+            done_this_week: clampOf(safeGet(m, "done_this_week"), 0, 1000000, 0),
+            weekly_cap: clampOf(safeGet(m, "weekly_cap"), 0, 1000000, 0),
+            available: safeGet(m, "available") === true };
+    });
+    const claimOf = (key) => show("claim-" + key, () => reqOf("post",
+        `/missions/${enc(key)}/claim`,
+        { evidence_ref: evidence.trim() }));
+    const renewalPress = (id) => () =>
+        navOf(navigation, "navigate", "ListingDetail", { id });
     return (
         <View testID="novel3-hub">
             <View style={s.card}>
-                <Text style={s.cardTitle}>{t("أدوات الجدية والثقة")}</Text>
-                <Text style={s.body}>
-                    {t("لا مدفوعات ولا حجز أموال عندنا — قابل في مكان عام وافحص وادفع بنفسك")}
+                <Text style={s.cardTitle} accessibilityRole="header"
+                    accessibilityLabel={mainTitleText}>{mainTitleText}</Text>
+                <Text style={s.body} accessibilityRole="text"
+                    accessibilityLabel={bodyText}>
+                    {bodyText}
                 </Text>
-                {season?.label_ar ? (
-                    <Text style={s.body}>
-                        {t("موسم ذكي")}: {t(season.label_ar)}
-                        {season.categories?.length ? ` · ${season.categories.join(" · ")}` : ""}
+                {seasonLine ? (
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={seasonLine}>
+                        {seasonLine}
                     </Text>
                 ) : null}
-                {season?.templates?.length ? (
-                    <Text style={s.body} testID="season-templates">
-                        {t("قوالب الموسم")}: {season.templates.join(" · ")}
+                {templatesLine ? (
+                    <Text style={s.body} testID="season-templates"
+                        accessibilityRole="text"
+                        accessibilityLabel={templatesLine}>
+                        {templatesLine}
                     </Text>
                 ) : null}
                 {renewals.map((r) => (
                     <TouchableOpacity key={r.listing_id}
                         testID={`possession-renewal-${r.listing_id}`}
                         accessibilityRole="button"
-                        accessibilityLabel={t("إعادة تحدي الحيازة")}
+                        accessibilityLabel={renewalLabel}
+                        accessibilityState={{ disabled: false }}
                         style={s.btn}
-                        onPress={() => navigation.navigate("ListingDetail", { id: r.listing_id })}>
-                        <Text style={s.btnText}>
-                            {t("إعادة تحدي الحيازة")}: {r.title || r.listing_id}
+                        onPress={renewalPress(r.listing_id)}>
+                        <Text style={s.btnText} accessibilityRole="text"
+                            accessibilityLabel={r.title}>
+                            {renewalText}: {r.title}
                         </Text>
                     </TouchableOpacity>
                 ))}
                 <MyListingPickerMobile value={listingId} onChange={setListingId} />
                 <TextInput style={s.input} value={listingId}
                     onChangeText={setListingId}
-                    placeholder={t("معرّف الإعلان")} />
+                    accessibilityLabel={idLabel}
+                    placeholder={idLabel} />
                 <View style={s.actionsRow}>
                     {tools.map(([label, onPress, enabled]) => (
                         <TouchableOpacity key={label}
                             disabled={!enabled} onPress={onPress}
+                            accessibilityRole="button"
+                            accessibilityLabel={t(strOf(label, 300))}
+                            accessibilityState={{ disabled: !enabled }}
                             style={[s.btn, !enabled && s.disabled]}>
-                            <Text style={s.btnText}>{t(label)}</Text>
+                            <Text style={s.btnText} accessibilityRole="text"
+                                accessibilityLabel={t(strOf(label, 300))}>{t(strOf(label, 300))}</Text>
                         </TouchableOpacity>
                     ))}
                 </View>
-                {out ? (
-                    <Text style={s.body}>
-                        {JSON.stringify(out, null, 1)}
+                {outText ? (
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={outText.slice(0, 500)}>
+                        {outText}
                     </Text>
                 ) : null}
             </View>
             <View style={s.card}>
-                <Text style={s.cardTitle}>{t("حارس المحادثة")}</Text>
+                <Text style={s.cardTitle} accessibilityRole="header"
+                    accessibilityLabel={guardTitle}>{guardTitle}</Text>
                 <TextInput style={s.input} value={guardText}
                     onChangeText={setGuardText} multiline
-                    placeholder={t("الصق رسالة للتحقق منها قبل الإرسال")} />
+                    accessibilityLabel={guardPlaceholder}
+                    placeholder={guardPlaceholder} />
                 <TouchableOpacity style={s.primaryBtn}
                     disabled={!guardText.trim()}
-                    onPress={async () => {
-                        try {
-                            const { data } = await api.post(
-                                "/chat/guardian/check",
-                                { text: guardText });
-                            setGuard(data);
-                            if (data.risk) {
-                                setHold(data.hold_seconds || 10);
-                            }
-                        } catch (e) { fail(e); }
-                    }}>
-                    <Text style={s.primaryBtnText}>
-                        {t("تحقق قبل الإرسال")}
+                    accessibilityRole="button"
+                    accessibilityLabel={guardCheckLabel}
+                    accessibilityState={{ disabled: !guardText.trim() }}
+                    onPress={guardCheck}>
+                    <Text style={s.primaryBtnText} accessibilityRole="text"
+                        accessibilityLabel={guardCheckLabel}>
+                        {guardCheckLabel}
                     </Text>
                 </TouchableOpacity>
-                {guard?.risk ? (
+                {guardRisk ? (
                     <View>
-                        {guard.patterns.map((p) => (
-                            <Text key={p.code} style={s.warn}>
+                        {guardPatterns.map((p) => (
+                            <Text key={p.code} style={s.warn}
+                                accessibilityRole="alert"
+                                accessibilityLabel={p.warning_ar}>
                                 {t(p.warning_ar)}
                             </Text>
                         ))}
                         <View style={s.actionsRow}>
                             <TouchableOpacity style={s.btn}
-                                onPress={() => api.post(
-                                    "/chat/guardian/check",
-                                    { text: guardText,
-                                      action: "report" })
-                                    .then(() => setGuard(null))
-                                    .catch(fail)}>
-                                <Text style={s.btnText}>{t("إبلاغ")}</Text>
+                                accessibilityRole="button"
+                                accessibilityLabel={reportLabel}
+                                accessibilityState={{ disabled: false }}
+                                onPress={guardAct("report")}>
+                                <Text style={s.btnText} accessibilityRole="text"
+                                    accessibilityLabel={reportLabel}>{reportLabel}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 style={[s.btn, hold > 0 && s.disabled]}
                                 disabled={hold > 0}
-                                onPress={() => api.post(
-                                    "/chat/guardian/check",
-                                    { text: guardText,
-                                      action: "i_understand_continue" })
-                                    .then(() => setGuard(null))
-                                    .catch(fail)}>
-                                <Text style={s.btnText}>
-                                    {t("أفهم، أكمل")}
+                                accessibilityRole="button"
+                                accessibilityLabel={continueLabel}
+                                accessibilityState={{ disabled: hold > 0 }}
+                                onPress={guardAct("i_understand_continue")}>
+                                <Text style={s.btnText} accessibilityRole="text"
+                                    accessibilityLabel={continueLabel}>
+                                    {continueLabel}
                                     {hold > 0 ? ` (${hold})` : ""}
                                 </Text>
                             </TouchableOpacity>
                         </View>
                     </View>
                 ) : null}
-                {guard && !guard.risk ? (
-                    <Text style={s.body}>
-                        {t("لا نمط احتيال معروف في هذه الرسالة")}
+                {guard && !guardRisk ? (
+                    <Text style={s.body} accessibilityRole="text"
+                        accessibilityLabel={guardSafeText}>
+                        {guardSafeText}
                     </Text>
                 ) : null}
             </View>
             <View style={s.card}>
-                <Text style={s.cardTitle}>{t("ملخص اتفاق قبل اللقاء")}</Text>
+                <Text style={s.cardTitle} accessibilityRole="header"
+                    accessibilityLabel={agreementTitle}>{agreementTitle}</Text>
                 <TextInput style={s.input} value={otherId}
                     onChangeText={setOtherId}
-                    placeholder={t("معرّف المستخدم")} />
+                    accessibilityLabel={otherLabel}
+                    placeholder={otherLabel} />
                 <View style={s.actionsRow}>
-                    {[
-                        ["ملخص اتفاق قبل اللقاء", () => show(api.get( // i18n-data: t()/tr() key or canonical copy
-                            "/chat/agreement-summary",
-                            { params: { other_user_id: otherId.trim(),
-                                        listing_id: lid || undefined } }))],
-                        ["تأكيد", () => show(api.post( // i18n-data: t()/tr() key or canonical copy
-                            "/chat/agreement-summary/confirm",
-                            { other_user_id: otherId.trim(),
-                              listing_id: lid || null }))],
-                        ["أوصي بهذا المستخدم", () => show(api.post( // i18n-data: t()/tr() key or canonical copy
-                            "/trust-circle/vouch",
-                            { user_id: otherId.trim() }))],
-                        ["إلغاء التوصية", () => show(api.delete( // i18n-data: t()/tr() key or canonical copy
-                            `/trust-circle/vouch/${otherId.trim()}`))],
-                    ].map(([label, onPress]) => (
+                    {agreementTools.map(([label, onPress]) => (
                         <TouchableOpacity key={label}
-                            disabled={!otherId.trim()} onPress={onPress}
-                            style={[s.btn, !otherId.trim() && s.disabled]}>
-                            <Text style={s.btnText}>{t(label)}</Text>
+                            disabled={!otherTrim} onPress={onPress}
+                            accessibilityRole="button"
+                            accessibilityLabel={t(strOf(label, 300))}
+                            accessibilityState={{ disabled: !otherTrim }}
+                            style={[s.btn, !otherTrim && s.disabled]}>
+                            <Text style={s.btnText} accessibilityRole="text"
+                                accessibilityLabel={t(strOf(label, 300))}>{t(strOf(label, 300))}</Text>
                         </TouchableOpacity>
                     ))}
                 </View>
             </View>
             <View style={s.card}>
-                <Text style={s.cardTitle}>{t("قائمة انتظار السلعة النادرة")}</Text>
+                <Text style={s.cardTitle} accessibilityRole="header"
+                    accessibilityLabel={waitTitle}>{waitTitle}</Text>
                 <TextInput style={s.input} value={waitCat}
-                    onChangeText={setWaitCat} placeholder={t("الفئة")} />
+                    onChangeText={setWaitCat} placeholder={waitCatLabel}
+                    accessibilityLabel={waitCatLabel} />
                 <TextInput style={s.input} value={waitPrice}
                     onChangeText={setWaitPrice} keyboardType="numeric"
-                    placeholder={t("سقف السعر")} />
+                    accessibilityLabel={waitPriceLabel}
+                    placeholder={waitPriceLabel} />
                 <TextInput style={s.input} value={waitId}
                     onChangeText={setWaitId}
-                    placeholder={t("معرّف قائمة الانتظار")} />
+                    accessibilityLabel={waitIdLabel}
+                    placeholder={waitIdLabel} />
                 <View style={s.actionsRow}>
                     <TouchableOpacity
-                        disabled={!waitCat || !waitPrice}
-                        onPress={() => show(api.post("/waitlist",
-                            { category: waitCat,
-                              max_price: Number(waitPrice) }))}
+                        disabled={!waitCat.trim() || cleanWaitPrice == null}
+                        accessibilityRole="button"
+                        accessibilityLabel={waitJoinLabel}
+                        accessibilityState={{
+                            disabled: !waitCat.trim() || cleanWaitPrice == null }}
+                        onPress={waitJoin}
                         style={[s.primaryBtn,
-                                (!waitCat || !waitPrice) && s.disabled]}>
-                        <Text style={s.primaryBtnText}>
-                            {t("سجّل انتظاري")}</Text>
+                                (!waitCat.trim() || cleanWaitPrice == null)
+                                && s.disabled]}>
+                        <Text style={s.primaryBtnText} accessibilityRole="text"
+                            accessibilityLabel={waitJoinLabel}>
+                            {waitJoinLabel}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                        onPress={() => show(api.get("/waitlist"))}
+                        accessibilityRole="button"
+                        accessibilityLabel={waitListLabel}
+                        accessibilityState={{ disabled: false }}
+                        onPress={waitList}
                         style={s.btn}>
-                        <Text style={s.btnText}>{t("قائمة الانتظار")}</Text>
+                        <Text style={s.btnText} accessibilityRole="text"
+                            accessibilityLabel={waitListLabel}>{waitListLabel}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity disabled={!waitCat}
-                        onPress={() => show(api.get("/waitlist/demand",
-                            { params: { category: waitCat } }))}
-                        style={[s.btn, !waitCat && s.disabled]}>
-                        <Text style={s.btnText}>{t("الطلب قبل النشر")}</Text>
+                    <TouchableOpacity disabled={!waitCat.trim()}
+                        accessibilityRole="button"
+                        accessibilityLabel={waitDemandLabel}
+                        accessibilityState={{ disabled: !waitCat.trim() }}
+                        onPress={waitDemand}
+                        style={[s.btn, !waitCat.trim() && s.disabled]}>
+                        <Text style={s.btnText} accessibilityRole="text"
+                            accessibilityLabel={waitDemandLabel}>{waitDemandLabel}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity disabled={!waitId.trim()}
-                        onPress={() => show(api.delete(
-                            `/waitlist/${waitId.trim()}`))}
+                        accessibilityRole="button"
+                        accessibilityLabel={waitLeaveLabel}
+                        accessibilityState={{ disabled: !waitId.trim() }}
+                        onPress={waitLeave}
                         style={[s.btn, !waitId.trim() && s.disabled]}>
-                        <Text style={s.btnText}>
-                            {t("مغادرة قائمة الانتظار")}</Text>
+                        <Text style={s.btnText} accessibilityRole="text"
+                            accessibilityLabel={waitLeaveLabel}>
+                            {waitLeaveLabel}</Text>
                     </TouchableOpacity>
                 </View>
             </View>
             <View style={s.card}>
-                <Text style={s.cardTitle}>{t("إجراءات على إعلاني")}</Text>
+                <Text style={s.cardTitle} accessibilityRole="header"
+                    accessibilityLabel={actionsTitle}>{actionsTitle}</Text>
                 <TextInput style={s.input} value={deadline}
                     onChangeText={setDeadline}
-                    placeholder={t("الموعد النهائي")} />
+                    accessibilityLabel={deadlineLabel}
+                    placeholder={deadlineLabel} />
                 <TextInput style={s.input} value={discount}
                     onChangeText={setDiscount} keyboardType="numeric"
-                    placeholder={t("أقصى خصم")} />
+                    accessibilityLabel={discountLabel}
+                    placeholder={discountLabel} />
                 <TextInput style={s.input} value={hours}
                     onChangeText={setHours} keyboardType="numeric"
-                    placeholder={t("عدد الساعات")} />
+                    accessibilityLabel={hoursLabel}
+                    placeholder={hoursLabel} />
                 <TextInput style={s.input} value={km}
                     onChangeText={setKm} keyboardType="numeric"
-                    placeholder={t("قراءة العداد")} />
+                    accessibilityLabel={kmLabel}
+                    placeholder={kmLabel} />
                 <TextInput style={s.input} value={dealId}
                     onChangeText={setDealId}
-                    placeholder={t("معرّف الصفقة")} />
+                    accessibilityLabel={dealLabel}
+                    placeholder={dealLabel} />
                 <View style={s.actionsRow}>
-                    {[
-                        ["تفعيل وضع المغادرة", () => show(api.put( // i18n-data: t()/tr() key or canonical copy
-                            `/listings/${lid}/moving-mode`,
-                            { deadline,
-                              max_discount_pct: Number(discount) })),
-                         lid && deadline && discount],
-                        ["إيقاف وضع المغادرة", () => show(api.delete( // i18n-data: t()/tr() key or canonical copy
-                            `/listings/${lid}/moving-mode`)), lid],
-                        ["عرض خاص للمتابعين", () => show(api.post( // i18n-data: t()/tr() key or canonical copy
-                            `/listings/${lid}/follower-offer`,
-                            { discount_pct: Number(discount),
-                              hours: Number(hours) || 24 })),
-                         lid && discount],
-                        ["إضافة قراءة عداد", () => show(api.put( // i18n-data: t()/tr() key or canonical copy
-                            `/listings/${lid}/car-timeline`,
-                            { entries: [{
-                                date: localToday(),
-                                odometer_km: Number(km) }] })),
-                         lid && km.trim() && Number.isFinite(Number(km))
-                             && Number(km) >= 0 && Number(km) <= 2000000],
-                        ["نشر قصة الصفقة", () => show(api.post( // i18n-data: t()/tr() key or canonical copy
-                            `/deal-confirmations/${dealId.trim()}/story`,
-                            { note: "", consent_public: true })),
-                         dealId.trim()],
-                    ].map(([label, onPress, enabled]) => (
+                    {actionTools.map(([label, onPress, enabled]) => (
                         <TouchableOpacity key={label}
                             disabled={!enabled} onPress={onPress}
+                            accessibilityRole="button"
+                            accessibilityLabel={t(strOf(label, 300))}
+                            accessibilityState={{ disabled: !enabled }}
                             style={[s.btn, !enabled && s.disabled]}>
-                            <Text style={s.btnText}>{t(label)}</Text>
+                            <Text style={s.btnText} accessibilityRole="text"
+                                accessibilityLabel={t(strOf(label, 300))}>{t(strOf(label, 300))}</Text>
                         </TouchableOpacity>
                     ))}
                 </View>
             </View>
             <View style={s.card}>
-                <Text style={s.cardTitle}>{t("مهام جودة بالكوينز")}</Text>
+                <Text style={s.cardTitle} accessibilityRole="header"
+                    accessibilityLabel={missionsTitle}>{missionsTitle}</Text>
                 <TextInput style={s.input} value={evidence}
                     onChangeText={setEvidence}
-                    placeholder={t("معرّف الدليل")} />
+                    accessibilityLabel={evidenceLabel}
+                    placeholder={evidenceLabel} />
                 {missions.map((m) => (
                     <View key={m.key} style={s.actionsRow}>
-                        <Text style={s.body}>
+                        <Text style={s.body} accessibilityRole="text"
+                            accessibilityLabel={m.label_ar}>
                             {t(m.label_ar)} · {m.coins} ·{" "}
                             {m.done_this_week}/{m.weekly_cap}
                         </Text>
                         <TouchableOpacity
                             disabled={!evidence.trim() || !m.available}
-                            onPress={() => show(api.post(
-                                `/missions/${m.key}/claim`,
-                                { evidence_ref: evidence.trim() }))}
+                            accessibilityRole="button"
+                            accessibilityLabel={claimLabel}
+                            accessibilityState={{
+                                disabled: !evidence.trim() || !m.available }}
+                            onPress={claimOf(m.key)}
                             style={[s.btn, (!evidence.trim()
                                 || !m.available) && s.disabled]}>
-                            <Text style={s.btnText}>
-                                {t("مطالبة بالكوينز")}</Text>
+                            <Text style={s.btnText} accessibilityRole="text"
+                                accessibilityLabel={claimLabel}>
+                                {claimLabel}</Text>
                         </TouchableOpacity>
                     </View>
                 ))}
@@ -371,39 +702,39 @@ export function Novel3Hub({ user }) {
 
 const s = StyleSheet.create({
     card: {
-        backgroundColor: colors.surface, borderWidth: 1,
-        borderColor: colors.border, borderRadius: radius.lg,
+        backgroundColor: safeGet(colors, "surface"), borderWidth: 1,
+        borderColor: safeGet(colors, "border"), borderRadius: safeGet(radius, "lg"),
         padding: 14, marginTop: 12,
     },
     cardTitle: {
-        fontSize: 15, fontWeight: "900", color: colors.text,
+        fontSize: 15, fontWeight: "900", color: safeGet(colors, "text"),
     },
-    body: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
+    body: { fontSize: 13, color: safeGet(colors, "textMuted"), marginTop: 4 },
     warn: { fontSize: 13, color: "#DC2626", marginTop: 4 },
     actionsRow: {
         flexDirection: "row", flexWrap: "wrap", gap: 8,
         marginTop: 10,
     },
     btn: {
-        borderWidth: 1, borderColor: colors.border,
-        borderRadius: radius.md, paddingHorizontal: 14,
+        borderWidth: 1, borderColor: safeGet(colors, "border"),
+        borderRadius: safeGet(radius, "md"), paddingHorizontal: 14,
         paddingVertical: 10, minHeight: 44,
         justifyContent: "center",
     },
     disabled: { opacity: 0.5 },
-    btnText: { fontSize: 13, fontWeight: "800", color: colors.text },
+    btnText: { fontSize: 13, fontWeight: "800", color: safeGet(colors, "text") },
     primaryBtn: {
-        backgroundColor: colors.primary, borderRadius: radius.md,
+        backgroundColor: safeGet(colors, "primary"), borderRadius: safeGet(radius, "md"),
         paddingHorizontal: 14, paddingVertical: 10, minHeight: 44,
         justifyContent: "center", marginTop: 10,
     },
     primaryBtnText: {
-        fontSize: 13, fontWeight: "900", color: colors.primaryFg,
+        fontSize: 13, fontWeight: "900", color: safeGet(colors, "primaryFg"),
     },
     input: {
-        backgroundColor: colors.surfaceElevated, borderWidth: 1,
-        borderColor: colors.border, borderRadius: radius.md,
+        backgroundColor: safeGet(colors, "surfaceElevated"), borderWidth: 1,
+        borderColor: safeGet(colors, "border"), borderRadius: safeGet(radius, "md"),
         paddingHorizontal: 12, paddingVertical: 10,
-        color: colors.text, marginTop: 8,
+        color: safeGet(colors, "text"), marginTop: 8,
     },
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import api from "../api";
 import { colors, shadow } from "../theme";
@@ -12,6 +12,12 @@ import MyListingPickerMobile from "./MyListingPickerMobile";
 export function sfRecordOf(v) {
   return v && typeof v === "object" && !Array.isArray(v) ? v : {};
 }
+// Throwing getters / null or throwing contexts must never crash the
+// seller panels: every external read degrades, text falls back to Arabic.
+const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const safeSet = (fn, v) => { try { if (typeof fn === "function") fn(v); } catch { /* degrade */ } };
+const safeCap = (cap, dflt) => (Number.isSafeInteger(cap) && cap > 0
+  ? Math.min(cap, 2000) : dflt);
 export function sfIdOf(v) {
   if (typeof v === "number") return Number.isSafeInteger(v) && v > 0 ? String(v) : null;
   if (typeof v !== "string") return null;
@@ -21,18 +27,22 @@ export function sfIdOf(v) {
 export function sfRowsOf(v) {
   if (!Array.isArray(v)) return [];
   const out = []; const seen = new Set();
-  for (const row of v.slice(0, 200)) {
+  let len = 0;
+  try { len = Math.min(v.length, 200); } catch { return []; }
+  for (let i = 0; i < len && out.length < 50; i++) {
+    let row;
+    try { row = v[i]; } catch { continue; }
     const r = sfRecordOf(row);
-    const id = sfIdOf(r.id);
+    const id = sfIdOf(safeGet(r, "id"));
     if (!id || seen.has(id)) continue;
     seen.add(id); out.push(r);
-    if (out.length >= 50) break;
   }
   return out;
 }
 export function sfTextOf(v, cap) {
-  if (typeof v === "string") return v.slice(0, cap || 200);
-  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, cap || 200);
+  const max = safeCap(cap, 200);
+  if (typeof v === "string") return v.slice(0, max);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
   return "";
 }
 export function sfNumberOf(v) {
@@ -55,30 +65,60 @@ export function sfScoreOf(v) {
 }
 export function sfMissingOf(v) {
   if (!Array.isArray(v)) return [];
-  return v.slice(0, 50).map((x) => sfTextOf(x, 120)).filter(Boolean).slice(0, 20);
+  const out = [];
+  let len = 0;
+  try { len = Math.min(v.length, 50); } catch { return []; }
+  for (let i = 0; i < len && out.length < 20; i++) {
+    let x;
+    try { x = v[i]; } catch { continue; }
+    const text = sfTextOf(x, 120);
+    if (text) out.push(text);
+  }
+  return out;
 }
 export function sfProfileOf(v) {
   const r = sfRecordOf(v);
-  const score = sfScoreOf(r.quality_score);
-  const missing = sfMissingOf(r.missing);
+  const score = sfScoreOf(safeGet(r, "quality_score"));
+  const missing = sfMissingOf(safeGet(r, "missing"));
   return score === null && missing.length === 0 ? null : { quality_score: score, missing };
 }
 export function sfTranslateOf(t, key) {
-  if (typeof t !== "function") return key;
-  try { const v = t(key); return typeof v === "string" && v ? v : key; } catch (_) { return key; }
+  const fallback = typeof key === "string" ? key.slice(0, 500) : "";
+  if (typeof t !== "function") return fallback;
+  try {
+    const v = t(key);
+    return typeof v === "string" && v.trim() ? v.slice(0, 500) : fallback;
+  } catch (_) { return fallback; }
 }
 export function tr(key) {
   return sfTranslateOf(globalTr, key);
 }
 function sfGet(path, params) {
-  try { return Promise.resolve(api.get(path, params ? { params } : undefined)); }
-  catch (e) { return Promise.reject(e); }
+  try {
+    const get = safeGet(api, "get");
+    if (typeof get !== "function") return Promise.reject(new Error("api"));
+    return Promise.resolve(get.call(api, path, params ? { params } : undefined));
+  } catch (e) { return Promise.reject(e); }
+}
+export function sfNavigateOf(navigation, id) {
+  const cleanId = sfIdOf(id);
+  const navigate = safeGet(sfRecordOf(navigation), "navigate");
+  if (!cleanId || typeof navigate !== "function") return false;
+  try {
+    const r = navigate.call(navigation, "ListingDetail", { id: cleanId });
+    if (r && typeof r.catch === "function") r.catch(() => {});
+    return true;
+  } catch { return false; }
 }
 
 export default function SellerFeaturePanelsMobile(props) {
-    const { country, userId, navigation } = props && typeof props === "object" ? props : {};
-    const i18n = useI18n();
-    const t = i18n && typeof i18n === "object" ? i18n.t : null;
+    const rec = sfRecordOf(props);
+    const country = safeGet(rec, "country");
+    const userId = safeGet(rec, "userId");
+    const navigation = safeGet(rec, "navigation");
+    let i18n = {};
+    try { i18n = sfRecordOf(useI18n()); } catch { i18n = {}; }
+    const t = safeGet(i18n, "t");
     const tr = (key) => sfTranslateOf(t, key);
     const cleanUserId = sfIdOf(userId);
     const cleanCountry = sfCountryOf(country);
@@ -87,115 +127,139 @@ export default function SellerFeaturePanelsMobile(props) {
     const [listingId, setListingId] = useState("");
     const [offers, setOffers] = useState(null);
     const [profile, setProfile] = useState(null);
+    const stopGuard = useRef(new Set());
     const cleanListingId = sfIdOf(listingId);
+    const pickListing = (v) => safeSet(setListingId,
+        typeof v === "string" ? v.slice(0, 128) : (sfIdOf(v) || ""));
 
     const loadShares = useCallback(() => {
-        if (!cleanUserId) { setShares([]); return; }
+        if (!cleanUserId) { safeSet(setShares, []); return; }
         sfGet("/chat/location-share")
-            .then((res) => setShares(sfRowsOf(res && res.data)))
-            .catch(() => setShares([]));
+            .then((res) => safeSet(setShares, sfRowsOf(safeGet(res, "data"))))
+            .catch(() => safeSet(setShares, []));
     }, [cleanUserId]);
 
     useEffect(() => {
-        if (!cleanUserId) { setDrops([]); setShares([]); return undefined; }
+        if (!cleanUserId) { safeSet(setDrops, []); safeSet(setShares, []); return undefined; }
         let alive = true;
         sfGet("/users/me/price-drop-schedules", { country_code: cleanCountry })
-            .then((res) => { if (alive) setDrops(sfRowsOf(sfRecordOf(res && res.data).items)); })
-            .catch(() => { if (alive) setDrops([]); });
-        loadShares();
+            .then((res) => { if (alive) safeSet(setDrops, sfRowsOf(safeGet(sfRecordOf(safeGet(res, "data")), "items"))); })
+            .catch(() => { if (alive) safeSet(setDrops, []); });
+        try { loadShares(); } catch { /* degrade */ }
         return () => { alive = false; };
     }, [cleanCountry, loadShares, cleanUserId]);
 
     useEffect(() => {
-        if (!cleanListingId) { setOffers(null); setProfile(null); return undefined; }
+        if (!cleanListingId) { safeSet(setOffers, null); safeSet(setProfile, null); return undefined; }
         let alive = true;
         sfGet(`/listings/${encodeURIComponent(cleanListingId)}/offers`, { country_code: cleanCountry })
-            .then((res) => { if (alive) setOffers(sfRowsOf(res && res.data)); })
-            .catch(() => { if (alive) setOffers([]); });
+            .then((res) => { if (alive) safeSet(setOffers, sfRowsOf(safeGet(res, "data"))); })
+            .catch(() => { if (alive) safeSet(setOffers, []); });
         sfGet(`/listings/${encodeURIComponent(cleanListingId)}/discovery-profile`)
-            .then((res) => { if (alive) setProfile(sfProfileOf(res && res.data)); })
-            .catch(() => { if (alive) setProfile(null); });
+            .then((res) => { if (alive) safeSet(setProfile, sfProfileOf(safeGet(res, "data"))); })
+            .catch(() => { if (alive) safeSet(setProfile, null); });
         return () => { alive = false; };
     }, [cleanListingId, cleanCountry]);
 
     const stopShare = async (id) => {
         const cleanId = sfIdOf(id);
-        if (!cleanId) return;
+        if (!cleanId || stopGuard.current.has(cleanId)) return;
+        stopGuard.current.add(cleanId);
         try {
-            await api.post(`/chat/location-share/${encodeURIComponent(cleanId)}/stop`);
-            loadShares();
-        } catch (_) {}
+            const post = safeGet(api, "post");
+            if (typeof post !== "function") return;
+            await post.call(api, `/chat/location-share/${encodeURIComponent(cleanId)}/stop`);
+            try { loadShares(); } catch { /* degrade */ }
+        } catch (_) {} finally { stopGuard.current.delete(cleanId); }
     };
-    const openListing = (id) => {
-        const cleanId = sfIdOf(id);
-        if (!cleanId || !navigation || typeof navigation.navigate !== "function") return;
-        try { navigation.navigate("ListingDetail", { id: cleanId }); } catch (_) {}
-    };
+    const openListing = (id) => sfNavigateOf(navigation, id);
+    const dropsTitle = tr("جدولة تخفيض السعر تلقائيًا");
+    const offersTitle = tr("عروض إعلان محدد");
+    const sharesTitle = tr("مشاركة الموقع (بعد إتمام الصفقة)");
+    const loadingText = tr("جاري التحميل...");
+    const listingLabel = tr("إعلان");
+    const stopLabel = tr("إيقاف المشاركة");
+    const shadowCard = safeGet(shadow, "card");
+    const dropRows = drops === null ? null : sfRowsOf(drops);
+    const shareRows = shares === null ? null : sfRowsOf(shares);
+    const profileMissing = profile ? sfMissingOf(safeGet(profile, "missing")) : [];
+    const profileScore = profile ? sfScoreOf(safeGet(profile, "quality_score")) : null;
 
     return (
         <View style={{ gap: 16 }}>
-            <View testID="dashboard-price-drops" style={[s.section, shadow.card]}>
-                <Text style={s.title}>{tr("جدولة تخفيض السعر تلقائيًا")}</Text>
-                {drops === null ? <Text style={s.muted}>{tr("جاري التحميل...")}</Text>
-                    : drops.length === 0 ? <Text style={s.muted}>{tr("لا جدولة تخفيض نشطة أو متوقفة")}</Text>
-                    : drops.map((d) => (
-                        <TouchableOpacity key={d.id} accessibilityRole="button"
-                            accessibilityLabel={tr("إعلان")}
-                            onPress={() => openListing(d.listing_id)}>
-                            <Text style={s.line}>
-                                {sfNumberOf(d.pct) === null ? "" : sfNumberOf(d.pct)}% · {sfNumberOf(d.interval_days) === null ? "" : sfNumberOf(d.interval_days)} {tr("يوم")} · {tr("الحالة")}: {sfTextOf(d.status, 60)}
-                                {sfDateOf(d.next_drop_at, 10) ? ` · ${tr("التخفيض القادم")}: ${sfDateOf(d.next_drop_at, 10)}` : ""}
-                            </Text>
+            <View testID="dashboard-price-drops" style={[s.section, shadowCard]}>
+                <Text style={s.title} accessibilityRole="text" accessibilityLabel={dropsTitle}>{dropsTitle}</Text>
+                {dropRows === null ? <Text style={s.muted} accessibilityRole="text" accessibilityLabel={loadingText}>{loadingText}</Text>
+                    : dropRows.length === 0 ? <Text style={s.muted} accessibilityRole="text">{tr("لا جدولة تخفيض نشطة أو متوقفة")}</Text>
+                    : dropRows.map((d) => {
+                        const pct = sfNumberOf(safeGet(d, "pct"));
+                        const interval = sfNumberOf(safeGet(d, "interval_days"));
+                        const nextAt = sfDateOf(safeGet(d, "next_drop_at"), 10);
+                        const dropLine = `${pct === null ? "" : pct}% · ${interval === null ? "" : interval} ${tr("يوم")} · ${tr("الحالة")}: ${sfTextOf(safeGet(d, "status"), 60)}${nextAt ? ` · ${tr("التخفيض القادم")}: ${nextAt}` : ""}`;
+                        return (
+                        <TouchableOpacity key={sfIdOf(safeGet(d, "id"))} accessibilityRole="button"
+                            accessibilityLabel={`${listingLabel}: ${dropLine}`}
+                            onPress={() => openListing(safeGet(d, "listing_id"))}>
+                            <Text style={s.line}>{dropLine}</Text>
                         </TouchableOpacity>
-                    ))}
+                        );
+                    })}
             </View>
 
-            <View testID="dashboard-listing-offers" style={[s.section, shadow.card]}>
-                <Text style={s.title}>{tr("عروض إعلان محدد")}</Text>
-                <MyListingPickerMobile value={listingId} onChange={setListingId} />
+            <View testID="dashboard-listing-offers" style={[s.section, shadowCard]}>
+                <Text style={s.title} accessibilityRole="text" accessibilityLabel={offersTitle}>{offersTitle}</Text>
+                <MyListingPickerMobile value={typeof listingId === "string" ? listingId : ""} onChange={pickListing} />
                 {!!cleanListingId && Array.isArray(offers) && offers.length === 0 && (
-                    <Text style={s.muted}>{tr("لا عروض على هذا الإعلان بعد")}</Text>
+                    <Text style={s.muted} accessibilityRole="text">{tr("لا عروض على هذا الإعلان بعد")}</Text>
                 )}
-                {sfRowsOf(offers).map((o) => (
-                    <Text key={sfIdOf(o.id)} style={s.line}>
-                        {(sfNumberOf(o.amount) === null ? 0 : sfNumberOf(o.amount)).toLocaleString()} · {tr("الحالة")}: {sfTextOf(o.status, 60)}
-                        {sfTextOf(o.message, 500) ? ` · ${sfTextOf(o.message, 500)}` : ""}
+                {sfRowsOf(offers).map((o) => {
+                    const amount = sfNumberOf(safeGet(o, "amount"));
+                    const message = sfTextOf(safeGet(o, "message"), 500);
+                    const offerLine = `${(amount === null ? 0 : amount).toLocaleString()} · ${tr("الحالة")}: ${sfTextOf(safeGet(o, "status"), 60)}${message ? ` · ${message}` : ""}`;
+                    return (
+                    <Text key={sfIdOf(safeGet(o, "id"))} style={s.line} accessibilityRole="text" accessibilityLabel={offerLine}>
+                        {offerLine}
                     </Text>
-                ))}
+                    );
+                })}
                 {!!profile && (
                     <View testID="dashboard-discovery-profile">
-                        <Text style={s.line}>
-                            {tr("جاهزية الظهور والاكتشاف")} · {tr("درجة الجاهزية")}: {profile.quality_score === null ? "" : profile.quality_score}/100
+                        <Text style={s.line} accessibilityRole="text">
+                            {tr("جاهزية الظهور والاكتشاف")} · {tr("درجة الجاهزية")}: {profileScore === null ? "" : profileScore}/100
                         </Text>
-                        {sfMissingOf(profile.missing).length > 0 && (
-                            <Text style={s.muted}>
-                                {tr("نقاط تحتاج تحسينًا")}: {sfMissingOf(profile.missing).join(", ")}
+                        {profileMissing.length > 0 && (
+                            <Text style={s.muted} accessibilityRole="text">
+                                {tr("نقاط تحتاج تحسينًا")}: {profileMissing.join(", ")}
                             </Text>
                         )}
                     </View>
                 )}
             </View>
 
-            <View testID="dashboard-location-shares" style={[s.section, shadow.card]}>
-                <Text style={s.title}>{tr("مشاركة الموقع (بعد إتمام الصفقة)")}</Text>
-                {shares === null ? <Text style={s.muted}>{tr("جاري التحميل...")}</Text>
-                    : shares.length === 0 ? <Text style={s.muted}>{tr("لا مشاركات موقع")}</Text>
-                    : shares.map((sh) => (
-                        <View key={sh.id} style={s.row}>
-                            <Text style={s.line}>
-                                {sh.active === true ? tr("مشاركة نشطة") : tr("انتهت المشاركة")}
-                                {sfDateOf(sh.expires_at, 16) ? ` · ${sfDateOf(sh.expires_at, 16).replace("T", " ")}` : ""}
+            <View testID="dashboard-location-shares" style={[s.section, shadowCard]}>
+                <Text style={s.title} accessibilityRole="text" accessibilityLabel={sharesTitle}>{sharesTitle}</Text>
+                {shareRows === null ? <Text style={s.muted} accessibilityRole="text" accessibilityLabel={loadingText}>{tr("جاري التحميل...")}</Text>
+                    : shareRows.length === 0 ? <Text style={s.muted} accessibilityRole="text">{tr("لا مشاركات موقع")}</Text>
+                    : shareRows.map((sh) => {
+                        const active = safeGet(sh, "active") === true;
+                        const expires = sfDateOf(safeGet(sh, "expires_at"), 16);
+                        const shareLine = `${active ? tr("مشاركة نشطة") : tr("انتهت المشاركة")}${expires ? ` · ${expires.replace("T", " ")}` : ""}`;
+                        return (
+                        <View key={sfIdOf(safeGet(sh, "id"))} style={s.row}>
+                            <Text style={s.line} accessibilityRole="text" accessibilityLabel={shareLine}>
+                                {shareLine}
                             </Text>
-                            {sh.active === true && cleanUserId && sfIdOf(sh.sender_id) === cleanUserId && (
+                            {active && cleanUserId && sfIdOf(safeGet(sh, "sender_id")) === cleanUserId && (
                                 <TouchableOpacity accessibilityRole="button"
-                                    accessibilityLabel={tr("إيقاف المشاركة")}
-                                    testID={`stop-share-${sfIdOf(sh.id)}`}
-                                    onPress={() => stopShare(sh.id)} style={s.stopBtn}>
+                                    accessibilityLabel={stopLabel}
+                                    testID={`stop-share-${sfIdOf(safeGet(sh, "id"))}`}
+                                    onPress={() => stopShare(safeGet(sh, "id"))} style={s.stopBtn}>
                                     <Text style={s.stopText}>{tr("إيقاف المشاركة")}</Text>
                                 </TouchableOpacity>
                             )}
                         </View>
-                    ))}
+                        );
+                    })}
             </View>
         </View>
     );
@@ -203,12 +267,12 @@ export default function SellerFeaturePanelsMobile(props) {
 
 const s = StyleSheet.create({
     section: {
-        backgroundColor: colors.surface, borderWidth: 1,
-        borderColor: colors.border, borderRadius: 20, padding: 16, gap: 8,
+        backgroundColor: safeGet(colors, "surface"), borderWidth: 1,
+        borderColor: safeGet(colors, "border"), borderRadius: 20, padding: 16, gap: 8,
     },
-    title: { color: colors.text, fontSize: 15, fontWeight: "900" },
-    line: { color: colors.text, fontSize: 13 },
-    muted: { color: colors.textMuted, fontSize: 13 },
+    title: { color: safeGet(colors, "text"), fontSize: 15, fontWeight: "900" },
+    line: { color: safeGet(colors, "text"), fontSize: 13 },
+    muted: { color: safeGet(colors, "textMuted"), fontSize: 13 },
     row: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
     stopBtn: {
         borderWidth: 1, borderColor: "#FCA5A5", borderRadius: 12,
