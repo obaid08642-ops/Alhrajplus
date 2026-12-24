@@ -11,10 +11,14 @@ import { I18nManager, View } from "react-native";
 import * as Localization from "expo-localization";
 
 const I18nCtx = createContext(null);
-const DEVICE_LANGS = { ar: "ar", en: "en", hi: "hi", ur: "ur", bn: "bn", fr: "fr" };
+const DEVICE_LANGS = Object.freeze({ ar: "ar", en: "en", hi: "hi", ur: "ur", bn: "bn", fr: "fr" });
 function languageFromLocale(locale) {
-    const base = String(locale || "").toLowerCase().split("-")[0].split("_")[0];
-    return DEVICE_LANGS[base] || null;
+    if (typeof locale !== "string" || locale.length > 64) return null;
+    const base = locale.toLowerCase().split("-")[0].split("_")[0];
+    // Own keys only: "__proto__"/"constructor" locales used to resolve
+    // through Object.prototype and return a non-string "language".
+    return Object.prototype.hasOwnProperty.call(DEVICE_LANGS, base)
+        ? DEVICE_LANGS[base] : null;
 }
 
 function detectDeviceLanguage() {
@@ -53,8 +57,10 @@ function loadTable(lang) {
     // "__proto__"/"constructor" must not resolve through Object.prototype.
     if (!Object.prototype.hasOwnProperty.call(TABLE_LOADERS, lang)) return null;
     if (!_tables[lang]) {
-        try { _tables[lang] = TABLE_LOADERS[lang]() || {}; }
-        catch (_) { _tables[lang] = {}; } // dictionary failure = Arabic fallback, never a crash
+        try {
+            const loaded = TABLE_LOADERS[lang]();
+            _tables[lang] = loaded && typeof loaded === "object" ? loaded : {};
+        } catch (_) { return {}; } // not cached: a transient load failure may retry
     }
     return _tables[lang];
 }
@@ -62,7 +68,7 @@ function loadTable(lang) {
 
 const KEY = "hp_lang";
 const MANUAL_KEY = "hp_lang_manual";
-const SUPPORTED = ["auto", "ar", "en", "hi", "ur", "bn", "fr"];
+const SUPPORTED = Object.freeze(["auto", "ar", "en", "hi", "ur", "bn", "fr"]);
 let _currentLang = "ar";
 let _currentTable = null;
 // Status/UI emoji cleanup (deferred item 3): Arabic source strings double as
@@ -103,15 +109,36 @@ export function stripStatusEmoji(text) {
 
 export function currentLang() { return _currentLang; }
 let _dialectCountry = "";
-export function setDialectCountry(cc) { _dialectCountry = String(cc || "").toUpperCase(); }
+export function setDialectCountry(cc) {
+    // Only a real 2-letter country code; objects/huge/bidi values used
+    // to become "[object Object]"-style dialect keys.
+    const clean = typeof cc === "string" ? cc.trim().toUpperCase() : "";
+    _dialectCountry = /^[A-Z]{2}$/.test(clean) ? clean : "";
+}
+// Own string entries only: table["constructor"]/"__proto__" used to
+// return inherited functions/objects, and a non-string dictionary
+// value crashed React rendering. Anything else falls back to the key.
+function tableLookup(table, key) {
+    if (!table || typeof table !== "object") return null;
+    if (!Object.prototype.hasOwnProperty.call(table, key)) return null;
+    const value = table[key];
+    return typeof value === "string" && value ? value : null;
+}
+function dialectSafe(key) {
+    try {
+        const out = dialectize(key, _dialectCountry);
+        return typeof out === "string" ? out : key;
+    } catch (_) { return key; }
+}
 
 // Global translator for utility files (helpers, axios interceptors, etc.) that
 // can't use the useI18n() hook. Falls back to the original Arabic key if no
 // translation is found — same behavior as t() inside components.
 export function tr(key) {
-    if (_currentLang === "ar") return stripStatusEmoji(dialectize(key, _dialectCountry));
+    if (typeof key !== "string" || !key) return key;
+    if (_currentLang === "ar") return stripStatusEmoji(dialectSafe(key));
     const table = _currentTable || loadTable(_currentLang);
-    return stripStatusEmoji((table && table[key]) || key);
+    return stripStatusEmoji(tableLookup(table, key) || key);
 }
 
 export function I18nProvider({ children }) {
@@ -180,10 +207,10 @@ export function I18nProvider({ children }) {
 
     // Translate by canonical Arabic key. Pass-through for ar; fall back to key itself.
     const t = useCallback((key) => {
-        if (!key) return key;
-        if (lang === "ar") return stripStatusEmoji(dialectize(key, _dialectCountry));
+        if (typeof key !== "string" || !key) return key;
+        if (lang === "ar") return stripStatusEmoji(dialectSafe(key));
         const table = loadTable(lang);
-        return stripStatusEmoji((table && table[key]) || key);
+        return stripStatusEmoji(tableLookup(table, key) || key);
     }, [lang]);
     // Keep the module-level tr() in lockstep with the rendered language
     // (initial device language included, before the storage effect lands).
@@ -199,4 +226,4 @@ export function I18nProvider({ children }) {
     </I18nCtx.Provider>;
 }
 
-export const useI18n = () => useContext(I18nCtx) || { lang: "ar", setLang: () => {}, t: (k) => stripStatusEmoji(k), supported: SUPPORTED };
+export const useI18n = () => useContext(I18nCtx) || { lang: "ar", setLang: () => {}, t: (k) => (typeof k === "string" ? stripStatusEmoji(k) : k), supported: SUPPORTED };

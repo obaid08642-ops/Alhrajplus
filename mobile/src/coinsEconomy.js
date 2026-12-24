@@ -66,15 +66,19 @@ export function fill(template, params) {
     if (!params || typeof params !== "object") return out;
     let entries;
     try { entries = Object.entries(params); } catch { return out; }
+    const values = new Map();
     for (const [key, value] of entries.slice(0, 32)) {
         if (key.length > 64) continue;
         const text = typeof value === "string" ? value.slice(0, 512)
             : (typeof value === "number" && Number.isFinite(value))
                 || typeof value === "boolean" ? String(value) : null;
-        if (text === null) continue;
-        out = out.split(`{${key}}`).join(text).slice(0, 8192);
+        if (text !== null) values.set(key, text);
     }
-    return out;
+    // Single pass over the template: a substituted value containing
+    // "{other}" must never be re-expanded with another param's value.
+    return out.replace(/\{([^{}]{1,64})\}/g,
+        (whole, key) => (values.has(key) ? values.get(key) : whole))
+        .slice(0, 8192);
 }
 
 // Only the owner-approved 1h/2h/24h durations may ever render, even if
@@ -85,18 +89,35 @@ export function featureProducts(products) {
     // Bounded scan with each field read exactly once: throwing or
     // flipping getters cannot crash the sort or smuggle a removed
     // duration past the filter between check and sort.
-    const picked = [];
+    const byHours = new Map();
     const limit = Math.min(list.length, 64);
     for (let i = 0; i < limit; i += 1) {
         const p = safeRead(list, i);
         if (!p || typeof p !== "object" || p === UNREADABLE) continue;
         const hours = strictInt(safeRead(p, "duration_hours"));
         const cost = strictInt(safeRead(p, "cost"));
-        if (FEATURE_HOURS.includes(hours) && cost !== null && cost > 0) {
-            picked.push({ p, hours });
+        if (!FEATURE_HOURS.includes(hours) || cost === null
+                || cost <= 0 || cost > 1000000) continue;
+        // One product per duration (cheapest): duplicates rendered
+        // twice and a flipping getter could change cost after check,
+        // so hand back a flat copy with the checked numbers pinned.
+        const prev = byHours.get(hours);
+        if (prev && prev.cost <= cost) continue;
+        const copy = {};
+        let fields = [];
+        try { fields = Object.entries(p).slice(0, 32); } catch { fields = []; }
+        for (const [k, v] of fields) {
+            if (k.length > 64) continue;
+            if (typeof v === "string") copy[k] = v.slice(0, 512);
+            else if ((typeof v === "number" && Number.isFinite(v))
+                    || typeof v === "boolean" || v === null) copy[k] = v;
         }
+        copy.duration_hours = hours;
+        copy.cost = cost;
+        byHours.set(hours, { p: copy, hours, cost });
     }
-    return picked.sort((a, b) => a.hours - b.hours).map((x) => x.p);
+    return [...byHours.values()].sort((a, b) => a.hours - b.hours)
+        .map((x) => x.p);
 }
 
 // Level thresholds mirror coins_economy.compute_level:
@@ -140,10 +161,13 @@ export function quoteBlock(quote) {
     // crashes and never silently opens the spend gate.
     const gate = safeRead(quote, "spend_gate");
     if (gate === UNREADABLE) return "loading";
-    if (gate && typeof gate === "object") {
+    if (gate !== undefined && gate !== null) {
+        if (typeof gate !== "object") return "loading";
         const allowed = safeRead(gate, "allowed");
         if (allowed === UNREADABLE) return "loading";
-        if (allowed === false) return "spend_locked";
+        // Fail closed: only a real boolean true opens the spend gate;
+        // "false"/1/missing used to fall through as allowed.
+        if (allowed !== true) return "spend_locked";
     }
     const concurrent = safeRead(quote, "concurrent_reached");
     if (concurrent === UNREADABLE) return "loading";
@@ -153,7 +177,7 @@ export function quoteBlock(quote) {
     if (capped) return "cap";
     const balance = strictInt(safeRead(quote, "balance"));
     const finalCost = strictInt(safeRead(quote, "final_cost"));
-    if (balance === null || finalCost === null || balance < 0 || finalCost < 0
+    if (balance === null || finalCost === null || balance < 0 || finalCost <= 0
         || balance < finalCost) return "insufficient";
     return null;
 }
@@ -171,22 +195,28 @@ export function pendingSummary(coins) {
         for (let i = 0; i < limit; i += 1) rows.push(safeRead(list, i));
     }
     let total = 0;
+    let count = 0;
     const releases = [];
     for (const r of rows) {
-        if (!r || typeof r !== "object") continue;
+        if (!r || typeof r !== "object" || r === UNREADABLE) continue;
+        count += 1;
         total = Math.min(10000000, total + nonNegativeInt(safeRead(r, "amount")));
         const v = safeRead(r, "release_at");
-        if (typeof v === "string" && v.length <= 64) {
+        // ISO timestamps only, compared as instants: lexicographic
+        // sort picked the wrong earliest across UTC offsets, and
+        // Date.parse also accepts free-text dates as real releases.
+        if (typeof v === "string" && v.length <= 64
+                && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) {
             const when = Date.parse(v);
             const year = Number.isFinite(when)
                 ? new Date(when).getUTCFullYear() : 0;
-            if (year >= 1970 && year <= 2100) releases.push(v);
+            if (year >= 1970 && year <= 2100) releases.push({ v, when });
         }
     }
-    releases.sort();
+    releases.sort((a, b) => a.when - b.when);
     return { total: Math.max(total,
                  nonNegativeInt(safeRead(source, "pending_coins"))),
-             earliestRelease: releases[0] || null, count: rows.length };
+             earliestRelease: releases[0]?.v || null, count };
 }
 
 // Ledger purpose -> Arabic i18n source key (translated x5 in the table).

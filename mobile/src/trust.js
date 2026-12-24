@@ -33,7 +33,8 @@ function normCode(value) {
     // spellings resolve to the canonical snake_case key instead of
     // silently missing an exemption / status / defect code.
     return typeof value === "string" && value.length <= 256
-        ? value.trim().toLowerCase().replace(/[\s-]+/g, "_") : "";
+        ? value.replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u0000-\u001f\u007f]/g, "")
+            .trim().toLowerCase().replace(/[\s-]+/g, "_") : "";
 }
 // Guarded field read: payload objects with throwing getters degrade
 // to undefined instead of crashing the publish/detail flow.
@@ -133,6 +134,7 @@ export function declarationError(declaration, required) {
     if (status !== "none_declared" && status !== "has_defects") {
         return mustAnswer;
     }
+    try {
     const items = field(declaration, "items");
     if (items !== undefined && !Array.isArray(items)) {
         return status === "has_defects"
@@ -169,6 +171,9 @@ export function declarationError(declaration, required) {
         }
     }
     return null;
+    } catch (_) {
+        return mustAnswer; // hostile items proxy: never crash publish
+    }
 }
 
 export const RISK_LEVEL_LABELS = {
@@ -215,6 +220,14 @@ export const SAFETY_TIP_LABELS = {
     trust_your_instinct: "إذا شعرت بعدم الارتياح، ألغِ المقابلة وبلّغ من المنصة", // i18n-data: tr() key
 };
 
+// Frozen: one caller mutating a shared label map must not rewrite
+// trust copy (or invent a code) for every other screen.
+Object.freeze(DEFECT_LABELS);
+Object.freeze(RISK_LEVEL_LABELS);
+Object.freeze(RISK_REASON_LABELS);
+Object.freeze(VIEWING_STATUS_LABELS);
+Object.freeze(SAFETY_TIP_LABELS);
+
 export function labelOf(map, code) {
     // Own string values only: inherited members ("constructor",
     // "__proto__", "toString") are not labels, and a non-string value
@@ -240,7 +253,6 @@ export function labelOf(map, code) {
 // Price-percentile honesty: render only a real gated block.
 export function percentileScopeKey(scope) {
     const norm = normCode(scope);
-    return norm === "city" || norm.startsWith("city_")
-        || norm.startsWith("city-")
+    return norm === "city" || /^city(_[a-z0-9]+)+$/.test(norm)
         ? "مدينتك" : "دولتك"; // i18n-data: tr() key
 }

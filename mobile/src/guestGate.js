@@ -70,7 +70,7 @@ export function isAuthenticated(user) {
     // from a JSON payload used to read as authenticated).
     const guestFlag = (v) => v === true || v === 1
         || (typeof v === "string" && v.length <= 16
-            && ["true", "yes"].includes(v.trim().toLowerCase()));
+            && ["true", "yes", "1", "on", "y"].includes(v.trim().toLowerCase()));
     if (guestFlag(field(user, "is_guest")) || guestFlag(field(user, "guest"))) {
         return false;
     }
@@ -79,9 +79,9 @@ export function isAuthenticated(user) {
     if (typeof id !== "string" || id.length > 256) return false;
     const trimmed = id.trim();
     return trimmed.length > 0 && trimmed.length <= 128
-        && !/[\s\u0000-\u001f\u007f]/.test(trimmed)
-        && !["0", "guest", "null", "undefined", "false"]
-            .includes(trimmed.toLowerCase());
+        && !/[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/.test(trimmed)
+        && !["0", "guest", "null", "undefined", "false", "__proto__",
+            "constructor", "prototype"].includes(trimmed.toLowerCase());
 }
 
 // Only same-app absolute paths may be return targets: no protocol-
@@ -98,6 +98,12 @@ export function sanitizeReturnTo(value) {
     if (/[\s<>"'\u0000-\u001f\u007f]/.test(path)) return null;
     if (/%(2f|5c|00|0[0-9a-f]|1[0-9a-f]|7f)/i.test(path)) return null;
     if (/%2e%2e/i.test(path)) return null;
+    // Double-encoded separators/controls (/%252f%252fhost) must not
+    // become protocol-relative after a downstream second decode, and
+    // raw/encoded dot segments must not normalize to another route.
+    if (/%25(2f|5c|00|0[0-9a-f]|1[0-9a-f]|7f)/i.test(path)) return null;
+    if (path.split("/").some((seg) => seg === "." || seg === ".."
+        || /^(%2e|\.){1,2}$/i.test(seg))) return null;
     return path;
 }
 
@@ -109,7 +115,12 @@ function cleanContextId(value) {
     }
     if (typeof value === "string" && value.length <= 256
             && /^[A-Za-z0-9_-]{1,128}$/.test(value.trim())) {
-        return value.trim();
+        const trimmed = value.trim();
+        // "0"/"000" and prototype-polluting names are not real ids.
+        if (/^0+$/.test(trimmed)
+            || ["__proto__", "constructor", "prototype"]
+                .includes(trimmed.toLowerCase())) return null;
+        return trimmed;
     }
     return null;
 }
@@ -208,22 +219,28 @@ export const PENDING_ACTION_KEY = "hp_pending_guest_action";
 // Parse a stashed pending action from storage. Accepts the JSON string
 // written by the stash side or an already-parsed object; anything else
 // (corrupt JSON, arrays, primitives) is null so resume fails closed.
+const PENDING_FIELDS = ["action", "returnTo", "listingId", "listing_id",
+    "sellerId", "seller_id", "created_at"];
+function pickPendingFields(obj) {
+    // Only the known stash fields survive: an unbounded/hostile object
+    // (thousands of keys, nested payloads) must not ride into resume.
+    const out = {};
+    for (const key of PENDING_FIELDS) {
+        const value = field(obj, key);
+        if (value !== undefined) out[key] = value;
+    }
+    return out;
+}
 export function parsePendingAction(raw) {
     if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-        // A copy: returning the caller's object let later mutation
-        // rewrite the stashed action. Throwing getters fail closed.
-        try {
-            return { ...raw };
-        } catch (_) {
-            return null;
-        }
+        return pickPendingFields(raw);
     }
     // Bounded: a multi-megabyte storage value is corrupt, not parsed.
     if (typeof raw !== "string" || raw.length > 4096 || !raw.trim()) return null;
     try {
         const parsed = JSON.parse(raw);
         return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-            ? parsed : null;
+            ? pickPendingFields(parsed) : null;
     } catch (_) { return null; }
 }
 
