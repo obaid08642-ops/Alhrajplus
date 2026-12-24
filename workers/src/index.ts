@@ -56,7 +56,13 @@ import { handlePhase4AssistRoute } from './phase4-assist.ts';
 import { handlePhase5CoinsRoute } from './phase5-coins.ts';
 import { handlePhase5TrustRoute } from './phase5-trust.ts';
 import { handlePhase5AdminRoute, runPhase5Cron } from './phase5-admin.ts';
-import { handlePhase6Route, runPhase6Cron } from './phase6-notifications.ts';
+import {
+  handlePhase6Route, notifyUser, runPhase6Cron,
+} from './phase6-notifications.ts';
+import {
+  DEMAND_WINDOW_DAYS, aggregateDemandSignals, sellerDemandDigest,
+} from './demand-signal.mjs';
+import { runPriceDropDigest } from './price-drop-digest.mjs';
 import { handlePhase7Route, runPhase7Cron } from './phase7-seo.ts';
 import { handleGapRoute } from './gap-routes.ts';
 import { rateLimitResponse } from './rate-limit.ts';
@@ -976,6 +982,11 @@ async function cleanupDb(db: D1Database, now: number): Promise<void> {
     ['DELETE FROM apple_native_replays WHERE token_hash IN (SELECT token_hash FROM apple_native_replays WHERE expires_at < ? LIMIT 500)', [now]],
     ['DELETE FROM listing_counter_events WHERE id IN (SELECT id FROM listing_counter_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
     ['DELETE FROM search_events WHERE id IN (SELECT id FROM search_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
+    // Seller-demand retention (migration 0032; D1 has no TTL index):
+    // events 14 days (2x the 7-day aggregation window), cooldown
+    // rows 30 days (10x the 3-day cooldown).
+    ['DELETE FROM demand_events WHERE id IN (SELECT id FROM demand_events WHERE created_at < ? LIMIT 1000)', [now - 14 * day]],
+    ['DELETE FROM demand_signal_sent WHERE (user_id, signal_key) IN (SELECT user_id, signal_key FROM demand_signal_sent WHERE created_at < ? LIMIT 1000)', [now - 30 * day]],
     ["UPDATE listings SET status = 'expired', version = version + 1, updated_at = ? WHERE id IN (SELECT id FROM listings WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at <= ? LIMIT 500)", [now, now]],
     // boost_rank expiry (migration 0031): time passing is not a write,
     // so the sweep clears elapsed boosts in bounded batches; browse
@@ -1014,6 +1025,95 @@ async function cleanupDb(db: D1Database, now: number): Promise<void> {
       logCron({ event: 'cron.cleanup_failed', sql: sql.slice(0, 80) });
     }
   }
+}
+
+// Seller-demand sweep (migration 0032, backend demand_dispatch.py
+// parity): aggregate the last DEMAND_WINDOW_DAYS of demand_events
+// (>=5 distinct searchers, country-isolated), notify category
+// followers in the signal's own country through notifyUser
+// (template seller_demand), honouring the persisted cooldown.
+// Bounded per DB; a partial deploy without 0032 logs and skips.
+async function runDemandSweep(
+  env: Env, db: D1Database, now: number,
+): Promise<void> {
+  const since = now - DEMAND_WINDOW_DAYS * 86_400_000;
+  const eventsRes: unknown = await db.prepare(
+    'SELECT country_code, category, city, term, searcher_hash, ' +
+    'created_at FROM demand_events WHERE created_at >= ? ' +
+    'ORDER BY created_at DESC LIMIT 20000',
+  ).bind(since).all();
+  const events = isRecord(eventsRes) && Array.isArray(eventsRes.results)
+    ? eventsRes.results : [];
+  const signals = aggregateDemandSignals(events, now);
+  if (!signals.length) return;
+  const wanted = new Set(signals.map((x) => `${x.country_code}|${x.category}`));
+  const slugs = [...new Set(signals.map((x) => x.category))];
+  const ph = slugs.map(() => '?').join(', ');
+  const followsRes: unknown = await db.prepare(
+    'SELECT f.follower_id, f.country_code, c.slug AS category ' +
+    'FROM follows f JOIN categories c ON c.id = f.target_id ' +
+    "AND c.country_code = f.country_code WHERE f.target_type = 'category' " +
+    `AND c.slug IN (${ph}) LIMIT 5000`,
+  ).bind(...slugs).all();
+  const follows = isRecord(followsRes) && Array.isArray(followsRes.results)
+    ? followsRes.results : [];
+  const bySeller = new Map<string, { country: string; categories: Set<string> }>();
+  for (const row of follows) {
+    if (!isRecord(row)) continue;
+    const uid = safeGet(row, 'follower_id');
+    const cc = safeGet(row, 'country_code');
+    const cat = safeGet(row, 'category');
+    if (typeof uid !== 'string' || typeof cc !== 'string' ||
+        typeof cat !== 'string' || !wanted.has(`${cc}|${cat}`)) continue;
+    const entry = bySeller.get(uid) ?? { country: cc, categories: new Set() };
+    if (entry.country === cc) entry.categories.add(cat);
+    bySeller.set(uid, entry);
+  }
+  let sent = 0;
+  for (const uid of [...bySeller.keys()].sort()) {
+    if (sent >= 200) break;
+    const info = bySeller.get(uid)!;
+    const sentRes: unknown = await db.prepare(
+      'SELECT signal_key, created_at FROM demand_signal_sent ' +
+      'WHERE user_id = ? LIMIT 200',
+    ).bind(uid).all();
+    const lastSent = new Map<string, number>();
+    const sentRows = isRecord(sentRes) && Array.isArray(sentRes.results)
+      ? sentRes.results : [];
+    for (const row of sentRows) {
+      if (!isRecord(row)) continue;
+      const key = safeGet(row, 'signal_key');
+      const ts = safeGet(row, 'created_at');
+      if (typeof key === 'string' && typeof ts === 'number') {
+        lastSent.set(key, ts);
+      }
+    }
+    const items = sellerDemandDigest(
+      signals, info.country, [...info.categories], lastSent, now);
+    for (const item of items) {
+      const result = await notifyUser(env, db, {
+        userId: uid, country: info.country, kind: 'seller_demand',
+        category: 'digest',
+        params: {
+          term: item.term, count: item.distinct_searchers,
+          category: item.category,
+        },
+        deepLink: item.cta_path,
+        dedupeKey: `seller_demand:${uid}:${item.key}:` +
+          `${Math.floor(now / (3 * 86_400_000))}`,
+      });
+      if (result.status !== 'sent' && result.status !== 'duplicate') continue;
+      await db.prepare(
+        'INSERT INTO demand_signal_sent (user_id, signal_key, ' +
+        'country_code, created_at) VALUES (?, ?, ?, ?) ' +
+        'ON CONFLICT(user_id, signal_key) DO UPDATE SET ' +
+        'country_code = excluded.country_code, ' +
+        'created_at = excluded.created_at',
+      ).bind(uid, item.key, info.country, now).run();
+      sent += 1;
+    }
+  }
+  if (sent) logCron({ event: 'cron.demand_sent', sent });
 }
 
 export interface ScheduledSummary {
@@ -1066,6 +1166,20 @@ export async function handleScheduled(
     summary.dbs += 1;
     if (!minuteTick) {
       await cleanupDb(db, now);
+      try {
+        await runDemandSweep(envWithDb(safe, db), db, now);
+      } catch {
+        logCron({ event: 'cron.demand_failed' });
+      }
+      // Price-drop digest (migration 0033): hourly only, per DB.
+      // runPriceDropDigest is fail-soft internally; this guard keeps
+      // any unexpected throw from breaking the rest of the tick.
+      try {
+        await runPriceDropDigest(
+          db, (i) => notifyUser(envWithDb(safe, db), db, i), now);
+      } catch {
+        logCron({ event: 'cron.price_drop_digest_failed' });
+      }
       try {
         const phase5: unknown = await runPhase5Cron(envWithDb(safe, db), now);
         const countries = isRecord(phase5) ? safeGet(phase5, 'countries') : undefined;

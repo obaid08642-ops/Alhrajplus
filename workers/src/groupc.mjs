@@ -998,7 +998,22 @@ export function validateEmptySearch(body) {
     if (!Number.isInteger(resultCount) || resultCount < 0 || resultCount > 1_000_000) {
       return { error: 'result_count_invalid' };
     }
-    return { value: { term, resultCount: resultCount === 0 ? 0 : resultCount } };
+    // Seller-demand signal: optional browse context. Without a
+    // category the event cannot reach category followers, so it is
+    // simply not stored as a demand event (backend parity).
+    const category = typeof body.category === 'string'
+      ? body.category.replace(STRIP_DISPLAY, '').trim().toLowerCase()
+        .slice(0, 80) || null
+      : null;
+    const city = typeof body.city === 'string'
+      ? body.city.replace(STRIP_DISPLAY, '').trim().slice(0, 80) || null
+      : null;
+    return {
+      value: {
+        term, resultCount: resultCount === 0 ? 0 : resultCount,
+        category, city,
+      },
+    };
   } catch { return { error: 'body_invalid' }; }
 }
 

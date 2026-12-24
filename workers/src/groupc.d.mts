@@ -152,7 +152,10 @@ export declare function parseLocateParams(params: URLSearchParams): {
 
 export declare function looksLikePii(query: unknown): boolean;
 export declare function validateEmptySearch(body: unknown): {
-  value: { term: string; resultCount: number };
+  value: {
+    term: string; resultCount: number;
+    category: string | null; city: string | null;
+  };
 } | { error: string };
 export declare function dialectSuggestions(term: string, country: string): string[];
 export declare function validateSearchLog(body: unknown): {

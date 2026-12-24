@@ -1877,6 +1877,40 @@ async function searchEmpty(request: Request, env: Env): Promise<Response> {
     ).bind(norm, country, now, now).run();
     if (metaChanges(written) !== 1) return internalError();
     recorded = true;
+    // Seller-demand signal (migration 0032): store the zero-result
+    // event for the hourly aggregate sweep. Searcher identity is a
+    // salted hash only; the >=5 distinct-searcher privacy threshold
+    // is enforced in demand-signal.mjs, so a lone searcher can never
+    // surface to a seller. Category must be a real category slug in
+    // the searcher's own country. Best-effort: a partial deploy
+    // without 0032 must not break the dialect-review recording.
+    if (parsed.value.category) {
+      try {
+        const cat = await actor.db.prepare(
+          'SELECT slug FROM categories WHERE country_code = ? ' +
+          'AND slug = ? AND is_active = 1 LIMIT 1',
+        ).bind(country, parsed.value.category).first<{ slug: string }>();
+        const salt = (typeof env.DEMAND_SIGNAL_SALT === 'string' &&
+          env.DEMAND_SIGNAL_SALT) ||
+          (typeof env.SESSION_SIGNING_KEY === 'string' &&
+            env.SESSION_SIGNING_KEY) || '';
+        if (cat && cat.slug === parsed.value.category && salt) {
+          const digest = await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode(`${salt}:${actor.user.id}`));
+          const searcherHash = [...new Uint8Array(digest)]
+            .map((b) => b.toString(16).padStart(2, '0')).join('')
+            .slice(0, 32);
+          await actor.db.prepare(
+            'INSERT INTO demand_events (id, country_code, category, ' +
+            'city, term, searcher_hash, created_at) ' +
+            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+          ).bind(crypto.randomUUID(), country, cat.slug,
+            parsed.value.city, parsed.value.term.slice(0, 60),
+            searcherHash, now).run();
+        }
+      } catch { /* demand store is best-effort, never a 500 */ }
+    }
   }
   const suggestions = new Set(dialectSuggestions(parsed.value.term, country));
   const results = rowsOf<{ expansion_norm: string }>(await actor.db.prepare(
