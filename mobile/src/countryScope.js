@@ -68,7 +68,9 @@ function cleanCacheKey(key) {
     if (typeof key !== "string" || key.length > 1024) return null;
     const cleaned = key.trim().replace(/^:+/, "");
     if (!cleaned || cleaned.length > 256
-        || /[\s\u0000-\u001f\u007f]/.test(cleaned)) return null;
+        || /[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(cleaned)
+        || cleaned === "__proto__" || cleaned === "constructor"
+        || cleaned === "prototype") return null;
     return cleaned;
 }
 
@@ -78,7 +80,9 @@ function parseWithSet(scopedKey, set) {
     if (!match) return null;
     const code = normalizeWithSet(match[1], set);
     const key = cleanCacheKey(match[2]);
-    if (!code || !key) return null;
+    // Canonical form only: hp:eg:x, hp:EG::x and hp:EG: x used to alias
+    // hp:EG:x, so two stored keys collided on read/switch.
+    if (!code || !key || match[1] !== code || match[2] !== key) return null;
     return { country: code, key };
 }
 
@@ -117,11 +121,17 @@ export function planCountrySwitch(input = {}, supported) {
     const to = safeGet(input, "to");
     const rawKeys = safeGet(input, "keys");
     const allKeys = [];
+    let truncated = false;
     if (Array.isArray(rawKeys)) {
-        const len = safeGet(rawKeys, "length") || 0;
-        for (let i = 0; i < len; i++) {
+        const rawLen = safeGet(rawKeys, "length");
+        const len = typeof rawLen === "number" && Number.isFinite(rawLen) && rawLen > 0
+            ? Math.floor(rawLen) : 0;
+        const scan = Math.min(len, 20000);
+        truncated = len > scan;
+        const seen = new Set();
+        for (let i = 0; i < scan; i++) {
             const k = safeGet(rawKeys, i);
-            if (typeof k === "string") allKeys.push(k);
+            if (typeof k === "string" && !seen.has(k)) { seen.add(k); allKeys.push(k); }
         }
     }
     const set = supportedSet(supported);
@@ -135,6 +145,7 @@ export function planCountrySwitch(input = {}, supported) {
             clear: [],
             keep: [...allKeys],
             unscoped: [],
+            truncated,
         };
     }
     const clear = [];
@@ -161,6 +172,7 @@ export function planCountrySwitch(input = {}, supported) {
         clear,
         keep,
         unscoped,
+        truncated,
     };
 }
 
@@ -174,7 +186,7 @@ export function filterScopedEntries(entries, country, supported) {
     const out = {};
     let scopedKeys;
     try { scopedKeys = Object.keys(entries); } catch { return {}; }
-    for (const scopedKey of scopedKeys) {
+    for (const scopedKey of scopedKeys.slice(0, 20000)) {
         const parsed = parseWithSet(scopedKey, set);
         if (!parsed || parsed.country !== code) continue;
         // A cached key named __proto__/constructor/prototype must never
@@ -182,7 +194,9 @@ export function filterScopedEntries(entries, country, supported) {
         if (parsed.key === "__proto__" || parsed.key === "constructor"
             || parsed.key === "prototype") continue;
         const value = safeGet(entries, scopedKey);
-        if (value === undefined && !(scopedKey in entries)) continue;
+        let present = true;
+        try { present = scopedKey in entries; } catch { present = false; }
+        if (value === undefined && !present) continue;
         out[parsed.key] = value;
     }
     return out;

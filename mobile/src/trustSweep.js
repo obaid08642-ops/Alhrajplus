@@ -74,14 +74,18 @@ export const TRANSPARENCY_METRIC_LABELS = Object.freeze({
     report_resolution: "بلاغات أُغلقت في الفترة", // i18n-data: tr() key
 });
 
+const UNSAFE_LABEL_TEXT = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
 export function labelOf(map, code) {
-    if (!map || typeof map !== "object" || Array.isArray(map)
-        || typeof code !== "string" || code.length === 0
-        || code.length > 128 || /[\u0000-\u001f\u007f]/.test(code)) {
-        return null;
-    }
     let value;
     try {
+        // Array.isArray itself throws on a revoked proxy, so the
+        // whole shape check belongs inside the guard.
+        if (!map || typeof map !== "object" || Array.isArray(map)
+            || typeof code !== "string" || code.length === 0
+            || code.length > 128 || UNSAFE_LABEL_TEXT.test(code)
+            || /\s/.test(code)) {
+            return null;
+        }
         value = Object.prototype.hasOwnProperty.call(map, code)
             ? map[code] : null;
     } catch (e) {
@@ -89,8 +93,11 @@ export function labelOf(map, code) {
     }
     // Labels are short strings; anything else is malformed server
     // data and must render as no label, never as an object/number.
-    return typeof value === "string" && value.length > 0
-        && value.length <= 512 ? value : null;
+    // Bidi/control characters in the value would spoof the rendered
+    // trust label (declared dressed as verified), so reject them too.
+    return typeof value === "string" && value.trim().length > 0
+        && value.length <= 512 && !UNSAFE_LABEL_TEXT.test(value)
+        ? value : null;
 }
 
 // A possession badge is fresh only while the server block exists
@@ -111,7 +118,8 @@ export function possessionFresh(listing, now = Date.now()) {
         return false;
     }
     if (typeof expiresAt !== "string" || expiresAt.length === 0
-        || expiresAt.length > 64
+        || expiresAt.length > 64 || expiresAt !== expiresAt.trim()
+        || UNSAFE_LABEL_TEXT.test(expiresAt)
         || typeof now !== "number" || !Number.isFinite(now)
         || now <= 0) return false;
     const expires = new Date(expiresAt).getTime();

@@ -46,8 +46,10 @@ export function manipulatorAvailable(mod = loadManipulator()) {
 /** Country-prefixed R2 keys (plan phase 3/4 isolation). Null when the
  *  country is unsupported: upload must not proceed unprefixed. */
 export function mediaKeys(countryCode, scope, id) {
-    const cc = normalizeCountry(countryCode);
-    if (!cc || !["listings", "chat", "avatars"].includes(scope)) return null;
+    let cc;
+    try { cc = normalizeCountry(countryCode); } catch (_) { return null; }
+    if (typeof cc !== "string" || !/^[A-Za-z]{2}$/.test(cc) ||
+        !["listings", "chat", "avatars"].includes(scope)) return null;
     // The id becomes a path segment of the R2 key: an unsanitised id
     // ("../../chat/x", "a/b", an object stringifying to "[object
     // Object]", or a megabyte-long string) escaped the country/scope
@@ -59,9 +61,38 @@ export function mediaKeys(countryCode, scope, id) {
     return { main: `${base}/main.webp`, thumb: `${base}/thumb.webp` };
 }
 
-async function encodeOne(mod, uri, dims) {
+// Only local picker/manipulator URIs may reach the native encoder or
+// upload state: a remote/script URI in an asset must fail closed.
+function cleanUri(uri) {
+    if (typeof uri !== "string" || !uri || uri.length > 8192 ||
+        /[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(uri)) {
+        return null;
+    }
+    if (/^(file|content|ph|assets-library|blob):/i.test(uri)) return uri;
+    if (/^data:image\//i.test(uri)) return uri;
+    if (uri.startsWith("/") || uri.startsWith("./")) return uri;
+    return null;
+}
+function cleanDims(dims) {
+    const w = safeGet(dims, "width");
+    const h = safeGet(dims, "height");
+    const cap = typeof MAX_IMAGE_DIM === "number" && MAX_IMAGE_DIM > 0
+        ? MAX_IMAGE_DIM : 1600;
+    const dim = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0
+        ? Math.min(cap, Math.max(1, Math.floor(v))) : null);
+    const width = dim(w);
+    const height = dim(h);
+    return width && height ? { width, height } : null;
+}
+
+async function encodeOne(mod, uri, rawDims) {
+    const dims = cleanDims(rawDims);
+    if (!dims) throw new Error("encode_failed");
     const SaveFormat = safeGet(mod, "SaveFormat") || {};
-    const format = safeGet(SaveFormat, "WEBP") || safeGet(SaveFormat, "JPEG") || "webp";
+    const rawFormat = safeGet(SaveFormat, "WEBP") || safeGet(SaveFormat, "JPEG");
+    const format = (typeof rawFormat === "string" && /^[A-Za-z0-9_-]{1,16}$/.test(rawFormat))
+        || (typeof rawFormat === "number" && Number.isFinite(rawFormat))
+        ? rawFormat : "webp";
     // SDK 54 contextual API first; legacy manipulateAsync fallback.
     const imageManipulator = safeGet(mod, "ImageManipulator");
     if (typeof safeGet(imageManipulator, "manipulate") === "function") {
@@ -88,11 +119,11 @@ async function encodeOne(mod, uri, dims) {
 // A non-string/huge uri or NaN/huge/string dimensions must not flow into
 // upload state; dimensions fall back to the plan.
 function cleanEncoded(result, dims) {
-    const uri = safeGet(result, "uri");
-    if (typeof uri !== "string" || !uri || uri.length > 8192) return null;
+    const uri = cleanUri(safeGet(result, "uri"));
+    if (!uri) return null;
     const dim = (value, fallback) => (typeof value === "number"
         && Number.isFinite(value) && value > 0 && value <= 100000
-        ? Math.floor(value) : fallback);
+        ? Math.max(1, Math.floor(value)) : fallback);
     return { uri, width: dim(safeGet(result, "width"), dims.width),
         height: dim(safeGet(result, "height"), dims.height) };
 }
@@ -122,10 +153,16 @@ export async function resizeImageAsset(asset, options) {
         return { ok: false, main: null, thumb: null, degraded: false,
             error: "image_unreadable" };
     }
-    if (plan.action === "reject") {
-        return { ok: false, main: null, thumb: null, degraded: false, error: plan.reason };
+    const mainPlan = safeGet(plan, "main");
+    const thumbPlan = safeGet(plan, "thumb");
+    if (safeGet(plan, "action") === "reject") {
+        const reason = safeGet(plan, "reason");
+        return { ok: false, main: null, thumb: null, degraded: false,
+            error: typeof reason === "string" && /^[a-z0-9_-]{1,64}$/i.test(reason)
+                ? reason : "image_unreadable" };
     }
-    if (typeof uri !== "string" || !uri || uri.length > 8192 || !plan.main) {
+    const cleanAssetUri = cleanUri(uri);
+    if (!cleanAssetUri || !mainPlan) {
         return { ok: false, main: null, thumb: null, degraded: false,
             error: "image_unreadable" };
     }
@@ -133,17 +170,17 @@ export async function resizeImageAsset(asset, options) {
     if (!manipulatorAvailable(mod)) {
         return { ok: false, main: null, thumb: null, degraded: true,
             error: "manipulator_unavailable",
-            planned: { main: plan.main, thumb: plan.thumb,
+            planned: { main: mainPlan, thumb: thumbPlan,
                 maxDim: MAX_IMAGE_DIM, thumbDim: THUMB_DIM } };
     }
     try {
-        const main = cleanEncoded(await encodeOne(mod, uri, plan.main), plan.main);
+        const main = cleanEncoded(await encodeOne(mod, cleanAssetUri, mainPlan), mainPlan);
         if (!main) throw new Error("encode_failed");
         // A thumb failure must not discard the successful main encode
         // (that forced a full re-upload / unresized fallback).
         let thumb = null;
-        if (plan.thumb) {
-            try { thumb = cleanEncoded(await encodeOne(mod, uri, plan.thumb), plan.thumb); }
+        if (thumbPlan) {
+            try { thumb = cleanEncoded(await encodeOne(mod, cleanAssetUri, thumbPlan), thumbPlan); }
             catch (_) { thumb = null; }
         }
         return { ok: true, degraded: false, error: null, main, thumb };

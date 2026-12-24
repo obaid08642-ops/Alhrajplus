@@ -36,22 +36,44 @@ export function useChatSocket() {
     const pingTimer = useRef(null);
     const retryTimer = useRef(null);
     const outboundQueue = useRef([]);
+    const aliveRef = useRef(true);
+    const connectingRef = useRef(false);
     const [connected, setConnected] = useState(false);
 
     const dispatch = useCallback((event) => {
+        // Server frames are untrusted: null/array/scalar frames and
+        // non-string types must never reach handlers. Snapshot the
+        // handler set so subscribe/unsubscribe during dispatch is safe.
+        if (!event || typeof event !== "object" || Array.isArray(event)) return;
+        if (typeof event.type !== "string" || !event.type || event.type.length > 128) return;
         const set = handlersRef.current.get(event.type);
-        if (set) set.forEach((h) => { try { h(event); } catch (_) {} });
+        if (set) [...set].forEach((h) => { try { h(event); } catch (_) {} });
     }, []);
 
     const connect = useCallback(async () => {
+        // One in-flight attempt only: overlapping connect() calls used
+        // to open parallel sockets whose stale onclose then marked the
+        // live socket disconnected and scheduled spurious retries.
+        if (!aliveRef.current || connectingRef.current) return;
+        connectingRef.current = true;
+        try {
         const token = await readToken();
+        if (!aliveRef.current) return; // unmounted while reading token
         if (token === undefined) { scheduleRetry(); return; }
-        if (!token || !BACKEND_URL) return;
-        const url = `${BACKEND_URL.replace(/^http/i, "ws")}/api/ws/chat?token=${encodeURIComponent(token)}`;
+        // A malformed stored token (spaces/control/huge) is not a
+        // credential; never put it in a socket URL.
+        if (typeof token !== "string" || !token || token.length > 8192
+            || /[\s\u0000-\u001f\u007f]/.test(token)) return;
+        if (typeof BACKEND_URL !== "string"
+            || !/^https?:\/\//i.test(BACKEND_URL.trim())) return;
+        const base = BACKEND_URL.trim().replace(/\/+$/, "");
+        const url = `${base.replace(/^http/i, "ws")}/api/ws/chat?token=${encodeURIComponent(token)}`;
         let ws;
         try { ws = new WebSocket(url); } catch (_) { scheduleRetry(); return; }
         wsRef.current = ws;
+        const isCurrent = () => aliveRef.current && wsRef.current === ws;
         ws.onopen = () => {
+            if (!isCurrent()) { try { ws.close(); } catch (_) {} return; }
             setConnected(true);
             reconnect.current = 0;
             // Flush only control events that are safe to replay after a
@@ -67,37 +89,51 @@ export function useChatSocket() {
             }, 25000);
         };
         ws.onmessage = (e) => {
+            if (!isCurrent() || typeof e?.data !== "string" || e.data.length > 262144) return;
             try { dispatch(JSON.parse(e.data)); } catch (_) {}
         };
         ws.onclose = () => {
+            if (!isCurrent()) return; // stale socket: live one unaffected
+            wsRef.current = null;
             setConnected(false);
             if (pingTimer.current) { clearInterval(pingTimer.current); pingTimer.current = null; }
             scheduleRetry();
         };
         ws.onerror = () => { try { ws.close(); } catch (_) {} };
+        } finally { connectingRef.current = false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const scheduleRetry = useCallback(() => {
-        if (retryTimer.current) return;
+        if (!aliveRef.current || retryTimer.current) return;
         const a = Math.min(reconnect.current + 1, 6);
         reconnect.current = a;
         retryTimer.current = setTimeout(() => { retryTimer.current = null; connect(); }, Math.min(1000 * 2 ** a, 30000));
     }, [connect]);
 
     useEffect(() => {
+        aliveRef.current = true;
         connect();
         return () => {
+            aliveRef.current = false;
             if (pingTimer.current) clearInterval(pingTimer.current);
-            if (retryTimer.current) clearTimeout(retryTimer.current);
-            try { wsRef.current?.close(); } catch (_) {}
+            if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
+            const ws = wsRef.current; wsRef.current = null;
+            try { ws?.close(); } catch (_) {}
         };
     }, [connect]);
 
     const send = useCallback((obj) => {
+        // Only bounded, serializable control objects may be sent or
+        // queued: circular/BigInt/huge payloads used to poison the
+        // outbound queue and fail every later flush.
+        if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
+        let payload;
+        try { payload = JSON.stringify(obj); } catch (_) { return false; }
+        if (!payload || payload.length > 65536) return false;
         const ws = wsRef.current;
         if (ws && ws.readyState === 1) {
-            try { ws.send(JSON.stringify(obj)); return true; } catch (_) {}
+            try { ws.send(payload); return true; } catch (_) {}
         }
         // Chat bodies use idempotent REST. Keep call/control signals while
         // reconnecting; every ICE candidate is retained in arrival order.
@@ -106,8 +142,13 @@ export function useChatSocket() {
     }, []);
 
     const subscribe = useCallback((type, handler) => {
+        if (typeof type !== "string" || !type || type.length > 128
+            || /[\u0000-\u001f\u007f]/.test(type)
+            || typeof handler !== "function") return () => {};
         if (!handlersRef.current.has(type)) handlersRef.current.set(type, new Set());
-        handlersRef.current.get(type).add(handler);
+        const existing = handlersRef.current.get(type);
+        if (existing.size >= 100 && !existing.has(handler)) return () => {};
+        existing.add(handler);
         return () => {
             const set = handlersRef.current.get(type);
             if (set) { set.delete(handler); if (!set.size) handlersRef.current.delete(type); }

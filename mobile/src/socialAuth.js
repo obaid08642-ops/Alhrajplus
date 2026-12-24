@@ -6,7 +6,7 @@ import api, { saveToken, BACKEND_URL } from "./api";
 import { tr } from "./I18nContext";
 import { markOAuthPending, consumeOAuthPending } from "./oauthPending";
 
-WebBrowser.maybeCompleteAuthSession();
+try { WebBrowser.maybeCompleteAuthSession(); } catch (_) {}
 
 /**
  * Universal OAuth helper for the mobile app.
@@ -22,19 +22,52 @@ WebBrowser.maybeCompleteAuthSession();
  *
  * Returns: { access_token, refresh_token } on success; throws on cancel/error.
  */
-async function runOAuth(provider) {
+const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
+const validToken = (v) => typeof v === "string" && v.length > 0
+    && v.length <= 8192 && !/\s/.test(v) && !UNSAFE_TEXT.test(v);
+const validShortId = (v) => typeof v === "string" && v.length > 0
+    && v.length <= 512 && !UNSAFE_TEXT.test(v);
+// Double-tap opened two browser sessions and the second overwrote the
+// pending state, so the first (legitimate) callback was rejected.
+let oauthInFlight = null;
+function runOAuth(provider) {
+    if (oauthInFlight) {
+        if (oauthInFlight.provider === provider) return oauthInFlight.promise;
+        return Promise.reject(new Error(tr("تم إلغاء تسجيل الدخول")));
+    }
+    const promise = runOAuthImpl(provider).finally(() => {
+        if (oauthInFlight && oauthInFlight.promise === promise) oauthInFlight = null;
+    });
+    oauthInFlight = { provider, promise };
+    return promise;
+}
+async function runOAuthImpl(provider) {
     const returnUrl = Linking.createURL("/auth/callback"); // harajplus://auth/callback
     // Ask backend for the provider consent URL with mobile_redirect set so the
     // backend's final redirect uses our custom scheme.
     const { data } = await api.get(`/auth/${provider}/start`, { params: { mobile_redirect: returnUrl } });
     const authUrl = data?.auth_url;
     if (!authUrl) throw new Error(tr("لم يستطع الخادم بدء جلسة OAuth"));
+    // Only ever open an https provider URL: a malformed/compromised
+    // start response must not send the user to http or a custom scheme.
+    let parsedAuthUrl = null;
+    try { parsedAuthUrl = new URL(authUrl); } catch (_) {}
+    if (!parsedAuthUrl || parsedAuthUrl.protocol !== "https:"
+        || typeof authUrl !== "string" || authUrl.length > 4096
+        || parsedAuthUrl.username || parsedAuthUrl.password) {
+        throw new Error(tr("لم يستطع الخادم بدء جلسة OAuth"));
+    }
 
     // Login-CSRF binding: remember the exact state we initiated;
     // the deep-link result must echo it back (see oauthPending.js).
-    let expectedState = data?.state || "";
-    if (!expectedState) {
-        try { expectedState = new URL(authUrl).searchParams.get("state") || ""; } catch (_) {}
+    const urlState = parsedAuthUrl.searchParams.get("state") || "";
+    let expectedState = typeof data?.state === "string" ? data.state : "";
+    if (expectedState && urlState && expectedState !== urlState) {
+        throw new Error(tr("تم إلغاء تسجيل الدخول"));
+    }
+    if (!expectedState) expectedState = urlState;
+    if (expectedState.length > 512 || UNSAFE_TEXT.test(expectedState)) {
+        throw new Error(tr("تم إلغاء تسجيل الدخول"));
     }
     await markOAuthPending(provider, expectedState);
 
@@ -43,6 +76,14 @@ async function runOAuth(provider) {
         preferEphemeralSession: true,
     });
     if (result.type !== "success" || !result.url) {
+        throw new Error(tr("تم إلغاء تسجيل الدخول"));
+    }
+    // Tokens are accepted only from our own callback URL, never from
+    // another scheme/host/path the browser session may surface.
+    if (typeof result.url !== "string" || result.url.length > 16384
+        || !(result.url === returnUrl
+            || result.url.startsWith(returnUrl + "#")
+            || result.url.startsWith(returnUrl + "?"))) {
         throw new Error(tr("تم إلغاء تسجيل الدخول"));
     }
 
@@ -55,8 +96,11 @@ async function runOAuth(provider) {
     const frag = new URLSearchParams(fragStr);
     const query = new URLSearchParams(queryStr);
 
-    const errCode = query.get("error") || frag.get("error");
-    if (errCode) throw new Error(`${tr("خطأ")}: ${errCode}`);
+    const rawErr = query.get("error") || frag.get("error");
+    if (rawErr) {
+        const errCode = rawErr.replace(UNSAFE_TEXT, "").slice(0, 64);
+        throw new Error(`${tr("خطأ")}: ${errCode}`);
+    }
 
     // Reject tokens for a flow this app did not initiate. On
     // mismatch the pending marker is kept, so the legitimate
@@ -67,14 +111,17 @@ async function runOAuth(provider) {
         throw new Error(tr("تم إلغاء تسجيل الدخول"));
     }
 
-    if (frag.get("mfa_required") && frag.get("challenge_id")) {
+    if (frag.get("mfa_required") && validShortId(frag.get("challenge_id"))) {
         return { mfa_required: true, challenge_id: frag.get("challenge_id") };
     }
     const accessToken = frag.get("access_token");
     const refreshToken = frag.get("refresh_token");
-    if (!accessToken) throw new Error(tr("لم نتلق رمز الوصول"));
+    if (!validToken(accessToken)
+        || (refreshToken !== null && refreshToken !== "" && !validToken(refreshToken))) {
+        throw new Error(tr("لم نتلق رمز الوصول"));
+    }
 
-    await saveToken(accessToken, refreshToken);
+    await saveToken(accessToken, refreshToken || null);
     return { access_token: accessToken, refresh_token: refreshToken };
 }
 
@@ -96,22 +143,33 @@ export async function signInWithApple() {
                 AppleAuthentication.AppleAuthenticationScope.EMAIL,
             ],
         });
+        if (!credential || !validToken(credential.identityToken)) {
+            throw new Error(tr("لم نتلق رمز الوصول"));
+        }
+        const namePart = (v) => typeof v === "string" && !UNSAFE_TEXT.test(v)
+            ? v.trim().slice(0, 128) : "";
         // identityToken is the JWT signed by Apple — backend verifies it.
         const { data } = await api.post("/auth/apple/native", {
             identity_token: credential.identityToken,
-            authorization_code: credential.authorizationCode,
-            user_id: credential.user,
-            email: credential.email,
-            full_name: credential.fullName
-                ? [credential.fullName.givenName, credential.fullName.familyName].filter(Boolean).join(" ")
+            authorization_code: validShortId(credential.authorizationCode)
+                ? credential.authorizationCode : null,
+            user_id: validShortId(credential.user) ? credential.user : null,
+            email: typeof credential.email === "string"
+                && credential.email.length <= 320 && !UNSAFE_TEXT.test(credential.email)
+                ? credential.email : null,
+            full_name: credential.fullName && typeof credential.fullName === "object"
+                ? [namePart(credential.fullName.givenName),
+                   namePart(credential.fullName.familyName)].filter(Boolean).join(" ") || null
                 : null,
         });
-        if (data?.mfa_required && data?.challenge_id) {
+        if (data?.mfa_required && validShortId(data?.challenge_id)) {
             return { mfa_required: true, challenge_id: data.challenge_id };
         }
         const access = data?.access_token || data?.token;
         const refresh = data?.refresh_token || null;
-        if (!access) throw new Error(tr("لم نتلق رمز الوصول"));
+        if (!validToken(access) || (refresh !== null && !validToken(refresh))) {
+            throw new Error(tr("لم نتلق رمز الوصول"));
+        }
         await saveToken(access, refresh);
         return { access_token: access, refresh_token: refresh };
     }
@@ -121,5 +179,8 @@ export async function signInWithApple() {
 // Convenience: fetch /auth/me after OAuth so callers can update their context.
 export async function fetchMe() {
     const { data } = await api.get("/auth/me");
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error(tr("خطأ"));
+    }
     return data;
 }

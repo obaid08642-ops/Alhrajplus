@@ -11,6 +11,17 @@ import { normalizeCountry } from "./chatClientState.js";
 // storage key, and a malformed/huge message must never reach send/queue.
 const MAX_CONVO_ID_CHARS = 128;
 const MAX_TEXT_CHARS = 8000;
+const MAX_ID_CHARS = 128;
+// Bidi/zero-width characters can spoof or silently split an id/key.
+const UNSAFE_ID_RE = /[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
+function idOf(value) {
+    if (typeof value === "number") {
+        return Number.isFinite(value) ? String(value) : null;
+    }
+    if (typeof value !== "string") return null;
+    const id = value.trim();
+    return id && id.length <= MAX_ID_CHARS && !UNSAFE_ID_RE.test(id) ? id : null;
+}
 
 export function queueStorageKey(countryCode, convoId) {
     let cc;
@@ -19,7 +30,7 @@ export function queueStorageKey(countryCode, convoId) {
     if (typeof convoId !== "string" && typeof convoId !== "number") return null;
     if (typeof convoId === "number" && !Number.isFinite(convoId)) return null;
     const id = String(convoId).trim();
-    if (!id || id.length > MAX_CONVO_ID_CHARS || /[\s\u0000-\u001f\u007f]/.test(id)) return null;
+    if (!id || id.length > MAX_CONVO_ID_CHARS || UNSAFE_ID_RE.test(id)) return null;
     return `hp_chat_outbox_${cc.toLowerCase()}_${id}`;
 }
 
@@ -41,6 +52,7 @@ export function createScreenQueue(opts = {}) {
     if (!queue || typeof queue.flush !== "function" ||
         typeof queue.enqueue !== "function") return null;
     let flushing = false;
+    const inflight = new Map();
 
     // A throwing connectivity probe means "treat as offline": the message
     // is queued, never lost, and flush reports offline instead of rejecting.
@@ -52,7 +64,7 @@ export function createScreenQueue(opts = {}) {
     async function safeSize() {
         try {
             const n = await queue.size();
-            return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : -1;
+            return typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : -1;
         } catch (_) { return -1; }
     }
 
@@ -62,7 +74,17 @@ export function createScreenQueue(opts = {}) {
             return { sent: 0, remaining: await safeSize(), skipped: "offline" };
         }
         flushing = true;
-        try { return await queue.flush(send); }
+        try {
+            const r = await queue.flush(send);
+            // Never pass a malformed queue result to the UI as counts.
+            const count = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0
+                ? Math.floor(v) : null);
+            const remaining = count(r && r.remaining);
+            return { sent: count(r && r.sent) ?? 0,
+                remaining: remaining ?? await safeSize(),
+                ...(r && typeof r.skipped === "string" && r.skipped.length <= 32
+                    ? { skipped: r.skipped } : {}) };
+        }
         catch (_) { return { sent: 0, remaining: await safeSize(), skipped: "error" }; }
         finally { flushing = false; }
     }
@@ -91,23 +113,47 @@ export function createScreenQueue(opts = {}) {
             } catch (_) {
                 return { delivered: false, queued: false, item: null, invalid: true };
             }
-            if (typeof fields.text !== "string" || fields.text.length > MAX_TEXT_CHARS ||
-                fields.client_message_id == null || fields.receiver_id == null) {
+            // Ids must be bounded scalars: an object/huge/control-laden id
+            // broke dedupe and polluted storage; blank text is not a message.
+            const hadListing = fields.listing_id != null;
+            const hadReply = fields.reply_to != null;
+            fields.receiver_id = idOf(fields.receiver_id);
+            fields.client_message_id = idOf(fields.client_message_id);
+            if (fields.listing_id != null) fields.listing_id = idOf(fields.listing_id);
+            if (fields.reply_to != null) fields.reply_to = idOf(fields.reply_to);
+            if (typeof fields.text !== "string" || !fields.text.trim() ||
+                fields.text.length > MAX_TEXT_CHARS || !fields.client_message_id ||
+                !fields.receiver_id ||
+                (hadListing && !fields.listing_id) ||
+                (hadReply && !fields.reply_to)) {
                 return { delivered: false, queued: false, item: null, invalid: true };
             }
-            if (onlineNow()) {
+            // Double-tap/retry with the same client id shares one attempt:
+            // two live sends could duplicate before either ack landed.
+            const prior = inflight.get(fields.client_message_id);
+            if (prior) return prior;
+            const attempt = (async () => {
+                if (onlineNow()) {
+                    try {
+                        const ok = await send({ ...fields });
+                        if (ok) return { delivered: true, queued: false };
+                    } catch (_) { /* fall through to queue */ }
+                }
+                let item = null;
                 try {
-                    const ok = await send({ ...fields });
-                    if (ok) return { delivered: true, queued: false };
-                } catch (_) { /* fall through to queue */ }
+                    item = await queue.enqueue({
+                        ...fields, client_msg_id: fields.client_message_id,
+                    });
+                } catch (_) { item = null; }
+                return { delivered: false, queued: Boolean(item), item };
+            })();
+            inflight.set(fields.client_message_id, attempt);
+            try { return await attempt; }
+            finally {
+                if (inflight.get(fields.client_message_id) === attempt) {
+                    inflight.delete(fields.client_message_id);
+                }
             }
-            let item = null;
-            try {
-                item = await queue.enqueue({
-                    ...fields, client_msg_id: fields.client_message_id,
-                });
-            } catch (_) { item = null; }
-            return { delivered: false, queued: Boolean(item), item };
         },
         async pending() {
             try {
