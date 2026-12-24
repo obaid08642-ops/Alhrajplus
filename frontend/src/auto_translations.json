@@ -25135,5 +25135,453 @@
     "hi": "छवि पढ़ी नहीं जा सकी, कोई दूसरी छवि आज़माएँ",
     "bn": "ছবি পড়া যায়নি, অন্য ছবি চেষ্টা করুন",
     "fr": "Impossible de lire l'image, essayez-en une autre"
+  },
+  "14 يومًا": {
+    "en": "14 days",
+    "ur": "14 دن",
+    "hi": "14 दिन",
+    "bn": "১৪ দিন",
+    "fr": "14 jours"
+  },
+  "Enter لفتح أول نتيجة · Esc للإغلاق · Ctrl+K للبحث السريع في أي وقت": {
+    "en": "Enter to open the first result · Esc to close · Ctrl+K for quick search anytime",
+    "ur": "پہلا نتیجہ کھولنے کے لیے Enter · بند کرنے کے لیے Esc · کسی بھی وقت فوری تلاش کے لیے Ctrl+K",
+    "hi": "पहला परिणाम खोलने के लिए Enter · बंद करने के लिए Esc · कभी भी त्वरित खोज के लिए Ctrl+K",
+    "bn": "প্রথম ফলাফল খুলতে Enter · বন্ধ করতে Esc · যেকোনো সময় দ্রুত খোঁজার জন্য Ctrl+K",
+    "fr": "Entrée pour ouvrir le premier résultat · Échap pour fermer · Ctrl+K pour la recherche rapide à tout moment"
+  },
+  "[وسائط]": {
+    "en": "[Media]",
+    "ur": "[میڈیا]",
+    "hi": "[मीडिया]",
+    "bn": "[মিডিয়া]",
+    "fr": "[Médias]"
+  },
+  "أدمن بدون تحقق بخطوتين — فعّلوه قبل أي إجراء حساس.": {
+    "en": "Admin without two-step verification — enable it before any sensitive action.",
+    "ur": "دو مرحلہ تصدیق کے بغیر ایڈمن — کسی بھی حساس اقدام سے پہلے اسے فعال کریں۔",
+    "hi": "दो-चरण सत्यापन के बिना एडमिन — किसी भी संवेदनशील कार्रवाई से पहले इसे सक्षम करें।",
+    "bn": "দুই ধাপ যাচাই ছাড়া অ্যাডমিন — যেকোনো সংবেদনশীল পদক্ষেপের আগে এটি চালু করুন।",
+    "fr": "Admin sans vérification en deux étapes — activez-la avant toute action sensible."
+  },
+  "أصدقاء للوصول للمستوى التالي": {
+    "en": "friends to reach the next level",
+    "ur": "اگلے درجے تک پہنچنے کے لیے دوست",
+    "hi": "अगले स्तर तक पहुँचने के लिए मित्र",
+    "bn": "পরবর্তী স্তরে পৌঁছাতে বন্ধু",
+    "fr": "amis pour atteindre le niveau suivant"
+  },
+  "إلغاء التحديد": {
+    "en": "Clear selection",
+    "ur": "انتخاب ختم کریں",
+    "hi": "चयन हटाएँ",
+    "bn": "নির্বাচন বাতিল করুন",
+    "fr": "Effacer la sélection"
+  },
+  "إلغاء حظر المحدد": {
+    "en": "Unblock selected",
+    "ur": "منتخب کا بلاک ختم کریں",
+    "hi": "चयनित को अनब्लॉक करें",
+    "bn": "নির্বাচিতদের আনব্লক করুন",
+    "fr": "Débloquer la sélection"
+  },
+  "اكتب اسم القسم... (مثال: مستخدمون، بلاغات، تقارير)": {
+    "en": "Type a section name... (e.g. users, reports, analytics)",
+    "ur": "سیکشن کا نام لکھیں... (مثلاً: صارفین، رپورٹس، تجزیات)",
+    "hi": "अनुभाग का नाम लिखें... (जैसे: उपयोगकर्ता, रिपोर्ट, विश्लेषण)",
+    "bn": "বিভাগের নাম লিখুন... (যেমন: ব্যবহারকারী, রিপোর্ট, বিশ্লেষণ)",
+    "fr": "Saisissez un nom de section... (ex. : utilisateurs, signalements, rapports)"
+  },
+  "الأخيرة": {
+    "en": "Latest",
+    "ur": "تازہ ترین",
+    "hi": "नवीनतम",
+    "bn": "সর্বশেষ",
+    "fr": "Derniers"
+  },
+  "الأدوار الحالية في الخادم: أدمن/مستخدم فقط. أدوار أدق (مشرف/دعم/عرض فقط) تحتاج تغييرًا في الخادم ولا تُدّعى هنا قبل تنفيذها.": {
+    "en": "Current server roles: admin/user only. Finer roles (moderator/support/view-only) need a server change and are not claimed here before they exist.",
+    "ur": "سرور پر موجودہ کردار: صرف ایڈمن/صارف۔ باریک کردار (نگران/معاونت/صرف دیکھنا) سرور تبدیلی چاہتے ہیں اور نافذ ہونے سے پہلے یہاں دعویٰ نہیں کیے جاتے۔",
+    "hi": "वर्तमान सर्वर भूमिकाएँ: केवल एडमिन/उपयोगकर्ता। सूक्ष्म भूमिकाओं (मॉडरेटर/सहायता/केवल-देखें) के लिए सर्वर परिवर्तन चाहिए और लागू होने से पहले यहाँ दावा नहीं किया जाता।",
+    "bn": "সার্ভারে বর্তমান ভূমিকা: শুধু অ্যাডমিন/ব্যবহারকারী। সূক্ষ্ম ভূমিকা (মডারেটর/সাপোর্ট/শুধু-দেখা) সার্ভার পরিবর্তন চায় এবং কার্যকর হওয়ার আগে এখানে দাবি করা হয় না।",
+    "fr": "Rôles actuels sur le serveur : admin/utilisateur uniquement. Des rôles plus fins (modérateur/support/lecture seule) exigent un changement serveur et ne sont pas revendiqués ici avant leur mise en œuvre."
+  },
+  "الحظر لا يكون جماعيًا ولا تلقائيًا أبدًا — قرار فردي مؤكد فقط.": {
+    "en": "Blocking is never bulk or automatic — only a confirmed individual decision.",
+    "ur": "بلاک کبھی اجتماعی یا خودکار نہیں ہوتا — صرف تصدیق شدہ انفرادی فیصلہ۔",
+    "hi": "ब्लॉक कभी सामूहिक या स्वचालित नहीं होता — केवल पुष्ट व्यक्तिगत निर्णय।",
+    "bn": "ব্লক কখনোই গণ বা স্বয়ংক্রিয় নয় — শুধু নিশ্চিত ব্যক্তিগত সিদ্ধান্ত।",
+    "fr": "Le blocage n'est jamais collectif ni automatique — uniquement une décision individuelle confirmée."
+  },
+  "الخط الزمني": {
+    "en": "Timeline",
+    "ur": "ٹائم لائن",
+    "hi": "समयरेखा",
+    "bn": "টাইমলাইন",
+    "fr": "Chronologie"
+  },
+  "العنوان طويل جدًا (120 حرفًا كحد أقصى)": {
+    "en": "Title is too long (120 characters max)",
+    "ur": "عنوان بہت طویل ہے (زیادہ سے زیادہ 120 حروف)",
+    "hi": "शीर्षक बहुत लंबा है (अधिकतम 120 वर्ण)",
+    "bn": "শিরোনাম খুব লম্বা (সর্বোচ্চ ১২০ অক্ষর)",
+    "fr": "Titre trop long (120 caractères max)"
+  },
+  "القدرة": {
+    "en": "Capability",
+    "ur": "صلاحیت",
+    "hi": "क्षमता",
+    "bn": "সক্ষমতা",
+    "fr": "Capacité"
+  },
+  "المؤشرات للمراجعة البشرية فقط — لا حظر ولا عقوبة تلقائية.": {
+    "en": "Indicators are for human review only — no automatic blocking or penalty.",
+    "ur": "اشارے صرف انسانی جائزے کے لیے ہیں — کوئی خودکار بلاک یا سزا نہیں۔",
+    "hi": "संकेत केवल मानव समीक्षा के लिए हैं — कोई स्वचालित ब्लॉक या दंड नहीं।",
+    "bn": "সূচকগুলো শুধু মানব পর্যালোচনার জন্য — স্বয়ংক্রিয় ব্লক বা শাস্তি নয়।",
+    "fr": "Les indicateurs sont réservés à l'examen humain — aucun blocage ni sanction automatique."
+  },
+  "المزايدة على الإعلان": {
+    "en": "Bidding on the listing",
+    "ur": "اشتہار پر بولی",
+    "hi": "विज्ञापन पर बोली",
+    "bn": "বিজ্ঞাপনে বিড করা",
+    "fr": "Enchère sur l'annonce"
+  },
+  "النطاق": {
+    "en": "Scope",
+    "ur": "دائرہ",
+    "hi": "दायरा",
+    "bn": "পরিধি",
+    "fr": "Périmètre"
+  },
+  "النطاق: كل الدول": {
+    "en": "Scope: all countries",
+    "ur": "دائرہ: تمام ممالک",
+    "hi": "दायरा: सभी देश",
+    "bn": "পরিধি: সব দেশ",
+    "fr": "Périmètre : tous les pays"
+  },
+  "الوصف طويل جدًا (4000 حرف كحد أقصى)": {
+    "en": "Description is too long (4000 characters max)",
+    "ur": "تفصیل بہت طویل ہے (زیادہ سے زیادہ 4000 حروف)",
+    "hi": "विवरण बहुत लंबा है (अधिकतम 4000 वर्ण)",
+    "bn": "বিবরণ খুব লম্বা (সর্বোচ্চ ৪০০০ অক্ষর)",
+    "fr": "Description trop longue (4000 caractères max)"
+  },
+  "انتهاء توثيق الهوية": {
+    "en": "Identity verification expiry",
+    "ur": "شناختی تصدیق کی میعاد ختم",
+    "hi": "पहचान सत्यापन समाप्ति",
+    "bn": "পরিচয় যাচাইয়ের মেয়াদ শেষ",
+    "fr": "Expiration de la vérification d'identité"
+  },
+  "انشر طلب شراء": {
+    "en": "Post a buy request",
+    "ur": "خریداری کی درخواست شائع کریں",
+    "hi": "खरीद अनुरोध प्रकाशित करें",
+    "bn": "ক্রয়ের অনুরোধ প্রকাশ করুন",
+    "fr": "Publier une demande d'achat"
+  },
+  "بحث بالإجراء أو الأدمن أو الهدف...": {
+    "en": "Search by action, admin or target...",
+    "ur": "عمل، ایڈمن یا ہدف سے تلاش کریں...",
+    "hi": "कार्रवाई, एडमिन या लक्ष्य से खोजें...",
+    "bn": "কর্ম, অ্যাডমিন বা লক্ষ্য দিয়ে খুঁজুন...",
+    "fr": "Rechercher par action, admin ou cible..."
+  },
+  "بحث بالاسم أو البريد...": {
+    "en": "Search by name or email...",
+    "ur": "نام یا ای میل سے تلاش کریں...",
+    "hi": "नाम या ईमेल से खोजें...",
+    "bn": "নাম বা ইমেইল দিয়ে খুঁজুন...",
+    "fr": "Rechercher par nom ou e-mail..."
+  },
+  "بحث سريع": {
+    "en": "Quick search",
+    "ur": "فوری تلاش",
+    "hi": "त्वरित खोज",
+    "bn": "দ্রুত খোঁজা",
+    "fr": "Recherche rapide"
+  },
+  "بحث سريع في الأقسام": {
+    "en": "Quick section search",
+    "ur": "سیکشنز میں فوری تلاش",
+    "hi": "अनुभागों में त्वरित खोज",
+    "bn": "বিভাগে দ্রুত খোঁজা",
+    "fr": "Recherche rapide dans les sections"
+  },
+  "بحث في السجلات": {
+    "en": "Search logs",
+    "ur": "لاگز میں تلاش",
+    "hi": "लॉग में खोजें",
+    "bn": "লগে খুঁজুন",
+    "fr": "Rechercher dans les journaux"
+  },
+  "بحث في الفريق": {
+    "en": "Search the team",
+    "ur": "ٹیم میں تلاش",
+    "hi": "टीम में खोजें",
+    "bn": "দলে খুঁজুন",
+    "fr": "Rechercher dans l'équipe"
+  },
+  "بقي": {
+    "en": "remaining",
+    "ur": "باقی",
+    "hi": "शेष",
+    "bn": "বাকি",
+    "fr": "restant"
+  },
+  "تجاوزت الحد الأقصى للإجراء الجماعي (50)": {
+    "en": "You exceeded the bulk action limit (50)",
+    "ur": "آپ اجتماعی عمل کی حد (50) سے تجاوز کر گئے",
+    "hi": "आप सामूहिक कार्रवाई सीमा (50) से आगे बढ़ गए",
+    "bn": "আপনি গণ কর্মের সীমা (৫০) অতিক্রম করেছেন",
+    "fr": "Vous avez dépassé la limite d'action groupée (50)"
+  },
+  "تحديد": {
+    "en": "Select",
+    "ur": "منتخب کریں",
+    "hi": "चयन करें",
+    "bn": "নির্বাচন করুন",
+    "fr": "Sélectionner"
+  },
+  "تخطَّ إلى المحتوى": {
+    "en": "Skip to content",
+    "ur": "مواد پر جائیں",
+    "hi": "सामग्री पर जाएँ",
+    "bn": "বিষয়বস্তুতে যান",
+    "fr": "Aller au contenu"
+  },
+  "تصغير الصورة": {
+    "en": "Zoom out image",
+    "ur": "تصویر چھوٹی کریں",
+    "hi": "छवि छोटी करें",
+    "bn": "ছবি ছোট করুন",
+    "fr": "Réduire l'image"
+  },
+  "تصفح كل الإعلانات": {
+    "en": "Browse all listings",
+    "ur": "تمام اشتہارات دیکھیں",
+    "hi": "सभी विज्ञापन देखें",
+    "bn": "সব বিজ্ঞাপন দেখুন",
+    "fr": "Parcourir toutes les annonces"
+  },
+  "تصفية القائمة": {
+    "en": "Filter the list",
+    "ur": "فہرست فلٹر کریں",
+    "hi": "सूची फ़िल्टर करें",
+    "bn": "তালিকা ফিল্টার করুন",
+    "fr": "Filtrer la liste"
+  },
+  "تصفية القائمة...": {
+    "en": "Filter the list...",
+    "ur": "فہرست فلٹر کریں...",
+    "hi": "सूची फ़िल्टर करें...",
+    "bn": "তালিকা ফিল্টার করুন...",
+    "fr": "Filtrer la liste..."
+  },
+  "تعذر إرسال رابط الاستعادة، حاول مرة أخرى": {
+    "en": "Could not send the recovery link, try again",
+    "ur": "بحالی لنک بھیجا نہ جا سکا، دوبارہ کوشش کریں",
+    "hi": "पुनर्प्राप्ति लिंक नहीं भेजा जा सका, फिर प्रयास करें",
+    "bn": "পুনরুদ্ধার লিঙ্ক পাঠানো যায়নি, আবার চেষ্টা করুন",
+    "fr": "Impossible d'envoyer le lien de récupération, réessayez"
+  },
+  "تم تنفيذ": {
+    "en": "Executed",
+    "ur": "نافذ ہوا",
+    "hi": "निष्पादित",
+    "bn": "কার্যকর হয়েছে",
+    "fr": "Exécuté"
+  },
+  "توثيق المحدد": {
+    "en": "Verify selected",
+    "ur": "منتخب کی تصدیق کریں",
+    "hi": "चयनित सत्यापित करें",
+    "bn": "নির্বাচিতদের যাচাই করুন",
+    "fr": "Vérifier la sélection"
+  },
+  "جرّب توسيع البحث أو فعّل تنبيهًا ليصلك جديد الإعلانات المطابقة": {
+    "en": "Try widening your search or enable an alert for new matching listings",
+    "ur": "تلاش وسیع کریں یا نئے مماثل اشتہارات کے لیے الرٹ فعال کریں",
+    "hi": "खोज बढ़ाएँ या नए मिलते विज्ञापनों के लिए अलर्ट चालू करें",
+    "bn": "খোঁজা প্রসারিত করুন বা নতুন মিল বিজ্ঞাপনের জন্য সতর্কতা চালু করুন",
+    "fr": "Essayez d'élargir votre recherche ou activez une alerte pour les nouvelles annonces correspondantes"
+  },
+  "حظر هذا المستخدم؟": {
+    "en": "Block this user?",
+    "ur": "اس صارف کو بلاک کریں؟",
+    "hi": "इस उपयोगकर्ता को ब्लॉक करें?",
+    "bn": "এই ব্যবহারকারীকে ব্লক করবেন?",
+    "fr": "Bloquer cet utilisateur ?"
+  },
+  "حظر هذا المستخدم؟ قرار فردي يُسجل في سجل الإدارة ويمكن التراجع عنه.": {
+    "en": "Block this user? An individual decision recorded in the admin log, and it can be undone.",
+    "ur": "اس صارف کو بلاک کریں؟ انفرادی فیصلہ جو ایڈمن لاگ میں درج ہوتا ہے اور واپس لیا جا سکتا ہے۔",
+    "hi": "इस उपयोगकर्ता को ब्लॉक करें? व्यक्तिगत निर्णय जो एडमिन लॉग में दर्ज होता है और वापस लिया जा सकता है।",
+    "bn": "এই ব্যবহারকারীকে ব্লক করবেন? ব্যক্তিগত সিদ্ধান্ত যা অ্যাডমিন লগে রেকর্ড হয় এবং ফেরত নেওয়া যায়।",
+    "fr": "Bloquer cet utilisateur ? Une décision individuelle consignée dans le journal admin, et réversible."
+  },
+  "حفظ العرض": {
+    "en": "Save view",
+    "ur": "منظر محفوظ کریں",
+    "hi": "दृश्य सहेजें",
+    "bn": "ভিউ সংরক্ষণ করুন",
+    "fr": "Enregistrer la vue"
+  },
+  "رادار فجوات السوق": {
+    "en": "Market gap radar",
+    "ur": "مارکیٹ خلا ریڈار",
+    "hi": "बाज़ार अंतर रडार",
+    "bn": "বাজার ফাঁক রাডার",
+    "fr": "Radar des écarts du marché"
+  },
+  "طلب بلا عرض: بحث بلا نتائج وطلبات شراء مقابل الإعلانات النشطة، لكل دولة وفئة ومدينة": {
+    "en": "Demand without supply: zero-result searches and buy requests versus active listings, per country, category and city",
+    "ur": "عرض کے بغیر طلب: صفر نتائج تلاش اور خریداری درخواستیں بمقابلہ فعال اشتہارات، ہر ملک، زمرہ اور شہر کے لیے",
+    "hi": "आपूर्ति के बिना माँग: शून्य-परिणाम खोज और खरीद अनुरोध बनाम सक्रिय विज्ञापन, प्रति देश, श्रेणी और शहर",
+    "bn": "সরবরাহ ছাড়া চাহিদা: শূন্য-ফলাফল খোঁজা ও ক্রয়ের অনুরোধ বনাম সক্রিয় বিজ্ঞাপন, প্রতি দেশ, বিভাগ ও শহর",
+    "fr": "Demande sans offre : recherches sans résultat et demandes d'achat face aux annonces actives, par pays, catégorie et ville"
+  },
+  "عارض الصور": {
+    "en": "Image viewer",
+    "ur": "تصویر دیکھنے والا",
+    "hi": "छवि दर्शक",
+    "bn": "ছবি দর্শক",
+    "fr": "Visionneuse d'images"
+  },
+  "عارض النموذج ثلاثي الأبعاد": {
+    "en": "3D model viewer",
+    "ur": "3D ماڈل دیکھنے والا",
+    "hi": "3D मॉडल दर्शक",
+    "bn": "3D মডেল দর্শক",
+    "fr": "Visionneuse de modèle 3D"
+  },
+  "عمليات بحث أخيرة": {
+    "en": "Recent searches",
+    "ur": "حالیہ تلاشیں",
+    "hi": "हाल की खोजें",
+    "bn": "সাম্প্রতিক খোঁজা",
+    "fr": "Recherches récentes"
+  },
+  "غير مدعوم في هذا المتصفح": {
+    "en": "Not supported in this browser",
+    "ur": "اس براؤزر میں تعاون یافتہ نہیں",
+    "hi": "इस ब्राउज़र में समर्थित नहीं",
+    "bn": "এই ব্রাউজারে সমর্থিত নয়",
+    "fr": "Non pris en charge dans ce navigateur"
+  },
+  "قرار فردي يُسجل في سجل الإدارة ويمكن التراجع عنه بإلغاء الحظر.": {
+    "en": "An individual decision recorded in the admin log; it can be undone by unblocking.",
+    "ur": "انفرادی فیصلہ جو ایڈمن لاگ میں درج ہوتا ہے؛ بلاک ختم کر کے واپس لیا جا سکتا ہے۔",
+    "hi": "व्यक्तिगत निर्णय जो एडमिन लॉग में दर्ज होता है; अनब्लॉक करके वापस लिया जा सकता है।",
+    "bn": "ব্যক্তিগত সিদ্ধান্ত যা অ্যাডমিন লগে রেকর্ড হয়; আনব্লক করে ফেরত নেওয়া যায়।",
+    "fr": "Une décision individuelle consignée dans le journal admin ; réversible en débloquant."
+  },
+  "لا توجد صفوف مؤهلة لهذا الإجراء": {
+    "en": "No rows eligible for this action",
+    "ur": "اس عمل کے لیے کوئی اہل قطار نہیں",
+    "hi": "इस कार्रवाई के लिए कोई योग्य पंक्ति नहीं",
+    "bn": "এই কর্মের জন্য যোগ্য সারি নেই",
+    "fr": "Aucune ligne éligible à cette action"
+  },
+  "مؤشرات مراجعة (لا إجراء تلقائي)": {
+    "en": "Review indicators (no automatic action)",
+    "ur": "جائزہ اشارے (کوئی خودکار عمل نہیں)",
+    "hi": "समीक्षा संकेत (कोई स्वचालित कार्रवाई नहीं)",
+    "bn": "পর্যালোচনা সূচক (স্বয়ংক্রিয় কর্ম নয়)",
+    "fr": "Indicateurs d'examen (aucune action automatique)"
+  },
+  "محدد": {
+    "en": "selected",
+    "ur": "منتخب",
+    "hi": "चयनित",
+    "bn": "নির্বাচিত",
+    "fr": "sélectionné"
+  },
+  "مدعو": {
+    "en": "invited",
+    "ur": "مدعو",
+    "hi": "आमंत्रित",
+    "bn": "আমন্ত্রিত",
+    "fr": "invité"
+  },
+  "مستخدم؟ سيُسجل كل إجراء في سجل الإدارة.": {
+    "en": "users? Every action will be recorded in the admin log.",
+    "ur": "صارفین؟ ہر عمل ایڈمن لاگ میں درج ہوگا۔",
+    "hi": "उपयोगकर्ता? हर कार्रवाई एडमिन लॉग में दर्ज होगी।",
+    "bn": "ব্যবহারকারী? প্রতিটি কর্ম অ্যাডমিন লগে রেকর্ড হবে।",
+    "fr": "utilisateurs ? Chaque action sera consignée dans le journal admin."
+  },
+  "مسح كل الفلاتر": {
+    "en": "Clear all filters",
+    "ur": "تمام فلٹرز صاف کریں",
+    "hi": "सभी फ़िल्टर हटाएँ",
+    "bn": "সব ফিল্টার মুছুন",
+    "fr": "Effacer tous les filtres"
+  },
+  "مصفوفة الصلاحيات المفعّلة حاليًا": {
+    "en": "Currently enabled permissions matrix",
+    "ur": "فی الحال فعال اجازتوں کا میٹرکس",
+    "hi": "वर्तमान में सक्षम अनुमतियों का मैट्रिक्स",
+    "bn": "বর্তমানে সক্রিয় অনুমতির ম্যাট্রিক্স",
+    "fr": "Matrice des autorisations actuellement activées"
+  },
+  "معزول على دولة": {
+    "en": "Isolated to one country",
+    "ur": "ایک ملک تک محدود",
+    "hi": "एक देश तक सीमित",
+    "bn": "একটি দেশে সীমাবদ্ধ",
+    "fr": "Isolé à un seul pays"
+  },
+  "مقابل": {
+    "en": "versus",
+    "ur": "بمقابلہ",
+    "hi": "बनाम",
+    "bn": "বনাম",
+    "fr": "contre"
+  },
+  "مقارنة النصف الحالي بالنصف السابق من الفترة": {
+    "en": "Comparing the current half with the previous half of the period",
+    "ur": "موجودہ نصف کا پچھلے نصف سے موازنہ",
+    "hi": "वर्तमान आधे की पिछली अवधि के आधे से तुलना",
+    "bn": "বর্তমান অর্ধেকের সাথে আগের অর্ধেকের তুলনা",
+    "fr": "Comparaison de la moitié actuelle avec la moitié précédente de la période"
+  },
+  "نبّهني عند توفر إعلان مطابق": {
+    "en": "Alert me when a matching listing appears",
+    "ur": "مماثل اشتہار آنے پر مجھے مطلع کریں",
+    "hi": "मिलता विज्ञापन आने पर मुझे सूचित करें",
+    "bn": "মিল বিজ্ঞাপন এলে আমাকে জানান",
+    "fr": "M'alerter quand une annonce correspondante apparaît"
+  },
+  "نتائج:": {
+    "en": "Results:",
+    "ur": "نتائج:",
+    "hi": "परिणाम:",
+    "bn": "ফলাফল:",
+    "fr": "Résultats :"
+  },
+  "وسّع البحث": {
+    "en": "Widen search",
+    "ur": "تلاش وسیع کریں",
+    "hi": "खोज बढ़ाएँ",
+    "bn": "খোঁজা প্রসারিত করুন",
+    "fr": "Élargir la recherche"
+  },
+  "وفّر": {
+    "en": "Save",
+    "ur": "بچت کریں",
+    "hi": "बचाएँ",
+    "bn": "সাশ্রয় করুন",
+    "fr": "Économisez"
+  },
+  "الأسرع ردًا": {
+    "en": "Fastest responders",
+    "ur": "تیز ترین جواب دینے والے",
+    "hi": "सबसे तेज़ जवाब देने वाले",
+    "bn": "দ্রুততম উত্তরদাতা",
+    "fr": "Réponses les plus rapides"
   }
 }
