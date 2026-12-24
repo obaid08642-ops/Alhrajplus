@@ -50,33 +50,86 @@ const ARABIC_DIGIT_MAP = Object.freeze({
     "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9",
 });
 
+// Decimal-digit blocks beyond Arabic/Persian/fullwidth (Devanagari,
+// Bengali, Thai, mathematical digits, ...): each block is 0-9 in order.
+const DIGIT_BLOCKS = [
+    0x0660, 0x06f0, 0x07c0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66,
+    0x0be6, 0x0c66, 0x0ce6, 0x0d66, 0x0de6, 0x0e50, 0x0ed0, 0x0f20,
+    0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90,
+    0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0,
+    0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0, 0x10d30, 0x11066, 0x110f0,
+    0x11136, 0x111d0, 0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0,
+    0x11730, 0x118e0, 0x11950, 0x11c50, 0x11d50, 0x11da0, 0x11f50,
+    0x16a60, 0x16ac0, 0x16b50, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec,
+    0x1d7f6, 0x1e140, 0x1e2f0,
+];
+function digitValue(ch) {
+    if (ch in ARABIC_DIGIT_MAP) return ARABIC_DIGIT_MAP[ch];
+    const code = ch.codePointAt(0);
+    if (code >= 0x30 && code <= 0x39) return ch;
+    for (const base of DIGIT_BLOCKS) {
+        if (code >= base && code <= base + 9) return String(code - base);
+    }
+    return null;
+}
+
 function cleanRawPhone(raw) {
     if (typeof raw === "number") {
-        if (!Number.isFinite(raw)) return "";
+        // A decimal/negative number is not a phone number; harvesting
+        // its digits dials a wrong subscriber.
+        if (!Number.isInteger(raw) || raw < 0) return "";
         raw = String(raw);
     }
-    if (typeof raw !== "string" || raw.length > 128) return "";
+    if (typeof raw === "bigint") {
+        if (raw < 0n || raw >= 10n ** 16n) return "";
+        raw = String(raw);
+    }
+    if (typeof raw !== "string") return "";
+    // Long pasted padding must not exhaust the length cap before the
+    // number itself is even looked at.
+    raw = raw.trim();
+    if (!raw || raw.length > 128) return "";
+    // Documented double country code "+966+966510510455": collapse a
+    // repeated dial code written with its own plus.
+    const compact = raw.replace(/[\s\-.()\u2010-\u2015]/g, "");
+    const doubled = compact.match(/^\+(\d+)\+(\d+)$/);
+    if (doubled && doubled[2].startsWith(doubled[1])
+        && DIAL_CODES.includes(doubled[1])) {
+        raw = "+" + doubled[2];
+    }
     // A trailing extension ("... ext 123", "... <arabic-ext> 123") is not part of
     // the subscriber number; concatenating its digits dials a wrong number.
-    const main = raw.replace(/(?:ext\.?|extension|\u062a\u062d\u0648\u064a\u0644\u0629|\u062f\u0627\u062e\u0644\u064a)\s*[:#]?\s*[0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]+\s*$/i, "");
+    const main = raw.replace(/(?:;ext=|ext\.?|extension|x|\u062a\u062d\u0648\u064a\u0644\u0629|\u062f\u0627\u062e\u0644\u064a)\s*[:#]?\s*[0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]+\s*$/i, "");
     // Anything beyond digits and plain phone punctuation means this is
     // not a plain phone number (vanity text, pasted labels, control
     // characters, "#" / "*" / ";" pause codes); never harvest its digits.
-    if (/[^0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19 \t\u00a0\-.()+]/.test(main)) return "";
+    // Pasted numbers arrive with newlines/unicode spaces/dashes; any
+    // other character (or an unmapped decimal digit, whose value we
+    // cannot know) means this is not a plain phone number.
+    let depth = 0;
+    for (const ch of main) {
+        if (digitValue(ch) !== null) continue;
+        if (/[\s\-.()+\u2010-\u2015]/.test(ch)) {
+            if (ch === "(") depth += 1;
+            if (ch === ")") depth -= 1;
+            if (depth < 0) return "";
+            continue;
+        }
+        return "";
+    }
+    if (depth !== 0) return "";
     // A "+" is only the international prefix: at most one, before any digit.
     const plusAt = main.indexOf("+");
     if (plusAt !== -1 && (main.indexOf("+", plusAt + 1) !== -1
-        || /[0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/.test(main.slice(0, plusAt)))) return "";
+        || [...main.slice(0, plusAt)].some((ch) => digitValue(ch) !== null))) return "";
     return main;
 }
 
 function digitsOnly(input) {
-    let s = input;
     let out = "";
-    for (const ch of s) {
-        if (ch in ARABIC_DIGIT_MAP) out += ARABIC_DIGIT_MAP[ch];
-        else if (ch >= "0" && ch <= "9") out += ch;
-        else if (ch >= "０" && ch <= "９") out += String(ch.charCodeAt(0) - 0xFF10);
+    for (const ch of input) {
+        const digit = digitValue(ch);
+        if (digit !== null) out += digit;
     }
     return out;
 }
@@ -128,9 +181,11 @@ export function normalizePhone(raw, countryCode = "") {
 
     // Step 4: if no dial code detected, fall back to the user's country code
     if (!detectedDial && countryCode) {
-        const dc = typeof countryCode === "string" && countryCode.length <= 16
-            && /^[A-Za-z]{2}$/.test(countryCode.trim())
-            ? COUNTRY_DIAL[countryCode.trim().toUpperCase()]
+        const cc = typeof countryCode === "string"
+            ? countryCode.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\u061c\ufeff]/g, "").trim()
+            : "";
+        const dc = cc.length <= 16 && /^[A-Za-z]{2}$/.test(cc)
+            ? COUNTRY_DIAL[cc.toUpperCase()]
             : undefined;
         if (dc) {
             detectedDial = dc;
@@ -154,17 +209,24 @@ export function whatsappLink(rawPhone, message = "", countryCode = "") {
     const norm = normalizePhone(rawPhone, countryCode);
     if (!norm) return "";
     const digits = norm.replace(/^\+/, "");
-    // Only a real string is a message; a lone surrogate would make
-    // encodeURIComponent throw URIError, so replace unpaired surrogates.
-    const text = typeof message === "string"
-        ? message.replace(/[\uD800-\uDFFF]/g, (ch, offset, whole) => {
-            const code = ch.charCodeAt(0);
-            const paired = code <= 0xDBFF
-                ? whole.charCodeAt(offset + 1) >= 0xDC00 && whole.charCodeAt(offset + 1) <= 0xDFFF
-                : whole.charCodeAt(offset - 1) >= 0xD800 && whole.charCodeAt(offset - 1) <= 0xDBFF;
-            return paired ? ch : "\uFFFD";
-        }).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").slice(0, 1000)
-        : "";
+    // Only a real string is a message. Collect at most 1000 code units
+    // without scanning a huge paste whole, without splitting a
+    // surrogate pair at the cap (encodeURIComponent threw URIError),
+    // and without bidi/ALM/tag spoof chars; lone surrogates become
+    // U+FFFD. ZWNJ/ZWJ/LRM/RLM stay (legitimate in RTL text).
+    let text = "";
+    if (typeof message === "string") {
+        let scanned = 0;
+        for (const ch of message) {
+            if (text.length + ch.length > 1000 || scanned > 20000) break;
+            scanned += ch.length;
+            const code = ch.codePointAt(0);
+            if (code >= 0xd800 && code <= 0xdfff) { text += "\ufffd"; continue; }
+            if ((code < 0x20 && ch !== "\n" && ch !== "\t") || code === 0x7f) continue;
+            if (/[\u200b\u202a-\u202e\u2066-\u2069\u061c\ufeff\u{e0000}-\u{e007f}]/u.test(ch)) continue;
+            text += ch;
+        }
+    }
     const m = text ? `?text=${encodeURIComponent(text)}` : "";
     return `https://wa.me/${digits}${m}`;
 }

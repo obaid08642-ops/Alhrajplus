@@ -24,19 +24,35 @@ function getCtx() {
     // forever: drop it and create a fresh one on this call.
     if (_ctx && (!usableCtx(_ctx) || ctxState(_ctx) === "closed")) _ctx = null;
     if (_ctx) return _ctx;
-    let C;
-    try { C = window.AudioContext || window.webkitAudioContext; }
+    // Try both constructors: a present-but-broken AudioContext (throws on
+    // construction, or is created already closed) must not shadow a
+    // working webkitAudioContext fallback forever.
+    let ctors;
+    try { ctors = [window.AudioContext, window.webkitAudioContext]; }
     catch (_) { return null; }
-    if (!C) return null;
-    let created = null;
-    try { created = new C(); } catch (_) { created = null; }
-    // Cache only a usable context; a broken one is retried next call.
-    _ctx = usableCtx(created) ? created : null;
-    return _ctx;
+    for (const C of ctors) {
+        if (typeof C !== "function") continue;
+        let created = null;
+        try { created = new C(); } catch (_) { created = null; }
+        // Cache only a usable, non-closed context; a broken one is
+        // retried (via the next constructor) instead of silencing us.
+        if (usableCtx(created) && ctxState(created) !== "closed") {
+            _ctx = created;
+            return _ctx;
+        }
+    }
+    return null;
 }
 
 function vibrateOnce() {
     try {
+        // Respect an explicit reduced-motion preference for the haptic
+        // buzz; the audible tone is unaffected.
+        try {
+            if (typeof window !== "undefined" &&
+                typeof window.matchMedia === "function" &&
+                window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        } catch (_) {}
         if (navigator.vibrate && document.visibilityState === "visible") {
             navigator.vibrate([40, 60, 40]);
         }
@@ -58,7 +74,12 @@ export function playNotificationSound(opts = {}) {
                 if (resumed && typeof resumed.catch === "function") resumed.catch(() => {});
             } catch (_) {}
         }
-        const options = opts && typeof opts === "object" && !Array.isArray(opts) ? opts : {};
+        // Array.isArray throws on a revoked Proxy: malformed options must
+        // fall back to defaults, not silence the sound entirely.
+        let options = {};
+        try {
+            if (opts && typeof opts === "object" && !Array.isArray(opts)) options = opts;
+        } catch (_) { options = {}; }
         // Read each option in isolation: a throwing getter falls back to
         // the default for that option instead of silencing the sound.
         let rawVolume, variant;
@@ -70,8 +91,25 @@ export function playNotificationSound(opts = {}) {
         // exponentialRampToValueAtTime rejects 0/NaN, so a muted volume
         // skips the tones entirely instead of throwing mid-arpeggio.
         if (vol <= 0) { vibrateOnce(); return; }
-        // E5, A5, C#6 — pleasing major-triad arpeggio.
-        const tones = variant === "alert" ? [659.25, 880, 1108.73] : [659.25, 880, 1108.73];
+        // Normalize the variant so " ALERT " or a zero-width/bidi mark
+        // inside the word still selects the alert pattern instead of
+        // silently degrading to the ding.
+        const kind = typeof variant === "string"
+            ? variant.slice(0, 32)
+                .replace(/[\u0000-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, "")
+                .trim().toLowerCase()
+            : "";
+        // Ding: E5, A5, C#6 — pleasing major-triad arpeggio. Alert sits a
+        // third higher (A5, C#6, E6) so the two are actually distinct.
+        const tones = kind === "alert" ? [880, 1108.73, 1318.51] : [659.25, 880, 1108.73];
+        // A missing/throwing destination would make every tone fail at
+        // connect() after creating its nodes; bail to vibration only.
+        let destination;
+        try { destination = ctx.destination; } catch (_) { destination = null; }
+        if (!destination || (typeof destination !== "object" && typeof destination !== "function")) {
+            vibrateOnce();
+            return;
+        }
         let now;
         try { now = ctx.currentTime; } catch (_) { now = NaN; }
         const base = typeof now === "number" && Number.isFinite(now) && now >= 0 ? now : 0;
@@ -88,7 +126,7 @@ export function playNotificationSound(opts = {}) {
                 g.gain.exponentialRampToValueAtTime(vol, t0 + 0.018);
                 g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
                 o.connect(g);
-                g.connect(ctx.destination);
+                g.connect(destination);
                 // Release nodes after playback instead of retaining them.
                 try {
                     o.onended = () => {

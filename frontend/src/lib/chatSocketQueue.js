@@ -25,6 +25,33 @@ const MAX_EVENT_TYPE_LENGTH = 128;
 const MAX_EVENT_ID_LENGTH = 256;
 const EVENT_TYPE_PATTERN = /^[A-Za-z0-9_.:-]+$/;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+const MAX_BIGINT_ID = 10n ** 256n;
+const MAX_FREEZE_NODES = 10000;
+
+function safeIsArray(value) {
+    try { return Array.isArray(value); } catch (_) { return false; }
+}
+
+// Iterative deep freeze: a shallow freeze left nested payloads (ICE
+// candidates, call metadata) mutable after enqueue, so a caller could
+// still rewrite the queued replay. Bounded so a huge frame cannot
+// turn freezing into an unbounded walk.
+function deepFreeze(root) {
+    const stack = [root];
+    const seen = new Set();
+    let nodes = 0;
+    while (stack.length && nodes < MAX_FREEZE_NODES) {
+        const node = stack.pop();
+        if (!node || typeof node !== "object" || seen.has(node)) continue;
+        seen.add(node);
+        nodes += 1;
+        try {
+            for (const key of Object.keys(node)) stack.push(node[key]);
+            Object.freeze(node);
+        } catch (_) { /* a frozen snapshot is best-effort per node */ }
+    }
+    return root;
+}
 
 function safeGet(object, key) {
     try {
@@ -43,16 +70,31 @@ function eventType(value) {
 
 function idPart(value) {
     if (typeof value === "string") {
-        return value.length <= MAX_EVENT_ID_LENGTH && !CONTROL_CHARS.test(value)
-            ? value : "";
+        if (value.length > MAX_EVENT_ID_LENGTH || CONTROL_CHARS.test(value)) return "";
+        // Escape the key separator and bidi/zero-width/tag marks: a raw
+        // ":" made call_id "a:b"+to "c" collide with "a"+"b:c" (one
+        // distinct call event silently deduped away), and bidi marks
+        // let two different ids render as the same key. Plain ids
+        // (the healthy case) pass through byte-identical.
+        return value
+            .replace(/[%:\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,
+                (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`)
+            .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "%FFFD");
     }
     if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    // BigInt ids used to collapse to "" and dedupe against id-less
+    // events; keep them, bounded so String() cannot allocate hugely.
+    if (typeof value === "bigint" && value < MAX_BIGINT_ID && value > -MAX_BIGINT_ID) {
+        return String(value);
+    }
     return "";
 }
 
 /** A socket frame / outbound event must be a plain object with a string type. */
 export function isSocketEvent(value) {
-    return Boolean(value) && typeof value === "object" && !Array.isArray(value)
+    // Array.isArray throws on a revoked Proxy; a malformed frame must
+    // be rejected, not crash the socket handler.
+    return Boolean(value) && typeof value === "object" && !safeIsArray(value)
         && eventType(value) !== null;
 }
 
@@ -71,36 +113,80 @@ export function queuedEventKey(event) {
  * so a socket replay can never duplicate a chat message.
  */
 export function enqueueReplayable(queue, event) {
-    const current = Array.isArray(queue) ? queue : [];
+    const current = safeIsArray(queue) ? queue : [];
     const type = isSocketEvent(event) ? eventType(event) : null;
-    if (type === null || !REPLAYABLE_SOCKET_EVENTS.has(type)) return current;
+    // Check the private list, not the exported Set: Set.prototype.add
+    // .call() bypasses the locked own `add`, so a consumer could
+    // widen the exported set to "message" and start queueing chat
+    // text for socket replay (duplicate messages on reconnect).
+    if (type === null || !REPLAYABLE_TYPES.includes(type)) return current;
     const serialized = serializeSocketEvent(event);
     if (serialized === null) return current; // never queue poison
+    // The snapshot that will actually replay must carry the exact
+    // type that passed the replayable check above (getter TOCTOU).
+    let snapshot;
+    try { snapshot = JSON.parse(serialized); } catch (_) { return current; }
+    if (!snapshot || snapshot.type !== type) return current;
     // Bound the scan: anything older than the last MAX entries would
     // be sliced away by the cap below anyway.
-    const recent = current.length > MAX_QUEUED_SOCKET_EVENTS
-        ? current.slice(-MAX_QUEUED_SOCKET_EVENTS) : current;
+    let recent;
+    try {
+        recent = current.length > MAX_QUEUED_SOCKET_EVENTS
+            ? current.slice(-MAX_QUEUED_SOCKET_EVENTS) : current;
+    } catch (_) {
+        recent = [];
+    }
     const key = queuedEventKey(event);
-    const retained = recent.filter((item) => {
+    // Indexed, per-item guarded reads: an array with a throwing
+    // element getter (or a hostile Proxy) must drop that entry only,
+    // and retained entries are re-snapshotted deep-frozen instead of
+    // passing the caller's still-mutable objects through.
+    const retained = [];
+    let recentLength = 0;
+    try { recentLength = Math.min(recent.length, MAX_QUEUED_SOCKET_EVENTS); } catch (_) {}
+    for (let i = 0; i < recentLength; i += 1) {
+        let item;
+        try { item = recent[i]; } catch (_) { continue; }
         const itemType = isSocketEvent(item) ? eventType(item) : null;
-        if (itemType === null || !REPLAYABLE_SOCKET_EVENTS.has(itemType)) return false;
-        if (serializeSocketEvent(item) === null) return false;
-        return key === null || queuedEventKey(item) !== key;
-    });
-    // Frozen snapshot: mutating the caller's object after enqueue
-    // must not rewrite (or circular-poison) the queued replay.
-    const snapshot = Object.freeze(JSON.parse(serialized));
-    return [...retained, snapshot].slice(-MAX_QUEUED_SOCKET_EVENTS);
+        if (itemType === null || !REPLAYABLE_TYPES.includes(itemType)) continue;
+        const itemSerialized = serializeSocketEvent(item);
+        if (itemSerialized === null) continue;
+        if (key !== null && queuedEventKey(item) === key) continue;
+        try {
+            const itemSnapshot = JSON.parse(itemSerialized);
+            if (itemSnapshot && itemSnapshot.type === itemType) {
+                retained.push(deepFreeze(itemSnapshot));
+            }
+        } catch (_) {}
+    }
+    // Deep-frozen snapshot: mutating the caller's object (including
+    // nested payloads) after enqueue must not rewrite the replay.
+    return [...retained, deepFreeze(snapshot)].slice(-MAX_QUEUED_SOCKET_EVENTS);
 }
 
 /** JSON string for a valid event, or null instead of throwing. */
 export function serializeSocketEvent(event) {
-    if (!isSocketEvent(event)) return null;
+    if (!event || typeof event !== "object" || safeIsArray(event)) return null;
+    const expectedType = eventType(event);
+    if (expectedType === null) return null;
     try {
         const serialized = JSON.stringify(event);
         if (typeof serialized !== "string"
             || serialized.length > MAX_SOCKET_EVENT_BYTES
             || serialized.charAt(0) !== "{") return null;
+        // The cap is bytes, not UTF-16 code units: a frame of Arabic
+        // or emoji text passed the char check at up to ~4x the byte
+        // budget the socket layer budgeted for.
+        if (/[^\u0000-\u007f]/.test(serialized)
+            && typeof TextEncoder !== "undefined"
+            && new TextEncoder().encode(serialized).length > MAX_SOCKET_EVENT_BYTES) {
+            return null;
+        }
+        // TOCTOU: a type getter (or toJSON) that answers "read" to
+        // the checks and "message" to JSON.stringify must not smuggle
+        // a chat message into the replay queue.
+        const parsed = JSON.parse(serialized);
+        if (!parsed || typeof parsed !== "object" || parsed.type !== expectedType) return null;
         return serialized;
     } catch (_) {
         return null;

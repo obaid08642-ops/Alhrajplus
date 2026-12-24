@@ -35,12 +35,16 @@ function isProvider(value) {
 }
 
 function isToken(value, max) {
+    // Backend-issued opaque tokens are plain ASCII; bidi/tag/zero-width
+    // or C1 controls in a state/binder are spoofing, never a real token.
     return typeof value === "string" && value.length > 0
-        && value.length <= max && !/[\s\u0000-\u001f\u007f]/.test(value);
+        && value.length <= max
+        && !/[\s\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u.test(value);
 }
 
 function removeKey(key) {
-    try { sessionStorage.removeItem(key); } catch (_) {}
+    try { sessionStorage.removeItem(key); return true; }
+    catch (_) { return false; }
 }
 
 // Bounded read + parse: a poisoned/huge marker is removed, never
@@ -66,18 +70,27 @@ function readMarker(key, maxRaw) {
 // Same-site path only: an OAuth returnTo must never become an open
 // redirect, however it was supplied.
 export function sanitizeOAuthReturnTo(value) {
-    if (typeof value !== "string") return null;
+    if (typeof value !== "string" || value.length > 8192) return null;
     const path = value.trim();
     if (!path || path.length > 512) return null;
     if (!path.startsWith("/") || path.startsWith("//")
         || path.includes("\\")) return null;
-    if (/[\s<>"'\u0000-\u001f\u007f]/.test(path)) return null;
+    if (/[\s<>"'\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u.test(path)) return null;
+    if (/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(path)) return null;
+    // Dot segments (raw or %-encoded) let a later router normalize
+    // "/x/../login" or "/%2e%2e/auth" past the auth-loop check below,
+    // and %-encoded unreserved ASCII in the pathname ("/%6cogin")
+    // decodes downstream into a path this check never saw.
+    const pathname = path.split(/[?#]/, 1)[0];
+    if (/(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(pathname)) return null;
+    if (/%(?:2d|2e|30|31|32|33|34|35|36|37|38|39|41|42|43|44|45|46|47|48|49|4a|4b|4c|4d|4e|4f|50|51|52|53|54|55|56|57|58|59|5a|5f|61|62|63|64|65|66|67|68|69|6a|6b|6c|6d|6e|6f|70|71|72|73|74|75|76|77|78|79|7a|7e)/i.test(pathname)) return null;
     // Encoded slash/backslash/control can be decoded by a later
     // router into "//host" or a traversal: reject, do not decode.
     if (/%(?:2f|5c|00|01|02|03|04|05|06|07|08|09|0a|0b|0c|0d|0e|0f|10|11|12|13|14|15|16|17|18|19|1a|1b|1c|1d|1e|1f|7f)/i.test(path)) return null;
-    if (path.startsWith("/login") || path.startsWith("/register")
-        || path === "/auth" || path.startsWith("/auth/")
-        || path.startsWith("/auth?") || path.startsWith("/auth#")) return null;
+    const lower = path.toLowerCase();
+    if (lower.startsWith("/login") || lower.startsWith("/register")
+        || lower === "/auth" || lower.startsWith("/auth/")
+        || lower.startsWith("/auth?") || lower.startsWith("/auth#")) return null;
     return path;
 }
 
@@ -122,7 +135,9 @@ export function consumeOAuthPendingDestination(expectedProvider) {
     if (expectedProvider && provider !== expectedProvider) {
         return null;
     }
-    removeKey(KEY);
+    // If the marker cannot be removed it would stay replayable for the
+    // whole TTL: fail closed instead of accepting a reusable marker.
+    if (!removeKey(KEY)) return null;
     return sanitizeOAuthReturnTo(returnTo) || "/";
 }
 
@@ -140,7 +155,7 @@ export function consumeOAuthPending(expectedProvider) {
     }
     // A forged callback must not burn the legitimate marker.
     if (expectedProvider && provider !== expectedProvider) return false;
-    removeKey(KEY);
+    if (!removeKey(KEY)) return false;
     return true;
 }
 
@@ -173,6 +188,6 @@ export function consumeOAuthBinder(provider, expectedState) {
         return null;
     }
     if (state !== expectedState) return null;
-    removeKey(key);
+    if (!removeKey(key)) return null;
     return binder;
 }
