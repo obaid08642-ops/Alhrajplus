@@ -77,7 +77,7 @@ const strictBudget = (v) => {
     const n = Number(v.trim());
     return Number.isFinite(n) && n >= 0 && n <= 1000000000000 ? n : undefined;
 };
-const cleanKeywords = (v) => cleanText(v, 2000).split(/[,،]/)
+const cleanKeywords = (v) => cleanText(v, 2000).split(/[,\u060c]/)
     .map((k) => k.trim().slice(0, 50)).filter(Boolean).slice(0, 20);
 const pickLocationIds = (location) => {
     let ids = {};
