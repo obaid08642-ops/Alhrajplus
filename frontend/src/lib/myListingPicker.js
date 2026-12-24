@@ -24,7 +24,23 @@ const MAX_TITLE_LENGTH = 300;
 const MAX_STATUS_LENGTH = 64;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
-const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isArray = (v) => {
+    try { return Array.isArray(v); } catch (_) { return false; }
+};
+
+const isRecord = (v) => {
+    try {
+        return v !== null && typeof v === "object" && !Array.isArray(v);
+    } catch (_) {
+        return false;
+    }
+};
+
+// Bidi/zero-width marks (ZWNJ/ZWJ kept: meaningful in Arabic-script
+// text and emoji) must not reach the rendered option or the API id.
+const INVISIBLE_CHARS = /[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+const INVISIBLE_TEST = /[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
+const MAX_TEXT_SCAN = 8192;
 
 const safeGet = (obj, key) => {
     try { return obj[key]; } catch (_) { return undefined; }
@@ -38,25 +54,43 @@ const cleanId = (value) => {
         if (value.length > MAX_ID_LENGTH + 32) return null;
         const trimmed = value.trim();
         if (!trimmed || trimmed.length > MAX_ID_LENGTH) return null;
-        if (CONTROL_CHARS.test(trimmed) || /\s/.test(trimmed)) return null;
+        if (CONTROL_CHARS.test(trimmed) || /\s/.test(trimmed)
+            || INVISIBLE_TEST.test(trimmed)) return null;
+        if (/^[-+]\d+$/.test(trimmed) || /^0+$/.test(trimmed)) return null;
         return trimmed;
     }
     return null;
 };
 
 const cleanText = (value, maxLength) => {
-    if (typeof value !== "string" || !value.trim()) return undefined;
-    const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
-    return cleaned ? cleaned.slice(0, maxLength) : undefined;
+    if (typeof value !== "string") return undefined;
+    const window = value.length > MAX_TEXT_SCAN
+        ? value.slice(0, MAX_TEXT_SCAN) : value;
+    if (!window.trim()) return undefined;
+    let cleaned = window.replace(/[\u0000-\u001f\u007f]/g, " ")
+        .replace(INVISIBLE_CHARS, "").trim();
+    let kept = "";
+    for (const ch of cleaned) {
+        const code = ch.codePointAt(0);
+        if (code >= 0xd800 && code <= 0xdfff) continue;
+        kept += ch;
+    }
+    cleaned = kept;
+    if (!cleaned) return undefined;
+    if (cleaned.length <= maxLength) return cleaned;
+    let out = cleaned.slice(0, maxLength);
+    const last = out.charCodeAt(out.length - 1);
+    if (last >= 0xd800 && last <= 0xdbff) out = out.slice(0, -1);
+    return out || undefined;
 };
 
 export function rowsOfMine(payload) {
     let rows = [];
     try {
-        if (Array.isArray(payload)) rows = payload;
+        if (isArray(payload)) rows = payload;
         else if (isRecord(payload)) {
             const items = safeGet(payload, "items");
-            if (Array.isArray(items)) rows = items;
+            if (isArray(items)) rows = items;
         }
     } catch (_) { return []; }
     let total = 0;
@@ -77,8 +111,11 @@ export function rowsOfMine(payload) {
             : isRecord(wrapper) ? wrapper : null;
         if (!listing) continue;
         const id = cleanId(safeGet(listing, "id"));
-        if (id === null || seen.has(String(id))) continue;
-        seen.add(String(id));
+        if (id === null) continue;
+        const key = typeof id === "number" ? String(id)
+            : /^\d+$/.test(id) ? id.replace(/^0+(?=\d)/, "") : id;
+        if (seen.has(key)) continue;
+        seen.add(key);
         const clean = { id };
         const title = cleanText(safeGet(listing, "title"), MAX_TITLE_LENGTH);
         if (title !== undefined) clean.title = title;

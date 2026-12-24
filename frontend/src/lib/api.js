@@ -6,9 +6,30 @@ import axios from "axios";
 //   2. Build-time REACT_APP_BACKEND_URL (default).
 // Allows the same bundle to point at staging vs production by swapping one
 // static file on the host (CDN cache-busted via ?v=timestamp).
-const runtimeConfig = typeof window !== "undefined" && window.__APP_CONFIG__ && typeof window.__APP_CONFIG__ === "object" ? window.__APP_CONFIG__ : {};
-const configuredBackend = runtimeConfig.BACKEND_URL || process.env.REACT_APP_BACKEND_URL || "";
-const BACKEND_URL = String(configuredBackend).trim().replace(/\/+$/, "");
+function validBackendUrl(raw) {
+    try {
+        const text = String(raw || "").trim();
+        if (!text) return null;
+        if (text.startsWith("/") && !text.startsWith("//")) {
+            const path = text.split(/[?#]/)[0].replace(/\/+$/, "");
+            return path && !path.includes("\\") ? path : null;
+        }
+        const u = new URL(text);
+        const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+        if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) return null;
+        if (u.username || u.password) return null;
+        return u.origin + u.pathname.replace(/\/+$/, "");
+    } catch (_) { return null; }
+}
+function backendCandidate(read) {
+    try { return validBackendUrl(read()); } catch (_) { return null; }
+}
+const BACKEND_URL =
+    backendCandidate(() => typeof window !== "undefined"
+        && window.__APP_CONFIG__ && typeof window.__APP_CONFIG__ === "object"
+        ? window.__APP_CONFIG__.BACKEND_URL : "") ||
+    backendCandidate(() => process.env.REACT_APP_BACKEND_URL) ||
+    "";
 // Accept either https://host or https://host/api; empty means same-origin /api.
 export const API_BASE = BACKEND_URL ? (BACKEND_URL.endsWith("/api") ? BACKEND_URL : `${BACKEND_URL}/api`) : "/api";
 
@@ -25,31 +46,46 @@ export const CLIENT_PLATFORM = "web";
 
 const preferredLanguage = () => {
     try {
-        const value = String(localStorage.getItem("hp_lang") || "").toLowerCase();
+        const value = String(localStorage.getItem("hp_lang") || "")
+            .trim().toLowerCase().split(/[-_]/)[0];
         return ["ar", "en", "ur", "hi", "bn", "fr"].includes(value) ? value : "ar";
     } catch (_) {
         return "ar";
     }
 };
 
+function validToken(v) {
+    return typeof v === "string" && v.length >= 1 && v.length <= 8192
+        && !/[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/.test(v);
+}
+let sessionGeneration = 0;
+function readToken(key) {
+    try {
+        const v = localStorage.getItem(key);
+        return validToken(v) ? v : "";
+    } catch (_) { return ""; }
+}
+function writeTokens(tokens) {
+    try {
+        if (validToken(tokens?.access_token)) {
+            try { localStorage.setItem(ACCESS_KEY, tokens.access_token); } catch (_) {}
+        }
+        if (validToken(tokens?.refresh_token)) {
+            try { localStorage.setItem(REFRESH_KEY, tokens.refresh_token); } catch (_) {}
+        }
+    } catch (_) { /* hostile tokens object */ }
+}
 export const tokenStore = {
-    getAccess: () => {
-        try { return localStorage.getItem(ACCESS_KEY) || ""; } catch (_) { return ""; }
-    },
-    getRefresh: () => {
-        try { return localStorage.getItem(REFRESH_KEY) || ""; } catch (_) { return ""; }
-    },
-    save: ({ access_token, refresh_token } = {}) => {
-        try {
-            if (access_token) localStorage.setItem(ACCESS_KEY, access_token);
-            if (refresh_token) localStorage.setItem(REFRESH_KEY, refresh_token);
-        } catch (_) {}
+    getAccess: () => readToken(ACCESS_KEY),
+    getRefresh: () => readToken(REFRESH_KEY),
+    save: (tokens) => {
+        sessionGeneration += 1;
+        writeTokens(tokens);
     },
     clear: () => {
-        try {
-            localStorage.removeItem(ACCESS_KEY);
-            localStorage.removeItem(REFRESH_KEY);
-        } catch (_) {}
+        sessionGeneration += 1;
+        try { localStorage.removeItem(ACCESS_KEY); } catch (_) {}
+        try { localStorage.removeItem(REFRESH_KEY); } catch (_) {}
     },
 };
 
@@ -103,107 +139,130 @@ function retryHeaderValue(headers, name) {
         } catch (_) { /* fall through to plain-object scan */ }
     }
     const lower = name.toLowerCase();
-    for (const key of Object.keys(headers)) {
-        if (key.toLowerCase() === lower) return headers[key];
-    }
+    try {
+        for (const key of Object.keys(headers)) {
+            if (key.toLowerCase() === lower) return headers[key];
+        }
+    } catch (_) { /* hostile headers object */ }
     return undefined;
 }
 
+function idempotencyKeyText(v) {
+    if (typeof v !== "string" && typeof v !== "number") return false;
+    const cleaned = String(v).replace(/[\s\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "");
+    return cleaned !== "" && cleaned.length <= 256;
+}
 function hasIdempotencyKey(config) {
-    const header = retryHeaderValue(config.headers, "Idempotency-Key");
-    if (header != null && String(header).trim() !== "") return true;
-    let data = config.data;
-    if (typeof data === "string") {
-        try { data = JSON.parse(data); } catch (_) { return false; }
-    }
-    if (data && typeof data === "object") {
-        if (typeof data.get === "function") {
-            try {
-                const v = data.get("idempotency_key");
-                if (v != null && String(v).trim() !== "") return true;
-            } catch (_) { /* not form-like; fall through */ }
+    try {
+        if (idempotencyKeyText(retryHeaderValue(config.headers, "Idempotency-Key"))) return true;
+        let data = config.data;
+        if (typeof data === "string") {
+            try { data = JSON.parse(data); } catch (_) { return false; }
         }
-        const v = data.idempotency_key;
-        if (v != null && String(v).trim() !== "") return true;
-    }
+        if (data && typeof data === "object") {
+            if (typeof data.get === "function") {
+                try {
+                    if (idempotencyKeyText(data.get("idempotency_key"))) return true;
+                } catch (_) { /* not form-like; fall through */ }
+            }
+            if (idempotencyKeyText(data.idempotency_key)) return true;
+        }
+    } catch (_) { return false; }
     return false;
 }
 
 export function isRetryableRequest(config) {
-    if (!config) return false;
-    const method = String(config.method || "get").toLowerCase();
-    if (method === "get") return true;
-    return hasIdempotencyKey(config);
+    try {
+        if (!config || typeof config !== "object") return false;
+        const raw = config.method;
+        const method = typeof raw === "string" && raw.trim() ? raw.trim().toLowerCase() : "get";
+        if (method === "get") return true;
+        return hasIdempotencyKey(config);
+    } catch (_) { return false; }
 }
 
 function parseRetryAfterMs(headers, now) {
     const raw = retryHeaderValue(headers, "Retry-After");
-    if (raw == null || String(raw).trim() === "") return null;
-    const seconds = Number(raw);
-    if (Number.isFinite(seconds)) return seconds >= 0 ? seconds * 1000 : null;
-    const when = Date.parse(String(raw));
-    if (Number.isFinite(when)) return Math.max(0, when - now);
+    if (typeof raw !== "string" && typeof raw !== "number") return null;
+    const text = String(raw).trim();
+    if (/^\d+(\.\d+)?$/.test(text)) {
+        const seconds = Number(text);
+        return seconds <= 86400 ? seconds * 1000 : null;
+    }
+    if (/^[A-Za-z]{3},/.test(text)) {
+        const when = Date.parse(text);
+        if (Number.isFinite(when)) return Math.max(0, when - now);
+    }
     return null;
 }
 
 function isCanceledError(err, config) {
-    if (config?.signal?.aborted) return true;
-    return err?.code === "ERR_CANCELED" || err?.name === "CanceledError" || err?.name === "AbortError";
+    try {
+        if (config?.signal?.aborted) return true;
+        return err?.code === "ERR_CANCELED" || err?.name === "CanceledError" || err?.name === "AbortError";
+    } catch (_) { return false; }
 }
 
 // Returns the delay (ms) before the next attempt, or null to surface the
 // error. Pure given (err, config, now, random) so it is unit-testable;
 // retry state lives on the config (__retryCount, __retryStartedAt).
-export function planRetry(err, config, { now = Date.now(), random = Math.random } = {}) {
-    if (!config || config.retry === false) return null;
-    if (isCanceledError(err, config)) return null;
-    if (!isRetryableRequest(config)) return null;
-    const attempt = config.__retryCount || 0;
-    if (attempt >= RETRY_POLICY.maxRetries) return null;
+export function planRetry(err, config, opts = {}) {
+    try {
+        if (!config || typeof config !== "object" || config.retry === false) return null;
+        if (isCanceledError(err, config)) return null;
+        if (!isRetryableRequest(config)) return null;
+        const rawAttempt = Number(config.__retryCount);
+        const attempt = Number.isFinite(rawAttempt) ? Math.max(0, Math.floor(rawAttempt)) : 0;
+        if (attempt >= RETRY_POLICY.maxRetries) return null;
+        const now = Number.isFinite(opts?.now) ? opts.now : Date.now();
+        let rand = 0.5;
+        try { rand = typeof opts?.random === "function" ? Number(opts.random()) : Math.random(); } catch (_) {}
+        if (!Number.isFinite(rand)) rand = 0.5;
+        rand = Math.min(1, Math.max(0, rand));
 
-    const status = err?.response?.status;
-    if (status != null) {
-        if (!RETRY_POLICY.retryableStatuses.includes(status)) return null;
-    } else if (!err?.request && !["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT", "ECONNRESET"].includes(err?.code)) {
-        return null; // setup/programming error: replaying cannot help
-    }
+        const status = err?.response?.status;
+        if (status != null) {
+            if (!RETRY_POLICY.retryableStatuses.includes(status)) return null;
+        } else if (!err?.request && !["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT", "ECONNRESET"].includes(err?.code)) {
+            return null; // setup/programming error: replaying cannot help
+        }
 
-    const elapsedMs = config.__retryStartedAt != null ? Math.max(0, now - config.__retryStartedAt) : 0;
-    let delayMs;
-    const retryAfterMs = status === 429 || status === 503
-        ? parseRetryAfterMs(err.response.headers, now)
-        : null;
-    if (retryAfterMs != null) {
-        delayMs = retryAfterMs + Math.floor(random() * RETRY_POLICY.retryAfterJitterMs);
-    } else {
-        const cap = Math.min(RETRY_POLICY.maxDelayMs, RETRY_POLICY.baseDelayMs * 2 ** attempt);
-        delayMs = cap / 2 + random() * (cap / 2); // equal jitter
-    }
-    if (elapsedMs + delayMs > RETRY_POLICY.totalBudgetMs) return null;
-    return delayMs;
+        const startedAt = Number(config.__retryStartedAt);
+        const elapsedMs = Number.isFinite(startedAt) && startedAt > 0 ? Math.max(0, now - startedAt) : 0;
+        let delayMs;
+        const retryAfterMs = status === 429 || status === 503
+            ? parseRetryAfterMs(err.response.headers, now)
+            : null;
+        if (retryAfterMs != null) {
+            delayMs = retryAfterMs + Math.floor(rand * RETRY_POLICY.retryAfterJitterMs);
+        } else {
+            const cap = Math.min(RETRY_POLICY.maxDelayMs, RETRY_POLICY.baseDelayMs * 2 ** attempt);
+            delayMs = cap / 2 + rand * (cap / 2); // equal jitter
+        }
+        if (!Number.isFinite(delayMs) || elapsedMs + delayMs > RETRY_POLICY.totalBudgetMs) return null;
+        return delayMs;
+    } catch (_) { return null; }
 }
 
 export function retrySleep(delayMs, signal) {
+    const wait = Number.isFinite(Number(delayMs))
+        ? Math.min(60000, Math.max(0, Number(delayMs))) : 0;
     return new Promise((resolve, reject) => {
-        if (signal?.aborted) {
+        const canceled = () => {
             const e = new Error("canceled");
             e.name = "CanceledError";
             e.code = "ERR_CANCELED";
-            reject(e);
-            return;
-        }
-        const onAbort = () => {
-            clearTimeout(timer);
-            const e = new Error("canceled");
-            e.name = "CanceledError";
-            e.code = "ERR_CANCELED";
-            reject(e);
+            return e;
         };
+        try {
+            if (signal?.aborted) { reject(canceled()); return; }
+        } catch (_) { /* hostile signal: just sleep */ }
+        const onAbort = () => { clearTimeout(timer); reject(canceled()); };
         const timer = setTimeout(() => {
-            if (signal?.removeEventListener) signal.removeEventListener("abort", onAbort);
+            try { signal?.removeEventListener?.("abort", onAbort); } catch (_) {}
             resolve();
-        }, delayMs);
-        if (signal?.addEventListener) signal.addEventListener("abort", onAbort, { once: true });
+        }, wait);
+        try { signal?.addEventListener?.("abort", onAbort, { once: true }); } catch (_) {}
     });
 }
 // --- retry-budget:end ---
@@ -213,81 +272,168 @@ export function retrySleep(delayMs, signal) {
 // ALSO attach the user's selected country as a query parameter so the backend
 // can apply STRICT country isolation across all reads (listings, stories,
 // auctions, search) without each component having to remember to send it.
-api.interceptors.request.use((config) => {
-    if (config.__retryStartedAt == null) config.__retryStartedAt = Date.now();
-    const t = tokenStore.getAccess();
-    if (t) {
-        config.headers = config.headers || {};
-        if (!config.headers.Authorization) config.headers.Authorization = `Bearer ${t}`;
-    }
+function setHeader(config, name, value) {
     try {
-        const cc = (typeof localStorage !== "undefined" && localStorage.getItem("hp_country")) || "";
-        if (cc) {
-            config.params = config.params || {};
-            // Don't clobber explicit overrides from callers.
-            if (config.params.country_code === undefined && config.params.country === undefined) {
-                config.params.country_code = cc;
-            }
-        }
+        if (typeof config.headers.set === "function") config.headers.set(name, value);
+        else config.headers[name] = value;
     } catch (_) { /* noop */ }
-    config.headers = config.headers || {};
-    if (!config.headers["X-Haraj-Language"]) config.headers["X-Haraj-Language"] = preferredLanguage();
-    // Phase B edge cache: language must be in the URL (the CDN
-    // cache key), not only in a header Cloudflare does not key on
-    // -- same law as country_code above. GETs only, never clobber.
-    if (!config.method || String(config.method).toLowerCase() === "get") {
-        config.params = config.params || {};
-        if (config.params.lang === undefined) config.params.lang = config.headers["X-Haraj-Language"];
-    }
-    if (!config.headers["X-Haraj-Client"]) config.headers["X-Haraj-Client"] = CLIENT_PLATFORM;
-    if (!config.headers["X-Haraj-Contract-Version"]) config.headers["X-Haraj-Contract-Version"] = CLIENT_CONTRACT_VERSION;
+}
+function setParam(config, key, value) {
+    try {
+        if (config.params && typeof config.params === "object"
+            && typeof config.params.set === "function" && typeof config.params.has === "function") {
+            if (!config.params.has(key)) config.params.set(key, value);
+            return;
+        }
+        if (!config.params || typeof config.params !== "object" || Array.isArray(config.params)) {
+            if (config.params != null) return; // string params: leave untouched
+            config.params = {};
+        }
+        if (config.params[key] === undefined) config.params[key] = value;
+    } catch (_) { /* noop */ }
+}
+function hasParam(config, key) {
+    try {
+        if (config.params && typeof config.params.has === "function") return config.params.has(key);
+        return !!(config.params && typeof config.params === "object" && config.params[key] !== undefined);
+    } catch (_) { return false; }
+}
+api.interceptors.request.use((config) => {
+    try {
+        if (!config || typeof config !== "object") return config;
+        const startedAt = Number(config.__retryStartedAt);
+        if (!Number.isFinite(startedAt) || startedAt <= 0) config.__retryStartedAt = Date.now();
+        if (config.__sessionGeneration == null) config.__sessionGeneration = sessionGeneration;
+        if (!config.headers || typeof config.headers !== "object") config.headers = {};
+        const t = tokenStore.getAccess();
+        if (t && !retryHeaderValue(config.headers, "Authorization")) {
+            setHeader(config, "Authorization", `Bearer ${t}`);
+        }
+        let cc = null;
+        try {
+            const raw = typeof localStorage !== "undefined" ? localStorage.getItem("hp_country") : "";
+            if (typeof raw === "string" && /^[A-Za-z]{2}$/.test(raw.trim())) {
+                cc = raw.trim().toUpperCase();
+            }
+        } catch (_) { /* noop */ }
+        // Don't clobber explicit overrides from callers.
+        if (cc && !hasParam(config, "country_code") && !hasParam(config, "country")) {
+            setParam(config, "country_code", cc);
+        }
+        const existingLang = retryHeaderValue(config.headers, "X-Haraj-Language");
+        const language = typeof existingLang === "string"
+            && /^[A-Za-z]{2}(-[A-Za-z]{2})?$/.test(existingLang.trim())
+            ? existingLang.trim() : preferredLanguage();
+        if (existingLang !== language) setHeader(config, "X-Haraj-Language", language);
+        // Phase B edge cache: language must be in the URL (the CDN
+        // cache key), not only in a header Cloudflare does not key on
+        // -- same law as country_code above. GETs only, never clobber.
+        const method = typeof config.method === "string" ? config.method.trim().toLowerCase() : "get";
+        if (method === "get") setParam(config, "lang", language);
+        if (!retryHeaderValue(config.headers, "X-Haraj-Client")) {
+            setHeader(config, "X-Haraj-Client", CLIENT_PLATFORM);
+        }
+        if (!retryHeaderValue(config.headers, "X-Haraj-Contract-Version")) {
+            setHeader(config, "X-Haraj-Contract-Version", CLIENT_CONTRACT_VERSION);
+        }
+    } catch (_) { /* a storage/header hiccup must never kill the request */ }
     return config;
 });
 
 // Auto refresh on 401 once. Try refresh via cookie + Bearer; persist new tokens.
-let isRefreshing = false;
 let refreshPromise = null;
+const AUTH_TOKEN_URL = /(^|\/)auth\/(login|register|refresh|oauth|google|callback)(\/|$|\?)/;
+const AUTH_NO_REFRESH_URL = /(^|\/)auth\/(login|register|refresh)(\/|$|\?)/;
+function configUrl(config) {
+    try { return typeof config?.url === "string" ? config.url : ""; } catch (_) { return ""; }
+}
 api.interceptors.response.use(
     (res) => {
-        // Opportunistically capture tokens from any response body (login, register, refresh, google callback redirect, etc.)
-        const data = res?.data;
-        if (data && typeof data === "object" && (data.access_token || data.refresh_token)) {
-            tokenStore.save({ access_token: data.access_token, refresh_token: data.refresh_token });
-        }
+        try {
+            // Capture tokens ONLY from auth endpoints (login, register,
+            // refresh, google/oauth callback): any other response carrying
+            // access_token must not overwrite the session. Skipped if
+            // logout/login changed the session while in flight.
+            const cfg = res?.config;
+            const stamp = cfg?.__sessionGeneration;
+            if (AUTH_TOKEN_URL.test(configUrl(cfg))
+                && (stamp == null || stamp === sessionGeneration)) {
+                const data = res?.data;
+                if (data && typeof data === "object") {
+                    writeTokens({
+                        access_token: data.access_token,
+                        refresh_token: data.refresh_token,
+                    });
+                }
+            }
+        } catch (_) { /* never fail a good response over token storage */ }
         return res;
     },
     async (err) => {
-        const original = err.config;
-        const status = err.response?.status;
-        const url = original?.url || "";
-
-        if (status === 401 && !original._retry && !url.includes("/auth/login") && !url.includes("/auth/register") && !url.includes("/auth/refresh")) {
+        let original = {};
+        let status;
+        try {
+            original = err?.config && typeof err.config === "object" ? err.config : {};
+            status = err?.response?.status;
+        } catch (_) { /* hostile error object */ }
+        const url = configUrl(original);
+        if (status === 401 && !original._retry && !AUTH_NO_REFRESH_URL.test(url)) {
             original._retry = true;
             if (!refreshPromise) {
-                isRefreshing = true;
-                refreshPromise = (async () => {
+                const gen = sessionGeneration;
+                const p = (async () => {
                     try {
                         const rt = tokenStore.getRefresh();
                         const body = rt ? { refresh_token: rt } : {};
                         const r = await api.post("/auth/refresh", body);
+                        if (gen !== sessionGeneration) return false; // logged out meanwhile
                         const at = r?.data?.access_token;
-                        if (at) tokenStore.save({ access_token: at });
+                        // A present-but-malformed token is a broken refresh;
+                        // no token at all may still mean cookie refresh.
+                        if (at != null && !validToken(at)) return false;
+                        writeTokens({
+                            access_token: at,
+                            refresh_token: r?.data?.refresh_token,
+                        });
                         return true;
-                    } catch (e) {
-                        tokenStore.clear();
+                    } catch (refreshErr) {
+                        // Only an auth rejection ends the session; a
+                        // network/5xx failure must not log the user out.
+                        let rs;
+                        try { rs = refreshErr?.response?.status; } catch (_) {}
+                        if ((rs === 401 || rs === 403) && gen === sessionGeneration) {
+                            sessionGeneration += 1;
+                            try { localStorage.removeItem(ACCESS_KEY); } catch (_) {}
+                            try { localStorage.removeItem(REFRESH_KEY); } catch (_) {}
+                        }
                         return false;
                     } finally {
-                        isRefreshing = false;
-                        refreshPromise = null;
+                        if (refreshPromise === p) refreshPromise = null;
                     }
                 })();
+                refreshPromise = p;
             }
             const ok = await refreshPromise;
-            if (ok) return api(original);
+            if (ok) {
+                original.__sessionGeneration = sessionGeneration;
+                // Drop the stale bearer so the request interceptor
+                // attaches the refreshed token on replay.
+                try {
+                    if (original.headers && typeof original.headers === "object") {
+                        if (typeof original.headers.delete === "function") {
+                            original.headers.delete("Authorization");
+                        }
+                        delete original.headers.Authorization;
+                        delete original.headers.authorization;
+                    }
+                } catch (_) {}
+                return api(original);
+            }
         }
         const retryDelay = planRetry(err, original);
         if (retryDelay != null) {
-            original.__retryCount = (original.__retryCount || 0) + 1;
+            const n = Number(original.__retryCount);
+            original.__retryCount = (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0) + 1;
             await retrySleep(retryDelay, original.signal);
             return api(original);
         }
@@ -299,13 +445,15 @@ let clientContractPromise = null;
 
 // Fetches a public compatibility descriptor shared with Mobile.  It is opt-in
 // so existing startup paths stay fast; callers cache the promise per session.
-export const getClientContract = ({ force = false } = {}) => {
+export const getClientContract = (options) => {
+    const force = !!(options && typeof options === "object" && options.force);
     if (force) clientContractPromise = null;
     if (!clientContractPromise) {
-        clientContractPromise = api.get("/meta/client-contract").then(({ data }) => data).catch((error) => {
-            clientContractPromise = null;
+        const p = api.get("/meta/client-contract").then(({ data }) => data).catch((error) => {
+            if (clientContractPromise === p) clientContractPromise = null;
             throw error;
         });
+        clientContractPromise = p;
     }
     return clientContractPromise;
 };
@@ -315,24 +463,46 @@ let featureFlagsPromise = null;
 // Rollout controls are public bootstrap metadata and intentionally stay lazy.
 // A caller keeps the last fulfilled promise for the page session; force is only
 // for an explicit admin/support refresh, not normal navigation.
-export const getFeatureFlags = ({ force = false } = {}) => {
+export const getFeatureFlags = (options) => {
+    const force = !!(options && typeof options === "object" && options.force);
     if (force) featureFlagsPromise = null;
     if (!featureFlagsPromise) {
-        featureFlagsPromise = api.get("/meta/feature-flags").then(({ data }) => data).catch((error) => {
-            featureFlagsPromise = null;
+        const p = api.get("/meta/feature-flags").then(({ data }) => data).catch((error) => {
+            if (featureFlagsPromise === p) featureFlagsPromise = null;
             throw error;
         });
+        featureFlagsPromise = p;
     }
     return featureFlagsPromise;
 };
 
+const DEFAULT_API_ERROR = "حدث خطأ. يرجى المحاولة مرة أخرى."; // i18n-allow: last-resort fallback when server sends no message
+function cleanDetailText(s) {
+    return s.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "")
+        .slice(0, 512);
+}
+function normalizeApiDetail(value, depth = 0, seen = new Set()) {
+    try {
+        if (value == null || depth > 3) return "";
+        if (typeof value === "string") return cleanDetailText(value);
+        if (typeof value === "number" || typeof value === "boolean") return String(value);
+        if (typeof value === "object") {
+            if (seen.has(value)) return "";
+            seen.add(value);
+            if (Array.isArray(value)) {
+                return value.slice(0, 8)
+                    .map((v) => normalizeApiDetail(v, depth + 1, seen))
+                    .filter(Boolean).join(" • ").slice(0, 512);
+            }
+            if (typeof value.msg === "string") return cleanDetailText(value.msg);
+            if (typeof value.message === "string") return cleanDetailText(value.message);
+        }
+    } catch (_) { /* hostile detail object */ }
+    return "";
+}
 export const formatApiError = (detail) => {
-    if (detail == null) return "حدث خطأ. يرجى المحاولة مرة أخرى.";
-    if (typeof detail === "string") return detail;
-    if (Array.isArray(detail))
-        return detail.map((e) => (e && typeof e.msg === "string" ? e.msg : JSON.stringify(e))).filter(Boolean).join(" • ");
-    if (detail && typeof detail.msg === "string") return detail.msg;
-    return String(detail);
+    const text = normalizeApiDetail(detail);
+    return text.trim() ? text : DEFAULT_API_ERROR;
 };
 
 export default api;

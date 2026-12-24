@@ -70,13 +70,16 @@ export function labelOf(map, code) {
     // code/value from stored data is null, never a crash or a wall of
     // text rendered as a status label.
     try {
-        if (!map || typeof code !== "string" || code.length > 128
-            || /[\u0000-\u001f\u007f]/.test(code)
+        if (!map || typeof map !== "object" || Array.isArray(map)
+            || typeof code !== "string" || code.length > 128
+            || /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/.test(code)
             || !Object.prototype.hasOwnProperty.call(map, code)) {
             return null;
         }
         const value = map[code];
         return typeof value === "string" && value.length <= 512
+            && value.trim()
+            && !/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/.test(value)
             ? value : null;
     } catch {
         return null;
@@ -155,7 +158,11 @@ export function isReserved(listing) {
     } catch {
         return false;
     }
-    if (!res || status !== "reserved") return false;
+    const cleanStatus = typeof status === "string" && status.length <= 32
+        ? status.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "")
+            .trim().toLowerCase()
+        : "";
+    if (!res || cleanStatus !== "reserved") return false;
     let raw;
     try {
         raw = res.expires_at;
@@ -165,11 +172,23 @@ export function isReserved(listing) {
         return true;
     }
     if (!raw) return true;
-    if ((typeof raw !== "string" && typeof raw !== "number")
+    if ((typeof raw !== "string" && typeof raw !== "number"
+            && !(raw instanceof Date))
         || (typeof raw === "string" && raw.length > 64)) {
         return true;
     }
-    const expiry = new Date(raw).getTime();
+    let expiry;
+    if (raw instanceof Date) {
+        expiry = raw.getTime();
+    } else if (typeof raw === "number"
+        || /^\d{10,13}(\.\d+)?$/.test(raw.trim())) {
+        const epoch = Number(raw);
+        // Epoch seconds vs milliseconds: seconds are ~1e9, ms ~1e12.
+        expiry = Number.isFinite(epoch)
+            ? (epoch < 1e11 ? epoch * 1000 : epoch) : NaN;
+    } else {
+        expiry = new Date(raw).getTime();
+    }
     // An unparseable expiry is unknown, not expired: never free a
     // held listing on malformed stored data. A parseable expiry more
     // than 366 days out is not a plausible reservation hold either,
@@ -191,6 +210,9 @@ export function modeOf(listing) {
         return "standard";
     }
     if (typeof raw !== "string" || raw.length > 32) return "standard";
-    const mode = raw.trim().toLowerCase();
+    const mode = raw
+        .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "")
+        .trim().toLowerCase();
+    if (/[\u0000-\u001f\u007f]/.test(mode)) return "standard";
     return ["barter", "rental"].includes(mode) ? mode : "standard";
 }

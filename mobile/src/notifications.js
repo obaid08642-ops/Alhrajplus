@@ -16,19 +16,40 @@ function safeDecode(value) {
     try { return decodeURIComponent(value); } catch (_) { return value; }
 }
 
+// Bidi overrides / zero-width / control chars in push payloads are a
+// spoofing vector (fake caller names, disguised ids); strip them.
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
+function cleanText(value, max) {
+    return typeof value === "string" ? value.replace(UNSAFE_CHARS, "").slice(0, max) : "";
+}
+function cleanId(value) {
+    const id = cleanText(safeDecode(String(value ?? "")), 256).trim();
+    return id && !/\s/.test(id) ? id : "";
+}
+function scalarText(value, max) {
+    if (typeof value !== "string" && typeof value !== "number") return "";
+    return cleanText(String(value), max).trim();
+}
+function safeField(obj, key) {
+    try { return obj && typeof obj === "object" ? obj[key] : undefined; }
+    catch (_) { return undefined; }
+}
+
 // SDK 53+ exposes new banner/list iOS keys. Set them ALL so the OS shows
 // the alert and plays sound both in the foreground AND when the app is
 // fully closed (cold start).
-Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-        shouldShowAlert: true,
-        shouldPlaySound: true,
-        shouldSetBadge: true,
-        // iOS 14+ — present as banner + list entry.
-        shouldShowBanner: true,
-        shouldShowList: true,
-    }),
-});
+try {
+    Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+            shouldShowAlert: true,
+            shouldPlaySound: true,
+            shouldSetBadge: true,
+            // iOS 14+ — present as banner + list entry.
+            shouldShowBanner: true,
+            shouldShowList: true,
+        }),
+    });
+} catch (_) { /* unsupported environment: routing still works */ }
 
 /**
  * Route a tapped notification → navigate to the listing/chat/etc.
@@ -38,11 +59,17 @@ Notifications.setNotificationHandler({
  */
 let _navigationRef = null;
 let _pendingNotificationUrl = null;
+function navNavigate() {
+    try {
+        return typeof _navigationRef?.navigate === "function"
+            ? _navigationRef.navigate.bind(_navigationRef) : null;
+    } catch (_) { return null; }
+}
 export function setNotificationNavigationRef(ref) {
-    _navigationRef = ref;
+    _navigationRef = ref || null;
     // Cold-start responses can arrive before NavigationContainer.onReady.
     // Replay the last pending route once the navigator is able to navigate.
-    if (_navigationRef?.navigate && _pendingNotificationUrl) {
+    if (navNavigate() && _pendingNotificationUrl) {
         const pending = _pendingNotificationUrl;
         _pendingNotificationUrl = null;
         routeFromUrl(pending);
@@ -53,71 +80,109 @@ export function setNotificationNavigationRef(ref) {
 // each consumer setting up its own Notifications.addNotificationReceivedListener.
 const _notifyListeners = new Set();
 export function onNotificationReceived(cb) {
+    if (typeof cb !== "function") return () => {};
+    if (_notifyListeners.size >= 100 && !_notifyListeners.has(cb)) return () => {};
     _notifyListeners.add(cb);
     return () => _notifyListeners.delete(cb);
 }
 function _emitReceived(notif) {
-    for (const cb of _notifyListeners) {
+    for (const cb of [..._notifyListeners]) {
         try { cb(notif); } catch (_) { /* noop */ }
     }
 }
 
+function payloadField(raw, key) {
+    const direct = safeField(raw, key);
+    if (direct !== undefined) return direct;
+    const payload = safeField(raw, "payload");
+    return safeField(payload, key);
+}
 function notificationUrlFromData(raw) {
-    const data = raw && typeof raw === "object" ? raw : {};
-    const payload = data.payload && typeof data.payload === "object" ? { ...data.payload, ...data } : data;
-    return payload.route || payload.url || payload.deep_link || payload.link || "";
+    for (const key of ["route", "url", "deep_link", "link"]) {
+        const v = payloadField(raw, key);
+        if (typeof v === "string" && v.trim()) return v.slice(0, 2048);
+    }
+    return "";
+}
+function safeNavigate(url, screen, params) {
+    const navigate = navNavigate();
+    if (!navigate) { _pendingNotificationUrl = url; return false; }
+    try {
+        navigate(screen, params);
+        return true;
+    } catch (_) {
+        // Navigator not ready / screen missing: keep for replay on
+        // the next setNotificationNavigationRef instead of crashing.
+        _pendingNotificationUrl = url;
+        return false;
+    }
 }
 
-export function routeFromUrl(url) {
+export function routeFromUrl(rawUrl) {
     // Push/notification payload fields are untyped backend JSON; a
     // non-string route/url would throw on url.startsWith below.
-    if (typeof url !== "string" || !url) return;
+    if (typeof rawUrl !== "string" || !rawUrl.trim() || rawUrl.length > 2048) return false;
+    let url = rawUrl.trim().replace(UNSAFE_CHARS, "").replace(/\\/g, "/");
     // Backend normally sends a relative path; tolerate absolute frontend URLs too.
     try {
-        if (/^https?:\/\//i.test(url)) url = new URL(url).pathname + new URL(url).search;
-    } catch (_) {}
+        if (/^https?:\/\//i.test(url) || url.startsWith("//")) {
+            const parsed = new URL(url.startsWith("//") ? `https:${url}` : url);
+            url = parsed.pathname + parsed.search + parsed.hash;
+        } else if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(url)) {
+            return false; // foreign scheme in a push payload: never route it
+        }
+    } catch (_) { return false; }
     if (!url.startsWith("/")) url = `/${url}`;
+    url = url.replace(/^\/+/, "/");
+    if (!/#(comments|questions)\b/i.test(url)) url = url.split("#")[0];
     // A terminated-app notification may be processed before onReady. Keep the
     // route instead of falling back to Linking.openURL and losing navigation.
-    if (!_navigationRef?.navigate) {
+    if (!navNavigate()) {
         _pendingNotificationUrl = url;
-        return;
+        return false;
     }
     // Listing detail, including comment deep-links.
     let m = url.match(/^\/listing\/([^/?#]+)/);
-    if (m && _navigationRef?.navigate) {
+    if (m) {
         const params = new URLSearchParams(url.split("?")[1]?.split("#")[0] || "");
         const isComments = /(?:#comments|[?&](?:focus|section)=comments)/i.test(url);
         const isQuestions = /(?:#questions|[?&](?:focus|section)=questions)/i.test(url);
-        _navigationRef.navigate("ListingDetail", { id: m[1], focus: isQuestions ? "questions" : (isComments ? "comments" : undefined), commentId: params.get("comment") || undefined, questionId: params.get("question") || undefined, fromNotification: true });
+        const listingId = cleanId(m[1]);
+        if (!listingId) return false;
+        safeNavigate(url, "ListingDetail", { id: listingId, focus: isQuestions ? "questions" : (isComments ? "comments" : undefined), commentId: cleanId(params.get("comment")) || undefined, questionId: cleanId(params.get("question")) || undefined, fromNotification: true });
         return;
     }
     // Seller profile
     m = url.match(/^\/seller\/([^/?#]+)/);
-    if (m && _navigationRef?.navigate) { _navigationRef.navigate("SellerProfile", { sellerId: m[1] }); return; }
+    if (m) {
+        const sellerId = cleanId(m[1]);
+        if (!sellerId) return false;
+        safeNavigate(url, "SellerProfile", { sellerId });
+        return true;
+    }
     // Chat
-    m = url.match(/^\/chat(?:\?([^#]+))?/);
-    if (m && _navigationRef?.navigate) {
+    m = url.match(/^\/chat(?:\?([^#]+))?$/);
+    if (m) {
         const params = new URLSearchParams(m[1] || "");
-        const to = params.get("to");
-        const convo = params.get("convo") || params.get("conversation_id");
-        const listing = params.get("listing");
-        const callId = params.get("call_id");
-        const callerName = params.get("caller_name");
-        _navigationRef.navigate("Chat", { ...(to ? { to } : {}), ...(convo ? { convo } : {}), ...(listing ? { listing_id: listing } : {}), ...(callId ? { call_id: callId } : {}), ...(callerName ? { caller_name: callerName } : {}), fromNotification: true });
-        return;
+        const to = cleanId(params.get("to"));
+        const convo = cleanId(params.get("convo") || params.get("conversation_id"));
+        const listing = cleanId(params.get("listing"));
+        const callId = cleanId(params.get("call_id"));
+        const callerName = cleanText(params.get("caller_name") || "", 128).trim();
+        safeNavigate(url, "Chat", { ...(to ? { to } : {}), ...(convo ? { convo } : {}), ...(listing ? { listing_id: listing } : {}), ...(callId ? { call_id: callId } : {}), ...(callerName ? { caller_name: callerName } : {}), fromNotification: true });
+        return true;
     }
     if (url === "/notifications" || url.startsWith("/notifications?")) {
-        _navigationRef.navigate("Notifications");
+        safeNavigate(url, "Notifications");
         return;
     }
     if (url === "/saved-searches" || url.startsWith("/saved-searches?")) {
-        _navigationRef.navigate("SavedSearches");
+        safeNavigate(url, "SavedSearches");
         return;
     }
     // Reels / stories — Reels is a tab nested inside Main.
     if (url === "/reels" || url.startsWith("/reels?") || url === "/stories" || url.startsWith("/stories?")) {
-        _navigationRef.navigate("Main", { screen: "ReelsTab" });
+        safeNavigate(url, "Main", { screen: "ReelsTab" });
         return;
     }
     // Auctions, map, offers, and today's deals.
@@ -132,32 +197,34 @@ export function routeFromUrl(url) {
         if (topRoute[0] === "/auctions") {
             try {
                 const params = new URLSearchParams(url.split("?")[1] || "");
-                const listingId = params.get("openBidFor");
-                _navigationRef.navigate(topRoute[1], listingId ? { openBidFor: listingId } : undefined);
-            } catch (_) { _navigationRef.navigate(topRoute[1]); }
-        } else _navigationRef.navigate(topRoute[1]);
+                const listingId = cleanId(params.get("openBidFor"));
+                safeNavigate(url, topRoute[1], listingId ? { openBidFor: listingId } : undefined);
+            } catch (_) { safeNavigate(url, topRoute[1]); }
+        } else safeNavigate(url, topRoute[1]);
         return;
     }
     // Post listing (abandoned-draft reminder)
     if (url === "/post" || url.startsWith("/post?")) {
-        if (_navigationRef?.navigate) { _navigationRef.navigate("Post"); return; }
+        safeNavigate(url, "Post"); return true;
     }
     // Comment notifications without a listing id still land in the comments inbox.
     if (url === "/comments" || url.startsWith("/comments?")) {
-        _navigationRef.navigate("Notifications");
+        safeNavigate(url, "Notifications");
         return;
     }
     // Search (abandoned-search reminder) — supports /search?q=... or /c/{category}
-    m = url.match(/^\/search(?:\?q=([^&]+))?/);
-    if (m && _navigationRef?.navigate) {
-        const q = m[1] ? safeDecode(m[1]) : "";
-        _navigationRef.navigate("Search", q ? { q } : {});
-        return;
+    m = url.match(/^\/search(?:\?([^#]+))?$/);
+    if (m) {
+        const q = cleanText(new URLSearchParams(m[1] || "").get("q") || "", 256).trim();
+        safeNavigate(url, "Search", q ? { q } : {});
+        return true;
     }
     m = url.match(/^\/c\/([^/?#]+)/);
-    if (m && _navigationRef?.navigate) {
-        _navigationRef.navigate("Search", { category: safeDecode(m[1]) });
-        return;
+    if (m) {
+        const category = cleanId(m[1]);
+        if (!category) return false;
+        safeNavigate(url, "Search", { category });
+        return true;
     }
     // Account/digest destinations (periodic digest, listing
     // lifecycle, support, adjacent/trust) — explicit navigate so a
@@ -173,58 +240,72 @@ export function routeFromUrl(url) {
     ];
     for (const [prefix, screen, params] of explicitRoutes) {
         if (url === prefix || url.startsWith(`${prefix}?`) || url.startsWith(`${prefix}/`)) {
-            _navigationRef.navigate(screen, params);
+            safeNavigate(url, screen, params);
             return;
         }
     }
     if (url === "/" || url.startsWith("/?")) {
-        _navigationRef.navigate("Main", { screen: "HomeTab" });
+        safeNavigate(url, "Main", { screen: "HomeTab" });
         return;
     }
     // Fallback — try built-in deep linking
-    Linking.openURL(`harajplus://${url.startsWith("/") ? url.slice(1) : url}`).catch(() => {});
+    try {
+        const p = Linking.openURL(`harajplus://${url.slice(1)}`);
+        if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch (_) { /* noop */ }
+    return true;
 }
 
+const _handledResponses = new Map();
+function handleNotificationResponse(response) {
+    try {
+        const request = safeField(safeField(response, "notification"), "request");
+        const data = safeField(safeField(request, "content"), "data") || {};
+        const identifier = scalarText(safeField(request, "identifier"), 256);
+        let target = "";
+        if (payloadField(data, "type") === "incoming_call") {
+            const callId = scalarText(payloadField(data, "call_id"), 256);
+            if (callId && !/\s/.test(callId)) {
+                const query = new URLSearchParams({
+                    to: scalarText(payloadField(data, "caller_id"), 256),
+                    convo: scalarText(payloadField(data, "convo_id") || payloadField(data, "conversation_id"), 256),
+                    call_id: callId,
+                    caller_name: cleanText(scalarText(payloadField(data, "caller_name"), 128), 128),
+                });
+                target = `/chat?${query.toString()}`;
+            }
+        }
+        if (!target) target = notificationUrlFromData(data);
+        if (!target) return;
+        if (identifier) {
+            // The same tap can surface via both the response listener
+            // and getLastNotificationResponseAsync on cold start.
+            const key = `${identifier}|${target}`;
+            const now = Date.now();
+            if (now - (_handledResponses.get(key) || 0) < 10000) return;
+            _handledResponses.set(key, now);
+            if (_handledResponses.size > 20) {
+                _handledResponses.delete(_handledResponses.keys().next().value);
+            }
+        }
+        routeFromUrl(target);
+    } catch (_) { /* a malformed push must never crash the listener */ }
+}
 let _listenersAttached = false;
 function attachListenersOnce() {
     if (_listenersAttached) return;
-    _listenersAttached = true;
     // Tap on a foreground/background notification
-    Notifications.addNotificationResponseReceivedListener((response) => {
-        const data = response?.notification?.request?.content?.data || {};
-        const url = notificationUrlFromData(data);
-        const payload = data.payload && typeof data.payload === "object" ? { ...data.payload, ...data } : data;
-        if (payload?.type === "incoming_call" && payload.call_id) {
-            const query = new URLSearchParams({
-                to: String(payload.caller_id || ""),
-                convo: String(payload.convo_id || payload.conversation_id || ""),
-                call_id: String(payload.call_id),
-                caller_name: String(payload.caller_name || ""),
-            });
-            routeFromUrl(`/chat?${query.toString()}`);
-            return;
-        }
-        routeFromUrl(url);
-    });
+    Notifications.addNotificationResponseReceivedListener(handleNotificationResponse);
     // Fired the moment a notification arrives — let UI badges refresh live.
     Notifications.addNotificationReceivedListener((notif) => {
         _emitReceived(notif);
     });
+    _listenersAttached = true;
     // Cold start — app opened from a notification
-    Notifications.getLastNotificationResponseAsync().then((response) => {
-        const data = response?.notification?.request?.content?.data || {};
-        const url = notificationUrlFromData(data);
-        const payload = data.payload && typeof data.payload === "object" ? { ...data.payload, ...data } : data;
-        if (payload?.type === "incoming_call" && payload.call_id) {
-            const query = new URLSearchParams({
-                to: String(payload.caller_id || ""),
-                convo: String(payload.convo_id || payload.conversation_id || ""),
-                call_id: String(payload.call_id),
-                caller_name: String(payload.caller_name || ""),
-            });
-            routeFromUrl(`/chat?${query.toString()}`);
-        } else if (url) routeFromUrl(url);
-    }).catch(() => {});
+    try {
+        const p = Notifications.getLastNotificationResponseAsync();
+        if (p && typeof p.then === "function") p.then(handleNotificationResponse).catch(() => {});
+    } catch (_) { /* noop */ }
 }
 
 // The committed app.json carries a REPLACE_WITH_* placeholder until
@@ -232,17 +313,30 @@ function attachListenersOnce() {
 // throws on device; detect it (and a missing id) and skip push
 // registration cleanly instead of failing every launch.
 function validEasProjectId() {
-    const projectId =
-        Constants.expoConfig?.extra?.eas?.projectId ||
-        Constants.easConfig?.projectId;
-    if (!projectId || typeof projectId !== "string" ||
-        projectId.startsWith("REPLACE_WITH")) {
+    let projectId;
+    try {
+        projectId = Constants.expoConfig?.extra?.eas?.projectId
+            || Constants.easConfig?.projectId;
+    } catch (_) { return null; }
+    if (typeof projectId !== "string") return null;
+    const id = projectId.trim();
+    if (id.length < 8 || id.length > 128 || /[\s\u0000-\u001f\u007f]/.test(id)
+        || /^replace[-_ ]?with/i.test(id)) {
         return null;
     }
-    return projectId;
+    return id;
 }
+function validPushToken(v) {
+    return typeof v === "string" && v.length >= 8 && v.length <= 512
+        && !/[\s\u0000-\u001f\u007f]/.test(v);
+}
+let pushGeneration = 0;
+let registerPromise = null;
 
-export async function registerForNotifications() {
+export function registerForNotifications() {
+    if (registerPromise) return registerPromise;
+    const gen = pushGeneration;
+    const p = (async () => {
     try {
         attachListenersOnce();
         if (Platform.OS === "android") {
@@ -272,18 +366,21 @@ export async function registerForNotifications() {
             return null;
         }
 
-        const { status: existing } = await Notifications.getPermissionsAsync();
-        let status = existing;
+        const existingResp = await Notifications.getPermissionsAsync();
+        let status = existingResp?.status;
         if (status !== "granted") {
             const req = await Notifications.requestPermissionsAsync();
-            status = req.status;
+            status = req?.status;
         }
         if (status !== "granted") return null;
 
         const tokenResp = await Notifications.getExpoPushTokenAsync({ projectId });
 
-        const expoToken = tokenResp.data;
-        if (!expoToken) return null;
+        const expoToken = tokenResp?.data;
+        if (!validPushToken(expoToken)) return null;
+        // Logout/unregister happened while registering: do not save or
+        // bind this device token to the (now signed-out) account.
+        if (gen !== pushGeneration) return null;
 
         // Remember the token so logout can unregister exactly this device
         // (DELETE /push/unregister?expo_token=...) even if the OS token rotates.
@@ -301,6 +398,11 @@ export async function registerForNotifications() {
     } catch (e) {
         return null;
     }
+    })();
+    registerPromise = p;
+    p.then(() => { if (registerPromise === p) registerPromise = null; },
+           () => { if (registerPromise === p) registerPromise = null; });
+    return p;
 }
 
 /**
@@ -310,15 +412,17 @@ export async function registerForNotifications() {
  * Best-effort: a failure never blocks logout.
  */
 export async function unregisterForNotifications() {
+    pushGeneration += 1;
+    let expoToken = null;
     try {
-        let expoToken = null;
         try { expoToken = await AsyncStorage.getItem(PUSH_TOKEN_KEY); } catch (_) {}
+        if (!validPushToken(expoToken)) expoToken = null;
         if (!expoToken && Device.isDevice) {
             try {
                 const projectId = validEasProjectId();
                 if (projectId) {
                     const tokenResp = await Notifications.getExpoPushTokenAsync({ projectId });
-                    expoToken = tokenResp?.data || null;
+                    expoToken = validPushToken(tokenResp?.data) ? tokenResp.data : null;
                 }
             } catch (_) {}
         }
@@ -336,14 +440,29 @@ export async function unregisterForNotifications() {
     } catch (_) {
         // Offline / already removed — logout proceeds regardless.
     } finally {
-        try { await AsyncStorage.removeItem(PUSH_TOKEN_KEY); } catch (_) {}
+        try {
+            const current = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
+            if (current === expoToken) await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
+        } catch (_) {}
     }
 }
 
 export async function fireLocalNotification(title, body, data = {}) {
     try {
+        const cleanTitle = cleanText(title, 256).trim();
+        const cleanBody = cleanText(body, 1024).trim();
+        if (!cleanTitle && !cleanBody) return;
+        let cleanData = {};
+        if (data && typeof data === "object" && !Array.isArray(data)) {
+            try {
+                const json = JSON.stringify(data);
+                if (json && json.length <= 4096 && Object.keys(data).length <= 32) {
+                    cleanData = JSON.parse(json);
+                }
+            } catch (_) { cleanData = {}; }
+        }
         await Notifications.scheduleNotificationAsync({
-            content: { title, body, data, sound: true },
+            content: { title: cleanTitle, body: cleanBody, data: cleanData, sound: true },
             trigger: null,
         });
     } catch (_) {}

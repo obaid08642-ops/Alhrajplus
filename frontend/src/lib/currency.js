@@ -20,35 +20,77 @@ export const COUNTRY_CURRENCY = Object.freeze({
     EG: { code: "EGP", symbol: "ج.م" }, // i18n-data: currency symbol
 });
 
+for (const entry of Object.values(COUNTRY_CURRENCY)) Object.freeze(entry);
+
 const CODE_TO_SYMBOL = Object.freeze(Object.fromEntries(
     Object.values(COUNTRY_CURRENCY).map(({ code, symbol }) => [code, symbol]),
 ));
 
 function cleanString(value) {
-    return typeof value === "string" && value.trim() ? value.trim() : "";
+    if (typeof value !== "string" || value.length > 128
+        || /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/.test(value)) {
+        return "";
+    }
+    return value.trim();
+}
+
+// Read each record field exactly once, guarded: a throwing getter or
+// revoked Proxy must fall back to the remaining fields / omit the
+// label, never crash rendering, and a flipping getter must not give
+// currencyLabelFor one currency and currencyCodeFor another. Arrays
+// are not records.
+function snapshotRecord(record) {
+    try {
+        if (!record || typeof record !== "object" || Array.isArray(record)) {
+            return null;
+        }
+    } catch (_) {
+        return null;
+    }
+    const snap = {};
+    for (const field of ["currency_code", "currency", "country_code"]) {
+        try {
+            snap[field] = record[field];
+        } catch (_) {
+            snap[field] = undefined;
+        }
+    }
+    return snap;
 }
 
 export function currencyForCountry(countryCode) {
     const code = cleanString(countryCode).toUpperCase();
-    return COUNTRY_CURRENCY[code] || null;
+    return Object.prototype.hasOwnProperty.call(COUNTRY_CURRENCY, code)
+        ? COUNTRY_CURRENCY[code] : null;
 }
 
 // ISO code for schema/URLs, or null when the record carries neither a
 // usable code nor a supported country (callers omit the field).
-export function currencyCodeFor(record) {
-    if (!record || typeof record !== "object") return null;
-    const explicit = cleanString(record.currency_code).toUpperCase();
+function codeFromSnapshot(snap) {
+    if (!snap) return null;
+    const explicit = cleanString(snap.currency_code).toUpperCase();
     if (/^[A-Z]{3}$/.test(explicit)) return explicit;
-    const label = cleanString(record.currency).toUpperCase();
+    const label = cleanString(snap.currency).toUpperCase();
     if (/^[A-Z]{3}$/.test(label)) return label;
-    return currencyForCountry(record.country_code)?.code || null;
+    return currencyForCountry(snap.country_code)?.code || null;
+}
+
+export function currencyCodeFor(record) {
+    return codeFromSnapshot(snapshotRecord(record));
 }
 
 // Display label (symbol when known), or "" to omit.
 export function currencyLabelFor(record) {
-    if (!record || typeof record !== "object") return "";
-    const explicit = cleanString(record.currency);
-    if (explicit) return CODE_TO_SYMBOL[explicit.toUpperCase()] || explicit;
-    const code = currencyCodeFor(record);
-    return (code && CODE_TO_SYMBOL[code]) || "";
+    const snap = snapshotRecord(record);
+    if (!snap) return "";
+    const explicit = cleanString(snap.currency);
+    if (explicit && explicit.length <= 32) {
+        const upper = explicit.toUpperCase();
+        return Object.prototype.hasOwnProperty.call(CODE_TO_SYMBOL, upper)
+            ? CODE_TO_SYMBOL[upper] : explicit;
+    }
+    const code = codeFromSnapshot(snap);
+    return (code
+        && Object.prototype.hasOwnProperty.call(CODE_TO_SYMBOL, code)
+        && CODE_TO_SYMBOL[code]) || "";
 }

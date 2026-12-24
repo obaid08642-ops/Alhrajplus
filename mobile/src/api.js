@@ -4,10 +4,21 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 import { tr } from "./I18nContext";
 
+function validBackendUrl(raw) {
+    try {
+        const u = new URL(String(raw || "").trim());
+        const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+        if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) return null;
+        return u.origin + u.pathname.replace(/\/+$/, "");
+    } catch (_) { return null; }
+}
+function backendCandidate(read) {
+    try { return validBackendUrl(read()); } catch (_) { return null; }
+}
 const BACKEND_URL =
-    process.env.EXPO_PUBLIC_BACKEND_URL ||
-    Constants.expoConfig?.extra?.backendUrl ||
-    Constants.manifest?.extra?.backendUrl ||
+    backendCandidate(() => process.env.EXPO_PUBLIC_BACKEND_URL) ||
+    backendCandidate(() => Constants.expoConfig?.extra?.backendUrl) ||
+    backendCandidate(() => Constants.manifest?.extra?.backendUrl) ||
     "https://alhrajplus.onrender.com";
 
 const api = axios.create({
@@ -59,107 +70,130 @@ function retryHeaderValue(headers, name) {
         } catch (_) { /* fall through to plain-object scan */ }
     }
     const lower = name.toLowerCase();
-    for (const key of Object.keys(headers)) {
-        if (key.toLowerCase() === lower) return headers[key];
-    }
+    try {
+        for (const key of Object.keys(headers)) {
+            if (key.toLowerCase() === lower) return headers[key];
+        }
+    } catch (_) { /* hostile headers object */ }
     return undefined;
 }
 
+function idempotencyKeyText(v) {
+    if (typeof v !== "string" && typeof v !== "number") return false;
+    const cleaned = String(v).replace(/[\s\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "");
+    return cleaned !== "" && cleaned.length <= 256;
+}
 function hasIdempotencyKey(config) {
-    const header = retryHeaderValue(config.headers, "Idempotency-Key");
-    if (header != null && String(header).trim() !== "") return true;
-    let data = config.data;
-    if (typeof data === "string") {
-        try { data = JSON.parse(data); } catch (_) { return false; }
-    }
-    if (data && typeof data === "object") {
-        if (typeof data.get === "function") {
-            try {
-                const v = data.get("idempotency_key");
-                if (v != null && String(v).trim() !== "") return true;
-            } catch (_) { /* not form-like; fall through */ }
+    try {
+        if (idempotencyKeyText(retryHeaderValue(config.headers, "Idempotency-Key"))) return true;
+        let data = config.data;
+        if (typeof data === "string") {
+            try { data = JSON.parse(data); } catch (_) { return false; }
         }
-        const v = data.idempotency_key;
-        if (v != null && String(v).trim() !== "") return true;
-    }
+        if (data && typeof data === "object") {
+            if (typeof data.get === "function") {
+                try {
+                    if (idempotencyKeyText(data.get("idempotency_key"))) return true;
+                } catch (_) { /* not form-like; fall through */ }
+            }
+            if (idempotencyKeyText(data.idempotency_key)) return true;
+        }
+    } catch (_) { return false; }
     return false;
 }
 
 export function isRetryableRequest(config) {
-    if (!config) return false;
-    const method = String(config.method || "get").toLowerCase();
-    if (method === "get") return true;
-    return hasIdempotencyKey(config);
+    try {
+        if (!config || typeof config !== "object") return false;
+        const raw = config.method;
+        const method = typeof raw === "string" && raw.trim() ? raw.trim().toLowerCase() : "get";
+        if (method === "get") return true;
+        return hasIdempotencyKey(config);
+    } catch (_) { return false; }
 }
 
 function parseRetryAfterMs(headers, now) {
     const raw = retryHeaderValue(headers, "Retry-After");
-    if (raw == null || String(raw).trim() === "") return null;
-    const seconds = Number(raw);
-    if (Number.isFinite(seconds)) return seconds >= 0 ? seconds * 1000 : null;
-    const when = Date.parse(String(raw));
-    if (Number.isFinite(when)) return Math.max(0, when - now);
+    if (typeof raw !== "string" && typeof raw !== "number") return null;
+    const text = String(raw).trim();
+    if (/^\d+(\.\d+)?$/.test(text)) {
+        const seconds = Number(text);
+        return seconds <= 86400 ? seconds * 1000 : null;
+    }
+    if (/^[A-Za-z]{3},/.test(text)) {
+        const when = Date.parse(text);
+        if (Number.isFinite(when)) return Math.max(0, when - now);
+    }
     return null;
 }
 
 function isCanceledError(err, config) {
-    if (config?.signal?.aborted) return true;
-    return err?.code === "ERR_CANCELED" || err?.name === "CanceledError" || err?.name === "AbortError";
+    try {
+        if (config?.signal?.aborted) return true;
+        return err?.code === "ERR_CANCELED" || err?.name === "CanceledError" || err?.name === "AbortError";
+    } catch (_) { return false; }
 }
 
 // Returns the delay (ms) before the next attempt, or null to surface the
 // error. Pure given (err, config, now, random) so it is unit-testable;
 // retry state lives on the config (__retryCount, __retryStartedAt).
-export function planRetry(err, config, { now = Date.now(), random = Math.random } = {}) {
-    if (!config || config.retry === false) return null;
-    if (isCanceledError(err, config)) return null;
-    if (!isRetryableRequest(config)) return null;
-    const attempt = config.__retryCount || 0;
-    if (attempt >= RETRY_POLICY.maxRetries) return null;
+export function planRetry(err, config, opts = {}) {
+    try {
+        if (!config || typeof config !== "object" || config.retry === false) return null;
+        if (isCanceledError(err, config)) return null;
+        if (!isRetryableRequest(config)) return null;
+        const rawAttempt = Number(config.__retryCount);
+        const attempt = Number.isFinite(rawAttempt) ? Math.max(0, Math.floor(rawAttempt)) : 0;
+        if (attempt >= RETRY_POLICY.maxRetries) return null;
+        const now = Number.isFinite(opts?.now) ? opts.now : Date.now();
+        let rand = 0.5;
+        try { rand = typeof opts?.random === "function" ? Number(opts.random()) : Math.random(); } catch (_) {}
+        if (!Number.isFinite(rand)) rand = 0.5;
+        rand = Math.min(1, Math.max(0, rand));
 
-    const status = err?.response?.status;
-    if (status != null) {
-        if (!RETRY_POLICY.retryableStatuses.includes(status)) return null;
-    } else if (!err?.request && !["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT", "ECONNRESET"].includes(err?.code)) {
-        return null; // setup/programming error: replaying cannot help
-    }
+        const status = err?.response?.status;
+        if (status != null) {
+            if (!RETRY_POLICY.retryableStatuses.includes(status)) return null;
+        } else if (!err?.request && !["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT", "ECONNRESET"].includes(err?.code)) {
+            return null; // setup/programming error: replaying cannot help
+        }
 
-    const elapsedMs = config.__retryStartedAt != null ? Math.max(0, now - config.__retryStartedAt) : 0;
-    let delayMs;
-    const retryAfterMs = status === 429 || status === 503
-        ? parseRetryAfterMs(err.response.headers, now)
-        : null;
-    if (retryAfterMs != null) {
-        delayMs = retryAfterMs + Math.floor(random() * RETRY_POLICY.retryAfterJitterMs);
-    } else {
-        const cap = Math.min(RETRY_POLICY.maxDelayMs, RETRY_POLICY.baseDelayMs * 2 ** attempt);
-        delayMs = cap / 2 + random() * (cap / 2); // equal jitter
-    }
-    if (elapsedMs + delayMs > RETRY_POLICY.totalBudgetMs) return null;
-    return delayMs;
+        const startedAt = Number(config.__retryStartedAt);
+        const elapsedMs = Number.isFinite(startedAt) && startedAt > 0 ? Math.max(0, now - startedAt) : 0;
+        let delayMs;
+        const retryAfterMs = status === 429 || status === 503
+            ? parseRetryAfterMs(err.response.headers, now)
+            : null;
+        if (retryAfterMs != null) {
+            delayMs = retryAfterMs + Math.floor(rand * RETRY_POLICY.retryAfterJitterMs);
+        } else {
+            const cap = Math.min(RETRY_POLICY.maxDelayMs, RETRY_POLICY.baseDelayMs * 2 ** attempt);
+            delayMs = cap / 2 + rand * (cap / 2); // equal jitter
+        }
+        if (!Number.isFinite(delayMs) || elapsedMs + delayMs > RETRY_POLICY.totalBudgetMs) return null;
+        return delayMs;
+    } catch (_) { return null; }
 }
 
 export function retrySleep(delayMs, signal) {
+    const wait = Number.isFinite(Number(delayMs))
+        ? Math.min(60000, Math.max(0, Number(delayMs))) : 0;
     return new Promise((resolve, reject) => {
-        if (signal?.aborted) {
+        const canceled = () => {
             const e = new Error("canceled");
             e.name = "CanceledError";
             e.code = "ERR_CANCELED";
-            reject(e);
-            return;
-        }
-        const onAbort = () => {
-            clearTimeout(timer);
-            const e = new Error("canceled");
-            e.name = "CanceledError";
-            e.code = "ERR_CANCELED";
-            reject(e);
+            return e;
         };
+        try {
+            if (signal?.aborted) { reject(canceled()); return; }
+        } catch (_) { /* hostile signal: just sleep */ }
+        const onAbort = () => { clearTimeout(timer); reject(canceled()); };
         const timer = setTimeout(() => {
-            if (signal?.removeEventListener) signal.removeEventListener("abort", onAbort);
+            try { signal?.removeEventListener?.("abort", onAbort); } catch (_) {}
             resolve();
-        }, delayMs);
-        if (signal?.addEventListener) signal.addEventListener("abort", onAbort, { once: true });
+        }, wait);
+        try { signal?.addEventListener?.("abort", onAbort, { once: true }); } catch (_) {}
     });
 }
 // --- retry-budget:end ---
@@ -173,29 +207,43 @@ const SUPPORTED_LANGUAGES = new Set(["ar", "en", "ur", "hi", "bn", "fr"]);
 
 // Secure-first storage: keychain on iOS, EncryptedSharedPreferences on Android.
 // Fall back to AsyncStorage when SecureStore isn't available (web / older sims).
+function validToken(v) {
+    return typeof v === "string" && v.length >= 1 && v.length <= 8192
+        && !/[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/.test(v);
+}
+let sessionGeneration = 0;
 async function getStored(key) {
     try {
         if (SecureStore.isAvailableAsync && await SecureStore.isAvailableAsync()) {
             const v = await SecureStore.getItemAsync(key);
-            if (v) return v;
+            if (validToken(v)) return v;
         }
     } catch (_) {}
     try {
-        return await AsyncStorage.getItem(key);
+        const v = await AsyncStorage.getItem(key);
+        return validToken(v) ? v : null;
     } catch (_) {
         return null;
     }
 }
 async function setStored(key, value) {
-    if (value == null) return;
+    if (!validToken(value)) return false;
+    let secureOk = false;
     try {
         if (SecureStore.isAvailableAsync && await SecureStore.isAvailableAsync()) {
             await SecureStore.setItemAsync(key, value);
+            secureOk = true;
         }
     } catch (_) {}
+    if (secureOk) {
+        // Never keep a plaintext AsyncStorage copy next to the keychain one.
+        try { await AsyncStorage.removeItem(key); } catch (_) {}
+        return true;
+    }
     try {
         await AsyncStorage.setItem(key, value);
-    } catch (_) {}
+        return true;
+    } catch (_) { return false; }
 }
 async function delStored(key) {
     try {
@@ -211,78 +259,140 @@ async function delStored(key) {
 // Attach bearer token + selected country on every request. The country query
 // param enforces STRICT country isolation across all reads (listings, stories,
 // auctions, search) without each screen having to remember to send it.
-api.interceptors.request.use(async (config) => {
-    if (config.__retryStartedAt == null) config.__retryStartedAt = Date.now();
-    const token = await getStored(TOKEN_KEY);
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+function setParam(config, key, value) {
     try {
-        const cc = await AsyncStorage.getItem("hp_country");
-        if (cc) {
-            config.params = config.params || {};
-            if (config.params.country_code === undefined && config.params.country === undefined) {
-                config.params.country_code = cc;
-            }
+        if (config.params && typeof config.params === "object"
+            && typeof config.params.set === "function" && typeof config.params.has === "function") {
+            if (!config.params.has(key)) config.params.set(key, value);
+            return;
         }
-        const language = String(await AsyncStorage.getItem(LANGUAGE_KEY) || "ar").toLowerCase();
+        if (!config.params || typeof config.params !== "object" || Array.isArray(config.params)) {
+            if (config.params != null) return; // string params: leave untouched
+            config.params = {};
+        }
+        if (config.params[key] === undefined) config.params[key] = value;
+    } catch (_) { /* noop */ }
+}
+function hasParam(config, key) {
+    try {
+        if (config.params && typeof config.params.has === "function") return config.params.has(key);
+        return !!(config.params && typeof config.params === "object" && config.params[key] !== undefined);
+    } catch (_) { return false; }
+}
+api.interceptors.request.use(async (config) => {
+    try {
+        if (!config || typeof config !== "object") return config;
+        if (config.__retryStartedAt == null) config.__retryStartedAt = Date.now();
+        if (config.__sessionGeneration == null) config.__sessionGeneration = sessionGeneration;
         config.headers = config.headers || {};
+        const token = await getStored(TOKEN_KEY);
+        if (token && !retryHeaderValue(config.headers, "Authorization")) {
+            config.headers.Authorization = `Bearer ${token}`;
+        }
+        const ccRaw = await AsyncStorage.getItem("hp_country");
+        const cc = typeof ccRaw === "string" && /^[A-Za-z]{2}$/.test(ccRaw.trim())
+            ? ccRaw.trim().toUpperCase() : null;
+        if (cc && !hasParam(config, "country_code") && !hasParam(config, "country")) {
+            setParam(config, "country_code", cc);
+        }
+        const langRaw = await AsyncStorage.getItem(LANGUAGE_KEY);
+        const language = (typeof langRaw === "string" ? langRaw : "ar")
+            .trim().toLowerCase().split(/[-_]/)[0];
         if (!config.headers["X-Haraj-Language"]) config.headers["X-Haraj-Language"] = SUPPORTED_LANGUAGES.has(language) ? language : "ar";
         // Phase B edge cache: language in the URL (CDN cache key),
         // not only in a header -- same law as country_code. GETs
         // only, never clobber an explicit lang.
-        if (!config.method || String(config.method).toLowerCase() === "get") {
-            config.params = config.params || {};
-            if (config.params.lang === undefined) config.params.lang = config.headers["X-Haraj-Language"];
-        }
-    } catch (_) { /* noop */ }
-    config.headers = config.headers || {};
-    if (!config.headers["X-Haraj-Client"]) config.headers["X-Haraj-Client"] = CLIENT_PLATFORM;
-    if (!config.headers["X-Haraj-Contract-Version"]) config.headers["X-Haraj-Contract-Version"] = CLIENT_CONTRACT_VERSION;
+        const method = typeof config.method === "string" ? config.method.trim().toLowerCase() : "get";
+        if (method === "get") setParam(config, "lang", config.headers["X-Haraj-Language"]);
+        if (!config.headers["X-Haraj-Client"]) config.headers["X-Haraj-Client"] = CLIENT_PLATFORM;
+        if (!config.headers["X-Haraj-Contract-Version"]) config.headers["X-Haraj-Contract-Version"] = CLIENT_CONTRACT_VERSION;
+    } catch (_) { /* a storage/header hiccup must never kill the request */ }
     return config;
 });
 
 // Auto-refresh on 401 (once). Mobile mirrors web logic so the user stays
 // logged in indefinitely as long as the 30-day refresh token is valid.
 let refreshPromise = null;
+const AUTH_TOKEN_URL = /(^|\/)auth\/(login|register|refresh|oauth)(\/|$|\?)/;
+function configUrl(config) {
+    try { return typeof config?.url === "string" ? config.url : ""; } catch (_) { return ""; }
+}
 api.interceptors.response.use(
-    (res) => {
-        // Opportunistically save tokens from any successful response (login/register/oauth/refresh).
-        const d = res?.data;
-        if (d && typeof d === "object") {
-            if (d.access_token) setStored(TOKEN_KEY, d.access_token);
-            if (d.refresh_token) setStored(REFRESH_KEY, d.refresh_token);
-        }
+    async (res) => {
+        try {
+            // Save tokens ONLY from auth endpoints: any other response
+            // carrying access_token must not overwrite the session.
+            // Awaited so the next request never races the write, and
+            // skipped if logout/login changed the session meanwhile.
+            const cfg = res?.config;
+            const stamp = cfg?.__sessionGeneration;
+            if (AUTH_TOKEN_URL.test(configUrl(cfg))
+                && (stamp == null || stamp === sessionGeneration)) {
+                const d = res?.data;
+                if (d && typeof d === "object") {
+                    if (validToken(d.access_token)) await setStored(TOKEN_KEY, d.access_token);
+                    if (validToken(d.refresh_token)) await setStored(REFRESH_KEY, d.refresh_token);
+                }
+            }
+        } catch (_) { /* never fail a good response over token storage */ }
         return res;
     },
     async (err) => {
-        const original = err.config || {};
-        const status = err.response?.status;
-        const url = original.url || "";
-        if (status === 401 && !original._retry && !url.includes("/auth/login") && !url.includes("/auth/register") && !url.includes("/auth/refresh")) {
+        let original = {};
+        let status;
+        try {
+            original = err?.config && typeof err.config === "object" ? err.config : {};
+            status = err?.response?.status;
+        } catch (_) { /* hostile error object */ }
+        const url = configUrl(original);
+        if (status === 401 && !original._retry && !AUTH_TOKEN_URL.test(url)) {
             original._retry = true;
             if (!refreshPromise) {
-                refreshPromise = (async () => {
+                const gen = sessionGeneration;
+                const p = (async () => {
                     try {
                         const rt = await getStored(REFRESH_KEY);
-                        const body = rt ? { refresh_token: rt } : {};
-                        const r = await api.post("/auth/refresh", body);
+                        const r = await api.post("/auth/refresh", rt ? { refresh_token: rt } : {});
+                        if (gen !== sessionGeneration) return false; // logged out meanwhile
                         const at = r?.data?.access_token;
-                        if (at) await setStored(TOKEN_KEY, at);
-                        return !!at;
-                    } catch (_) {
-                        await delStored(TOKEN_KEY);
-                        await delStored(REFRESH_KEY);
+                        if (!validToken(at)) return false;
+                        await setStored(TOKEN_KEY, at);
+                        const rotated = r?.data?.refresh_token;
+                        if (validToken(rotated)) await setStored(REFRESH_KEY, rotated);
+                        return true;
+                    } catch (refreshErr) {
+                        // Only an auth rejection ends the session; a
+                        // network/5xx failure must not log the user out.
+                        const rs = refreshErr?.response?.status;
+                        if ((rs === 401 || rs === 403) && gen === sessionGeneration) {
+                            await delStored(TOKEN_KEY);
+                            await delStored(REFRESH_KEY);
+                        }
                         return false;
                     } finally {
-                        refreshPromise = null;
+                        if (refreshPromise === p) refreshPromise = null;
                     }
                 })();
+                refreshPromise = p;
             }
             const ok = await refreshPromise;
-            if (ok) return api(original);
+            if (ok) {
+                original.__sessionGeneration = sessionGeneration;
+                // Drop the stale bearer so the request interceptor
+                // attaches the refreshed token.
+                try {
+                    if (original.headers && typeof original.headers === "object") {
+                        delete original.headers.Authorization;
+                        delete original.headers.authorization;
+                    }
+                } catch (_) {}
+                return api(original);
+            }
         }
         const retryDelay = planRetry(err, original);
         if (retryDelay != null) {
-            original.__retryCount = (original.__retryCount || 0) + 1;
+            const n = Number(original.__retryCount);
+            original.__retryCount = (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0) + 1;
             await retrySleep(retryDelay, original.signal);
             return api(original);
         }
@@ -291,10 +401,13 @@ api.interceptors.response.use(
 );
 
 export async function saveToken(token, refreshToken) {
+    if (!validToken(token)) return;
+    sessionGeneration += 1;
     await setStored(TOKEN_KEY, token);
-    if (refreshToken) await setStored(REFRESH_KEY, refreshToken);
+    if (validToken(refreshToken)) await setStored(REFRESH_KEY, refreshToken);
 }
 export async function clearToken() {
+    sessionGeneration += 1;
     await delStored(TOKEN_KEY);
     await delStored(REFRESH_KEY);
 }
@@ -316,59 +429,91 @@ export async function hasStoredSession() {
 // with the language picked on this device. Fire-and-forget: a failed sync
 // must never block a language pick or a login, and it is a no-op when logged
 // out (no stored token) so guests never trigger an auth error.
-export async function syncProfileLanguage(language) {
-    const lang = String(language || "").toLowerCase();
-    if (!SUPPORTED_LANGUAGES.has(lang)) return false;
-    try {
-        const token = await getStored(TOKEN_KEY);
-        if (!token) return false;
-        await api.put("/users/me", { language: lang });
-        return true;
-    } catch (_) {
-        return false;
-    }
+let languageSyncChain = Promise.resolve();
+export function syncProfileLanguage(language) {
+    const lang = (typeof language === "string" ? language : "")
+        .trim().toLowerCase().split(/[-_]/)[0];
+    if (!SUPPORTED_LANGUAGES.has(lang)) return Promise.resolve(false);
+    const run = async () => {
+        try {
+            const token = await getStored(TOKEN_KEY);
+            if (!token) return false;
+            await api.put("/users/me", { language: lang });
+            return true;
+        } catch (_) {
+            return false;
+        }
+    };
+    // Serialised: rapid picks land on the server in pick order.
+    const result = languageSyncChain.then(run, run);
+    languageSyncChain = result.then(() => {}, () => {});
+    return result;
 }
 
 let clientContractPromise = null;
 
 // Uses the same public compatibility descriptor as Web.  The request is lazy
 // and cached so it does not add work to cold app startup.
-export function getClientContract({ force = false } = {}) {
+export function getClientContract(options) {
+    const force = !!(options && typeof options === "object" && options.force);
     if (force) clientContractPromise = null;
     if (!clientContractPromise) {
-        clientContractPromise = api.get("/meta/client-contract").then(({ data }) => data).catch((error) => {
-            clientContractPromise = null;
+        const p = api.get("/meta/client-contract").then(({ data }) => data).catch((error) => {
+            if (clientContractPromise === p) clientContractPromise = null;
             throw error;
         });
+        clientContractPromise = p;
     }
     return clientContractPromise;
 }
 
 let featureFlagsPromise = null;
 
-export function getFeatureFlags({ force = false } = {}) {
+export function getFeatureFlags(options) {
+    const force = !!(options && typeof options === "object" && options.force);
     if (force) featureFlagsPromise = null;
     if (!featureFlagsPromise) {
-        featureFlagsPromise = api.get("/meta/feature-flags").then(({ data }) => data).catch((error) => {
-            featureFlagsPromise = null;
+        const p = api.get("/meta/feature-flags").then(({ data }) => data).catch((error) => {
+            if (featureFlagsPromise === p) featureFlagsPromise = null;
             throw error;
         });
+        featureFlagsPromise = p;
     }
     return featureFlagsPromise;
 }
 
-function normalizeApiDetail(value) {
-    if (!value) return "";
-    if (typeof value === "string") return value;
-    if (Array.isArray(value)) return value.map(normalizeApiDetail).filter(Boolean).join(" • ");
-    if (typeof value?.msg === "string") return value.msg;
+function cleanDetailText(s) {
+    return s.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "")
+        .slice(0, 512);
+}
+function normalizeApiDetail(value, depth = 0, seen = new Set()) {
+    try {
+        if (!value || depth > 3) return "";
+        if (typeof value === "string") return cleanDetailText(value);
+        if (typeof value === "object") {
+            if (seen.has(value)) return "";
+            seen.add(value);
+            if (Array.isArray(value)) {
+                return value.slice(0, 8)
+                    .map((v) => normalizeApiDetail(v, depth + 1, seen))
+                    .filter(Boolean).join(" • ").slice(0, 512);
+            }
+            if (typeof value.msg === "string") return cleanDetailText(value.msg);
+        }
+    } catch (_) { /* hostile detail object */ }
     return "";
 }
 
 function safeRetryAfter(headers) {
-    const raw = headers?.["retry-after"] ?? headers?.["Retry-After"];
-    const seconds = Number(raw);
-    return Number.isFinite(seconds) && seconds >= 0 && seconds <= 86400 ? seconds : null;
+    const raw = retryHeaderValue(headers, "Retry-After");
+    if (typeof raw !== "string" && typeof raw !== "number") return null;
+    const text = String(raw).trim();
+    if (!/^\d+(\.\d+)?$/.test(text)) return null;
+    const seconds = Number(text);
+    return seconds <= 86400 ? seconds : null;
+}
+function safeRead(obj, key) {
+    try { return obj?.[key]; } catch (_) { return undefined; }
 }
 
 /**
@@ -377,16 +522,22 @@ function safeRetryAfter(headers) {
  * after its backend contract is deployed and verified end-to-end.
  */
 export function getApiErrorContract(err) {
-    const response = err?.response;
-    const status = Number(response?.status || 0) || null;
-    const headers = response?.headers || {};
-    const body = response?.data;
-    const detail = normalizeApiDetail(body?.detail ?? body?.message ?? err?.message ?? err);
-    const challenge = String(headers?.["www-authenticate"] ?? headers?.["WWW-Authenticate"] ?? "").toLowerCase();
+    const response = safeRead(err, "response");
+    const rawStatus = Number(safeRead(response, "status"));
+    const status = Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599
+        ? rawStatus : null;
+    const headers = safeRead(response, "headers") || {};
+    const body = safeRead(response, "data");
+    const detail = normalizeApiDetail(
+        safeRead(body, "detail") ?? safeRead(body, "message")
+        ?? safeRead(err, "message") ?? (typeof err === "string" ? err : ""));
+    const rawChallenge = retryHeaderValue(headers, "WWW-Authenticate");
+    const challenge = typeof rawChallenge === "string"
+        ? rawChallenge.slice(0, 256).toLowerCase() : "";
 
     let kind = "request_failed";
     if (!response) kind = "network_unavailable";
-    else if (status === 401 || challenge.includes("bearer")) kind = "authentication_required";
+    else if (status === 401 || (status === 403 && challenge.includes("bearer"))) kind = "authentication_required";
     else if (status === 402) kind = "payment_required";
     else if (status === 403) kind = "authorization_denied";
     else if (status === 422) kind = "validation_failed";
