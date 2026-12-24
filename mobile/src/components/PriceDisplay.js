@@ -27,13 +27,21 @@ const isRecord = v => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 // otherwise formats into an unbounded label string.
 const num = v => {
   if (typeof v === "number") return Number.isFinite(v) && v > 0 && v <= 1e12 ? v : null;
-  if (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim())) {
+  if (typeof v === "string" && v.length <= 32 && /^\d+(\.\d+)?$/.test(v.trim())) {
     const n = Number(v.trim());
     return Number.isFinite(n) && n > 0 && n <= 1e12 ? n : null;
   }
   return null;
 };
-const str = (v, max = 64) => (typeof v === "string" && v.trim() && v.trim().length <= max ? v.trim() : "");
+// Raw-length cap before trim (no unbounded scan) and control/bidi
+// characters rejected: currency/category/mode text must never inject
+// a newline or direction override into the price line.
+const str = (v, max = 64) => {
+  if (typeof v !== "string" || v.length > max + 32) return "";
+  const s = v.trim();
+  return s && s.length <= max && !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(s) ? s : "";
+};
+const lowerOrNull = (v) => (v ? v.toLowerCase() : null);
 function field(obj, key) {
     try {
         return obj?.[key];
@@ -75,14 +83,14 @@ export function priceInfo(listing) {
   const l = isRecord(listing) ? listing : {};
   const rawCf = field(l, "custom_fields");
   const cf = isRecord(rawCf) ? rawCf : {};
-  const category = str(field(l, "category"));
-  const subcategory = str(field(l, "subcategory"));
+  const category = str(field(l, "category")).toLowerCase();
+  const subcategory = str(field(l, "subcategory")).toLowerCase();
   const isJob = category === "jobs"
     || subcategory === "job_offer" || subcategory === "job_seeker";
   const currency = (isJob && str(field(cf, "salary_currency"), 16)) || str(field(l, "currency"), 16) || str(field(cf, "currency"), 16);
   const negotiable = field(cf, "negotiable");
-  const mode = str(field(cf, "price_mode")) || str(field(l, "price_mode"))
-    || (negotiable === true || negotiable === "yes" || negotiable === "true" ? "negotiable" : null);
+  const mode = lowerOrNull(str(field(cf, "price_mode")) || str(field(l, "price_mode"))
+    || (negotiable === true || negotiable === "yes" || negotiable === "true" ? "negotiable" : null));
   const price = num(field(l, "price"));
 
   if (isJob) {
@@ -94,55 +102,58 @@ export function priceInfo(listing) {
     const lo = min && max ? Math.min(min, max) : min || max;
     const hi = min && max && max !== min ? Math.max(min, max) : null;
     if (min || max) {
-      return {
+      return Object.freeze({
         kind: "salary", amount: lo, amountMax: hi,
-        currency, period: str(field(cf, "salary_period")) || str(field(l, "salary_period")) || null, hasPrice: true,
-      };
+        currency, period: lowerOrNull(str(field(cf, "salary_period")) || str(field(l, "salary_period"))), hasPrice: true,
+      });
     }
-    return { kind: "salary_tbd", currency, hasPrice: false };
+    return Object.freeze({ kind: "salary_tbd", currency, hasPrice: false });
   }
 
-  if (mode === "free") return { kind: "free", currency, hasPrice: false };
-  if (mode === "on_request") return { kind: "on_request", currency, hasPrice: false };
+  if (mode === "free") return Object.freeze({ kind: "free", currency, hasPrice: false });
+  if (mode === "on_request") return Object.freeze({ kind: "on_request", currency, hasPrice: false });
 
   if (category === "services") {
     const rate = price ?? num(field(cf, "rate") ?? field(l, "rate"));
     if (rate) {
-      return {
+      return Object.freeze({
         kind: "service_from", amount: rate, currency,
-        period: str(field(cf, "pricing_type")) || null, hasPrice: true,
-      };
+        period: lowerOrNull(str(field(cf, "pricing_type"))), hasPrice: true,
+      });
     }
-    return { kind: "service_on_request", currency, hasPrice: false };
+    return Object.freeze({ kind: "service_on_request", currency, hasPrice: false });
   }
 
   if (price) {
-    return {
+    return Object.freeze({
       kind: mode === "negotiable" ? "negotiable" : "fixed",
       amount: price, currency, hasPrice: true,
-    };
+    });
   }
   // Legacy standard sale with no stored price/mode: the only remaining
   // case allowed to say open-to-offers.
-  return { kind: "legacy_som", currency, hasPrice: false };
+  return Object.freeze({ kind: "legacy_som", currency, hasPrice: false });
 }
 
 // Offer / price-alert actions only make sense on a real numeric price and
 // never on jobs (salary is not an offer target), free or no-price ads.
 export function canOfferOrAlert(listing) {
-  if (!isRecord(listing) || field(listing, "category") === "jobs") return false;
+  if (!isRecord(listing)) return false;
+  const category = str(field(listing, "category")).toLowerCase();
+  const subcategory = str(field(listing, "subcategory")).toLowerCase();
+  if (category === "jobs" || subcategory === "job_offer" || subcategory === "job_seeker") return false;
   // Auctions take bids, not offers/alerts — never both at once.
   const rawCf = field(listing, "custom_fields");
   const cf = isRecord(rawCf) ? rawCf : {};
   const isAuction = field(cf, "is_auction");
-  if (field(listing, "category") === "auctions" || field(listing, "listing_format") === "auction"
+  if (category === "auctions" || str(field(listing, "listing_format")).toLowerCase() === "auction"
     || isAuction === true || isAuction === "yes" || isAuction === "true") return false;
   const info = priceInfo(listing);
   return info.hasPrice && ["fixed", "negotiable", "service_from"].includes(info.kind);
 }
 
-const SALARY_PERIOD_KEYS = { monthly: "شهرياً", annual: "سنوياً", yearly: "سنوياً", daily: "يومياً", hourly: "بالساعة", per_visit: "للزيارة", per_task: "للمهمة", per_m2: "للمتر المربع", subscription: "اشتراك" }; // i18n-data: keys resolved via t() below
-const SERVICE_PERIOD_KEYS = { hourly: "بالساعة", daily: "يومياً", monthly: "شهرياً", per_visit: "للزيارة", per_task: "للمهمة", per_m2: "للمتر المربع", subscription: "اشتراك" }; // i18n-data: keys resolved via t() below
+const SALARY_PERIOD_KEYS = Object.freeze({ monthly: "شهرياً", annual: "سنوياً", yearly: "سنوياً", daily: "يومياً", hourly: "بالساعة", per_visit: "للزيارة", per_task: "للمهمة", per_m2: "للمتر المربع", subscription: "اشتراك" }); // i18n-data: keys resolved via t() below
+const SERVICE_PERIOD_KEYS = Object.freeze({ hourly: "بالساعة", daily: "يومياً", monthly: "شهرياً", per_visit: "للزيارة", per_task: "للمهمة", per_m2: "للمتر المربع", subscription: "اشتراك" }); // i18n-data: keys resolved via t() below
 
 export function priceLabel(listing, t) {
   const info = priceInfo(listing);
@@ -151,12 +162,14 @@ export function priceLabel(listing, t) {
   switch (info.kind) {
     case "salary": {
       const range = info.amountMax ? `${fmt(info.amount)} – ${fmt(info.amountMax)}` : fmt(info.amount);
-      const periodKey = Object.prototype.hasOwnProperty.call(SALARY_PERIOD_KEYS, info.period) ? SALARY_PERIOD_KEYS[info.period] : null;
+      const rawPeriodKey = Object.prototype.hasOwnProperty.call(SALARY_PERIOD_KEYS, info.period) ? SALARY_PERIOD_KEYS[info.period] : null;
+      const periodKey = typeof rawPeriodKey === "string" ? rawPeriodKey : null;
       return `${range} ${cur}${periodKey ? ` ${tr(periodKey)}` : ""}`;
     }
     case "salary_tbd": return tr("يُحدد بعد المقابلة");
     case "service_from": {
-      const periodKey = Object.prototype.hasOwnProperty.call(SERVICE_PERIOD_KEYS, info.period) ? SERVICE_PERIOD_KEYS[info.period] : null;
+      const rawPeriodKey = Object.prototype.hasOwnProperty.call(SERVICE_PERIOD_KEYS, info.period) ? SERVICE_PERIOD_KEYS[info.period] : null;
+      const periodKey = typeof rawPeriodKey === "string" ? rawPeriodKey : null;
       return `${tr("يبدأ من")} ${fmt(info.amount)} ${cur}${periodKey ? ` ${tr(periodKey)}` : ""}`;
     }
     case "service_on_request": return tr("حسب الطلب");

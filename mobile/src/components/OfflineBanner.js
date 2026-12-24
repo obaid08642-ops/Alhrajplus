@@ -6,23 +6,37 @@ import { subscribeConnectivity, fetchConnectivity } from "../connectivity";
 
 // Shows only on a *known* offline state; unknown (no NetInfo in the
 // binary yet) renders nothing rather than a false alarm.
+const safeGet = (o, k) => { try { return o == null ? undefined : o[k]; } catch (_) { return undefined; } };
+const CTRL_TEST = /[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069\uFEFF]/;
+
 export default function OfflineBanner() {
-  const { t } = useI18n();
+  let rawT;
+  try { rawT = safeGet(useI18n(), "t"); } catch (_) { rawT = undefined; }
+  const t = (key) => {
+    try {
+      const value = typeof rawT === "function" ? rawT(key) : key;
+      return typeof value === "string" && value && !CTRL_TEST.test(value.slice(0, 300)) ? value.slice(0, 300) : key;
+    } catch (_) { return key; }
+  };
   const [online, setOnline] = useState(null);
 
   useEffect(() => {
     let alive = true;
     let sawEvent = false;
     const apply = (s, fromEvent) => {
-      if (!alive || !s || typeof s.online !== "boolean") return;
+      const onlineValue = safeGet(s, "online");
+      if (!alive || typeof onlineValue !== "boolean") return;
       if (fromEvent) sawEvent = true;
       else if (sawEvent) return; // stale initial fetch never overwrites a live event
-      setOnline(s.online);
+      setOnline(onlineValue);
     };
     try {
       const pending = fetchConnectivity();
-      if (pending && typeof pending.then === "function") {
-        pending.then((s) => apply(s, false)).catch(() => {});
+      const thenFn = safeGet(pending, "then");
+      if (typeof thenFn === "function") {
+        const chained = thenFn.call(pending, (s) => apply(s, false), () => {});
+        const catchFn = safeGet(chained, "catch");
+        if (typeof catchFn === "function") catchFn.call(chained, () => {});
       }
     } catch (_) {}
     let unsub = null;
@@ -31,11 +45,12 @@ export default function OfflineBanner() {
   }, []);
 
   if (online !== false) return null;
+  const label = t("لا يوجد اتصال بالإنترنت — ستُستأنف المزامنة عند عودة الاتصال");
   return (
-    <View testID="offline-banner" accessibilityRole="alert" style={styles.bar}>
-      <WifiOff size={16} color="#fff" />
+    <View testID="offline-banner" accessibilityRole="alert" accessibilityLabel={label} style={styles.bar}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><WifiOff size={16} color="#fff" /></View>
       <Text style={styles.text}>
-        {t("لا يوجد اتصال بالإنترنت — ستُستأنف المزامنة عند عودة الاتصال")}
+        {label}
       </Text>
     </View>
   );

@@ -2,7 +2,7 @@
 // country. Mirrors web `CountrySwitcher` + `CountryPicker`. Country selection
 // is persisted via CountryContext.setCountry(), which also updates the user
 // profile so refresh keeps the choice (matches the audit fix from Phase 0).
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View, Text, TouchableOpacity, Modal, FlatList, StyleSheet } from "react-native";
 import { Globe2, Check, X } from "lucide-react-native";
 import { useCountry } from "../CountryContext";
@@ -15,8 +15,14 @@ import { useI18n } from "../I18nContext";
 // FlatList keys, or a rejected setCountry leaving an unhandled
 // rejection with the sheet stuck open.
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-const shortText = (v, max) => (typeof v === "string" && v.trim() && v.trim().length <= max
-    ? v.trim() : "");
+// Raw-length cap before trim; control/bidi characters rejected so a
+// malformed flag/name cannot inject a newline or direction override
+// into the sheet rows or accessibility labels.
+const shortText = (v, max) => {
+    if (typeof v !== "string" || v.length > max + 32) return "";
+    const s = v.trim();
+    return s && s.length <= max && !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(s) ? s : "";
+};
 function field(obj, key) {
     try {
         return obj?.[key];
@@ -53,18 +59,23 @@ export function countryRowsOf(countries) {
     // Bounded scan (real country lists are ~200 rows) and throwing
     // getters on the array or its records are malformed data to
     // skip, never a crash or an unbounded render loop.
-    const limit = Math.min(countries.length, 1000);
-    for (let i = 0; i < limit; i += 1) {
+    let total;
+    try { total = countries.length; } catch (_) { return []; }
+    const limit = Math.min(Number.isSafeInteger(total) && total > 0 ? total : 0, 1000);
+    for (let i = 0; i < limit && rows.length < 300; i += 1) {
         const item = field(countries, i);
         if (!isRecord(item)) continue;
         const code = shortText(field(item, "code"), 8);
-        if (!/^[A-Za-z0-9_-]+$/.test(code) || seen.has(code)) continue;
-        seen.add(code);
-        rows.push({ code, flag: shortText(field(item, "flag"), 16),
+        // Case-insensitive dedupe: "SA" and "sa" are one country,
+        // never two rows (first occurrence wins).
+        const seenKey = code.toUpperCase();
+        if (!/^[A-Za-z0-9_-]+$/.test(code) || seen.has(seenKey)) continue;
+        seen.add(seenKey);
+        rows.push(Object.freeze({ code, flag: shortText(field(item, "flag"), 16),
             name_ar: shortText(field(item, "name_ar"), 80) || code,
-            currency_code: shortText(field(item, "currency_code"), 8) });
+            currency_code: shortText(field(item, "currency_code"), 8) }));
     }
-    return rows;
+    return Object.freeze(rows);
 }
 
 export function currentCountryOf(current) {
@@ -72,7 +83,7 @@ export function currentCountryOf(current) {
     const code = shortText(field(current, "code"), 8);
     const flag = shortText(field(current, "flag"), 16);
     if (!flag && !code) return null;
-    return { code: /^[A-Za-z0-9_-]+$/.test(code) ? code : "", flag };
+    return Object.freeze({ code: /^[A-Za-z0-9_-]+$/.test(code) ? code : "", flag });
 }
 
 export default function CountrySwitcher(props = {}) {
@@ -88,6 +99,10 @@ export default function CountrySwitcher(props = {}) {
   const setCountry = field(countryCtx, "setCountry");
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
+  // Ref guard: state alone let two rapid taps (before re-render) both
+  // pass the picking check and call setCountry twice.
+  const pickingRef = useRef(false);
+  const closeSheet = () => { if (!pickingRef.current) setOpen(false); };
   const light = tintLight === true;
   const rows = countryRowsOf(countries);
   const cur = currentCountryOf(current);
@@ -99,21 +114,22 @@ export default function CountrySwitcher(props = {}) {
                 {/* Show country name only when there's room — compact pill in tight headers */}
             </TouchableOpacity>
 
-            <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-                <TouchableOpacity activeOpacity={1} onPress={() => setOpen(false)} style={styles.sheetBg}>
+            <Modal visible={open} transparent animationType="fade" onRequestClose={closeSheet}>
+                <TouchableOpacity activeOpacity={1} onPress={closeSheet} style={styles.sheetBg}>
                     <View style={styles.sheet}>
                         <View style={styles.sheetHead}>
                             <Text style={styles.sheetTitle}>{t("اختر الدولة")}</Text>
-                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={() => setOpen(false)} hitSlop={8} testID="country-switcher-close">
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={closeSheet} accessibilityState={{ disabled: picking }} disabled={picking} hitSlop={8} testID="country-switcher-close">
                                 <X size={20} color={colors.textMuted} />
                             </TouchableOpacity>
                         </View>
                         <FlatList data={rows} keyExtractor={c => c.code} renderItem={({
             item
           }) => {
-            const isCur = !!cur?.code && cur.code === item.code;
+            const isCur = !!cur?.code && cur.code.toUpperCase() === item.code.toUpperCase();
             return <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.name_ar} accessibilityState={{ selected: isCur, disabled: picking }} disabled={picking} onPress={async () => {
-              if (picking || typeof setCountry !== "function") return;
+              if (pickingRef.current || typeof setCountry !== "function") return;
+              pickingRef.current = true;
               setPicking(true);
               try {
                 await setCountry(item.code);
@@ -121,6 +137,7 @@ export default function CountrySwitcher(props = {}) {
               } catch (_) {
                 // Keep the sheet open: the country did not change.
               } finally {
+                pickingRef.current = false;
                 setPicking(false);
               }
             }} style={[styles.row, isCur && styles.rowActive]} testID={`country-pick-${item.code}`}>
