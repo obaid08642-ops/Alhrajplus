@@ -168,7 +168,10 @@ export function AuthProvider({ children }) {
             } catch (_) { /* storage failure must not fail a valid login */ }
         }
         let next = safeUser(safeGet(data, "user"));
-        if (next === false && access) next = safeUser(await fetchMe());
+        // Cookie session: auth bodies carry no token on web, so a
+        // missing user is resolved via /auth/me (cookie-authenticated)
+        // exactly as a token session was.
+        if (next === false) next = safeUser(await fetchMe());
         if (gen !== genRef.current || !mountedRef.current) return next;
         setUser(next);
         setChallenge(null);

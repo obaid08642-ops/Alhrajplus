@@ -440,11 +440,16 @@ async function requireActor(
   request: Request, env: Env, action: string, pathname: string,
 ): Promise<Actor | { error: Response }> {
   // WebSocket clients cannot set Authorization headers; accept an
-  // access_token query parameter for the two WS routes only. Exactly
-  // one clean token: duplicates/padding/control never silently resolve.
+  // access_token query parameter for the two WS routes only. The web
+  // and mobile clients have always sent it as ?token= (legacy backend
+  // name), so both names are accepted — but exactly one clean token
+  // across both: duplicates/conflicts/padding/control never resolve.
+  // Cookie-authenticated web sockets arrive with Authorization already
+  // injected by the router and skip this entirely.
   let effective = request;
   if (!request.headers.get('authorization')) {
-    const values = new URL(request.url).searchParams.getAll('access_token');
+    const params = new URL(request.url).searchParams;
+    const values = [...params.getAll('access_token'), ...params.getAll('token')];
     if (values.length > 0 && pathname.startsWith('/api/ws/')) {
       const token = values[0] as string;
       if (values.length > 1 || token.length < 1 || token.length > 4096 ||

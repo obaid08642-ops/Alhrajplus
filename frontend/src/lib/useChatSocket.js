@@ -63,12 +63,16 @@ export function useChatSocket() {
         const existing = wsRef.current;
         if (existing && (existing.readyState === WebSocket.CONNECTING
             || existing.readyState === WebSocket.OPEN)) return;
+        // Cookie session: after a reload there is no in-memory token;
+        // the HttpOnly cookie authenticates the upgrade instead. An
+        // in-memory token (fresh login / OAuth hash) still rides the
+        // query for cross-origin API hosts where cookies are withheld.
         const token = tokenStore.getAccess();
-        if (!token) return;
 
         // Derive the WebSocket origin from API_BASE. This keeps runtime
         // config.js overrides from splitting HTTP and real-time traffic.
-        const url = `${websocketOriginFromApiBase()}/api/ws/chat?token=${encodeURIComponent(token)}`;
+        const url = `${websocketOriginFromApiBase()}/api/ws/chat` +
+            (token ? `?token=${encodeURIComponent(token)}` : "");
         let ws;
         try {
             ws = new WebSocket(url);

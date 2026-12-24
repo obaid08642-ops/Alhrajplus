@@ -59,31 +59,33 @@ function validToken(v) {
         && !/[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/.test(v);
 }
 let sessionGeneration = 0;
-function readToken(key) {
-    try {
-        const v = localStorage.getItem(key);
-        return validToken(v) ? v : "";
-    } catch (_) { return ""; }
-}
+// HttpOnly cookie session (2026-12-24): the server sets hp_access /
+// hp_refresh as HttpOnly cookies for web clients and strips tokens
+// from auth bodies, so nothing XSS-readable persists. Tokens that
+// still arrive in a body (OAuth hash callback, legacy backend) live
+// in memory only for this page session (chat socket / XHR upload);
+// the refresh credential is never kept client-side at all. Legacy
+// localStorage copies from before this change are purged on load.
+let memoryAccess = "";
+try {
+    localStorage.removeItem(ACCESS_KEY);
+    localStorage.removeItem(REFRESH_KEY);
+} catch (_) { /* storage unavailable: nothing to purge */ }
 function writeTokens(tokens) {
     try {
-        if (validToken(tokens?.access_token)) {
-            try { localStorage.setItem(ACCESS_KEY, tokens.access_token); } catch (_) {}
-        }
-        if (validToken(tokens?.refresh_token)) {
-            try { localStorage.setItem(REFRESH_KEY, tokens.refresh_token); } catch (_) {}
-        }
+        if (validToken(tokens?.access_token)) memoryAccess = tokens.access_token;
     } catch (_) { /* hostile tokens object */ }
 }
 export const tokenStore = {
-    getAccess: () => readToken(ACCESS_KEY),
-    getRefresh: () => readToken(REFRESH_KEY),
+    getAccess: () => memoryAccess,
+    getRefresh: () => "",
     save: (tokens) => {
         sessionGeneration += 1;
         writeTokens(tokens);
     },
     clear: () => {
         sessionGeneration += 1;
+        memoryAccess = "";
         try { localStorage.removeItem(ACCESS_KEY); } catch (_) {}
         try { localStorage.removeItem(REFRESH_KEY); } catch (_) {}
     },
@@ -403,6 +405,7 @@ api.interceptors.response.use(
                         try { rs = refreshErr?.response?.status; } catch (_) {}
                         if ((rs === 401 || rs === 403) && gen === sessionGeneration) {
                             sessionGeneration += 1;
+                            memoryAccess = "";
                             try { localStorage.removeItem(ACCESS_KEY); } catch (_) {}
                             try { localStorage.removeItem(REFRESH_KEY); } catch (_) {}
                         }
