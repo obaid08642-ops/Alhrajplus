@@ -25,6 +25,12 @@ const safeGet = (obj, key) => {
     try { return obj == null ? undefined : obj[key]; } catch { return undefined; }
 };
 
+// Array.isArray throws on a revoked proxy; an uninspectable container
+// is malformed input, never a reason to crash the switch/read guard.
+const safeIsArray = (value) => {
+    try { return Array.isArray(value); } catch { return false; }
+};
+
 // The supported list is a handful of countries. Scan is capped so a
 // corrupt/huge list cannot make every key parse O(list) (plan/filter
 // used to rebuild this set per key), and element reads are guarded.
@@ -122,7 +128,7 @@ export function planCountrySwitch(input = {}, supported) {
     const rawKeys = safeGet(input, "keys");
     const allKeys = [];
     let truncated = false;
-    if (Array.isArray(rawKeys)) {
+    if (safeIsArray(rawKeys)) {
         const rawLen = safeGet(rawKeys, "length");
         const len = typeof rawLen === "number" && Number.isFinite(rawLen) && rawLen > 0
             ? Math.floor(rawLen) : 0;
@@ -156,7 +162,10 @@ export function planCountrySwitch(input = {}, supported) {
         if (!parsed) {
             // Keys that look scoped but carry an unsupported country are
             // residue too and must not survive a switch.
-            if (/^hp:[A-Za-z]{2}:/.test(key)) clear.push(key);
+            // Leading-space / upper-case-prefix / colon-less variants
+            // (" hp:EG:x", "HP:EG:x", "hp:EG") are residue too: they
+            // parse as unscoped, so they used to survive every switch.
+            if (/^\s*hp:[A-Za-z]{2}(:|\s*$)/i.test(key)) clear.push(key);
             else { unscoped.push(key); keep.push(key); }
         } else if (parsed.country === target) {
             keep.push(key);
@@ -182,7 +191,7 @@ export function planCountrySwitch(input = {}, supported) {
 export function filterScopedEntries(entries, country, supported) {
     const set = supportedSet(supported);
     const code = normalizeWithSet(country, set);
-    if (!code || !entries || typeof entries !== "object" || Array.isArray(entries)) return {};
+    if (!code || !entries || typeof entries !== "object" || safeIsArray(entries)) return {};
     const out = {};
     let scopedKeys;
     try { scopedKeys = Object.keys(entries); } catch { return {}; }

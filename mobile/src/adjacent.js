@@ -174,10 +174,14 @@ export function isReserved(listing) {
     }
     if (!raw) return true;
     if (raw instanceof Date) {
-        const t = raw.getTime();
+        // A Date subclass / proxy with a throwing or lying getTime()
+        // is an unreadable expiry: still held, never a crash and
+        // never freed by malformed stored data.
+        let t;
+        try { t = raw.getTime(); } catch { return true; }
+        if (typeof t !== "number" || Number.isNaN(t)) return true;
         const nowD = Date.now();
-        return Number.isNaN(t)
-            || (t > nowD && t - nowD <= 366 * 86400000);
+        return t > nowD && t - nowD <= 366 * 86400000;
     }
     if ((typeof raw !== "string" && typeof raw !== "number")
         || (typeof raw === "string" && raw.length > 64)) {
@@ -201,7 +205,9 @@ export function isReserved(listing) {
     // than 366 days out is not a plausible reservation hold either,
     // so it must not lock the listing for millennia.
     const now = Date.now();
-    return Number.isNaN(expiry)
+    // Infinity is not a parseable hold expiry either: it used to
+    // fall through the 366-day cap and free a held listing.
+    return !Number.isFinite(expiry)
         || (expiry > now && expiry - now <= 366 * 86400000);
 }
 
