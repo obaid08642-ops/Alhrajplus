@@ -27,14 +27,21 @@ function safeGet(obj, key) {
 }
 
 export function normalizeNetState(state) {
-  if (!state || typeof state !== "object" || Array.isArray(state)) {
+  // Array.isArray on a revoked proxy throws; a malformed payload
+  // must degrade to "unknown", never crash a direct caller.
+  let isArray = false;
+  try { isArray = Array.isArray(state); } catch (_) { isArray = true; }
+  if (!state || typeof state !== "object" || isArray) {
     return { online: null, type: null };
   }
   const connected = safeGet(state, "isConnected");
   const reachable = safeGet(state, "isInternetReachable");
   let online = null;
   if (connected === false || reachable === false) online = false;
-  else if (connected === true && reachable !== false) online = true;
+  // Reachable=true already proves a connection even when the
+  // isConnected field is missing/null (partial NetInfo payloads
+  // used to report "unknown" and suppress the online state).
+  else if (reachable === true || connected === true) online = true;
   const rawType = safeGet(state, "type");
   const type = typeof rawType === "string" && rawType.length > 0 &&
     rawType.length <= MAX_TYPE_CHARS

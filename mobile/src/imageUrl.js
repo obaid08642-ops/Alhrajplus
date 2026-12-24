@@ -42,9 +42,20 @@ export function thumbUrl(uri, width = 600) {
   // An oversized next segment is not a real file/transform either.
   if (next.length > 512 || /^s--[^/]+--$/.test(next)
       || next.includes(",") || _TRANSFORM_SEG.test(next)) return uri;
+  // Versioned delivery (/upload/v1700/<transform>/file) hid an
+  // existing transform behind the version segment: inserting ours in
+  // front chained a second transform instead of leaving the
+  // already-transformed URL untouched as documented above.
+  const afterVersion = /^v\d+$/.test(next) ? parts[4] : null;
+  if (afterVersion && (afterVersion.length > 512
+      || /^s--[^/]+--$/.test(afterVersion)
+      || afterVersion.includes(",") || _TRANSFORM_SEG.test(afterVersion))) {
+    return uri;
+  }
   // Bool/string widths are malformed (true became w_80, "600" was
-  // coerced); only a finite number sizes the thumb, else default.
-  const w = typeof width === "number" && Number.isFinite(width)
+  // coerced); only a finite positive number sizes the thumb, else
+  // default (a negative width used to clamp to the 80px floor).
+  const w = typeof width === "number" && Number.isFinite(width) && width > 0
     ? Math.max(80, Math.min(1600, Math.round(width) || 600))
     : 600;
   parts.splice(3, 0, `w_${w},c_limit,q_auto,f_auto`);

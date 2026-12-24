@@ -42,8 +42,15 @@ export function queuedEventKey(event) {
   if (!isRecord(event)) return null;
   const type = typeOf(event);
   if (type === null || type === "call_ice") return null;
-  if (type === "read") return `read:${idOf(fieldOf(event, "convo_id"))}`;
-  return `${type}:${idOf(fieldOf(event, "call_id"))}:${idOf(fieldOf(event, "to"))}`;
+  // An id-less event has no dedupe identity: keying it "read:" /
+  // "call_invite::" made every unrelated id-less event evict the
+  // previous one from the queue.
+  if (type === "read") {
+    const convo = idOf(fieldOf(event, "convo_id"));
+    return convo ? `read:${convo}` : null;
+  }
+  const callId = idOf(fieldOf(event, "call_id"));
+  return callId ? `${type}:${callId}:${idOf(fieldOf(event, "to"))}` : null;
 }
 
 export function enqueueSocketEvent(queue, obj, now = Date.now()) {
@@ -76,5 +83,18 @@ export function drainFreshSocketEvents(queue, now = Date.now()) {
     const ttl = type === "read" ? SOCKET_QUEUE_TTL_MS.read : SOCKET_QUEUE_TTL_MS.call;
     if (at - queuedAt <= ttl) out.push(event);
   }
-  return out.slice(-SOCKET_QUEUE_MAX);
+  // A restored/duplicated queue replayed the same keyed event twice
+  // (enqueue dedupes, drain did not): last occurrence wins, matching
+  // enqueue semantics. Keyless events (ICE, id-less) all replay.
+  const seen = new Set();
+  const deduped = [];
+  for (let i = out.length - 1; i >= 0; i -= 1) {
+    const key = queuedEventKey(out[i]);
+    if (key !== null) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    deduped.push(out[i]);
+  }
+  return deduped.reverse().slice(-SOCKET_QUEUE_MAX);
 }
