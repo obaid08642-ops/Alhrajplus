@@ -13,6 +13,7 @@
 export const SUPPORTED_COUNTRIES = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"];
 
 const REF_RE = /^[^\s/?#<>"'`:\\]{1,128}$/;
+const refOk = (v) => REF_RE.test(v) && !v.includes("..");
 
 export function parseDeepLink(rawUrl, ownHosts = []) {
   if (typeof rawUrl !== "string" || !rawUrl || rawUrl.length > 2048) {
@@ -60,16 +61,16 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
   }
 
   const [kind, a, b] = segments;
-  if (kind === "listing" && segments.length === 2 && REF_RE.test(a)) {
+  if (kind === "listing" && segments.length === 2 && refOk(a)) {
     return { ok: true, screen: "ListingDetail", params: { id: a, country }, country };
   }
-  if (kind === "category" && segments.length === 2 && REF_RE.test(a)) {
+  if (kind === "category" && segments.length === 2 && refOk(a)) {
     return { ok: true, screen: "CategoryListings", params: { categoryKey: a, country }, country };
   }
-  if (kind === "city" && segments.length === 2 && REF_RE.test(a)) {
+  if (kind === "city" && segments.length === 2 && refOk(a)) {
     return { ok: true, screen: "CitySearch", params: { slug: a, country }, country };
   }
-  if (kind === "city" && segments.length === 3 && REF_RE.test(a) && REF_RE.test(b)) {
+  if (kind === "city" && segments.length === 3 && refOk(a) && refOk(b)) {
     return { ok: true, screen: "CityCategory", params: { slug: a, categoryKey: b, country }, country };
   }
   return { ok: false, reason: "unknown_path" };
@@ -85,4 +86,20 @@ export function listingDeepLinks(siteUrl, country, slugOrId) {
   const path = SUPPORTED_COUNTRIES.includes(cc.toUpperCase())
     ? `/${cc}/listing/${ref}` : `/listing/${ref}`;
   return { web: `${base}${path}`, app: `harajplus://${path.replace(/^\//, "")}` };
+}
+
+// Country-prefixed paths for screens parseDeepLink does not own
+// (seller/:id, company/:id — claimed by the Android intent filters):
+// strip the {cc} segment so React Navigation's default matcher sees
+// the bare screen path, and carry the country as a param. Merged
+// from the deleted deepLinkRoutes.js (batch29), extended beyond its
+// listing|category|city set; listing/category/city still go through
+// parseDeepLink above, which rejects country conflicts.
+const CC_SEGMENT = /^(sa|ae|kw|qa|bh|om|eg)\/(seller|company)\//i;
+export function stripCountryPrefix(rawPath) {
+  if (typeof rawPath !== "string") return { path: rawPath, country: null };
+  const clean = rawPath.replace(/^\/+/, "");
+  const m = clean.match(CC_SEGMENT);
+  if (!m) return { path: clean, country: null };
+  return { path: clean.slice(m[1].length + 1), country: m[1].toUpperCase() };
 }

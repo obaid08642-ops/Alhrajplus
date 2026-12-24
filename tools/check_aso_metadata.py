@@ -13,7 +13,6 @@ import sys
 
 LIMITS = {"name": 30, "subtitle": 30, "promotional_text": 170,
           "short_description": 80, "full_description": 4000}
-# i18n-data: Arabic below is forbidden-phrase data, not UI copy.
 FORBIDDEN = ["escrow", "ضمان الشراء", "دفع آمن", "شحن مجاني", "secure payment",
              "buyer protection", "money-back"]
 PLACEHOLDERS = ["REPLACE", "TODO", "example.com", "lorem"]

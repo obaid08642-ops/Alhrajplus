@@ -1,8 +1,8 @@
 {
-  "generated": "2026-12-21",
-  "source": "AST decorator extraction: backend/server.py (586: app=\"\", api=/api, admin_router=/admin included under api => /api/admin), backend/locations.py (14: router prefix /api/locations), backend/kyc_verification.py (9: kyc_router no prefix included under api => /api)",
-  "note": "609 decorated routes incl. 3 explicit HEAD; API_ROUTE=api_route GET+HEAD, WEBSOCKET=websocket. Regenerate on any backend route change; check-route-map.mjs fails on drift vs routes.json.",
-  "count": 609,
+  "generated": "2026-12-24",
+  "source": "AST decorator extraction: backend/server.py (586: app=\"\", api=/api, admin_router=/admin included under api => /api/admin), backend/locations.py (14: router prefix /api/locations), backend/kyc_verification.py (9: kyc_router no prefix included under api => /api) Regenerated 2026-12-24 (+2 routes = 611).",
+  "note": "611 decorated routes incl. 3 explicit HEAD; API_ROUTE=api_route GET+HEAD, WEBSOCKET=websocket. Regenerate on any backend route change; check-route-map.mjs fails on drift vs routes.json.",
+  "count": 611,
   "routes": [
     {
       "method": "GET",
@@ -3657,6 +3657,18 @@
       "path": "/{key}.txt",
       "source": "backend/server.py:36116",
       "handler": "indexnow_key_file"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/reveal-contact",
+      "source": "backend/server.py:17853",
+      "handler": "reveal_listing_contact"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports/market-gap",
+      "source": "backend/server.py:28554",
+      "handler": "admin_market_gap_report"
     }
   ]
 }
