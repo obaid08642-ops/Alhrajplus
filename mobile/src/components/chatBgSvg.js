@@ -55,3 +55,74 @@ export const CHAT_BG_SVG = `<svg width="390" height="844" viewBox="0 0 390 844" 
 <g transform="translate(263.4,802.2) rotate(-5) translate(-19.2,-19.2)" opacity="0.33"><svg x="0" y="0" width="38.4" height="38.4" viewBox="0 0 24 24" fill="none" stroke="#c8a97a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.57a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.57a2 2 0 0 0-1.34-2.23z"></path></svg></g>
 <g transform="translate(357.6,802.7) rotate(-5) translate(-24.5,-24.5)" opacity="0.37"><svg x="0" y="0" width="49.1" height="49.1" viewBox="0 0 24 24" fill="none" stroke="#c8a97a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l2 2m-2-8a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM9 3h6l.5 2.5h-7L9 3zm-.5 16.5h7l-.5 2.5H9l-.5-2.5z"></path></svg></g>
 </svg>`;
+
+// --- watch-0527 hardening helpers (correct-data behaviour preserved) ---
+const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const arrOf = (v) => (Array.isArray(v) ? v : []);
+const textOf = (v, cap = 200) => (typeof v === "string" || typeof v === "number"
+  ? String(v).replace(/[\u0000-\u001F\u007F]/g, " ").slice(0, cap) : "");
+const finiteOf = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const clampOf = (v, lo, hi) => Math.min(hi, Math.max(lo, finiteOf(v, lo)));
+const countOf = (v) => Math.round(clampOf(v, 0, 1000000000));
+const idOf = (v) => { const s = textOf(v, 128).trim(); return s && !/[\s/\\?#]/.test(s) ? s : ""; };
+const rowsOf = (v, key = "id") => { // non-array/null-row/duplicate/missing-id sanitization
+  const seen = new Set(); const out = [];
+  for (const row of arrOf(v)) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const k = idOf(row[key]);
+    if (!k || seen.has(k)) continue; seen.add(k);
+    out.push(row); if (out.length >= 500) break;
+  }
+  return out;
+};
+const tOf = (fn) => (typeof fn === "function"
+  ? (s) => { try { const r = fn(s); return typeof r === "string" && r ? r.slice(0, 500) : textOf(s, 500); } catch { return textOf(s, 500); } }
+  : (s) => textOf(s, 500));
+const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
+const urlOf = (v) => { // scheme whitelist: unknown never opened raw
+  const u = textOf(v, 2048).trim();
+  return /^(https?:\/\/|tel:|mailto:)/i.test(u) ? u : "";
+};
+// double-tap guard: same action key inside the window is dropped
+const lastTapAt = new Map();
+const tapGuard = (key, ms = 600) => {
+  const now = Date.now();
+  if (now - (lastTapAt.get(key) || 0) < ms) return false;
+  lastTapAt.set(key, now); return true;
+};
+
+// SVG safety: the bundled background is a static literal, but any future
+// override/remote value must pass the same gate before rendering —
+// script/foreignObject/event-handler/javascript:/external-reference
+// payloads are stripped, size is capped, unknown markup never rendered raw.
+const SVG_MAX_BYTES = 200000;
+export function isSafeChatBgSvg(v) {
+  const svg = textOf(v, SVG_MAX_BYTES);
+  if (!svg || svg.length !== String(v).length) return false; // oversized: reject
+  if (!/^\s*<svg[\s>]/.test(svg) || !/<\/svg>\s*$/.test(svg)) return false;
+  if (/<\s*(script|foreignObject|iframe|object|embed|a|image|use)\b/i.test(svg)) return false;
+  if (/\son\w+\s*=/i.test(svg)) return false; // event handlers
+  if (/(href|src)\s*=/i.test(svg)) return false; // no external references
+  if (/javascript:|data:text\/html|url\s*\(/i.test(svg)) return false;
+  return true;
+}
+export function chatBgSvgOf(v) {
+  // whitelist gate: only a verified-safe SVG is returned, else the
+  // bundled static background (never the raw unknown value).
+  return isSafeChatBgSvg(v) ? String(v) : CHAT_BG_SVG;
+}
+export function chatBgDimensionsOf(v) {
+  const r = recOf(v);
+  return Object.freeze({
+    width: Math.round(clampOf(r.width, 1, 4096)) || 390,
+    height: Math.round(clampOf(r.height, 1, 4096)) || 844,
+  });
+}
+export const CHAT_BG_DIMENSIONS = chatBgDimensionsOf({ width: 390, height: 844 });
+export const CHAT_BG_SAFE_SVG = chatBgSvgOf(CHAT_BG_SVG);
+export const CHAT_BG_META = Object.freeze({
+  ...CHAT_BG_DIMENSIONS,
+  bytes: countOf(CHAT_BG_SAFE_SVG.length),
+  safe: isSafeChatBgSvg(CHAT_BG_SVG),
+  rows: rowsOf([]).length, // no dynamic rows in the static background
+});

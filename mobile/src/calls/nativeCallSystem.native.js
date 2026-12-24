@@ -7,48 +7,96 @@ let initialized = false;
 let initializing = null;
 let listenersAttached = false;
 
+const MAX_SUBSCRIBERS = 64;
+const MAX_KNOWN_CALLS = 32;
+const fieldOf = (obj, key) => {
+  try { return obj !== null && typeof obj === "object" ? obj[key] : undefined; }
+  catch (_) { return undefined; }
+};
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+// Labels/names/handles are short display strings; a bool/object/huge
+// value must fall back instead of reaching CallKit verbatim.
+const textOf = (value, fallback, max = 200) => (
+  typeof value === "string" && value.trim().length > 0 && value.length <= max
+    ? value : fallback
+);
+const callIdOf = (value) => textOf(value, "", 256);
+const platformOf = () => {
+  try { return typeof Platform?.OS === "string" ? Platform.OS : ""; }
+  catch (_) { return ""; }
+};
+const finiteOf = (value) => (typeof value === "number" && Number.isFinite(value)
+  ? value : 0);
+
 function callKeepOptions(labels = {}) {
+  const source = isRecord(labels) ? labels : {};
+  let categoryOptions = 0;
+  let mode;
+  try {
+    categoryOptions = finiteOf(AudioSessionCategoryOption?.allowBluetooth)
+      | finiteOf(AudioSessionCategoryOption?.allowBluetoothA2DP)
+      | finiteOf(AudioSessionCategoryOption?.defaultToSpeaker);
+    mode = AudioSessionMode?.voiceChat;
+  } catch (_) { categoryOptions = 0; mode = undefined; }
   return {
   ios: {
-    appName: labels.appName || "Haraj Plus",
+    appName: textOf(fieldOf(source, "appName"), "Haraj Plus"),
     supportsVideo: false,
     maximumCallGroups: "1",
     maximumCallsPerCallGroup: "1",
     includesCallsInRecents: true,
     audioSession: {
-      categoryOptions: AudioSessionCategoryOption.allowBluetooth | AudioSessionCategoryOption.allowBluetoothA2DP | AudioSessionCategoryOption.defaultToSpeaker,
-      mode: AudioSessionMode.voiceChat,
+      categoryOptions,
+      mode,
     },
   },
   android: {
-    alertTitle: labels.alertTitle || "Call account permission",
-    alertDescription: labels.alertDescription || "Haraj Plus needs permission to show and manage voice calls.",
-    cancelButton: labels.cancelButton || "Cancel",
-    okButton: labels.okButton || "Continue",
+    alertTitle: textOf(fieldOf(source, "alertTitle"), "Call account permission"),
+    alertDescription: textOf(fieldOf(source, "alertDescription"), "Haraj Plus needs permission to show and manage voice calls."),
+    cancelButton: textOf(fieldOf(source, "cancelButton"), "Cancel"),
+    okButton: textOf(fieldOf(source, "okButton"), "Continue"),
     additionalPermissions: [],
     foregroundService: {
       channelId: "harajplus_calls",
-      channelName: labels.channelName || "Voice calls",
-      notificationTitle: labels.notificationTitle || "A Haraj Plus voice call is active",
+      channelName: textOf(fieldOf(source, "channelName"), "Voice calls"),
+      notificationTitle: textOf(fieldOf(source, "notificationTitle"), "A Haraj Plus voice call is active"),
     },
   },
   };
 }
 
 function emit(event) {
-  for (const callback of subscribers) {
-    try { callback(event); } catch (_) {}
+  // Snapshot: a subscriber unsubscribing/subscribing mid-emit must not
+  // skip or double-deliver to the rest.
+  for (const callback of [...subscribers].slice(0, MAX_SUBSCRIBERS)) {
+    try { callback(Object.freeze({ ...event })); } catch (_) {}
   }
 }
 
 function attachListeners() {
   if (listenersAttached) return;
   listenersAttached = true;
-  RNCallKeep.addEventListener("answerCall", ({ callUUID }) => emit({ type: "answer", callId: callUUID, call: knownCalls.get(callUUID) }));
-  RNCallKeep.addEventListener("endCall", ({ callUUID }) => emit({ type: "end", callId: callUUID, call: knownCalls.get(callUUID) }));
-  RNCallKeep.addEventListener("didPerformSetMutedCallAction", ({ callUUID, muted }) => emit({ type: "mute", callId: callUUID, muted, call: knownCalls.get(callUUID) }));
-  RNCallKeep.addEventListener("didResetProvider", () => {
-    for (const [callId, call] of knownCalls.entries()) emit({ type: "reset", callId, call });
+  const on = (name, handler) => {
+    try { RNCallKeep.addEventListener(name, handler); } catch (_) {}
+  };
+  // Native payloads can be null/malformed; destructuring them in the
+  // handler signature used to throw inside the native callback.
+  on("answerCall", (payload) => {
+    const callId = callIdOf(fieldOf(payload, "callUUID"));
+    emit({ type: "answer", callId, call: knownCalls.get(callId) });
+  });
+  on("endCall", (payload) => {
+    const callId = callIdOf(fieldOf(payload, "callUUID"));
+    emit({ type: "end", callId, call: knownCalls.get(callId) });
+  });
+  on("didPerformSetMutedCallAction", (payload) => {
+    const callId = callIdOf(fieldOf(payload, "callUUID"));
+    emit({ type: "mute", callId, muted: fieldOf(payload, "muted") === true, call: knownCalls.get(callId) });
+  });
+  on("didResetProvider", () => {
+    for (const [callId, call] of [...knownCalls.entries()].slice(0, MAX_KNOWN_CALLS)) {
+      emit({ type: "reset", callId, call });
+    }
     knownCalls.clear();
   });
 }
@@ -56,11 +104,16 @@ function attachListeners() {
 export async function ensureNativeCallSystem(labels = {}) {
   if (initialized) return true;
   if (!initializing) {
-    initializing = RNCallKeep.setup(callKeepOptions(labels))
+    // Promise.resolve().then guards a synchronous throw from setup()
+    // (missing native module) the same as a rejection.
+    initializing = Promise.resolve()
+      .then(() => RNCallKeep.setup(callKeepOptions(labels)))
       .then(() => {
         initialized = true;
         attachListeners();
-        if (Platform.OS === "android") RNCallKeep.setAvailable(true);
+        if (platformOf() === "android") {
+          try { RNCallKeep.setAvailable(true); } catch (_) {}
+        }
         return true;
       })
       .catch(() => false)
@@ -70,15 +123,34 @@ export async function ensureNativeCallSystem(labels = {}) {
 }
 
 export function subscribeNativeCallEvents(callback) {
+  if (typeof callback !== "function" || subscribers.size >= MAX_SUBSCRIBERS) {
+    return () => {};
+  }
   subscribers.add(callback);
-  return () => subscribers.delete(callback);
+  return () => { try { subscribers.delete(callback); } catch (_) {} };
 }
 
-export async function showIncomingNativeCall({ callId, callerName, handle = "Haraj Plus", payload = {}, labels = {} }) {
-  if (!callId || !(await ensureNativeCallSystem(labels))) return false;
-  knownCalls.set(callId, { direction: "incoming", callerName, handle, payload });
+function rememberCall(callId, call) {
+  if (!knownCalls.has(callId) && knownCalls.size >= MAX_KNOWN_CALLS) {
+    const oldest = knownCalls.keys().next().value;
+    if (oldest !== undefined) knownCalls.delete(oldest);
+  }
+  knownCalls.set(callId, Object.freeze(call));
+}
+
+export async function showIncomingNativeCall(args) {
+  const source = isRecord(args) ? args : {};
+  const callId = callIdOf(fieldOf(source, "callId"));
+  if (!callId || !(await ensureNativeCallSystem(fieldOf(source, "labels")))) return false;
+  // Double-tap / duplicate push for the same call must not re-display.
+  if (fieldOf(knownCalls.get(callId), "direction") === "incoming") return true;
+  const callerName = textOf(fieldOf(source, "callerName"), "Haraj Plus");
+  const handle = textOf(fieldOf(source, "handle"), "Haraj Plus");
+  const rawPayload = fieldOf(source, "payload");
+  const payload = isRecord(rawPayload) ? rawPayload : {};
+  rememberCall(callId, { direction: "incoming", callerName, handle, payload });
   try {
-    RNCallKeep.displayIncomingCall(callId, handle, callerName || "Haraj Plus", "generic", false, { payload });
+    RNCallKeep.displayIncomingCall(callId, handle, callerName, "generic", false, { payload });
     return true;
   } catch (_) {
     knownCalls.delete(callId);
@@ -86,12 +158,17 @@ export async function showIncomingNativeCall({ callId, callerName, handle = "Har
   }
 }
 
-export async function showOutgoingNativeCall({ callId, calleeName, handle = "Haraj Plus", labels = {} }) {
-  if (!callId || !(await ensureNativeCallSystem(labels))) return false;
-  knownCalls.set(callId, { direction: "outgoing", callerName: calleeName, handle });
+export async function showOutgoingNativeCall(args) {
+  const source = isRecord(args) ? args : {};
+  const callId = callIdOf(fieldOf(source, "callId"));
+  if (!callId || !(await ensureNativeCallSystem(fieldOf(source, "labels")))) return false;
+  if (fieldOf(knownCalls.get(callId), "direction") === "outgoing") return true;
+  const handle = textOf(fieldOf(source, "handle"), "Haraj Plus");
+  const calleeName = textOf(fieldOf(source, "calleeName"), handle);
+  rememberCall(callId, { direction: "outgoing", callerName: calleeName, handle });
   try {
-    RNCallKeep.startCall(callId, handle, calleeName || handle, "generic", false);
-    if (Platform.OS === "ios") RNCallKeep.reportConnectingOutgoingCallWithUUID(callId);
+    RNCallKeep.startCall(callId, handle, calleeName, "generic", false);
+    if (platformOf() === "ios") RNCallKeep.reportConnectingOutgoingCallWithUUID(callId);
     return true;
   } catch (_) {
     knownCalls.delete(callId);
@@ -99,32 +176,42 @@ export async function showOutgoingNativeCall({ callId, calleeName, handle = "Har
   }
 }
 
-export function markNativeCallConnected(callId) {
+export function markNativeCallConnected(rawCallId) {
+  const callId = callIdOf(rawCallId);
   if (!callId) return;
   try {
-    if (Platform.OS === "android") RNCallKeep.setCurrentCallActive(callId);
+    if (platformOf() === "android") RNCallKeep.setCurrentCallActive(callId);
     else RNCallKeep.reportConnectedOutgoingCallWithUUID(callId);
   } catch (_) {}
 }
 
-export function endNativeCall(callId, reason = "remote") {
+export function endNativeCall(rawCallId, reason = "remote") {
+  const callId = callIdOf(rawCallId);
   if (!callId) return;
+  const safeReason = reason === "local" || reason === "failed" ? reason : "remote";
   try {
-    if (reason === "local") RNCallKeep.endCall(callId);
-    else RNCallKeep.reportEndCallWithUUID(callId, reason === "failed" ? CONSTANTS.END_CALL_REASONS.FAILED : CONSTANTS.END_CALL_REASONS.REMOTE_ENDED);
+    if (safeReason === "local") RNCallKeep.endCall(callId);
+    else {
+      const reasons = fieldOf(CONSTANTS, "END_CALL_REASONS");
+      const code = safeReason === "failed"
+        ? fieldOf(reasons, "FAILED") : fieldOf(reasons, "REMOTE_ENDED");
+      RNCallKeep.reportEndCallWithUUID(callId, code);
+    }
   } catch (_) {}
   knownCalls.delete(callId);
 }
 
-export function setNativeCallMuted(callId, muted) {
-  if (!callId || Platform.OS !== "ios") return;
-  try { RNCallKeep.setMutedCall(callId, muted); } catch (_) {}
+export function setNativeCallMuted(rawCallId, muted) {
+  const callId = callIdOf(rawCallId);
+  if (!callId || platformOf() !== "ios") return;
+  try { RNCallKeep.setMutedCall(callId, muted === true); } catch (_) {}
 }
 
-export function setNativeCallSpeaker(callId, speakerEnabled) {
+export function setNativeCallSpeaker(rawCallId, speakerEnabled) {
+  const callId = callIdOf(rawCallId);
   if (!callId) return;
   // CallKeep maps this to the platform route on Android and iOS when the
   // native integration exposes it; expo-audio applies the same route request
   // from the call screen as a compatible fallback.
-  try { RNCallKeep.toggleAudioRouteSpeaker(callId, speakerEnabled); } catch (_) {}
+  try { RNCallKeep.toggleAudioRouteSpeaker(callId, speakerEnabled === true); } catch (_) {}
 }

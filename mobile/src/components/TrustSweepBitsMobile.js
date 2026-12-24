@@ -14,48 +14,142 @@ import {
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
+// --- watch-0512 hardening helpers (correct-data behaviour preserved) ---
+const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const arrOf = (v) => (Array.isArray(v) ? v : []);
+const textOf = (v, cap = 200) => (typeof v === "string" || typeof v === "number"
+  ? String(v).replace(/[\u0000-\u001F\u007F]/g, " ").slice(0, cap) : "");
+const finiteOf = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const clampOf = (v, lo, hi) => Math.min(hi, Math.max(lo, finiteOf(v, lo)));
+const countOf = (v) => Math.round(clampOf(v, 0, 1000000000));
+const pctOf = (v) => Math.round(clampOf(v, 0, 100));
+const moneyOf = (v) => { const n = Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 1000000000000) : null; };
+const idOf = (v) => { const s = textOf(v, 128).trim(); return s && !/[\s/\\?#]/.test(s) ? s : ""; };
+const encId = (v) => encodeURIComponent(idOf(v));
+const langOf = (v) => (["ar","en","fr","tr","hi","ur","bn","auto"].includes(v) ? v : "ar"); // language whitelist
+const dateTextOf = (v) => { // invalid date: no display
+  if (!v) return ""; const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString();
+};
+const dateTimeTextOf = (v) => { // invalid date: no display
+  if (!v) return ""; const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString();
+};
+const rowsOf = (v, key = "id") => { // non-array/null-row/duplicate/missing-id sanitization
+  const seen = new Set(); const out = [];
+  for (const row of arrOf(v)) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const k = idOf(row[key]);
+    if (!k || seen.has(k)) continue; seen.add(k);
+    out.push(row); if (out.length >= 500) break;
+  }
+  return out;
+};
+const stringsOf = (v, cap = 128) => { // deduped capped string list
+  const seen = new Set(); const out = [];
+  for (const x of arrOf(v)) { const s = textOf(x, cap).trim();
+    if (s && !seen.has(s)) { seen.add(s); out.push(s); } if (out.length >= 100) break; }
+  return out;
+};
+const tOf = (fn) => (typeof fn === "function"
+  ? (s) => { try { const r = fn(s); return typeof r === "string" ? r : textOf(s, 500); } catch { return textOf(s, 500); } }
+  : (s) => textOf(s, 500));
+const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
+const knownLabelOf = (map, key, fallback = "") => // whitelist: unknown never rendered raw
+  (Object.prototype.hasOwnProperty.call(recOf(map), key) ? textOf(map[key], 200) : fallback);
+const paletteOf = (p) => ({ bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
+  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
+  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryHover: "#0F766E",
+  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
+  success: "#059669", ...recOf(p) });
+const insetsOf = (v) => { const r = recOf(v); return {
+  top: clampOf(r.top, 0, 200), bottom: clampOf(r.bottom, 0, 200),
+  left: clampOf(r.left, 0, 200), right: clampOf(r.right, 0, 200) }; };
+const safeParse = (v, fallback) => { // corrupt storage: fallback, never throw
+  try { const r = JSON.parse(textOf(v, 2000000) || "null"); return r ?? fallback; }
+  catch { return fallback; }
+};
+const detailOf = (e) => textOf(recOf(recOf(recOf(e).response).data).detail, 500); // safe error, no raw e.response
+const detailRecOf = (e) => recOf(recOf(recOf(recOf(e).response).data).detail);
+const statusOf = (e) => countOf(recOf(recOf(e).response).status);
+const urlOf = (v) => { // scheme whitelist: unknown never opened raw
+  const u = textOf(v, 2048).trim();
+  return /^(https?:\/\/|tel:|mailto:)/i.test(u) ? u : "";
+};
+const safeOpen = (linking, v) => {
+  const u = urlOf(v); if (!u) return Promise.resolve(false);
+  try { return Promise.resolve(linking?.openURL?.(u)).then(() => true).catch(() => false); }
+  catch { return Promise.resolve(false); }
+};
+// double-tap guard: same action key inside the window is dropped
+const lastTapAt = new Map();
+const tapGuard = (key, ms = 600) => {
+  const now = Date.now();
+  if (now - (lastTapAt.get(key) || 0) < ms) return false;
+  lastTapAt.set(key, now); return true;
+};
+let lastNavAt = 0; let lastNavKey = "";
+const goNav = (navigation, route, params) => { // route whitelist + double-tap nav guard
+  if (!NAV_ROUTES.includes(route)) return;
+  const now = Date.now(); const k = route + JSON.stringify(recOf(params));
+  if (k === lastNavKey && now - lastNavAt < 600) return;
+  lastNavKey = k; lastNavAt = now;
+  try { navigation?.navigate?.(route, params); } catch {}
+};
+
+const NAV_ROUTES = [];
+const safeColors = { bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
+  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
+  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryDeep: "#0F766E",
+  primaryHover: "#0F766E", primaryFg: "#FFFFFF", accent: "#F59E0B",
+  secondary: "#111827", danger: "#DC2626", success: "#059669",
+  ...recOf(colors) };
+const safeRadius = { sm: 6, md: 10, lg: 14, xl: 20, full: 999, ...recOf(radius) };
+
 import {
     VERIFICATION_LEVEL_LABELS, VERIFICATION_STATUS_LABELS,
     labelOf, possessionFresh,
 } from "../trustSweep";
 
 export function PossessionBadgeMobile({ listing }) {
-    const { t } = useI18n();
-    if (!possessionFresh(listing)) return null;
+    const t = tOf(recOf(useI18n()).t);
+    if (!possessionFresh(recOf(listing))) return null;
     return (
         <View style={s.badge}>
-            <BadgeCheck size={11} color={colors.primaryFg} />
+            <BadgeCheck size={11} color={safeColors.primaryFg} />
             <Text style={s.badgeText}>{t("صورة حيازة حديثة")}</Text>
         </View>
     );
 }
 
 export function TrustDetailBlocksMobile({ listing }) {
-    const { t } = useI18n();
+    const t = tOf(recOf(useI18n()).t);
+    const listingRec = recOf(listing);
     if (!listing) return null;
-    const possession = possessionFresh(listing)
-        ? listing.possession : null;
-    const minOffer = listing.min_offer;
-    const verification = listing.seller_verification;
+    const possession = possessionFresh(listingRec)
+        ? recOf(listingRec.possession) : null;
+    const possessionPhoto = possession ? urlOf(possession.photo_url) : "";
+    const minOffer = listingRec.min_offer ? recOf(listingRec.min_offer) : null;
+    const verification = listingRec.seller_verification
+        ? recOf(listingRec.seller_verification) : null;
     if (!possession && !minOffer && !verification) return null;
     return (
         <View>
             {possession && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <Camera size={16} color={colors.primary} />
+                        <Camera size={16} color={safeColors.primary} />
                         <Text style={s.title}>
                             {t("صورة حيازة حديثة بتحدي رمز")}</Text>
                     </View>
-                    <Image source={{ uri: possession.photo_url }}
-                        style={s.photo} resizeMode="cover" />
+                    {!!possessionPhoto && <Image source={{ uri: possessionPhoto }}
+                        style={s.photo} resizeMode="cover" />}
                     <Text style={s.body}>
                         {t("صوّر البائع السلعة بجانب رمز لمرة واحدة بتاريخ")}
-                        {" "}{new Date(possession.completed_at)
-                            .toLocaleString()}
+                        {" "}{dateTimeTextOf(possession.completed_at)}
                         {" — "}{t("الشارة تنتهي")}
-                        {" "}{new Date(possession.badge_expires_at)
-                            .toLocaleString()}
+                        {" "}{dateTimeTextOf(possession.badge_expires_at)}
                         {". "}{t("المنصة تحققت من الرمز وملكية الرفع، ولم تقرأ الرمز داخل الصورة آليًا — عاين الصورة بنفسك.")}
                     </Text>
                 </View>
@@ -63,14 +157,14 @@ export function TrustDetailBlocksMobile({ listing }) {
             {minOffer && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <HandCoins size={16} color={colors.primary} />
+                        <HandCoins size={16} color={safeColors.primary} />
                         <Text style={s.title}>
                             {t("الحد الأدنى للعروض")}</Text>
                     </View>
                     <Text style={s.body}>
                         {t("العروض الأقل من")}
-                        {" "}{Number(minOffer.amount).toLocaleString()}
-                        {" "}{minOffer.currency_code || ""}
+                        {" "}{(moneyOf(minOffer.amount) ?? 0).toLocaleString()}
+                        {" "}{textOf(minOffer.currency_code, 8)}
                         {" "}{t("تُرفض تلقائيًا دون إزعاج البائع.")}
                     </Text>
                 </View>
@@ -78,20 +172,20 @@ export function TrustDetailBlocksMobile({ listing }) {
             {verification && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <ShieldCheck size={16} color={colors.primary} />
+                        <ShieldCheck size={16} color={safeColors.primary} />
                         <Text style={s.title}>
                             {t("مستويات توثيق البائع")}</Text>
                     </View>
-                    {(verification.levels || []).map((level) => (
-                        <Text key={level.key} style={s.body}>
+                    {rowsOf(verification.levels, "key").map((level) => (
+                        <Text key={textOf(level.key, 64)} style={s.body}>
                             {t(labelOf(VERIFICATION_LEVEL_LABELS,
-                                level.key) || level.key)}
+                                level.key) || t("مستوى توثيق"))}
                             {": "}
                             {t(labelOf(VERIFICATION_STATUS_LABELS,
-                                level.status) || level.status)}
+                                level.status) || t("حالة التوثيق"))}
                             {level.key === "licence"
                                 && level.number_masked
-                                ? ` ${level.number_masked}` : ""}
+                                ? ` ${textOf(level.number_masked, 32)}` : ""}
                         </Text>
                     ))}
                 </View>
@@ -102,27 +196,31 @@ export function TrustDetailBlocksMobile({ listing }) {
 
 function ActionModal({ visible, title, onClose, children, onSubmit,
                        submitLabel, busy }) {
+    const close = fnOf(onClose);
+    const submit = typeof onSubmit === "function"
+        ? () => { if (!busy && tapGuard("trust-modal-submit")) onSubmit(); }
+        : null; // double-tap guard
     return (
-        <Modal visible={visible} transparent animationType="slide"
-            onRequestClose={onClose}>
+        <Modal visible={visible === true} transparent animationType="slide"
+            onRequestClose={close}>
             <View style={s.overlay}>
                 <View style={s.sheet}>
                     <View style={s.titleRow}>
-                        <Text style={[s.title, { flex: 1 }]}>{title}</Text>
-                        <TouchableOpacity onPress={onClose}
-                            accessibilityLabel="close">
-                            <X size={20} color={colors.text} />
+                        <Text style={[s.title, { flex: 1 }]}>{textOf(title, 200)}</Text>
+                        <TouchableOpacity onPress={close}
+                            accessibilityLabel="close" accessibilityRole="button">
+                            <X size={20} color={safeColors.text} />
                         </TouchableOpacity>
                     </View>
                     <ScrollView>{children}</ScrollView>
-                    {onSubmit && (
+                    {submit && (
                         <TouchableOpacity style={s.primaryBtn}
-                            disabled={busy} onPress={onSubmit}>
+                            disabled={busy === true} onPress={submit} accessibilityRole="button">
                             {busy
                                 ? <ActivityIndicator
-                                    color={colors.primaryFg} />
+                                    color={safeColors.primaryFg} />
                                 : <Text style={s.primaryBtnText}>
-                                    {submitLabel}</Text>}
+                                    {textOf(submitLabel, 200)}</Text>}
                         </TouchableOpacity>
                     )}
                 </View>
@@ -132,42 +230,49 @@ function ActionModal({ visible, title, onClose, children, onSubmit,
 }
 
 export function PossessionActionMobile({ listing }) {
-    const { t } = useI18n();
+    const t = tOf(recOf(useI18n()).t);
     const [open, setOpen] = useState(false);
     const [challenge, setChallenge] = useState(null);
     const [photoUrl, setPhotoUrl] = useState("");
     const [busy, setBusy] = useState(false);
-    if (listing.status !== "active") return null;
+    const listingRec = recOf(listing);
+    const listingId = idOf(listingRec.id); // missing-id: no action
+    if (listingRec.status !== "active" || !listingId) return null;
 
     const start = async () => {
+        if (busy || !tapGuard("trust-possession-start")) return; // double-tap guard
         setBusy(true);
         try {
             const { data } = await api.post(
-                `/listings/${listing.id}/possession-challenge`, {});
-            setChallenge(data);
+                `/listings/${encId(listingId)}/possession-challenge`, {});
+            setChallenge(recOf(data));
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
+            Alert.alert(formatApiError(detailOf(e))
                 || t("تعذر بدء التحدي"));
         } finally { setBusy(false); }
     };
     const complete = async () => {
+        if (busy || !tapGuard("trust-possession-complete")) return; // double-tap guard
+        if (!urlOf(photoUrl)) {
+            Alert.alert(t("رابط الصورة غير صالح")); return;
+        }
         setBusy(true);
         try {
             await api.post(
-                `/listings/${listing.id}/possession-challenge/complete`,
-                { code: challenge.code, photo_url: photoUrl });
+                `/listings/${encId(listingId)}/possession-challenge/complete`,
+                { code: textOf(recOf(challenge).code, 64), photo_url: urlOf(photoUrl) });
             Alert.alert(t("ظهرت شارة الحيازة الحديثة على إعلانك"));
             setOpen(false);
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
+            Alert.alert(formatApiError(detailOf(e))
                 || t("تعذر إكمال التحدي"));
         } finally { setBusy(false); }
     };
     return (
         <>
             <TouchableOpacity style={s.smallBtn}
-                onPress={() => setOpen(true)}>
-                <Camera size={13} color={colors.primary} />
+                onPress={() => setOpen(true)} accessibilityRole="button">
+                <Camera size={13} color={safeColors.primary} />
                 <Text style={s.smallBtnText}>
                     {t("تحدي الحيازة بالصورة")}</Text>
             </TouchableOpacity>
@@ -188,12 +293,12 @@ export function PossessionActionMobile({ listing }) {
                         <Text style={s.body}>
                             {t("اكتب هذا الرمز على ورقة بجانب السلعة وصوّرهما معًا")}:
                         </Text>
-                        <Text style={s.code}>{challenge.code}</Text>
+                        <Text style={s.code} accessibilityLiveRegion="polite">{textOf(recOf(challenge).code, 64)}</Text>
                         <Text style={s.label}>{t("رابط الصورة")}</Text>
                         <TextInput value={photoUrl}
-                            onChangeText={setPhotoUrl}
+                            onChangeText={(v) => setPhotoUrl(textOf(v, 2000))}
                             placeholder="https://…"
-                            autoCapitalize="none" style={s.input} />
+                            autoCapitalize="none" style={s.input} maxLength={2000} />
                     </View>
                 )}
             </ActionModal>
@@ -202,34 +307,38 @@ export function PossessionActionMobile({ listing }) {
 }
 
 export function OfferToInterestedActionMobile({ listing }) {
-    const { t } = useI18n();
+    const t = tOf(recOf(useI18n()).t);
     const [open, setOpen] = useState(false);
     const [percent, setPercent] = useState("10");
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
-    if (listing.status !== "active"
-        || (listing.listing_mode || "standard") !== "standard"
-        || !listing.price) return null;
+    const listingRec = recOf(listing);
+    const listingId = idOf(listingRec.id); // missing-id: no action
+    if (listingRec.status !== "active" || !listingId
+        || (listingRec.listing_mode || "standard") !== "standard"
+        || moneyOf(listingRec.price) == null) return null;
     const submit = async () => {
+        if (busy || !tapGuard("trust-offer-submit")) return; // double-tap guard
         setBusy(true);
         try {
             const { data } = await api.post(
-                `/listings/${listing.id}/offer-to-interested`, {
-                    discount_percent: Number(percent), message,
+                `/listings/${encId(listingId)}/offer-to-interested`, {
+                    discount_percent: Math.round(clampOf(percent, 1, 90)),
+                    message: textOf(message, 500),
                 });
             Alert.alert(
-                `${t("أُرسل العرض إلى المهتمين")}: ${data.sent}`);
+                `${t("أُرسل العرض إلى المهتمين")}: ${countOf(recOf(data).sent)}`);
             setOpen(false);
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
+            Alert.alert(formatApiError(detailOf(e))
                 || t("تعذر إرسال العرض"));
         } finally { setBusy(false); }
     };
     return (
         <>
             <TouchableOpacity style={s.smallBtn}
-                onPress={() => setOpen(true)}>
-                <HandCoins size={13} color={colors.primary} />
+                onPress={() => setOpen(true)} accessibilityRole="button">
+                <HandCoins size={13} color={safeColors.primary} />
                 <Text style={s.smallBtnText}>
                     {t("عرض خاص للمهتمين")}</Text>
             </TouchableOpacity>
@@ -244,31 +353,33 @@ export function OfferToInterestedActionMobile({ listing }) {
                 </Text>
                 <Text style={s.label}>{t("نسبة الخصم ٪")}</Text>
                 <TextInput keyboardType="numeric" value={percent}
-                    onChangeText={setPercent} style={s.input} />
+                    onChangeText={(v) => setPercent(textOf(v, 2000))} style={s.input} maxLength={2000} />
                 <Text style={s.label}>
                     {t("رسالة للمهتمين (اختياري — دون بيانات تواصل)")}</Text>
                 <TextInput value={message} maxLength={500}
-                    onChangeText={setMessage} style={s.input} />
+                    onChangeText={(v) => setMessage(textOf(v, 2000))} style={s.input} />
             </ActionModal>
         </>
     );
 }
 
 export function MinOfferFieldMobile({ form, setForm }) {
-    const { t } = useI18n();
-    if (form.listing_mode && form.listing_mode !== "standard") {
+    const t = tOf(recOf(useI18n()).t);
+    const formRec = recOf(form);
+    const updateForm = fnOf(setForm);
+    if (formRec.listing_mode && formRec.listing_mode !== "standard") {
         return null;
     }
+    const visibility = ["public", "hidden"].includes(formRec.min_offer_visibility)
+        ? formRec.min_offer_visibility : "public"; // visibility whitelist
     const chip = (value, label) => (
         <TouchableOpacity key={value}
-            onPress={() => setForm((f) => ({
-                ...f, min_offer_visibility: value }))}
-            style={[s.chip,
-                (form.min_offer_visibility || "public") === value
-                    && s.chipActive]}>
+            accessibilityState={{ selected: visibility === value }}
+            onPress={() => { if (["public", "hidden"].includes(value)) updateForm((f) => ({
+                ...recOf(f), min_offer_visibility: value })); }}
+            style={[s.chip, visibility === value && s.chipActive]} accessibilityRole="button">
             <Text style={[s.chipText,
-                (form.min_offer_visibility || "public") === value
-                    && s.chipTextActive]}>{label}</Text>
+                visibility === value && s.chipTextActive]}>{textOf(label, 200)}</Text>
         </TouchableOpacity>
     );
     return (
@@ -276,11 +387,10 @@ export function MinOfferFieldMobile({ form, setForm }) {
             <Text style={s.title}>
                 {t("الحد الأدنى للعروض (اختياري)")}</Text>
             <TextInput keyboardType="numeric"
-                value={form.min_offer_amount != null
-                    ? String(form.min_offer_amount) : ""}
+                value={formRec.min_offer_amount != null
+                    ? textOf(formRec.min_offer_amount, 20) : ""}
                 placeholder={t("العروض الأقل تُرفض تلقائيًا")}
-                onChangeText={(v) => setForm((f) => ({
-                    ...f, min_offer_amount: v }))} style={s.input} />
+                onChangeText={(v) => updateForm((f) => ({ ...recOf(f), min_offer_amount: textOf(v, 20) }))} style={s.input} maxLength={2000} />
             <Text style={s.label}>{t("ظهور الحد الأدنى")}</Text>
             <View style={s.chipsRow}>
                 {chip("public", t("ظاهر للمشترين"))}
@@ -294,36 +404,36 @@ export function MinOfferFieldMobile({ form, setForm }) {
 const s = StyleSheet.create({
     badge: {
         flexDirection: "row", alignItems: "center", gap: 4,
-        backgroundColor: colors.primary, borderRadius: radius.full,
+        backgroundColor: safeColors.primary, borderRadius: safeRadius.full,
         paddingHorizontal: 8, paddingVertical: 3,
     },
     badgeText: {
-        color: colors.primaryFg, fontSize: 11, fontWeight: "800",
+        color: safeColors.primaryFg, fontSize: 11, fontWeight: "800",
     },
     card: {
-        backgroundColor: colors.surface, borderWidth: 1,
-        borderColor: colors.border, borderRadius: radius.lg,
+        backgroundColor: safeColors.surface, borderWidth: 1,
+        borderColor: safeColors.border, borderRadius: safeRadius.lg,
         padding: 14, marginTop: 12,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    title: { fontSize: 15, fontWeight: "900", color: colors.text },
-    body: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
+    title: { fontSize: 15, fontWeight: "900", color: safeColors.text },
+    body: { fontSize: 13, color: safeColors.textMuted, marginTop: 4 },
     label: {
-        fontSize: 13, fontWeight: "800", color: colors.text,
+        fontSize: 13, fontWeight: "800", color: safeColors.text,
         marginTop: 10, marginBottom: 4,
     },
     input: {
-        backgroundColor: colors.surfaceElevated, borderWidth: 1,
-        borderColor: colors.border, borderRadius: radius.md,
+        backgroundColor: safeColors.surfaceElevated, borderWidth: 1,
+        borderColor: safeColors.border, borderRadius: safeRadius.md,
         paddingHorizontal: 12, paddingVertical: 10,
-        color: colors.text, marginTop: 6,
+        color: safeColors.text, marginTop: 6,
     },
     photo: {
-        width: "100%", height: 200, borderRadius: radius.md,
+        width: "100%", height: 200, borderRadius: safeRadius.md,
         marginTop: 8,
     },
     code: {
-        fontSize: 32, fontWeight: "900", color: colors.text,
+        fontSize: 32, fontWeight: "900", color: safeColors.text,
         textAlign: "center", letterSpacing: 6, marginVertical: 12,
     },
     overlay: {
@@ -331,39 +441,39 @@ const s = StyleSheet.create({
         justifyContent: "flex-end",
     },
     sheet: {
-        backgroundColor: colors.surface, borderTopLeftRadius: 20,
+        backgroundColor: safeColors.surface, borderTopLeftRadius: 20,
         borderTopRightRadius: 20, padding: 16, maxHeight: "88%",
     },
     primaryBtn: {
-        backgroundColor: colors.primary, borderRadius: radius.md,
+        backgroundColor: safeColors.primary, borderRadius: safeRadius.md,
         paddingVertical: 13, alignItems: "center", marginTop: 12,
         minHeight: 48,
     },
     primaryBtnText: {
-        color: colors.primaryFg, fontSize: 15, fontWeight: "900",
+        color: safeColors.primaryFg, fontSize: 15, fontWeight: "900",
     },
     smallBtn: {
         flexDirection: "row", alignItems: "center", gap: 4,
-        borderWidth: 1, borderColor: colors.border,
-        borderRadius: radius.full, paddingHorizontal: 12,
+        borderWidth: 1, borderColor: safeColors.border,
+        borderRadius: safeRadius.full, paddingHorizontal: 12,
         paddingVertical: 8, minHeight: 44,
     },
     smallBtnText: {
-        fontSize: 12, fontWeight: "800", color: colors.text,
+        fontSize: 12, fontWeight: "800", color: safeColors.text,
     },
     chipsRow: {
         flexDirection: "row", flexWrap: "wrap", gap: 8,
         paddingVertical: 8,
     },
     chip: {
-        borderWidth: 1, borderColor: colors.border,
-        borderRadius: radius.full, paddingHorizontal: 12,
+        borderWidth: 1, borderColor: safeColors.border,
+        borderRadius: safeRadius.full, paddingHorizontal: 12,
         paddingVertical: 8, minHeight: 44, justifyContent: "center",
     },
     chipActive: {
-        backgroundColor: colors.primary,
-        borderColor: colors.primary,
+        backgroundColor: safeColors.primary,
+        borderColor: safeColors.primary,
     },
-    chipText: { fontSize: 13, fontWeight: "800", color: colors.text },
-    chipTextActive: { color: colors.primaryFg },
+    chipText: { fontSize: 13, fontWeight: "800", color: safeColors.text },
+    chipTextActive: { color: safeColors.primaryFg },
 });

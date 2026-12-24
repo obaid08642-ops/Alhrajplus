@@ -44,8 +44,47 @@ export const ADMIN_SECTIONS = Object.freeze([
   { key: "ops", label: "أعلام الميزات وتنظيف الوسائط", webOnly: true }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
 ]);
 
+// The array was frozen but its rows were not: one caller mutating a
+// row (route/label/webOnly) rewrote the parity index for every screen.
+ADMIN_SECTIONS.forEach((section) => Object.freeze(section));
+
+const MAX_SECTIONS_SCAN = 10000;
+const fieldOf = (obj, key) => {
+  try { return obj !== null && typeof obj === "object" ? obj[key] : undefined; }
+  catch (_) { return undefined; }
+};
+// A route/panel name is a short string; a truthy bool/object/number
+// (or a throwing getter) is not a mobile surface and must not inflate
+// the parity count.
+const surfaceOf = (section) => {
+  for (const key of ["route", "inScreen"]) {
+    const value = fieldOf(section, key);
+    if (typeof value === "string" && value.length > 0 && value.length <= 128) {
+      return value;
+    }
+  }
+  return null;
+};
+const rowsOf = (sections) => (Array.isArray(sections)
+  ? sections.slice(0, MAX_SECTIONS_SCAN) : []);
+
+export function adminSectionOf(key) {
+  if (typeof key !== "string" || key.length === 0 || key.length > 64) return null;
+  return ADMIN_SECTIONS.find((section) => fieldOf(section, "key") === key) || null;
+}
+
+export const ADMIN_SECTION_KEYS = Object.freeze(
+  ADMIN_SECTIONS.map((section) => section.key),
+);
+
 export function adminParitySummary(sections = ADMIN_SECTIONS) {
-  const list = Array.isArray(sections) ? sections : [];
-  const mobile = list.filter((s) => s && (s.route || s.inScreen)).length;
-  return { total: list.length, mobile, webOnly: list.length - mobile };
+  const list = rowsOf(sections);
+  let mobile = 0;
+  for (const section of list) {
+    if (section !== null && typeof section === "object" && !Array.isArray(section)
+        && surfaceOf(section) !== null) {
+      mobile += 1;
+    }
+  }
+  return Object.freeze({ total: list.length, mobile, webOnly: list.length - mobile });
 }

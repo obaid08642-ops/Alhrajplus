@@ -1,5 +1,40 @@
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useI18n } from "../I18nContext";
+// --- watch-0527 hardening helpers (correct-data behaviour preserved) ---
+const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const arrOf = (v) => (Array.isArray(v) ? v : []);
+const textOf = (v, cap = 200) => (typeof v === "string" || typeof v === "number"
+  ? String(v).replace(/[\u0000-\u001F\u007F]/g, " ").slice(0, cap) : "");
+const finiteOf = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const clampOf = (v, lo, hi) => Math.min(hi, Math.max(lo, finiteOf(v, lo)));
+const countOf = (v) => Math.round(clampOf(v, 0, 1000000000));
+const idOf = (v) => { const s = textOf(v, 128).trim(); return s && !/[\s/\\?#]/.test(s) ? s : ""; };
+const rowsOf = (v, key = "id") => { // non-array/null-row/duplicate/missing-id sanitization
+  const seen = new Set(); const out = [];
+  for (const row of arrOf(v)) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const k = idOf(row[key]);
+    if (!k || seen.has(k)) continue; seen.add(k);
+    out.push(row); if (out.length >= 500) break;
+  }
+  return out;
+};
+const tOf = (fn) => (typeof fn === "function"
+  ? (s) => { try { const r = fn(s); return typeof r === "string" && r ? r.slice(0, 500) : textOf(s, 500); } catch { return textOf(s, 500); } }
+  : (s) => textOf(s, 500));
+const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
+const urlOf = (v) => { // scheme whitelist: unknown never opened raw
+  const u = textOf(v, 2048).trim();
+  return /^(https?:\/\/|tel:|mailto:)/i.test(u) ? u : "";
+};
+// double-tap guard: same action key inside the window is dropped
+const lastTapAt = new Map();
+const tapGuard = (key, ms = 600) => {
+  const now = Date.now();
+  if (now - (lastTapAt.get(key) || 0) < ms) return false;
+  lastTapAt.set(key, now); return true;
+};
+
 
 // Mobile web export is a development-preview target; the production website
 // owns browser calling separately. Keep this fallback free of embedded browser
@@ -20,12 +55,15 @@ function safeT(useI18nFn, cap) {
     let i18n = null;
     try { i18n = useI18nFn(); } catch (_) { i18n = null; }
     const tRaw = field(i18n, "t");
+    const capSafe = Math.round(clampOf(cap, 1, 2000)); // input cap clamp
     return (key) => {
+        const safeKey = textOf(key, capSafe);
         try {
-            const value = typeof tRaw === "function" ? tRaw(key) : null;
-            return typeof value === "string" && value ? value.slice(0, cap) : key;
+            const value = typeof tRaw === "function" ? tRaw(safeKey) : null;
+            return typeof value === "string" && value
+                ? textOf(value, capSafe) : safeKey;
         } catch (_) {
-            return key;
+            return safeKey;
         }
     };
 }
@@ -35,22 +73,19 @@ export default function NativeVoiceCallWeb(props = {}) {
   // payload (hidden modal, default title), not a crash. A non-string
   // name (object child) or huge name must not crash/flood the title,
   // and a non-function or throwing onClose must not crash the press.
-  const visible = Boolean(field(props, "visible"));
+  const visible = field(props, "visible") === true; // strict flag whitelist
   const rawName = field(props, "name");
-  const name = typeof rawName === "string" && rawName ? rawName.slice(0, 200)
-    : typeof rawName === "number" && Number.isFinite(rawName) ? String(rawName)
-    : "Haraj Plus";
-  const onClose = field(props, "onClose");
+  const name = textOf(rawName, 120).trim() || "Haraj Plus"; // capped, control-stripped
+  const onClose = fnOf(field(props, "onClose"));
   const close = () => {
-    try {
-      if (typeof onClose === "function") onClose({ signalAlreadySent: false });
-    } catch (_) {}
+    if (!tapGuard("voice-web-close")) return; // double-tap guard
+    try { onClose({ signalAlreadySent: false }); } catch (_) {}
   };
   return <Modal visible={visible} animationType="slide" onRequestClose={close}>
     <View style={styles.page}>
       <Text style={styles.title}>{name}</Text>
-      <Text style={styles.text}>{t("المكالمات الصوتية متاحة في تطبيق الجوال الأصلي.")}</Text>
-      <TouchableOpacity style={styles.button} onPress={close} accessibilityRole="button">
+      <Text style={styles.text} accessibilityLiveRegion="polite">{t("المكالمات الصوتية متاحة في تطبيق الجوال الأصلي.")}</Text>
+      <TouchableOpacity style={styles.button} onPress={close} accessibilityRole="button" accessibilityLabel={t("إغلاق")}>
         <Text style={styles.buttonText}>{t("إغلاق")}</Text>
       </TouchableOpacity>
     </View>

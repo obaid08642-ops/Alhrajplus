@@ -3,25 +3,69 @@
 // suggestion logic stay auditable (and mirror the web journey's rules).
 
 import { declarationError, disclosureRequired } from "./trust";
-export const PRICE_MODES = ["fixed", "negotiable", "on_request", "free"];
+export const PRICE_MODES = Object.freeze(["fixed", "negotiable", "on_request", "free"]);
 
 const isRecord = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const normKey = v => (typeof v === "string" ? v.trim().toLowerCase() : "");
 const strOf = v => (typeof v === "string" ? v.trim() : "");
 const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-const findCategory = (categories, categoryKey) => (Array.isArray(categories) ? categories : [])
-  .find(c => isRecord(c) && normKey(categoryKey) && normKey(c.key) === normKey(categoryKey));
-const fieldsOf = cat => (Array.isArray(cat?.fields) ? cat.fields : [])
-  .filter(f => isRecord(f) && typeof f.key === "string" && f.key);
+// Getter-safe bounded snapshots: malformed form/draft payloads degrade
+// field-by-field instead of throwing or travelling unbounded into a draft.
+const fieldOf = (obj, key) => {
+  try { return obj == null ? undefined : obj[key]; } catch (_) { return undefined; }
+};
+const capStr = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+const snapRecord = (v, maxKeys = 200) => {
+  if (!isRecord(v)) return {};
+  let keys = [];
+  try { keys = Object.keys(v).slice(0, maxKeys); } catch (_) { return {}; }
+  const out = {};
+  for (const k of keys) {
+    if (k.length > 128 || DANGEROUS_KEYS.has(k)) continue;
+    out[k] = fieldOf(v, k);
+  }
+  return out;
+};
+const cleanValue = (v, depth = 0) => {
+  if (typeof v === "string") return v.slice(0, 5000);
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (v === null || typeof v === "boolean") return v;
+  if (depth >= 3) return null;
+  if (Array.isArray(v)) return v.slice(0, 100).map((x) => cleanValue(x, depth + 1));
+  if (isRecord(v)) {
+    const s = snapRecord(v, 50);
+    for (const k of Object.keys(s)) s[k] = cleanValue(s[k], depth + 1);
+    return s;
+  }
+  return null;
+};
+// VIN/IMEI are publish-time only in any casing: never autosave them.
+const cleanCustomFields = (cf) => {
+  const s = snapRecord(cf, 500);
+  const out = {};
+  for (const k of Object.keys(s)) {
+    const nk = normKey(k);
+    if (nk === "vin" || nk === "imei") continue;
+    out[k] = cleanValue(s[k]);
+  }
+  return out;
+};
+const findCategory = (categories, categoryKey) => (Array.isArray(categories) ? categories.slice(0, 500) : [])
+  .find(c => isRecord(c) && normKey(categoryKey) && normKey(fieldOf(c, "key")) === normKey(categoryKey));
+const fieldsOf = cat => {
+  const raw = fieldOf(cat, "fields");
+  return (Array.isArray(raw) ? raw.slice(0, 200) : [])
+    .filter(f => isRecord(f) && typeof fieldOf(f, "key") === "string" && fieldOf(f, "key"));
+};
 
-export const DIAL_CODES = {
+export const DIAL_CODES = Object.freeze({
   SA: "+966", AE: "+971", KW: "+965", QA: "+974", BH: "+973",
   OM: "+968", EG: "+20", JO: "+962", LB: "+961", IQ: "+964",
   SY: "+963", YE: "+967", PS: "+970", MA: "+212", DZ: "+213",
   TN: "+216", LY: "+218", SD: "+249", TR: "+90", PK: "+92",
   IN: "+91", BD: "+880", ID: "+62", MY: "+60", US: "+1",
   GB: "+44", FR: "+33",
-};
+});
 
 const strOrEmpty = v => (typeof v === "string" ? v : "");
 const numOf = v => (typeof v === "number" && Number.isFinite(v) ? v
@@ -32,20 +76,29 @@ const idOf = v => ((typeof v === "string" && v)
 const flagOf = v => v === true || normKey(v) === "true";
 const ownDial = cc => (typeof cc === "string"
   && Object.prototype.hasOwnProperty.call(DIAL_CODES, cc) ? cc : null);
-const mediaOf = v => (Array.isArray(v)
-  ? v.filter(x => isRecord(x) || (typeof x === "string" && x)) : []);
-const LISTING_MODES = ["standard", "barter", "rental"];
+const mediaOf = v => {
+  const out = [];
+  for (const x of (Array.isArray(v) ? v.slice(0, 200) : [])) {
+    if (isRecord(x)) {
+      const s = snapRecord(x, 50);
+      for (const k of Object.keys(s)) if (typeof s[k] === "string") s[k] = s[k].slice(0, 2048);
+      out.push(s);
+    } else if (typeof x === "string" && x) out.push(x.slice(0, 2048));
+  }
+  return out;
+};
+const LISTING_MODES = Object.freeze(["standard", "barter", "rental"]);
 const listingModeOf = v => (LISTING_MODES.includes(normKey(v)) ? normKey(v) : null);
 const coordOf = (v, max) => { const n = numOf(v); return n !== null && Math.abs(n) <= max ? n : null; };
 
 export function makeClientId(prefix) {
-  const safe = (typeof prefix === "string" ? prefix.trim() : "")
+  const safe = (typeof prefix === "string" ? prefix.slice(0, 64).trim() : "")
     .replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "id";
   return `${safe}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export function normalizeSearchText(value) {
-  return (typeof value === "string" ? value
+  return (typeof value === "string" ? value.slice(0, 10000)
     : typeof value === "number" && Number.isFinite(value) ? String(value) : "")
     .toLowerCase()
     .replace(/[ً-ٰٟ]/g, "") // i18n-data: Arabic normalization/matching literals, not UI copy
@@ -56,18 +109,20 @@ export function normalizeSearchText(value) {
 }
 
 export function fullCustomPhone(form, countryCode) {
-  const f = isRecord(form) ? form : {};
+  const f = snapRecord(form);
   const raw = (typeof f.custom_phone === "string" ? f.custom_phone
     : typeof f.custom_phone === "number" && Number.isFinite(f.custom_phone)
       ? String(f.custom_phone) : "").trim();
   if (!raw) return "";
   if (raw.startsWith("+")) {
     const digits = raw.replace(/\D/g, "");
-    return digits ? `+${digits}` : "";
+    // E.164 ceiling: an over-long digit string is not a phone number.
+    return digits && digits.length <= 15 ? `+${digits}` : "";
   }
   const local = raw.replace(/\D/g, "").replace(/^0+/, "");
-  if (!local) return "";
+  if (!local || local.length > 15) return "";
   const cc = ownDial(f.custom_phone_country) || ownDial(countryCode);
+  if (cc && DIAL_CODES[cc].length - 1 + local.length > 15) return "";
   // Unknown dial country: return the local number as entered rather
   // than silently prefixing Saudi +966 to another country's number.
   return cc ? `${DIAL_CODES[cc]}${local}` : local;
@@ -75,14 +130,15 @@ export function fullCustomPhone(form, countryCode) {
 
 // Map any stored contact shape (listing, draft, last-contact default) onto
 // the form's phone fields without silently switching the source.
-export function contactFormFields(source) {
-  if (!isRecord(source)) return {};
+export function contactFormFields(sourceIn) {
+  if (!isRecord(sourceIn)) return {};
+  const source = snapRecord(sourceIn);
   const src = source.contact_phone_source || source.phone_source;
   const out = {};
   if (typeof source.show_phone === "boolean") out.show_phone = source.show_phone;
   if (src === "account" || src === "custom") out.phone_source = src;
   const custom = source.custom_phone || (src === "custom" ? source.contact_phone : "");
-  if (typeof custom === "string" && custom) out.custom_phone = custom;
+  if (typeof custom === "string" && custom) out.custom_phone = custom.slice(0, 32);
   else if (typeof custom === "number" && Number.isFinite(custom)) out.custom_phone = String(custom);
   const cc = ownDial(source.custom_phone_country);
   if (cc) out.custom_phone_country = cc;
@@ -92,24 +148,25 @@ export function contactFormFields(source) {
 export function allowedPriceModes(categoryKey) {
   // "free" hidden for cars/real-estate; on_request stays (closure item 5).
   if (["cars", "realestate"].includes(normKey(categoryKey))) {
-    return ["fixed", "negotiable", "on_request"];
+    return Object.freeze(["fixed", "negotiable", "on_request"]);
   }
-  return [...PRICE_MODES];
+  return Object.freeze([...PRICE_MODES]);
 }
 
 const isEmptyValue = v => v === undefined || v === null || v === ""
   || (Array.isArray(v) && !v.length);
 
-export const SYSTEM_CF_KEYS = [
+export const SYSTEM_CF_KEYS = Object.freeze([
   "is_story", "is_auction", "is_deal", "model_3d_url",
   "price_mode", "post_type",
   "auction_duration", "end_date", "min_increment", "bid_increment",
   "reserve_price", "buy_now_price", "starting_bid",
-];
+]);
 
 export function fieldApplicable(field, subcategoryKey) {
-  if (field?.subcategories && !Array.isArray(field.subcategories)) return false;
-  const subs = Array.isArray(field?.subcategories) ? field.subcategories : [];
+  const rawSubs = fieldOf(field, "subcategories");
+  if (rawSubs && !Array.isArray(rawSubs)) return false;
+  const subs = Array.isArray(rawSubs) ? rawSubs.slice(0, 200) : [];
   if (!subs.length) return true;
   if (!subcategoryKey) return true;
   const wanted = normKey(subcategoryKey);
@@ -118,12 +175,14 @@ export function fieldApplicable(field, subcategoryKey) {
 
 export function valueValidForField(field, value) {
   if (isEmptyValue(value)) return true;
-  if (field?.options_detail && !Array.isArray(field.options_detail)) return false;
-  const detail = (Array.isArray(field?.options_detail) ? field.options_detail : [])
-    .filter(d => isRecord(d) && (typeof d.key === "string" || typeof d.key === "number"));
-  if (Array.isArray(field?.options_detail) && field.options_detail.length && !detail.length) return false;
+  const rawDetail = fieldOf(field, "options_detail");
+  if (rawDetail && !Array.isArray(rawDetail)) return false;
+  const detail = (Array.isArray(rawDetail) ? rawDetail.slice(0, 500) : [])
+    .filter(d => isRecord(d) && (typeof fieldOf(d, "key") === "string"
+      || (typeof fieldOf(d, "key") === "number" && Number.isFinite(fieldOf(d, "key")))));
+  if (Array.isArray(rawDetail) && rawDetail.length && !detail.length) return false;
   if (!detail.length) {
-    const type = normKey(field?.field_type) || normKey(field?.type);
+    const type = normKey(fieldOf(field, "field_type")) || normKey(fieldOf(field, "type"));
     if (type === "number") {
       if (typeof value === "number") return Number.isFinite(value);
       return typeof value === "string" && value.trim() !== ""
@@ -134,73 +193,79 @@ export function valueValidForField(field, value) {
     }
     return true;
   }
-  const known = new Set(detail.map(d => String(d.key)));
-  const knownValue = v => (typeof v === "string" || typeof v === "number") && known.has(String(v));
-  if (Array.isArray(value)) return value.every(knownValue);
+  const known = new Set(detail.map(d => String(fieldOf(d, "key"))));
+  const knownValue = v => (typeof v === "string"
+    || (typeof v === "number" && Number.isFinite(v))) && known.has(String(v));
+  if (Array.isArray(value)) return value.length <= 500 && value.every(knownValue);
   return knownValue(value);
 }
 
 // Preserve typed fields still valid under the new category; report
 // dropped keys so the UI warns only when something is lost (item 1/12).
 export function preserveCompatibleFields(input) {
-  const { categories, categoryKey, subcategoryKey, customFields } = isRecord(input) ? input : {};
+  const { categories, categoryKey, subcategoryKey, customFields } = snapRecord(input);
   const cat = findCategory(categories, categoryKey);
-  const fieldsByKey = new Map(fieldsOf(cat).map(f => [f.key, f]));
+  const fieldsByKey = new Map(fieldsOf(cat).map(f => [fieldOf(f, "key"), f]));
   const kept = {};
   const dropped = [];
-  for (const [key, value] of Object.entries(isRecord(customFields) ? customFields : {})) {
-    if (DANGEROUS_KEYS.has(key)) { if (!isEmptyValue(value)) dropped.push(key); continue; }
+  for (const [key, value] of Object.entries(snapRecord(customFields, 500))) {
+    if (DANGEROUS_KEYS.has(key) || normKey(key) === "vin" || normKey(key) === "imei") {
+      if (!isEmptyValue(value)) dropped.push(key);
+      continue;
+    }
     if (isEmptyValue(value)) continue;
-    if (SYSTEM_CF_KEYS.includes(key)) { kept[key] = value; continue; }
+    if (SYSTEM_CF_KEYS.includes(key)) { kept[key] = cleanValue(value); continue; }
     if (["service_type", "animal_type", "property_type"].includes(key)) continue;
     const field = fieldsByKey.get(key);
     if (field && fieldApplicable(field, subcategoryKey)
         && valueValidForField(field, value)) {
-      kept[key] = value;
+      kept[key] = cleanValue(value);
     } else if (key.endsWith("_other")
         && fieldsByKey.has(key.slice(0, -"_other".length))) {
-      kept[key] = value;
+      kept[key] = cleanValue(value);
     } else {
       dropped.push(key);
     }
   }
-  return { fields: kept, dropped };
+  return { fields: kept, dropped: Object.freeze(dropped.slice(0, 500)) };
 }
 
 export function droppedFieldLabels(dropped, categories) {
   const labelOf = key => {
-    for (const c of Array.isArray(categories) ? categories : []) {
-      const f = fieldsOf(c).find(x => x.key === key);
-      if (f) return strOf(f.label) || strOf(f.label_ar) || key;
+    for (const c of Array.isArray(categories) ? categories.slice(0, 200) : []) {
+      const f = fieldsOf(c).find(x => fieldOf(x, "key") === key);
+      if (f) return capStr(strOf(fieldOf(f, "label")) || strOf(fieldOf(f, "label_ar")) || key, 200);
     }
     return key;
   };
-  return (Array.isArray(dropped) ? dropped : [])
-    .filter(k => typeof k === "string" && k).map(labelOf);
+  return Object.freeze([...new Set((Array.isArray(dropped) ? dropped.slice(0, 200) : [])
+    .filter(k => typeof k === "string" && k && k.length <= 128))].map(labelOf));
 }
 
 export function validateAiFieldSuggestion(input) {
-  const { categories, categoryKey, subcategoryKey, suggestion } = isRecord(input) ? input : {};
-  if (!isRecord(suggestion) || typeof suggestion.key !== "string" || !suggestion.key
-      || isEmptyValue(suggestion.value)) return false;
+  const { categories, categoryKey, subcategoryKey, suggestion: rawSuggestion } = snapRecord(input);
+  const suggestion = snapRecord(rawSuggestion);
+  if (!isRecord(rawSuggestion) || typeof suggestion.key !== "string" || !suggestion.key
+      || suggestion.key.length > 128 || isEmptyValue(suggestion.value)) return false;
   const cat = findCategory(categories, categoryKey);
-  const field = fieldsOf(cat).find(f => f.key === suggestion.key);
+  const field = fieldsOf(cat).find(f => fieldOf(f, "key") === suggestion.key);
   if (!field) return false;
   if (!fieldApplicable(field, subcategoryKey)) return false;
   return valueValidForField(field, suggestion.value);
 }
 
 export function priceModeOf(form) {
-  const cf = isRecord(form?.custom_fields) ? form.custom_fields : {};
+  const cf = snapRecord(fieldOf(form, "custom_fields"));
   const mode = normKey(cf.price_mode);
   if (PRICE_MODES.includes(mode)) return mode;
   if (cf.negotiable === true || normKey(cf.negotiable) === "yes") return "negotiable";
   return "fixed";
 }
 
-export function isMeaningfulDraft(form) {
-  if (!isRecord(form)) return false;
-  const cf = isRecord(form.custom_fields) ? form.custom_fields : {};
+export function isMeaningfulDraft(formIn) {
+  if (!isRecord(formIn)) return false;
+  const form = snapRecord(formIn);
+  const cf = snapRecord(form.custom_fields);
   const hasText = v => Boolean(strOf(v));
   const hasScalar = v => hasText(v) || (typeof v === "number" && Number.isFinite(v) && v !== 0);
   return Boolean(
@@ -208,7 +273,7 @@ export function isMeaningfulDraft(form) {
     hasScalar(form.price) || hasScalar(form.city) || hasScalar(form.city_id) ||
     (Array.isArray(form.images) && form.images.length) ||
     (Array.isArray(form.videos) && form.videos.length) ||
-    Object.values(cf).some(v => hasScalar(v) || v === true
+    Object.values(cf).slice(0, 200).some(v => hasScalar(v) || v === true
       || (Array.isArray(v) && v.length > 0))
   );
 }
@@ -218,15 +283,15 @@ export function isMeaningfulDraft(form) {
 // device restores exactly; ids/names also travel as first-class fields so
 // a web-created draft resumes here too.
 export function buildDraftPayload(form, step, countryCode, extras = {}) {
-  const f = isRecord(form) ? form : {};
-  const ex = isRecord(extras) ? extras : {};
+  const f = snapRecord(form);
+  const ex = snapRecord(extras);
   const mode = priceModeOf(f);
-  const cfIn = isRecord(f.custom_fields) ? f.custom_fields : {};
+  const cfIn = snapRecord(f.custom_fields, 500);
   const listingFormat = f.format === "story" || flagOf(cfIn.is_story)
     ? "story"
     : f.format === "auction" || flagOf(cfIn.is_auction)
       || normKey(f.category) === "auctions" ? "auction" : "standard";
-  const customFields = { ...cfIn, price_mode: mode };
+  const customFields = { ...cleanCustomFields(cfIn), price_mode: mode };
   if (listingFormat === "auction") {
     // Duration is the single source; end is derived server-side unless
     // the seller picked a custom date. No negotiable on auctions.
@@ -265,18 +330,18 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
   const rawPrice = numOf(f.price);
   const price = mode === "free" ? 0
     : mode === "on_request" ? null
-    : rawPrice !== null && rawPrice >= 0 ? rawPrice : null;
+    : rawPrice !== null && rawPrice >= 0 && rawPrice <= 1e12 ? rawPrice : null;
   const phoneSource = f.phone_source === "custom" ? "custom" : "account";
   const listingMode = listingModeOf(f.listing_mode) || "standard";
   const minOffer = numOf(f.min_offer_amount);
   const stepNum = numOf(step);
   return {
-    title: strOrEmpty(f.title),
-    description: strOrEmpty(f.description),
+    title: capStr(strOrEmpty(f.title), 500),
+    description: capStr(strOrEmpty(f.description), 10000),
     price,
-    currency: strOf(f.currency) || null,
-    category: strOf(f.category),
-    subcategory: strOf(f.subcategory),
+    currency: capStr(strOf(f.currency), 16) || null,
+    category: capStr(strOf(f.category), 128),
+    subcategory: capStr(strOf(f.subcategory), 128),
     custom_fields: customFields,
     images: mediaOf(f.images).slice(0, 30),
     videos: mediaOf(f.videos).slice(0, 5),
@@ -284,36 +349,37 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
     city_id: idOf(f.city_id),
     district_id: idOf(f.district_id),
     location_id: idOf(f.location_id),
-    city: strOrEmpty(f.city),
-    district: strOrEmpty(f.district),
-    region: strOrEmpty(f.region),
+    city: capStr(strOrEmpty(f.city), 200),
+    district: capStr(strOrEmpty(f.district), 200),
+    region: capStr(strOrEmpty(f.region), 200),
     lat: coordOf(f.lat, 90),
     lng: coordOf(f.lng, 180),
     show_phone: flagOf(f.show_phone),
     contact_phone_source: phoneSource,
     contact_phone: phoneSource === "custom" ? fullCustomPhone(f, countryCode) : "",
-    post_type: strOf(cfIn.post_type) || strOf(f.post_type) || null,
+    post_type: capStr(strOf(cfIn.post_type) || strOf(f.post_type), 64) || null,
     // Batch 4: mandatory defect declaration autosaves with the
     // draft. IMEI/VIN never enter the draft (publish-time only).
-    defects_declaration: isRecord(f.defects_declaration) ? f.defects_declaration : null,
+    defects_declaration: isRecord(f.defects_declaration) ? cleanValue(f.defects_declaration) : null,
     listing_mode: listingMode,
-    barter: listingMode === "barter" && isRecord(f.barter) ? f.barter : null,
+    barter: listingMode === "barter" && isRecord(f.barter) ? cleanValue(f.barter) : null,
     rental_terms: listingMode === "rental" && isRecord(f.rental_terms)
-      ? f.rental_terms : null,
-    short_video: isRecord(f.short_video) && flagOf(f.short_video.enabled)
-      ? f.short_video : null,
+      ? cleanValue(f.rental_terms) : null,
+    short_video: isRecord(f.short_video) && flagOf(fieldOf(f.short_video, "enabled"))
+      ? cleanValue(f.short_video) : null,
     min_offer_amount: listingMode === "standard"
-      && minOffer !== null && minOffer >= 0 ? minOffer : null,
-    min_offer_visibility: strOf(f.min_offer_visibility) || "public",
+      && minOffer !== null && minOffer >= 0 && minOffer <= 1e12 ? minOffer : null,
+    min_offer_visibility: capStr(strOf(f.min_offer_visibility), 32) || "public",
     listing_format: listingFormat,
-    step: stepNum !== null && stepNum >= 1 ? String(Math.trunc(stepNum)) : "1",
+    step: stepNum !== null && stepNum >= 1 ? String(Math.min(100, Math.trunc(stepNum))) : "1",
     ai_state: {
-      publish_key: strOf(ex.publishKey) || null,
-      ai_review: isRecord(ex.aiReview) || Array.isArray(ex.aiReview) ? ex.aiReview : null,
+      publish_key: capStr(strOf(ex.publishKey), 256) || null,
+      ai_review: isRecord(ex.aiReview) ? cleanValue(ex.aiReview)
+        : Array.isArray(ex.aiReview) ? ex.aiReview.slice(0, 100).map((x) => cleanValue(x)) : null,
       mobile: {
-        location: isRecord(f.location) ? f.location : {},
+        location: isRecord(f.location) ? cleanValue(f.location) : {},
         phone_source: phoneSource,
-        custom_phone: strOrEmpty(f.custom_phone),
+        custom_phone: capStr(strOrEmpty(f.custom_phone), 32),
         custom_phone_country: ownDial(f.custom_phone_country)
           || ownDial(countryCode) || null,
         format: ["story", "auction"].includes(f.format) ? f.format : null,
@@ -322,34 +388,35 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
   };
 }
 
-export function formFromDraft(draft, base) {
-  const b = isRecord(base) ? base : {};
-  if (!isRecord(draft)) return { ...b };
-  const mobile = isRecord(draft.ai_state?.mobile) ? draft.ai_state.mobile : {};
-  const recordOr = (v, fallback) => (isRecord(v) ? v
-    : isRecord(fallback) ? fallback : null);
+export function formFromDraft(draftIn, base) {
+  const b = snapRecord(base);
+  if (!isRecord(draftIn)) return { ...b };
+  const draft = snapRecord(draftIn);
+  const mobile = snapRecord(fieldOf(snapRecord(draft.ai_state), "mobile"));
+  const recordOr = (v, fallback) => (isRecord(v) ? cleanValue(v)
+    : isRecord(fallback) ? cleanValue(fallback) : null);
   const draftPrice = numOf(draft.price);
   const draftMinOffer = numOf(draft.min_offer_amount);
   const baseMinOffer = numOf(b.min_offer_amount);
   return {
     ...b,
-    category: strOf(draft.category),
-    subcategory: strOf(draft.subcategory),
-    title: strOrEmpty(draft.title),
-    description: strOrEmpty(draft.description),
-    price: draftPrice === null ? "" : String(draftPrice),
-    currency: strOf(draft.currency) || b.currency,
-    custom_fields: isRecord(draft.custom_fields) ? { ...draft.custom_fields } : {},
-    images: mediaOf(draft.images),
-    videos: mediaOf(draft.videos),
-    city: strOrEmpty(draft.city),
-    district: strOrEmpty(draft.district),
-    region: strOrEmpty(draft.region),
+    category: capStr(strOf(draft.category), 128),
+    subcategory: capStr(strOf(draft.subcategory), 128),
+    title: capStr(strOrEmpty(draft.title), 500),
+    description: capStr(strOrEmpty(draft.description), 10000),
+    price: draftPrice === null || draftPrice > 1e12 ? "" : String(draftPrice),
+    currency: capStr(strOf(draft.currency), 16) || b.currency,
+    custom_fields: cleanCustomFields(draft.custom_fields),
+    images: mediaOf(draft.images).slice(0, 30),
+    videos: mediaOf(draft.videos).slice(0, 5),
+    city: capStr(strOrEmpty(draft.city), 200),
+    district: capStr(strOrEmpty(draft.district), 200),
+    region: capStr(strOrEmpty(draft.region), 200),
     region_id: idOf(draft.region_id),
     city_id: idOf(draft.city_id),
     district_id: idOf(draft.district_id),
     location_id: idOf(draft.location_id),
-    location: isRecord(mobile.location) ? mobile.location : {},
+    location: isRecord(mobile.location) ? cleanValue(mobile.location) : {},
     lat: coordOf(draft.lat, 90),
     lng: coordOf(draft.lng, 180),
     format: ["story", "auction"].includes(mobile.format) ? mobile.format
@@ -363,13 +430,13 @@ export function formFromDraft(draft, base) {
     short_video: recordOr(draft.short_video, b.short_video),
     min_offer_amount: draftMinOffer !== null ? draftMinOffer
       : baseMinOffer !== null ? baseMinOffer : "",
-    min_offer_visibility: strOf(draft.min_offer_visibility)
-      || strOf(b.min_offer_visibility) || "public",
+    min_offer_visibility: capStr(strOf(draft.min_offer_visibility), 32)
+      || capStr(strOf(b.min_offer_visibility), 32) || "public",
     ...contactFormFields(draft),
     ...(mobile.phone_source === "account" || mobile.phone_source === "custom"
       ? { phone_source: mobile.phone_source } : {}),
     ...(typeof mobile.custom_phone === "string"
-      ? { custom_phone: mobile.custom_phone } : {}),
+      ? { custom_phone: mobile.custom_phone.slice(0, 32) } : {}),
     ...(ownDial(mobile.custom_phone_country)
       ? { custom_phone_country: ownDial(mobile.custom_phone_country) } : {}),
   };
@@ -379,18 +446,18 @@ export function formFromDraft(draft, base) {
 // the screen shows it as a tappable chip and only fills an empty title
 // or replaces after an explicit tap.
 export function suggestedTitle(form, cat, sub, labels = {}) {
-  const safeLabels = isRecord(labels) ? labels : {};
-  const cf = isRecord(form?.custom_fields) ? form.custom_fields : {};
-  const nameOf = node => strOf(node?.name) || strOf(node?.name_ar);
+  const safeLabels = snapRecord(labels);
+  const cf = snapRecord(fieldOf(form, "custom_fields"));
+  const nameOf = node => capStr(strOf(fieldOf(node, "name")) || strOf(fieldOf(node, "name_ar")), 200);
   const raw = (...keys) => {
     for (const k of keys) {
       const v = cf[k];
-      if (typeof v === "string" && v.trim()) return v.trim();
+      if (typeof v === "string" && v.trim()) return v.trim().slice(0, 200);
       if (typeof v === "number" && Number.isFinite(v)) return String(v);
     }
     return "";
   };
-  const category = normKey(form?.category);
+  const category = normKey(fieldOf(form, "category"));
   const parts = [];
   if (category === "realestate") {
     parts.push(nameOf(sub));
@@ -404,8 +471,15 @@ export function suggestedTitle(form, cat, sub, labels = {}) {
     parts.push(nameOf(sub), raw("brand"), raw("model"),
       raw("item_type", "furniture_type", "equipment_type", "sport_type"));
   }
+  const seenParts = new Set();
   const clean = parts.filter(p => typeof p === "string" && p)
-    .filter(p => !/^[a-z][a-z0-9_]*$/.test(p) || p.length > 12 || /\d/.test(p));
+    .filter(p => !/^[a-z][a-z0-9_]*$/.test(p) || p.length > 12 || /\d/.test(p))
+    .filter(p => {
+      const k = p.toLowerCase();
+      if (seenParts.has(k)) return false;
+      seenParts.add(k);
+      return true;
+    });
   const title = clean.join(" ").replace(/\s+/g, " ").trim();
   if (title.length >= 4) return title.slice(0, 120);
   const fallback = [nameOf(sub), nameOf(cat)].filter(Boolean).join(" — ");
@@ -413,15 +487,23 @@ export function suggestedTitle(form, cat, sub, labels = {}) {
 }
 
 export function generatedDescription(lines) {
-  return (Array.isArray(lines) ? lines : [])
-    .filter(l => typeof l === "string" && l.trim()).join("\n").slice(0, 4000);
+  const out = [];
+  let total = 0;
+  for (const l of (Array.isArray(lines) ? lines.slice(0, 200) : [])) {
+    if (typeof l !== "string" || !l.trim()) continue;
+    const line = l.slice(0, 1000);
+    out.push(line);
+    total += line.length + 1;
+    if (total >= 4000) break;
+  }
+  return out.join("\n").slice(0, 4000);
 }
 
 // Honest readiness: only publish-required items count. `missingTaxonomy`
 // is the first missing required taxonomy field (or null) from the renderer.
 export function readinessItems(form, cat, missingTaxonomy) {
-  const f = isRecord(form) ? form : {};
-  const cf = isRecord(f.custom_fields) ? f.custom_fields : {};
+  const f = snapRecord(form);
+  const cf = snapRecord(f.custom_fields);
   const category = normKey(f.category);
   const isStory = f.format === "story" || flagOf(cf.is_story)
     || normKey(f.subcategory) === "story";
@@ -430,7 +512,7 @@ export function readinessItems(form, cat, missingTaxonomy) {
     { key: "category", done: Boolean(category) },
     {
       key: "subcategory",
-      done: !(Array.isArray(cat?.subcategories) && cat.subcategories.length)
+      done: !(Array.isArray(fieldOf(cat, "subcategories")) && fieldOf(cat, "subcategories").length)
         || Boolean(strOf(f.subcategory)),
     },
     { key: "title", done: strOf(f.title).length >= 4 },
@@ -457,15 +539,22 @@ export function readinessItems(form, cat, missingTaxonomy) {
   items.push({ key: "media", done: mediaOf(f.images).length + mediaOf(f.videos).length > 0, optional: true });
   items.push({ key: "descriptive_title", done: strOf(f.title).length >= 12, optional: true });
   items.push({ key: "contact", done: !flagOf(f.show_phone) || Boolean(strOf(f.custom_phone) || f.phone_source === "account"), optional: true });
-  if (disclosureRequired(category, strOf(f.subcategory), strOf(cf.post_type))) {
-    items.push({ key: "disclosure",
-      done: !declarationError(f.defects_declaration, true) });
+  let disclosure = false;
+  try {
+    disclosure = Boolean(disclosureRequired(category, strOf(f.subcategory), strOf(cf.post_type)));
+  } catch (_) { disclosure = true; }
+  if (disclosure) {
+    let declared = false;
+    try { declared = !declarationError(f.defects_declaration, true); } catch (_) { declared = false; }
+    items.push({ key: "disclosure", done: declared });
   }
-  return items;
+  items.forEach((item) => Object.freeze(item));
+  return Object.freeze(items);
 }
 
 export function sellerTypeDefault(user) {
-  const raw = normKey(user?.account_type) || normKey(user?.seller_type) || normKey(user?.type);
+  const raw = normKey(fieldOf(user, "account_type"))
+    || normKey(fieldOf(user, "seller_type")) || normKey(fieldOf(user, "type"));
   if (["dealer", "business", "store", "showroom", "company", "معرض", "تاجر"].includes(raw)) { // i18n-data: Arabic normalization/matching literals, not UI copy
     return "dealer";
   }
