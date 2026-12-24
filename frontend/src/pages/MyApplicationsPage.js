@@ -20,9 +20,108 @@ const NEXT_STATUSES = {
     hired: [],
 };
 
+const MAX_ROWS = 500;
+
+const BAD_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+const field = (o, k) => { try { return o == null ? undefined : o[k]; } catch (_) { return undefined; } };
+const cleanText = (v, max) => {
+    const s = typeof v === "string" ? v
+        : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+    return s.replace(BAD_CHARS, "").slice(0, max);
+};
+const safeId = (v) => {
+    if (typeof v === "number") return Number.isSafeInteger(v) && v > 0 ? v : null;
+    if (typeof v !== "string") return null;
+    const s = v.trim();
+    return /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(s)
+        && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null;
+};
+const safeCountry = (v) => (typeof v === "string" && /^[A-Za-z]{2}$/.test(v.trim())
+    ? v.trim().toUpperCase() : "");
+const errorText = (e, fallback) => {
+    const detail = field(field(field(e, "response"), "data"), "detail");
+    return cleanText(detail, 500).trim() || fallback;
+};
+const shallowClean = (row) => {
+    let copy;
+    try { copy = { ...row }; } catch (_) { return null; }
+    for (const k of Object.keys(copy)) {
+        const v = copy[k];
+        if (typeof v === "string") copy[k] = cleanText(v, 5000);
+        else if (Array.isArray(v)) { try { copy[k] = v.slice(0, 50); } catch (_) { copy[k] = []; } }
+    }
+    return copy;
+};
+const cleanRows = (items, cleanOne, max) => {
+    if (!Array.isArray(items)) return [];
+    const out = []; const seen = new Set();
+    let list; try { list = items.slice(0, max * 2); } catch (_) { return []; }
+    for (const item of list) {
+        if (out.length >= max) break;
+        let row = null;
+        try { row = cleanOne(item); } catch (_) { row = null; }
+        if (!row || seen.has(String(row.id))) continue;
+        seen.add(String(row.id)); out.push(row);
+    }
+    return out;
+};
+
+const safeUrl = (v) => {
+    if (typeof v !== "string") return "";
+    const s = v.trim();
+    if (!s || s.length > 2048 || /[\s\\]/.test(s) || BAD_CHARS.test(s)) return "";
+    BAD_CHARS.lastIndex = 0;
+    if (s.startsWith("/") && !s.startsWith("//")) return s;
+    try {
+        const u = new URL(s);
+        return (u.protocol === "https:" || u.protocol === "http:")
+            && !u.username && !u.password ? s : "";
+    } catch (_) { return ""; }
+};
+const cleanApplication = (r) => {
+    if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+    const id = safeId(field(r, "id"));
+    if (id == null) return null;
+    const copy = shallowClean(r);
+    if (!copy) return null;
+    const applicant = field(r, "applicant");
+    const listing = field(r, "listing");
+    const questions = field(r, "screening_questions");
+    const answers = field(r, "screening_answers");
+    return { ...copy, id,
+        listing_id: safeId(field(r, "listing_id")),
+        status: cleanText(field(r, "status"), 64),
+        applicant: { name: cleanText(field(applicant, "name"), 200) },
+        listing: { title: cleanText(field(listing, "title"), 300),
+            company_name: cleanText(field(listing, "company_name"), 200),
+            city: cleanText(field(listing, "city"), 100) },
+        cover_note: cleanText(field(r, "cover_note"), 5000),
+        screening_questions: Array.isArray(questions)
+            ? questions.slice(0, 20).map((q) => cleanText(q, 1000)) : [],
+        screening_answers: Array.isArray(answers)
+            ? answers.slice(0, 20).map((a) => cleanText(a, 2000)) : [],
+        resume_url: safeUrl(field(r, "resume_url")),
+        created_at: cleanText(field(r, "created_at"), 64) };
+};
+const statusMeta = (status) => {
+    const meta = typeof status === "string"
+        && Object.prototype.hasOwnProperty.call(APPLICATION_STATUS, status)
+        ? APPLICATION_STATUS[status] : null;
+    const fallback = APPLICATION_STATUS.submitted || {};
+    const chosen = meta && typeof meta === "object" ? meta : fallback;
+    return { cls: cleanText(field(chosen, "cls"), 200),
+        label: cleanText(field(chosen, "label"), 200) || cleanText(field(fallback, "label"), 200) };
+};
+const nextStatuses = (status) => (typeof status === "string"
+    && Object.prototype.hasOwnProperty.call(NEXT_STATUSES, status)
+    && Array.isArray(NEXT_STATUSES[status]) ? NEXT_STATUSES[status] : []);
+const safeDate = (v, lang) => {
+    const d = new Date(cleanText(v, 64));
+    return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(lang === "ar" ? "ar" : "en");
+};
 function StatusChip({ status }) {
     const { tr } = useI18n();
-    const meta = APPLICATION_STATUS[status] || APPLICATION_STATUS.submitted;
+    const meta = statusMeta(status);
     return (
         <span className={`text-xs rounded-full px-2.5 py-1 font-arabic font-bold ${meta.cls}`}>
             {tr(meta.label)}
@@ -49,12 +148,12 @@ export default function MyApplicationsPage() {
             const { data } = await api.get(path,
                 { params: applicationPageParams() });
             const state = applicationPageState(data);
-            setRows(state.items);
+            setRows(cleanRows(field(state, "items"), cleanApplication, MAX_ROWS));
             setNextCursor(state.nextCursor);
             setHasMore(state.hasMore);
         } catch (e) {
             setRows([]); setNextCursor(null); setHasMore(false);
-            setError(e.response?.data?.detail || tr("تعذر تحميل البيانات"));
+            setError(errorText(e, tr("تعذر تحميل البيانات")));
         } finally { setLoading(false); }
     }, [path, tr]);
 
@@ -65,26 +164,28 @@ export default function MyApplicationsPage() {
             const { data } = await api.get(path, { params:
                 applicationPageParams({ cursor: nextCursor, offset: rows.length }) });
             const state = applicationPageState(data);
-            setRows((prev) => appendUniqueById(prev, state.items));
+            setRows((prev) => appendUniqueById(prev, cleanRows(field(state, "items"), cleanApplication, MAX_ROWS)).slice(0, MAX_ROWS));
             setNextCursor(state.nextCursor);
             setHasMore(state.hasMore);
         } catch (e) {
             // Keep the loaded rows; the button retries the same cursor.
-            setError(e.response?.data?.detail || tr("تعذر تحميل البيانات"));
+            setError(errorText(e, tr("تعذر تحميل البيانات")));
         } finally { setLoadingMore(false); }
     };
 
     useEffect(() => { load(); }, [load]);
 
     const changeStatus = async (row, status) => {
+        const id = safeId(field(row, "id"));
+        if (id == null || !nextStatuses(field(row, "status")).includes(status)) return;
         try {
-            await api.patch(`/job-applications/${row.id}`, null,
+            await api.patch(`/job-applications/${encodeURIComponent(id)}`, null,
                 { params: { status } });
             setRows((items) => items.map((r) =>
-                (r.id === row.id ? { ...r, status } : r)));
+                (String(r.id) === String(id) ? { ...r, status } : r)));
             toast.success(tr("تم تحديث الحالة وإعلام المتقدم"));
         } catch (e) {
-            toast.error(e.response?.data?.detail || tr("تعذر تحديث الحالة"));
+            toast.error(errorText(e, tr("تعذر تحديث الحالة")));
         }
     };
 
@@ -135,22 +236,22 @@ export default function MyApplicationsPage() {
                                             <Users className="w-4 h-4 text-[var(--primary)]" />
                                             {row.applicant?.name || tr("مستخدم")}
                                         </h2>
-                                        <Link to={`/listing/${row.listing_id}`} className="text-sm text-[var(--primary)] hover:underline font-arabic-body">
+                                        {row.listing_id ? <Link to={`/listing/${encodeURIComponent(row.listing_id)}`} className="text-sm text-[var(--primary)] hover:underline font-arabic-body">
                                             {row.listing?.title || tr("وظيفة")}
-                                        </Link>
+                                        </Link> : <span className="text-sm font-arabic-body">{row.listing?.title || tr("وظيفة")}</span>}
                                     </>
                                 ) : (
                                     <>
-                                        <Link to={`/listing/${row.listing_id}`} className="font-arabic font-bold text-[var(--text)] hover:text-[var(--primary)] hover:underline">
+                                        {row.listing_id ? <Link to={`/listing/${encodeURIComponent(row.listing_id)}`} className="font-arabic font-bold text-[var(--text)] hover:text-[var(--primary)] hover:underline">
                                             {row.listing?.title || tr("وظيفة")}
-                                        </Link>
+                                        </Link> : <span className="font-arabic font-bold text-[var(--text)]">{row.listing?.title || tr("وظيفة")}</span>}
                                         <div className="text-sm text-[var(--text-muted)] font-arabic-body">
                                             {[row.listing?.company_name, row.listing?.city].filter(Boolean).join(" · ")}
                                         </div>
                                     </>
                                 )}
                                 <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">
-                                    {tr("قدّمت في")} {new Date(row.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en")}
+                                    {tr("قدّمت في")} {safeDate(row.created_at, lang)}
                                 </div>
                             </div>
                             <StatusChip status={row.status} />
@@ -158,7 +259,7 @@ export default function MyApplicationsPage() {
                         {row.cover_note && (
                             <p className="mt-3 text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{row.cover_note}</p>
                         )}
-                        {(row.screening_questions || []).length > 0 && (
+                        {row.screening_questions.length > 0 && (
                             <div className="mt-3 space-y-2">
                                 {row.screening_questions.map((q, i) => (
                                     <div key={i} className="rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2">
@@ -175,10 +276,10 @@ export default function MyApplicationsPage() {
                                     <FileText className="w-3.5 h-3.5" /> {tr("السيرة الذاتية")}
                                 </a>
                             )}
-                            {tab === "inbox" && (NEXT_STATUSES[row.status] || []).map((next) => (
+                            {tab === "inbox" && nextStatuses(row.status).map((next) => (
                                 <button key={next} onClick={() => changeStatus(row, next)}
                                     className="rounded-xl px-3 py-2 text-xs font-arabic font-bold border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] hover:border-[var(--primary)]/50">
-                                    {tr(APPLICATION_STATUS[next].label)}
+                                    {tr(statusMeta(next).label)}
                                 </button>
                             ))}
                         </div>

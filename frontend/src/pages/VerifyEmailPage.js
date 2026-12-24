@@ -1,8 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+
+
+// Server copy is untrusted display text: keep only a bounded string
+// with control/bidi-override characters stripped, so a malformed or
+// spoofed message/detail (e.g. a FastAPI 422 detail array) can never
+// crash rendering or visually impersonate other UI text.
+const BAD_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+const field = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const safeMsg = (v, fallback) => {
+    if (typeof v !== "string") return fallback;
+    const clean = v.replace(BAD_CHARS, "").trim().slice(0, 300);
+    return clean || fallback;
+};
+const cleanTokenParam = (v) => {
+    if (typeof v !== "string") return null;
+    const clean = v.trim();
+    return clean.length > 0 && clean.length <= 4096
+        && !/[\s\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/.test(clean)
+        ? clean : null;
+};
 
 export default function VerifyEmailPage() {
     const [params] = useSearchParams();
@@ -10,11 +30,27 @@ export default function VerifyEmailPage() {
     const [state, setState] = useState("loading"); // loading | ok | err
     const [msg, setMsg] = useState("");
 
+    // Single-flight per token: verification links are single-use, so
+    // a StrictMode double-effect or remount must not burn the token
+    // twice and flip a success into a false error. A settle from a
+    // superseded token is ignored.
+    const processed = useRef(null);
     useEffect(() => {
-        if (!token) { setState("err"); setMsg(tr("رابط غير صالح")); return; }
-        api.get(`/auth/verify-email?token=${encodeURIComponent(token)}`)
-            .then(({ data }) => { setState("ok"); setMsg(data.message || "تم التأكيد"); })
-            .catch((e) => { setState("err"); setMsg(e.response?.data?.detail || "تعذر تأكيد البريد"); });
+        const clean = cleanTokenParam(token);
+        if (!clean) { setState("err"); setMsg(tr("رابط غير صالح")); return; }
+        if (processed.current === clean) return;
+        processed.current = clean;
+        api.get(`/auth/verify-email?token=${encodeURIComponent(clean)}`)
+            .then(({ data }) => {
+                if (processed.current !== clean) return;
+                setState("ok");
+                setMsg(safeMsg(field(data, "message"), tr("تم التأكيد")));
+            })
+            .catch((e) => {
+                if (processed.current !== clean) return;
+                setState("err");
+                setMsg(safeMsg(field(field(field(e, "response"), "data"), "detail"), tr("تعذر تأكيد البريد")));
+            });
     }, [token]);
 
     return (

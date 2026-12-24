@@ -5,6 +5,23 @@ import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { consumeOAuthBinder, consumeOAuthPendingDestination } from "@/lib/oauthPending";
 
+
+// Hostile-input guards: OAuth params / backend fields are untrusted.
+// Control, whitespace and bidi-override characters never appear in a
+// legitimate code, state, challenge id or token, and a post-login
+// destination must stay a same-site path (no "//host", backslash or
+// scheme smuggling) even if the pending-destination store is poisoned.
+const BAD_CHARS = /[\u0000-\u0020\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
+const field = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const cleanParam = (v, max) => (typeof v === "string" && v.length > 0
+    && v.length <= max && !BAD_CHARS.test(v) ? v : null);
+const cleanChallengeId = (v) => (typeof v === "number"
+    ? (Number.isSafeInteger(v) && v >= 0 ? v : null)
+    : cleanParam(v, 256));
+const cleanDestination = (v) => (typeof v === "string" && v.length > 0
+    && v.length <= 2048 && v.startsWith("/") && !v.startsWith("//")
+    && !v.includes("\\") && !BAD_CHARS.test(v) ? v : "/");
+
 export default function XAuthCallback() {
     const nav = useNavigate();
     const [params] = useSearchParams();
@@ -14,8 +31,8 @@ export default function XAuthCallback() {
     useEffect(() => {
         if (processed.current) return;
         processed.current = true;
-        const code = params.get("code");
-        const state = params.get("state");
+        const code = cleanParam(params.get("code"), 2048);
+        const state = cleanParam(params.get("state"), 512);
         const err = params.get("error");
         if (err || !code || !state) {
             nav("/login?error=x", { replace: true });
@@ -31,22 +48,45 @@ export default function XAuthCallback() {
         (async () => {
             try {
                 const { data } = await api.post("/auth/x/callback", { code, state, browser_binder });
-                if (data?.mfa_required && data?.challenge_id) {
-                    startMfaChallenge(data.challenge_id);
+                // MFA gate first: when the backend demands MFA the
+                // body tokens (if any) must never be saved and the
+                // user must never land on the pending destination,
+                // even if challenge_id is missing or malformed.
+                if (field(data, "mfa_required")) {
+                    const challengeId = cleanChallengeId(field(data, "challenge_id"));
+                    if (challengeId === null) {
+                        nav("/login?error=x", { replace: true });
+                        return;
+                    }
+                    startMfaChallenge(challengeId);
                     nav("/login", { replace: true });
                     return;
                 }
-                // Round16-D presented-binder completion: backend
-                // returns tokens in the BODY and sets no auth
-                // cookies (login-CSRF). The sessionStorage binder
-                // gate above already passed, so persist the body
-                // tokens explicitly via tokenStore before refresh
-                // (refresh reads the Bearer from tokenStore).
-                if (data?.access_token || data?.refresh_token) {
-                    tokenStore.save({ access_token: data.access_token, refresh_token: data.refresh_token });
+                // Presented-binder completion returns body tokens
+                // with no auth cookies; gate passed above, so save
+                // them via tokenStore before refresh. A 200 with no
+                // usable token is a failure, not a login: never
+                // navigate on as if authenticated.
+                const accessToken = cleanParam(field(data, "access_token"), 8192);
+                const refreshToken = cleanParam(field(data, "refresh_token"), 8192);
+                if (!accessToken && !refreshToken) {
+                    nav("/login?error=x", { replace: true });
+                    return;
                 }
-                await refresh();
-                nav(consumeOAuthPendingDestination("x") || "/", { replace: true });
+                tokenStore.save({
+                    ...(accessToken ? { access_token: accessToken } : {}),
+                    ...(refreshToken ? { refresh_token: refreshToken } : {}),
+                });
+                // refresh() resolves false when /auth/me rejects the
+                // session; only a confirmed user may continue.
+                const me = await refresh();
+                if (!me) {
+                    nav("/login?error=x", { replace: true });
+                    return;
+                }
+                let destination = "/";
+                try { destination = cleanDestination(consumeOAuthPendingDestination("x")); } catch { destination = "/"; }
+                nav(destination, { replace: true });
             } catch {
                 nav("/login?error=x", { replace: true });
             }

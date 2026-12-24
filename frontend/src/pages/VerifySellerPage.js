@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import api from "@/lib/api";
 import { useI18n } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
@@ -10,6 +10,34 @@ import { ShieldCheck, ShieldAlert, Search } from "lucide-react";
  * account. The backend answer is deliberately coarse (status, member
  * year, active listings) — no identities are exposed.
  */
+
+const UNSAFE_TEXT = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]|[\u{d800}-\u{dbff}](?![\u{dc00}-\u{dfff}])|(?<![\u{d800}-\u{dbff}])[\u{dc00}-\u{dfff}]|[\u{e0000}-\u{e007f}]/gu;
+const cleanText = (v, max = 500) => {
+    const s = typeof v === "string" ? v : (typeof v === "number" && Number.isFinite(v) ? String(v) : "");
+    return s.replace(UNSAFE_TEXT, "").slice(0, max).replace(UNSAFE_TEXT, "").trim();
+};
+const getField = (o, k) => { try { return o && typeof o === "object" ? o[k] : undefined; } catch (_) { return undefined; } };
+const isRecord = (v) => { try { return Boolean(v) && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } };
+const safeDetail = (e, fallback) => cleanText(getField(getField(getField(e, "response"), "data"), "detail"), 500) || fallback;
+
+const cleanPhone = (v) => {
+    if (typeof v !== "string") return "";
+    const phone = v.trim();
+    if (phone.length < 5 || phone.length > 32 || /[^\d+\s().-]/.test(phone)) return "";
+    const digits = phone.replace(/\D/g, "");
+    return digits.length >= 5 && digits.length <= 15 ? phone : "";
+};
+const safeCountry = (v) => { const c = cleanText(v, 16); return /^[A-Za-z]{2,3}$/.test(c) ? c : undefined; };
+const sanitizeResult = (data) => {
+    if (!isRecord(data)) return null;
+    return {
+        found: getField(data, "found") === true,
+        phone_verified: getField(data, "phone_verified") === true,
+        member_since: cleanText(getField(data, "member_since"), 32),
+        country_code: cleanText(getField(data, "country_code"), 16),
+    };
+};
+
 export default function VerifySellerPage() {
     const { t } = useI18n();
     const { country } = useCountry();
@@ -17,16 +45,26 @@ export default function VerifySellerPage() {
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState(null);
     const [error, setError] = useState("");
+    const busyRef = useRef(false);
+    const seqRef = useRef(0);
 
     const check = async (e) => {
-        e.preventDefault();
+        try { e?.preventDefault?.(); } catch (_) {}
+        const fallback = t("تعذر تحميل البيانات");
+        if (busyRef.current) return;
+        const clean = cleanPhone(phone);
+        if (!clean) { setResult(null); setError(fallback); return; }
+        busyRef.current = true;
+        const seq = ++seqRef.current;
         setBusy(true); setError(""); setResult(null);
         try {
-            const { data } = await api.get("/verify/phone", { params: { phone, country_code: country } });
-            setResult(data);
+            const res = await api.get("/verify/phone", { params: { phone: clean, country_code: safeCountry(country) } });
+            if (seq !== seqRef.current) return;
+            const result = sanitizeResult(getField(res, "data"));
+            if (!result) setError(fallback); else setResult(result);
         } catch (err) {
-            setError(err?.response?.data?.detail || t("تعذر تحميل البيانات"));
-        } finally { setBusy(false); }
+            if (seq === seqRef.current) setError(safeDetail(err, fallback));
+        } finally { if (seq === seqRef.current) { busyRef.current = false; setBusy(false); } }
     };
 
     return (
@@ -42,7 +80,7 @@ export default function VerifySellerPage() {
             <form onSubmit={check} className="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-4 sm:p-6 space-y-3">
                 <input
                     aria-label={t("رقم الجوال")} required dir="ltr" inputMode="tel" value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    maxLength={32} autoComplete="tel" onChange={(e) => setPhone(typeof e?.target?.value === "string" ? e.target.value.slice(0, 32) : "")}
                     placeholder="+9665xxxxxxxx"
                     className="field text-left"
                 />
