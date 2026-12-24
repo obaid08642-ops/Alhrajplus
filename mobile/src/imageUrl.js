@@ -4,7 +4,7 @@
 // so lists stop downloading multi-MB originals per card. Any other URL
 // (R2, local file://, data:, already-transformed Cloudinary) is
 // returned untouched — never guess at a provider we do not own.
-const _TRANSFORM_SEG = /^[a-z]{1,3}_[^/]+$/;
+const _TRANSFORM_SEG = /^(?:w|h|c|q|f|ar|g|x|y|z|r|e|l|u|t|dpr|fl|so|eo|du|vc|ac|br|fps|ki|sp|dn|pg|bo|bg|cs|dl|fn|im|ls|oc|oh|ow|pa|pr|rt|sk|vs|if)_[^/]+$/;
 
 export function thumbUrl(uri, width = 600) {
   if (!uri || typeof uri !== "string") return uri;
@@ -12,7 +12,8 @@ export function thumbUrl(uri, width = 600) {
   // normalized into a trusted delivery URL: oversized URIs, raw spaces/
   // controls/backslashes (the URL parser silently strips or rewrites
   // them), and anything beyond a generous real listing-photo length.
-  if (uri.length > 8192 || /[\u0000-\u0020\u007f\\]/.test(uri)) return uri;
+  if (uri.length > 8192
+      || /[\u0000-\u0020\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\\]/.test(uri)) return uri;
   let parsed;
   try {
     parsed = new URL(uri);
@@ -26,7 +27,10 @@ export function thumbUrl(uri, width = 600) {
   // Cloudinary delivery URL; transforming would propagate the secret
   // into every card's image loader and logs.
   if (parsed.username || parsed.password || parsed.port) return uri;
+  if (/[?&](?:__cld_token__|signature)=/.test(parsed.search)) return uri;
+  if (parsed.pathname.includes("//")) return uri;
   const parts = parsed.pathname.split("/").filter(Boolean);
+  if (!/^[A-Za-z0-9_-]+$/.test(parts[0] || "")) return uri;
   // /<cloud>/image/upload/<...>
   if (parts.length < 4 || parts.length > 64
       || parts[1] !== "image" || parts[2] !== "upload") {

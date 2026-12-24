@@ -1,3 +1,7 @@
+const OTHER_DIGIT_ZEROES = [
+  0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6, 0x0c66, 0x0ce6,
+  0x0d66, 0x0e50, 0x0ed0, 0x0f20, 0x1040, 0x17e0, 0x1810,
+];
 const EASTERN_ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 
@@ -15,13 +19,24 @@ export function toLatinDigits(value) {
   if (typeof value === "string" && value.length > MAX_LATIN_DIGITS_CHARS) return "";
   if (typeof value === "number" && !Number.isFinite(value)) return "";
   if (typeof value === "bigint" && MAX_LATIN_DIGITS_BIGINT !== null && (value >= MAX_LATIN_DIGITS_BIGINT || value <= -MAX_LATIN_DIGITS_BIGINT)) return "";
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (digit) => {
-    const arabicIndex = EASTERN_ARABIC_DIGITS.indexOf(digit);
-    if (arabicIndex >= 0) return String(arabicIndex);
-    const persianIndex = PERSIAN_DIGITS.indexOf(digit);
-    if (persianIndex >= 0) return String(persianIndex);
-    return String(digit.charCodeAt(0) - 0xFF10);
-  });
+  return String(value).replace(
+    /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u066a-\u066c\u0660-\u0669\u06f0-\u06f9\uff10-\uff19\u0966-\u096f\u09e6-\u09ef\u0a66-\u0a6f\u0ae6-\u0aef\u0b66-\u0b6f\u0be6-\u0bef\u0c66-\u0c6f\u0ce6-\u0cef\u0d66-\u0d6f\u0e50-\u0e59\u0ed0-\u0ed9\u0f20-\u0f29\u1040-\u1049\u17e0-\u17e9\u1810-\u1819]/g,
+    (digit) => {
+      const code = digit.charCodeAt(0);
+      if (code === 0x066a) return "%";
+      if (code === 0x066b) return ".";
+      if (code === 0x066c) return ",";
+      const arabicIndex = EASTERN_ARABIC_DIGITS.indexOf(digit);
+      if (arabicIndex >= 0) return String(arabicIndex);
+      const persianIndex = PERSIAN_DIGITS.indexOf(digit);
+      if (persianIndex >= 0) return String(persianIndex);
+      if (code >= 0xff10 && code <= 0xff19) return String(code - 0xff10);
+      for (const zero of OTHER_DIGIT_ZEROES) {
+        if (code >= zero && code <= zero + 9) return String(code - zero);
+      }
+      return ""; // bidi/zero-width control: never render in a numeric slot
+    },
+  );
 }
 
 function deviceLocale() {
@@ -63,10 +78,16 @@ function patchGregorianDateLocaleMethod(prototype, method) {
     // Copy only known Intl keys, each read guarded: a throwing getter or a
     // huge options object must not crash or stall every date render.
     const safeOptions = {};
-    if (options && typeof options === "object" && !Array.isArray(options)) {
+    let usableOptions = null;
+    try {
+      if (options && typeof options === "object" && !Array.isArray(options)) {
+        usableOptions = options;
+      }
+    } catch (_) { usableOptions = null; }
+    if (usableOptions) {
       for (const key of DATE_OPTION_KEYS) {
         try {
-          const v = options[key];
+          const v = usableOptions[key];
           if (v !== undefined) safeOptions[key] = v;
         } catch (_) {}
       }
@@ -94,10 +115,8 @@ function patchGregorianDateLocaleMethod(prototype, method) {
 
 /** Installs before the navigation tree mounts and covers legacy formatters too. */
 export function installLatinDigitsPolicy() {
-  try {
-    if (globalThis.__hpLatinDigitsPolicyInstalled) return;
-  } catch (_) {}
   patchNumberLocaleMethod(Number.prototype, "toLocaleString");
+  try { patchNumberLocaleMethod(BigInt.prototype, "toLocaleString"); } catch (_) {}
   patchGregorianDateLocaleMethod(Date.prototype, "toLocaleString");
   patchGregorianDateLocaleMethod(Date.prototype, "toLocaleDateString");
   patchGregorianDateLocaleMethod(Date.prototype, "toLocaleTimeString");

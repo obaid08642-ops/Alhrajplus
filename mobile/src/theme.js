@@ -2,7 +2,7 @@
 // frontend/src/index.css (:root light / .dark). Parity is enforced by
 // tools/check_design_tokens.py; change both sides together.
 // Primary = web-parity medium sky-blue (#4FB6E6 → #2196D9 hover) applied
-// across BOTH top header AND bottom tab bar. FAB stays vibrant orange so
+// across BOTH top header AND bottom tab bar. FAB stays brand gold so
 // the central "create listing" CTA pops against the primary blue surface.
 export const colors = {
     // PRIMARY — medium sky blue (matches web's --primary).
@@ -11,7 +11,7 @@ export const colors = {
     primaryDeep: "#0F1B3A",    // navy text/icon on light surfaces (AAA contrast).
     primaryFg: "#FFFFFF",      // text/icons sitting ON the primary surface.
 
-    // ACCENT — vibrant orange. RESERVED for the central "create listing" FAB
+    // ACCENT — brand gold. RESERVED for the central "create listing" FAB
     // in the tab bar and tiny attention dots. Do NOT use anywhere else.
     accent: "#D4AF37",
     // Fixed brand identity (same in both themes; web --brand-*).
@@ -62,7 +62,8 @@ export const radius = { sm: 12, md: 16, lg: 20, xl: 24, "2xl": 28, "3xl": 32, fu
 // instead of emitting NaN/Infinity/huge dimensions.
 export const space = (n) => {
     if (typeof n !== "number" || !Number.isFinite(n)) return 0;
-    return Math.min(64, Math.max(-16, n)) * 4;
+    const clamped = Math.min(64, Math.max(-16, n)) * 4;
+    return clamped === 0 ? 0 : clamped;
 };
 
 export const font = {
@@ -94,7 +95,7 @@ export const shadow = {
         elevation: 8,
     },
     fab: {
-        // Orange-tinted glow for the central create-listing FAB.
+        // Gold-tinted glow for the central create-listing FAB.
         shadowColor: "#D4AF37",
         shadowOffset: { width: 0, height: 10 },
         shadowOpacity: 0.40,
@@ -132,6 +133,8 @@ export const theme = {
         focusRing: colors.focusRing,
     },
     radius,
+    font,
+    space,
     spacing: space,
     shadow,
 };
@@ -139,7 +142,8 @@ export const theme = {
 // Design tokens are shared by every screen: freeze them (deep) so one
 // screen accidentally mutating a token cannot pollute the whole app.
 function deepFreeze(value) {
-    if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    if (value && (typeof value === "object" || typeof value === "function")
+        && !Object.isFrozen(value)) {
         for (const key of Object.keys(value)) deepFreeze(value[key]);
         Object.freeze(value);
     }
@@ -147,6 +151,7 @@ function deepFreeze(value) {
 }
 deepFreeze(colors);
 deepFreeze(radius);
+deepFreeze(space);
 deepFreeze(font);
 deepFreeze(shadow);
 deepFreeze(theme);

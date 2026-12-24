@@ -42,7 +42,23 @@ async function removePending() {
     try { await AsyncStorage.removeItem(KEY); } catch (_) {}
 }
 
-export async function markOAuthPending(provider, state) {
+let pendingChain = Promise.resolve();
+function serializePending(task) {
+    // Serialize mark/consume in-process: two overlapping consumes
+    // both read the same marker before either removed it, so the
+    // single-use state could be accepted twice (replayed callback).
+    // A mark racing a consume likewise lands in call order instead
+    // of whichever storage op happened to finish last.
+    const run = pendingChain.then(task, task);
+    pendingChain = run.then(() => {}, () => {});
+    return run;
+}
+
+export function markOAuthPending(provider, state) {
+    return serializePending(() => markOAuthPendingInner(provider, state));
+}
+
+async function markOAuthPendingInner(provider, state) {
     // A malformed start response must not overwrite a legitimate
     // pending marker with a value the callback can never match.
     if (!isUsableState(state)) return;
@@ -55,7 +71,11 @@ export async function markOAuthPending(provider, state) {
     } catch (_) { /* callback will fail closed */ }
 }
 
-export async function consumeOAuthPending(expectedState) {
+export function consumeOAuthPending(expectedState) {
+    return serializePending(() => consumeOAuthPendingInner(expectedState));
+}
+
+async function consumeOAuthPendingInner(expectedState) {
     let raw = null;
     try { raw = await AsyncStorage.getItem(KEY); } catch (_) { return false; }
     if (!raw || !isUsableState(expectedState)) return false;

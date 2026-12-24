@@ -63,6 +63,8 @@ export const MATCH_REASON_LABELS = Object.freeze({
     same_city: "نفس المدينة", // i18n-data: tr() key
 });
 
+const INVISIBLE_CONTROLS = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
+
 export function labelOf(map, code) {
     // Own keys only: "toString"/"constructor"/"__proto__" must resolve
     // to null like any unknown code, never an inherited function/object.
@@ -71,13 +73,16 @@ export function labelOf(map, code) {
     // text rendered as a status label.
     try {
         if (!map || typeof code !== "string" || code.length > 128
-            || /[\u0000-\u001f\u007f]/.test(code)
+            || INVISIBLE_CONTROLS.test(code)
             || !Object.prototype.hasOwnProperty.call(map, code)) {
             return null;
         }
         const value = map[code];
+        // The value is rendered as a status label: a stored value carrying
+        // bidi/zero-width controls or newlines is a display spoof, not a
+        // label, even when the code itself is clean. ZWNJ/ZWJ stay legal.
         return typeof value === "string" && value.length <= 512
-            ? value : null;
+            && !INVISIBLE_CONTROLS.test(value) ? value : null;
     } catch {
         return null;
     }
@@ -153,7 +158,10 @@ export function isReserved(listing) {
         res = listing?.reservation;
         status = res?.status;
     } catch {
-        return false;
+        // Unreadable reservation/status is unknown, not "not reserved":
+        // freeing the listing here contradicted the unreadable-expiry
+        // rule below and could double-book a held listing.
+        return true;
     }
     if (!res || status !== "reserved") return false;
     let raw;
@@ -165,11 +173,29 @@ export function isReserved(listing) {
         return true;
     }
     if (!raw) return true;
+    if (raw instanceof Date) {
+        const t = raw.getTime();
+        const nowD = Date.now();
+        return Number.isNaN(t)
+            || (t > nowD && t - nowD <= 366 * 86400000);
+    }
     if ((typeof raw !== "string" && typeof raw !== "number")
         || (typeof raw === "string" && raw.length > 64)) {
         return true;
     }
-    const expiry = new Date(raw).getTime();
+    // Epoch expiry from another endpoint shape: a 10-digit seconds value
+    // read as milliseconds lands in 1970 and frees a held listing, and a
+    // numeric string is an invalid Date that held the listing forever.
+    // Current-era milliseconds are 13 digits, seconds are 10.
+    let expiry;
+    if (typeof raw === "number" && raw >= 1e9 && raw < 1e11) {
+        expiry = raw * 1000;
+    } else if (typeof raw === "string" && /^\d{10,13}$/.test(raw.trim())) {
+        const n = Number(raw.trim());
+        expiry = n < 1e11 ? n * 1000 : n;
+    } else {
+        expiry = new Date(raw).getTime();
+    }
     // An unparseable expiry is unknown, not expired: never free a
     // held listing on malformed stored data. A parseable expiry more
     // than 366 days out is not a plausible reservation hold either,

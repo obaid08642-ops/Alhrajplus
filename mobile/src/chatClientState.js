@@ -27,15 +27,27 @@ function isUsableCredential(value) {
     // []), whitespace-only, or huge value is not a credential and
     // must never make turnStatus claim TURN is configured.
     return typeof value === "string" && value.length <= 1024
-        && value.trim().length > 0;
+        && value.trim().length > 0
+        && !/[\s\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value);
 }
 
 function isTurnUrl(url) {
-    // Scheme is case-insensitive (TURN: is real); whitespace/control
-    // anywhere, an empty host, or a huge URL is malformed, not TURN.
-    return typeof url === "string" && url.length <= 2048
-        && !/[\s\u0000-\u001f\u007f]/.test(url)
-        && /^turns?:[^/?#]/i.test(url);
+    // Scheme is case-insensitive (TURN: is real); whitespace/control/
+    // bidi/backslash anywhere, a huge URL, userinfo, a path, a
+    // fragment, or an out-of-range port is malformed, not TURN:
+    // claiming TURN is configured for a URL RTCPeerConnection will
+    // reject (or that smuggles credentials in userinfo) is a false
+    // status. Real form: turn[s]:host[:port][?transport=udp|tcp].
+    if (typeof url !== "string" || url.length > 2048
+        || /[\s\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\\#]/.test(url)) {
+        return false;
+    }
+    const match = /^turns?:(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9._-]+)(?::(\d{1,5}))?(?:\?\S*)?$/i
+        .exec(url);
+    if (!match) return false;
+    if (match[2] === undefined) return true;
+    const port = Number(match[2]);
+    return port >= 1 && port <= 65535;
 }
 
 /** Honest TURN status from GET /voice/ice-servers. Never claim TURN
@@ -62,6 +74,6 @@ export function turnStatus(iceResponse) {
     return { configured: false, label: "stun_only_turn_unconfigured",
         note: typeof note === "string" && note.length <= 256
             && note.trim().length > 0
-            && !/[\u0000-\u001f\u007f]/.test(note)
+            && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(note)
             ? note : "stun_only_turn_unproven" };
 }

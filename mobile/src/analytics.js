@@ -9,8 +9,14 @@ function randomId(prefix) {
     // Math.random() can be 0 (or a short fraction), whose base36 form has
     // no fractional digits: the suffix was empty, minting an id that
     // fails ID_RE and is regenerated on every read instead of persisting.
-    const suffix = (Math.random().toString(36).slice(2, 12) + "0000000000").slice(0, 10);
-    return `${prefix}_${Date.now().toString(36)}_${suffix}`;
+    // A clock set before the epoch (or a broken Math.random) likewise
+    // minted ids with "-" / "NaN" that never validate or persist.
+    const rand = Math.random();
+    const safeRand = typeof rand === "number" && rand >= 0 && rand < 1 ? rand : 0;
+    const suffix = (safeRand.toString(36).slice(2, 12) + "0000000000").slice(0, 10);
+    const now = Date.now();
+    const stamp = (Number.isFinite(now) && now > 0 ? Math.floor(now) : 0).toString(36);
+    return `${prefix}_${stamp}_${suffix}`;
 }
 
 // A malformed stored id (blank, non-string, foreign shape from an older
@@ -22,17 +28,31 @@ function randomId(prefix) {
 // backend on every event forever.
 const ID_RE = /^[vs]_[a-z0-9]{1,16}_[a-z0-9]{1,16}$/;
 
-async function getOrCreate(key, prefix) {
-    try {
-        let value = await AsyncStorage.getItem(key);
-        if (typeof value !== "string" || value.length > 40 || !ID_RE.test(value) || !value.startsWith(`${prefix}_`)) {
-            value = randomId(prefix);
-            await AsyncStorage.setItem(key, value);
+const idInFlight = new Map();
+
+function getOrCreate(key, prefix) {
+    // Concurrent callers (getAnalyticsIds + trackEvent on startup) each
+    // read empty storage, minted different ids, and the loser's id was
+    // sent once and never persisted: one visitor, two ids in the funnel.
+    // Share one in-flight read/create per key; later calls re-read.
+    const pending = idInFlight.get(key);
+    if (pending) return pending;
+    const promise = (async () => {
+        try {
+            let value = await AsyncStorage.getItem(key);
+            if (typeof value !== "string" || value.length > 40 || !ID_RE.test(value) || !value.startsWith(`${prefix}_`)) {
+                value = randomId(prefix);
+                await AsyncStorage.setItem(key, value);
+            }
+            return value;
+        } catch (_) {
+            return randomId(prefix);
         }
-        return value;
-    } catch (_) {
-        return randomId(prefix);
-    }
+    })();
+    idInFlight.set(key, promise);
+    const clear = () => { if (idInFlight.get(key) === promise) idInFlight.delete(key); };
+    promise.then(clear, clear);
+    return promise;
 }
 
 // Callers pass details objects; a null/array/primitive details (or a
@@ -58,8 +78,19 @@ function safeGet(obj, key) {
 const MAX_FIELD_CHARS = 1024;
 function cleanField(value) {
     if (typeof value !== "string") return undefined;
-    const trimmed = value.trim();
-    return trimmed ? trimmed.slice(0, MAX_FIELD_CHARS) : undefined;
+    // Control/bidi/zero-width characters in an event name or path are
+    // log/display spoofing on the backend, never real analytics data.
+    // ZWNJ/ZWJ stay legal (Persian words, emoji sequences).
+    const stripped = value.replace(
+        /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, "");
+    const trimmed = stripped.trim();
+    if (!trimmed) return undefined;
+    let capped = trimmed.slice(0, MAX_FIELD_CHARS);
+    // The cap must not split a surrogate pair: a lone high surrogate is
+    // invalid text on the wire.
+    const last = capped.charCodeAt(capped.length - 1);
+    if (last >= 0xd800 && last <= 0xdbff) capped = capped.slice(0, -1);
+    return capped || undefined;
 }
 
 function cleanDuration(value) {
@@ -107,11 +138,13 @@ export async function trackEvent(event, details = {}) {
 // context was recreated while backgrounded.
 let sessionActive = false;
 let sessionStartedAt = 0;
+let sessionEndClaimed = false;
 
 export async function startAnalyticsSession(details = {}) {
     const d = cleanDetails(details);
     if (sessionActive && !safeGet(d, "force")) return;
     sessionActive = true;
+    sessionEndClaimed = false;
     sessionStartedAt = Date.now();
     try {
         // Rotate the session id so each foreground/login session is distinct
@@ -126,18 +159,30 @@ export async function startAnalyticsSession(details = {}) {
 
 export async function endAnalyticsSession(details = {}) {
     const d = cleanDetails(details);
-    if (!sessionActive) return;
-    sessionActive = false;
+    // Claim synchronously: repeated/concurrent background notifications
+    // must not report session_end twice (the persisted marker is only
+    // cleared after an await). startAnalyticsSession re-arms this.
+    if (sessionEndClaimed) return;
+    sessionEndClaimed = true;
     let startedAt = sessionStartedAt;
-    if (!startedAt) {
+    if (!sessionActive && !startedAt) {
+        // JS context recreated while backgrounded: the persisted
+        // started-at is the only record. This branch used to sit behind
+        // `if (!sessionActive) return;`, so it could never run and the
+        // session_end (with duration) was silently lost.
         try {
             const raw = await AsyncStorage.getItem(SESSION_STARTED_KEY);
             // Only a short digit string is a timestamp; never Number() a
             // huge/corrupt stored value.
             startedAt = typeof raw === "string" && /^\d{1,16}$/.test(raw) ? Number(raw) : 0;
         } catch (_) { startedAt = 0; }
+        if (!startedAt) return;
     }
+    sessionActive = false;
     sessionStartedAt = 0;
+    // Clear the persisted marker so a repeated background notification
+    // (or the next recreated context) cannot report session_end twice.
+    try { await AsyncStorage.removeItem(SESSION_STARTED_KEY); } catch (_) {}
     // A stale/negative/future stored started-at (clock change, corrupted
     // storage) must not report an absurd session duration.
     const now = Date.now();

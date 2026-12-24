@@ -37,7 +37,8 @@ export function normalizeNetState(state) {
   else if (connected === true && reachable !== false) online = true;
   const rawType = safeGet(state, "type");
   const type = typeof rawType === "string" && rawType.length > 0 &&
-    rawType.length <= MAX_TYPE_CHARS && !/[\s\u0000-\u001f\u007f]/.test(rawType)
+    rawType.length <= MAX_TYPE_CHARS
+    && !/[\s\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(rawType)
     ? rawType : null;
   return { online, type };
 }
@@ -59,33 +60,54 @@ export function subscribeConnectivity(listener, netInfo = NetInfo) {
     return () => {};
   }
   let unsub = null;
+  let active = true;
   try {
     unsub = netInfo.addEventListener((state) => {
+      if (!active) return;
       let normalized;
       try { normalized = normalizeNetState(state); }
       catch (_) { normalized = { online: null, type: null }; }
       try { listener(normalized); } catch (_) {}
     });
   } catch (_) {
+    active = false;
     return () => {};
   }
   let done = false;
   return () => {
     if (done) return;
     done = true;
+    active = false;
     const fn = unsub;
     unsub = null;
-    try { if (typeof fn === "function") fn(); } catch (_) {}
+    try {
+      if (typeof fn === "function") fn();
+      else if (fn && typeof safeGet(fn, "remove") === "function") fn.remove();
+    } catch (_) {}
   };
 }
 
-export async function fetchConnectivity(netInfo = NetInfo) {
+export async function fetchConnectivity(netInfo = NetInfo, options) {
   if (!netInfo || typeof safeGet(netInfo, "fetch") !== "function") {
     return { online: null, type: null };
   }
+  const rawTimeout = options && typeof options === "object"
+    ? safeGet(options, "timeoutMs") : undefined;
+  const timeoutMs = typeof rawTimeout === "number"
+    && Number.isFinite(rawTimeout) && rawTimeout > 0
+    ? Math.min(60000, rawTimeout) : 10000;
+  let timer = null;
   try {
-    return normalizeNetState(await netInfo.fetch());
+    const state = await Promise.race([
+      Promise.resolve().then(() => netInfo.fetch()),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+      }),
+    ]);
+    return normalizeNetState(state);
   } catch (_) {
     return { online: null, type: null };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
