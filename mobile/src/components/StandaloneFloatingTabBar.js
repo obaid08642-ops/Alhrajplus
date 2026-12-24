@@ -2,7 +2,7 @@
 // be embedded inside non-tab screens (e.g. Map, which is a Stack screen).
 // Uses the navigation ref directly instead of bottom-tab navigator state.
 import { View, Text, TouchableOpacity, StyleSheet, Animated, I18nManager, useWindowDimensions } from "react-native";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { Home, Film, MessageCircle, User, Plus } from "lucide-react-native";
@@ -70,6 +70,12 @@ export function tabBarColorsOf(palette, isDark) {
 }
 
 
+export function tabLabelOf(t, key) {
+  if (typeof t !== "function") return key;
+  try { const v = t(key); return typeof v === "string" && v ? v : key; }
+  catch (_) { return key; }
+}
+
 const TAB_KEYS = ["HomeTab", "ReelsTab", "ChatTab", "ProfileTab"];
 
 export function standaloneTabKeyOf(activeKey) {
@@ -77,7 +83,8 @@ export function standaloneTabKeyOf(activeKey) {
 }
 
 export default function StandaloneFloatingTabBar({ activeKey: activeKeyProp = null }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const t = (key) => tabLabelOf(i18n?.t, key);
   const theme = useThemeMode();
   const { isDark, surface, activeColor, inactiveColor } =
     tabBarColorsOf(theme?.palette, theme?.isDark);
@@ -87,12 +94,23 @@ export default function StandaloneFloatingTabBar({ activeKey: activeKeyProp = nu
   const { width: windowWidth } = useWindowDimensions();
   const nav = useNavigation();
   const fabPress = useRef(new Animated.Value(1)).current;
+  const postAtRef = useRef(0);
+  const tabNavRef = useRef({ name: null, at: 0 });
+  const fabAnimRef = useRef(null);
+  useEffect(() => () => {
+    try { fabAnimRef.current?.stop?.(); } catch (_) {}
+    try { fabPress.stopAnimation?.(); } catch (_) {}
+  }, [fabPress]);
 
   // Navigate to a tab via the Main stack screen (Tab navigator nested).
   const goToTab = (tabName) => {
-    if (standaloneTabKeyOf(tabName) && typeof nav?.navigate === "function") {
-      nav.navigate("Main", { screen: tabName });
-    }
+    if (!standaloneTabKeyOf(tabName) || typeof nav?.navigate !== "function") return;
+    const now = Date.now();
+    const last = tabNavRef.current;
+    if (last.name === tabName && now - last.at < 600) return; // double-tap guard
+    tabNavRef.current = { name: tabName, at: now };
+    try { nav.navigate("Main", { screen: tabName }); }
+    catch (_) { tabNavRef.current = { name: null, at: 0 }; }
   };
 
   const TABS_LTR = [
@@ -105,12 +123,20 @@ export default function StandaloneFloatingTabBar({ activeKey: activeKeyProp = nu
   const TABS = I18nManager.isRTL ? [...TABS_LTR].reverse() : TABS_LTR;
 
   const goToPost = () => {
+    const now = Date.now();
+    if (now - postAtRef.current < 600) return; // double-tap guard
+    postAtRef.current = now;
     try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)?.catch(() => {}); } catch (_) {}
-    Animated.sequence([
+    try { fabAnimRef.current?.stop?.(); } catch (_) {}
+    fabAnimRef.current = Animated.sequence([
       Animated.spring(fabPress, { toValue: 0.86, useNativeDriver: true, speed: 50, bounciness: 0 }),
       Animated.spring(fabPress, { toValue: 1, useNativeDriver: true, speed: 30, bounciness: 10 }),
-    ]).start();
-    if (typeof nav?.navigate === "function") nav.navigate("Post");
+    ]);
+    fabAnimRef.current.start();
+    try {
+      if (typeof nav?.navigate === "function") nav.navigate("Post");
+      else postAtRef.current = 0;
+    } catch (_) { postAtRef.current = 0; }
   };
 
   const { W, barTotalH, barPath, fabBottom } =
@@ -125,6 +151,7 @@ export default function StandaloneFloatingTabBar({ activeKey: activeKeyProp = nu
             activeOpacity={0.85}
             style={styles.fab}
             testID="standalone-tab-fab"
+            accessibilityRole="button"
             accessibilityLabel={t("أضف إعلان")}
           >
             <Plus size={24} color={FLOATING_FAB_FOREGROUND} strokeWidth={3.2} />
@@ -149,6 +176,9 @@ export default function StandaloneFloatingTabBar({ activeKey: activeKeyProp = nu
                 activeOpacity={0.7}
                 style={styles.tabBtn}
                 testID={`standalone-tab-${tab.key}`}
+                accessibilityRole="tab"
+                accessibilityLabel={tab.label}
+                accessibilityState={{ selected: focused }}
               >
                 <View testID={`standalone-tab-icon-${tab.key}`} style={[styles.iconHalo, focused && premiumNavigationEnabled && { backgroundColor: isDark ? "rgba(231,238,248,0.14)" : "rgba(255,255,255,0.16)" }]}>
                   <Icon size={18} color={focused ? activeColor : inactiveColor} strokeWidth={focused ? 2.6 : 2} />

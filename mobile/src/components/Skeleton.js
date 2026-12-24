@@ -5,6 +5,11 @@ import { Animated, View, StyleSheet, useWindowDimensions, Easing } from "react-n
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { colors, radius } from "../theme";
 
+const surfaceElevated = typeof colors?.surfaceElevated === "string"
+  && colors.surfaceElevated ? colors.surfaceElevated : "#E5E7EB";
+const radiusMd = typeof radius?.md === "number" && Number.isFinite(radius.md)
+  && radius.md >= 0 && radius.md <= 100 ? radius.md : 12;
+
 
 // Dimensions/counts can arrive malformed from callers or a broken
 // native window metric: count Infinity threw Invalid array length,
@@ -26,12 +31,14 @@ export function skeletonDimensionOf(value, fallback) {
   }
   return fallback;
 }
+const isStyleEntry = (s) => (typeof s === "number"
+    && Number.isSafeInteger(s) && s > 0)
+  || (!!s && typeof s === "object" && !Array.isArray(s));
 export function skeletonStyleOf(style) {
   if (Array.isArray(style)) {
-    return style.slice(0, 10)
-      .filter(s => s && typeof s === "object" && !Array.isArray(s));
+    return style.slice(0, 10).filter(isStyleEntry);
   }
-  return style && typeof style === "object" ? style : undefined;
+  return isStyleEntry(style) ? style : undefined;
 }
 export function skeletonCardWidthOf(windowWidth) {
   const w = typeof windowWidth === "number" && Number.isFinite(windowWidth)
@@ -43,7 +50,11 @@ function skeletonPropsOf(props) {
 }
 function useSkeletonCardWidth() {
   const { width } = useWindowDimensions();
-  return cardWidthFor(width, columnsForWidth(width));
+  try {
+    const w = cardWidthFor(width, columnsForWidth(width));
+    if (typeof w === "number" && Number.isFinite(w) && w > 0 && w <= 2000) return w;
+  } catch (_) {}
+  return skeletonCardWidthOf(width);
 }
 
 function usePulse() {
@@ -56,7 +67,10 @@ function usePulse() {
             ]),
         );
         loop.start();
-        return () => loop.stop();
+        return () => {
+            try { loop.stop(); } catch (_) {}
+            try { val.stopAnimation?.(); } catch (_) {}
+        };
     }, [val]);
     return val;
 }
@@ -64,7 +78,9 @@ function usePulse() {
 export function SkeletonCard(props) {
     const { width, height, style } = skeletonPropsOf(props);
     const op = usePulse();
-    return <Animated.View style={[styles.box, {
+    return <Animated.View accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        style={[styles.box, {
         width: skeletonDimensionOf(width, "100%"),
         height: skeletonDimensionOf(height, 180), opacity: op,
     }, skeletonStyleOf(style)]} />;
@@ -73,7 +89,9 @@ export function SkeletonCard(props) {
 export function SkeletonLine(props) {
     const { width, height, style } = skeletonPropsOf(props);
     const op = usePulse();
-    return <Animated.View style={[styles.line, {
+    return <Animated.View accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        style={[styles.line, {
         width: skeletonDimensionOf(width, "60%"),
         height: skeletonDimensionOf(height, 12), opacity: op,
     }, skeletonStyleOf(style)]} />;
@@ -83,8 +101,9 @@ export function SkeletonLine(props) {
 export function SkeletonListingCard() {
     const cardW = useSkeletonCardWidth(); // matches responsive HomeScreen grid
     return (
-        <View style={[styles.cardWrap, { width: cardW }]} testID="skeleton-listing-card">
-            <SkeletonCard height={cardW} style={{ borderRadius: radius.md }} />
+        <View style={[styles.cardWrap, { width: cardW }]} testID="skeleton-listing-card"
+            accessible={false} importantForAccessibility="no-hide-descendants">
+            <SkeletonCard height={cardW} style={{ borderRadius: radiusMd }} />
             <SkeletonLine width="80%" style={{ marginTop: 8 }} />
             <SkeletonLine width="50%" style={{ marginTop: 6 }} />
         </View>
@@ -95,7 +114,8 @@ export function SkeletonListingCard() {
 export function SkeletonListingGrid(props) {
     const count = skeletonCountOf(skeletonPropsOf(props).count, 6);
     return (
-        <View style={styles.grid} testID="skeleton-grid">
+        <View style={styles.grid} testID="skeleton-grid"
+            accessible={false} importantForAccessibility="no-hide-descendants">
             {Array.from({ length: count }).map((_, i) => <SkeletonListingCard key={i} />)}
         </View>
     );
@@ -106,17 +126,18 @@ export function SkeletonCategoryGrid(props) {
     const count = skeletonCountOf(skeletonPropsOf(props).count, 8);
     const cardW = useSkeletonCardWidth();
     return (
-        <View style={styles.grid} testID="skeleton-cat-grid">
+        <View style={styles.grid} testID="skeleton-cat-grid"
+            accessible={false} importantForAccessibility="no-hide-descendants">
             {Array.from({ length: count }).map((_, i) => (
-                <SkeletonCard key={i} width={cardW} height={84} style={{ borderRadius: radius.md, marginBottom: 8 }} />
+                <SkeletonCard key={i} width={cardW} height={84} style={{ borderRadius: radiusMd, marginBottom: 8 }} />
             ))}
         </View>
     );
 }
 
 const styles = StyleSheet.create({
-    box: { backgroundColor: colors.surfaceElevated, borderRadius: radius.md },
-    line: { backgroundColor: colors.surfaceElevated, borderRadius: 4 },
+    box: { backgroundColor: surfaceElevated, borderRadius: radiusMd },
+    line: { backgroundColor: surfaceElevated, borderRadius: 4 },
     cardWrap: { padding: 6 },
     grid: { flexDirection: "row", flexWrap: "wrap", padding: 6, justifyContent: "space-between" },
 });
