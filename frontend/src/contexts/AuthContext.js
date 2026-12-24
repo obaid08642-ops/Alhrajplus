@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import api, { formatApiError, tokenStore } from "@/lib/api";
 import { unsubscribeWebPush } from "@/lib/webPush";
 import { syncProfileLanguage } from "@/contexts/I18nContext";
@@ -10,32 +10,67 @@ const isRecord = (v) => {
 const safeGet = (o, k) => { try { return o?.[k]; } catch (_) { return undefined; } };
 // Only a plain record is a logged-in user; anything else is anonymous,
 // never a truthy string/array consumers then dereference as a profile.
-const safeUser = (v) => (isRecord(v) ? v : false);
+// Deep bounded getter-safe copy: a throwing nested getter in the profile
+// (user.profile.name) must not crash every consumer that renders it.
+const safeUser = (v) => (isRecord(v) ? (sanitizeRecord(v) || false) : false);
+// Tokens are printable ASCII; bidi/format characters riding in a token
+// would corrupt Authorization headers and any UI that echoes it.
 const safeToken = (v) => (typeof v === "string" && v.length > 0
-    && v.length <= 16384 && !/[\s\u0000-\u001f\u007f]/.test(v) ? v : null);
+    && v.length <= 16384 && /^[!-~]+$/.test(v) ? v : null);
 const safeChallengeId = (v) => {
     if (typeof v === "number") return Number.isSafeInteger(v) && v >= 0 ? v : null;
     return typeof v === "string" && v.length > 0 && v.length <= 256
-        && v.trim() === v && !/[\s\u0000-\u001f\u007f]/.test(v) ? v : null;
+        && /^[A-Za-z0-9._~-]+$/.test(v) ? v : null;
 };
 // Countdown consumers break on NaN/negative/huge expiry; clamp to sane bounds.
 const safeExpiresIn = (v) => {
+    // Strict decimal strings only: "0x10"/"1e3" must not become 16/1000.
     const n = typeof v === "number" ? v
-        : (typeof v === "string" && v.trim() ? Number(v) : NaN);
+        : (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim())
+            ? Number(v.trim()) : NaN);
     return Number.isFinite(n) && n > 0
         ? Math.min(3600, Math.max(30, Math.round(n))) : 300;
 };
 const safeLangTag = (v) => (typeof v === "string" && v.length <= 35
     && /^[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8})*$/.test(v) ? v : null);
-const safeEmail = (v) => (typeof v === "string" ? v.trim().slice(0, 320) : "");
+// Never silently truncate an email into a different account, and never
+// send bidi/control/whitespace-poisoned addresses to the login endpoint.
+const safeEmail = (v) => {
+    if (typeof v !== "string") return "";
+    const t = v.trim();
+    if (!t || t.length > 320 || /[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(t)) return "";
+    const at = t.indexOf("@");
+    return at > 0 && at === t.lastIndexOf("@") && at < t.length - 1 ? t : "";
+};
 const safeCode = (v) => {
-    const t = typeof v === "string" ? v
-        : (typeof v === "number" && Number.isFinite(v) ? String(v) : "");
-    return t.trim().slice(0, 64);
+    const t = typeof v === "string" ? v.trim()
+        : (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? String(v) : "");
+    if (!t || t.length > 64
+        || /[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(t)) return "";
+    return t;
 };
 // Getter-safe bounded copy: a throwing getter or __proto__ key in a patch
 // or register payload must not crash the merge or pollute the profile.
-function sanitizeRecord(v, maxKeys = 100) {
+function sanitizeValue(v, depth) {
+    if (v === null || typeof v !== "object") return v;
+    if (depth <= 0) return null;
+    if (Array.isArray(v)) {
+        const out = [];
+        try {
+            for (const item of v.slice(0, 100)) {
+                try { out.push(sanitizeValue(item, depth - 1)); } catch (_) { out.push(null); }
+            }
+        } catch (_) { return null; }
+        return out;
+    }
+    // Plain records are copied getter-safely; class instances (File etc.)
+    // pass through by reference so register payloads keep working.
+    let proto = null;
+    try { proto = Object.getPrototypeOf(v); } catch (_) { return null; }
+    if (proto !== Object.prototype && proto !== null) return v;
+    return sanitizeRecord(v, 100, depth);
+}
+function sanitizeRecord(v, maxKeys = 100, depth = 3) {
     if (!isRecord(v)) return null;
     const out = {};
     let n = 0;
@@ -43,16 +78,19 @@ function sanitizeRecord(v, maxKeys = 100) {
         for (const k of Object.keys(v)) {
             if (n >= maxKeys) break;
             if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
-            try { out[k] = v[k]; n += 1; } catch (_) { /* skip throwing getter */ }
+            try { out[k] = sanitizeValue(v[k], depth - 1); n += 1; } catch (_) { /* skip throwing getter */ }
         }
     } catch (_) { return null; }
     return out;
 }
 // A hung push-unsubscribe/logout request must not hang logout forever.
-const withTimeout = (p, ms) => Promise.race([
-    Promise.resolve(p),
-    new Promise((resolve) => { setTimeout(resolve, ms); }),
-]);
+const withTimeout = (p, ms) => {
+    let timer = null;
+    return Promise.race([
+        Promise.resolve(p),
+        new Promise((resolve) => { timer = setTimeout(resolve, ms); }),
+    ]).finally(() => { if (timer !== null) clearTimeout(timer); });
+};
 
 const syncUiLanguage = () => {
     try {
@@ -71,6 +109,13 @@ export function AuthProvider({ children }) {
     const fetchSeqRef = useRef(0);
     const flightRef = useRef(null);
     const logoutRef = useRef(null);
+    // Ref mirror so verifyMfa works in the same tick as startMfaChallenge
+    // (OAuth callback) instead of reading a stale state closure.
+    const mfaRef = useRef(null);
+    const setChallenge = useCallback((challenge) => {
+        mfaRef.current = challenge;
+        setMfaChallenge(challenge);
+    }, []);
     const mountedRef = useRef(true);
     useEffect(() => {
         mountedRef.current = true;
@@ -126,7 +171,7 @@ export function AuthProvider({ children }) {
         if (next === false && access) next = safeUser(await fetchMe());
         if (gen !== genRef.current || !mountedRef.current) return next;
         setUser(next);
-        setMfaChallenge(null);
+        setChallenge(null);
         syncUiLanguage();
         return next;
     };
@@ -147,29 +192,32 @@ export function AuthProvider({ children }) {
         fetchMe();
     }, [fetchMe]);
 
-    const login = (email, password) => runAuth(async (gen) => {
+    const login = useCallback((email, password) => runAuth(async (gen) => {
         const { data } = await api.post("/auth/login", {
             email: safeEmail(email),
             password: typeof password === "string" ? password.slice(0, 1024) : "",
         });
         if (!isRecord(data)) throw new Error("invalid_auth_response");
-        if (safeGet(data, "mfa_required")) {
+        // Strict flag: the string "false" must not force an MFA detour,
+        // while true/1/"true"/"1" still fail closed into MFA.
+        const mfaFlag = safeGet(data, "mfa_required");
+        if (mfaFlag === true || mfaFlag === 1 || mfaFlag === "true" || mfaFlag === "1") {
             const id = safeChallengeId(safeGet(data, "challenge_id"));
             if (id === null) throw new Error("invalid_mfa_challenge");
             const challenge = { id, expiresIn: safeExpiresIn(safeGet(data, "expires_in")) };
-            if (gen === genRef.current && mountedRef.current) setMfaChallenge(challenge);
+            if (gen === genRef.current && mountedRef.current) setChallenge(challenge);
             return { mfaRequired: true, challenge };
         }
         return applyAuthData(data, gen);
-    });
+    }), []); // eslint-disable-line react-hooks/exhaustive-deps
     // OAuth callbacks redirect with #mfa_required=1&challenge_id=…
     // (round 8: social login no longer bypasses MFA).
     const startMfaChallenge = useCallback((challengeId) => {
         const id = safeChallengeId(challengeId);
-        if (id !== null) setMfaChallenge({ id, expiresIn: 300 });
-    }, []);
-    const verifyMfa = (code) => runAuth(async (gen) => {
-        const challengeId = safeChallengeId(safeGet(mfaChallenge, "id"));
+        if (id !== null && mountedRef.current) setChallenge({ id, expiresIn: 300 });
+    }, [setChallenge]);
+    const verifyMfa = useCallback((code) => runAuth(async (gen) => {
+        const challengeId = safeChallengeId(safeGet(mfaRef.current, "id"));
         if (challengeId === null) throw new Error("no_active_mfa_challenge");
         const cleanCode = safeCode(code);
         if (!cleanCode) throw new Error("invalid_mfa_code");
@@ -177,21 +225,28 @@ export function AuthProvider({ children }) {
             { challenge_id: challengeId, code: cleanCode });
         if (!isRecord(data)) throw new Error("invalid_auth_response");
         return applyAuthData(data, gen);
-    });
-    const register = (payload) => runAuth(async (gen) => {
+    }), []); // eslint-disable-line react-hooks/exhaustive-deps
+    const register = useCallback((payload) => runAuth(async (gen) => {
         const isForm = typeof FormData !== "undefined" && payload instanceof FormData;
         const body = isForm ? payload : (sanitizeRecord(payload) || {});
         const { data } = await api.post("/auth/register", body);
         if (!isRecord(data)) throw new Error("invalid_auth_response");
         return applyAuthData(data, gen);
-    });
+    }), []); // eslint-disable-line react-hooks/exhaustive-deps
     const updateUser = useCallback((patch) => {
         const clean = sanitizeRecord(patch);
         if (!clean) return;
+        // A local profile patch must never mint privilege/verification
+        // state that client gates trust (admin, verified phone/email...).
+        for (const k of ["id", "role", "roles", "is_admin", "is_staff",
+            "is_superuser", "permissions", "phone_verified", "email_verified",
+            "verified", "is_verified", "kyc_status", "kyc_verified"]) {
+            delete clean[k];
+        }
         setUser((current) => (isRecord(current) ? { ...current, ...clean } : current));
     }, []);
 
-    const logout = () => {
+    const logout = useCallback(() => {
         if (logoutRef.current) return logoutRef.current;
         const promise = (async () => {
             genRef.current += 1;
@@ -201,6 +256,12 @@ export function AuthProvider({ children }) {
             try { await withTimeout(unsubscribeWebPush(), 3000); } catch (_) {}
             try { await withTimeout(api.post("/auth/logout"), 5000); } catch (_) {}
             try { tokenStore.clear(); } catch (_) {}
+            // Invalidate any auth flight started DURING this logout too:
+            // its late response must not resurrect a session (or a token)
+            // after logout has already cleared both.
+            genRef.current += 1;
+            fetchSeqRef.current += 1;
+            mfaRef.current = null;
             if (mountedRef.current) {
                 setUser(false);
                 setMfaChallenge(null);
@@ -212,10 +273,18 @@ export function AuthProvider({ children }) {
         };
         promise.then(clear, clear);
         return promise;
-    };
+    }, []);
+    const clearMfaChallenge = useCallback(() => setChallenge(null), [setChallenge]);
+    // Memoized value: a fresh object every render re-renders every
+    // consumer of the auth context on any provider render.
+    const value = useMemo(() => ({
+        user, loading, login, register, logout, updateUser, refresh: fetchMe,
+        formatApiError, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge,
+    }), [user, loading, login, register, logout, updateUser, fetchMe,
+        mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge]);
 
     return (
-        <AuthCtx.Provider value={{ user, loading, login, register, logout, updateUser, refresh: fetchMe, formatApiError, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge: () => setMfaChallenge(null) }}>
+        <AuthCtx.Provider value={value}>
             {children}
         </AuthCtx.Provider>
     );
@@ -229,4 +298,29 @@ const AUTH_FALLBACK = {
     mfaChallenge: null, verifyMfa: async () => false,
     startMfaChallenge: () => {}, clearMfaChallenge: () => {},
 };
-export const useAuth = () => useContext(AuthCtx) || AUTH_FALLBACK;
+// A poisoned/hand-rolled context value must never read as logged in:
+// only false/null or a plain record is a user, loading is a real boolean,
+// and every action is a real function. Clean values keep identity.
+export const useAuth = () => {
+    const ctx = useContext(AuthCtx);
+    try {
+        if (!ctx || typeof ctx !== "object" || Array.isArray(ctx)) return AUTH_FALLBACK;
+        const fns = ["login", "register", "logout", "updateUser", "refresh",
+            "verifyMfa", "startMfaChallenge", "clearMfaChallenge"];
+        const userOk = ctx.user === false || ctx.user === null || isRecord(ctx.user);
+        if (userOk && typeof ctx.loading === "boolean"
+            && fns.every((k) => typeof ctx[k] === "function")) return ctx;
+        const repaired = { ...AUTH_FALLBACK };
+        if (userOk) repaired.user = isRecord(ctx.user) ? safeUser(ctx.user) : ctx.user;
+        if (typeof ctx.loading === "boolean") repaired.loading = ctx.loading;
+        for (const k of fns) {
+            if (typeof ctx[k] === "function") repaired[k] = ctx[k];
+        }
+        const challenge = isRecord(ctx.mfaChallenge)
+            ? { id: safeChallengeId(safeGet(ctx.mfaChallenge, "id")),
+                expiresIn: safeExpiresIn(safeGet(ctx.mfaChallenge, "expiresIn")) }
+            : null;
+        repaired.mfaChallenge = challenge && challenge.id !== null ? challenge : null;
+        return repaired;
+    } catch (_) { return AUTH_FALLBACK; }
+};

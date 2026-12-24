@@ -1,21 +1,23 @@
-import { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 // Country-switch residue purge: cached browse/feed/search/listing data from
 // the previous country must never render under the new one (strict
 // isolation). Auth/session/language keys are preserved.
-const RESIDUE_KEY = /(listing|feed|search|home|discovery|trending|recent|category|catalog|cache)/i;
-const KEEP_KEY = /(token|auth|session|user|lang|theme|hp_country|seen)/i;
+const RESIDUE_KEY = /(listing|feed|search|home|discovery|trending|recent|category|catalog|cache|browse|marketplace|nearby|recommend)/i;
+const RESIDUE_WORD = /(^|[_-])(ads|posts|geo)([_-]|$)/i;
 const MAX_PURGE_SCAN = 10000;
 export function purgeCountryResidue(storage, keepKeys = []) {
     if (!storage || typeof storage.key !== "function"
         || typeof storage.removeItem !== "function") return 0;
     const keep = new Set();
-    if (Array.isArray(keepKeys)) {
-        for (const k of keepKeys.slice(0, 100)) {
-            if (typeof k === "string") keep.add(k);
+    try {
+        if (Array.isArray(keepKeys)) {
+            for (const k of keepKeys.slice(0, 100)) {
+                if (typeof k === "string") keep.add(k);
+            }
         }
-    }
+    } catch (_) { /* hostile keepKeys: purge by pattern only */ }
     let total = 0;
     try {
         const len = storage.length;
@@ -23,16 +25,25 @@ export function purgeCountryResidue(storage, keepKeys = []) {
             ? Math.min(len, MAX_PURGE_SCAN) : 0;
     } catch (_) { return 0; }
     const drop = [];
+    const seen = new Set();
     for (let i = 0; i < total; i += 1) {
         let k = null;
         try { k = storage.key(i); } catch (_) { continue; }
-        if (typeof k === "string" && k.length <= 512
-            && RESIDUE_KEY.test(k) && !KEEP_KEY.test(k) && !keep.has(k)) {
+        // Residue wins over keep-ish substrings: "user_listing_cache" or
+        // "auth_feed_cache" is previous-country data, not a session key.
+        // Real auth/lang/theme keys carry no residue word and survive;
+        // exact keepKeys always survive.
+        if (typeof k === "string" && k.length <= 512 && !seen.has(k)
+            && (RESIDUE_KEY.test(k) || RESIDUE_WORD.test(k)) && !keep.has(k)) {
+            seen.add(k);
             drop.push(k);
         }
     }
-    drop.forEach((k) => { try { storage.removeItem(k); } catch (_) {} });
-    return drop.length;
+    let removed = 0;
+    drop.forEach((k) => {
+        try { storage.removeItem(k); removed += 1; } catch (_) {}
+    });
+    return removed;
 }
 const safeGet = (o, k) => { try { return o?.[k]; } catch (_) { return undefined; } };
 
@@ -73,16 +84,26 @@ function isSupportedCountry(code) {
 }
 const SEEN_PICKER_KEY = "hp_country_picker_seen";
 function deviceRegion() {
+    // navigator.language is often region-less ("ar"); the languages list
+    // usually carries the region ("ar-EG"). Scan it bounded, getter-safe.
+    const candidates = [];
     try {
-        const raw = navigator?.language;
-        const locale = typeof raw === "string" && raw.length <= 35 ? raw : "";
-        if (!locale) return "";
-        const region = typeof Intl?.Locale === "function"
-            ? new Intl.Locale(locale).region
-            : locale.match(/[-_]([A-Za-z]{2})$/)?.[1];
-        const code = typeof region === "string" ? region.toUpperCase() : "";
-        return /^[A-Z]{2}$/.test(code) ? code : "";
-    } catch (_) { return ""; }
+        if (typeof navigator?.language === "string") candidates.push(navigator.language);
+        const langs = navigator?.languages;
+        if (Array.isArray(langs)) candidates.push(...langs.slice(0, 10));
+    } catch (_) { /* fall through with what we have */ }
+    for (const raw of candidates) {
+        try {
+            const locale = typeof raw === "string" && raw.length <= 35 ? raw : "";
+            if (!locale) continue;
+            const region = typeof Intl?.Locale === "function"
+                ? new Intl.Locale(locale).region
+                : locale.match(/[-_]([A-Za-z]{2})$/)?.[1];
+            const code = typeof region === "string" ? region.toUpperCase() : "";
+            if (/^[A-Z]{2}$/.test(code)) return code;
+        } catch (_) { /* try the next candidate */ }
+    }
+    return "";
 }
 
 const Ctx = createContext(null);
@@ -134,14 +155,22 @@ export function CountryProvider({ children }) {
             // Try Geonames-backed multi-provider detector first (ip-api → ipapi → ipinfo),
             // then fall back to the legacy /geo/detect-country.
             let detected = "";
+            // Only a SUPPORTED code ends the chain: an unsupported ISO
+            // code (e.g. UA) from one provider must fall through to the
+            // next source instead of forcing the SA default.
+            const fromPayload = (data) => {
+                const code = normalizeCountryCode(safeGet(data, "country"))
+                    || normalizeCountryCode(safeGet(data, "country_code"));
+                return isSupportedCountry(code) ? code : "";
+            };
             try {
                 const { data } = await api.get("/locations/detect-country");
-                detected = normalizeCountryCode(safeGet(data, "country"));
+                detected = fromPayload(data);
             } catch (_) { /* try legacy */ }
             if (!detected) {
                 try {
                     const { data } = await api.get("/geo/detect-country");
-                    detected = normalizeCountryCode(safeGet(data, "country"));
+                    detected = fromPayload(data);
                 } catch (_) { /* use device locale below */ }
             }
             if (!detected) {
@@ -182,7 +211,9 @@ export function CountryProvider({ children }) {
 
 
     const countryRef = useRef(country);
-    useEffect(() => { countryRef.current = country; }, [country]);
+    // Sync during render (not in an effect) so a setCountry call landing
+    // before effects flush still compares against the latest country.
+    countryRef.current = country;
     const putChainRef = useRef(Promise.resolve());
 
     const setCountry = useCallback(async (code, opts = {}) => {
@@ -200,7 +231,7 @@ export function CountryProvider({ children }) {
         // Sync to backend if logged in (best-effort), serialized so rapid
         // switches cannot land on the server out of order.
         const skipServer = !!(opts && typeof opts === "object"
-            && safeGet(opts, "skipServer"));
+            && safeGet(opts, "skipServer") === true);
         if (user && user !== false && !skipServer) {
             putChainRef.current = putChainRef.current
                 .then(() => api.put("/users/me", { country_code: c }))
@@ -218,11 +249,43 @@ export function CountryProvider({ children }) {
 
     const current = COUNTRIES.find(c => c.code === country) || null;
 
+    const value = useMemo(() => ({
+        country, setCountry, current, COUNTRIES, showPicker, dismissPicker, openPicker,
+    }), [country, setCountry, current, showPicker, dismissPicker, openPicker]);
     return (
-        <Ctx.Provider value={{ country, setCountry, current, COUNTRIES, showPicker, dismissPicker, openPicker }}>
+        <Ctx.Provider value={value}>
             {children}
         </Ctx.Provider>
     );
 }
 
-export const useCountry = () => useContext(Ctx) || { country: "", COUNTRIES, current: null, setCountry: () => {}, showPicker: false, dismissPicker: () => {}, openPicker: () => {} };
+const COUNTRY_FALLBACK = Object.freeze({
+    country: "", COUNTRIES, current: null, setCountry: () => {},
+    showPicker: false, dismissPicker: () => {}, openPicker: () => {},
+});
+// A poisoned/hand-rolled context must not filter feeds to an unsupported
+// country or crash consumers: country is "" or a supported code, current
+// matches it, and every action is a real function. Clean values keep
+// identity to avoid render churn.
+export const useCountry = () => {
+    const ctx = useContext(Ctx);
+    try {
+        if (!ctx || typeof ctx !== "object" || Array.isArray(ctx)) return COUNTRY_FALLBACK;
+        const country = normalizeCountryCode(ctx.country);
+        const validCountry = country === "" || isSupportedCountry(country);
+        const fns = ["setCountry", "dismissPicker", "openPicker"];
+        if (validCountry && ctx.country === country
+            && typeof ctx.showPicker === "boolean"
+            && fns.every((k) => typeof ctx[k] === "function")) return ctx;
+        const repairedCountry = isSupportedCountry(country) ? country : "";
+        return {
+            country: repairedCountry,
+            current: COUNTRIES.find((c) => c.code === repairedCountry) || null,
+            COUNTRIES,
+            setCountry: typeof ctx.setCountry === "function" ? ctx.setCountry : () => {},
+            showPicker: ctx.showPicker === true,
+            dismissPicker: typeof ctx.dismissPicker === "function" ? ctx.dismissPicker : () => {},
+            openPicker: typeof ctx.openPicker === "function" ? ctx.openPicker : () => {},
+        };
+    } catch (_) { return COUNTRY_FALLBACK; }
+};

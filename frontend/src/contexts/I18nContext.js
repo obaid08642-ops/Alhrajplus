@@ -1,7 +1,45 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import api from "@/lib/api";
 import { dialectize } from "@/i18n/dialect";
-const _dialectCountry = () => { try { return localStorage.getItem("hp_country") || ""; } catch { return ""; } };
+
+// Only a plain ISO alpha-2 code may reach dialectize(); a poisoned or
+// legacy hp_country value (bidi/control characters, objects from a storage
+// shim, unbounded strings) must not steer or crash Arabic rendering.
+const _dialectCountry = () => {
+    try {
+        const raw = localStorage.getItem("hp_country");
+        if (typeof raw !== "string") return "";
+        const code = raw.trim().toUpperCase();
+        return /^[A-Z]{2}$/.test(code) ? code : "";
+    } catch { return ""; }
+};
+
+const _SUPPORTED_LANGS = new Set(["ar", "en", "ur", "hi", "bn", "fr"]);
+const _AVAILABLE = Object.freeze(["auto", "ar", "en", "ur", "hi", "bn", "fr"]);
+// Bidi overrides/isolates, directional marks and C0/C1 controls can spoof
+// rendered UI text (prices, names, safety notices); they never belong in a
+// translation or a picked label. ZWJ/ZWNJ are kept: Urdu/Hindi/Bengali
+// shaping needs them.
+const _BIDI_CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+function _cleanText(value) {
+    return typeof value === "string" ? value.replace(_BIDI_CONTROL, "") : value;
+}
+// Normalize any language-ish input ("EN-us", " en ", "ur_PK") to a supported
+// base code, or "" when unsupported/poisoned. Non-strings never coerce:
+// an object with a throwing toString must not crash language switching.
+function _normalizeLang(value) {
+    if (typeof value !== "string" || value.length > 35) return "";
+    const cleaned = value.trim().toLowerCase().replace(/_/g, "-");
+    if (!/^[a-z]{2,3}(?:-[a-z0-9]{1,8})*$/.test(cleaned)) return "";
+    const base = cleaned.split("-")[0];
+    return _SUPPORTED_LANGS.has(base) ? base : "";
+}
+function _safeDialect(text) {
+    try {
+        const out = dialectize(text, _dialectCountry());
+        return typeof out === "string" && out ? out : text;
+    } catch { return text; }
+}
 
 // Phase 9 slice B: per-language translation chunks. The canonical table
 // (frontend/src/auto_translations.json) is split by
@@ -17,23 +55,53 @@ const AUTO_LOADERS = {
     bn: () => import("@/i18n/auto_bn.json"),
     fr: () => import("@/i18n/auto_fr.json"),
 };
-const _autoTables = {}; // lang -> {arabicSource: translation}
-const _autoLoading = {}; // lang -> Promise
+const _autoTables = Object.create(null); // lang -> {arabicSource: translation}
+const _autoLoading = Object.create(null); // lang -> Promise
 const _autoListeners = new Set();
 
-export function loadAutoTranslations(lang) {
-    // hasOwnProperty, not truthiness: a corrupt stored language such as
-    // "__proto__"/"toString"/"constructor" must not resolve through
-    // Object.prototype (that threw at module init and blanked the app).
-    if (!Object.prototype.hasOwnProperty.call(AUTO_LOADERS, lang)) return Promise.resolve(null);
+// A translation chunk is data, not trusted code shape: copy it into a
+// null-prototype table of bounded string->string entries. Getter bombs are
+// skipped per entry, "__proto__"/"constructor" keys never land, bidi/control
+// characters are stripped, and a non-object payload (stale HTML served as a
+// chunk, a string/array) is a load failure the caller may retry instead of
+// a poisoned table pinned until reload.
+function _sanitizeAutoTable(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    let keys;
+    try { keys = Object.keys(raw); } catch { return null; }
+    const out = Object.create(null);
+    for (const key of keys.slice(0, 60000)) {
+        if (!key || key.length > 10000) continue;
+        if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+        let value;
+        try { value = raw[key]; } catch { continue; }
+        if (typeof value !== "string" || !value.trim() || value.length > 10000) continue;
+        out[key] = _cleanText(value);
+    }
+    return out;
+}
+
+export function loadAutoTranslations(langInput) {
+    // Normalized + allowlisted, never coerced: a corrupt stored language
+    // such as "__proto__"/"toString"/"constructor" (or an object with a
+    // throwing toString) must not resolve through Object.prototype or throw
+    // at module init and blank the app. "EN-us" loads the English chunk.
+    const lang = _normalizeLang(langInput);
+    if (!lang || lang === "ar") return Promise.resolve(null);
     if (_autoTables[lang]) return Promise.resolve(_autoTables[lang]);
     if (!_autoLoading[lang]) {
         _autoLoading[lang] = Promise.resolve()
             .then(() => AUTO_LOADERS[lang]())
             .then((mod) => {
-                _autoTables[lang] = mod.default || mod;
-                _autoListeners.forEach((fn) => fn(lang));
-                return _autoTables[lang];
+                let table = null;
+                try { table = _sanitizeAutoTable(mod && (mod.default || mod)); } catch { table = null; }
+                if (!table) {
+                    delete _autoLoading[lang];
+                    return null;
+                }
+                _autoTables[lang] = table;
+                _autoListeners.forEach((fn) => { try { fn(lang); } catch (_) {} });
+                return table;
             })
             .catch(() => {
                 // Chunk fetch failed (offline, or stale HTML after a deploy
@@ -51,10 +119,20 @@ export function loadAutoTranslations(lang) {
 // D1: persist the UI language on the profile so server-side notifications
 // localize. Fire-and-forget: anonymous picks 401 and are swallowed; the
 // choice is re-synced on login/register (AuthContext).
+const _syncInFlight = new Set();
 export function syncProfileLanguage(language) {
-    const lang = String(language || "").toLowerCase();
-    if (!["ar", "en", "ur", "hi", "bn", "fr"].includes(lang)) return;
-    api.put("/users/me", { language: lang }).catch(() => {});
+    const lang = _normalizeLang(language);
+    if (!lang || _syncInFlight.has(lang)) return;
+    _syncInFlight.add(lang);
+    const done = () => _syncInFlight.delete(lang);
+    let result;
+    try {
+        result = api.put("/users/me", { language: lang });
+    } catch (_) { done(); return; }
+    try {
+        if (result && typeof result.then === "function") result.then(done, done);
+        else done();
+    } catch (_) { done(); }
 }
 
 const I18nCtx = createContext(null);
@@ -72,7 +150,11 @@ const STATUS_EMOJI_LEAD = new RegExp(`^(\\s*)(?:${STATUS_EMOJI.source})+\\s?`, "
 const STATUS_EMOJI_TAIL = new RegExp(`\\s?(?:${STATUS_EMOJI.source})+(\\s*)$`, "u");
 export function stripStatusEmoji(text) {
     if (typeof text !== "string" || !text) return text;
-    return text
+    const cleaned = _cleanText(text);
+    // Unbounded strings skip the pictograph/whitespace passes (linear but
+    // pointless on a pasted blob); bidi/control stripping above still runs.
+    if (cleaned.length > 20000) return cleaned;
+    return cleaned
         .replace(STATUS_EMOJI_LEAD, "$1")
         .replace(STATUS_EMOJI_TAIL, "$1")
         .replace(STATUS_EMOJI, "")
@@ -319,64 +401,145 @@ const RTL_LANGS = ["ar", "ur"];
 // Module-level mutable language state. Updated by I18nProvider on every render.
 // Allows `tr()` to be imported and called from any component (even those that don't call useI18n()).
 // React re-renders consumers when language changes, so tr() will see the latest lang.
-const DEVICE_LANG_MAP = { ar: "ar", en: "en", ur: "ur", hi: "hi", bn: "bn", fr: "fr" };
 function detectDeviceLanguage() {
-    if (typeof navigator === "undefined") return "ar";
-    const candidates = [...(navigator.languages || []), navigator.language || ""];
-    for (const raw of candidates) {
-        const base = String(raw).toLowerCase().split("-")[0].split("_")[0];
-        if (DEVICE_LANG_MAP[base]) return DEVICE_LANG_MAP[base];
-    }
+    try {
+        if (typeof navigator === "undefined") return "ar";
+        // Bounded, string-only candidates. The old DEVICE_LANG_MAP[base]
+        // truthiness lookup returned Object.prototype / the Object
+        // constructor for a device reporting "__proto__"/"constructor",
+        // and a throwing navigator getter crashed module init.
+        const listed = navigator.languages;
+        const candidates = [
+            ...(Array.isArray(listed) ? listed.slice(0, 32) : []),
+            navigator.language,
+        ];
+        for (const raw of candidates) {
+            const lang = _normalizeLang(raw);
+            if (lang) return lang;
+        }
+    } catch (_) { /* fall through to the Arabic default */ }
     return "ar";
 }
 
 // Blocked storage (privacy/iframe contexts) throws on access; language
 // seeding must fall back to device detection instead of crashing boot.
-function _safeGet(key) { try { return localStorage.getItem(key); } catch (_) { return null; } }
-function _safeSet(key, value) { try { localStorage.setItem(key, value); } catch (_) {} }
+function _safeGet(key) {
+    try {
+        const value = localStorage.getItem(key);
+        return typeof value === "string" && value.length <= 128 ? value : null;
+    } catch (_) { return null; }
+}
+function _safeSet(key, value) {
+    if (typeof value !== "string") return;
+    try { localStorage.setItem(key, value); } catch (_) {}
+}
 function _safeRemove(key) { try { localStorage.removeItem(key); } catch (_) {} }
 
-const _storedLang = typeof window !== "undefined" ? _safeGet("hp_lang") : null;
-const _manualLang = typeof window !== "undefined" ? _safeGet("hp_lang_manual") === "1" : false;
+const _storedLang = typeof window !== "undefined" ? _normalizeLang(_safeGet("hp_lang")) : "";
+const _manualLang = typeof window !== "undefined" && _safeGet("hp_lang_manual") === "1" && !!_storedLang;
 // Only a supported language may seed module state; anything else in
 // localStorage (corrupt/tampered/legacy) falls back to device detection.
-let _currentLang = (_manualLang && Object.prototype.hasOwnProperty.call(TRANSLATIONS, _storedLang) && _storedLang) || detectDeviceLanguage();
+let _currentLang = _manualLang ? _storedLang : detectDeviceLanguage();
 // Preload the active language chunk immediately (no-op for Arabic).
 loadAutoTranslations(_currentLang);
 
 export function tr(text) {
     if (text == null) return text;
     if (typeof text !== "string") return text;
-    if (_currentLang === "ar") return stripStatusEmoji(dialectize(text, _dialectCountry()));
+    if (_currentLang === "ar") return stripStatusEmoji(_safeDialect(text));
     const trimmed = text.trim();
     if (!trimmed) return text;
-    const translated = _autoTables[_currentLang]?.[trimmed];
-    // typeof guard: dynamic text like "toString" would otherwise resolve
-    // through Object.prototype and stringify a function into the UI.
-    // Missing key / missing language / empty string all fall back to the
-    // Arabic source, exactly as before the split.
+    // Sanitized null-prototype tables: dynamic text like "toString" can
+    // never resolve through Object.prototype into the UI. Unbounded text
+    // skips the lookup entirely.
+    const translated = trimmed.length <= 10000 ? _autoTables[_currentLang]?.[trimmed] : undefined;
+    // Missing key / missing language / empty or emoji-only translation all
+    // fall back to the Arabic source, exactly as before the split.
     if (typeof translated === "string" && translated) {
-        const lead = text.match(/^\s*/)[0];
-        const tail = text.match(/\s*$/)[0];
-        return lead + stripStatusEmoji(translated) + tail;
+        const cleaned = stripStatusEmoji(translated);
+        if (cleaned.trim()) {
+            const lead = text.match(/^\s*/)[0];
+            const tail = text.match(/\s*$/)[0];
+            return lead + cleaned + tail;
+        }
     }
     return stripStatusEmoji(text);
 }
 
+// Shared key lookup for the provider t() and the useI18n() fallback.
+// Own-property checks only: t("constructor")/t("__proto__") previously
+// resolved through Object.prototype and returned a function/object for
+// React to crash on. Non-string keys pass through untouched (never coerced,
+// so a throwing toString cannot crash rendering).
+function _translateKey(lang, key) {
+    if (typeof key !== "string" || !key) return key;
+    const table = TRANSLATIONS[lang];
+    const direct = table && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+    if (typeof direct === "string" && direct) {
+        const cleaned = stripStatusEmoji(lang === "ar" ? _safeDialect(direct) : direct);
+        if (cleaned.trim()) return cleaned;
+    }
+    const trimmed = key.trim();
+    const auto = trimmed && trimmed.length <= 10000 ? _autoTables[lang]?.[trimmed] : undefined;
+    if (typeof auto === "string" && auto) {
+        const cleaned = stripStatusEmoji(lang === "ar" ? _safeDialect(auto) : auto);
+        if (cleaned.trim()) return cleaned;
+    }
+    const arabic = Object.prototype.hasOwnProperty.call(TRANSLATIONS.ar, key) ? TRANSLATIONS.ar[key] : undefined;
+    const resolved = typeof arabic === "string" && arabic ? arabic : key;
+    return stripStatusEmoji(lang === "ar" ? _safeDialect(resolved) : resolved);
+}
+
+// pickName/pickLabel over backend records: getter-safe, string-only,
+// bidi/control-cleaned and bounded, so a poisoned record cannot crash
+// rendering (object/function values) or spoof a name. Empty/bidi-only
+// values fall through to the next language instead of rendering blank.
+function _cleanNameValue(value) {
+    if (typeof value !== "string") return "";
+    const cleaned = _cleanText(value);
+    if (!cleaned.trim()) return "";
+    return cleaned.length > 1000 ? cleaned.slice(0, 1000) : cleaned;
+}
+function _pickField(obj, lang, field) {
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return "";
+    const get = (name) => { try { return obj[name]; } catch (_) { return undefined; } };
+    const direct = _cleanNameValue(get(field)); // pre-translated by backend
+    if (direct) return direct;
+    const order = lang === "ar" ? [`${field}_ar`, `${field}_en`] : [`${field}_en`, `${field}_ar`];
+    for (const name of order) {
+        const value = _cleanNameValue(get(name));
+        if (value) return value;
+    }
+    return field === "label" ? _cleanNameValue(get("key")) : "";
+}
+
 export function I18nProvider({ children }) {
-    const [manualLanguage, setManualLanguage] = useState(() => _safeGet("hp_lang_manual") === "1");
-    const [lang, setLang] = useState(() => {
-        const manual = _safeGet("hp_lang_manual") === "1";
-        const stored = _safeGet("hp_lang");
-        return manual && Object.prototype.hasOwnProperty.call(TRANSLATIONS, stored)
-            ? stored
-            : detectDeviceLanguage();
+    // One state object read once: manual only counts when the stored
+    // language is actually usable, so isAutoLanguage never claims a manual
+    // choice that fell back to device detection.
+    const [state, setState] = useState(() => {
+        const stored = _normalizeLang(_safeGet("hp_lang"));
+        const manual = _safeGet("hp_lang_manual") === "1" && !!stored;
+        return { lang: manual ? stored : detectDeviceLanguage(), manual };
     });
+    const lang = state.lang;
+    const manualLanguage = state.manual;
+    const manualRef = useRef(manualLanguage);
+    manualRef.current = manualLanguage;
     _currentLang = lang;
+    const setLangValue = useCallback((nextLang, nextManual) => {
+        setState((current) => {
+            const manual = nextManual === undefined ? current.manual : nextManual;
+            return current.lang === nextLang && current.manual === manual
+                ? current
+                : { lang: nextLang, manual };
+        });
+    }, []);
     // Re-render once the active language chunk arrives so tr()/t() pick it up.
-    const [, setAutoVersion] = useState(0);
+    const [autoVersion, setAutoVersion] = useState(0);
     useEffect(() => {
-        const onLoad = (loaded) => { if (loaded === lang) setAutoVersion((v) => v + 1); };
+        let active = true;
+        const onLoad = (loaded) => { if (active && loaded === lang) setAutoVersion((v) => v + 1); };
         _autoListeners.add(onLoad);
         // Race: the chunk may have landed between this render and the
         // effect registering its listener (module preload + cached chunk),
@@ -385,70 +548,143 @@ export function I18nProvider({ children }) {
         // it landed before the render, this is one harmless extra render.)
         if (_autoTables[lang]) setAutoVersion((v) => v + 1);
         else loadAutoTranslations(lang);
-        return () => _autoListeners.delete(onLoad);
+        return () => { active = false; _autoListeners.delete(onLoad); };
     }, [lang]);
     useEffect(() => {
-        document.documentElement.lang = lang;
-        document.documentElement.dir = RTL_LANGS.includes(lang) ? "rtl" : "ltr";
+        try {
+            document.documentElement.lang = lang;
+            document.documentElement.dir = RTL_LANGS.includes(lang) ? "rtl" : "ltr";
+        } catch (_) { /* a hostile/missing document must not break the provider */ }
         _safeSet("hp_lang", lang);
         _currentLang = lang;
     }, [lang]);
     useEffect(() => {
         const syncDeviceLanguage = () => {
-            if (_safeGet("hp_lang_manual") === "1") return;
-            const next = detectDeviceLanguage();
-            setLang((current) => current === next ? current : next);
+            // A manual choice made in this tab wins even when storage is
+            // blocked and the flag never persisted (focus used to revert
+            // the language to the device default in that case).
+            if (manualRef.current) return;
+            const stored = _normalizeLang(_safeGet("hp_lang"));
+            if (_safeGet("hp_lang_manual") === "1" && stored) {
+                setLangValue(stored, true);
+                return;
+            }
+            setLangValue(detectDeviceLanguage(), false);
         };
-        window.addEventListener("focus", syncDeviceLanguage);
-        document.addEventListener("visibilitychange", syncDeviceLanguage);
+        const registrations = [];
+        const listen = (target, type) => {
+            try {
+                target.addEventListener(type, syncDeviceLanguage);
+                registrations.push([target, type]);
+            } catch (_) { /* one hostile target must not block the rest */ }
+        };
+        listen(window, "focus");
+        listen(window, "storage");
+        listen(document, "visibilitychange");
         return () => {
-            window.removeEventListener("focus", syncDeviceLanguage);
-            document.removeEventListener("visibilitychange", syncDeviceLanguage);
+            for (const [target, type] of registrations) {
+                try { target.removeEventListener(type, syncDeviceLanguage); } catch (_) {}
+            }
         };
-    }, []);
-    const t = (key) => {
-        if (key == null) return key;
-        const direct = TRANSLATIONS[lang]?.[key];
-        if (direct) return stripStatusEmoji(lang === "ar" ? dialectize(direct, _dialectCountry()) : direct);
-        const auto = typeof key === "string" ? _autoTables[lang]?.[key.trim()] : null;
-        const resolved = (typeof auto === "string" && auto) || TRANSLATIONS.ar[key] || key;
-        return stripStatusEmoji(lang === "ar" ? dialectize(resolved, _dialectCountry()) : resolved);
-    };
+    }, [setLangValue]);
+    const t = useCallback((key) => _translateKey(lang, key), [lang]);
     const isRTL = RTL_LANGS.includes(lang);
     // helper: pick best name from object {name, name_ar, name_en}
     // Backend now returns a pre-translated `name` field when ?lang= is passed
-    const pickName = (obj) => {
-        if (!obj) return "";
-        if (obj.name) return obj.name; // pre-translated by backend
-        if (lang === "ar") return obj.name_ar || obj.name_en || "";
-        return obj.name_en || obj.name_ar || "";
-    };
-    const pickLabel = (field) => {
-        if (!field) return "";
-        if (field.label) return field.label; // pre-translated by backend
-        if (lang === "ar") return field.label_ar || field.label_en || field.key;
-        return field.label_en || field.label_ar || field.key;
-    };
-    const chooseLanguage = (next) => {
-        if (next === "auto") {
-            _safeRemove("hp_lang_manual");
-            setManualLanguage(false);
+    const pickName = useCallback((obj) => _pickField(obj, lang, "name"), [lang]);
+    const pickLabel = useCallback((field) => _pickField(field, lang, "label"), [lang]);
+    const chooseLanguage = useCallback((next) => {
+        if (typeof next !== "string") return;
+        if (next.trim().toLowerCase() === "auto") {
             const detected = detectDeviceLanguage();
-            setLang(detected);
-            syncProfileLanguage(detected);
+            const changed = manualLanguage || detected !== lang;
+            _safeRemove("hp_lang_manual");
+            setLangValue(detected, false);
+            if (changed) syncProfileLanguage(detected);
             return;
         }
-        if (!next || !Object.prototype.hasOwnProperty.call(TRANSLATIONS, next)) return;
+        const normalized = _normalizeLang(next);
+        if (!normalized) return;
+        if (normalized === lang && manualLanguage && _safeGet("hp_lang_manual") === "1") return;
         _safeSet("hp_lang_manual", "1");
-        setManualLanguage(true);
-        setLang(next);
-        syncProfileLanguage(next);
-    };
+        setLangValue(normalized, true);
+        syncProfileLanguage(normalized);
+    }, [lang, manualLanguage, setLangValue]);
+    // Memoized so consumers do not re-render on every provider render;
+    // autoVersion is a dependency so a landed chunk still propagates.
+    const value = useMemo(
+        () => ({ lang, setLang: chooseLanguage, t, tr, isRTL, pickName, pickLabel, isAutoLanguage: !manualLanguage, available: _AVAILABLE }),
+        [lang, chooseLanguage, t, isRTL, pickName, pickLabel, manualLanguage, autoVersion],
+    );
     return (
-        <I18nCtx.Provider value={{ lang, setLang: chooseLanguage, t, tr, isRTL, pickName, pickLabel, isAutoLanguage: !manualLanguage, available: ["auto", "ar", "en", "ur", "hi", "bn", "fr"] }}>
+        <I18nCtx.Provider value={value}>
             {children}
         </I18nCtx.Provider>
     );
 }
 
-export const useI18n = () => useContext(I18nCtx);
+function _fallbackSetLang(next) {
+    if (typeof next !== "string") return;
+    if (next.trim().toLowerCase() === "auto") {
+        _safeRemove("hp_lang_manual");
+        _currentLang = detectDeviceLanguage();
+    } else {
+        const normalized = _normalizeLang(next);
+        if (!normalized) return;
+        _safeSet("hp_lang_manual", "1");
+        _safeSet("hp_lang", normalized);
+        _currentLang = normalized;
+    }
+    loadAutoTranslations(_currentLang);
+    syncProfileLanguage(_currentLang);
+}
+function _fallbackI18n() {
+    const lang = _currentLang;
+    return {
+        lang,
+        setLang: _fallbackSetLang,
+        t: (key) => _translateKey(lang, key),
+        tr,
+        isRTL: RTL_LANGS.includes(lang),
+        pickName: (obj) => _pickField(obj, lang, "name"),
+        pickLabel: (field) => _pickField(field, lang, "label"),
+        isAutoLanguage: true,
+        available: _AVAILABLE,
+    };
+}
+
+// Outside a provider this used to return null (destructuring consumers
+// crash); a poisoned context value was trusted as-is. Clean provider
+// values keep identity; anything else is repaired fail-closed.
+export const useI18n = () => {
+    let ctx;
+    try { ctx = useContext(I18nCtx); } catch (_) { ctx = null; }
+    if (!ctx || typeof ctx !== "object") return _fallbackI18n();
+    try {
+        const lang = _normalizeLang(ctx.lang);
+        const availableClean = Array.isArray(ctx.available)
+            && ctx.available.length <= _AVAILABLE.length
+            && ctx.available.every((entry) => _AVAILABLE.includes(entry));
+        const clean = !!lang && ctx.lang === lang
+            && typeof ctx.t === "function" && typeof ctx.tr === "function"
+            && typeof ctx.setLang === "function"
+            && typeof ctx.pickName === "function" && typeof ctx.pickLabel === "function"
+            && typeof ctx.isRTL === "boolean" && ctx.isRTL === RTL_LANGS.includes(lang)
+            && typeof ctx.isAutoLanguage === "boolean" && availableClean;
+        if (clean) return ctx;
+        const repairedLang = lang || _currentLang;
+        return {
+            lang: repairedLang,
+            setLang: typeof ctx.setLang === "function" ? ctx.setLang : _fallbackSetLang,
+            t: typeof ctx.t === "function" ? ctx.t : (key) => _translateKey(repairedLang, key),
+            tr: typeof ctx.tr === "function" ? ctx.tr : tr,
+            isRTL: RTL_LANGS.includes(repairedLang),
+            pickName: typeof ctx.pickName === "function" ? ctx.pickName : (obj) => _pickField(obj, repairedLang, "name"),
+            pickLabel: typeof ctx.pickLabel === "function" ? ctx.pickLabel : (field) => _pickField(field, repairedLang, "label"),
+            isAutoLanguage: typeof ctx.isAutoLanguage === "boolean" ? ctx.isAutoLanguage : true,
+            available: _AVAILABLE,
+        };
+    } catch (_) {
+        return _fallbackI18n();
+    }
+};
