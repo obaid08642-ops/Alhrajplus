@@ -29,7 +29,9 @@
         "مصر"
       ],
       "subtitle": "بيع وشراء مباشر قربك",
-      "promotional_text": "انشر إعلانك مجانًا وجدّده كل ٢٤ ساعة، وتواصل مباشرة مع البائع أو المشتري في مدينتك دون وسطاء."
+      "promotional_text": "انشر إعلانك مجانًا وجدّده كل ٢٤ ساعة، وتواصل مباشرة مع البائع أو المشتري في مدينتك دون وسطاء.",
+      "title": "الحراج بلس: بيع واشتري",
+      "ios_keywords": "حراج,بيع,شراء,إعلانات,سيارات,عقارات,جوال,أثاث,وظائف,مستعمل,جديد,السعودية"
     },
     "en": {
       "name": "Alhraj Plus",
@@ -49,7 +51,9 @@
         "Egypt"
       ],
       "subtitle": "Buy & sell directly nearby",
-      "promotional_text": "Post free, renew every 24 hours, and deal directly with buyers and sellers in your city — no middlemen."
+      "promotional_text": "Post free, renew every 24 hours, and deal directly with buyers and sellers in your city — no middlemen.",
+      "title": "Alhraj Plus: Buy & Sell",
+      "ios_keywords": "classifieds,buy,sell,cars,real estate,phones,furniture,jobs,used,new,haraj,saudi"
     },
     "ur": {
       "name": "الحراج پلس",
