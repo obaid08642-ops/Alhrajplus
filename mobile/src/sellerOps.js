@@ -126,14 +126,31 @@ export const DASHBOARD_BUCKET_LABELS = {
 };
 
 const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const fieldOf = (obj, key) => {
+    try { return obj == null ? undefined : obj[key]; } catch (_) { return undefined; }
+};
+for (const map of [QUALITY_GRADE_LABELS, QUALITY_COMPONENT_LABELS,
+    QUALITY_TIP_LABELS, REJECTION_REASON_LABELS, APPEAL_DENY_LABELS,
+    APPEAL_STATUS_LABELS, REPORT_STATUS_LABELS, REPORT_OUTCOME_LABELS,
+    REPORT_SEVERITY_LABELS, REPORT_CATEGORY_LABELS,
+    RECONFIRM_REASON_LABELS, DASHBOARD_BUCKET_LABELS, REPORT_OUTCOMES_FOR]) {
+    Object.freeze(map);
+}
+Object.values(REPORT_OUTCOMES_FOR).forEach((rows) => Object.freeze(rows));
+Object.freeze(REJECTION_REASON_CODES);
+Object.freeze(APPEAL_DENY_CODES);
+Object.freeze(REPORT_OUTCOME_CODES);
 
 export function labelKey(map, code) {
     // A malformed map/code must resolve to null, never throw (null map)
     // or leak a non-string (string/array "length", object values)
     // toward a text renderer.
-    if (!isRecord(map) || !code || typeof code !== "string") return null;
-    if (!Object.prototype.hasOwnProperty.call(map, code)) return null;
-    return typeof map[code] === "string" ? map[code] : null;
+    if (!isRecord(map) || !code || typeof code !== "string" || code.length > 128) return null;
+    let own = false;
+    try { own = Object.prototype.hasOwnProperty.call(map, code); } catch (_) { return null; }
+    if (!own) return null;
+    const value = fieldOf(map, code);
+    return typeof value === "string" && value.length <= 1000 ? value : null;
 }
 
 export function allSellerOpsLabelKeys() {
@@ -142,7 +159,7 @@ export function allSellerOpsLabelKeys() {
         APPEAL_STATUS_LABELS, REPORT_STATUS_LABELS, REPORT_OUTCOME_LABELS,
         REPORT_SEVERITY_LABELS, REPORT_CATEGORY_LABELS,
         RECONFIRM_REASON_LABELS, DASHBOARD_BUCKET_LABELS];
-    return [...new Set(maps.flatMap((m) => Object.values(m)))];
+    return Object.freeze([...new Set(maps.flatMap((m) => Object.values(m)))]);
 }
 
 /** Grade from a 0-100 score when the payload carries score only
@@ -157,8 +174,8 @@ export function gradeForScore(score) {
 }
 
 export function isRejectedListing(listing) {
-    return isRecord(listing) && (listing.moderation === "rejected"
-        || listing.status === "rejected");
+    return isRecord(listing) && (fieldOf(listing, "moderation") === "rejected"
+        || fieldOf(listing, "status") === "rejected");
 }
 
 /** Appeal is once per rejection: offered only on a rejected listing
@@ -166,32 +183,37 @@ export function isRejectedListing(listing) {
 export function isAppealable(listing) {
     // Only a genuinely absent appeal status offers the appeal; a
     // malformed recorded value (0/false/{}) must not re-offer it.
+    const appealStatus = fieldOf(listing, "appeal_status");
     return isRejectedListing(listing)
-        && (listing.appeal_status == null || listing.appeal_status === "");
+        && (appealStatus == null || appealStatus === "");
 }
 
 export function isReportTerminal(status) {
-    return ["action_taken", "no_violation", "closed"].includes(status);
+    return typeof status === "string"
+        && ["action_taken", "no_violation", "closed"].includes(status);
 }
 
 /** SLA display state from the server payload (overdue is computed
  *  server-side; the client only formats). */
 export function reportSlaState(report) {
     if (!isRecord(report)) return null;
-    return {
-        targetHours: typeof report.sla_target_hours === "number"
-            && Number.isFinite(report.sla_target_hours)
-            && report.sla_target_hours >= 0
-            && report.sla_target_hours <= 24 * 366
-            ? report.sla_target_hours : null,
-        dueAt: typeof report.sla_due_at === "string"
-            && Number.isFinite(new Date(report.sla_due_at).getTime())
-            ? report.sla_due_at : null,
+    const targetHours = fieldOf(report, "sla_target_hours");
+    const dueAt = fieldOf(report, "sla_due_at");
+    const status = fieldOf(report, "status");
+    return Object.freeze({
+        targetHours: typeof targetHours === "number"
+            && Number.isFinite(targetHours)
+            && targetHours >= 0
+            && targetHours <= 24 * 366
+            ? targetHours : null,
+        dueAt: typeof dueAt === "string" && dueAt.length <= 64
+            && Number.isFinite(new Date(dueAt).getTime())
+            ? dueAt : null,
         // Only a real boolean true is overdue: "false"/1/{} from a
         // malformed payload must not badge a report as breached.
-        overdue: report.overdue === true && !isReportTerminal(report.status),
-        terminal: isReportTerminal(report.status),
-    };
+        overdue: fieldOf(report, "overdue") === true && !isReportTerminal(status),
+        terminal: isReportTerminal(status),
+    });
 }
 
 /** Buyer freshness: the server stamps confirmed_available_at only
@@ -204,23 +226,27 @@ export function confirmedAvailableAt(listing, now = Date.now()) {
     // present-but-malformed status/moderation ("" / ["active"]) fails
     // closed; only a real boolean true bans/demos the seller, so a
     // string "false" cannot hide a genuinely available listing.
-    if (listing.status != null && listing.status !== "active") return null;
-    if (listing.moderation != null && listing.moderation !== "approved") return null;
-    if (listing.seller_banned === true || listing.is_demo === true) return null;
+    const status = fieldOf(listing, "status");
+    const moderation = fieldOf(listing, "moderation");
+    if (status != null && status !== "active") return null;
+    if (moderation != null && moderation !== "approved") return null;
+    if (fieldOf(listing, "seller_banned") === true || fieldOf(listing, "is_demo") === true) return null;
     if (typeof now !== "number" || !Number.isFinite(now)) return null;
-    if ("confirmed_available_at" in listing) {
+    let hasStamp = false;
+    try { hasStamp = "confirmed_available_at" in listing; } catch (_) { return null; }
+    if (hasStamp) {
         // Server stamp wins only while it is a real, fresh stamp:
         // garbage/future/stale values must not badge availability
         // (mirrors backend confirmed_available_at), and an explicit
         // null means stale with no fallback revival.
-        const stamp = listing.confirmed_available_at;
-        if (typeof stamp !== "string") return null;
+        const stamp = fieldOf(listing, "confirmed_available_at");
+        if (typeof stamp !== "string" || stamp.length > 64) return null;
         const t = new Date(stamp).getTime();
         if (!Number.isFinite(t) || t > now) return null;
         return now - t <= 14 * 24 * 3600 * 1000 ? stamp : null;
     }
-    const raw = listing.availability_confirmed_at;
-    if (typeof raw !== "string" || !raw) return null;
+    const raw = fieldOf(listing, "availability_confirmed_at");
+    if (typeof raw !== "string" || !raw || raw.length > 64) return null;
     const t = new Date(raw).getTime();
     if (!Number.isFinite(t) || t > now) return null;
     return now - t <= 14 * 24 * 3600 * 1000 ? raw : null;

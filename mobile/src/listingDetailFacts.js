@@ -16,20 +16,38 @@ export const DETAIL_QUICK_FACT_LIMIT = 8;
 // Legacy category keys still stored on old listings (backend
 // CATEGORY_MIGRATION): detail templates resolve them so a pets /
 // books_courses listing gets its real template, not humanized rows.
-const DETAIL_CATEGORY_ALIASES = { pets: "livestock", books_courses: "books" };
-const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+const DETAIL_CATEGORY_ALIASES = Object.freeze({ pets: "livestock", books_courses: "books" });
+const hasOwn = (obj, key) => {
+    try { return Object.prototype.hasOwnProperty.call(obj, key); } catch (_) { return false; }
+};
 const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const cleanRows = (rows) => (Array.isArray(rows) ? rows : [])
-    .filter((r) => isRecord(r) && typeof r.key === "string" && r.key !== "");
+const fieldOf = (obj, key) => {
+    try { return obj == null ? undefined : obj[key]; } catch (_) { return undefined; }
+};
+const MAX_ROWS_SCAN = 10000;
+// Bounded, getter-safe, first-wins deduped rows: a malformed payload
+// cannot flood the strip/sections or repeat a fact key twice.
+const cleanRows = (rows) => {
+    const seen = new Set();
+    const out = [];
+    for (const r of (Array.isArray(rows) ? rows.slice(0, MAX_ROWS_SCAN) : [])) {
+        if (!isRecord(r)) continue;
+        const key = fieldOf(r, "key");
+        if (typeof key !== "string" || key === "" || key.length > 128 || seen.has(key)) continue;
+        seen.add(key);
+        out.push(r);
+    }
+    return out;
+};
 const cleanOrder = (v) => {
     if (typeof v === "number" && Number.isFinite(v)) return v;
-    if (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim())) {
+    if (typeof v === "string" && v.length <= 32 && /^-?\d+(\.\d+)?$/.test(v.trim())) {
         return Number(v.trim());
     }
     return 999;
 };
 export function resolveDetailCategoryKey(key) {
-    if (typeof key !== "string") return "";
+    if (typeof key !== "string" || key.length > 128) return "";
     const k = key.trim().toLowerCase();
     return hasOwn(DETAIL_CATEGORY_ALIASES, k) ? DETAIL_CATEGORY_ALIASES[k] : k;
 }
@@ -62,7 +80,12 @@ export const DETAIL_SPEC_GROUP_ORDER = [
     "logistics", "compliance", "other",
 ];
 
-const PROMINENCE_RANK = { primary: 0, secondary: 1, advanced: 2 };
+const PROMINENCE_RANK = Object.freeze({ primary: 0, secondary: 1, advanced: 2 });
+Object.values(DETAIL_QUICK_FACT_KEYS).forEach((rows) => Object.freeze(rows));
+Object.freeze(DETAIL_QUICK_FACT_KEYS);
+Object.freeze(DETAIL_SPEC_GROUP_ORDER);
+// Private copy: mutating the exported Set cannot un-skip title/price keys.
+const QUICK_FACT_SKIP = new Set(DETAIL_QUICK_FACT_SKIP);
 
 /**
  * Quick-facts strip rows: curated per-type keys first (in curated
@@ -72,8 +95,8 @@ const PROMINENCE_RANK = { primary: 0, secondary: 1, advanced: 2 };
  */
 export function buildQuickFacts(categoryKey, rows, limit = DETAIL_QUICK_FACT_LIMIT) {
     const cap = (typeof limit === "number" && Number.isFinite(limit))
-        ? Math.max(0, Math.trunc(limit)) : DETAIL_QUICK_FACT_LIMIT;
-    if (cap === 0) return [];
+        ? Math.min(100, Math.max(0, Math.trunc(limit))) : DETAIL_QUICK_FACT_LIMIT;
+    if (cap === 0) return Object.freeze([]);
     const clean = cleanRows(rows);
     const byKey = new Map();
     for (const row of clean) {
@@ -90,18 +113,20 @@ export function buildQuickFacts(categoryKey, rows, limit = DETAIL_QUICK_FACT_LIM
             facts.push(row);
             seen.add(key);
         }
-        if (facts.length >= cap) return facts;
+        if (facts.length >= cap) return Object.freeze(facts);
     }
     const primary = clean
-        .filter((r) => r.prominence === "primary" && !seen.has(r.key)
-            && !DETAIL_QUICK_FACT_SKIP.has(r.key))
-        .sort((a, b) => cleanOrder(a.order) - cleanOrder(b.order));
+        .filter((r) => fieldOf(r, "prominence") === "primary" && !seen.has(fieldOf(r, "key"))
+            && !QUICK_FACT_SKIP.has(fieldOf(r, "key")))
+        .sort((a, b) => cleanOrder(fieldOf(a, "order")) - cleanOrder(fieldOf(b, "order")));
     for (const row of primary) {
         if (facts.length >= cap) break;
+        const key = fieldOf(row, "key");
+        if (seen.has(key)) continue;
         facts.push(row);
-        seen.add(row.key);
+        seen.add(key);
     }
-    return facts;
+    return Object.freeze(facts);
 }
 
 /**
@@ -112,22 +137,23 @@ export function buildQuickFacts(categoryKey, rows, limit = DETAIL_QUICK_FACT_LIM
 export function buildSpecSections(rows) {
     const grouped = new Map();
     for (const row of cleanRows(rows)) {
-        const group = DETAIL_SPEC_GROUP_ORDER.includes(row.group)
-            ? row.group : "other";
+        const rawGroup = fieldOf(row, "group");
+        const group = DETAIL_SPEC_GROUP_ORDER.includes(rawGroup)
+            ? rawGroup : "other";
         if (!grouped.has(group)) grouped.set(group, []);
         grouped.get(group).push(row);
     }
-    return DETAIL_SPEC_GROUP_ORDER
+    return Object.freeze(DETAIL_SPEC_GROUP_ORDER
         .filter((group) => grouped.has(group))
-        .map((group) => ({
+        .map((group) => Object.freeze({
             key: group,
-            rows: [...grouped.get(group)].sort((a, b) =>
-                (hasOwn(PROMINENCE_RANK, a.prominence)
-                    ? PROMINENCE_RANK[a.prominence] : 1)
-                    - (hasOwn(PROMINENCE_RANK, b.prominence)
-                        ? PROMINENCE_RANK[b.prominence] : 1)
-                || cleanOrder(a.order) - cleanOrder(b.order)),
-        }));
+            rows: Object.freeze([...grouped.get(group)].sort((a, b) =>
+                (hasOwn(PROMINENCE_RANK, fieldOf(a, "prominence"))
+                    ? PROMINENCE_RANK[fieldOf(a, "prominence")] : 1)
+                - (hasOwn(PROMINENCE_RANK, fieldOf(b, "prominence"))
+                    ? PROMINENCE_RANK[fieldOf(b, "prominence")] : 1)
+                || cleanOrder(fieldOf(a, "order")) - cleanOrder(fieldOf(b, "order")))),
+        })));
 }
 
 // Section titles: Arabic i18n keys (translated via tr()/t() at render,
@@ -176,13 +202,19 @@ const GROUP_TITLE_DIALECT_KEYS = {
     "jobs:commerce": { EG: "المرتب والمزايا" }, // i18n-data: tr() key
 };
 
+Object.freeze(GROUP_TITLE_KEYS);
+Object.values(GROUP_TITLE_KEYS_BY_CATEGORY).forEach((m) => Object.freeze(m));
+Object.freeze(GROUP_TITLE_KEYS_BY_CATEGORY);
+Object.values(GROUP_TITLE_DIALECT_KEYS).forEach((m) => Object.freeze(m));
+Object.freeze(GROUP_TITLE_DIALECT_KEYS);
+
 export function groupTitleKey(categoryKey, group, countryCode) {
     categoryKey = resolveDetailCategoryKey(categoryKey);
-    const g = typeof group === "string" ? group : "";
+    const g = typeof group === "string" && group.length <= 64 ? group : "";
     const dialectKey = `${categoryKey}:${g}`;
     const dialect = hasOwn(GROUP_TITLE_DIALECT_KEYS, dialectKey)
         ? GROUP_TITLE_DIALECT_KEYS[dialectKey] : null;
-    if (dialect && typeof countryCode === "string") {
+    if (dialect && typeof countryCode === "string" && countryCode.length <= 8) {
         const cc = countryCode.trim().toUpperCase();
         if (hasOwn(dialect, cc)) return dialect[cc];
     }
@@ -201,7 +233,7 @@ export function allGroupTitleKeys() {
     for (const perCountry of Object.values(GROUP_TITLE_DIALECT_KEYS)) {
         Object.values(perCountry).forEach((k) => keys.add(k));
     }
-    return [...keys];
+    return Object.freeze([...keys]);
 }
 
 /**
@@ -209,16 +241,20 @@ export function allGroupTitleKeys() {
  * stored (km, m², battery %) and localize dates; everything else is
  * the already-resolved spec value. Never invents a value.
  */
-export function formatQuickFactValue(row, lang) {
-    const rawValue = isRecord(row) ? row.value : "";
+export function formatQuickFactValue(rowIn, lang) {
+    const rawValue = isRecord(rowIn) ? fieldOf(rowIn, "value") : "";
+    // Shadow with a plain record so the unit/date branches below read a
+    // getter-safe key without touching their i18n-data lines.
+    const row = { key: isRecord(rowIn) ? fieldOf(rowIn, "key") : undefined };
     const value = (typeof rawValue === "string"
-        || (typeof rawValue === "number" && Number.isFinite(rawValue)))
-        ? String(rawValue) : "";
+        ? rawValue.slice(0, 512)
+        : (typeof rawValue === "number" && Number.isFinite(rawValue))
+            ? String(rawValue) : "");
     // Arabic-Indic / Persian digits stored by sellers still format.
     const ascii = value.replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)) // i18n-data: digit alphabet
         .replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)); // i18n-data: digit alphabet
     const plain = ascii.trim().replace(/,/g, "");
-    const num = /^-?(\d+(\.\d+)?|\.\d+)$/.test(plain) ? Number(plain) : NaN;
+    const num = plain.length <= 32 && /^-?(\d+(\.\d+)?|\.\d+)$/.test(plain) ? Number(plain) : NaN;
     const ar = lang === "ar";
     // Out-of-range stored values stay raw rather than gaining a unit
     // that makes them look measured (battery 850%, negative km).

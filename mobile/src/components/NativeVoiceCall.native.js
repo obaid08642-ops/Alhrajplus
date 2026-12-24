@@ -13,6 +13,92 @@ import {
   setNativeCallSpeaker,
   showOutgoingNativeCall,
 } from "../calls/nativeCallSystem";
+// --- watch-0512 hardening helpers (correct-data behaviour preserved) ---
+const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const arrOf = (v) => (Array.isArray(v) ? v : []);
+const textOf = (v, cap = 200) => (typeof v === "string" || typeof v === "number"
+  ? String(v).replace(/[\u0000-\u001F\u007F]/g, " ").slice(0, cap) : "");
+const finiteOf = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const clampOf = (v, lo, hi) => Math.min(hi, Math.max(lo, finiteOf(v, lo)));
+const countOf = (v) => Math.round(clampOf(v, 0, 1000000000));
+const pctOf = (v) => Math.round(clampOf(v, 0, 100));
+const moneyOf = (v) => { const n = Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 1000000000000) : null; };
+const idOf = (v) => { const s = textOf(v, 128).trim(); return s && !/[\s/\\?#]/.test(s) ? s : ""; };
+const encId = (v) => encodeURIComponent(idOf(v));
+const langOf = (v) => (["ar","en","fr","tr","hi","ur","bn","auto"].includes(v) ? v : "ar"); // language whitelist
+const dateTextOf = (v) => { // invalid date: no display
+  if (!v) return ""; const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString();
+};
+const dateTimeTextOf = (v) => { // invalid date: no display
+  if (!v) return ""; const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString();
+};
+const rowsOf = (v, key = "id") => { // non-array/null-row/duplicate/missing-id sanitization
+  const seen = new Set(); const out = [];
+  for (const row of arrOf(v)) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const k = idOf(row[key]);
+    if (!k || seen.has(k)) continue; seen.add(k);
+    out.push(row); if (out.length >= 500) break;
+  }
+  return out;
+};
+const stringsOf = (v, cap = 128) => { // deduped capped string list
+  const seen = new Set(); const out = [];
+  for (const x of arrOf(v)) { const s = textOf(x, cap).trim();
+    if (s && !seen.has(s)) { seen.add(s); out.push(s); } if (out.length >= 100) break; }
+  return out;
+};
+const tOf = (fn) => (typeof fn === "function"
+  ? (s) => { try { const r = fn(s); return typeof r === "string" ? r : textOf(s, 500); } catch { return textOf(s, 500); } }
+  : (s) => textOf(s, 500));
+const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
+const knownLabelOf = (map, key, fallback = "") => // whitelist: unknown never rendered raw
+  (Object.prototype.hasOwnProperty.call(recOf(map), key) ? textOf(map[key], 200) : fallback);
+const paletteOf = (p) => ({ bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
+  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
+  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryHover: "#0F766E",
+  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
+  success: "#059669", ...recOf(p) });
+const insetsOf = (v) => { const r = recOf(v); return {
+  top: clampOf(r.top, 0, 200), bottom: clampOf(r.bottom, 0, 200),
+  left: clampOf(r.left, 0, 200), right: clampOf(r.right, 0, 200) }; };
+const safeParse = (v, fallback) => { // corrupt storage: fallback, never throw
+  try { const r = JSON.parse(textOf(v, 2000000) || "null"); return r ?? fallback; }
+  catch { return fallback; }
+};
+const detailOf = (e) => textOf(recOf(recOf(recOf(e).response).data).detail, 500); // safe error, no raw e.response
+const detailRecOf = (e) => recOf(recOf(recOf(recOf(e).response).data).detail);
+const statusOf = (e) => countOf(recOf(recOf(e).response).status);
+const urlOf = (v) => { // scheme whitelist: unknown never opened raw
+  const u = textOf(v, 2048).trim();
+  return /^(https?:\/\/|tel:|mailto:)/i.test(u) ? u : "";
+};
+const safeOpen = (linking, v) => {
+  const u = urlOf(v); if (!u) return Promise.resolve(false);
+  try { return Promise.resolve(linking?.openURL?.(u)).then(() => true).catch(() => false); }
+  catch { return Promise.resolve(false); }
+};
+// double-tap guard: same action key inside the window is dropped
+const lastTapAt = new Map();
+const tapGuard = (key, ms = 600) => {
+  const now = Date.now();
+  if (now - (lastTapAt.get(key) || 0) < ms) return false;
+  lastTapAt.set(key, now); return true;
+};
+let lastNavAt = 0; let lastNavKey = "";
+const goNav = (navigation, route, params) => { // route whitelist + double-tap nav guard
+  if (!NAV_ROUTES.includes(route)) return;
+  const now = Date.now(); const k = route + JSON.stringify(recOf(params));
+  if (k === lastNavKey && now - lastNavAt < 600) return;
+  lastNavKey = k; lastNavAt = now;
+  try { navigation?.navigate?.(route, params); } catch {}
+};
+
+const NAV_ROUTES = [];
+
 
 const DEFAULT_ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
 
@@ -51,7 +137,18 @@ export default function NativeVoiceCall({
   onAcceptIncoming,
   onRejectIncoming,
 }) {
-  const { t } = useI18n();
+  const t = tOf(recOf(useI18n()).t);
+  visible = visible === true; video = video === true;
+  role = role === "receiver" ? "receiver" : "caller"; // role whitelist
+  to = idOf(to); convoId = idOf(convoId); callId = idOf(callId);
+  name = textOf(name, 120); incomingAccepted = incomingAccepted === true;
+  signalingEvents = arrOf(signalingEvents)
+    .filter((e) => e && typeof e === "object" && !Array.isArray(e)).slice(0, 200);
+  onSignal = fnOf(onSignal); onClose = fnOf(onClose);
+  onAcceptIncoming = fnOf(onAcceptIncoming);
+  onRejectIncoming = fnOf(onRejectIncoming);
+  const acceptOnce = () => { if (tapGuard("voice-accept")) onAcceptIncoming(); };
+  const rejectOnce = () => { if (tapGuard("voice-reject")) onRejectIncoming(); };
   const peerRef = useRef(null);
   const streamRef = useRef(null);
   const pendingIceRef = useRef([]);
@@ -85,7 +182,9 @@ export default function NativeVoiceCall({
 
   const emit = useCallback((type, data = {}) => {
     if (!to || !convoId || !callId) return;
-    onSignal?.(signalPayload(type, to, convoId, callId, data));
+    if (!["call_invite", "call_offer", "call_answer", "call_ice",
+      "call_hangup", "call_reject"].includes(type)) return; // signal whitelist
+    onSignal(signalPayload(type, to, convoId, callId, recOf(data)));
   }, [callId, convoId, onSignal, to]);
 
   const stopMedia = useCallback(() => {
@@ -115,7 +214,7 @@ export default function NativeVoiceCall({
     stopMedia();
     resetAudioMode();
     setState("ended");
-    onClose?.({ signalAlreadySent: notify });
+    onClose({ signalAlreadySent: notify === true });
   }, [callId, emit, onClose, resetAudioMode, stopMedia]);
 
   const flushPendingIce = useCallback(async () => {
@@ -129,7 +228,8 @@ export default function NativeVoiceCall({
 
   const acceptOffer = useCallback(async (offer) => {
     const peer = peerRef.current;
-    if (!peer || !offer || role !== "receiver") return;
+    offer = recOf(offer);
+    if (!peer || typeof offer.sdp !== "string" || !offer.sdp || role !== "receiver") return;
     // ICE-restart renegotiation arrives with a remoteDescription already
     // set; only a stable-state duplicate offer is ignored.
     if (peer.remoteDescription && peer.signalingState === "stable"
@@ -147,7 +247,10 @@ export default function NativeVoiceCall({
   }, [emit, flushPendingIce, role]);
 
   const consumeSignal = useCallback(async (event) => {
-    if (!event || event.call_id !== callId) return false;
+    event = recOf(event);
+    if (!event.call_id || event.call_id !== callId) return false;
+    if (!["call_offer", "call_answer", "call_ice", "call_reject",
+      "call_hangup", "call_invite"].includes(event.type)) return true; // unknown signal dropped
     const peer = peerRef.current;
     if (!peer) return false;
     if (event.type === "call_offer") {
@@ -157,16 +260,17 @@ export default function NativeVoiceCall({
     if (event.type === "call_answer" && role === "caller"
         && (!peer.remoteDescription || peer.signalingState === "have-local-offer")) {
       try {
-        await peer.setRemoteDescription(new RTCSessionDescription(event.data));
+        if (typeof recOf(event.data).sdp !== "string") return true;
+        await peer.setRemoteDescription(new RTCSessionDescription(recOf(event.data)));
         await flushPendingIce();
         setState("connecting");
       } catch (_) { setState("failed"); }
       return true;
     }
     if (event.type === "call_ice" && event.data) {
-      if (!peer.remoteDescription) pendingIceRef.current.push(event.data);
+      if (!peer.remoteDescription) { if (pendingIceRef.current.length < 100) pendingIceRef.current.push(recOf(event.data)); } // ICE queue cap
       else {
-        try { await peer.addIceCandidate(new RTCIceCandidate(event.data)); } catch (_) {}
+        try { await peer.addIceCandidate(new RTCIceCandidate(recOf(event.data))); } catch (_) {}
       }
       return true;
     }
@@ -189,7 +293,7 @@ export default function NativeVoiceCall({
     (async () => {
       for (const event of signalingEvents) {
         if (cancelled || !event || event.call_id !== callId) continue;
-        const key = event._nativeSignalId || `${event.type}:${event.call_id}:${JSON.stringify(event.data || {})}`;
+        const key = textOf(event._nativeSignalId, 128) || textOf(`${event.type}:${event.call_id}:${JSON.stringify(recOf(event.data))}`, 2000);
         if (processedSignalsRef.current.has(key)) continue;
         const consumed = await consumeSignal(event);
         if (consumed) processedSignalsRef.current.add(key);
@@ -213,22 +317,25 @@ export default function NativeVoiceCall({
     (async () => {
       try {
         const { data } = await api.get("/voice/ice-servers");
-        const iceServers = Array.isArray(data?.ice_servers) && data.ice_servers.length
-          ? data.ice_servers
-          : DEFAULT_ICE_SERVERS;
+        const iceServers = arrOf(recOf(data).ice_servers)
+          .filter((r) => r && typeof r === "object" && !Array.isArray(r))
+          .map((r) => ({ ...r, urls: stringsOf(Array.isArray(r.urls) ? r.urls : [r.urls], 512)
+            .filter((u) => /^(stun|turn|turns):/i.test(u)) }))
+          .filter((r) => r.urls.length).slice(0, 10);
+        const safeIceServers = iceServers.length ? iceServers : DEFAULT_ICE_SERVERS;
         if (!active) return;
-        setRelayConfigured(data?.relay_configured === true);
-        setIceResponse(data || null);
+        setRelayConfigured(recOf(data).relay_configured === true);
+        setIceResponse(recOf(data));
         await setAudioModeAsync({
           allowsRecording: true,
           playsInSilentMode: true,
           ...(Platform.OS === "android" ? { shouldRouteThroughEarpiece: false } : {}),
         });
-        const peer = new RTCPeerConnection({ iceServers });
+        const peer = new RTCPeerConnection({ iceServers: safeIceServers });
         peerRef.current = peer;
         setPeerReady(true);
         peer.ontrack = (event) => {
-          const [remote] = event.streams || [];
+          const [remote] = arrOf(recOf(event).streams);
           if (remote?.toURL) setRemoteStreamUrl(remote.toURL());
         };
         peer.onicecandidate = ({ candidate }) => {
@@ -258,12 +365,12 @@ export default function NativeVoiceCall({
         };
         const stream = await mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: "user" } : false });
         if (!active) {
-          stream.getTracks().forEach(track => track.stop());
+          arrOf(stream?.getTracks?.()).forEach(track => { try { track?.stop?.(); } catch (_) {} });
           return;
         }
         streamRef.current = stream;
         if (video && stream.toURL) setLocalStreamUrl(stream.toURL());
-        stream.getTracks().forEach(track => peer.addTrack(track, stream));
+        arrOf(stream?.getTracks?.()).slice(0, 8).forEach(track => peer.addTrack(track, stream));
 
         if (role === "caller") {
           showOutgoingNativeCall({ callId, calleeName: name, handle: "Haraj Plus", labels: nativeCallLabels }).catch(() => {});
@@ -291,7 +398,7 @@ export default function NativeVoiceCall({
 
   useEffect(() => {
     if (state !== "connected" && state !== "reconnecting") return undefined;
-    const timer = setInterval(() => setElapsedSeconds(seconds => seconds + 1), 1000);
+    const timer = setInterval(() => setElapsedSeconds(seconds => Math.min(countOf(seconds) + 1, 86400)), 1000);
     return () => clearInterval(timer);
   }, [state]);
 
@@ -307,14 +414,14 @@ export default function NativeVoiceCall({
         let loss = null; let jitter = null; let rtt = null;
         const rows = typeof stats.forEach === "function" ? [] : (stats || []);
         if (typeof stats.forEach === "function") stats.forEach(r => rows.push(r));
-        rows.forEach(r => {
+        rows.slice(0, 500).forEach(rawRow => { const r = recOf(rawRow);
           if (r.type === "inbound-rtp" && (r.kind === "audio" || r.mediaType === "audio")) {
-            const total = (r.packetsLost || 0) + (r.packetsReceived || 0);
-            if (total > 0) loss = ((r.packetsLost || 0) / total) * 100;
-            if (typeof r.jitter === "number") jitter = r.jitter * 1000;
+            const total = countOf(r.packetsLost) + countOf(r.packetsReceived);
+            if (total > 0) loss = pctOf((countOf(r.packetsLost) / total) * 100);
+            if (typeof r.jitter === "number") jitter = clampOf(r.jitter * 1000, 0, 100000);
           }
           if (r.type === "candidate-pair" && r.state === "succeeded"
-              && typeof r.currentRoundTripTime === "number") rtt = r.currentRoundTripTime * 1000;
+              && typeof r.currentRoundTripTime === "number") rtt = clampOf(r.currentRoundTripTime * 1000, 0, 100000);
         });
         if (!cancelled) setQuality(classifyCallQuality(loss, jitter, rtt));
       } catch (_) {}
@@ -325,6 +432,7 @@ export default function NativeVoiceCall({
   }, [state]);
 
   const toggleMute = () => {
+    if (!tapGuard("voice-mute", 400)) return; // double-tap guard
     const nextMuted = !muted;
     streamRef.current?.getAudioTracks?.().forEach(track => { track.enabled = !nextMuted; });
     setNativeCallMuted(callId, nextMuted);
@@ -332,17 +440,20 @@ export default function NativeVoiceCall({
   };
 
   const toggleCamera = () => {
+    if (!tapGuard("voice-camera", 400)) return; // double-tap guard
     const next = !cameraOn;
     streamRef.current?.getVideoTracks?.().forEach(track => { track.enabled = next; });
     setCameraOn(next);
   };
 
   const switchCamera = () => {
+    if (!tapGuard("voice-switch", 400)) return; // double-tap guard
     const track = streamRef.current?.getVideoTracks?.()[0];
     try { track?._switchCamera?.(); setFacing(facing === "user" ? "environment" : "user"); } catch (_) {}
   };
 
   const toggleSpeaker = () => {
+    if (!tapGuard("voice-speaker", 400)) return; // double-tap guard
     const next = !speakerEnabled;
     setSpeakerEnabled(next);
     setNativeCallSpeaker(callId, next);
@@ -376,8 +487,8 @@ export default function NativeVoiceCall({
           iceResponse={iceResponse}
           localStreamUrl={localStreamUrl}
           remoteStreamUrl={remoteStreamUrl}
-          onAccept={onAcceptIncoming}
-          onReject={onRejectIncoming}
+          onAccept={acceptOnce}
+          onReject={rejectOnce}
           onHangup={() => closeLocal(true)}
           onToggleMute={toggleMute}
           onToggleCamera={toggleCamera}
@@ -408,13 +519,13 @@ export default function NativeVoiceCall({
         <View style={styles.avatar}><Text style={styles.avatarText}>{(name || "?").trim().slice(0, 1).toUpperCase()}</Text></View>
       </View>
       <Text style={styles.name} numberOfLines={2}>{name || t("مكالمة صوتية")}</Text>
-      <Text style={styles.status}>{status}</Text>
+      <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text>
       {!isIncomingPending && (state === "connected" || state === "reconnecting") && <View style={styles.badge}><View style={[styles.dot, { backgroundColor: quality === "poor" ? "#F87171" : quality === "fair" ? "#FBBF24" : "#35E39E" }]} /><Text style={styles.badgeText}>{t("اتصال محمي")} · {quality === "poor" ? t("جودة الاتصال ضعيفة") : quality === "fair" ? t("جودة الاتصال متوسطة") : t("جودة الاتصال جيدة")}</Text></View>}
       {isIncomingPending ? <View style={styles.incomingControls}>
-        <TouchableOpacity onPress={onAcceptIncoming} style={[styles.incomingControl, styles.acceptControl]} accessibilityRole="button" accessibilityLabel={t("قبول")}>
+        <TouchableOpacity onPress={acceptOnce} style={[styles.incomingControl, styles.acceptControl]} accessibilityRole="button" accessibilityLabel={t("قبول")}>
           <Phone size={28} color="#FFFFFF" /><Text style={styles.controlText}>{t("قبول")}</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={onRejectIncoming} style={[styles.incomingControl, styles.endControl]} accessibilityRole="button" accessibilityLabel={t("رفض")}>
+        <TouchableOpacity onPress={rejectOnce} style={[styles.incomingControl, styles.endControl]} accessibilityRole="button" accessibilityLabel={t("رفض")}>
           <PhoneOff size={28} color="#FFFFFF" /><Text style={styles.controlText}>{t("رفض")}</Text>
         </TouchableOpacity>
       </View> : <>

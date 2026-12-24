@@ -4,20 +4,77 @@
 export const REPLAYABLE_SOCKET_EVENTS = new Set([
   "read", "call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup",
 ]);
-export const SOCKET_QUEUE_TTL_MS = { call: 45000, read: 300000 };
+// Private copy for the policy below: mutating the exported set must
+// never make a non-replayable event (e.g. a message body) replayable.
+const REPLAYABLE = new Set(REPLAYABLE_SOCKET_EVENTS);
+export const SOCKET_QUEUE_TTL_MS = Object.freeze({ call: 45000, read: 300000 });
+export const SOCKET_QUEUE_MAX = 128;
+const MAX_QUEUE_SCAN = 512;
+const MAX_ID_CHARS = 256;
+const MAX_FUTURE_SKEW_MS = 60000;
+
+const fieldOf = (obj, key) => {
+  try { return obj !== null && typeof obj === "object" ? obj[key] : undefined; }
+  catch (_) { return undefined; }
+};
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+// Ids are short strings (or finite numbers from legacy payloads). A
+// bool/object/array must never mint a dedupe key via String() coercion
+// ("true", "[object Object]") that collides unrelated calls.
+const idOf = (value) => {
+  if (typeof value === "string") return value.length <= MAX_ID_CHARS ? value : "";
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+};
+const typeOf = (event) => {
+  const type = fieldOf(event, "type");
+  return typeof type === "string" && REPLAYABLE.has(type) ? type : null;
+};
+const nowOf = (now) => (typeof now === "number" && Number.isFinite(now) && now > 0
+  ? now : Date.now());
+const rowsOf = (queue) => (Array.isArray(queue) ? queue.slice(-MAX_QUEUE_SCAN) : []);
+
+export function isReplayableSocketEvent(event) {
+  return isRecord(event) && typeOf(event) !== null;
+}
+
 export function queuedEventKey(event) {
-  if (event?.type === "call_ice") return null;
-  if (event?.type === "read") return `read:${event.convo_id || ""}`;
-  return `${event?.type || "event"}:${event?.call_id || ""}:${event?.to || ""}`;
+  if (!isRecord(event)) return null;
+  const type = typeOf(event);
+  if (type === null || type === "call_ice") return null;
+  if (type === "read") return `read:${idOf(fieldOf(event, "convo_id"))}`;
+  return `${type}:${idOf(fieldOf(event, "call_id"))}:${idOf(fieldOf(event, "to"))}`;
 }
+
 export function enqueueSocketEvent(queue, obj, now = Date.now()) {
-  if (!REPLAYABLE_SOCKET_EVENTS.has(obj?.type)) return queue;
+  const base = rowsOf(queue);
+  if (!isReplayableSocketEvent(obj)) return Array.isArray(queue) ? queue : base;
   const key = queuedEventKey(obj);
-  const retained = key ? queue.filter((i) => queuedEventKey(i.event) !== key) : queue;
-  return [...retained, { event: obj, at: now }].slice(-128);
+  const retained = key
+    ? base.filter((i) => queuedEventKey(fieldOf(i, "event")) !== key)
+    : base;
+  // Entry frozen; the queue array itself stays mutable because the
+  // caller splices it on reconnect (useChatSocket onopen).
+  return [...retained, Object.freeze({ event: obj, at: nowOf(now) })]
+    .slice(-SOCKET_QUEUE_MAX);
 }
+
 export function drainFreshSocketEvents(queue, now = Date.now()) {
-  return queue
-    .filter(({ event, at }) => now - at <= (event.type === "read" ? SOCKET_QUEUE_TTL_MS.read : SOCKET_QUEUE_TTL_MS.call))
-    .map(({ event }) => event);
+  const at = nowOf(now);
+  const out = [];
+  for (const entry of rowsOf(queue)) {
+    const event = fieldOf(entry, "event");
+    const queuedAt = fieldOf(entry, "at");
+    const type = isRecord(event) ? typeOf(event) : null;
+    // Malformed entries (throwing getters, non-replayable type,
+    // non-finite/far-future stamp) are dropped, never replayed: a
+    // future stamp used to satisfy now-at<=TTL for its whole offset.
+    if (type === null || typeof queuedAt !== "number"
+        || !Number.isFinite(queuedAt) || queuedAt > at + MAX_FUTURE_SKEW_MS) {
+      continue;
+    }
+    const ttl = type === "read" ? SOCKET_QUEUE_TTL_MS.read : SOCKET_QUEUE_TTL_MS.call;
+    if (at - queuedAt <= ttl) out.push(event);
+  }
+  return out.slice(-SOCKET_QUEUE_MAX);
 }
