@@ -56,7 +56,11 @@ export function cardWidthFor(width, columns, options) {
   const padding = clampOf(fieldOf(options, "padding"), 0, 200, 12);
   const w = clampOf(width, 0, 100000, 0);
   const cols = Math.round(clampOf(columns, 1, 12, columnsForWidth(w)));
-  return Math.max(120, Math.floor((w - padding * 2 - gap * (cols - 1)) / cols));
+  const fit = Math.floor((w - padding * 2 - gap * (cols - 1)) / cols);
+  // The 120px floor overflowed narrow panes (split-screen/foldable
+  // at ~240dp: 2 columns fit 103px each, but 120px cards totalled
+  // 274px and clipped). Never return a card wider than its column.
+  return fit >= 120 ? fit : Math.max(1, fit);
 }
 export function clampFabPosition(pos, options) {
   // Every dimension is a clamped finite number and pos/options getters
@@ -68,13 +72,19 @@ export function clampFabPosition(pos, options) {
   const margin = clampOf(fieldOf(options, "margin"), 0, 512, 16);
   const top = clampOf(fieldOf(options, "top"), 0, 10000, 80);
   const bottom = clampOf(fieldOf(options, "bottom"), 0, 10000, 160);
-  const maxX = Math.max(margin, width - size - margin);
-  const maxY = Math.max(top, height - size - bottom);
+  // On a pane narrower/shorter than the FAB plus margins, the old
+  // max(margin, ...) pinned it partly off-screen; clamp inside.
+  const maxX = width - size - margin >= margin
+    ? width - size - margin
+    : Math.max(0, width - size);
+  const maxY = height - size - bottom >= top
+    ? height - size - bottom
+    : Math.max(0, Math.min(top, height - size));
   const rawX = fieldOf(pos, "x");
   const rawY = fieldOf(pos, "y");
   return Object.freeze({
-    x: Math.min(Math.max(margin, finiteOf(rawX, maxX)), maxX),
-    y: Math.min(Math.max(top, finiteOf(rawY, maxY)), maxY),
+    x: Math.min(Math.max(Math.min(margin, maxX), finiteOf(rawX, maxX)), maxX),
+    y: Math.min(Math.max(Math.min(top, maxY), finiteOf(rawY, maxY)), maxY),
   });
 }
 

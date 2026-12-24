@@ -45,12 +45,20 @@ export function sanitizeFeatureFlags(raw) {
 
 let flagsInFlight = null;
 
+// A fetch that never settles (dead connection at cold start, hung
+// proxy) used to wedge flagsInFlight forever: every later mount
+// joined the same dead promise, so server flags -- including a
+// legal-gated flag being turned OFF server-side -- could never
+// arrive for the life of the process. Bound the wait; on timeout
+// the caller degrades to defaults and the next mount refetches.
+export const FEATURE_FLAGS_FETCH_TIMEOUT_MS = 8000;
+
 function fetchFeatureFlags() {
   // Every mounted consumer used to fire its own request on the same
   // screen mount. Share one in-flight fetch; once it settles the next
   // mount refetches, so flag changes still arrive.
   if (!flagsInFlight) {
-    flagsInFlight = Promise.resolve()
+    const request = Promise.resolve()
       .then(() => getFeatureFlags())
       .then((payload) => {
         try {
@@ -59,8 +67,24 @@ function fetchFeatureFlags() {
           return undefined;
         }
       });
-    const clear = () => { flagsInFlight = null; };
-    flagsInFlight.then(clear, clear);
+    let timer = null;
+    const bounded = Promise.race([
+      request,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(undefined),
+          FEATURE_FLAGS_FETCH_TIMEOUT_MS);
+        // Node/test runtimes: never keep the process alive for flags.
+        if (timer && typeof timer.unref === "function") timer.unref();
+      }),
+    ]);
+    flagsInFlight = bounded;
+    const clear = () => {
+      if (timer) clearTimeout(timer);
+      // Identity check: a late settle of a timed-out request must
+      // not clear a newer fetch that replaced it.
+      if (flagsInFlight === bounded) flagsInFlight = null;
+    };
+    bounded.then(clear, clear);
   }
   return flagsInFlight;
 }

@@ -60,10 +60,20 @@ export function validatePhone(rawPhone, countryCode = "SA") {
     // when what remains is a valid national length.
     // Exactly one international prefix: "0000..." is malformed, not a
     // number to keep normalizing until it happens to validate.
+    // "+0..." / "000..." is not a dialable international number (no
+    // country code starts with 0), yet "+0512345678" validated as a
+    // Saudi national number. National trunk form stays valid only
+    // without an international prefix.
+    const intlPrefix = /^\s*\+/.test(raw) || digits.startsWith("00");
     if (digits.startsWith("00")) digits = digits.slice(2);
+    if (intlPrefix && digits.startsWith("0")) digits = "0";
     if (rule && digits.startsWith(rule.dial)
         && rule.len.includes(digits.length - rule.dial.length)) {
         digits = digits.slice(rule.dial.length);
+        // "+966 0512345678" mixes dial code with national trunk 0;
+        // it is not a real subscriber number and the backend would
+        // store a normalized form that never matches the user.
+        if (digits.startsWith("0")) digits = "0";
     }
     if (!rule) {
         // Fallback: 6-15 digits per ITU E.164 baseline. An E.164
