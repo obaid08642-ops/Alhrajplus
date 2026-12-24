@@ -27,7 +27,8 @@ function localToday() {
 // wrong-typed values) must degrade per-field, never crash a screen;
 // callbacks/api/navigation/alerts are best-effort, lists bounded.
 const safeGet = (o, k) => { try { return o == null ? undefined : o[k]; } catch { return undefined; } };
-const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const safeIsArray = (v) => { try { return Array.isArray(v); } catch { return false; } };
+const recOf = (v) => { try { return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
 const strOf = (v, max = 500) => (typeof v === "string" ? v.slice(0, max)
     : (typeof v === "number" && Number.isFinite(v) ? String(v).slice(0, max) : ""));
 const idOf = (v) => strOf(v, 128) || "0";
@@ -41,7 +42,7 @@ const clampOf = (v, lo, hi, fallback = null) => {
     return n == null ? fallback : Math.min(hi, Math.max(lo, n));
 };
 const listOf = (v, scan = 200, show = 50) => {
-    if (!Array.isArray(v)) return [];
+    if (!safeIsArray(v)) return [];
     let len = 0;
     try { len = Math.min(v.length, scan); } catch { return []; }
     const out = [];
@@ -101,7 +102,13 @@ const spreadOf = (v) => {
     const src = recOf(v); const out = {};
     let keys = [];
     try { keys = Object.keys(src).slice(0, 200); } catch { return out; }
-    for (const k of keys) out[k] = safeGet(src, k);
+    for (const k of keys) {
+        try {
+            Object.defineProperty(out, k, {
+                value: safeGet(src, k), enumerable: true,
+                writable: true, configurable: true });
+        } catch { /* skip hostile key */ }
+    }
     return out;
 };
 const boundedSetter = (setter, max) => (v) => {
@@ -172,14 +179,14 @@ export function Novel3Hub(props) {
     const out = outRaw && typeof outRaw === "object" ? outRaw : null;
     const setOut = (v) => safeSet(setOutRaw, v);
     const season = seasonRaw && typeof seasonRaw === "object"
-        && !Array.isArray(seasonRaw) ? seasonRaw : null;
+        && !safeIsArray(seasonRaw) ? seasonRaw : null;
     const setSeason = (v) => safeSet(setSeasonRaw, v);
     const setMissions = (v) => safeSet(setMissionsRaw, v);
     const setRenewals = (v) => safeSet(setRenewalsRaw, v);
     const guardText = strOf(guardTextRaw, 5000);
     const setGuardText = boundedSetter(setGuardTextRaw, 5000);
     const guard = guardRaw && typeof guardRaw === "object"
-        && !Array.isArray(guardRaw) ? guardRaw : null;
+        && !safeIsArray(guardRaw) ? guardRaw : null;
     const setGuard = (v) => safeSet(setGuardRaw, v);
     const hold = clampOf(holdRaw, 0, 3600, 0);
     const setHold = (v) => safeSet(setHoldRaw, clampOf(v, 0, 3600, 0));
@@ -205,11 +212,13 @@ export function Novel3Hub(props) {
     const setEvidence = boundedSetter(setEvidenceRaw, 256);
     const busyRef = useRef({});
     const once = (key, fn) => async () => {
-        const bag = recOf(busyRef.current);
-        if (bag[key]) return;
-        bag[key] = true; busyRef.current = bag;
+        const bag = busyRef.current instanceof Map
+            ? busyRef.current : new Map();
+        busyRef.current = bag;
+        if (bag.get(key)) return;
+        bag.set(key, true);
         try { await fn(); } catch { /* best-effort */ }
-        finally { bag[key] = false; }
+        finally { bag.set(key, false); }
     };
     const fail = useCallback((e) => alertOf(
         errOf(detailOf(e), t("تعذر تنفيذ الإجراء"))),
@@ -220,7 +229,7 @@ export function Novel3Hub(props) {
         reqOf("get", "/market/season")
             .then((res) => {
                 const d = safeGet(res, "data");
-                setSeason(d && typeof d === "object" && !Array.isArray(d)
+                setSeason(d && typeof d === "object" && !safeIsArray(d)
                     ? d : null);
             }).catch(() => {});
         reqOf("get", "/missions")
@@ -332,7 +341,7 @@ export function Novel3Hub(props) {
             const res = await reqOf("post", "/chat/guardian/check",
                 { text: guardText });
             const d = safeGet(res, "data");
-            const clean = d && typeof d === "object" && !Array.isArray(d)
+            const clean = d && typeof d === "object" && !safeIsArray(d)
                 ? d : null;
             setGuard(clean);
             if (safeGet(clean, "risk")) {

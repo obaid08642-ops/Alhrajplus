@@ -25,7 +25,8 @@ import {
 // wrong-typed values) must degrade per-field, never crash a screen;
 // callbacks/api/navigation/alerts are best-effort, lists bounded.
 const safeGet = (o, k) => { try { return o == null ? undefined : o[k]; } catch { return undefined; } };
-const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const safeIsArray = (v) => { try { return Array.isArray(v); } catch { return false; } };
+const recOf = (v) => { try { return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
 const strOf = (v, max = 500) => (typeof v === "string" ? v.slice(0, max)
     : (typeof v === "number" && Number.isFinite(v) ? String(v).slice(0, max) : ""));
 const idOf = (v) => strOf(v, 128) || "0";
@@ -39,7 +40,7 @@ const clampOf = (v, lo, hi, fallback = null) => {
     return n == null ? fallback : Math.min(hi, Math.max(lo, n));
 };
 const listOf = (v, scan = 200, show = 50) => {
-    if (!Array.isArray(v)) return [];
+    if (!safeIsArray(v)) return [];
     let len = 0;
     try { len = Math.min(v.length, scan); } catch { return []; }
     const out = [];
@@ -99,7 +100,13 @@ const spreadOf = (v) => {
     const src = recOf(v); const out = {};
     let keys = [];
     try { keys = Object.keys(src).slice(0, 200); } catch { return out; }
-    for (const k of keys) out[k] = safeGet(src, k);
+    for (const k of keys) {
+        try {
+            Object.defineProperty(out, k, {
+                value: safeGet(src, k), enumerable: true,
+                writable: true, configurable: true });
+        } catch { /* skip hostile key */ }
+    }
     return out;
 };
 const boundedSetter = (setter, max) => (v) => {
@@ -355,7 +362,7 @@ export function ReserveActionMobile(props) {
         busyRef.current = true;
         safeSet(setBusy, true);
         try {
-            await reqOf("post", `/listings/${listingId}/reserve-request`, {
+            await reqOf("post", `/listings/${encodeURIComponent(listingId)}/reserve-request`, {
                 hold_hours: clampOf(cleanHours, 1, 720, 24),
                 message: cleanMessage,
             });
@@ -442,7 +449,7 @@ export function RentalActionMobile(props) {
         busyRef.current = true;
         safeSet(setBusy, true);
         try {
-            await reqOf("post", `/listings/${listingId}/rental-requests`, {
+            await reqOf("post", `/listings/${encodeURIComponent(listingId)}/rental-requests`, {
                 start_date: cleanStart, end_date: cleanEnd,
                 message: cleanMessage,
             });
@@ -537,7 +544,7 @@ export function BundleActionMobile(props) {
     useEffect(() => {
         if (!isOpen || rows) return undefined;
         let active = true;
-        reqOf("get", `/sellers/${sellerId}/listings`, {
+        reqOf("get", `/sellers/${encodeURIComponent(sellerId)}/listings`, {
             params: { limit: 20 },
         }).then((res) => {
             if (!active) return;
@@ -716,7 +723,7 @@ export function DealConfirmActionMobile(props) {
         safeSet(setBusy, true);
         try {
             await reqOf("post",
-                `/listings/${listingId}/deal-confirmation`, {
+                `/listings/${encodeURIComponent(listingId)}/deal-confirmation`, {
                     counterparty_id: isOwner
                         ? cleanBuyerId.trim() : sellerId,
                     final_price: clampOf(cleanPrice,
@@ -820,7 +827,7 @@ export function AuctionRoomPanelMobile(props) {
                 text: strOf(safeGet(r, "text"), 300) };
         });
     const load = useCallback(() => {
-        reqOf("get", `/auctions/${listingId}/room`).then((res) => {
+        reqOf("get", `/auctions/${encodeURIComponent(listingId)}/room`).then((res) => {
             if (!aliveRef.current) return;
             const data = recOf(safeGet(res, "data"));
             safeSet(setRoom, recOf(safeGet(data, "room")));
@@ -836,7 +843,7 @@ export function AuctionRoomPanelMobile(props) {
         if (user) {
             const ping = () => {
                 reqOf("post",
-                    `/auctions/${listingId}/room/presence`, {})
+                    `/auctions/${encodeURIComponent(listingId)}/room/presence`, {})
                     .catch(() => {});
             };
             ping();
@@ -854,7 +861,7 @@ export function AuctionRoomPanelMobile(props) {
         busyRef.current = true;
         safeSet(setBusy, true);
         try {
-            await reqOf("post", `/auctions/${listingId}/room/messages`, {
+            await reqOf("post", `/auctions/${encodeURIComponent(listingId)}/room/messages`, {
                 text: cleanDraft.trim().slice(0, 300),
             });
             safeSet(setDraft, "");
@@ -868,7 +875,7 @@ export function AuctionRoomPanelMobile(props) {
         busyRef.current = true;
         safeSet(setBusy, true);
         try {
-            await reqOf("post", `/auctions/${listingId}/room/live`,
+            await reqOf("post", `/auctions/${encodeURIComponent(listingId)}/room/live`,
                 recOf(body));
             load();
         } catch (e) {
