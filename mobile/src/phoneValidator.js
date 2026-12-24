@@ -66,8 +66,13 @@ export function validatePhone(rawPhone, countryCode = "SA") {
         digits = digits.slice(rule.dial.length);
     }
     if (!rule) {
-        // Fallback: 6-15 digits per ITU E.164 baseline.
-        if (digits.length < 6 || digits.length > 15) {
+        // Fallback: 6-15 digits per ITU E.164 baseline. An E.164
+        // number never starts with 0 (no country code does), so a
+        // national-format number for an unsupported country
+        // ("0612345678") or "+0..." is rejected instead of being
+        // normalized into a dialable-looking string with no country
+        // code that the backend would store as-is.
+        if (digits.length < 6 || digits.length > 15 || digits.startsWith("0")) {
             return { ok: false, error: "رقم غير صحيح" };
         }
         return { ok: true, normalized: digits };

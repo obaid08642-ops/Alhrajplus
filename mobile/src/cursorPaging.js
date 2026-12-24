@@ -110,8 +110,14 @@ export function nextListingPageParams(options) {
     const cursor = cleanCursor(safeGet(opts, "cursor"));
     if (cursor && cursorSortSupported(safeGet(opts, "sort"))) return { limit, cursor };
     const fetched = safeGet(opts, "page");
-    if (fetched === 0) return { limit, page: 1 };
-    return { limit, page: Math.max(1, cleanCount(fetched, 1)) + 1 };
+    // Only a real non-negative integer page count advances the feed.
+    // A corrupt count (negative, fractional, string) used to resolve
+    // to page 2, silently skipping page 1's remainder; restarting at
+    // page 1 is safe because appendUniqueById de-duplicates overlap.
+    if (typeof fetched !== "number" || !Number.isInteger(fetched) || fetched < 0) {
+        return { limit, page: 1 };
+    }
+    return { limit, page: Math.min(MAX_COUNT, fetched) + 1 };
 }
 
 // Append a page without duplicating ids already shown (offset pages
@@ -128,10 +134,18 @@ export function appendUniqueById(prev, next) {
             || typeof id === "boolean" ? String(id) : null;
     };
     const seen = new Set();
-    for (const it of before) {
+    // De-duplicate the existing rows too, first occurrence wins: a
+    // prev list that already carried duplicate ids (double append,
+    // restored state) kept them forever, so FlatList keys stayed
+    // non-unique despite this helper's contract. Id-less rows are
+    // kept as-is (nothing safe to key them by).
+    const kept = before.filter((it) => {
         const key = keyOf(it);
-        if (key != null) seen.add(key);
-    }
+        if (key == null) return true;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
     const fresh = incoming.filter((it) => {
         const key = keyOf(it);
         if (key == null) return true;
@@ -139,7 +153,7 @@ export function appendUniqueById(prev, next) {
         seen.add(key); // duplicates inside one page stay unique too
         return true;
     });
-    return [...before, ...fresh];
+    return [...kept, ...fresh];
 }
 
 // ---- Job applications cursor paging -----------------------------------
@@ -158,7 +172,13 @@ export function applicationPageState(data, options) {
     }
     const items = safeItems(safeGet(data, "items"));
     const nextCursor = cleanCursor(safeGet(data, "next_cursor"));
-    return { items, nextCursor, hasMore: Boolean(items.length && nextCursor) };
+    // A full object page with no cursor (older backend shape, or a
+    // cursor the cleaner rejected as corrupt) still has a next page
+    // via offset -- applicationPageParams sends offset>0 then. The
+    // old rule ended the feed here, silently truncating applications
+    // at the first 50. A short page ends it, as with listings.
+    const hasMore = Boolean(items.length && (nextCursor || items.length >= limit));
+    return { items, nextCursor, hasMore };
 }
 
 // First page opts into cursor mode; later pages pass the opaque

@@ -21,12 +21,17 @@ export function normalizeForHighlight(text) {
   for (const ch of (typeof text === "string" ? text : "")) {
     const code = ch.codePointAt(0);
     if ((code >= 0x064b && code <= 0x0652) || code === 0x0670 || code === 0x0640) continue;
+    // Combining dot above: "İ".toLowerCase() is "i" + U+0307, so a
+    // plain "istanbul" query never matched "İstanbul" (and vice
+    // versa). Drop the mark on both sides; the folded form below
+    // strips it from the expansion too.
+    if (code === 0x0307) continue;
     if (code === 0x00ad || code === 0x061c || code === 0x180e || code === 0x200b
       || code === 0x200e || code === 0x200f || (code >= 0x202a && code <= 0x202e)
       || (code >= 0x2060 && code <= 0x2064) || (code >= 0x2066 && code <= 0x2069)
       || code === 0xfeff) continue;
     const digit = DIGITS.indexOf(ch);
-    out += digit >= 0 ? String(digit % 10) : (LETTER_MAP[ch] || ch.toLowerCase());
+    out += digit >= 0 ? String(digit % 10) : (LETTER_MAP[ch] || ch.toLowerCase()).replace(/\u0307/g, "");
   }
   return out;
 }
