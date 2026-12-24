@@ -1,5 +1,6 @@
 import "react-native-gesture-handler";
 import { OWN_HOSTS, DEEP_LINK_PREFIXES } from "./src/siteConfig";
+import { parseDeepLink } from "./src/deepLink";
 import { installLatinDigitsPolicy } from "./src/latinDigits";
 
 installLatinDigitsPolicy();
@@ -27,7 +28,7 @@ if (typeof global !== "undefined" && global.ErrorUtils && !global.__APP_CRASH_TR
 }
 
 import { useEffect, useRef, useState } from "react";
-import { NavigationContainer, useNavigationContainerRef } from "@react-navigation/native";
+import { NavigationContainer, useNavigationContainerRef, getStateFromPath as defaultGetStateFromPath } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { StatusBar } from "expo-status-bar";
@@ -202,6 +203,16 @@ function Navigation() {
     // Deep-link config so notifications/URLs route to the right screen.
     const linking = {
         prefixes: [Linking.createURL("/"), "harajplus://", ...DEEP_LINK_PREFIXES],
+        getStateFromPath: (path, options) => {
+            const parsed = parseDeepLink(`https://${OWN_HOSTS[0]}/${String(path).replace(/^\/+/, "")}`, OWN_HOSTS);
+            if (parsed.ok) {
+                return { routes: [{ name: parsed.screen, params: parsed.params }] };
+            }
+            if (parsed.reason === "country_conflict" || parsed.reason === "country_unsupported") {
+                return undefined;
+            }
+            return defaultGetStateFromPath(path, options);
+        },
         config: {
             screens: {
                 Main: {

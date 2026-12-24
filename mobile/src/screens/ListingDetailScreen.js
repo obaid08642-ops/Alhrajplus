@@ -377,7 +377,11 @@ export default function ListingDetailScreen({
   })();
   const shareAd = async () => {
     try {
-      let url = `${SITE_URL}/listing/${listing.slug || listing.id}`;
+      // Canonical share URL is country-prefixed: opens the app when
+      // installed (App Links/Universal Links), web listing otherwise.
+      // A bare /listing/ link resolves country by IP and 404s abroad.
+      const shareCc = String(listing.country_code || "").toLowerCase();
+      let url = `${SITE_URL}/${shareCc ? `${shareCc}/` : ""}listing/${listing.slug || listing.id}`;
       if (user) {
         try {
           const clientShareId = `rn_${Date.now()}_${Math.random().toString(36).slice(2)}`;

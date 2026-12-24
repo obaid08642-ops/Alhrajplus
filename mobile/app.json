@@ -29,6 +29,36 @@
         "applinks:alhraj.online",
         "applinks:alhrajplus.com"
       ],
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": [],
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "E174.1"
+            ]
+          }
+        ]
+      },
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "يستخدم التطبيق موقعك لعرض الإعلانات القريبة منك",
         "NSCameraUsageDescription": "يستخدم التطبيق الكاميرا لإضافة صور للإعلانات",
@@ -58,12 +88,14 @@
         "ACCESS_FINE_LOCATION",
         "CAMERA",
         "RECORD_AUDIO",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE",
         "USE_BIOMETRIC",
-        "USE_FINGERPRINT",
         "VIBRATE",
         "POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.USE_FINGERPRINT"
       ],
       "intentFilters": [
         {
@@ -403,6 +435,321 @@
               "scheme": "https",
               "host": "www.alhraj.online",
               "pathPrefix": "/compare"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/sa/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/sa/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/sa/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/ae/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/ae/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/ae/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/kw/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/kw/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/kw/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/qa/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/qa/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/qa/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/bh/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/bh/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/bh/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/om/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/om/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/om/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/eg/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/eg/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/eg/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/sa/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/sa/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/sa/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/ae/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/ae/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/ae/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/kw/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/kw/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/kw/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/qa/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/qa/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/qa/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/bh/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/bh/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/bh/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/om/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/om/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/om/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/eg/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/eg/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/eg/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/sa/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/sa/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/sa/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/ae/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/ae/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/ae/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/kw/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/kw/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/kw/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/qa/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/qa/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/qa/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/bh/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/bh/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/bh/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/om/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/om/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/om/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/eg/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/eg/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/eg/city/"
             }
           ]
         }
