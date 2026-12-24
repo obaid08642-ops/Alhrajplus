@@ -1,19 +1,85 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ShieldCheck, Star } from "lucide-react";
-import { toast } from "sonner";
-import api, { formatApiError } from "@/lib/api";
+import { toast as rawToast } from "sonner";
+import api, { formatApiError as rawFormatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
-import { tr } from "@/contexts/I18nContext";
+import { tr as rawTr } from "@/contexts/I18nContext";
 import {
     BLIND_RATING_STATUS_LABELS, LICENCE_TYPE_LABELS,
     SELLER_OFFER_STATUS_LABELS, SERIOUSNESS_EVENT_LABELS,
     SERIOUSNESS_LEVEL_LABELS, TRANSPARENCY_METRIC_LABELS,
     VERIFICATION_LEVEL_LABELS, VERIFICATION_STATUS_LABELS,
-    VERIFICATION_TIER_LABELS, labelOf,
+    VERIFICATION_TIER_LABELS, labelOf as rawLabelOf,
 } from "@/lib/trustSweep";
-import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
+
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function safeNum(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; } catch (_) { return 0; } }
+function safeSigned(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; const n = Number(v); return Number.isFinite(n) ? Math.max(-max, Math.min(n, max)) : 0; } catch (_) { return 0; } }
+function safeInt(v, max = 1e9) { return Math.floor(safeNum(v, max)); }
+function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null; } catch (_) { return null; } }
+function safeKey(v) { try { const s = typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : ""; } catch (_) { return ""; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+function safeUrl(v) { try { const s = safeStr(v, 2048).trim(); if (!s || /[\s\\]/.test(s)) return ""; if (s.startsWith("/") && !s.startsWith("//")) return s; const u = new URL(s); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password ? u.href : ""; } catch (_) { return ""; } }
+function safeDateTime(v) { try { const s = safeStr(v, 64).trim(); if (!s) return ""; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); const d = new Date(s); if (Number.isNaN(d.getTime())) return ""; if (m) { const chk = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); if (chk.getUTCFullYear() !== +m[1] || chk.getUTCMonth() !== +m[2] - 1 || chk.getUTCDate() !== +m[3]) return ""; } return d.toISOString(); } catch (_) { return ""; } }
+function safeDateOnly(v) { try { const s = safeStr(v, 10).trim(); const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); if (!m) return ""; const chk = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return chk.getUTCFullYear() === +m[1] && chk.getUTCMonth() === +m[2] - 1 && chk.getUTCDate() === +m[3] ? s : ""; } catch (_) { return ""; } }
+function safeCountry(v) { try { const s = typeof v === "string" ? v : ""; return /^[A-Za-z]{2}$/.test(s) ? s.toUpperCase() : undefined; } catch (_) { return undefined; } }
+function safeCurrency(v) { try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return /^[A-Z]{3}$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safePrimitives(raw, maxStr = 500) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 100)) { if (k === "__proto__" || k === "constructor" || k === "prototype") continue; try { const v = raw[k]; if (typeof v === "string") out[k] = safeStr(v, maxStr); else if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean" || v === null) out[k] = v; } catch (_) {} } } catch (_) {} return out; }
+function cleanList(raw, cleaner, cap = 100) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, cap)) { let c = null; try { c = cleaner(it); } catch (_) { c = null; } const key = c && (c.id || c.key || c.deal_id); if (c && key && !seen.has(key)) { seen.add(key); out.push(c); } } return out; }
+function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : safeStr(v, 2000); } catch (_) { return safeStr(v, 2000); } }
+const toast = { success: (v) => { try { rawToast.success(safeStr(v, 500)); } catch (_) {} }, error: (v) => { try { rawToast.error(safeStr(v, 500)); } catch (_) {} } };
+
+function formatApiError(v) { try { const r = rawFormatApiError(v); return typeof r === "string" ? safeStr(r, 500) : ""; } catch (_) { return ""; } }
+function labelOf(labels, key) { try { const k = safeKey(key); if (!k) return ""; const r = rawLabelOf(labels, k); return typeof r === "string" ? safeStr(r, 200) : ""; } catch (_) { return ""; } }
+async function promptDialog(v, initial) { try { const r = await rawPromptDialog(safeStr(v, 500), safeStr(initial, 100)); return typeof r === "string" ? safeStr(r, 1000) : null; } catch (_) { return null; } }
+async function confirmDialog(v) { try { return (await rawConfirmDialog(safeStr(v, 500))) === true; } catch (_) { return false; } }
+function errDetail(err) { try { const d = err?.response?.data?.detail; return typeof d === "string" ? safeStr(d, 500) : null; } catch (_) { return null; } }
+function cleanLabelEntries(raw) { const out = []; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 50)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (typeof v === "string") out.push([key, safeStr(v, 200)]); } catch (_) {} } } catch (_) {} return out; }
+const LICENCE_TYPES = cleanLabelEntries(typeof LICENCE_TYPE_LABELS !== "undefined" ? LICENCE_TYPE_LABELS : null);
+function cleanDeal(raw) { try { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const d = isObj(raw.delivery) ? raw.delivery : {};
+  return { id, listing_title: safeStr(raw.listing_title, 500), status: safeKey(raw.status),
+    delivery: { state: safeKey(d.state), blind_rating_open: d.blind_rating_open === true, blind_rating_closes_at: safeDateTime(d.blind_rating_closes_at) } }; } catch (_) { return null; } }
+function cleanAwaiting(raw) { try { if (!isObj(raw)) return null; const deal_id = safeId(raw.deal_id); if (!deal_id) return null;
+  return { deal_id, listing_title: safeStr(raw.listing_title, 500) }; } catch (_) { return null; } }
+function cleanRatingItem(raw) { try { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null;
+  const stars = typeof raw.stars === "number" && Number.isInteger(raw.stars) && raw.stars >= 1 && raw.stars <= 5 ? raw.stars : null;
+  return { id, listing_title: safeStr(raw.listing_title, 500), status: safeKey(raw.status), mine: raw.mine === true, stars, comment: safeStr(raw.comment, 1000) }; } catch (_) { return null; } }
+function cleanEvent(raw) { try { if (!isObj(raw)) return null; const key = safeId(raw.key); if (!key) return null;
+  return { key, kind: safeKey(raw.kind), weight: safeSigned(raw.weight, 1000), listing_title: safeStr(raw.listing_title, 500),
+    at: safeDateTime(raw.at), excluded_by_appeal: raw.excluded_by_appeal === true, appeal_status: safeKey(raw.appeal_status) }; } catch (_) { return null; } }
+function cleanLevel(raw) { try { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null;
+  return { key, status: safeKey(raw.status), number_masked: safeStr(raw.number_masked, 60), expires_at: safeDateTime(raw.expires_at) }; } catch (_) { return null; } }
+function cleanSellerOffer(raw) { try { if (!isObj(raw)) return null; const id = safeId(raw.id); const listing_id = safeId(raw.listing_id); if (!id || !listing_id) return null;
+  return { id, listing_id, listing_title: safeStr(raw.listing_title, 500), status: safeKey(raw.status), role: safeKey(raw.role),
+    amount: safeNum(raw.amount), asking_price: safeNum(raw.asking_price),
+    discount_percent: Math.max(0, Math.min(100, safeNum(raw.discount_percent, 100))),
+    currency_code: safeCurrency(raw.currency_code), message: safeStr(raw.message, 1000), expires_at: safeDateTime(raw.expires_at) }; } catch (_) { return null; } }
+function cleanMetric(raw) { try { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null;
+  const isRate = key.endsWith("_rate") || key.endsWith("_share");
+  return { key, available: raw.available === true, value: isRate ? Math.max(0, Math.min(1, safeNum(raw.value, 1))) : safeNum(raw.value, 1e9),
+    sample: safeInt(raw.sample), gate_min_sample: safeInt(raw.gate_min_sample) }; } catch (_) { return null; } }
+const COUNT_KEYS = ["active_listings", "active_sellers", "confirmed_deals", "delivered_deals", "revealed_blind_ratings", "auto_rejected_offers", "fresh_possession_badges", "closed_reports"];
+function cleanCounts(raw) { const out = {}; if (!isObj(raw)) return out; for (const k of COUNT_KEYS) { try { if (raw[k] != null) out[k] = safeInt(raw[k]); } catch (_) {} } return out; }
+function emptyTrustData(tab) {
+  if (tab === "seriousness") return { available: false, level: "", score: 0, positive_events: 0, negative_events: 0, events: [] };
+  if (tab === "verification") return { tier: "", levels: [] };
+  if (tab === "seller-offers") return { items: [] };
+  if (tab === "transparency") return { counts: {}, metrics: [] };
+  return { awaiting_my_rating: [], items: [] };
+}
+function cleanTrustData(tab, raw) { try { if (!isObj(raw)) return null;
+  if (tab === "seriousness") return { available: raw.available === true, level: safeKey(raw.level),
+    score: Math.max(0, Math.min(100, safeNum(raw.score, 100))), positive_events: safeInt(raw.positive_events),
+    negative_events: safeInt(raw.negative_events), events: cleanList(raw.events, cleanEvent) };
+  if (tab === "verification") return { tier: safeKey(raw.tier), levels: cleanList(raw.levels, cleanLevel) };
+  if (tab === "seller-offers") return { items: cleanList(raw.items, cleanSellerOffer) };
+  if (tab === "transparency") return { counts: cleanCounts(raw.counts), metrics: cleanList(raw.metrics, cleanMetric) };
+  return { awaiting_my_rating: cleanList(raw.awaiting_my_rating, cleanAwaiting), items: cleanList(raw.items, cleanRatingItem) };
+} catch (_) { return null; } }
 
 // Final sweep Phase B hub: blind ratings after delivery PIN,
 // seriousness record + appeal, tiered verification levels,
@@ -37,10 +103,10 @@ function Card({ title, status, children, actions }) {
         <article className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
             <div className="flex flex-wrap items-center gap-2 mb-2">
                 <h3 className="flex-1 min-w-0 font-black text-sm text-[var(--text)] line-clamp-1">
-                    {title}</h3>
+                    {safeStr(title, 500)}</h3>
                 {status && (
                     <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-2 py-0.5 text-[11px] font-black">
-                        {status}</span>
+                        {safeStr(status, 200)}</span>
                 )}
             </div>
             <div className="text-sm text-[var(--text-muted)] space-y-1">
@@ -53,18 +119,21 @@ function Card({ title, status, children, actions }) {
 }
 
 const fmtDate = (iso) => {
-    if (!iso) return "";
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? "" : d.toLocaleString();
+    const clean = safeDateTime(iso);
+    if (!clean) return "";
+    try { return new Date(clean).toLocaleString(); } catch (_) { return ""; }
 };
 
 export default function TrustPage() {
-    const { user, loading } = useAuth();
-    const { country: activeCountry } = useCountry();
-    const nav = useNavigate();
-    const [params, setParams] = useSearchParams();
-    const tab = TABS.some(([k]) => k === params.get("tab"))
-        ? params.get("tab") : "ratings";
+    let user = null, loading = true, rawCountry = null, nav = () => {}, params = null, setParams = () => {};
+    try { const auth = useAuth(); user = isObj(auth?.user) ? auth.user : null; loading = auth?.loading === true; } catch (_) {}
+    try { rawCountry = useCountry()?.country; } catch (_) {}
+    const activeCountry = safeCountry(rawCountry);
+    try { nav = useNavigate(); } catch (_) {}
+    try { [params, setParams] = useSearchParams(); } catch (_) {}
+    let rawTab = null;
+    try { rawTab = params?.get("tab"); } catch (_) { rawTab = null; }
+    const tab = TABS.some(([k]) => k === rawTab) ? rawTab : "ratings";
     const [data, setData] = useState(null);
     const [deals, setDeals] = useState([]);
     const [busyId, setBusyId] = useState("");
@@ -76,6 +145,7 @@ export default function TrustPage() {
         expires_at: "",
     });
     const seqRef = useRef(0);
+    const busyRef = useRef(new Set());
 
     useEffect(() => {
         if (!loading && !user && tab !== "transparency") {
@@ -92,65 +162,122 @@ export default function TrustPage() {
         if (tab === "transparency") {
             api.get("/trust/transparency", {
                 params: { country_code: activeCountry || undefined },
-            }).then(({ data: d }) => done(d))
-                .catch(() => done(null));
+            }).then((res) => { let cleaned = null; try { cleaned = cleanTrustData(tab, res?.data); } catch (_) {} done(cleaned || emptyTrustData(tab)); })
+                .catch(() => done(emptyTrustData(tab)));
             return;
         }
-        if (!user) return;
+        if (!user) { done(emptyTrustData(tab)); return; }
         const endpoint = {
             ratings: "/deal-ratings/mine",
             seriousness: "/users/me/seriousness",
             verification: "/users/me/verification",
             "seller-offers": "/seller-offers/mine",
         }[tab];
-        api.get(endpoint).then(({ data: d }) => done(d))
-            .catch(() => done(null));
+        api.get(endpoint).then((res) => { let cleaned = null; try { cleaned = cleanTrustData(tab, res?.data); } catch (_) {} done(cleaned || emptyTrustData(tab)); })
+            .catch(() => done(emptyTrustData(tab)));
         if (tab === "ratings") {
             api.get("/deal-confirmations/mine")
-                .then(({ data: d }) => {
+                .then((res) => {
                     if (seqRef.current === seq) {
-                        setDeals((d?.items || []).filter(
-                            (x) => x.status === "confirmed"));
+                        let rows = [];
+                        try { rows = cleanList(isObj(res?.data) ? res.data.items : null, cleanDeal); } catch (_) { rows = []; }
+                        setDeals(rows.filter((x) => x.status === "confirmed"));
                     }
-                }).catch(() => setDeals([]));
+                }).catch(() => { if (seqRef.current === seq) setDeals([]); });
         }
     }, [user, tab, activeCountry]);
 
     useEffect(() => { load(); }, [load]);
 
     const act = async (id, run, successKey) => {
-        setBusyId(id);
+        const safeBusyId = safeId(id);
+        if (!safeBusyId || typeof run !== "function") return null;
+        if (busyRef.current.has(safeBusyId)) return null;
+        busyRef.current.add(safeBusyId);
+        setBusyId(safeBusyId);
         try {
             const result = await run();
-            toast.success(tr(successKey || "تم التحديث"));
+            toast.success(tr(safeStr(successKey, 500) || "تم التحديث"));
             load();
             return result;
         } catch (err) {
-            toast.error(formatApiError(err.response?.data?.detail)
+            toast.error(formatApiError(errDetail(err))
                 || tr("تعذر التحديث"));
             return null;
-        } finally { setBusyId(""); }
+        } finally { busyRef.current.delete(safeBusyId); setBusyId(""); }
     };
 
     const mintPin = async (deal) => {
-        const result = await act(deal.id, async () => {
-            const { data: d } = await api.post(
-                `/deal-confirmations/${deal.id}/delivery-pin`, {});
-            setPinShown((prev) => ({ ...prev, [deal.id]: d.pin }));
-            return d;
+        const dealId = safeId(isObj(deal) ? deal.id : null);
+        if (!dealId) return null;
+        const result = await act(dealId, async () => {
+            const res = await api.post(
+                `/deal-confirmations/${dealId}/delivery-pin`, {});
+            const rawPin = isObj(res?.data) ? res.data.pin : null;
+            const pin = typeof rawPin === "number" && Number.isInteger(rawPin) ? String(rawPin)
+                : typeof rawPin === "string" ? rawPin.trim() : "";
+            if (/^\d{4,8}$/.test(pin)) {
+                setPinShown((prev) => ({ ...(isObj(prev) ? prev : {}), [dealId]: pin }));
+            }
+            return res?.data;
         }, "أُنشئ رمز التسليم — شاركه عند التسليم فقط");
         return result;
     };
 
+    const confirmDelivery = (deal) => {
+        const dealId = safeId(isObj(deal) ? deal.id : null);
+        if (!dealId) return null;
+        const pin = safeStr(isObj(pinInputs) ? pinInputs[dealId] : "", 6).trim();
+        if (!/^\d{6}$/.test(pin)) return null;
+        return act(dealId, () => api.post(
+            `/deal-confirmations/${dealId}/delivery-confirm`, { pin }),
+            "تأكد التسليم — قيّم الآن تقييمًا أعمى"); // i18n-data: tr() key (act successKey)
+    };
+
     const submitRating = (awaiting) => {
-        const form = ratingForms[awaiting.deal_id] || {};
-        act(awaiting.deal_id, () => api.post(
-            `/deal-confirmations/${awaiting.deal_id}/blind-rating`, {
-                stars: Number(form.stars || 5),
-                comment: form.comment || "",
-                would_deal_again: form.would_deal_again ?? null,
+        const dealId = safeId(isObj(awaiting) ? awaiting.deal_id : null);
+        if (!dealId) return null;
+        const form = isObj(ratingForms) && isObj(ratingForms[dealId]) ? ratingForms[dealId] : {};
+        const stars = typeof form.stars === "number" && Number.isInteger(form.stars)
+            && form.stars >= 1 && form.stars <= 5 ? form.stars : 5;
+        return act(dealId, () => api.post(
+            `/deal-confirmations/${dealId}/blind-rating`, {
+                stars,
+                comment: safeStr(form.comment, 500),
+                would_deal_again: typeof form.would_deal_again === "boolean" ? form.would_deal_again : null,
             }), "أُرسل تقييمك مخفيًا");
     };
+
+    const appealEvent = async (event) => {
+        const eventKey = safeId(isObj(event) ? event.key : null);
+        if (!eventKey || busyRef.current.has(eventKey)) return null;
+        const reason = await promptDialog(tr("سبب الاعتراض على هذا الحدث"));
+        const cleanReason = safeStr(reason, 1000).trim();
+        if (!cleanReason) return null;
+        return act(eventKey, () => api.post(
+            "/users/me/seriousness/appeals",
+            { event_key: eventKey, reason: cleanReason }),
+            "أُرسل الاعتراض للمراجعة"); // i18n-data: tr() key (act successKey)
+    };
+
+    const submitLicence = (e) => {
+        try { e?.preventDefault(); } catch (_) {}
+        const form = isObj(licenceForm) ? licenceForm : {};
+        const licenceType = safeKey(form.licence_type);
+        const licenceNumber = safeStr(form.licence_number, 60).trim();
+        const expires = safeDateOnly(form.expires_at);
+        if (!LICENCE_TYPES.some(([k]) => k === licenceType) || !licenceNumber) return null;
+        if (form.expires_at && !expires) return null;
+        return act("licence", () => api.post(
+            "/users/me/licence-declaration", {
+                licence_type: licenceType,
+                licence_number: licenceNumber,
+                expires_at: expires ? `${expires}T00:00:00.000Z` : null,
+            }), "سُجّل الترخيص كمُعلن — بانتظار التحقق"); // i18n-data: tr() key (act successKey)
+    };
+
+    const deleteLicence = () => act("licence", () => api.delete(
+        "/users/me/licence-declaration"), "حُذف إعلان الترخيص"); // i18n-data: tr() key (act successKey)
 
     return (
         <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24 font-arabic">
@@ -204,19 +331,16 @@ export default function TrustPage() {
                                                 <span className="flex gap-2">
                                                     <input inputMode="numeric"
                                                         dir="ltr" maxLength={6}
-                                                        value={pinInputs[deal.id] || ""}
+                                                        value={safeStr(pinInputs[deal.id], 6)}
                                                         onChange={(e) => setPinInputs(
-                                                            (p) => ({ ...p, [deal.id]: e.target.value }))}
+                                                            (p) => ({ ...(isObj(p) ? p : {}), [deal.id]: e.target.value.replace(/\D/g, "").slice(0, 6) }))}
                                                         placeholder="000000"
                                                         aria-label={tr("رمز التسليم")}
                                                         className="w-28 bg-[var(--surface-elevated)] rounded-xl px-3 py-2 border border-[var(--border)] text-[var(--text)]" />
                                                     <button className={btn}
                                                         disabled={busyId === deal.id
-                                                            || !(pinInputs[deal.id] || "").trim()}
-                                                        onClick={() => act(deal.id, () => api.post(
-                                                            `/deal-confirmations/${deal.id}/delivery-confirm`,
-                                                            { pin: pinInputs[deal.id] }),
-                                                            "تأكد التسليم — قيّم الآن تقييمًا أعمى")}>
+                                                            || !/^\d{6}$/.test(safeStr(pinInputs[deal.id], 6).trim())}
+                                                        onClick={() => confirmDelivery(deal)}>
                                                         {tr("تأكيد التسليم بالرمز")}</button>
                                                 </span>
                                             </>)}
@@ -260,23 +384,23 @@ export default function TrustPage() {
                                                     <button key={n} type="button"
                                                         aria-label={`${n}`}
                                                         onClick={() => setRatingForms(
-                                                            (p) => ({ ...p, [item.deal_id]: { ...form, stars: n } }))}
+                                                            (p) => ({ ...(isObj(p) ? p : {}), [item.deal_id]: { ...form, stars: n } }))}
                                                         className="min-w-11 min-h-11 flex items-center justify-center">
                                                         <Star className={`w-6 h-6 ${n <= (form.stars || 5) ? "text-amber-500 fill-amber-500" : "text-[var(--text-muted)]"}`} />
                                                     </button>
                                                 ))}
                                             </div>
                                             <textarea aria-label={tr("تعليقك (اختياري — دون بيانات تواصل)")} rows={2} maxLength={500}
-                                                value={form.comment || ""}
+                                                value={safeStr(form.comment, 500)}
                                                 onChange={(e) => setRatingForms(
-                                                    (p) => ({ ...p, [item.deal_id]: { ...form, comment: e.target.value } }))}
+                                                    (p) => ({ ...(isObj(p) ? p : {}), [item.deal_id]: { ...form, comment: safeStr(e.target.value, 500) } }))}
                                                 placeholder={tr("تعليقك (اختياري — دون بيانات تواصل)")}
                                                 className={inputCls} />
                                             <label className="flex items-center gap-2 text-sm text-[var(--text)]">
                                                 <input type="checkbox" className="w-5 h-5"
                                                     checked={Boolean(form.would_deal_again)}
                                                     onChange={(e) => setRatingForms(
-                                                        (p) => ({ ...p, [item.deal_id]: { ...form, would_deal_again: e.target.checked } }))} />
+                                                        (p) => ({ ...(isObj(p) ? p : {}), [item.deal_id]: { ...form, would_deal_again: e.target.checked === true } }))} />
                                                 {tr("أتعامل معه مجددًا")}
                                             </label>
                                         </Card>
@@ -344,16 +468,7 @@ export default function TrustPage() {
                                     && event.weight < 0 ? (
                                     <button className={btn}
                                         disabled={busyId === event.key}
-                                        onClick={async () => {
-                                            const reason = await promptDialog(
-                                                tr("سبب الاعتراض على هذا الحدث"));
-                                            if (reason) {
-                                                act(event.key, () => api.post(
-                                                    "/users/me/seriousness/appeals",
-                                                    { event_key: event.key, reason }),
-                                                    "أُرسل الاعتراض للمراجعة");
-                                            }
-                                        }}>
+                                        onClick={() => appealEvent(event)}>
                                         {tr("اعتراض على هذا الحدث")}</button>
                                 ) : null}>
                                 {event.listing_title
@@ -403,53 +518,41 @@ export default function TrustPage() {
                         ))}
                     </div>
                     <form className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3"
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            act("licence", () => api.post(
-                                "/users/me/licence-declaration", {
-                                    licence_type: licenceForm.licence_type,
-                                    licence_number: licenceForm.licence_number,
-                                    expires_at: licenceForm.expires_at
-                                        ? new Date(licenceForm.expires_at).toISOString()
-                                        : null,
-                                }), "سُجّل الترخيص كمُعلن — بانتظار التحقق");
-                        }}>
+                        onSubmit={submitLicence}>
                         <h2 className="font-black text-[var(--text)]">
                             {tr("إعلان ترخيص تجاري/مهني")}</h2>
                         <p className="text-sm text-[var(--text-muted)]">
                             {tr("يُحفظ الرقم مقنّعًا فقط ويظهر كمُعلن حتى تتحقق منه الإدارة من جهة الإصدار.")}</p>
-                        <select value={licenceForm.licence_type}
+                        <select value={safeKey(licenceForm.licence_type)}
                             onChange={(e) => setLicenceForm(
-                                (f) => ({ ...f, licence_type: e.target.value }))}
+                                (f) => ({ ...(isObj(f) ? f : {}), licence_type: safeKey(e.target.value) }))}
                             className={inputCls}
                             aria-label={tr("نوع الترخيص")}>
-                            {Object.entries(LICENCE_TYPE_LABELS)
+                            {LICENCE_TYPES
                                 .map(([key, label]) => (
                                     <option key={key} value={key}>
                                         {tr(label)}</option>
                                 ))}
                         </select>
                         <input aria-label={tr("رقم الترخيص")} required dir="ltr" maxLength={60}
-                            value={licenceForm.licence_number}
+                            value={safeStr(licenceForm.licence_number, 60)}
                             onChange={(e) => setLicenceForm(
-                                (f) => ({ ...f, licence_number: e.target.value }))}
+                                (f) => ({ ...(isObj(f) ? f : {}), licence_number: safeStr(e.target.value, 60) }))}
                             placeholder={tr("رقم الترخيص")}
                             className={inputCls} />
                         <label className="block text-sm font-bold text-[var(--text)]">
                             {tr("تاريخ انتهاء الترخيص (اختياري)")}
                             <input type="date"
-                                value={licenceForm.expires_at}
+                                value={safeDateOnly(licenceForm.expires_at)}
                                 onChange={(e) => setLicenceForm(
-                                    (f) => ({ ...f, expires_at: e.target.value }))}
+                                    (f) => ({ ...(isObj(f) ? f : {}), expires_at: safeDateOnly(e.target.value) }))}
                                 className={inputCls} />
                         </label>
                         <button className={btnPrimary}
                             disabled={busyId === "licence"}>
                             {tr("تسجيل الترخيص كمُعلن")}</button>
                         <button type="button" disabled={busyId === "licence"}
-                            onClick={() => act("licence", () => api.delete(
-                                "/users/me/licence-declaration"),
-                                tr("حُذف إعلان الترخيص"))}
+                            onClick={deleteLicence}
                             className={btn}>
                             {tr("حذف إعلان الترخيص")}</button>
                     </form>

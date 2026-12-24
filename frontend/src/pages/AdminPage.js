@@ -1,12 +1,12 @@
 import InsightsPanel from "@/components/admin/InsightsPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ControlsPanel from "@/components/admin/ControlsPanel";
-import { useNavigate, Link, useLocation } from "react-router-dom";
+import { useNavigate as rawUseNavigate, Link, useLocation as rawUseLocation } from "react-router-dom";
 import api from "@/lib/api";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { Shield, Users, FileText, Flag, Palette, Image as ImageIcon, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, DollarSign, Search as SearchIcon, Monitor, Gift, RefreshCw, Download, ShoppingBag, LifeBuoy, Menu, LayoutDashboard, ArrowUpRight, HelpCircle, Star, Clock, Command } from "lucide-react";
-import { tr } from "@/contexts/I18nContext";
-import { canAccessAdmin } from "@/lib/accessControl";
+import { tr as rawTr } from "@/contexts/I18nContext";
+import { canAccessAdmin as rawCanAccessAdmin } from "@/lib/accessControl";
 import AnalyticsPanel from "@/components/admin/AnalyticsPanel";
 import ModerationPanel from "@/components/admin/ModerationPanel";
 import ListingsPanel from "@/components/admin/ListingsPanel";
@@ -40,55 +40,91 @@ import KycReviewPanel from "@/components/admin/KycReviewPanel";
 import SeriousnessAppealsPanel from "@/components/admin/SeriousnessAppealsPanel";
 import BannedWordsPanel from "@/components/admin/BannedWordsPanel";
 import { AdminToolsPanel, FeatureFlagsPanel, MediaCleanupPanel } from "@/components/admin/OpsPanels";
-import { filterAdminTabs, toggleFavorite, pushRecent, readKeyList, writeKeyList, safeCountryScope } from "@/lib/adminCrm";
+import { filterAdminTabs as rawFilterAdminTabs, toggleFavorite as rawToggleFavorite, pushRecent as rawPushRecent, readKeyList as rawReadKeyList, writeKeyList as rawWriteKeyList, safeCountryScope as rawSafeCountryScope } from "@/lib/adminCrm";
+
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : safeStr(v, 2000); } catch (_) { return safeStr(v, 2000); } }
+const ADMIN_TAB_KEYS = ["overview","stats","analytics","visitors","referrals","economy","moderation","appeals","licences","kyc","seriousness","questions","banned_words","listings","lifecycle","data_integrity","users","team","controls","reports","insights","reports_center","finance","seo","monitoring","notifications","fraud","ads","geo","logs","theme","buy_requests","support","ai","ops"];
+const ADMIN_COUNTRY_CODES = ["ALL","SA","AE","KW","QA","BH","OM","EG"];
+function safeTabKey(v) { try { return typeof v === "string" && ADMIN_TAB_KEYS.includes(v) ? v : ""; } catch (_) { return ""; } }
+function safeAdminCountryScope(v) { try { const r = rawSafeCountryScope(v); if (typeof r === "string" && ADMIN_COUNTRY_CODES.includes(r)) return r; } catch (_) {} try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return ADMIN_COUNTRY_CODES.includes(s) ? s : "ALL"; } catch (_) { return "ALL"; } }
+function sanitizeKeyList(v, cap = 35) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(v) ? v : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 200)) { const k = safeTabKey(it); if (k && !seen.has(k)) { seen.add(k); out.push(k); if (out.length >= cap) break; } } return out; }
+function readKeyList(storage, key, cap) { try { return sanitizeKeyList(rawReadKeyList(storage, key, cap), cap || 35); } catch (_) { return []; } }
+function writeKeyList(storage, key, list) { try { rawWriteKeyList(storage, key, sanitizeKeyList(list)); } catch (_) {} }
+function pushRecent(prev, key) { const base = sanitizeKeyList(prev, 6); const k = safeTabKey(key); if (!k) return base; try { const r = sanitizeKeyList(rawPushRecent(base, k), 6); if (r.length) return r; } catch (_) {} return [k, ...base.filter((x) => x !== k)].slice(0, 6); }
+function toggleFavorite(prev, key) { const base = sanitizeKeyList(prev); const k = safeTabKey(key); if (!k) return base; try { return sanitizeKeyList(rawToggleFavorite(base, k)); } catch (_) { return base.includes(k) ? base.filter((x) => x !== k) : [...base, k]; } }
+function filterAdminTabs(tabs, q) { let raw = []; try { raw = rawFilterAdminTabs(Array.isArray(tabs) ? tabs : [], safeStr(q, 60)); } catch (_) { raw = []; } const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const t of arr.slice(0, 100)) { try { if (!isObj(t)) continue; const k = safeTabKey(t.key); if (!k || seen.has(k)) continue; seen.add(k); out.push({ key: k, label: safeStr(t.label, 200), icon: t.icon }); } catch (_) {} } return out; }
+function canAccessAdmin(user) { try { return !!rawCanAccessAdmin(user); } catch (_) { return false; } }
+function safeAuth() { try { const r = rawUseAuth(); if (!isObj(r)) return { user: null, loading: false }; let user = null, loading = false; try { user = r.user ?? null; } catch (_) {} try { loading = r.loading === true; } catch (_) {} return { user, loading }; } catch (_) { return { user: null, loading: false }; } }
+function safeLocation() { try { const r = rawUseLocation(); if (!isObj(r)) return { search: "", pathname: "" }; let search = "", pathname = ""; try { search = safeStr(r.search, 500); } catch (_) {} try { pathname = safeStr(r.pathname, 200); } catch (_) {} return { search, pathname }; } catch (_) { return { search: "", pathname: "" }; } }
+function safeUserLabel(user) { try { if (!isObj(user)) return ""; return safeStr(user.name, 200) || safeStr(user.email, 200); } catch (_) { return ""; } }
+function safeStorage() { try { return typeof localStorage !== "undefined" ? localStorage : null; } catch (_) { return null; } }
 
 const ECONOMY_DEFAULTS = { welcome_coins: 30, referral_coins: 20, share_open_coins: 1, referral_enabled: true, share_rewards_enabled: true, boost_products: [] };
 
 export default function AdminPage() {
-    const { user, loading } = useAuth();
-    const nav = useNavigate();
-    const location = useLocation();
+    const { user, loading } = safeAuth();
+    const rawNav = (() => { try { return rawUseNavigate(); } catch (_) { return null; } })();
+    const nav = (to) => { if (to !== "/") return; try { if (typeof rawNav === "function") rawNav("/"); } catch (_) {} };
+    const location = safeLocation();
     const [tab, setTab] = useState(() => {
         // Batch 3: appeal notifications deep-link to /admin/appeals.
-        const q = new URLSearchParams(location.search).get("tab");
+        let q = "";
+        try { q = safeTabKey(new URLSearchParams(location.search).get("tab")); } catch (_) { q = ""; }
         if (location.pathname.endsWith("/admin/appeals") || q === "appeals") return "appeals";
         return q || "overview";
     });
     const [navOpen, setNavOpen] = useState(false);
-    const [adminCountry, setAdminCountry] = useState(() => { try { return safeCountryScope(localStorage.getItem("hp_admin_country")); } catch { return "ALL"; } });
-    const pickCountry = (v) => { const c = safeCountryScope(v); setAdminCountry(c); try { localStorage.setItem("hp_admin_country", c); } catch {} };
+    const [adminCountry, setAdminCountry] = useState(() => { try { const st = safeStorage(); return safeAdminCountryScope(st ? st.getItem("hp_admin_country") : "ALL"); } catch { return "ALL"; } });
+    const pickCountry = (v) => { const c = safeAdminCountryScope(v); setAdminCountry(c); try { const st = safeStorage(); if (st) st.setItem("hp_admin_country", c); } catch {} };
     // Command palette (Ctrl/Cmd+K), favorites, recents, nav filter:
     // 35 tabs are only usable if any section is 2 keystrokes away.
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [paletteQ, setPaletteQ] = useState("");
     const [navQ, setNavQ] = useState("");
-    const [favorites, setFavorites] = useState(() => readKeyList(typeof localStorage !== "undefined" ? localStorage : null, "hp_admin_favorites"));
-    const [recents, setRecents] = useState(() => readKeyList(typeof localStorage !== "undefined" ? localStorage : null, "hp_admin_recents", 6));
+    const [favorites, setFavorites] = useState(() => readKeyList(safeStorage(), "hp_admin_favorites"));
+    const [recents, setRecents] = useState(() => readKeyList(safeStorage(), "hp_admin_recents", 6));
     const paletteInputRef = useRef(null);
     const openTab = useCallback((key) => {
-        setTab(key); setNavOpen(false); setPaletteOpen(false); setPaletteQ("");
-        setRecents((prev) => { const next = pushRecent(prev, key); writeKeyList(typeof localStorage !== "undefined" ? localStorage : null, "hp_admin_recents", next); return next; });
+        const safeKey = safeTabKey(key);
+        if (!safeKey) return;
+        setTab(safeKey); setNavOpen(false); setPaletteOpen(false); setPaletteQ("");
+        setRecents((prev) => { const next = pushRecent(prev, safeKey); writeKeyList(safeStorage(), "hp_admin_recents", next); return next; });
         try {
             const url = new URL(window.location.href);
-            url.searchParams.set("tab", key);
+            url.searchParams.set("tab", safeKey);
             window.history.replaceState(null, "", url);
         } catch { /* deep-link sync is best-effort */ }
     }, []);
-    const toggleFav = (key) => setFavorites((prev) => { const next = toggleFavorite(prev, key); writeKeyList(typeof localStorage !== "undefined" ? localStorage : null, "hp_admin_favorites", next); return next; });
+    const toggleFav = (key) => { if (!safeTabKey(key)) return; setFavorites((prev) => { const next = toggleFavorite(prev, key); writeKeyList(safeStorage(), "hp_admin_favorites", next); return next; }); };
     useEffect(() => {
         const onKey = (e) => {
-            if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === "k") { e.preventDefault(); setPaletteOpen((v) => !v); }
-            if (e.key === "Escape") setPaletteOpen(false);
+            try {
+                const k = e && typeof e.key === "string" ? e.key : "";
+                if ((e.ctrlKey === true || e.metaKey === true) && k.toLowerCase() === "k") { if (typeof e.preventDefault === "function") e.preventDefault(); setPaletteOpen((v) => v !== true); }
+                if (k === "Escape") setPaletteOpen(false);
+            } catch (_) {}
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, []);
-    useEffect(() => { if (paletteOpen) paletteInputRef.current?.focus(); }, [paletteOpen]);
+    useEffect(() => { if (paletteOpen === true) { try { paletteInputRef.current?.focus?.(); } catch (_) {} } }, [paletteOpen]);
 
     useEffect(() => {
         if (!loading && !canAccessAdmin(user)) nav("/");
     }, [user, loading, nav]);
 
+    const safeTab = safeTabKey(tab) || "overview";
+    const safeAdminCountry = safeAdminCountryScope(adminCountry);
+    const safeFavorites = sanitizeKeyList(favorites);
+    const safeRecents = sanitizeKeyList(recents, 6);
+    const safePaletteQ = safeStr(paletteQ, 60);
+    const safeNavQ = safeStr(navQ, 60);
+    const safeNavOpen = navOpen === true;
+    const safePaletteOpen = paletteOpen === true;
+    const safeUserName = safeUserLabel(user);
     if (loading || !user) return <div className="p-10 text-center font-arabic">{tr("جاري التحميل...")}</div>;
     if (!canAccessAdmin(user)) return null;
 
@@ -130,8 +166,8 @@ export default function AdminPage() {
         { key: "ops", label: tr("أعلام الميزات وتنظيف الوسائط"), icon: Flag },
     ];
 
-    const paletteResults = filterAdminTabs(tabs, paletteQ).slice(0, 12);
-    const navMatches = new Set(filterAdminTabs(tabs, navQ).map((t) => t.key));
+    const paletteResults = filterAdminTabs(tabs, safePaletteQ).slice(0, 12);
+    const navMatches = new Set(filterAdminTabs(tabs, safeNavQ).map((t) => t.key));
     const groups = [
         { title: tr("الرئيسية"), keys: ["overview", "stats", "analytics", "visitors"] },
         { title: tr("الإدارة والمحتوى"), keys: ["moderation", "appeals", "licences", "kyc", "seriousness", "questions", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
@@ -150,18 +186,18 @@ export default function AdminPage() {
         { code: "EG", label: tr("مصر") },
     ];
     const countrySelect = (
-        <select aria-label={tr("الدولة")} value={adminCountry} onChange={(e) => pickCountry(e.target.value)} data-testid="admin-country-select" className="bg-[var(--brand-navy)] text-white border border-white/20 rounded-xl px-2.5 py-1.5 text-xs font-arabic font-bold outline-none">
+        <select aria-label={tr("الدولة")} value={safeAdminCountry} onChange={(e) => pickCountry(e.target.value)} data-testid="admin-country-select" className="bg-[var(--brand-navy)] text-white border border-white/20 rounded-xl px-2.5 py-1.5 text-xs font-arabic font-bold outline-none">
             {ADMIN_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
         </select>
     );
 
-    const current = byKey[tab];
+    const current = byKey[safeTab];
 
     return (
         <div className="min-h-screen bg-[var(--bg)]" data-testid="admin-shell">
             {/* Mobile top bar */}
             <div className="lg:hidden sticky top-0 z-40 flex items-center gap-3 px-4 py-3 bg-[var(--brand-navy)] text-white">
-                <button onClick={() => setNavOpen(true)} aria-label={tr("القائمة")} aria-expanded={navOpen} className="p-2.5 rounded-lg hover:bg-white/10" data-testid="admin-menu-btn"><Menu className="w-5 h-5" /></button>
+                <button onClick={() => setNavOpen(true)} aria-label={tr("القائمة")} aria-expanded={safeNavOpen} className="p-2.5 rounded-lg hover:bg-white/10" data-testid="admin-menu-btn"><Menu className="w-5 h-5" /></button>
                 <Shield className="w-5 h-5 text-[var(--brand-gold)]" />
                 <span className="font-arabic font-black text-sm">{tr("لوحة التحكم")}</span>
                 <span className="text-white/50 text-xs font-arabic-body truncate">{current?.label}</span>
@@ -169,11 +205,11 @@ export default function AdminPage() {
             </div>
 
             {/* Backdrop (mobile) */}
-            {navOpen && <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setNavOpen(false)} />}
+            {safeNavOpen && <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setNavOpen(false)} />}
 
             {/* Sidebar — the admin console has its own identity: always-dark
                 navy with a gold accent, independent of the site theme. */}
-            <aside className={`fixed inset-y-0 start-0 z-50 w-72 bg-[var(--brand-navy)] text-white flex-col flex ${navOpen ? "" : "max-lg:hidden"}`} data-testid="admin-sidebar">
+            <aside className={`fixed inset-y-0 start-0 z-50 w-72 bg-[var(--brand-navy)] text-white flex-col flex ${safeNavOpen ? "" : "max-lg:hidden"}`} data-testid="admin-sidebar">
                 <div className="flex items-center gap-2.5 px-5 py-5 border-b border-white/10">
                     <span className="w-9 h-9 rounded-xl bg-[var(--brand-gold)]/15 flex items-center justify-center"><Shield className="w-5 h-5 text-[var(--brand-gold)]" /></span>
                     <div className="min-w-0">
@@ -187,21 +223,21 @@ export default function AdminPage() {
                         <Command className="w-4 h-4" />{tr("بحث سريع في الأقسام")}
                         <span className="ms-auto text-[10px] font-latin bg-white/10 rounded px-1.5 py-0.5">Ctrl+K</span>
                     </button>
-                    <input aria-label={tr("تصفية القائمة")} data-testid="admin-nav-filter" value={navQ} onChange={(e) => setNavQ(e.target.value.slice(0, 60))} placeholder={tr("تصفية القائمة...")} className="mt-2 w-full bg-white/10 border border-white/10 rounded-xl px-3 min-h-[48px] text-sm font-arabic-body text-white placeholder:text-white/40 outline-none" />
+                    <input aria-label={tr("تصفية القائمة")} data-testid="admin-nav-filter" value={safeNavQ} onChange={(e) => setNavQ(safeStr(e?.target?.value, 60))} placeholder={tr("تصفية القائمة...")} className="mt-2 w-full bg-white/10 border border-white/10 rounded-xl px-3 min-h-[48px] text-sm font-arabic-body text-white placeholder:text-white/40 outline-none" />
                 </div>
                 <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-                    {!navQ && favorites.length > 0 && (
+                    {!safeNavQ && safeFavorites.length > 0 && (
                         <div>
                             <div className="px-2 mb-1.5 text-[10px] font-arabic font-bold tracking-wide text-white/40 uppercase flex items-center gap-1"><Star className="w-3 h-3" />{tr("المفضلة")}</div>
-                            <div className="space-y-0.5">{favorites.map((k) => byKey[k]).filter(Boolean).map((tb) => (
-                                <button key={`fav-${tb.key}`} data-testid={`admin-fav-${tb.key}`} onClick={() => openTab(tb.key)} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-arabic font-bold text-[13px] ${tab === tb.key ? "bg-[var(--brand-gold)] text-[var(--brand-navy)]" : "text-white/75 hover:bg-white/10 hover:text-white"}`}><tb.icon className="w-4 h-4 shrink-0" /><span className="truncate">{tb.label}</span></button>
+                            <div className="space-y-0.5">{safeFavorites.map((k) => byKey[k]).filter(Boolean).map((tb) => (
+                                <button key={`fav-${tb.key}`} data-testid={`admin-fav-${tb.key}`} onClick={() => openTab(tb.key)} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-arabic font-bold text-[13px] ${safeTab === tb.key ? "bg-[var(--brand-gold)] text-[var(--brand-navy)]" : "text-white/75 hover:bg-white/10 hover:text-white"}`}><tb.icon className="w-4 h-4 shrink-0" /><span className="truncate">{tb.label}</span></button>
                             ))}</div>
                         </div>
                     )}
-                    {!navQ && recents.filter((k) => k !== tab).length > 0 && (
+                    {!safeNavQ && safeRecents.filter((k) => k !== safeTab).length > 0 && (
                         <div>
                             <div className="px-2 mb-1.5 text-[10px] font-arabic font-bold tracking-wide text-white/40 uppercase flex items-center gap-1"><Clock className="w-3 h-3" />{tr("الأخيرة")}</div>
-                            <div className="flex flex-wrap gap-1.5 px-1">{recents.filter((k) => k !== tab).slice(0, 5).map((k) => byKey[k]).filter(Boolean).map((tb) => (
+                            <div className="flex flex-wrap gap-1.5 px-1">{safeRecents.filter((k) => k !== safeTab).slice(0, 5).map((k) => byKey[k]).filter(Boolean).map((tb) => (
                                 <button key={`recent-${tb.key}`} data-testid={`admin-recent-${tb.key}`} onClick={() => openTab(tb.key)} className="px-2.5 min-h-[36px] rounded-full bg-white/10 hover:bg-white/20 text-white/80 text-xs font-arabic font-bold">{tb.label}</button>
                             ))}</div>
                         </div>
@@ -212,10 +248,10 @@ export default function AdminPage() {
                             <div className="space-y-0.5">
                                 {g.keys.map((k) => byKey[k]).filter((tb) => tb && navMatches.has(tb.key)).map((tb) => (
                                     <div key={tb.key} className="flex items-center gap-1">
-                                        <button data-testid={`admin-tab-${tb.key}`} onClick={() => openTab(tb.key)} className={`flex-1 flex items-center gap-2.5 px-3 py-2 rounded-xl font-arabic font-bold text-[13px] transition ${tab === tb.key ? "bg-[var(--brand-gold)] text-[var(--brand-navy)]" : "text-white/75 hover:bg-white/10 hover:text-white"}`}>
+                                        <button data-testid={`admin-tab-${tb.key}`} onClick={() => openTab(tb.key)} className={`flex-1 flex items-center gap-2.5 px-3 py-2 rounded-xl font-arabic font-bold text-[13px] transition ${safeTab === tb.key ? "bg-[var(--brand-gold)] text-[var(--brand-navy)]" : "text-white/75 hover:bg-white/10 hover:text-white"}`}>
                                             <tb.icon className="w-4 h-4 shrink-0" /> <span className="truncate">{tb.label}</span>
                                         </button>
-                                        <button type="button" aria-label={tr("المفضلة")} aria-pressed={favorites.includes(tb.key)} data-testid={`admin-star-${tb.key}`} onClick={() => toggleFav(tb.key)} className={`p-2 rounded-lg ${favorites.includes(tb.key) ? "text-[var(--brand-gold)]" : "text-white/30 hover:text-white/70"}`}><Star className="w-4 h-4" fill={favorites.includes(tb.key) ? "currentColor" : "none"} /></button>
+                                        <button type="button" aria-label={tr("المفضلة")} aria-pressed={safeFavorites.includes(tb.key)} data-testid={`admin-star-${tb.key}`} onClick={() => toggleFav(tb.key)} className={`p-2 rounded-lg ${safeFavorites.includes(tb.key) ? "text-[var(--brand-gold)]" : "text-white/30 hover:text-white/70"}`}><Star className="w-4 h-4" fill={safeFavorites.includes(tb.key) ? "currentColor" : "none"} /></button>
                                     </div>
                                 ))}
                             </div>
@@ -223,7 +259,7 @@ export default function AdminPage() {
                     ))}
                 </nav>
                 <div className="px-4 py-4 border-t border-white/10">
-                    <div className="text-xs font-arabic-body text-white/60 truncate mb-2">{user?.name || user?.email || ""}</div>
+                    <div className="text-xs font-arabic-body text-white/60 truncate mb-2">{safeUserName}</div>
                     <Link to="/" className="flex items-center gap-1.5 text-[13px] font-arabic font-bold text-[var(--brand-gold)] hover:underline"><ArrowUpRight className="w-4 h-4" />{tr("العودة للموقع")}</Link>
                 </div>
             </aside>
@@ -233,53 +269,53 @@ export default function AdminPage() {
                 <div className="hidden lg:flex items-center gap-3 px-8 py-5">
                     <LayoutDashboard className="w-5 h-5 text-[var(--accent)]" />
                     <h1 className="font-arabic font-black text-xl text-[var(--text)]">{current?.label}</h1>
-                    <span className="text-xs font-arabic-body text-[var(--text-muted)]">{adminCountry === "ALL" ? tr("النطاق: كل الدول") : `${tr("النطاق")}: ${adminCountry}`}</span>
+                    <span className="text-xs font-arabic-body text-[var(--text-muted)]">{safeAdminCountry === "ALL" ? tr("النطاق: كل الدول") : `${tr("النطاق")}: ${safeAdminCountry}`}</span>
                     <button type="button" data-testid="admin-palette-open-desktop" onClick={() => setPaletteOpen(true)} className="ms-auto flex items-center gap-2 px-3 min-h-[48px] rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm font-arabic font-bold text-[var(--text-muted)]"><SearchIcon className="w-4 h-4" />{tr("بحث سريع")}<span className="text-[10px] font-latin bg-[var(--surface-elevated)] rounded px-1.5 py-0.5">Ctrl+K</span></button>
                     <span>{countrySelect}</span>
                 </div>
                 <div className="px-3 sm:px-6 lg:px-8 pb-24 max-w-[1400px] mx-auto w-full">
-                {tab === "overview" && <OverviewPanel country={adminCountry} onOpenReports={() => openTab("reports")} />}
-                {tab === "stats" && <StatsPanel />}
-                {tab === "analytics" && <AnalyticsPanel country={adminCountry} />}
-                {tab === "visitors" && <VisitorsPanel />}
-                {tab === "referrals" && <ReferralsPanel />}
-                {tab === "economy" && <EconomyPanel />}
-                {tab === "moderation" && <ModerationPanel />}
-                {tab === "appeals" && <AppealsPanel country={adminCountry} />}
-                {tab === "licences" && <LicenceReviewPanel country={adminCountry} />}
-                {tab === "kyc" && <KycReviewPanel country={adminCountry} />}
-                {tab === "seriousness" && <SeriousnessAppealsPanel country={adminCountry} />}
-                {tab === "questions" && <AdminQuestionsPanel country={adminCountry} />}
-                {tab === "banned_words" && <BannedWordsPanel />}
-                {tab === "listings" && <ListingsPanel />}
-                {tab === "lifecycle" && <ListingLifecyclePanel />}
-                {tab === "data_integrity" && <DataIntegrityPanel />}
-                {tab === "users" && <UsersPanel country={adminCountry} />}
-                {tab === "team" && <TeamPanel />}
-                {tab === "controls" && <ControlsPanel />}
-                {tab === "reports" && <ReportsPanel country={adminCountry} />}
-                {tab === "insights" && <InsightsPanel country={adminCountry} />}
-                {tab === "reports_center" && <ReportsCenterPanel country={adminCountry} />}
-                {tab === "finance" && <FinancePanel />}
-                {tab === "seo" && <SEOPanel />}
-                {tab === "monitoring" && <MonitoringPanel />}
-                {tab === "notifications" && <AdminNotificationsPanel />}
-                {tab === "fraud" && <FraudPanel country={adminCountry} />}
-                {tab === "ads" && <AdsPanel />}
-                {tab === "geo" && <LocationsPanel country={adminCountry} />}
-                {tab === "logs" && <LogsPanel />}
-                {tab === "theme" && <ThemePanel />}
-                {tab === "buy_requests" && <AdminBuyRequestsPanel />}
-                {tab === "support" && <AdminSupportPanel />}
-                {tab === "ai" && <AIProvidersPanel />}
-                {tab === "ops" && <><FeatureFlagsPanel /><MediaCleanupPanel /><AdminToolsPanel /></>}
+                {safeTab === "overview" && <OverviewPanel country={safeAdminCountry} onOpenReports={() => openTab("reports")} />}
+                {safeTab === "stats" && <StatsPanel />}
+                {safeTab === "analytics" && <AnalyticsPanel country={safeAdminCountry} />}
+                {safeTab === "visitors" && <VisitorsPanel />}
+                {safeTab === "referrals" && <ReferralsPanel />}
+                {safeTab === "economy" && <EconomyPanel />}
+                {safeTab === "moderation" && <ModerationPanel />}
+                {safeTab === "appeals" && <AppealsPanel country={safeAdminCountry} />}
+                {safeTab === "licences" && <LicenceReviewPanel country={safeAdminCountry} />}
+                {safeTab === "kyc" && <KycReviewPanel country={safeAdminCountry} />}
+                {safeTab === "seriousness" && <SeriousnessAppealsPanel country={safeAdminCountry} />}
+                {safeTab === "questions" && <AdminQuestionsPanel country={safeAdminCountry} />}
+                {safeTab === "banned_words" && <BannedWordsPanel />}
+                {safeTab === "listings" && <ListingsPanel />}
+                {safeTab === "lifecycle" && <ListingLifecyclePanel />}
+                {safeTab === "data_integrity" && <DataIntegrityPanel />}
+                {safeTab === "users" && <UsersPanel country={safeAdminCountry} />}
+                {safeTab === "team" && <TeamPanel />}
+                {safeTab === "controls" && <ControlsPanel />}
+                {safeTab === "reports" && <ReportsPanel country={safeAdminCountry} />}
+                {safeTab === "insights" && <InsightsPanel country={safeAdminCountry} />}
+                {safeTab === "reports_center" && <ReportsCenterPanel country={safeAdminCountry} />}
+                {safeTab === "finance" && <FinancePanel />}
+                {safeTab === "seo" && <SEOPanel />}
+                {safeTab === "monitoring" && <MonitoringPanel />}
+                {safeTab === "notifications" && <AdminNotificationsPanel />}
+                {safeTab === "fraud" && <FraudPanel country={safeAdminCountry} />}
+                {safeTab === "ads" && <AdsPanel />}
+                {safeTab === "geo" && <LocationsPanel country={safeAdminCountry} />}
+                {safeTab === "logs" && <LogsPanel />}
+                {safeTab === "theme" && <ThemePanel />}
+                {safeTab === "buy_requests" && <AdminBuyRequestsPanel />}
+                {safeTab === "support" && <AdminSupportPanel />}
+                {safeTab === "ai" && <AIProvidersPanel />}
+                {safeTab === "ops" && <><FeatureFlagsPanel /><MediaCleanupPanel /><AdminToolsPanel /></>}
                 </div>
             </main>
-            {paletteOpen && (
+            {safePaletteOpen && (
                 <div className="fixed inset-0 z-[300] bg-black/60 flex items-start justify-center px-3 pt-[10vh]" data-testid="admin-command-palette" role="dialog" aria-modal="true" aria-label={tr("بحث سريع في الأقسام")} onClick={() => setPaletteOpen(false)}>
                     <div className="w-full max-w-lg bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
-                        <input ref={paletteInputRef} data-testid="admin-palette-input" value={paletteQ} onChange={(e) => setPaletteQ(e.target.value.slice(0, 60))}
-                            onKeyDown={(e) => { if (e.key === "Enter" && paletteResults[0]) openTab(paletteResults[0].key); }}
+                        <input ref={paletteInputRef} data-testid="admin-palette-input" value={safePaletteQ} onChange={(e) => setPaletteQ(safeStr(e?.target?.value, 60))}
+                            onKeyDown={(e) => { try { if (e?.key === "Enter" && paletteResults[0]) openTab(paletteResults[0].key); } catch (_) {} }}
                             placeholder={tr("اكتب اسم القسم... (مثال: مستخدمون، بلاغات، تقارير)")} aria-label={tr("بحث سريع في الأقسام")}
                             className="w-full px-4 min-h-[56px] bg-transparent border-b border-[var(--border)] text-base font-arabic-body text-[var(--text)] outline-none" />
                         <div className="max-h-[50vh] overflow-y-auto p-2">
@@ -287,7 +323,7 @@ export default function AdminPage() {
                                 <button key={tb.key} type="button" data-testid={`admin-palette-${tb.key}`} onClick={() => openTab(tb.key)} className="w-full flex items-center gap-3 px-3 min-h-[48px] rounded-xl hover:bg-[var(--surface-elevated)] text-start">
                                     <tb.icon className="w-4 h-4 text-[var(--primary)] shrink-0" />
                                     <span className="font-arabic font-bold text-sm text-[var(--text)]">{tb.label}</span>
-                                    {favorites.includes(tb.key) && <Star className="w-3.5 h-3.5 text-[var(--brand-gold)] ms-auto" fill="currentColor" />}
+                                    {safeFavorites.includes(tb.key) && <Star className="w-3.5 h-3.5 text-[var(--brand-gold)] ms-auto" fill="currentColor" />}
                                 </button>
                             ))}
                             {paletteResults.length === 0 && <div className="p-6 text-center text-sm font-arabic-body text-[var(--text-muted)]">{tr("لا توجد نتائج")}</div>}
