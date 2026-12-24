@@ -1,3 +1,4 @@
+// Hardened 2026-12-24: malformed-id and double-encoded return-route guards.
 // Shared guest gate (web + mobile identical logic).
 //
 // Guests browse freely; an account is required only to publish, contact
