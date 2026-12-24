@@ -67,6 +67,14 @@ export function createFlagBatcher(fetchBatch, options) {
   const fetchFn = typeof fetchBatch === "function" ? fetchBatch
     : async () => { throw new Error("malformed flag fetcher"); };
   const windowMs = saneMs(safeOpt("windowMs"), FLAG_BATCH_WINDOW_MS, 5000);
+  // A fetch that never settles must not hang every waiter (and,
+  // via clear(), an account switch) forever: bound it like the
+  // other mobile storage/network paths. 0 is malformed, not
+  // "time out instantly".
+  const rawFetchTimeout = safeOpt("fetchTimeoutMs");
+  const fetchTimeoutMs = typeof rawFetchTimeout === "number"
+    && Number.isFinite(rawFetchTimeout) && rawFetchTimeout > 0
+    && rawFetchTimeout <= 60000 ? rawFetchTimeout : 10000;
   const ttlMs = saneMs(safeOpt("ttlMs"), FLAG_CACHE_TTL_MS, 3600000);
   const rawMaxIds = safeOpt("maxIds");
   const maxIds = Number.isSafeInteger(rawMaxIds) && rawMaxIds > 0
@@ -88,7 +96,12 @@ export function createFlagBatcher(fetchBatch, options) {
   };
 
   const cache = new Map(); // id -> { value, expiresAt, local? }
-  const pending = new Map(); // id -> [resolve]
+  // One shared promise per id, pending and in flight: duplicate
+  // cards used to each add a resolver (unbounded waiter list for
+  // one id) and a check during the flight started a second fetch
+  // for the same id that could resolve inconsistently.
+  const pending = new Map(); // id -> entry { promise, resolve, ... }
+  const inFlight = new Map(); // id -> entry
   const MAX_CACHE_ENTRIES = 1000;
   const MAX_PENDING_IDS = 10000;
   // Bound memory in a long scrolling session: expired first,
@@ -111,14 +124,34 @@ export function createFlagBatcher(fetchBatch, options) {
   // cache the old account's flags where the new account reads them.
   let generation = 0;
 
+  const settle = (id, entry, value) => {
+    if (!entry || entry.settled) return;
+    entry.settled = true;
+    if (entry.timer !== null && entry.timer !== undefined) {
+      try { clearTimeout(entry.timer); } catch (_) {}
+      entry.timer = null;
+    }
+    if (inFlight.get(id) === entry) inFlight.delete(id);
+    entry.resolve(value);
+  };
+
   const flush = (gen) => {
     if (gen !== generation) return; // stale timer from before clear()
     timer = null;
-    const ids = [...pending.keys()];
-    const waiters = new Map(pending);
+    const entries = new Map(pending);
     pending.clear();
+    const ids = [...entries.keys()];
     for (let i = 0; i < ids.length; i += maxIds) {
       const chunk = ids.slice(i, i + maxIds);
+      for (const id of chunk) inFlight.set(id, entries.get(id));
+      // Timeout = error semantics: false, uncached, next mount
+      // retries; a late result for a settled chunk is ignored and
+      // must not populate the cache after the waiters gave up.
+      const timeout = setTimeout(() => {
+        for (const id of chunk) settle(id, entries.get(id), false);
+      }, fetchTimeoutMs);
+      if (timeout && typeof timeout.unref === "function") timeout.unref();
+      for (const id of chunk) entries.get(id).timer = timeout;
       Promise.resolve()
         .then(() => fetchFn(chunk))
         .then((onIds) => {
@@ -132,9 +165,7 @@ export function createFlagBatcher(fetchBatch, options) {
           // Account switched while in flight: previous owner's
           // flags must not resolve into the new account's cards.
           if (gen !== generation) {
-            for (const id of chunk) {
-              for (const resolve of waiters.get(id)) resolve(false);
-            }
+            for (const id of chunk) settle(id, entries.get(id), false);
             return;
           }
           const chunkSet = new Set(chunk);
@@ -146,25 +177,30 @@ export function createFlagBatcher(fetchBatch, options) {
             if (id && chunkSet.has(id)) on.add(id);
           }
           for (const id of chunk) {
-            // A toggle during the flight wins over the stale
-            // batch result (cache never contradicts the user).
+            const entry = entries.get(id);
+            if (entry.settled) continue; // timed out: late result ignored
+            // A toggle during the window/flight wins over the
+            // stale batch result (cache never contradicts the
+            // user), even if its cache entry already expired.
+            if ("localValue" in entry) {
+              settle(id, entry, entry.localValue);
+              continue;
+            }
             const local = cache.get(id);
             if (local && local.local && local.expiresAt > now()) {
-              for (const resolve of waiters.get(id)) resolve(local.value);
+              settle(id, entry, local.value);
               continue;
             }
             const value = on.has(id);
             cache.delete(id);
             cache.set(id, { value, expiresAt: now() + ttlMs });
-            for (const resolve of waiters.get(id)) resolve(value);
+            settle(id, entry, value);
           }
           pruneCache();
         })
         .catch(() => {
           // Error = false, uncached (next mount retries).
-          for (const id of chunk) {
-            for (const resolve of waiters.get(id)) resolve(false);
-          }
+          for (const id of chunk) settle(id, entries.get(id), false);
         });
     }
   };
@@ -176,51 +212,64 @@ export function createFlagBatcher(fetchBatch, options) {
       const hit = cache.get(id);
       if (hit && hit.expiresAt > now()) return Promise.resolve(hit.value);
       if (hit) cache.delete(id);
-      if (!pending.has(id) && pending.size >= MAX_PENDING_IDS) {
+      const flying = inFlight.get(id);
+      if (flying && !flying.settled) return flying.promise;
+      const queued = pending.get(id);
+      if (queued) return queued.promise;
+      if (pending.size >= MAX_PENDING_IDS) {
         return Promise.resolve(false);
       }
-      return new Promise((resolve) => {
-        const list = pending.get(id);
-        if (list) list.push(resolve);
-        else pending.set(id, [resolve]);
-        if (timer === null) {
-          const gen = generation;
-          try {
-            let fired = false;
-            const handle = scheduleFn(() => { fired = true; flush(gen); }, windowMs);
-            // A synchronous scheduler already flushed (timer was
-            // reset inside flush); a null/undefined handle still
-            // counts as scheduled so no second timer is armed.
-            timer = fired ? null : (handle === null || handle === undefined ? true : handle);
-          } catch (_) {
-            // No working timer: flush now instead of rejecting a
-            // check callers treat as never-throwing.
-            timer = null;
-            flush(gen);
-          }
+      let resolveEntry;
+      const entry = {
+        settled: false,
+        timer: null,
+        promise: new Promise((resolve) => { resolveEntry = resolve; }),
+        resolve: (value) => resolveEntry(value),
+      };
+      pending.set(id, entry);
+      if (timer === null) {
+        const gen = generation;
+        try {
+          let fired = false;
+          const handle = scheduleFn(() => { fired = true; flush(gen); }, windowMs);
+          // A synchronous scheduler already flushed (timer was
+          // reset inside flush); a null/undefined handle still
+          // counts as scheduled so no second timer is armed.
+          timer = fired ? null : (handle === null || handle === undefined ? true : handle);
+        } catch (_) {
+          // No working timer: flush now instead of rejecting a
+          // check callers treat as never-throwing.
+          timer = null;
+          flush(gen);
         }
-      });
+      }
+      return entry.promise;
     },
     setCached(rawId, value) {
       const id = normalizeId(rawId);
       if (id) {
         cache.delete(id);
         cache.set(id, { value: !!value, expiresAt: now() + ttlMs, local: true });
+        const entry = inFlight.get(id) || pending.get(id);
+        if (entry && !entry.settled) entry.localValue = !!value;
         pruneCache();
       }
     },
     clear() {
       generation += 1;
       cache.clear();
-      // Pending checks belong to the previous owner: resolve them
-      // false (guest/error semantics) instead of fetching them
-      // under whoever owns the cache next.
-      const waiters = [...pending.values()];
+      // Pending AND in-flight checks belong to the previous
+      // owner: resolve them false (guest/error semantics) now
+      // instead of leaving in-flight waiters hanging until the
+      // old fetch settles (or forever, if it never does), and
+      // never fetch/cache them under whoever owns the cache next.
+      const queued = [...pending.entries()];
       pending.clear();
+      const flying = [...inFlight.entries()];
+      inFlight.clear();
       timer = null;
-      for (const list of waiters) {
-        for (const resolve of list) resolve(false);
-      }
+      for (const [id, entry] of queued) settle(id, entry, false);
+      for (const [id, entry] of flying) settle(id, entry, false);
     },
   };
 }
