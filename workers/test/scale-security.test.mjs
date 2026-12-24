@@ -172,7 +172,8 @@ test('DO queue cap constant is wired in chat-do', () => {
 test('migration 0028 applies after 0001..0027 and indexes exist', () => {
   const dir = new URL('../migrations/', import.meta.url);
   const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
-  assert.equal(files[files.length - 1], '0030_country_isolation_gaps.sql');
+  assert.ok(files.includes('0031_boost_rank_scale.sql'));
+  assert.ok(files[files.length - 1] >= '0031_boost_rank_scale.sql'); // later migrations (0032+) must not break this
   const db = new DatabaseSync(':memory:');
   for (const f of files) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   const names = db.prepare(

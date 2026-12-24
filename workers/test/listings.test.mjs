@@ -81,6 +81,9 @@ function makeDb() {
   // Gap-review migration (renumbered 0012, after #334's 0009-0011).
   db.exec(readFileSync(new URL('../migrations/0012_gap_review.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0026_locations_completeness.sql', import.meta.url), 'utf8'));
+  // 0031: listings browse/search order by boost_rank; without it every
+  // public page 500s (reaudit 2026-12-24: 12 listings tests red on main).
+  db.exec(readFileSync(new URL('../migrations/0031_boost_rank_scale.sql', import.meta.url), 'utf8'));
   const now = Date.now();
   const ins = (sql, ...v) => db.prepare(sql).run(...v);
   ins("INSERT OR IGNORE INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);
