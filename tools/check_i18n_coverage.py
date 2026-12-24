@@ -10,7 +10,7 @@ used = {}
 for f in glob.glob("frontend/src/**/*.js", recursive=True):
     if "auto_translations" in f or "__tests__" in f:
         continue
-    for m in re.finditer(r'tr\("([^"]+)"\)', open(f).read()):
+    for m in re.finditer(r'\btr\("([^"]+)"\)', open(f).read()):
         used.setdefault(m.group(1).strip(), f)
 missing = {k: f for k, f in used.items() if k and k not in table}
 if missing:

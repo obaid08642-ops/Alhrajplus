@@ -117,6 +117,9 @@ const SORT_KEYS = [{
 }, {
   key: "popular",
   labelKey: "الأكثر مشاهدة"
+}, {
+  key: "fastest_response",
+  labelKey: "الأسرع ردًا" /* i18n-data: labelKey resolved via t() at render, like sibling sort options */
 }];
 export default function SearchScreen({
   navigation,
@@ -366,6 +369,8 @@ export default function SearchScreen({
           // Dialect dictionary learning from empty search.
           api.post("/search/empty", {
             term: textOf(query, 200).trim(), result_count: 0,
+            category: idOf(filters.category) || undefined,
+            city: textOf(filters.city, 120) || undefined,
           }).catch(() => {});
         }
         if ((query || "").trim().length >= 2) {

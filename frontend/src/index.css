@@ -352,6 +352,9 @@ body.chat-active [data-testid="nav-post-fab"] {
 }
 
 .hp-premium-card {
+    /* Offscreen listing cards skip layout/paint until near the viewport. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 320px;
     border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
     background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 96%, white), var(--surface));
     box-shadow: 0 14px 38px rgba(15, 23, 42, 0.07);

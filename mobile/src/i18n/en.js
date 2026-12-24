@@ -2105,6 +2105,7 @@ module.exports = {
     "الأقدم": "Oldest",
     "الأقسام": "Categories",
     "الأكثر مشاهدة": "Most Viewed",
+    "الأسرع ردًا": "Fastest responders",
     "الإبلاغ": "Report",
     "الإبلاغ عن الإعلان": "Report ad",
     "الإبلاغ عن المستخدم": "Report User",

@@ -140,6 +140,10 @@ import chat_blocking as _chat_block
 import safety_copy as _safety_copy
 import fraud_detection as _fraud
 import notification_engine as _notif_engine
+import price_drop_digest as _price_digest
+import responder_rank as _responder_rank
+import demand_signal as _demand_signal
+import demand_dispatch as _demand_dispatch
 import chat_upgrade as _chat_up
 import kyc_verification as _kyc
 import seller_filters as _seller_filters
@@ -15520,6 +15524,67 @@ def _decode_listing_cursor(cursor: str):
     return None
 
 
+async def _seller_response_medians(seller_ids, country_code):
+    """{seller_id: (median_minutes, samples)} from real chat history.
+
+    Batched sibling of GET /sellers/{id}/response-time for the
+    fastest_response browse sort: same country scope, same
+    blocked/banned-counterpart exclusion, same >=3-sample gate
+    (applied by responder_rank.clean_median). Capped scans keep
+    the sort a bounded cost; sellers beyond the caps are simply
+    unmeasured and rank after measured sellers.
+    """
+    ids = [s for s in dict.fromkeys(seller_ids or []) if s][:100]
+    if not ids:
+        return {}
+    convos = await db.conversations.find(
+        {"participants": {"$in": ids}, "country_code": country_code},
+        {"_id": 0, "id": 1, "participants": 1}).sort(
+        "last_ts", -1).limit(1000).to_list(length=1000)
+    by_seller = {sid: {} for sid in ids}
+    counterpart_ids = set()
+    for convo in convos or []:
+        parties = [pid for pid in (convo.get("participants") or [])
+                   if pid]
+        if not convo.get("id"):
+            continue
+        for sid in ids:
+            if sid in parties:
+                by_seller[sid][convo["id"]] = parties
+                counterpart_ids.update(
+                    pid for pid in parties if pid != sid)
+    banned = set()
+    if counterpart_ids:
+        async for _u in db.users.find(
+                {"id": {"$in": sorted(counterpart_ids)},
+                 "banned": True}, {"_id": 0, "id": 1}):
+            banned.add(_u["id"])
+    convo_ids = sorted({cid for m in by_seller.values() for cid in m})
+    if not convo_ids:
+        return {}
+    messages = await db.messages.find(
+        {"convo_id": {"$in": convo_ids},
+         "country_code": country_code, "deleted": {"$ne": True}},
+        {"_id": 0, "convo_id": 1, "sender_id": 1,
+         "receiver_id": 1, "ts": 1, "created_at": 1,
+         "hidden_for": 1, "type": 1, "is_system": 1}).sort(
+        "ts", 1).limit(20000).to_list(length=20000)
+    out = {}
+    for sid in ids:
+        participants = {
+            cid: parties
+            for cid, parties in by_seller[sid].items()
+            if not any(pid in banned for pid in parties if pid != sid)}
+        if not participants:
+            continue
+        samples = _decision.first_response_minutes(
+            messages, sid, participants=participants)
+        summary = _decision.response_time_summary(samples)
+        if summary:
+            out[sid] = (summary["median_minutes"], summary["samples"])
+    return out
+
+
 @api.get("/listings")
 async def list_listings(
     request: Request,
@@ -15813,6 +15878,27 @@ async def list_listings(
                 "Vary": "Accept-Encoding, X-Haraj-Language",
                 "X-Cache-Ready": "true"})
         return _body
+
+    if sort == _responder_rank.SORT_KEY:
+        # Fastest-responder ordering: rank a bounded candidate pool
+        # (newest first) by each seller's measured first-reply
+        # median in this country; unmeasured sellers last. Pool
+        # bound is the honest limit of an on-demand median -- the
+        # response-time endpoint remains the per-seller truth.
+        pool = await _rdb.listings.find(
+            query, projection).sort(
+            [("is_boosted", -1), ("created_at", -1)]).limit(
+            500).to_list(length=500)
+        _medians = await _seller_response_medians(
+            [it.get("user_id") for it in pool],
+            country_code_or_default(country_code))
+        pool = _responder_rank.rank_listings(pool, _medians)
+        items = pool[skip:skip + limit]
+        await _attach_card_extras(items, card_lang, prune=True)
+        for _it in items:
+            _strip_auction_secrets(_it)
+        _record_impressions(items, country_code_or_default(country_code))
+        return {"total": len(pool), "items": items, "page": page or (skip // limit + 1), "limit": limit}
 
     if sort in ("nearest", "farthest"):
         # Smoke14-B: a half-supplied or non-finite/out-of-range center
@@ -24734,6 +24820,11 @@ class EmptySearchIn(BaseModel):
     term: str = Field(min_length=2, max_length=60)
     result_count: int = Field(default=0, ge=0)
     country_code: Optional[str] = None
+    # Seller-demand signal (#499 wiring): optional browse context.
+    # Without a category the event cannot reach category followers,
+    # so it is simply not stored as a demand event.
+    category: Optional[str] = Field(default=None, max_length=80)
+    city: Optional[str] = Field(default=None, max_length=80)
 
 
 class CarTimelineIn(BaseModel):
@@ -25160,6 +25251,29 @@ async def empty_search(body: EmptySearchIn, response: Response,
                               "id": str(uuid.uuid4())}},
             upsert=True)
         recorded = True
+    # Seller-demand signal (#499 wiring): store the zero-result
+    # event for the hourly aggregate sweep. Searcher identity is a
+    # salted hash only; the >=5 distinct-searcher privacy threshold
+    # is enforced in demand_signal.aggregate_signals, so a lone
+    # searcher can never surface to a seller.
+    if body.result_count == 0 and body.category:
+        _demand_category = resolve_category_key(
+            str(body.category).strip().lower())
+        if _demand_category in {
+                str(c.get("key") or "") for c in CATEGORIES}:
+            _salt = os.environ.get("DEMAND_SIGNAL_SALT") or JWT_SECRET
+            _searcher = _demand_signal.hash_searcher(user["id"], _salt)
+            if _searcher:
+                await db.demand_events.insert_one({
+                    "id": str(uuid.uuid4()),
+                    "country_code": active_cc,
+                    "category": _demand_category,
+                    "city": (str(body.city).strip()[:80]
+                             if body.city else None),
+                    "term": body.term.strip()[:60],
+                    "searcher_hash": _searcher,
+                    "ts": datetime.now(timezone.utc).timestamp(),
+                })
     try:
         import taxonomy as _tx
         groups = _tx.synonym_groups()
@@ -33004,6 +33118,15 @@ async def _smart_notifications_worker():
                     db, _send_user_notification, now=now)
                 if _pp or _pd:
                     logger.info(f"[smart-notif] publish_prompt={_pp} digest={_pd}")
+                # Aggregated price-drop summary (one per user/day
+                # when >=3 watched listings dropped in 24h) and the
+                # seller-demand signal sweep (#499 wiring).
+                _pdd = await _price_digest.process_price_drop_digest(
+                    db, _send_user_notification, now=now)
+                _dem = await _demand_dispatch.process_demand_signals(
+                    db, _send_user_notification, now=now)
+                if _pdd or _dem:
+                    logger.info(f"[smart-notif] price_drop_digest={_pdd} seller_demand={_dem}")
                 # Car-document expiry reminders (استمارة/فحص/تأمين),
                 # hourly; dedupe per (car, document, expiry, threshold).
                 car_sweep = await _alerts.sweep_car_document_reminders(

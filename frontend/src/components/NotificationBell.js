@@ -157,9 +157,15 @@ export default function NotificationBell() {
             setUnread(0);
         }
         if (!user) return;
-        fetchList();
-        const id = setInterval(fetchList, 60000);
-        return () => { clearInterval(id); fetchSeqRef.current += 1; };
+        // Polling guard: hidden tabs never poll; returning to the tab
+        // refreshes immediately instead of waiting out the interval.
+        const poll = () => { if (typeof document === "undefined" || !document.hidden) fetchList(); };
+        const onVisible = () => { if (!document.hidden) fetchList(); };
+        poll();
+        const id = setInterval(poll, 60000);
+        if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
+        return () => { clearInterval(id); fetchSeqRef.current += 1;
+            if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible); };
     }, [user, fetchList]);
 
     // Real-time refresh on WS message events
