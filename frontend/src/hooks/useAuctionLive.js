@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 
 const MAX_WS_MESSAGE_CHARS = 65536;
 const isRecord = (v) => {
@@ -15,7 +15,7 @@ const safeListingId = (v) => {
     if (typeof v !== "string") return null;
     const t = v.trim();
     return t.length >= 1 && t.length <= 128 && t !== "." && t !== ".."
-        && !/[\s\u0000-\u001f\u007f/?#\\]/.test(t) ? t : null;
+        && !/[\s\u0000-\u001f\u007f/?#\\\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(t) ? t : null;
 };
 const safeCountryCode = (v) => {
     if (typeof v !== "string") return "";
@@ -24,19 +24,30 @@ const safeCountryCode = (v) => {
 };
 const safeBaseUrl = (v) => {
     if (typeof v !== "string") return "";
-    const t = v.trim().replace(/\/+$/, "");
+    const t = v.trim();
+    // Reject anything the URL parser would silently reinterpret
+    // (embedded tabs/newlines, backslashes) before parsing.
     if (t.length < 1 || t.length > 2048
-        || !/^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(t)) return "";
-    return t.replace(/^http/i, "ws");
+        || /[\s\u0000-\u001f\u007f\\]/.test(t)) return "";
+    let u;
+    try { u = new URL(t); } catch (_) { return ""; }
+    // Credentials, query or fragment in the base would reshape (or
+    // leak into) the socket URL once the auction path is appended.
+    if ((u.protocol !== "http:" && u.protocol !== "https:")
+        || !u.hostname || u.username || u.password || u.search || u.hash) return "";
+    const path = u.pathname.replace(/\/+$/, "");
+    return `${u.protocol === "https:" ? "wss" : "ws"}://${u.host}${path}`;
 };
 const safeSeq = (v) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0
     ? v : null);
 // Money/counts: real finite numbers (or short numeric strings) inside
 // sane bounds; NaN/Infinity/negative/huge/object values never reach UI.
 const safeMoney = (v) => {
+    // Strict decimal strings only: Number() would also accept hex
+    // ("0x10"), binary and exponent forms a price must never take.
     const n = typeof v === "number" ? v
-        : (typeof v === "string" && v.trim().length >= 1 && v.trim().length <= 32
-            ? Number(v) : NaN);
+        : (typeof v === "string" && /^\d{1,16}(\.\d{1,6})?$/.test(v.trim())
+            ? Number(v.trim()) : NaN);
     return Number.isFinite(n) && n >= 0 && n <= 1e15 ? n : null;
 };
 const safeCount = (v) => {
@@ -50,20 +61,47 @@ const safeCurrency = (v) => {
     const t = v.trim().toUpperCase();
     return /^[A-Z]{3}$/.test(t) ? t : null;
 };
+const MIN_END_MS = 946684800000; // 2000-01-01
+const MAX_END_MS = 4102444800000; // 2100-01-01
 const safeEndAt = (v) => {
     if (typeof v === "number") {
-        return Number.isFinite(v) && v >= 946684800000 && v <= 4102444800000 ? v : null;
+        return Number.isFinite(v) && v >= MIN_END_MS && v <= MAX_END_MS ? v : null;
     }
     if (typeof v !== "string" || v.length < 1 || v.length > 64) return null;
-    return Number.isFinite(Date.parse(v)) ? v : null;
+    // ISO calendar dates only, validated as real calendar days:
+    // Date.parse alone accepts "Jan 1 9999", year "123" and rolls
+    // 2026-02-30 over into March. The normalized ISO form is returned
+    // so no bidi/control characters can ride along into rendering.
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/
+        .exec(v.trim());
+    if (!m) return null;
+    const [, y, mo, d, hh, mm, ss] = m;
+    const probe = new Date(Date.UTC(+y, +mo - 1, +d));
+    if (probe.getUTCFullYear() !== +y || probe.getUTCMonth() !== +mo - 1
+        || probe.getUTCDate() !== +d) return null;
+    if ((hh !== undefined && +hh > 23) || (mm !== undefined && +mm > 59)
+        || (ss !== undefined && +ss > 59)) return null;
+    const ms = Date.parse(v.trim().replace(" ", "T"));
+    return Number.isFinite(ms) && ms >= MIN_END_MS && ms <= MAX_END_MS
+        ? new Date(ms).toISOString() : null;
 };
+const endAtMs = (v) => (typeof v === "number" ? v
+    : (typeof v === "string" ? Date.parse(v) : NaN));
 // A top bid is a record whose amount must be real money; copy it bounded
 // and getter-safe (<=32 keys, <=512-char strings, depth <=2) so a huge
 // or cyclic payload cannot reach rendering. A bare numeric top becomes
 // { amount } so amount consumers work either way.
+const BIDI_OR_CONTROL = /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 function sanitizeBidValue(v, depth) {
-    if (typeof v === "string") return v.length <= 512 ? v : v.slice(0, 512);
-    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    // Bidder names/labels render in the UI: bidi overrides and control
+    // characters must not spoof the displayed text.
+    if (typeof v === "string") {
+        const clean = v.replace(BIDI_OR_CONTROL, "");
+        return clean.length <= 512 ? clean : clean.slice(0, 512);
+    }
+    if (typeof v === "number") {
+        return Number.isFinite(v) && Math.abs(v) <= 1e15 ? v : null;
+    }
     if (typeof v === "boolean" || v === null) return v;
     if (isRecord(v) && depth < 2) {
         const out = {};
@@ -73,7 +111,8 @@ function sanitizeBidValue(v, depth) {
                 if (n >= 32) break;
                 if (!Object.prototype.hasOwnProperty.call(v, k)) continue;
                 if (k.length > 64 || k === "__proto__" || k === "constructor"
-                    || k === "prototype") continue;
+                    || k === "prototype"
+                    || /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(k)) continue;
                 const val = safeGet(v, k);
                 if (val === undefined) continue;
                 out[k] = sanitizeBidValue(val, depth + 1);
@@ -137,6 +176,12 @@ export function useAuctionLive(listingId, countryCode) {
     const backoffMs = useRef(1000);
     const stopRef = useRef(false);
     const lastSeqRef = useRef(-1);
+    const refreshRef = useRef(null);
+    // Normalized primitives as effect deps: 123 and "123" (or a fresh
+    // object identity per render) are the same auction and must not
+    // tear down and rebuild the socket on every render.
+    const id = safeListingId(listingId);
+    const country = safeCountryCode(countryCode);
 
     useEffect(() => {
         // Reset per listing: switching auctions must never show the
@@ -148,14 +193,12 @@ export function useAuctionLive(listingId, countryCode) {
         lastSeqRef.current = -1;
         backoffMs.current = 1000;
         stopRef.current = false;
-        const id = safeListingId(listingId);
         if (!id) return undefined;
         let base = "";
         try { base = safeBaseUrl(process.env.REACT_APP_BACKEND_URL); } catch (_) {}
         if (!base) return undefined;
         // The listing's own country scopes the socket server-side;
         // without it a non-default-country auction is rejected (1008).
-        const country = safeCountryCode(countryCode);
         const qs = country ? `?country_code=${encodeURIComponent(country)}` : "";
         const url = `${base}/api/ws/auctions/${encodeURIComponent(id)}${qs}`;
         let stopped = false;
@@ -174,24 +217,51 @@ export function useAuctionLive(listingId, countryCode) {
         const terminate = (ws) => {
             stopRef.current = true; // terminal: no reconnect
             clearPing();
+            clearConnectTimer();
             setConnected(false);
             try { ws.close(); } catch (_) { /* ignore */ }
         };
-        const applyCommon = (msg) => {
+        const applyCommon = (msg, authoritative) => {
             const reserve = safeGet(msg, "reserve_met");
             if (typeof reserve === "boolean") setReserveMet(reserve);
+            else if (authoritative) setReserveMet(null);
             setLastEventAt(Date.now());
+        };
+        let connectTimer = null;
+        const clearConnectTimer = () => {
+            if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
         };
 
         const connect = () => {
             if (stopped || stopRef.current) return;
             const existing = wsRef.current;
-            if (existing && (existing.readyState === 0 || existing.readyState === 1)) return;
+            if (existing) {
+                let state = null;
+                try { state = existing.readyState; } catch (_) { state = null; }
+                if (state === 0 || state === 1) return;
+                wsRef.current = null; // dead/unreadable socket: replace it
+            }
             try {
                 const ws = new WebSocket(url);
                 wsRef.current = ws;
+                let snapshotSeen = false;
+                // A handshake that never completes must not wedge the
+                // hook in CONNECTING forever with no reconnect.
+                clearConnectTimer();
+                connectTimer = setTimeout(() => {
+                    connectTimer = null;
+                    if (!isCurrent(ws)) return;
+                    let state = null;
+                    try { state = ws.readyState; } catch (_) { state = null; }
+                    if (state === 1) return;
+                    wsRef.current = null;
+                    setConnected(false);
+                    try { ws.close(); } catch (_) { /* ignore */ }
+                    scheduleReconnect();
+                }, 10000);
                 ws.onopen = () => {
                     if (!isCurrent(ws)) return;
+                    clearConnectTimer();
                     backoffMs.current = 1000; // reset backoff on success
                     setConnected(true);
                     // Heartbeat — keeps proxies + load balancers from idling us out.
@@ -208,26 +278,33 @@ export function useAuctionLive(listingId, countryCode) {
                     const type = safeGet(msg, "type");
                     const seq = safeSeq(safeGet(msg, "seq"));
                     if (type === "snapshot") {
-                        // A replayed older snapshot must not regress
-                        // newer bid state; an equal-seq refresh may.
-                        if (seq !== null && seq < lastSeqRef.current) return;
-                        if (seq !== null) lastSeqRef.current = seq;
+                        // A replayed older snapshot on the same socket
+                        // must not regress newer bid state; an equal-seq
+                        // refresh may. The first snapshot of a fresh
+                        // socket is authoritative even with a lower seq:
+                        // a restarted server renumbers from zero, and
+                        // rejecting its snapshot would wedge stale state
+                        // (and every later bid) forever.
+                        if (snapshotSeen && seq !== null
+                            && seq < lastSeqRef.current) return;
+                        snapshotSeen = true;
+                        lastSeqRef.current = seq !== null ? seq : -1;
+                        // A snapshot is the whole truth: fields it omits
+                        // or corrupts clear instead of leaving stale
+                        // buy-now / increment / currency / reserve terms
+                        // from an earlier snapshot on screen.
                         setTopBid(safeTopBid(safeGet(msg, "top_bid") ?? safeGet(msg, "top")));
-                        const count = safeCount(safeGet(msg, "bid_count"));
-                        if (count !== null) setBidCount(count);
-                        setStatus(safeStatus(safeGet(msg, "status")));
-                        const start = safeGet(msg, "starting_price");
-                        if (start != null) setStartingPrice(safeMoney(start));
-                        const endAt = safeEndAt(safeGet(msg, "auction_end_at"));
-                        if (endAt !== null) setAuctionEndAt(endAt);
-                        const buy = safeGet(msg, "buy_now");
-                        if (buy != null) setBuyNow(safeMoney(buy));
-                        const inc = safeGet(msg, "min_increment");
-                        if (inc != null) setMinIncrement(safeMoney(inc));
-                        const cur = safeCurrency(safeGet(msg, "currency"));
-                        if (cur) setCurrency(cur);
-                        applyCommon(msg);
-                        if (safeGet(msg, "ended") === true) {
+                        setBidCount(safeCount(safeGet(msg, "bid_count")) ?? 0);
+                        const snapEnded = safeGet(msg, "ended") === true;
+                        setStatus(safeStatus(safeGet(msg, "status"))
+                            || (snapEnded ? "ended" : null));
+                        setStartingPrice(safeMoney(safeGet(msg, "starting_price")));
+                        setAuctionEndAt(safeEndAt(safeGet(msg, "auction_end_at")));
+                        setBuyNow(safeMoney(safeGet(msg, "buy_now")));
+                        setMinIncrement(safeMoney(safeGet(msg, "min_increment")));
+                        setCurrency(safeCurrency(safeGet(msg, "currency")));
+                        applyCommon(msg, true);
+                        if (snapEnded) {
                             setEnded(true);
                             terminate(ws);
                         }
@@ -241,7 +318,14 @@ export function useAuctionLive(listingId, countryCode) {
                         const count = safeCount(safeGet(msg, "bid_count"));
                         if (count !== null) setBidCount(count);
                         const extended = safeEndAt(safeGet(msg, "extended_to"));
-                        if (extended !== null) setAuctionEndAt(extended);
+                        if (extended !== null) {
+                            // An extension may only move the end later;
+                            // a stale/poisoned earlier value is ignored.
+                            setAuctionEndAt((prev) => (
+                                endAtMs(extended) >= endAtMs(prev)
+                                || !Number.isFinite(endAtMs(prev))
+                                    ? extended : prev));
+                        }
                         applyCommon(msg);
                     } else if (type === "ended") {
                         if (seq !== null) lastSeqRef.current = seq;
@@ -261,6 +345,7 @@ export function useAuctionLive(listingId, countryCode) {
                     wsRef.current = null;
                     setConnected(false);
                     clearPing();
+                    clearConnectTimer();
                     // 1008 = wrong country / nonexistent / not public:
                     // reconnecting can never succeed. 1000 = terminal
                     // final snapshot delivered. Stop for both.
@@ -275,11 +360,29 @@ export function useAuctionLive(listingId, countryCode) {
                 scheduleReconnect();
             }
         };
+        // Manual refresh: reconnect now when disconnected (skipping
+        // any pending backoff), never resurrect a terminal auction,
+        // and never disturb a healthy socket.
+        refreshRef.current = () => {
+            if (stopped || stopRef.current) return;
+            const existing = wsRef.current;
+            let state = null;
+            try { state = existing ? existing.readyState : null; } catch (_) {}
+            if (state === 0 || state === 1) return;
+            if (reconnectTimer.current) {
+                clearTimeout(reconnectTimer.current);
+                reconnectTimer.current = null;
+            }
+            backoffMs.current = 1000;
+            connect();
+        };
         connect();
         return () => {
             stopped = true;
             stopRef.current = true;
+            refreshRef.current = null;
             clearPing();
+            clearConnectTimer();
             if (reconnectTimer.current) {
                 clearTimeout(reconnectTimer.current);
                 reconnectTimer.current = null;
@@ -287,12 +390,15 @@ export function useAuctionLive(listingId, countryCode) {
             const ws = wsRef.current;
             wsRef.current = null;
             if (ws) {
-                ws.onopen = null; ws.onmessage = null;
-                ws.onclose = null; ws.onerror = null;
+                // Handler teardown must never prevent the close itself.
+                try { ws.onopen = null; } catch (_) {}
+                try { ws.onmessage = null; } catch (_) {}
+                try { ws.onclose = null; } catch (_) {}
+                try { ws.onerror = null; } catch (_) {}
                 try { ws.close(); } catch (_) { /* ignore */ }
             }
         };
-    }, [listingId, countryCode]);
+    }, [id, country]);
 
     return {
         topBid,
@@ -307,8 +413,10 @@ export function useAuctionLive(listingId, countryCode) {
         minIncrement,
         currency,
         lastEventAt,
-        // No-op manual refresh placeholder so callers used to polling can switch
-        // their UI button to this without rewriting handlers.
-        refresh: () => { },
+        // Reconnect immediately when disconnected; a no-op while the
+        // socket is healthy or the auction reached a terminal state.
+        refresh: useCallback(() => {
+            try { refreshRef.current?.(); } catch (_) { /* ignore */ }
+        }, []),
     };
 }

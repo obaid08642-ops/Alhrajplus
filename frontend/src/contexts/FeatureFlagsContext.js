@@ -25,7 +25,7 @@ const safeGet = (o, k) => { try { return o?.[k]; } catch (_) { return undefined;
 // Flag names are identifiers: bounded, no whitespace/control characters,
 // never prototype machinery.
 const safeFlagName = (v) => (typeof v === "string" && v.length <= 64
-    && /^[A-Za-z][A-Za-z0-9_.-]*$/.test(v)
+    && /^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*$/.test(v)
     && v !== "__proto__" && v !== "constructor" && v !== "prototype" ? v : null);
 
 function sanitizeFeatureFlags(payloadFlags) {
@@ -84,17 +84,54 @@ export function FeatureFlagsProvider({ children }) {
 
 const FLAGS_FALLBACK = Object.freeze({ flags: DEFAULT_FEATURE_FLAGS, ready: false });
 
+// A context value is only trusted as-is when every flag in it is an own
+// boolean under a safe name (exactly what the provider publishes). Any
+// other shape -- a poisoned or hand-rolled provider whose flags carry
+// "true"/1 for a gate such as KYC -- is re-sanitized before any consumer
+// can read it, so direct flags[...] readers fail closed too, not only
+// useFeatureFlag callers.
+function isCleanFlags(flags) {
+    if (!isRecord(flags)) return false;
+    for (const name of Object.keys(DEFAULT_FEATURE_FLAGS)) {
+        if (typeof safeGet(flags, name) !== "boolean") return false;
+    }
+    let examined = 0;
+    try {
+        for (const name in flags) {
+            if (examined > MAX_FLAG_KEYS + 16) return false;
+            examined += 1;
+            if (!Object.prototype.hasOwnProperty.call(flags, name)) continue;
+            if (!safeFlagName(name)
+                || typeof safeGet(flags, name) !== "boolean") return false;
+        }
+    } catch (_) {
+        return false;
+    }
+    return true;
+}
+
 export function useFeatureFlags() {
     const ctx = useContext(FeatureFlagsContext);
-    return isRecord(ctx) && isRecord(safeGet(ctx, "flags"))
-        && typeof safeGet(ctx, "ready") === "boolean" ? ctx : FLAGS_FALLBACK;
+    if (!isRecord(ctx)) return FLAGS_FALLBACK;
+    const flags = safeGet(ctx, "flags");
+    const ready = safeGet(ctx, "ready");
+    if (isCleanFlags(flags) && typeof ready === "boolean") return ctx;
+    return Object.freeze({
+        flags: sanitizeFeatureFlags(flags),
+        ready: ready === true,
+    });
 }
 
 export function useFeatureFlag(name) {
     const { flags } = useFeatureFlags();
     // Fail closed: only an own boolean true enables a flag, so unknown,
     // mistyped or prototype names ("toString", "constructor") stay off.
-    return safeFlagName(name) !== null
-        && Object.prototype.hasOwnProperty.call(flags, name)
-        && safeGet(flags, name) === true;
+    // A hostile flags object must answer "off", never throw into render.
+    if (safeFlagName(name) === null) return false;
+    try {
+        return Object.prototype.hasOwnProperty.call(flags, name)
+            && safeGet(flags, name) === true;
+    } catch (_) {
+        return false;
+    }
 }
