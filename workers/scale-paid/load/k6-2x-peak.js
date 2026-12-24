@@ -2,8 +2,13 @@
 // Peak model (docs/02): peak-hour Worker rps after CDN cache = 2.4 / 24 / 240
 // for 100k / 1M / 10M sessions-per-month. This script drives 2x that at the
 // EDGE (cache hits included), split search 50% / listing 30% / home 15% /
-// publish 5% (publish only when AUTH_TOKEN is set; otherwise its share moves
-// to search). ADAPT PATH_* env vars to the real routes before running.
+// publish 5% (publish only when AUTH_TOKEN + CATEGORY_ID + CITY_ID are set;
+// otherwise its share moves to search). Paths below are the real Worker
+// routes (listings-routes.ts): browse/search GET /api/listings, home feed
+// GET /api/listings/recent, detail GET /api/listings/{id}, publish
+// POST /api/listings. Listing ids are discovered in setup() from the
+// recent feed (or LISTING_IDS=id1,id2) — random ids would 404 and the
+// gate would measure the 404 path, not listing reads.
 //
 // Usage (staging ONLY — script refuses non-staging hosts):
 //   k6 run -e BASE_URL=https://staging.example.com -e TIER=1m load/k6-2x-peak.js
@@ -27,12 +32,24 @@ const DURATION = __ENV.DURATION || "5m";
 const COUNTRIES = ["EG", "EG", "EG", "SA", "SA", "AE", "KW", "QA", "BH", "OM"]; // EG-heavy like real traffic
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const PATHS = {
-  search: __ENV.PATH_SEARCH || "/api/search?country={cc}&q=%D8%B3%D9%8A%D8%A7%D8%B1%D8%A9&page=1",
-  listing: __ENV.PATH_LISTING || "/api/listing/{id}?country={cc}",
-  home: __ENV.PATH_HOME || "/api/home?country={cc}",
-  publish: __ENV.PATH_PUBLISH || "/api/publish",
+  search: __ENV.PATH_SEARCH || "/api/listings?country={cc}&q=%D8%B3%D9%8A%D8%A7%D8%B1%D8%A9&limit=24",
+  listing: __ENV.PATH_LISTING || "/api/listings/{id}?country={cc}",
+  home: __ENV.PATH_HOME || "/api/listings/recent?country={cc}&limit=24",
+  publish: __ENV.PATH_PUBLISH || "/api/listings",
 };
-const fill = (p) => BASE + p.replace("{cc}", pick(COUNTRIES)).replace("{id}", String(1 + Math.floor(Math.random() * 50000)));
+const fill = (p, id) => BASE + p.replace("{cc}", pick(COUNTRIES)).replace("{id}", encodeURIComponent(id || ""));
+const canPublish = Boolean(__ENV.AUTH_TOKEN && __ENV.CATEGORY_ID && __ENV.CITY_ID);
+export function setup() {
+  if (__ENV.LISTING_IDS) return { ids: __ENV.LISTING_IDS.split(",").map((x) => x.trim()).filter(Boolean) };
+  const ids = [];
+  for (const cc of ["EG", "SA"]) {
+    const r = http.get(`${BASE}/api/listings/recent?country=${cc}&limit=24`);
+    if (r.status !== 200) throw new Error(`setup: recent feed ${cc} returned ${r.status}; seed staging or set LISTING_IDS`);
+    for (const it of (r.json("items") || [])) if (it && it.id) ids.push(String(it.id));
+  }
+  if (!ids.length) throw new Error("setup: no listing ids on staging; seed listings or set LISTING_IDS");
+  return { ids };
+}
 
 function scenario(rate) {
   return { executor: "constant-arrival-rate", rate: Math.max(1, Math.round(rate)), timeUnit: "1s",
@@ -43,7 +60,7 @@ const scenarios = {
   listing: { ...scenario(RATE * 0.3), exec: "listing" },
   home: { ...scenario(RATE * 0.15), exec: "home" },
 };
-if (__ENV.AUTH_TOKEN) scenarios.publish = { ...scenario(RATE * 0.05), exec: "publish" };
+if (canPublish) scenarios.publish = { ...scenario(RATE * 0.05), exec: "publish" };
 else scenarios.search.rate += Math.max(1, Math.round(RATE * 0.05));
 
 export const options = {
@@ -58,13 +75,15 @@ export const options = {
 };
 const ok = (r) => check(r, { "status 200": (x) => x.status === 200 });
 export function search() { ok(http.get(fill(PATHS.search), { tags: { name: "search" } })); }
-export function listing() { ok(http.get(fill(PATHS.listing), { tags: { name: "listing" } })); }
+export function listing(data) { ok(http.get(fill(PATHS.listing, pick(data.ids)), { tags: { name: "listing" } })); }
 export function home() { ok(http.get(fill(PATHS.home), { tags: { name: "home" } })); }
 export function publish() {
   // Direct-classifieds publish probe: creates then the staging janitor deletes.
   // Idempotency-Key prevents duplicate listings under retries.
   const r = http.post(BASE + PATHS.publish,
-    JSON.stringify({ country: "EG", title: "k6 load probe", price: 1, category: "misc", probe: true }),
+    JSON.stringify({ title: "k6 load probe listing", description: "staging load probe",
+      category_id: __ENV.CATEGORY_ID, city_id: __ENV.CITY_ID,
+      price_type: "fixed", price_minor: 100 }),
     { headers: { "Content-Type": "application/json", Authorization: `Bearer ${__ENV.AUTH_TOKEN}`,
                  "Idempotency-Key": `k6-${__VU}-${__ITER}` }, tags: { name: "publish" } });
   check(r, { "publish 200/201/429": (x) => [200, 201, 429].includes(x.status) }); // 429 = rate limit working

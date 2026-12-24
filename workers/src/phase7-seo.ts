@@ -268,17 +268,26 @@ async function textResponse(request: Request, c: Ctx, body: string, type: string
     headers: { 'content-type': type, ...cacheHead(c, etag) },
   });
 }
-function page(c: Ctx, title: string, desc: string, path: string, inner: string, jsonLd?: unknown): string {
+function page(c: Ctx, title: string, desc: string, path: string, inner: string, jsonLd?: unknown, noindex = false): string {
   const url = canon(c, path);
   const dir = c.lang === 'ar' ? 'rtl' : 'ltr';
   return `<!doctype html><html lang="${c.lang}" dir="${dir}"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title.slice(0, 300))}</title>` +
     `<meta name="description" content="${esc(desc.slice(0, 300))}">` +
+    (noindex ? '<meta name="robots" content="noindex,follow">' : '') +
     `<link rel="canonical" href="${esc(url)}">` +
-    `<link rel="alternate" hreflang="${c.lang}-${c.country}" href="${esc(url)}">` +
+    // Honest hreflang: these server pages render Arabic content whatever
+    // ?lang= asked for, so the only alternate that exists is ar-{CC}
+    // (the canonical itself) + x-default. Claiming en-{CC} for Arabic
+    // body text would be a false alternate.
+    `<link rel="alternate" hreflang="ar-${c.country}" href="${esc(url)}">` +
     `<link rel="alternate" hreflang="x-default" href="${esc(url)}">` +
     `<meta property="og:title" content="${esc(title.slice(0, 300))}"><meta property="og:description" content="${esc(desc.slice(0, 300))}">` +
     `<meta property="og:url" content="${esc(url)}"><meta property="og:type" content="website">` +
+    `<meta property="og:locale" content="ar_${c.country}">` +
+    `<meta property="og:image" content="${esc(c.base)}/og-image.png">` +
+    `<meta name="twitter:card" content="summary_large_image">` +
+    `<meta name="twitter:image" content="${esc(c.base)}/og-image.png">` +
     (jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}</script>` : '') +
     `</head><body><main>${inner}</main></body></html>`;
 }
@@ -350,24 +359,52 @@ function urlset(urls: Array<{ loc: string; lastmod?: number | null }>): string {
     '</urlset>';
 }
 const PAGE_SIZE = 1000;
+// Demand/landing pages and real-price aggregates need a real sample:
+// below this many active listings a city x category page is thin
+// content and an average price is noise, so neither is published.
+const MIN_SAMPLE = 5;
+const countOf = (row: unknown): number | null => {
+  const raw = isRow(row) ? row.n : null;
+  return typeof raw === 'bigint' && raw >= 0n
+    ? Number(raw > 100000000n ? 100000000n : raw)
+    : typeof raw === 'number' && Number.isFinite(raw) && raw >= 0
+      ? Math.min(100000000, Math.floor(raw))
+      : safeInt(raw, 0, 100000000);
+};
+const sitemapIndexBody = (maps: string[]): string =>
+  '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+  maps.map((m) => `<sitemap><loc>${xmlEsc(m)}</loc></sitemap>`).join('') + '</sitemapindex>';
 async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
   if (!c.db) return dbNotConfigured();
   const n = await c.db.prepare(`SELECT COUNT(*) AS n FROM listings l WHERE l.country_code = ? AND ${ACTIVE}`)
     .bind(c.country, Date.now()).first<Row>();
-  const rawCount = isRow(n) ? n.n : null;
-  const count = typeof rawCount === 'bigint' && rawCount >= 0n
-    ? Number(rawCount > 100000000n ? 100000000n : rawCount)
-    : typeof rawCount === 'number' && Number.isFinite(rawCount) && rawCount >= 0
-      ? Math.min(100000000, Math.floor(rawCount))
-      : safeInt(rawCount, 0, 100000000);
+  const count = countOf(n);
   if (count === null) throw new Error('db_shape');
+  // Landings paginate too: count only city x category groups that clear
+  // MIN_SAMPLE, exactly the set sitemapPart('landings') publishes.
+  const ln = await c.db.prepare(
+    'SELECT COUNT(*) AS n FROM (SELECT 1 FROM listings l ' +
+    'JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
+    'JOIN locations loc ON loc.id = l.city_id AND loc.country_code = l.country_code ' +
+    `WHERE l.country_code = ? AND ${ACTIVE} GROUP BY loc.slug, c.slug HAVING COUNT(*) >= ?)`,
+  ).bind(c.country, Date.now(), MIN_SAMPLE).first<Row>();
+  const landingCount = countOf(ln);
+  if (landingCount === null) throw new Error('db_shape');
   const pages = Math.min(100000, Math.max(1, Math.ceil(count / PAGE_SIZE)));
+  const landingPages = Math.max(1, Math.ceil(landingCount / PAGE_SIZE));
   const cc = c.country.toLowerCase();
-  const maps = [`${c.base}/${cc}/sitemaps/static.xml`, `${c.base}/${cc}/sitemaps/landings/1.xml`];
-  for (let i = 1; i <= pages; i += 1) maps.push(`${c.base}/${cc}/sitemaps/listings/${i}.xml`);
-  const body = '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-    maps.map((m) => `<sitemap><loc>${xmlEsc(m)}</loc></sitemap>`).join('') + '</sitemapindex>';
-  return textResponse(request, c, body, 'application/xml; charset=utf-8');
+  const maps = [`${c.base}/${cc}/sitemaps/static.xml`];
+  for (let i = 1; i <= landingPages; i += 1) maps.push(`${c.base}/${cc}/sitemaps/landings/${i}.xml`);
+  if (pages <= PAGE_SIZE) {
+    for (let i = 1; i <= pages; i += 1) maps.push(`${c.base}/${cc}/sitemaps/listings/${i}.xml`);
+  } else {
+    // A sitemap index may hold at most 50,000 sitemaps; shard the
+    // listings pages through listings-index/{shard}.xml (1,000 each)
+    // long before that ceiling instead of emitting an invalid index.
+    const shards = Math.ceil(pages / PAGE_SIZE);
+    for (let i = 1; i <= shards; i += 1) maps.push(`${c.base}/${cc}/sitemaps/listings-index/${i}.xml`);
+  }
+  return textResponse(request, c, sitemapIndexBody(maps), 'application/xml; charset=utf-8');
 }
 async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: string): Promise<Response> {
   if (!c.db) return dbNotConfigured();
@@ -390,8 +427,17 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
     ];
     return textResponse(request, c, urlset(urls), 'application/xml; charset=utf-8');
   }
+  if (kind === 'listings-index') {
+    // Shard page N indexes listings sitemaps (N-1)*1000+1 .. N*1000.
+    const start = (pageNo - 1) * PAGE_SIZE + 1;
+    const maps: string[] = [];
+    for (let i = start; i < start + PAGE_SIZE; i += 1) {
+      maps.push(`${c.base}/${c.country.toLowerCase()}/sitemaps/listings/${i}.xml`);
+    }
+    return textResponse(request, c, sitemapIndexBody(maps), 'application/xml; charset=utf-8');
+  }
   if (kind === 'landings') {
-    const min = Math.max(1, Number.parseInt('1', 10) || 1);
+    const min = MIN_SAMPLE;
     const results = rowsOf(await c.db.prepare(
       'SELECT loc.slug AS city_slug, c.slug AS category_slug, COUNT(*) AS n, MAX(l.updated_at) AS lastmod ' +
       'FROM listings l JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
@@ -422,7 +468,13 @@ function robotsBody(c: Ctx): string {
     'Disallow: /api/admin/', 'Disallow: /api/auth/', 'Disallow: /api/users/me',
     'Disallow: /*?*country=', '',
     '# AI search/retrieval allowed; training on listings disallowed by policy',
-    'User-agent: GPTBot', 'Disallow: /listing/', '',
+    // Canonical listing URLs are country-prefixed (/{cc}/listing/...),
+    // so a bare /listing/ rule never matched them. /*/listing/ covers
+    // every country prefix; search/retrieval agents (OAI-SearchBot,
+    // PerplexityBot, Claude-SearchBot) stay under the * rule above.
+    ...['GPTBot', 'ClaudeBot', 'Google-Extended', 'Applebot-Extended',
+      'meta-externalagent', 'Bytespider', 'Amazonbot', 'cohere-ai']
+      .flatMap((bot) => [`User-agent: ${bot}`, 'Disallow: /*/listing/', 'Disallow: /listing/', '']),
     'User-agent: CCBot', 'Disallow: /', '',
   ];
   for (const cc of SUPPORTED_COUNTRIES) lines.push(`Sitemap: ${c.base}/${cc.toLowerCase()}/sitemap.xml`);
@@ -483,8 +535,12 @@ async function htmlListing(request: Request, c: Ctx, ref: string): Promise<Respo
   const inner = `<h1>${esc(r.title)}</h1><p class="price">${esc(priceText(r))}</p>` +
     `<p>${esc(r.description)}</p><p>${esc(r.category_name ?? '')} — ${esc(r.city_name ?? '')}</p>`;
   const ld = { '@context': 'https://schema.org', '@type': 'Product', name: r.title, description: r.description,
-    offers: safeInt(r.price_minor, 0, 1000000000000) !== null
-      ? { '@type': 'Offer', priceCurrency: r.currency_code, price: (r.price_minor as number) / 100, availability: 'https://schema.org/InStock' }
+    url: canon(c, path), image: `${c.base}/og-image.png`,
+    sku: String(r.id), category: r.category_name ?? undefined,
+    offers: safeInt(r.price_minor, 0, 1000000000000) !== null && typeof r.currency_code === 'string'
+      ? { '@type': 'Offer', url: canon(c, path), priceCurrency: r.currency_code,
+          price: (r.price_minor as number) / 100, availability: 'https://schema.org/InStock',
+          areaServed: c.country }
       : undefined };
   return htmlResponse(request, c, page(c, String(r.title), String(r.description ?? ''), path, inner, ld));
 }
@@ -494,7 +550,11 @@ async function htmlListingList(request: Request, c: Ctx, title: string, path: st
   const rows = await listingCards(c.db, c, where, binds);
   const inner = `<h1>${esc(title)}</h1>${cardsHtml(c, rows)}`;
   return htmlResponse(request, c, page(c, title, title, path, inner,
-    { '@context': 'https://schema.org', '@type': 'ItemList', numberOfItems: rows.length }));
+    { '@context': 'https://schema.org', '@type': 'ItemList', name: title,
+      url: canon(c, path), numberOfItems: rows.length,
+      itemListElement: rows.map((r, i) => ({ '@type': 'ListItem', position: i + 1,
+        url: canon(c, `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`),
+        name: r.title })) }, rows.length < MIN_SAMPLE));
 }
 async function aggregates(db: D1Database, c: Ctx, categoryKey: string | null): Promise<Row> {
   const where = categoryKey ? 'AND c.slug = ?' : '';
@@ -508,12 +568,15 @@ async function aggregates(db: D1Database, c: Ctx, categoryKey: string | null): P
   const n = isRow(row) ? (safeInt(row.n, 0, 100000000) ?? 0) : 0;
   const avgRaw = isRow(row) && typeof row.avg_minor === 'number' && Number.isFinite(row.avg_minor)
     ? Math.round(row.avg_minor) : (isRow(row) ? safeInt(row.avg_minor, 0, 1000000000000) : null);
+  const sufficient = n >= MIN_SAMPLE;
   return { country_code: c.country, category_key: categoryKey, listings: n,
     sellers: isRow(row) ? (safeInt(row.sellers, 0, 100000000) ?? 0) : 0,
-    avg_price_minor: n && avgRaw !== null && avgRaw >= 0 ? avgRaw : null,
-    min_price_minor: isRow(row) ? safeInt(row.min_minor, 0, 1000000000000) : null,
-    max_price_minor: isRow(row) ? safeInt(row.max_minor, 0, 1000000000000) : null,
-    sample_sufficient: n >= 5 };
+    // Real-price figures are published only from a sufficient sample;
+    // below MIN_SAMPLE they are null, never a 1-listing "average".
+    avg_price_minor: sufficient && avgRaw !== null && avgRaw >= 0 ? avgRaw : null,
+    min_price_minor: sufficient && isRow(row) ? safeInt(row.min_minor, 0, 1000000000000) : null,
+    max_price_minor: sufficient && isRow(row) ? safeInt(row.max_minor, 0, 1000000000000) : null,
+    sample_sufficient: sufficient };
 }
 async function searchListings(db: D1Database, c: Ctx, q: string, limit: number): Promise<Row[]> {
   const norm = normalizeArabic(q.slice(0, 200)).trim().slice(0, 200);
@@ -522,9 +585,10 @@ async function searchListings(db: D1Database, c: Ctx, q: string, limit: number):
     .map((t) => `"${t.replace(/"/g, '')}"*`).join(' ');
   try {
     const results = rowsOf(await db.prepare(
-      `${LISTING_SQL} JOIN listings_fts f ON f.listing_id = l.id AND f.country_code = l.country_code ` +
-      `WHERE l.country_code = ? AND ${ACTIVE} AND listings_fts MATCH ? ORDER BY rank LIMIT ?`,
-    ).bind(c.country, Date.now(), terms, safeInt(limit, 1, 500) ?? 20).all<Row>());
+      `${LISTING_SQL} JOIN listings_fts ON listings_fts.listing_id = l.id ` +
+      `WHERE l.country_code = ? AND ${ACTIVE} AND listings_fts.country_code = ? AND listings_fts MATCH ? ` +
+      'ORDER BY bm25(listings_fts, 0, 0, 10.0, 1.0) LIMIT ?',
+    ).bind(c.country, Date.now(), c.country, terms, safeInt(limit, 1, 500) ?? 20).all<Row>());
     return results.map((r) => cleanListing(r, c.country)).filter((r): r is Row => r !== null);
   } catch (err) {
     if (err instanceof HttpError) throw err;
@@ -735,7 +799,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
   m = seg(/^\/(?:api\/)?sitemaps\/(listings|landings|listings-index)\/(\d+)\.xml$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    return sitemapPart(request, c, m[0] === 'landings' ? 'landings' : 'listings', m[1]);
+    return sitemapPart(request, c, m[0], m[1]);
   }
   if (/^\/(api\/)?feed\.(xml|atom)$/.test(path)) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
@@ -856,8 +920,13 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!isRow(g) || g.country_code !== c.country || g.slug !== m[0]) return notFoundPage();
     const gTitle = boundedStr(g.title, 300); const gBody = boundedStr(g.body, 20000);
     if (!gTitle || gBody === null) return notFoundPage();
+    const guidePath = `/guides/${encodeURIComponent(m[0])}`;
     return htmlResponse(request, c, page(c, gTitle, gBody.slice(0, 300),
-      `/guides/${encodeURIComponent(m[0])}`, `<h1>${esc(gTitle)}</h1><article>${esc(gBody)}</article>`));
+      guidePath, `<h1>${esc(gTitle)}</h1><article>${esc(gBody)}</article>`,
+      { '@context': 'https://schema.org', '@type': 'Article', headline: gTitle,
+        description: gBody.slice(0, 300), url: canon(c, guidePath),
+        image: `${c.base}/og-image.png`, inLanguage: 'ar',
+        dateModified: safeDate(g.updated_at) ? new Date(safeDate(g.updated_at) as number).toISOString() : undefined }));
   }
   m = seg(/^\/answer\/([^/]+)\/([^/]+)\/([^/]+)$/);
   if (m) {

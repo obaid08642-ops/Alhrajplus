@@ -10,7 +10,7 @@ module.exports = {
             fontFamily: {
                 arabic: ['Alexandria', 'Tajawal', 'sans-serif'],
                 'arabic-body': ['Tajawal', 'sans-serif'],
-                latin: ['Outfit', 'Inter', 'sans-serif'],
+                latin: ['Inter', 'system-ui', 'sans-serif'],
             },
             borderRadius: {
                 lg: 'var(--radius)',

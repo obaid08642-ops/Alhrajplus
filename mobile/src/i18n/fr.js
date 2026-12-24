@@ -2096,6 +2096,7 @@ module.exports = {
     "الأقدم": "Le plus ancien",
     "الأقسام": "Sections",
     "الأكثر مشاهدة": "Les plus vus",
+    "الأسرع ردًا": "Réponses les plus rapides",
     "الإبلاغ": "Signaler",
     "الإبلاغ عن الإعلان": "Signaler l'annonce",
     "الإبلاغ عن المستخدم": "Signaler l'utilisateur",
