@@ -1,46 +1,96 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams, useSearchParams, Link } from "react-router-dom";
+import { useParams as rawUseParams, useSearchParams as rawUseSearchParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import ListingCard from "@/components/listings/ListingCard";
 import AdSlot from "@/components/listings/AdSlot";
 import { Filter, ChevronLeft } from "lucide-react";
-import { useI18n, tr } from "@/contexts/I18nContext";
-import { useAuth } from "@/contexts/AuthContext";
-import { useCountry } from "@/contexts/CountryContext";
+import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
+import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
+import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { PageSEO } from "@/components/SEO";
-import { landingFromEndpoint } from "@/lib/intentFacts";
-import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "@/lib/cursorPaging";
-import TaxonomyFilters, { cfParams, cfFromSearchParams } from "@/components/TaxonomyFilters";
+import { landingFromEndpoint as rawLandingFromEndpoint } from "@/lib/intentFacts";
+import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
+import TaxonomyFilters, { cfParams as rawCfParams, cfFromSearchParams as rawCfFromSearchParams } from "@/components/TaxonomyFilters";
 import LocationPicker from "@/components/LocationPicker";
 import {
-    selectionLeaf, selectionPathLabel, selectionNames,
-    fetchSelectionById, resolveLegacySelection,
+    selectionLeaf as rawSelectionLeaf, selectionPathLabel as rawSelectionPathLabel, selectionNames as rawSelectionNames,
+    fetchSelectionById as rawFetchSelectionById, resolveLegacySelection as rawResolveLegacySelection,
 } from "@/lib/locationSelection";
 
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function safeNum(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; if (typeof v === "string" && !/^\d{1,15}(\.\d{1,4})?$/.test(v.trim())) return 0; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; } catch (_) { return 0; } }
+function safeInt(v, max = 1e9) { return Math.floor(safeNum(v, max)); }
+function numOrNull(v) { try { if (v == null) return null; const n = safeNum(v); return n > 0 ? n : null; } catch (_) { return null; } }
+function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null; } catch (_) { return null; } }
+function safeKey(v) { try { const s = typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : ""; } catch (_) { return ""; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+function safeUrl(v) { try { const s = safeStr(v, 2048).trim(); if (!s || /[\s\\]/.test(s)) return ""; if (s.startsWith("/") && !s.startsWith("//")) return s; const u = new URL(s); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password ? u.href : ""; } catch (_) { return ""; } }
+function safeInternalPath(v) { try { const s = safeStr(v, 2048).trim(); return s.startsWith("/") && !s.startsWith("//") && !/[\s\\]/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeDateTime(v) { try { const s = safeStr(v, 64).trim(); if (!s) return null; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); const d = new Date(s); if (Number.isNaN(d.getTime())) return null; if (m) { const chk = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); if (chk.getUTCFullYear() !== +m[1] || chk.getUTCMonth() !== +m[2] - 1 || chk.getUTCDate() !== +m[3]) return null; } return d.toISOString(); } catch (_) { return null; } }
+function safeCountry(v) { try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return /^[A-Z]{2}$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeLang(v) { try { const s = typeof v === "string" ? v.trim() : ""; return /^[a-z]{2}(-[A-Za-z]{2})?$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeCurrency(v) { try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return /^[A-Z]{3}$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safePrimitives(raw, maxStr = 500) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 100)) { if (k === "__proto__" || k === "constructor" || k === "prototype") continue; try { const v = raw[k]; if (typeof v === "string") out[k] = safeStr(v, maxStr); else if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean" || v === null) out[k] = v; } catch (_) {} } } catch (_) {} return out; }
+function safeDeep(v, depth = 0) { try { if (typeof v === "string") return safeStr(v, 1000); if (typeof v === "number") return Number.isFinite(v) ? Math.max(-1e15, Math.min(v, 1e15)) : 0; if (typeof v === "boolean" || v === null) return v; if (depth >= 4) return null; if (Array.isArray(v)) { const out = []; for (const it of v.slice(0, 100)) { try { out.push(safeDeep(it, depth + 1)); } catch (_) { out.push(null); } } return out; } if (isObj(v)) { const out = {}; for (const k of Object.keys(v).slice(0, 100)) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(k) || k === "__proto__" || k === "constructor" || k === "prototype") continue; try { out[k] = safeDeep(v[k], depth + 1); } catch (_) {} } return out; } return null; } catch (_) { return null; } }
+function cleanList(raw, cleaner, cap = 200) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, cap)) { let c = null; try { c = cleaner(it); } catch (_) { c = null; } const key = c && (c.id || c.key); if (c && key && !seen.has(key)) { seen.add(key); out.push(c); } } return out; }
+function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : safeStr(v, 2000); } catch (_) { return safeStr(v, 2000); } }
+function strictPrice(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v.trim() : ""; return /^\d{1,12}(\.\d{1,2})?$/.test(s) ? s : ""; } catch (_) { return ""; } }
+const SORT_KEYS = ["newest","oldest","price_asc","price_desc","popular","nearest","farthest"];
+function safeSort(v) { return SORT_KEYS.includes(v) ? v : "newest"; }
+function safeDays(v) { const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : ""; return ["1","7","30"].includes(s) ? s : ""; }
+function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
+function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 20)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 10) break; } } return out; }
+function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; out.title = safeStr(raw.title, 500); out.description = safeStr(raw.description, 2000); out.city = safeStr(raw.city, 100); out.category = safeKey(raw.category); out.subcategory = safeKey(raw.subcategory); try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } return out; }
+function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
+function cleanSubcategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; return out; }
+function cleanCategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.subcategories = cleanList(raw.subcategories, cleanSubcategory, 100); } catch (_) { out.subcategories = []; } return out; }
+function safeCfObject(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 50)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (typeof v === "string") { const s = safeStr(v, 200); if (s) out[key] = s; } else if (typeof v === "number" && Number.isFinite(v)) out[key] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean") out[key] = v; else if (Array.isArray(v)) { const arr = []; for (const it of v.slice(0, 20)) { if (typeof it === "string") { const s = safeStr(it, 200); if (s && !arr.includes(s)) arr.push(s); } else if (typeof it === "number" && Number.isFinite(it) && !arr.includes(it)) arr.push(it); } if (arr.length) out[key] = arr; } } catch (_) {} } } catch (_) {} return out; }
+function cfParams(v) { try { return safeCfObject(rawCfParams(safeCfObject(v))); } catch (_) { return {}; } }
+function cfFromSearchParams(sp) { try { return safeCfObject(rawCfFromSearchParams(sp)); } catch (_) { return {}; } }
+function safeSelection(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 20)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (isObj(v)) { const node = safeDeep(v) || {}; const id = safeId(v.id); if (id) node.id = id; else delete node.id; if (Object.keys(node).length) out[key] = node; } else if (typeof v === "string") { const s = safeStr(v, 200); if (s) out[key] = s; } else if (typeof v === "number" && Number.isFinite(v)) out[key] = v; } catch (_) {} } } catch (_) {} return out; }
+function selectionLeaf(sel) { try { const leaf = rawSelectionLeaf(safeSelection(sel)); if (!isObj(leaf)) return null; const id = safeId(leaf.id); return id ? { ...safePrimitives(leaf, 200), id } : null; } catch (_) { return null; } }
+function selectionNames(sel) { try { const r = rawSelectionNames(safeSelection(sel)); if (!isObj(r)) return {}; const out = {}; for (const k of Object.keys(r).slice(0, 20)) { const key = safeKey(k); if (key) { try { out[key] = safeStr(r[k], 100); } catch (_) {} } } return out; } catch (_) { return {}; } }
+function selectionPathLabel(sel, lang) { try { const r = rawSelectionPathLabel(safeSelection(sel), safeLang(lang)); return safeStr(r, 300); } catch (_) { return ""; } }
+function cleanLinks(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 60)) { try { if (!isObj(it)) continue; const href = safeInternalPath(it.href); if (!href || seen.has(href)) continue; seen.add(href); out.push({ href, label: safeStr(it.label, 200) }); } catch (_) {} } return out; }
+function safeLanding(raw) { if (raw === false) return false; if (!isObj(raw)) return null; const out = safePrimitives(raw, 1000); try { out.canonicalPath = safeInternalPath(raw.canonicalPath); } catch (_) { out.canonicalPath = ""; } let indexable = false; try { indexable = isObj(raw.gate) && raw.gate.indexable === true; } catch (_) {} out.gate = { indexable }; const alts = [], seenAlt = new Set(); let altArr = []; try { altArr = Array.isArray(raw.alternates) ? raw.alternates : []; } catch (_) {} for (const a of altArr.slice(0, 50)) { try { if (!isObj(a)) continue; const path = safeInternalPath(a.path); const lang = a.lang === "x-default" ? "x-default" : safeLang(a.lang); if (!path || !lang || seenAlt.has(lang)) continue; seenAlt.add(lang); alts.push({ lang, path }); } catch (_) {} } out.alternates = alts; try { out.count = safeInt(raw.count); } catch (_) { out.count = 0; } try { out.priceMedian = numOrNull(raw.priceMedian); } catch (_) { out.priceMedian = null; } try { out.priceMin = numOrNull(raw.priceMin); } catch (_) { out.priceMin = null; } try { out.priceMax = numOrNull(raw.priceMax); } catch (_) { out.priceMax = null; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.capsuleTextAr = safeStr(raw.capsuleTextAr, 1000); } catch (_) { out.capsuleTextAr = ""; } let heading = ""; try { heading = isObj(raw.labels) ? safeStr(raw.labels.heading, 200) : ""; } catch (_) {} out.labels = { heading }; try { out.statsKind = raw.statsKind === "salary" ? "salary" : ""; } catch (_) { out.statsKind = ""; } let sib = {}; try { sib = isObj(raw.siblings) ? raw.siblings : {}; } catch (_) {} out.siblings = { cities: cleanLinks(sib.cities), models: cleanLinks(sib.models), sectors: cleanLinks(sib.sectors) }; return out; }
+function landingFromEndpoint(data) { try { return safeLanding(rawLandingFromEndpoint(data)); } catch (_) { return false; } }
+function safeListingPage(data, opts) { let raw = null; try { raw = rawListingPageState(data, opts); } catch (_) { raw = null; } if (!isObj(raw)) { let items = []; try { items = cleanListings(isObj(data) ? data.items : []); } catch (_) { items = []; } return { items, nextCursor: null, hasMore: false }; } let items = []; try { items = cleanListings(raw.items); } catch (_) { items = []; } let nextCursor = null, hasMore = false; try { nextCursor = safeCursor(raw.nextCursor); } catch (_) {} try { hasMore = raw.hasMore === true; } catch (_) {} return { items, nextCursor, hasMore }; }
+function nextListingPageParams(opts) { let raw = {}; try { raw = rawNextListingPageParams({ cursor: safeCursor(opts && opts.cursor), page: safeInt(opts && opts.page, 10000) || 1, sort: safeSort(opts && opts.sort) }); } catch (_) { raw = {}; } const out = {}; try { if (isObj(raw)) { const cursor = safeCursor(raw.cursor); if (cursor) out.cursor = cursor; const page = safeInt(raw.page, 10000); if (page > 0) out.page = page; } } catch (_) {} return out; }
+function appendUniqueById(prev, next) { const base = cleanListings(prev); const incoming = cleanListings(next); let merged = null; try { merged = rawAppendUniqueById(base, incoming); } catch (_) { merged = null; } const cleaned = cleanListings(merged); if (cleaned.length) return cleaned.slice(0, 500); const seen = new Set(base.map((x) => x.id)); return [...base, ...incoming.filter((x) => !seen.has(x.id))].slice(0, 500); }
+function sanitizeFilters(raw) { const f = isObj(raw) ? raw : {}; let sub = "", city = "", min = "", max = "", sort = "newest", days = ""; try { sub = safeKey(f.subcategory); } catch (_) {} try { city = safeStr(f.city, 100); } catch (_) {} try { min = typeof f.min_price === "string" ? safeStr(f.min_price, 32) : strictPrice(f.min_price); } catch (_) {} try { max = typeof f.max_price === "string" ? safeStr(f.max_price, 32) : strictPrice(f.max_price); } catch (_) {} try { sort = safeSort(f.sort); } catch (_) {} try { days = safeDays(f.days); } catch (_) {} return { subcategory: sub, city, min_price: min, max_price: max, sort, days }; }
+
 export default function CategoryPage() {
-    const { categoryKey } = useParams();
-    const [searchParams, setSearchParams] = useSearchParams();
-    const { user } = useAuth();
-    const { country } = useCountry();
-    const { t, pickName, tr, lang } = useI18n();
+    const rawParams = (() => { try { const r = rawUseParams(); return isObj(r) ? r : {}; } catch (_) { return {}; } })();
+    const categoryKey = (() => { try { return safeKey(rawParams.categoryKey); } catch (_) { return ""; } })();
+    const [rawSearchParams, rawSetSearchParams] = (() => { try { const r = rawUseSearchParams(); return Array.isArray(r) ? r : [null, null]; } catch (_) { return [null, null]; } })();
+    const searchParams = rawSearchParams && typeof rawSearchParams.get === "function" ? rawSearchParams : new URLSearchParams();
+    const setSearchParams = (params) => { try { if (typeof rawSetSearchParams === "function") rawSetSearchParams(safeCfObject(params)); } catch (_) {} };
+    const param = (name) => { try { const v = searchParams.get(name); return typeof v === "string" ? safeStr(v, 500) : ""; } catch (_) { return ""; } };
+    const user = (() => { try { const r = rawUseAuth(); return isObj(r) ? r.user ?? null : null; } catch (_) { return null; } })();
+    const country = (() => { try { const r = rawUseCountry(); return isObj(r) ? safeCountry(r.country) : ""; } catch (_) { return ""; } })();
+    const i18n = (() => { try { const r = rawUseI18n(); return isObj(r) ? r : {}; } catch (_) { return {}; } })();
+    const lang = (() => { try { return safeLang(i18n.lang); } catch (_) { return ""; } })();
+    const t = (v) => { try { const r = typeof i18n.t === "function" ? i18n.t(v) : ""; return typeof r === "string" ? safeStr(r, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } };
+    const pickName = (obj) => { try { const r = typeof i18n.pickName === "function" ? i18n.pickName(obj) : ""; return safeStr(r, 300); } catch (_) { return ""; } };
     const [category, setCategory] = useState(null);
     const [listings, setListings] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
     const [reloadTick, setReloadTick] = useState(0);
     const [filters, setFilters] = useState({
-        subcategory: searchParams.get("sub") || "",
-        city: searchParams.get("city") || "",
-        min_price: searchParams.get("min") || "",
-        max_price: searchParams.get("max") || "",
-        sort: searchParams.get("sort") || "newest",
-        days: searchParams.get("days") || "",
+        subcategory: safeKey(param("sub")),
+        city: safeStr(param("city"), 100),
+        min_price: strictPrice(param("min")),
+        max_price: strictPrice(param("max")),
+        sort: safeSort(param("sort") || "newest"),
+        days: safeDays(param("days")),
     });
     const [cfFilters, setCfFilters] = useState(() => cfFromSearchParams(searchParams));
     const [locationFilter, setLocationFilter] = useState({});
-    const initialLocationId = searchParams.get("location_id") || "";
-    const initialCityName = searchParams.get("city") || "";
+    const initialLocationId = safeId(param("location_id")) || "";
+    const initialCityName = safeStr(param("city"), 100);
     const [showFilters, setShowFilters] = useState(false);
     const [userLoc, setUserLoc] = useState(null);
     const [total, setTotal] = useState(0);
@@ -55,33 +105,52 @@ export default function CategoryPage() {
     // page honours that pin over the visitor's stored country so both
     // render the same single-country market. Gate/capsule/canonical/
     // hreflang come from GET /api/seo/landing (same verdict as bot).
-    const pinnedCountry = (searchParams.get("country_code") || "").toUpperCase();
+    const pinnedCountry = safeCountry(param("country_code"));
     const effectiveCountry = pinnedCountry || country || "";
     const [landing, setLanding] = useState(null);
+    const loadMoreRef = useRef(false);
+    const safeFilters = sanitizeFilters(filters);
+    const safeCfFilters = safeCfObject(cfFilters);
+    const safeLocationFilter = safeSelection(locationFilter);
+    const safeCategory = category == null ? null : (cleanCategory(category) || { key: categoryKey, subcategories: [] });
+    const safeListings = cleanListings(listings);
+    const safeLoading = loading === true;
+    const safeLoadError = loadError === true;
+    const safeTotal = safeInt(total);
+    const safePage = Math.min(safeInt(page, 10000) || 1, 10000);
+    const safeNextCursor = safeCursor(nextCursor);
+    const safeHasMore = hasMore === true;
+    const safeLoadingMore = loadingMore === true;
+    const safeShowFilters = showFilters === true;
+    const safeLandingState = landing === false ? false : safeLanding(landing);
+    const safeUserLoc = (() => { try { if (!isObj(userLoc)) return null; const lat = userLoc.lat, lng = userLoc.lng; return typeof lat === "number" && typeof lng === "number" && Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 ? { lat, lng } : null; } catch (_) { return null; } })();
 
     // Cache geolocation once so nearest/farthest sort works
     useEffect(() => {
-        if (navigator?.geolocation && (filters.sort === "nearest" || filters.sort === "farthest")) {
-            navigator.geolocation.getCurrentPosition(
-                (pos) => setUserLoc({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-                () => setUserLoc(null),
-                { timeout: 4000 }
-            );
-        }
-    }, [filters.sort]);
+        try {
+            if (navigator?.geolocation && (safeFilters.sort === "nearest" || safeFilters.sort === "farthest")) {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => { try { const lat = pos?.coords?.latitude, lng = pos?.coords?.longitude; setUserLoc(typeof lat === "number" && typeof lng === "number" && Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 ? { lat, lng } : null); } catch (_) { setUserLoc(null); } },
+                    () => setUserLoc(null),
+                    { timeout: 4000 }
+                );
+            }
+        } catch (_) {}
+    }, [safeFilters.sort]);
 
     // Preselect location from ?location_id= or legacy ?city= name.
     const preselectedRef = useRef(false);
     useEffect(() => {
         if (!effectiveCountry || preselectedRef.current) return;
         preselectedRef.current = true;
-        const preselect = initialLocationId
-            ? fetchSelectionById(initialLocationId, effectiveCountry, lang)
+        const preselect = Promise.resolve().then(() => initialLocationId
+            ? rawFetchSelectionById(initialLocationId, effectiveCountry, lang)
             : initialCityName
-                ? resolveLegacySelection(country, initialCityName, "", lang)
-                : Promise.resolve({});
+                ? rawResolveLegacySelection(country || effectiveCountry, initialCityName, "", lang)
+                : {});
         preselect.then((selection) => {
-            if (selection && Object.keys(selection).length) setLocationFilter(selection);
+            const safeSel = safeSelection(selection);
+            if (Object.keys(safeSel).length) setLocationFilter(safeSel);
         }).catch(() => {});
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [effectiveCountry]);
@@ -95,14 +164,20 @@ export default function CategoryPage() {
     }, [effectiveCountry]);
 
     useEffect(() => {
-        api.get("/meta/categories", { params: { lang } }).then(({ data }) => {
-            setCategory(data.find((c) => c.key === categoryKey));
-        });
+        if (!categoryKey) { setCategory({ key: "", subcategories: [] }); return; }
+        let cancelled = false;
+        api.get("/meta/categories", { params: lang ? { lang } : {} }).then(({ data }) => {
+            if (cancelled) return;
+            const cats = cleanList(data, cleanCategory, 200);
+            setCategory(cats.find((c) => c.key === categoryKey) || { key: categoryKey, subcategories: [] });
+        }).catch(() => { if (!cancelled) setCategory({ key: categoryKey, subcategories: [] }); });
+        return () => { cancelled = true; };
     }, [categoryKey, lang, country]); // dialect labels follow country
 
     useEffect(() => {
         let cancelled = false;
         setLanding(null);
+        if (!categoryKey) { setLanding(false); return; }
         api.get("/seo/landing", { params: {
             type: "country-category", category: categoryKey,
             ...(effectiveCountry ? { country_code: effectiveCountry } : {}),
@@ -118,21 +193,23 @@ export default function CategoryPage() {
                     limit: LISTINGS_PAGE_LIMIT,
                 };
                 if (effectiveCountry) params.country_code = effectiveCountry;
-                if (filters.subcategory) params.subcategory = filters.subcategory;
-                const leaf = selectionLeaf(locationFilter);
+                if (safeFilters.subcategory) params.subcategory = safeFilters.subcategory;
+                const leaf = selectionLeaf(safeLocationFilter);
                 if (leaf?.id) params.location_id = leaf.id;
-                else if (filters.city) params.city = filters.city;
-                if (filters.min_price) params.min_price = filters.min_price;
-                if (filters.max_price) params.max_price = filters.max_price;
-                if (filters.sort) params.sort = filters.sort;
-                if (filters.days) params.days = filters.days;
-                Object.assign(params, cfParams(cfFilters));
-                if ((filters.sort === "nearest" || filters.sort === "farthest") && userLoc) {
-                    params.lat = userLoc.lat;
-                    params.lng = userLoc.lng;
+                else if (safeFilters.city) params.city = safeFilters.city;
+                const minPrice = strictPrice(safeFilters.min_price);
+                const maxPrice = strictPrice(safeFilters.max_price);
+                if (minPrice) params.min_price = minPrice;
+                if (maxPrice) params.max_price = maxPrice;
+                params.sort = safeFilters.sort;
+                if (safeFilters.days) params.days = safeFilters.days;
+                Object.assign(params, cfParams(safeCfFilters));
+                if ((safeFilters.sort === "nearest" || safeFilters.sort === "farthest") && safeUserLoc) {
+                    params.lat = safeUserLoc.lat;
+                    params.lng = safeUserLoc.lng;
                 }
                 return params;
-    }, [categoryKey, effectiveCountry, filters, cfFilters, locationFilter, userLoc]);
+    }, [categoryKey, effectiveCountry, safeFilters.subcategory, safeFilters.city, safeFilters.min_price, safeFilters.max_price, safeFilters.sort, safeFilters.days, cfFilters, locationFilter, safeUserLoc]);
 
     useEffect(() => {
         const load = async () => {
@@ -142,13 +219,18 @@ export default function CategoryPage() {
             setNextCursor(null);
             setHasMore(false);
             feedGenRef.current += 1;
+            const gen = feedGenRef.current;
+            if (!categoryKey) { setListings([]); setTotal(0); setLoadError(true); setLoading(false); return; }
             try {
                 const { data } = await api.get("/listings", { params: listingParams() });
-                const first = listingPageState(data);
+                if (gen !== feedGenRef.current) return;
+                const first = safeListingPage(data);
                 setListings(first.items);
                 setNextCursor(first.nextCursor);
                 setHasMore(first.hasMore);
-                setTotal(Number(data.total) || first.items.length);
+                let rawTotal = 0;
+                try { rawTotal = isObj(data) ? safeInt(data.total) : 0; } catch (_) { rawTotal = 0; }
+                setTotal(rawTotal || first.items.length);
             } catch (_) {
                 // A failed fetch is not an empty category: surface it with a
                 // retry instead of silently rendering "no listings".
@@ -159,18 +241,19 @@ export default function CategoryPage() {
     }, [categoryKey, user, filters, cfFilters, locationFilter, userLoc, effectiveCountry, reloadTick, listingParams]);
 
     const loadMore = async () => {
-        if (loadingMore || loading || !hasMore) return;
+        if (safeLoadingMore || safeLoading || !safeHasMore || loadMoreRef.current || !categoryKey) return;
+        loadMoreRef.current = true;
         setLoadingMore(true);
         const gen = feedGenRef.current;
-        const usedCursor = nextCursor;
+        const usedCursor = safeNextCursor;
         try {
             const params = { ...listingParams(),
-                ...nextListingPageParams({ cursor: usedCursor, page, sort: filters.sort }) };
+                ...nextListingPageParams({ cursor: usedCursor, page: safePage, sort: safeFilters.sort }) };
             const { data } = await api.get("/listings", { params });
             if (gen !== feedGenRef.current) return;
-            const next = listingPageState(data, { loaded: listings.length });
+            const next = safeListingPage(data, { loaded: safeListings.length });
             setListings((prev) => appendUniqueById(prev, next.items));
-            setPage(page + 1);
+            setPage(Math.min(safePage + 1, 10000));
             setNextCursor(next.nextCursor);
             setHasMore(next.hasMore);
         } catch (_) {
@@ -178,16 +261,19 @@ export default function CategoryPage() {
             // to the offset fallback instead of looping on it.
             if (usedCursor) setNextCursor(null);
             setLoadError(true);
-        } finally { setLoadingMore(false); }
+        } finally { setLoadingMore(false); loadMoreRef.current = false; }
     };
 
     const syncUrl = (nextFilters, nextCf, nextLocation) => {
+        const clean = sanitizeFilters(nextFilters);
         const params = {};
-        Object.entries(nextFilters).forEach(([key, val]) => {
-            if (!val || key === "city") return;
-            const shortKey = key === "subcategory" ? "sub" : key === "min_price" ? "min" : key === "max_price" ? "max" : key;
-            params[shortKey] = val;
-        });
+        if (clean.subcategory) params.sub = clean.subcategory;
+        const minPrice = strictPrice(clean.min_price);
+        const maxPrice = strictPrice(clean.max_price);
+        if (minPrice) params.min = minPrice;
+        if (maxPrice) params.max = maxPrice;
+        params.sort = clean.sort;
+        if (clean.days) params.days = clean.days;
         const leaf = selectionLeaf(nextLocation);
         if (leaf?.id) params.location_id = leaf.id;
         if (pinnedCountry) params.country_code = pinnedCountry;
@@ -196,60 +282,69 @@ export default function CategoryPage() {
     };
 
     const updateFilter = (k, v) => {
-        const newF = { ...filters, [k]: v };
+        if (!["subcategory", "city", "min_price", "max_price", "sort", "days"].includes(k)) return;
+        let value = "";
+        if (k === "subcategory") value = safeKey(v);
+        else if (k === "city") value = safeStr(v, 100);
+        else if (k === "sort") value = safeSort(v);
+        else if (k === "days") value = safeDays(v);
+        else value = typeof v === "string" ? safeStr(v, 32) : strictPrice(v);
+        const newF = { ...safeFilters, [k]: value };
         setFilters(newF);
-        syncUrl(newF, cfFilters, locationFilter);
+        syncUrl(newF, safeCfFilters, safeLocationFilter);
     };
 
     const updateCfFilters = (next) => {
-        setCfFilters(next);
-        syncUrl(filters, next, locationFilter);
+        const clean = safeCfObject(next);
+        setCfFilters(clean);
+        syncUrl(safeFilters, clean, safeLocationFilter);
     };
 
     const updateLocationFilter = (next) => {
-        setLocationFilter(next);
-        syncUrl(filters, cfFilters, next);
+        const clean = safeSelection(next);
+        setLocationFilter(clean);
+        syncUrl(safeFilters, safeCfFilters, clean);
     };
 
-    if (!category) return <div className="p-10 text-center font-arabic">{t("loading")}</div>;
+    if (!safeCategory) return <div className="p-10 text-center font-arabic">{t("loading")}</div>;
 
-    const categoryName = pickName(category);
-    const seoCity = selectionNames(locationFilter).city || filters.city;
+    const categoryName = pickName(safeCategory);
+    const seoCity = safeStr(selectionNames(safeLocationFilter).city || safeFilters.city, 100);
     // Filtered views are app state, not canonical content: canonical
     // stays the unfiltered hub and the page is noindex, matching the
     // bot hub (which ignores filter params). Unfiltered indexability
     // is the endpoint gate verdict, fail-closed while loading/down.
-    const isFiltered = Boolean(filters.subcategory || filters.city
-        || filters.min_price || filters.max_price || filters.days
-        || selectionLeaf(locationFilter)?.id
-        || Object.keys(cfFilters || {}).length);
-    const hubCanonical = landing?.canonicalPath
+    const isFiltered = Boolean(safeFilters.subcategory || safeFilters.city
+        || strictPrice(safeFilters.min_price) || strictPrice(safeFilters.max_price) || safeFilters.days
+        || selectionLeaf(safeLocationFilter)?.id
+        || Object.keys(safeCfFilters).length);
+    const hubCanonical = (safeLandingState && safeLandingState.canonicalPath)
         || `/category/${encodeURIComponent(categoryKey)}${effectiveCountry ? `?country_code=${encodeURIComponent(effectiveCountry)}` : ""}`;
-    const hubIndexable = Boolean(landing && landing.gate.indexable
-        && !isFiltered && !loading && !loadError);
-    const hubAlternates = hubIndexable && landing.alternates.length
-        ? landing.alternates
+    const hubIndexable = Boolean(safeLandingState && safeLandingState.gate.indexable
+        && !isFiltered && !safeLoading && !safeLoadError);
+    const hubAlternates = hubIndexable && safeLandingState.alternates.length
+        ? safeLandingState.alternates
         : [{ lang: "x-default", path: hubCanonical }];
-    const heading = (lang === "ar" && landing?.labels?.heading && !isFiltered)
-        ? landing.labels.heading : categoryName;
-    const fmt = (n) => Number(n).toLocaleString(lang === "ar" ? "ar-EG" : "en-US");
+    const heading = safeStr((lang === "ar" && safeLandingState && safeLandingState.labels.heading && !isFiltered)
+        ? safeLandingState.labels.heading : categoryName, 300);
+    const fmt = (n) => safeInt(n).toLocaleString(lang === "ar" ? "ar-EG" : "en-US");
     const linkCls = "inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors";
-    const siblingSection = (title, links) => links.length > 0 && (
-        <nav aria-label={title} className="mt-6">
-            <h2 className="font-arabic font-black text-base sm:text-lg text-[var(--text)] mb-2">{title}</h2>
+    const siblingSection = (title, links) => { const cleanLinks = cleanLinks(links); const cleanTitle = safeStr(title, 300); return cleanLinks.length > 0 && (
+        <nav aria-label={cleanTitle} className="mt-6">
+            <h2 className="font-arabic font-black text-base sm:text-lg text-[var(--text)] mb-2">{cleanTitle}</h2>
             <div className="flex flex-wrap gap-2">
-                {links.slice(0, 60).map((l) => (
+                {cleanLinks.slice(0, 60).map((l) => (
                     <Link key={l.href} to={l.href} className={linkCls}>{l.label}</Link>
                 ))}
             </div>
         </nav>
-    );
+    ); };
     return (
         <>
         <PageSEO
             title={heading}
-            description={(lang === "ar" && landing?.capsuleTextAr && !isFiltered)
-                ? landing.capsuleTextAr
+            description={(lang === "ar" && safeLandingState && safeLandingState.capsuleTextAr && !isFiltered)
+                ? safeLandingState.capsuleTextAr
                 : `${categoryName}${seoCity ? ` ${tr("في")} ${seoCity}` : ""}: ${tr("أحدث الإعلانات والعروض على الحراج بلس.")}`}
             keywords={[categoryName, seoCity, effectiveCountry, tr("إعلانات"), tr("بيع"), tr("شراء")].filter(Boolean).join(", ")}
             path={hubCanonical}
@@ -262,31 +357,31 @@ export default function CategoryPage() {
                 <Link to="/" className="text-[var(--text-muted)] hover:text-[var(--primary)]"><ChevronLeft className="w-5 h-5 rotate-180" /></Link>
                 <div>
                     <h1 className="font-arabic font-black text-xl sm:text-3xl text-[var(--text)]">{heading}</h1>
-                    <p className="text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">{fmt(isFiltered ? total : (landing?.count ?? total))} {tr("إعلان حالي")}</p>
+                    <p className="text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">{fmt(isFiltered ? safeTotal : (safeLandingState ? safeLandingState.count : safeTotal))} {tr("إعلان حالي")}</p>
                 </div>
-                <Link data-testid="category-map-link" to={`/map?category=${encodeURIComponent(categoryKey)}${filters.subcategory ? `&sub=${encodeURIComponent(filters.subcategory)}` : ""}`} className="ms-auto flex items-center gap-1.5 bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text)] px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold border border-[var(--border)] transition-all font-arabic">{tr("عرض على الخريطة")}</Link>
-                <button data-testid="toggle-filters" onClick={() => setShowFilters(!showFilters)} className="ms-auto flex items-center gap-1.5 bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text)] px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold border border-[var(--border)] transition-all font-arabic">
+                <Link data-testid="category-map-link" to={`/map?category=${encodeURIComponent(categoryKey)}${safeFilters.subcategory ? `&sub=${encodeURIComponent(safeFilters.subcategory)}` : ""}`} className="ms-auto flex items-center gap-1.5 bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text)] px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold border border-[var(--border)] transition-all font-arabic">{tr("عرض على الخريطة")}</Link>
+                <button data-testid="toggle-filters" onClick={() => setShowFilters(!safeShowFilters)} className="ms-auto flex items-center gap-1.5 bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text)] px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold border border-[var(--border)] transition-all font-arabic">
                     <Filter className="w-3.5 h-3.5" /> فلترة
                 </button>
             </div>
 
             {/* Subcategories chips */}
             <div className="flex gap-2 overflow-x-auto no-scrollbar mb-4 pb-2">
-                <button data-testid="sub-all" onClick={() => updateFilter("subcategory", "")} className={`shrink-0 px-3 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-arabic font-bold border ${!filters.subcategory ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>{tr("الكل")}</button>
-                {category.subcategories?.map((s) => (
-                    <button key={s.key} data-testid={`sub-${s.key}`} onClick={() => updateFilter("subcategory", s.key)} className={`shrink-0 px-3 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-arabic font-bold border ${filters.subcategory === s.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
+                <button data-testid="sub-all" onClick={() => updateFilter("subcategory", "")} className={`shrink-0 px-3 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-arabic font-bold border ${!safeFilters.subcategory ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>{tr("الكل")}</button>
+                {safeCategory.subcategories.map((s) => (
+                    <button key={s.key} data-testid={`sub-${s.key}`} onClick={() => updateFilter("subcategory", s.key)} className={`shrink-0 px-3 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-arabic font-bold border ${safeFilters.subcategory === s.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
                         <PremiumCategoryIcon categoryKey={categoryKey} subcategoryKey={s.key} size={16} className="text-[var(--primary)]" />
                         <span>{pickName(s)}</span>
                     </button>
                 ))}
             </div>
 
-            <TaxonomyFilters category={category} subcategory={filters.subcategory} value={cfFilters} onChange={updateCfFilters} tr={tr} lang={lang} collapsed={!showFilters} />
-            {showFilters && (
+            <TaxonomyFilters category={safeCategory} subcategory={safeFilters.subcategory} value={safeCfFilters} onChange={updateCfFilters} tr={tr} lang={lang} collapsed={!safeShowFilters} />
+            {safeShowFilters && (
                 <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 mb-4 grid grid-cols-2 sm:grid-cols-5 gap-3 font-arabic-body">
-                    <input aria-label={tr("السعر من")} data-testid="filter-min-price" type="number" placeholder={tr("السعر من")} value={filters.min_price} onChange={(e) => updateFilter("min_price", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
-                    <input aria-label={tr("السعر إلى")} data-testid="filter-max-price" type="number" placeholder={tr("السعر إلى")} value={filters.max_price} onChange={(e) => updateFilter("max_price", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
-                    <select aria-label={tr("ترتيب النتائج")} data-testid="filter-sort" value={filters.sort} onChange={(e) => updateFilter("sort", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
+                    <input aria-label={tr("السعر من")} data-testid="filter-min-price" type="number" placeholder={tr("السعر من")} value={safeFilters.min_price} onChange={(e) => updateFilter("min_price", e?.target?.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
+                    <input aria-label={tr("السعر إلى")} data-testid="filter-max-price" type="number" placeholder={tr("السعر إلى")} value={safeFilters.max_price} onChange={(e) => updateFilter("max_price", e?.target?.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
+                    <select aria-label={tr("ترتيب النتائج")} data-testid="filter-sort" value={safeFilters.sort} onChange={(e) => updateFilter("sort", e?.target?.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
                         <option value="newest">{tr("الأحدث")}</option>
                         <option value="oldest">{tr("الأقدم")}</option>
                         <option value="price_asc">{tr("السعر: من الأقل")}</option>
@@ -295,18 +390,18 @@ export default function CategoryPage() {
                         <option value="nearest">{tr("الأقرب")}</option>
                         <option value="farthest">{tr("الأبعد")}</option>
                     </select>
-                    <select aria-label={tr("الفترة")} data-testid="filter-days" value={filters.days} onChange={(e) => updateFilter("days", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
+                    <select aria-label={tr("الفترة")} data-testid="filter-days" value={safeFilters.days} onChange={(e) => updateFilter("days", e?.target?.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
                         <option value="">{tr("كل الوقت")}</option>
                         <option value="1">{tr("آخر يوم")}</option>
                         <option value="7">{tr("آخر أسبوع")}</option>
                         <option value="30">{tr("آخر شهر")}</option>
                     </select>
                     <div className="col-span-2 sm:col-span-5">
-                        {effectiveCountry ? <LocationPicker country={effectiveCountry} value={locationFilter} onChange={updateLocationFilter} /> : null}
-                        {Object.keys(locationFilter).length > 0 && (
+                        {effectiveCountry ? <LocationPicker country={effectiveCountry} value={safeLocationFilter} onChange={updateLocationFilter} /> : null}
+                        {Object.keys(safeLocationFilter).length > 0 && (
                             <div className="flex items-center gap-2 flex-wrap mt-2">
                                 <span data-testid="category-location-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[11px] font-arabic font-bold text-[var(--text)]">
-                                    {selectionPathLabel(locationFilter, lang)}
+                                    {selectionPathLabel(safeLocationFilter, lang)}
                                 </span>
                                 <button type="button" data-testid="clear-category-location" onClick={() => updateLocationFilter({})} className="text-[11px] font-arabic text-[var(--danger)] hover:underline">
                                     {tr("مسح فلتر الموقع")}
@@ -317,36 +412,36 @@ export default function CategoryPage() {
                 </div>
             )}
 
-            {loadError && listings.length > 0 && (
+            {safeLoadError && safeListings.length > 0 && (
                 <div data-testid="category-load-error" className="mb-4 rounded-2xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 font-arabic-body flex items-center justify-between gap-3">
                     <span>{tr("تعذر تحميل البيانات")}</span>
-                    <button data-testid="category-retry" onClick={() => setReloadTick((t) => t + 1)} className="font-bold underline shrink-0">{tr("إعادة المحاولة")}</button>
+                    <button data-testid="category-retry" onClick={() => setReloadTick((t) => (safeInt(t, 1000000) % 1000000) + 1)} className="font-bold underline shrink-0">{tr("إعادة المحاولة")}</button>
                 </div>
             )}
 
-            {loading ? (
+            {safeLoading ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     {Array.from({ length: 10 }).map((_, i) => <div key={i} className="aspect-[4/3] rounded-2xl bg-[var(--surface-elevated)] animate-pulse"></div>)}
                 </div>
-            ) : loadError && listings.length === 0 ? (
+            ) : safeLoadError && safeListings.length === 0 ? (
                 <div data-testid="category-load-error" className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-red-500/30">
                     <p className="text-red-700 font-arabic-body mb-4">{tr("تعذر تحميل البيانات")}</p>
-                    <button data-testid="category-retry" onClick={() => setReloadTick((t) => t + 1)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
+                    <button data-testid="category-retry" onClick={() => setReloadTick((t) => (safeInt(t, 1000000) % 1000000) + 1)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
                 </div>
-            ) : listings.length === 0 ? (
+            ) : safeListings.length === 0 ? (
                 <div className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--border)]">
                     <p className="text-[var(--text-muted)] font-arabic-body">{tr("لا توجد إعلانات في هذه الفئة بعد")}</p>
                 </div>
             ) : (
                 <>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-                    {listings.map((l, i) => (
+                    {safeListings.map((l, i) => (
                         <ListingCard key={l.id} listing={l} compact eager={i < 4} />
                     ))}
                 </div>
-                {hasMore && (
+                {safeHasMore && (
                     <div className="mt-6 text-center">
-                        <button data-testid="category-load-more" onClick={loadMore} disabled={loadingMore}
+                        <button data-testid="category-load-more" onClick={loadMore} disabled={safeLoadingMore}
                             className="bg-[var(--surface)] border border-[var(--border)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)] disabled:opacity-50">
                             {tr("عرض المزيد")}
                         </button>
@@ -354,28 +449,28 @@ export default function CategoryPage() {
                 )}
                 </>
             )}
-            {!isFiltered && landing && (
+            {!isFiltered && safeLandingState && (
                 <section aria-label={tr("حقائق السوق الحالية")} data-testid="hub-capsule"
                     className="mt-4 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-3 sm:p-4 flex flex-wrap gap-x-6 gap-y-2 font-arabic-body text-sm text-[var(--text)]">
-                    <span><strong className="font-arabic font-black">{fmt(landing.count)}</strong> {categoryKey === "jobs" ? tr("وظيفة حالية") : tr("إعلان حالي")}</span>
-                    {landing.priceMedian != null && (
-                        <span>{landing.statsKind === "salary" ? tr("الراتب الوسيط") : tr("السعر الوسيط")}: <strong className="font-arabic font-black">{fmt(landing.priceMedian)}</strong>{landing.currency ? ` ${landing.currency}` : ""}{landing.statsKind === "salary" ? ` ${tr("شهرياً")}` : ""}</span>
+                    <span><strong className="font-arabic font-black">{fmt(safeLandingState.count)}</strong> {categoryKey === "jobs" ? tr("وظيفة حالية") : tr("إعلان حالي")}</span>
+                    {safeLandingState.priceMedian != null && (
+                        <span>{safeLandingState.statsKind === "salary" ? tr("الراتب الوسيط") : tr("السعر الوسيط")}: <strong className="font-arabic font-black">{fmt(safeLandingState.priceMedian)}</strong>{safeLandingState.currency ? ` ${safeLandingState.currency}` : ""}{safeLandingState.statsKind === "salary" ? ` ${tr("شهرياً")}` : ""}</span>
                     )}
-                    {landing.priceMin != null && landing.priceMax != null && landing.priceMin !== landing.priceMax && (
-                        <span>{landing.statsKind === "salary" ? tr("نطاق الراتب") : tr("نطاق الأسعار")}: {fmt(landing.priceMin)} – {fmt(landing.priceMax)}{landing.currency ? ` ${landing.currency}` : ""}</span>
+                    {safeLandingState.priceMin != null && safeLandingState.priceMax != null && safeLandingState.priceMin !== safeLandingState.priceMax && (
+                        <span>{safeLandingState.statsKind === "salary" ? tr("نطاق الراتب") : tr("نطاق الأسعار")}: {fmt(safeLandingState.priceMin)} – {fmt(safeLandingState.priceMax)}{safeLandingState.currency ? ` ${safeLandingState.currency}` : ""}</span>
                     )}
-                    {lang === "ar" && landing.capsuleTextAr && (
-                        <p className="w-full text-[var(--text-muted)]">{landing.capsuleTextAr}</p>
+                    {lang === "ar" && safeLandingState.capsuleTextAr && (
+                        <p className="w-full text-[var(--text-muted)]">{safeLandingState.capsuleTextAr}</p>
                     )}
                 </section>
             )}
-            {!isFiltered && landing && siblingSection(
+            {!isFiltered && safeLandingState && siblingSection(
                 tr("{name} في مدن أخرى").replace("{name}", heading),
-                landing.siblings.cities)}
-            {!isFiltered && landing && siblingSection(
-                tr("موديلات شائعة"), landing.siblings.models)}
-            {!isFiltered && landing && siblingSection(
-                tr("قطاعات وظائف أخرى"), landing.siblings.sectors)}
+                safeLandingState.siblings.cities)}
+            {!isFiltered && safeLandingState && siblingSection(
+                tr("موديلات شائعة"), safeLandingState.siblings.models)}
+            {!isFiltered && safeLandingState && siblingSection(
+                tr("قطاعات وظائف أخرى"), safeLandingState.siblings.sectors)}
             <div className="mt-6">
                 <AdSlot placement="home_middle" />
             </div>

@@ -1,26 +1,71 @@
 import { useEffect, useState, Fragment, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { useI18n, tr } from "@/contexts/I18nContext";
-import { useAuth } from "@/contexts/AuthContext";
-import { useCountry } from "@/contexts/CountryContext";
+import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
+import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
+import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
 import { Plus, Sparkles, ChevronDown, Flame, Gavel, Clapperboard, Plane, MapPinned } from "lucide-react";
 import ListingCard from "@/components/listings/ListingCard";
 import PriceDisplay from "@/components/listings/PriceDisplay";
-import AdSlot, { safeAdUrl } from "@/components/listings/AdSlot";
+import AdSlot, { safeAdUrl as rawSafeAdUrl } from "@/components/listings/AdSlot";
 import { StoryStrip, TrendingSection, RecommendedSection, RecentSection } from "@/components/discovery/HomeDiscovery";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
-import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
-import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "@/lib/cursorPaging";
+import { optimizeImage as rawOptimizeImage, buildSrcSet as rawBuildSrcSet } from "@/lib/imageOptimizer";
+import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
+
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function safeNum(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; if (typeof v === "string" && !/^\d{1,15}(\.\d{1,4})?$/.test(v.trim())) return 0; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; } catch (_) { return 0; } }
+function safeInt(v, max = 1e9) { return Math.floor(safeNum(v, max)); }
+function numOrNull(v) { try { if (v == null) return null; const n = safeNum(v); return n > 0 ? n : null; } catch (_) { return null; } }
+function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null; } catch (_) { return null; } }
+function safeKey(v) { try { const s = typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : ""; } catch (_) { return ""; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+function safeUrl(v) { try { const s = safeStr(v, 2048).trim(); if (!s || /[\s\\]/.test(s)) return ""; if (s.startsWith("/") && !s.startsWith("//")) return s; const u = new URL(s); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password ? u.href : ""; } catch (_) { return ""; } }
+function safeInternalPath(v) { try { const s = safeStr(v, 2048).trim(); return s.startsWith("/") && !s.startsWith("//") && !/[\s\\]/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeDateTime(v) { try { const s = safeStr(v, 64).trim(); if (!s) return null; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); const d = new Date(s); if (Number.isNaN(d.getTime())) return null; if (m) { const chk = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); if (chk.getUTCFullYear() !== +m[1] || chk.getUTCMonth() !== +m[2] - 1 || chk.getUTCDate() !== +m[3]) return null; } return d.toISOString(); } catch (_) { return null; } }
+function safeCountry(v) { try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return /^[A-Z]{2}$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeLang(v) { try { const s = typeof v === "string" ? v.trim() : ""; return /^[a-z]{2}(-[A-Za-z]{2})?$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeCurrency(v) { try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return /^[A-Z]{3}$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safePrimitives(raw, maxStr = 500) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 100)) { if (k === "__proto__" || k === "constructor" || k === "prototype") continue; try { const v = raw[k]; if (typeof v === "string") out[k] = safeStr(v, maxStr); else if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean" || v === null) out[k] = v; } catch (_) {} } } catch (_) {} return out; }
+function safeDeep(v, depth = 0) { try { if (typeof v === "string") return safeStr(v, 1000); if (typeof v === "number") return Number.isFinite(v) ? Math.max(-1e15, Math.min(v, 1e15)) : 0; if (typeof v === "boolean" || v === null) return v; if (depth >= 4) return null; if (Array.isArray(v)) { const out = []; for (const it of v.slice(0, 100)) { try { out.push(safeDeep(it, depth + 1)); } catch (_) { out.push(null); } } return out; } if (isObj(v)) { const out = {}; for (const k of Object.keys(v).slice(0, 100)) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(k) || k === "__proto__" || k === "constructor" || k === "prototype") continue; try { out[k] = safeDeep(v[k], depth + 1); } catch (_) {} } return out; } return null; } catch (_) { return null; } }
+function cleanList(raw, cleaner, cap = 200) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, cap)) { let c = null; try { c = cleaner(it); } catch (_) { c = null; } const key = c && (c.id || c.key); if (c && key && !seen.has(key)) { seen.add(key); out.push(c); } } return out; }
+function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : safeStr(v, 2000); } catch (_) { return safeStr(v, 2000); } }
+function strictPrice(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v.trim() : ""; return /^\d{1,12}(\.\d{1,2})?$/.test(s) ? s : ""; } catch (_) { return ""; } }
+const SORT_KEYS = ["newest","oldest","price_asc","price_desc","popular","nearest","farthest"];
+function safeSort(v) { return SORT_KEYS.includes(v) ? v : "newest"; }
+function safeDays(v) { const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : ""; return ["1","7","30"].includes(s) ? s : ""; }
+function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
+function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 20)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 10) break; } } return out; }
+function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; out.title = safeStr(raw.title, 500); out.description = safeStr(raw.description, 2000); out.city = safeStr(raw.city, 100); out.category = safeKey(raw.category); out.subcategory = safeKey(raw.subcategory); try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } return out; }
+function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
+function cleanSubcategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; return out; }
+function cleanCategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.subcategories = cleanList(raw.subcategories, cleanSubcategory, 100); } catch (_) { out.subcategories = []; } return out; }
+function safeCfObject(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 50)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (typeof v === "string") { const s = safeStr(v, 200); if (s) out[key] = s; } else if (typeof v === "number" && Number.isFinite(v)) out[key] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean") out[key] = v; else if (Array.isArray(v)) { const arr = []; for (const it of v.slice(0, 20)) { if (typeof it === "string") { const s = safeStr(it, 200); if (s && !arr.includes(s)) arr.push(s); } else if (typeof it === "number" && Number.isFinite(it) && !arr.includes(it)) arr.push(it); } if (arr.length) out[key] = arr; } } catch (_) {} } } catch (_) {} return out; }
+function cleanLinks(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 60)) { try { if (!isObj(it)) continue; const href = safeInternalPath(it.href); if (!href || seen.has(href)) continue; seen.add(href); out.push({ href, label: safeStr(it.label, 200) }); } catch (_) {} } return out; }
+function safeListingPage(data, opts) { let raw = null; try { raw = rawListingPageState(data, opts); } catch (_) { raw = null; } if (!isObj(raw)) { let items = []; try { items = cleanListings(isObj(data) ? data.items : []); } catch (_) { items = []; } return { items, nextCursor: null, hasMore: false }; } let items = []; try { items = cleanListings(raw.items); } catch (_) { items = []; } let nextCursor = null, hasMore = false; try { nextCursor = safeCursor(raw.nextCursor); } catch (_) {} try { hasMore = raw.hasMore === true; } catch (_) {} return { items, nextCursor, hasMore }; }
+function nextListingPageParams(opts) { let raw = {}; try { raw = rawNextListingPageParams({ cursor: safeCursor(opts && opts.cursor), page: safeInt(opts && opts.page, 10000) || 1, sort: safeSort(opts && opts.sort) }); } catch (_) { raw = {}; } const out = {}; try { if (isObj(raw)) { const cursor = safeCursor(raw.cursor); if (cursor) out.cursor = cursor; const page = safeInt(raw.page, 10000); if (page > 0) out.page = page; } } catch (_) {} return out; }
+function appendUniqueById(prev, next) { const base = cleanListings(prev); const incoming = cleanListings(next); let merged = null; try { merged = rawAppendUniqueById(base, incoming); } catch (_) { merged = null; } const cleaned = cleanListings(merged); if (cleaned.length) return cleaned.slice(0, 500); const seen = new Set(base.map((x) => x.id)); return [...base, ...incoming.filter((x) => !seen.has(x.id))].slice(0, 500); }
+
+function cleanCategories(raw) { return cleanList(raw, cleanCategory, 200); }
+function cleanAd(raw) { if (!isObj(raw)) return null; let image = "", link = "", title = ""; try { image = safeUrl(raw.image_url); } catch (_) {} if (!image) return null; try { link = safeUrl(raw.link_url); } catch (_) {} try { title = safeStr(raw.title, 300); } catch (_) {} const out = safeDeep(raw) || {}; out.image_url = image; out.link_url = link; out.title = title; out.id = safeId(raw.id) || image; return out; }
+function cleanAds(raw) { return cleanList(raw, cleanAd, 20); }
+function safeAdUrl(v) { try { const r = rawSafeAdUrl(v); return safeUrl(r); } catch (_) { return ""; } }
+function optimizeImage(v, opts) { const u = safeUrl(v); if (!u) return ""; try { const r = rawOptimizeImage(u, opts); return safeUrl(r) || u; } catch (_) { return u; } }
+function buildSrcSet(v, widths) { const u = safeUrl(v); if (!u) return undefined; try { const r = rawBuildSrcSet(u, Array.isArray(widths) ? widths.filter((w) => Number.isInteger(w) && w > 0 && w <= 4096).slice(0, 8) : []); if (typeof r !== "string" || r.length > 4096) return undefined; const parts = r.split(",").map((x) => x.trim()).filter(Boolean); if (!parts.length || parts.length > 8) return undefined; for (const part of parts) { const bits = part.split(/\s+/); if (!safeUrl(bits[0])) return undefined; if (bits[1] && !/^\d+w$/.test(bits[1])) return undefined; } return parts.join(", "); } catch (_) { return undefined; } }
+function safeStorage() { try { return typeof localStorage !== "undefined" ? localStorage : null; } catch (_) { return null; } }
 
 export default function HomePage() {
-    const { t, pickName, tr, lang } = useI18n();
-    const { user } = useAuth();
-    const { country } = useCountry();
+    const i18n = (() => { try { const r = rawUseI18n(); return isObj(r) ? r : {}; } catch (_) { return {}; } })();
+    const lang = (() => { try { return safeLang(i18n.lang); } catch (_) { return ""; } })();
+    const t = (v) => { try { const r = typeof i18n.t === "function" ? i18n.t(v) : ""; return typeof r === "string" ? safeStr(r, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } };
+    const pickName = (obj) => { try { const r = typeof i18n.pickName === "function" ? i18n.pickName(obj) : ""; return safeStr(r, 300); } catch (_) { return ""; } };
+    const user = (() => { try { const r = rawUseAuth(); return isObj(r) ? r.user ?? null : null; } catch (_) { return null; } })();
+    const country = (() => { try { const r = rawUseCountry(); return isObj(r) ? safeCountry(r.country) : ""; } catch (_) { return ""; } })();
     const [categories, setCategories] = useState([]);
     const [listings, setListings] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [layout, setLayout] = useState(() => { try { return localStorage.getItem("hp_layout") === "wide" ? "wide" : "grid"; } catch { return "grid"; } });
+    const [layout, setLayout] = useState(() => { try { const st = safeStorage(); return st && st.getItem("hp_layout") === "wide" ? "wide" : "grid"; } catch { return "grid"; } });
     const [showAllCats, setShowAllCats] = useState(false);
     const [page, setPage] = useState(1);
     // Keyset cursor from the last /listings page (next_cursor); null
@@ -35,8 +80,19 @@ export default function HomePage() {
     // in rapid succession while the DOM settles. Skip if a fetch is in flight.
     const inflightRef = useRef(false);
     const lastLoadTsRef = useRef(0);
+    const safeCategories = cleanCategories(categories);
+    const safeListings = cleanListings(listings);
+    const safeLayout = layout === "wide" ? "wide" : "grid";
+    const safeSetLayout = (v) => setLayout(v === "wide" ? "wide" : "grid");
+    const safeShowAllCats = showAllCats === true;
+    const safePage = Math.min(safeInt(page, 10000) || 1, 10000);
+    const safeNextCursor = safeCursor(nextCursor);
+    const safeHasMore = hasMore === true;
+    const safeLoading = loading === true;
+    const safeLoadingMore = loadingMore === true;
+    const safeLoadError = loadError === true;
 
-    useEffect(() => { try { localStorage.setItem("hp_layout", layout); } catch { /* blocked storage: layout just does not persist */ } }, [layout]);
+    useEffect(() => { try { const st = safeStorage(); if (st) st.setItem("hp_layout", layout === "wide" ? "wide" : "grid"); } catch { /* blocked storage: layout just does not persist */ } }, [layout]);
 
     // Initial load — categories + page 1 of listings
     useEffect(() => {
@@ -50,29 +106,32 @@ export default function HomePage() {
                 const params = { limit: LISTINGS_PAGE_LIMIT, page: 1 };
                 if (country) params.country_code = country;
                 const [cats, lists] = await Promise.all([
-                    api.get("/meta/categories", { params: { lang, view: "summary" } }),
+                    api.get("/meta/categories", { params: lang ? { lang, view: "summary" } : { view: "summary" } }),
                     api.get("/listings", { params })
                 ]);
                 // Misconfigured/offline backends can return an HTML fallback or an error object.
                 // Never let malformed categories crash the entire application tree.
-                setCategories(Array.isArray(cats.data) ? cats.data : []);
-                const first = listingPageState(lists.data);
+                setCategories(cleanCategories(cats && cats.data));
+                const first = safeListingPage(lists && lists.data);
                 const items = first.items;
                 setListings(items);
                 setNextCursor(first.nextCursor);
                 // Preload the first 2 listing images so LCP fires immediately.
                 // We inject <link rel="preload"> tags into <head> (one-shot, no React).
                 try {
-                    const { optimizeImage } = await import("@/lib/imageOptimizer");
                     items.slice(0, 2).forEach((it) => {
-                        const url = it.images?.[0];
-                        if (!url) return;
-                        const l = document.createElement("link");
-                        l.rel = "preload";
-                        l.as = "image";
-                        l.href = optimizeImage(url, { w: 480 });
-                        l.fetchPriority = "high";
-                        document.head.appendChild(l);
+                        try {
+                            const url = safeUrl(it && Array.isArray(it.images) ? it.images[0] : "");
+                            if (!url) return;
+                            const href = optimizeImage(url, { w: 480 });
+                            if (!href) return;
+                            const l = document.createElement("link");
+                            l.rel = "preload";
+                            l.as = "image";
+                            l.href = href;
+                            l.fetchPriority = "high";
+                            document.head.appendChild(l);
+                        } catch (_) {}
                     });
                 } catch (_) {}
                 setHasMore(first.hasMore);
@@ -87,7 +146,7 @@ export default function HomePage() {
 
     // Infinite scroll — fetches the next 20 when the sentinel scrolls into view
     const loadMore = useCallback(async () => {
-        if (loadingMore || loading || !hasMore) return;
+        if (safeLoadingMore || safeLoading || !safeHasMore) return;
         // Dedupe: skip if a previous call is still in flight, or fired <300ms ago
         if (inflightRef.current) return;
         const now = Date.now();
@@ -97,14 +156,14 @@ export default function HomePage() {
         setLoadingMore(true);
         // Cursor (keyset) when the last page issued one; offset ?page=
         // fallback otherwise (older backend / cursor rejected below).
-        const usedCursor = nextCursor;
+        const usedCursor = safeNextCursor;
         try {
-            const params = nextListingPageParams({ cursor: usedCursor, page, sort: "newest" });
+            const params = nextListingPageParams({ cursor: usedCursor, page: safePage, sort: "newest" });
             if (country) params.country_code = country;
             const { data } = await api.get("/listings", { params });
-            const next = listingPageState(data, { loaded: listings.length });
+            const next = safeListingPage(data, { loaded: safeListings.length });
             setListings((prev) => appendUniqueById(prev, next.items));
-            setPage(page + 1);
+            setPage(Math.min(safePage + 1, 10000));
             setNextCursor(next.nextCursor);
             setHasMore(next.hasMore);
         } catch (_) {
@@ -116,36 +175,39 @@ export default function HomePage() {
             if (usedCursor) setNextCursor(null);
         }
         finally { setLoadingMore(false); inflightRef.current = false; }
-    }, [country, page, nextCursor, listings.length, hasMore, loadingMore, loading]);
+    }, [country, safePage, safeNextCursor, safeListings.length, safeHasMore, safeLoadingMore, safeLoading]);
 
     useEffect(() => {
-        if (!sentinelRef.current || !hasMore) return;
-        const io = new IntersectionObserver(
-            (entries) => { if (entries[0].isIntersecting) loadMore(); },
-            { rootMargin: "400px" }
-        );
-        io.observe(sentinelRef.current);
-        return () => io.disconnect();
-    }, [loadMore, hasMore]);
+        let io = null;
+        try {
+            if (!sentinelRef.current || !safeHasMore || typeof IntersectionObserver !== "function") return;
+            io = new IntersectionObserver(
+                (entries) => { try { if (Array.isArray(entries) && entries[0] && entries[0].isIntersecting === true) loadMore(); } catch (_) {} },
+                { rootMargin: "400px" }
+            );
+            io.observe(sentinelRef.current);
+        } catch (_) { return; }
+        return () => { try { io.disconnect(); } catch (_) {} };
+    }, [loadMore, safeHasMore]);
 
     return (
         <div className="space-y-5 sm:space-y-8 pb-6">
             <Hero t={t} />
             <QuickActions />
-            <CategoriesStrip categories={categories} t={t} pickName={pickName} expanded={showAllCats} onToggle={() => setShowAllCats(!showAllCats)} />
+            <CategoriesStrip categories={safeCategories} t={t} pickName={pickName} expanded={safeShowAllCats} onToggle={() => setShowAllCats(!safeShowAllCats)} />
             <StoryStrip />
             <TrendingSection />
             <RecommendedSection />
             <RecentSection />
-            {loadError && !loading ? (
+            {safeLoadError && !safeLoading ? (
                 <section className="max-w-7xl mx-auto px-3 sm:px-6" data-testid="home-load-error">
                     <div role="alert" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 text-center">
                         <p className="font-arabic-body text-sm text-[var(--text-muted)] mb-4">{tr("تعذر تحميل الإعلانات حالياً. تحقق من الاتصال وحاول مرة أخرى.")}</p>
-                        <button onClick={() => setReloadKey((k) => k + 1)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
+                        <button onClick={() => setReloadKey((k) => (safeInt(k, 1000000) % 1000000) + 1)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
                     </div>
                 </section>
             ) : (
-                <NearbySection listings={listings} loading={loading} t={t} layout={layout} setLayout={setLayout} loadingMore={loadingMore} hasMore={hasMore} sentinelRef={sentinelRef} />
+                <NearbySection listings={safeListings} loading={safeLoading} t={t} layout={safeLayout} setLayout={safeSetLayout} loadingMore={safeLoadingMore} hasMore={safeHasMore} sentinelRef={sentinelRef} />
             )}
             <CTASection t={t} user={user} />
         </div>
@@ -206,26 +268,31 @@ function Hero({ t }) {
 }
 
 function CategoriesStrip({ categories, t, pickName, expanded, onToggle }) {
-    const visibleCount = expanded ? categories.length : 7;
-    const visible = categories.slice(0, visibleCount);
+    const safeCats = cleanCategories(categories);
+    const safeExpanded = expanded === true;
+    const safeT = (v) => { try { const r = typeof t === "function" ? t(v) : ""; return typeof r === "string" ? safeStr(r, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } };
+    const safePick = (c) => { try { const r = typeof pickName === "function" ? pickName(c) : ""; return safeStr(r, 300); } catch (_) { return ""; } };
+    const safeToggle = () => { try { if (typeof onToggle === "function") onToggle(); } catch (_) {} };
+    const visibleCount = safeExpanded ? Math.min(safeCats.length, 200) : 7;
+    const visible = safeCats.slice(0, visibleCount);
     return (
         <section className="max-w-7xl mx-auto px-3 sm:px-6">
             <div className="flex items-center justify-between mb-3">
-                <h2 className="font-arabic font-black text-lg sm:text-xl text-[var(--text)]">{t("sec_categories")}</h2>
-                <button data-testid="toggle-categories" onClick={onToggle} className="text-xs text-[var(--primary)] font-bold font-arabic flex items-center gap-1">
-                    {expanded ? tr("عرض أقل") : tr("عرض الكل")} <ChevronDown className={`w-3.5 h-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} />
+                <h2 className="font-arabic font-black text-lg sm:text-xl text-[var(--text)]">{safeT("sec_categories")}</h2>
+                <button data-testid="toggle-categories" onClick={safeToggle} className="text-xs text-[var(--primary)] font-bold font-arabic flex items-center gap-1">
+                    {safeExpanded ? tr("عرض أقل") : tr("عرض الكل")} <ChevronDown className={`w-3.5 h-3.5 transition-transform ${safeExpanded ? "rotate-180" : ""}`} />
                 </button>
             </div>
-            <div className={`grid ${expanded ? "grid-cols-4 sm:grid-cols-6 lg:grid-cols-8" : "grid-cols-4 sm:grid-cols-6 lg:grid-cols-7"} gap-2 sm:gap-3`}>
+            <div className={`grid ${safeExpanded ? "grid-cols-4 sm:grid-cols-6 lg:grid-cols-8" : "grid-cols-4 sm:grid-cols-6 lg:grid-cols-7"} gap-2 sm:gap-3`}>
                 {visible.map((c, i) => {
                     return (
-                        <Link key={c.key} to={`/category/${c.key}`} data-testid={`cat-${c.key}`}
+                        <Link key={c.key} to={`/category/${encodeURIComponent(c.key)}`} data-testid={`cat-${c.key}`}
                             className="group flex flex-col items-center gap-1.5 p-2 sm:p-3 rounded-2xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-md hover:-translate-y-0.5 transition-all animate-fade-up"
-                            style={{ animationDelay: `${i * 20}ms` }}>
+                            style={{ animationDelay: `${Math.min(i, 50) * 20}ms` }}>
                             <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[var(--primary)]/15 group-hover:bg-[var(--primary)]/25 flex items-center justify-center transition-all">
                                 <PremiumCategoryIcon categoryKey={c.key} size={24} className="text-[var(--primary)]" />
                             </div>
-                            <span className="font-arabic font-bold text-xs sm:text-xs text-[var(--text)] text-center line-clamp-1">{pickName(c)}</span>
+                            <span className="font-arabic font-bold text-xs sm:text-xs text-[var(--text)] text-center line-clamp-1">{safePick(c)}</span>
                         </Link>
                     );
                 })}
@@ -235,31 +302,38 @@ function CategoriesStrip({ categories, t, pickName, expanded, onToggle }) {
 }
 
 function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, hasMore, sentinelRef }) {
+    const safeListings = cleanListings(listings);
+    const safeLoading = loading === true;
+    const safeLayout = layout === "wide" ? "wide" : "grid";
+    const safeHasMore = hasMore === true;
+    const safeLoadingMore = loadingMore === true;
+    const safeT = (v) => { try { const r = typeof t === "function" ? t(v) : ""; return typeof r === "string" ? safeStr(r, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } };
+    const safeSetLayout = (v) => { try { if (typeof setLayout === "function") setLayout(v === "wide" ? "wide" : "grid"); } catch (_) {} };
     return (
         <section className="max-w-7xl mx-auto px-3 sm:px-6">
             <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
                 <div>
-                    <h2 className="font-arabic font-black text-lg sm:text-xl text-[var(--text)]">{t("sec_nearby")}</h2>
-                    <p className="text-xs sm:text-xs text-[var(--text-muted)] font-arabic-body">{t("sec_nearby_sub")}</p>
+                    <h2 className="font-arabic font-black text-lg sm:text-xl text-[var(--text)]">{safeT("sec_nearby")}</h2>
+                    <p className="text-xs sm:text-xs text-[var(--text-muted)] font-arabic-body">{safeT("sec_nearby_sub")}</p>
                 </div>
                 <div className="flex items-center gap-2">
                     <div className="bg-[var(--surface-elevated)] rounded-full p-1 flex border border-[var(--border)]">
-                        <button data-testid="layout-grid" onClick={() => setLayout("grid")} className={`px-2.5 py-1 rounded-full text-xs font-arabic font-bold ${layout === "grid" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "text-[var(--text-muted)]"}`}>{t("layout_grid")}</button>
-                        <button data-testid="layout-wide" onClick={() => setLayout("wide")} className={`px-2.5 py-1 rounded-full text-xs font-arabic font-bold ${layout === "wide" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "text-[var(--text-muted)]"}`}>{t("layout_wide")}</button>
+                        <button data-testid="safeLayout-grid" onClick={() => safeSetLayout("grid")} className={`px-2.5 py-1 rounded-full text-xs font-arabic font-bold ${safeLayout === "grid" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_grid")}</button>
+                        <button data-testid="safeLayout-wide" onClick={() => safeSetLayout("wide")} className={`px-2.5 py-1 rounded-full text-xs font-arabic font-bold ${safeLayout === "wide" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "text-[var(--text-muted)]"}`}>{safeT("layout_wide")}</button>
                     </div>
                 </div>
             </div>
-            {loading ? (
-                <div className={layout === "wide" ? "space-y-3" : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"}>
-                    {Array.from({ length: 8 }).map((_, i) => <div key={i} className={`${layout === "wide" ? "h-28" : "aspect-[4/3]"} rounded-2xl bg-[var(--surface-elevated)] animate-pulse`}></div>)}
+            {safeLoading ? (
+                <div className={safeLayout === "wide" ? "space-y-3" : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"}>
+                    {Array.from({ length: 8 }).map((_, i) => <div key={i} className={`${safeLayout === "wide" ? "h-28" : "aspect-[4/3]"} rounded-2xl bg-[var(--surface-elevated)] animate-pulse`}></div>)}
                 </div>
-            ) : listings.length === 0 ? (
+            ) : safeListings.length === 0 ? (
                 <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)]">
-                    <p className="text-[var(--text-muted)] font-arabic-body text-sm">{t("no_results")}</p>
+                    <p className="text-[var(--text-muted)] font-arabic-body text-sm">{safeT("no_results")}</p>
                 </div>
-            ) : layout === "wide" ? (
+            ) : safeLayout === "wide" ? (
                 <div className="space-y-3">
-                    {listings.map((l, i) => (
+                    {safeListings.map((l, i) => (
                         <Fragment key={l.id}>
                             <WideListingCard listing={l} />
                             {i === 4 && <AdSlotInline />}
@@ -268,7 +342,7 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
                 </div>
             ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                    {listings.map((l, i) => (
+                    {safeListings.map((l, i) => (
                         <Fragment key={l.id}>
                             <ListingCard listing={l} compact />
                             {(i === 7 || i === 15) && <AdSlotInline />}
@@ -278,12 +352,12 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
             )}
 
             {/* Infinite-scroll sentinel + skeleton row for next page */}
-            {!loading && hasMore && (
+            {!safeLoading && safeHasMore && (
                 <div ref={sentinelRef} className="mt-4">
-                    {loadingMore && (
-                        <div className={layout === "wide" ? "space-y-3" : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"}>
+                    {safeLoadingMore && (
+                        <div className={safeLayout === "wide" ? "space-y-3" : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"}>
                             {Array.from({ length: 4 }).map((_, i) => (
-                                <div key={i} className={`${layout === "wide" ? "h-28" : "aspect-[4/3]"} rounded-2xl bg-[var(--surface-elevated)] animate-pulse`}></div>
+                                <div key={i} className={`${safeLayout === "wide" ? "h-28" : "aspect-[4/3]"} rounded-2xl bg-[var(--surface-elevated)] animate-pulse`}></div>
                             ))}
                         </div>
                     )}
@@ -294,12 +368,13 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
 }
 
 function AdSlotInline() {
-    const { t, tr } = useI18n();
+    const i18n = (() => { try { const r = rawUseI18n(); return isObj(r) ? r : {}; } catch (_) { return {}; } })();
+    const t = (v) => { try { const r = typeof i18n.t === "function" ? i18n.t(v) : ""; return typeof r === "string" ? safeStr(r, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } };
     const [ads, setAds] = useState([]);
-    useEffect(() => { api.get("/ads", { params: { placement: "home_middle" } }).then(({ data }) => setAds(Array.isArray(data) ? data : [])).catch(() => {}); }, []);
-    const ad = ads[0];
-    if (!ad || typeof ad !== "object" || typeof ad.image_url !== "string" || !ad.image_url) return null;
-    const title = typeof ad.title === "string" ? ad.title : "";
+    useEffect(() => { let cancelled = false; api.get("/ads", { params: { placement: "home_middle" } }).then(({ data }) => { if (!cancelled) setAds(cleanAds(data)); }).catch(() => {}); return () => { cancelled = true; }; }, []);
+    const ad = cleanAds(ads)[0];
+    if (!ad) return null;
+    const title = ad.title;
     // No usable link: render a plain card, not href="#" target="_blank"
     // (which opened a duplicate home tab). Unsafe schemes are dropped by
     // safeAdUrl, matching AdSlot.
@@ -326,21 +401,24 @@ function AdSlotInline() {
 }
 
 function WideListingCard({ listing }) {
+    const safeListing = cleanListing(listing);
+    if (!safeListing) return null;
+    const safeImage = safeListing.images[0] || "";
     return (
-        <Link to={`/listing/${listing.id}`} className="group flex bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-lg transition-all">
+        <Link to={`/listing/${encodeURIComponent(safeListing.id)}`} className="group flex bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-lg transition-all">
             <div className="w-32 sm:w-48 shrink-0 aspect-square overflow-hidden bg-[var(--surface-elevated)]">
-                {listing.images?.[0] ? (
-                    <img src={optimizeImage(listing.images[0], { w: 480 })} srcSet={buildSrcSet(listing.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 128px, 192px" alt={listing.title || ""} loading="lazy" decoding="async" width={480} height={480} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                ) : <div className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-2 p-3 text-center"><span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={30} /></span><span className="text-xs font-arabic font-bold text-[var(--text)] line-clamp-3">{listing.title}</span></div>}
+                {safeImage ? (
+                    <img src={optimizeImage(safeImage, { w: 480 })} srcSet={buildSrcSet(safeImage, [240, 320, 480, 640])} sizes="(max-width: 640px) 128px, 192px" alt={safeListing.title} loading="lazy" decoding="async" width={480} height={480} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                ) : <div className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-2 p-3 text-center"><span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={safeListing.category} subcategoryKey={safeListing.subcategory} size={30} /></span><span className="text-xs font-arabic font-bold text-[var(--text)] line-clamp-3">{safeListing.title}</span></div>}
             </div>
             <div className="flex-1 p-3 sm:p-4 flex flex-col justify-between min-w-0">
                 <div>
-                    <h3 className="font-arabic font-bold text-sm sm:text-base text-[var(--text)] line-clamp-2 mb-1 group-hover:text-[var(--primary)]">{listing.title}</h3>
-                    <p className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2">{listing.description}</p>
+                    <h3 className="font-arabic font-bold text-sm sm:text-base text-[var(--text)] line-clamp-2 mb-1 group-hover:text-[var(--primary)]">{safeListing.title}</h3>
+                    <p className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2">{safeListing.description}</p>
                 </div>
                 <div className="flex items-baseline justify-between mt-2 gap-2">
-                    <div><PriceDisplay listing={listing} size="wide" /></div>
-                    <span className="text-xs text-[var(--text-muted)] font-arabic-body truncate">{listing.city}</span>
+                    <div><PriceDisplay listing={safeListing} size="wide" /></div>
+                    <span className="text-xs text-[var(--text-muted)] font-arabic-body truncate">{safeListing.city}</span>
                 </div>
             </div>
         </Link>
@@ -348,7 +426,9 @@ function WideListingCard({ listing }) {
 }
 
 function CTASection({ t, user }) {
-    if (user) return null;
+    const hasUser = (() => { try { return !!user; } catch (_) { return false; } })();
+    const safeT = (v) => { try { const r = typeof t === "function" ? t(v) : ""; return typeof r === "string" ? safeStr(r, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } };
+    if (hasUser) return null;
     return (
         <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-6">
             <div className="rounded-3xl bg-gradient-to-r from-[var(--secondary)] to-[#1A2952] dark:from-[var(--surface)] dark:to-[var(--surface-elevated)] p-5 sm:p-10 border border-[var(--border)] relative overflow-hidden">
@@ -356,7 +436,7 @@ function CTASection({ t, user }) {
                 <div className="relative">
                     <h3 className="font-arabic font-black text-lg sm:text-2xl text-white dark:text-[var(--text)] mb-2">{tr("انضم اليوم — مجاناً تماماً")}</h3>
                     <p className="text-white/80 dark:text-[var(--text-muted)] font-arabic-body mb-4 text-xs sm:text-sm">{tr("سجّل في دقيقة وابدأ البيع والشراء")}</p>
-                    <Link to="/register" data-testid="cta-register-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-5 py-2 font-bold text-xs sm:text-sm hover:bg-[var(--primary-hover)] font-arabic">{t("register")}</Link>
+                    <Link to="/register" data-testid="cta-register-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-5 py-2 font-bold text-xs sm:text-sm hover:bg-[var(--primary-hover)] font-arabic">{safeT("register")}</Link>
                 </div>
             </div>
         </section>
