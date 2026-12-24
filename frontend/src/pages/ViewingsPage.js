@@ -22,6 +22,96 @@ const FILTERS = [
     ["completed", "تمت المعاينة"], // i18n-data: tr() key
 ];
 
+
+const BAD_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+const field = (o, k) => { try { return o == null ? undefined : o[k]; } catch (_) { return undefined; } };
+const cleanText = (v, max) => {
+    const s = typeof v === "string" ? v
+        : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+    return s.replace(BAD_CHARS, "").slice(0, max);
+};
+const safeId = (v) => {
+    if (typeof v === "number") return Number.isSafeInteger(v) && v > 0 ? v : null;
+    if (typeof v !== "string") return null;
+    const s = v.trim();
+    return /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(s)
+        && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null;
+};
+const strictCount = (v, fallback = 0) => {
+    const n = typeof v === "number" ? v
+        : typeof v === "string" && /^\d{1,15}$/.test(v.trim()) ? Number(v.trim()) : NaN;
+    return Number.isFinite(n) && n >= 0 ? Math.min(1000000000, Math.floor(n)) : fallback;
+};
+const safeCountry = (v) => (typeof v === "string" && /^[A-Za-z]{2}$/.test(v.trim())
+    ? v.trim().toUpperCase() : "");
+const errorText = (e, fallback) => {
+    const detail = field(field(field(e, "response"), "data"), "detail");
+    let msg = "";
+    try { msg = cleanText(formatApiError(detail), 500).trim(); } catch (_) { msg = ""; }
+    return msg || cleanText(detail, 500).trim() || fallback;
+};
+const shallowClean = (row) => {
+    let copy;
+    try { copy = { ...row }; } catch (_) { return null; }
+    for (const k of Object.keys(copy)) {
+        const v = copy[k];
+        if (typeof v === "string") copy[k] = cleanText(v, 5000);
+        else if (Array.isArray(v)) { try { copy[k] = v.slice(0, 50); } catch (_) { copy[k] = []; } }
+    }
+    return copy;
+};
+const cleanRows = (items, cleanOne, max) => {
+    if (!Array.isArray(items)) return [];
+    const out = []; const seen = new Set();
+    let list; try { list = items.slice(0, max * 2); } catch (_) { return []; }
+    for (const item of list) {
+        if (out.length >= max) break;
+        let row = null;
+        try { row = cleanOne(item); } catch (_) { row = null; }
+        if (!row || seen.has(String(row.id))) continue;
+        seen.add(String(row.id)); out.push(row);
+    }
+    return out;
+};
+const validDateText = (v) => {
+    const s = cleanText(v, 64).trim();
+    if (!s) return "";
+    const d = new Date(s);
+    return Number.isFinite(d.getTime()) ? s : "";
+};
+
+const FILTER_VALUES = new Set(FILTERS.map(([v]) => v));
+const ACTION_VALUES = new Set(["respond", "cancel", "complete", "report-no-show"]);
+const cleanViewing = (r) => {
+    if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+    const id = safeId(field(r, "id"));
+    if (id == null) return null;
+    const copy = shallowClean(r);
+    if (!copy) return null;
+    const at = validDateText(field(r, "proposed_at"));
+    return { ...copy, id,
+        listing_id: safeId(field(r, "listing_id")),
+        conversation_id: safeId(field(r, "conversation_id")),
+        listing_title: cleanText(field(r, "listing_title"), 300),
+        place_name: cleanText(field(r, "place_name"), 300),
+        note: cleanText(field(r, "note"), 2000),
+        status: cleanText(field(r, "status"), 64),
+        role: field(r, "role") === "seller" ? "seller" : "buyer",
+        is_proposer: field(r, "is_proposer") === true,
+        proposed_at: at || null };
+};
+const cleanTips = (v) => {
+    if (!Array.isArray(v)) return null;
+    const out = [];
+    let list; try { list = v.slice(0, 40); } catch (_) { return null; }
+    for (const t of list) {
+        const s = cleanText(t, 500).trim();
+        if (s) out.push(s);
+        if (out.length >= 20) break;
+    }
+    return out.length ? out : null;
+};
+
 export default function ViewingsPage() {
     const { user, loading } = useAuth();
     const { country: activeCountry } = useCountry();
@@ -40,13 +130,16 @@ export default function ViewingsPage() {
     const load = useCallback(() => {
         if (!user) return;
         const seq = ++seqRef.current;
+        const cc = safeCountry(activeCountry);
+        const status = FILTER_VALUES.has(filter) && filter ? filter : undefined;
         api.get("/viewings/mine", {
-            params: { status: filter || undefined, limit: 50,
-                country_code: activeCountry || undefined },
-        }).then(({ data }) => {
+            params: { status, limit: 50,
+                country_code: cc || undefined },
+        }).then((res) => {
             if (seqRef.current !== seq) return;
-            setItems(Array.isArray(data?.items) ? data.items
-                : (Array.isArray(data) ? data : []));
+            const data = field(res, "data");
+            setItems(cleanRows(Array.isArray(field(data, "items"))
+                ? field(data, "items") : data, cleanViewing, 50));
         }).catch(() => {
             if (seqRef.current === seq) setItems([]);
         });
@@ -56,44 +149,58 @@ export default function ViewingsPage() {
     // Notification deep link /viewings/:id — fetch that one viewing
     // and pin it on top (it may sit outside the current filter).
     useEffect(() => {
-        if (!focusId || !user) return;
-        api.get(`/viewings/${focusId}`).then(({ data }) => {
-            const one = data?.viewing || data;
-            if (!one?.id) return;
+        const fid = safeId(focusId);
+        if (fid == null || !user) return;
+        let cancelled = false;
+        api.get(`/viewings/${encodeURIComponent(fid)}`).then((res) => {
+            if (cancelled) return;
+            const data = field(res, "data");
+            const one = cleanViewing(field(data, "viewing") || data);
+            if (!one) return;
             setItems((prev) => [one,
-                ...(prev || []).filter((v) => v.id !== one.id)]);
+                ...(Array.isArray(prev) ? prev : [])
+                    .filter((v) => String(v.id) !== String(one.id))].slice(0, 50));
         }).catch(() => {});
+        return () => { cancelled = true; };
     }, [focusId, user]);
     useEffect(() => {
+        let cancelled = false;
+        const cc = safeCountry(activeCountry);
         api.get("/viewings/safety-tips", {
-            params: { country_code: activeCountry || undefined },
-        }).then(({ data }) => setTips(data?.tips || null))
-            .catch(() => setTips(null));
+            params: { country_code: cc || undefined },
+        }).then((res) => { if (!cancelled) setTips(cleanTips(field(field(res, "data"), "tips"))); })
+            .catch(() => { if (!cancelled) setTips(null); });
+        return () => { cancelled = true; };
     }, [activeCountry]);
 
     // Literal api.post per action (not `/viewings/${id}/${path}`) so
     // the wiring guard and the linking matrix can see every route
     // this screen calls; a dynamic suffix masked all four actions.
     const act = async (viewing, path, body, successKey) => {
-        setBusyId(viewing.id);
+        const vid = safeId(field(viewing, "id"));
+        if (vid == null || !ACTION_VALUES.has(path)) return;
+        const action = field(body, "action");
+        if (path === "respond" && action !== "accept" && action !== "decline") return;
+        const payload = path === "respond" ? { action } : {};
+        setBusyId(vid);
         try {
             const post = {
-                respond: () => api.post(`/viewings/${viewing.id}/respond`, body || {}),
-                cancel: () => api.post(`/viewings/${viewing.id}/cancel`, body || {}),
-                complete: () => api.post(`/viewings/${viewing.id}/complete`, body || {}),
-                "report-no-show": () => api.post(`/viewings/${viewing.id}/report-no-show`, body || {}),
+                respond: () => api.post(`/viewings/${encodeURIComponent(vid)}/respond`, payload),
+                cancel: () => api.post(`/viewings/${encodeURIComponent(vid)}/cancel`, payload),
+                complete: () => api.post(`/viewings/${encodeURIComponent(vid)}/complete`, payload),
+                "report-no-show": () => api.post(`/viewings/${encodeURIComponent(vid)}/report-no-show`, payload),
             }[path];
-            if (!post) return;
-            const { data } = await post();
-            toast.success(tr(successKey));
-            if (path === "report-no-show" && data?.report?.id) {
+            const res = await post();
+            const data = field(res, "data");
+            toast.success(tr(cleanText(successKey, 200)));
+            if (path === "report-no-show"
+                && safeId(field(field(data, "report"), "id")) != null) {
                 nav("/my-reports");
                 return;
             }
             load();
         } catch (e) {
-            toast.error(formatApiError(e.response?.data?.detail)
-                || tr("تعذر تنفيذ الإجراء"));
+            toast.error(errorText(e, tr("تعذر تنفيذ الإجراء")));
             load();
         } finally { setBusyId(""); }
     };
@@ -145,16 +252,18 @@ export default function ViewingsPage() {
 
             <ul className="mt-4 space-y-3">
                 {(items || []).map((v) => {
-                    const at = v.proposed_at
-                        ? new Date(v.proposed_at) : null;
-                    const past = at && at.getTime() <= Date.now();
-                    const statusKey = labelOf(VIEWING_STATUS_LABELS, v.status);
+                    const atDate = v.proposed_at ? new Date(v.proposed_at) : null;
+                    const at = atDate && Number.isFinite(atDate.getTime()) ? atDate : null;
+                    const past = Boolean(at && at.getTime() <= Date.now());
+                    let statusKey = null;
+                    try { statusKey = cleanText(labelOf(VIEWING_STATUS_LABELS, v.status), 200) || null; }
+                    catch (_) { statusKey = null; }
                     const busy = busyId === v.id;
                     return (
                         <li key={v.id} data-testid={`viewing-${v.id}`}
-                            className={`bg-[var(--surface)] border rounded-3xl p-4 space-y-2 ${v.id === focusId ? "border-[var(--primary)] ring-2 ring-[var(--primary)]/30" : "border-[var(--border)]"}`}>
+                            className={`bg-[var(--surface)] border rounded-3xl p-4 space-y-2 ${String(v.id) === String(focusId) ? "border-[var(--primary)] ring-2 ring-[var(--primary)]/30" : "border-[var(--border)]"}`}>
                             <div className="flex flex-wrap items-center gap-2">
-                                <Link to={`/listing/${v.listing_id}`}
+                                <Link to={v.listing_id != null ? `/listing/${encodeURIComponent(v.listing_id)}` : "/"}
                                     className="font-arabic font-black text-sm text-[var(--text)] hover:text-[var(--primary)]">
                                     {v.listing_title || tr("إعلان")}
                                 </Link>

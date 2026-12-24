@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { BadgeCheck, MapPin, Star, Users, ArrowLeft, MessageCircle, Grid3X3 } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
@@ -13,6 +13,88 @@ import {
     SERIOUSNESS_LEVEL_LABELS, VERIFICATION_LEVEL_LABELS,
     VERIFICATION_STATUS_LABELS, labelOf,
 } from "@/lib/trustSweep";
+
+
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function safeNum(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; } catch (_) { return 0; } }
+function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null; } catch (_) { return null; } }
+function safeUrl(v) { try { const s = safeStr(v, 2048).trim(); if (!s || /[\s\\]/.test(s)) return ""; if (s.startsWith("/")) return s.startsWith("//") ? "" : s; const u = new URL(s); if ((u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password) return ""; return u.href; } catch (_) { return ""; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+
+function cleanSeller(raw, seriousness) {
+    try {
+        if (!isObj(raw)) return null;
+        const levels = [];
+        const seenLevels = new Set();
+        if (Array.isArray(raw.verification?.levels)) {
+            for (const lv of raw.verification.levels.slice(0, 50)) {
+                try {
+                    if (!isObj(lv)) continue;
+                    const key = safeStr(lv.key, 64), status = safeStr(lv.status, 64);
+                    if (!key || seenLevels.has(key)) continue;
+                    seenLevels.add(key); levels.push({ key, status });
+                    if (levels.length >= 20) break;
+                } catch (_) {}
+            }
+        }
+        const created = safeStr(raw.created_at, 64);
+        const trust = isObj(raw.seller_trust) ? raw.seller_trust : null;
+        return {
+            ...raw,
+            id: safeId(raw.id),
+            store_name: safeStr(raw.store_name, 200), name: safeStr(raw.name, 200),
+            city: safeStr(raw.city, 100), country_code: safeStr(raw.country_code, 8),
+            bio: safeStr(raw.bio, 2000), store_description: safeStr(raw.store_description, 2000),
+            store_cover: safeUrl(raw.store_cover), store_logo: safeUrl(raw.store_logo),
+            avatar_url: safeUrl(raw.avatar_url), verified: raw.verified === true,
+            followers: Math.floor(safeNum(raw.followers)),
+            rating_avg: Math.min(5, safeNum(raw.rating_avg, 5)),
+            rating_count: Math.floor(safeNum(raw.rating_count)),
+            seller_type: safeStr(raw.seller_type, 64),
+            created_at: created && Number.isFinite(Date.parse(created)) ? created : null,
+            seller_trust: trust ? { ...trust, badge: trust.badge === true } : null,
+            verification: levels.length ? { levels } : null,
+            seriousness: isObj(seriousness) ? {
+                available: seriousness.available === true,
+                score: Math.round(Math.min(100, safeNum(seriousness.score, 100))),
+                level: safeStr(seriousness.level, 64),
+            } : null,
+        };
+    } catch (_) { return null; }
+}
+function cleanItems(raw) {
+    const out = [], seen = new Set();
+    if (!Array.isArray(raw)) return out;
+    for (const it of raw.slice(0, 200)) {
+        try {
+            if (!isObj(it)) continue;
+            const id = safeId(it.id);
+            if (!id || seen.has(id)) continue;
+            seen.add(id);
+            out.push({ ...it, id, title: safeStr(it.title, 300),
+                views: Math.floor(safeNum(it.views)),
+                images: (Array.isArray(it.images) ? it.images : []).map(safeUrl).filter(Boolean).slice(0, 10) });
+        } catch (_) {}
+    }
+    return out;
+}
+function cleanRatings(raw) {
+    const out = [], seen = new Set();
+    if (!Array.isArray(raw)) return out;
+    for (const r of raw.slice(0, 200)) {
+        try {
+            if (!isObj(r)) continue;
+            const id = safeId(r.id);
+            if (!id || seen.has(id)) continue;
+            seen.add(id);
+            out.push({ id, stars: Math.max(1, Math.min(5, Math.round(safeNum(r.stars, 5)) || 1)),
+                comment: safeStr(r.comment, 1000),
+                author: { name: safeStr(isObj(r.author) ? r.author.name : "", 200) } });
+        } catch (_) {}
+    }
+    return out;
+}
 
 export default function SellerStorefrontPage() {
     const { sellerId } = useParams();
@@ -29,18 +111,21 @@ export default function SellerStorefrontPage() {
     const [loading, setLoading] = useState(true);
     // D8: a 404 (no such seller) is distinct from a load failure (retryable).
     const [loadError, setLoadError] = useState(null); // null | "not_found" | "error"
+    const sellerRef = useRef(null);
     const load = useCallback(() => {
         let active = true;
+        sellerRef.current = sellerId;
+        const encId = encodeURIComponent(safeStr(String(sellerId ?? ""), 128));
         setLoading(true); setLoadError(null);
-        Promise.all([api.get(`/sellers/${sellerId}`), api.get(`/sellers/${sellerId}/listings`, { params: { limit: 20 } }),
-                     api.get(`/sellers/${sellerId}/seriousness`).catch(() => null),
-                     api.get(`/sellers/${sellerId}/ratings`, { params: { limit: 20 } }).catch(() => null)])
+        Promise.all([api.get(`/sellers/${encId}`), api.get(`/sellers/${encId}/listings`, { params: { limit: 20 } }),
+                     api.get(`/sellers/${encId}/seriousness`).catch(() => null),
+                     api.get(`/sellers/${encId}/ratings`, { params: { limit: 20 } }).catch(() => null)])
             .then(([s, l, ser, r]) => { if (active) {
-                setRatings(Array.isArray(r?.data) ? r.data : []);
-                setSeller(ser?.data ? { ...s.data, seriousness: ser.data } : s.data);
-                setItems(l.data?.items || []);
-                setTotal(Number(l.data?.total || 0)); } })
-            .catch((e) => { if (active) { setSeller(null); setLoadError(e?.response?.status === 404 ? "not_found" : "error"); } })
+                setRatings(cleanRatings(r?.data));
+                setSeller(cleanSeller(s?.data, ser?.data));
+                setItems(cleanItems(l?.data?.items));
+                setTotal(Math.floor(safeNum(l?.data?.total))); } })
+            .catch((e) => { if (active) { setSeller(null); let st = 0; try { st = e?.response?.status; } catch (_) {} setLoadError(st === 404 ? "not_found" : "error"); } })
             .finally(() => { if (active) setLoading(false); });
         return () => { active = false; };
     }, [sellerId]);
@@ -48,27 +133,34 @@ export default function SellerStorefrontPage() {
     // Task D: other ads must be reachable beyond the first page —
     // backend caps a page at 20, so page with skip until total.
     const loadMore = async () => {
+        if (loadingMore) return;
+        const forSeller = sellerId;
         setLoadingMore(true);
         try {
-            const { data } = await api.get(`/sellers/${sellerId}/listings`,
+            const { data } = await api.get(`/sellers/${encodeURIComponent(safeStr(String(sellerId ?? ""), 128))}/listings`,
                 { params: { limit: 20, skip: items.length } });
-            const next = data?.items || [];
+            if (sellerRef.current !== forSeller) return;
+            const next = cleanItems(data?.items);
             setItems((prev) => [...prev, ...next.filter(
                 (n) => !prev.some((p) => p.id === n.id))]);
-            setTotal(Number(data?.total || total));
+            setTotal((prev) => Math.floor(safeNum(data?.total)) || prev);
         } catch (_) {} finally { setLoadingMore(false); }
     };
     const submitRating = async () => {
+        if (rateBusy) return;
+        const encId = encodeURIComponent(safeStr(String(sellerId ?? ""), 128));
         setRateBusy(true); setRateMsg("");
         try {
-            await api.post(`/sellers/${sellerId}/ratings`, { stars, comment });
+            await api.post(`/sellers/${encId}/ratings`, {
+                stars: Math.max(1, Math.min(5, Math.round(safeNum(stars, 5)) || 1)),
+                comment: safeStr(comment, 500) });
             setRateMsg(tr("شكراً لك!")); setComment("");
-            const r = await api.get(`/sellers/${sellerId}/ratings`, { params: { limit: 20 } });
-            setRatings(Array.isArray(r.data) ? r.data : []);
-            const s = await api.get(`/sellers/${sellerId}`);
-            setSeller((prev) => ({ ...prev, rating_avg: s.data.rating_avg, rating_count: s.data.rating_count }));
+            const r = await api.get(`/sellers/${encId}/ratings`, { params: { limit: 20 } });
+            setRatings(cleanRatings(r?.data));
+            const s = await api.get(`/sellers/${encId}`);
+            setSeller((prev) => prev ? { ...prev, rating_avg: Math.min(5, safeNum(s?.data?.rating_avg, 5)), rating_count: Math.floor(safeNum(s?.data?.rating_count)) } : prev);
         } catch (e) {
-            setRateMsg(formatApiError(e.response?.data?.detail) || tr("تعذر تنفيذ الإجراء"));
+            let msg = ""; try { msg = safeStr(formatApiError(e?.response?.data?.detail), 300); } catch (_) {} setRateMsg(msg || tr("تعذر تنفيذ الإجراء"));
         } finally { setRateBusy(false); }
     };
     if (loading) return <div className="min-h-[60vh] flex items-center justify-center font-arabic">{tr("جاري التحميل...")}</div>;
@@ -92,7 +184,7 @@ export default function SellerStorefrontPage() {
                             {seller.store_logo || seller.avatar_url ? <img src={seller.store_logo || seller.avatar_url} alt={title || ""} width={96} height={96} decoding="async" className="w-full h-full object-cover" /> : (seller.name || "U")[0]}
                         </div>
                         <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <span data-testid="seller-verified-badge" role="img" aria-label={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} title={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}><BadgeCheck className="w-5 h-5 text-emerald-600" /></span>}<TrustBadge trust={seller.seller_trust} /><SellerTypeBadge sellerType={seller.seller_type} /></h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers || 0} {tr("متابع")}</span>{seller.created_at && <span>{tr("عضو منذ")} {new Date(seller.created_at).getFullYear()}</span>}<span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />{seller.rating_avg || 0} ({seller.rating_count || 0})</span></div></div>
-                        <Link to={`/chat?to=${seller.id}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link><BlockToggleButton userId={seller.id} />
+                        <Link to={`/chat?to=${encodeURIComponent(seller.id || "")}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link><BlockToggleButton userId={seller.id} />
                     </div>
                     {seller.seller_trust?.badge && <div className="mt-4"><TrustEarnedChips trust={seller.seller_trust} /></div>}
                     {seller.verification?.levels && (
@@ -145,7 +237,7 @@ export default function SellerStorefrontPage() {
                         {rateMsg && <p role="status" className="text-xs font-arabic-body text-[var(--text-muted)]">{rateMsg}</p>}
                     </div>)}
             </section>
-            <section><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("كتالوج المتجر")}</h2><span className="text-xs text-[var(--text-muted)] font-arabic-body">{total || items.length} {tr("إعلان")}</span></div><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">{items.map((item) => <Link key={item.id} to={`/listing/${item.id}`} className="bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:-translate-y-0.5 hover:shadow-lg transition-all"><div className="aspect-[4/3] bg-[var(--surface-elevated)]">{item.images?.[0] && <img src={optimizeImage(item.images[0], { w: 480 })} srcSet={buildSrcSet(item.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={item.title || ""} width={480} height={360} className="w-full h-full object-cover" loading="lazy" decoding="async" />}</div><div className="p-3"><div className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-10">{item.title}</div><div className="mt-2 flex justify-between gap-2 text-xs"><PriceDisplay listing={item} /><span className="text-[var(--text-muted)]">{item.views || 0} {tr("مشاهدة")}</span></div></div></Link>)}</div>{items.length === 0 && <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center text-[var(--text-muted)] font-arabic-body">{tr("لا توجد إعلانات نشطة")}</div>}{items.length < total && <div className="mt-4 text-center"><button onClick={loadMore} disabled={loadingMore} data-testid="seller-listings-more" className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 font-arabic font-bold text-sm disabled:opacity-50">{loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}</button></div>}</section>
+            <section><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("كتالوج المتجر")}</h2><span className="text-xs text-[var(--text-muted)] font-arabic-body">{total || items.length} {tr("إعلان")}</span></div><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">{items.map((item) => <Link key={item.id} to={`/listing/${encodeURIComponent(item.id)}`} className="bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:-translate-y-0.5 hover:shadow-lg transition-all"><div className="aspect-[4/3] bg-[var(--surface-elevated)]">{item.images?.[0] && <img src={optimizeImage(item.images[0], { w: 480 })} srcSet={buildSrcSet(item.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={item.title || ""} width={480} height={360} className="w-full h-full object-cover" loading="lazy" decoding="async" />}</div><div className="p-3"><div className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-10">{item.title}</div><div className="mt-2 flex justify-between gap-2 text-xs"><PriceDisplay listing={item} /><span className="text-[var(--text-muted)]">{item.views || 0} {tr("مشاهدة")}</span></div></div></Link>)}</div>{items.length === 0 && <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center text-[var(--text-muted)] font-arabic-body">{tr("لا توجد إعلانات نشطة")}</div>}{items.length < total && <div className="mt-4 text-center"><button onClick={loadMore} disabled={loadingMore} data-testid="seller-listings-more" className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 font-arabic font-bold text-sm disabled:opacity-50">{loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}</button></div>}</section>
         </main>
     );
 }

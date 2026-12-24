@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
     Coins, Eye, Flag, Gauge, Heart, LayoutDashboard, MessageCircle,
@@ -44,7 +44,115 @@ function Section({ title, testId, children }) {
     );
 }
 
-const num = (v) => Number(v || 0).toLocaleString();
+
+const BAD_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+const field = (o, k) => { try { return o == null ? undefined : o[k]; } catch (_) { return undefined; } };
+const cleanText = (v, max) => {
+    const s = typeof v === "string" ? v
+        : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+    return s.replace(BAD_CHARS, "").slice(0, max);
+};
+const safeId = (v) => {
+    if (typeof v === "number") return Number.isSafeInteger(v) && v > 0 ? v : null;
+    if (typeof v !== "string") return null;
+    const s = v.trim();
+    return /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(s)
+        && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null;
+};
+const strictCount = (v, fallback = 0) => {
+    const n = typeof v === "number" ? v
+        : typeof v === "string" && /^\d{1,15}$/.test(v.trim()) ? Number(v.trim()) : NaN;
+    return Number.isFinite(n) && n >= 0 ? Math.min(1000000000, Math.floor(n)) : fallback;
+};
+const safeCountry = (v) => (typeof v === "string" && /^[A-Za-z]{2}$/.test(v.trim())
+    ? v.trim().toUpperCase() : "");
+const errorText = (e, fallback) => {
+    const detail = field(field(field(e, "response"), "data"), "detail");
+    let msg = "";
+    try { msg = cleanText(formatApiError(detail), 500).trim(); } catch (_) { msg = ""; }
+    return msg || cleanText(detail, 500).trim() || fallback;
+};
+const shallowClean = (row) => {
+    let copy;
+    try { copy = { ...row }; } catch (_) { return null; }
+    for (const k of Object.keys(copy)) {
+        const v = copy[k];
+        if (typeof v === "string") copy[k] = cleanText(v, 5000);
+        else if (Array.isArray(v)) { try { copy[k] = v.slice(0, 50); } catch (_) { copy[k] = []; } }
+    }
+    return copy;
+};
+const cleanRows = (items, cleanOne, max) => {
+    if (!Array.isArray(items)) return [];
+    const out = []; const seen = new Set();
+    let list; try { list = items.slice(0, max * 2); } catch (_) { return []; }
+    for (const item of list) {
+        if (out.length >= max) break;
+        let row = null;
+        try { row = cleanOne(item); } catch (_) { row = null; }
+        if (!row || seen.has(String(row.id))) continue;
+        seen.add(String(row.id)); out.push(row);
+    }
+    return out;
+};
+const validDateText = (v) => {
+    const s = cleanText(v, 64).trim();
+    if (!s) return "";
+    const d = new Date(s);
+    return Number.isFinite(d.getTime()) ? s : "";
+};
+
+const num = (v) => strictCount(v).toLocaleString();
+const countFields = (o, keys) => {
+    const out = {};
+    for (const k of keys) out[k] = strictCount(field(o, k));
+    return out;
+};
+const cleanListingRow = (r) => {
+    if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+    const id = safeId(field(r, "id"));
+    if (id == null) return null;
+    const copy = shallowClean(r);
+    if (!copy) return null;
+    const daysRaw = field(r, "days_left");
+    const days = typeof daysRaw === "string" && /^\d{1,6}$/.test(daysRaw.trim())
+        ? Number(daysRaw.trim()) : daysRaw;
+    return { ...copy, id,
+        title: cleanText(field(r, "title"), 300),
+        status: cleanText(field(r, "status"), 64),
+        days_left: typeof days === "number" && Number.isFinite(days) && days >= 0
+            ? Math.min(36500, Math.floor(days)) : null,
+        expires_at: validDateText(field(r, "expires_at")) };
+};
+const cleanDashboard = (d) => {
+    if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+    const listingsRaw = field(d, "listings");
+    const qualityRaw = field(listingsRaw, "quality");
+    const avgRaw = field(qualityRaw, "average");
+    const avg = typeof avgRaw === "string" && /^\d{1,3}(\.\d{1,2})?$/.test(avgRaw.trim())
+        ? Number(avgRaw.trim()) : avgRaw;
+    const listsRaw = field(d, "action_lists");
+    return {
+        listings: { ...countFields(listingsRaw,
+            ["total", "active", "pending", "paused", "sold", "expired", "rejected", "other",
+             "views_active", "views_total", "favorites_active", "expiring_soon_count"]),
+            quality: {
+                average: typeof avg === "number" && Number.isFinite(avg) && avg >= 0 && avg <= 100
+                    ? Math.round(avg * 10) / 10 : null,
+                scored: strictCount(field(qualityRaw, "scored")),
+                unscored: strictCount(field(qualityRaw, "unscored")) } },
+        offers: countFields(field(d, "offers"), ["actionable", "pending"]),
+        chats: countFields(field(d, "chats"), ["unread", "conversations"]),
+        coins: countFields(field(d, "coins"),
+            ["balance", "level", "featured_active", "featured_limit"]),
+        reports_on_my_listings: countFields(field(d, "reports_on_my_listings"),
+            ["open", "action_taken", "no_violation"]),
+        appeals: countFields(field(d, "appeals"), ["pending"]),
+        action_lists: {
+            expiring_soon: cleanRows(field(listsRaw, "expiring_soon"), cleanListingRow, 50),
+            rejected: cleanRows(field(listsRaw, "rejected"), cleanListingRow, 50) } };
+};
+
 
 export default function SellerDashboardPage() {
     const { user, loading } = useAuth();
@@ -56,6 +164,8 @@ export default function SellerDashboardPage() {
     const [dueTotal, setDueTotal] = useState(0);
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState("");
+    const seqRef = useRef(0);
+    const cc = safeCountry(country);
 
     useEffect(() => {
         if (!loading && !user) nav("/login");
@@ -63,21 +173,27 @@ export default function SellerDashboardPage() {
 
     const load = useCallback(async () => {
         if (!user) return;
+        const seq = ++seqRef.current;
         setBusy(true); setError("");
         try {
+            const params = cc ? { country_code: cc } : {};
             const [dash, dueRes] = await Promise.all([
-                api.get("/seller/dashboard", { params: { country_code: country } }),
-                api.get("/listings/reconfirm-due", { params: { country_code: country } })
+                api.get("/seller/dashboard", { params }),
+                api.get("/listings/reconfirm-due", { params })
                     .catch(() => ({ data: { items: [] } })),
             ]);
-            setData(dash.data || null);
-            setDue(Array.isArray(dueRes.data?.items) ? dueRes.data.items : []);
-            setDueTotal(Number(dueRes.data?.total
-                ?? (Array.isArray(dueRes.data?.items) ? dueRes.data.items.length : 0)));
+            if (seqRef.current !== seq) return; // stale country
+            const dueRows = cleanRows(field(field(dueRes, "data"), "items"),
+                cleanListingRow, 50);
+            setData(cleanDashboard(field(dash, "data")));
+            setDue(dueRows);
+            setDueTotal(strictCount(field(field(dueRes, "data"), "total"), dueRows.length));
         } catch (e) {
-            setError(formatApiError(e.response?.data?.detail) || tr("تعذر تحميل البيانات"));
-        } finally { setBusy(false); }
-    }, [user, country]);
+            if (seqRef.current === seq) {
+                setError(errorText(e, tr("تعذر تحميل البيانات")));
+            }
+        } finally { if (seqRef.current === seq) setBusy(false); }
+    }, [user, cc]);
     useEffect(() => { load(); }, [load]);
 
     const listings = data?.listings || {};
@@ -99,7 +215,7 @@ export default function SellerDashboardPage() {
                     </div>
                     <div className="min-w-0">
                         <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] truncate">{tr("لوحة البائع")}</h1>
-                        <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("البيانات مرتبطة بالدولة المختارة")}: {country}</p>
+                        <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("البيانات مرتبطة بالدولة المختارة")}: {cc}</p>
                     </div>
                 </div>
                 <button type="button" onClick={load} disabled={busy} aria-label={tr("تحديث")}
@@ -120,7 +236,7 @@ export default function SellerDashboardPage() {
                 <div className="space-y-5">
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                         <Stat icon={LayoutDashboard} label={tr("إعلاناتي")} value={num(listings.total)}
-                            sub={buckets.map((b) => `${tr(labelKey(DASHBOARD_BUCKET_LABELS, b))} ${num(listings[b])}`).join(" · ")}
+                            sub={buckets.map((b) => { let k = ""; try { k = cleanText(labelKey(DASHBOARD_BUCKET_LABELS, b), 200); } catch (_) { k = ""; } return `${k ? tr(k) : ""} ${num(listings[b])}`; }).join(" · ")}
                             to="/my-listings" />
                         <Stat icon={Eye} label={tr("المشاهدات")} value={num(listings.views_active)}
                             sub={`${tr("إجمالي المشاهدات")}: ${num(listings.views_total)}`} />
@@ -149,7 +265,7 @@ export default function SellerDashboardPage() {
                             <div className="space-y-3">
                                 {due.map((item) => (
                                     <div key={item.id} className="space-y-2">
-                                        <Link to={`/listing/${item.id}`} className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] block truncate">
+                                        <Link to={`/listing/${encodeURIComponent(item.id)}`} className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] block truncate">
                                             {item.title || tr("إعلان")}
                                         </Link>
                                         <ReconfirmPrompt item={item}
@@ -165,11 +281,11 @@ export default function SellerDashboardPage() {
                             <ul className="space-y-2">
                                 {lists.expiring_soon.map((item) => (
                                     <li key={item.id} className="flex flex-wrap items-center gap-2 text-sm">
-                                        <Link to={`/listing/${item.id}`} className="font-arabic font-bold text-[var(--text)] hover:text-[var(--primary)] truncate flex-1 min-w-0">
+                                        <Link to={`/listing/${encodeURIComponent(item.id)}`} className="font-arabic font-bold text-[var(--text)] hover:text-[var(--primary)] truncate flex-1 min-w-0">
                                             {item.title || tr("إعلان")}
                                         </Link>
                                         <span className="text-xs font-arabic-body text-[var(--warning)] font-bold">
-                                            {item.days_left != null ? `${tr("ينتهي خلال")} ${item.days_left} ${tr("يوم")}` : fmt(item.expires_at)}
+                                            {item.days_left != null ? `${tr("ينتهي خلال")} ${item.days_left} ${tr("يوم")}` : (item.expires_at ? fmt(item.expires_at) : "")}
                                         </span>
                                         <Link to="/my-listings" className="text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
                                             {tr("تجديد الإعلان")}
@@ -194,7 +310,7 @@ export default function SellerDashboardPage() {
                         </Section>
                     )}
 
-                    <SellerFeaturePanels country={country} userId={user?.id} />
+                    <SellerFeaturePanels country={cc} userId={safeId(field(user, "id"))} />
 
                     {due.length === 0 && !(lists.expiring_soon || []).length
                         && !(lists.rejected || []).length && (

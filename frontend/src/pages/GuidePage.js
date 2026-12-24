@@ -5,6 +5,100 @@ import { PageSEO } from "@/components/SEO";
 import { useI18n } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function safeNum(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; } catch (_) { return 0; } }
+function safeSigned(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; const n = Number(v); return Number.isFinite(n) ? Math.max(-max, Math.min(n, max)) : 0; } catch (_) { return 0; } }
+function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null; } catch (_) { return null; } }
+function safePath(v) { try { const s = safeStr(v, 2048).trim(); if (!s.startsWith("/") || s.startsWith("//") || /[\s\\]/.test(s)) return ""; return s; } catch (_) { return ""; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+function safeDateStr(v) { try { const s = safeStr(v, 32).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return ""; const d = new Date(s + "T00:00:00Z"); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : ""; } catch (_) { return ""; } }
+function safeCountry(v) { try { const s = String(v || ""); return /^[A-Za-z]{2}$/.test(s) ? s.toUpperCase() : undefined; } catch (_) { return undefined; } }
+
+function cleanLinkBlocks(raw) {
+    const out = [], seen = new Set();
+    if (!Array.isArray(raw)) return out;
+    for (const b of raw.slice(0, 50)) { try {
+        if (!isObj(b)) continue;
+        const heading = safeStr(b.heading, 300); if (!heading || seen.has(heading)) continue;
+        const links = [], lseen = new Set();
+        for (const l of (Array.isArray(b.links) ? b.links : []).slice(0, 100)) { try {
+            if (!isObj(l)) continue;
+            const path = safePath(l.path), label = safeStr(l.label, 300);
+            if (!path || !label || lseen.has(path)) continue;
+            lseen.add(path); links.push({ path, label });
+        } catch (_) {} }
+        if (links.length) { seen.add(heading); out.push({ heading, links }); }
+    } catch (_) {} }
+    return out;
+}
+function cleanGuideItem(raw) {
+    try {
+        if (!isObj(raw)) return null;
+        const path = safePath(raw.path), title = safeStr(raw.title_ar, 500);
+        if (!path || !title) return null;
+        return { slug: safeStr(raw.slug, 200) || path, path, title_ar: title,
+            description_ar: safeStr(raw.description_ar, 2000), updated: safeDateStr(raw.updated),
+            priced_listings: safeNum(raw.priced_listings, 1e9) };
+    } catch (_) { return null; }
+}
+function cleanGuideList(raw) {
+    const out = [], seen = new Set();
+    if (!Array.isArray(raw)) return out;
+    for (const it of raw.slice(0, 200)) { const g = cleanGuideItem(it);
+        if (g && !seen.has(g.path)) { seen.add(g.path); out.push(g); } }
+    return out;
+}
+function cleanStrList(raw, maxItems, maxLen) {
+    const out = [];
+    if (!Array.isArray(raw)) return out;
+    for (const v of raw.slice(0, maxItems)) { const t = safeStr(v, maxLen); if (t) out.push(t); }
+    return out;
+}
+function cleanPairs(raw) {
+    const out = [], seen = new Set();
+    if (!Array.isArray(raw)) return out;
+    for (const p of raw.slice(0, 100)) { try {
+        if (!Array.isArray(p)) continue;
+        const a = safeStr(p[0], 1000), b = safeStr(p[1], 5000);
+        if (!a || seen.has(a)) continue;
+        seen.add(a); out.push([a, b]);
+    } catch (_) {} }
+    return out;
+}
+function cleanGuideData(raw) {
+    try {
+        if (!isObj(raw)) return null;
+        const sections = [], sseen = new Set();
+        for (const sec of (Array.isArray(raw.sections) ? raw.sections : []).slice(0, 100)) { try {
+            if (!isObj(sec)) continue;
+            const heading = safeStr(sec.heading, 500);
+            if (!heading || sseen.has(heading)) continue;
+            sseen.add(heading);
+            sections.push({ heading, paragraphs: cleanStrList(sec.paragraphs, 100, 10000),
+                bullets: cleanStrList(sec.bullets, 100, 2000) });
+        } catch (_) {} }
+        return { ...raw, title_ar: safeStr(raw.title_ar, 500),
+            description_ar: safeStr(raw.description_ar, 2000),
+            path: safePath(raw.path), updated: safeDateStr(raw.updated),
+            guides: cleanGuideList(raw.guides), sections,
+            steps: cleanPairs(raw.steps), faqs: cleanPairs(raw.faqs),
+            link_blocks: cleanLinkBlocks(raw.link_blocks) };
+    } catch (_) { return null; }
+}
+function cleanPriceGuides(raw) {
+    try {
+        if (!isObj(raw)) return null;
+        const gate = isObj(raw.gate) ? raw.gate : {};
+        return { gate: { min_priced: safeNum(gate.min_priced, 1e9),
+                min_sellers: safeNum(gate.min_sellers, 1e9), window_days: safeNum(gate.window_days, 3650) },
+            as_of: safeDateStr(raw.as_of),
+            car_price_guides: cleanGuideList(raw.car_price_guides),
+            area_guides: cleanGuideList(raw.area_guides),
+            model_price_guides: cleanGuideList(raw.model_price_guides) };
+    } catch (_) { return null; }
+}
+
 /**
  * S5 buying guides — human twin of the bot/agent guide documents
  * at /guides and /guides/:slug. Content (Arabic-first, dated,
@@ -17,13 +111,14 @@ import { useCountry } from "@/contexts/CountryContext";
  */
 export default function GuidePage() {
     const { slug } = useParams();
-    const { tr, lang } = useI18n();
+    const { tr: rawTr, lang } = useI18n();
+    const tr = (v) => { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } };
     const { country: activeCountry } = useCountry();
     const [priceGuides, setPriceGuides] = useState(null);
     const [data, setData] = useState(null);
     const [state, setState] = useState("loading");
     const [reloadTick, setReloadTick] = useState(0);
-    const guideSlug = String(slug || "").toLowerCase();
+    const guideSlug = safeStr(typeof slug === "string" ? slug : "", 200).toLowerCase().replace(/[^a-z0-9-]/g, "");
 
     useEffect(() => {
         let cancelled = false;
@@ -32,14 +127,18 @@ export default function GuidePage() {
         const request = guideSlug
             ? api.get("/seo/guide", { params: { slug: guideSlug } })
             : api.get("/seo/guides");
-        request.then(({ data: payload }) => {
+        request.then((res) => {
             if (cancelled) return;
+            let payload = null;
+            try { payload = cleanGuideData(res?.data); } catch (_) { payload = null; }
+            if (!payload) { setData(null); setState("error"); return; }
             setData(payload);
             setState("ready");
         }).catch((err) => {
             if (cancelled) return;
-            setState(err?.response?.status === 404
-                ? "notfound" : "error");
+            let status = 0;
+            try { status = err?.response?.status; } catch (_) { status = 0; }
+            setState(status === 404 ? "notfound" : "error");
         });
         return () => { cancelled = true; };
     }, [guideSlug, reloadTick]);
@@ -52,9 +151,9 @@ export default function GuidePage() {
         if (guideSlug) return undefined;
         let cancelled = false;
         api.get("/seo/price-guides", {
-            params: { country_code: activeCountry || undefined },
-        }).then(({ data: payload }) => {
-            if (!cancelled) setPriceGuides(payload);
+            params: { country_code: safeCountry(activeCountry) },
+        }).then((res) => {
+            if (!cancelled) { try { setPriceGuides(cleanPriceGuides(res?.data)); } catch (_) { setPriceGuides(null); } }
         }).catch(() => { if (!cancelled) setPriceGuides(null); });
         return () => { cancelled = true; };
     }, [guideSlug, activeCountry]);
@@ -62,12 +161,12 @@ export default function GuidePage() {
     const isIndex = !guideSlug;
     const heading = isIndex
         ? tr("أدلة الشراء الآمن")
-        : (data?.title_ar || tr("أدلة الشراء"));
-    const canonicalPath = data?.path
+        : (safeStr(data?.title_ar, 500) || tr("أدلة الشراء"));
+    const canonicalPath = safePath(data?.path)
         || (isIndex ? "/guides" : `/guides/${guideSlug}`);
     const description = isIndex
         ? tr("أدلة عربية عملية للشراء والاستئجار والتوظيف بأمان.")
-        : (data?.description_ar || "");
+        : safeStr(data?.description_ar, 2000);
     const indexable = state === "ready";
     const linkCls = "inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors";
 

@@ -9,6 +9,51 @@ import { toast } from "sonner";
 import PriceDisplay from "@/components/listings/PriceDisplay";
 import { LISTINGS_PAGE_LIMIT, listingPageState, appendUniqueById } from "@/lib/cursorPaging";
 
+
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function safeNum(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; } catch (_) { return 0; } }
+function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null; } catch (_) { return null; } }
+function safeUrl(v) { try { const s = safeStr(v, 2048).trim(); if (!s || /[\s\\]/.test(s)) return ""; if (s.startsWith("/")) return s.startsWith("//") ? "" : s; const u = new URL(s); if ((u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password) return ""; return u.href; } catch (_) { return ""; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+
+function cleanReel(raw) {
+    try {
+        if (!isObj(raw)) return null;
+        const id = safeId(raw.id);
+        if (!id) return null;
+        const rawVideos = Array.isArray(raw.videos) && raw.videos.length
+            ? raw.videos : [raw.video_url || raw.video];
+        const videos = rawVideos.map(safeUrl).filter(Boolean).slice(0, 5);
+        if (!videos.length) return null;
+        return { ...raw, id, videos, title: safeStr(raw.title, 300),
+            city: safeStr(raw.city, 100), user_id: safeId(raw.user_id),
+            images: (Array.isArray(raw.images) ? raw.images : []).map(safeUrl).filter(Boolean).slice(0, 10) };
+    } catch (_) { return null; }
+}
+function cleanReels(raw) {
+    const out = [], seen = new Set();
+    if (!Array.isArray(raw)) return out;
+    for (const it of raw.slice(0, 200)) {
+        const r = cleanReel(it);
+        if (r && !seen.has(r.id)) { seen.add(r.id); out.push(r); }
+    }
+    return out;
+}
+function safeCursor(v) {
+    try {
+        if (typeof v === "string") { const s = safeStr(v, 512); return s && s !== "__proto__" ? s : null; }
+        if (typeof v === "number" && Number.isFinite(v)) return v;
+        return null;
+    } catch (_) { return null; }
+}
+function pageState(data) {
+    try {
+        const st = listingPageState(data);
+        return { items: Array.isArray(st?.items) ? st.items : [], nextCursor: safeCursor(st?.nextCursor) };
+    } catch (_) { return { items: [], nextCursor: null }; }
+}
+
 export default function ReelsPage() {
     const nav = useNavigate();
     const { user } = useAuth();
@@ -35,27 +80,25 @@ export default function ReelsPage() {
         try {
             // Final sweep A: declared short-videos lead the feed.
             feedGenRef.current += 1;
+            const cc = /^[A-Za-z]{2}$/.test(String(country || "")) ? String(country).toUpperCase() : undefined;
             let shortItems = [];
             try {
-                const { data: shortData } = await api.get("/listings/short-videos", { params: { limit: LISTINGS_PAGE_LIMIT, country_code: country || undefined }, signal });
-                const first = listingPageState(shortData);
-                shortItems = first.items.filter((i) => (i.videos || []).length);
+                const { data: shortData } = await api.get("/listings/short-videos", { params: { limit: LISTINGS_PAGE_LIMIT, country_code: cc }, signal });
+                if (signal?.aborted) return;
+                const first = pageState(shortData);
+                shortItems = cleanReels(first.items);
                 setNextCursor(first.nextCursor);
-            } catch (_) { setNextCursor(null); /* feed still loads below */ }
-            const { data } = await api.get("/listings", { params: { limit: LISTINGS_PAGE_LIMIT, country_code: country || undefined }, signal });
+            } catch (_) { if (!signal?.aborted) setNextCursor(null); /* feed still loads below */ }
+            const { data } = await api.get("/listings", { params: { limit: LISTINGS_PAGE_LIMIT, country_code: cc }, signal });
+            if (signal?.aborted) return;
             const items = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
-            const withVideos = items.map((listing) => {
-                const videos = Array.isArray(listing?.videos) && listing.videos.length
-                    ? listing.videos
-                    : [listing?.video_url || listing?.video].filter(Boolean);
-                return videos.length ? { ...listing, videos } : null;
-            }).filter(Boolean);
             const seenIds = new Set(shortItems.map((i) => i.id));
             setReels([...shortItems,
-                ...withVideos.filter((i) => !seenIds.has(i.id))]);
+                ...cleanReels(items).filter((i) => !seenIds.has(i.id))]);
             setActive(0);
         } catch (err) {
-            if (err?.code === "ERR_CANCELED" || err?.name === "CanceledError" || err?.name === "AbortError") return;
+            let code = "", ename = ""; try { code = err?.code; ename = err?.name; } catch (_) {}
+            if (code === "ERR_CANCELED" || ename === "CanceledError" || ename === "AbortError") return;
             setReels([]);
             setLoadError(tr("تعذر تحميل الفيديوهات"));
         } finally {
@@ -72,7 +115,10 @@ export default function ReelsPage() {
     useEffect(() => {
         refs.current.forEach((v, i) => {
             if (!v) return;
-            if (i === active && !paused) v.play().catch(() => {}); else v.pause();
+            try {
+                if (i === active && !paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+                else v.pause();
+            } catch (_) {}
         });
     }, [active, reels, paused]);
 
@@ -81,12 +127,13 @@ export default function ReelsPage() {
         setLoadingMore(true);
         const gen = feedGenRef.current;
         try {
+            const cc = /^[A-Za-z]{2}$/.test(String(country || "")) ? String(country).toUpperCase() : undefined;
             const { data } = await api.get("/listings/short-videos", {
-                params: { limit: LISTINGS_PAGE_LIMIT, country_code: country || undefined, cursor: nextCursor } });
+                params: { limit: LISTINGS_PAGE_LIMIT, country_code: cc, cursor: nextCursor } });
             if (gen !== feedGenRef.current) return;
-            const next = listingPageState(data);
-            const fresh = next.items.filter((i) => (i.videos || []).length);
-            setReels((prev) => appendUniqueById(prev, fresh));
+            const next = pageState(data);
+            const fresh = cleanReels(next.items);
+            setReels((prev) => { try { const merged = appendUniqueById(prev, fresh); return Array.isArray(merged) ? cleanReels(merged) : prev; } catch (_) { const seen = new Set(prev.map((p) => p.id)); return [...prev, ...fresh.filter((f) => !seen.has(f.id))]; } });
             setNextCursor(next.nextCursor);
         } catch (_) {
             // Rejected/expired cursor: stop paging, keep the feed.
@@ -95,27 +142,34 @@ export default function ReelsPage() {
     }, [nextCursor, loadingMore, country]);
 
     const onScroll = (e) => {
-        const idx = Math.round(e.target.scrollTop / e.target.clientHeight);
+        const h = Number(e?.target?.clientHeight), top = Number(e?.target?.scrollTop);
+        if (!Number.isFinite(h) || h <= 0 || !Number.isFinite(top) || reels.length === 0) return;
+        const idx = Math.max(0, Math.min(reels.length - 1, Math.round(top / h)));
         if (idx !== active) { setActive(idx); setPaused(false); }
         if (idx >= reels.length - 3) loadMoreReels();
     };
     const goTo = (index) => {
-        const next = Math.max(0, Math.min(reels.length - 1, index));
+        if (!Number.isFinite(index) || reels.length === 0) return;
+        const next = Math.max(0, Math.min(reels.length - 1, Math.trunc(index)));
         scrollerRef.current?.scrollTo({ top: next * scrollerRef.current.clientHeight, behavior: "smooth" });
         setActive(next); setPaused(false);
     };
 
     const toggleFav = async (l) => {
         if (!user) return nav("/login");
+        const id = safeId(l?.id);
+        if (!id) return;
         try {
-            const { data } = await api.post(`/favorites/${l.id}`);
-            setFavs((f) => ({ ...f, [l.id]: data.favorited }));
+            const { data } = await api.post(`/favorites/${encodeURIComponent(id)}`);
+            setFavs((f) => ({ ...f, [id]: isObj(data) && data.favorited === true }));
         } catch (_) {}
     };
 
     const messageSeller = (l) => {
         if (!user) return nav("/login");
-        nav(`/chat?to=${l.user_id}&listing=${l.id}`);
+        const uid = safeId(l?.user_id), lid = safeId(l?.id);
+        if (!uid || !lid) return;
+        nav(`/chat?to=${encodeURIComponent(uid)}&listing=${encodeURIComponent(lid)}`);
     };
 
     const goBack = () => {
@@ -124,10 +178,13 @@ export default function ReelsPage() {
     };
 
     const shareReel = async (l) => {
-        const url = `${window.location.origin}/listing/${l.id}`;
+        const id = safeId(l?.id);
+        if (!id) return;
+        const title = safeStr(l?.title, 200);
+        const url = `${window.location.origin}/listing/${encodeURIComponent(id)}`;
         try {
             if (navigator.share) {
-                await navigator.share({ title: l.title, text: `${l.title} - الحراج بلس`, url });
+                await navigator.share({ title, text: `${title} - ${tr("الحراج بلس")}`, url });
             } else {
                 await navigator.clipboard.writeText(url);
                 toast.success(tr("✅ تم نسخ رابط الإعلان"));
@@ -193,7 +250,7 @@ export default function ReelsPage() {
                         <div className="absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] inset-x-4 z-20 flex gap-1" aria-label={tr("تقدم الفيديوهات")}>{reels.map((_, bar) => <button key={bar} onClick={() => goTo(bar)} className="h-1 flex-1 rounded-full bg-white/30 overflow-hidden" aria-label={`${tr("فيديو")} ${bar + 1}`}><span className="block h-full bg-white" style={{ width: `${bar < active ? 100 : bar === active ? (progress[active] || 0) * 100 : 0}%` }} /></button>)}</div>
                         {/* Overlay info */}
                         <div className="absolute inset-x-0 bottom-0 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/90 via-black/60 to-transparent">
-                            <Link to={`/listing/${l.id}`} className="block text-white mb-3">
+                            <Link to={`/listing/${encodeURIComponent(l.id)}`} className="block text-white mb-3">
                                 <h3 className="font-arabic font-bold text-base line-clamp-2 mb-1">{l.title}</h3>
                                 <div className="text-white [&_*]:!text-white"><PriceDisplay listing={l} size="wide" /></div>
                                 <div className="text-xs text-white/70 font-arabic-body">{l.city}</div>
@@ -203,7 +260,7 @@ export default function ReelsPage() {
                                 Accent = chat with seller. */}
                             <div className="flex gap-2">
                                 <Link
-                                    to={`/listing/${l.id}`}
+                                    to={`/listing/${encodeURIComponent(l.id)}`}
                                     data-testid={`reel-open-${l.id}`}
                                     className="flex-1 text-center bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-2xl font-arabic font-black text-sm shadow-lg shadow-[var(--primary)]/30 active:scale-95 transition-all"
                                 >

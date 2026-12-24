@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Bookmark, Heart, List, RefreshCw, Search, Tag, Users, BellRing, Trash2, Check, X, RotateCcw, ExternalLink, Eye, EyeOff } from "lucide-react";
 import api from "@/lib/api";
@@ -10,6 +10,64 @@ import TrustBadge, { TRUST_TIER_LABELS, TRUST_CRITERION_LABELS } from "@/compone
 import { AppealBlock, QualitySummary, ReconfirmPrompt } from "@/components/seller/SellerOpsBits";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
+
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function safeNum(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; } catch (_) { return 0; } }
+function safeSigned(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; const n = Number(v); return Number.isFinite(n) ? Math.max(-max, Math.min(n, max)) : 0; } catch (_) { return 0; } }
+function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null; } catch (_) { return null; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+function safeUrl(v) { try { const s = safeStr(v, 2048).trim(); if (!s || /[\s\\]/.test(s)) return ""; if (s.startsWith("/") && !s.startsWith("//")) return s; const u = new URL(s); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password ? u.href : ""; } catch (_) { return ""; } }
+function safeDateTime(v) { try { const s = safeStr(v, 64).trim(); if (!s) return ""; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); const d = new Date(s); if (Number.isNaN(d.getTime())) return ""; if (m) { const chk = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); if (chk.getUTCFullYear() !== +m[1] || chk.getUTCMonth() !== +m[2] - 1 || chk.getUTCDate() !== +m[3]) return ""; } return d.toISOString(); } catch (_) { return ""; } }
+function safeCountry(v) { try { const s = typeof v === "string" ? v : ""; return /^[A-Za-z]{2}$/.test(s) ? s.toUpperCase() : undefined; } catch (_) { return undefined; } }
+function safeErrDetail(err, fallback) { try { const d = err?.response?.data?.detail; const s = safeStr(typeof d === "string" ? d : "", 500).trim(); return s || fallback; } catch (_) { return fallback; } }
+function safePrimitives(raw, maxStr = 1000) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 100)) { if (k === "__proto__" || k === "constructor" || k === "prototype") continue; try { const v = raw[k]; if (typeof v === "string") out[k] = safeStr(v, maxStr); else if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean" || v === null) out[k] = v; } catch (_) {} } } catch (_) {} return out; }
+
+function cleanListing(raw) { try { if (!isObj(raw)) return null; const out = safePrimitives(raw, 2000);
+  const id = safeId(raw.id); if (id) out.id = id; else delete out.id;
+  out.title = safeStr(raw.title, 500); out.city = safeStr(raw.city, 200);
+  out.status = safeStr(raw.status, 50); out.moderation = safeStr(raw.moderation, 50);
+  out.quality_score = raw.quality_score == null || typeof raw.quality_score === "boolean" || !Number.isFinite(Number(raw.quality_score)) ? null : Math.max(0, Math.min(100, Number(raw.quality_score)));
+  out.quality_grade = safeStr(raw.quality_grade, 50);
+  out.quality_tips = (Array.isArray(raw.quality_tips) ? raw.quality_tips : []).slice(0, 50).map((v) => safeStr(v, 500)).filter(Boolean);
+  out.days_left = raw.days_left == null || typeof raw.days_left === "boolean" || !Number.isFinite(Number(raw.days_left)) ? null : Math.max(-3650, Math.min(3650, Math.floor(Number(raw.days_left))));
+  out.price = safeNum(raw.price);
+  const images = [], seenImg = new Set();
+  for (const im of (Array.isArray(raw.images) ? raw.images : []).slice(0, 20)) { const u = safeUrl(im); if (u && !seenImg.has(u)) { seenImg.add(u); images.push(u); } }
+  out.images = images;
+  for (const k of ["image", "image_url", "thumbnail", "cover_url", "avatar_url"]) { if (k in out) out[k] = safeUrl(raw[k]); }
+  return out; } catch (_) { return null; } }
+function cleanRow(raw, kind) { try { if (!isObj(raw)) return null; const out = safePrimitives(raw, 1000);
+  const listing = isObj(raw.listing) ? cleanListing(raw.listing) : null;
+  if (listing) out.listing = listing;
+  const listingId = safeId(raw.listing_id) || (listing && listing.id) || null;
+  if (listingId) out.listing_id = listingId; else delete out.listing_id;
+  let id = safeId(raw.id);
+  if (["favorites", "watches", "mine", "hidden"].includes(kind)) { const base = listing || cleanListing(raw); if (!base || !(base.id || listingId)) return null; Object.assign(out, base); id = base.id || listingId; out.id = id; if (listing) out.listing = listing; }
+  else { if (!id) return null; out.id = id; }
+  out.q = safeStr(raw.q, 500); out.category = safeStr(raw.category, 100); out.city = safeStr(raw.city, 200);
+  out.target_price = safeNum(raw.target_price) || null;
+  out.min_price = raw.min_price == null ? null : safeNum(raw.min_price);
+  out.max_price = raw.max_price == null ? null : safeNum(raw.max_price);
+  out.alerts_enabled = raw.alerts_enabled === false ? false : true;
+  out.amount = safeNum(raw.amount); out.currency = safeStr(raw.currency, 10);
+  out.status = safeStr(raw.status, 50); out.is_seller = raw.is_seller === true;
+  out.expires_at = safeDateTime(raw.expires_at);
+  return out; } catch (_) { return null; } }
+function cleanRows(raw, kind) { const out = [], seen = new Set(); const arr = Array.isArray(raw) ? raw : (isObj(raw) && Array.isArray(raw.items) ? raw.items : []); for (const r of arr.slice(0, 500)) { const c = cleanRow(r, kind); if (c && c.id && !seen.has(c.id)) { seen.add(c.id); out.push(c); } } return out; }
+function cleanFollowing(raw) { const categories = [], sellers = [], seenC = new Set(), seenS = new Set();
+  try { for (const r of (isObj(raw) && Array.isArray(raw.categories) ? raw.categories : []).slice(0, 500)) { try { if (!isObj(r)) continue; const cat = safeStr(r.category, 100); if (!cat || cat.includes("/") || cat.includes("\\") || seenC.has(cat)) continue; seenC.add(cat); categories.push({ category: cat }); } catch (_) {} }
+  for (const r of (isObj(raw) && Array.isArray(raw.sellers) ? raw.sellers : []).slice(0, 500)) { try { if (!isObj(r)) continue; const sid = safeId(r.seller_id); if (!sid || seenS.has(sid)) continue; seenS.add(sid); const sel = isObj(r.seller) ? r.seller : {}; const trust = isObj(sel.seller_trust) ? sel.seller_trust : {};
+    sellers.push({ seller_id: sid, seller: { name: safeStr(sel.name, 200), avatar_url: safeUrl(sel.avatar_url), verified: sel.verified === true, seller_trust: { score: trust.score == null ? null : Math.max(0, Math.min(100, safeNum(trust.score, 100))) } } }); } catch (_) {} } } catch (_) {}
+  return { categories, sellers }; }
+function cleanCategories(raw) { const out = [], seen = new Set(); for (const c of (Array.isArray(raw) ? raw : []).slice(0, 500)) { try { if (!isObj(c)) continue; const key = safeStr(c.key, 100); if (!key || key === "all" || key.includes("/") || key.includes("\\") || seen.has(key)) continue; seen.add(key); out.push({ key, name_ar: safeStr(c.name_ar, 200) }); } catch (_) {} } return out; }
+function cleanTrust(raw) { try { if (!isObj(raw)) return null; const out = safePrimitives(raw, 500);
+  out.score = Math.max(0, Math.min(100, safeNum(raw.score, 100))); out.badge = raw.badge === true ? true : safeStr(raw.badge, 100) || false;
+  const criteria = [], seen = new Set();
+  for (const c of (Array.isArray(raw.criteria) ? raw.criteria : []).slice(0, 100)) { try { if (!isObj(c)) continue; const key = safeStr(c.key, 100); if (!key || seen.has(key)) continue; seen.add(key);
+    criteria.push({ key, earned: c.earned === true, points: safeNum(c.points, 10000), max_points: safeNum(c.max_points, 10000), value: typeof c.value === "number" && Number.isFinite(c.value) ? Math.max(-1e15, Math.min(c.value, 1e15)) : safeStr(c.value, 200) || null }); } catch (_) {} }
+  out.criteria = criteria; return out; } catch (_) { return null; } }
+
 const views = {
   "/favorites": { key: "favorites", title: "المفضلة", icon: Heart },
   "/watchlist": { key: "watches", title: "قائمة المتابعة", icon: BellRing },
@@ -19,14 +77,17 @@ const views = {
   "/saved-searches": { key: "saved", title: "الأبحاث المحفوظة", icon: Bookmark },
   "/hidden-listings": { key: "hidden", title: "الإعلانات المخفية", icon: EyeOff }, // i18n-data: title is a translation key, rendered via t(config.title)
 };
-const randomKey = () => globalThis.crypto?.randomUUID?.() || `web-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-const rowsOf = (payload) => Array.isArray(payload) ? payload : Array.isArray(payload?.items) ? payload.items : [];
+const randomKey = () => { try { return globalThis.crypto?.randomUUID?.() || `web-${Date.now()}-${Math.random().toString(36).slice(2)}`; } catch (_) { return `web-${Date.now()}-${Math.random().toString(36).slice(2)}`; } };
+const rowsOf = (payload, kind) => cleanRows(payload, kind);
 
 export default function AccountCollectionPage() {
-  const { t } = useI18n();
-  const { country } = useCountry();
+  const { t: rawT } = useI18n();
+  const t = useCallback((v) => { try { const r = rawT(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } }, [rawT]);
+  const { country: rawCountry } = useCountry();
+  const country = safeCountry(rawCountry);
   const location = useLocation();
-  const config = views[location.pathname] || views["/favorites"];
+  const pathname = safeStr(location?.pathname, 200);
+  const config = (Object.prototype.hasOwnProperty.call(views, pathname) ? views[pathname] : null) || views["/favorites"];
   const Icon = config.icon;
   const [rows, setRows] = useState([]);
   const [following, setFollowing] = useState({ categories: [], sellers: [] });
@@ -36,52 +97,67 @@ export default function AccountCollectionPage() {
   const [runResult, setRunResult] = useState(null);
   const [mutedSearches, setMutedSearches] = useState(new Set());
   const [reconfirmDue, setReconfirmDue] = useState({});
+  const performingRef = useRef(new Set());
 
   const endpoint = useMemo(() => ({ favorites: "/favorites", watches: "/watches", mine: "/listings/me/mine", offers: "/offers/mine", following: "/following", saved: "/search/saved", hidden: "/hidden-listings" }[config.key]), [config.key]);
   const load = useCallback(async () => {
     setBusy(true); setError(""); setRunResult(null);
     try {
-      const { data } = await api.get(endpoint, { params: { country_code: country } });
+      const res = await api.get(endpoint, { params: { country_code: country } });
+      const data = res?.data;
       if (config.key === "saved") {
         // Slice A: one mutes fetch drives every row's mute toggle.
         try {
-          const { data: mutes } = await api.get("/notification-mutes", { params: { country_code: country } });
-          setMutedSearches(new Set(rowsOf(mutes).filter((m) => m.scope === "search").map((m) => m.target_id)));
+          const mutesRes = await api.get("/notification-mutes", { params: { country_code: country } });
+          const muteRows = Array.isArray(mutesRes?.data) ? mutesRes.data : (isObj(mutesRes?.data) && Array.isArray(mutesRes.data.items) ? mutesRes.data.items : []);
+          const muted = new Set();
+          for (const m of muteRows.slice(0, 500)) { try { if (isObj(m) && m.scope === "search") { const tid = safeId(m.target_id); if (tid) muted.add(tid); } } catch (_) {} }
+          setMutedSearches(muted);
         } catch (_) { setMutedSearches(new Set()); }
       }
       if (config.key === "mine") {
         // Batch 3: still-available prompts keyed by listing id.
         try {
-          const { data: due } = await api.get("/listings/reconfirm-due", { params: { country_code: country } });
-          setReconfirmDue(Object.fromEntries((due?.items || []).map((d) => [d.id, d])));
+          const dueRes = await api.get("/listings/reconfirm-due", { params: { country_code: country } });
+          const dueItems = isObj(dueRes?.data) && Array.isArray(dueRes.data.items) ? dueRes.data.items : (Array.isArray(dueRes?.data) ? dueRes.data : []);
+          const dueMap = {};
+          for (const d of dueItems.slice(0, 500)) { try { if (!isObj(d)) continue; const did = safeId(d.id); if (did && !(did in dueMap)) dueMap[did] = { ...safePrimitives(d, 1000), id: did }; } catch (_) {} }
+          setReconfirmDue(dueMap);
         } catch (_) { setReconfirmDue({}); }
       }
-      if (config.key === "following") setFollowing(data || { categories: [], sellers: [] });
-      else setRows(rowsOf(data));
-    } catch (err) { setRows([]); setFollowing({ categories: [], sellers: [] }); setError(err?.response?.data?.detail || t("تعذر تحميل البيانات")); }
+      if (config.key === "following") setFollowing(cleanFollowing(data));
+      else setRows(rowsOf(data, config.key));
+    } catch (err) { setRows([]); setFollowing({ categories: [], sellers: [] }); setError(safeErrDetail(err, t("تعذر تحميل البيانات"))); }
     finally { setBusy(false); }
   }, [endpoint, country, config.key, t]);
   useEffect(() => { load(); }, [load]);
 
   const perform = async (id, task, after) => {
-    setActionBusy(id);
+    const actionId = safeStr(typeof id === "string" ? id : String(id ?? ""), 200);
+    if (!actionId || performingRef.current.has(actionId)) return;
+    performingRef.current.add(actionId);
+    setActionBusy(actionId);
     try { await task(); after?.(); }
-    catch (e) { setError(e?.response?.data?.detail || t("تعذر تنفيذ الإجراء")); }
-    finally { setActionBusy(""); }
+    catch (e) { setError(safeErrDetail(e, t("تعذر تنفيذ الإجراء"))); }
+    finally { performingRef.current.delete(actionId); setActionBusy(""); }
   };
-  const decide = (offer, action) => perform(`${offer.id}-${action}`, async () => {
+  const decide = (offer, action) => { const offerId = safeId(offer?.id); if (!offerId || !["accept", "reject", "counter"].includes(action)) return undefined;
+    return perform(`${offerId}-${action}`, async () => {
     let counter_amount;
     if (action === "counter") {
-      const proposed = await promptDialog(t("أدخل قيمة العرض المضاد"), String(offer.amount || ""));
-      counter_amount = Number(proposed);
-      if (!Number.isFinite(counter_amount) || counter_amount <= 0) throw new Error(t("قيمة العرض غير صالحة"));
+      const proposed = await promptDialog(t("أدخل قيمة العرض المضاد"), String(safeNum(offer.amount) || ""));
+      const proposedStr = safeStr(typeof proposed === "string" ? proposed : (typeof proposed === "number" ? String(proposed) : ""), 32).trim();
+      counter_amount = /^\d+(\.\d+)?$/.test(proposedStr) ? Number(proposedStr) : NaN;
+      if (!Number.isFinite(counter_amount) || counter_amount <= 0 || counter_amount > 1e15) throw new Error(t("قيمة العرض غير صالحة"));
     }
-    await api.patch(`/listing-offers/${offer.id}`, { action, counter_amount, client_action_id: randomKey() });
-  }, load);
-  const runSearch = (row) => perform(`run-${row.id}`, async () => {
-    const { data } = await api.get(`/search/saved/${row.id}/run`, { params: { country_code: country } });
-    setRunResult({ label: row.q, items: rowsOf(data?.items), total: data?.total || 0 });
-  });
+    await api.patch(`/listing-offers/${offerId}`, { action, counter_amount, client_action_id: randomKey() });
+  }, load); };
+  const runSearch = (row) => { const rowId = safeId(row?.id); if (!rowId) return undefined;
+    return perform(`run-${rowId}`, async () => {
+    const res = await api.get(`/search/saved/${rowId}/run`, { params: { country_code: country } });
+    const data = isObj(res?.data) ? res.data : {};
+    setRunResult({ label: safeStr(row.q, 500), items: cleanRows(data.items, "mine"), total: Math.floor(safeNum(data.total, 1e9)) });
+  }); };
 
   const empty = <div className="py-20 text-center rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)]"><Search className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" /><p className="font-arabic font-bold text-[var(--text)]">{t("لا توجد بيانات بعد")}</p><Link to="/" className="inline-flex mt-4 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">{t("استكشف الإعلانات")}</Link></div>;
   const Action = ({ id, onClick, children, danger = false }) => <button disabled={actionBusy === id} onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50 ${danger ? "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300" : "bg-[var(--primary)]/10 text-[var(--primary)]"}`}>{children}</button>;
@@ -95,28 +171,32 @@ export default function AccountCollectionPage() {
   </main>;
 }
 
-function CollectionRows({ kind, rows, Action, perform, decide, runSearch, country, t, reload, mutedSearches, reconfirmDue }) {
+function CollectionRows({ kind, rows: rawRows, Action, perform, decide, runSearch, country, t, reload, mutedSearches, reconfirmDue }) {
+  const rows = cleanRows(rawRows, kind);
   if (["favorites", "watches", "mine", "hidden"].includes(kind)) {
-    return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{rows.map((row) => { const listing = row.listing || row; const id = listing.id || row.listing_id; return <div key={id} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden"><ListingCard listing={listing} showHide={kind !== "hidden"} />{kind === "favorites" && <div className="p-3 pt-0"><Action id={`fav-${id}`} danger onClick={() => perform(`fav-${id}`, () => api.delete(`/favorites/${id}`), reload)}><Heart className="w-3.5 h-3.5" />{t("إزالة من المفضلة")}</Action></div>}{kind === "hidden" && <div className="p-3 pt-0"><Action id={`unhide-${id}`} onClick={() => perform(`unhide-${id}`, () => api.delete(`/hidden-listings/${id}`), reload)}><Eye className="w-3.5 h-3.5" />{t("إظهار الإعلان")}</Action></div>}{kind === "watches" && <div className="p-3 pt-0 flex items-center justify-between gap-2"><span className="text-xs text-[var(--text-muted)] font-arabic-body">{row.target_price ? `${t("تنبيه عند")} ${Number(row.target_price).toLocaleString()}` : t("متابعة الإعلان")}</span><Action id={`watch-${id}`} danger onClick={() => perform(`watch-${id}`, () => api.delete(`/watches/${id}`), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>}{kind === "mine" && (listing.quality_score != null || listing.moderation === "rejected" || listing.status === "rejected" || reconfirmDue?.[id]) && <div className="p-3 pt-0 space-y-2"><QualitySummary score={listing.quality_score} grade={listing.quality_grade} tips={listing.quality_tips} /><AppealBlock listing={listing} onDone={reload} />{reconfirmDue?.[id] && <ReconfirmPrompt item={reconfirmDue[id]} onDone={reload} />}</div>}{kind === "mine" && ["active", "expired"].includes(listing.status) && <div className="p-3 pt-0 flex flex-wrap items-center gap-2">{listing.status === "active" && !reconfirmDue?.[id] && <Action id={`avail-${id}`} onClick={() => perform(`avail-${id}`, () => api.post(`/listings/${id}/confirm-availability`), reload)}><Check className="w-3.5 h-3.5" />{t("تأكيد التوفر")}</Action>}<Action id={`renew-${id}`} onClick={() => perform(`renew-${id}`, () => api.post(`/listings/${id}/renew`, {}), reload)}><RotateCcw className="w-3.5 h-3.5" />{t("تجديد الإعلان")}</Action>{listing.days_left != null && listing.status === "active" && <span data-testid={`expiry-${id}`} className={`text-xs font-arabic-body ${listing.days_left <= 3 ? "text-amber-600 font-bold" : "text-[var(--text-muted)]"}`}>{t("ينتهي خلال")} {listing.days_left} {t("يوم")}</span>}{listing.status === "expired" && <span className="text-xs font-arabic-body text-red-600 font-bold">{t("انتهى — جدّده ليظهر مجددًا")}</span>}</div>}</div>; })}</div>;
+    return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{rows.map((row) => { const listing = row.listing || row; const id = listing.id || row.listing_id; return <div key={id} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden"><ListingCard listing={listing} showHide={kind !== "hidden"} />{kind === "favorites" && <div className="p-3 pt-0"><Action id={`fav-${id}`} danger onClick={() => perform(`fav-${id}`, () => api.delete(`/favorites/${id}`), reload)}><Heart className="w-3.5 h-3.5" />{t("إزالة من المفضلة")}</Action></div>}{kind === "hidden" && <div className="p-3 pt-0"><Action id={`unhide-${id}`} onClick={() => perform(`unhide-${id}`, () => api.delete(`/hidden-listings/${id}`), reload)}><Eye className="w-3.5 h-3.5" />{t("إظهار الإعلان")}</Action></div>}{kind === "watches" && <div className="p-3 pt-0 flex items-center justify-between gap-2"><span className="text-xs text-[var(--text-muted)] font-arabic-body">{row.target_price ? `${t("تنبيه عند")} ${safeNum(row.target_price).toLocaleString()}` : t("متابعة الإعلان")}</span><Action id={`watch-${id}`} danger onClick={() => perform(`watch-${id}`, () => api.delete(`/watches/${id}`), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>}{kind === "mine" && (listing.quality_score != null || listing.moderation === "rejected" || listing.status === "rejected" || reconfirmDue?.[id]) && <div className="p-3 pt-0 space-y-2"><QualitySummary score={listing.quality_score} grade={listing.quality_grade} tips={listing.quality_tips} /><AppealBlock listing={listing} onDone={reload} />{reconfirmDue?.[id] && <ReconfirmPrompt item={reconfirmDue[id]} onDone={reload} />}</div>}{kind === "mine" && ["active", "expired"].includes(listing.status) && <div className="p-3 pt-0 flex flex-wrap items-center gap-2">{listing.status === "active" && !reconfirmDue?.[id] && <Action id={`avail-${id}`} onClick={() => perform(`avail-${id}`, () => api.post(`/listings/${id}/confirm-availability`), reload)}><Check className="w-3.5 h-3.5" />{t("تأكيد التوفر")}</Action>}<Action id={`renew-${id}`} onClick={() => perform(`renew-${id}`, () => api.post(`/listings/${id}/renew`, {}), reload)}><RotateCcw className="w-3.5 h-3.5" />{t("تجديد الإعلان")}</Action>{listing.days_left != null && listing.status === "active" && <span data-testid={`expiry-${id}`} className={`text-xs font-arabic-body ${listing.days_left <= 3 ? "text-amber-600 font-bold" : "text-[var(--text-muted)]"}`}>{t("ينتهي خلال")} {listing.days_left} {t("يوم")}</span>}{listing.status === "expired" && <span className="text-xs font-arabic-body text-red-600 font-bold">{t("انتهى — جدّده ليظهر مجددًا")}</span>}</div>}</div>; })}</div>;
   }
   if (kind === "offers") return <div className="space-y-3">{rows.map((offer) => <OfferRow key={offer.id} offer={offer} Action={Action} decide={decide} t={t} />)}</div>;
-  return <div className="space-y-3">{rows.map((row) => <div key={row.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{row.q}</p><p className="text-xs text-[var(--text-muted)] font-arabic-body">{[row.category, row.city, row.min_price != null ? `${row.min_price}–${row.max_price ?? "∞"}` : null].filter(Boolean).join(" · ") || country}</p><p className="text-xs text-[var(--text-muted)] mt-1">{row.alerts_enabled === false ? t("التنبيهات متوقفة") : t("تنبيهات مفعلة")}</p></div><div className="flex gap-2 flex-wrap"><MuteButton scope="search" targetId={row.id} variant="inline" initialMuted={mutedSearches?.has(row.id)} label={t("كتم إشعارات هذا البحث")} unlabel={t("إلغاء كتم إشعارات هذا البحث")} /><Action id={`run-${row.id}`} onClick={() => runSearch(row)}><Eye className="w-3.5 h-3.5" />{t("تشغيل")}</Action><Action id={`saved-${row.id}`} danger onClick={() => perform(`saved-${row.id}`, () => api.delete(`/search/saved/${row.id}`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("حذف")}</Action></div></div>)}</div>;
+  return <div className="space-y-3">{rows.map((row) => <div key={row.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{row.q}</p><p className="text-xs text-[var(--text-muted)] font-arabic-body">{[row.category, row.city, row.min_price != null ? `${safeNum(row.min_price)}–${row.max_price != null ? safeNum(row.max_price) : "∞"}` : null].filter(Boolean).join(" · ") || country}</p><p className="text-xs text-[var(--text-muted)] mt-1">{row.alerts_enabled === false ? t("التنبيهات متوقفة") : t("تنبيهات مفعلة")}</p></div><div className="flex gap-2 flex-wrap"><MuteButton scope="search" targetId={row.id} variant="inline" initialMuted={!!mutedSearches?.has?.(row.id)} label={t("كتم إشعارات هذا البحث")} unlabel={t("إلغاء كتم إشعارات هذا البحث")} /><Action id={`run-${row.id}`} onClick={() => runSearch(row)}><Eye className="w-3.5 h-3.5" />{t("تشغيل")}</Action><Action id={`saved-${row.id}`} danger onClick={() => perform(`saved-${row.id}`, () => api.delete(`/search/saved/${row.id}`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("حذف")}</Action></div></div>)}</div>;
 }
 
-function OfferRow({ offer, Action, decide, t }) {
+function OfferRow({ offer: rawOffer, Action, decide, t }) {
+  const offer = cleanRow(rawOffer, "offers") || { id: "", listing_id: null, amount: 0, currency: "", status: "", is_seller: false, expires_at: "", listing: null };
   const sellerPending = offer.is_seller && offer.status === "pending";
   const buyerCountered = !offer.is_seller && offer.status === "countered";
   const label = offer.status === "accepted" ? t("مقبول") : offer.status === "rejected" ? t("مرفوض") : offer.status === "expired" ? t("منتهي") : offer.status === "countered" ? t("عرض مضاد") : t("قيد المراجعة");
-  return <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"><div className="flex items-center justify-between gap-3"><Link to={`/listing/${offer.listing_id}`} className="min-w-0 flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center"><Tag className="w-5 h-5" /></div><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{offer.listing?.title || t("إعلان غير متاح")}</p><p className="text-xs text-[var(--text-muted)]">{offer.is_seller ? t("عرض وارد") : t("عرضي")} · {Number(offer.amount || 0).toLocaleString()} {offer.currency || ""}</p></div></Link><span className="text-xs rounded-full px-2 py-1 bg-[var(--surface-elevated)] text-[var(--text-muted)] font-arabic font-bold">{label}</span></div>{offer.expires_at && !["accepted", "rejected", "expired"].includes(offer.status) && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300 font-arabic-body">{t("ينتهي")}: {new Date(offer.expires_at).toLocaleString()}</p>}{(sellerPending || buyerCountered) && <div className="mt-3 flex flex-wrap gap-2">{sellerPending && <Action id={`${offer.id}-counter`} onClick={() => decide(offer, "counter")}><RotateCcw className="w-3.5 h-3.5" />{t("عرض مضاد")}</Action>}<Action id={`${offer.id}-accept`} onClick={() => decide(offer, "accept")}><Check className="w-3.5 h-3.5" />{t("قبول")}</Action><Action id={`${offer.id}-reject`} danger onClick={() => decide(offer, "reject")}><X className="w-3.5 h-3.5" />{t("رفض")}</Action></div>}</div>;
+  return <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"><div className="flex items-center justify-between gap-3"><Link to={offer.listing_id ? `/listing/${offer.listing_id}` : "#"} className="min-w-0 flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center"><Tag className="w-5 h-5" /></div><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{safeStr(offer.listing?.title, 500) || t("إعلان غير متاح")}</p><p className="text-xs text-[var(--text-muted)]">{offer.is_seller ? t("عرض وارد") : t("عرضي")} · {safeNum(offer.amount).toLocaleString()} {safeStr(offer.currency, 10)}</p></div></Link><span className="text-xs rounded-full px-2 py-1 bg-[var(--surface-elevated)] text-[var(--text-muted)] font-arabic font-bold">{label}</span></div>{offer.expires_at && !["accepted", "rejected", "expired"].includes(offer.status) && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300 font-arabic-body">{t("ينتهي")}: {new Date(safeDateTime(offer.expires_at)).toLocaleString()}</p>}{(sellerPending || buyerCountered) && <div className="mt-3 flex flex-wrap gap-2">{sellerPending && <Action id={`${offer.id}-counter`} onClick={() => decide(offer, "counter")}><RotateCcw className="w-3.5 h-3.5" />{t("عرض مضاد")}</Action>}<Action id={`${offer.id}-accept`} onClick={() => decide(offer, "accept")}><Check className="w-3.5 h-3.5" />{t("قبول")}</Action><Action id={`${offer.id}-reject`} danger onClick={() => decide(offer, "reject")}><X className="w-3.5 h-3.5" />{t("رفض")}</Action></div>}</div>;
 }
 
-function Following({ data, country, Action, perform, t, reload }) {
-  const cats = data?.categories || [], sellers = data?.sellers || [];
+function Following({ data, country: rawCountry, Action, perform, t, reload }) {
+  const country = safeCountry(rawCountry);
+  const cleanedFollowing = cleanFollowing(data);
+  const cats = cleanedFollowing.categories, sellers = cleanedFollowing.sellers;
   const [allCats, setAllCats] = useState([]);
   useEffect(() => {
     let alive = true;
-    api.get("/meta/categories").then(({ data: rows }) => {
-      if (alive) setAllCats((Array.isArray(rows) ? rows : []).filter((c) => c.key && c.key !== "all"));
+    api.get("/meta/categories").then((res) => {
+      if (alive) { try { setAllCats(cleanCategories(res?.data)); } catch (_) { setAllCats([]); } }
     }).catch(() => {});
     return () => { alive = false; };
   }, []);
@@ -125,7 +205,7 @@ function Following({ data, country, Action, perform, t, reload }) {
     ? <span key={c.key} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 min-h-11 text-xs font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{c.name_ar || c.key}</span>
     : <button key={c.key} type="button" data-testid={`follow-category-${c.key}`} onClick={() => perform(`follow-cat-${c.key}`, () => api.post(`/follow/category/${encodeURIComponent(c.key)}`, null, { params: { country_code: country } }), reload)} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 min-h-11 text-xs font-arabic font-bold border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">{c.name_ar || c.key} · {t("متابعة")}</button>)}</div></section> : null;
   if (!cats.length && !sellers.length) return <div className="space-y-6">{picker}<div className="py-20 text-center rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)]"><Users className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" /><p className="font-arabic font-bold text-[var(--text)]">{t("لا توجد متابعات بعد")}</p></div></div>;
-  return <div className="space-y-6">{picker}<section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("التصنيفات")}</h2><div className="space-y-2">{cats.map((row) => <div key={row.category} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><Link to={`/?category=${encodeURIComponent(row.category)}`} className="font-arabic font-bold text-[var(--text)]">{row.category}</Link><Action id={`cat-${row.category}`} danger onClick={() => perform(`cat-${row.category}`, () => api.delete(`/follow/category/${encodeURIComponent(row.category)}`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}</div></section><section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("البائعون")}</h2><div className="space-y-2">{sellers.map((row) => <div key={row.seller_id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><Link to={`/seller/${row.seller_id}`} className="flex items-center gap-3 min-w-0"><div className="w-10 h-10 rounded-full bg-[var(--primary)]/10 overflow-hidden flex items-center justify-center text-[var(--primary)] font-bold">{row.seller?.avatar_url ? <img src={row.seller.avatar_url} alt={row.seller?.name || ""} loading="lazy" decoding="async" width={40} height={40} className="w-full h-full object-cover" /> : String(row.seller?.name || t("بائع")).slice(0, 1)}</div><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{row.seller?.name || t("بائع")}</p><p className="text-xs text-[var(--text-muted)]">{row.seller?.verified ? t("موثّق") : t("بائع")}{row.seller?.seller_trust?.score != null ? ` · ${t("درجة الموثوقية")} ${row.seller.seller_trust.score}` : ""}</p></div></Link><Action id={`seller-${row.seller_id}`} danger onClick={() => perform(`seller-${row.seller_id}`, () => api.post(`/sellers/${row.seller_id}/follow`, null, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}</div></section></div>;
+  return <div className="space-y-6">{picker}<section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("التصنيفات")}</h2><div className="space-y-2">{cats.map((row) => <div key={row.category} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><Link to={`/?category=${encodeURIComponent(row.category)}`} className="font-arabic font-bold text-[var(--text)]">{row.category}</Link><Action id={`cat-${row.category}`} danger onClick={() => perform(`cat-${row.category}`, () => api.delete(`/follow/category/${encodeURIComponent(row.category)}`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}</div></section><section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("البائعون")}</h2><div className="space-y-2">{sellers.map((row) => <div key={row.seller_id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><Link to={`/seller/${row.seller_id}`} className="flex items-center gap-3 min-w-0"><div className="w-10 h-10 rounded-full bg-[var(--primary)]/10 overflow-hidden flex items-center justify-center text-[var(--primary)] font-bold">{safeUrl(row.seller?.avatar_url) ? <img src={safeUrl(row.seller.avatar_url)} alt={safeStr(row.seller?.name, 200)} loading="lazy" decoding="async" width={40} height={40} className="w-full h-full object-cover" /> : String(safeStr(row.seller?.name, 200) || t("بائع")).slice(0, 1)}</div><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{safeStr(row.seller?.name, 200) || t("بائع")}</p><p className="text-xs text-[var(--text-muted)]">{row.seller?.verified ? t("موثّق") : t("بائع")}{row.seller?.seller_trust?.score != null ? ` · ${t("درجة الموثوقية")} ${safeNum(row.seller.seller_trust.score, 100)}` : ""}</p></div></Link><Action id={`seller-${row.seller_id}`} danger onClick={() => perform(`seller-${row.seller_id}`, () => api.post(`/sellers/${row.seller_id}/follow`, null, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}</div></section></div>;
 }
 
 function MyTrustPanel({ t }) {
@@ -133,8 +213,8 @@ function MyTrustPanel({ t }) {
   const [masked, setMasked] = useState(null);
   useEffect(() => {
     let active = true;
-    api.get("/users/me/trust").then(({ data }) => { if (active) setTrust(data); }).catch(() => {});
-    api.get("/meta/lifecycle").then(({ data }) => { if (active) setMasked(data?.masked_numbers || null); }).catch(() => {});
+    api.get("/users/me/trust").then((res) => { if (active) { try { setTrust(cleanTrust(res?.data)); } catch (_) { setTrust(null); } } }).catch(() => {});
+    api.get("/meta/lifecycle").then((res) => { if (active) { try { const m = isObj(res?.data) && isObj(res.data.masked_numbers) ? res.data.masked_numbers : null; setMasked(m ? { available: m.available === true } : null); } catch (_) { setMasked(null); } } }).catch(() => {});
     return () => { active = false; };
   }, []);
   if (!trust) return null;
@@ -150,7 +230,7 @@ function MyTrustPanel({ t }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {(trust.criteria || []).map((c) => (
           <div key={c.key} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2">
-            <span className={`text-xs font-arabic font-bold ${c.earned ? "text-emerald-600" : "text-[var(--text-muted)]"}`}>{c.earned ? <Check className="w-3.5 h-3.5 inline-block align-[-2px] me-0.5" /> : null}{t(TRUST_CRITERION_LABELS[c.key] || c.key)}{c.value != null ? ` (${c.value})` : ""}</span>
+            <span className={`text-xs font-arabic font-bold ${c.earned ? "text-emerald-600" : "text-[var(--text-muted)]"}`}>{c.earned ? <Check className="w-3.5 h-3.5 inline-block align-[-2px] me-0.5" /> : null}{t((isObj(TRUST_CRITERION_LABELS) && Object.prototype.hasOwnProperty.call(TRUST_CRITERION_LABELS, c.key) ? TRUST_CRITERION_LABELS[c.key] : null) || c.key)}{c.value != null ? ` (${c.value})` : ""}</span>
             <span className="text-xs font-latin text-[var(--text-muted)]">{c.points}/{c.max_points}</span>
           </div>
         ))}
