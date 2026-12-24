@@ -1,52 +1,71 @@
 // i18n-data: Arabic below is keyword/stopword data, not UI copy.
-// Listing keyword mechanism: title/description/attrs/category/city ->
-// normalized Arabic + English opening keywords, meta keywords and a
-// search_blob for FTS. Pure logic, no I/O. Country isolation: caller
-// passes only that country's category/city names; nothing here widens
-// across countries. Direct classifieds only: no payment/shipping terms
-// are ever synthesized.
-//
-// NOTE for integration: normalizeArabic/tokenize duplicate the folding
-// rules of workers/src/logic.mjs so this slice is testable standalone;
-// on merge, import from logic.mjs and delete the local copies.
+// Canonical listing keyword mechanism (reconciled 2026-12-24 from the
+// #537 batch29 implementation and the watch-2222 seo-next slice, which
+// collided at this path with different shapes). ONE file, union of both:
+//  - input accepts BOTH shapes: categoryAr/cityAr/attrs_json (#537) and
+//    categoryNameAr/cityNameAr/attrsJson (seo-next callers phase7-seo.ts).
+//  - ar/en = ranked opening phrases + tokens from REAL listing material
+//    only (seo-next rule: no invented English; ar-only listing => en []).
+//  - CONCEPTS bilingual expansion (#537) feeds searchBlob/metaKeywords
+//    and expandedAr/expandedEn ONLY, never ar/en, so no caller can claim
+//    an English alternate the listing does not contain.
+//  - PII: attr keys matching PII_KEY are dropped in cleanAttrs (both
+//    slices' contract); long digit runs (phone-like) never enter
+//    searchBlob/metaKeywords. Country isolation: caller passes only that
+//    country's category/city names; nothing widens across countries.
+//  - Direct classifieds only: no payment/escrow/shipping/guarantee terms
+//    are synthesized. normalizeArabic/tokenize re-exported from
+//    logic.mjs (deletes #537's local duplicates, per its own NOTE).
+import { normalizeArabic, tokenize } from './logic.mjs';
+export { normalizeArabic, tokenize };
 
-const INVISIBLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]/g;
-const DIACRITICS = /[\u0610-\u061a\u0640\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e4\u06e7\u06e8\u06ea-\u06ed\u08e2]/g;
+const AR_STOP = new Set(('في من الى على عن مع ان ما لا لم لن هو هي هذا هذه ذلك التي الذي كان يكون ' +
+  'عند لدى بين غير كل ايضا فقط جدا اكثر اقل بعد قبل تحت فوق عندي لديه لديها به بها له لها فيه فيها ' +
+  'او ام بل لكن حتى اذا لو كما كي لكي ثم قد لقد سوف يتم تم يكون تكون ذات نفس نحو خلال ضد حول دون ' +
+  'البيع للبيع شراء اشتري بيع مطلوب عرض عروض سعر الاسعار جديد جديدة مستعمل مستعمله حاله حالة ممتازة ' +
+  'للتواصل تواصل اتصل واتساب جوال رقم').split(/\s+/).map((w) => normalizeArabic(w)));
+const EN_STOP = new Set(('the a an and or of in on at for to with by from is are was were be been ' +
+  'this that it its as at sale sell selling buy buying wanted price cheap best new used good ' +
+  'condition contact call whatsapp phone number please').split(/\s+/));
 
-export function normalizeArabic(text) {
-  if (typeof text !== 'string') return '';
-  let s = text.slice(0, 100000).normalize('NFKC')
-    .replace(INVISIBLE, '').replace(DIACRITICS, '');
-  s = s.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660));
-  s = s.replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
-  return s
-    .replace(/[\u0623\u0625\u0622]/g, '\u0627') // أ إ آ -> ا
-    .replace(/\u0649/g, '\u064a')               // ى -> ي
-    .replace(/\u0629/g, '\u0647')               // ة -> ه
-    .replace(/\u0624/g, '\u0648')               // ؤ -> و
-    .replace(/\u0626/g, '\u064a')               // ئ -> ي
-    .toLowerCase();
+const PII_KEY = /(phone|mobile|whatsapp|email|contact|seller|owner|iban|national|passport|\u0647\u0627\u062a\u0641|\u062c\u0648\u0627\u0644|\u0648\u0627\u062a\u0633\u0627\u0628|\u0628\u0631\u064a\u062f)/i;
+const clean = (v, max = 500) => (typeof v === 'string'
+  ? v.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+      .replace(/\s+/g, ' ').trim().slice(0, max)
+  : '');
+const hasArabic = (s) => /[\u0600-\u06ff]/.test(s);
+const hasLatin = (s) => /[A-Za-z]{2,}/.test(s);
+
+// Attrs arrive as a parsed object or a JSON string (attrs_json column).
+// Bounded hard: at most 24 entries, scalar values only, short strings.
+export function cleanAttrs(raw) {
+  // Already-cleaned [{key, value}] arrays pass through re-bounded.
+  if (Array.isArray(raw)) {
+    return raw.slice(0, 24)
+      .filter((a) => a && typeof a === 'object')
+      .map((a) => ({ key: clean(a.key, 64), value: clean(a.value, 120) }))
+      .filter((a) => a.key && a.value && !PII_KEY.test(a.key));
+  }
+  let obj = raw;
+  if (typeof raw === 'string') {
+    if (raw.length > 20000) return [];
+    try { obj = JSON.parse(raw); } catch { return []; }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return [];
+  const out = [];
+  for (const [k, v] of Object.entries(obj).slice(0, 24)) {
+    const key = clean(k, 64);
+    if (!key || PII_KEY.test(key) || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    let value = '';
+    if (typeof v === 'string') value = clean(v, 120);
+    else if (typeof v === 'number' && Number.isFinite(v)) value = String(v).slice(0, 32);
+    else if (typeof v === 'boolean') value = v ? 'yes' : 'no';
+    else continue;
+    if (value) out.push({ key, value });
+  }
+  return out;
 }
 
-export function tokenize(text) {
-  return normalizeArabic(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 1000);
-}
-
-const isArabic = (t) => /[\u0600-\u06ff]/.test(t);
-
-// Stopwords carry no opening-keyword value (normalized forms).
-const STOP = new Set([
-  'في', 'من', 'الي', 'على', 'عن', 'مع', 'او', 'و', 'ما', 'لا', 'لم', 'لن',
-  'هو', 'هي', 'هذا', 'هذه', 'ذلك', 'كل', 'اي', 'بعد', 'قبل', 'عند', 'لدى',
-  'بين', 'غير', 'جدا', 'فقط', 'ايضا', 'تم', 'يتم', 'كون', 'ذو', 'ذات',
-  'the', 'a', 'an', 'and', 'or', 'for', 'with', 'in', 'on', 'of', 'to',
-  'is', 'are', 'at', 'by', 'from', 'this', 'that', 'it', 'as', 'be',
-]);
-
-// Bilingual classifieds dictionary layer: canonical concept -> ar/en
-// surface forms. Keys are normalized. This is DATA (extend from the
-// taxonomy seed), not translation of user text: a listing mentioning
-// سيارة also becomes findable as "car" and vice versa.
 export const CONCEPTS = [
   ['سياره', 'car'], ['سيارات', 'cars'], ['عقار', 'real estate'],
   ['شقه', 'apartment'], ['فيلا', 'villa'], ['ارض', 'land'],
@@ -68,82 +87,87 @@ export const CONCEPTS = [
   ['ملابس', 'clothes'], ['احذيه', 'shoes'], ['العاب', 'games'],
   ['بلايستيشن', 'playstation'], ['اكس بوكس', 'xbox'],
 ];
-const AR_TO_EN = new Map(CONCEPTS);
-const EN_TO_AR = new Map(CONCEPTS.map(([ar, en]) => [en, ar]));
 
-// Attr keys whose values are personal/contact data: never keywords.
-const PII_KEY = /(phone|mobile|whatsapp|email|contact|seller|owner|iban|national|passport|هاتف|جوال|واتساب|بريد)/i;
-
-function flattenAttrs(attrs, out = [], depth = 0) {
-  if (depth > 3 || out.length >= 60 || !attrs || typeof attrs !== 'object') return out;
-  for (const [k, v] of Object.entries(attrs)) {
-    if (out.length >= 60) break;
-    if (PII_KEY.test(k)) continue;
-    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
-      out.push([k, String(v)]);
-    } else if (Array.isArray(v)) {
-      for (const item of v.slice(0, 10)) {
-        if (typeof item === 'string' || typeof item === 'number') out.push([k, String(item)]);
-      }
-    } else if (v && typeof v === 'object') flattenAttrs(v, out, depth + 1);
-  }
-  return out;
+function tokens(text, lang) {
+  const norm = lang === 'ar' ? normalizeArabic(text) : text.toLowerCase();
+  return norm.split(/[^\p{L}\p{N}]+/u).filter((t) =>
+    t.length >= (lang === 'ar' ? 2 : 3) && t.length <= 40 &&
+    !/^\d+$/.test(t) &&
+    (lang === 'ar' ? hasArabic(t) && !AR_STOP.has(t) : /^[a-z][a-z0-9-]*$/.test(t) && !EN_STOP.has(t)));
 }
 
-const uniq = (arr) => [...new Set(arr.filter(Boolean))];
+// Ranked keyword phrases: multi-word opening phrases first (what people
+// actually type: "<thing> للبيع في <city>", "<category> <city>"), then
+// single tokens by frequency across title (x3) + attrs (x2) + desc (x1).
+export function extractKeywords(input = {}) {
+  const title = clean(input.title, 300);
+  const description = clean(input.description, 2000);
+  const categoryAr = clean(input.categoryNameAr ?? input.categoryAr, 120);
+  const categoryEn = clean(input.categoryNameEn ?? input.categoryEn, 120);
+  const cityAr = clean(input.cityNameAr ?? input.cityAr, 120);
+  const cityEn = clean(input.cityNameEn ?? input.cityEn, 120);
+  const attrs = cleanAttrs(input.attrs ?? input.attrsJson ?? input.attrs_json);
 
-/**
- * extractKeywords(listing) where listing = {title, description, attrs
- * (object or JSON string), categoryAr, categoryEn, cityAr, cityEn,
- * condition}. Returns opening keywords (title-first, the phrases a
- * buyer actually opens a search with), meta keywords and search_blob.
- */
-export function extractKeywords(listing = {}) {
-  const title = typeof listing.title === 'string' ? listing.title : '';
-  const desc = typeof listing.description === 'string' ? listing.description : '';
-  let attrs = listing.attrs ?? listing.attrs_json ?? {};
-  if (typeof attrs === 'string') { try { attrs = JSON.parse(attrs); } catch { attrs = {}; } }
-  const attrPairs = flattenAttrs(attrs);
-  const attrText = attrPairs.map(([k, v]) => `${k} ${v}`).join(' ');
-  const placeText = [listing.categoryAr, listing.categoryEn, listing.cityAr,
-    listing.cityEn, listing.condition].filter((x) => typeof x === 'string').join(' ');
-
-  const titleToks = tokenize(title).filter((t) => t.length >= 2 && !STOP.has(t));
-  const bodyToks = tokenize(`${desc} ${attrText} ${placeText}`)
-    .filter((t) => t.length >= 2 && !STOP.has(t));
-
-  // Concept expansion both directions over title+body tokens and
-  // two-word phrases (e.g. قابل للتفاوض / land cruiser).
-  const allText = ` ${normalizeArabic(`${title} ${desc} ${attrText} ${placeText}`).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
-  const expandedAr = []; const expandedEn = [];
-  for (const [ar, en] of CONCEPTS) {
-    if (allText.includes(` ${ar} `)) expandedEn.push(en);
-    if (allText.includes(` ${en} `)) expandedAr.push(ar);
-  }
-
-  const ar = uniq([...titleToks.filter(isArabic), ...expandedAr,
-    ...bodyToks.filter(isArabic)]).slice(0, 40);
-  const en = uniq([...titleToks.filter((t) => !isArabic(t)), ...expandedEn,
-    ...bodyToks.filter((t) => !isArabic(t))]).slice(0, 40);
-
-  // Opening phrases: title as-is (normalized), title+city,
-  // category+city — the query shapes buyers open with, ar and en.
-  const openingAr = uniq([
-    normalizeArabic(title).trim(),
-    [listing.categoryAr, listing.cityAr].filter(Boolean).join(' '),
-    [titleToks.filter(isArabic).slice(0, 4).join(' '), listing.cityAr].filter(Boolean).join(' '),
-  ].map((s) => normalizeArabic(s).trim())).filter((s) => s.length >= 3).slice(0, 6);
-  const openingEn = uniq([
-    [listing.categoryEn, listing.cityEn].filter(Boolean).join(' '),
-    [...en.slice(0, 3), listing.cityEn].filter(Boolean).join(' '),
-  ].map((s) => s.toLowerCase().trim())).filter((s) => s.length >= 3).slice(0, 6);
-
-  const searchBlob = uniq([...ar, ...en, ...openingAr, ...openingEn,
-    ...tokenize(attrText)]).join(' ').slice(0, 4000);
-  return {
-    ar, en,
-    openingPhrases: { ar: openingAr, en: openingEn },
-    metaKeywords: uniq([...ar.slice(0, 10), ...en.slice(0, 10)]).join(', '),
-    searchBlob,
+  const score = { ar: new Map(), en: new Map() };
+  const add = (lang, text, weight) => {
+    for (const t of tokens(text, lang)) score[lang].set(t, (score[lang].get(t) ?? 0) + weight);
   };
+  add('ar', title, 3); add('en', title, 3);
+  add('ar', description, 1); add('en', description, 1);
+  for (const a of attrs) {
+    add('ar', a.value, 2); add('en', a.value, 2);
+    add('en', a.key.replace(/[_-]+/g, ' '), 1);
+  }
+  const ranked = (lang) => [...score[lang].entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([t]) => t).slice(0, 14);
+
+  const arPhrases = [];
+  const enPhrases = [];
+  const titleAr = hasArabic(title) ? title : '';
+  const titleEn = hasLatin(title) ? title : '';
+  if (titleAr && cityAr) arPhrases.push(`${titleAr} للبيع في ${cityAr}`);
+  if (categoryAr && cityAr) arPhrases.push(`${categoryAr} للبيع في ${cityAr}`);
+  if (titleAr && categoryAr) arPhrases.push(`${titleAr} ${categoryAr}`);
+  if (titleEn && cityEn) enPhrases.push(`${titleEn} for sale in ${cityEn}`);
+  if (categoryEn && cityEn) enPhrases.push(`${categoryEn} for sale in ${cityEn}`);
+  if (titleEn && categoryEn) enPhrases.push(`${titleEn} ${categoryEn}`);
+
+  const dedupe = (list) => [...new Set(list.map((s) => s.trim()).filter(Boolean))].slice(0, 20);
+  const ar = dedupe([...arPhrases, ...ranked('ar')]);
+  const en = dedupe([...enPhrases, ...ranked('en')]);
+
+  // Composed <title>: opening phrase first, then category/city context,
+  // capped like a search-result title. Falls back to the raw title.
+  const seoTitleAr = clean([titleAr || title, cityAr ? `للبيع في ${cityAr}` : '',
+    categoryAr && categoryAr !== titleAr ? categoryAr : ''].filter(Boolean).join(' | '), 160) || title;
+  const seoTitleEn = (titleEn || categoryEn)
+    ? clean([titleEn || categoryEn, cityEn ? `for sale in ${cityEn}` : '',
+        categoryEn && categoryEn !== titleEn ? categoryEn : ''].filter(Boolean).join(' | '), 160)
+    : '';
+  // Meta description: seller text first; only when it is missing/short do
+  // we compose one from real fields (never invented claims/prices here).
+  const descAr = description.length >= 50 ? clean(description, 300)
+    : clean([titleAr || title, categoryAr, cityAr ? `في ${cityAr}` : '', description]
+        .filter(Boolean).join(' — '), 300);
+  // #537 concept expansion over title+desc+attrs+place (normalized),
+  // both directions; feeds searchBlob/meta only (see header).
+  const placeText = [categoryAr, categoryEn, cityAr, cityEn,
+    clean(input.condition, 64)].filter(Boolean).join(' ');
+  const attrText = attrs.map((a) => `${a.key} ${a.value}`).join(' ');
+  const allText = ` ${normalizeArabic(`${title} ${description} ${attrText} ${placeText}`).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  const expandedAr = []; const expandedEn = [];
+  for (const [arC, enC] of CONCEPTS) {
+    if (allText.includes(` ${arC} `)) expandedEn.push(enC);
+    if (allText.includes(` ${enC} `)) expandedAr.push(arC);
+  }
+  const noPiiDigits = (t) => !/^\d{7,}$/.test(t);
+  const searchBlob = [...new Set([...ar, ...en, ...expandedAr, ...expandedEn,
+    ...tokenize(attrText).filter(noPiiDigits)])].join(' ').slice(0, 4000);
+  const metaKeywords = [...new Set([...ar.slice(0, 10), ...en.slice(0, 10),
+    ...expandedEn.slice(0, 5)])].filter(noPiiDigits).join(', ');
+  return { ar, en, attrs, seoTitleAr, seoTitleEn, metaDescriptionAr: descAr,
+    openingAr: arPhrases[0] ?? '', openingEn: enPhrases[0] ?? '',
+    openingPhrases: { ar: arPhrases, en: enPhrases },
+    expandedAr, expandedEn, metaKeywords, searchBlob };
 }

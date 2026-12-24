@@ -131,6 +131,9 @@ export interface Env {
   CONTACT_EMAIL?: string;
   SUPPORT_EMAIL?: string;
   GOOGLE_PLAY_URL?: string;
+  APPLE_APP_STORE_URL?: string;
+  APPLE_APP_STORE_ID?: string; // numeric App Store id (smart banner / al:ios)
+  APP_GALLERY_URL?: string;
   SEO_LANDING_MIN?: string;
   SEO_LANDING_MIN_SELLERS?: string;
   INDEXNOW_KEY?: string; // public IndexNow key (served at /api/seo/indexnow/key)

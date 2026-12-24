@@ -1227,6 +1227,9 @@ async function editListing(
   }
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
+  if (status === 'active') {
+    await indexNowHook(env, actor.db, existing.country_code, row);
+  }
   return jsonNoStore(publicListing(row));
 }
 
@@ -1244,6 +1247,7 @@ async function deleteListing(request: Request, env: Env, id: string): Promise<Re
     .bind(now, now, id, actor.user.id)
     .run();
   if (changesOf(deleted) === 0) return listingNotFound();
+  await indexNowHook(env, actor.db, existing.country_code, existing);
   return jsonNoStore({ success: true, id, status: 'deleted' });
 }
 
@@ -1268,6 +1272,23 @@ async function publishCoinHook(
       error: String((err as Error)?.message ?? err),
     }));
     return { awarded: 0, replayed: false, reason: 'unavailable' };
+  }
+}
+
+// Publish-time IndexNow hook (dynamic import avoids the listings<->
+// phase7 cycle, same pattern as publishCoinHook). Queues + submits the
+// canonical listing URL the moment it becomes active / changes / is
+// removed; never fails or meaningfully delays the transition itself.
+async function indexNowHook(
+  env: Env, db: D1Database, country: string,
+  row: { slug?: unknown; id?: unknown },
+): Promise<void> {
+  try {
+    const { submitListingIndexNow } = await import('./phase7-seo.ts');
+    await submitListingIndexNow(env, db, country, { slug: row.slug, id: row.id });
+  } catch (err) {
+    console.error(JSON.stringify({ event: 'indexnow.publish_hook_failed', country,
+      error: String((err as Error)?.message ?? err).slice(0, 200) }));
   }
 }
 
@@ -1325,7 +1346,13 @@ async function ownerAction(
   if (to === 'active' && (action === 'publish' || action === 'republish')) {
     const coins = await publishCoinHook(
       env, actor.db, actor.user.id, existing.country_code, id);
+    await indexNowHook(env, actor.db, existing.country_code, row);
     return jsonNoStore({ ...publicListing(row), coins_awarded: coins.awarded });
+  }
+  // Renew/resume back to active and sold/hidden removals also move the
+  // sitemap; notify IndexNow so Bing/Yandex recrawl the canonical URL.
+  if (to === 'active' || action === 'mark-sold' || action === 'hide') {
+    await indexNowHook(env, actor.db, existing.country_code, row);
   }
   return jsonNoStore(publicListing(row));
 }
@@ -1394,6 +1421,7 @@ async function moderateListing(
   if (to === 'active') {
     const coins = await publishCoinHook(
       env, actor.db, row.seller_id, row.country_code, id);
+    await indexNowHook(env, actor.db, row.country_code, updated);
     return jsonNoStore({ ...publicListing(updated), coins_awarded: coins.awarded });
   }
   return jsonNoStore(publicListing(updated));
