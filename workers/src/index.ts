@@ -64,6 +64,10 @@ import {
   TokenBucketLimiter, bodyTooLarge, cacheableRequest, cacheableResponse,
   corsAllowHeaders, rateClass, rateLimitFor,
 } from './scale-guard.mjs';
+import {
+  ACCESS_COOKIE, REFRESH_COOKIE, clearSessionCookies, cookieAuthAllowed,
+  cookieValue, isWebClient, sessionCookies,
+} from './auth-cookies.mjs';
 
 // Per-isolate flood guard (scale audit 2026-12-22): blunts one source
 // before it burns D1 reads/writes. NOT a global quota -- see
@@ -537,6 +541,98 @@ async function handleRequestChecked(
   return res;
 }
 
+// --- HttpOnly web session (auth-cookies.mjs) ---------------------------
+// One router-level seam covers every token-issuing surface (OTP,
+// password, social, MFA, refresh): web clients get cookies + a
+// token-free body; native clients keep Bearer bodies. Cookie auth is
+// translated to the Authorization header the route owners already
+// verify (session row, revocation, country), after the CSRF gate.
+async function withCookieAuth(request: Request, env: Env): Promise<Request> {
+  const method = request.method.toUpperCase();
+  const url = new URL(request.url);
+  const cookieHeader = headerGet(request, 'cookie');
+  if (!cookieHeader) return request;
+  const originAllowed = allowedOrigin(request, env) !== null;
+  const csrfOk = cookieAuthAllowed({
+    method, headers: request.headers,
+    requestUrl: request.url, originAllowed,
+  });
+  if (!csrfOk) return request;
+  // Refresh: the long credential arrives only as the /api/auth-scoped
+  // cookie when the web client sends no body token.
+  if (method === 'POST' && url.pathname === '/api/auth/refresh') {
+    const refresh = cookieValue(cookieHeader, REFRESH_COOKIE);
+    if (refresh) {
+      let body: Record<string, unknown> = {};
+      try {
+        const text = await request.clone().text();
+        if (text.length > 65536) return request;
+        const parsed: unknown = text ? JSON.parse(text) : {};
+        if (!isRecord(parsed)) return request;
+        body = parsed;
+      } catch { return request; }
+      if (typeof body.refresh_token !== 'string' || !body.refresh_token) {
+        const headers = new Headers(request.headers);
+        headers.set('content-type', 'application/json');
+        return new Request(request.url, {
+          method, headers,
+          body: JSON.stringify({ ...body, refresh_token: refresh }),
+        });
+      }
+    }
+    return request;
+  }
+  if (headerGet(request, 'authorization')) return request;
+  const access = cookieValue(cookieHeader, ACCESS_COOKIE);
+  if (!access) return request;
+  const headers = new Headers(request.headers);
+  headers.set('authorization', `Bearer ${access}`);
+  // GET/HEAD/WS carry no body; mutations keep theirs via the original
+  // request as init (body stream is passed through, not re-read).
+  return new Request(request, { headers });
+}
+
+async function withSessionCookies(
+  request: Request, res: Response,
+): Promise<Response> {
+  if (!isWebClient(request.headers)) return res;
+  const url = new URL(request.url);
+  const origin = headerGet(request, 'origin');
+  const method = request.method.toUpperCase();
+  if (method === 'POST' && res.status >= 200 && res.status < 300
+      && (url.pathname === '/api/auth/logout'
+        || url.pathname === '/api/auth/logout-all'
+        || url.pathname === '/api/auth/sessions/logout-all')) {
+    const headers = copyHeaders(res.headers, DROP_RESPONSE_HEADERS);
+    for (const cookie of clearSessionCookies(request.url, origin)) {
+      headers.append('set-cookie', cookie);
+    }
+    return rewrapResponse(res, headers);
+  }
+  if (!url.pathname.startsWith('/api/auth/') || res.status !== 200) return res;
+  const contentType = res.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) return res;
+  let text: string;
+  try { text = await res.clone().text(); } catch { return res; }
+  if (text.length > 262144) return res;
+  let data: unknown;
+  try { data = JSON.parse(text); } catch { return res; }
+  if (!isRecord(data)) return res;
+  const access = safeGet(data, 'access_token');
+  const refresh = safeGet(data, 'refresh_token');
+  if (typeof access !== 'string' && typeof refresh !== 'string') return res;
+  const cookies = sessionCookies(access, refresh, request.url, origin);
+  if (cookies.length === 0) return res;
+  // Tokens move to HttpOnly cookies; the body the web app (and any
+  // XSS in it) can read no longer carries them.
+  const { access_token: _a, refresh_token: _r, ...rest } = data;
+  const headers = copyHeaders(res.headers, DROP_RESPONSE_HEADERS);
+  headers.set('cache-control', 'no-store');
+  for (const cookie of cookies) headers.append('set-cookie', cookie);
+  return rewrapResponse(res, headers,
+    JSON.stringify({ ...rest, token_type: 'cookie' }));
+}
+
 async function handleRequestRouted(request: Request, env: Env): Promise<Response> {
   try {
     const method = request.method.toUpperCase();
@@ -574,9 +670,12 @@ async function handleRequestRouted(request: Request, env: Env): Promise<Response
       headers.set('access-control-max-age', '600');
       return rewrapResponse(preflight, headers, null);
     }
-    const inner = await handleRequestInner(request, env);
+    const effective = await withCookieAuth(request, env);
+    const inner = await handleRequestInner(effective, env);
+    const sessioned = inner instanceof Response
+      ? await withSessionCookies(request, inner) : inner;
     return withSecurityHeaders(request, env,
-      inner instanceof Response ? inner : internalErrorResponse());
+      sessioned instanceof Response ? sessioned : internalErrorResponse());
   } catch {
     return containedError(request, env, internalErrorResponse());
   }
