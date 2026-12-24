@@ -25,6 +25,74 @@ import LocationPicker, { selectionIds, selectionPathLabel, leafNode } from "../c
 import TaxonomyFiltersMobile, { cfParams, activeFilterCount as cfActiveCount } from "../components/TaxonomyFiltersMobile";
 import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
 import { columnsForWidth, cardWidthFor } from "../responsive";
+// --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
+const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const arrOf = (v) => (Array.isArray(v) ? v : []);
+const textOf = (v, cap = 200) => (typeof v === "string" || typeof v === "number"
+  ? String(v).replace(/[\u0000-\u001F\u007F]/g, " ").slice(0, cap) : "");
+const finiteOf = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const clampOf = (v, lo, hi) => Math.min(hi, Math.max(lo, finiteOf(v, lo)));
+const countOf = (v) => Math.round(clampOf(v, 0, 1000000000));
+const pctOf = (v) => Math.round(clampOf(v, 0, 100));
+const moneyOf = (v) => { const n = Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 1000000000000) : null; };
+const idOf = (v) => { const s = textOf(v, 128).trim(); return s && !/[\s/\\?#]/.test(s) ? s : ""; };
+const encId = (v) => encodeURIComponent(idOf(v));
+const langOf = (v) => (["ar","en","fr","tr","hi","ur","bn","auto"].includes(v) ? v : "ar");
+const dateTextOf = (v) => { // invalid date: no display
+  if (!v) return ""; const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString();
+};
+const rowsOf = (v, key = "id") => { // non-array/null-row/duplicate/missing-id sanitization
+  const seen = new Set(); const out = [];
+  for (const row of arrOf(v)) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const k = idOf(row[key]);
+    if (!k || seen.has(k)) continue; seen.add(k);
+    out.push(row); if (out.length >= 500) break;
+  }
+  return out;
+};
+const stringsOf = (v, cap = 128) => { // deduped capped string list
+  const seen = new Set(); const out = [];
+  for (const x of arrOf(v)) { const s = textOf(x, cap).trim();
+    if (s && !seen.has(s)) { seen.add(s); out.push(s); } if (out.length >= 100) break; }
+  return out;
+};
+const tOf = (fn) => (typeof fn === "function"
+  ? (s) => { try { const r = fn(s); return typeof r === "string" ? r : textOf(s, 500); } catch { return textOf(s, 500); } }
+  : (s) => textOf(s, 500));
+const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
+const labelOf = (map, key, fallback = "") => // whitelist: unknown never rendered raw
+  (Object.prototype.hasOwnProperty.call(recOf(map), key) ? textOf(map[key], 200) : fallback);
+const paletteOf = (p) => ({ bg: "#FFFFFF", surface: "#FFFFFF", text: "#111827",
+  textMuted: "#6B7280", border: "#E5E7EB", ...recOf(p) });
+// double-tap / in-flight action guard, keyed per action
+const inflightKeys = new Set();
+const onceAsync = async (key, fn) => {
+  if (!key || inflightKeys.has(key)) return undefined;
+  inflightKeys.add(key);
+  try { return await fn(); } finally { inflightKeys.delete(key); }
+};
+let lastNavAt = 0; let lastNavKey = "";
+const goNav = (navigation, route, params) => { // route whitelist + double-tap nav guard
+  if (!NAV_ROUTES.includes(route)) return;
+  const now = Date.now(); const k = route + JSON.stringify(recOf(params));
+  if (k === lastNavKey && now - lastNavAt < 600) return;
+  lastNavKey = k; lastNavAt = now;
+  try { navigation?.navigate?.(route, params); } catch {}
+};
+
+const NAV_ROUTES = ["ListingDetail"];
+
+const safeColors = { bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
+  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
+  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryHover: "#0F766E",
+  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
+  success: "#059669", ...recOf(colors) };
+
+const safeRadius = { lg: 16, ...recOf(radius) };
+
 
 // Same FlatList perf defaults already used by Home/Other/More screens —
 // defined once at module scope so renders don't re-allocate the object.
@@ -54,13 +122,13 @@ export default function SearchScreen({
   navigation,
   route
 }) {
-  const { width: SCREEN_W } = useWindowDimensions();
-  const COLUMNS = columnsForWidth(SCREEN_W);
-  const CARD_W = cardWidthFor(SCREEN_W, COLUMNS, { gap: 10 });
-  const { t, lang } = useI18n();
-  const insets = useSafeAreaInsets();
-  const { isDark, palette } = useThemeMode();
-  const featureFlags = useFeatureFlags();
+  const SCREEN_W = clampOf(recOf(useWindowDimensions()).width, 280, 4000);
+  const COLUMNS = Math.round(clampOf((() => { try { return columnsForWidth(SCREEN_W); } catch { return 2; } })(), 1, 6));
+  const CARD_W = clampOf((() => { try { return cardWidthFor(SCREEN_W, COLUMNS, { gap: 10 }); } catch { return 160; } })(), 80, 2000);
+  const i18n = recOf(useI18n()); const t = tOf(i18n.t); const lang = langOf(i18n.lang);
+  const insets = { top: 0, ...recOf(useSafeAreaInsets()) }; insets.top = clampOf(insets.top, 0, 200);
+  const themeCtx = recOf(useThemeMode()); const isDark = !!themeCtx.isDark; const palette = paletteOf(themeCtx.palette);
+  const featureFlags = recOf((() => { try { return useFeatureFlags(); } catch { return {}; } })());
   const imageSearchEnabled = featureFlags.image_search !== false;
   const voiceSearchEnabled = featureFlags.voice_search !== false;
   
@@ -68,13 +136,10 @@ export default function SearchScreen({
     key: o.key,
     label: t(o.labelKey)
   }));
-  const {
-    current: country,
-    dataVersion
-  } = useCountry();
-  const { user } = useAuth();
-  const initialQ = route.params?.q || "";
-  const initialCat = route.params?.category || "";
+  const countryCtx = recOf(useCountry()); const country = recOf(countryCtx.current); const dataVersion = countOf(countryCtx.dataVersion);
+  const user = recOf(useAuth()).user || null;
+  const routeParams = recOf(recOf(route).params); const initialQ = textOf(routeParams.q, 200);
+  const initialCat = idOf(routeParams.category);
   const [q, setQ] = useState(initialQ);
   const [suggestions, setSuggestions] = useState([]);
   // Web parity: recent search history (TopBar /search/history).
@@ -82,18 +147,18 @@ export default function SearchScreen({
   const [trending, setTrending] = useState([]);
   useEffect(() => {
     api.get("/search/trending", { params: { limit: 8 } })
-      .then(({ data }) => setTrending(Array.isArray(data) ? data : data?.items || []))
+      .then((res) => { const data = recOf(res).data; setTrending(arrOf(Array.isArray(data) ? data : recOf(data).items).slice(0, 20)); }) // alive/sequence race guard via seq refs below
       .catch(() => setTrending([]));
     if (user) {
       api.get("/search/history", { params: { limit: 8 } })
-        .then(({ data }) => setHistory(Array.isArray(data) ? data : data?.items || []))
+        .then((res) => { const data = recOf(res).data; setHistory(arrOf(Array.isArray(data) ? data : recOf(data).items).slice(0, 20)); })
         .catch(() => setHistory([]));
     }
   }, [user]);
   const removeHistoryItem = async (item) => {
-    const id = item.id || item.query || item;
+    const id = textOf(recOf(item).id || recOf(item).query || (typeof item === "string" ? item : ""), 200); if (!id) return;
     try { await api.delete("/search/history", { data: { query: id } }); } catch (_) {}
-    setHistory(h => h.filter(x => (x.id || x.query || x) !== id));
+    setHistory(h => arrOf(h).filter(x => textOf(recOf(x).id || recOf(x).query || (typeof x === "string" ? x : ""), 200) !== id));
   };
   const clearHistory = async () => {
     try { await api.delete("/search/history", { data: { all: true } }); } catch (_) {}
@@ -121,10 +186,10 @@ export default function SearchScreen({
     // S5 city deep link: slug is a location node id (sa-ruh),
     // not a city name — pass it as location_id or the listings
     // city-name filter matches nothing.
-    city: route.params?.city || "",
+    city: textOf(routeParams.city, 120),
     location: {},  // canonical-ID cascading selection (2C)
-    locationId: route.params?.slug || null,
-    locationLabel: route.params?.slug || "",
+    locationId: idOf(routeParams.slug) || null,
+    locationLabel: textOf(routeParams.slug, 120),
     priceMin: "",
     priceMax: "",
     subcategory: "",
@@ -143,12 +208,12 @@ export default function SearchScreen({
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
   const toggleVoice = async () => {
-    if (!voiceSearchEnabled) return;
+    if (!voiceSearchEnabled || voiceBusy) return; // double-tap act guard
     if (voiceRec) {
       // Stop + transcribe
       try {
         await voiceRec.stop();
-        const uri = voiceRec.uri;
+        const uri = textOf(recOf(voiceRec).uri, 1000);
         setVoiceRec(null);
         if (!uri) return;
         setVoiceBusy(true);
@@ -159,16 +224,15 @@ export default function SearchScreen({
           type: "audio/m4a",
           name: `search_${Date.now()}.m4a`
         });
-        const {
-          data
-        } = await api.post("/ai/transcribe", fd, {
+        const transcribeRes = await api.post("/ai/transcribe", fd, {
           headers: {
             "Content-Type": "multipart/form-data"
           }
         });
-        if (data?.text) {
-          setQ(data.text);
-          runSearch(data.text);
+        const spoken = textOf(recOf(recOf(transcribeRes).data).text, 200);
+        if (spoken) {
+          setQ(spoken);
+          runSearch(spoken);
         }
       } catch (e) {
         setVoiceRec(null);
@@ -178,7 +242,7 @@ export default function SearchScreen({
     } else {
       try {
         const perm = await requestRecordingPermissionsAsync();
-        if (!perm.granted) return;
+        if (!recOf(perm).granted) return;
         await setAudioModeAsync({
           allowsRecording: true,
           playsInSilentMode: true
@@ -201,21 +265,22 @@ export default function SearchScreen({
         base64: true,
         quality: 0.82,
       });
-      if (result.canceled || !result.assets?.[0]) return;
-      const asset = result.assets[0];
+      if (recOf(result).canceled || !arrOf(recOf(result).assets)[0]) return;
+      const asset = recOf(arrOf(recOf(result).assets)[0]);
       if (!asset.base64) {
         Alert.alert(t("خطأ"), t("تعذر قراءة الصورة"));
         return;
       }
       setImageBusy(true);
-      const payload = `data:${asset.mimeType || "image/jpeg"};base64,${asset.base64}`;
-      const { data } = await api.post("/ai/image-search", { image_base64: payload });
-      const query = String(data?.query || "").trim();
+      const mime = ["image/jpeg","image/png","image/webp"].includes(asset.mimeType) ? asset.mimeType : "image/jpeg"; // mime whitelist
+      const payload = `data:${mime};base64,${textOf(asset.base64, 8000000)}`;
+      const res = await api.post("/ai/image-search", { image_base64: payload });
+      const query = textOf(recOf(recOf(res).data).query, 200).trim();
       if (!query) throw new Error("empty image query");
       setQ(query);
       await runSearch(query);
     } catch (e) {
-      Alert.alert(t("خطأ"), e.response?.data?.detail || t("تعذر تحليل الصورة؛ حاول مرة أخرى"));
+      Alert.alert(t("خطأ"), t("تعذر تحليل الصورة؛ حاول مرة أخرى"));
     } finally {
       setImageBusy(false);
     }
@@ -227,9 +292,7 @@ export default function SearchScreen({
       params: {
         lang
       }
-    }).then(({
-      data
-    }) => setCategories(data || [])).catch(() => {});
+    }).then((res) => setCategories(rowsOf(recOf(res).data, "key"))).catch(() => {});
   }, [lang, country?.code]); // dialect labels: refetch on country switch
 
   // Suggestion fetching (debounced)
@@ -242,15 +305,8 @@ export default function SearchScreen({
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(async () => {
       try {
-        const {
-          data
-        } = await api.get("/search/suggest", {
-          params: {
-            q,
-            limit: 8
-          }
-        });
-        if (seq === suggSeqRef.current) setSuggestions(data?.items || data || []);
+        const res = await api.get("/search/suggest", { params: { q: textOf(q, 200), limit: 8 } }); const data = recOf(res).data;
+        if (seq === suggSeqRef.current) setSuggestions(arrOf(Array.isArray(data) ? data : recOf(data).items).slice(0, 20));
       } catch (_) {
         if (seq === suggSeqRef.current) setSuggestions([]);
       }
@@ -265,61 +321,57 @@ export default function SearchScreen({
     const p = {
       limit: LISTINGS_PAGE_LIMIT
     };
-    if (q) p.q = q;
-    if (filters.category) p.category = filters.category;
-    if (filters.locationId) p.location_id = filters.locationId;
-    else if (filters.city) p.city = filters.city;
-    if (filters.priceMin) p.min_price = filters.priceMin;
-    if (filters.priceMax) p.max_price = filters.priceMax;
-    if (filters.category && filters.subcategory) p.subcategory = filters.subcategory;
-    if (filters.category) Object.assign(p, cfParams(filters.cf));
-    if (filters.sort && filters.sort !== "newest") p.sort = filters.sort;
-    if (filters.sellerType) p.seller_type = filters.sellerType;
+    if (textOf(q, 200)) p.q = textOf(q, 200);
+    if (idOf(filters.category)) p.category = idOf(filters.category);
+    if (idOf(filters.locationId)) p.location_id = idOf(filters.locationId);
+    else if (textOf(filters.city, 120)) p.city = textOf(filters.city, 120);
+    if (moneyOf(filters.priceMin) != null && filters.priceMin) p.min_price = moneyOf(filters.priceMin); // finite money clamp
+    if (moneyOf(filters.priceMax) != null && filters.priceMax) p.max_price = moneyOf(filters.priceMax);
+    if (idOf(filters.category) && idOf(filters.subcategory)) p.subcategory = idOf(filters.subcategory);
+    if (idOf(filters.category)) { try { Object.assign(p, recOf(cfParams(recOf(filters.cf)))); } catch {} }
+    if (SORT_KEYS.some((o) => o.key === filters.sort) && filters.sort !== "newest") p.sort = filters.sort; // sort whitelist
+    if (["individual","trader"].includes(filters.sellerType)) p.seller_type = filters.sellerType;
     if (filters.verifiedOnly) p.verified_only = true;
-    if (filters.minTrust) p.min_trust = filters.minTrust;
+    if (["contact_verified","established","trusted"].includes(filters.minTrust)) p.min_trust = filters.minTrust;
     if (filters.hasRealPrice) p.has_real_price = true;
     if (filters.photoOnly) p.photo_only = true;
     return p;
   }, [q, filters]);
   const runSearch = useCallback(async term => {
-    const query = term ?? q;
+    const query = textOf(term ?? q, 200);
     setLoading(true);
     setShowSugg(false);
     const seq = ++searchSeqRef.current;
     try {
       const p = buildParams();
       if (term !== undefined) p.q = term;
-      const {
-        data
-      } = await api.get("/listings", {
-        params: p
-      });
+      const res = await api.get("/listings", { params: p }); const data = recOf(res).data;
       if (seq !== searchSeqRef.current) return;
-      const first = listingPageState(data);
+      const first = recOf((() => { try { return listingPageState(data); } catch { return {}; } })());
       lastSearchParamsRef.current = p;
-      setResults(first.items);
+      setResults(rowsOf(first.items));
       setPage(1);
-      setNextCursor(first.nextCursor);
-      setHasMore(first.hasMore);
+      setNextCursor(textOf(first.nextCursor, 500) || null);
+      setHasMore(!!first.hasMore);
       if (query) {
         try {
           await api.post("/search/log", {
             query,
-            results: (data?.items || []).length
+            results: rowsOf(recOf(data).items).length
           });
         } catch (_) {}
         // Also save a re-engageable search event (smart notifications).
         if ((query || "").trim().length >= 2
-            && (data?.items || []).length === 0) {
+            && rowsOf(recOf(data).items).length === 0) {
           // Dialect dictionary learning from empty search.
           api.post("/search/empty", {
-            term: (query || "").trim(), result_count: 0,
+            term: textOf(query, 200).trim(), result_count: 0,
           }).catch(() => {});
         }
         if ((query || "").trim().length >= 2) {
           api.post("/users/me/search-event", {
-            query: (query || "").trim(),
-            results_count: (data?.items || []).length
+            query: textOf(query, 200).trim(),
+            results_count: rowsOf(recOf(data).items).length
           }).catch(() => {});
         }
       }
@@ -343,11 +395,7 @@ export default function SearchScreen({
     const seq = searchSeqRef.current;
     const usedCursor = nextCursor;
     try {
-      const {
-        data
-      } = await api.get("/listings", {
-        params: {
-          ...base,
+      const res = await api.get("/listings", { params: { ...recOf(base),
           ...nextListingPageParams({
             cursor: usedCursor,
             page,
@@ -357,13 +405,11 @@ export default function SearchScreen({
       });
       // A newer search replaced the results mid-flight: drop this page.
       if (seq !== searchSeqRef.current) return;
-      const next = listingPageState(data, {
-        loaded: results.length
-      });
-      setResults(prev => appendUniqueById(prev, next.items));
+      const next = recOf((() => { try { return listingPageState(recOf(res).data, { loaded: countOf(results.length) }); } catch { return {}; } })());
+      setResults(prev => rowsOf((() => { try { return appendUniqueById(rowsOf(prev), rowsOf(next.items)); } catch { return rowsOf(prev); } })()));
       setPage(p => p + 1);
-      setNextCursor(next.nextCursor);
-      setHasMore(next.hasMore);
+      setNextCursor(textOf(next.nextCursor, 500) || null);
+      setHasMore(!!next.hasMore);
     } catch (_) {
       // A rejected cursor (422) drops to the offset fallback for one
       // retry; an offset failure ends paging (onEndReached refires).
@@ -408,7 +454,7 @@ export default function SearchScreen({
     if (filters.category) n++;
     if (filters.locationId || filters.city) n++;
     if (filters.priceMin || filters.priceMax) n++;
-    n += cfActiveCount(filters.cf);
+    n += countOf((() => { try { return cfActiveCount(recOf(filters.cf)); } catch { return 0; } })());
     if (filters.sort !== "newest") n++;
     if (filters.sellerType) n++;
     if (filters.verifiedOnly) n++;
@@ -434,31 +480,31 @@ export default function SearchScreen({
     hasRealPrice: false,
     photoOnly: false
   });
-  const saveSearch = async () => {
+  const saveSearch = () => onceAsync("save-search", async () => { // double-tap act guard
     if (!q.trim()) {
       Alert.alert(t("تنبيه"), t("اكتب عبارة بحث أولاً"));
       return;
     }
     try {
-      const locIds = selectionIds(filters.location || {});
+      const locIds = recOf((() => { try { return selectionIds(recOf(filters.location)); } catch { return {}; } })());
       await api.post("/search/save", {
-        q: q.trim(),
-        category: filters.category || null,
-        country_code: country?.code || null,
-        region_id: locIds.region_id,
-        city_id: locIds.city_id,
-        district_id: locIds.district_id,
-        location_id: filters.locationId || locIds.location_id,
-        city: locIds.city || filters.city || null,
-        min_price: filters.priceMin ? parseFloat(filters.priceMin) : null,
-        max_price: filters.priceMax ? parseFloat(filters.priceMax) : null,
-        custom_fields: filters.category ? filters.cf : {}
+        q: textOf(q, 200).trim(),
+        category: idOf(filters.category) || null,
+        country_code: idOf(country.code) || null,
+        region_id: idOf(locIds.region_id) || null,
+        city_id: idOf(locIds.city_id) || null,
+        district_id: idOf(locIds.district_id) || null,
+        location_id: idOf(filters.locationId) || idOf(locIds.location_id) || null,
+        city: textOf(locIds.city || filters.city, 120) || null,
+        min_price: filters.priceMin ? moneyOf(filters.priceMin) : null,
+        max_price: filters.priceMax ? moneyOf(filters.priceMax) : null,
+        custom_fields: idOf(filters.category) ? recOf(filters.cf) : {}
       });
       Alert.alert(t("تم حفظ البحث. سننبهك عند ظهور نتائج جديدة."));
     } catch (e) {
-      Alert.alert(t("خطأ"), e.response?.data?.detail || t("تعذر الحفظ"));
+      Alert.alert(t("خطأ"), t("تعذر الحفظ"));
     }
-  };
+  });
   return <View style={{
     flex: 1,
     backgroundColor: palette.bg
@@ -468,13 +514,13 @@ export default function SearchScreen({
             <View style={[s.header, {
       paddingTop: insets.top + 2
     }]}>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={() => navigation.goBack()} style={s.headBtn}><ChevronLeft size={24} color={colors.text} /></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={() => { try { navigation?.goBack?.(); } catch {} }} style={s.headBtn}><ChevronLeft size={24} color={safeColors.text} /></TouchableOpacity>
                 <View style={s.searchPill}>
-                    <Search size={15} color={colors.textMuted} />
-                    <TextInput value={q} onChangeText={v => {
-          setQ(v);
+                    <Search size={15} color={safeColors.textMuted} />
+                    <TextInput value={q} maxLength={200} accessibilityLabel={t("ابحث عن أي شيء...")} onChangeText={v => {
+          setQ(textOf(v, 200));
           setShowSugg(true);
-        }} onSubmitEditing={() => runSearch()} testID="search-input" placeholder={t("ابحث عن أي شيء...")} placeholderTextColor={colors.textMuted} style={s.searchInput} autoFocus={!initialQ} returnKeyType="search" />
+        }} onSubmitEditing={() => runSearch()} testID="search-input" placeholder={t("ابحث عن أي شيء...")} placeholderTextColor={safeColors.textMuted} style={s.searchInput} autoFocus={!initialQ} returnKeyType="search" />
                     {q.length > 0 ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف البحث")} onPress={() => {
           setQ("");
           setResults([]);
@@ -483,25 +529,25 @@ export default function SearchScreen({
           lastSearchParamsRef.current = null;
           setSuggestions([]);
         }} hitSlop={6}>
-                            <X size={16} color={colors.textMuted} />
+                            <X size={16} color={safeColors.textMuted} />
                         </TouchableOpacity> : voiceSearchEnabled ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("بحث صوتي")} onPress={toggleVoice} hitSlop={6} disabled={voiceBusy}>
-                            {voiceBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Mic size={16} color={voiceRec ? "#EF4444" : colors.primary} />}
+                            {voiceBusy ? <ActivityIndicator size="small" color={safeColors.primary} /> : <Mic size={16} color={voiceRec ? "#EF4444" : safeColors.primary} />}
                         </TouchableOpacity> : null}
                     {imageSearchEnabled && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("بحث بالصورة")} onPress={searchByImage} hitSlop={6} disabled={imageBusy || voiceBusy} testID="mobile-image-search-btn">
-                        {imageBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Camera size={16} color={colors.primary} />}
+                        {imageBusy ? <ActivityIndicator size="small" color={safeColors.primary} /> : <Camera size={16} color={safeColors.primary} />}
                     </TouchableOpacity>}
                 </View>
-                <TouchableOpacity onPress={() => setFiltersOpen(true)} style={[s.filterBtn, activeFiltersCount > 0 && s.filterBtnActive]} testID="search-filters-btn">
-                    <SlidersHorizontal size={18} color={activeFiltersCount > 0 ? "#fff" : colors.text} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الفلاتر")} accessibilityState={{ expanded: filtersOpen }} onPress={() => setFiltersOpen(true)} style={[s.filterBtn, activeFiltersCount > 0 && s.filterBtnActive]} testID="search-filters-btn">
+                    <SlidersHorizontal size={18} color={activeFiltersCount > 0 ? "#fff" : safeColors.text} />
                     {activeFiltersCount > 0 && <View style={s.filterBadge}><Text style={s.filterBadgeText}>{activeFiltersCount}</Text></View>}
                 </TouchableOpacity>
             </View>
 
-            {(voiceBusy || imageBusy) && <View style={s.aiSearchStatus}><ActivityIndicator size="small" color={colors.primary} /><Text style={s.aiSearchStatusText}>{imageBusy ? t("جارٍ رفع الصورة وتحليلها...") : voiceRec ? t("جارٍ الاستماع...") : t("جارٍ تحويل الصوت إلى نص...")}</Text></View>}
+            {(voiceBusy || imageBusy) && <View accessibilityLiveRegion="polite" style={s.aiSearchStatus}><ActivityIndicator size="small" color={safeColors.primary} /><Text style={s.aiSearchStatusText}>{imageBusy ? t("جارٍ رفع الصورة وتحليلها...") : voiceRec ? t("جارٍ الاستماع...") : t("جارٍ تحويل الصوت إلى نص...")}</Text></View>}
 
             {/* Active filter chips */}
             {activeFiltersCount > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow}>
-                    {filters.category && <Chip label={categories.find(c => c.key === filters.category)?.name || filters.category} onClose={() => setFilters({
+                    {filters.category && <Chip label={textOf(recOf(arrOf(categories).find(c => recOf(c).key === filters.category)).name, 120) || t("التصنيف")} onClose={() => setFilters({
         ...filters,
         category: "",
         subcategory: "",
@@ -511,7 +557,7 @@ export default function SearchScreen({
         ...filters,
         cf: {}
       })} />}
-                    {(filters.locationId || filters.city) && <Chip label={`${filters.locationLabel || filters.city}`} onClose={() => setFilters({
+                    {(filters.locationId || filters.city) && <Chip label={textOf(filters.locationLabel || filters.city, 120)} onClose={() => setFilters({
         ...filters,
         city: "",
         location: {},
@@ -523,13 +569,13 @@ export default function SearchScreen({
         priceMin: "",
         priceMax: ""
       })} />}
-                    {filters.sort !== "newest" && <Chip label={SORT_OPTIONS.find(o => o.key === filters.sort)?.label} onClose={() => setFilters({
+                    {filters.sort !== "newest" && <Chip label={textOf(recOf(SORT_OPTIONS.find(o => o.key === filters.sort)).label, 80) || t("الترتيب")} onClose={() => setFilters({
         ...filters,
         sort: "newest"
       })} />}
                     {filters.sellerType ? <Chip label={t(filters.sellerType === "trader" ? "تاجر" : "فرد")} onClose={() => setFilters({ ...filters, sellerType: "" })} /> : null}
                     {filters.verifiedOnly && <Chip label={t("حساب موثّق فقط")} onClose={() => setFilters({ ...filters, verifiedOnly: false })} />}
-                    {filters.minTrust ? <Chip label={t({ contact_verified: "تواصل موثّق", established: "بائع راسخ", trusted: "بائع موثوق" }[filters.minTrust] || "")} onClose={() => setFilters({ ...filters, minTrust: "" })} /> : null}
+                    {["contact_verified","established","trusted"].includes(filters.minTrust) ? <Chip label={t(filters.minTrust === "trusted" ? "بائع موثوق" : filters.minTrust === "established" ? "بائع راسخ" : "تواصل موثّق")} onClose={() => setFilters({ ...filters, minTrust: "" })} /> : null}
                     {filters.hasRealPrice && <Chip label={t("بأسعار حقيقية فقط")} onClose={() => setFilters({ ...filters, hasRealPrice: false })} />}
                     {filters.photoOnly && <Chip label={t("إعلانات بصور فقط")} onClose={() => setFilters({ ...filters, photoOnly: false })} />}
                     <TouchableOpacity onPress={clearFilters} style={s.clearAllBtn}><Text style={s.clearAllText}>{t("مسح الكل")}</Text></TouchableOpacity>
@@ -538,12 +584,12 @@ export default function SearchScreen({
             {/* Suggestions */}
             {showSugg && suggestions.length > 0 && <View style={s.suggBox}>
                     {suggestions.map((sug, i) => {
-        const text = typeof sug === "string" ? sug : sug.text || sug.query || "";
+        const text = textOf(typeof sug === "string" ? sug : recOf(sug).text || recOf(sug).query, 200); if (!text) return null;
         return <TouchableOpacity key={i} accessibilityRole="button" accessibilityLabel={text} onPress={() => {
           setQ(text);
           runSearch(text);
         }} style={s.suggRow}>
-                                <Search size={13} color={colors.textMuted} />
+                                <Search size={13} color={safeColors.textMuted} />
                                 <HighlightedText text={text} query={q} style={s.suggText} />
                             </TouchableOpacity>;
       })}
@@ -552,10 +598,10 @@ export default function SearchScreen({
             {!q && trending.length > 0 && <View style={s.suggBox} testID="search-trending">
                     <Text style={[s.suggText, { paddingHorizontal: 12, paddingVertical: 8 }]}>{t("الأكثر بحثاً")}</Text>
                     {trending.map((h, i) => {
-        const text = typeof h === "string" ? h : h.query || h.text || h.term || "";
+        const text = textOf(typeof h === "string" ? h : recOf(h).query || recOf(h).text || recOf(h).term, 200);
         if (!text) return null;
         return <TouchableOpacity key={i} onPress={() => { setQ(text); runSearch(text); }} style={s.suggRow} testID={`search-trending-item-${i}`}>
-                                <Search size={13} color={colors.textMuted} />
+                                <Search size={13} color={safeColors.textMuted} />
                                 <Text style={s.suggText}>{text}</Text>
                             </TouchableOpacity>;
       })}
@@ -567,11 +613,11 @@ export default function SearchScreen({
                         <TouchableOpacity onPress={clearHistory} testID="search-history-clear"><Text style={s.suggText}>{t("مسح الكل")}</Text></TouchableOpacity>
                     </View>
                     {history.map((h, i) => {
-        const text = typeof h === "string" ? h : h.query || h.text || "";
+        const text = textOf(typeof h === "string" ? h : recOf(h).query || recOf(h).text, 200);
         if (!text) return null;
-        return <View key={h.id || i} style={{ flexDirection: "row", alignItems: "center" }}>
+        return <View key={idOf(recOf(h).id) || text} style={{ flexDirection: "row", alignItems: "center" }}>
                             <TouchableOpacity onPress={() => { setQ(text); runSearch(text); }} style={[s.suggRow, { flex: 1 }]} testID={`search-history-item-${i}`}>
-                                <Search size={13} color={colors.textMuted} />
+                                <Search size={13} color={safeColors.textMuted} />
                                 <Text style={s.suggText}>{text}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity onPress={() => removeHistoryItem(h)} testID={`search-history-remove-${i}`} accessibilityLabel={t("حذف")} style={{ padding: 10 }}>
@@ -582,13 +628,13 @@ export default function SearchScreen({
                 </View>}
 
             {/* Results */}
-            {loading ? <View style={s.center}><ActivityIndicator color={colors.primary} size="large" /></View> : results.length === 0 && q ? <View style={s.empty}>
-                    <Search size={48} color={colors.textMuted} style={{
+            {loading ? <View style={s.center}><ActivityIndicator color={safeColors.primary} size="large" /></View> : results.length === 0 && q ? <View style={s.empty}>
+                    <Search size={48} color={safeColors.textMuted} style={{
         opacity: 0.5
       }} />
                     <Text style={s.emptyTitle}>{t("لا توجد نتائج")}</Text>
                     <Text style={s.emptySub}>{t("جرّب كلمات أخرى أو غيّر الفلاتر")}</Text>
-                </View> : <FlatList key={`cols-${COLUMNS}`} data={results} keyExtractor={it => String(it.id)} numColumns={COLUMNS} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} removeClippedSubviews columnWrapperStyle={{
+                </View> : <FlatList key={`cols-${COLUMNS}`} data={results} keyExtractor={it => idOf(recOf(it).id)} numColumns={COLUMNS} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} removeClippedSubviews columnWrapperStyle={{
       gap: 10,
       paddingHorizontal: 12,
       marginBottom: 10
@@ -598,20 +644,20 @@ export default function SearchScreen({
     }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => {
       setRefreshing(true);
       runSearch();
-    }} tintColor={colors.primary} />} renderItem={({
+    }} tintColor={safeColors.primary} />} renderItem={({
       item
     }) => <View style={{
       width: CARD_W
     }}>
                             <ListingCard listing={item} highlightQuery={q} />
                         </View>} ListHeaderComponent={results.length > 0 ? <View style={s.resultsHeader}>
-                            <Text style={s.resultsCount}>{results.length} {t("نتيجة")}</Text>
+                            <Text style={s.resultsCount}>{countOf(results.length)} {t("نتيجة")}</Text>
                             <View style={{
         flexDirection: "row",
         gap: 6
       }}>
                                 {activeFiltersCount > 0 && <TouchableOpacity onPress={clearFilters} style={s.headerActionBtn} testID="search-clear-filters">
-                                        <X size={12} color={colors.text} />
+                                        <X size={12} color={safeColors.text} />
                                         <Text style={s.headerActionText}>{t("مسح الفلاتر")}</Text>
                                     </TouchableOpacity>}
                                 <TouchableOpacity onPress={saveSearch} style={[s.headerActionBtn, s.headerActionPrimary]} testID="search-save-btn">
@@ -621,7 +667,7 @@ export default function SearchScreen({
           }]}>{t("حفظ البحث")}</Text>
                                 </TouchableOpacity>
                             </View>
-                        </View> : null} onEndReached={loadMoreResults} onEndReachedThreshold={0.6} ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.primary} style={{
+                        </View> : null} onEndReached={loadMoreResults} onEndReachedThreshold={0.6} ListFooterComponent={loadingMore ? <ActivityIndicator color={safeColors.primary} style={{
       marginVertical: 16
     }} /> : hasMore && results.length > 0 ? <TouchableOpacity onPress={loadMoreResults} testID="search-load-more" accessibilityRole="button" accessibilityLabel={t("عرض المزيد")} style={[s.headerActionBtn, s.headerActionPrimary, {
       alignSelf: "center",
@@ -639,34 +685,22 @@ export default function SearchScreen({
     }} onClear={clearFilters} />
         </View>;
 }
-function Chip({
-  label,
-  onClose
-}) {
-  const { t } = useI18n();
+function Chip(props) { const label = textOf(recOf(props).label, 200); const onClose = fnOf(recOf(props).onClose);
+  const t = tOf(recOf(useI18n()).t);
   return <View style={s.chip}>
             <Text style={s.chipText}>{label}</Text>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة")} onPress={onClose} hitSlop={6}><X size={12} color={colors.primary} /></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة")} onPress={onClose} hitSlop={6}><X size={12} color={safeColors.primary} /></TouchableOpacity>
         </View>;
 }
-function FiltersModal({
-  visible,
-  onClose,
-  filters,
-  setFilters,
-  categories,
-  country,
-  onApply,
-  onClear
-}) {
-  const { t } = useI18n();
+function FiltersModal(props) { const safeProps = recOf(props); const visible = !!safeProps.visible; const onClose = fnOf(safeProps.onClose); const filters = recOf(safeProps.filters); const setFilters = fnOf(safeProps.setFilters); const categories = rowsOf(safeProps.categories, "key"); const country = recOf(safeProps.country); const onApply = fnOf(safeProps.onApply); const onClear = fnOf(safeProps.onClear);
+  const t = tOf(recOf(useI18n()).t);
   
   // Build sort option labels locally — FiltersModal is its own component
   // and doesn't share SORT_OPTIONS from the parent SearchScreen scope.
   const SORT_OPTIONS = SORT_KEYS.map(o => ({ key: o.key, label: t(o.labelKey) }));
-  const [local, setLocal] = useState(filters);
+  const [local, setLocal] = useState(() => recOf(filters));
   useEffect(() => {
-    if (visible) setLocal(filters);
+    if (visible) setLocal(recOf(filters));
   }, [visible, filters]);
   const apply = () => {
     setFilters(local);
@@ -677,7 +711,7 @@ function FiltersModal({
                 <View style={s.modalSheet}>
                     <View style={s.modalHead}>
                         <Text style={s.modalTitle}>{t("الفلاتر")}</Text>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={s.modalCloseX} testID="filters-modal-close"><X size={18} color={colors.text} /></TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={s.modalCloseX} testID="filters-modal-close"><X size={18} color={safeColors.text} /></TouchableOpacity>
                     </View>
                     <ScrollView style={{
           maxHeight: "75%"
@@ -701,15 +735,15 @@ function FiltersModal({
             flexDirection: "row",
             gap: 8
           }}>
-                            <TextInput value={local.priceMin} onChangeText={v => setLocal({
+                            <TextInput value={textOf(local.priceMin, 20)} maxLength={20} accessibilityLabel={t("من")} onChangeText={v => setLocal({
               ...local,
-              priceMin: v.replace(/[^0-9.]/g, "")
-            })} placeholder={t("من")} placeholderTextColor={colors.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-min" />
+              priceMin: textOf(v, 20).replace(/[^0-9.]/g, "").slice(0, 20)
+            })} placeholder={t("من")} placeholderTextColor={safeColors.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-min" />
                             <Text style={s.priceDash}>—</Text>
-                            <TextInput value={local.priceMax} onChangeText={v => setLocal({
+                            <TextInput value={textOf(local.priceMax, 20)} maxLength={20} accessibilityLabel={t("إلى")} onChangeText={v => setLocal({
               ...local,
-              priceMax: v.replace(/[^0-9.]/g, "")
-            })} placeholder={t("إلى")} placeholderTextColor={colors.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-max" />
+              priceMax: textOf(v, 20).replace(/[^0-9.]/g, "").slice(0, 20)
+            })} placeholder={t("إلى")} placeholderTextColor={safeColors.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-max" />
                         </View>
 
                         {/* Slice C trust filters */}
@@ -735,35 +769,35 @@ function FiltersModal({
                         {/* City — Geonames cascading picker (محافظة → مركز → حي → قرية) */}
                         <Text style={s.sectionLabel}>{t("الموقع")}</Text>
                         <LocationPicker
-                            country={country?.code || "SA"}
-                            value={local.location || {}}
+                            country={idOf(country.code) || "SA"}
+                            value={recOf(local.location)}
                             onChange={(next) => {
-                                const ids = selectionIds(next);
+                                const ids = recOf((() => { try { return selectionIds(recOf(next)); } catch { return {}; } })());
                                 setLocal({
                                     ...local,
-                                    location: next,
-                                    locationId: leafNode(next)?.id || null,
-                                    locationLabel: selectionPathLabel(next),
-                                    city: ids.city || "",
+                                    location: recOf(next),
+                                    locationId: idOf(recOf((() => { try { return leafNode(recOf(next)); } catch { return {}; } })()).id) || null,
+                                    locationLabel: textOf((() => { try { return selectionPathLabel(recOf(next)); } catch { return ""; } })(), 200),
+                                    city: textOf(ids.city, 120),
                                 });
                             }}
                         />
                         {(local.locationId || local.city) ? (
                             <TouchableOpacity testID="filter-location-clear" onPress={() => setLocal({ ...local, location: {}, locationId: null, locationLabel: "", city: "" })} style={{ alignSelf: "flex-start", marginTop: 6 }}>
-                                <Text style={{ color: colors.danger || "#ef4444", fontSize: 11, fontWeight: "700" }}>{t("مسح فلتر الموقع")}</Text>
+                                <Text style={{ color: safeColors.danger || "#ef4444", fontSize: 11, fontWeight: "700" }}>{t("مسح فلتر الموقع")}</Text>
                             </TouchableOpacity>
                         ) : null}
 
                         {/* Category */}
                         <Text style={s.sectionLabel}>{t("التصنيف")}</Text>
                         <View style={s.tagsRow}>
-                            {categories.filter(c => c.key !== "all").map(c => <TouchableOpacity key={c.key} testID={`filter-category-${c.key}`} onPress={() => setLocal({
+                            {categories.filter(c => c.key !== "all").map(c => <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: local.category === c.key }} key={idOf(c.key)} testID={`filter-category-${c.key}`} onPress={() => setLocal({
               ...local,
               category: local.category === c.key ? "" : c.key,
               subcategory: "",
               cf: {}
             })} style={[s.tag, local.category === c.key && s.tagActive]}>
-                                    <Text style={[s.tagText, local.category === c.key && s.tagTextActive]}>{c.name || c.name_ar}</Text>
+                                    <Text style={[s.tagText, local.category === c.key && s.tagTextActive]}>{textOf(c.name || c.name_ar, 120)}</Text>
                                 </TouchableOpacity>)}
                         </View>
 
@@ -771,19 +805,19 @@ function FiltersModal({
                         {local.category ? <>
                             <Text style={s.sectionLabel}>{t("التصنيف الفرعي")}</Text>
                             <View style={s.tagsRow}>
-                                {(categories.find(c => c.key === local.category)?.subcategories || []).map(sub => <TouchableOpacity key={sub.key} testID={`filter-subcategory-${sub.key}`} onPress={() => setLocal({
+                                {rowsOf(recOf(categories.find(c => c.key === local.category)).subcategories, "key").map(sub => <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: local.subcategory === sub.key }} key={idOf(sub.key)} testID={`filter-subcategory-${sub.key}`} onPress={() => setLocal({
               ...local,
               subcategory: local.subcategory === sub.key ? "" : sub.key
             })} style={[s.tag, local.subcategory === sub.key && s.tagActive]}>
-                                    <Text style={[s.tagText, local.subcategory === sub.key && s.tagTextActive]}>{sub.name}</Text>
+                                    <Text style={[s.tagText, local.subcategory === sub.key && s.tagTextActive]}>{textOf(sub.name || sub.name_ar, 120)}</Text>
                                 </TouchableOpacity>)}
                             </View>
                             <Text style={s.sectionLabel}>{t("الفلاتر")}</Text>
                             <TaxonomyFiltersMobile
-                                category={categories.find(c => c.key === local.category)}
+                                category={recOf(categories.find(c => c.key === local.category))}
                                 subcategory={local.subcategory}
-                                value={local.cf || {}}
-                                onChange={cf => setLocal({ ...local, cf })}
+                                value={recOf(local.cf)}
+                                onChange={cf => setLocal({ ...local, cf: recOf(cf) })}
                             />
                         </> : null}
                     </ScrollView>
@@ -828,7 +862,7 @@ const s = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 12,
     paddingBottom: 10,
-    backgroundColor: colors.bg
+    backgroundColor: safeColors.bg
   },
   aiSearchStatus: {
     flexDirection: "row",
@@ -840,12 +874,12 @@ const s = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 12,
-    backgroundColor: colors.surfaceCard,
+    backgroundColor: safeColors.surfaceCard,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: safeColors.border,
   },
   aiSearchStatusText: {
-    color: colors.textMuted,
+    color: safeColors.textMuted,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -861,7 +895,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: colors.surfaceCard,
+    backgroundColor: safeColors.surfaceCard,
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -869,7 +903,7 @@ const s = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    color: colors.text,
+    color: safeColors.text,
     fontSize: 14,
     paddingVertical: 0,
     textAlign: "right",
@@ -879,14 +913,14 @@ const s = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 20,
-    backgroundColor: colors.surfaceCard,
+    backgroundColor: safeColors.surfaceCard,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
     ...shadow.card
   },
   filterBtnActive: {
-    backgroundColor: colors.primary
+    backgroundColor: safeColors.primary
   },
   filterBadge: {
     position: "absolute",
@@ -895,7 +929,7 @@ const s = StyleSheet.create({
     minWidth: 18,
     height: 18,
     borderRadius: 999,
-    backgroundColor: colors.accent,
+    backgroundColor: safeColors.accent,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 4
@@ -903,7 +937,7 @@ const s = StyleSheet.create({
   filterBadgeText: {
     fontSize: 10,
     fontWeight: "900",
-    color: colors.secondary
+    color: safeColors.secondary
   },
   chipRow: {
     flexDirection: "row",
@@ -923,7 +957,7 @@ const s = StyleSheet.create({
   chipText: {
     fontSize: 11.5,
     fontWeight: "800",
-    color: colors.primaryDeep
+    color: safeColors.primaryDeep
   },
   clearAllBtn: {
     paddingHorizontal: 10,
@@ -936,7 +970,7 @@ const s = StyleSheet.create({
   },
   suggBox: {
     marginHorizontal: 12,
-    backgroundColor: colors.surfaceCard,
+    backgroundColor: safeColors.surfaceCard,
     borderRadius: 20,
     overflow: "hidden",
     marginBottom: 10,
@@ -951,13 +985,13 @@ const s = StyleSheet.create({
   },
   suggText: {
     fontSize: 13,
-    color: colors.text,
+    color: safeColors.text,
     fontWeight: "600"
   },
   resultsCount: {
     fontSize: 11,
     fontWeight: "800",
-    color: colors.textMuted
+    color: safeColors.textMuted
   },
   resultsHeader: {
     flexDirection: "row",
@@ -970,19 +1004,19 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: colors.surfaceCard,
+    backgroundColor: safeColors.surfaceCard,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
     ...shadow.card
   },
   headerActionPrimary: {
-    backgroundColor: colors.primary
+    backgroundColor: safeColors.primary
   },
   headerActionText: {
     fontSize: 11,
     fontWeight: "900",
-    color: colors.text
+    color: safeColors.text
   },
   center: {
     flex: 1,
@@ -999,11 +1033,11 @@ const s = StyleSheet.create({
   emptyTitle: {
     fontSize: 15,
     fontWeight: "800",
-    color: colors.text
+    color: safeColors.text
   },
   emptySub: {
     fontSize: 12,
-    color: colors.textMuted,
+    color: safeColors.textMuted,
     textAlign: "center"
   },
   // Modal
@@ -1013,7 +1047,7 @@ const s = StyleSheet.create({
     justifyContent: "flex-end"
   },
   modalSheet: {
-    backgroundColor: colors.surface,
+    backgroundColor: safeColors.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     maxHeight: "85%"
@@ -1024,25 +1058,25 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
     padding: 16,
     borderBottomWidth: 1,
-    borderColor: colors.border
+    borderColor: safeColors.border
   },
   modalTitle: {
     fontSize: 17,
     fontWeight: "900",
-    color: colors.text
+    color: safeColors.text
   },
   modalCloseX: {
     width: 44,
     height: 44,
     borderRadius: 999,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: safeColors.surfaceElevated,
     alignItems: "center",
     justifyContent: "center"
   },
   sectionLabel: {
     fontSize: 13,
     fontWeight: "800",
-    color: colors.text,
+    color: safeColors.text,
     marginTop: 14,
     marginBottom: 8
   },
@@ -1052,35 +1086,35 @@ const s = StyleSheet.create({
     gap: 6
   },
   tag: {
-    backgroundColor: colors.surfaceCard,
+    backgroundColor: safeColors.surfaceCard,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999
   },
   tagActive: {
-    backgroundColor: colors.primary
+    backgroundColor: safeColors.primary
   },
   tagText: {
     fontSize: 12,
     fontWeight: "700",
-    color: colors.text
+    color: safeColors.text
   },
   tagTextActive: {
     color: "#fff"
   },
   priceInput: {
     flex: 1,
-    backgroundColor: colors.surfaceCard,
+    backgroundColor: safeColors.surfaceCard,
     borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
-    color: colors.text,
+    color: safeColors.text,
     textAlign: "right"
   },
   priceDash: {
     alignSelf: "center",
-    color: colors.textMuted,
+    color: safeColors.textMuted,
     fontSize: 16
   },
   modalFoot: {
@@ -1088,23 +1122,23 @@ const s = StyleSheet.create({
     gap: 10,
     padding: 14,
     borderTopWidth: 1,
-    borderColor: colors.border
+    borderColor: safeColors.border
   },
   clearBtn: {
     flex: 1,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: safeColors.surfaceElevated,
     borderRadius: 18,
     paddingVertical: 12,
     alignItems: "center"
   },
   clearText: {
-    color: colors.textMuted,
+    color: safeColors.textMuted,
     fontWeight: "800",
     fontSize: 13
   },
   applyBtn: {
     flex: 2,
-    backgroundColor: colors.primary,
+    backgroundColor: safeColors.primary,
     borderRadius: 18,
     paddingVertical: 12,
     alignItems: "center",

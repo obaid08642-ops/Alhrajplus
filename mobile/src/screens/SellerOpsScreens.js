@@ -31,225 +31,413 @@ import {
     labelKey,
 } from "../sellerOps";
 
-const num = (v) => Number(v || 0).toLocaleString();
+function field(obj, key) {
+  try { return obj?.[key]; } catch (_) { return undefined; }
+}
+function recordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function plainCopyOf(v) {
+  const rec = recordOf(v);
+  const out = {};
+  let keys = [];
+  try { keys = Object.keys(rec).slice(0, 200); } catch (_) { keys = []; }
+  for (const key of keys) out[key] = field(rec, key);
+  return out;
+}
+function recordOrNull(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? plainCopyOf(v) : null;
+}
+function safeHookValue(fn) {
+  try { return fn(); } catch (_) { return null; }
+}
+function textOf(v, max = 500) {
+  if (typeof v === "string") return v.slice(0, max);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
+  return "";
+}
+function idOf(v) { return textOf(v, 200).trim(); }
+function finiteOf(v, fallback = 0) {
+  try {
+    const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(num) ? num : fallback;
+  } catch (_) { return fallback; }
+}
+function countOf(v) {
+  return Math.min(1000000000, Math.max(0, Math.floor(finiteOf(v, 0))));
+}
+function numberTextOf(v) { return countOf(v).toLocaleString("en-US"); }
+function rowsOf(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const row of v.slice(0, 500)) {
+    if (row && typeof row === "object" && !Array.isArray(row)) out.push(plainCopyOf(row));
+  }
+  return out;
+}
+function useTOf(tRaw) {
+  return useCallback((v) => {
+    try {
+      const r = typeof tRaw === "function" ? tRaw(v) : v;
+      return typeof r === "string" && r ? r.slice(0, 500) : v;
+    } catch (_) { return v; }
+  }, [tRaw]);
+}
+function safeUserOf(v) { return recordOrNull(v); }
+function navigateOf(nav, route, params) {
+  try {
+    const navigate = field(nav, "navigate");
+    if (typeof navigate === "function" && /^[A-Za-z][A-Za-z0-9_]*$/.test(textOf(route, 80))) {
+      navigate(route, params);
+    }
+  } catch (_) {}
+}
+function callOf(fn, ...args) {
+  if (typeof fn !== "function") return undefined;
+  return fn(...args);
+}
+function errorTextOf(err, fallback) {
+  try {
+    const formatted = typeof formatApiError === "function" ? formatApiError(err) : "";
+    return textOf(formatted, 500) || fallback;
+  } catch (_) { return fallback; }
+}
+function alertOf(title, message, buttons) {
+  try { Alert.alert(textOf(title, 300), message == null ? undefined : textOf(message, 1000), buttons); } catch (_) {}
+}
 
-function Stat({ icon: Icon, label, value, sub, onPress, testID }) {
+const safeColors = plainCopyOf(colors);
+const shadowCard = recordOf(field(shadow, "card"));
+function labelKeyOf(labels, value) {
+  try {
+    const key = typeof labelKey === "function" ? labelKey(labels, textOf(value, 80)) : "";
+    return textOf(key, 300);
+  } catch (_) { return ""; }
+}
+function useFmtOf() {
+  const fmtRaw = safeHookValue(useDateFmtMobile);
+  return useCallback((value, withTime) => {
+    try {
+      const r = typeof fmtRaw === "function" ? fmtRaw(textOf(value, 100), withTime === true) : "";
+      return textOf(r, 200);
+    } catch (_) { return ""; }
+  }, [fmtRaw]);
+}
+function useScreenHooks() {
+  const i18n = plainCopyOf(safeHookValue(useI18n));
+  const t = useTOf(field(i18n, "t"));
+  const themeMode = plainCopyOf(safeHookValue(useThemeMode));
+  const safePalette = plainCopyOf(field(themeMode, "palette"));
+  const auth = plainCopyOf(safeHookValue(useAuth));
+  const user = safeUserOf(field(auth, "user"));
+  const loading = field(auth, "loading") === true;
+  const countryCtx = plainCopyOf(safeHookValue(useCountry));
+  const country = textOf(field(countryCtx, "country"), 10).trim() || undefined;
+  const dataVersion = finiteOf(field(countryCtx, "dataVersion"), 0);
+  const fmt = useFmtOf();
+  return { t, safePalette, user, userId: idOf(field(user, "id")), loading, country, dataVersion, fmt };
+}
+
+
+const num = (v) => numberTextOf(v);
+
+function Stat(props) {
+    const Icon = typeof field(props, "icon") === "function" ? field(props, "icon") : Gauge;
+    const label = textOf(field(props, "label"), 200);
+    const value = textOf(field(props, "value"), 100) || "—";
+    const sub = textOf(field(props, "sub"), 500);
+    const onPress = field(props, "onPress");
+    const testID = textOf(field(props, "testID"), 100) || undefined;
+    const pressRef = useRef(0);
+    const press = () => {
+        const now = Date.now();
+        if (now - pressRef.current < 600) return; // double-tap stat guard
+        pressRef.current = now;
+        try { callOf(onPress); } catch (_) {}
+    };
     const body = (
         <>
             <View style={s.statHead}>
-                <Icon size={14} color={colors.textMuted} />
+                <Icon size={14} color={safeColors.textMuted} />
                 <Text style={s.statLabel} numberOfLines={1}>{label}</Text>
             </View>
             <Text style={s.statValue}>{value}</Text>
             {!!sub && <Text style={s.statSub}>{sub}</Text>}
         </>
     );
-    if (onPress) {
+    if (typeof onPress === "function") {
         return (
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} testID={testID} onPress={onPress}
-                style={[s.statCard, shadow.card]}>{body}</TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} testID={testID} onPress={press}
+                style={[s.statCard, shadowCard]}>{body}</TouchableOpacity>
         );
     }
-    return <View testID={testID} style={[s.statCard, shadow.card]}>{body}</View>;
+    return <View accessibilityLabel={`${label}: ${value}`} testID={testID} style={[s.statCard, shadowCard]}>{body}</View>;
 }
 
-function Section({ title, testID, children }) {
+function Section(props) {
+    const title = textOf(field(props, "title"), 300);
+    const testID = textOf(field(props, "testID"), 100) || undefined;
     return (
-        <View testID={testID} style={[s.section, shadow.card]}>
+        <View testID={testID} style={[s.section, shadowCard]}>
             <Text style={s.sectionTitle}>{title}</Text>
-            {children}
+            {field(props, "children")}
         </View>
     );
 }
 
-function ScreenHead({ icon: Icon, title, sub, busy, onRefresh, t }) {
+function ScreenHead(props) {
+    const Icon = typeof field(props, "icon") === "function" ? field(props, "icon") : LayoutDashboard;
+    const title = textOf(field(props, "title"), 200);
+    const sub = textOf(field(props, "sub"), 300);
+    const busy = field(props, "busy") === true;
+    const onRefresh = field(props, "onRefresh");
+    const tRaw = field(props, "t");
+    const t = useTOf(tRaw);
+    const pressRef = useRef(0);
+    const press = () => {
+        if (busy) return;
+        const now = Date.now();
+        if (now - pressRef.current < 600) return; // double-tap refresh guard
+        pressRef.current = now;
+        try { callOf(onRefresh); } catch (_) {}
+    };
     return (
         <View style={s.head}>
-            <View style={s.headIcon}><Icon size={20} color={colors.primaryHover} /></View>
+            <View style={s.headIcon}><Icon size={20} color={safeColors.primaryHover} /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.headTitle} numberOfLines={1}>{title}</Text>
                 {!!sub && <Text style={s.headSub}>{sub}</Text>}
             </View>
-            <TouchableOpacity onPress={onRefresh} disabled={busy}
-                accessibilityLabel={t("تحديث")} testID="seller-ops-refresh"
+            <TouchableOpacity accessibilityRole="button" onPress={press} disabled={busy}
+                accessibilityLabel={t("تحديث")} accessibilityState={{ disabled: busy, busy }} testID="seller-ops-refresh"
                 style={[s.refreshBtn, busy && { opacity: 0.5 }]}>
-                <RefreshCw size={16} color={colors.text} />
+                <RefreshCw size={16} color={safeColors.text} />
             </TouchableOpacity>
         </View>
     );
 }
 
-export function SellerDashboardScreen({ navigation }) {
-    const { t } = useI18n();
-    const { palette } = useThemeMode();
-    const { user, loading } = useAuth();
-    const { country, dataVersion } = useCountry();
-    const fmt = useDateFmtMobile();
+export function SellerDashboardScreen(props) {
+    const navigation = field(props, "navigation");
+    const { t, safePalette, user, userId, loading, country, dataVersion, fmt } = useScreenHooks();
     const [data, setData] = useState(null);
     const [due, setDue] = useState([]);
     const [dueTotal, setDueTotal] = useState(0);
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState("");
-
+    const aliveRef = useRef(true);
+    const seqRef = useRef(0);
+    const loadRef = useRef(false);
+    const navRef = useRef(0);
+    useEffect(() => () => { aliveRef.current = false; }, []);
+    const go = (routeName, params) => {
+        const now = Date.now();
+        if (now - navRef.current < 600) return; // double-tap nav guard
+        navRef.current = now;
+        navigateOf(navigation, routeName, params);
+    };
     const load = useCallback(async () => {
-        if (!user) return;
+        if (!userId || loadRef.current) return; // double-tap load guard
+        loadRef.current = true;
+        const seq = ++seqRef.current;
+        const current = () => aliveRef.current && seqRef.current === seq;
         setBusy(true); setError("");
         try {
+            const get = (url, fallback) => {
+                try {
+                    const p = api.get(url, { params: { country_code: country } });
+                    const promise = p && typeof p.catch === "function" ? p : Promise.resolve(fallback);
+                    return fallback ? promise.catch(() => fallback) : promise;
+                } catch (_) { return fallback ? Promise.resolve(fallback) : Promise.reject(new Error("unavailable")); }
+            };
             const [dash, dueRes] = await Promise.all([
-                api.get("/seller/dashboard", { params: { country_code: country } }),
-                api.get("/listings/reconfirm-due", { params: { country_code: country } })
-                    .catch(() => ({ data: { items: [] } })),
+                get("/seller/dashboard"),
+                get("/listings/reconfirm-due", { data: { items: [] } }),
             ]);
-            setData(dash.data || null);
-            setDue(Array.isArray(dueRes.data?.items) ? dueRes.data.items : []);
-            setDueTotal(Number(dueRes.data?.total
-                ?? (Array.isArray(dueRes.data?.items) ? dueRes.data.items.length : 0)));
+            if (!current()) return; // stale/unmounted: no setState
+            const dueData = plainCopyOf(field(dueRes, "data"));
+            const dueRows = rowsOf(field(dueData, "items"));
+            setData(recordOrNull(field(dash, "data")));
+            setDue(dueRows);
+            setDueTotal(Math.max(dueRows.length, countOf(field(dueData, "total"))));
         } catch (e) {
-            setError(formatApiError(e) || t("تعذر تحميل البيانات"));
-        } finally { setBusy(false); }
-    }, [user, country, t]);
+            if (current()) setError(errorTextOf(e, t("تعذر تحميل البيانات")));
+        } finally {
+            loadRef.current = false;
+            if (current()) setBusy(false);
+        }
+    }, [userId, country, t]);
     useEffect(() => { load(); }, [load, dataVersion]);
 
-    if (!loading && !user) return (<View testID="seller-dashboard-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: palette.bg }}>
-      <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center", color: palette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity testID="seller-dashboard-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+    if (!loading && !user) return (<View testID="seller-dashboard-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: safePalette.bg }}>
+      <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="seller-dashboard-guest-login-btn" onPress={() => go("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
         <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>);
-    const listings = data?.listings || {};
-    const quality = listings.quality || {};
-    const offers = data?.offers || {};
-    const chats = data?.chats || {};
-    const coins = data?.coins || {};
-    const reports = data?.reports_on_my_listings || {};
-    const lists = data?.action_lists || {};
+    const listings = plainCopyOf(field(data, "listings"));
+    const quality = plainCopyOf(field(listings, "quality"));
+    const offers = plainCopyOf(field(data, "offers"));
+    const chats = plainCopyOf(field(data, "chats"));
+    const coins = plainCopyOf(field(data, "coins"));
+    const reports = plainCopyOf(field(data, "reports_on_my_listings"));
+    const lists = plainCopyOf(field(data, "action_lists"));
+    const appeals = plainCopyOf(field(data, "appeals"));
+    const expiringSoon = rowsOf(field(lists, "expiring_soon"));
+    const rejected = rowsOf(field(lists, "rejected"));
+    const qualityAverage = field(quality, "average") == null ? null
+        : Math.min(100, Math.max(0, Math.round(finiteOf(field(quality, "average"), 0))));
     const buckets = ["active", "pending", "paused", "sold", "expired", "rejected", "other"]
-        .filter((b) => Number(listings[b] || 0) > 0 || b === "active");
+        .filter((b) => countOf(field(listings, b)) > 0 || b === "active");
 
     return (
         <ScrollView testID="seller-dashboard"
-            style={{ flex: 1, backgroundColor: palette.bg }}
+            style={{ flex: 1, backgroundColor: safePalette.bg }}
             contentContainerStyle={s.content}
             refreshControl={<RefreshControl refreshing={busy && !!data} onRefresh={load} />}>
             <ScreenHead icon={LayoutDashboard} title={t("لوحة البائع")}
                 sub={`${t("البيانات مرتبطة بالدولة المختارة")}: ${country || ""}`}
                 busy={busy} onRefresh={load} t={t} />
             {!!error && (
-                <View style={s.errorBox}>
+                <View accessibilityLiveRegion="polite" style={s.errorBox}>
                     <Text style={[s.errorText, { flex: 1 }]}>{error}</Text>
-                    <TouchableOpacity onPress={load}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={load}>
                         <Text style={s.retryText}>{t("إعادة المحاولة")}</Text>
                     </TouchableOpacity>
                 </View>
             )}
             {busy && !data ? (
                 <View style={s.center}>
-                    <ActivityIndicator color={colors.primaryHover} size="large" />
+                    <ActivityIndicator color={safeColors.primaryHover} size="large" />
                     <Text style={s.muted}>{t("جاري التحميل...")}</Text>
                 </View>
             ) : data && (
                 <View style={{ gap: 16 }}>
                     <View style={s.grid}>
                         <Stat icon={LayoutDashboard} label={t("إعلاناتي")}
-                            value={num(listings.total)}
-                            sub={buckets.map((b) => `${t(labelKey(DASHBOARD_BUCKET_LABELS, b))} ${num(listings[b])}`).join(" · ")}
-                            onPress={() => navigation.navigate("MyListings")} />
+                            value={num(field(listings, "total"))}
+                            sub={buckets.map((b) => `${t(labelKeyOf(DASHBOARD_BUCKET_LABELS, b))} ${num(field(listings, b))}`).join(" · ")}
+                            onPress={() => go("MyListings")} />
                         <Stat icon={Eye} label={t("المشاهدات")}
-                            value={num(listings.views_active)}
-                            sub={`${t("إجمالي المشاهدات")}: ${num(listings.views_total)}`} />
+                            value={num(field(listings, "views_active"))}
+                            sub={`${t("إجمالي المشاهدات")}: ${num(field(listings, "views_total"))}`} />
                         <Stat icon={Heart} label={t("المفضلة")}
-                            value={num(listings.favorites_active)}
+                            value={num(field(listings, "favorites_active"))}
                             sub={t("على إعلاناتك النشطة")} />
                         <Stat icon={Gauge} label={t("جودة الإعلان")}
-                            value={quality.average != null ? `${quality.average}/100` : "—"}
-                            sub={quality.scored
-                                ? `${t("متوسط")} ${num(quality.scored)} ${t("إعلان")}${quality.unscored ? ` · ${num(quality.unscored)} ${t("بلا درجة بعد")}` : ""}`
+                            value={qualityAverage != null ? `${qualityAverage}/100` : "—"}
+                            sub={countOf(field(quality, "scored")) > 0
+                                ? `${t("متوسط")} ${num(field(quality, "scored"))} ${t("إعلان")}${countOf(field(quality, "unscored")) > 0 ? ` · ${num(field(quality, "unscored"))} ${t("بلا درجة بعد")}` : ""}`
                                 : t("لا درجات بعد — انشر إعلانًا لتظهر درجته")} />
                         <Stat icon={Tag} label={t("العروض")}
-                            value={num(offers.actionable)}
-                            sub={`${t("بانتظار ردك")} · ${t("قيد المراجعة")} ${num(offers.pending)}`}
-                            onPress={() => navigation.navigate("Offers")} />
+                            value={num(field(offers, "actionable"))}
+                            sub={`${t("بانتظار ردك")} · ${t("قيد المراجعة")} ${num(field(offers, "pending"))}`}
+                            onPress={() => go("Offers")} />
                         <Stat icon={MessageCircle} label={t("المحادثات")}
-                            value={num(chats.unread)}
-                            sub={`${t("رسائل غير مقروءة")} · ${num(chats.conversations)} ${t("محادثة")}`}
-                            onPress={() => navigation.navigate("ChatTab")} />
+                            value={num(field(chats, "unread"))}
+                            sub={`${t("رسائل غير مقروءة")} · ${num(field(chats, "conversations"))} ${t("محادثة")}`}
+                            onPress={() => go("ChatTab")} />
                         <Stat icon={Coins} label={t("النقاط")}
-                            value={num(coins.balance)}
-                            sub={`${t("المستوى")} ${num(coins.level)} · ${t("مُروَّج الآن")} ${num(coins.featured_active)}/${num(coins.featured_limit)}`}
-                            onPress={() => navigation.navigate("Wallet")} />
+                            value={num(field(coins, "balance"))}
+                            sub={`${t("المستوى")} ${num(field(coins, "level"))} · ${t("مُروَّج الآن")} ${num(field(coins, "featured_active"))}/${num(field(coins, "featured_limit"))}`}
+                            onPress={() => go("Wallet")} />
                         <Stat icon={Flag} label={t("بلاغات على إعلاناتي")}
-                            value={num(reports.open)}
-                            sub={`${t("مفتوحة")} · ${t("تم اتخاذ إجراء")} ${num(reports.action_taken)} · ${t("لا مخالفة")} ${num(reports.no_violation)}`} />
+                            value={num(field(reports, "open"))}
+                            sub={`${t("مفتوحة")} · ${t("تم اتخاذ إجراء")} ${num(field(reports, "action_taken"))} · ${t("لا مخالفة")} ${num(field(reports, "no_violation"))}`} />
                     </View>
 
                     {due.length > 0 && (
                         <Section title={`${t("تأكيد التوفر")} (${num(Math.max(dueTotal, due.length))})`}
                             testID="dashboard-reconfirm">
-                            {due.map((item) => (
-                                <View key={item.id} style={{ gap: 8 }}>
-                                    <TouchableOpacity
-                                        onPress={() => navigation.navigate("ListingDetail", { id: item.id })}>
+                            {due.map((item, itemIndex) => {
+                                const itemId = idOf(field(item, "id"));
+                                const itemTitle = textOf(field(item, "title"), 300).trim() || t("إعلان");
+                                return (
+                                <View key={itemId || `due-${itemIndex}`} style={{ gap: 8 }}>
+                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={itemTitle} accessibilityState={{ disabled: !itemId }} disabled={!itemId}
+                                        onPress={() => { if (itemId) go("ListingDetail", { id: itemId }); }}>
                                         <Text style={s.itemTitle} numberOfLines={1}>
-                                            {item.title || t("إعلان")}
+                                            {itemTitle}
                                         </Text>
                                     </TouchableOpacity>
                                     <ReconfirmPromptMobile item={item}
-                                        onDone={(id) => { setDue((rows) => rows.filter((r) => r.id !== id)); setDueTotal((n) => Math.max(0, n - 1)); }} />
+                                        onDone={(id) => {
+                                            const doneId = idOf(id);
+                                            if (!doneId) return;
+                                            setDue((rows) => {
+                                                const safeRows = rowsOf(rows);
+                                                const next = safeRows.filter((r) => idOf(field(r, "id")) !== doneId);
+                                                if (next.length !== safeRows.length) {
+                                                    setDueTotal((n) => Math.max(0, countOf(n) - 1));
+                                                }
+                                                return next;
+                                            });
+                                        }} />
                                 </View>
-                            ))}
+                                );
+                            })}
                         </Section>
                     )}
 
-                    {(lists.expiring_soon || []).length > 0 && (
-                        <Section title={`${t("تنتهي قريبًا")} (${num(listings.expiring_soon_count)})`}
+                    {expiringSoon.length > 0 && (
+                        <Section title={`${t("تنتهي قريبًا")} (${num(field(listings, "expiring_soon_count"))})`}
                             testID="dashboard-expiring">
-                            {lists.expiring_soon.map((item) => (
-                                <View key={item.id} style={s.expiringRow}>
-                                    <TouchableOpacity style={{ flex: 1, minWidth: 0 }}
-                                        onPress={() => navigation.navigate("ListingDetail", { id: item.id })}>
+                            {expiringSoon.map((item, itemIndex) => {
+                                const itemId = idOf(field(item, "id"));
+                                const itemTitle = textOf(field(item, "title"), 300).trim() || t("إعلان");
+                                const daysLeft = field(item, "days_left") == null ? null
+                                    : Math.min(36500, Math.max(0, Math.floor(finiteOf(field(item, "days_left"), 0))));
+                                return (
+                                <View key={itemId || `expiring-${itemIndex}`} style={s.expiringRow}>
+                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={itemTitle} accessibilityState={{ disabled: !itemId }} disabled={!itemId} style={{ flex: 1, minWidth: 0 }}
+                                        onPress={() => { if (itemId) go("ListingDetail", { id: itemId }); }}>
                                         <Text style={s.itemTitle} numberOfLines={1}>
-                                            {item.title || t("إعلان")}
+                                            {itemTitle}
                                         </Text>
                                     </TouchableOpacity>
                                     <Text style={s.expiringText}>
-                                        {item.days_left != null
-                                            ? `${t("ينتهي خلال")} ${item.days_left} ${t("يوم")}`
-                                            : fmt(item.expires_at)}
+                                        {daysLeft != null
+                                            ? `${t("ينتهي خلال")} ${num(daysLeft)} ${t("يوم")}`
+                                            : fmt(field(item, "expires_at"))}
                                     </Text>
-                                    <TouchableOpacity onPress={() => navigation.navigate("MyListings")}>
+                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تجديد الإعلان")} onPress={() => go("MyListings")}>
                                         <Text style={s.linkText}>{t("تجديد الإعلان")}</Text>
                                     </TouchableOpacity>
                                 </View>
-                            ))}
+                                );
+                            })}
                         </Section>
                     )}
 
-                    {(lists.rejected || []).length > 0 && (
+                    {rejected.length > 0 && (
                         <Section testID="dashboard-rejected"
-                            title={`${t("إعلانات مرفوضة")}${data.appeals?.pending ? ` · ${t("استئنافات قيد المراجعة")}: ${num(data.appeals.pending)}` : ""}`}>
-                            {lists.rejected.map((item) => (
-                                <View key={item.id} style={{ gap: 8 }}>
+                            title={`${t("إعلانات مرفوضة")}${countOf(field(appeals, "pending")) > 0 ? ` · ${t("استئنافات قيد المراجعة")}: ${num(field(appeals, "pending"))}` : ""}`}>
+                            {rejected.map((item, itemIndex) => {
+                                const itemId = idOf(field(item, "id"));
+                                return (
+                                <View key={itemId || `rejected-${itemIndex}`} style={{ gap: 8 }}>
                                     <Text style={s.itemTitle} numberOfLines={1}>
-                                        {item.title || t("إعلان")}
+                                        {textOf(field(item, "title"), 300).trim() || t("إعلان")}
                                     </Text>
                                     <AppealBlockMobile
                                         listing={{ ...item, status: "rejected" }}
                                         onDone={load} />
                                 </View>
-                            ))}
+                                );
+                            })}
                         </Section>
                     )}
 
                     <SellerFeaturePanelsMobile country={country}
-                        userId={user?.id} navigation={navigation} />
+                        userId={userId || undefined} navigation={navigation} />
 
-                    {due.length === 0 && !(lists.expiring_soon || []).length
-                        && !(lists.rejected || []).length && (
+                    {due.length === 0 && expiringSoon.length === 0
+                        && rejected.length === 0 && (
                         <View style={s.emptyBox}>
                             <Text style={s.emptyText}>
                                 {t("لا إجراءات مطلوبة الآن — إعلاناتك بحالة جيدة.")}
                             </Text>
-                            <TouchableOpacity onPress={() => navigation.navigate("Post")}
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("انشر إعلانًا جديدًا")} onPress={() => go("Post")}
                                 style={s.primaryBtn}>
                                 <Text style={s.primaryBtnText}>{t("انشر إعلانًا جديدًا")}</Text>
                             </TouchableOpacity>
@@ -263,72 +451,91 @@ export function SellerDashboardScreen({ navigation }) {
 
 const PAGE = 50;
 
-export function MyReportsScreen({ navigation }) {
-    const { t } = useI18n();
-    const { palette } = useThemeMode();
-    const { user, loading } = useAuth();
-    const { country, dataVersion } = useCountry();
-    const fmt = useDateFmtMobile();
+export function MyReportsScreen(props) {
+    const navigation = field(props, "navigation");
+    const { t, safePalette, user, userId, loading, country, dataVersion, fmt } = useScreenHooks();
     const [rows, setRows] = useState([]);
     const [total, setTotal] = useState(0);
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState("");
-
+    const aliveRef = useRef(true);
     const seqRef = useRef(0);
+    const moreRef = useRef(false);
+    const navRef = useRef(0);
+    useEffect(() => () => { aliveRef.current = false; }, []);
+    const go = (routeName, params) => {
+        const now = Date.now();
+        if (now - navRef.current < 600) return; // double-tap nav guard
+        navRef.current = now;
+        navigateOf(navigation, routeName, params);
+    };
     const load = useCallback(async (offset = 0) => {
-        if (!user) return;
+        if (!userId) return;
+        const safeOffset = Math.min(1000000, Math.max(0, Math.floor(finiteOf(offset, 0))));
+        if (safeOffset > 0 && moreRef.current) return; // double-tap load-more guard
+        if (safeOffset > 0) moreRef.current = true;
         const seq = ++seqRef.current;
+        const current = () => aliveRef.current && seqRef.current === seq;
         setBusy(true); setError("");
         try {
-            const { data } = await api.get("/reports/mine", {
-                params: { country_code: country, limit: PAGE, offset },
+            const response = await api.get("/reports/mine", {
+                params: { country_code: country, limit: PAGE, offset: safeOffset },
             });
-            if (seqRef.current !== seq) return; // stale page/country
-            const items = Array.isArray(data?.items) ? data.items : [];
-            setRows((prev) => (offset
-                ? [...prev, ...items.filter(
-                    (i) => !prev.some((p) => p.id === i.id))]
-                : items));
-            setTotal(Number(data?.total || items.length));
+            if (!current()) return; // stale page/country/unmounted
+            const data = plainCopyOf(field(response, "data"));
+            const items = rowsOf(field(data, "items"));
+            setRows((prev) => {
+                const safePrev = rowsOf(prev);
+                if (!safeOffset) return items;
+                const seen = new Set(safePrev.map((p) => idOf(field(p, "id"))).filter(Boolean));
+                return [...safePrev, ...items.filter((i) => {
+                    const itemId = idOf(field(i, "id"));
+                    return !itemId || !seen.has(itemId);
+                })].slice(0, 5000);
+            });
+            setTotal(Math.max(items.length, countOf(field(data, "total"))));
         } catch (e) {
-            if (seqRef.current === seq) {
-                setError(formatApiError(e) || t("تعذر تحميل البيانات"));
-            }
-        } finally { if (seqRef.current === seq) setBusy(false); }
-    }, [user, country, t]);
+            if (current()) setError(errorTextOf(e, t("تعذر تحميل البيانات")));
+        } finally {
+            if (safeOffset > 0) moreRef.current = false;
+            if (current()) setBusy(false);
+        }
+    }, [userId, country, t]);
     useEffect(() => { load(0); }, [load, dataVersion]);
+    const safeRows = rowsOf(rows);
+    const safeTotal = Math.max(safeRows.length, countOf(total));
 
-    if (!loading && !user) return (<View testID="my-reports-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: palette.bg }}>
-      <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center", color: palette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity testID="my-reports-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+    if (!loading && !user) return (<View testID="my-reports-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: safePalette.bg }}>
+      <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="my-reports-guest-login-btn" onPress={() => go("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
         <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>);
     return (
         <ScrollView testID="my-reports"
-            style={{ flex: 1, backgroundColor: palette.bg }}
+            style={{ flex: 1, backgroundColor: safePalette.bg }}
             contentContainerStyle={s.content}
-            refreshControl={<RefreshControl refreshing={busy && rows.length > 0}
+            refreshControl={<RefreshControl refreshing={busy && safeRows.length > 0}
                 onRefresh={() => load(0)} />}>
             <ScreenHead icon={Flag} title={t("بلاغاتي")}
                 sub={`${t("تابع حالة كل بلاغ وموعد مراجعته المستهدف")} · ${country || ""}`}
                 busy={busy} onRefresh={() => load(0)} t={t} />
             {!!error && (
-                <View style={s.errorBox}>
+                <View accessibilityLiveRegion="polite" style={s.errorBox}>
                     <Text style={[s.errorText, { flex: 1 }]}>{error}</Text>
-                    <TouchableOpacity onPress={() => load(0)}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={() => load(0)}>
                         <Text style={s.retryText}>{t("إعادة المحاولة")}</Text>
                     </TouchableOpacity>
                 </View>
             )}
-            {busy && rows.length === 0 ? (
+            {busy && safeRows.length === 0 ? (
                 <View style={s.center}>
-                    <ActivityIndicator color={colors.primaryHover} size="large" />
+                    <ActivityIndicator color={safeColors.primaryHover} size="large" />
                     <Text style={s.muted}>{t("جاري التحميل...")}</Text>
                 </View>
-            ) : rows.length === 0 && !error ? (
+            ) : safeRows.length === 0 && !error ? (
                 <View style={s.emptyBox}>
-                    <Flag size={36} color={colors.textMuted} />
+                    <Flag size={36} color={safeColors.textMuted} />
                     <Text style={s.emptyText}>{t("لا بلاغات بعد")}</Text>
                     <Text style={s.muted}>
                         {t("عند الإبلاغ عن إعلان أو مستخدم ستظهر حالة البلاغ هنا خطوة بخطوة.")}
@@ -336,15 +543,19 @@ export function MyReportsScreen({ navigation }) {
                 </View>
             ) : (
                 <View style={{ gap: 12 }}>
-                    {rows.map((r) => {
-                        const statusKey = labelKey(REPORT_STATUS_LABELS, r.status);
-                        const categoryKey = labelKey(REPORT_CATEGORY_LABELS, r.category);
-                        const severityKey = labelKey(REPORT_SEVERITY_LABELS, r.severity);
-                        const outcomeKey = labelKey(REPORT_OUTCOME_LABELS, r.outcome_code);
-                        const terminal = ["action_taken", "no_violation", "closed"].includes(r.status);
+                    {safeRows.map((r, reportIndex) => {
+                        const reportId = idOf(field(r, "id"));
+                        const status = textOf(field(r, "status"), 80);
+                        const statusKey = labelKeyOf(REPORT_STATUS_LABELS, status);
+                        const categoryKey = labelKeyOf(REPORT_CATEGORY_LABELS, field(r, "category"));
+                        const severityKey = labelKeyOf(REPORT_SEVERITY_LABELS, field(r, "severity"));
+                        const outcomeKey = labelKeyOf(REPORT_OUTCOME_LABELS, field(r, "outcome_code"));
+                        const terminal = ["action_taken", "no_violation", "closed"].includes(status);
+                        const reason = textOf(field(r, "reason"), 2000).trim();
+                        const listingId = idOf(field(r, "listing_id"));
                         return (
-                            <View key={r.id} testID={`my-report-${r.id}`}
-                                style={[s.reportCard, shadow.card]}>
+                            <View key={reportId || `report-${reportIndex}`} testID={reportId ? `my-report-${reportId}` : undefined}
+                                style={[s.reportCard, shadowCard]}>
                                 <View style={s.rowWrap}>
                                     <View style={[s.chip, {
                                         backgroundColor: terminal
@@ -352,29 +563,29 @@ export function MyReportsScreen({ navigation }) {
                                     }]}>
                                         <Text style={[s.chipText, {
                                             color: terminal ? "#047857" : "#B45309",
-                                        }]}>{statusKey ? t(statusKey) : r.status}</Text>
+                                        }]}>{statusKey ? t(statusKey) : status}</Text>
                                     </View>
                                     {!!categoryKey && (
                                         <View style={[s.chip, { backgroundColor: "rgba(79,182,230,0.15)" }]}>
-                                            <Text style={[s.chipText, { color: colors.primaryHover }]}>
+                                            <Text style={[s.chipText, { color: safeColors.primaryHover }]}>
                                                 {t(categoryKey)}
                                             </Text>
                                         </View>
                                     )}
                                     {!!severityKey && (
-                                        <View style={[s.chip, { backgroundColor: colors.surfaceElevated }]}>
-                                            <Text style={[s.chipText, { color: colors.textMuted }]}>
+                                        <View style={[s.chip, { backgroundColor: safeColors.surfaceElevated }]}>
+                                            <Text style={[s.chipText, { color: safeColors.textMuted }]}>
                                                 {t("الخطورة")}: {t(severityKey)}
                                             </Text>
                                         </View>
                                     )}
                                     <Text style={[s.muted, { marginStart: "auto" }]}>
-                                        {fmt(r.created_at, true)}
+                                        {fmt(field(r, "created_at"), true)}
                                     </Text>
                                 </View>
-                                {!!r.reason && (
+                                {!!reason && (
                                     <Text style={s.bodyText}>
-                                        <Text style={s.strongText}>{t("السبب")}: </Text>{r.reason}
+                                        <Text style={s.strongText}>{t("السبب")}: </Text>{reason}
                                     </Text>
                                 )}
                                 {!!outcomeKey && (
@@ -383,18 +594,18 @@ export function MyReportsScreen({ navigation }) {
                                     </Text>
                                 )}
                                 <ReportTimelineMobile report={r} />
-                                {!!r.listing_id && (
-                                    <TouchableOpacity
-                                        onPress={() => navigation.navigate("ListingDetail", { id: r.listing_id })}>
+                                {!!listingId && (
+                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("فتح الإعلان")}
+                                        onPress={() => go("ListingDetail", { id: listingId })}>
                                         <Text style={s.linkText}>{t("فتح الإعلان")}</Text>
                                     </TouchableOpacity>
                                 )}
                             </View>
                         );
                     })}
-                    {rows.length < total && (
-                        <TouchableOpacity disabled={busy}
-                            onPress={() => load(rows.length)}
+                    {safeRows.length < safeTotal && (
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("عرض المزيد")} accessibilityState={{ disabled: busy, busy }} disabled={busy}
+                            onPress={() => load(safeRows.length)}
                             style={[s.moreBtn, busy && { opacity: 0.5 }]}>
                             <Text style={s.moreBtnText}>
                                 {busy ? t("جاري التحميل...") : t("عرض المزيد")}
@@ -415,11 +626,11 @@ const s = StyleSheet.create({
         backgroundColor: "rgba(79,182,230,0.15)",
         alignItems: "center", justifyContent: "center",
     },
-    headTitle: { fontSize: 20, fontWeight: "900", color: colors.text },
-    headSub: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+    headTitle: { fontSize: 20, fontWeight: "900", color: safeColors.text },
+    headSub: { fontSize: 11, color: safeColors.textMuted, marginTop: 2 },
     refreshBtn: {
         padding: 10, borderRadius: 12, borderWidth: 1,
-        borderColor: colors.border, backgroundColor: colors.surface,
+        borderColor: safeColors.border, backgroundColor: safeColors.surface,
     },
     errorBox: {
         flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 16,
@@ -429,48 +640,48 @@ const s = StyleSheet.create({
     errorText: { fontSize: 13, color: "#B91C1C" },
     retryText: { fontSize: 13, fontWeight: "800", color: "#B91C1C", textDecorationLine: "underline" },
     center: { paddingVertical: 70, alignItems: "center", gap: 10 },
-    muted: { fontSize: 11, color: colors.textMuted, lineHeight: 16 },
+    muted: { fontSize: 11, color: safeColors.textMuted, lineHeight: 16 },
     grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
     statCard: {
-        width: "48%", flexGrow: 1, borderWidth: 1, borderColor: colors.border,
-        backgroundColor: colors.surface, borderRadius: 16, padding: 12,
+        width: "48%", flexGrow: 1, borderWidth: 1, borderColor: safeColors.border,
+        backgroundColor: safeColors.surface, borderRadius: 16, padding: 12,
     },
     statHead: { flexDirection: "row", alignItems: "center", gap: 6 },
-    statLabel: { flex: 1, fontSize: 11, color: colors.textMuted },
-    statValue: { fontSize: 20, fontWeight: "900", color: colors.text, marginTop: 4 },
-    statSub: { fontSize: 11, color: colors.textMuted, marginTop: 2, lineHeight: 15 },
+    statLabel: { flex: 1, fontSize: 11, color: safeColors.textMuted },
+    statValue: { fontSize: 20, fontWeight: "900", color: safeColors.text, marginTop: 4 },
+    statSub: { fontSize: 11, color: safeColors.textMuted, marginTop: 2, lineHeight: 15 },
     section: {
-        borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
+        borderWidth: 1, borderColor: safeColors.border, backgroundColor: safeColors.surface,
         borderRadius: 20, padding: 16, gap: 12,
     },
-    sectionTitle: { fontSize: 15, fontWeight: "900", color: colors.text },
-    itemTitle: { fontSize: 13, fontWeight: "800", color: colors.text },
+    sectionTitle: { fontSize: 15, fontWeight: "900", color: safeColors.text },
+    itemTitle: { fontSize: 13, fontWeight: "800", color: safeColors.text },
     expiringRow: { flexDirection: "row", alignItems: "center", gap: 10 },
     expiringText: { fontSize: 11, fontWeight: "800", color: "#B45309" },
-    linkText: { fontSize: 12, fontWeight: "800", color: colors.primaryHover },
+    linkText: { fontSize: 12, fontWeight: "800", color: safeColors.primaryHover },
     emptyBox: {
-        borderWidth: 1, borderStyle: "dashed", borderColor: colors.border,
-        backgroundColor: colors.surface, borderRadius: 20, padding: 28,
+        borderWidth: 1, borderStyle: "dashed", borderColor: safeColors.border,
+        backgroundColor: safeColors.surface, borderRadius: 20, padding: 28,
         alignItems: "center", gap: 10,
     },
-    emptyText: { fontSize: 14, fontWeight: "800", color: colors.text, textAlign: "center" },
+    emptyText: { fontSize: 14, fontWeight: "800", color: safeColors.text, textAlign: "center" },
     primaryBtn: {
-        backgroundColor: colors.primaryHover, borderRadius: 12,
+        backgroundColor: safeColors.primaryHover, borderRadius: 12,
         paddingHorizontal: 16, paddingVertical: 10,
     },
     primaryBtnText: { color: "#fff", fontSize: 13, fontWeight: "800" },
     reportCard: {
-        borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
+        borderWidth: 1, borderColor: safeColors.border, backgroundColor: safeColors.surface,
         borderRadius: 20, padding: 16, gap: 10,
     },
     rowWrap: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
     chip: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
     chipText: { fontSize: 10, fontWeight: "800" },
-    bodyText: { fontSize: 13, color: colors.text, lineHeight: 18 },
-    strongText: { fontSize: 12, fontWeight: "800", color: colors.text },
+    bodyText: { fontSize: 13, color: safeColors.text, lineHeight: 18 },
+    strongText: { fontSize: 12, fontWeight: "800", color: safeColors.text },
     moreBtn: {
-        borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
+        borderWidth: 1, borderColor: safeColors.border, backgroundColor: safeColors.surface,
         borderRadius: 16, paddingVertical: 12, alignItems: "center",
     },
-    moreBtnText: { fontSize: 13, fontWeight: "800", color: colors.text },
+    moreBtnText: { fontSize: 13, fontWeight: "800", color: safeColors.text },
 });

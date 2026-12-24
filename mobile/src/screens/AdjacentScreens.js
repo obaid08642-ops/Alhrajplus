@@ -33,19 +33,134 @@ const TABS = [
     ["novel3", "أدوات الجدية والثقة"], // i18n-data: t() key
 ];
 
-export function AdjacentScreen({ navigation, route }) {
-    const { t } = useI18n();
-    const { user } = useAuth();
-    const { current: country } = useCountry();
+
+function field(obj, key) {
+  try { return obj?.[key]; } catch (_) { return undefined; }
+}
+function recordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function plainCopyOf(v) {
+  const rec = recordOf(v);
+  const out = {};
+  let keys = [];
+  try { keys = Object.keys(rec).slice(0, 200); } catch (_) { keys = []; }
+  for (const key of keys) out[key] = field(rec, key);
+  return out;
+}
+function recordOrNull(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? plainCopyOf(v) : null;
+}
+function textOf(v, max = 500) {
+  if (typeof v === "string") return v.slice(0, max);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
+  return "";
+}
+function idOf(v) {
+  const raw = textOf(v, 200).trim();
+  return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(raw) ? raw : "";
+}
+function finiteOf(v, fallback = 0) {
+  try {
+    const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(num) ? num : fallback;
+  } catch (_) { return fallback; }
+}
+function countOf(v) {
+  return Math.min(1000000000, Math.max(0, Math.floor(finiteOf(v, 0))));
+}
+function moneyTextOf(v, lang) {
+  const num = Math.min(1e12, Math.max(0, finiteOf(v, 0)));
+  try { return num.toLocaleString(lang === "ar" ? "ar" : "en-US"); }
+  catch (_) { return String(num); }
+}
+function rowsOf(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const row of v.slice(0, 500)) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const copy = plainCopyOf(row);
+    const rid = idOf(field(copy, "id"));
+    if (rid) {
+      if (seen.has(rid)) continue;
+      seen.add(rid);
+    }
+    out.push(copy);
+  }
+  return out;
+}
+function dateTextOf(v) {
+  if (typeof v !== "string" && typeof v !== "number") return "";
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return ""; // invalid date: no display
+  try { return d.toLocaleString(); } catch (_) { return ""; }
+}
+function errorTextOf(e, fallback) {
+  let detail = field(field(field(e, "response"), "data"), "detail");
+  if (detail === undefined) detail = e;
+  try {
+    const msg = typeof formatApiError === "function" ? formatApiError(detail) : "";
+    const clean = textOf(msg, 300).trim();
+    if (clean) return clean;
+  } catch (_) { /* fall through */ }
+  return textOf(fallback, 300);
+}
+function tOf(tRaw) {
+  return (v) => {
+    try {
+      const r = typeof tRaw === "function" ? tRaw(v) : v;
+      return typeof r === "string" ? r : textOf(v, 500);
+    } catch (_) { return textOf(v, 500); }
+  };
+}
+function callOf(fn, ...args) {
+  try { return typeof fn === "function" ? fn(...args) : undefined; }
+  catch (_) { return undefined; }
+}
+
+const safeColors = plainCopyOf(colors);
+const safeRadius = plainCopyOf(radius);
+function labelTextOf(labels, status) {
+  try { return textOf(labelOf(labels, textOf(status, 64)), 200); }
+  catch (_) { return ""; }
+}
+
+export function AdjacentScreen(props) {
+    const safeProps = plainCopyOf(props);
+    const navigation = field(safeProps, "navigation");
+    const route = field(safeProps, "route");
+    const routeParams = plainCopyOf(field(route, "params"));
+    const t = tOf(field(useI18n(), "t"));
+    const user = recordOrNull(field(useAuth(), "user"));
+    const country = recordOrNull(field(useCountry(), "current"));
+    const countryCode = textOf(field(country, "code"), 8);
+    const userId = idOf(field(user, "id"));
+    const aliveRef = useRef(true);
+    const busyRef = useRef(new Set());
+    const navBusyRef = useRef(false);
+    const refreshBusyRef = useRef(false);
+    useEffect(() => {
+        aliveRef.current = true;
+        return () => { aliveRef.current = false; };
+    }, []);
+    const navTo = (name, params) => { // double-tap nav guard
+        if (navBusyRef.current) return;
+        if (!["Login", "ListingDetail"].includes(name)) return;
+        if (name === "ListingDetail" && !idOf(field(params, "id"))) return; // missing-id: no navigation
+        navBusyRef.current = true;
+        setTimeout(() => { navBusyRef.current = false; }, 600);
+        callOf(field(navigation, "navigate"), name, params);
+    };
     const [tab, setTab] = useState(
-        TABS.some(([k]) => k === route?.params?.tab)
-            ? route.params.tab : "bundles");
+        TABS.some(([k]) => k === field(routeParams, "tab"))
+            ? field(routeParams, "tab") : "bundles");
     // Deep link harajplus://adjacent?tab=<key> must switch the tab even
     // when this screen is already mounted (useState initial value only
     // runs once). Horizontal chip strip is off-screen for later tabs.
     useEffect(() => {
-        if (TABS.some(([k]) => k === route?.params?.tab)) setTab(route.params.tab);
-    }, [route?.params?.tab]);
+        if (TABS.some(([k]) => k === field(routeParams, "tab"))) setTab(field(routeParams, "tab"));
+    }, [routeParams]);
     const [items, setItems] = useState(null);
     const [busyId, setBusyId] = useState("");
     const [refreshing, setRefreshing] = useState(false);
@@ -82,156 +197,214 @@ export function AdjacentScreen({ navigation, route }) {
         const jobs = [];
         if (endpoint && user) {
             setItems(null);
-            jobs.push(api.get(endpoint).then(({ data }) => {
-                if (seqRef.current === seq) {
-                    setItems(data?.items || []);
+            jobs.push(api.get(endpoint).then((res) => {
+                if (aliveRef.current && seqRef.current === seq) {
+                    setItems(rowsOf(field(field(res, "data"), "items")));
                 }
             }).catch(() => {
-                if (seqRef.current === seq) setItems([]);
+                if (aliveRef.current && seqRef.current === seq) setItems([]);
             }));
         }
         if (tab === "vacation" && user) {
             jobs.push(api.get("/users/me/vacation")
-                .then(({ data }) => {
-                    if (seqRef.current !== seq) return;
+                .then((res) => {
+                    if (!aliveRef.current || seqRef.current !== seq) return;
+                    const data = recordOrNull(field(res, "data"));
                     setVacation(data);
-                    setVacMessage(data?.message || "");
+                    setVacMessage(textOf(field(data, "message"), 200));
                     setVacPauseNotifs(
-                        data?.pause_notifications !== false);
-                }).catch(() => setVacation(null)));
+                        field(data, "pause_notifications") !== false);
+                }).catch(() => {
+                    if (aliveRef.current && seqRef.current === seq) setVacation(null);
+                }));
         }
         if (tab === "barter" || tab === "deals") {
             jobs.push(api.get("/meta/categories")
-                .then(({ data }) => {
-                    const rows = Array.isArray(data) ? data
-                        : (data?.items || []);
-                    setCategories(rows.filter((c) => c.key !== "all"));
-                }).catch(() => setCategories([])));
+                .then((res) => {
+                    if (!aliveRef.current || seqRef.current !== seq) return;
+                    const data = field(res, "data");
+                    const rows = rowsOf(Array.isArray(data) ? data
+                        : field(data, "items"));
+                    setCategories(rows.filter((c) => textOf(field(c, "key"), 64)
+                        && textOf(field(c, "key"), 64) !== "all"));
+                }).catch(() => {
+                    if (aliveRef.current && seqRef.current === seq) setCategories([]);
+                }));
         }
         if (tab === "barter") {
             jobs.push(api.get("/barter/listings",
-                { params: { limit: 20 } }).then(({ data }) => {
-                if (seqRef.current === seq) {
-                    setBarterItems(data?.items || []);
+                { params: { limit: 20 } }).then((res) => {
+                if (aliveRef.current && seqRef.current === seq) {
+                    setBarterItems(rowsOf(field(field(res, "data"), "items")));
                 }
-            }).catch(() => setBarterItems([])));
+            }).catch(() => {
+                if (aliveRef.current && seqRef.current === seq) setBarterItems([]);
+            }));
         }
         return Promise.all(jobs);
-    }, [user, tab, endpoint, country?.code]);
+    }, [user, tab, endpoint, countryCode]);
 
     useEffect(() => { load(); }, [load]);
 
-    const act = async (id, run) => {
-        setBusyId(id);
+    const act = async (id, run) => { // double-tap act guard
+        const safeId = idOf(id);
+        if (!safeId || typeof run !== "function") return; // missing-id: no action
+        if (busyRef.current.has(safeId)) return;
+        busyRef.current.add(safeId);
+        setBusyId(safeId);
         try {
             await run();
+            if (!aliveRef.current) return;
             Alert.alert(t("تم التحديث"));
             await load();
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
-                || t("تعذر التحديث"));
-        } finally { setBusyId(""); }
+            if (aliveRef.current) Alert.alert(errorTextOf(e, t("تعذر التحديث")));
+        } finally {
+            busyRef.current.delete(safeId);
+            if (aliveRef.current) setBusyId("");
+        }
     };
 
-    const saveVacation = async () => {
-        const days = Number(vacDays);
-        if (!days || days < 1) {
+    const saveVacation = async () => { // double-tap vacation guard
+        if (busyRef.current.has("vacation")) return;
+        const days = Math.floor(finiteOf(vacDays, 0));
+        if (!days || days < 1 || days > 365) {
             Alert.alert(t("أدخل عدد أيام صحيحًا"));
             return;
         }
+        busyRef.current.add("vacation");
         setBusyId("vacation");
         try {
-            const { data } = await api.put("/users/me/vacation", {
+            const res = await api.put("/users/me/vacation", {
                 ends_at: new Date(
                     Date.now() + days * 86400000).toISOString(),
-                message: vacMessage,
-                pause_notifications: vacPauseNotifs,
+                message: textOf(vacMessage, 200),
+                pause_notifications: vacPauseNotifs === true,
             });
-            setVacation(data);
+            if (!aliveRef.current) return;
+            setVacation(recordOrNull(field(res, "data")));
             Alert.alert(t("فُعّل وضع الإجازة"));
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
-                || t("تعذر تفعيل وضع الإجازة"));
-        } finally { setBusyId(""); }
+            if (aliveRef.current) Alert.alert(errorTextOf(e, t("تعذر تفعيل وضع الإجازة")));
+        } finally {
+            busyRef.current.delete("vacation");
+            if (aliveRef.current) setBusyId("");
+        }
     };
 
-    const endVacation = async () => {
+    const endVacation = async () => { // double-tap vacation guard
+        if (busyRef.current.has("vacation")) return;
+        busyRef.current.add("vacation");
         setBusyId("vacation");
         try {
-            const { data } = await api.delete("/users/me/vacation");
-            setVacation(data);
+            const res = await api.delete("/users/me/vacation");
+            if (!aliveRef.current) return;
+            setVacation(recordOrNull(field(res, "data")));
             Alert.alert(t("انتهى وضع الإجازة وعادت إعلاناتك"));
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
-                || t("تعذر إنهاء وضع الإجازة"));
-        } finally { setBusyId(""); }
+            if (aliveRef.current) Alert.alert(errorTextOf(e, t("تعذر إنهاء وضع الإجازة")));
+        } finally {
+            busyRef.current.delete("vacation");
+            if (aliveRef.current) setBusyId("");
+        }
     };
 
-    const loadMatches = async () => {
-        if (!haveCat || !wantCat) {
+    const loadMatches = async () => { // double-tap matches guard
+        if (busyRef.current.has("matches")) return;
+        if (!textOf(haveCat, 64) || !textOf(wantCat, 64)) {
             Alert.alert(t("اختر فئتي عندي وأريد بدلًا"));
             return;
         }
+        busyRef.current.add("matches");
+        setBusyId("matches");
+        const seq = ++seqRef.current;
         try {
-            const { data } = await api.get("/barter/matches", {
-                params: { have_category: haveCat,
-                          want_category: wantCat },
+            const res = await api.get("/barter/matches", {
+                params: { have_category: textOf(haveCat, 64),
+                          want_category: textOf(wantCat, 64) },
             });
-            setMatchItems(data?.items || []);
+            if (aliveRef.current && seqRef.current === seq) {
+                setMatchItems(rowsOf(field(field(res, "data"), "items")));
+            }
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
-                || t("تعذر جلب المطابقات"));
+            if (!aliveRef.current || seqRef.current !== seq) return;
+            Alert.alert(errorTextOf(e, t("تعذر جلب المطابقات")));
             setMatchItems([]);
+        } finally {
+            busyRef.current.delete("matches");
+            if (aliveRef.current) setBusyId("");
         }
     };
 
-    const loadHistory = async () => {
-        if (!historyCat) {
+    const loadHistory = async () => { // double-tap history guard
+        if (busyRef.current.has("history")) return;
+        if (!textOf(historyCat, 64)) {
             Alert.alert(t("اختر الفئة"));
             return;
         }
+        busyRef.current.add("history");
+        setBusyId("history");
+        const seq = ++seqRef.current;
         try {
-            const { data } = await api.get("/sold-prices/history", {
-                params: { category: historyCat },
+            const res = await api.get("/sold-prices/history", {
+                params: { category: textOf(historyCat, 64) },
             });
-            setHistory(data);
+            if (aliveRef.current && seqRef.current === seq) {
+                setHistory(recordOrNull(field(res, "data")));
+            }
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
-                || t("تعذر جلب سجل الأسعار"));
+            if (!aliveRef.current || seqRef.current !== seq) return;
+            Alert.alert(errorTextOf(e, t("تعذر جلب سجل الأسعار")));
             setHistory(null);
+        } finally {
+            busyRef.current.delete("history");
+            if (aliveRef.current) setBusyId("");
         }
     };
 
     const photoStep = (item, step) => {
-        const urls = String(photoUrls[item.id] || "")
-            .split(/\s+/).map((u) => u.trim()).filter(Boolean);
-        act(item.id, () => api.post(
-            step === "handover"
-                ? `/rental-requests/${item.id}/handover`
-                : `/rental-requests/${item.id}/return`,
+        const itemId = idOf(field(item, "id"));
+        if (!itemId || !["handover", "return"].includes(step)) return;
+        const urls = textOf(field(photoUrls, itemId), 10000)
+            .split(/\s+/).map((u) => u.trim())
+            .filter((u) => /^https:\/\/[^\s]{1,2048}$/.test(u)) // empty/non-https url: no send
+            .slice(0, 10);
+        if (!urls.length) {
+            Alert.alert(t("روابط صور الحالة (رابط في كل سطر)"));
+            return;
+        }
+        act(itemId, () => api.post(
+            `/rental-requests/${encodeURIComponent(itemId)}/${step}`,
             { photo_urls: urls }));
     };
 
-    const btn = (label, onPress, primary, id) => (
-        <TouchableOpacity key={label}
+    const btn = (label, onPress, primary, id) => {
+        const safeId = idOf(id);
+        const labelText = textOf(label, 200);
+        const disabled = !safeId || busyId === safeId || typeof onPress !== "function";
+        return (
+        <TouchableOpacity key={labelText || safeId}
             style={primary ? s.primaryBtn : s.btn}
-            disabled={busyId === id} onPress={onPress}>
+            accessibilityRole="button" accessibilityLabel={labelText}
+            accessibilityState={{ disabled, busy: busyId === safeId }}
+            disabled={disabled} onPress={onPress}>
             <Text style={primary ? s.primaryBtnText : s.btnText}>
-                {label}</Text>
+                {labelText}</Text>
         </TouchableOpacity>
-    );
+        );
+    };
 
     const card = (item, title, status, body, actions) => (
-        <View key={item.id} style={s.card}>
+        <View key={idOf(field(item, "id")) || textOf(title, 120) || "card"} style={s.card}>
             <View style={s.titleRow}>
                 <Text style={[s.cardTitle, { flex: 1 }]}
-                    numberOfLines={1}>{title}</Text>
-                {status ? (
-                    <Text style={s.statusPill}>{status}</Text>
+                    numberOfLines={1}>{textOf(title, 300)}</Text>
+                {textOf(status, 200) ? (
+                    <Text style={s.statusPill}>{textOf(status, 200)}</Text>
                 ) : null}
             </View>
             {body}
-            {actions?.length ? (
+            {Array.isArray(actions) && actions.filter(Boolean).length ? (
                 <View style={s.actionsRow}>{actions}</View>
             ) : null}
         </View>
@@ -240,15 +413,23 @@ export function AdjacentScreen({ navigation, route }) {
     const categoryChips = (value, setValue) => (
         <ScrollView horizontal showsHorizontalScrollIndicator={false}
             contentContainerStyle={s.chipsRow}>
-            {categories.map((c) => (
-                <TouchableOpacity key={c.key}
-                    onPress={() => setValue(c.key)}
-                    style={[s.chip, value === c.key && s.chipActive]}>
+            {rowsOf(categories).map((c, cIndex) => {
+                const catKey = textOf(field(c, "key"), 64);
+                const catLabel = textOf(field(c, "name_ar"), 120)
+                    || textOf(field(c, "name_en"), 120) || catKey;
+                return (
+                <TouchableOpacity key={catKey || `cat-${cIndex}`}
+                    onPress={() => { if (catKey) callOf(setValue, catKey); }}
+                    disabled={!catKey}
+                    accessibilityRole="button" accessibilityLabel={catLabel}
+                    accessibilityState={{ selected: value === catKey, disabled: !catKey }}
+                    style={[s.chip, value === catKey && s.chipActive]}>
                     <Text style={[s.chipText,
-                        value === c.key && s.chipTextActive]}>
-                        {c.name_ar || c.name_en || c.key}</Text>
+                        value === catKey && s.chipTextActive]}>
+                        {catLabel}</Text>
                 </TouchableOpacity>
-            ))}
+                );
+            })}
         </ScrollView>
     );
 
@@ -257,10 +438,15 @@ export function AdjacentScreen({ navigation, route }) {
             contentContainerStyle={s.content}
             refreshControl={(
                 <RefreshControl refreshing={refreshing}
-                    onRefresh={async () => {
+                    onRefresh={async () => { // double-tap refresh guard
+                        if (refreshBusyRef.current) return;
+                        refreshBusyRef.current = true;
                         setRefreshing(true);
-                        await load();
-                        setRefreshing(false);
+                        try { await load(); }
+                        finally {
+                            refreshBusyRef.current = false;
+                            if (aliveRef.current) setRefreshing(false);
+                        }
                     }} />
             )}>
             <Text style={s.h1}>
@@ -272,6 +458,8 @@ export function AdjacentScreen({ navigation, route }) {
                 contentContainerStyle={s.chipsRow}>
                 {TABS.map(([key, label]) => (
                     <TouchableOpacity key={key} testID={`adjacent-tab-${key}`}
+                        accessibilityRole="button" accessibilityLabel={t(label)}
+                        accessibilityState={{ selected: tab === key }}
                         onPress={() => setTab(key)}
                         style={[s.chip, tab === key && s.chipActive]}>
                         <Text style={[s.chipText,
@@ -282,8 +470,8 @@ export function AdjacentScreen({ navigation, route }) {
             </ScrollView>
 
             {tab === "dealtools" && (
-                <Novel2Hub user={user} countryCode={country?.code}
-                    initialListingId={route?.params?.listing || ""} />
+                <Novel2Hub user={user} countryCode={countryCode || undefined}
+                    initialListingId={idOf(field(routeParams, "listing"))} />
             )}
             {tab === "novel3" && <Novel3Hub user={user} />}
 
@@ -292,7 +480,8 @@ export function AdjacentScreen({ navigation, route }) {
                     <Text style={s.body}>{t("يجب تسجيل الدخول أولاً")}</Text>
                     <View style={s.actionsRow}>
                         <TouchableOpacity testID="adjacent-guest-login-btn"
-                            onPress={() => navigation.navigate("Login")}
+                            accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")}
+                            onPress={() => navTo("Login")}
                             style={s.primaryBtn}>
                             <Text style={s.primaryBtnText}>{t("تسجيل الدخول")}</Text>
                         </TouchableOpacity>
@@ -301,183 +490,184 @@ export function AdjacentScreen({ navigation, route }) {
             )}
 
             {endpoint && user && (items === null ? (
-                <ActivityIndicator color={colors.primary} />
-            ) : items.length === 0 ? (
-                <Text style={s.body}>{t("لا عناصر هنا بعد")}</Text>
+                <ActivityIndicator color={safeColors.primary} />
+            ) : rowsOf(items).length === 0 ? (
+                <Text style={s.body} accessibilityLiveRegion="polite">{t("لا عناصر هنا بعد")}</Text>
             ) : (
                 <View>
-                    {tab === "bundles" && items.map((item) => card(
+                    {tab === "bundles" && rowsOf(items).map((item) => card(
                         item,
-                        (item.items || []).map((i) => i.title).join(" + "),
-                        t(labelOf(BUNDLE_STATUS_LABELS, item.status) || ""),
+                        rowsOf(field(item, "items")).map((i) => textOf(field(i, "title"), 120)).filter(Boolean).join(" + "),
+                        t(labelTextOf(BUNDLE_STATUS_LABELS, field(item, "status"))),
                         <View>
                             <Text style={s.body}>
-                                {t("المجموع قبل الخصم")}: {Number(item.subtotal).toLocaleString()}
-                                {" · "}{t("الخصم")}: {item.counter_discount_percent ?? item.discount_percent}٪
-                                {" · "}{t("الإجمالي المتفق عليه")}: {Number(item.total).toLocaleString()} {item.currency_code || ""}
+                                {t("المجموع قبل الخصم")}: {moneyTextOf(field(item, "subtotal"))}
+                                {" · "}{t("الخصم")}: {Math.min(100, Math.max(0, finiteOf(field(item, "counter_discount_percent") ?? field(item, "discount_percent"), 0)))}٪
+                                {" · "}{t("الإجمالي المتفق عليه")}: {moneyTextOf(field(item, "total"))} {textOf(field(item, "currency_code"), 12)}
                             </Text>
-                            {item.message
-                                ? <Text style={s.body}>{item.message}</Text>
+                            {textOf(field(item, "message"), 500)
+                                ? <Text style={s.body}>{textOf(field(item, "message"), 500)}</Text>
                                 : null}
-                            {item.status === "pending"
-                                && item.role === "seller" && (
+                            {field(item, "status") === "pending"
+                                && field(item, "role") === "seller" && (
                                 <View style={s.counterRow}>
                                     <TextInput
-                                        value={counterPct[item.id] || ""}
+                                        value={textOf(field(counterPct, idOf(field(item, "id"))), 6)}
                                         onChangeText={(v) => setCounterPct(
-                                            (prev) => ({ ...prev,
-                                                [item.id]: v }))}
+                                            (prev) => ({ ...plainCopyOf(prev),
+                                                [idOf(field(item, "id"))]: textOf(v, 6) }))}
+                                        maxLength={6}
+                                        accessibilityLabel={t("نسبة الخصم المضادة ٪")}
                                         keyboardType="numeric"
                                         placeholder={t("نسبة الخصم المضادة ٪")}
                                         style={[s.input, { flex: 1 }]} />
-                                    {btn(t("عرض مضاد"), () => act(item.id, () => api.post(`/bundle-offers/${item.id}/respond`, { action: "counter",
+                                    {btn(t("عرض مضاد"), () => act(idOf(field(item, "id")), () => api.post(`/bundle-offers/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "counter",
                                           counter_discount_percent:
-                                              Number(counterPct[item.id]) })),
-                                        false, item.id)}
+                                              Math.min(100, Math.max(0, finiteOf(field(counterPct, idOf(field(item, "id"))), 0))) })),
+                                        false, idOf(field(item, "id")))}
                                 </View>
                             )}
                         </View>,
                         [
-                            ...(item.status === "pending"
-                                && item.role === "seller" ? [
-                                btn(t("قبول الحزمة"), () => act(item.id, () => api.post(`/bundle-offers/${item.id}/respond`, { action: "accept" })), true, item.id),
-                                btn(t("رفض"), () => act(item.id, () => api.post(`/bundle-offers/${item.id}/respond`, { action: "reject" })), false, item.id),
+                            ...(field(item, "status") === "pending"
+                                && field(item, "role") === "seller" ? [
+                                btn(t("قبول الحزمة"), () => act(idOf(field(item, "id")), () => api.post(`/bundle-offers/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "accept" })), true, idOf(field(item, "id"))),
+                                btn(t("رفض"), () => act(idOf(field(item, "id")), () => api.post(`/bundle-offers/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "reject" })), false, idOf(field(item, "id"))),
                             ] : []),
-                            ...(item.status === "countered"
-                                && item.role === "buyer" ? [
-                                btn(t("قبول العرض المضاد"), () => act(item.id, () => api.post(`/bundle-offers/${item.id}/respond`, { action: "accept" })), true, item.id),
-                                btn(t("رفض"), () => act(item.id, () => api.post(`/bundle-offers/${item.id}/respond`, { action: "reject" })), false, item.id),
+                            ...(field(item, "status") === "countered"
+                                && field(item, "role") === "buyer" ? [
+                                btn(t("قبول العرض المضاد"), () => act(idOf(field(item, "id")), () => api.post(`/bundle-offers/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "accept" })), true, idOf(field(item, "id"))),
+                                btn(t("رفض"), () => act(idOf(field(item, "id")), () => api.post(`/bundle-offers/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "reject" })), false, idOf(field(item, "id"))),
                             ] : []),
-                            ...(["pending", "countered"].includes(item.status)
-                                && item.role === "buyer" ? [
-                                btn(t("إلغاء العرض"), () => act(item.id, () => api.post(`/bundle-offers/${item.id}/respond`, { action: "cancel" })), false, item.id),
+                            ...(["pending", "countered"].includes(field(item, "status"))
+                                && field(item, "role") === "buyer" ? [
+                                btn(t("إلغاء العرض"), () => act(idOf(field(item, "id")), () => api.post(`/bundle-offers/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "cancel" })), false, idOf(field(item, "id"))),
                             ] : []),
                         ],
                     ))}
-                    {tab === "reservations" && items.map((item) => card(
-                        item, item.listing_title,
-                        t(labelOf(RESERVATION_STATUS_LABELS,
-                            item.status) || ""),
+                    {tab === "reservations" && rowsOf(items).map((item) => card(
+                        item, textOf(field(item, "listing_title"), 300),
+                        t(labelTextOf(RESERVATION_STATUS_LABELS, field(item, "status"))),
                         <View>
                             <Text style={s.body}>
-                                {t("مدة الحجز")}: {item.hold_hours} {t("ساعة")}
-                                {item.expires_at
-                                    ? ` · ${t("ينتهي")}: ${new Date(item.expires_at).toLocaleString()}`
+                                {t("مدة الحجز")}: {countOf(field(item, "hold_hours"))} {t("ساعة")}
+                                {dateTextOf(field(item, "expires_at"))
+                                    ? ` · ${t("ينتهي")}: ${dateTextOf(field(item, "expires_at"))}`
                                     : ""}
                             </Text>
-                            {item.message
-                                ? <Text style={s.body}>{item.message}</Text>
+                            {textOf(field(item, "message"), 500)
+                                ? <Text style={s.body}>{textOf(field(item, "message"), 500)}</Text>
                                 : null}
                         </View>,
                         [
-                            btn(t("عرض الإعلان"), () => navigation.navigate(
+                            btn(t("عرض الإعلان"), () => navTo(
                                 "ListingDetail",
-                                { id: item.listing_id }), false, item.id),
-                            ...(item.status === "requested"
-                                && item.role === "seller" ? [
-                                btn(t("قبول الحجز"), () => act(item.id, () => api.post(`/reservations/${item.id}/respond`, { action: "accept" })), true, item.id),
-                                btn(t("رفض"), () => act(item.id, () => api.post(`/reservations/${item.id}/respond`, { action: "reject" })), false, item.id),
+                                { id: idOf(field(item, "listing_id")) }), false, idOf(field(item, "id"))),
+                            ...(field(item, "status") === "requested"
+                                && field(item, "role") === "seller" ? [
+                                btn(t("قبول الحجز"), () => act(idOf(field(item, "id")), () => api.post(`/reservations/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "accept" })), true, idOf(field(item, "id"))),
+                                btn(t("رفض"), () => act(idOf(field(item, "id")), () => api.post(`/reservations/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "reject" })), false, idOf(field(item, "id"))),
                             ] : []),
-                            ...(item.status === "reserved"
-                                && item.role === "seller" ? [
-                                btn(t("اكتملت الصفقة"), () => act(item.id, () => api.post(`/reservations/${item.id}/respond`, { action: "complete" })), true, item.id),
-                                btn(t("تحرير الحجز"), () => act(item.id, () => api.post(`/reservations/${item.id}/respond`, { action: "release" })), false, item.id),
+                            ...(field(item, "status") === "reserved"
+                                && field(item, "role") === "seller" ? [
+                                btn(t("اكتملت الصفقة"), () => act(idOf(field(item, "id")), () => api.post(`/reservations/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "complete" })), true, idOf(field(item, "id"))),
+                                btn(t("تحرير الحجز"), () => act(idOf(field(item, "id")), () => api.post(`/reservations/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "release" })), false, idOf(field(item, "id"))),
                             ] : []),
-                            ...(["requested", "reserved"].includes(item.status)
-                                && item.role === "buyer" ? [
-                                btn(t("إلغاء الحجز"), () => act(item.id, () => api.post(`/reservations/${item.id}/respond`, { action: "cancel" })), false, item.id),
+                            ...(["requested", "reserved"].includes(field(item, "status"))
+                                && field(item, "role") === "buyer" ? [
+                                btn(t("إلغاء الحجز"), () => act(idOf(field(item, "id")), () => api.post(`/reservations/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "cancel" })), false, idOf(field(item, "id"))),
                             ] : []),
                         ],
                     ))}
-                    {tab === "rentals" && items.map((item) => card(
-                        item, item.listing_title,
-                        t(labelOf(RENTAL_STATUS_LABELS,
-                            item.status) || ""),
+                    {tab === "rentals" && rowsOf(items).map((item) => card(
+                        item, textOf(field(item, "listing_title"), 300),
+                        t(labelTextOf(RENTAL_STATUS_LABELS, field(item, "status"))),
                         <View>
                             <Text style={s.body}>
-                                {item.start_date} ← {item.end_date}
-                                {" · "}{item.days} {t("يوم")}
-                                {" · "}{t("الإجمالي التقديري")}: {Number(item.total_estimate).toLocaleString()} {item.currency_code || ""}
+                                {dateTextOf(field(item, "start_date"))} ← {dateTextOf(field(item, "end_date"))}
+                                {" · "}{countOf(field(item, "days"))} {t("يوم")}
+                                {" · "}{t("الإجمالي التقديري")}: {moneyTextOf(field(item, "total_estimate"))} {textOf(field(item, "currency_code"), 12)}
                             </Text>
                             <Text style={s.body}>
-                                {t("التسليم بالصور")}: {item.handover?.mine_confirmed ? t("أكّدت") : t("لم تؤكد بعد")}
-                                {" / "}{item.handover?.other_confirmed ? t("أكّد الطرف الآخر") : t("بانتظار الطرف الآخر")}
-                                {" · "}{t("الإرجاع بالصور")}: {item.return?.mine_confirmed ? t("أكّدت") : t("لم تؤكد بعد")}
-                                {" / "}{item.return?.other_confirmed ? t("أكّد الطرف الآخر") : t("بانتظار الطرف الآخر")}
+                                {t("التسليم بالصور")}: {field(field(item, "handover"), "mine_confirmed") === true ? t("أكّدت") : t("لم تؤكد بعد")}
+                                {" / "}{field(field(item, "handover"), "other_confirmed") === true ? t("أكّد الطرف الآخر") : t("بانتظار الطرف الآخر")}
+                                {" · "}{t("الإرجاع بالصور")}: {field(field(item, "return"), "mine_confirmed") === true ? t("أكّدت") : t("لم تؤكد بعد")}
+                                {" / "}{field(field(item, "return"), "other_confirmed") === true ? t("أكّد الطرف الآخر") : t("بانتظار الطرف الآخر")}
                             </Text>
                             {["accepted", "handover_pending", "active",
-                              "return_pending"].includes(item.status) && (
+                              "return_pending"].includes(field(item, "status")) && (
                                 <View>
                                     <View style={s.titleRow}>
                                         <Camera size={14}
-                                            color={colors.primary} />
+                                            color={safeColors.primary} />
                                         <Text style={s.label}>
                                             {t("روابط صور الحالة (رابط في كل سطر)")}
                                         </Text>
                                     </View>
-                                    <TextInput multiline
-                                        value={photoUrls[item.id] || ""}
+                                    <TextInput multiline maxLength={10000}
+                                        value={textOf(field(photoUrls, idOf(field(item, "id"))), 10000)}
                                         onChangeText={(v) => setPhotoUrls(
-                                            (prev) => ({ ...prev,
-                                                [item.id]: v }))}
+                                            (prev) => ({ ...plainCopyOf(prev),
+                                                [idOf(field(item, "id"))]: textOf(v, 10000) }))}
+                                        accessibilityLabel={t("روابط صور الحالة (رابط في كل سطر)")}
                                         placeholder="https://…"
                                         style={s.input} />
                                     <View style={s.actionsRow}>
                                         {["accepted", "handover_pending"]
-                                            .includes(item.status)
-                                            && !item.handover?.mine_confirmed
+                                            .includes(field(item, "status"))
+                                            && field(field(item, "handover"), "mine_confirmed") !== true
                                             && btn(t("تأكيد التسليم بالصور"),
                                                 () => photoStep(item, "handover"),
-                                                true, item.id)}
+                                                true, idOf(field(item, "id")))}
                                         {["active", "return_pending"]
-                                            .includes(item.status)
-                                            && !item.return?.mine_confirmed
+                                            .includes(field(item, "status"))
+                                            && field(field(item, "return"), "mine_confirmed") !== true
                                             && btn(t("تأكيد الإرجاع بالصور"),
                                                 () => photoStep(item, "return"),
-                                                true, item.id)}
+                                                true, idOf(field(item, "id")))}
                                     </View>
                                 </View>
                             )}
                         </View>,
                         [
-                            btn(t("عرض الإعلان"), () => navigation.navigate(
+                            btn(t("عرض الإعلان"), () => navTo(
                                 "ListingDetail",
-                                { id: item.listing_id }), false, item.id),
-                            ...(item.status === "requested"
-                                && item.role === "owner" ? [
-                                btn(t("قبول الإيجار"), () => act(item.id, () => api.post(`/rental-requests/${item.id}/respond`, { action: "accept" })), true, item.id),
-                                btn(t("رفض"), () => act(item.id, () => api.post(`/rental-requests/${item.id}/respond`, { action: "reject" })), false, item.id),
+                                { id: idOf(field(item, "listing_id")) }), false, idOf(field(item, "id"))),
+                            ...(field(item, "status") === "requested"
+                                && field(item, "role") === "owner" ? [
+                                btn(t("قبول الإيجار"), () => act(idOf(field(item, "id")), () => api.post(`/rental-requests/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "accept" })), true, idOf(field(item, "id"))),
+                                btn(t("رفض"), () => act(idOf(field(item, "id")), () => api.post(`/rental-requests/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "reject" })), false, idOf(field(item, "id"))),
                             ] : []),
-                            ...(["requested", "accepted"].includes(item.status)
-                                && (item.role === "renter"
-                                    || item.status === "accepted") ? [
-                                btn(t("إلغاء"), () => act(item.id, () => api.post(`/rental-requests/${item.id}/respond`, { action: "cancel" })), false, item.id),
+                            ...(["requested", "accepted"].includes(field(item, "status"))
+                                && (field(item, "role") === "renter"
+                                    || field(item, "status") === "accepted") ? [
+                                btn(t("إلغاء"), () => act(idOf(field(item, "id")), () => api.post(`/rental-requests/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "cancel" })), false, idOf(field(item, "id"))),
                             ] : []),
                         ],
                     ))}
-                    {tab === "deals" && items.map((item) => card(
-                        item, item.listing_title,
-                        t(labelOf(DEAL_STATUS_LABELS, item.status) || ""),
+                    {tab === "deals" && rowsOf(items).map((item) => card(
+                        item, textOf(field(item, "listing_title"), 300),
+                        t(labelTextOf(DEAL_STATUS_LABELS, field(item, "status"))),
                         <Text style={s.body}>
-                            {t("السعر النهائي")}: {Number(item.final_price).toLocaleString()} {item.currency_code || ""}
-                            {item.public_display
+                            {t("السعر النهائي")}: {moneyTextOf(field(item, "final_price"))} {textOf(field(item, "currency_code"), 12)}
+                            {field(item, "public_display") === true
                                 ? ` · ${t("معروض علنًا بموافقة الطرفين")}` : ""}
                         </Text>,
                         [
-                            btn(t("عرض الإعلان"), () => navigation.navigate(
+                            btn(t("عرض الإعلان"), () => navTo(
                                 "ListingDetail",
-                                { id: item.listing_id }), false, item.id),
-                            ...(item.status === "pending"
-                                && item.initiator_id !== user?.id ? [
-                                btn(t("تأكيد نفس السعر"), () => act(item.id, () => api.post(`/deal-confirmations/${item.id}/respond`, { action: "confirm",
-                                      final_price: item.final_price,
+                                { id: idOf(field(item, "listing_id")) }), false, idOf(field(item, "id"))),
+                            ...(field(item, "status") === "pending"
+                                && !!userId && idOf(field(item, "initiator_id")) !== userId ? [
+                                btn(t("تأكيد نفس السعر"), () => act(idOf(field(item, "id")), () => api.post(`/deal-confirmations/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "confirm",
+                                      final_price: Math.min(1e12, Math.max(0, finiteOf(field(item, "final_price"), 0))),
                                       consent_public: true })),
-                                    true, item.id),
-                                btn(t("رفض"), () => act(item.id, () => api.post(`/deal-confirmations/${item.id}/respond`, { action: "reject" })), false, item.id),
+                                    true, idOf(field(item, "id"))),
+                                btn(t("رفض"), () => act(idOf(field(item, "id")), () => api.post(`/deal-confirmations/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "reject" })), false, idOf(field(item, "id"))),
                             ] : []),
-                            ...(item.status === "pending"
-                                && item.initiator_id === user?.id ? [
-                                btn(t("إلغاء التأكيد"), () => act(item.id, () => api.post(`/deal-confirmations/${item.id}/respond`, { action: "cancel" })), false, item.id),
+                            ...(field(item, "status") === "pending"
+                                && !!userId && idOf(field(item, "initiator_id")) === userId ? [
+                                btn(t("إلغاء التأكيد"), () => act(idOf(field(item, "id")), () => api.post(`/deal-confirmations/${encodeURIComponent(idOf(field(item, "id")))}/respond`, { action: "cancel" })), false, idOf(field(item, "id"))),
                             ] : []),
                         ],
                     ))}
@@ -496,12 +686,12 @@ export function AdjacentScreen({ navigation, route }) {
                     <View style={s.actionsRow}>
                         {btn(t("عرض"), loadHistory, true, "history")}
                     </View>
-                    {history && (history.available ? (
+                    {history && (field(history, "available") === true ? (
                         <Text style={s.body}>
-                            {t("الوسيط")}: {Number(history.aggregate.median).toLocaleString()}
-                            {" · "}{t("النطاق الأوسط")}: {Number(history.aggregate.p25).toLocaleString()}
-                            –{Number(history.aggregate.p75).toLocaleString()}
-                            {" · "}{history.aggregate.samples} {t("صفقة مؤكدة")}
+                            {t("الوسيط")}: {moneyTextOf(field(plainCopyOf(field(history, "aggregate")), "median"))}
+                            {" · "}{t("النطاق الأوسط")}: {moneyTextOf(field(plainCopyOf(field(history, "aggregate")), "p25"))}
+                            –{moneyTextOf(field(plainCopyOf(field(history, "aggregate")), "p75"))}
+                            {" · "}{countOf(field(plainCopyOf(field(history, "aggregate")), "samples"))} {t("صفقة مؤكدة")}
                         </Text>
                     ) : (
                         <Text style={s.body}>
@@ -514,20 +704,20 @@ export function AdjacentScreen({ navigation, route }) {
             {tab === "vacation" && user && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <Palmtree size={18} color={colors.primary} />
+                        <Palmtree size={18} color={safeColors.primary} />
                         <Text style={s.cardTitle}>{t("وضع الإجازة")}</Text>
                     </View>
                     <Text style={s.body}>
                         {t("يوقف إعلاناتك النشطة في دولتك الحالية (عدا المزادات المباشرة) ويصمت الإشعارات غير الأساسية حتى موعد عودتك، ثم تعود تلقائيًا.")}
                     </Text>
-                    {vacation?.active ? (
+                    {field(vacation, "active") === true ? (
                         <View>
                             <Text style={s.body}>
-                                {t("مفعّل حتى")}: {new Date(vacation.ends_at).toLocaleString()}
-                                {" · "}{t("إعلانات موقوفة")}: {vacation.paused_listings}
+                                {t("مفعّل حتى")}: {dateTextOf(field(vacation, "ends_at"))}
+                                {" · "}{t("إعلانات موقوفة")}: {countOf(field(vacation, "paused_listings"))}
                             </Text>
-                            {vacation.message
-                                ? <Text style={s.body}>{vacation.message}</Text>
+                            {textOf(field(vacation, "message"), 500)
+                                ? <Text style={s.body}>{textOf(field(vacation, "message"), 500)}</Text>
                                 : null}
                             <View style={s.actionsRow}>
                                 {btn(t("إنهاء الإجازة الآن واستئناف الإعلانات"),
@@ -538,18 +728,24 @@ export function AdjacentScreen({ navigation, route }) {
                         <View>
                             <Text style={s.label}>
                                 {t("مدة الإجازة (أيام)")}</Text>
-                            <TextInput value={vacDays}
-                                onChangeText={setVacDays}
+                            <TextInput value={textOf(vacDays, 3)}
+                                onChangeText={(v) => setVacDays(textOf(v, 3))}
+                                maxLength={3}
+                                accessibilityLabel={t("مدة الإجازة (أيام)")}
                                 keyboardType="numeric" style={s.input} />
                             <Text style={s.label}>
                                 {t("رسالة للزوار (اختياري)")}</Text>
-                            <TextInput value={vacMessage}
-                                onChangeText={setVacMessage}
+                            <TextInput value={textOf(vacMessage, 200)}
+                                onChangeText={(v) => setVacMessage(textOf(v, 200))}
+                                accessibilityLabel={t("رسالة للزوار (اختياري)")}
                                 maxLength={200} style={s.input}
                                 placeholder={t("في إجازة — أرد عند العودة")} />
                             <TouchableOpacity style={s.checkRow}
+                                accessibilityRole="checkbox"
+                                accessibilityLabel={t("إيقاف الإشعارات غير الأساسية أثناء الإجازة")}
+                                accessibilityState={{ checked: vacPauseNotifs === true }}
                                 onPress={() => setVacPauseNotifs(
-                                    (v) => !v)}>
+                                    (v) => v !== true)}>
                                 <Text style={s.checkMark}>
                                     {vacPauseNotifs ? "☑" : "☐"}</Text>
                                 <Text style={[s.body, { flex: 1 }]}>
@@ -581,18 +777,19 @@ export function AdjacentScreen({ navigation, route }) {
                             {btn(t("ابحث عن مطابقات"), loadMatches,
                                 true, "matches")}
                         </View>
-                        {matchItems && (matchItems.length === 0 ? (
+                        {matchItems && (rowsOf(matchItems).length === 0 ? (
                             <Text style={s.body}>
                                 {t("لا مطابقات بعد — انشر إعلان مقايضة ليجدك الآخرون.")}
                             </Text>
-                        ) : matchItems.map((item) => (
-                            <View key={item.id}>
+                        ) : rowsOf(matchItems).map((item, itemIndex) => (
+                            <View key={idOf(field(item, "id")) || `match-${itemIndex}`}>
                                 <ListingCard listing={item}
                                     navigation={navigation} />
                                 <Text style={s.body}>
-                                    {(item.match_reasons || [])
-                                        .map((r) => t(labelOf(
-                                            MATCH_REASON_LABELS, r) || ""))
+                                    {(Array.isArray(field(item, "match_reasons"))
+                                        ? field(item, "match_reasons").slice(0, 10) : [])
+                                        .map((r) => t(labelTextOf(
+                                            MATCH_REASON_LABELS, r)))
                                         .filter(Boolean).join(" · ")}
                                 </Text>
                             </View>
@@ -601,12 +798,12 @@ export function AdjacentScreen({ navigation, route }) {
                     <Text style={[s.cardTitle, { marginTop: 16 }]}>
                         {t("أحدث إعلانات المقايضة")}</Text>
                     {barterItems === null ? (
-                        <ActivityIndicator color={colors.primary} />
-                    ) : barterItems.length === 0 ? (
+                        <ActivityIndicator color={safeColors.primary} />
+                    ) : rowsOf(barterItems).length === 0 ? (
                         <Text style={s.body}>
                             {t("لا إعلانات مقايضة بعد في دولتك")}</Text>
-                    ) : barterItems.map((item) => (
-                        <ListingCard key={item.id} listing={item}
+                    ) : rowsOf(barterItems).map((item, itemIndex) => (
+                        <ListingCard key={idOf(field(item, "id")) || `barter-${itemIndex}`} listing={item}
                             navigation={navigation} />
                     ))}
                 </View>
@@ -616,57 +813,57 @@ export function AdjacentScreen({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.bg },
+    screen: { flex: 1, backgroundColor: safeColors.bg },
     content: { padding: 16, paddingBottom: 48 },
-    h1: { fontSize: 20, fontWeight: "900", color: colors.text },
-    body: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
+    h1: { fontSize: 20, fontWeight: "900", color: safeColors.text },
+    body: { fontSize: 13, color: safeColors.textMuted, marginTop: 4 },
     label: {
-        fontSize: 13, fontWeight: "800", color: colors.text,
+        fontSize: 13, fontWeight: "800", color: safeColors.text,
         marginTop: 10, marginBottom: 4,
     },
     chipsRow: { gap: 8, paddingVertical: 10 },
     chip: {
-        borderWidth: 1, borderColor: colors.border,
-        borderRadius: radius.full, paddingHorizontal: 14,
+        borderWidth: 1, borderColor: safeColors.border,
+        borderRadius: safeRadius.full, paddingHorizontal: 14,
         paddingVertical: 9, minHeight: 44, justifyContent: "center",
-        backgroundColor: colors.surface,
+        backgroundColor: safeColors.surface,
     },
-    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-    chipText: { fontSize: 13, fontWeight: "800", color: colors.text },
-    chipTextActive: { color: colors.primaryFg },
+    chipActive: { backgroundColor: safeColors.primary, borderColor: safeColors.primary },
+    chipText: { fontSize: 13, fontWeight: "800", color: safeColors.text },
+    chipTextActive: { color: safeColors.primaryFg },
     card: {
-        backgroundColor: colors.surface, borderWidth: 1,
-        borderColor: colors.border, borderRadius: radius.lg,
+        backgroundColor: safeColors.surface, borderWidth: 1,
+        borderColor: safeColors.border, borderRadius: safeRadius.lg,
         padding: 14, marginTop: 12,
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    cardTitle: { fontSize: 15, fontWeight: "900", color: colors.text },
+    cardTitle: { fontSize: 15, fontWeight: "900", color: safeColors.text },
     statusPill: {
-        fontSize: 11, fontWeight: "900", color: colors.primary,
-        backgroundColor: colors.surfaceElevated, borderRadius: radius.full,
+        fontSize: 11, fontWeight: "900", color: safeColors.primary,
+        backgroundColor: safeColors.surfaceElevated, borderRadius: safeRadius.full,
         paddingHorizontal: 8, paddingVertical: 3, overflow: "hidden",
     },
     actionsRow: {
         flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10,
     },
     btn: {
-        borderWidth: 1, borderColor: colors.border,
-        borderRadius: radius.md, paddingHorizontal: 14,
+        borderWidth: 1, borderColor: safeColors.border,
+        borderRadius: safeRadius.md, paddingHorizontal: 14,
         paddingVertical: 10, minHeight: 44, justifyContent: "center",
     },
-    btnText: { fontSize: 13, fontWeight: "800", color: colors.text },
+    btnText: { fontSize: 13, fontWeight: "800", color: safeColors.text },
     primaryBtn: {
-        backgroundColor: colors.primary, borderRadius: radius.md,
+        backgroundColor: safeColors.primary, borderRadius: safeRadius.md,
         paddingHorizontal: 14, paddingVertical: 10, minHeight: 44,
         justifyContent: "center",
     },
     primaryBtnText: {
-        fontSize: 13, fontWeight: "900", color: colors.primaryFg,
+        fontSize: 13, fontWeight: "900", color: safeColors.primaryFg,
     },
     input: {
-        backgroundColor: colors.surfaceElevated, borderWidth: 1,
-        borderColor: colors.border, borderRadius: radius.md,
-        paddingHorizontal: 12, paddingVertical: 10, color: colors.text,
+        backgroundColor: safeColors.surfaceElevated, borderWidth: 1,
+        borderColor: safeColors.border, borderRadius: safeRadius.md,
+        paddingHorizontal: 12, paddingVertical: 10, color: safeColors.text,
     },
     counterRow: {
         flexDirection: "row", gap: 8, marginTop: 10,
@@ -676,5 +873,5 @@ const s = StyleSheet.create({
         flexDirection: "row", alignItems: "center", gap: 8,
         paddingVertical: 8,
     },
-    checkMark: { fontSize: 18, color: colors.primary },
+    checkMark: { fontSize: 18, color: safeColors.primary },
 });

@@ -46,20 +46,99 @@ import { trackEvent, getAnalyticsIds } from "../analytics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { guestGate, createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
 import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
+// --- watch-0457 hardening helpers (correct-data behaviour preserved) ---
+const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const arrOf = (v) => (Array.isArray(v) ? v : []);
+const textOf = (v, cap = 200) => (typeof v === "string" || typeof v === "number"
+  ? String(v).replace(/[\u0000-\u001F\u007F]/g, " ").slice(0, cap) : "");
+const finiteOf = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const clampOf = (v, lo, hi) => Math.min(hi, Math.max(lo, finiteOf(v, lo)));
+const countOf = (v) => Math.round(clampOf(v, 0, 1000000000));
+const pctOf = (v) => Math.round(clampOf(v, 0, 100));
+const moneyOf = (v) => { const n = Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 1000000000000) : null; };
+const idOf = (v) => { const s = textOf(v, 128).trim(); return s && !/[\s/\\?#]/.test(s) ? s : ""; };
+const encId = (v) => encodeURIComponent(idOf(v));
+const langOf = (v) => (["ar","en","fr","tr","hi","ur","bn","auto"].includes(v) ? v : "ar"); // language whitelist
+const dateTextOf = (v) => { // invalid date: no display
+  if (!v) return ""; const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString();
+};
+const rowsOf = (v, key = "id") => { // non-array/null-row/duplicate/missing-id sanitization
+  const seen = new Set(); const out = [];
+  for (const row of arrOf(v)) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const k = idOf(row[key]);
+    if (!k || seen.has(k)) continue; seen.add(k);
+    out.push(row); if (out.length >= 500) break;
+  }
+  return out;
+};
+const stringsOf = (v, cap = 128) => { // deduped capped string list
+  const seen = new Set(); const out = [];
+  for (const x of arrOf(v)) { const s = textOf(x, cap).trim();
+    if (s && !seen.has(s)) { seen.add(s); out.push(s); } if (out.length >= 100) break; }
+  return out;
+};
+const tOf = (fn) => (typeof fn === "function"
+  ? (s) => { try { const r = fn(s); return typeof r === "string" ? r : textOf(s, 500); } catch { return textOf(s, 500); } }
+  : (s) => textOf(s, 500));
+const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
+const labelOf = (map, key, fallback = "") => // whitelist: unknown never rendered raw
+  (Object.prototype.hasOwnProperty.call(recOf(map), key) ? textOf(map[key], 200) : fallback);
+const paletteOf = (p) => ({ bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
+  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
+  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryHover: "#0F766E",
+  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
+  success: "#059669", ...recOf(p) });
+const insetsOf = (v) => { const r = recOf(v); return {
+  top: clampOf(r.top, 0, 200), bottom: clampOf(r.bottom, 0, 200),
+  left: clampOf(r.left, 0, 200), right: clampOf(r.right, 0, 200) }; };
+const safeParse = (v, fallback) => { // corrupt storage: fallback, never throw
+  try { const r = JSON.parse(textOf(v, 2000000) || "null"); return r ?? fallback; }
+  catch { return fallback; }
+};
+const detailOf = (e) => textOf(recOf(recOf(recOf(e).response).data).detail, 500); // safe error, no raw e.response
+const detailRecOf = (e) => recOf(recOf(recOf(recOf(e).response).data).detail);
+const statusOf = (e) => countOf(recOf(recOf(e).response).status);
+const urlOf = (v) => { // scheme whitelist: unknown never opened raw
+  const u = textOf(v, 2048).trim();
+  return /^(https?:\/\/|tel:|mailto:)/i.test(u) ? u : "";
+};
+const safeOpen = (linking, v) => {
+  const u = urlOf(v); if (!u) return Promise.resolve(false);
+  try { return Promise.resolve(linking?.openURL?.(u)).then(() => true).catch(() => false); }
+  catch { return Promise.resolve(false); }
+};
+// double-tap guard: same action key inside the window is dropped
+const lastTapAt = new Map();
+const tapGuard = (key, ms = 600) => {
+  const now = Date.now();
+  if (now - (lastTapAt.get(key) || 0) < ms) return false;
+  lastTapAt.set(key, now); return true;
+};
+let lastNavAt = 0; let lastNavKey = "";
+const goNav = (navigation, route, params) => { // route whitelist + double-tap nav guard
+  if (!NAV_ROUTES.includes(route)) return;
+  const now = Date.now(); const k = route + JSON.stringify(recOf(params));
+  if (k === lastNavKey && now - lastNavAt < 600) return;
+  lastNavKey = k; lastNavAt = now;
+  try { navigation?.navigate?.(route, params); } catch {}
+};
+
+const NAV_ROUTES = ["Main", "Login", "Chat", "Post", "StaticPage", "SellerProfile", "Viewings"];
+const safeRadius = { sm: 6, md: 10, lg: 14, xl: 20, full: 999, ...recOf(recOf(theme).radius) };
+
 export default function ListingDetailScreen({
   route,
   navigation
 }) {
-  const { t, lang } = useI18n();
-  const { palette } = useThemeMode();
+  const i18n = recOf(useI18n()); const t = tOf(i18n.t); const lang = langOf(i18n.lang);
+  const palette = paletteOf(recOf(useThemeMode()).palette);
   const styles = makeStyles(palette);
-  const {
-    id
-  } = route.params || {};
-  const {
-    user
-  } = useAuth();
-  const insets = useSafeAreaInsets();
+  const id = idOf(recOf(recOf(route).params).id); // missing-id: no action
+  const user = recOf(useAuth()).user || null;
+  const insets = insetsOf(useSafeAreaInsets());
 
   // Tell the parent tab navigator to hide the floating tab bar so it never
   // overlaps the sticky bottom CTA on this screen. Restored on blur.
@@ -115,7 +194,7 @@ export default function ListingDetailScreen({
   const viewedListingId = useRef(null);
   const [commentsY, setCommentsY] = useState(null);
   const [questionsY, setQuestionsY] = useState(null);
-  const { width: SCREEN_W } = useWindowDimensions();
+  const SCREEN_W = clampOf(recOf(useWindowDimensions()).width, 0, 10000);
   useEffect(() => {
     setRevealedPhone("");
     setNumberShown(false);
@@ -128,9 +207,9 @@ export default function ListingDetailScreen({
         // them in one Promise.all kept the whole detail screen (and its
         // back button) behind the slowest auxiliary request, up to the
         // 20-second API timeout per leg.
-        const l = await api.get(`/listings/${id}`, { params: { lang } });
+        const l = await api.get(`/listings/${encId(id)}`, { params: { lang } });
         setLoadError(false);
-        setListing(l.data);
+        setListing(recOf(l.data));
         // Language changes reload only the localized copy; they are not new
         // listing views and must not inflate analytics or view counters.
         const firstLocalizedLoad = viewedListingId.current !== l.data.id;
@@ -138,12 +217,12 @@ export default function ListingDetailScreen({
           viewedListingId.current = l.data.id;
           trackEvent("listing_view", { listing_id: l.data.id, category: l.data.category, country_code: l.data.country_code });
         }
-        api.get(`/listings/${id}/similar`).then(({ data }) => setSimilar(Array.isArray(data) ? data : [])).catch(() => setSimilar([]));
-        api.get(`/ai/price-badge/${id}`).then(({ data }) => setBadge(data)).catch(() => setBadge(null));
-        api.get(`/listings/${id}/comments`).then(({ data }) => setComments(Array.isArray(data) ? data : (data?.items || []))).catch(() => setCommentError(t("تعذر تحميل التعليقات")));
+        api.get(`/listings/${encId(id)}/similar`).then(({ data }) => setSimilar(rowsOf(data))).catch(() => setSimilar([]));
+        api.get(`/ai/price-badge/${encId(id)}`).then(({ data }) => setBadge(recOf(data))).catch(() => setBadge(null));
+        api.get(`/listings/${encId(id)}/comments`).then(({ data }) => setComments(rowsOf(Array.isArray(data) ? data : recOf(data).items))).catch(() => setCommentError(t("تعذر تحميل التعليقات")));
         // Fire-and-forget only on the first load; switching language must not
         // generate an additional recent-view event.
-        if (firstLocalizedLoad) api.post(`/listings/${id}/view`).catch(() => {});
+        if (firstLocalizedLoad) api.post(`/listings/${encId(id)}/view`).catch(() => {});
       } catch {
         // Stay on screen with a retry instead of alert-and-goBack: the
         // user keeps context and can retry or leave via the back button.
@@ -158,10 +237,10 @@ export default function ListingDetailScreen({
     // Taxonomy definition localized + dialect-scoped to the listing's
     // own country, for the spec table (1H).
     api.get("/meta/categories", { params: { lang, country_code: listing.country_code } })
-      .then(({ data }) => { if (active) setCategories(Array.isArray(data) ? data : []); })
+      .then(({ data }) => { if (active) setCategories(rowsOf(data, "key")); })
       .catch(() => { if (active) setCategories([]); });
-    api.get(`/listings/${listing.id}/neighbors`, { params: { country_code: listing.country_code } })
-      .then(({ data }) => { if (active) setNeighbors(data); })
+    api.get(`/listings/${encId(listing.id)}/neighbors`, { params: { country_code: listing.country_code } })
+      .then(({ data }) => { if (active) setNeighbors(recOf(data)); })
       .catch(() => { if (active) setNeighbors(null); });
     return () => { active = false; };
   }, [listing?.id, listing?.country_code, lang]);
@@ -170,7 +249,7 @@ export default function ListingDetailScreen({
     if (!user || !listing?.id || user.id !== listing.user_id) return;
     let active = true;
     api.get("/economy/config").then(({ data }) => {
-      if (active) setBoostProducts(Array.isArray(data?.boost_products) ? data.boost_products : []);
+      if (active) setBoostProducts(rowsOf(recOf(data).boost_products));
     }).catch(() => { if (active) setBoostProducts([]); });
     return () => { active = false; };
   }, [listing?.id, listing?.user_id, user?.id]);
@@ -180,34 +259,34 @@ export default function ListingDetailScreen({
   // idempotent per visitor; the ref dedupes re-renders.
   const shareOpenedRef = useRef(null);
   useEffect(() => {
-    const shareId = route.params?.share || route.params?.share_id;
+    const shareId = recOf(recOf(route).params)?.share || recOf(recOf(route).params)?.share_id;
     if (!shareId || shareOpenedRef.current === shareId) return;
     shareOpenedRef.current = shareId;
     (async () => {
       try {
         const ids = await getAnalyticsIds();
-        await api.post(`/shares/${shareId}/open`, { ...ids, platform: "mobile" });
+        await api.post(`/shares/${encId(shareId)}/open`, { ...ids, platform: "mobile" });
       } catch (_) {}
     })();
-  }, [route.params?.share, route.params?.share_id]);
+  }, [recOf(recOf(route).params)?.share, recOf(recOf(route).params)?.share_id]);
 
   useEffect(() => {
-    if (route.params?.focus !== "questions" || questionsY == null || !listing) return;
+    if (recOf(recOf(route).params)?.focus !== "questions" || questionsY == null || !listing) return;
     const timer = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, questionsY - 24), animated: true }), 120);
     return () => clearTimeout(timer);
-  }, [route.params?.focus, questionsY, listing]);
+  }, [recOf(recOf(route).params)?.focus, questionsY, listing]);
 
   useEffect(() => {
-    if (route.params?.focus !== "comments" || commentsY == null || !listing) return;
+    if (recOf(recOf(route).params)?.focus !== "comments" || commentsY == null || !listing) return;
     const timer = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, commentsY - 24), animated: true }), 120);
     return () => clearTimeout(timer);
-  }, [route.params?.focus, commentsY, listing]);
+  }, [recOf(recOf(route).params)?.focus, commentsY, listing]);
 
   // Load follow + watch status once we know who the seller is.
   useEffect(() => {
     if (!user || !listing?.seller?.id) return;
     const sellerId = listing.seller.id;
-    api.get(`/sellers/${sellerId}/follow-status`).then(({
+    api.get(`/sellers/${encId(sellerId)}/follow-status`).then(({
       data
     }) => setFollowing(!!data?.following)).catch(() => {});
     api.get("/price-alerts").then(({
@@ -230,7 +309,7 @@ export default function ListingDetailScreen({
     const sellerId = listing?.seller?.id || listing?.user_id;
     if (!sellerId) return undefined;
     let active = true;
-    api.get(`/sellers/${sellerId}/response-time`)
+    api.get(`/sellers/${encId(sellerId)}/response-time`)
       .then(({ data }) => { if (active) setSellerResponseTime(data); })
       .catch(() => { if (active) setSellerResponseTime(null); });
     return () => { active = false; };
@@ -258,7 +337,7 @@ export default function ListingDetailScreen({
   // Back button renders in loading/error states too: a slow or failed
   // load must never trap the user on a screen with no way out.
   const backButton = <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")}
-    onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Main")}
+    onPress={() => navigation.canGoBack() ? navigation.goBack() : goNav(navigation, "Main")}
     style={[styles.backBtn, { top: 10 }]}
     testID="listing-back-btn"
     hitSlop={8}
@@ -302,7 +381,7 @@ export default function ListingDetailScreen({
       if (user) {
         try {
           const clientShareId = `rn_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-          const { data } = await api.post(`/listings/${listing.id}/shares`, { client_share_id: clientShareId, channel: "native" });
+          const { data } = await api.post(`/listings/${encId(listing.id)}/shares`, { client_share_id: clientShareId, channel: "native" });
           if (data?.url) url = new URL(data.url, SITE_URL).toString();
         } catch (_) { /* Share remains available without reward attribution. */ }
       }
@@ -314,35 +393,37 @@ export default function ListingDetailScreen({
     } catch (_) {}
   };
   const toggleFav = async () => {
-    if (!user) { navigation.navigate("Login"); return; }
+    if (!tapGuard("listing-fav")) return; // double-tap guard
+    if (!user) { goNav(navigation, "Login"); return; }
     const previous = fav;
     setFav(!previous);
     try {
-      if (previous) await api.delete(`/favorites/${listing.id}`);
-      else await api.post(`/favorites/${listing.id}`);
+      if (previous) await api.delete(`/favorites/${encId(listing.id)}`);
+      else await api.post(`/favorites/${encId(listing.id)}`);
       setFavoriteCached(user.id, listing.id, !previous);
     } catch (_) { setFav(previous); }
   };
   const refreshComments = async () => {
-    try { const { data } = await api.get(`/listings/${id}/comments`); setComments(Array.isArray(data) ? data : (data?.items || [])); setCommentError(""); }
-    catch (e) { setCommentError(e?.response?.data?.detail || t("تعذر تحميل التعليقات")); }
+    try { const { data } = await api.get(`/listings/${encId(id)}/comments`); setComments(rowsOf(Array.isArray(data) ? data : recOf(data).items)); setCommentError(""); }
+    catch (e) { setCommentError(detailOf(e) || t("تعذر تحميل التعليقات")); }
   };
   const submitComment = async () => {
-    if (!user) { navigation.navigate("Login"); return; }
+    if (commentBusy || !tapGuard("listing-comment")) return; // double-tap guard
+    if (!user) { goNav(navigation, "Login"); return; }
     const text = commentText.trim();
     if (!text) return;
     setCommentBusy(true); setCommentError("");
     const client_comment_id = commentClientId || globalThis.crypto?.randomUUID?.() || `mobile-comment-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     if (!commentClientId) setCommentClientId(client_comment_id);
     try {
-      const { data } = await api.post(`/listings/${id}/comments`, { text, parent_id: replyTo?.id || null, client_comment_id });
+      const { data } = await api.post(`/listings/${encId(id)}/comments`, { text, parent_id: replyTo?.id || null, client_comment_id });
       setComments(items => [data, ...items.filter(item => item.id !== data.id)]);
       setCommentText(""); setCommentClientId(""); setReplyTo(null);
     } catch (e) {
       // A timeout may occur after Mongo accepted the request. Reconcile by the
       // stable client key before surfacing a false failure to the author.
       try {
-        const { data } = await api.get(`/listings/${id}/comments`);
+        const { data } = await api.get(`/listings/${encId(id)}/comments`);
         const items = Array.isArray(data) ? data : (data?.items || []);
         const accepted = items.find(item => item?.client_comment_id === client_comment_id);
         if (accepted) {
@@ -351,11 +432,11 @@ export default function ListingDetailScreen({
           return;
         }
       } catch (_) {}
-      setCommentError(e.response?.data?.detail || t("تعذر نشر التعليق"));
+      setCommentError(detailOf(e) || t("تعذر نشر التعليق"));
     } finally { setCommentBusy(false); }
   };
-  const deleteComment = comment => Alert.alert(t("حذف التعليق"), t("هل تريد حذف تعليقك؟"), [{ text: t("إلغاء"), style: "cancel" }, { text: t("حذف"), style: "destructive", onPress: async () => { try { await api.delete(`/listing-comments/${comment.id}`); await refreshComments(); } catch (e) { setCommentError(e?.response?.data?.detail || t("تعذر حذف التعليق")); } } }]);
-  const reportComment = comment => Alert.alert(t("إبلاغ عن تعليق"), t("سيتم إرسال البلاغ للمراجعة."), [{ text: t("إلغاء"), style: "cancel" }, { text: t("إبلاغ"), style: "destructive", onPress: async () => { try { await api.post(`/listing-comments/${comment.id}/report`, { reason: "inappropriate_content" }); Alert.alert(t("تم"), t("تم استلام بلاغك")); } catch (e) { setCommentError(e?.response?.data?.detail || t("تعذر إرسال البلاغ")); } } }]);
+  const deleteComment = comment => Alert.alert(t("حذف التعليق"), t("هل تريد حذف تعليقك؟"), [{ text: t("إلغاء"), style: "cancel" }, { text: t("حذف"), style: "destructive", onPress: async () => { try { await api.delete(`/listing-comments/${encId(comment.id)}`); await refreshComments(); } catch (e) { setCommentError(detailOf(e) || t("تعذر حذف التعليق")); } } }]);
+  const reportComment = comment => Alert.alert(t("إبلاغ عن تعليق"), t("سيتم إرسال البلاغ للمراجعة."), [{ text: t("إلغاء"), style: "cancel" }, { text: t("إبلاغ"), style: "destructive", onPress: async () => { try { await api.post(`/listing-comments/${encId(comment.id)}/report`, { reason: "inappropriate_content" }); Alert.alert(t("تم"), t("تم استلام بلاغك")); } catch (e) { setCommentError(detailOf(e) || t("تعذر إرسال البلاغ")); } } }]);
   const submitReport = async reason => {
     try {
       await api.post("/reports", {
@@ -372,10 +453,10 @@ export default function ListingDetailScreen({
     try {
       const {
         data
-      } = await api.post(`/listings/${id}/republish`);
-      Alert.alert(t("تم"), data.message || t("تم التجديد"));
+      } = await api.post(`/listings/${encId(id)}/republish`);
+      Alert.alert(t("تم"), textOf(recOf(data).message, 500) || t("تم التجديد"));
     } catch (e) {
-      Alert.alert(t("خطأ"), e.response?.data?.detail || t("تعذر التجديد"));
+      Alert.alert(t("خطأ"), detailOf(e) || t("تعذر التجديد"));
     }
   };
   const markSold = () => {
@@ -386,7 +467,7 @@ export default function ListingDetailScreen({
       text: t("نعم، تم البيع"),
       onPress: async () => {
         try {
-          await api.post(`/listings/${id}/mark-sold`);
+          await api.post(`/listings/${encId(id)}/mark-sold`);
           Alert.alert(t("تم"), t("شكراً لك! نتمنى لك بيعاً موفقاً دائماً"));
           navigation.goBack();
         } catch (e) {
@@ -402,19 +483,19 @@ export default function ListingDetailScreen({
   };
   const togglePauseResume = async () => {
     try {
-      const url = listing.status === "paused" ? `/listings/${id}/resume` : `/listings/${id}/pause`;
+      const url = listing.status === "paused" ? `/listings/${encId(id)}/resume` : `/listings/${encId(id)}/pause`;
       await api.post(url);
       setListing(l => ({
         ...l,
         status: l.status === "paused" ? "active" : "paused"
       }));
     } catch (e) {
-      Alert.alert(t("خطأ"), e.response?.data?.detail || t("تعذر التحديث"));
+      Alert.alert(t("خطأ"), detailOf(e) || t("تعذر التحديث"));
     }
   };
   const toggleFollowSeller = async () => {
     if (!user) {
-      navigation.navigate("Login");
+      goNav(navigation, "Login");
       return;
     }
     const sellerId = listing?.seller?.id;
@@ -422,21 +503,22 @@ export default function ListingDetailScreen({
     try {
       const {
         data
-      } = await api.post(`/sellers/${sellerId}/follow`);
+      } = await api.post(`/sellers/${encId(sellerId)}/follow`);
       setFollowing(!!data?.following);
     } catch (e) {
-      Alert.alert(t("خطأ"), e.response?.data?.detail || t("تعذر التحديث"));
+      Alert.alert(t("خطأ"), detailOf(e) || t("تعذر التحديث"));
     }
   };
   const submitOffer = async () => {
-    const amount = parseFloat(offerVal);
+    if (offerBusy || !tapGuard("listing-offer")) return; // double-tap guard
+    const amount = moneyOf(offerVal) ?? 0;
     if (!amount || amount <= 0) {
       Alert.alert(t("خطأ"), t("أدخل سعراً صحيحاً"));
       return;
     }
     setOfferBusy(true);
     try {
-      await api.post(`/listings/${id}/offers`, {
+      await api.post(`/listings/${encId(id)}/offers`, {
         amount, message: "",
         client_offer_id: `mobile-offer-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       });
@@ -444,17 +526,17 @@ export default function ListingDetailScreen({
       setOfferVal("");
       Alert.alert(t("تم"), t("تم إرسال عرضك للبائع بنجاح"));
     } catch (e) {
-      Alert.alert(t("خطأ"), e.response?.data?.detail || t("تعذر إرسال العرض"));
+      Alert.alert(t("خطأ"), detailOf(e) || t("تعذر إرسال العرض"));
     } finally { setOfferBusy(false); }
   };
   const submitWatchPrice = async () => {
-    const target = parseFloat(priceAlertVal);
+    const target = moneyOf(priceAlertVal) ?? 0;
     if (!target || target <= 0) {
       Alert.alert(t("خطأ"), t("أدخل سعراً صحيحاً"));
       return;
     }
     try {
-      await api.post(`/price-alerts/${id}`, {
+      await api.post(`/price-alerts/${encId(id)}`, {
         target_price: target
       });
       setWatching(true);
@@ -462,12 +544,12 @@ export default function ListingDetailScreen({
       setPriceAlertVal("");
       Alert.alert(t("تم"), t("تم تفعيل التنبيه"));
     } catch (e) {
-      Alert.alert(t("خطأ"), e.response?.data?.detail || t("تعذر التفعيل"));
+      Alert.alert(t("خطأ"), detailOf(e) || t("تعذر التفعيل"));
     }
   };
   const removeWatch = async () => {
     try {
-      await api.delete(`/price-alerts/${id}`);
+      await api.delete(`/price-alerts/${encId(id)}`);
       setWatching(false);
       Alert.alert(t("تم"), t("تم إلغاء التنبيه"));
     } catch (_) {}
@@ -477,7 +559,7 @@ export default function ListingDetailScreen({
       Alert.alert(t("غير متاح"), t("لا توجد إحداثيات لهذا الإعلان"));
       return;
     }
-    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`).catch(() => {});
+    safeOpen(Linking, `https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`).catch(() => {});
   };
   const isAuction = listing && (listing.listing_format === "auction" || listing.category === "auctions" || !!listing.auction_meta || !!listing.is_auction || !!listing.custom_fields?.is_auction);
   const cf = listing.custom_fields || {};
@@ -526,7 +608,7 @@ export default function ListingDetailScreen({
     if (!gate.requiresAuth) return false;
     const pending = createPendingAction(action, { listingId: listing?.id || id });
     if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {});
-    navigation.navigate("Login");
+    goNav(navigation, "Login");
     return true;
   };
   const revealNumber = async () => {
@@ -536,7 +618,7 @@ export default function ListingDetailScreen({
     setRevealBusy(true);
     try {
       const { data } = await api.post(
-        `/listings/${listing.id}/reveal-contact`, null,
+        `/listings/${encId(listing.id)}/reveal-contact`, null,
         { params: { country_code: listing.country_code } });
       const num = typeof data?.phone === "string" ? data.phone : "";
       if (!num) throw new Error("contact_unavailable");
@@ -544,7 +626,7 @@ export default function ListingDetailScreen({
       setNumberShown(true);
       return num;
     } catch (e) {
-      Alert.alert(t("خطأ"), e?.response?.data?.detail || t("تعذر التحديث"));
+      Alert.alert(t("خطأ"), detailOf(e) || t("تعذر التحديث"));
       return "";
     } finally { setRevealBusy(false); }
   };
@@ -558,16 +640,16 @@ export default function ListingDetailScreen({
   };
   const call = async () => {
     const num = await revealNumber();
-    if (num) Linking.openURL(`tel:${_dialable(num)}`).catch(() => {});
+    if (num) safeOpen(Linking, `tel:${_dialable(num)}`).catch(() => {});
   };
   const wa = async () => {
     const num = await revealNumber();
-    if (num) Linking.openURL(`https://wa.me/${_dialable(num).replace("+", "")}?text=${encodeURIComponent(`${t("مرحباً بخصوص:")} ${listing.title}`)}`).catch(() => {});
+    if (num) safeOpen(Linking, `https://wa.me/${_dialable(num).replace("+", "")}?text=${encodeURIComponent(`${t("مرحباً بخصوص:")} ${listing.title}`)}`).catch(() => {});
   };
   const openChat = () => {
     if (gateGuest("contact")) return;
     trackEvent("chat_started", { listing_id: listing.id, category: listing.category, country_code: listing.country_code });
-    navigation.navigate("Chat", {
+    goNav(navigation, "Chat", {
       to: listing.seller.id, listing_id: listing.id, seller_id: listing.seller.id,
       seller_name: listing.seller.name, listing,
     });
@@ -585,7 +667,7 @@ export default function ListingDetailScreen({
         {backButton}
         <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: isAuction ? 120 : 90 }}>
             <View style={styles.imageWrap}>
-                {listing.images?.length ? <FlatList ref={carouselRef} data={listing.images} horizontal pagingEnabled showsHorizontalScrollIndicator={false} keyExtractor={(_, i) => `img-${i}`} getItemLayout={(_, i) => ({
+                {listing.images?.length ? <FlatList ref={carouselRef} data={stringsOf(listing.images, 2048)} horizontal pagingEnabled showsHorizontalScrollIndicator={false} keyExtractor={(_, i) => `img-${i}`} getItemLayout={(_, i) => ({
         length: SCREEN_W,
         offset: SCREEN_W * i,
         index: i
@@ -604,7 +686,7 @@ export default function ListingDetailScreen({
                 {listing.images?.length > 1 && <View style={styles.dotsRow} pointerEvents="none">
                         {listing.images.map((_, i) => <View key={i} style={[styles.dot, i === activeImg && styles.dotActive]} />)}
                     </View>}
-                {listing.custom_fields?.model_3d_url && <TouchableOpacity onPress={() => setShow3D(true)} style={[styles.model3dBtn, { top: 54, backgroundColor: "#7C3AED" }]} testID="mobile-open-3d-btn" activeOpacity={0.85}>
+                {listing.custom_fields?.model_3d_url && <TouchableOpacity onPress={() => setShow3D(true)} style={[styles.model3dBtn, { top: 54, backgroundColor: "#7C3AED" }]} testID="mobile-open-3d-btn" activeOpacity={0.85} accessibilityRole="button">
                         <Box size={14} color="#fff" /><Text style={styles.model3dText}>3D</Text>
                     </TouchableOpacity>}
             </View>
@@ -626,29 +708,29 @@ export default function ListingDetailScreen({
                 </ScrollView>}
 
             {isOwner && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ownerBar} testID="owner-bar">
-                    <TouchableOpacity onPress={() => navigation.navigate("Post", {
+                    <TouchableOpacity onPress={() => goNav(navigation, "Post", {
         editId: id
       })} style={[styles.smallBtn, {
         backgroundColor: palette.primary
-      }]} testID="owner-edit-btn">
+      }]} testID="owner-edit-btn" accessibilityRole="button">
                         <Text style={styles.smallBtnText}>{t("تعديل")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={togglePauseResume} style={[styles.smallBtn, {
         backgroundColor: listing.status === "paused" ? "#10B981" : "#F59E0B"
-      }]} testID="owner-pause-resume-btn">
+      }]} testID="owner-pause-resume-btn" accessibilityRole="button">
                         <Text style={styles.smallBtnText}>{listing.status === "paused" ? t("استئناف") : t("إيقاف مؤقت")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={republish} style={[styles.smallBtn, {
         backgroundColor: palette.success
-      }]} testID="owner-republish-btn">
+      }]} testID="owner-republish-btn" accessibilityRole="button">
                         <Text style={styles.smallBtnText}>{t("تجديد")}</Text>
                     </TouchableOpacity>
-                    {!listing.is_boosted ? <TouchableOpacity onPress={promoteListing} style={[styles.smallBtn, { backgroundColor: "#F59E0B" }]} testID="owner-boost-btn">
+                    {!listing.is_boosted ? <TouchableOpacity onPress={promoteListing} style={[styles.smallBtn, { backgroundColor: "#F59E0B" }]} testID="owner-boost-btn" accessibilityRole="button">
                         <Rocket size={13} color="#fff" /><Text style={styles.smallBtnText}>{t("رَوِّج")}</Text>
                     </TouchableOpacity> : <View style={[styles.smallBtn, { backgroundColor: "#D97706" }]} testID="owner-boosted-status"><Rocket size={13} color="#fff" /><Text style={styles.smallBtnText}>{t("مُروَّج")}</Text></View>}
                     {!isJobListing(listing) && <TouchableOpacity onPress={markSold} style={[styles.smallBtn, {
         backgroundColor: palette.accent
-      }]} testID="owner-sold-btn">
+      }]} testID="owner-sold-btn" accessibilityRole="button">
                         <Text style={[styles.smallBtnText, {
           color: palette.secondary
         }]}>{t("تم البيع")}</Text>
@@ -662,7 +744,7 @@ export default function ListingDetailScreen({
           style: "destructive",
           onPress: async () => {
             try {
-              await api.delete(`/listings/${id}`);
+              await api.delete(`/listings/${encId(id)}`);
               Alert.alert("تم الحذف");
               navigation.goBack();
             } catch (e) {
@@ -672,7 +754,7 @@ export default function ListingDetailScreen({
         }]);
       }} style={[styles.smallBtn, {
         backgroundColor: palette.danger
-      }]} testID="owner-delete-btn">
+      }]} testID="owner-delete-btn" accessibilityRole="button">
                         <Text style={styles.smallBtnText}>{t("حذف")}</Text>
                     </TouchableOpacity>
                 </ScrollView>}
@@ -690,7 +772,7 @@ export default function ListingDetailScreen({
                 {!!typeBadge && <View style={styles.typeBadge} testID="listing-type-badge"><Text style={styles.typeBadgeText}>{typeBadge}</Text></View>}
                 <View style={styles.titleRow}>
                     <Text style={[styles.title, { flex: 1 }]}>{listing.title}</Text>
-                    <TouchableOpacity onPress={toggleFav} style={styles.favBtnDetail} hitSlop={8} testID="mobile-fav-btn" accessibilityLabel={t("حفظ في المفضلة")}>
+                    <TouchableOpacity onPress={toggleFav} style={styles.favBtnDetail} hitSlop={8} testID="mobile-fav-btn" accessibilityLabel={t("حفظ في المفضلة")} accessibilityRole="button">
                         <Heart size={20} color={fav ? "#EF4444" : palette.textMuted} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.4} />
                     </TouchableOpacity>
                 </View>
@@ -703,7 +785,7 @@ export default function ListingDetailScreen({
                     <PriceDropLabelMobile listing={listing} />
                 </View>
                 {isOwner && listing.status === "active" && String(listing.category || "").toLowerCase() !== "jobs" && <PriceDropPanelMobile listing={listing} />}
-                {!!listing.price_percentile && <PricePercentileBadgeMobile block={listing.price_percentile} onPress={() => navigation.navigate("StaticPage", { slug: "safety" })} />}
+                {!!listing.price_percentile && <PricePercentileBadgeMobile block={listing.price_percentile} onPress={() => goNav(navigation, "StaticPage", { slug: "safety" })} />}
                 {canOfferOrAlert(listing) && <ValuationPanelMobile listingId={listing.id} currency={info.currency} />}
                 {badge?.badge && canOfferOrAlert(listing) && <View style={[styles.badge, {
         borderColor: palette.primary
@@ -725,9 +807,9 @@ export default function ListingDetailScreen({
                 <ConfirmedAvailableBadgeMobile listing={listing} />
                 <DecisionNumbersMobile numbers={listing.decision_numbers} currency={info.currency} countryCode={listing.country_code} />
                 <Text style={styles.sectionTitle}>{sellerHeading}</Text>
-                <TouchableOpacity onPress={() => listing.seller?.id && navigation.navigate("SellerProfile", {
+                <TouchableOpacity onPress={() => listing.seller?.id && goNav(navigation, "SellerProfile", {
         sellerId: listing.seller.id
-      })} style={styles.sellerCard} testID="mobile-seller-card">
+      })} style={styles.sellerCard} testID="mobile-seller-card" accessibilityRole="button">
                     {listing.seller?.avatar_url ? <Image source={{ uri: thumbUrl(listing.seller.avatar_url, 200) }} style={styles.avatar} /> : <View style={styles.avatar}><Text style={styles.avatarText}>{listing.seller?.name?.[0] || "U"}</Text></View>}
                     <View style={{
           flex: 1
@@ -736,10 +818,10 @@ export default function ListingDetailScreen({
                         {listing.seller?.seller_trust?.badge && <Text testID={`trust-badge-${listing.seller.seller_trust.tier}`} style={{ color: "#059669", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller.seller_trust.tier] || "")}</Text>}
                         {(listing.seller_type || listing.seller?.seller_type) && <Text testID={`seller-type-${listing.seller_type || listing.seller?.seller_type}`} style={{ color: "#B45309", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t((listing.seller_type || listing.seller?.seller_type) === "trader" ? "تاجر" : "فرد")}</Text>}
                         <Text style={styles.sellerCity}>{[cf.company_name && cf.company_name !== listing.seller?.name ? cf.company_name : null, place].filter(Boolean).join(" · ")}</Text>
-                        {!!listing.seller?.created_at && <Text style={styles.sellerCity}>{`${t("انضم في")} ${new Date(listing.seller.created_at).toLocaleDateString()}`}</Text>}
+                        {!!listing.seller?.created_at && <Text style={styles.sellerCity}>{`${t("انضم في")} ${dateTextOf(listing.seller?.created_at)}`}</Text>}
                         <SellerResponseTimeLineMobile data={sellerResponseTime} />
                     </View>
-                    {!isOwner && listing.seller?.id && user && <TouchableOpacity onPress={toggleFollowSeller} style={[styles.followBtn, following && styles.followBtnActive]} testID="mobile-follow-seller-btn">
+                    {!isOwner && listing.seller?.id && user && <TouchableOpacity onPress={toggleFollowSeller} style={[styles.followBtn, following && styles.followBtnActive]} testID="mobile-follow-seller-btn" accessibilityRole="button">
                             <Text style={[styles.followBtnText, following && {
             color: palette.text
           }]}>
@@ -754,29 +836,29 @@ export default function ListingDetailScreen({
                 </TouchableOpacity>
 
                 {!isOwner && listing.seller?.id && <View style={styles.contactRow}>
-                        <TouchableOpacity onPress={openChat} style={styles.contactPrimary} testID="mobile-contact-seller-btn" activeOpacity={0.88}>
+                        <TouchableOpacity onPress={openChat} style={styles.contactPrimary} testID="mobile-contact-seller-btn" activeOpacity={0.88} accessibilityRole="button">
                             <MessageCircle size={18} color="#fff" strokeWidth={2.6} />
                             <Text style={styles.contactSellerText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("اطلب الخدمة") : t("تواصل مع البائع")}</Text>
                         </TouchableOpacity>
-                        {showPhone && <TouchableOpacity onPress={call} style={[styles.contactIconBtn, { backgroundColor: palette.success }]} testID="mobile-call-btn" accessibilityLabel={t("اتصال مباشر")}>
+                        {showPhone && <TouchableOpacity onPress={call} style={[styles.contactIconBtn, { backgroundColor: palette.success }]} testID="mobile-call-btn" accessibilityLabel={t("اتصال مباشر")} accessibilityRole="button">
                                 <Phone size={18} color="#fff" />
                             </TouchableOpacity>}
-                        {showPhone && <TouchableOpacity onPress={wa} style={[styles.contactIconBtn, { backgroundColor: "#25D366" }]} testID="mobile-wa-btn" accessibilityLabel={t("واتساب")}>
+                        {showPhone && <TouchableOpacity onPress={wa} style={[styles.contactIconBtn, { backgroundColor: "#25D366" }]} testID="mobile-wa-btn" accessibilityLabel={t("واتساب")} accessibilityRole="button">
                                 <MessageCircle size={18} color="#fff" />
                             </TouchableOpacity>}
-                        <TouchableOpacity onPress={() => setMoreOpen(v => !v)} style={styles.contactMoreBtn} testID="mobile-more-btn" accessibilityLabel={t("المزيد")}>
+                        <TouchableOpacity onPress={() => setMoreOpen(v => !v)} style={styles.contactMoreBtn} testID="mobile-more-btn" accessibilityLabel={t("المزيد")} accessibilityRole="button">
                             <MoreHorizontal size={18} color={palette.primary} />
                         </TouchableOpacity>
                     </View>}
-                {!isOwner && showPhone && <TouchableOpacity onPress={() => revealNumber()} disabled={revealBusy} style={styles.moreBtn} testID="mobile-show-number-btn">
+                {!isOwner && showPhone && <TouchableOpacity onPress={() => revealNumber()} disabled={revealBusy} style={styles.moreBtn} testID="mobile-show-number-btn" accessibilityRole="button">
                         <Phone size={14} color={palette.primary} />
                         <Text style={styles.moreBtnText}>{numberShown && _normalizedPhone ? _normalizedPhone : t("إظهار الرقم")}</Text>
                     </TouchableOpacity>}
                 {moreOpen && <View style={styles.moreRow}>
-                        <TouchableOpacity onPress={shareAd} style={styles.moreBtn} testID="mobile-share-btn">
+                        <TouchableOpacity onPress={shareAd} style={styles.moreBtn} testID="mobile-share-btn" accessibilityRole="button">
                             <Share2 size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("مشاركة الإعلان")}</Text>
                         </TouchableOpacity>
-                        {!isOwner && canOfferOrAlert(listing) && modeOf(listing) === "standard" && !isReserved(listing) && <TouchableOpacity onPress={() => user ? setOfferOpen(true) : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-make-offer">
+                        {!isOwner && canOfferOrAlert(listing) && modeOf(listing) === "standard" && !isReserved(listing) && <TouchableOpacity onPress={() => user ? setOfferOpen(true) : goNav(navigation, "Login")} style={styles.moreBtn} testID="mobile-make-offer" accessibilityRole="button">
                                 <Tag size={14} color={palette.primary} />
                                 <Text style={styles.moreBtnText}>{t("قدم عرض سعر")}</Text>
                             </TouchableOpacity>}
@@ -784,21 +866,21 @@ export default function ListingDetailScreen({
         if (watching) { removeWatch(); return; }
         setPriceAlertVal(String(Math.round((listing.price || 0) * 0.9)));
         setPriceAlertOpen(true);
-      }} style={styles.moreBtn} testID="mobile-price-alert">
+      }} style={styles.moreBtn} testID="mobile-price-alert" accessibilityRole="button">
                                 {watching ? <BellOff size={14} color={palette.primary} /> : <Bell size={14} color={palette.primary} />}
                                 <Text style={styles.moreBtnText}>{watching ? t("إلغاء التنبيه") : t("نبّهني عند انخفاض السعر")}</Text>
                             </TouchableOpacity>}
                         {!isOwner && <HideListingButtonMobile listing={listing} variant="detail" />}
                         {!isOwner && <MuteButtonMobile scope="listing" targetId={listing.id} label={t("كتم إشعارات هذا الإعلان")} unlabel={t("إلغاء كتم إشعارات هذا الإعلان")} />}
                         {!isOwner && listing.seller?.id && <MuteButtonMobile scope="seller" targetId={listing.seller.id} label={t("كتم إشعارات هذا البائع")} unlabel={t("إلغاء كتم إشعارات هذا البائع")} />}
-                        {!isOwner && !isJobListing(listing) && <TouchableOpacity onPress={() => user ? setShowViewing(true) : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-propose-viewing-btn">
+                        {!isOwner && !isJobListing(listing) && <TouchableOpacity onPress={() => user ? setShowViewing(true) : goNav(navigation, "Login")} style={styles.moreBtn} testID="mobile-propose-viewing-btn" accessibilityRole="button">
                                 <CalendarClock size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("اقترح موعد معاينة")}</Text>
                             </TouchableOpacity>}
                         <SafetyNoticeMobile testID="mobile-detail-safety-notice" />
-                        <TouchableOpacity onPress={() => navigation.navigate("StaticPage", { slug: "safety" })} style={styles.moreBtn} testID="mobile-detail-safety-link">
+                        <TouchableOpacity onPress={() => goNav(navigation, "StaticPage", { slug: "safety" })} style={styles.moreBtn} testID="mobile-detail-safety-link" accessibilityRole="button">
                                 <ShieldAlert size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("مركز السلامة")}</Text>
                             </TouchableOpacity>
-                        {!isOwner && <TouchableOpacity onPress={() => user ? reportListing() : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-report-btn">
+                        {!isOwner && <TouchableOpacity onPress={() => user ? reportListing() : goNav(navigation, "Login")} style={styles.moreBtn} testID="mobile-report-btn" accessibilityRole="button">
                                 <Flag size={14} color="#DC2626" /><Text style={[styles.moreBtnText, { color: "#DC2626" }]}>{t("الإبلاغ")}</Text>
                             </TouchableOpacity>}
                     </View>}
@@ -806,7 +888,7 @@ export default function ListingDetailScreen({
                     listing={listing}
                     user={user}
                     isOwner={isOwner}
-                    onLogin={() => navigation.navigate("Login")}
+                    onLogin={() => goNav(navigation, "Login")}
                     onLayout={(e) => { auctionPanelY.current = e.nativeEvent.layout.y; }}
                 />}
                 {!!listing.description?.trim() && <>
@@ -817,7 +899,7 @@ export default function ListingDetailScreen({
                     listing={listing}
                     category={catDef}
                     navigation={navigation}
-                    onApply={() => { if (!user) { navigation.navigate("Login"); return; } setShowApply(true); }}
+                    onApply={() => { if (!user) { goNav(navigation, "Login"); return; } setShowApply(true); }}
                 />}
                 {!!listing.car_file && <CarFileTrustBlockMobile carFile={listing.car_file} />}
                 <ConditionBlockMobile block={listing.condition_block} countryCode={listing.country_code} specRows={specRows} />
@@ -855,14 +937,14 @@ export default function ListingDetailScreen({
                 {(!!place || (listing.lat && listing.lng)) && <Text style={styles.sectionTitle}>{t("الموقع")}</Text>}
                 {!!place && <Text style={styles.locationText}>{place}</Text>}
                 <Text style={styles.metaText}>{[publishedRel ? `${t("نُشر")} ${publishedRel}` : null, expiresDate ? `${t("ينتهي في")} ${expiresDate}` : null].filter(Boolean).join(" · ")}</Text>
-                {listing.lat && listing.lng && <TouchableOpacity onPress={openInMaps} style={styles.openMapsBtn} testID="mobile-open-in-maps">
+                {listing.lat && listing.lng && <TouchableOpacity onPress={openInMaps} style={styles.openMapsBtn} testID="mobile-open-in-maps" accessibilityRole="button">
                         <MapPin size={16} color={palette.primary} /><Text style={styles.openMapsText}>{t("افتح في خرائط Google")}</Text>
                     </TouchableOpacity>}
                 {similar.length > 0 && <>
                         <Text style={styles.sectionTitle}>{t("إعلانات مشابهة")}</Text>
                         <Text style={styles.metaText}>{t("الأقرب إليك أولاً")}</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                            {similar.slice(0, 8).map(item => <View key={item.id} style={{
+                            {rowsOf(similar).slice(0, 8).map(item => <View key={item.id} style={{
             width: 160,
             marginEnd: 8
           }}>
@@ -870,30 +952,30 @@ export default function ListingDetailScreen({
                                 </View>)}
                         </ScrollView>
                     </>}
-                <PublicRepliesMobile listing={listing} navigation={navigation} focusQuestionId={route.params?.questionId} onLayout={(e) => setQuestionsY(e.nativeEvent.layout.y)} />
+                <PublicRepliesMobile listing={listing} navigation={navigation} focusQuestionId={recOf(recOf(route).params)?.questionId} onLayout={(e) => setQuestionsY(e.nativeEvent.layout.y)} />
                 <Text style={styles.sectionTitle} onLayout={(e) => setCommentsY(e.nativeEvent.layout.y)}>{t("التعليقات")}{comments.length ? ` (${comments.length})` : ""}</Text>
-                {user ? <>{replyTo && <View style={styles.replyBanner}><Text numberOfLines={1} style={styles.replyBannerText}>{t("رد على")}: {replyTo.author?.name || t("مستخدم")}</Text><TouchableOpacity onPress={() => setReplyTo(null)}><Text style={styles.replyCancel}>{t("إلغاء")}</Text></TouchableOpacity></View>}<View style={styles.commentComposer}><TextInput value={commentText} onChangeText={setCommentText} maxLength={1000} placeholder={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} placeholderTextColor={palette.textMuted} style={styles.commentInput} multiline /><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} style={[styles.commentSubmit, (commentBusy || !commentText.trim()) && { opacity: 0.5 }]} testID="mobile-comment-submit"><Text style={styles.commentSubmitText}>{commentBusy ? t("جارٍ النشر...") : t("نشر")}</Text></TouchableOpacity></View>{commentError ? <View style={styles.commentError}><Text style={styles.commentErrorText}>{commentError}</Text><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()}><Text style={styles.commentRetry}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}</> : <TouchableOpacity onPress={() => gateGuest("comment")} style={styles.commentLogin} testID="mobile-comment-login-btn"><Text style={styles.commentLoginText}>{t("سجل الدخول لكتابة تعليق")}</Text></TouchableOpacity>}
-                {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : comments.filter(comment => !comment.parent_id).map(comment => <View key={comment.id} style={[styles.commentCard, route.params?.commentId === comment.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={13} color={palette.primary} />}<Text style={styles.commentDate}>{new Date(comment.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction}><Reply size={14} color={palette.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction}><Flag size={14} color={palette.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}{comments.filter(reply => reply.parent_id === comment.id).map(reply => <View key={reply.id} style={[styles.commentReply, route.params?.commentId === reply.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{reply.author?.name || t("مستخدم")}</Text>{reply.author?.verified && <CheckCircle2 size={13} color={palette.primary} />}<Text style={styles.commentDate}>{new Date(reply.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{reply.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(reply)} style={styles.commentAction}><Reply size={14} color={palette.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === reply.user_id ? <TouchableOpacity onPress={() => deleteComment(reply)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(reply)} style={styles.commentAction}><Flag size={14} color={palette.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>)}</View>)}
+                {user ? <>{replyTo && <View style={styles.replyBanner}><Text numberOfLines={1} style={styles.replyBannerText}>{t("رد على")}: {replyTo.author?.name || t("مستخدم")}</Text><TouchableOpacity onPress={() => setReplyTo(null)} accessibilityRole="button"><Text style={styles.replyCancel}>{t("إلغاء")}</Text></TouchableOpacity></View>}<View style={styles.commentComposer}><TextInput value={commentText} onChangeText={(v) => setCommentText(textOf(v, 2000))} maxLength={1000} placeholder={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} placeholderTextColor={palette.textMuted} style={styles.commentInput} multiline /><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} style={[styles.commentSubmit, (commentBusy || !commentText.trim()) && { opacity: 0.5 }]} testID="mobile-comment-submit" accessibilityRole="button"><Text style={styles.commentSubmitText}>{commentBusy ? t("جارٍ النشر...") : t("نشر")}</Text></TouchableOpacity></View>{commentError ? <View style={styles.commentError} accessibilityLiveRegion="polite"><Text style={styles.commentErrorText}>{commentError}</Text><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} accessibilityRole="button"><Text style={styles.commentRetry}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}</> : <TouchableOpacity onPress={() => gateGuest("comment")} style={styles.commentLogin} testID="mobile-comment-login-btn" accessibilityRole="button"><Text style={styles.commentLoginText}>{t("سجل الدخول لكتابة تعليق")}</Text></TouchableOpacity>}
+                {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : rowsOf(comments).filter(comment => !comment.parent_id).map(comment => <View key={comment.id} style={[styles.commentCard, recOf(recOf(route).params)?.commentId === comment.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={13} color={palette.primary} />}<Text style={styles.commentDate}>{dateTextOf(comment.created_at)}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction} accessibilityRole="button"><Reply size={14} color={palette.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction} accessibilityRole="button"><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction} accessibilityRole="button"><Flag size={14} color={palette.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}{rowsOf(comments).filter(reply => reply.parent_id === comment.id).map(reply => <View key={reply.id} style={[styles.commentReply, recOf(recOf(route).params)?.commentId === reply.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{reply.author?.name || t("مستخدم")}</Text>{reply.author?.verified && <CheckCircle2 size={13} color={palette.primary} />}<Text style={styles.commentDate}>{dateTextOf(reply.created_at)}</Text></View><Text style={styles.commentBody}>{reply.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(reply)} style={styles.commentAction} accessibilityRole="button"><Reply size={14} color={palette.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === reply.user_id ? <TouchableOpacity onPress={() => deleteComment(reply)} style={styles.commentAction} accessibilityRole="button"><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(reply)} style={styles.commentAction} accessibilityRole="button"><Flag size={14} color={palette.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>)}</View>)}
             </View>
 
             <ViewingProposeModal visible={showViewing} listing={listing}
                 countryCode={listing.country_code}
                 onClose={() => setShowViewing(false)}
-                onDone={() => navigation.navigate("Viewings")} />
+                onDone={() => goNav(navigation, "Viewings")} />
             <Modal visible={priceAlertOpen} transparent animationType="fade" onRequestClose={() => setPriceAlertOpen(false)}>
                 <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.priceModalBg}>
                     <View style={styles.priceModalSheet}>
                         <Text style={styles.priceModalTitle}>{t("تنبيه انخفاض السعر")}</Text>
                         <Text style={styles.priceModalSub}>{priceLabel(listing, t)}</Text>
                         <View style={styles.priceModalInputWrap}>
-                            <TextInput value={priceAlertVal} onChangeText={v => setPriceAlertVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-price-alert-input" />
+                            <TextInput value={priceAlertVal} onChangeText={v => setPriceAlertVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-price-alert-input" maxLength={2000} />
                             <Text style={styles.priceModalCurrency}>{listing.currency || t("ر.س")}</Text>
                         </View>
                         <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
-                            <TouchableOpacity onPress={() => setPriceAlertOpen(false)} style={[styles.priceModalBtn, styles.priceModalBtnCancel]}>
+                            <TouchableOpacity onPress={() => setPriceAlertOpen(false)} style={[styles.priceModalBtn, styles.priceModalBtnCancel]} accessibilityRole="button">
                                 <Text style={styles.priceModalBtnTextCancel}>{t("إلغاء")}</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity onPress={submitWatchPrice} style={[styles.priceModalBtn, styles.priceModalBtnOk]} testID="mobile-price-alert-confirm">
+                            <TouchableOpacity onPress={submitWatchPrice} style={[styles.priceModalBtn, styles.priceModalBtnOk]} testID="mobile-price-alert-confirm" accessibilityRole="button">
                                 <Text style={styles.priceModalBtnTextOk}>{t("تأكيد")}</Text>
                             </TouchableOpacity>
                         </View>
@@ -907,14 +989,14 @@ export default function ListingDetailScreen({
                         <Text style={styles.priceModalTitle}>{t("قدم عرض سعر")}</Text>
                         <Text style={styles.priceModalSub}>{priceLabel(listing, t)}</Text>
                         <View style={styles.priceModalInputWrap}>
-                            <TextInput value={offerVal} onChangeText={v => setOfferVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-offer-input" />
+                            <TextInput value={offerVal} onChangeText={v => setOfferVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-offer-input" maxLength={2000} />
                             <Text style={styles.priceModalCurrency}>{listing.currency || t("ر.س")}</Text>
                         </View>
                         <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
-                            <TouchableOpacity onPress={() => setOfferOpen(false)} style={[styles.priceModalBtn, styles.priceModalBtnCancel]}>
+                            <TouchableOpacity onPress={() => setOfferOpen(false)} style={[styles.priceModalBtn, styles.priceModalBtnCancel]} accessibilityRole="button">
                                 <Text style={styles.priceModalBtnTextCancel}>{t("إلغاء")}</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity onPress={submitOffer} disabled={offerBusy} style={[styles.priceModalBtn, styles.priceModalBtnOk]} testID="mobile-offer-confirm">
+                            <TouchableOpacity onPress={submitOffer} disabled={offerBusy} style={[styles.priceModalBtn, styles.priceModalBtnOk]} testID="mobile-offer-confirm" accessibilityRole="button">
                                 <Text style={styles.priceModalBtnTextOk}>{t("إرسال العرض")}</Text>
                             </TouchableOpacity>
                         </View>
@@ -923,11 +1005,11 @@ export default function ListingDetailScreen({
             </Modal>
 
             <Modal visible={!!zoomImg} transparent animationType="fade" onRequestClose={() => setZoomImg(null)}>
-                <TouchableOpacity activeOpacity={1} onPress={() => setZoomImg(null)} style={styles.zoomBg}>
+                <TouchableOpacity activeOpacity={1} onPress={() => setZoomImg(null)} style={styles.zoomBg} accessibilityRole="button">
                     {zoomImg && <Image source={{
           uri: zoomImg
         }} style={styles.zoomImg} resizeMode="contain" />}
-                    <TouchableOpacity onPress={() => setZoomImg(null)} style={styles.zoomClose}>
+                    <TouchableOpacity onPress={() => setZoomImg(null)} style={styles.zoomClose} accessibilityRole="button">
                         <Text style={styles.zoomCloseText}>×</Text>
                     </TouchableOpacity>
                 </TouchableOpacity>
@@ -945,26 +1027,25 @@ export default function ListingDetailScreen({
             non-owners (owner-mode hides this since they have the owner bar). */}
         {!isOwner && (isAuction || listing.seller?.id) && (
           <View style={[styles.stickyCta, styles.stickyRow, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-            <TouchableOpacity onPress={toggleFav} style={styles.stickyIconBtn} testID="listing-sticky-fav-btn" accessibilityLabel={t("حفظ في المفضلة")}>
+            <TouchableOpacity onPress={toggleFav} style={styles.stickyIconBtn} testID="listing-sticky-fav-btn" accessibilityLabel={t("حفظ في المفضلة")} accessibilityRole="button">
               <Heart size={20} color={fav ? "#EF4444" : palette.textMuted} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.4} />
             </TouchableOpacity>
             {!isAuction && showPhone && (
-              <TouchableOpacity onPress={call} style={[styles.stickyIconBtn, { backgroundColor: palette.success }]} testID="listing-sticky-call-btn" accessibilityLabel={t("اتصال مباشر")}>
+              <TouchableOpacity onPress={call} style={[styles.stickyIconBtn, { backgroundColor: palette.success }]} testID="listing-sticky-call-btn" accessibilityLabel={t("اتصال مباشر")} accessibilityRole="button">
                 <Phone size={19} color="#fff" />
               </TouchableOpacity>
             )}
             {!isAuction && showPhone && (
-              <TouchableOpacity onPress={wa} style={[styles.stickyIconBtn, { backgroundColor: "#25D366" }]} testID="listing-sticky-wa-btn" accessibilityLabel={t("واتساب")}>
+              <TouchableOpacity onPress={wa} style={[styles.stickyIconBtn, { backgroundColor: "#25D366" }]} testID="listing-sticky-wa-btn" accessibilityLabel={t("واتساب")} accessibilityRole="button">
                 <MessageCircle size={19} color="#fff" />
               </TouchableOpacity>
             )}
             {isJobListing(listing) && !isSeekerListing(listing) ? (
               <TouchableOpacity
-                onPress={() => { if (!user) { navigation.navigate("Login"); return; } setShowApply(true); }}
+                onPress={() => { if (!user) { goNav(navigation, "Login"); return; } setShowApply(true); }}
                 style={[styles.stickyBtnContact, { flex: 1 }]}
                 testID="listing-sticky-apply-btn"
-                activeOpacity={0.88}
-              >
+                activeOpacity={0.88} accessibilityRole="button">
                 <MessageCircle size={20} color="#fff" strokeWidth={2.4} />
                 <Text style={styles.stickyBtnText}>{t("قدّم الآن")}</Text>
               </TouchableOpacity>
@@ -975,14 +1056,13 @@ export default function ListingDetailScreen({
                 }}
                 style={[styles.stickyBtnAuction, { flex: 1 }]}
                 testID="listing-sticky-bid-btn"
-                activeOpacity={0.88}
-              >
+                activeOpacity={0.88} accessibilityRole="button">
                 <Gavel size={20} color="#fff" strokeWidth={2.4} />
                 <Text style={styles.stickyBtnText}>{t("مزايدة الآن")}</Text>
               </TouchableOpacity>
             ) : (
               listing.seller?.id && (
-                <TouchableOpacity onPress={openChat} style={[styles.stickyBtnContact, { flex: 1 }]} testID="listing-sticky-contact-btn" activeOpacity={0.88}>
+                <TouchableOpacity onPress={openChat} style={[styles.stickyBtnContact, { flex: 1 }]} testID="listing-sticky-contact-btn" activeOpacity={0.88} accessibilityRole="button">
                   <MessageCircle size={20} color="#fff" strokeWidth={2.4} />
                   <Text style={styles.stickyBtnText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("اطلب الخدمة") : t("تواصل مع البائع")}</Text>
                 </TouchableOpacity>
@@ -1132,7 +1212,7 @@ const makeStyles = (palette) => StyleSheet.create({
   smallBtn: {
     paddingVertical: 8,
     paddingHorizontal: 14,
-    borderRadius: theme.radius.full
+    borderRadius: safeRadius.full
   },
   smallBtnText: {
     color: "#fff",
@@ -1290,7 +1370,7 @@ const makeStyles = (palette) => StyleSheet.create({
     alignItems: "center",
     gap: 10,
     padding: 12,
-    borderRadius: theme.radius.lg,
+    borderRadius: safeRadius.lg,
     borderWidth: 1,
     marginTop: 10,
     backgroundColor: "rgba(137,207,240,0.1)"
@@ -1329,7 +1409,7 @@ const makeStyles = (palette) => StyleSheet.create({
     gap: 12,
     backgroundColor: palette.surface,
     padding: 12,
-    borderRadius: theme.radius.lg,
+    borderRadius: safeRadius.lg,
     borderWidth: 1,
     borderColor: palette.border
   },
@@ -1358,7 +1438,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   cta: {
     padding: 14,
-    borderRadius: theme.radius.md,
+    borderRadius: safeRadius.md,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -1377,7 +1457,7 @@ const makeStyles = (palette) => StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     padding: 12,
-    borderRadius: theme.radius.md,
+    borderRadius: safeRadius.md,
     backgroundColor: palette.surfaceElevated,
     borderWidth: 1,
     borderColor: palette.border
@@ -1395,7 +1475,7 @@ const makeStyles = (palette) => StyleSheet.create({
   reportBtn: {
     marginTop: 8,
     padding: 10,
-    borderRadius: theme.radius.md,
+    borderRadius: safeRadius.md,
     borderWidth: 1,
     borderColor: "#fca5a5",
     alignItems: "center",
@@ -1409,7 +1489,7 @@ const makeStyles = (palette) => StyleSheet.create({
   priceAlertBtn: {
     marginTop: 8,
     padding: 12,
-    borderRadius: theme.radius.md,
+    borderRadius: safeRadius.md,
     borderWidth: 1,
     borderColor: palette.primary,
     flexDirection: "row",
@@ -1460,7 +1540,7 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: "#7C3AED",
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: theme.radius.full,
+    borderRadius: safeRadius.full,
     shadowColor: "#000",
     shadowOpacity: 0.25,
     shadowRadius: 6,
@@ -1480,7 +1560,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderColor: "#F59E0B",
     borderWidth: 1,
     padding: 10,
-    borderRadius: theme.radius.md,
+    borderRadius: safeRadius.md,
     marginBottom: 12,
     alignItems: "center"
   },
@@ -1491,7 +1571,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   followBtn: {
     backgroundColor: palette.primary,
-    borderRadius: theme.radius.full,
+    borderRadius: safeRadius.full,
     paddingHorizontal: 12,
     paddingVertical: 6
   },
@@ -1512,7 +1592,7 @@ const makeStyles = (palette) => StyleSheet.create({
   openMapsBtn: {
     marginTop: 8,
     padding: 12,
-    borderRadius: theme.radius.md,
+    borderRadius: safeRadius.md,
     borderWidth: 1,
     borderColor: palette.primary,
     alignItems: "center",

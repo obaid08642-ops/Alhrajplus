@@ -20,6 +20,69 @@ const FLAT_PERF = {
   removeClippedSubviews: true
 };
 
+// --- watch-0427 hardening helpers (correct-data behaviour preserved) ---
+const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const recOrNull = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : null);
+const arrOf = (v) => (Array.isArray(v) ? v : []);
+const textOf = (v, cap = 200) => (typeof v === "string" || typeof v === "number"
+  ? String(v).replace(/[\u0000-\u001F\u007F]/g, " ").slice(0, cap) : "");
+const finiteOf = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const clampOf = (v, lo, hi) => Math.min(hi, Math.max(lo, finiteOf(v, lo)));
+const countOf = (v) => Math.round(clampOf(v, 0, 1000000000));
+const moneyTextOf = (v) => clampOf(v, 0, 1000000000000).toLocaleString();
+const pctOf = (v) => Math.round(clampOf(v, 0, 100));
+const idOf = (v) => { const s = textOf(v, 128).trim(); return s && !/[\s/\\?#]/.test(s) ? s : ""; };
+const encId = (v) => encodeURIComponent(idOf(v));
+const dateTextOf = (v) => { // invalid date: no display
+  if (!v) return ""; const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString();
+};
+const rowsOf = (v, key = "id") => { // non-array/null-row/duplicate/missing-id sanitization
+  const seen = new Set(); const out = [];
+  for (const row of arrOf(v)) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const k = idOf(row[key]);
+    if (k) { if (seen.has(k)) continue; seen.add(k); }
+    out.push(row); if (out.length >= 500) break;
+  }
+  return out;
+};
+const tOf = (fn) => (typeof fn === "function"
+  ? (s) => { try { const r = fn(s); return typeof r === "string" ? r : textOf(s, 500); } catch { return textOf(s, 500); } }
+  : (s) => textOf(s, 500));
+const errorTextOf = (e, fallback) => {
+  try { const m = String(e); if (typeof m === "string" && m.trim()) return textOf(m, 300); } catch {}
+  return fallback;
+};
+const safeColors = { background: "#FFFFFF", surface: "#FFFFFF", surfaceElevated: "#F3F4F6",
+  border: "#E5E7EB", text: "#111827", textMuted: "#6B7280", primary: "#0F766E",
+  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
+  ...(colors && typeof colors === "object" ? colors : {}) };
+
+const safeOnChangeOf = (fn) => (patch) => {
+  if (typeof fn !== "function") return;
+  try { fn(recOf(patch)); } catch {}
+};
+const optionsOf = (v) => { // option rows: null/missing-key/duplicate sanitization + caps
+  const seen = new Set(); const out = [];
+  for (const o of arrOf(v)) {
+    if (!o || typeof o !== "object" || Array.isArray(o)) continue;
+    const key = (typeof o.key === "string" || typeof o.key === "number") ? o.key : "";
+    if (key === "" || seen.has(String(key))) continue;
+    seen.add(String(key));
+    out.push({ key, label: textOf(o.label || o.label_ar || key, 160),
+      label_ar: textOf(o.label_ar, 160), label_en: textOf(o.label_en, 160) });
+    if (out.length >= 1000) break;
+  }
+  return out;
+};
+const fieldsOf = (v) => rowsOf(v, "key").filter((f) => idOf(f.key)).slice(0, 300);
+const numericTextOf = (v, cap = 24) => {
+  const clean = textOf(v, cap).replace(/[^0-9.]/g, "");
+  const parts = clean.split(".");
+  return parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : clean;
+};
+const langOf = (v) => (/^[A-Za-z-]{2,16}$/.test(textOf(v, 16)) ? textOf(v, 16) : "ar");
 
 // Legacy custom_fields keys that may hold a taxonomy field's value on
 // listings posted by the old hardcoded Boxes (read fallback + cleared on
@@ -50,26 +113,27 @@ const LEGACY_KEY_FALLBACKS = {
 const isEmpty = v => v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
 
 export function fieldValue(cf, key) {
-  if (!isEmpty(cf?.[key])) return cf[key];
-  for (const legacy of LEGACY_KEY_FALLBACKS[key] || []) {
-    if (!isEmpty(cf?.[legacy])) return cf[legacy];
+  const safeCf = recOf(cf); const safeKey = idOf(key);
+  if (!safeKey) return undefined;
+  if (!isEmpty(safeCf[safeKey])) return safeCf[safeKey];
+  for (const legacy of arrOf(LEGACY_KEY_FALLBACKS[safeKey])) {
+    if (!isEmpty(safeCf[legacy])) return safeCf[legacy];
   }
-  return cf?.[key];
+  return safeCf[safeKey];
 }
 
 function matchOption(options, value) {
   if (isEmpty(value)) return null;
-  return (options || []).find(o =>
+  return optionsOf(options).find(o =>
     o.key === value || String(o.key) === String(value) ||
     o.label_ar === value || o.label === value || o.label_en === value) || null;
 }
 
 function normalizedValue(field, cf, allFields) {
-  const raw = fieldValue(cf, field.key);
+  const safeField = recOf(field);
+  const raw = fieldValue(cf, safeField.key);
   if (isEmpty(raw)) return raw;
-  const options = (field.options_detail || []).map(o => ({
-    key: o.key, label: o.label, label_ar: o.label_ar, label_en: o.label_en,
-  }));
+  const options = optionsOf(safeField.options_detail);
   const hit = matchOption(options, raw);
   return hit ? hit.key : raw;
 }
@@ -82,36 +146,40 @@ function normalizedValue(field, cf, allFields) {
 // required catalog brand/model and motorcycles for a catalog model.
 // Always resolve the exact subcategory variant first.
 export function resolveFieldVariant(field, subcategory) {
-  if (!field?.variants?.length) return field;
-  if (subcategory) {
-    const match = field.variants.find(
-      v => !v.subcategories?.length || v.subcategories.includes(subcategory));
+  const safeField = recOf(field);
+  const variants = fieldsOf(safeField.variants);
+  if (!variants.length) return safeField;
+  const sub = idOf(subcategory);
+  if (sub) {
+    const match = variants.find(
+      v => !arrOf(v.subcategories).length || arrOf(v.subcategories).includes(sub));
     if (match) return match;
   }
-  return field;
+  return safeField;
 }
 
 export function isFieldVisible(rawField, category, subcategory, cf) {
   const field = resolveFieldVariant(rawField, subcategory);
-  const subs = field.subcategories || [];
-  const knownSubs = (category?.subcategories || []).map(s => s.key);
+  const safeCategory = recOf(category);
+  const subs = arrOf(field.subcategories).map((x) => idOf(x)).filter(Boolean);
+  const knownSubs = rowsOf(safeCategory.subcategories, "key").map(s => idOf(s.key)).filter(Boolean);
   // Legacy/empty subcategory (edit of pre-taxonomy listing): show the
   // union so stored values stay visible and editable.
   if (subs.length && subcategory && knownSubs.includes(subcategory) && !subs.includes(subcategory)) {
     return false;
   }
-  const vw = field.visible_when;
+  const vw = recOrNull(field.visible_when);
   if (!vw) return true;
-  if (vw.subcategory_in && subcategory && knownSubs.includes(subcategory)) {
+  if (Array.isArray(vw.subcategory_in) && subcategory && knownSubs.includes(subcategory)) {
     return vw.subcategory_in.includes(subcategory);
   }
-  if (vw.subcategory_not_in && subcategory && knownSubs.includes(subcategory)) {
+  if (Array.isArray(vw.subcategory_not_in) && subcategory && knownSubs.includes(subcategory)) {
     return !vw.subcategory_not_in.includes(subcategory);
   }
-  if (vw.field) {
-    const controlling = (category?.fields || []).find(f => f.key === vw.field) || { key: vw.field };
-    const value = normalizedValue(controlling, cf, category?.fields);
-    const wanted = vw.in || [];
+  if (idOf(vw.field)) {
+    const controlling = fieldsOf(safeCategory.fields).find(f => f.key === vw.field) || { key: idOf(vw.field) };
+    const value = normalizedValue(controlling, cf, safeCategory.fields);
+    const wanted = arrOf(vw.in).slice(0, 100);
     return wanted.some(w => w === value || String(w) === String(value));
   }
   return true;
@@ -124,13 +192,13 @@ export function isFieldVisible(rawField, category, subcategory, cf) {
 const HIDDEN_DERIVE_SOURCES = ["experience", "subcategory"];
 
 export function isDerivedHidden(field) {
-  return HIDDEN_DERIVE_SOURCES.includes(field.derive_from);
+  return HIDDEN_DERIVE_SOURCES.includes(textOf(recOf(field).derive_from, 64));
 }
 
 export function groupFieldsByProminence(fields) {
   const primary = [];
   const more = [];
-  for (const f of fields) {
+  for (const f of fieldsOf(fields)) {
     if (isDerivedHidden(f)) continue;
     // Required + suggest_from (seller_type) prefilled, correctable in
     // more-details (design §8.3); errors force-open more-details.
@@ -138,7 +206,7 @@ export function groupFieldsByProminence(fields) {
       || (f.required && !f.suggest_from)) primary.push(f);
     else more.push(f);
   }
-  const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+  const byOrder = (a, b) => clampOf(a.order, -100000, 100000) - clampOf(b.order, -100000, 100000);
   primary.sort(byOrder);
   more.sort(byOrder);
   return { primary, more };
@@ -146,14 +214,16 @@ export function groupFieldsByProminence(fields) {
 
 // First required+visible field with no value (legacy keys count), or null.
 export function missingRequiredField(category, subcategory, cf, excludeKeys = []) {
-  if (!category) return null;
-  for (const rawField of category.fields || []) {
+  const safeCategory = recOrNull(category);
+  if (!safeCategory) return null;
+  const excluded = arrOf(excludeKeys).map((x) => idOf(x));
+  for (const rawField of fieldsOf(safeCategory.fields)) {
     const field = resolveFieldVariant(rawField, subcategory);
-    if (!field.required || excludeKeys.includes(field.key)) continue;
+    if (!field.required || !idOf(field.key) || excluded.includes(field.key)) continue;
     if (isDerivedHidden(field)) continue;
     if (!isFieldVisible(field, category, subcategory, cf)) continue;
     if (!isEmpty(fieldValue(cf, field.key))) continue;
-    if (field.key === "experience" && !isEmpty(cf?.experience_level)) continue;
+    if (field.key === "experience" && !isEmpty(recOf(cf).experience_level)) continue;
     return field;
   }
   return null;
@@ -166,46 +236,54 @@ export const SERVICE_AREA_SUBCATEGORIES = [
 export const COMPOSITE_CHILDREN = ["salary_max", "salary_period", "rate"];
 
 export function missingRequiredFields(category, subcategory, cf, excludeKeys = []) {
-  if (!category) return [];
-  return (category.fields || [])
+  const safeCategory = recOrNull(category);
+  if (!safeCategory) return [];
+  const excluded = arrOf(excludeKeys).map((x) => idOf(x));
+  return fieldsOf(safeCategory.fields)
     .map(field => resolveFieldVariant(field, subcategory))
     .filter(field =>
-    field.required && !excludeKeys.includes(field.key) && !isDerivedHidden(field)
+    field.required && idOf(field.key) && !excluded.includes(field.key) && !isDerivedHidden(field)
     && isFieldVisible(field, category, subcategory, cf)
     && isEmpty(fieldValue(cf, field.key))
-    && !(field.key === "experience" && !isEmpty(cf?.experience_level)));
+    && !(field.key === "experience" && !isEmpty(recOf(cf).experience_level)));
 }
 
 const catalogCache = new Map();
 function fetchCatalog(name, lang, countryCode) {
+  const safeName = idOf(name);
+  if (!safeName) return Promise.resolve(null); // missing-id: no fetch
+  const safeLang = langOf(lang);
+  const safeCountry = /^[A-Z]{2}$/.test(textOf(countryCode, 2)) ? textOf(countryCode, 2) : "";
   // Dialect labels are country-scoped: cache keys on country too.
-  const cacheKey = `${name}:${lang}:${countryCode || ""}`;
+  const cacheKey = `${safeName}:${safeLang}:${safeCountry}`;
   if (!catalogCache.has(cacheKey)) {
-    catalogCache.set(cacheKey, api.get(`/meta/catalog/${name}`, { params: { lang } })
-      .then(({ data }) => data)
+    if (catalogCache.size >= 64) catalogCache.delete(catalogCache.keys().next().value);
+    catalogCache.set(cacheKey, api.get(`/meta/catalog/${encodeURIComponent(safeName)}`, { params: { lang: safeLang } })
+      .then((res) => recOrNull(recOf(res).data))
       .catch(() => null));
   }
   return catalogCache.get(cacheKey);
 }
 
-export default function TaxonomyFieldsMobile({
-  category,
-  subcategory,
-  value,
-  onChange,
-  title,
-  testID,
-  excludeKeys = [],
-  forceMoreOpen = false,
-  children,
-  errors = {},
-  context = {},
-  onMoreToggle = null,
-  currency = "",
-}) {
-  const { t, lang } = useI18n();
-  const { current: country } = useCountry();
-  const cf = value || {};
+export default function TaxonomyFieldsMobile(props) {
+  const safeProps = recOf(props);
+  const category = recOrNull(safeProps.category);
+  const subcategory = idOf(safeProps.subcategory);
+  const onChange = safeOnChangeOf(safeProps.onChange);
+  const title = textOf(safeProps.title, 160);
+  const testID = idOf(safeProps.testID);
+  const excludeKeys = arrOf(safeProps.excludeKeys).map((x) => idOf(x)).filter(Boolean);
+  const forceMoreOpen = safeProps.forceMoreOpen === true;
+  const children = safeProps.children;
+  const errors = recOf(safeProps.errors);
+  const context = recOf(safeProps.context);
+  const onMoreToggle = typeof safeProps.onMoreToggle === "function" ? safeProps.onMoreToggle : null;
+  const currency = textOf(safeProps.currency, 8);
+  const i18n = recOf(useI18n());
+  const t = tOf(i18n.t);
+  const lang = langOf(i18n.lang);
+  const country = recOrNull(recOf(useCountry()).current);
+  const cf = recOf(safeProps.value);
   const [catalogs, setCatalogs] = useState({});
   const [carModels, setCarModels] = useState([]);
   const [carTrims, setCarTrims] = useState([]);
@@ -213,59 +291,67 @@ export default function TaxonomyFieldsMobile({
   const [phonePalette, setPhonePalette] = useState([]);
   const [moreOpen, setMoreOpen] = useState(false);
 
-  const fields = useMemo(() => (category?.fields || [])
+  const fields = useMemo(() => fieldsOf(category && category.fields)
     .map(f => resolveFieldVariant(f, subcategory))
-    .filter(f => !excludeKeys.includes(f.key))
+    .filter(f => idOf(f.key) && !excludeKeys.includes(f.key))
     .filter(f => isFieldVisible(f, category, subcategory, cf)),
   // cf intentionally excluded: visibility re-evaluates on every render via
   // the filter above only when category/subcategory change; visible_when
   // fields are few and their controlling values live in cf.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [category, subcategory, JSON.stringify(cf)]);
+  [category, subcategory, (() => { try { return JSON.stringify(cf); } catch { return ""; } })()]);
 
   const catalogNames = useMemo(() => [...new Set(fields
-    .map(f => f.catalog)
-    .filter(name => name && name !== "cars" && name !== "phones"))],
+    .map(f => idOf(f.catalog))
+    .filter(name => name && name !== "cars" && name !== "phones"))].slice(0, 50),
   [fields]);
 
   useEffect(() => {
     let alive = true;
     catalogNames.forEach(name => {
-      fetchCatalog(name, lang, country?.code).then(data => {
+      fetchCatalog(name, lang, country && country.code).then(data => {
         if (alive && data) setCatalogs(prev => (prev[name] === data ? prev : { ...prev, [name]: data }));
       });
     });
     return () => { alive = false; };
-  }, [catalogNames.join(","), lang, country?.code]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [catalogNames.join(","), lang, country && country.code]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const brandValue = fieldValue(cf, "brand");
   const modelValue = fieldValue(cf, "model");
-  const isCars = category?.key === "cars";
-  const isPhones = category?.key === "phones";
+  const isCars = !!(category && category.key === "cars");
+  const isPhones = !!(category && category.key === "phones");
 
-  useEffect(() => {
-    if (!isCars || !brandValue) { setCarModels([]); return; }
-    api.get("/meta/car-models", { params: { brand: brandValue } })
-      .then(({ data }) => setCarModels(data.models || []))
-      .catch(() => setCarModels([]));
+  useEffect(() => { // alive/sequence race guard
+    let alive = true;
+    if (!isCars || !textOf(brandValue, 128)) { setCarModels([]); return () => { alive = false; }; }
+    api.get("/meta/car-models", { params: { brand: textOf(brandValue, 128) } })
+      .then((res) => { if (alive) setCarModels(arrOf(recOf(recOf(res).data).models).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
+      .catch(() => { if (alive) setCarModels([]); });
+    return () => { alive = false; };
   }, [isCars, brandValue]);
-  useEffect(() => {
-    if (!isCars || !brandValue || !modelValue) { setCarTrims([]); return; }
-    api.get("/meta/car-trims", { params: { brand: brandValue, model: modelValue } })
-      .then(({ data }) => setCarTrims(data.trims || []))
-      .catch(() => setCarTrims([]));
+  useEffect(() => { // alive/sequence race guard
+    let alive = true;
+    if (!isCars || !textOf(brandValue, 128) || !textOf(modelValue, 128)) { setCarTrims([]); return () => { alive = false; }; }
+    api.get("/meta/car-trims", { params: { brand: textOf(brandValue, 128), model: textOf(modelValue, 128) } })
+      .then((res) => { if (alive) setCarTrims(arrOf(recOf(recOf(res).data).trims).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
+      .catch(() => { if (alive) setCarTrims([]); });
+    return () => { alive = false; };
   }, [isCars, brandValue, modelValue]);
-  useEffect(() => {
-    if (!isPhones || !brandValue) { setPhoneModels([]); return; }
-    api.get("/meta/phone-models", { params: { brand: brandValue } })
-      .then(({ data }) => setPhoneModels(data.models || []))
-      .catch(() => setPhoneModels([]));
+  useEffect(() => { // alive/sequence race guard
+    let alive = true;
+    if (!isPhones || !textOf(brandValue, 128)) { setPhoneModels([]); return () => { alive = false; }; }
+    api.get("/meta/phone-models", { params: { brand: textOf(brandValue, 128) } })
+      .then((res) => { if (alive) setPhoneModels(arrOf(recOf(recOf(res).data).models).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
+      .catch(() => { if (alive) setPhoneModels([]); });
+    return () => { alive = false; };
   }, [isPhones, brandValue]);
-  useEffect(() => {
-    if (!isPhones || !brandValue || !modelValue) { setPhonePalette([]); return; }
-    api.get("/meta/phone-variants", { params: { brand: brandValue, model: modelValue } })
-      .then(({ data }) => setPhonePalette(data.color || []))
-      .catch(() => setPhonePalette([]));
+  useEffect(() => { // alive/sequence race guard
+    let alive = true;
+    if (!isPhones || !textOf(brandValue, 128) || !textOf(modelValue, 128)) { setPhonePalette([]); return () => { alive = false; }; }
+    api.get("/meta/phone-variants", { params: { brand: textOf(brandValue, 128), model: textOf(modelValue, 128) } })
+      .then((res) => { if (alive) setPhonePalette(arrOf(recOf(recOf(res).data).color).map((x) => textOf(x, 128)).filter(Boolean).slice(0, 500)); })
+      .catch(() => { if (alive) setPhonePalette([]); });
+    return () => { alive = false; };
   }, [isPhones, brandValue, modelValue]);
 
   // suggest_from honoured generally (closure item 6): prefill + sync
@@ -276,18 +362,18 @@ export default function TaxonomyFieldsMobile({
     const patch = {};
     const sourceFor = field => {
       switch (field.suggest_from) {
-        case "listing_title": return context.title || "";
-        case "profile:account_type": return context.sellerType || "";
-        case "intent": return cf.post_type || "";
+        case "listing_title": return textOf(context.title, 200);
+        case "profile:account_type": return textOf(context.sellerType, 64);
+        case "intent": return textOf(cf.post_type, 64);
         case "starting_bid": {
-          const start = parseFloat(context.startingBid);
-          return start > 0 ? String(Math.max(1, Math.round(start * 0.01))) : "";
+          const start = finiteOf(context.startingBid);
+          return start > 0 ? String(Math.max(1, Math.round(clampOf(start, 0, 1000000000000) * 0.01))) : "";
         }
         case "subcategory": {
           if (field.key === "appliance_type") {
             if (subcategory === "ac_cooling") return "split_ac";
             const opts = optionsFor(field);
-            const title = String(context.title || "");
+            const title = textOf(context.title, 200);
             const hit = opts.find(o => [o.label, o.label_ar]
               .some(l => l && title.includes(l)));
             return hit ? String(hit.key) : "";
@@ -309,15 +395,15 @@ export default function TaxonomyFieldsMobile({
       suggestStateRef.current[field.key] = { source, applied: untouched ? source : prev.applied };
       if (untouched && String(current ?? "") !== String(source)) patch[field.key] = source;
     }
-    if (fields.some(f => f.key === "service_area") && context.city) {
+    if (fields.some(f => f.key === "service_area") && textOf(context.city, 128)) {
       const prev = suggestStateRef.current.service_area || {};
       const current = cf.service_area;
       const untouched = isEmpty(current) || String(current) === String(prev.applied ?? "");
       suggestStateRef.current.service_area = {
-        source: context.city, applied: untouched ? context.city : prev.applied,
+        source: textOf(context.city, 128), applied: untouched ? textOf(context.city, 128) : prev.applied,
       };
       if (untouched && String(current ?? "") !== String(context.city)) {
-        patch.service_area = context.city;
+        patch.service_area = textOf(context.city, 128);
       }
     }
     if (Object.keys(patch).length) onChange(patch);
@@ -328,54 +414,62 @@ export default function TaxonomyFieldsMobile({
   if (!category || (!fields.length && !children)) return null;
 
   const setField = (field, next) => {
-    const patch = { [field.key]: next };
-    for (const legacy of LEGACY_KEY_FALLBACKS[field.key] || []) patch[legacy] = "";
+    const safeField = recOf(field);
+    if (!idOf(safeField.key)) return; // missing-id: no action
+    const safeNext = Array.isArray(next)
+      ? [...new Set(next.filter((x) => typeof x === "string" || typeof x === "number"))].slice(0, 50)
+      : (typeof next === "string" ? textOf(next, 2000) : next);
+    const patch = { [safeField.key]: safeNext };
+    for (const legacy of arrOf(LEGACY_KEY_FALLBACKS[safeField.key])) patch[legacy] = "";
     // Cascade resets (brand -> model/trim/storage/color, model -> trim/...)
-    if (field.key === "brand" && (isCars || isPhones)) {
+    if (safeField.key === "brand" && (isCars || isPhones)) {
       Object.assign(patch, { model: "", car_model: "", phone_model: "", trim: "", car_trim: "", storage: "", phone_storage: "", color: "", phone_color: "" });
     }
-    if (field.key === "model" && (isCars || isPhones)) {
+    if (safeField.key === "model" && (isCars || isPhones)) {
       Object.assign(patch, { trim: "", car_trim: "", storage: "", phone_storage: "", color: "", phone_color: "" });
     }
     onChange(patch);
   };
 
-  const optionsFor = field => {
+  const optionsFor = (rawField) => {
+    const field = recOf(rawField);
     // Cascading catalogs (cars/phones) served by their dedicated routes.
     if (isCars && field.key === "model" && carModels.length) {
-      return carModels.map(m => ({ key: m, label: m }));
+      return optionsOf(arrOf(carModels).map(m => ({ key: textOf(m, 128), label: textOf(m, 128) })));
     }
     if (isCars && field.key === "trim" && carTrims.length) {
-      return carTrims.map(m => ({ key: m, label: m }));
+      return optionsOf(arrOf(carTrims).map(m => ({ key: textOf(m, 128), label: textOf(m, 128) })));
     }
     if (isPhones && field.key === "model" && phoneModels.length) {
-      return phoneModels.map(m => ({ key: m, label: m }));
+      return optionsOf(arrOf(phoneModels).map(m => ({ key: textOf(m, 128), label: textOf(m, 128) })));
     }
     if (isPhones && field.key === "color" && phonePalette.length) {
-      return phonePalette.map(m => ({ key: m, label: m }));
+      return optionsOf(arrOf(phonePalette).map(m => ({ key: textOf(m, 128), label: textOf(m, 128) })));
     }
-    if (field.key === "year" && (isCars || category.key === "equipment")) {
+    if (field.key === "year" && (isCars || (category && category.key === "equipment"))) {
       const now = new Date().getFullYear();
       return Array.from({ length: 41 }, (_, i) => ({ key: now - i, label: String(now - i) }));
     }
-    const catalog = field.catalog ? catalogs[field.catalog] : null;
-    if (catalog?.groups) {
-      const group = catalog.groups[subcategory];
-      const entries = group || Object.values(catalog.groups).flat()
-        .filter((e, i, arr) => arr.findIndex(x => x.key === e.key) === i);
-      return entries.map(e => ({ key: e.key, label: e.label, label_ar: e.labels?.ar }));
+    const catalog = idOf(field.catalog) ? recOrNull(recOf(catalogs)[idOf(field.catalog)]) : null;
+    if (catalog && recOrNull(catalog.groups)) {
+      const groups = recOf(catalog.groups);
+      const group = arrOf(groups[subcategory]);
+      const entries = group.length ? group : Object.values(groups).flatMap((g) => arrOf(g));
+      return optionsOf(entries.map(e => ({ key: recOf(e).key, label: recOf(e).label,
+        label_ar: recOf(recOf(e).labels).ar })));
     }
-    if (catalog?.entries?.length) {
-      return catalog.entries.map(e => ({ key: e.key, label: e.label, label_ar: e.labels?.ar }));
+    if (catalog && arrOf(catalog.entries).length) {
+      return optionsOf(arrOf(catalog.entries).map(e => ({ key: recOf(e).key, label: recOf(e).label,
+        label_ar: recOf(recOf(e).labels).ar })));
     }
-    return (field.options_detail || []).map(o => ({
-      key: o.key, label: o.label || o.label_ar, label_ar: o.label_ar, label_en: o.label_en,
-    }));
+    return optionsOf(field.options_detail);
   };
 
-  const renderField = field => {
+  const renderField = (rawField) => {
+    const field = recOf(rawField);
+    if (!idOf(field.key)) return null;
     const raw = fieldValue(cf, field.key);
-    const fieldError = errors[field.key];
+    const fieldError = textOf(errors[field.key], 300);
     if (field.key === "salary_min") {
       const period = fields.find(f => f.key === "salary_period");
       const periodOpts = period ? optionsFor(period) : [];
@@ -384,22 +478,22 @@ export default function TaxonomyFieldsMobile({
         <View key="salary-composite" style={s.fullCell} testID="post-salary-composite">
           <Text style={s.label}>{`${t("الراتب")}${currency ? ` (${currency})` : ""}`}</Text>
           <View style={s.row}>
-            <TextInput value={isEmpty(cf.salary_min) ? "" : String(cf.salary_min)}
-              onChangeText={v => onChange({ salary_min: v.replace(/[^0-9.]/g, "") })}
-              keyboardType="numeric" placeholder={t("من")} placeholderTextColor={colors.textMuted}
+            <TextInput accessibilityLabel={t("الراتب")} value={isEmpty(cf.salary_min) ? "" : String(cf.salary_min)}
+              onChangeText={v => onChange({ salary_min: numericTextOf(v) })} maxLength={24}
+              keyboardType="numeric" placeholder={t("من")} placeholderTextColor={safeColors.textMuted}
               style={[s.input, { flex: 1 }]} testID="post-field-salary_min" />
-            <TextInput value={isEmpty(cf.salary_max) ? "" : String(cf.salary_max)}
-              onChangeText={v => onChange({ salary_max: v.replace(/[^0-9.]/g, "") })}
-              keyboardType="numeric" placeholder={t("إلى")} placeholderTextColor={colors.textMuted}
+            <TextInput accessibilityLabel={t("الراتب")} value={isEmpty(cf.salary_max) ? "" : String(cf.salary_max)}
+              onChangeText={v => onChange({ salary_max: numericTextOf(v) })} maxLength={24}
+              keyboardType="numeric" placeholder={t("إلى")} placeholderTextColor={safeColors.textMuted}
               style={[s.input, { flex: 1 }]} testID="post-field-salary_max" />
             <View style={{ flex: 1 }}>
               <PickerCell value={periodHit ? periodHit.label : ""}
                 selectedKey={periodHit?.key} options={periodOpts}
-                onChange={o => onChange({ salary_period: o.key })} />
+                onChange={o => { if (recOf(o).key !== undefined) onChange({ salary_period: recOf(o).key }); }} />
             </View>
           </View>
           {!!(errors.salary_min || errors.salary_max) &&
-            <Text style={s.errorText}>{errors.salary_min || errors.salary_max}</Text>}
+            <Text style={s.errorText}>{textOf(errors.salary_min, 300) || textOf(errors.salary_max, 300)}</Text>}
         </View>
       );
     }
@@ -409,18 +503,18 @@ export default function TaxonomyFieldsMobile({
       const negotiable = cf.price_mode === "negotiable" || cf.pricing_type === "negotiable";
       return (
         <View key="pricing-composite" style={s.fullCell} testID="post-pricing-composite">
-          <Text style={s.label}>{`${field.label || field.label_ar || field.key}${field.required ? " *" : ""}${currency ? ` (${currency})` : ""}`}</Text>
+          <Text style={s.label}>{`${textOf(field.label || field.label_ar || field.key, 160)}${field.required ? " *" : ""}${currency ? ` (${currency})` : ""}`}</Text>
           <View style={s.row}>
             <View style={{ flex: 1 }}>
               <PickerCell value={hit ? hit.label : ""} selectedKey={hit?.key}
-                options={opts} onChange={o => onChange({ pricing_type: o.key })} />
+                options={opts} onChange={o => { if (recOf(o).key !== undefined) onChange({ pricing_type: recOf(o).key }); }} />
             </View>
-            <TextInput value={isEmpty(cf.rate) ? "" : String(cf.rate)}
-              onChangeText={v => onChange({ rate: v.replace(/[^0-9.]/g, "") })}
-              keyboardType="numeric" placeholder={t("الأجر")} placeholderTextColor={colors.textMuted}
+            <TextInput accessibilityLabel={t("الأجر")} value={isEmpty(cf.rate) ? "" : String(cf.rate)}
+              onChangeText={v => onChange({ rate: numericTextOf(v) })} maxLength={24}
+              keyboardType="numeric" placeholder={t("الأجر")} placeholderTextColor={safeColors.textMuted}
               style={[s.input, { flex: 1 }]} testID="post-field-rate" />
           </View>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => onChange({
               price_mode: negotiable ? "fixed" : "negotiable",
               ...(cf.pricing_type === "negotiable" ? { pricing_type: "" } : {}),
@@ -430,17 +524,19 @@ export default function TaxonomyFieldsMobile({
             <Text style={[s.chipText, negotiable && s.chipTextActive]}>{t("قابل للتفاوض")}</Text>
           </TouchableOpacity>
           {!!(errors.pricing_type || errors.rate) &&
-            <Text style={s.errorText}>{errors.pricing_type || errors.rate}</Text>}
+            <Text style={s.errorText}>{textOf(errors.pricing_type, 300) || textOf(errors.rate, 300)}</Text>}
         </View>
       );
     }
-    const label = `${field.label || field.label_ar || field.key}${field.required ? " *" : ""}`;
+    const label = `${textOf(field.label || field.label_ar || field.key, 160)}${field.required ? " *" : ""}`;
     const type = field.field_type || field.type;
 
     if (type === "multi") {
       const options = optionsFor(field);
-      const selected = (Array.isArray(raw) ? raw : isEmpty(raw) ? [] : [raw])
-        .map(v => matchOption(options, v)?.key ?? v);
+      const selected = [...new Set((Array.isArray(raw) ? raw : isEmpty(raw) ? [] : [raw])
+        .slice(0, 50)
+        .map(v => { const hit = matchOption(options, v); return hit ? hit.key : v; })
+        .filter((v) => typeof v === "string" || typeof v === "number"))];
       return (
         <View key={field.key} style={s.fullCell}>
           <Text style={s.label}>{label}</Text>
@@ -448,8 +544,10 @@ export default function TaxonomyFieldsMobile({
             {options.map(o => {
               const active = selected.includes(o.key);
               return (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   key={String(o.key)}
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={textOf(o.label, 160)}
                   style={[s.chip, active && s.chipActive]}
                   onPress={() => setField(field, active
                     ? selected.filter(k => k !== o.key)
@@ -476,11 +574,11 @@ export default function TaxonomyFieldsMobile({
       return (
         <Cell key={field.key} label={label}>
           <PickerCell
-            value={hit ? hit.label : (isEmpty(raw) ? "" : String(raw))}
+            value={hit ? textOf(hit.label, 160) : (isEmpty(raw) ? "" : textOf(raw, 160))}
             selectedKey={hit?.key}
             options={options}
             disabled={disabled}
-            onChange={o => setField(field, o.key)}
+            onChange={o => { if (recOf(o).key !== undefined) setField(field, recOf(o).key); }}
           />
           {!!fieldError && <Text style={s.errorText}>{fieldError}</Text>}
         </Cell>
@@ -491,14 +589,16 @@ export default function TaxonomyFieldsMobile({
     const cell = (
       <Cell key={field.key} label={label} full={multiline}>
         <TextInput
-          value={isEmpty(raw) ? "" : String(raw)}
-          onChangeText={v => setField(field, type === "number" ? v.replace(/[^0-9.]/g, "") : v)}
+          value={isEmpty(raw) ? "" : textOf(raw, 2000)}
+          maxLength={multiline ? 1000 : type === "url" ? 2048 : 500}
+          accessibilityLabel={label}
+          onChangeText={v => setField(field, type === "number" ? numericTextOf(v) : textOf(v, multiline ? 1000 : type === "url" ? 2048 : 500))}
           keyboardType={type === "number" ? "numeric" : type === "url" ? "url" : "default"}
-          placeholder={type === "date" ? "YYYY-MM-DD" : type === "datetime" ? "YYYY-MM-DD HH:mm" : (field.placeholder || "")}
-          placeholderTextColor={colors.textMuted}
+          placeholder={type === "date" ? "YYYY-MM-DD" : type === "datetime" ? "YYYY-MM-DD HH:mm" : textOf(field.placeholder, 160)}
+          placeholderTextColor={safeColors.textMuted}
           style={[s.input, multiline && { height: 80, textAlignVertical: "top" }]}
           multiline={multiline}
-          testID={`post-field-${field.key}`}
+          testID={`post-field-${idOf(field.key)}`}
         />
         {!!fieldError && <Text style={s.errorText}>{fieldError}</Text>}
       </Cell>
@@ -511,7 +611,7 @@ export default function TaxonomyFieldsMobile({
     const rows = [];
     let pending = null;
     const flush = () => { if (pending) { rows.push({ cells: [pending], full: false }); pending = null; } };
-    for (const field of list) {
+    for (const field of fieldsOf(list)) {
       const el = renderField(field);
       const full = (field.field_type || field.type) === "multi" || field.key === "skills"
         || field.key === "salary_min" || field.key === "pricing_type";
@@ -522,7 +622,7 @@ export default function TaxonomyFieldsMobile({
     flush();
     return rows;
   };
-  const renderRows = rows => rows.map((row, i) => (
+  const renderRows = rows => arrOf(rows).map((row, i) => (
     <View key={i} style={s.row}>
       {row.cells}
       {row.cells.length === 1 && !row.full && <View style={s.cell} />}
@@ -544,7 +644,7 @@ export default function TaxonomyFieldsMobile({
   // Editing with stored secondary values: start expanded (web parity);
   // a city-default service_area does not force expansion.
   const showMore = forceMoreOpen || moreOpen
-    || more.some(f => errors[f.key])
+    || more.some(f => textOf(errors[f.key], 300))
     || more.some(f => !isEmpty(fieldValue(cf, f.key))
       && !(f.key === "service_area" && String(fieldValue(cf, f.key)) === String(context.city || "")));
 
@@ -554,13 +654,15 @@ export default function TaxonomyFieldsMobile({
       {renderRows(toRows(primary))}
       {more.length > 0 && (
         <>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={s.moreBtn}
             testID="taxonomy-more-details"
-            onPress={() => { if (!showMore && onMoreToggle) onMoreToggle(); setMoreOpen(v => !v); }}
+            accessibilityState={{ expanded: !!showMore }}
+            accessibilityLabel={t("مزيد من التفاصيل")}
+            onPress={() => { if (!showMore && onMoreToggle) { try { onMoreToggle(); } catch {} } setMoreOpen(v => !v); }}
           >
             <Text style={s.moreTxt}>{`${t("مزيد من التفاصيل")} (${more.length})`}</Text>
-            {showMore ? <ChevronUp size={16} color={colors.text} /> : <ChevronDown size={16} color={colors.text} />}
+            {showMore ? <ChevronUp size={16} color={safeColors.text} /> : <ChevronDown size={16} color={safeColors.text} />}
           </TouchableOpacity>
           {showMore && renderRows(toRows(more))}
         </>
@@ -570,39 +672,60 @@ export default function TaxonomyFieldsMobile({
   );
 }
 
-function Cell({ label, full, children }) {
+function Cell(props) {
+  const safeProps = recOf(props);
   return (
-    <View style={full ? s.fullCell : s.cell}>
-      <Text style={s.label}>{label}</Text>
-      {children}
+    <View style={safeProps.full ? s.fullCell : s.cell}>
+      <Text style={s.label}>{textOf(safeProps.label, 160)}</Text>
+      {safeProps.children}
     </View>
   );
 }
 
-function PickerCell({ value, selectedKey, options, onChange, disabled }) {
+function PickerCell(props) {
+  const safeProps = recOf(props);
+  const value = textOf(safeProps.value, 160);
+  const selectedKey = safeProps.selectedKey;
+  const options = optionsOf(safeProps.options);
+  const onChange = typeof safeProps.onChange === "function" ? safeProps.onChange : null;
+  const disabled = safeProps.disabled === true;
   const [open, setOpen] = useState(false);
-  const valid = !disabled && (options || []).length > 0;
+  const pickRef = useRef(0);
+  const valid = !disabled && options.length > 0;
   return (
     <>
-      <TouchableOpacity disabled={!valid} onPress={() => setOpen(true)} style={[s.input, !valid && { opacity: 0.5 }]}>
+      <TouchableOpacity accessibilityRole="button" disabled={!valid} accessibilityState={{ disabled: !valid, expanded: open }}
+        accessibilityLabel={value || undefined}
+        onPress={() => setOpen(true)} style={[s.input, !valid && { opacity: 0.5 }]}>
         <Text style={value ? s.txt : s.ph}>{value || "—"}</Text>
       </TouchableOpacity>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <TouchableOpacity activeOpacity={1} onPress={() => setOpen(false)} style={s.backdrop}>
+        <TouchableOpacity accessibilityRole="button" activeOpacity={1} onPress={() => setOpen(false)} style={s.backdrop}>
           <View style={s.sheet}>
             <FlatList
-              data={options || []}
-              keyExtractor={(o, i) => `${o.key}-${i}`}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  onPress={() => { onChange(item); setOpen(false); }}
+              data={options}
+              keyExtractor={(o, i) => `${textOf(recOf(o).key, 128)}-${i}`}
+              renderItem={({ item }) => {
+                const safeItem = recOf(item);
+                return (
+                <TouchableOpacity accessibilityRole="button"
+                  accessibilityState={{ selected: safeItem.key === selectedKey }}
+                  accessibilityLabel={textOf(safeItem.label, 160)}
+                  onPress={() => { // double-tap pick guard
+                    const now = Date.now();
+                    if (now - pickRef.current < 500) return;
+                    pickRef.current = now;
+                    if (onChange && safeItem.key !== undefined) { try { onChange(safeItem); } catch {} }
+                    setOpen(false);
+                  }}
                   style={s.item}
                 >
-                  <Text style={[s.itemTxt, item.key === selectedKey && { color: colors.primary, fontWeight: "800" }]}>
-                    {item.label}
+                  <Text style={[s.itemTxt, safeItem.key === selectedKey && { color: safeColors.primary, fontWeight: "800" }]}>
+                    {textOf(safeItem.label, 160)}
                   </Text>
                 </TouchableOpacity>
-              )}
+                );
+              }}
               {...FLAT_PERF}
             />
           </View>
@@ -614,50 +737,50 @@ function PickerCell({ value, selectedKey, options, onChange, disabled }) {
 
 const s = StyleSheet.create({
   box: {
-    backgroundColor: colors.surface,
+    backgroundColor: safeColors.surface,
     borderRadius: 16,
     padding: 12,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: safeColors.border,
     marginBottom: 14,
   },
-  title: { fontSize: 12.5, fontWeight: "900", color: colors.text, marginBottom: 10 },
+  title: { fontSize: 12.5, fontWeight: "900", color: safeColors.text, marginBottom: 10 },
   moreBtn: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    backgroundColor: colors.surfaceElevated, borderWidth: 1,
-    borderColor: colors.border, borderRadius: 16,
+    backgroundColor: safeColors.surfaceElevated, borderWidth: 1,
+    borderColor: safeColors.border, borderRadius: 16,
     paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8,
   },
-  moreTxt: { color: colors.text, fontSize: 12, fontWeight: "800" },
+  moreTxt: { color: safeColors.text, fontSize: 12, fontWeight: "800" },
   row: { flexDirection: "row", gap: 8, marginBottom: 8 },
   cell: { flex: 1 },
   fullCell: { flex: 1 },
-  label: { fontSize: 10, color: colors.textMuted, marginBottom: 4, fontWeight: "700" },
+  label: { fontSize: 10, color: safeColors.textMuted, marginBottom: 4, fontWeight: "700" },
   input: {
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: safeColors.surfaceElevated,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: safeColors.border,
     borderRadius: 16,
     paddingHorizontal: 10,
     paddingVertical: 10,
     minHeight: 44,
     justifyContent: "center",
-    color: colors.text,
+    color: safeColors.text,
     fontSize: 13,
   },
-  txt: { color: colors.text, fontSize: 13 },
-  ph: { color: colors.textMuted, fontSize: 13 },
+  txt: { color: safeColors.text, fontSize: 13 },
+  ph: { color: safeColors.textMuted, fontSize: 13 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: safeColors.border,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: safeColors.surfaceElevated,
   },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { color: colors.text, fontSize: 11.5, fontWeight: "700" },
+  chipActive: { backgroundColor: safeColors.primary, borderColor: safeColors.primary },
+  chipText: { color: safeColors.text, fontSize: 11.5, fontWeight: "700" },
   chipTextActive: { color: "#fff" },
   backdrop: {
     flex: 1,
@@ -667,7 +790,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 20,
   },
   sheet: {
-    backgroundColor: colors.surface,
+    backgroundColor: safeColors.surface,
     borderRadius: 18,
     maxHeight: "70%",
     paddingVertical: 8,
@@ -676,8 +799,8 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: safeColors.border,
   },
-  itemTxt: { color: colors.text, fontSize: 14 },
-  errorText: { color: colors.danger || "#DC2626", fontSize: 11, marginTop: 4 },
+  itemTxt: { color: safeColors.text, fontSize: 14 },
+  errorText: { color: safeColors.danger || "#DC2626", fontSize: 11, marginTop: 4 },
 });

@@ -23,10 +23,78 @@ import {
     gradeForScore, isAppealable, isRejectedListing, labelKey,
     reportSlaState,
 } from "../sellerOps";
+// --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
+const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const arrOf = (v) => (Array.isArray(v) ? v : []);
+const textOf = (v, cap = 200) => (typeof v === "string" || typeof v === "number"
+  ? String(v).replace(/[\u0000-\u001F\u007F]/g, " ").slice(0, cap) : "");
+const finiteOf = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const clampOf = (v, lo, hi) => Math.min(hi, Math.max(lo, finiteOf(v, lo)));
+const countOf = (v) => Math.round(clampOf(v, 0, 1000000000));
+const pctOf = (v) => Math.round(clampOf(v, 0, 100));
+const moneyOf = (v) => { const n = Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 1000000000000) : null; };
+const idOf = (v) => { const s = textOf(v, 128).trim(); return s && !/[\s/\\?#]/.test(s) ? s : ""; };
+const encId = (v) => encodeURIComponent(idOf(v));
+const langOf = (v) => (["ar","en","fr","tr","hi","ur","bn","auto"].includes(v) ? v : "ar");
+const dateTextOf = (v) => { // invalid date: no display
+  if (!v) return ""; const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString();
+};
+const rowsOf = (v, key = "id") => { // non-array/null-row/duplicate/missing-id sanitization
+  const seen = new Set(); const out = [];
+  for (const row of arrOf(v)) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const k = idOf(row[key]);
+    if (!k || seen.has(k)) continue; seen.add(k);
+    out.push(row); if (out.length >= 500) break;
+  }
+  return out;
+};
+const stringsOf = (v, cap = 128) => { // deduped capped string list
+  const seen = new Set(); const out = [];
+  for (const x of arrOf(v)) { const s = textOf(x, cap).trim();
+    if (s && !seen.has(s)) { seen.add(s); out.push(s); } if (out.length >= 100) break; }
+  return out;
+};
+const tOf = (fn) => (typeof fn === "function"
+  ? (s) => { try { const r = fn(s); return typeof r === "string" ? r : textOf(s, 500); } catch { return textOf(s, 500); } }
+  : (s) => textOf(s, 500));
+const fnOf = (fn) => (typeof fn === "function" ? fn : () => {});
+const labelOf = (map, key, fallback = "") => // whitelist: unknown never rendered raw
+  (Object.prototype.hasOwnProperty.call(recOf(map), key) ? textOf(map[key], 200) : fallback);
+const paletteOf = (p) => ({ bg: "#FFFFFF", surface: "#FFFFFF", text: "#111827",
+  textMuted: "#6B7280", border: "#E5E7EB", ...recOf(p) });
+// double-tap / in-flight action guard, keyed per action
+const inflightKeys = new Set();
+const onceAsync = async (key, fn) => {
+  if (!key || inflightKeys.has(key)) return undefined;
+  inflightKeys.add(key);
+  try { return await fn(); } finally { inflightKeys.delete(key); }
+};
+let lastNavAt = 0; let lastNavKey = "";
+const goNav = (navigation, route, params) => { // route whitelist + double-tap nav guard
+  if (!NAV_ROUTES.includes(route)) return;
+  const now = Date.now(); const k = route + JSON.stringify(recOf(params));
+  if (k === lastNavKey && now - lastNavAt < 600) return;
+  lastNavKey = k; lastNavAt = now;
+  try { navigation?.navigate?.(route, params); } catch {}
+};
+
+const NAV_ROUTES = [];
+
+const safeColors = { bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
+  surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
+  text: "#111827", textMuted: "#6B7280", primary: "#0F766E", primaryHover: "#0F766E",
+  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
+  success: "#059669", ...recOf(colors) };
+
+const safeRadius = { lg: 16, ...recOf(radius) };
+
 
 export function useDateFmtMobile() {
-    const { lang } = useI18n();
-    const locale = { ar: "ar-SA", fr: "fr-FR", ur: "ur-PK", hi: "hi-IN", bn: "bn-BD" }[lang] || "en-US";
+    const lang = langOf(recOf(useI18n()).lang);
+    const locale = labelOf({ ar: "ar-SA", fr: "fr-FR", ur: "ur-PK", hi: "hi-IN", bn: "bn-BD" }, lang, "en-US"); // language whitelist
     return (value, withTime = false) => {
         if (!value) return "";
         const d = new Date(value);
@@ -46,19 +114,18 @@ const toneFor = (score) => (score >= 70
         : { bg: "rgba(239,68,68,0.12)", fg: "#B91C1C" });
 
 /** Compact quality chip + tip list for owner surfaces. */
-export function QualitySummaryMobile({ score, grade, tips }) {
-    const { t } = useI18n();
+export function QualitySummaryMobile(props) { const safeProps = recOf(props); const score = safeProps.score; const grade = textOf(safeProps.grade, 40); const tips = arrOf(safeProps.tips);
+    const t = tOf(recOf(useI18n()).t);
     if (typeof score !== "number" || !Number.isFinite(score)) return null;
     const gradeKey = labelKey(QUALITY_GRADE_LABELS, grade || gradeForScore(score));
-    const tipKeys = (Array.isArray(tips) ? tips : [])
-        .map((x) => labelKey(QUALITY_TIP_LABELS, x)).filter(Boolean);
-    const tone = toneFor(score);
+    const tipKeys = stringsOf(tips.map((x) => labelKey(QUALITY_TIP_LABELS, x)).filter(Boolean), 200);
+    const tone = toneFor(pctOf(score));
     return (
-        <View testID="quality-summary">
+        <View testID="quality-summary" accessibilityRole="summary" accessibilityLabel={`${t("جودة الإعلان")}: ${pctOf(score)}/100`}>
             <View style={[s.chip, { backgroundColor: tone.bg, alignSelf: "flex-start" }]}>
                 <Gauge size={12} color={tone.fg} />
                 <Text style={[s.chipText, { color: tone.fg }]}>
-                    {t("جودة الإعلان")}: {score}/100{gradeKey ? ` — ${t(gradeKey)}` : ""}
+                    {t("جودة الإعلان")}: {pctOf(score)}/100{gradeKey ? ` — ${t(gradeKey)}` : ""}
                 </Text>
             </View>
             {tipKeys.map((k) => (
@@ -71,11 +138,11 @@ export function QualitySummaryMobile({ score, grade, tips }) {
 /** Buyer-facing freshness badge; renders only with a fresh stamp.
  *  Pass the whole listing (server confirmed_available_at wins, owner
  *  payloads fall back to the same 14-day rule) or an explicit `at`. */
-export function ConfirmedAvailableBadgeMobile({ listing, at, compact = false }) {
-    const { t } = useI18n();
+export function ConfirmedAvailableBadgeMobile(props) { const safeProps = recOf(props); const listing = recOf(safeProps.listing); const at = safeProps.at; const compact = !!safeProps.compact;
+    const t = tOf(recOf(useI18n()).t);
     const fmt = useDateFmtMobile();
-    const stamp = at || confirmedAvailableAt(listing);
-    if (!stamp) return null;
+    const stamp = at || (() => { try { return confirmedAvailableAt(listing); } catch { return null; } })();
+    if (!stamp || !dateTextOf(stamp)) return null; // invalid date: no display
     return (
         <View testID="confirmed-available-badge"
             style={[s.chip, { backgroundColor: "rgba(16,185,129,0.15)", alignSelf: "flex-start", marginTop: compact ? 3 : 6 }]}>
@@ -89,12 +156,12 @@ export function ConfirmedAvailableBadgeMobile({ listing, at, compact = false }) 
 
 /** Live pre-publish quality score (POST /listings/quality-score).
  *  Debounced, stale responses dropped, failure never blocks posting. */
-export function QualityScorePanelMobile({ draft, countryCode }) {
-    const { t } = useI18n();
+export function QualityScorePanelMobile(props) { const safeProps = recOf(props); const draft = recOf(safeProps.draft); const countryCode = idOf(safeProps.countryCode);
+    const t = tOf(recOf(useI18n()).t);
     const [result, setResult] = useState(null);
     const [failed, setFailed] = useState(false);
     const seqRef = useRef(0);
-    const draftKey = JSON.stringify(draft || {});
+    const draftKey = (() => { try { return textOf(JSON.stringify(draft), 20000); } catch { return "{}"; } })();
 
     useEffect(() => {
         const seq = ++seqRef.current;
@@ -102,10 +169,10 @@ export function QualityScorePanelMobile({ draft, countryCode }) {
             let body;
             try { body = JSON.parse(draftKey); } catch (_) { return; }
             api.post("/listings/quality-score",
-                { ...body, country_code: countryCode || undefined })
-                .then(({ data }) => {
+                { ...recOf(body), country_code: countryCode || undefined })
+                .then((res) => { const data = recOf(recOf(res).data);
                     if (seqRef.current !== seq) return;
-                    setResult(data || null); setFailed(false);
+                    setResult(data); setFailed(false);
                 })
                 .catch(() => {
                     if (seqRef.current !== seq) return;
@@ -123,24 +190,22 @@ export function QualityScorePanelMobile({ draft, countryCode }) {
             </Text>
         );
     }
-    const score = typeof result.score === "number" ? result.score : 0;
-    const gradeKey = labelKey(QUALITY_GRADE_LABELS, result.grade);
+    const score = pctOf(recOf(result).score);
+    const gradeKey = labelKey(QUALITY_GRADE_LABELS, textOf(recOf(result).grade, 40));
     const tone = toneFor(score);
-    const rows = (Array.isArray(result.breakdown) ? result.breakdown : [])
-        .filter((c) => c && c.max_points > 0);
-    const tipKeys = (Array.isArray(result.tips) ? result.tips : [])
-        .map((x) => labelKey(QUALITY_TIP_LABELS, x)).filter(Boolean);
+    const rows = rowsOf(recOf(result).breakdown, "key").filter((c) => finiteOf(c.max_points) > 0);
+    const tipKeys = stringsOf(arrOf(recOf(result).tips).map((x) => labelKey(QUALITY_TIP_LABELS, x)).filter(Boolean), 200);
     return (
-        <View testID="quality-score-panel" style={s.panel}>
+        <View testID="quality-score-panel" style={s.panel} accessibilityLiveRegion="polite">
             <View style={s.rowWrap}>
-                <Gauge size={16} color={colors.primaryHover} />
+                <Gauge size={16} color={safeColors.primaryHover} />
                 <Text style={s.panelTitle}>{t("جودة الإعلان")}</Text>
                 <Text testID="quality-score-value" style={s.scoreValue}>{score}/100</Text>
                 {!!gradeKey && <Text style={s.gradeText}>{t(gradeKey)}</Text>}
             </View>
             <View style={s.barTrack}>
                 <View style={[s.barFill, {
-                    width: `${Math.max(0, Math.min(100, score))}%`,
+                    width: `${pctOf(score)}%`,
                     backgroundColor: tone.fg,
                 }]} />
             </View>
@@ -148,12 +213,12 @@ export function QualityScorePanelMobile({ draft, countryCode }) {
                 const k = labelKey(QUALITY_COMPONENT_LABELS, c.key);
                 const tip = labelKey(QUALITY_TIP_LABELS, c.tip_key);
                 return (
-                    <View key={c.key} style={s.breakdownRow}>
+                    <View key={idOf(c.key)} style={s.breakdownRow}>
                         <Text style={s.breakdownLabel}>
-                            {k ? t(k) : c.key}
+                            {k ? t(k) : t("جودة الإعلان")}
                             {tip ? <Text style={s.mutedInline}> — {t(tip)}</Text> : null}
                         </Text>
-                        <Text style={s.breakdownPoints}>{c.points}/{c.max_points}</Text>
+                        <Text style={s.breakdownPoints}>{countOf(c.points)}/{countOf(c.max_points)}</Text>
                     </View>
                 );
             })}
@@ -170,35 +235,35 @@ export function QualityScorePanelMobile({ draft, countryCode }) {
 }
 
 /** Rejection reason + appeal state/form for one own listing. */
-export function AppealBlockMobile({ listing, onDone }) {
-    const { t } = useI18n();
+export function AppealBlockMobile(props) { const safeProps = recOf(props); const listing = recOf(safeProps.listing); const onDone = fnOf(safeProps.onDone);
+    const t = tOf(recOf(useI18n()).t);
     const fmt = useDateFmtMobile();
     const [open, setOpen] = useState(false);
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [sent, setSent] = useState(false);
-    if (!isRejectedListing(listing)) return null;
+    if (!idOf(listing.id) || !(() => { try { return isRejectedListing(listing); } catch { return false; } })()) return null; // missing-id: no action
     const reasonKey = labelKey(REJECTION_REASON_LABELS, listing.rejection_reason_code);
     const appealKey = labelKey(APPEAL_STATUS_LABELS,
         sent ? "pending" : listing.appeal_status);
     const denyKey = labelKey(APPEAL_DENY_LABELS, listing.appeal_decision_reason_code);
-    const submit = async () => {
+    const submit = async () => { if (busy) return; // double-tap act guard
         if (message.trim().length < 10) {
             setError(t("اكتب شرحًا للاستئناف لا يقل عن 10 أحرف"));
             return;
         }
         setBusy(true); setError("");
         try {
-            await api.post(`/listings/${listing.id}/appeal`, { message: message.trim() });
+            await api.post(`/listings/${encId(listing.id)}/appeal`, { message: textOf(message, 1000).trim() });
             setSent(true); setOpen(false);
             onDone?.();
         } catch (e) {
-            setError(formatApiError(e) || t("تعذر إرسال الاستئناف"));
+            setError(textOf((() => { try { return formatApiError(e); } catch { return ""; } })(), 300) || t("تعذر إرسال الاستئناف"));
         } finally { setBusy(false); }
     };
     return (
-        <View testID={`appeal-block-${listing.id}`} style={s.dangerPanel}>
+        <View testID={`appeal-block-${idOf(listing.id)}`} style={s.dangerPanel}>
             <View style={s.rowWrap}>
                 <View style={[s.chip, { backgroundColor: "rgba(239,68,68,0.12)" }]}>
                     <TriangleAlert size={12} color="#B91C1C" />
@@ -210,18 +275,18 @@ export function AppealBlockMobile({ listing, onDone }) {
                 {!!listing.rejected_at && <Text style={s.mutedInline}>{fmt(listing.rejected_at)}</Text>}
             </View>
             {!!listing.rejection_reason_note && (
-                <Text style={s.bodyText}>{listing.rejection_reason_note}</Text>
+                <Text style={s.bodyText}>{textOf(listing.rejection_reason_note, 1000)}</Text>
             )}
             {!!appealKey && (
-                <Text testID={`appeal-status-${listing.id}`} style={s.appealStatus}>
+                <Text testID={`appeal-status-${idOf(listing.id)}`} style={s.appealStatus}>
                     {t(appealKey)}{denyKey ? ` — ${t(denyKey)}` : ""}
                 </Text>
             )}
             {!!listing.appeal_decision_note && (
-                <Text style={s.mutedNote}>{listing.appeal_decision_note}</Text>
+                <Text style={s.mutedNote}>{textOf(listing.appeal_decision_note, 1000)}</Text>
             )}
             {isAppealable(listing) && !sent && !open && (
-                <TouchableOpacity testID={`appeal-open-${listing.id}`}
+                <TouchableOpacity testID={`appeal-open-${idOf(listing.id)}`}
                     onPress={() => setOpen(true)} style={s.primaryBtn}>
                     <Text style={s.primaryBtnText}>{t("استئناف قرار الرفض")}</Text>
                 </TouchableOpacity>
@@ -229,11 +294,11 @@ export function AppealBlockMobile({ listing, onDone }) {
             {open && (
                 <View style={{ gap: 8 }}>
                     <Text style={s.strongText}>{t("اشرح لماذا يجب إعادة مراجعة إعلانك")}</Text>
-                    <TextInput testID={`appeal-message-${listing.id}`}
-                        value={message} onChangeText={setMessage}
+                    <TextInput testID={`appeal-message-${idOf(listing.id)}`}
+                        value={message} onChangeText={(v) => setMessage(textOf(v, 1000))} accessibilityLabel={t("اشرح لماذا يجب إعادة مراجعة إعلانك")}
                         multiline maxLength={1000} style={s.textArea} />
                     <View style={s.rowWrap}>
-                        <TouchableOpacity testID={`appeal-submit-${listing.id}`}
+                        <TouchableOpacity testID={`appeal-submit-${idOf(listing.id)}`}
                             disabled={busy || message.trim().length < 10}
                             onPress={submit}
                             style={[s.primaryBtn, (busy || message.trim().length < 10) && s.btnDisabled]}>
@@ -251,28 +316,28 @@ export function AppealBlockMobile({ listing, onDone }) {
                     </Text>
                 </View>
             )}
-            {!!error && <Text style={s.errorText}>{error}</Text>}
+            {!!error && <Text accessibilityLiveRegion="polite" style={s.errorText}>{textOf(error, 300)}</Text>}
         </View>
     );
 }
 
 /** Still-available prompt for one due listing (dashboard/my-listings). */
-export function ReconfirmPromptMobile({ item, onDone }) {
-    const { t } = useI18n();
+export function ReconfirmPromptMobile(props) { const safeProps = recOf(props); const item = recOf(safeProps.item); const onDone = fnOf(safeProps.onDone);
+    const t = tOf(recOf(useI18n()).t);
     const fmt = useDateFmtMobile();
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
     const [done, setDone] = useState("");
-    if (!item?.id) return null;
+    if (!idOf(item.id)) return null; // missing-id: no action
     const reasonKey = labelKey(RECONFIRM_REASON_LABELS, item.reason);
-    const act = async (action) => {
+    const act = async (action) => { if (busy || !["still_available","sold"].includes(action)) return; // action whitelist + double-tap act guard
         setBusy(action); setError("");
         try {
-            await api.post(`/listings/${item.id}/reconfirm`, { action });
+            await api.post(`/listings/${encId(item.id)}/reconfirm`, { action });
             setDone(action);
-            onDone?.(item.id, action);
+            onDone(idOf(item.id), action);
         } catch (e) {
-            setError(formatApiError(e) || t("تعذر تنفيذ الإجراء"));
+            setError(textOf((() => { try { return formatApiError(e); } catch { return ""; } })(), 300) || t("تعذر تنفيذ الإجراء"));
         } finally { setBusy(""); }
     };
     const confirmSold = () => Alert.alert(
@@ -283,13 +348,13 @@ export function ReconfirmPromptMobile({ item, onDone }) {
         ]);
     if (done) {
         return (
-            <Text testID={`reconfirm-done-${item.id}`} style={s.doneText}>
+            <Text testID={`reconfirm-done-${idOf(item.id)}`} style={s.doneText}>
                 {done === "sold" ? t("تم تعليمه كمباع") : t("تم تأكيد التوفر — شكرًا لك")}
             </Text>
         );
     }
     return (
-        <View testID={`reconfirm-prompt-${item.id}`} style={s.warnPanel}>
+        <View testID={`reconfirm-prompt-${idOf(item.id)}`} style={s.warnPanel}>
             <View style={s.rowWrap}>
                 <Clock size={14} color="#B45309" />
                 <Text style={s.strongText}>
@@ -305,55 +370,55 @@ export function ReconfirmPromptMobile({ item, onDone }) {
                     : ""}
             </Text>
             <View style={s.rowWrap}>
-                <TouchableOpacity testID={`reconfirm-available-${item.id}`}
+                <TouchableOpacity testID={`reconfirm-available-${idOf(item.id)}`}
                     disabled={!!busy} onPress={() => act("still_available")}
                     style={[s.successBtn, !!busy && s.btnDisabled]}>
                     {busy === "still_available"
                         ? <ActivityIndicator size="small" color="#fff" />
                         : <Text style={s.primaryBtnText}>{t("ما زال متاحًا")}</Text>}
                 </TouchableOpacity>
-                <TouchableOpacity testID={`reconfirm-sold-${item.id}`}
+                <TouchableOpacity testID={`reconfirm-sold-${idOf(item.id)}`}
                     disabled={!!busy} onPress={confirmSold}
                     style={[s.ghostBtn, !!busy && s.btnDisabled]}>
                     <Text style={s.ghostBtnText}>{t("تم البيع")}</Text>
                 </TouchableOpacity>
             </View>
-            {!!error && <Text style={s.errorText}>{error}</Text>}
+            {!!error && <Text accessibilityLiveRegion="polite" style={s.errorText}>{textOf(error, 300)}</Text>}
         </View>
     );
 }
 
 /** Reporter-facing status timeline + SLA line. */
-export function ReportTimelineMobile({ report }) {
-    const { t } = useI18n();
+export function ReportTimelineMobile(props) { const report = recOf(recOf(props).report);
+    const t = tOf(recOf(useI18n()).t);
     const fmt = useDateFmtMobile();
-    const sla = reportSlaState(report);
-    const entries = Array.isArray(report?.timeline) ? report.timeline : [];
+    const sla = recOf((() => { try { return reportSlaState(report); } catch { return {}; } })());
+    const entries = rowsOf(report.timeline, "status");
     return (
-        <View testID={`report-timeline-${report?.id}`} style={{ gap: 6 }}>
+        <View testID={`report-timeline-${idOf(report.id)}`} style={{ gap: 6 }}>
             {entries.map((e, i) => {
-                const k = labelKey(REPORT_STATUS_LABELS, e.status);
+                const k = labelKey(REPORT_STATUS_LABELS, textOf(e.status, 40));
                 return (
-                    <View key={`${e.status}-${i}`} style={s.timelineRow}>
+                    <View key={`${idOf(e.status)}-${i}`} style={s.timelineRow}>
                         <View style={[s.timelineDot, {
                             backgroundColor: i === entries.length - 1
-                                ? colors.primaryHover : colors.border,
+                                ? safeColors.primaryHover : safeColors.border,
                         }]} />
-                        <Text style={s.strongText}>{k ? t(k) : e.status}</Text>
+                        <Text style={s.strongText}>{k ? t(k) : t("حالة البلاغ")}</Text>
                         <Text style={s.mutedInline}>{fmt(e.at, true)}</Text>
                     </View>
                 );
             })}
             {sla && (sla.targetHours != null || sla.dueAt) && (
                 <View style={s.rowWrap}>
-                    <Clock size={12} color={colors.textMuted} />
+                    <Clock size={12} color={safeColors.textMuted} />
                     <Text style={s.mutedNote}>
                         {sla.targetHours != null
-                            ? `${t("الهدف الزمني للمراجعة")}: ${sla.targetHours} ${t("ساعة")}` : ""}
+                            ? `${t("الهدف الزمني للمراجعة")}: ${countOf(sla.targetHours)} ${t("ساعة")}` : ""}
                         {sla.dueAt ? ` · ${t("الموعد المستهدف")}: ${fmt(sla.dueAt, true)}` : ""}
                     </Text>
                     {sla.overdue && (
-                        <View testID={`report-overdue-${report.id}`}
+                        <View testID={`report-overdue-${idOf(report.id)}`}
                             style={[s.chip, { backgroundColor: "rgba(239,68,68,0.12)" }]}>
                             <Text style={[s.chipText, { color: "#B91C1C" }]}>
                                 {t("تجاوز الموعد المستهدف")}
@@ -372,10 +437,10 @@ const s = StyleSheet.create({
         borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3,
     },
     chipText: { fontSize: 11, fontWeight: "800" },
-    tipText: { fontSize: 11, color: colors.textMuted, marginTop: 4 },
+    tipText: { fontSize: 11, color: safeColors.textMuted, marginTop: 4 },
     panel: {
-        marginTop: 12, borderWidth: 1, borderColor: colors.border,
-        backgroundColor: colors.surface, borderRadius: radius.lg || 16,
+        marginTop: 12, borderWidth: 1, borderColor: safeColors.border,
+        backgroundColor: safeColors.surface, borderRadius: safeRadius.lg || 16,
         padding: 12, gap: 8,
     },
     dangerPanel: {
@@ -389,11 +454,11 @@ const s = StyleSheet.create({
         padding: 12, gap: 8,
     },
     rowWrap: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
-    panelTitle: { fontSize: 14, fontWeight: "800", color: colors.text },
-    scoreValue: { fontSize: 18, fontWeight: "900", color: colors.text },
-    gradeText: { fontSize: 12, fontWeight: "800", color: colors.primaryHover },
+    panelTitle: { fontSize: 14, fontWeight: "800", color: safeColors.text },
+    scoreValue: { fontSize: 18, fontWeight: "900", color: safeColors.text },
+    gradeText: { fontSize: 12, fontWeight: "800", color: safeColors.primaryHover },
     barTrack: {
-        height: 8, borderRadius: 999, backgroundColor: colors.surfaceElevated,
+        height: 8, borderRadius: 999, backgroundColor: safeColors.surfaceElevated,
         overflow: "hidden", flexDirection: "row",
     },
     barFill: { height: "100%", borderRadius: 999 },
@@ -401,18 +466,18 @@ const s = StyleSheet.create({
         flexDirection: "row", justifyContent: "space-between",
         alignItems: "baseline", gap: 8,
     },
-    breakdownLabel: { flex: 1, fontSize: 11, color: colors.text },
-    breakdownPoints: { fontSize: 11, color: colors.textMuted },
-    mutedNote: { fontSize: 11, color: colors.textMuted, lineHeight: 16 },
-    mutedInline: { fontSize: 11, color: colors.textMuted },
-    finePrint: { fontSize: 10, color: colors.textMuted, lineHeight: 14 },
-    strongText: { fontSize: 12, fontWeight: "800", color: colors.text },
-    bodyText: { fontSize: 12, color: colors.text, lineHeight: 17 },
-    appealStatus: { fontSize: 12, fontWeight: "800", color: colors.primaryHover },
+    breakdownLabel: { flex: 1, fontSize: 11, color: safeColors.text },
+    breakdownPoints: { fontSize: 11, color: safeColors.textMuted },
+    mutedNote: { fontSize: 11, color: safeColors.textMuted, lineHeight: 16 },
+    mutedInline: { fontSize: 11, color: safeColors.textMuted },
+    finePrint: { fontSize: 10, color: safeColors.textMuted, lineHeight: 14 },
+    strongText: { fontSize: 12, fontWeight: "800", color: safeColors.text },
+    bodyText: { fontSize: 12, color: safeColors.text, lineHeight: 17 },
+    appealStatus: { fontSize: 12, fontWeight: "800", color: safeColors.primaryHover },
     errorText: { fontSize: 12, color: "#B91C1C" },
     doneText: { fontSize: 12, fontWeight: "800", color: "#047857" },
     primaryBtn: {
-        backgroundColor: colors.primaryHover, borderRadius: 12,
+        backgroundColor: safeColors.primaryHover, borderRadius: 12,
         paddingHorizontal: 12, paddingVertical: 8, alignSelf: "flex-start",
     },
     successBtn: {
@@ -421,15 +486,15 @@ const s = StyleSheet.create({
     },
     primaryBtnText: { color: "#fff", fontSize: 12, fontWeight: "800" },
     ghostBtn: {
-        borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
+        borderWidth: 1, borderColor: safeColors.border, backgroundColor: safeColors.surface,
         borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8,
     },
-    ghostBtnText: { color: colors.text, fontSize: 12, fontWeight: "800" },
+    ghostBtnText: { color: safeColors.text, fontSize: 12, fontWeight: "800" },
     btnDisabled: { opacity: 0.5 },
     textArea: {
-        borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
+        borderWidth: 1, borderColor: safeColors.border, backgroundColor: safeColors.surface,
         borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8,
-        fontSize: 14, color: colors.text, minHeight: 76, textAlignVertical: "top",
+        fontSize: 14, color: safeColors.text, minHeight: 76, textAlignVertical: "top",
     },
     timelineRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     timelineDot: { width: 8, height: 8, borderRadius: 999 },
