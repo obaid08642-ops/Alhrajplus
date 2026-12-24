@@ -83,8 +83,16 @@ export function labelOf(map, code) {
     try {
         if (!Object.prototype.hasOwnProperty.call(map, code)) return null;
         const value = map[code];
-        return typeof value === "string" && value.length > 0
-            && value.length <= 512 ? value : null;
+        // A label is display text: blank, control/bidi/tag spoofing, or a
+        // lone surrogate must render nothing, never a forged trust label.
+        // ZWNJ/ZWJ stay (legitimate in Arabic/Persian joining).
+        if (typeof value !== "string" || value.trim().length === 0
+            || value.length > 512
+            || /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/u.test(value)
+            || /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(value)) {
+            return null;
+        }
+        return value;
     } catch (_) { return null; }
 }
 
@@ -98,7 +106,32 @@ export function possessionFresh(listing, now = Date.now()) {
     let raw;
     try { raw = block.badge_expires_at; } catch (_) { return false; }
     if (typeof raw !== "string" || raw.length === 0 || raw.length > 64
-        || /[\u0000-\u001f\u007f]/.test(raw)) return false;
-    const expires = new Date(raw.trim()).getTime();
-    return Number.isFinite(expires) && expires > now;
+        || /[\u0000-\u001f\u007f-\u009f]/.test(raw)) return false;
+    // Strict ISO only: Date.parse also accepts free text ("Jan 1, 9999")
+    // and silently rolls impossible dates forward (Feb 31 -> Mar 3), and
+    // a zone-less value would be read in the device timezone, so moving
+    // the device clock/zone could stretch a badge. Zone-less is read as
+    // UTC here; a possession badge is short-lived, so a far-future
+    // expiry is malformed, not fresh for years.
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?\s*(Z|z|[+-]\d{2}:?\d{2})?)?$/
+        .exec(raw.trim());
+    if (!m) return false;
+    const [, y, mo, d, hh = "0", mm = "0", ss = "0", frac = "", zone] = m;
+    const ms = Number((frac + "000").slice(0, 3));
+    let expires = Date.UTC(+y, +mo - 1, +d, +hh, +mm, +ss, ms);
+    const check = new Date(expires);
+    if (check.getUTCFullYear() !== +y || check.getUTCMonth() !== +mo - 1
+        || check.getUTCDate() !== +d || check.getUTCHours() !== +hh
+        || check.getUTCMinutes() !== +mm || check.getUTCSeconds() !== +ss) {
+        return false;
+    }
+    if (zone && zone !== "Z" && zone !== "z") {
+        const sign = zone[0] === "-" ? -1 : 1;
+        const digits = zone.slice(1).replace(":", "");
+        const offH = +digits.slice(0, 2), offM = +digits.slice(2);
+        if (offH > 14 || offM > 59 || (offH === 14 && offM !== 0)) return false;
+        expires -= sign * (offH * 60 + offM) * 60000;
+    }
+    return Number.isFinite(expires) && expires > now
+        && expires - now <= 366 * 24 * 60 * 60 * 1000;
 }

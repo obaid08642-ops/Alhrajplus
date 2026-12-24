@@ -51,10 +51,49 @@ function _cloudinaryUrl(url) {
     }
 }
 
+// Locate the delivery "/upload/" segment by position, not by first
+// substring: a cloud literally named "upload"
+// (/upload/image/upload/sample.jpg) used to get the transform spliced
+// after the cloud name, and a signed segment (s--...--) must never be
+// preceded by a transform or the signature stops matching.
+function _uploadInfo(u) {
+    const parts = u.pathname.split("/");
+    let offset = 0;
+    const segments = parts.map((part) => {
+        const seg = { part, start: offset };
+        offset += part.length + 1;
+        return seg;
+    }).filter((seg) => seg.part);
+    // Prefer the canonical /<cloud>/<resource>/upload/ position; fall
+    // back to /<cloud>/upload/ only when no canonical segment exists.
+    const order = segments.map((_, i) => i)
+        .sort((a, b) => (a >= 2 ? 0 : 1) - (b >= 2 ? 0 : 1) || a - b);
+    for (const i of order) {
+        if (i >= segments.length - 1) continue;
+        if (segments[i].part !== "upload" || i < 1) continue;
+        const next = segments[i + 1];
+        return {
+            next: next.part,
+            insertAt: segments[i].start + "upload/".length,
+            signed: /^s--[^/]+--$/.test(next.part),
+        };
+    }
+    return null;
+}
+
 function _uploadSegment(u) {
-    const parts = u.pathname.split("/").filter(Boolean);
-    const at = parts.indexOf("upload");
-    return at >= 0 && at + 1 < parts.length ? parts[at + 1] : null;
+    const info = _uploadInfo(u);
+    return info ? info.next : null;
+}
+
+// Credentials embedded in a Cloudinary URL must not reach src/srcset
+// even when the URL is returned untransformed (already transformed,
+// signed, or no upload segment); ordinary URLs stay byte-identical.
+function _stripCreds(u, url) {
+    if (!u.username && !u.password) return url;
+    u.username = "";
+    u.password = "";
+    return u.toString();
 }
 
 function _alreadyTransformed(u) {
@@ -84,10 +123,24 @@ function _splice(url, transform) {
     if (!u) return url;
     u.username = "";
     u.password = "";
-    if (u.pathname.includes("/upload/")) {
-        u.pathname = u.pathname.replace(/\/upload\//, `/upload/${transform}/`);
+    const info = _uploadInfo(u);
+    if (info && !info.signed) {
+        u.pathname = u.pathname.slice(0, info.insertAt)
+            + transform + "/" + u.pathname.slice(info.insertAt);
     }
     return u.toString();
+}
+
+function _cleanQuality(value) {
+    if (typeof value === "number" && Number.isFinite(value)) {
+        const q = Math.round(value);
+        if (q >= 1 && q <= 100) return `q_${q}`;
+    }
+    if (typeof value === "string"
+        && /^auto(?::(?:low|eco|good|best))?$/.test(value)) {
+        return `q_${value}`;
+    }
+    return "q_auto";
 }
 
 /**
@@ -100,13 +153,16 @@ export function optimizeImage(url, opts = {}) {
     const u = _cloudinaryUrl(url);
     if (!u) return url;
     // Avoid double-transforming any already-transformed delivery URL,
-    // not only f_auto/q_auto ones (w_100/... was transformed twice).
-    if (_alreadyTransformed(u) || !_uploadSegment(u)) return url;
+    // not only f_auto/q_auto ones (w_100/... was transformed twice),
+    // and never transform a signed URL.
+    const info = _uploadInfo(u);
+    if (_alreadyTransformed(u) || !info || info.signed) return _stripCreds(u, url);
     const options = opts && typeof opts === "object" ? opts : {};
     const w = _cleanDim(_field(options, "w"));
     const h = _cleanDim(_field(options, "h"));
     const crop = _field(options, "crop");
-    const parts = ["f_auto", "q_auto"];
+    // The documented q option was silently ignored (always q_auto).
+    const parts = ["f_auto", _cleanQuality(_field(options, "q"))];
     // dpr_auto lets Cloudinary pick the right resolution for retina/2x/3x displays.
     parts.push(_cleanDpr(_field(options, "dpr")));
     if (w) parts.push(`w_${w}`);
@@ -125,10 +181,12 @@ export function optimizeImage(url, opts = {}) {
 export function lqipUrl(url) {
     if (!url || typeof url !== "string") return url;
     const u = _cloudinaryUrl(url);
-    if (!u || !_uploadSegment(u)) return url;
+    if (!u) return url;
+    const info = _uploadInfo(u);
+    if (!info || info.signed) return _stripCreds(u, url);
     // Same no-double-transform rule as optimizeImage: splicing LQIP
     // before an existing w_100/... chained two transforms.
-    if (_alreadyTransformed(u)) return url;
+    if (_alreadyTransformed(u)) return _stripCreds(u, url);
     return _splice(url, "f_auto,q_10,w_24,e_blur:800");
 }
 
@@ -151,10 +209,19 @@ export function buildSrcSet(url, widths = [320, 480, 768, 1024]) {
     // same holds for an already-transformed URL: optimizeImage
     // returns it untouched, so every candidate would be that one
     // fixed-size image mislabelled with each requested width.
-    if (!u || !_uploadSegment(u) || _alreadyTransformed(u)) return undefined;
-    const list = Array.isArray(widths) ? widths : [320, 480, 768, 1024];
+    if (!u) return undefined;
+    const info = _uploadInfo(u);
+    if (!info || info.signed || _alreadyTransformed(u)) return undefined;
+    // Array.isArray throws on a revoked Proxy, and a Proxy length
+    // getter can throw too; both degrade to the default widths.
+    let isList = false;
+    try { isList = Array.isArray(widths); } catch (_) { isList = false; }
+    const list = isList ? widths : [320, 480, 768, 1024];
+    const rawLength = _field(list, "length");
+    const length = typeof rawLength === "number" && Number.isFinite(rawLength)
+        ? Math.max(0, Math.floor(rawLength)) : 0;
     const scanned = [];
-    for (let i = 0; i < Math.min(list.length, _MAX_WIDTH_SCAN); i++) {
+    for (let i = 0; i < Math.min(length, _MAX_WIDTH_SCAN); i++) {
         scanned.push(_cleanDim(_field(list, i)));
     }
     const clean = [...new Set(scanned.filter(Boolean))].slice(0, 12);

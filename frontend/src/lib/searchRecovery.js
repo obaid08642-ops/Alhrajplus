@@ -28,42 +28,64 @@ function field(obj, key) {
 
 function cleanQuery(value) {
     if (typeof value !== "string") return "";
+    // Skip a long leading-whitespace run before capping the scan, so
+    // "        camry" pasted from elsewhere is not cleaned to "".
+    const start = value.search(/\S/);
+    if (start < 0) return "";
     // Cap the regex scan, strip bidi/zero-width controls (they spoof
     // the displayed query and ride into hrefs), and drop lone
     // surrogates left by the length slice (encodeURIComponent throws
-    // URIError on them, crashing zeroResultRecovery).
-    return value.slice(0, 4096)
-        .replace(/[\u0000-\u001f\u007f\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, " ")
+    // URIError on them, crashing zeroResultRecovery). ZWNJ/ZWJ
+    // (\u200c/\u200d) are kept: they are load-bearing inside Persian
+    // and Arabic words, and stripping them changed the searched
+    // word. Arabic letter mark and Unicode tag characters, which
+    // spoof invisibly, are stripped.
+    return value.slice(start, start + 4096)
+        .replace(/[\u0000-\u001f\u007f\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e01ef}]/gu, " ")
         .replace(/\s+/g, " ").trim().slice(0, MAX_QUERY)
         .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "")
         .trim();
 }
 
 function activeFilterKeys(filters) {
-    if (!filters || typeof filters !== "object" || Array.isArray(filters)) return [];
-    let keys;
-    try {
-        keys = Object.keys(filters);
-    } catch (_) {
-        return [];
-    }
+    if (!filters || typeof filters !== "object") return [];
+    try { if (Array.isArray(filters)) return []; } catch (_) { return []; }
     const out = [];
-    for (const key of keys.slice(0, MAX_FILTER_SCAN)) {
-        // Huge/control/bidi key names never reach the UI or hrefs.
-        if (key.length > MAX_FILTER_KEY
-            || /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/.test(key)) continue;
-        const v = field(filters, key);
-        let active = false;
-        try {
-            if (v === true) active = true;
-            else if (typeof v === "string") active = v.slice(0, 4096).trim() !== "";
-            else if (typeof v === "number") active = Number.isFinite(v) && v !== 0;
-            else if (Array.isArray(v)) active = v.length > 0;
-            else if (v && typeof v === "object") active = Object.keys(v).length > 0;
-        } catch (_) {
-            active = false;
+    // Enumerate with an early stop instead of Object.keys(): a huge
+    // filter object must not be fully materialized to scan 100 keys.
+    let scanned = 0;
+    try {
+        for (const key in filters) {
+            if (++scanned > MAX_FILTER_SCAN) break;
+            if (!Object.prototype.hasOwnProperty.call(filters, key)) continue;
+            // Huge/control/bidi key names never reach the UI or hrefs,
+            // and prototype-polluting names never reach downstream
+            // filter-state assignment.
+            if (key.length > MAX_FILTER_KEY
+                || key === "__proto__" || key === "constructor" || key === "prototype"
+                || /[\u0000-\u001f\u007f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/.test(key)) continue;
+            const v = field(filters, key);
+            let active = false;
+            try {
+                if (v === true) active = true;
+                else if (typeof v === "string") active = /\S/.test(v.slice(0, 65536));
+                else if (typeof v === "number") active = Number.isFinite(v) && v !== 0;
+                else if (typeof v === "bigint") active = v !== 0n;
+                else if (Array.isArray(v)) active = v.length > 0;
+                else if (v && typeof v === "object") {
+                    // First own key decides; never count a huge object.
+                    for (const inner in v) {
+                        if (Object.prototype.hasOwnProperty.call(v, inner)) { active = true; break; }
+                    }
+                }
+            } catch (_) {
+                active = false;
+            }
+            if (active) out.push(key);
         }
-        if (active) out.push(key);
+    } catch (_) {
+        // Hostile enumeration (throwing Proxy traps): keep what was
+        // already proven active instead of crashing the render.
     }
     return out;
 }
@@ -77,7 +99,14 @@ export function broadenQuery(query) {
     if (!q) return "";
     const tokens = q.split(" ");
     if (tokens.length > 1) return tokens.slice(0, -1).join(" ");
-    if (q.length > 5) return q.slice(0, Math.max(3, q.length - 2));
+    if (q.length > 5) {
+        // Never cut through a surrogate pair: a lone surrogate in the
+        // broadened query throws in downstream encodeURIComponent.
+        let cut = Math.max(3, q.length - 2);
+        const code = q.charCodeAt(cut - 1);
+        if (code >= 0xd800 && code <= 0xdbff) cut -= 1;
+        return q.slice(0, cut).trim();
+    }
     return "";
 }
 
@@ -104,12 +133,17 @@ export function normalizeRecentSearches(raw) {
         if (raw.length > MAX_RECENT_JSON) return [];
         try { list = JSON.parse(raw); } catch (_) { return []; }
     }
-    if (!Array.isArray(list)) return [];
+    try { if (!Array.isArray(list)) return []; } catch (_) { return []; }
     const seen = new Set();
     const out = [];
-    let scanned = 0;
-    for (const item of list) {
-        if (++scanned > MAX_RECENT_SCAN) break;
+    // Indexed bounded reads, not the iterator protocol: a stored
+    // list with a throwing element getter, a hostile custom
+    // iterator, or a revoked Proxy must degrade entry-by-entry.
+    let length = 0;
+    try { length = Math.min(list.length, MAX_RECENT_SCAN); } catch (_) { return []; }
+    for (let i = 0; i < length; i += 1) {
+        let item;
+        try { item = list[i]; } catch (_) { continue; }
         const q = cleanQuery(item);
         const key = q.toLowerCase();
         if (!q || seen.has(key)) continue;
@@ -122,6 +156,10 @@ export function normalizeRecentSearches(raw) {
 
 export function pushRecentSearch(raw, query) {
     const q = cleanQuery(query);
-    if (q.length < 2) return normalizeRecentSearches(raw);
+    // A single CJK/kana/hangul character is a complete meaningful
+    // search; the 2-char floor is for Latin/Arabic fragments only.
+    if (q.length < 2 && !/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(q)) {
+        return normalizeRecentSearches(raw);
+    }
     return normalizeRecentSearches([q, ...normalizeRecentSearches(raw)]);
 }
