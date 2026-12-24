@@ -1,14 +1,59 @@
 import { useState, useEffect, useRef } from "react";
-import { trackEvent } from "@/lib/analytics";
+import { trackEvent as rawTrackEvent } from "@/lib/analytics";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, Mail, Lock, User, Phone, Globe, MapPin, ArrowLeft, Gift, TriangleAlert } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
-import { useI18n, tr } from "@/contexts/I18nContext";
-import api, { API_BASE, formatApiError } from "@/lib/api";
-import { markOAuthPending, storeOAuthBinder } from "@/lib/oauthPending";
-import { toast } from "sonner";
-import { toLatinDigits } from "@/lib/latinDigits";
-import { sanitizeReturnTo, PENDING_ACTION_KEY, parsePendingAction, resolvePendingAction } from "@/lib/guestGate";
+import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
+import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
+import rawApi, { API_BASE, formatApiError as rawFormatApiError } from "@/lib/api";
+import { markOAuthPending as rawMarkOAuthPending, storeOAuthBinder as rawStoreOAuthBinder } from "@/lib/oauthPending";
+import { toast as rawToast } from "sonner";
+import { toLatinDigits as rawToLatinDigits } from "@/lib/latinDigits";
+import { sanitizeReturnTo as rawSanitizeReturnTo, PENDING_ACTION_KEY, parsePendingAction as rawParsePendingAction, resolvePendingAction as rawResolvePendingAction } from "@/lib/guestGate";
+
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+function get(o, k) { try { return o == null ? undefined : o[k]; } catch (_) { return undefined; } }
+function hasOwn(o, k) { try { return !!o && Object.prototype.hasOwnProperty.call(o, k); } catch (_) { return false; } }
+function prevent(e) { try { const f = get(e, "preventDefault"); if (typeof f === "function") f.call(e); } catch (_) {} }
+function eventValue(e) { try { const v = get(get(e, "target"), "value"); return typeof v === "string" ? v : ""; } catch (_) { return ""; } }
+function safeInternalPath(v) { try { const x = safeStr(v, 2048).trim(); if (!x.startsWith("/") || x.startsWith("//") || /[\s\\\u0000-\u001f]/.test(x)) return ""; const low = x.toLowerCase(); if (low.startsWith("/%2f") || low.startsWith("/%5c")) return ""; return x; } catch (_) { return ""; } }
+function safeUrl(v) { try { const x = safeStr(v, 2048).trim(); if (!x || /[\s\\]/.test(x)) return ""; const u = new URL(x); return u.protocol === "https:" && u.hostname && !u.username && !u.password ? u.href : ""; } catch (_) { return ""; } }
+function safeApiBase(v) { try { const x = safeStr(v, 2048).trim(); if (!x || /[\s\\]/.test(x)) return ""; const u = new URL(x); if ((u.protocol !== "https:" && u.protocol !== "http:") || !u.hostname || u.username || u.password || u.search || u.hash) return ""; return (u.origin + u.pathname).replace(/\/+$/, ""); } catch (_) { return ""; } }
+function safeEmail(v) { const x = safeStr(v, 254).trim(); return x.length <= 254 && /^[^\s@\u0000-\u001f]+@[^\s@\u0000-\u001f]+\.[^\s@\u0000-\u001f]+$/.test(x) ? x : ""; }
+function safeCode(v) { return safeStr(v, 128).replace(/[^A-Za-z0-9-]/g, "").slice(0, 64); }
+function safeRef(v) { const x = safeStr(v, 64).trim().toUpperCase(); return /^[A-Z0-9_-]{1,32}$/.test(x) ? x : ""; }
+function safeRefInput(v) { return safeStr(v, 64).toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 32); }
+function safeToken(v) { const x = typeof v === "string" ? v : ""; return /^[A-Za-z0-9._~-]{1,512}$/.test(x) ? x : ""; }
+function clampPhoneLen(v) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 9; const n = typeof v === "string" ? (/^\d{1,3}$/.test(v.trim()) ? Number(v.trim()) : NaN) : Number(v); return Number.isFinite(n) ? Math.max(6, Math.min(15, Math.floor(n))) : 9; } catch (_) { return 9; } }
+const LANGS = ["auto", "ar", "en", "ur", "hi", "bn", "fr"];
+const OAUTH_PATHS = { google: "/auth/google/start", apple: "/auth/apple/start", x: "/auth/x/start", snapchat: "/auth/snapchat/start" };
+function tr(v) { const key = safeStr(v, 2000); try { const r = rawTr(key); return typeof r === "string" && r ? safeStr(r, 2000) : key; } catch (_) { return key; } }
+function trackEvent(name) { try { const n = safeStr(name, 64); if (/^[a-z0-9_]{1,64}$/.test(n)) rawTrackEvent(n); } catch (_) {} }
+function toLatinDigits(v) { const x = typeof v === "string" ? v : ""; try { const r = rawToLatinDigits(x); return typeof r === "string" ? r : x; } catch (_) { return x; } }
+function extractDetail(d, depth = 0) { try { if (typeof d === "string") return safeStr(d, 500); if (depth > 2) return ""; if (Array.isArray(d)) return d.slice(0, 5).map((it) => extractDetail(it, depth + 1)).filter(Boolean).join(" ").slice(0, 500); if (isObj(d)) { for (const k of ["msg", "message", "detail"]) { const r = extractDetail(get(d, k), depth + 1); if (r) return r; } } return ""; } catch (_) { return ""; } }
+function formatApiError(detail) { try { const r = rawFormatApiError(detail); if (typeof r === "string" && r && !r.includes("[object")) return safeStr(r, 500); } catch (_) {} return extractDetail(detail); }
+function redactText(v) { return safeStr(v, 500).replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]").replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g, "[redacted]").replace(/\b(token|access_token|refresh_token|password|secret|otp|code)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]").slice(0, 500); }
+function errMsg(e) { try { return redactText(formatApiError(get(get(get(e, "response"), "data"), "detail")) || safeStr(get(e, "message"), 500)); } catch (_) { return ""; } }
+function stripSensitiveParams(path) { const q = path.indexOf("?"); if (q < 0) return path; const base = path.slice(0, q); const rest = path.slice(q + 1); const hashAt = rest.indexOf("#"); const query = hashAt >= 0 ? rest.slice(0, hashAt) : rest; const hash = hashAt >= 0 ? rest.slice(hashAt) : ""; const kept = query.split("&").filter((pair) => { const k = pair.split("=")[0].toLowerCase(); return pair && !["token","access_token","refresh_token","password","secret","otp","code"].includes(k); }); return base + (kept.length ? "?" + kept.join("&") : "") + hash; }
+function sanitizeReturnTo(v) { const x = safeStr(v, 2048); try { const r = safeInternalPath(rawSanitizeReturnTo(x)) || safeInternalPath(x); return r ? stripSensitiveParams(r) : ""; } catch (_) { const r = safeInternalPath(x); return r ? stripSensitiveParams(r) : ""; } }
+function parsePendingAction(v) { try { if (typeof v !== "string" || v.length > 8192) return null; const r = rawParsePendingAction(v); return isObj(r) ? r : null; } catch (_) { return null; } }
+function resolvePendingAction(pending, user) { try { const r = rawResolvePendingAction(isObj(pending) ? pending : null, user); if (!isObj(r)) return null; const dest = safeInternalPath(get(r, "returnTo")); return dest ? { returnTo: dest } : null; } catch (_) { return null; } }
+function markOAuthPending(provider) { try { if (hasOwn(OAUTH_PATHS, provider)) rawMarkOAuthPending(provider); } catch (_) {} }
+function storeOAuthBinder(provider, state, binder) { try { const st = safeStr(state, 512), bd = safeStr(binder, 512); if (hasOwn(OAUTH_PATHS, provider) && st && bd && !/[\s\\]/.test(st) && !/[\s\\]/.test(bd)) rawStoreOAuthBinder(provider, st, bd); } catch (_) {} }
+const toast = { error: (m) => { try { const f = get(rawToast, "error"); if (typeof f === "function") f.call(rawToast, safeStr(m, 500)); } catch (_) {} } };
+const API_PATHS = ["/auth/providers", "/auth/google/start", "/auth/apple/start", "/auth/x/start", "/auth/snapchat/start", "/auth/forgot-password", "/auth/reset-password", "/meta/countries", "/referral/open"];
+async function apiCall(method, path, body) { if (!API_PATHS.includes(path)) throw new Error(""); const f = get(rawApi, method); if (typeof f !== "function") throw new Error(""); const res = method === "get" ? await f.call(rawApi, path) : await f.call(rawApi, path, body); return { data: get(res, "data") }; }
+const api = { get: (path) => apiCall("get", path), post: (path, body) => apiCall("post", path, body) };
+function useAuth() { let raw = null; try { raw = rawUseAuth(); } catch (_) { raw = null; } const wrap = (k) => { const f = get(raw, k); return async (...args) => { if (typeof f !== "function") throw new Error(""); return f.apply(raw, args); }; }; const mc = get(raw, "mfaChallenge"); return { login: wrap("login"), register: wrap("register"), verifyMfa: wrap("verifyMfa"), clearMfaChallenge: () => { try { const f = get(raw, "clearMfaChallenge"); if (typeof f === "function") f.call(raw); } catch (_) {} }, mfaChallenge: mc === true || isObj(mc) || (typeof mc === "string" && mc.length > 0) ? mc : null }; }
+function useI18n() { let raw = null; try { raw = rawUseI18n(); } catch (_) { raw = null; } const rawT = get(raw, "t"); return { lang: safeStr(get(raw, "lang"), 16), setLang: (l) => { try { const f = get(raw, "setLang"); if (LANGS.includes(l) && typeof f === "function") f.call(raw, l); } catch (_) {} }, available: get(raw, "available"), isAutoLanguage: get(raw, "isAutoLanguage") === true, t: (k) => { const key = safeStr(k, 64); try { const r = typeof rawT === "function" ? rawT.call(raw, key) : ""; return typeof r === "string" && r ? safeStr(r, 500) : key; } catch (_) { return key; } }, tr }; }
+function safeUseNavigate() { let raw = null; try { raw = useNavigate(); } catch (_) { raw = null; } return (to) => { const dest = safeInternalPath(to) || "/"; try { if (typeof raw === "function") raw(dest); } catch (_) {} }; }
+function safeUseSearchParams() { let raw = null; try { raw = useSearchParams(); } catch (_) { raw = null; } let params = null; try { params = Array.isArray(raw) ? raw[0] : null; } catch (_) { params = null; } const safeParams = { get: (k) => { if (!["returnTo", "ref", "token"].includes(k)) return null; try { const f = get(params, "get"); const v = typeof f === "function" ? f.call(params, k) : null; return typeof v === "string" ? safeStr(v, k === "token" ? 4096 : k === "ref" ? 64 : 2048) : null; } catch (_) { return null; } } }; return [safeParams, () => {}]; }
+function cleanProviders(raw) { const out = { google: true, apple: true, x: true, snapchat: true }; if (!isObj(raw)) return { google: false, apple: false, x: false, snapchat: false }; for (const k of Object.keys(out)) { try { const v = raw[k]; out[k] = v === true || v === 1 || (typeof v === "string" && ["true","yes","1"].includes(v.trim().toLowerCase())); } catch (_) { out[k] = true; } } return out; }
+function cleanCountries(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 300)) { try { if (!isObj(it)) continue; const code = safeStr(get(it, "code"), 8).trim().toUpperCase(); if (!/^[A-Z]{2}$/.test(code) || seen.has(code)) continue; seen.add(code); const pc = safeStr(get(it, "phone_code"), 8).trim(); const cities = [], cseen = new Set(); const rawCities = get(it, "cities"); if (Array.isArray(rawCities)) for (const ct of rawCities.slice(0, 500)) { try { const nm = safeStr(isObj(ct) ? get(ct, "name_ar") : ct, 100).trim(); if (nm && !cseen.has(nm)) { cseen.add(nm); cities.push({ name_ar: nm }); } } catch (_) {} } out.push({ code, phone_code: /^\+\d{1,5}$/.test(pc) ? pc : "", phone_length: clampPhoneLen(get(it, "phone_length")), cities, flag: safeStr(get(it, "flag"), 16), name_ar: safeStr(get(it, "name_ar"), 100) }); } catch (_) {} } return out; }
+function cleanFormState(raw) { const f = isObj(raw) ? raw : {}; const cc = safeStr(get(f, "country_code"), 8).trim().toUpperCase(); return { name: safeStr(get(f, "name"), 100), email: safeStr(get(f, "email"), 254), password: typeof get(f, "password") === "string" ? get(f, "password").slice(0, 1024) : "", phone: safeStr(get(f, "phone"), 32).replace(/\D/g, "").slice(0, 15), country_code: /^[A-Z]{2}$/.test(cc) ? cc : "SA", city: safeStr(get(f, "city"), 100), referral_code: safeRefInput(get(f, "referral_code")) }; }
+function storedIdOk(v, key) { return typeof v === "string" && v.length <= 160 && new RegExp("^" + key + "_[A-Za-z0-9_-]{8,140}$").test(v); }
+function makeStoredId(key) { let value = null; try { value = localStorage.getItem(key); } catch (_) {} if (storedIdOk(value, key)) return value; let suffix = ""; try { const c = typeof crypto !== "undefined" ? crypto : null; const u = c && typeof c.randomUUID === "function" ? c.randomUUID() : ""; if (typeof u === "string" && /^[A-Za-z0-9-]{8,64}$/.test(u)) suffix = u; } catch (_) {} if (!suffix) { try { suffix = Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 14); } catch (_) { suffix = "web_session_id"; } } value = key + "_" + suffix; try { localStorage.setItem(key, value); } catch (_) {} return value; }
 
 // Register phone input: Arabic/Persian digits must survive (\D alone
 // strips them), and a pasted international form (+966…, 00966…)
@@ -16,9 +61,9 @@ import { sanitizeReturnTo, PENDING_ACTION_KEY, parsePendingAction, resolvePendin
 // dial code instead of letting maxLength truncate it into a wrong
 // number. A leading trunk 0 on an over-length national number goes too.
 function normalizePhoneInput(value, dialCode, phoneLength) {
-    let digits = toLatinDigits(value || "").replace(/\D/g, "");
-    const dial = String(dialCode || "").replace(/\D/g, "");
-    const len = phoneLength || 9;
+    let digits = toLatinDigits(typeof value === "string" ? value.slice(0, 64) : "").replace(/\D/g, "");
+    const dial = (typeof dialCode === "string" || typeof dialCode === "number" ? String(dialCode) : "").replace(/\D/g, "").slice(0, 5);
+    const len = clampPhoneLen(phoneLength);
     if (digits.startsWith("00")) digits = digits.slice(2);
     if (dial && digits.length > len && digits.startsWith(dial)
         && digits.length - dial.length <= len) {
@@ -31,31 +76,37 @@ function normalizePhoneInput(value, dialCode, phoneLength) {
 // Floating language switcher for the unauthenticated screens. Placed at the top-
 // left of every Auth card so visitors can pick their language before signing in.
 function LangButton() {
-    const { lang, setLang, available, isAutoLanguage } = useI18n();
+    const i18n = useI18n();
+    const rawLang = get(i18n, "lang");
+    const safeLang = LANGS.includes(rawLang) ? rawLang : "ar";
+    const safeIsAuto = get(i18n, "isAutoLanguage") === true;
+    const safeAvailable = (() => { const a = get(i18n, "available"); const out = []; if (Array.isArray(a)) for (const l of a.slice(0, 20)) { try { if (LANGS.includes(l) && !out.includes(l)) out.push(l); } catch (_) {} } return out; })();
+    const safeSetLang = (l) => { try { const f = get(i18n, "setLang"); if (LANGS.includes(l) && typeof f === "function") f(l); } catch (_) {} };
     const [open, setOpen] = useState(false);
+    const safeOpen = open === true; const available = safeAvailable; const lang = safeLang;
     const labels = { auto: "تلقائي (لغة الجهاز)", ar: "🇸🇦 العربية", en: "🇬🇧 English", ur: "🇵🇰 اردو", hi: "🇮🇳 हिन्दी", bn: "🇧🇩 বাংলা", fr: "🇫🇷 Français" }; // i18n-data: language names in their own script
     return (
         <div className="relative">
             <button
                 type="button"
                 data-testid="auth-lang-btn"
-                onClick={() => setOpen(o => !o)}
+                onClick={() => setOpen(!safeOpen)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs text-[var(--text)] font-arabic-body hover:border-[var(--primary)]"
             >
                 <Globe className="w-3.5 h-3.5" />
-                <span>{isAutoLanguage ? labels.auto : (labels[lang] || lang)}</span>
+                <span>{safeIsAuto ? labels.auto : (hasOwn(labels, safeLang) ? labels[safeLang] : safeLang)}</span>
             </button>
-            {open && (
+            {safeOpen && (
                 <div data-testid="auth-lang-menu" className="absolute top-10 start-0 bg-[var(--surface)] rounded-2xl shadow-2xl border border-[var(--border)] py-1.5 min-w-[150px] z-50">
-                    {available.map((l) => (
+                    {safeAvailable.map((l) => (
                         <button
                             key={l}
                             type="button"
                             data-testid={`auth-lang-opt-${l}`}
-                            onClick={() => { setLang(l); setOpen(false); }}
-                            className={`w-full px-4 py-2 text-sm text-start hover:bg-[var(--primary)]/10 ${(l === "auto" ? isAutoLanguage : lang === l) ? "text-[var(--primary)] font-bold" : "text-[var(--text)]"}`}
+                            onClick={() => { safeSetLang(l); setOpen(false); }}
+                            className={`w-full px-4 py-2 text-sm text-start hover:bg-[var(--primary)]/10 ${(l === "auto" ? safeIsAuto : safeLang === l) ? "text-[var(--primary)] font-bold" : "text-[var(--text)]"}`}
                         >
-                            {labels[l]}
+                            {hasOwn(labels, l) ? labels[l] : l}
                         </button>
                     ))}
                 </div>
@@ -70,8 +121,11 @@ function SocialLoginButtons() {
     const [providers, setProviders] = useState({ google: true, apple: true, x: true, snapchat: true });
     // D8: which OAuth provider is starting — all buttons disable meanwhile.
     const [oauthBusy, setOauthBusy] = useState("");
+    const oauthRef = useRef(false);
+    const safeProviders = cleanProviders(providers);
+    const safeOauthBusy = hasOwn(OAUTH_PATHS, oauthBusy) ? oauthBusy : "";
     useEffect(() => {
-        api.get("/auth/providers").then(({ data }) => setProviders(data)).catch(() => {});
+        api.get("/auth/providers").then((res) => setProviders(cleanProviders(get(res, "data")))).catch(() => {});
     }, []);
 
     // Direct OAuth — no third-party auth proxy.
@@ -85,25 +139,34 @@ function SocialLoginButtons() {
     // Either way, leave a pending marker so /auth/callback only
     // accepts tokens for a flow this tab actually started.
     const startOAuth = async (provider, path, failMsg, noUrlMsg) => {
-        if (oauthBusy) return;
+        const safeFail = safeStr(failMsg, 500);
+        const safeNoUrl = safeStr(noUrlMsg, 500) || safeFail;
+        if (!hasOwn(OAUTH_PATHS, provider) || OAUTH_PATHS[provider] !== path) return;
+        if (oauthRef.current || safeOauthBusy) return;
+        oauthRef.current = true;
         setOauthBusy(provider);
-        markOAuthPending(provider);
+        const fail = () => { oauthRef.current = false; setOauthBusy(""); toast.error(safeFail); };
         if (provider !== "x") {
-            window.location.href = `${API_BASE}${path}?browser_redirect=1`;
-            return; // redirecting — keep buttons disabled
+            const base = safeApiBase(API_BASE);
+            if (!base) { fail(); return; }
+            markOAuthPending(provider);
+            try { window.location.href = base + path + "?browser_redirect=1"; } catch (_) { fail(); }
+            return;
         }
         try {
-            const { data } = await api.get(path);
-            if (data?.auth_url) {
-                storeOAuthBinder(provider, data.state, data.browser_binder);
-                window.location.href = data.auth_url;
-                return; // redirecting — keep buttons disabled
+            const res = await api.get(path);
+            const data = get(res, "data");
+            const authUrlRaw = safeUrl(get(data, "auth_url")); const authUrl = (() => { try { const h = new URL(authUrlRaw).hostname.toLowerCase(); return (h === "twitter.com" || h === "x.com" || h.endsWith(".twitter.com") || h.endsWith(".x.com")) ? authUrlRaw : ""; } catch (_) { return ""; } })();
+            const state = safeStr(get(data, "state"), 512);
+            const binder = safeStr(get(data, "browser_binder"), 512);
+            if (authUrl && state && binder && !/[\s\\]/.test(state) && !/[\s\\]/.test(binder)) {
+                markOAuthPending(provider);
+                storeOAuthBinder(provider, state, binder);
+                try { window.location.href = authUrl; } catch (_) { fail(); }
+                return;
             }
-            toast.error(noUrlMsg || failMsg);
-        } catch (e) {
-            toast.error(failMsg);
-        }
-        setOauthBusy("");
+            oauthRef.current = false; setOauthBusy(""); toast.error(safeNoUrl);
+        } catch (e) { fail(); }
     };
     const startGoogleLogin = () => startOAuth("google", "/auth/google/start",
         tr("Google OAuth غير مُعد على الخادم. تواصل مع الدعم."), tr("تعذر بدء تسجيل الدخول بـ Google"));
@@ -123,9 +186,9 @@ function SocialLoginButtons() {
             <button
                 type="button"
                 data-testid="google-login-btn"
-                disabled={!!oauthBusy} aria-busy={oauthBusy === "google"}
+                disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "google"}
                 onClick={startGoogleLogin}
-                style={{ display: providers.google ? undefined : "none" }}
+                style={{ display: safeProviders.google ? undefined : "none" }}
                 className="w-full bg-white hover:bg-gray-50 text-gray-800 border border-[var(--border)] py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
             >
                 <svg className="w-5 h-5" viewBox="0 0 24 24">
@@ -134,43 +197,43 @@ function SocialLoginButtons() {
                     <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
                     <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
                 </svg>
-                {oauthBusy === "google" ? tr("جاري التحميل...") : tr("متابعة بحساب Google")}
+                {safeOauthBusy === "google" ? tr("جاري التحميل...") : tr("متابعة بحساب Google")}
             </button>
             <button
                 type="button"
                 data-testid="apple-login-btn"
-                disabled={!!oauthBusy} aria-busy={oauthBusy === "apple"}
+                disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "apple"}
                 onClick={startApple}
-                style={{ display: providers.apple ? undefined : "none" }}
+                style={{ display: safeProviders.apple ? undefined : "none" }}
                 className="w-full bg-black hover:bg-gray-900 text-white border border-black py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
             >
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M17.04 12.65c-.02-2.18 1.78-3.23 1.86-3.28-1.02-1.49-2.6-1.69-3.16-1.71-1.34-.14-2.62.79-3.31.79-.68 0-1.74-.77-2.86-.75-1.47.02-2.83.85-3.59 2.17-1.53 2.65-.39 6.58 1.1 8.73.73 1.05 1.59 2.24 2.72 2.2 1.09-.04 1.51-.71 2.83-.71 1.32 0 1.69.71 2.85.69 1.18-.02 1.92-1.07 2.63-2.13.83-1.22 1.18-2.4 1.2-2.46-.03-.01-2.3-.88-2.32-3.5zM14.97 6.16c.6-.73 1-1.74.89-2.74-.86.04-1.9.57-2.52 1.29-.56.64-1.05 1.67-.92 2.65.96.08 1.94-.49 2.55-1.2z" />
                 </svg>
-                {oauthBusy === "apple" ? tr("جاري التحميل...") : tr("متابعة بحساب Apple")}
+                {safeOauthBusy === "apple" ? tr("جاري التحميل...") : tr("متابعة بحساب Apple")}
             </button>
-            <div className="grid grid-cols-2 gap-2" style={{ display: (providers.x || providers.snapchat) ? undefined : "none" }}>
+            <div className="grid grid-cols-2 gap-2" style={{ display: (safeProviders.x || safeProviders.snapchat) ? undefined : "none" }}>
                 <button
                     type="button"
                     data-testid="x-login-btn"
-                    disabled={!!oauthBusy} aria-busy={oauthBusy === "x"}
+                    disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "x"}
                     onClick={startX}
-                    style={{ display: providers.x ? undefined : "none" }}
+                    style={{ display: safeProviders.x ? undefined : "none" }}
                     className="bg-black hover:bg-gray-900 text-white py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
                 >
                     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2H21.5l-7.55 8.625L23 22h-6.844l-5.36-7.005L4.62 22H1.36l8.07-9.225L1 2h7l4.846 6.405L18.244 2zm-1.197 18h1.86L7.04 4H5.07l11.977 16z"/></svg>
-                    {oauthBusy === "x" ? tr("جاري التحميل...") : tr("متابعة بـ X")}
+                    {safeOauthBusy === "x" ? tr("جاري التحميل...") : tr("متابعة بـ X")}
                 </button>
                 <button
                     type="button"
                     data-testid="snapchat-login-btn"
-                    disabled={!!oauthBusy} aria-busy={oauthBusy === "snapchat"}
+                    disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "snapchat"}
                     onClick={startSnap}
-                    style={{ display: providers.snapchat ? undefined : "none" }}
+                    style={{ display: safeProviders.snapchat ? undefined : "none" }}
                     className="bg-yellow-400 hover:bg-yellow-500 text-black py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
                 >
                     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12.166.34c2.853-.04 5.49 1.92 6.34 4.6.31 1.05.21 2.18.21 3.27 0 .85-.21 1.7-.07 2.55.31 0 .61-.07.92-.13.21-.04.42-.07.62-.04.42.07.85.21.92.71.07.55-.42.85-.85.99-.42.21-.92.28-1.34.42-.42.21-.71.55-.85.99-.07.21-.07.42 0 .62.42 1.27 1.34 2.4 2.55 3.06.42.21.92.42 1.41.42.21 0 .42-.07.62.07.21.21.21.55 0 .78-.34.42-.85.71-1.34.99-.71.34-1.55.42-2.33.42-.42 0-.85.13-1.2.42-.42.34-.62.85-.92 1.27-.34.42-.78.55-1.27.55-.42 0-.85-.13-1.27-.21-.42-.07-.85-.07-1.27 0-.55.07-1.06.34-1.55.42-.21.07-.42.07-.62 0-.42-.13-.71-.42-.92-.78-.34-.42-.62-.85-1.06-1.13-.42-.28-.99-.34-1.48-.42-.71-.07-1.41-.13-2.05-.42-.55-.21-.99-.55-1.34-.99-.21-.21-.21-.55-.07-.78.21-.21.42-.13.62-.13.42 0 .85-.13 1.27-.34 1.27-.62 2.26-1.84 2.69-3.21.07-.21 0-.42-.07-.62-.21-.42-.55-.78-.99-.92-.42-.13-.85-.21-1.27-.42-.42-.13-.92-.42-.85-.99 0-.42.42-.62.85-.71.21-.07.42 0 .62.04.34.07.62.13.92.13.13-.85-.07-1.7-.07-2.55 0-1.06-.07-2.18.21-3.21C6.747 2.18 9.319.3 12.166.34z"/></svg>
-                    {oauthBusy === "snapchat" ? tr("جاري التحميل...") : "Snapchat"}
+                    {safeOauthBusy === "snapchat" ? tr("جاري التحميل...") : "Snapchat"}
                 </button>
             </div>
         </div>
@@ -184,21 +247,21 @@ function SocialLoginButtons() {
 // consumed exactly once on a completed sign-in so a stale action can
 // never hijack a later login; expired/malformed stashes land home.
 function postAuthDestination(explicitReturnTo, user) {
-    let pending = null;
-    try {
-        pending = parsePendingAction(window.localStorage.getItem(PENDING_ACTION_KEY));
-        window.localStorage.removeItem(PENDING_ACTION_KEY);
-    } catch (_) {}
-    if (explicitReturnTo && explicitReturnTo !== "/") return explicitReturnTo;
+    const safeExplicit = stripSensitiveParams(safeInternalPath(explicitReturnTo));
+    let stash = null;
+    try { stash = window.localStorage.getItem(PENDING_ACTION_KEY); } catch (_) { stash = null; }
+    try { window.localStorage.removeItem(PENDING_ACTION_KEY); } catch (_) {}
+    const pending = parsePendingAction(typeof stash === "string" ? stash : null);
+    if (safeExplicit && safeExplicit !== "/") return safeExplicit;
     const resumed = resolvePendingAction(pending, user);
-    return resumed?.returnTo || explicitReturnTo || "/";
+    return stripSensitiveParams(safeInternalPath(get(resumed, "returnTo"))) || safeExplicit || "/";
 }
 
 export function LoginPage() {
     const { login, mfaChallenge, verifyMfa, clearMfaChallenge } = useAuth();
     const { t, tr } = useI18n();
-    const nav = useNavigate();
-    const [searchParams] = useSearchParams();
+    const nav = safeUseNavigate();
+    const [searchParams] = safeUseSearchParams();
     // Guest return-to-action: a gated action (chat/comment/offer on a
     // listing) sends the guest here with ?returnTo=<same-app path>;
     // after sign-in they land back on that page instead of home.
@@ -210,23 +273,34 @@ export function LoginPage() {
     const [err, setErr] = useState("");
     const [busy, setBusy] = useState(false);
     const [mfaCode, setMfaCode] = useState("");
+    const submitRef = useRef(false);
+    const safeEmailInput = safeStr(email, 254);
+    const safePassword = typeof password === "string" ? password : "";
+    const safeShowPw = showPw === true;
+    const safeErr = safeStr(err, 500);
+    const safeBusy = busy === true;
+    const safeMfaCode = safeCode(mfaCode);
+    const safeMfaChallenge = mfaChallenge === true || isObj(mfaChallenge) || (typeof mfaChallenge === "string" && mfaChallenge.length > 0);
+    const safeClearMfa = () => { try { clearMfaChallenge(); } catch (_) {} };
 
     const submit = async (e) => {
-        e.preventDefault();
+        prevent(e);
+        if (submitRef.current) return;
+        submitRef.current = true;
         setErr(""); setBusy(true);
         try {
-            const result = await login(email, password);
-            if (!result?.mfaRequired) nav(postAuthDestination(returnTo, result));
-        } catch (e) {
-            setErr(formatApiError(e.response?.data?.detail) || e.message);
-        } finally { setBusy(false); }
+            const result = await login(safeStr(safeEmailInput, 254).trim(), safePassword);
+            if (get(result, "mfaRequired") !== true) nav(postAuthDestination(returnTo, result));
+        } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); submitRef.current = false; }
     };
     const submitMfa = async (e) => {
-        e.preventDefault();
+        prevent(e);
+        if (submitRef.current || !safeMfaCode) return;
+        submitRef.current = true;
         setErr(""); setBusy(true);
-        try { const signedIn = await verifyMfa(mfaCode); nav(postAuthDestination(returnTo, signedIn)); }
-        catch (e) { setErr(formatApiError(e.response?.data?.detail) || e.message); }
-        finally { setBusy(false); }
+        try { const signedIn = await verifyMfa(safeMfaCode); nav(postAuthDestination(returnTo, signedIn)); }
+        catch (e) { setErr(errMsg(e)); }
+        finally { setBusy(false); submitRef.current = false; }
     };
 
     return (
@@ -243,22 +317,22 @@ export function LoginPage() {
                 <h1 className="font-arabic font-bold text-xl text-center text-[var(--text)] mb-1">{t("login")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("مرحباً بعودتك 👋")}</p>
 
-                {err && <div data-testid="login-error" className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 mb-4 font-arabic-body">{err}</div>}
+                {safeErr && <div data-testid="login-error" className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeErr}</div>}
 
-                {mfaChallenge ? <form onSubmit={submitMfa} className="space-y-3" data-testid="mfa-login-form">
+                {safeMfaChallenge ? <form onSubmit={submitMfa} className="space-y-3" data-testid="mfa-login-form">
                     <div className="rounded-xl bg-[var(--accent)]/10 border border-[var(--accent)]/30 p-3 text-xs text-[var(--text)] font-arabic-body">{tr("أدخل رمز تطبيق المصادقة المكوّن من 6 أرقام أو أحد رموز الاسترداد. ينتهي الطلب خلال 5 دقائق.")}</div>
-                    <input aria-label={tr("رمز التحقق أو رمز الاسترداد")} data-testid="mfa-login-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" autoFocus required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]" />
-                    <button data-testid="mfa-login-submit" disabled={busy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic disabled:opacity-50">{busy ? t("loading") : tr("تأكيد التحقق")}</button>
-                    <button type="button" onClick={() => { clearMfaChallenge(); setMfaCode(""); }} className="w-full text-xs text-[var(--text-muted)] font-arabic-body">{tr("العودة إلى تسجيل الدخول")}</button>
+                    <input aria-label={tr("رمز التحقق أو رمز الاسترداد")} data-testid="mfa-login-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" autoFocus required value={safeMfaCode} onChange={(e) => setMfaCode(safeCode(eventValue(e)))} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]" />
+                    <button data-testid="mfa-login-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic disabled:opacity-50">{safeBusy ? t("loading") : tr("تأكيد التحقق")}</button>
+                    <button type="button" onClick={() => { safeClearMfa(); setMfaCode(""); }} className="w-full text-xs text-[var(--text-muted)] font-arabic-body">{tr("العودة إلى تسجيل الدخول")}</button>
                 </form> : <><form onSubmit={submit} className="space-y-3">
-                    <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={email} onChange={setEmail} testid="login-email" />
+                    <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="login-email" />
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <Lock className="w-4 h-4 text-[var(--text-muted)]" />
-                        <input aria-label={t("password")} data-testid="login-password" name="password" autoComplete="current-password" type={showPw ? "text" : "password"} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("password")} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
-                        <button type="button" onClick={() => setShowPw(!showPw)} aria-label={tr(showPw ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")} aria-pressed={showPw} className="text-[var(--text-muted)] p-2 -m-1">{showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
+                        <input aria-label={t("password")} data-testid="login-password" name="password" autoComplete="current-password" type={safeShowPw ? "text" : "password"} required value={safePassword} onChange={(e) => { const v = eventValue(e); setPassword(v); }} placeholder={t("password")} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
+                        <button type="button" onClick={() => setShowPw(!safeShowPw)} aria-label={tr(safeShowPw ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")} aria-pressed={safeShowPw} className="text-[var(--text-muted)] p-2 -m-1">{safeShowPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
                     </div>
                     <div className="flex justify-end"><Link to="/forgot-password" data-testid="forgot-password-link" className="text-xs text-[var(--primary)] font-bold font-arabic-body">{t("forgot_password")}</Link></div>
-                    <button data-testid="login-submit" disabled={busy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{busy ? t("loading") : t("login")}</button>
+                    <button data-testid="login-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{safeBusy ? t("loading") : t("login")}</button>
                 </form><SocialLoginButtons /></>}
 
                 <div className="text-center mt-5 text-sm font-arabic-body text-[var(--text-muted)]">
@@ -272,9 +346,9 @@ export function LoginPage() {
 export function RegisterPage() {
     const { register } = useAuth();
     const { t, tr } = useI18n();
-    const nav = useNavigate();
-    const [searchParams] = useSearchParams();
-    const refFromUrl = searchParams.get("ref") || "";
+    const nav = safeUseNavigate();
+    const [searchParams] = safeUseSearchParams();
+    const refFromUrl = safeRef(searchParams.get("ref"));
     const returnTo = sanitizeReturnTo(searchParams.get("returnTo")) || "/";
     const [form, setForm] = useState({
         name: "", email: "", password: "", phone: "", country_code: "SA", city: "", referral_code: refFromUrl,
@@ -284,6 +358,7 @@ export function RegisterPage() {
     const [err, setErr] = useState("");
     const [busy, setBusy] = useState(false);
     const signupStartedRef = useRef(false);
+    const submitRef = useRef(false);
     useEffect(() => {
         if (signupStartedRef.current) return;
         signupStartedRef.current = true;
@@ -294,34 +369,30 @@ export function RegisterPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => {
         api.get("/meta/countries")
-            .then(({ data }) => setCountries(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])))
+            .then((res) => { const data = get(res, "data"); setCountries(cleanCountries(Array.isArray(data) ? data : get(data, "items"))); })
             .catch(() => { setCountries([]); setErr(tr("تعذر تحميل الدول، يمكنك المتابعة بالدولة الافتراضية السعودية")); });
     }, [tr]);
 
     useEffect(() => {
-        const code = String(refFromUrl || "").trim().toUpperCase();
+        const code = safeRef(refFromUrl);
         if (!code) return;
-        const makeId = (key) => {
-            let value = null;
-            try { value = localStorage.getItem(key); } catch (_) { /* blocked storage: ephemeral id below */ }
-            if (!value) {
-                value = `${key}_${crypto.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2)}`}`;
-                try { localStorage.setItem(key, value); } catch (_) { /* referral still records with ephemeral id */ }
-            }
-            return value;
-        };
-        const visitorId = makeId("alhraj_visitor");
-        const sessionId = makeId("alhraj_session");
-        const dedupeKey = `referral_open:${code}:${sessionId}`;
+        const visitorId = makeStoredId("alhraj_visitor");
+        const sessionId = makeStoredId("alhraj_session");
+        const dedupeKey = "referral_open:" + code + ":" + sessionId;
         try {
             if (sessionStorage.getItem(dedupeKey)) return;
             sessionStorage.setItem(dedupeKey, "1");
-        } catch (_) { /* blocked storage: server dedupes the referral open */ }
-        api.post("/referral/open", { code, visitor_id: visitorId, session_id: sessionId, platform: "web" }).catch(() => {});
+        } catch (_) {}
+        try { const pr = api.post("/referral/open", { code, visitor_id: visitorId, session_id: sessionId, platform: "web" }); if (pr && typeof pr.catch === "function") pr.catch(() => {}); } catch (_) {}
     }, [refFromUrl]);
 
-    const safeCountries = Array.isArray(countries) ? countries : [];
-    const cur = safeCountries.find((c) => c.code === form.country_code) || { code: "SA", phone_code: "+966", phone_length: 9, cities: [] };
+    const safeCountries = cleanCountries(countries);
+    const safeFormBase = cleanFormState(form); const safeForm = (() => { const chosen = safeCountries.find((c) => c.code === safeFormBase.country_code); if (chosen && chosen.cities.length && safeFormBase.city && !chosen.cities.some((ct) => ct.name_ar === safeFormBase.city)) return { ...safeFormBase, city: "" }; return safeFormBase; })();
+    const safeConfirmPw = typeof confirmPw === "string" ? confirmPw.slice(0, 1024) : "";
+    const safeErr = safeStr(err, 500);
+    const safeBusy = busy === true;
+    const cur = safeCountries.find((c) => c.code === safeForm.country_code) || { code: "SA", phone_code: "+966", phone_length: 9, cities: [], flag: "", name_ar: "" };
+    const updForm = (patch) => setForm((prev) => ({ ...cleanFormState(prev), ...patch }));
 
     const phoneHint = (() => {
         const map = {
@@ -332,23 +403,32 @@ export function RegisterPage() {
             BH: "يبدأ بـ 3/6/9، 8 أرقام",
             OM: "يبدأ بـ 7/9، 8 أرقام",
         };
-        return map[form.country_code] || "";
+        return hasOwn(map, safeForm.country_code) ? map[safeForm.country_code] : "";
     })();
 
     const submit = async (e) => {
-        e.preventDefault();
+        prevent(e);
+        if (submitRef.current) return;
         setErr("");
-        if (form.password.length < 8) { setErr("كلمة المرور يجب أن تكون 8 أحرف على الأقل"); return; }
-        if (form.password !== confirmPw) { setErr("كلمتا المرور غير متطابقتين"); return; }
-        const s = passwordStrength(form.password);
+        const pw = safeForm.password;
+        const confirm = safeConfirmPw;
+        if (pw.length < 8) { setErr(tr("كلمة المرور يجب أن تكون 8 أحرف على الأقل")); return; }
+        if (pw !== confirm) { setErr(tr("كلمتا المرور غير متطابقتين")); return; }
+        const s = passwordStrength(pw);
         if (s.label === "ضعيفة جداً") { setErr("كلمة المرور ضعيفة جداً. استخدم أحرف كبيرة وصغيرة وأرقام."); return; }
+        if (submitRef.current) return;
+        submitRef.current = true;
         setBusy(true);
         try {
-            const signedIn = await register(form);
+            const countryCode = safeCountries.some((c) => c.code === safeForm.country_code) ? safeForm.country_code : "SA";
+            const chosen = safeCountries.find((c) => c.code === countryCode);
+            const cityNames = chosen && Array.isArray(chosen.cities) ? chosen.cities.map((ct) => ct.name_ar) : [];
+            const submitForm = { name: safeStr(safeForm.name, 100).trim(), email: safeStr(safeForm.email, 254).trim(), password: pw, phone: safeForm.phone.replace(/\D/g, "").slice(0, 15), country_code: countryCode, city: cityNames.includes(safeStr(safeForm.city, 100).trim()) ? safeStr(safeForm.city, 100).trim() : "", referral_code: safeRef(safeForm.referral_code) };
+            const signedIn = await register(submitForm);
             nav(postAuthDestination(returnTo, signedIn));
         } catch (e) {
-            setErr(formatApiError(e.response?.data?.detail) || e.message);
-        } finally { setBusy(false); }
+            setErr(errMsg(e));
+        } finally { setBusy(false); submitRef.current = false; }
     };
 
     return (
@@ -365,17 +445,17 @@ export function RegisterPage() {
                 <h1 className="font-arabic font-bold text-xl text-center text-[var(--text)] mb-1">{t("register")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("انضم لمجتمع الخليج 🇸🇦🇦🇪🇰🇼🇶🇦🇧🇭🇴🇲")} 🇪🇬</p>
 
-                {err && <div data-testid="register-error" className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 mb-4 font-arabic-body">{err}</div>}
+                {safeErr && <div data-testid="register-error" className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeErr}</div>}
 
                 <form onSubmit={submit} className="space-y-3">
-                    <Field icon={User} autoComplete="name" name="name" placeholder={t("name")} value={form.name} onChange={(v) => setForm({ ...form, name: v })} testid="reg-name" />
-                    <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={form.email} onChange={(v) => setForm({ ...form, email: v })} testid="reg-email" />
-                    <PasswordFieldWithStrength value={form.password} onChange={(v) => setForm({ ...form, password: v })} placeholder={`${t("password")} (8 أحرف على الأقل)`} testid="reg-password" />
-                    <PasswordFieldWithStrength value={confirmPw} onChange={setConfirmPw} placeholder={tr("تأكيد كلمة المرور")} testid="reg-confirm-password" />
+                    <Field icon={User} autoComplete="name" name="name" placeholder={t("name")} value={safeForm.name} onChange={(v) => updForm({ name: safeStr(v, 100) })} testid="reg-name" />
+                    <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeForm.email} onChange={(v) => updForm({ email: safeStr(v, 254) })} testid="reg-email" />
+                    <PasswordFieldWithStrength value={safeForm.password} onChange={(v) => updForm({ password: typeof v === "string" ? v.slice(0, 1024) : "" })} placeholder={`${t("password")} (8 أحرف على الأقل)`} testid="reg-password" />
+                    <PasswordFieldWithStrength value={safeConfirmPw} onChange={setConfirmPw} placeholder={tr("تأكيد كلمة المرور")} testid="reg-confirm-password" />
 
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <Globe className="w-4 h-4 text-[var(--text-muted)]" />
-                        <select aria-label={tr("الدولة")} data-testid="reg-country" name="country" autoComplete="country" value={form.country_code} onChange={(e) => setForm({ ...form, country_code: e.target.value, city: "", phone: "" })} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
+                        <select aria-label={tr("الدولة")} data-testid="reg-country" name="country" autoComplete="country" value={safeForm.country_code} onChange={(e) => { const v = eventValue(e); if (safeCountries.some((c) => c.code === v)) updForm({ country_code: v, city: "", phone: "" }); }} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
                             {safeCountries.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.name_ar} ({c.phone_code})</option>)}
                         </select>
                     </div>
@@ -383,8 +463,8 @@ export function RegisterPage() {
                     <div>
                         <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                             <Phone className="w-4 h-4 text-[var(--text-muted)]" />
-                            <span className="text-sm text-[var(--text-muted)] font-arabic-body px-2">{cur?.phone_code}</span>
-                            <input aria-label={tr("رقم الجوال")} data-testid="reg-phone" name="phone" autoComplete="tel-national" type="tel" inputMode="tel" required value={form.phone} onChange={(e) => setForm({ ...form, phone: normalizePhoneInput(e.target.value, cur?.phone_code, cur?.phone_length) })} placeholder={tr("رقم الجوال")} maxLength={(cur?.phone_length || 9) + 8}
+                            <span className="text-sm text-[var(--text-muted)] font-arabic-body px-2">{cur.phone_code}</span>
+                            <input aria-label={tr("رقم الجوال")} data-testid="reg-phone" name="phone" autoComplete="tel-national" type="tel" inputMode="tel" required value={safeForm.phone} onChange={(e) => updForm({ phone: normalizePhoneInput(eventValue(e), cur.phone_code, cur.phone_length) })} placeholder={tr("رقم الجوال")} maxLength={clampPhoneLen(cur.phone_length) + 8}
                                 className="flex-1 bg-transparent outline-none px-2 py-3 text-sm text-[var(--text)] font-arabic-body" />
                         </div>
                         <p className="text-[10px] text-[var(--text-muted)] mt-1 font-arabic-body">{phoneHint}</p>
@@ -392,16 +472,16 @@ export function RegisterPage() {
 
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <MapPin className="w-4 h-4 text-[var(--text-muted)]" />
-                        <select aria-label={tr("المدينة")} data-testid="reg-city" name="city" autoComplete="address-level2" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
+                        <select aria-label={tr("المدينة")} data-testid="reg-city" name="city" autoComplete="address-level2" value={safeForm.city} onChange={(e) => { const v = eventValue(e); updForm({ city: cur.cities.some((ct) => ct.name_ar === v) ? v : "" }); }} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
                             <option value="">{tr("اختر المدينة")}</option>
-                            {(Array.isArray(cur?.cities) ? cur.cities : []).map((ct) => <option key={ct.name_ar} value={ct.name_ar}>{ct.name_ar}</option>)}
+                            {cur.cities.map((ct) => <option key={ct.name_ar} value={ct.name_ar}>{ct.name_ar}</option>)}
                         </select>
                     </div>
 
-                    <Field icon={Gift} placeholder={tr("كود الإحالة (اختياري)")} value={form.referral_code} onChange={(v) => setForm({ ...form, referral_code: v.toUpperCase() })} testid="reg-referral" required={false} />
+                    <Field icon={Gift} placeholder={tr("كود الإحالة (اختياري)")} value={safeForm.referral_code} onChange={(v) => updForm({ referral_code: safeRefInput(v) })} testid="reg-referral" required={false} />
 
-                    <button data-testid="reg-submit" disabled={busy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
-                        {busy ? t("loading") : t("register")}
+                    <button data-testid="reg-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
+                        {safeBusy ? t("loading") : t("register")}
                     </button>
                 </form>
 
@@ -420,13 +500,21 @@ export function ForgotPasswordPage() {
     const [email, setEmail] = useState("");
     const [sent, setSent] = useState(false);
     const [busy, setBusy] = useState(false);
+    const submitRef = useRef(false);
+    const safeEmailInput = safeStr(email, 254);
+    const safeSent = sent === true;
+    const safeBusy = busy === true;
     const submit = async (e) => {
-        e.preventDefault();
+        prevent(e);
+        if (submitRef.current) return;
+        submitRef.current = true;
+        const validEmail = safeEmail(safeEmailInput);
+        if (!validEmail) { setSent(true); submitRef.current = false; return; }
         setBusy(true);
         try {
-            await api.post("/auth/forgot-password", { email });
+            await api.post("/auth/forgot-password", { email: validEmail });
             setSent(true);
-        } catch (_) {} finally { setBusy(false); }
+        } catch (_) { toast.error(tr("تعذر إرسال رابط الاستعادة، حاول مرة أخرى")); } finally { setBusy(false); submitRef.current = false; }
     };
     return (
         <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4 py-10">
@@ -434,7 +522,7 @@ export function ForgotPasswordPage() {
                 <Link to="/login" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary)] font-arabic-body inline-flex items-center gap-1 mb-3"><ArrowLeft className="w-4 h-4" />{tr(" العودة")}</Link>
                 <h1 className="font-arabic font-black text-2xl text-center text-[var(--text)] mb-1">{t("forgot_password")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("سنرسل لك رابط إعادة التعيين على بريدك الإلكتروني")}</p>
-                {sent ? (
+                {safeSent ? (
                     <div className="bg-[var(--success)]/10 text-[var(--success)] rounded-xl p-4 text-sm font-arabic-body">
                         <>
                             <div className="text-base font-bold mb-1">{tr("إذا كان البريد مسجلاً، فسيتم إرسال رابط إعادة التعيين")}</div>
@@ -443,9 +531,9 @@ export function ForgotPasswordPage() {
                     </div>
                 ) : (
                     <form onSubmit={submit} className="space-y-3">
-                        <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={email} onChange={setEmail} testid="forgot-email" />
-                        <button data-testid="forgot-submit" disabled={busy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
-                            {busy ? t("loading") : "إرسال رابط الاستعادة"}
+                        <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="forgot-email" />
+                        <button data-testid="forgot-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
+                            {safeBusy ? t("loading") : "إرسال رابط الاستعادة"}
                         </button>
                     </form>
                 )}
@@ -455,12 +543,13 @@ export function ForgotPasswordPage() {
 }
 
 function passwordStrength(pw) {
+    const s = typeof pw === "string" ? pw.slice(0, 1024) : "";
     let score = 0;
-    if (pw.length >= 8) score++;
-    if (pw.length >= 12) score++;
-    if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
-    if (/\d/.test(pw)) score++;
-    if (/[^A-Za-z0-9]/.test(pw)) score++;
+    if (s.length >= 8) score++;
+    if (s.length >= 12) score++;
+    if (/[a-z]/.test(s) && /[A-Z]/.test(s)) score++;
+    if (/\d/.test(s)) score++;
+    if (/[^A-Za-z0-9]/.test(s)) score++;
     const levels = [
         { label: "ضعيفة جداً", color: "bg-red-500", width: "w-1/5" },
         { label: "ضعيفة", color: "bg-orange-500", width: "w-2/5" },
@@ -471,17 +560,24 @@ function passwordStrength(pw) {
     return levels[Math.max(0, Math.min(score - 1, 4))];
 }
 
-function PasswordFieldWithStrength({ value, onChange, placeholder, testid }) {
+function PasswordFieldWithStrength(props) {
     const [show, setShow] = useState(false);
-    const s = value ? passwordStrength(value) : null;
+    const safeShow = show === true;
+    const rawValue = get(props, "value");
+    const safeValue = typeof rawValue === "string" ? rawValue.slice(0, 1024) : "";
+    const safePlaceholder = safeStr(get(props, "placeholder"), 200);
+    const rawTestid = safeStr(get(props, "testid"), 64);
+    const safeTestid = /^[A-Za-z0-9_-]{1,64}$/.test(rawTestid) ? rawTestid : undefined;
+    const safeOnChange = (e) => { try { const f = get(props, "onChange"); if (typeof f === "function") f(eventValue(e).slice(0, 1024)); } catch (_) {} };
+    const s = safeValue ? passwordStrength(safeValue) : null;
     return (
         <div>
             <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                 <Lock className="w-4 h-4 text-[var(--text-muted)]" />
-                <input aria-label={placeholder} data-testid={testid} name="new-password" autoComplete="new-password" type={show ? "text" : "password"} required minLength={8} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+                <input aria-label={safePlaceholder} data-testid={safeTestid} name="new-password" autoComplete="new-password" type={safeShow ? "text" : "password"} required minLength={8} value={safeValue} onChange={safeOnChange} placeholder={safePlaceholder}
                     className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
-                <button type="button" onClick={() => setShow(!show)} aria-label={tr(show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")} aria-pressed={show} className="text-[var(--text-muted)] p-2 -m-1">
-                    {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                <button type="button" onClick={() => setShow(!safeShow)} aria-label={tr(safeShow ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")} aria-pressed={safeShow} className="text-[var(--text-muted)] p-2 -m-1">
+                    {safeShow ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
             </div>
             {s && (
@@ -498,46 +594,56 @@ function PasswordFieldWithStrength({ value, onChange, placeholder, testid }) {
 
 export function ResetPasswordPage() {
     const { t, tr } = useI18n();
-    const nav = useNavigate();
-    const [params] = useSearchParams();
-    const token = params.get("token");
-    const [password, setPassword] = useState("");
-    const [confirmPw, setConfirmPw] = useState("");
+    const nav = safeUseNavigate();
+    const [params] = safeUseSearchParams();
+    const token = safeToken(params.get("token"));
+    const [passwordState, setPassword] = useState("");
+    const [confirmState, setConfirmPw] = useState("");
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState("");
     const [success, setSuccess] = useState(false);
+    const submitRef = useRef(false);
+    const password = typeof passwordState === "string" ? passwordState.slice(0, 1024) : "";
+    const confirmPw = typeof confirmState === "string" ? confirmState.slice(0, 1024) : "";
+    const safeBusy = busy === true;
+    const safeErr = safeStr(err, 500);
+    const safeSuccess = success === true;
+    const safeConfirmPw = confirmPw;
     const submit = async (e) => {
-        e.preventDefault();
+        prevent(e);
+        if (submitRef.current || !token) return;
         setErr("");
-        if (password.length < 8) { setErr("كلمة المرور يجب أن تكون 8 أحرف على الأقل"); return; }
-        if (password !== confirmPw) { setErr("كلمتا المرور غير متطابقتين"); return; }
+        if (password.length < 8) { setErr(tr("كلمة المرور يجب أن تكون 8 أحرف على الأقل")); return; }
+        if (password !== confirmPw) { setErr(tr("كلمتا المرور غير متطابقتين")); return; }
         const s = passwordStrength(password);
         if (s.label === "ضعيفة جداً" || s.label === "ضعيفة") {
             setErr("كلمة المرور ضعيفة. استخدم أحرف كبيرة وصغيرة وأرقام ورموز.");
             return;
         }
+        if (submitRef.current) return;
+        submitRef.current = true;
         setBusy(true);
         try {
             await api.post("/auth/reset-password", { token, new_password: password });
-            setSuccess(true);
-            setTimeout(() => nav("/login"), 2000);
+            setSuccess(true); setPassword(""); setConfirmPw("");
+            try { setTimeout(() => nav("/login"), 2000); } catch (_) {}
         } catch (e) {
-            setErr(formatApiError(e.response?.data?.detail) || e.message || "حدث خطأ، حاول لاحقاً");
-        } finally { setBusy(false); }
+            setErr(errMsg(e) || tr("حدث خطأ، حاول لاحقاً"));
+        } finally { setBusy(false); submitRef.current = false; }
     };
     return (
         <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4 py-10">
             <div className="w-full max-w-md bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
                 <h1 className="font-arabic font-black text-2xl text-center text-[var(--text)] mb-2">{t("reset_password")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("اختر كلمة مرور قوية وآمنة")}</p>
-                {success ? (
+                {safeSuccess ? (
                     <div className="bg-[var(--success)]/10 text-[var(--success)] rounded-xl p-4 text-sm font-arabic-body text-center">{tr("✅ تم تغيير كلمة المرور بنجاح! جاري تحويلك...")}</div>
                 ) : (
                     <form onSubmit={submit} className="space-y-3">
-                        {err && <div className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 font-arabic-body">{err}</div>}
+                        {safeErr && <div className="bg-red-50 dark:bg-red-900/20 text-red-600 text-sm rounded-xl p-3 font-arabic-body">{safeErr}</div>}
                         <PasswordFieldWithStrength value={password} onChange={setPassword} placeholder={tr("كلمة المرور الجديدة")} testid="reset-password" />
-                        <PasswordFieldWithStrength value={confirmPw} onChange={setConfirmPw} placeholder={tr("تأكيد كلمة المرور")} testid="reset-confirm-password" />
-                        <button data-testid="reset-submit" disabled={busy || !token} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic disabled:opacity-50">{busy ? t("loading") : "حفظ كلمة المرور الجديدة"}</button>
+                        <PasswordFieldWithStrength value={safeConfirmPw} onChange={setConfirmPw} placeholder={tr("تأكيد كلمة المرور")} testid="reset-confirm-password" />
+                        <button data-testid="reset-submit" disabled={safeBusy || !token} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic disabled:opacity-50">{safeBusy ? t("loading") : "حفظ كلمة المرور الجديدة"}</button>
                     </form>
                 )}
             </div>
@@ -545,11 +651,26 @@ export function ResetPasswordPage() {
     );
 }
 
-function Field({ icon: Icon, type = "text", placeholder, value, onChange, testid, minLength, required = true, autoComplete, name }) {
+function Field(props) {
+    const Icon = get(props, "icon");
+    const SafeIcon = typeof Icon === "function" || isObj(Icon) ? Icon : null;
+    const rawType = get(props, "type");
+    const safeType = ["text", "email", "tel", "password"].includes(rawType) ? rawType : "text";
+    const safePlaceholder = safeStr(get(props, "placeholder"), 200);
+    const rawValue = get(props, "value");
+    const safeValue = typeof rawValue === "string" ? rawValue.slice(0, 1024) : "";
+    const safeOnChange = (e) => { try { const f = get(props, "onChange"); if (typeof f === "function") f(eventValue(e).slice(0, 1024)); } catch (_) {} };
+    const rawTestid = safeStr(get(props, "testid"), 64);
+    const safeTestid = /^[A-Za-z0-9_-]{1,64}$/.test(rawTestid) ? rawTestid : undefined;
+    const rawMin = get(props, "minLength");
+    const safeMinLength = typeof rawMin === "number" && Number.isFinite(rawMin) ? Math.max(0, Math.min(1024, Math.floor(rawMin))) : undefined;
+    const rawRequired = get(props, "required");
+    const safeRequired = rawRequired === undefined ? true : rawRequired === true;
+    const safeAttr = (k) => { const v = safeStr(get(props, k), 64); return /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : undefined; };
     return (
         <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
-            <Icon className="w-4 h-4 text-[var(--text-muted)]" />
-            <input aria-label={placeholder} data-testid={testid} type={type} name={name} autoComplete={autoComplete} required={required} minLength={minLength} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+            {SafeIcon ? <SafeIcon className="w-4 h-4 text-[var(--text-muted)]" /> : null}
+            <input aria-label={safePlaceholder} data-testid={safeTestid} type={safeType} name={safeAttr("name")} autoComplete={safeAttr("autoComplete")} required={safeRequired} minLength={safeMinLength} value={safeValue} onChange={safeOnChange} placeholder={safePlaceholder}
                 className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
         </div>
     );

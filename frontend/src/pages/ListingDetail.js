@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
+import { useParams as rawUseParams, Link, useNavigate as rawUseNavigate, useLocation as rawUseLocation } from "react-router-dom";
 import api from "@/lib/api";
-import { telLink, whatsappLink, normalizePhone } from "@/lib/phone";
+import { telLink as rawTelLink, whatsappLink as rawWhatsappLink, normalizePhone as rawNormalizePhone } from "@/lib/phone";
 import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, BadgeCheck, Rocket, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Tag, Box, Gavel, Reply, Send, Compass, Play, Pause, CalendarClock } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "@/lib/leafletIcons";
-import { useAuth } from "@/contexts/AuthContext";
-import { useI18n, tr } from "@/contexts/I18nContext";
+import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
+import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import ListingTypeBadge from "@/components/ListingTypeBadge";
 import ListingCard from "@/components/listings/ListingCard";
 import TrustBadge, { TrustEarnedChips } from "@/components/listings/TrustBadge";
@@ -29,7 +29,7 @@ import {
     AdjacentDetailBlocks, BundleAction, DealConfirmAction,
     RentalAction, ReserveAction,
 } from "@/components/listings/AdjacentBits";
-import { modeOf, isReserved } from "@/lib/adjacent";
+import { modeOf as rawModeOf, isReserved as rawIsReserved } from "@/lib/adjacent";
 import {
     OfferToInterestedAction, PossessionAction, TrustDetailBlocks,
 } from "@/components/listings/TrustSweepBits";
@@ -39,8 +39,8 @@ import ImageViewer from "@/components/ImageViewer";
 import Model3DViewer from "@/components/Model3DViewer";
 import { ListingSEO } from "@/components/SEO";
 import {
-    buildSpecRows, buildQuickFacts, formatQuickFactValue,
-    resolveDetailCategoryKey, DETAIL_QUICK_FACT_LIMIT,
+    buildSpecRows as rawBuildSpecRows, buildQuickFacts as rawBuildQuickFacts, formatQuickFactValue as rawFormatQuickFactValue,
+    resolveDetailCategoryKey as rawResolveDetailCategoryKey, DETAIL_QUICK_FACT_LIMIT,
 } from "@/lib/listingDetailFacts";
 
 // Grouped spec sections sit below the description: lazy-load the
@@ -48,16 +48,89 @@ import {
 const ListingSpecs = lazy(() => import("@/components/ListingSpecs"));
 const FeatureBoostDialog = lazy(() => import("@/components/FeatureBoostDialog"));
 import CarFileTrustBlock from "@/components/CarFileTrustBlock";
-import PriceDisplay, { resolvePriceDisplay, priceActionsAllowed } from "@/components/listings/PriceDisplay";
-import { JobDetailSections, ApplyModal, isJobListing, isSeekerListing } from "@/components/jobs/JobSections";
+import PriceDisplay, { resolvePriceDisplay as rawResolvePriceDisplay, priceActionsAllowed as rawPriceActionsAllowed } from "@/components/listings/PriceDisplay";
+import { JobDetailSections, ApplyModal, isJobListing as rawIsJobListing, isSeekerListing as rawIsSeekerListing } from "@/components/jobs/JobSections";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
-import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
-import { trackEvent, getAnalyticsIds } from "@/lib/analytics";
+import { optimizeImage as rawOptimizeImage, buildSrcSet as rawBuildSrcSet } from "@/lib/imageOptimizer";
+import { trackEvent as rawTrackEvent, getAnalyticsIds as rawGetAnalyticsIds } from "@/lib/analytics";
 import { toast } from "sonner";
 import SafetyNotice from "@/components/SafetyNotice";
-import { confirmDialog, promptDialog } from "@/lib/appDialog";
-import { guestGate, stashPendingAction } from "@/lib/guestGate";
+import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
+import { guestGate as rawGuestGate, stashPendingAction as rawStashPendingAction } from "@/lib/guestGate";
 
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function safeNum(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; if (typeof v === "string" && !/^\d{1,15}(\.\d{1,4})?$/.test(v.trim())) return 0; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; } catch (_) { return 0; } }
+function safeInt(v, max = 1e9) { return Math.floor(safeNum(v, max)); }
+function numOrNull(v) { try { if (v == null) return null; const n = safeNum(v); return n > 0 ? n : null; } catch (_) { return null; } }
+function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null; } catch (_) { return null; } }
+function safeKey(v) { try { const s = typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : ""; } catch (_) { return ""; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+function safeUrl(v) { try { const s = safeStr(v, 2048).trim(); if (!s || /[\s\\]/.test(s)) return ""; if (s.startsWith("/") && !s.startsWith("//")) return s; const u = new URL(s); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password ? u.href : ""; } catch (_) { return ""; } }
+function safeInternalPath(v) { try { const s = safeStr(v, 2048).trim(); return s.startsWith("/") && !s.startsWith("//") && !/[\s\\]/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeDateTime(v) { try { const s = safeStr(v, 64).trim(); if (!s) return null; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); const d = new Date(s); if (Number.isNaN(d.getTime())) return null; if (m) { const chk = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); if (chk.getUTCFullYear() !== +m[1] || chk.getUTCMonth() !== +m[2] - 1 || chk.getUTCDate() !== +m[3]) return null; } return d.toISOString(); } catch (_) { return null; } }
+function safeCountry(v) { try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return /^[A-Z]{2}$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeLang(v) { try { const s = typeof v === "string" ? v.trim() : ""; return /^[a-z]{2}(-[A-Za-z]{2})?$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeCurrency(v) { try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return /^[A-Z]{3}$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeCoord(v, min, max) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return null; if (typeof v === "string" && !/^-?\d{1,3}(\.\d{1,10})?$/.test(v.trim())) return null; const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : null; } catch (_) { return null; } }
+function safeLat(v) { return safeCoord(v, -90, 90); }
+function safeLng(v) { return safeCoord(v, -180, 180); }
+function safePhone(v) { try { if (typeof v !== "string" && typeof v !== "number") return ""; const s = String(v).trim().replace(/[\s()-]/g, ""); if (!/^\+?\d{6,15}$/.test(s)) return ""; return s; } catch (_) { return ""; } }
+function safePrimitives(raw, maxStr = 500) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 100)) { if (k === "__proto__" || k === "constructor" || k === "prototype") continue; try { const v = raw[k]; if (typeof v === "string") out[k] = safeStr(v, maxStr); else if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean" || v === null) out[k] = v; } catch (_) {} } } catch (_) {} return out; }
+function safeDeep(v, depth = 0) { try { if (typeof v === "string") return safeStr(v, 1000); if (typeof v === "number") return Number.isFinite(v) ? Math.max(-1e15, Math.min(v, 1e15)) : 0; if (typeof v === "boolean" || v === null) return v; if (depth >= 4) return null; if (Array.isArray(v)) { const out = []; for (const it of v.slice(0, 100)) { try { out.push(safeDeep(it, depth + 1)); } catch (_) { out.push(null); } } return out; } if (isObj(v)) { const out = {}; for (const k of Object.keys(v).slice(0, 100)) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(k) || k === "__proto__" || k === "constructor" || k === "prototype") continue; try { out[k] = safeDeep(v[k], depth + 1); } catch (_) {} } return out; } return null; } catch (_) { return null; } }
+function cleanList(raw, cleaner, cap = 200) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, cap)) { let c = null; try { c = cleaner(it); } catch (_) { c = null; } const key = c && (c.id || c.key); if (c && key && !seen.has(key)) { seen.add(key); out.push(c); } } return out; }
+function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : safeStr(v, 2000); } catch (_) { return safeStr(v, 2000); } }
+function strictPrice(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v.trim() : ""; return /^\d{1,12}(\.\d{1,2})?$/.test(s) ? s : ""; } catch (_) { return ""; } }
+const SORT_KEYS = ["newest","oldest","price_asc","price_desc","popular","nearest","farthest"];
+function safeSort(v) { return SORT_KEYS.includes(v) ? v : "newest"; }
+function safeDays(v) { const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : ""; return ["1","7","30"].includes(s) ? s : ""; }
+function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
+function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 20)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 10) break; } } return out; }
+function cleanSeller(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.id = safeId(raw.id); } catch (_) { out.id = null; } try { out.name = safeStr(raw.name, 200); } catch (_) { out.name = ""; } try { out.avatar_url = safeUrl(raw.avatar_url); } catch (_) { out.avatar_url = ""; } try { out.verified = raw.verified === true; } catch (_) { out.verified = false; } try { out.has_phone = raw.has_phone === true; } catch (_) { out.has_phone = false; } try { out.phone_reveal_available = raw.phone_reveal_available === true; } catch (_) { out.phone_reveal_available = false; } try { out.phone_full = safePhone(raw.phone_full); } catch (_) { out.phone_full = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } return out; }
+function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_boosted = raw.is_boosted === true; } catch (_) { out.is_boosted = false; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
+function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
+function itemsOf(data) { try { if (Array.isArray(data)) return data; if (isObj(data) && Array.isArray(data.items)) return data.items; return []; } catch (_) { return []; } }
+function cleanSubcategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.name = safeStr(raw.name, 200); } catch (_) {} try { out.name_ar = safeStr(raw.name_ar, 200); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 200); } catch (_) {} return out; }
+function cleanCategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.name = safeStr(raw.name, 200); } catch (_) {} try { out.name_ar = safeStr(raw.name_ar, 200); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 200); } catch (_) {} try { out.subcategories = cleanList(raw.subcategories, cleanSubcategory, 100); } catch (_) { out.subcategories = []; } try { out.fields = Array.isArray(raw.fields) ? raw.fields.slice(0, 100).map((f) => { if (!isObj(f)) return null; const fk = safeKey(f.key); if (!fk) return null; const fo = safeDeep(f) || {}; fo.key = fk; return fo; }).filter(Boolean) : []; } catch (_) { out.fields = []; } return out; }
+function cleanCategories(raw) { return cleanList(raw, cleanCategory, 200); }
+function safeCfObject(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 50)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (typeof v === "string") { const s = safeStr(v, 200); if (s) out[key] = s; } else if (typeof v === "number" && Number.isFinite(v)) out[key] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean") out[key] = v; else if (Array.isArray(v)) { const arr = []; for (const it of v.slice(0, 20)) { if (typeof it === "string") { const s = safeStr(it, 200); if (s && !arr.includes(s)) arr.push(s); } else if (typeof it === "number" && Number.isFinite(it) && !arr.includes(it)) arr.push(it); } if (arr.length) out[key] = arr; } } catch (_) {} } } catch (_) {} return out; }
+function cleanSelection(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 20)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (!isObj(v)) continue; const id = safeId(v.id); if (!id) continue; const node = safeDeep(v) || {}; node.id = id; node.name = safeStr(v.name, 200); if ("name_ar" in node) node.name_ar = safeStr(v.name_ar, 200); if ("name_en" in node) node.name_en = safeStr(v.name_en, 200); out[key] = node; } catch (_) {} } } catch (_) {} return out; }
+function cleanUser(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.id = safeId(raw.id); } catch (_) { out.id = null; } try { out.name = safeStr(raw.name, 200); } catch (_) { out.name = ""; } try { out.email = safeStr(raw.email, 320); } catch (_) { out.email = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.role = safeKey(raw.role); } catch (_) { out.role = ""; } try { out.phone = safePhone(raw.phone); } catch (_) { out.phone = ""; } try { out.phone_full = safePhone(raw.phone_full); } catch (_) { out.phone_full = ""; } try { out.phone_verified = raw.phone_verified === true; } catch (_) { out.phone_verified = false; } try { out.verified = raw.verified === true; } catch (_) { out.verified = false; } try { if ("show_phone" in raw) out.show_phone = raw.show_phone === true; } catch (_) { delete out.show_phone; } try { out.location_id = safeId(raw.location_id); } catch (_) { out.location_id = null; } try { out.city_id = safeId(raw.city_id); } catch (_) { out.city_id = null; } try { if (isObj(raw.seller_trust)) { out.seller_trust = safeDeep(raw.seller_trust) || {}; out.seller_trust.score = safeNum(raw.seller_trust.score, 10000); } } catch (_) {} return out; }
+function errorDetail(e, fallback) { try { const d = e && e.response && e.response.data && e.response.data.detail; return typeof d === "string" && d.trim() ? safeStr(d, 500) : fallback; } catch (_) { return fallback; } }
+function useI18n() { let r = {}; try { const v = rawUseI18n(); if (isObj(v)) r = v; } catch (_) {} let lang = ""; try { lang = safeLang(r.lang); } catch (_) {} const t = (v) => { try { const x = typeof r.t === "function" ? r.t(v) : ""; return typeof x === "string" ? safeStr(x, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } }; const pickName = (o) => { try { const x = typeof r.pickName === "function" ? r.pickName(o) : ""; return safeStr(x, 300); } catch (_) { return ""; } }; const pickLabel = (o) => { try { const x = typeof r.pickLabel === "function" ? r.pickLabel(o) : ""; return safeStr(x, 300); } catch (_) { return ""; } }; return { t, tr, lang, pickName, pickLabel }; }
+function useAuth() { let r = {}; try { const v = rawUseAuth(); if (isObj(v)) r = v; } catch (_) {} let user = null, loading = false; try { user = cleanUser(r.user); } catch (_) {} try { loading = r.loading === true; } catch (_) {} const logout = async (...a) => { try { if (typeof r.logout === "function") return await r.logout(...a); } catch (_) {} return undefined; }; const updateUser = (patch) => { try { if (typeof r.updateUser === "function") return r.updateUser(isObj(patch) ? (safeDeep(patch) || {}) : patch); } catch (_) {} return undefined; }; return { user, loading, logout, updateUser }; }
+function useCountry() { let r = {}; try { const v = rawUseCountry(); if (isObj(v)) r = v; } catch (_) {} let country = ""; try { country = safeCountry(r.country); } catch (_) {} const setCountry = (v) => { const c = safeCountry(v); if (!c) return; try { if (typeof r.setCountry === "function") r.setCountry(c); } catch (_) {} }; const openPicker = (...a) => { try { if (typeof r.openPicker === "function") return r.openPicker(...a); } catch (_) {} return undefined; }; return { country, setCountry, openPicker }; }
+
+function useParams() { let r = {}; try { const v = rawUseParams(); if (isObj(v)) r = v; } catch (_) {} const out = {}; try { for (const k of Object.keys(r).slice(0, 10)) { const key = safeKey(k); if (key) out[key] = safeStr(r[k], 128); } } catch (_) {} return out; }
+function useNavigate() { let raw = null; try { raw = rawUseNavigate(); } catch (_) {} return (to, opts) => { const path = safeInternalPath(to); if (!path || typeof raw !== "function") return; try { raw(path, isObj(opts) ? { replace: opts.replace === true, state: safePrimitives(opts.state) } : undefined); } catch (_) {} }; }
+function useLocation() { let r = {}; try { const v = rawUseLocation(); if (isObj(v)) r = v; } catch (_) {} let search = "", pathname = "", state = null; try { search = typeof r.search === "string" && r.search.startsWith("?") ? safeStr(r.search, 2048) : ""; } catch (_) {} try { pathname = safeInternalPath(r.pathname); } catch (_) {} try { state = isObj(r.state) ? safePrimitives(r.state) : null; } catch (_) {} return { search, pathname, state }; }
+function telLink(num, cc) { const phone = safePhone(num); if (!phone) return ""; try { const r = rawTelLink(phone, safeCountry(cc)); return typeof r === "string" && /^tel:\+?\d{6,15}$/.test(r) ? r : `tel:${phone}`; } catch (_) { return `tel:${phone}`; } }
+function whatsappLink(num, msg, cc) { const phone = safePhone(num); if (!phone) return ""; const digits = phone.replace(/\D/g, ""); try { const r = rawWhatsappLink(phone, safeStr(msg, 500), safeCountry(cc)); const u = safeUrl(r); if (u) { const parsed = new URL(u); if ((parsed.hostname === "wa.me" || parsed.hostname === "api.whatsapp.com") && parsed.pathname.replace(/\D/g, "").endsWith(digits.slice(-9))) return u; } } catch (_) {} return `https://wa.me/${digits}?text=${encodeURIComponent(safeStr(msg, 500))}`; }
+function normalizePhone(num, cc) { const phone = safePhone(num); if (!phone) return ""; try { return safeStr(rawNormalizePhone(phone, safeCountry(cc)), 32) || phone; } catch (_) { return phone; } }
+function modeOf(listing) { try { const v = rawModeOf(cleanListing(listing) || {}); return ["standard","rental","barter"].includes(v) ? v : "standard"; } catch (_) { return "standard"; } }
+function isReserved(listing) { try { return rawIsReserved(cleanListing(listing) || {}) === true; } catch (_) { return false; } }
+function isJobListing(listing) { try { return rawIsJobListing(cleanListing(listing) || {}) === true; } catch (_) { return false; } }
+function isSeekerListing(listing) { try { return rawIsSeekerListing(cleanListing(listing) || {}) === true; } catch (_) { return false; } }
+function resolvePriceDisplay(listing) { let r = {}; try { const v = rawResolvePriceDisplay(cleanListing(listing) || {}); if (isObj(v)) r = v; } catch (_) {} const out = safeDeep(r) || {}; try { out.isService = r.isService === true; } catch (_) { out.isService = false; } try { out.currency = safeCurrency(r.currency); } catch (_) { out.currency = ""; } try { if ("price" in r) out.price = safeNum(r.price); } catch (_) {} return out; }
+function priceActionsAllowed(listing) { try { return rawPriceActionsAllowed(cleanListing(listing) || {}) === true; } catch (_) { return false; } }
+function resolveDetailCategoryKey(v) { try { return safeKey(rawResolveDetailCategoryKey(safeKey(v))) || safeKey(v); } catch (_) { return safeKey(v); } }
+function cleanFactRow(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.label = safeStr(raw.label, 200); } catch (_) {} try { if (typeof raw.value === "string") out.value = safeStr(raw.value, 500); else if (typeof raw.value === "number") out.value = Number.isFinite(raw.value) ? raw.value : 0; } catch (_) {} return out; }
+function buildSpecRows(cat, sub, cf, lang) { try { const r = rawBuildSpecRows(cleanCategory(cat), safeKey(sub), isObj(cf) ? safeDeep(cf) : {}, safeLang(lang)); return (Array.isArray(r) ? r : []).slice(0, 100).map(cleanFactRow).filter(Boolean); } catch (_) { return []; } }
+function buildQuickFacts(category, rows, limit) { const cap = Math.min(20, Math.max(0, safeInt(limit, 20))); try { const r = rawBuildQuickFacts(safeKey(category), (Array.isArray(rows) ? rows : []).map(cleanFactRow).filter(Boolean), cap); return (Array.isArray(r) ? r : []).slice(0, cap || 8).map(cleanFactRow).filter(Boolean); } catch (_) { return []; } }
+function formatQuickFactValue(fact, lang) { try { return safeStr(rawFormatQuickFactValue(cleanFactRow(fact) || {}, safeLang(lang)), 500); } catch (_) { return safeStr(fact && fact.value, 500); } }
+function optimizeImage(v, opts) { const u = safeUrl(v); if (!u) return ""; try { return safeUrl(rawOptimizeImage(u, isObj(opts) ? { w: Math.min(4096, safeInt(opts.w, 4096) || 1024) } : opts)) || u; } catch (_) { return u; } }
+function buildSrcSet(v, widths) { const u = safeUrl(v); if (!u) return undefined; try { const r = rawBuildSrcSet(u, Array.isArray(widths) ? widths.filter((w) => Number.isInteger(w) && w > 0 && w <= 4096).slice(0, 8) : []); if (typeof r !== "string" || r.length > 4096) return undefined; const parts = r.split(",").map((x) => x.trim()).filter(Boolean); if (!parts.length || parts.length > 8) return undefined; for (const part of parts) { const bits = part.split(/\s+/); if (!safeUrl(bits[0])) return undefined; if (bits[1] && !/^\d+w$/.test(bits[1])) return undefined; } return parts.join(", "); } catch (_) { return undefined; } }
+function trackEvent(name, props) { try { rawTrackEvent(safeKey(name), safePrimitives(props)); } catch (_) {} }
+function getAnalyticsIds() { try { return safePrimitives(rawGetAnalyticsIds()); } catch (_) { return {}; } }
+async function confirmDialog(msg) { try { return (await rawConfirmDialog(safeStr(msg, 1000))) === true; } catch (_) { return false; } }
+async function promptDialog(msg, initial) { try { const r = await rawPromptDialog(safeStr(msg, 1000), safeStr(initial, 200)); return typeof r === "string" ? safeStr(r, 1000) : null; } catch (_) { return null; } }
+const GUEST_ACTIONS = ["reveal_number","contact","comment","publish"];
+function guestGate(action, user, ctx) { const act = GUEST_ACTIONS.includes(action) ? action : "contact"; const cleanCtx = { listingId: safeId(ctx && ctx.listingId), sellerId: safeId(ctx && ctx.sellerId) }; let r = {}; try { const v = rawGuestGate(act, cleanUser(user), cleanCtx); if (isObj(v)) r = v; } catch (_) {} const fallback = cleanCtx.listingId ? `/listing/${cleanCtx.listingId}` : "/"; const target = safeInternalPath(r.returnTo); return { requiresAuth: r.requiresAuth === true || !user, returnTo: target && target.startsWith("/listing/") ? target : fallback }; }
+function stashPendingAction(storage, action, ctx) { const act = GUEST_ACTIONS.includes(action) ? action : "contact"; try { rawStashPendingAction(storage, act, { listingId: safeId(ctx && ctx.listingId), sellerId: safeId(ctx && ctx.sellerId) }); } catch (_) {} }
+function cleanComment(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.user_id = safeId(raw.user_id) || safeId(isObj(raw.author) ? raw.author.id : null); } catch (_) { out.user_id = null; } try { out.parent_id = safeId(raw.parent_id); } catch (_) { out.parent_id = null; } try { out.text = safeStr(raw.text, 2000); } catch (_) { out.text = ""; } try { out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { out.client_comment_id = safeStr(raw.client_comment_id, 128); } catch (_) { out.client_comment_id = ""; } try { const a = isObj(raw.author) ? raw.author : {}; out.author = { id: safeId(a.id), name: safeStr(a.name, 200), verified: a.verified === true }; } catch (_) { out.author = { id: null, name: "", verified: false }; } return out; }
+function cleanComments(raw) { return cleanList(raw, cleanComment, 500); }
+function cleanNeighbors(raw) { if (!isObj(raw)) return null; const one = (v) => { const l = cleanListing(v); return l ? { id: l.id, slug: l.slug } : null; }; try { return { previous: one(raw.previous), next: one(raw.next) }; } catch (_) { return null; } }
+function cleanBoostProduct(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id) || safeKey(raw.key); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; return out; }
 
 function buildLocationIcon() {
     return L.divIcon({
@@ -75,9 +148,9 @@ export default function ListingDetail() {
     const location = useLocation();
     const { user } = useAuth();
     const { t, pickName, pickLabel, tr, lang } = useI18n();
-    const [listing, setListing] = useState(null);
-    const [similar, setSimilar] = useState([]);
-    const [neighbors, setNeighbors] = useState(null);
+    const [rawListing, setListing] = useState(null);
+    const [rawSimilar, setSimilar] = useState([]);
+    const [rawNeighbors, setNeighbors] = useState(null);
     const [activeImg, setActiveImg] = useState(0);
     const [showViewer, setShowViewer] = useState(false);
     const [show3D, setShow3D] = useState(false);
@@ -87,7 +160,7 @@ export default function ListingDetail() {
     const [revealedPhone, setRevealedPhone] = useState("");
     const [revealBusy, setRevealBusy] = useState(false);
     const revealPhoneRef = useRef(null);
-    const [categories, setCategories] = useState([]);
+    const [rawCategories, setCategories] = useState([]);
     const [following, setFollowing] = useState(false);
     const [watching, setWatching] = useState(false);
     const [showOffer, setShowOffer] = useState(false);
@@ -95,11 +168,11 @@ export default function ListingDetail() {
     const [offerAmount, setOfferAmount] = useState("");
     const [offerMessage, setOfferMessage] = useState("");
     const [offerSaving, setOfferSaving] = useState(false);
-    const [sellerTrust, setSellerTrust] = useState(null);
-    const [sellerResponseTime, setSellerResponseTime] = useState(null);
+    const [rawSellerTrust, setSellerTrust] = useState(null);
+    const [rawSellerResponseTime, setSellerResponseTime] = useState(null);
     const [fav, setFav] = useState(false);
     const [descExpanded, setDescExpanded] = useState(false);
-    const [comments, setComments] = useState([]);
+    const [rawComments, setComments] = useState([]);
     const [commentText, setCommentText] = useState("");
     const [commentClientId, setCommentClientId] = useState("");
     const [commentBusy, setCommentBusy] = useState(false);
@@ -110,12 +183,24 @@ export default function ListingDetail() {
     const [reportReason, setReportReason] = useState("fraud");
     const [reportBusy, setReportBusy] = useState(false);
     const [reportMessage, setReportMessage] = useState("");
-    const [boostProducts, setBoostProducts] = useState([]);
+    const [rawBoostProducts, setBoostProducts] = useState([]);
     const [boostOpen, setBoostOpen] = useState(false);
     const [showViewing, setShowViewing] = useState(false);
-    const listingId = listing?.id;
-    const listingOwnerId = listing?.user_id;
-    const currentUserId = user?.id;
+    const listing = cleanListing(rawListing);
+    const similar = cleanListings(rawSimilar);
+    const neighbors = cleanNeighbors(rawNeighbors);
+    const categories = cleanCategories(rawCategories);
+    const sellerTrust = isObj(rawSellerTrust) ? safeDeep(rawSellerTrust) : null;
+    const sellerResponseTime = isObj(rawSellerResponseTime) ? safeDeep(rawSellerResponseTime) : null;
+    const comments = cleanComments(rawComments);
+    const boostProducts = cleanList(rawBoostProducts, cleanBoostProduct, 50);
+    const safeIdParam = safeId(id);
+    const actionBusyRef = useRef(new Set());
+    const claimAction = (key) => { if (actionBusyRef.current.has(key)) return false; actionBusyRef.current.add(key); return true; };
+    const releaseAction = (key) => { actionBusyRef.current.delete(key); };
+    const listingId = listing ? listing.id : null;
+    const listingOwnerId = listing ? listing.user_id : null;
+    const currentUserId = user ? user.id : null;
 
     useEffect(() => {
         let cancelled = false;
@@ -125,15 +210,11 @@ export default function ListingDetail() {
             setRevealedPhone("");
             setShowPhone(false);
             try {
+                if (!safeIdParam) throw new Error("invalid_listing_id");
                 // The listing itself is required. Optional metadata must never
                 // be able to redirect a valid detail page to the home screen.
-                const { data: rawListing } = await api.get(`/listings/${id}`, { params: { lang } });
-                const normalizedListing = rawListing && typeof rawListing === "object" ? {
-                    ...rawListing,
-                    images: Array.isArray(rawListing.images) ? rawListing.images : [],
-                    videos: Array.isArray(rawListing.videos) ? rawListing.videos : [],
-                    custom_fields: rawListing.custom_fields && typeof rawListing.custom_fields === "object" ? rawListing.custom_fields : {},
-                } : null;
+                const { data: fetchedListing } = await api.get(`/listings/${safeIdParam}`, { params: { lang: safeLang(lang) || undefined } });
+                const normalizedListing = cleanListing(fetchedListing);
                 if (!normalizedListing) throw new Error("invalid_listing_response");
                 if (cancelled) return;
                 setListing(normalizedListing);
@@ -141,18 +222,18 @@ export default function ListingDetail() {
 
                 const [similarResult, categoriesResult] = await Promise.allSettled([
                     api.get(`/listings/${normalizedListing.id}/similar`),
-                    api.get("/meta/categories", { params: { lang, country_code: normalizedListing.country_code } }),
+                    api.get("/meta/categories", { params: { lang: safeLang(lang) || undefined, country_code: normalizedListing.country_code || undefined } }),
                 ]);
                 if (cancelled) return;
                 if (similarResult.status === "fulfilled") {
                     const data = similarResult.value?.data;
-                    setSimilar(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []));
+                    setSimilar(cleanListings(itemsOf(data)));
                 } else {
                     setSimilar([]);
                 }
                 if (categoriesResult.status === "fulfilled") {
                     const data = categoriesResult.value?.data;
-                    setCategories(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []));
+                    setCategories(cleanCategories(itemsOf(data)));
                 } else {
                     setCategories([]);
                 }
@@ -161,44 +242,46 @@ export default function ListingDetail() {
                 // load prev/next neighbors for swipe-equivalent buttons.
                 try {
                     const viewKey = `hp_viewed_${normalizedListing.id}`;
-                    if (!sessionStorage.getItem(viewKey)) {
-                        sessionStorage.setItem(viewKey, "1");
+                    if (typeof sessionStorage === "undefined" || !sessionStorage.getItem(viewKey)) {
+                        if (typeof sessionStorage !== "undefined") sessionStorage.setItem(viewKey, "1");
                         api.post(`/listings/${normalizedListing.id}/view`).catch(() => {});
                     }
                 } catch (_) { api.post(`/listings/${normalizedListing.id}/view`).catch(() => {}); }
-                api.get(`/listings/${normalizedListing.id}/neighbors`, { params: { country_code: normalizedListing.country_code } })
-                    .then(({ data }) => { if (!cancelled) setNeighbors(data); })
+                api.get(`/listings/${normalizedListing.id}/neighbors`, { params: { country_code: normalizedListing.country_code || undefined } })
+                    .then(({ data }) => { if (!cancelled) setNeighbors(cleanNeighbors(data)); })
                     .catch(() => { if (!cancelled) setNeighbors(null); });
                 api.get(`/listings/${normalizedListing.id}/comments`).then(({ data }) => {
-                    if (!cancelled) setComments(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []));
+                    if (!cancelled) setComments(cleanComments(itemsOf(data)));
                 }).catch(() => { if (!cancelled) setComments([]); });
-                api.get(`/sellers/${normalizedListing.user_id}/trust`).then(({ data }) => {
-                    if (!cancelled) setSellerTrust(data);
-                }).catch(() => {});
-                api.get(`/sellers/${normalizedListing.user_id}/response-time`).then(({ data }) => {
-                    if (!cancelled) setSellerResponseTime(data);
-                }).catch(() => {});
+                if (normalizedListing.user_id) {
+                    api.get(`/sellers/${normalizedListing.user_id}/trust`).then(({ data }) => {
+                        if (!cancelled) setSellerTrust(isObj(data) ? safeDeep(data) : null);
+                    }).catch(() => {});
+                    api.get(`/sellers/${normalizedListing.user_id}/response-time`).then(({ data }) => {
+                        if (!cancelled) setSellerResponseTime(isObj(data) ? safeDeep(data) : null);
+                    }).catch(() => {});
+                }
                 if (user) api.get(`/favorites/${normalizedListing.id}/check`).then(({ data }) => {
-                    if (!cancelled) setFav(!!data?.favorited);
+                    if (!cancelled) setFav(isObj(data) && data.favorited === true);
                 }).catch(() => { if (!cancelled) setFav(false); });
-                if (user && normalizedListing.user_id !== user.id) {
+                if (user && normalizedListing.user_id && normalizedListing.user_id !== user.id) {
                     api.get(`/sellers/${normalizedListing.user_id}/follow-status`).then(({ data }) => {
-                        if (!cancelled) setFollowing(!!data.following);
+                        if (!cancelled) setFollowing(isObj(data) && data.following === true);
                     }).catch(() => {});
                     api.get(`/watches`).then(({ data }) => {
                         if (cancelled) return;
-                        const watches = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
-                        setWatching(watches.some((w) => w.listing_id === normalizedListing.id));
+                        const watches = itemsOf(data);
+                        setWatching(watches.some((w) => isObj(w) && safeId(w.listing_id) === normalizedListing.id));
                     }).catch(() => { if (!cancelled) setWatching(false); });
                 }
                             } catch (error) {
                     if (!cancelled) {
-                        if (error?.response?.status === 404 && location.state?.fromNotification) {
+                        if (error && error.response && error.response.status === 404 && location.state && location.state.fromNotification === true) {
                             nav("/notifications?missing=listing", { replace: true, state: { missingDestination: true } });
                             return;
                         }
                         setListing(null);
-                        setLoadError(error?.response?.status === 404 ? tr("الإعلان غير موجود") : tr("تعذر تحميل الإعلان"));
+                        setLoadError(error && error.response && error.response.status === 404 ? tr("الإعلان غير موجود") : tr("تعذر تحميل الإعلان"));
                     }
                 }
 
@@ -212,8 +295,7 @@ export default function ListingDetail() {
         let active = true;
         api.get("/economy/config").then(({ data }) => {
             if (!active) return;
-            const products = Array.isArray(data?.boost_products) ? data.boost_products : [];
-            setBoostProducts(products);
+            setBoostProducts(cleanList(isObj(data) ? data.boost_products : [], cleanBoostProduct, 50));
         }).catch(() => { if (active) setBoostProducts([]); });
         return () => { active = false; };
     }, [currentUserId, listingId, listingOwnerId]);
@@ -223,20 +305,22 @@ export default function ListingDetail() {
     // per visitor; sessionStorage dedupe avoids repeat calls on
     // re-render/back-navigation within the tab).
     useEffect(() => {
-        const shareId = new URLSearchParams(location.search).get("share");
+        const shareId = safeId(new URLSearchParams(location.search).get("share"));
         if (!shareId) return;
         const key = `hp_share_open_${shareId}`;
         try {
-            if (sessionStorage.getItem(key)) return;
-            sessionStorage.setItem(key, "1");
+            if (typeof sessionStorage !== "undefined") {
+                if (sessionStorage.getItem(key)) return;
+                sessionStorage.setItem(key, "1");
+            }
         } catch (_) {}
         api.post(`/shares/${shareId}/open`, { ...getAnalyticsIds(), platform: "web" }).catch(() => {});
     }, [location.search]);
 
     useEffect(() => {
-        const commentId = new URLSearchParams(location.search).get("comment");
-        if (!commentId || !comments.length) return;
-        const timer = window.setTimeout(() => document.getElementById(`comment-${commentId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
+        const commentId = safeId(new URLSearchParams(location.search).get("comment"));
+        if (!commentId || !comments.length || typeof window === "undefined" || typeof document === "undefined") return undefined;
+        const timer = window.setTimeout(() => { try { const el = document.getElementById(`comment-${commentId}`); if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {} }, 80);
         return () => window.clearTimeout(timer);
     }, [comments, location.search]);
 
@@ -244,183 +328,211 @@ export default function ListingDetail() {
     // carry its resume target in ?returnTo= (password path), so after
     // sign-in the original action resumes instead of just the page.
     const goLoginForAction = (action) => {
-        const ctx = { listingId: id, sellerId: listing?.user_id };
-        stashPendingAction(window.localStorage, action, ctx);
-        const target = guestGate(action, null, ctx).returnTo || `/listing/${id}`;
+        const act = GUEST_ACTIONS.includes(action) ? action : "contact";
+        const ctx = { listingId: safeIdParam, sellerId: listing ? listing.user_id : null };
+        try { stashPendingAction(typeof window !== "undefined" ? window.localStorage : null, act, ctx); } catch (_) {}
+        const target = guestGate(act, null, ctx).returnTo;
         return nav(`/login?returnTo=${encodeURIComponent(target)}`);
     };
     useEffect(() => {
         if (!user || !listing) return;
         const resume = new URLSearchParams(location.search).get("resume");
-        if (!resume) return;
-        window.history.replaceState({}, "", `/listing/${id}`);
-        if (resume === "reveal_number") revealPhoneRef.current?.();
+        if (!["reveal_number","contact","comment"].includes(resume)) return;
+        try { if (typeof window !== "undefined" && window.history) window.history.replaceState({}, "", `/listing/${listing.id}`); } catch (_) {}
+        if (resume === "reveal_number") { try { if (typeof revealPhoneRef.current === "function") revealPhoneRef.current(); } catch (_) {} }
         else if (resume === "contact" && listing.user_id && listing.user_id !== user.id) {
             nav(`/chat?to=${listing.user_id}&listing=${listing.id}`);
         } else if (resume === "comment") {
-            setTimeout(() => document.querySelector('[data-testid="listing-comment-input"]')
-                ?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
-            setTimeout(() => document.querySelector('[data-testid="listing-comment-input"]')?.focus(), 450);
+            setTimeout(() => { try { const el = document.querySelector('[data-testid="listing-comment-input"]'); if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {} }, 120);
+            setTimeout(() => { try { const el = document.querySelector('[data-testid="listing-comment-input"]'); if (el && typeof el.focus === "function") el.focus(); } catch (_) {} }, 450);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user, listing?.id]);
 
     const toggleFollow = async () => {
-        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
+        if (!listing) return;
+        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`);
+        if (!listing.user_id || listing.user_id === user.id || !claimAction("follow")) return;
         try {
             const { data } = await api.post(`/sellers/${listing.user_id}/follow`);
-            setFollowing(!!data.following);
+            setFollowing(isObj(data) && data.following === true);
         } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
+        finally { releaseAction("follow"); }
     };
     const toggleWatch = async () => {
-        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
+        if (!listing) return;
+        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`);
+        if (!claimAction("watch")) return;
         try {
-            if (watching) {
+            if (watching === true) {
                 await api.delete(`/watches/${listing.id}`);
                 setWatching(false);
             } else {
-                await api.post(`/watches`, { listing_id: listing.id, target_price: listing.price });
+                await api.post(`/watches`, { listing_id: listing.id, target_price: listing.price > 0 ? listing.price : null });
                 setWatching(true);
                 toast.success(tr("✅ تم تفعيل تنبيه الأسعار. ستتلقى إشعاراً عند تخفيض السعر."));
             }
         } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
+        finally { releaseAction("watch"); }
     };
 
     if (!listing) return (
         <div className="max-w-xl mx-auto p-10 text-center font-arabic">
-            <p className="text-[var(--text)] mb-4">{loadError || t("loading")}</p>
+            <p className="text-[var(--text)] mb-4">{safeStr(loadError, 300) || t("loading")}</p>
             {loadError && <Link to="/" className="inline-flex rounded-full bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 font-bold">{tr("العودة للرئيسية")}</Link>}
         </div>
     );
 
-    const images = Array.isArray(listing.images) ? listing.images : [];
-    const videos = Array.isArray(listing.videos) ? listing.videos : [];
-    const safeCategories = Array.isArray(categories) ? categories : [];
+    const images = listing.images;
+    const videos = listing.videos;
+    const safeCategories = categories;
     const cat = safeCategories.find(
-        (c) => c.key === resolveDetailCategoryKey(listing.category));
-    const ts = new Date(listing.created_at);
+        (c) => c.key === resolveDetailCategoryKey(listing.category)) || null;
+    const ts = listing.created_at ? new Date(listing.created_at) : null;
+    const safeActiveImg = images.length ? Math.min(images.length - 1, Math.max(0, safeInt(activeImg, 100))) : 0;
+    const safeOfferAmount = strictPrice(offerAmount);
+    const safeOfferMessage = safeStr(offerMessage, 1000);
+    const safeCommentText = safeStr(commentText, 1000);
+    const safeReplyTo = cleanComment(replyTo);
+    const safeReportReason = ["fraud","prohibited","spam","wrong_category","other"].includes(reportReason) ? reportReason : "fraud";
 
     const startChat = () => {
         if (!user) return goLoginForAction("contact");
+        if (!listing.user_id || listing.user_id === user.id) return;
         trackEvent("chat_started", { listing_id: listing.id, category: listing.category, country_code: listing.country_code });
         nav(`/chat?to=${listing.user_id}&listing=${listing.id}`);
     };
 
-    const isOwner = user && user.id === listing.user_id;
+    const isOwner = !!(user && user.id && listing.user_id && user.id === listing.user_id);
 
     const toggleFav = async () => {
-        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
+        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`);
+        if (!claimAction("fav")) return;
         try {
             const { data } = await api.post(`/favorites/${listing.id}`);
-            setFav(!!data.favorited);
+            setFav(isObj(data) && data.favorited === true);
         } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
+        finally { releaseAction("fav"); }
     };
 
     const refreshComments = async () => {
         try {
             const { data } = await api.get(`/listings/${listing.id}/comments`);
-            setComments(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []));
+            setComments(cleanComments(itemsOf(data)));
             setCommentError("");
-        } catch (e) { setCommentError(e?.response?.data?.detail || tr("تعذر تحميل التعليقات")); }
+        } catch (e) { setCommentError(errorDetail(e, tr("تعذر تحميل التعليقات"))); }
     };
     const submitComment = async (e) => {
-        e.preventDefault();
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
         if (!user) return goLoginForAction("comment");
-        const text = commentText.trim();
-        if (!text) return;
+        if (commentBusy === true || !claimAction("comment")) return;
+        const text = safeCommentText.trim();
+        if (!text) { releaseAction("comment"); return; }
         setCommentBusy(true); setCommentError("");
-        const requestId = commentClientId || (globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+        const requestId = safeStr(commentClientId, 128) || ((typeof globalThis !== "undefined" && globalThis.crypto && typeof globalThis.crypto.randomUUID === "function" ? globalThis.crypto.randomUUID() : "") || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
         if (!commentClientId) setCommentClientId(requestId);
         try {
-            const { data } = await api.post(`/listings/${listing.id}/comments`, { text, parent_id: replyTo?.id || null, client_comment_id: requestId });
-            if (data?.id) setComments((items) => [data, ...items.filter((item) => item?.id !== data.id)]);
+            const { data } = await api.post(`/listings/${listing.id}/comments`, { text, parent_id: safeReplyTo ? safeReplyTo.id : null, client_comment_id: requestId });
+            const created = cleanComment(data); if (created) setComments((items) => cleanComments([created, ...cleanComments(items).filter((item) => item.id !== created.id)]));
             setCommentText(""); setCommentClientId(""); setReplyTo(null);
         } catch (e) {
             // A write can succeed before a transient response failure reaches
             // the client. Reconcile with the stable key before showing an error.
             try {
                 const { data } = await api.get(`/listings/${listing.id}/comments`);
-                const items = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
-                const accepted = items.find((item) => item?.client_comment_id === requestId);
+                const items = cleanComments(itemsOf(data));
+                const accepted = items.find((item) => item.client_comment_id === requestId);
                 if (accepted) {
                     setComments(items);
                     setCommentText(""); setCommentClientId(""); setReplyTo(null);
                     return;
                 }
             } catch (_) {}
-            setCommentError(e.response?.data?.detail || tr("تعذر نشر التعليق"));
+            setCommentError(errorDetail(e, tr("تعذر نشر التعليق")));
         }
-        finally { setCommentBusy(false); }
+        finally { setCommentBusy(false); releaseAction("comment"); }
     };
     const deleteComment = async (commentId) => {
-        try { await api.delete(`/listing-comments/${commentId}`); await refreshComments(); }
-        catch (e) { setCommentError(e.response?.data?.detail || tr("تعذر حذف التعليق")); }
+        const cid = safeId(commentId);
+        if (!cid || !claimAction(`del-comment:${cid}`)) return;
+        try { await api.delete(`/listing-comments/${cid}`); await refreshComments(); }
+        catch (e) { setCommentError(errorDetail(e, tr("تعذر حذف التعليق"))); }
+        finally { releaseAction(`del-comment:${cid}`); }
     };
     const reportComment = async (commentId) => {
-        const reason = await promptDialog(tr("سبب الإبلاغ عن التعليق"));
-        if (!reason?.trim()) return;
-        try { await api.post(`/listing-comments/${commentId}/report`, { reason: reason.trim() }); }
-        catch (e) { setCommentError(e.response?.data?.detail || tr("تعذر إرسال البلاغ")); }
+        const cid = safeId(commentId);
+        if (!cid || !user || !claimAction(`rep-comment:${cid}`)) return;
+        try {
+            const reason = await promptDialog(tr("سبب الإبلاغ عن التعليق"));
+            if (!reason || !reason.trim()) return;
+            await api.post(`/listing-comments/${cid}/report`, { reason: safeStr(reason, 1000).trim() });
+        } catch (e) { setCommentError(errorDetail(e, tr("تعذر إرسال البلاغ"))); }
+        finally { releaseAction(`rep-comment:${cid}`); }
     };
 
     const submitReport = async (e) => {
-        e.preventDefault();
-        if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); return; }
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; }
+        if (reportBusy === true || !claimAction("report")) return;
         setReportBusy(true);
         setReportMessage("");
         try {
-            await api.post("/reports", { target_type: "listing", target_id: listing.id, reason: reportReason });
+            await api.post("/reports", { target_type: "listing", target_id: listing.id, reason: safeReportReason });
             setReportMessage(tr("تم استلام بلاغك"));
-            window.setTimeout(() => { setShowReport(false); setReportMessage(""); }, 900);
+            if (typeof window !== "undefined") window.setTimeout(() => { setShowReport(false); setReportMessage(""); }, 900);
         } catch (error) {
-            setReportMessage(error?.response?.data?.detail || tr("تعذر إرسال البلاغ"));
-        } finally { setReportBusy(false); }
+            setReportMessage(errorDetail(error, tr("تعذر إرسال البلاغ")));
+        } finally { setReportBusy(false); releaseAction("report"); }
     };
 
     const submitOffer = async (e) => {
-        e.preventDefault();
-        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`);
-        const amount = Number(offerAmount);
-        if (!Number.isFinite(amount) || amount <= 0) return toast.error(tr("أدخل قيمة عرض صحيحة"));
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`);
+        const amount = safeNum(safeOfferAmount);
+        if (!amount) return toast.error(tr("أدخل قيمة عرض صحيحة"));
+        if (offerSaving === true || !claimAction("offer")) return;
         setOfferSaving(true);
         try {
-            const client_offer_id = globalThis.crypto?.randomUUID?.() || `web-offer-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-            await api.post(`/listings/${listing.id}/offers`, { amount, message: offerMessage, client_offer_id });
+            const client_offer_id = (typeof globalThis !== "undefined" && globalThis.crypto && typeof globalThis.crypto.randomUUID === "function" ? globalThis.crypto.randomUUID() : "") || `web-offer-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            await api.post(`/listings/${listing.id}/offers`, { amount, message: safeOfferMessage, client_offer_id });
             setShowOffer(false);
             setOfferAmount("");
             setOfferMessage("");
             toast.success(tr("تم إرسال عرضك للبائع بنجاح"));
         } catch (e) {
-            toast.error(e.response?.data?.detail || tr("تعذر إرسال العرض"));
-        } finally { setOfferSaving(false); }
+            toast.error(errorDetail(e, tr("تعذر إرسال العرض")));
+        } finally { setOfferSaving(false); releaseAction("offer"); }
     };
 
     const handleRepublish = async () => {
-        if (!await confirmDialog(tr("سيتم إعادة نشر الإعلان في أعلى القائمة. متابعة؟"))) return;
+        if (!isOwner || !claimAction("republish")) return;
         try {
+            if (!await confirmDialog(tr("سيتم إعادة نشر الإعلان في أعلى القائمة. متابعة؟"))) return;
             const { data } = await api.post(`/listings/${listing.id}/republish`);
-            toast.success(data.message || tr("تم التجديد"));
+            toast.success(safeStr(isObj(data) ? data.message : "", 300) || tr("تم التجديد"));
             const r = await api.get(`/listings/${listing.id}`);
-            setListing(r.data);
+            const fresh = cleanListing(r && r.data); if (fresh) setListing(fresh);
         } catch (e) {
-            toast.error(e.response?.data?.detail || tr("تعذر التجديد"));
-        }
+            toast.error(errorDetail(e, tr("تعذر التجديد")));
+        } finally { releaseAction("republish"); }
     };
 
     const handleMarkSold = async () => {
-        if (!await confirmDialog(tr("هل تم بيع المنتج فعلاً؟ سيتم إخفاء الإعلان من القائمة العامة."))) return;
+        if (!isOwner || !claimAction("mark-sold")) return;
         try {
+            if (!await confirmDialog(tr("هل تم بيع المنتج فعلاً؟ سيتم إخفاء الإعلان من القائمة العامة."))) return;
             await api.post(`/listings/${listing.id}/mark-sold`);
             toast.success(tr("✅ تم تحديد الإعلان كمباع. شكراً لاستخدامك الحراج بلس!"));
             nav("/profile");
         } catch (e) {
-            toast.error(e.response?.data?.detail || tr("تعذر التحديث"));
-        }
+            toast.error(errorDetail(e, tr("تعذر التحديث")));
+        } finally { releaseAction("mark-sold"); }
     };
 
     const handleDelete = async () => {
-        const sold = await confirmDialog(tr("هل تم بيع المنتج؟ اختر OK = تم البيع، Cancel = حذف فقط"));
+        if (!isOwner || !claimAction("delete-listing")) return;
         try {
+            const sold = await confirmDialog(tr("هل تم بيع المنتج؟ اختر OK = تم البيع، Cancel = حذف فقط"));
             if (sold) {
                 await api.post(`/listings/${listing.id}/mark-sold`);
             }
@@ -428,91 +540,97 @@ export default function ListingDetail() {
             toast.success(sold ? tr("✅ شكراً، نتمنى لك بيعاً موفقاً دائماً!") : tr("تم حذف الإعلان"));
             nav("/profile");
         } catch (e) {
-            toast.error(e.response?.data?.detail || tr("تعذر الحذف"));
-        }
+            toast.error(errorDetail(e, tr("تعذر الحذف")));
+        } finally { releaseAction("delete-listing"); }
     };
 
 
     const handleEdit = () => {
-        nav(`/post?edit=${listing.id}`);
+        if (isOwner) nav(`/post?edit=${listing.id}`);
     };
 
     // Feature flow: quote dialog discloses the final price (incl. any
     // scarcity markup) and confirms with expected_cost before charging.
     const handleBoostDone = (data) => {
-        setListing((current) => current ? { ...current, is_boosted: !!data?.is_boosted, boost_until: data?.boost_until || current.boost_until, boost_product_id: data?.product_id || current.boost_product_id } : current);
+        setListing((current) => { const cur = cleanListing(current); return cur ? { ...cur, is_boosted: isObj(data) && data.is_boosted === true, boost_until: safeDateTime(isObj(data) ? data.boost_until : null) || cur.boost_until || null, boost_product_id: safeId(isObj(data) ? data.product_id : null) || cur.boost_product_id || null } : current; });
         toast.success(tr("تم ترويج الإعلان بنجاح"));
     };
 
     const handlePauseToggle = async () => {
+        if (!isOwner || !claimAction("pause")) return;
         const isPaused = listing.status === "paused";
         const msg = isPaused
             ? tr("سيتم استئناف الإعلان وإظهاره مجدداً للمشترين. متابعة؟")
             : tr("سيتم إيقاف الإعلان مؤقتاً (لن يظهر في القوائم) لكنه لن يُحذف. تستطيع استئنافه أي وقت. متابعة؟");
-        if (!await confirmDialog(msg)) return;
         try {
+            if (!await confirmDialog(msg)) return;
             await api.post(`/listings/${listing.id}/${isPaused ? "resume" : "pause"}`);
             const r = await api.get(`/listings/${listing.id}`);
-            setListing(r.data);
+            const fresh = cleanListing(r && r.data); if (fresh) setListing(fresh);
             toast.success(isPaused ? tr("✓ تم استئناف الإعلان") : tr("⏸️ تم إيقاف الإعلان مؤقتاً"));
         } catch (e) {
-            toast.error(e.response?.data?.detail || tr("تعذر التحديث"));
-        }
+            toast.error(errorDetail(e, tr("تعذر التحديث")));
+        } finally { releaseAction("pause"); }
     };
 
     const priceInfo = resolvePriceDisplay(listing);
     const canPriceActions = priceActionsAllowed(listing);
-    const isAuction = listing.listing_format === "auction" || listing.category === "auctions" || listing.auction_meta || listing.is_auction || listing.custom_fields?.is_auction;
+    const isAuction = listing.listing_format === "auction" || listing.category === "auctions" || isObj(listing.auction_meta) || listing.is_auction === true || listing.custom_fields.is_auction === true;
     // Phone secrecy: a non-owner NEVER uses a number from the detail
     // payload (guest/auth payloads carry none; a legacy payload that
     // still does is treated as existence-only). Direct call/WhatsApp
     // actions are built only from the reveal-contact response.
     const payloadPhone = listing.show_phone !== false
-        ? (listing.contact_phone || listing.seller?.phone_full || "") : "";
-    const hasPhone = !isOwner && (listing.seller?.has_phone === true
-        || listing.seller?.phone_reveal_available === true
+        ? safePhone(listing.contact_phone || (listing.seller ? listing.seller.phone_full : "")) : "";
+    const hasPhone = !isOwner && ((listing.seller && listing.seller.has_phone === true)
+        || (listing.seller && listing.seller.phone_reveal_available === true)
         || !!payloadPhone);
-    const phone = revealedPhone || (isOwner ? payloadPhone : "");
+    // Guest gate: a revealed number is only ever usable by a signed-in
+    // user; poisoned/preset state can never surface it to a guest.
+    const phone = (user ? safePhone(revealedPhone) : "") || (isOwner ? payloadPhone : "");
     const waMsg = `${tr("مرحباً، بخصوص إعلان")}: ${listing.title}`;
-    const phoneCc = listing.country_code || listing.seller?.country_code || "";
+    const phoneCc = safeCountry(listing.country_code) || (listing.seller ? listing.seller.country_code : "") || "";
     const revealPhone = async () => {
+        if (!user && !isOwner) { goLoginForAction("reveal_number"); return ""; }
         if (phone) { setShowPhone(true); return phone; }
-        if (!user) { goLoginForAction("reveal_number"); return ""; }
-        if (revealBusy) return "";
+        if (revealBusy === true || !claimAction("reveal")) return "";
         setRevealBusy(true);
         try {
             const { data } = await api.post(
                 `/listings/${listing.id}/reveal-contact`, null,
-                { params: { country_code: listing.country_code } });
-            const num = typeof data?.phone === "string" ? data.phone : "";
+                { params: { country_code: listing.country_code || undefined } });
+            const num = safePhone(isObj(data) ? data.phone : "");
             if (!num) throw new Error("contact_unavailable");
             setRevealedPhone(num);
             setShowPhone(true);
             return num;
         } catch (e) {
-            toast.error(e?.response?.data?.detail || tr("تعذر تنفيذ الإجراء"));
+            toast.error(errorDetail(e, tr("تعذر تنفيذ الإجراء")));
             return "";
-        } finally { setRevealBusy(false); }
+        } finally { setRevealBusy(false); releaseAction("reveal"); }
     };
     revealPhoneRef.current = revealPhone;
     const callSeller = async () => {
         const num = await revealPhone();
-        if (num) window.location.href = telLink(num, phoneCc);
+        const link = num ? telLink(num, phoneCc) : "";
+        if (link && typeof window !== "undefined" && window.location) { try { window.location.href = link; } catch (_) {} }
     };
     const whatsappSeller = async () => {
         const num = await revealPhone();
-        if (num) window.open(whatsappLink(num, waMsg, phoneCc), "_blank", "noopener,noreferrer");
+        const link = num ? whatsappLink(num, waMsg, phoneCc) : "";
+        if (link && typeof window !== "undefined" && typeof window.open === "function") { try { window.open(link, "_blank", "noopener,noreferrer"); } catch (_) {} }
     };
     const publishedAgo = (() => {
         if (!listing.created_at) return "";
         const diff = Math.max(0, (Date.now() - new Date(listing.created_at).getTime()) / 1000);
+        if (!Number.isFinite(diff)) return "";
         const locale = lang === "ar" ? "ar-SA" : lang === "fr" ? "fr-FR" : lang === "tr" ? "tr-TR" : "en-US";
         const choose = diff < 60 ? [Math.floor(diff), "second"] : diff < 3600 ? [Math.floor(diff / 60), "minute"] : diff < 86400 ? [Math.floor(diff / 3600), "hour"] : diff < 2592000 ? [Math.floor(diff / 86400), "day"] : [Math.floor(diff / 2592000), "month"];
         try { return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-choose[0], choose[1]); }
-        catch (_) { return ts.toLocaleDateString(lang === "ar" ? "ar" : "en"); }
+        catch (_) { return ts ? ts.toLocaleDateString(lang === "ar" ? "ar" : "en") : ""; }
     })();
-    const expiresRaw = listing.expires_at || listing.expiry_date || listing.valid_until || null;
-    const expiresDate = expiresRaw && !Number.isNaN(new Date(expiresRaw).getTime()) ? new Date(expiresRaw) : null;
+    const expiresRaw = safeDateTime(listing.expires_at) || safeDateTime(listing.expiry_date) || safeDateTime(listing.valid_until) || null;
+    const expiresDate = expiresRaw ? new Date(expiresRaw) : null;
     const statusBanner = listing.status === "sold" ? tr("هذا الإعلان مباع")
         : listing.status === "paused" ? tr("هذا الإعلان موقوف مؤقتاً")
         : listing.status === "ended" ? tr("انتهى المزاد")
@@ -545,23 +663,23 @@ export default function ListingDetail() {
         <div data-testid="seller-info-block" className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-4">{isSeekerListing(listing) ? tr("معلومات الباحث عن عمل") : isJobListing(listing) ? tr("معلومات جهة التوظيف") : priceInfo.isService ? tr("معلومات المعلن") : t("seller_info")}</h2>
             <div className="flex items-center gap-3 mb-4 pb-4 border-b border-[var(--border)]">
-                {listing.seller?.avatar_url ? (
-                    <img src={listing.seller.avatar_url} alt={listing.seller?.name || ""} width={48} height={48} decoding="async" className="w-12 h-12 rounded-full object-cover" loading="lazy" />
+                {listing.seller && listing.seller.avatar_url ? (
+                    <img src={listing.seller.avatar_url} alt={listing.seller.name || ""} width={48} height={48} decoding="async" className="w-12 h-12 rounded-full object-cover" loading="lazy" />
                 ) : (
                     <div className="w-12 h-12 rounded-full bg-[var(--primary)] flex items-center justify-center text-[var(--primary-fg)] font-bold text-lg font-arabic">
-                        {listing.seller?.name?.[0] || "U"}
+                        {(listing.seller && listing.seller.name && listing.seller.name[0]) || "U"}
                     </div>
                 )}
                 <div className="flex-1 min-w-0">
                     <div className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1 flex-wrap">
-                        <Link to={`/seller/${listing.user_id}`} className="hover:text-[var(--primary)] hover:underline">{listing.custom_fields?.company_name || listing.seller?.name}</Link>
-                        {listing.seller?.verified && <BadgeCheck className="w-4 h-4 text-[var(--primary)]" aria-label={tr("بائع موثّق")} />}
+                        <Link to={listing.user_id ? `/seller/${listing.user_id}` : "/"} className="hover:text-[var(--primary)] hover:underline">{listing.custom_fields.company_name || (listing.seller ? listing.seller.name : "")}</Link>
+                        {listing.seller && listing.seller.verified && <BadgeCheck className="w-4 h-4 text-[var(--primary)]" aria-label={tr("بائع موثّق")} />}
                         <TrustBadge trust={sellerTrust} />
-                        <SellerTypeBadge sellerType={listing.seller_type || listing.seller?.seller_type} />
+                        <SellerTypeBadge sellerType={listing.seller_type || (listing.seller ? listing.seller.seller_type : "")} />
                     </div>
-                    {sellerTrust?.badge && <div className="mt-1.5"><TrustEarnedChips trust={sellerTrust} /></div>}
+                    {sellerTrust && sellerTrust.badge && <div className="mt-1.5"><TrustEarnedChips trust={sellerTrust} /></div>}
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body">
-                        {t("joined")} {listing.seller?.created_at ? new Date(listing.seller.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}
+                        {t("joined")} {listing.seller && listing.seller.created_at ? new Date(listing.seller.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}
                     </div>
                     <SellerResponseTimeLine data={sellerResponseTime} />
                 </div>
@@ -583,21 +701,21 @@ export default function ListingDetail() {
             <div className="space-y-2.5">
                 {(hasPhone || phone) && (
                     <>
-                        <button type="button" data-testid={variant === "desktop" ? "call-link" : "call-link-mobile"} onClick={callSeller} disabled={revealBusy} className="w-full bg-[var(--success)] hover:opacity-90 text-white rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic disabled:opacity-60">
-                            <Phone className="w-4 h-4" /> {showPhone && phone ? normalizePhone(phone, phoneCc) : tr("اتصال مباشر")}
+                        <button type="button" data-testid={variant === "desktop" ? "call-link" : "call-link-mobile"} onClick={callSeller} disabled={revealBusy === true} className="w-full bg-[var(--success)] hover:opacity-90 text-white rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic disabled:opacity-60">
+                            <Phone className="w-4 h-4" /> {showPhone === true && phone ? normalizePhone(phone, phoneCc) : tr("اتصال مباشر")}
                         </button>
                         {!showPhone && (
-                            <button data-testid={variant === "desktop" ? "show-phone-btn" : "show-phone-btn-mobile"} onClick={() => revealPhone()} disabled={revealBusy} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic disabled:opacity-60">
+                            <button data-testid={variant === "desktop" ? "show-phone-btn" : "show-phone-btn-mobile"} onClick={() => revealPhone()} disabled={revealBusy === true} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic disabled:opacity-60">
                                 <Eye className="w-3.5 h-3.5" /> {tr("إظهار رقم الجوال")}
                             </button>
                         )}
-                        <button type="button" data-testid={variant === "desktop" ? "whatsapp-link" : "whatsapp-link-mobile"} onClick={whatsappSeller} disabled={revealBusy} className="w-full bg-[#25D366] text-white rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic hover:opacity-90 disabled:opacity-60">
+                        <button type="button" data-testid={variant === "desktop" ? "whatsapp-link" : "whatsapp-link-mobile"} onClick={whatsappSeller} disabled={revealBusy === true} className="w-full bg-[#25D366] text-white rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic hover:opacity-90 disabled:opacity-60">
                             <MessageCircle className="w-4 h-4" /> {t("whatsapp")}
                         </button>
                     </>
                 )}
                 {!isOwner && canPriceActions && modeOf(listing) === "standard" && !isReserved(listing) && (
-                    <button data-testid={`make-offer-btn-${variant}`} onClick={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); }} className="w-full bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
+                    <button data-testid={`make-offer-btn-${variant}`} onClick={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); }} className="w-full bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
                         <Tag className="w-4 h-4" /> {tr("قدم عرض سعر")}
                     </button>
                 )}
@@ -605,24 +723,24 @@ export default function ListingDetail() {
                     <MessageCircle className="w-4 h-4" /> {isSeekerListing(listing) ? tr("تواصل") : isJobListing(listing) ? tr("تواصل مع جهة التوظيف") : t("chat_inapp")}
                 </button>
                 {!isOwner && !isJobListing(listing) && (
-                    <button data-testid={variant === "desktop" ? "propose-viewing-btn" : "propose-viewing-btn-mobile"} onClick={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); setShowViewing(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2.5 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic transition-colors">
+                    <button data-testid={variant === "desktop" ? "propose-viewing-btn" : "propose-viewing-btn-mobile"} onClick={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); setShowViewing(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2.5 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic transition-colors">
                         <CalendarClock className="w-4 h-4 text-[var(--primary)]" /> {tr("اقترح موعد معاينة")}
                     </button>
                 )}
                 {!isOwner && modeOf(listing) === "standard" && !isAuction && listing.status === "active" && !isReserved(listing) && !isJobListing(listing) && (
-                    <ReserveAction listing={listing} user={user} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} />
+                    <ReserveAction listing={listing} user={user} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
                 )}
                 {!isOwner && modeOf(listing) === "standard" && listing.status === "active" && (
-                    <BundleAction listing={listing} user={user} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} />
+                    <BundleAction listing={listing} user={user} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
                 )}
                 {!isOwner && modeOf(listing) === "rental" && listing.status === "active" && (
-                    <RentalAction listing={listing} user={user} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} />
+                    <RentalAction listing={listing} user={user} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
                 )}
                 {modeOf(listing) === "standard" && ["active", "paused", "sold"].includes(listing.status) && (
-                    <DealConfirmAction listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} />
+                    <DealConfirmAction listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
                 )}
                 {!isOwner && (
-                    <button data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-red-50 dark:hover:bg-red-900/20 text-[var(--text-muted)] hover:text-red-600 rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
+                    <button data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-red-50 dark:hover:bg-red-900/20 text-[var(--text-muted)] hover:text-red-600 rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
                         <Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن الإعلان")}
                     </button>
                 )}
@@ -701,12 +819,12 @@ export default function ListingDetail() {
                     <div className="bg-[var(--surface)] rounded-3xl overflow-hidden border border-[var(--border)]">
                         <div className="relative aspect-[16/10] bg-[var(--surface-elevated)] cursor-zoom-in" role={images.length ? "button" : undefined} tabIndex={images.length ? 0 : undefined} aria-label={images.length ? tr("عرض كامل") : undefined} onClick={() => images.length && setShowViewer(true)} onKeyDown={(e) => { if (images.length && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setShowViewer(true); } }}>
                             {images.length ? (
-                                <img src={optimizeImage(images[activeImg], { w: 1024 })} srcSet={buildSrcSet(images[activeImg], [480, 768, 1024, 1280])} sizes="(max-width: 1024px) 100vw, 1024px" alt={listing.title} loading="eager" fetchPriority="high" decoding="async" width={1024} height={640} className="w-full h-full object-cover" />
+                                <img src={optimizeImage(images[safeActiveImg], { w: 1024 })} srcSet={buildSrcSet(images[safeActiveImg], [480, 768, 1024, 1280])} sizes="(max-width: 1024px) 100vw, 1024px" alt={listing.title} loading="eager" fetchPriority="high" decoding="async" width={1024} height={640} className="w-full h-full object-cover" />
                             ) : (
                                 <div className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-3 p-6 text-center">
                                     <span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={56} /></span>
                                     <span className="font-arabic font-black text-lg sm:text-2xl text-[var(--text)] line-clamp-3 max-w-md">{listing.title}</span>
-                                    {listing.custom_fields?.company_name && <span className="text-sm text-[var(--text-muted)] font-arabic-body">{listing.custom_fields.company_name}</span>}
+                                    {listing.custom_fields.company_name && <span className="text-sm text-[var(--text-muted)] font-arabic-body">{listing.custom_fields.company_name}</span>}
                                 </div>
                             )}
                             <div className="absolute top-3 start-3 flex gap-2">
@@ -718,15 +836,15 @@ export default function ListingDetail() {
                                 </button>
                             )}
                             {/* Show the real 3D viewer only when the listing has a GLB/GLTF URL. */}
-                            {listing.custom_fields?.model_3d_url && (
+                            {listing.custom_fields.model_3d_url && (
                                 <button data-testid="open-model3d-btn" onClick={(e) => { e.stopPropagation(); setShow3D(true); }} className="absolute top-3 start-3 bg-cyan-500 text-white px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur shadow-lg"><Box className="w-3.5 h-3.5" /> {tr("عرض 3D")}</button>
                             )}
-                            {images.length > 0 && <div className="absolute bottom-3 end-3 bg-black/60 text-white text-xs px-2 py-1 rounded-full font-arabic backdrop-blur">{activeImg + 1} / {images.length}</div>}
+                            {images.length > 0 && <div className="absolute bottom-3 end-3 bg-black/60 text-white text-xs px-2 py-1 rounded-full font-arabic backdrop-blur">{safeActiveImg + 1} / {images.length}</div>}
                         </div>
                         {images.length > 1 && (
                             <div className="flex gap-2 p-3 overflow-x-auto no-scrollbar">
                                 {images.map((img, i) => (
-                                    <button key={i} data-testid={`img-thumb-${i}`} onClick={() => setActiveImg(i)} className={`shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 ${activeImg === i ? "border-[var(--primary)]" : "border-transparent"}`}>
+                                    <button key={i} data-testid={`img-thumb-${i}`} onClick={() => setActiveImg(i)} className={`shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 ${safeActiveImg === i ? "border-[var(--primary)]" : "border-transparent"}`}>
                                         <img src={optimizeImage(img, { w: 160 })} alt={listing.title || ""} loading="lazy" decoding="async" width={64} height={64} className="w-full h-full object-cover" />
                                     </button>
                                 ))}
@@ -742,21 +860,24 @@ export default function ListingDetail() {
                             <div className="flex items-center gap-2 shrink-0">
                             <button data-testid="favorite-btn" onClick={toggleFav} aria-pressed={fav} className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${fav ? "bg-red-500/10 text-red-600" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] hover:text-red-600"}`} title={tr("حفظ في المفضلة")}><Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} /></button>
                             <button data-testid="share-btn" onClick={async () => {
-                                let url = window.location.href;
+                                if (!claimAction("share")) return;
+                                const origin = typeof window !== "undefined" && window.location ? safeUrl(window.location.origin) : "";
+                                let url = origin ? `${origin}/listing/${listing.id}` : `/listing/${listing.id}`;
                                 try {
-                                    const clientShareId = crypto.randomUUID?.() || `share_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-                                    const { data } = await api.post(`/listings/${listing.id}/shares`, { client_share_id: clientShareId, channel: navigator.share ? "native" : "copy" });
-                                    if (data?.url) url = new URL(data.url, window.location.origin).toString();
+                                    const clientShareId = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : "") || `share_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+                                    const { data } = await api.post(`/listings/${listing.id}/shares`, { client_share_id: clientShareId, channel: typeof navigator !== "undefined" && navigator.share ? "native" : "copy" });
+                                    const sharedUrl = safeUrl(isObj(data) ? data.url : ""); if (sharedUrl && origin) { const parsed = new URL(sharedUrl, origin); if (parsed.origin === origin) url = parsed.href; }
                                 } catch (_) { /* Guests keep a normal public link; no reward is claimed. */ }
                                 const shareData = { title: listing.title, text: `${listing.title} - الحراج بلس`, url };
                                 try {
-                                    if (navigator.share) {
+                                    if (typeof navigator !== "undefined" && navigator.share) {
                                         await navigator.share(shareData);
-                                    } else {
+                                    } else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
                                         await navigator.clipboard.writeText(url);
                                         toast.success(tr("✅ تم نسخ رابط الإعلان"));
                                     }
                                 } catch (_) {}
+                                finally { releaseAction("share"); }
                             }} className="px-3 h-10 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center gap-2 text-[var(--text-muted)] hover:text-[var(--primary)] font-arabic-body text-sm font-bold whitespace-nowrap" title={tr("مشاركة الإعلان")}><Share2 className="w-4 h-4" /><span>{tr("مشاركة الإعلان")}</span></button>
                             </div>
                         </div>
@@ -793,10 +914,10 @@ export default function ListingDetail() {
 
                     {/* Auction inside the page (4D-4): bid without leaving */}
                     {isAuction && (
-                        <AuctionPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} />
+                        <AuctionPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
                     )}
                     {isAuction && (
-                        <AuctionRoomPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`)} />
+                        <AuctionRoomPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`)} />
                     )}
                 </div>
 
@@ -812,7 +933,7 @@ export default function ListingDetail() {
                     <TrustDetailBlocks listing={listing} />
 
                     {/* Description — hidden when empty, long text collapses */}
-                    {listing.description?.trim() && (
+                    {listing.description.trim() && (
                         <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-3">{tr("الوصف")}</h2>
                             <p className={`text-sm sm:text-base text-[var(--text)] font-arabic-body whitespace-pre-wrap leading-relaxed ${!descExpanded && listing.description.length > 420 ? "line-clamp-4" : ""}`}>{listing.description}</p>
@@ -826,7 +947,7 @@ export default function ListingDetail() {
 
                     {isJobListing(listing) && (
                         <JobDetailSections listing={listing} category={cat}
-                            onApply={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); setShowApply(true); }} />
+                            onApply={() => { if (!user) return nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); setShowApply(true); }} />
                     )}
 
                     {/* Phase 5 (5A): owner-reported car-file trust block */}
@@ -919,8 +1040,8 @@ export default function ListingDetail() {
                     {/* Public comments */}
                     <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
                         <div className="flex items-center justify-between mb-4"><h2 className="font-arabic font-bold text-lg text-[var(--text)]">{tr("التعليقات")}</h2><span className="text-xs text-[var(--text-muted)] font-latin">{comments.length}</span></div>
-                        {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{replyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {replyTo.author?.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={commentText} onChange={(e) => setCommentText(e.target.value)} maxLength={1000} placeholder={replyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button data-testid="listing-comment-submit" disabled={commentBusy || !commentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{commentError && <div className="mb-3 text-xs text-red-600 font-arabic-body flex justify-between gap-2"><span>{commentError}</span><button onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button onClick={() => goLoginForAction("comment")} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
-                        {comments.length === 0 ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تعليقات بعد")}</p> : <div className="space-y-3">{comments.filter((comment) => !comment.parent_id).map((comment) => <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${new URLSearchParams(window.location.search).get("comment") === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}><CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={setReplyTo} onDelete={deleteComment} onReport={reportComment} />{comments.filter((reply) => reply.parent_id === comment.id).map((reply) => <div key={reply.id} id={`comment-${reply.id}`} className={`mt-2 ms-4 border-s-2 border-[var(--primary)]/30 ps-3 ${new URLSearchParams(window.location.search).get("comment") === reply.id ? "rounded-xl ring-2 ring-[var(--primary)]" : ""}`}><CommentCard comment={reply} user={user} lang={lang} tr={tr} onReply={setReplyTo} onDelete={deleteComment} onReport={reportComment} /></div>)}</div>)}</div>}
+                        {user ? (<><form onSubmit={submitComment} className="space-y-2 mb-4">{safeReplyTo && <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary)]/10 px-3 py-2 text-xs font-arabic"><span className="truncate">{tr("رد على")}: {safeReplyTo.author.name || tr("مستخدم")}</span><button type="button" onClick={() => setReplyTo(null)} className="text-[var(--primary)] font-bold">{tr("إلغاء")}</button></div>}<div className="flex gap-2"><input aria-label={tr("اكتب تعليقًا")} data-testid="listing-comment-input" value={safeCommentText} onChange={(e) => setCommentText(safeStr(e.target.value, 1000))} maxLength={1000} placeholder={safeReplyTo ? tr("اكتب ردك...") : tr("اكتب تعليقًا عامًا...")} className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" /><button data-testid="listing-comment-submit" disabled={commentBusy === true || !safeCommentText.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs disabled:opacity-50">{commentBusy === true ? tr("جارٍ النشر...") : tr("نشر")}</button></div></form>{safeStr(commentError, 300) && <div className="mb-3 text-xs text-red-600 font-arabic-body flex justify-between gap-2"><span>{safeStr(commentError, 300)}</span><button onClick={refreshComments} className="underline font-bold">{tr("إعادة المحاولة")}</button></div>}</>) : <button onClick={() => goLoginForAction("comment")} className="w-full mb-4 rounded-xl py-2.5 bg-[var(--surface-elevated)] text-[var(--primary)] font-arabic font-bold text-sm">{tr("سجل الدخول لكتابة تعليق")}</button>}
+                        {comments.length === 0 ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تعليقات بعد")}</p> : <div className="space-y-3">{comments.filter((comment) => !comment.parent_id).map((comment) => <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${safeId(new URLSearchParams(location.search).get("comment")) === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}><CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={(c) => setReplyTo(cleanComment(c))} onDelete={deleteComment} onReport={reportComment} />{comments.filter((reply) => reply.parent_id === comment.id).map((reply) => <div key={reply.id} id={`comment-${reply.id}`} className={`mt-2 ms-4 border-s-2 border-[var(--primary)]/30 ps-3 ${safeId(new URLSearchParams(location.search).get("comment")) === reply.id ? "rounded-xl ring-2 ring-[var(--primary)]" : ""}`}><CommentCard comment={reply} user={user} lang={lang} tr={tr} onReply={(c) => setReplyTo(cleanComment(c))} onDelete={deleteComment} onReport={reportComment} /></div>)}</div>)}</div>}
                     </div>
 
                 </div>
@@ -935,15 +1056,15 @@ export default function ListingDetail() {
                             <button type="button" onClick={() => setShowReport(false)} className="text-[var(--text-muted)] text-xl" aria-label={tr("إغلاق")}>×</button>
                         </div>
                         <label className="block text-xs font-bold text-[var(--text)] mb-1">{tr("اختر سبب الإبلاغ")}</label>
-                        <select aria-label={tr("اختر سبب الإبلاغ")} value={reportReason} onChange={(e) => setReportReason(e.target.value)} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-4">
+                        <select aria-label={tr("اختر سبب الإبلاغ")} value={safeReportReason} onChange={(e) => setReportReason(["fraud","prohibited","spam","wrong_category","other"].includes(e.target.value) ? e.target.value : "fraud")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-4">
                             <option value="fraud">{tr("احتيال أو نصب")}</option>
                             <option value="prohibited">{tr("محتوى مخالف")}</option>
                             <option value="spam">{tr("إعلان مكرر أو مزعج")}</option>
                             <option value="wrong_category">{tr("تصنيف غير صحيح")}</option>
                             <option value="other">{tr("سبب آخر")}</option>
                         </select>
-                        {reportMessage && <p className="text-xs text-[var(--primary)] mb-3">{reportMessage}</p>}
-                        <button disabled={reportBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60">{reportBusy ? tr("جارٍ الإرسال...") : tr("إرسال البلاغ")}</button>
+                        {safeStr(reportMessage, 300) && <p className="text-xs text-[var(--primary)] mb-3">{safeStr(reportMessage, 300)}</p>}
+                        <button disabled={reportBusy === true} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60">{reportBusy === true ? tr("جارٍ الإرسال...") : tr("إرسال البلاغ")}</button>
                     </form>
                 </div>
             )}
@@ -955,40 +1076,40 @@ export default function ListingDetail() {
                             <button type="button" onClick={() => setShowOffer(false)} className="text-[var(--text-muted)] text-xl" aria-label={tr("إغلاق")}>×</button>
                         </div>
                         <label className="block text-xs font-bold text-[var(--text)] mb-1">{tr("قيمة العرض")}</label>
-                        <input aria-label={tr("قيمة العرض")} autoFocus required type="number" min="1" step="0.01" value={offerAmount} onChange={(e) => setOfferAmount(e.target.value)} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3" placeholder={listing.price ? String(listing.price) : "0"} />
+                        <input aria-label={tr("قيمة العرض")} autoFocus required type="number" min="1" step="0.01" value={safeOfferAmount} onChange={(e) => setOfferAmount(strictPrice(e.target.value))} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3" placeholder={listing.price ? String(listing.price) : "0"} />
                         <label className="block text-xs font-bold text-[var(--text)] mb-1">{tr("رسالة اختيارية")}</label>
-                        <textarea aria-label={tr("اكتب رسالة للبائع...")} rows={3} value={offerMessage} onChange={(e) => setOfferMessage(e.target.value)} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-4" placeholder={tr("اكتب رسالة للبائع...")} />
-                        <button disabled={offerSaving} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60">{offerSaving ? tr("جارٍ الإرسال...") : tr("إرسال العرض")}</button>
+                        <textarea aria-label={tr("اكتب رسالة للبائع...")} rows={3} value={safeOfferMessage} onChange={(e) => setOfferMessage(safeStr(e.target.value, 1000))} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-4" placeholder={tr("اكتب رسالة للبائع...")} />
+                        <button disabled={offerSaving === true} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60">{offerSaving === true ? tr("جارٍ الإرسال...") : tr("إرسال العرض")}</button>
                     </form>
                 </div>
             )}
             {showApply && <ApplyModal listing={listing} onClose={() => setShowApply(false)} />}
-            {showViewer && <ImageViewer images={images} initialIndex={activeImg} alt={listing.title || ""} onClose={() => setShowViewer(false)} />}
-            {show3D && <Model3DViewer src={listing.custom_fields?.model_3d_url} onClose={() => setShow3D(false)} />}
+            {showViewer && <ImageViewer images={images} initialIndex={safeActiveImg} alt={listing.title || ""} onClose={() => setShowViewer(false)} />}
+            {show3D && <Model3DViewer src={listing.custom_fields.model_3d_url} onClose={() => setShow3D(false)} />}
 
             {/* Sticky bottom CTA bar — fills the space left by the hidden
                 BottomNav. Auctions show "مزايدة الآن", regular listings show
                 "تواصل مع البائع". Hidden for the owner of the listing. */}
-            {!isOwner && listing.seller?.id && (
+            {!isOwner && listing.seller && listing.seller.id && (
                 <div data-testid="listing-sticky-cta" className="fixed inset-x-0 bottom-0 z-40 bg-[var(--surface)]/96 backdrop-blur-md border-t border-[var(--border)] shadow-[0_-4px_18px_rgba(0,0,0,0.08)]">
                     <div className="max-w-7xl mx-auto px-3 py-3 flex items-stretch gap-2" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0) + 12px)" }}>
                         <button data-testid="listing-sticky-favorite-btn" onClick={toggleFav} aria-pressed={fav} title={tr("حفظ في المفضلة")} className={`shrink-0 w-12 rounded-2xl flex items-center justify-center border transition-colors ${fav ? "bg-red-500/10 text-red-600 border-red-200" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] border-[var(--border)]"}`}>
                             <Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} />
                         </button>
                         {(hasPhone || phone) && !isAuction && (
-                            <button type="button" data-testid="listing-sticky-call-btn" onClick={callSeller} disabled={revealBusy} title={tr("اتصال مباشر")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[var(--success)] text-white disabled:opacity-60">
+                            <button type="button" data-testid="listing-sticky-call-btn" onClick={callSeller} disabled={revealBusy === true} title={tr("اتصال مباشر")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[var(--success)] text-white disabled:opacity-60">
                                 <Phone className="w-5 h-5" />
                             </button>
                         )}
                         {(hasPhone || phone) && !isAuction && (
-                            <button type="button" data-testid="listing-sticky-whatsapp-btn" onClick={whatsappSeller} disabled={revealBusy} title={t("whatsapp")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[#25D366] text-white disabled:opacity-60">
+                            <button type="button" data-testid="listing-sticky-whatsapp-btn" onClick={whatsappSeller} disabled={revealBusy === true} title={t("whatsapp")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[#25D366] text-white disabled:opacity-60">
                                 <MessageCircle className="w-5 h-5" />
                             </button>
                         )}
                         {isJobListing(listing) && !isSeekerListing(listing) ? (
                             <button
                                 data-testid="listing-sticky-apply-btn"
-                                onClick={() => { if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); return; } setShowApply(true); }}
+                                onClick={() => { if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; } setShowApply(true); }}
                                 className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-4 rounded-2xl font-arabic font-black text-base shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
                             >
                                 <Send className="w-5 h-5" /> {tr("قدّم الآن")}
@@ -1005,8 +1126,8 @@ export default function ListingDetail() {
                             <button
                                 data-testid="listing-sticky-contact-btn"
                                 onClick={() => {
-                                    if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${id}`)}`); return; }
-                                    nav(`/chat?to=${listing.seller.id}&listing_id=${listing.id}`);
+                                    if (!user) { nav(`/login?returnTo=${encodeURIComponent(`/listing/${listing.id}`)}`); return; }
+                                    if (listing.seller && listing.seller.id) nav(`/chat?to=${listing.seller.id}&listing_id=${listing.id}`);
                                 }}
                                 className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-4 rounded-2xl font-arabic font-black text-base shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"
                             >
@@ -1021,8 +1142,16 @@ export default function ListingDetail() {
 }
 
 
-function CommentCard({ comment, user, lang, tr, onReply, onDelete, onReport }) {
-    const mine = user?.id === comment.user_id;
-    return <div className="group"><div className="flex items-center gap-2 mb-1"><span className="font-arabic font-bold text-xs text-[var(--text)]">{comment.author?.name || tr("مستخدم")}</span>{comment.author?.verified && <CheckCircle2 className="w-3 h-3 text-[var(--primary)]" />}<span className="text-xs text-[var(--text-muted)] font-latin ms-auto">{new Date(comment.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en")}</span></div><p className="text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{comment.text}</p>{user && <div className="mt-2 flex gap-3 text-xs font-arabic"><button type="button" onClick={() => onReply(comment)} className="inline-flex items-center gap-1 text-[var(--primary)]"><Reply className="w-3 h-3" />{tr("رد")}</button>{mine ? <button type="button" onClick={() => onDelete(comment.id)} className="inline-flex items-center gap-1 text-red-600"><Trash2 className="w-3 h-3" />{tr("حذف")}</button> : <button type="button" onClick={() => onReport(comment.id)} className="inline-flex items-center gap-1 text-[var(--text-muted)]"><Flag className="w-3 h-3" />{tr("إبلاغ")}</button>}</div>}</div>;
+function CommentCard(props) {
+    const comment = cleanComment(isObj(props) ? props.comment : null);
+    const user = cleanUser(isObj(props) ? props.user : null);
+    const lang = safeLang(isObj(props) ? props.lang : "");
+    const tr = isObj(props) && typeof props.tr === "function" ? props.tr : ((v) => safeStr(v, 500));
+    const onReply = isObj(props) && typeof props.onReply === "function" ? props.onReply : () => {};
+    const onDelete = isObj(props) && typeof props.onDelete === "function" ? props.onDelete : () => {};
+    const onReport = isObj(props) && typeof props.onReport === "function" ? props.onReport : () => {};
+    if (!comment) return null;
+    const mine = !!(user && user.id && comment.user_id && user.id === comment.user_id);
+    return <div className="group"><div className="flex items-center gap-2 mb-1"><span className="font-arabic font-bold text-xs text-[var(--text)]">{comment.author.name || tr("مستخدم")}</span>{comment.author.verified && <CheckCircle2 className="w-3 h-3 text-[var(--primary)]" />}<span className="text-xs text-[var(--text-muted)] font-latin ms-auto">{comment.created_at ? new Date(comment.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}</span></div><p className="text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{comment.text}</p>{user && <div className="mt-2 flex gap-3 text-xs font-arabic"><button type="button" onClick={() => onReply(comment)} className="inline-flex items-center gap-1 text-[var(--primary)]"><Reply className="w-3 h-3" />{tr("رد")}</button>{mine ? <button type="button" onClick={() => onDelete(comment.id)} className="inline-flex items-center gap-1 text-red-600"><Trash2 className="w-3 h-3" />{tr("حذف")}</button> : <button type="button" onClick={() => onReport(comment.id)} className="inline-flex items-center gap-1 text-[var(--text-muted)]"><Flag className="w-3 h-3" />{tr("إبلاغ")}</button>}</div>}</div>;
 }
 

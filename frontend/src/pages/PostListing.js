@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { compressImageFile, captureVideoPoster, validateVideo } from "@/lib/mediaCompression";
-import api, { formatApiError, API_BASE, tokenStore } from "@/lib/api";
-import TaxonomyFields, { missingRequiredFields, visibleFields } from "@/components/TaxonomyFields";
-import { trackEvent } from "@/lib/analytics";
+import { useNavigate as rawUseNavigate, useSearchParams as rawUseSearchParams } from "react-router-dom";
+import { compressImageFile as rawCompressImageFile, captureVideoPoster as rawCaptureVideoPoster, validateVideo as rawValidateVideo } from "@/lib/mediaCompression";
+import api, { formatApiError as rawFormatApiError, API_BASE as RAW_API_BASE, tokenStore as rawTokenStore } from "@/lib/api";
+import TaxonomyFields, { missingRequiredFields as rawMissingRequiredFields, visibleFields as rawVisibleFields } from "@/components/TaxonomyFields";
+import { trackEvent as rawTrackEvent } from "@/lib/analytics";
 import {
-    allowedPriceModes, droppedFieldLabels, generatedDescription,
-    isMeaningfulDraft, makeClientId, preserveCompatibleFields,
-    priceModeOf, sellerTypeDefault, suggestedTitle as buildSuggestedTitle,
-    validateAiFieldSuggestion,
+    allowedPriceModes as rawAllowedPriceModes, droppedFieldLabels as rawDroppedFieldLabels, generatedDescription as rawGeneratedDescription,
+    isMeaningfulDraft as rawIsMeaningfulDraft, makeClientId as rawMakeClientId, preserveCompatibleFields as rawPreserveCompatibleFields,
+    priceModeOf as rawPriceModeOf, sellerTypeDefault as rawSellerTypeDefault, suggestedTitle as rawBuildSuggestedTitle,
+    validateAiFieldSuggestion as rawValidateAiFieldSuggestion,
 } from "@/lib/postingJourney";
 import { Upload, X, Image as ImageIcon, Video, ChevronRight, Check, MapPin, ChevronLeft, Sparkles, Camera as CameraIcon, Sparkle, Locate, Gavel, Briefcase, Wrench, Film, Tag, Search, Eye, Trash2, History, Phone, ChevronDown, Box, TriangleAlert, Star, Pencil, Circle } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
-import { useI18n, tr } from "@/contexts/I18nContext";
-import { useCountry } from "@/contexts/CountryContext";
+import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
+import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
+import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
 import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import LocationPicker from "@/components/LocationPicker";
@@ -25,69 +25,219 @@ import {
     DisclosureField, IdentifierField, RiskPreviewPanel,
 } from "@/components/listings/TrustBits";
 import {
-    declarationError, disclosureRequired, identifierKindFor,
+    declarationError as rawDeclarationError, disclosureRequired as rawDisclosureRequired, identifierKindFor as rawIdentifierKindFor,
 } from "@/lib/trust";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import {
-    selectionToIds, selectionNames, selectionCoords,
-    fetchSelectionById, resolveLegacySelection,
+    selectionToIds as rawSelectionToIds, selectionNames as rawSelectionNames, selectionCoords as rawSelectionCoords,
+    fetchSelectionById as rawFetchSelectionById, resolveLegacySelection as rawResolveLegacySelection,
 } from "@/lib/locationSelection";
-import { confirmDialog, promptDialog } from "@/lib/appDialog";
-import { stashPendingAction } from "@/lib/guestGate";
+import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
+import { stashPendingAction as rawStashPendingAction } from "@/lib/guestGate";
+
+
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function safeNum(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; if (typeof v === "string" && !/^\d{1,15}(\.\d{1,4})?$/.test(v.trim())) return 0; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; } catch (_) { return 0; } }
+function safeInt(v, max = 1e9) { return Math.floor(safeNum(v, max)); }
+function numOrNull(v) { try { if (v == null) return null; const n = safeNum(v); return n > 0 ? n : null; } catch (_) { return null; } }
+function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null; } catch (_) { return null; } }
+function safeKey(v) { try { const s = typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : ""; } catch (_) { return ""; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+function safeUrl(v) { try { const s = safeStr(v, 2048).trim(); if (!s || /[\s\\]/.test(s)) return ""; if (s.startsWith("/") && !s.startsWith("//")) return s; const u = new URL(s); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password ? u.href : ""; } catch (_) { return ""; } }
+function safeInternalPath(v) { try { const s = safeStr(v, 2048).trim(); return s.startsWith("/") && !s.startsWith("//") && !/[\s\\]/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeDateTime(v) { try { const s = safeStr(v, 64).trim(); if (!s) return null; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); const d = new Date(s); if (Number.isNaN(d.getTime())) return null; if (m) { const chk = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); if (chk.getUTCFullYear() !== +m[1] || chk.getUTCMonth() !== +m[2] - 1 || chk.getUTCDate() !== +m[3]) return null; } return d.toISOString(); } catch (_) { return null; } }
+function safeCountry(v) { try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return /^[A-Z]{2}$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeLang(v) { try { const s = typeof v === "string" ? v.trim() : ""; return /^[a-z]{2}(-[A-Za-z]{2})?$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeCurrency(v) { try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return /^[A-Z]{3}$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeCoord(v, min, max) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return null; if (typeof v === "string" && !/^-?\d{1,3}(\.\d{1,10})?$/.test(v.trim())) return null; const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : null; } catch (_) { return null; } }
+function safeLat(v) { return safeCoord(v, -90, 90); }
+function safeLng(v) { return safeCoord(v, -180, 180); }
+function safePhone(v) { try { if (typeof v !== "string" && typeof v !== "number") return ""; const s = String(v).trim().replace(/[\s()-]/g, ""); if (!/^\+?\d{6,15}$/.test(s)) return ""; return s; } catch (_) { return ""; } }
+function safePrimitives(raw, maxStr = 500) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 100)) { if (k === "__proto__" || k === "constructor" || k === "prototype") continue; try { const v = raw[k]; if (typeof v === "string") out[k] = safeStr(v, maxStr); else if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean" || v === null) out[k] = v; } catch (_) {} } } catch (_) {} return out; }
+function safeDeep(v, depth = 0) { try { if (typeof v === "string") return safeStr(v, 1000); if (typeof v === "number") return Number.isFinite(v) ? Math.max(-1e15, Math.min(v, 1e15)) : 0; if (typeof v === "boolean" || v === null) return v; if (depth >= 4) return null; if (Array.isArray(v)) { const out = []; for (const it of v.slice(0, 100)) { try { out.push(safeDeep(it, depth + 1)); } catch (_) { out.push(null); } } return out; } if (isObj(v)) { const out = {}; for (const k of Object.keys(v).slice(0, 100)) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(k) || k === "__proto__" || k === "constructor" || k === "prototype") continue; try { out[k] = safeDeep(v[k], depth + 1); } catch (_) {} } return out; } return null; } catch (_) { return null; } }
+function cleanList(raw, cleaner, cap = 200) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, cap)) { let c = null; try { c = cleaner(it); } catch (_) { c = null; } const key = c && (c.id || c.key); if (c && key && !seen.has(key)) { seen.add(key); out.push(c); } } return out; }
+function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : safeStr(v, 2000); } catch (_) { return safeStr(v, 2000); } }
+function strictPrice(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v.trim() : ""; return /^\d{1,12}(\.\d{1,2})?$/.test(s) ? s : ""; } catch (_) { return ""; } }
+const SORT_KEYS = ["newest","oldest","price_asc","price_desc","popular","nearest","farthest"];
+function safeSort(v) { return SORT_KEYS.includes(v) ? v : "newest"; }
+function safeDays(v) { const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : ""; return ["1","7","30"].includes(s) ? s : ""; }
+function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
+function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 20)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 10) break; } } return out; }
+function cleanSeller(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.id = safeId(raw.id); } catch (_) { out.id = null; } try { out.name = safeStr(raw.name, 200); } catch (_) { out.name = ""; } try { out.avatar_url = safeUrl(raw.avatar_url); } catch (_) { out.avatar_url = ""; } try { out.verified = raw.verified === true; } catch (_) { out.verified = false; } try { out.has_phone = raw.has_phone === true; } catch (_) { out.has_phone = false; } try { out.phone_reveal_available = raw.phone_reveal_available === true; } catch (_) { out.phone_reveal_available = false; } try { out.phone_full = safePhone(raw.phone_full); } catch (_) { out.phone_full = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } return out; }
+function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_boosted = raw.is_boosted === true; } catch (_) { out.is_boosted = false; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
+function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
+function itemsOf(data) { try { if (Array.isArray(data)) return data; if (isObj(data) && Array.isArray(data.items)) return data.items; return []; } catch (_) { return []; } }
+function cleanSubcategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.name = safeStr(raw.name, 200); } catch (_) {} try { out.name_ar = safeStr(raw.name_ar, 200); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 200); } catch (_) {} return out; }
+function cleanCategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.name = safeStr(raw.name, 200); } catch (_) {} try { out.name_ar = safeStr(raw.name_ar, 200); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 200); } catch (_) {} try { out.subcategories = cleanList(raw.subcategories, cleanSubcategory, 100); } catch (_) { out.subcategories = []; } try { out.fields = Array.isArray(raw.fields) ? raw.fields.slice(0, 100).map((f) => { if (!isObj(f)) return null; const fk = safeKey(f.key); if (!fk) return null; const fo = safeDeep(f) || {}; fo.key = fk; return fo; }).filter(Boolean) : []; } catch (_) { out.fields = []; } return out; }
+function cleanCategories(raw) { return cleanList(raw, cleanCategory, 200); }
+function safeCfObject(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 50)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (typeof v === "string") { const s = safeStr(v, 200); if (s) out[key] = s; } else if (typeof v === "number" && Number.isFinite(v)) out[key] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean") out[key] = v; else if (Array.isArray(v)) { const arr = []; for (const it of v.slice(0, 20)) { if (typeof it === "string") { const s = safeStr(it, 200); if (s && !arr.includes(s)) arr.push(s); } else if (typeof it === "number" && Number.isFinite(it) && !arr.includes(it)) arr.push(it); } if (arr.length) out[key] = arr; } } catch (_) {} } } catch (_) {} return out; }
+function cleanSelection(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 20)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (!isObj(v)) continue; const id = safeId(v.id); if (!id) continue; const node = safeDeep(v) || {}; node.id = id; node.name = safeStr(v.name, 200); if ("name_ar" in node) node.name_ar = safeStr(v.name_ar, 200); if ("name_en" in node) node.name_en = safeStr(v.name_en, 200); out[key] = node; } catch (_) {} } } catch (_) {} return out; }
+function cleanUser(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.id = safeId(raw.id); } catch (_) { out.id = null; } try { out.name = safeStr(raw.name, 200); } catch (_) { out.name = ""; } try { out.email = safeStr(raw.email, 320); } catch (_) { out.email = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.role = safeKey(raw.role); } catch (_) { out.role = ""; } try { out.phone = safePhone(raw.phone); } catch (_) { out.phone = ""; } try { out.phone_full = safePhone(raw.phone_full); } catch (_) { out.phone_full = ""; } try { out.phone_verified = raw.phone_verified === true; } catch (_) { out.phone_verified = false; } try { out.verified = raw.verified === true; } catch (_) { out.verified = false; } try { if ("show_phone" in raw) out.show_phone = raw.show_phone === true; } catch (_) { delete out.show_phone; } try { out.location_id = safeId(raw.location_id); } catch (_) { out.location_id = null; } try { out.city_id = safeId(raw.city_id); } catch (_) { out.city_id = null; } try { if (isObj(raw.seller_trust)) { out.seller_trust = safeDeep(raw.seller_trust) || {}; out.seller_trust.score = safeNum(raw.seller_trust.score, 10000); } } catch (_) {} return out; }
+function errorDetail(e, fallback) { try { const d = e && e.response && e.response.data && e.response.data.detail; return typeof d === "string" && d.trim() ? safeStr(d, 500) : fallback; } catch (_) { return fallback; } }
+function useI18n() { let r = {}; try { const v = rawUseI18n(); if (isObj(v)) r = v; } catch (_) {} let lang = ""; try { lang = safeLang(r.lang); } catch (_) {} const t = (v) => { try { const x = typeof r.t === "function" ? r.t(v) : ""; return typeof x === "string" ? safeStr(x, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } }; const pickName = (o) => { try { const x = typeof r.pickName === "function" ? r.pickName(o) : ""; return safeStr(x, 300); } catch (_) { return ""; } }; const pickLabel = (o) => { try { const x = typeof r.pickLabel === "function" ? r.pickLabel(o) : ""; return safeStr(x, 300); } catch (_) { return ""; } }; return { t, tr, lang, pickName, pickLabel }; }
+function useAuth() { let r = {}; try { const v = rawUseAuth(); if (isObj(v)) r = v; } catch (_) {} let user = null, loading = false; try { user = cleanUser(r.user); } catch (_) {} try { loading = r.loading === true; } catch (_) {} const logout = async (...a) => { try { if (typeof r.logout === "function") return await r.logout(...a); } catch (_) {} return undefined; }; const updateUser = (patch) => { try { if (typeof r.updateUser === "function") return r.updateUser(isObj(patch) ? (safeDeep(patch) || {}) : patch); } catch (_) {} return undefined; }; return { user, loading, logout, updateUser }; }
+function useCountry() { let r = {}; try { const v = rawUseCountry(); if (isObj(v)) r = v; } catch (_) {} let country = ""; try { country = safeCountry(r.country); } catch (_) {} const setCountry = (v) => { const c = safeCountry(v); if (!c) return; try { if (typeof r.setCountry === "function") r.setCountry(c); } catch (_) {} }; const openPicker = (...a) => { try { if (typeof r.openPicker === "function") return r.openPicker(...a); } catch (_) {} return undefined; }; return { country, setCountry, openPicker }; }
+// --- PostListing hardening helpers (local slice) ---
+function cleanMedia(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) {} for (const it of arr.slice(0, 40)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 20) break; } } return out; }
+function deepForm(v, depth = 0) { try { if (typeof v === "string") return safeStr(v, 5000); if (typeof v === "number") return Number.isFinite(v) ? Math.max(-1e15, Math.min(v, 1e15)) : null; if (typeof v === "boolean" || v === null) return v; if (depth >= 4) return null; if (Array.isArray(v)) return v.slice(0, 50).map((it) => { try { return deepForm(it, depth + 1); } catch (_) { return null; } }); if (isObj(v)) { const out = {}; for (const k of Object.keys(v).slice(0, 100)) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(k) || ["__proto__","constructor","prototype"].includes(k)) continue; try { const val = deepForm(v[k], depth + 1); if (val !== undefined) out[k] = val; } catch (_) {} } return out; } return null; } catch (_) { return null; } }
+function cleanCfForm(raw, stripIdentifiers = false) { const out = isObj(raw) ? (deepForm(raw) || {}) : {}; if (stripIdentifiers) { delete out.vin; delete out.imei; } try { if ("model_3d_url" in out) out.model_3d_url = safeUrl(raw.model_3d_url); } catch (_) { out.model_3d_url = ""; } for (const k of ["image_thumbnails","video_posters"]) { try { if (k in out) out[k] = cleanMedia(raw[k]); } catch (_) { out[k] = []; } } for (const k of ["is_story","is_auction","negotiable"]) { if (k in out && out[k] !== true) delete out[k]; } for (const k of ["post_type","price_mode","pricing_type","auction_duration","seller_type","salary_currency","salary_period"]) { try { if (k in out) { const v = safeKey(raw[k]); if (v) out[k] = v; else delete out[k]; } } catch (_) { delete out[k]; } } try { if ("end_date" in out && out.end_date) { const d = safeDateTime(out.end_date); if (d) out.end_date = d; } } catch (_) {} return out; }
+function cleanDefects(raw) { if (!isObj(raw)) return null; let status = ""; try { status = ["none_declared","has_defects"].includes(raw.status) ? raw.status : ""; } catch (_) {} if (!status) return null; let items = []; try { items = Array.isArray(raw.items) ? raw.items.slice(0, 20).map((it) => typeof it === "string" ? safeStr(it, 500) : (deepForm(it) || {})).filter((it) => it !== "") : []; } catch (_) {} return { status, items }; }
+function cleanForm(raw) { const f = isObj(raw) ? raw : {}; const out = {}; const get = (k, d) => { try { return f[k] === undefined ? d : f[k]; } catch (_) { return d; } };
+  out.category = safeKey(get("category", "")); out.subcategory = safeKey(get("subcategory", ""));
+  out.title = safeStr(get("title", ""), 1000); out.description = safeStr(get("description", ""), 20000);
+  const priceRaw = get("price", ""); out.price = typeof priceRaw === "number" && Number.isFinite(priceRaw) ? String(priceRaw) : safeStr(priceRaw, 64);
+  out.currency = safeCurrency(get("currency", "")); out.custom_fields = cleanCfForm(get("custom_fields", {}));
+  out.images = cleanMedia(get("images", [])); out.videos = cleanMedia(get("videos", []));
+  out.city = safeStr(get("city", ""), 200); out.district = safeStr(get("district", ""), 200);
+  out.location = cleanSelection(get("location", {})); out.lat = safeLat(get("lat", null)); out.lng = safeLng(get("lng", null));
+  out.show_phone = get("show_phone", true) !== false;
+  out.contact_phone = safeStr(get("contact_phone", ""), 32).replace(/[^\d+ ]/g, "");
+  out.contact_phone_source = get("contact_phone_source", "account") === "custom" ? "custom" : "account";
+  out.defects_declaration = cleanDefects(get("defects_declaration", null));
+  out.listing_mode = ["standard","barter","rental"].includes(get("listing_mode", "standard")) ? get("listing_mode", "standard") : "standard";
+  out.barter = isObj(get("barter", null)) ? (deepForm(get("barter", null)) || null) : null;
+  if (out.barter) { out.barter.want_category = safeKey(out.barter.want_category); out.barter.want_text = safeStr(out.barter.want_text, 500); out.barter.cash_difference = ["none","pay","receive","either"].includes(out.barter.cash_difference) ? out.barter.cash_difference : "none"; }
+  out.rental_terms = isObj(get("rental_terms", null)) ? (deepForm(get("rental_terms", null)) || null) : null;
+  if (out.rental_terms) { for (const k of ["min_days","max_days","min_condition_photos"]) if (k in out.rental_terms) out.rental_terms[k] = safeInt(out.rental_terms[k], 365); if ("deposit_amount" in out.rental_terms) out.rental_terms.deposit_amount = out.rental_terms.deposit_amount == null ? null : safeNum(out.rental_terms.deposit_amount); }
+  const sv = get("short_video", null); out.short_video = isObj(sv) && sv.enabled === true ? { enabled: true, duration_seconds: Math.min(600, Math.max(1, safeInt(sv.duration_seconds, 600) || 30)) } : null;
+  const mo = get("min_offer_amount", ""); out.min_offer_amount = mo == null ? "" : (typeof mo === "number" && Number.isFinite(mo) ? String(mo) : safeStr(mo, 64));
+  out.min_offer_visibility = get("min_offer_visibility", "public") === "private" ? "private" : "public";
+  const pt = safeKey(get("post_type", "")); if (pt) out.post_type = pt;
+  return out; }
+function cleanCountryMeta(raw) { if (!isObj(raw)) return null; const code = safeCountry(raw.code); if (!code) return null; const out = safeDeep(raw) || {}; out.code = code; try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.name_ar = safeStr(raw.name_ar, 100); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 100); } catch (_) {} try { out.name = safeStr(raw.name, 100); } catch (_) {} try { out.flag = safeStr(raw.flag, 16); } catch (_) {} return out; }
+function cleanCountries(raw) { return cleanList(raw, cleanCountryMeta, 300); }
+function cleanAiReview(raw) { if (!isObj(raw)) return null; const out = {}; const get = (k) => { try { return raw[k]; } catch (_) { return undefined; } };
+  out.category_key = safeKey(get("category_key")); out.subcategory_key = safeKey(get("subcategory_key"));
+  out.title = safeStr(get("title"), 1000); out.description = safeStr(get("description"), 20000);
+  const conf = (v) => { const n = numOrNull(v); return n == null ? null : Math.min(n, 1); };
+  out.confidence = conf(get("confidence")); out.price_confidence = conf(get("price_confidence"));
+  const range = isObj(get("suggested_price_range")) ? get("suggested_price_range") : {};
+  out.suggested_price_range = { min: numOrNull(range.min), max: numOrNull(range.max), mid: numOrNull(range.mid), confidence: conf(range.confidence), sample_size: safeInt(range.sample_size, 1000000) };
+  out.suggested_price_min = numOrNull(get("suggested_price_min")); out.suggested_price_max = numOrNull(get("suggested_price_max"));
+  out.sample_size = safeInt(get("sample_size"), 1000000);
+  let sugg = []; try { sugg = Array.isArray(raw.field_suggestions) ? raw.field_suggestions : []; } catch (_) {}
+  out.field_suggestions = sugg.slice(0, 50).map((it) => { if (!isObj(it)) return null; const key = safeKey(it.key); if (!key || ["vin","imei"].includes(key)) return null; let value = null; try { value = deepForm(it.value); } catch (_) {} return { key, value, confidence: conf(it.confidence) }; }).filter(Boolean);
+  return out; }
+function cleanDraftMeta(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; let version = 0; try { version = safeInt(raw.version, 1000000); } catch (_) {} return { id, version }; }
+function cleanDraft(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const get = (k) => { try { return raw[k]; } catch (_) { return undefined; } };
+  const aiState = isObj(get("ai_state")) ? get("ai_state") : {}; const web = isObj(aiState.web) ? aiState.web : {};
+  const formLike = cleanForm({ category: get("category"), subcategory: get("subcategory"), title: get("title"), description: get("description"),
+    price: get("price") == null ? "" : String(get("price")), currency: get("currency"), custom_fields: cleanCfForm(get("custom_fields"), true),
+    images: get("images"), videos: get("videos"), city: get("city"), district: get("district"), location: web.location,
+    lat: get("lat"), lng: get("lng"), show_phone: get("show_phone"), contact_phone: web.contact_phone != null ? web.contact_phone : get("contact_phone"),
+    contact_phone_source: web.contact_phone_source || get("contact_phone_source"), defects_declaration: get("defects_declaration"),
+    listing_mode: get("listing_mode"), barter: get("barter"), rental_terms: get("rental_terms"), short_video: get("short_video"),
+    min_offer_amount: get("min_offer_amount"), min_offer_visibility: get("min_offer_visibility"), post_type: get("post_type") });
+  return { ...formLike, id, version: safeInt(get("version"), 1000000),
+    kind: ["create","edit"].includes(get("kind")) ? get("kind") : "create",
+    listing_id: safeId(get("listing_id")), country_code: safeCountry(get("country_code")),
+    price: strictPrice(get("price")) ? Number(strictPrice(get("price"))) : null,
+    location_id: safeId(get("location_id")), district_id: safeId(get("district_id")), city_id: safeId(get("city_id")), region_id: safeId(get("region_id")),
+    created_at: safeDateTime(get("created_at")), updated_at: safeDateTime(get("updated_at")),
+    ai_state: { publish_key: safeStr(aiState.publish_key, 128) || null, ai_review: cleanAiReview(aiState.ai_review),
+      web: { contact_phone: formLike.contact_phone, contact_phone_source: formLike.contact_phone_source, location: formLike.location } } }; }
+function cleanDrafts(raw) { return cleanList(raw, cleanDraft, 100); }
+function cleanPriceHint(raw) { if (!isObj(raw)) return null; const out = { p25: numOrNull(raw.p25), p75: numOrNull(raw.p75), median: numOrNull(raw.median), sample_size: safeInt(raw.sample_size, 1000000), confidence: numOrNull(raw.confidence) ? Math.min(numOrNull(raw.confidence), 1) : null }; return out.median == null && out.p25 == null ? null : out; }
+function cleanDiscovery(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.missing = Array.isArray(raw.missing) ? raw.missing.slice(0, 50).map((x) => safeStr(isObj(x) ? (x.label || x.key || "") : x, 200)).filter(Boolean) : []; } catch (_) { out.missing = []; } try { if ("quality_score" in out) out.quality_score = Math.min(100, safeInt(raw.quality_score, 100)); } catch (_) {} try { if ("score" in out) out.score = Math.min(100, safeInt(raw.score, 100)); } catch (_) {} return out; }
+function cleanUpload(raw) { if (!isObj(raw)) return null; const id = safeStr(raw.id, 64); if (!id) return null; let file = null; try { file = raw.file && typeof raw.file === "object" ? raw.file : null; } catch (_) {} return { id, name: safeStr(raw.name, 200), type: ["image","video","model"].includes(raw.type) ? raw.type : "image", progress: Math.min(100, safeInt(raw.progress, 100)), status: ["uploading","done","error"].includes(raw.status) ? raw.status : "uploading", url: safeUrl(raw.url) || null, error: raw.error ? safeStr(raw.error, 300) : null, file }; }
+function cleanUploads(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) {} for (const it of arr.slice(0, 50)) { const c = cleanUpload(it); if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); } } return out; }
+function cleanLegacyMap(raw) { if (!isObj(raw)) return null; const strMap = (v) => { const out = {}; try { if (isObj(v)) for (const k of Object.keys(v).slice(0, 500)) { if (["__proto__","constructor","prototype"].includes(k)) continue; try { const val = v[k]; if (typeof val === "string") out[safeStr(k, 200)] = safeStr(val, 200); } catch (_) {} } } catch (_) {} return out; };
+  const subMig = {}; try { if (isObj(raw.subcategory_migration)) for (const k of Object.keys(raw.subcategory_migration).slice(0, 500)) { try { const v = raw.subcategory_migration[k]; if (isObj(v)) subMig[safeStr(k, 200)] = { category: safeKey(v.category), subcategory: safeKey(v.subcategory), extra_fields: cleanCfForm(v.extra_fields, true) }; } catch (_) {} } } catch (_) {}
+  const aliases = {}; try { if (isObj(raw.value_aliases)) for (const k of Object.keys(raw.value_aliases).slice(0, 200)) { const key = safeKey(k); if (key) aliases[key] = strMap(raw.value_aliases[k]); } } catch (_) {}
+  return { category_migration: strMap(raw.category_migration), subcategory_migration: subMig, field_key_aliases: strMap(raw.field_key_aliases), value_aliases: aliases }; }
+function cleanFieldErrors(raw) { const out = {}; try { if (isObj(raw)) for (const k of Object.keys(raw).slice(0, 100)) { const key = safeStr(k, 64); if (!key || ["__proto__","constructor","prototype"].includes(key)) continue; try { const v = safeStr(raw[k], 500); if (v) out[key] = v; } catch (_) {} } } catch (_) {} return out; }
+
+function cleanLocalSnapshot(raw) { if (!isObj(raw) || !isObj(raw.form)) return null; const form = cleanForm({ ...raw.form, custom_fields: cleanCfForm(raw.form.custom_fields, true) }); return { form, meta: cleanDraftMeta(raw.meta), publishKey: safeStr(raw.publishKey, 128) || null, aiReview: cleanAiReview(raw.aiReview), step: raw.step === 2 ? 2 : 1 }; }
+function useNavigate() { let raw = null; try { raw = rawUseNavigate(); } catch (_) {} return (to, opts) => { const path = safeInternalPath(to); if (!path || typeof raw !== "function") return; try { return raw(path, isObj(opts) ? { replace: opts.replace === true } : undefined); } catch (_) {} }; }
+function useSearchParams() { let raw = null; try { const v = rawUseSearchParams(); raw = Array.isArray(v) ? v[0] : null; } catch (_) {} const params = { get: (k) => { try { const v = raw && typeof raw.get === "function" ? raw.get(safeStr(k, 64)) : null; return typeof v === "string" ? safeStr(v, 500) : null; } catch (_) { return null; } } }; return [params, () => {}]; }
+const API_BASE = safeUrl(RAW_API_BASE) || "";
+const tokenStore = { getAccess: () => { try { const v = rawTokenStore && typeof rawTokenStore.getAccess === "function" ? rawTokenStore.getAccess() : ""; return typeof v === "string" && v.length <= 4096 && !/\s/.test(v) ? v : ""; } catch (_) { return ""; } } };
+function formatApiError(detail) { try { const v = rawFormatApiError(typeof detail === "string" ? safeStr(detail, 500) : detail); return typeof v === "string" ? safeStr(v, 500) : ""; } catch (_) { return typeof detail === "string" ? safeStr(detail, 500) : ""; } }
+function trackEvent(event, props) { try { rawTrackEvent(safeKey(event), safePrimitives(props, 200)); } catch (_) {} }
+async function compressImageFile(file) { try { const r = await rawCompressImageFile(file); if (!isObj(r)) return { file: null, thumbFile: null, error: "bad" }; return { file: r.file && typeof r.file === "object" ? r.file : null, thumbFile: r.thumbFile && typeof r.thumbFile === "object" ? r.thumbFile : null, error: safeStr(r.error, 200) }; } catch (_) { return { file: null, thumbFile: null, error: "bad" }; } }
+async function captureVideoPoster(file) { try { const r = await rawCaptureVideoPoster(file); if (!isObj(r)) return { posterFile: null, duration: null }; return { posterFile: r.posterFile && typeof r.posterFile === "object" ? r.posterFile : null, duration: safeNum(r.duration, 86400) }; } catch (_) { return { posterFile: null, duration: null }; } }
+function validateVideo(v) { try { const r = rawValidateVideo({ size: safeInt(isObj(v) ? v.size : 0, 200000000), duration: safeNum(isObj(v) ? v.duration : null, 86400) }); return { ok: isObj(r) && r.ok === true }; } catch (_) { return { ok: false }; } }
+function cleanFieldDefs(raw) { const out = []; let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) {} for (const f of arr.slice(0, 100)) { if (!isObj(f)) continue; const key = safeKey(f.key); if (!key) continue; const o = safeDeep(f) || {}; o.key = key; o.required = f.required === true; out.push(o); } return out; }
+function missingRequiredFields(cat, sub, cf, exclude) { try { return cleanFieldDefs(rawMissingRequiredFields(cleanCategory(cat), safeKey(sub), cleanCfForm(cf), Array.isArray(exclude) ? exclude.map(safeKey).filter(Boolean) : [])); } catch (_) { return []; } }
+function visibleFields(cat, sub, cf) { try { return cleanFieldDefs(rawVisibleFields(cleanCategory(cat), safeKey(sub), cleanCfForm(cf))); } catch (_) { return []; } }
+function allowedPriceModes(category) { try { const r = rawAllowedPriceModes(safeKey(category)); const modes = Array.isArray(r) ? r.filter((m) => ["fixed","negotiable","free","on_request"].includes(m)) : []; return modes.length ? [...new Set(modes)] : ["fixed","negotiable","free","on_request"]; } catch (_) { return ["fixed","negotiable","free","on_request"]; } }
+function droppedFieldLabels(dropped, cats, pickLabel) { try { const r = rawDroppedFieldLabels(Array.isArray(dropped) ? dropped.map(safeKey).filter(Boolean) : [], cleanCategories(cats), typeof pickLabel === "function" ? pickLabel : (x) => safeStr(x && x.key, 100)); return Array.isArray(r) ? r.slice(0, 50).map((x) => safeStr(x, 200)).filter(Boolean) : []; } catch (_) { return []; } }
+function generatedDescription(lines) { try { const clean = Array.isArray(lines) ? lines.slice(0, 50).map((x) => safeStr(x, 1000)).filter(Boolean) : []; const r = rawGeneratedDescription(clean); return typeof r === "string" ? safeStr(r, 20000) : clean.join("\n"); } catch (_) { return Array.isArray(lines) ? lines.map((x) => safeStr(x, 1000)).filter(Boolean).join("\n") : ""; } }
+function isMeaningfulDraft(form) { try { return rawIsMeaningfulDraft(cleanForm(form)) === true; } catch (_) { const f = cleanForm(form); return Boolean(f.category || f.title || f.description || f.images.length); } }
+function makeClientId(prefix) { try { const r = rawMakeClientId(safeKey(prefix) || "web"); const s = safeStr(r, 128); if (s && /^[A-Za-z0-9_-]+$/.test(s)) return s; } catch (_) {} return `web_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`; }
+function preserveCompatibleFields(args) { const a = isObj(args) ? args : {}; try { const r = rawPreserveCompatibleFields({ categories: cleanCategories(a.categories), categoryKey: safeKey(a.categoryKey), subcategoryKey: safeKey(a.subcategoryKey), customFields: cleanCfForm(a.customFields) }); return { fields: cleanCfForm(isObj(r) ? r.fields : {}), dropped: Array.isArray(r && r.dropped) ? r.dropped.map(safeKey).filter(Boolean) : [] }; } catch (_) { return { fields: {}, dropped: [] }; } }
+function priceModeOf(form) { try { const r = rawPriceModeOf(cleanForm(form)); return ["fixed","negotiable","free","on_request"].includes(r) ? r : "fixed"; } catch (_) { return "fixed"; } }
+function sellerTypeDefault(user) { try { const r = rawSellerTypeDefault(cleanUser(user)); return safeKey(r) || "individual"; } catch (_) { return "individual"; } }
+function buildSuggestedTitle(form, cat, sub, pickName, labels) { try { const r = rawBuildSuggestedTitle(cleanForm(form), cleanCategory(cat), cleanSubcategory(sub), typeof pickName === "function" ? pickName : () => "", safePrimitives(labels, 50)); return typeof r === "string" ? safeStr(r, 1000) : ""; } catch (_) { return ""; } }
+function validateAiFieldSuggestion(args) { const a = isObj(args) ? args : {}; const sugg = isObj(a.suggestion) ? a.suggestion : {}; const key = safeKey(sugg.key); if (!key || ["vin","imei"].includes(key)) return false; try { return rawValidateAiFieldSuggestion({ categories: cleanCategories(a.categories), categoryKey: safeKey(a.categoryKey), subcategoryKey: safeKey(a.subcategoryKey), suggestion: { key, value: deepForm(sugg.value) } }) === true; } catch (_) { return false; } }
+function declarationError(decl, required) { try { const r = rawDeclarationError(cleanDefects(decl), required === true); return typeof r === "string" ? safeStr(r, 500) : ""; } catch (_) { return required === true && !cleanDefects(decl) ? "declaration_required" : ""; } }
+function disclosureRequired(category, subcategory, postType) { try { return rawDisclosureRequired(safeKey(category), safeKey(subcategory), safeKey(postType)) === true; } catch (_) { return false; } }
+function identifierKindFor(category) { try { const r = rawIdentifierKindFor(safeKey(category)); return ["vin","imei"].includes(r) ? r : null; } catch (_) { return null; } }
+function selectionToIds(sel) { try { const r = rawSelectionToIds(cleanSelection(sel)); const out = {}; if (isObj(r)) for (const k of ["location_id","district_id","city_id","region_id","adm1_id","adm2_id","adm3_id"]) { try { const id = safeId(r[k]); if (id) out[k] = id; } catch (_) {} } return out; } catch (_) { return {}; } }
+function selectionNames(sel) { try { const r = rawSelectionNames(cleanSelection(sel)); return { city: safeStr(isObj(r) ? r.city : "", 200), district: safeStr(isObj(r) ? r.district : "", 200) }; } catch (_) { return { city: "", district: "" }; } }
+function selectionCoords(sel) { try { const r = rawSelectionCoords(cleanSelection(sel)); const lat = safeLat(isObj(r) ? r.lat : null), lng = safeLng(isObj(r) ? r.lng : null); return lat != null && lng != null ? { lat, lng } : null; } catch (_) { return null; } }
+async function fetchSelectionById(id, cc, lang) { const sid = safeId(id), country = safeCountry(cc); if (!sid || !country) return {}; try { return cleanSelection(await rawFetchSelectionById(sid, country, safeLang(lang) || "ar")); } catch (_) { return {}; } }
+async function resolveLegacySelection(cc, city, district, lang) { const country = safeCountry(cc); if (!country) return {}; try { return cleanSelection(await rawResolveLegacySelection(country, safeStr(city, 200), safeStr(district, 200), safeLang(lang) || "ar")); } catch (_) { return {}; } }
+async function confirmDialog(msg) { try { return await rawConfirmDialog(safeStr(msg, 1000)) === true; } catch (_) { return false; } }
+async function promptDialog(msg, def) { try { const r = await rawPromptDialog(safeStr(msg, 1000), safeStr(def, 500)); return typeof r === "string" ? safeStr(r, 1000) : null; } catch (_) { return null; } }
+function stashPendingAction(storage, action, ctx) { try { if (action !== "publish") return; rawStashPendingAction(storage, "publish", {}); } catch (_) {} }
 
 export default function PostListing() {
     const nav = useNavigate();
     const [searchParams] = useSearchParams();
-    const editId = searchParams.get("edit");
+    const editId = safeId(searchParams.get("edit"));
     const { user, loading } = useAuth();
     const { t, pickName, pickLabel, lang } = useI18n();
     const { country: ctxCountryCode, openPicker } = useCountry();
-    const [step, setStep] = useState(editId ? 2 : 1);
-    const [categories, setCategories] = useState([]);
-    const [countries, setCountries] = useState([]);
-    const [busy, setBusy] = useState(false);
-    const [err, setErr] = useState("");
-    const [qualityWarnings, setQualityWarnings] = useState([]);
-    const [discovery, setDiscovery] = useState(null);
-    const [discoveryBusy, setDiscoveryBusy] = useState(false);
+    const [rawStep, setRawStep] = useState(editId ? 2 : 1);
+    const [rawCategories, setCategories] = useState([]);
+    const [rawCountries, setCountries] = useState([]);
+    const [rawBusy, setBusy] = useState(false);
+    const [rawErr, setErr] = useState("");
+    const [rawQualityWarnings, setQualityWarnings] = useState([]);
+    const [rawDiscovery, setDiscovery] = useState(null);
+    const [rawDiscoveryBusy, setDiscoveryBusy] = useState(false);
     const previewDiscovery = async () => {
+        if (rawDiscoveryBusy === true || !claimAction("discovery")) return;
         setDiscoveryBusy(true);
         try {
+            const f = cleanForm(formRef.current || form);
             const { data } = await api.post("/listings/discovery-preview", {
-                title: form.title, description: form.description,
-                price: form.price ? Number(form.price) : null,
-                category: form.category, city: form.city, district: form.district,
-                custom_fields: form.custom_fields || {}, images: form.images || [],
-                post_type: form.custom_fields?.post_type || form.post_type || "offer",
+                title: f.title, description: f.description,
+                price: strictPrice(f.price) ? Number(strictPrice(f.price)) : null,
+                category: f.category, city: f.city, district: f.district,
+                custom_fields: cleanCfForm(f.custom_fields, true), images: f.images,
+                post_type: safeKey(f.custom_fields.post_type) || f.post_type || "offer",
             });
-            setDiscovery(data || null);
+            setDiscovery(cleanDiscovery(data));
         } catch (e) {
-            setErr(formatApiError(e.response?.data?.detail) || tr("تعذر تقييم اكتمال الإعلان"));
-        } finally { setDiscoveryBusy(false); }
+            setErr(errorDetail(e, tr("تعذر تقييم اكتمال الإعلان")));
+        } finally { setDiscoveryBusy(false); releaseAction("discovery"); }
     };
     // Phase 3 (3D): two-stage journey state.
-    const [catQuery, setCatQuery] = useState("");
-    const [subQuery, setSubQuery] = useState("");
-    const [priceMoreOpen, setPriceMoreOpen] = useState(false);
-    const [readinessMoreOpen, setReadinessMoreOpen] = useState(false);
-    const [drafts, setDrafts] = useState([]);
-    const [draftMeta, setDraftMeta] = useState(null); // {id, version}
-    const [draftState, setDraftState] = useState(""); // saving|saved|conflict|error
-    const [draftConflict, setDraftConflict] = useState(null);
-    const [fieldErrors, setFieldErrors] = useState({});
-    const [priceHint, setPriceHint] = useState(null);
-    const [priceHintBusy, setPriceHintBusy] = useState(false);
-    const [valuationDays, setValuationDays] = useState(null);
-    const [locationOpen, setLocationOpen] = useState(false);
-    const [contactOpen, setContactOpen] = useState(false);
-    const [showPreview, setShowPreview] = useState(false);
+    const [rawCatQuery, setCatQuery] = useState("");
+    const [rawSubQuery, setSubQuery] = useState("");
+    const [rawPriceMoreOpen, setPriceMoreOpen] = useState(false);
+    const [rawReadinessMoreOpen, setReadinessMoreOpen] = useState(false);
+    const [rawDrafts, setDrafts] = useState([]);
+    const [rawDraftMeta, setDraftMeta] = useState(null); // {id, version}
+    const [rawDraftState, setDraftState] = useState(""); // saving|saved|conflict|error
+    const [rawDraftConflict, setDraftConflict] = useState(null);
+    const [rawFieldErrors, setRawFieldErrors] = useState({});
+    const [rawPriceHint, setPriceHint] = useState(null);
+    const [rawPriceHintBusy, setPriceHintBusy] = useState(false);
+    const [rawValuationDays, setValuationDays] = useState(null);
+    const [rawLocationOpen, setLocationOpen] = useState(false);
+    const [rawContactOpen, setContactOpen] = useState(false);
+    const [rawShowPreview, setShowPreview] = useState(false);
     // Phase 3 (3F): AI suggestions are reviewed, never auto-applied.
-    const [aiReview, setAiReview] = useState(null);
-    const [catSuggestion, setCatSuggestion] = useState(null);
+    const [rawAiReview, setRawAiReview] = useState(null);
+    const [rawCatSuggestion, setCatSuggestion] = useState(null);
     const publishKeyRef = useRef(null);
     const draftDirtyRef = useRef(false);
     const formRef = useRef(null);
-    const stepRef = useRef(step);
+    const stepRef = useRef(rawStep);
     const draftMetaRef = useRef(null);
     const saveChainRef = useRef(Promise.resolve());
     const aiReviewRef = useRef(null);
@@ -97,14 +247,14 @@ export default function PostListing() {
     const startedRef = useRef(false);
     const prevGeneratedDescRef = useRef("");
     const funnel = (event, categoryKey) => trackEvent(event, {
-        category: categoryKey || formRef.current?.category || undefined,
-        country_code: activeCountryCode || undefined,
+        category: safeKey(categoryKey) || safeKey(formRef.current && formRef.current.category) || undefined,
+        country_code: safeCountry(activeCountryCode) || undefined,
     });
     const lastCategory = (() => {
-        try { return JSON.parse(localStorage.getItem("hp_last_category") || "null"); }
+        try { const v = JSON.parse(localStorage.getItem("hp_last_category") || "null"); if (!isObj(v)) return null; const category = safeKey(v.category); return category ? { category, subcategory: safeKey(v.subcategory) } : null; }
         catch (_) { return null; }
     })();
-    const [form, setForm] = useState({
+    const [rawForm, setRawForm] = useState({
         category: "",
         subcategory: "",
         title: "",
@@ -134,34 +284,68 @@ export default function PostListing() {
         min_offer_amount: "",
         min_offer_visibility: "public",
     });
-    const [identifierValue, setIdentifierValue] = useState("");
-    const [identifierClear, setIdentifierClear] = useState(false);
-    const [existingIdentifiers, setExistingIdentifiers] = useState(null);
+    const [rawIdentifierValue, setIdentifierValue] = useState("");
+    const [rawIdentifierClear, setIdentifierClear] = useState(false);
+    const [rawExistingIdentifiers, setExistingIdentifiers] = useState(null);
     const originalDisclosureRef = useRef(null);
+    const step = rawStep === 2 ? 2 : 1;
+    const setStep = (v) => setRawStep((prev) => { const next = typeof v === "function" ? v(prev === 2 ? 2 : 1) : v; return next === 2 ? 2 : 1; });
+    const busy = rawBusy === true;
+    const err = safeStr(rawErr, 1000);
+    const qualityWarnings = Array.isArray(rawQualityWarnings) ? rawQualityWarnings.slice(0, 50).map((x) => safeStr(x, 300)).filter(Boolean) : [];
+    const discovery = cleanDiscovery(rawDiscovery);
+    const discoveryBusy = rawDiscoveryBusy === true;
+    const catQuery = safeStr(rawCatQuery, 200);
+    const subQuery = safeStr(rawSubQuery, 200);
+    const priceMoreOpen = rawPriceMoreOpen === true;
+    const readinessMoreOpen = rawReadinessMoreOpen === true;
+    const drafts = cleanDrafts(rawDrafts);
+    const draftMeta = cleanDraftMeta(rawDraftMeta);
+    const draftState = ["saving","saved","conflict","error"].includes(rawDraftState) ? rawDraftState : "";
+    const draftConflict = cleanDraft(rawDraftConflict);
+    const fieldErrors = cleanFieldErrors(rawFieldErrors);
+    const setFieldErrors = (updater) => setRawFieldErrors((prev) => cleanFieldErrors(typeof updater === "function" ? updater(cleanFieldErrors(prev)) : updater));
+    const priceHint = cleanPriceHint(rawPriceHint);
+    const priceHintBusy = rawPriceHintBusy === true;
+    const valuationDays = rawValuationDays == null ? null : safeInt(rawValuationDays, 3650);
+    const locationOpen = rawLocationOpen === true;
+    const contactOpen = rawContactOpen === true;
+    const showPreview = rawShowPreview === true;
+    const aiReview = cleanAiReview(rawAiReview);
+    const setAiReview = (updater) => setRawAiReview((prev) => cleanAiReview(typeof updater === "function" ? updater(cleanAiReview(prev)) : updater));
+    const catSuggestion = isObj(rawCatSuggestion) && safeKey(rawCatSuggestion.category) ? { category: safeKey(rawCatSuggestion.category), subcategory: safeKey(rawCatSuggestion.subcategory), confidence: numOrNull(rawCatSuggestion.confidence) ? Math.min(numOrNull(rawCatSuggestion.confidence), 1) : null } : null;
+    const form = cleanForm(rawForm);
+    const setForm = (updater) => setRawForm((prev) => cleanForm(typeof updater === "function" ? updater(cleanForm(prev)) : updater));
+    const identifierValue = safeStr(rawIdentifierValue, 64).replace(/[^A-Za-z0-9-]/g, "");
+    const identifierClear = rawIdentifierClear === true;
+    const existingIdentifiers = isObj(rawExistingIdentifiers) ? (safeDeep(rawExistingIdentifiers) || {}) : null;
+    const actionBusyRef = useRef(new Set());
+    const claimAction = (key) => { if (actionBusyRef.current.has(key)) return false; actionBusyRef.current.add(key); return true; };
+    const releaseAction = (key) => { actionBusyRef.current.delete(key); };
 
     useEffect(() => {
-        if (!loading && !user) { stashPendingAction(window.localStorage, "publish", {}); nav(`/login?returnTo=${encodeURIComponent(`/post${window.location.search || ""}`)}`); }
+        if (loading !== true && !user) { try { stashPendingAction(window.localStorage, "publish", {}); } catch (_) {} const search = typeof window !== "undefined" && window.location ? safeStr(window.location.search, 500) : ""; nav(`/login?returnTo=${encodeURIComponent(`/post${search}`)}`); }
     }, [loading, user, nav]);
 
     useEffect(() => {
         api.get("/meta/categories", { params: { lang } })
-            .then(({ data }) => setCategories(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])))
+            .then(({ data }) => setCategories(cleanCategories(itemsOf(data))))
             .catch(() => { setCategories([]); setErr(tr("تعذر تحميل الفئات")); });
         api.get("/meta/countries")
-            .then(({ data }) => setCountries(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])))
+            .then(({ data }) => setCountries(cleanCountries(itemsOf(data))))
             .catch(() => { setCountries([]); setErr(tr("تعذر تحميل الدول")); });
     }, [lang, ctxCountryCode]); // dialect labels: refetch on country switch
 
     // Derived values must be computed BEFORE any useEffect that depends on them
     // (otherwise we get a "Cannot access ... before initialization" TDZ error).
-    const safeCategories = Array.isArray(categories) ? categories : [];
-    const safeCountries = Array.isArray(countries) ? countries : [];
-    const cat = safeCategories.find((c) => c.key === form.category);
-    const activeCountryCode = (ctxCountryCode || user?.country_code || "").toUpperCase();
-    const country = safeCountries.find((c) => c.code === activeCountryCode);
+    const safeCategories = cleanCategories(rawCategories);
+    const safeCountries = cleanCountries(rawCountries);
+    const cat = safeCategories.find((c) => c.key === form.category) || null;
+    const activeCountryCode = safeCountry(ctxCountryCode) || safeCountry(user && user.country_code) || "";
+    const country = safeCountries.find((c) => c.code === activeCountryCode) || null;
     // Phase 3 (3G): format over a real category (legacy auctions dual-read).
-    const listingFormat = form.custom_fields?.is_story ? "story"
-        : (form.custom_fields?.is_auction || form.category === "auctions") ? "auction"
+    const listingFormat = form.custom_fields.is_story === true ? "story"
+        : (form.custom_fields.is_auction === true || form.category === "auctions") ? "auction"
         : "standard";
     const isAuction = listingFormat === "auction";
     useEffect(() => { formRef.current = form; }, [form]);
@@ -177,15 +361,11 @@ export default function PostListing() {
 
     // Arabic-normalized category search (dialect synonyms included):
     // dialect synonyms find the category across countries. // i18n-data: comment
-    const normAr = (v) => String(v || "").toLowerCase()
+    const normAr = (v) => safeStr(v, 500).toLowerCase()
         .replace(/[ً-ٰٟ]/g, "").replace(/[إأآ]/g, "ا") // i18n-data: Arabic normalization
         .replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/ؤ/g, "و") // i18n-data: Arabic normalization
         .replace(/ئ/g, "ي").replace(/ـ/g, "").trim(); // i18n-data: Arabic normalization
-    const nodeHaystack = (node) => normAr([
-        node?.name, node?.name_ar, node?.name_en, node?.key,
-        ...(node?.search_synonyms_ar || []),
-        ...Object.values(node?.label_ar_by_country || {}),
-    ].filter(Boolean).join(" "));
+    const nodeHaystack = (node) => { const n = isObj(node) ? node : {}; const syn = Array.isArray(n.search_synonyms_ar) ? n.search_synonyms_ar.slice(0, 50).map((x) => safeStr(x, 200)) : []; const labels = isObj(n.label_ar_by_country) ? Object.values(n.label_ar_by_country).slice(0, 50).map((x) => safeStr(x, 200)) : []; return normAr([safeStr(n.name, 200), safeStr(n.name_ar, 200), safeStr(n.name_en, 200), safeKey(n.key), ...syn, ...labels].filter(Boolean).join(" ")); };
     const catSearchResults = (() => {
         const q = normAr(catQuery);
         if (q.length < 2) return [];
@@ -193,7 +373,7 @@ export default function PostListing() {
         for (const c of safeCategories) {
             if (["auctions", "all"].includes(c.key)) continue; // format, not a category
             if (nodeHaystack(c).includes(q)) out.push({ cat: c, sub: null });
-            for (const sub of c.subcategories || []) {
+            for (const sub of c.subcategories) {
                 if (nodeHaystack(sub).includes(q)) out.push({ cat: c, sub });
             }
         }
@@ -203,8 +383,13 @@ export default function PostListing() {
     // Category change (closure items 1/12): preserve every compatible
     // typed field + media/location/contact/title/price; confirm with the
     // dropped-field list only when something would actually be lost.
-    const chooseCategory = async (categoryKey, subcategoryKey = "", extraFields = {}, opts = {}) => {
-        const current = formRef.current || form;
+    const chooseCategory = async (categoryKeyArg, subcategoryKeyArg = "", extraFieldsArg = {}, optsArg = {}) => {
+        let categoryKey = safeKey(categoryKeyArg);
+        let subcategoryKey = safeKey(subcategoryKeyArg);
+        const extraFields = cleanCfForm(extraFieldsArg);
+        const opts = isObj(optsArg) ? { skipConfirm: optsArg.skipConfirm === true, stayStage1: optsArg.stayStage1 === true } : {};
+        if (!categoryKey) return false;
+        const current = cleanForm(formRef.current || form);
         const { fields: kept, dropped } = preserveCompatibleFields({
             categories: safeCategories, categoryKey, subcategoryKey,
             customFields: current.custom_fields || {},
@@ -217,7 +402,7 @@ export default function PostListing() {
             if (!ok) return false;
         }
         const mirror = { services: "service_type", livestock: "animal_type", realestate: "property_type" }[categoryKey];
-        const cf = { ...kept, ...extraFields };
+        const cf = cleanCfForm({ ...kept, ...extraFields });
         if (mirror && subcategoryKey) cf[mirror] = subcategoryKey;
         // Jobs (4J-1): subcategory is the professional sector; intent is
         // post_type only. Legacy intent-subcategories map to general.
@@ -227,7 +412,7 @@ export default function PostListing() {
         if (categoryKey === "cars" && !cf.seller_type) {
             cf.seller_type = sellerTypeDefault(user);
         }
-        if (cf.is_auction && !cf.auction_duration && !cf.end_date) {
+        if (cf.is_auction === true && !cf.auction_duration && !cf.end_date) {
             cf.auction_duration = "7_days";
         }
         setForm((f) => ({ ...f, category: categoryKey, subcategory: subcategoryKey, custom_fields: cf }));
@@ -240,14 +425,14 @@ export default function PostListing() {
         return true;
     };
 
-    const localDraftKey = user?.id
+    const localDraftKey = user && user.id
         ? `hp_post_draft:${user.id}:${activeCountryCode || "SA"}:${editId ? `edit:${editId}` : "create"}`
         : null;
 
     // Load existing listing for editing; an edit draft (server first,
     // then the local snapshot) resumes OVER the live listing (item 2).
     useEffect(() => {
-        if (!editId || !user?.id) return;
+        if (!editId || !user || !user.id) return;
         let alive = true;
         (async () => {
             try {
@@ -256,63 +441,49 @@ export default function PostListing() {
                     api.get("/users/me/listing-drafts").catch(() => ({ data: { drafts: [] } })),
                 ]);
                 if (!alive) return;
-                const listingForm = {
-                    category: data.category || "",
-                    subcategory: data.subcategory || "",
-                    title: data.title || "",
-                    description: data.description || "",
-                    price: data.price?.toString() || "",
-                    currency: data.currency || "",
-                    custom_fields: data.custom_fields || {},
-                    images: data.images || [],
-                    videos: data.videos || [],
-                    city: data.city || "",
-                    district: data.district || "",
-                    location: {},
-                    lat: data.lat ?? null,
-                    lng: data.lng ?? null,
-                    show_phone: data.show_phone !== false,
-                    // Source from the stored source, not number presence;
-                    // show_phone=false never erases a custom number.
-                    contact_phone: data.contact_phone || "",
-                    contact_phone_source: data.contact_phone_source
-                        || (data.contact_phone ? "custom" : "account"),
-                    defects_declaration: ["none_declared", "has_defects"]
-                        .includes(data.disclosure?.status)
-                        ? { status: data.disclosure.status,
-                            items: data.disclosure.items || [] }
-                        : null,
-                    listing_mode: data.listing_mode || "standard",
-                    barter: data.barter || null,
-                    rental_terms: data.rental_terms || null,
-                    short_video: data.short_video || null,
-                    min_offer_amount: data.min_offer_amount ?? "",
-                    min_offer_visibility:
-                        data.min_offer_visibility || "public",
-                };
-                setExistingIdentifiers(data.identifiers || null);
+                const listing = isObj(data) ? data : {};
+                const disclosure = isObj(listing.disclosure) ? listing.disclosure : {};
+                const listingForm = cleanForm({
+                    category: listing.category, subcategory: listing.subcategory,
+                    title: listing.title, description: listing.description,
+                    price: listing.price == null ? "" : String(listing.price),
+                    currency: listing.currency, custom_fields: listing.custom_fields,
+                    images: listing.images, videos: listing.videos,
+                    city: listing.city, district: listing.district, location: {},
+                    lat: listing.lat, lng: listing.lng,
+                    show_phone: listing.show_phone !== false,
+                    contact_phone: listing.contact_phone,
+                    contact_phone_source: listing.contact_phone_source || (listing.contact_phone ? "custom" : "account"),
+                    defects_declaration: cleanDefects(disclosure),
+                    listing_mode: listing.listing_mode, barter: listing.barter,
+                    rental_terms: listing.rental_terms, short_video: listing.short_video,
+                    min_offer_amount: listing.min_offer_amount,
+                    min_offer_visibility: listing.min_offer_visibility,
+                });
+                const listingCountry = safeCountry(listing.country_code);
+                setExistingIdentifiers(isObj(listing.identifiers) ? listing.identifiers : null);
                 originalDisclosureRef.current = {
-                    category: data.category || "",
-                    subcategory: data.subcategory || "",
+                    category: listingForm.category,
+                    subcategory: listingForm.subcategory,
                     answered: Boolean(listingForm.defects_declaration),
                 };
                 listingFormRef.current = listingForm;
-                originalCfRef.current = { ...(data.custom_fields || {}) };
-                setEditCountry((data.country_code || "").toUpperCase() || null);
-                if (data.lat && data.lng) pinManualRef.current = true;
-                const editDraft = (draftsRes.data?.drafts || [])
-                    .find((d) => d.kind === "edit" && String(d.listing_id) === String(editId));
+                originalCfRef.current = cleanCfForm(listing.custom_fields);
+                setEditCountry(listingCountry || null);
+                if (listingForm.lat != null && listingForm.lng != null) pinManualRef.current = true;
+                const editDraft = cleanDrafts(isObj(draftsRes.data) ? draftsRes.data.drafts : [])
+                    .find((d) => d.kind === "edit" && d.listing_id === editId);
                 let local = null;
                 try {
-                    local = JSON.parse(localStorage.getItem(
-                        `hp_post_draft:${user.id}:${(data.country_code || activeCountryCode || "SA").toUpperCase()}:edit:${editId}`) || "null");
+                    local = cleanLocalSnapshot(JSON.parse(localStorage.getItem(
+                        `hp_post_draft:${user.id}:${listingCountry || activeCountryCode || "SA"}:edit:${editId}`) || "null"));
                 } catch (_) { /* storage unavailable */ }
                 if (editDraft) {
                     applyDraft(editDraft, listingForm);
-                } else if (local?.form && isMeaningfulDraft(local.form)) {
+                } else if (local && isMeaningfulDraft(local.form)) {
                     setForm({ ...listingForm, ...local.form });
                     if (local.meta) { setDraftMeta(local.meta); draftMetaRef.current = local.meta; }
-                    publishKeyRef.current = local.publishKey || null;
+                    publishKeyRef.current = local.publishKey;
                     if (local.aiReview) setAiReview(local.aiReview);
                     setDraftState("saved");
                     funnel("draft_resumed", local.form.category);
@@ -320,34 +491,35 @@ export default function PostListing() {
                     setForm(listingForm);
                 }
                 hydratedRef.current = true;
-                const storedId = data.location_id || data.district_id
-                    || data.city_id || data.region_id;
-                const cc = (data.country_code || activeCountryCode || "SA").toUpperCase();
+                const storedId = safeId(listing.location_id) || safeId(listing.district_id)
+                    || safeId(listing.city_id) || safeId(listing.region_id);
+                const cc = listingCountry || activeCountryCode || "SA";
                 const preselect = storedId
                     ? fetchSelectionById(storedId, cc, lang)
-                    : resolveLegacySelection(cc, data.city, data.district, lang);
+                    : resolveLegacySelection(cc, listingForm.city, listingForm.district, lang);
                 preselect.then((selection) => {
                     if (selection && Object.keys(selection).length) {
-                        setForm((f) => (Object.keys(f.location || {}).length
-                            ? f : { ...f, location: selection }));
+                        setForm((f) => (Object.keys(f.location).length
+                            ? f : { ...f, location: cleanSelection(selection) }));
                     }
                 }).catch(() => {});
             } catch (_) { if (alive) toast.error(tr("تعذر تحميل الإعلان")); }
         })();
         return () => { alive = false; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [editId, user?.id]);
+    }, [editId, user && user.id]);
 
     // Edit flow: display pre-Phase-1 listings as stable taxonomy values.
     // The legacy map (category/subcategory/field-key/Arabic-value aliases)
     // comes from the backend; normalization runs once categories + the
     // listing + the map are all loaded.
-    const [legacyMap, setLegacyMap] = useState(null);
+    const [rawLegacyMap, setLegacyMap] = useState(null);
+    const legacyMap = cleanLegacyMap(rawLegacyMap);
     const legacyNormalizedRef = useRef(false);
     useEffect(() => {
         if (!editId) return;
         api.get("/meta/taxonomy-legacy-map")
-            .then(({ data }) => setLegacyMap(data))
+            .then(({ data }) => setLegacyMap(cleanLegacyMap(data)))
             .catch(() => setLegacyMap({}));
     }, [editId]);
 
@@ -355,31 +527,32 @@ export default function PostListing() {
         if (!editId || !legacyMap || !safeCategories.length || !form.category) return;
         if (legacyNormalizedRef.current) return;
         legacyNormalizedRef.current = true;
-        const subHit = legacyMap.subcategory_migration?.[`${form.category}.${form.subcategory}`];
-        const nextCategory = subHit?.category
-            || legacyMap.category_migration?.[form.category]
+        const subHit = legacyMap.subcategory_migration[`${form.category}.${form.subcategory}`] || null;
+        const nextCategory = safeKey(subHit && subHit.category)
+            || safeKey(legacyMap.category_migration[form.category])
             || form.category;
         const nextCat = safeCategories.find((c) => c.key === nextCategory);
-        let nextSubcategory = subHit?.subcategory || form.subcategory || "";
+        let nextSubcategory = (subHit && subHit.subcategory) || form.subcategory || "";
         if (nextCat && nextSubcategory
-            && !nextCat.subcategories?.some((sub) => sub.key === nextSubcategory)) {
+            && !nextCat.subcategories.some((sub) => sub.key === nextSubcategory)) {
             nextSubcategory = "";
         }
-        const fieldKeys = new Set((nextCat?.fields || []).map((f) => f.key));
+        const fieldKeys = new Set((nextCat ? nextCat.fields : []).map((f) => f.key));
         const mapValue = (fieldKey, value) => {
-            const aliases = legacyMap.value_aliases?.[fieldKey] || {};
+            const aliases = legacyMap.value_aliases[fieldKey] || {};
             const one = (v) => {
-                if (typeof v !== "string") return v;
+                if (typeof v !== "string") return deepForm(v);
                 if (aliases[v] !== undefined) return aliases[v];
-                const field = nextCat?.fields?.find((f) => f.key === fieldKey);
-                const detail = field?.options_detail?.find((d) => d.label_ar === v);
-                return detail ? detail.key : v;
+                const field = nextCat ? nextCat.fields.find((f) => f.key === fieldKey) : null;
+                const details = field && Array.isArray(field.options_detail) ? field.options_detail : [];
+                const detail = details.find((d) => isObj(d) && d.label_ar === v);
+                return detail ? safeStr(detail.key, 200) : safeStr(v, 5000);
             };
             return Array.isArray(value) ? value.map(one) : one(value);
         };
-        const nextFields = { ...(subHit?.extra_fields || {}) };
-        for (const [key, value] of Object.entries(form.custom_fields || {})) {
-            const aliasTarget = legacyMap.field_key_aliases?.[key];
+        const nextFields = { ...(subHit ? subHit.extra_fields : {}) };
+        for (const [key, value] of Object.entries(form.custom_fields)) {
+            const aliasTarget = safeKey(legacyMap.field_key_aliases[key]);
             const targetKey = aliasTarget && fieldKeys.has(aliasTarget) ? aliasTarget : key;
             if (nextFields[targetKey] !== undefined && targetKey !== key) continue;
             nextFields[targetKey] = mapValue(targetKey, value);
@@ -388,22 +561,22 @@ export default function PostListing() {
             ...f,
             category: nextCategory,
             subcategory: nextSubcategory,
-            custom_fields: nextFields,
+            custom_fields: cleanCfForm(nextFields),
         }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [editId, legacyMap, categories, form.category]);
+    }, [editId, rawLegacyMap, rawCategories, form.category]);
 
     // Create defaults (item 18): last contact wins over profile
     // show_phone; profile city prefilled; a local snapshot resumes.
     useEffect(() => {
-        if (editId || !user?.id || hydratedRef.current) return;
+        if (editId || !user || !user.id || hydratedRef.current) return;
         hydratedRef.current = true;
         let local = null;
-        try { local = JSON.parse(localStorage.getItem(localDraftKey) || "null"); } catch (_) {}
-        if (local?.form && isMeaningfulDraft(local.form)) {
+        try { local = cleanLocalSnapshot(JSON.parse(localStorage.getItem(localDraftKey) || "null")); } catch (_) {}
+        if (local && isMeaningfulDraft(local.form)) {
             setForm((f) => ({ ...f, ...local.form }));
             if (local.meta) { setDraftMeta(local.meta); draftMetaRef.current = local.meta; }
-            publishKeyRef.current = local.publishKey || null;
+            publishKeyRef.current = local.publishKey;
             if (local.aiReview) setAiReview(local.aiReview);
             if (local.step === 2 || local.form.category) setStep(2);
             setDraftState("saved");
@@ -411,19 +584,19 @@ export default function PostListing() {
             return;
         }
         let lastContact = null;
-        try { lastContact = JSON.parse(localStorage.getItem("hp_last_contact") || "null"); } catch (_) {}
+        try { const v = JSON.parse(localStorage.getItem("hp_last_contact") || "null"); if (isObj(v)) lastContact = { show_phone: typeof v.show_phone === "boolean" ? v.show_phone : undefined, contact_phone_source: v.contact_phone_source === "custom" ? "custom" : v.contact_phone_source === "account" ? "account" : undefined, contact_phone: safeStr(v.contact_phone, 32).replace(/[^\d+ ]/g, "") }; } catch (_) {}
         setForm((f) => ({
             ...f,
             city: f.city || user.city || "",
-            show_phone: typeof lastContact?.show_phone === "boolean"
+            show_phone: lastContact && typeof lastContact.show_phone === "boolean"
                 ? lastContact.show_phone
                 : (typeof user.show_phone === "boolean" ? user.show_phone : f.show_phone),
-            contact_phone_source: lastContact?.contact_phone_source
+            contact_phone_source: (lastContact && lastContact.contact_phone_source)
                 || (user.phone_verified ? "account" : f.contact_phone_source),
-            contact_phone: lastContact?.contact_phone || f.contact_phone || "",
+            contact_phone: (lastContact && lastContact.contact_phone) || f.contact_phone || "",
         }));
-        if (!user?.city) return;
-        const cc = (user.country_code || activeCountryCode || "").toUpperCase();
+        if (!user.city) return;
+        const cc = safeCountry(user.country_code) || activeCountryCode || "";
         if (!cc) return;
         const storedId = user.location_id || user.city_id;
         const preselect = storedId
@@ -431,20 +604,20 @@ export default function PostListing() {
             : resolveLegacySelection(cc, user.city, "", lang);
         preselect.then((selection) => {
             if (selection && Object.keys(selection).length) {
-                setForm((f) => (Object.keys(f.location || {}).length
-                    ? f : { ...f, location: selection, ...selectionNames(selection) }));
+                setForm((f) => (Object.keys(f.location).length
+                    ? f : { ...f, location: cleanSelection(selection), ...selectionNames(selection) }));
             }
         }).catch(() => {});
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?.id, editId]);
+    }, [user && user.id, editId]);
 
     // Keep a new listing's display currency aligned with the selected market.
     // Existing listings retain their stored value and can only be edited after
     // the user switches back to that listing's country.
     useEffect(() => {
-        if (editId || !country?.currency) return;
+        if (editId || !country || !country.currency) return;
         setForm((f) => f.currency === country.currency ? f : ({ ...f, currency: country.currency }));
-    }, [country?.currency, editId]);
+    }, [country && country.currency, editId]);
 
     // Country switch resets the location picker: a selection from the
     // previous market can never be posted in the new one. Edits keep the
@@ -466,13 +639,13 @@ export default function PostListing() {
         // own local draft, or start clean like mobile hydration does.
         let local = null;
         try {
-            local = JSON.parse(localStorage.getItem(
-                `hp_post_draft:${user?.id}:${activeCountryCode}:create`) || "null");
+            local = user && user.id ? cleanLocalSnapshot(JSON.parse(localStorage.getItem(
+                `hp_post_draft:${user.id}:${activeCountryCode}:create`) || "null")) : null;
         } catch (_) { /* storage unavailable */ }
-        if (local?.form && isMeaningfulDraft(local.form)) {
+        if (local && isMeaningfulDraft(local.form)) {
             setForm((f) => ({ ...f, ...local.form }));
             if (local.meta) { setDraftMeta(local.meta); draftMetaRef.current = local.meta; }
-            publishKeyRef.current = local.publishKey || null;
+            publishKeyRef.current = local.publishKey;
             setStep(local.step === 2 || local.form.category ? 2 : 1);
             setDraftState("saved");
         } else {
@@ -519,9 +692,9 @@ export default function PostListing() {
         };
         for (const [k, words] of Object.entries(KEYWORDS)) {
             if (words.some((w) => titleNorm.includes(w))) {
-                const exists = categories.find((c) => c.key === k);
+                const exists = safeCategories.find((c) => c.key === k);
                 if (exists) {
-                    setCatSuggestion((prev) => prev?.category === k ? prev
+                    setCatSuggestion((prev) => isObj(prev) && prev.category === k ? prev
                         : { category: k, subcategory: "", confidence: null });
                     return;
                 }
@@ -531,11 +704,12 @@ export default function PostListing() {
         const tid = setTimeout(async () => {
             try {
                 const { data } = await api.post("/ai/suggest-category", { title: form.title.trim() });
-                if (!data?.category) return;
-                if (categories.find((c) => c.key === data.category)) {
-                    setCatSuggestion({ category: data.category,
-                        subcategory: data.subcategory || "",
-                        confidence: data.confidence ?? null });
+                const suggested = isObj(data) ? safeKey(data.category) : "";
+                if (!suggested) return;
+                if (safeCategories.find((c) => c.key === suggested)) {
+                    setCatSuggestion({ category: suggested,
+                        subcategory: safeKey(data.subcategory),
+                        confidence: numOrNull(data.confidence) ? Math.min(numOrNull(data.confidence), 1) : null });
                 }
             } catch (_) { /* ignore — best-effort autofill */ }
         }, 1200);
@@ -555,34 +729,41 @@ export default function PostListing() {
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
     const MAX_VIDEO_BYTES = 60 * 1024 * 1024;
     const MAX_MODEL_BYTES = 80 * 1024 * 1024;
-    const [uploads, setUploads] = useState([]); // [{ id, name, type, progress, status, url, error }]
+    const [rawUploads, setRawUploads] = useState([]); // [{ id, name, type, progress, status, url, error }]
+    const uploads = cleanUploads(rawUploads);
+    const setUploads = (updater) => setRawUploads((prev) => cleanUploads(typeof updater === "function" ? updater(cleanUploads(prev)) : updater));
 
     // Unified dual storage: one upload to our backend, which writes
     // Cloudinary + R2 replicas (or overflows on quota) and returns
     // the primary URL.  XHR keeps per-file progress.
     const xhrUpload = (file, resourceType, onProgress, folder = "listings") =>
         new Promise((resolve, reject) => {
+            if (!file || typeof file !== "object" || !(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0) || !API_BASE) { reject(new Error("upload_failed")); return; }
+            const safeType = ["image","video","raw"].includes(resourceType) ? resourceType : "raw";
+            const safeFolder = ["listings","listings-thumbs","listings-posters"].includes(folder) ? folder : "listings";
             const fd = new FormData();
             fd.append("file", file);
-            fd.append("folder", folder);
-            fd.append("resource_type", resourceType);
+            fd.append("folder", safeFolder);
+            fd.append("resource_type", safeType);
             const xhr = new XMLHttpRequest();
             xhr.open("POST", `${API_BASE}/media/upload`);
             const token = tokenStore.getAccess();
             if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-            xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100)); };
+            xhr.upload.onprogress = (e) => { try { if (e.lengthComputable && e.total > 0 && typeof onProgress === "function") onProgress(Math.min(100, Math.max(0, Math.round((e.loaded / e.total) * 100)))); } catch (_) {} };
             xhr.onload = () => {
                 try {
                     const out = JSON.parse(xhr.responseText);
-                    if (xhr.status >= 400 || !out.url) reject(new Error(out.detail || "upload_failed"));
-                    else resolve(out);
-                } catch (err) { reject(err); }
+                    const url = safeUrl(isObj(out) ? out.url : "");
+                    if (xhr.status >= 400 || !url) reject(new Error(safeStr(isObj(out) ? out.detail : "", 300) || "upload_failed"));
+                    else resolve({ url });
+                } catch (err) { reject(new Error("upload_failed")); }
             };
             xhr.onerror = () => reject(new Error("network"));
             xhr.send(fd);
         });
 
     const uploadImage = async (file, onProgress, onThumb) => {
+        if (!file || typeof file !== "object" || !(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0)) throw new Error(tr("تعذر قراءة الصورة، جرّب صورة أخرى"));
         if (file.size > MAX_IMAGE_BYTES) throw new Error(tr("الصورة أكبر من 15 ميجابايت"));
         // Client-side compression (mediaCompression): max 1600px
         // WebP q0.8 + 400px thumbnail, JPEG fallback, EXIF stripped
@@ -599,13 +780,14 @@ export default function PostListing() {
             try {
                 const thumb = await xhrUpload(thumbFile, "image",
                     () => {}, "listings-thumbs");
-                if (thumb.url) onThumb(thumb.url);
+                if (thumb.url && typeof onThumb === "function") onThumb(safeUrl(thumb.url));
             } catch (_) { /* thumbnail is best-effort */ }
         }
         return out.url;
     };
 
     const uploadVideo = async (file, onProgress, onPoster) => {
+        if (!file || typeof file !== "object" || !(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0)) throw new Error(tr("الفيديو أكبر من 60 ميجابايت"));
         if (file.size > MAX_VIDEO_BYTES) throw new Error(tr("الفيديو أكبر من 60 ميجابايت"));
         // No client transcode: validate duration, capture a
         // compressed poster frame, upload the original as-is.
@@ -617,26 +799,29 @@ export default function PostListing() {
             try {
                 const poster = await xhrUpload(posterFile, "image",
                     () => {}, "listings-posters");
-                if (poster.url) onPoster(poster.url);
+                if (poster.url && typeof onPoster === "function") onPoster(safeUrl(poster.url));
             } catch (_) { /* poster is best-effort */ }
         }
         return out.url;
     };
 
     const uploadModel3D = async (file, onProgress) => {
+        if (!file || typeof file !== "object" || !(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0)) throw new Error(tr("ملف 3D أكبر من 80 ميجابايت"));
         if (file.size > MAX_MODEL_BYTES) throw new Error(tr("ملف 3D أكبر من 80 ميجابايت"));
         const out = await xhrUpload(file, "raw", onProgress);
         return out.url;
     };
 
-    const onFiles = async (files, type = "image") => {
+    const onFiles = async (files, typeArg = "image") => {
+        const type = ["image","video","model"].includes(typeArg) ? typeArg : "image";
         setErr("");
-        const arr = Array.from(files);
+        let arr = [];
+        try { arr = Array.from(files || []).filter((f) => f && typeof f === "object" && typeof f.size === "number" && Number.isFinite(f.size) && f.size > 0).slice(0, 20); } catch (_) { arr = []; }
         if (!arr.length) return;
         // Seed the progress tracker so the UI shows all files at 0% immediately.
         const seeds = arr.map((f, i) => ({
             id: `${Date.now()}-${i}`,
-            name: f.name,
+            name: safeStr(f.name, 200),
             type,
             progress: 0,
             status: "uploading",
@@ -651,12 +836,11 @@ export default function PostListing() {
             const file = arr[idx];
             const setProg = (p) => setUploads((u) => u.map((it) => it.id === seed.id ? { ...it, progress: p } : it));
             try {
-                const collect = (key) => (extraUrl) => setForm((f) => ({
+                const collect = (key) => (extraUrl) => { const u = safeUrl(extraUrl); if (!u) return; setForm((f) => ({
                     ...f,
                     custom_fields: { ...f.custom_fields,
-                        [key]: [...(f.custom_fields?.[key] || []),
-                            extraUrl] },
-                }));
+                        [key]: cleanMedia([...(Array.isArray(f.custom_fields[key]) ? f.custom_fields[key] : []), u]) },
+                })); };
                 const url = type === "image"
                     ? await uploadImage(file, setProg,
                         collect("image_thumbnails"))
@@ -666,11 +850,11 @@ export default function PostListing() {
                 setUploads((u) => u.map((it) => it.id === seed.id ? { ...it, progress: 100, status: "done", url } : it));
                 return url;
             } catch (e) {
-                setUploads((u) => u.map((it) => it.id === seed.id ? { ...it, status: "error", error: e?.message || "failed" } : it));
+                setUploads((u) => u.map((it) => it.id === seed.id ? { ...it, status: "error", error: safeStr(e && e.message, 300) || "failed" } : it));
                 return null;
             }
         }));
-        const okUrls = results.filter(Boolean);
+        const okUrls = cleanMedia(results);
         if (okUrls.length) {
             funnel("posting_media_added");
             setForm((f) => type === "model"
@@ -689,12 +873,14 @@ export default function PostListing() {
 
 
     const retryUpload = (upload) => {
-        if (!upload?.file) return;
-        setUploads((u) => u.filter((it) => it.id !== upload.id));
-        onFiles([upload.file], upload.type);
+        const clean = cleanUpload(upload);
+        if (!clean || !clean.file || !claimAction(`retry-upload:${clean.id}`)) return;
+        setUploads((u) => u.filter((it) => it.id !== clean.id));
+        Promise.resolve(onFiles([clean.file], clean.type)).finally(() => releaseAction(`retry-upload:${clean.id}`));
     };
     const moveImage = (index, dir) => setForm((f) => {
         const images = [...f.images];
+        if (!Number.isInteger(index) || ![ -1, 1 ].includes(dir) || index < 0 || index >= images.length) return f;
         const target = index + dir;
         if (target < 0 || target >= images.length) return f;
         [images[index], images[target]] = [images[target], images[index]];
@@ -702,6 +888,7 @@ export default function PostListing() {
     });
     const makeCover = (index) => setForm((f) => {
         const images = [...f.images];
+        if (!Number.isInteger(index) || index < 0 || index >= images.length) return f;
         const [picked] = images.splice(index, 1);
         return { ...f, images: [picked, ...images] };
     });
@@ -710,13 +897,13 @@ export default function PostListing() {
     // focused on publish. Required taxonomy fields mirror the server rule.
     const collectErrors = () => {
         const errors = {};
-        const cf = form.custom_fields || {};
+        const cf = form.custom_fields;
         const mode = priceModeOf(form);
         if (!form.category) errors.category = tr("اختر الفئة");
         if (["jobs", "services"].includes(form.category) && !cf.post_type) {
             errors.intent = tr("اختر نية النشر أولًا");
-        } else if (cat?.subcategories?.length
-            && !form.subcategory && !cf.is_story) {
+        } else if (cat && cat.subcategories.length
+            && !form.subcategory && cf.is_story !== true) {
             errors.subcategory = tr("اختر الفئة الفرعية");
         }
         if (!form.title || form.title.trim().length < 4) errors.title = tr("أدخل عنوانًا من 4 أحرف على الأقل");
@@ -726,44 +913,45 @@ export default function PostListing() {
         // losing the tail of a long description without telling the user.
         else if (form.description.length > 4000) errors.description = tr("الوصف طويل جدًا (4000 حرف كحد أقصى)");
         if (!form.city) errors.city = tr("اختر المدينة");
-        if (cf.is_story && !(form.videos || []).length) {
+        if (cf.is_story === true && !form.videos.length) {
             errors.media = tr("الستوري يحتاج فيديو");
         }
         if (isAuction) {
-            if (!(parseFloat(form.price) > 0)) errors.price = tr("أدخل سعر البداية");
-            const start = parseFloat(form.price) || 0;
-            const inc = parseFloat(cf.min_increment);
-            if (cf.min_increment && !(inc > 0)) {
+            if (!(strictPrice(form.price) && Number(strictPrice(form.price)) > 0)) errors.price = tr("أدخل سعر البداية");
+            const start = strictPrice(form.price) ? Number(strictPrice(form.price)) : 0;
+            const inc = strictPrice(cf.min_increment) ? Number(strictPrice(cf.min_increment)) : 0;
+            if (cf.min_increment != null && cf.min_increment !== "" && !(inc > 0)) {
                 errors.cf_min_increment = tr("أقل زيادة يجب أن تكون أكبر من صفر");
             }
-            const buyNow = parseFloat(cf.buy_now_price);
-            if (buyNow && start && buyNow <= start) {
+            const buyNow = strictPrice(cf.buy_now_price) ? Number(strictPrice(cf.buy_now_price)) : 0;
+            if (cf.buy_now_price != null && cf.buy_now_price !== "" && !(buyNow > start)) {
                 errors.cf_buy_now_price = tr("سعر «اشتر الآن» يجب أن يكون أعلى من سعر البداية");
             }
-            const reserve = parseFloat(cf.reserve_price);
-            if (reserve && start && reserve < start) {
+            const reserve = strictPrice(cf.reserve_price) ? Number(strictPrice(cf.reserve_price)) : 0;
+            if (cf.reserve_price != null && cf.reserve_price !== "" && !(reserve >= start && reserve > 0)) {
                 errors.cf_reserve_price = tr("السعر الاحتياطي لا يقل عن سعر البداية");
             }
             if (cf.auction_duration === "custom_date") {
-                const end = cf.end_date ? new Date(cf.end_date) : null;
-                if (!end || Number.isNaN(end.getTime()) || end.getTime() <= Date.now()) {
+                const endIso = safeDateTime(cf.end_date);
+                const end = endIso ? new Date(endIso) : null;
+                if (!end || end.getTime() <= Date.now()) {
                     errors.cf_end_date = tr("اختر تاريخ انتهاء في المستقبل");
                 }
             }
         } else if (form.category === "jobs") {
-            const min = parseFloat(cf.salary_min);
-            const max = parseFloat(cf.salary_max);
-            if ((cf.salary_min && !(min > 0)) || (cf.salary_max && !(max > 0))) {
+            const min = strictPrice(cf.salary_min) ? Number(strictPrice(cf.salary_min)) : 0;
+            const max = strictPrice(cf.salary_max) ? Number(strictPrice(cf.salary_max)) : 0;
+            if (((cf.salary_min != null && cf.salary_min !== "") && !(min > 0)) || ((cf.salary_max != null && cf.salary_max !== "") && !(max > 0))) {
                 errors.cf_salary_min = tr("أدخل راتبًا صحيحًا أكبر من صفر");
             } else if (min > 0 && max > 0 && max < min) {
                 errors.cf_salary_max = tr("الحد الأعلى للراتب لا يقل عن الحد الأدنى");
             }
         } else if (form.category === "services") {
-            if (mode !== "negotiable" && mode !== "on_request" && !(parseFloat(cf.rate) > 0)) {
+            if (mode !== "negotiable" && mode !== "on_request" && !(strictPrice(cf.rate) && Number(strictPrice(cf.rate)) > 0)) {
                 errors.cf_rate = tr("أدخل الأجر أو اختر قابل للتفاوض");
             }
         } else if (form.category && ["fixed", "negotiable"].includes(mode)
-            && !(parseFloat(form.price) > 0)) {
+            && !(strictPrice(form.price) && Number(strictPrice(form.price)) > 0)) {
             // Empty price is never silently negotiable (closure item 5).
             errors.price = tr("أدخل السعر أو اختر عند التواصل");
         }
@@ -771,19 +959,20 @@ export default function PostListing() {
         // error. Edit is exempt only for fields unchanged from the
         // stored listing (quality warning instead, item 20).
         const warnings = [];
-        if (cat && form.category !== "auctions" && !cf.is_story) {
+        if (cat && form.category !== "auctions" && cf.is_story !== true) {
             const missing = missingRequiredFields(cat, form.subcategory, cf,
                 ["post_type", "negotiable", "min_increment", "starting_bid", "end_date"]);
             for (const f of missing) {
-                const unchanged = editId && originalCfRef.current
-                    && String(originalCfRef.current[f.key] ?? "") === String(cf[f.key] ?? "");
+                const unchanged = editId && isObj(originalCfRef.current)
+                    && String(originalCfRef.current[f.key] != null ? originalCfRef.current[f.key] : "") === String(cf[f.key] != null ? cf[f.key] : "");
                 if (unchanged) warnings.push(pickLabel(f));
                 else errors[`cf_${f.key}`] = `${tr("حقل مطلوب:")} ${pickLabel(f)}`;
             }
         }
         setQualityWarnings(warnings);
         if (form.show_phone && form.contact_phone_source === "custom") {
-            if ((form.contact_phone || "").replace(/\D/g, "").length < 6) {
+            const digits = form.contact_phone.replace(/\D/g, "");
+            if (digits.length < 6 || digits.length > 15) {
                 errors.contact_phone = tr("أدخل رقم تواصل صحيحًا أو اختر رقم حسابي");
             }
         }
@@ -799,13 +988,14 @@ export default function PostListing() {
             && !orig.answered
             && orig.category === form.category
             && orig.subcategory === form.subcategory
-            && !form.defects_declaration?.status);
+            && !(form.defects_declaration && form.defects_declaration.status));
         const declErr = declarationError(form.defects_declaration,
             declRequired && !legacyGrandfathered);
         if (declErr) errors.disclosure = tr(declErr);
         return errors;
     };
-    const focusFirstError = (errors) => {
+    const focusFirstError = (errorsArg) => {
+        const errors = cleanFieldErrors(errorsArg);
         const order = ["category", "intent", "subcategory", "price", "title",
             "description", "city", "media", "contact_phone"];
         const key = order.find((k) => errors[k])
@@ -822,38 +1012,40 @@ export default function PostListing() {
             contact_phone: "contact-phone-input" }[key]
             || (key.startsWith("cf_") ? `field-${key.slice(3)}` : null);
         setTimeout(() => {
-            const el = testid && document.querySelector(`[data-testid="${testid}"]`);
-            if (el) {
-                el.scrollIntoView({ behavior: "smooth", block: "center" });
-                if (typeof el.focus === "function") el.focus({ preventScroll: true });
-            }
+            try {
+                const el = testid && typeof document !== "undefined" ? document.querySelector(`[data-testid="${testid}"]`) : null;
+                if (el) {
+                    el.scrollIntoView({ behavior: "smooth", block: "center" });
+                    if (typeof el.focus === "function") el.focus({ preventScroll: true });
+                }
+            } catch (_) {}
         }, 80);
     };
     const readiness = (() => {
-        const cf = form.custom_fields || {};
+        const cf = form.custom_fields;
         const mode = priceModeOf(form);
         const items = [
             { key: "category", label: tr("الفئة"), done: !!form.category },
-            { key: "title", label: t("title"), done: (form.title || "").trim().length >= 4 },
-            { key: "description", label: t("description"), done: (form.description || "").trim().length >= 5 },
+            { key: "title", label: t("title"), done: form.title.trim().length >= 4 },
+            { key: "description", label: t("description"), done: form.description.trim().length >= 5 },
             { key: "city", label: tr("المدينة"), done: !!form.city },
         ];
         if (["jobs", "services"].includes(form.category)) {
             items.push({ key: "intent", label: tr("نية النشر"), done: !!cf.post_type });
         }
         if (isAuction) {
-            items.push({ key: "price", label: tr("سعر البداية"), done: parseFloat(form.price) > 0 });
+            items.push({ key: "price", label: tr("سعر البداية"), done: strictPrice(form.price) !== "" && Number(strictPrice(form.price)) > 0 });
         } else if (form.category === "jobs") {
             items.push({ key: "price", label: tr("الراتب"), optional: true,
-                done: parseFloat(cf.salary_min) > 0 || parseFloat(cf.salary_max) > 0 });
+                done: (strictPrice(cf.salary_min) && Number(strictPrice(cf.salary_min)) > 0) || (strictPrice(cf.salary_max) && Number(strictPrice(cf.salary_max)) > 0) });
         } else if (form.category === "services") {
             items.push({ key: "price", label: tr("الأجر"), optional: true,
-                done: parseFloat(cf.rate) > 0 || mode === "negotiable" });
+                done: (strictPrice(cf.rate) && Number(strictPrice(cf.rate)) > 0) || mode === "negotiable" });
         } else if (form.category) {
             items.push({ key: "price", label: t("price"),
-                done: mode === "free" || mode === "on_request" || parseFloat(form.price) > 0 });
+                done: mode === "free" || mode === "on_request" || (strictPrice(form.price) && Number(strictPrice(form.price)) > 0) });
         }
-        if (cat && form.category !== "auctions" && !cf.is_story) {
+        if (cat && form.category !== "auctions" && cf.is_story !== true) {
             const req = visibleFields(cat, form.subcategory, cf)
                 .filter((f) => f.required && f.derive_from !== "experience"
                     && !["post_type", "negotiable"].includes(f.key));
@@ -873,25 +1065,26 @@ export default function PostListing() {
         }
         // Visibility-score facts folded in as quality items (item 8).
         items.push({ key: "media", label: tr("الصور والفيديو"),
-            done: (form.images || []).length + (form.videos || []).length > 0, optional: true });
+            done: form.images.length + form.videos.length > 0, optional: true });
         items.push({ key: "descriptive_title", label: tr("عنوان وصفي"),
-            done: (form.title || "").trim().length >= 12, optional: true });
+            done: form.title.trim().length >= 12, optional: true });
         items.push({ key: "contact", label: tr("وسيلة التواصل"), optional: true,
             done: !form.show_phone || form.contact_phone_source === "account"
-                || (form.contact_phone || "").replace(/\D/g, "").length >= 6 });
+                || form.contact_phone.replace(/\D/g, "").length >= 6 });
         return items;
     })();
 
     const buildDraftPayload = (snapshotForm, snapshotStep) => {
-        const f = snapshotForm || formRef.current || form;
-        const submitFields = { ...(f.custom_fields || {}) };
-        const format = submitFields.is_story ? "story"
-            : (submitFields.is_auction || f.category === "auctions") ? "auction" : "standard";
+        const f = cleanForm(snapshotForm || formRef.current || form);
+        const submitFields = cleanCfForm(f.custom_fields, true);
+        const format = submitFields.is_story === true ? "story"
+            : (submitFields.is_auction === true || f.category === "auctions") ? "auction" : "standard";
         if (format === "auction") {
-            if (f.price) submitFields.starting_bid = parseFloat(f.price);
+            if (strictPrice(f.price)) submitFields.starting_bid = Number(strictPrice(f.price));
             else delete submitFields.starting_bid;
             delete submitFields.starting_price;
-            if (submitFields.min_increment) submitFields.bid_increment = submitFields.min_increment;
+            if (strictPrice(submitFields.min_increment)) submitFields.bid_increment = Number(strictPrice(submitFields.min_increment));
+            for (const k of ["min_increment","buy_now_price","reserve_price"]) { if (k in submitFields) { if (strictPrice(submitFields[k])) submitFields[k] = Number(strictPrice(submitFields[k])); else delete submitFields[k]; } }
             if (!submitFields.auction_duration && !submitFields.end_date) {
                 submitFields.auction_duration = "7_days";
             }
@@ -909,8 +1102,9 @@ export default function PostListing() {
         if (f.category === "jobs") {
             // One title: job_title mirrors the listing title; salary
             // currency is the market currency, never asked.
-            if ((f.title || "").trim()) submitFields.job_title = f.title.trim();
-            if (country?.currency) submitFields.salary_currency = country.currency;
+            if (f.title.trim()) submitFields.job_title = f.title.trim();
+            if (country && country.currency) submitFields.salary_currency = country.currency;
+            for (const k of ["salary_min","salary_max"]) { if (k in submitFields) { if (strictPrice(submitFields[k])) submitFields[k] = Number(strictPrice(submitFields[k])); else delete submitFields[k]; } }
         }
         delete submitFields.salary_range;
         delete submitFields.expected_salary;
@@ -920,43 +1114,41 @@ export default function PostListing() {
             delete submitFields.pricing_type;
         }
         const mode = priceModeOf(f);
+        if ("rate" in submitFields) { if (strictPrice(submitFields.rate)) submitFields.rate = Number(strictPrice(submitFields.rate)); else delete submitFields.rate; }
         const price = mode === "free" ? 0
             : mode === "on_request" ? null
-            : (f.price ? parseFloat(f.price) : null);
+            : (strictPrice(f.price) ? Number(strictPrice(f.price)) : null);
         return {
-            title: f.title || "", description: f.description || "",
-            price, currency: country?.currency || f.currency || undefined,
-            category: f.category || "", subcategory: f.subcategory || "",
+            title: f.title, description: f.description,
+            price, currency: (country && country.currency) || f.currency || undefined,
+            category: f.category, subcategory: f.subcategory,
             custom_fields: submitFields,
-            images: f.images || [], videos: f.videos || [],
+            images: f.images, videos: f.videos,
             ...selectionToIds(f.location),
-            ...(Object.keys(f.location || {}).length
-                ? selectionNames(f.location) : { city: f.city || "", district: f.district || "" }),
-            lat: f.lat ?? null, lng: f.lng ?? null,
-            show_phone: !!f.show_phone,
-            contact_phone: f.contact_phone_source === "custom" ? (f.contact_phone || "") : "",
-            contact_phone_source: f.contact_phone_source || "account",
-            post_type: f.custom_fields?.post_type || null,
-            defects_declaration: f.defects_declaration || null,
-            listing_mode: f.listing_mode || "standard",
-            barter: f.listing_mode === "barter" ? (f.barter || null) : null,
-            rental_terms: f.listing_mode === "rental"
-                ? (f.rental_terms || null) : null,
-            short_video: f.short_video?.enabled ? f.short_video : null,
-            min_offer_amount: f.listing_mode === "standard"
-                && f.min_offer_amount !== ""
-                && f.min_offer_amount != null
-                ? Number(f.min_offer_amount) : null,
-            min_offer_visibility: f.min_offer_visibility || "public",
+            ...(Object.keys(f.location).length
+                ? selectionNames(f.location) : { city: f.city, district: f.district }),
+            lat: f.lat, lng: f.lng,
+            show_phone: f.show_phone,
+            contact_phone: f.contact_phone_source === "custom" ? f.contact_phone : "",
+            contact_phone_source: f.contact_phone_source,
+            post_type: safeKey(f.custom_fields.post_type) || null,
+            defects_declaration: f.defects_declaration,
+            listing_mode: f.listing_mode,
+            barter: f.listing_mode === "barter" ? f.barter : null,
+            rental_terms: f.listing_mode === "rental" ? f.rental_terms : null,
+            short_video: f.short_video && f.short_video.enabled ? f.short_video : null,
+            min_offer_amount: f.listing_mode === "standard" && strictPrice(f.min_offer_amount)
+                ? Number(strictPrice(f.min_offer_amount)) : null,
+            min_offer_visibility: f.min_offer_visibility,
             listing_format: format,
-            step: String(snapshotStep ?? stepRef.current),
+            step: String(snapshotStep === 2 || stepRef.current === 2 ? 2 : 1),
             ai_state: {
-                publish_key: publishKeyRef.current || null,
-                ai_review: aiReviewRef.current || null,
+                publish_key: safeStr(publishKeyRef.current, 128) || null,
+                ai_review: cleanAiReview(aiReviewRef.current),
                 web: {
-                    contact_phone: f.contact_phone || "",
-                    contact_phone_source: f.contact_phone_source || "account",
-                    location: f.location || {},
+                    contact_phone: f.contact_phone,
+                    contact_phone_source: f.contact_phone_source,
+                    location: f.location,
                 },
             },
         };
@@ -964,32 +1156,34 @@ export default function PostListing() {
 
     // Serialized autosave chain: concurrent PUTs against the same
     // base_version are impossible; each run reads the latest refs.
-    const persistDraft = (opts = {}) => {
+    const persistDraft = (optsArg = {}) => {
+        const opts = isObj(optsArg) ? { createEvenIfEmpty: optsArg.createEvenIfEmpty === true, force: optsArg.force === true, throwOnError: optsArg.throwOnError === true } : {};
         const run = async () => {
-            const currentForm = formRef.current;
-            if (!currentForm || !user?.id) return null;
-            if (!draftMetaRef.current?.id && !isMeaningfulDraft(currentForm)
+            const currentForm = cleanForm(formRef.current);
+            if (!user || !user.id) return null;
+            const existingMeta = cleanDraftMeta(draftMetaRef.current);
+            if (!existingMeta && !isMeaningfulDraft(currentForm)
                 && !opts.createEvenIfEmpty) return null;
             if (draftState === "conflict" && !opts.force) return null;
             setDraftState("saving");
             try {
-                let meta = draftMetaRef.current;
-                if (!meta?.id) {
+                let meta = existingMeta;
+                if (!meta) {
                     const { data } = await api.post("/users/me/listing-drafts", {
                         kind: editId ? "edit" : "create",
                         listing_id: editId || undefined,
                         country_code: activeCountryCode || undefined,
                         payload: buildDraftPayload(currentForm, stepRef.current),
                     });
-                    meta = { id: data.id, version: data.version };
+                    meta = cleanDraftMeta(data); if (!meta) throw new Error("bad draft meta");
                 } else {
                     const { data } = await api.put(`/users/me/listing-drafts/${meta.id}`, {
                         payload: buildDraftPayload(currentForm, stepRef.current),
                         base_version: meta.version,
-                        force: Boolean(opts.force),
+                        force: opts.force,
                         country_code: activeCountryCode || undefined,
                     });
-                    meta = { id: meta.id, version: data.version };
+                    meta = { id: meta.id, version: safeInt(isObj(data) ? data.version : 0, 1000000) };
                 }
                 draftMetaRef.current = meta;
                 setDraftMeta(meta);
@@ -998,8 +1192,9 @@ export default function PostListing() {
                 funnel("draft_saved", currentForm.category);
                 return meta;
             } catch (e) {
-                if (e.response?.status === 409 && e.response?.data?.detail?.draft) {
-                    setDraftConflict(e.response.data.detail.draft);
+                const conflictDraft = e && e.response && e.response.status === 409 && isObj(e.response.data) && isObj(e.response.data.detail) ? cleanDraft(e.response.data.detail.draft) : null;
+                if (conflictDraft) {
+                    setDraftConflict(conflictDraft);
                     setDraftState("conflict");
                 } else {
                     setDraftState("error");
@@ -1008,11 +1203,15 @@ export default function PostListing() {
                 return null;
             }
         };
-        saveChainRef.current = saveChainRef.current.then(run, run);
+        const chain = isObj(saveChainRef.current) || typeof saveChainRef.current === "object" ? saveChainRef.current : Promise.resolve(); saveChainRef.current = Promise.resolve(chain).then(run, run);
         return saveChainRef.current;
     };
 
     const submit = async () => {
+        if (!claimAction("submit")) return;
+        try { return await submitClaimed(); } finally { releaseAction("submit"); }
+    };
+    const submitClaimed = async () => {
         setErr("");
         const errors = collectErrors();
         setFieldErrors(errors);
@@ -1029,12 +1228,12 @@ export default function PostListing() {
                 localStorage.setItem("hp_last_contact", JSON.stringify({
                     show_phone: form.show_phone,
                     contact_phone_source: form.contact_phone_source,
-                    contact_phone: form.contact_phone || "",
+                    contact_phone: form.contact_phone,
                 }));
             } catch (_) { /* storage unavailable */ }
-            if (!publishKeyRef.current) publishKeyRef.current = makeClientId("web");
+            if (!safeStr(publishKeyRef.current, 128)) publishKeyRef.current = makeClientId("web");
             const meta = await persistDraft({ createEvenIfEmpty: true, throwOnError: true });
-            if (!meta?.id) throw new Error(tr("تعذر حفظ المسودة"));
+            if (!meta || !meta.id) throw new Error(tr("تعذر حفظ المسودة"));
             const idKind = identifierKindFor(form.category);
             const idValue = identifierValue.trim();
             const { data } = await api.post(`/users/me/listing-drafts/${meta.id}/publish`, {
@@ -1049,37 +1248,38 @@ export default function PostListing() {
             });
             draftDirtyRef.current = false;
             try { if (localDraftKey) localStorage.removeItem(localDraftKey); } catch (_) {}
-            nav(`/listing/${data.listing_id}`);
+            const listingId = safeId(isObj(data) ? data.listing_id : null);
+            if (!listingId) throw new Error(tr("فشل النشر"));
+            nav(`/listing/${listingId}`);
         } catch (e) {
-            if (e.response?.status === 409 && e.response?.data?.detail?.draft) {
-                setDraftConflict(e.response.data.detail.draft);
+            const conflictDraft = e && e.response && e.response.status === 409 && isObj(e.response.data) && isObj(e.response.data.detail) ? cleanDraft(e.response.data.detail.draft) : null;
+            if (conflictDraft) {
+                setDraftConflict(conflictDraft);
                 setDraftState("conflict");
             }
-            setErr(formatApiError(e.response?.data?.detail) || e.message || tr("فشل النشر"));
+            setErr(errorDetail(e, safeStr(e && e.message, 500) || tr("فشل النشر")));
         } finally { setBusy(false); }
     };
 
     // Local snapshot immediately + server autosave debounced 800ms.
     useEffect(() => {
-        if (!user?.id || !hydratedRef.current || !localDraftKey) return;
-        if (!isMeaningfulDraft(form) && !draftMetaRef.current?.id) return;
+        if (!user || !user.id || hydratedRef.current !== true || !localDraftKey) return;
+        if (!isMeaningfulDraft(form) && !cleanDraftMeta(draftMetaRef.current)) return;
         const tid = setTimeout(() => {
             try {
-                const { vin: _vin, imei: _imei, ...snapshotCf } =
-                    form.custom_fields || {};
                 localStorage.setItem(localDraftKey, JSON.stringify({
-                    form: { ...form, custom_fields: snapshotCf },
-                    step, meta: draftMetaRef.current,
-                    publishKey: publishKeyRef.current, aiReview: aiReviewRef.current,
+                    form: { ...form, custom_fields: cleanCfForm(form.custom_fields, true) },
+                    step, meta: cleanDraftMeta(draftMetaRef.current),
+                    publishKey: safeStr(publishKeyRef.current, 128) || null, aiReview: cleanAiReview(aiReviewRef.current),
                 }));
             } catch (_) { /* storage unavailable */ }
         }, 250);
         return () => clearTimeout(tid);
-    }, [form, step, user?.id, localDraftKey]);
+    }, [form, step, user && user.id, localDraftKey]);
     useEffect(() => {
-        if (!user?.id || !hydratedRef.current || busy) return;
+        if (!user || !user.id || hydratedRef.current !== true || busy) return;
         if (draftState === "conflict") return;
-        if (!draftMetaRef.current?.id && !isMeaningfulDraft(form)) return;
+        if (!cleanDraftMeta(draftMetaRef.current) && !isMeaningfulDraft(form)) return;
         const tid = setTimeout(() => { persistDraft(); }, 800);
         return () => clearTimeout(tid);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1089,54 +1289,53 @@ export default function PostListing() {
     useEffect(() => {
         if (!user || editId) return;
         api.get("/users/me/listing-drafts")
-            .then(({ data }) => setDrafts((data.drafts || []).filter((d) => d.kind === "create")))
+            .then(({ data }) => setDrafts(cleanDrafts(isObj(data) ? data.drafts : []).filter((d) => d.kind === "create" && (!d.country_code || !activeCountryCode || d.country_code === activeCountryCode))))
             .catch(() => setDrafts([]));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user, activeCountryCode]);
 
-    const applyDraft = (draft, baseForm) => {
-        const web = draft.ai_state?.web || {};
-        setForm((f) => ({
-            ...(baseForm || f),
-            category: draft.category || "", subcategory: draft.subcategory || "",
-            title: draft.title || "", description: draft.description || "",
+    const applyDraft = (draftArg, baseForm) => {
+        const draft = cleanDraft(draftArg);
+        if (!draft) return;
+        if (draft.country_code && activeCountryCode && draft.country_code !== activeCountryCode && !editId) return;
+        const web = draft.ai_state.web;
+        setForm((f) => cleanForm({
+            ...cleanForm(baseForm || f),
+            category: draft.category, subcategory: draft.subcategory,
+            title: draft.title, description: draft.description,
             price: draft.price != null ? String(draft.price) : "",
             currency: draft.currency || f.currency,
-            custom_fields: draft.custom_fields || {},
-            images: draft.images || [], videos: draft.videos || [],
-            city: draft.city || "", district: draft.district || "",
-            location: web.location || {}, lat: draft.lat ?? null, lng: draft.lng ?? null,
-            defects_declaration: draft.defects_declaration
-                ?? f.defects_declaration ?? null,
-            listing_mode: draft.listing_mode || f.listing_mode || "standard",
-            barter: draft.barter ?? f.barter ?? null,
-            rental_terms: draft.rental_terms ?? f.rental_terms ?? null,
-            short_video: draft.short_video ?? f.short_video ?? null,
-            min_offer_amount: draft.min_offer_amount ?? f.min_offer_amount ?? "",
-            min_offer_visibility: draft.min_offer_visibility
-                || f.min_offer_visibility || "public",
-            show_phone: draft.show_phone !== false,
-            contact_phone: web.contact_phone ?? draft.contact_phone ?? "",
-            contact_phone_source: web.contact_phone_source
-                || draft.contact_phone_source
-                || (draft.contact_phone ? "custom" : "account"),
+            custom_fields: draft.custom_fields,
+            images: draft.images, videos: draft.videos,
+            city: draft.city, district: draft.district,
+            location: web.location, lat: draft.lat, lng: draft.lng,
+            defects_declaration: draft.defects_declaration || f.defects_declaration,
+            listing_mode: draft.listing_mode,
+            barter: draft.barter || f.barter,
+            rental_terms: draft.rental_terms || f.rental_terms,
+            short_video: draft.short_video || f.short_video,
+            min_offer_amount: draft.min_offer_amount !== "" && draft.min_offer_amount != null ? draft.min_offer_amount : f.min_offer_amount,
+            min_offer_visibility: draft.min_offer_visibility,
+            show_phone: draft.show_phone,
+            contact_phone: web.contact_phone,
+            contact_phone_source: web.contact_phone_source,
         }));
         const meta = { id: draft.id, version: draft.version };
         setDraftMeta(meta); draftMetaRef.current = meta;
-        publishKeyRef.current = draft.ai_state?.publish_key || publishKeyRef.current;
-        if (draft.ai_state?.ai_review) setAiReview(draft.ai_state.ai_review);
+        publishKeyRef.current = draft.ai_state.publish_key || publishKeyRef.current;
+        if (draft.ai_state.ai_review) setAiReview(draft.ai_state.ai_review);
         setDraftConflict(null);
         setDraftState("saved");
         funnel("draft_resumed", draft.category);
-        if (!web.location || !Object.keys(web.location).length) {
+        if (!Object.keys(web.location).length) {
             const storedId = draft.location_id || draft.district_id || draft.city_id || draft.region_id;
-            const cc = (draft.country_code || activeCountryCode || "SA").toUpperCase();
+            const cc = draft.country_code || activeCountryCode || "SA";
             const preselect = storedId
                 ? fetchSelectionById(storedId, cc, lang)
                 : resolveLegacySelection(cc, draft.city, draft.district, lang);
             preselect.then((selection) => {
                 if (selection && Object.keys(selection).length) {
-                    setForm((f) => ({ ...f, location: selection }));
+                    setForm((f) => ({ ...f, location: cleanSelection(selection) }));
                 }
             }).catch(() => {});
         }
@@ -1144,21 +1343,30 @@ export default function PostListing() {
     };
 
     const discardDraft = async (draft) => {
+        const clean = cleanDraft(draft);
+        if (!clean || !claimAction(`discard-draft:${clean.id}`)) return;
         try {
-            await api.delete(`/users/me/listing-drafts/${draft.id}`);
-            setDrafts((ds) => ds.filter((d) => d.id !== draft.id));
-            if (draftMetaRef.current?.id === draft.id) {
+            await api.delete(`/users/me/listing-drafts/${clean.id}`);
+            setDrafts((ds) => cleanDrafts(ds).filter((d) => d.id !== clean.id));
+            const meta = cleanDraftMeta(draftMetaRef.current);
+            if (meta && meta.id === clean.id) {
                 setDraftMeta(null); draftMetaRef.current = null;
             }
             toast.success(tr("تم حذف المسودة"));
         } catch (_) { toast.error(tr("تعذر حذف المسودة")); }
+        finally { releaseAction(`discard-draft:${clean.id}`); }
     };
 
     // Discard the CURRENT draft (stage 2, with confirm): create flow
     // resets to a blank form; edit flow reverts to the live listing.
     const discardCurrentDraft = async () => {
+        if (!claimAction("discard-current")) return;
+        try { return await discardCurrentDraftClaimed(); } finally { releaseAction("discard-current"); }
+    };
+    const discardCurrentDraftClaimed = async () => {
         if (!await confirmDialog(tr("هل تريد حذف المسودة الحالية نهائيًا؟"))) return;
-        const id = draftMetaRef.current?.id;
+        const meta = cleanDraftMeta(draftMetaRef.current);
+        const id = meta ? meta.id : null;
         try { if (id) await api.delete(`/users/me/listing-drafts/${id}`); } catch (_) {}
         try { if (localDraftKey) localStorage.removeItem(localDraftKey); } catch (_) {}
         setDraftMeta(null); draftMetaRef.current = null;
@@ -1166,7 +1374,7 @@ export default function PostListing() {
         publishKeyRef.current = null; setAiReview(null);
         setFieldErrors({});
         if (editId && listingFormRef.current) {
-            setForm(listingFormRef.current);
+            setForm(cleanForm(listingFormRef.current));
             setStep(2);
         } else {
             setForm((f) => ({
@@ -1179,11 +1387,13 @@ export default function PostListing() {
     };
 
     const resolveConflict = async (keepMine) => {
-        if (!draftConflict) return;
-        if (!keepMine) { applyDraft(draftConflict); return; }
-        setDraftState("");
-        await persistDraft({ force: true });
-        setDraftConflict(null);
+        if (!draftConflict || !claimAction("resolve-conflict")) return;
+        try {
+            if (keepMine !== true) { applyDraft(draftConflict); return; }
+            setDraftState("");
+            await persistDraft({ force: true });
+            setDraftConflict(null);
+        } finally { releaseAction("resolve-conflict"); }
     };
 
     // Transparent market range from similar active listings in the SAME
@@ -1191,7 +1401,7 @@ export default function PostListing() {
     // with sample size; the typed price is never overwritten — applying
     // the median is an explicit tap.
     const fetchPriceHint = async () => {
-        if (!form.category) return;
+        if (!form.category || !claimAction("price-hint")) return;
         setPriceHintBusy(true);
         try {
             // Valuation (batch 2): suggest-price gives the narrow
@@ -1201,7 +1411,7 @@ export default function PostListing() {
                 api.post("/listings/suggest-price", {
                     category: form.category,
                     subcategory: form.subcategory || undefined,
-                    custom_fields: form.custom_fields || {},
+                    custom_fields: cleanCfForm(form.custom_fields, true),
                     country_code: activeCountryCode || undefined,
                     city: form.city || undefined,
                     title: form.title || undefined,
@@ -1213,19 +1423,19 @@ export default function PostListing() {
                     city: form.city || undefined,
                 }),
             ]);
-            setPriceHint(hintResult.status === "fulfilled" ? hintResult.value.data : null);
-            setValuationDays(valuationResult.status === "fulfilled"
-                ? (valuationResult.value.data?.expected_days_to_sell || null) : null);
+            setPriceHint(hintResult.status === "fulfilled" ? cleanPriceHint(hintResult.value.data) : null);
+            const days = valuationResult.status === "fulfilled" && isObj(valuationResult.value.data) ? safeInt(valuationResult.value.data.expected_days_to_sell, 3650) : null;
+            setValuationDays(days || null);
         } catch (_) { setPriceHint(null); setValuationDays(null); }
-        finally { setPriceHintBusy(false); }
+        finally { setPriceHintBusy(false); releaseAction("price-hint"); }
     };
 
     // Automatic debounced market hint (item 17): refetches when the
     // comparison keys change; never overwrites the typed price.
     const priceHintKey = JSON.stringify({
         c: form.category, s: form.subcategory,
-        b: form.custom_fields?.brand, m: form.custom_fields?.model,
-        y: form.custom_fields?.year, cond: form.custom_fields?.condition,
+        b: safeStr(form.custom_fields.brand, 100), m: safeStr(form.custom_fields.model, 100),
+        y: safeStr(form.custom_fields.year, 20), cond: safeStr(form.custom_fields.condition, 100),
         city: form.city,
     });
     useEffect(() => {
@@ -1237,28 +1447,34 @@ export default function PostListing() {
     }, [priceHintKey]);
 
     // Sell-with-AI: upload image and auto-fill listing fields
-    const [aiBusy, setAiBusy] = useState(false);
-    const [editCountry, setEditCountry] = useState(null);
+    const [rawAiBusy, setAiBusy] = useState(false);
+    const [rawEditCountry, setEditCountry] = useState(null);
     const pinManualRef = useRef(false);
-    const [geoBusy, setGeoBusy] = useState(false);
-    const [geoMsg, setGeoMsg] = useState("");
+    const [rawGeoBusy, setGeoBusy] = useState(false);
+    const [rawGeoMsg, setGeoMsg] = useState("");
+    const aiBusy = rawAiBusy === true;
+    const editCountry = safeCountry(rawEditCountry) || null;
+    const geoBusy = rawGeoBusy === true;
+    const geoMsg = safeStr(rawGeoMsg, 500);
 
     // Try to auto-fill the cascading location picker from the user's GPS.
     // Primary: hit our Geonames-backed /locations/locate (returns full path).
     // Fallback: legacy /geo/reverse (city/district strings only).
     const geoLocateAndFill = () => {
-        if (!navigator.geolocation) { setGeoMsg(tr("❌ المتصفح لا يدعم تحديد الموقع")); return; }
+        if (rawGeoBusy === true || !claimAction("geo")) return;
+        if (typeof navigator === "undefined" || !navigator.geolocation) { releaseAction("geo"); setGeoMsg(tr("❌ المتصفح لا يدعم تحديد الموقع")); return; }
         setGeoBusy(true); setGeoMsg("");
         navigator.geolocation.getCurrentPosition(
             async (pos) => {
-                const lat = pos.coords.latitude;
-                const lng = pos.coords.longitude;
+                const lat = safeLat(pos && pos.coords && pos.coords.latitude);
+                const lng = safeLng(pos && pos.coords && pos.coords.longitude);
+                if (lat == null || lng == null) { setGeoBusy(false); releaseAction("geo"); setGeoMsg(tr("⚠️ تعذّر الوصول للموقع. تأكد من تفعيل GPS.")); return; }
                 // 1) Try Geonames cascading reverse-geocode.
                 try {
                     const { data } = await api.get("/locations/locate", {
                         params: { lat, lng, country: activeCountryCode || "SA", lang },
                     });
-                    const sel = data?.selection || {};
+                    const sel = cleanSelection(isObj(data) ? data.selection : {});
                     const leaf = sel.city || sel.adm3 || sel.adm2 || sel.adm1;
                     if (leaf) {
                         pinManualRef.current = true;
@@ -1268,17 +1484,17 @@ export default function PostListing() {
                             location: sel,
                             ...selectionNames(sel),
                         }));
-                        setGeoMsg(`${tr("تم اقتراح:")} ${leaf.name} ${tr("(يمكنك تغييرها)")}`);
-                        setGeoBusy(false);
+                        setGeoMsg(`${tr("تم اقتراح:")} ${safeStr(leaf.name, 200)} ${tr("(يمكنك تغييرها)")}`);
+                        setGeoBusy(false); releaseAction("geo");
                         return;
                     }
                 } catch (_) { /* fall through to legacy reverse */ }
                 // 2) Legacy fallback.
                 try {
                     const { data } = await api.get("/geo/reverse", { params: { lat, lng, lang: "ar" } });
-                    if (data.out_of_area) {
+                    if (isObj(data) && data.out_of_area === true) {
                         setGeoMsg(tr("⚠️ موقعك خارج المنطقة المدعومة (الخليج + مصر). يرجى اختيار المدينة يدوياً."));
-                    } else if (!data.city) {
+                    } else if (!isObj(data) || !safeStr(data.city, 200)) {
                         setGeoMsg(tr("⚠️ تعذّر تحديد المدينة من موقعك. اختر يدوياً من القائمة."));
                     } else {
                         pinManualRef.current = true;
@@ -1286,18 +1502,18 @@ export default function PostListing() {
                             ...f,
                             lat, lng,
                             location: {},
-                            city: data.city,
-                            district: data.district || "",
+                            city: safeStr(data.city, 200),
+                            district: safeStr(data.district, 200),
                         }));
-                        setGeoMsg(`${tr("تم اقتراح:")} ${data.city}${data.district ? " — " + data.district : ""} ${tr("(يمكنك تغييرها)")}`);
+                        setGeoMsg(`${tr("تم اقتراح:")} ${safeStr(data.city, 200)}${safeStr(data.district, 200) ? " — " + safeStr(data.district, 200) : ""} ${tr("(يمكنك تغييرها)")}`);
                     }
                 } catch (_) {
                     setGeoMsg(tr("⚠️ تعذّر الاتصال بخدمة الموقع. حاول لاحقاً."));
-                } finally { setGeoBusy(false); }
+                } finally { setGeoBusy(false); releaseAction("geo"); }
             },
             (err) => {
-                setGeoBusy(false);
-                const msg = err?.code === 1
+                setGeoBusy(false); releaseAction("geo");
+                const msg = err && err.code === 1
                     ? tr("⚠️ رفضت الإذن للوصول للموقع. فعّل الموقع من إعدادات المتصفح ثم حاول مرة أخرى.")
                     : tr("⚠️ تعذّر الوصول للموقع. تأكد من تفعيل GPS.");
                 setGeoMsg(msg);
@@ -1307,8 +1523,10 @@ export default function PostListing() {
     };
 
     const sellWithAI = async (file) => {
-        if (!file) return;
+        if (!file || typeof file !== "object" || !(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0)) return;
+        if (typeof file.type === "string" && file.type && !file.type.startsWith("image/")) { toast.error(tr("فشل تحليل الصورة بالذكاء الاصطناعي")); return; }
         if (file.size > 8 * 1024 * 1024) { toast.error(tr("حجم الصورة كبير جداً (الحد الأقصى 8MB)")); return; }
+        if (!claimAction("ai-image")) return;
         setAiBusy(true); setErr("");
         try {
             // Upload image to cloudinary first
@@ -1316,7 +1534,7 @@ export default function PostListing() {
             // Convert to base64 for AI
             const reader = new FileReader();
             const dataUrl = await new Promise((resolve, reject) => {
-                reader.onload = () => resolve(reader.result);
+                reader.onload = () => { const v = reader.result; if (typeof v === "string" && v.startsWith("data:image/") && v.length <= 12000000) resolve(v); else reject(new Error("bad image")); };
                 reader.onerror = reject;
                 reader.readAsDataURL(file);
             });
@@ -1325,16 +1543,17 @@ export default function PostListing() {
                 category_key: form.category || undefined,
                 subcategory_key: form.subcategory || undefined,
             });
+            const safeImageUrl = safeUrl(imageUrl);
             setForm((f) => ({
                 ...f,
-                images: imageUrl ? [imageUrl, ...f.images] : f.images,
+                images: safeImageUrl ? cleanMedia([safeImageUrl, ...f.images]) : f.images,
             }));
-            setAiReview(data);
+            setAiReview(cleanAiReview(data));
             setStep(2);
             toast.success(tr("اقتراحات الذكاء الاصطناعي"));
         } catch (e) {
-            setErr(formatApiError(e.response?.data?.detail) || tr("فشل تحليل الصورة بالذكاء الاصطناعي"));
-        } finally { setAiBusy(false); }
+            setErr(errorDetail(e, tr("فشل تحليل الصورة بالذكاء الاصطناعي")));
+        } finally { setAiBusy(false); releaseAction("ai-image"); }
     };
 
 
@@ -1342,7 +1561,9 @@ export default function PostListing() {
     // Frames are grabbed client-side and fed to the existing image autofill —
     // no server-side ffmpeg needed, and the video itself still uploads to
     // Cloudinary through the normal path and stays attached to the listing.
-    const extractVideoFrames = (file, fractions = [0.25, 0.5, 0.75]) => new Promise((resolve, reject) => {
+    const extractVideoFrames = (file, fractionsArg = [0.25, 0.5, 0.75]) => new Promise((resolve, reject) => {
+        const fractions = (Array.isArray(fractionsArg) ? fractionsArg : []).filter((x) => typeof x === "number" && Number.isFinite(x) && x > 0 && x < 1).slice(0, 5);
+        if (!file || typeof file !== "object" || !fractions.length || typeof document === "undefined") { reject(new Error("video load failed")); return; }
         const url = URL.createObjectURL(file);
         const video = document.createElement("video");
         video.muted = true; video.playsInline = true; video.preload = "auto";
@@ -1351,19 +1572,22 @@ export default function PostListing() {
         video.onerror = () => { cleanup(); reject(new Error("video load failed")); };
         video.onloadedmetadata = async () => {
             try {
-                const scale = Math.min(1, 1024 / (video.videoWidth || 1024));
+                const vw = Number.isFinite(video.videoWidth) && video.videoWidth > 0 ? Math.min(video.videoWidth, 4096) : 1024;
+                const vh = Number.isFinite(video.videoHeight) && video.videoHeight > 0 ? Math.min(video.videoHeight, 4096) : 768;
+                const scale = Math.min(1, 1024 / vw);
                 const canvas = document.createElement("canvas");
-                canvas.width = Math.round((video.videoWidth || 1024) * scale);
-                canvas.height = Math.round((video.videoHeight || 768) * scale);
+                canvas.width = Math.max(1, Math.round(vw * scale));
+                canvas.height = Math.max(1, Math.round(vh * scale));
                 const ctx = canvas.getContext("2d");
+                if (!ctx) throw new Error("canvas");
                 for (const frac of fractions) {
                     await new Promise((res) => {
                         const onSeeked = () => { video.removeEventListener("seeked", onSeeked); res(); };
                         video.addEventListener("seeked", onSeeked);
-                        video.currentTime = Math.max(0.1, (video.duration || 1) * frac);
+                        video.currentTime = Math.max(0.1, (Number.isFinite(video.duration) && video.duration > 0 ? Math.min(video.duration, 3600) : 1) * frac);
                     });
                     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                    frames.push(canvas.toDataURL("image/jpeg", 0.85));
+                    const frame = canvas.toDataURL("image/jpeg", 0.85); if (typeof frame === "string" && frame.startsWith("data:image/") && frame.length <= 3000000) frames.push(frame);
                 }
                 cleanup(); resolve(frames);
             } catch (e) { cleanup(); reject(e); }
@@ -1372,8 +1596,10 @@ export default function PostListing() {
     });
 
     const sellWithAIVideo = async (file) => {
-        if (!file) return;
+        if (!file || typeof file !== "object" || !(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0)) return;
+        if (typeof file.type === "string" && file.type && !file.type.startsWith("video/")) { toast.error(tr("فشل تحليل الفيديو بالذكاء الاصطناعي")); return; }
         if (file.size > 60 * 1024 * 1024) { toast.error(tr("حجم الفيديو كبير جداً (الحد الأقصى 60MB)")); return; }
+        if (!claimAction("ai-video")) return;
         setAiBusy(true); setErr("");
         try {
             const frames = await extractVideoFrames(file);
@@ -1383,7 +1609,7 @@ export default function PostListing() {
                 try { ({ data } = await api.post("/ai/listing-autofill", { image_base64: frame })); usedFrame = frame; break; }
                 catch (e) { lastErr = e; }
             }
-            if (!data) throw lastErr || new Error("autofill failed");
+            if (!isObj(data)) throw lastErr || new Error("autofill failed");
             const videoUrl = await uploadVideo(file, () => {});
             let coverUrl = null;
             try {
@@ -1392,91 +1618,98 @@ export default function PostListing() {
             } catch (_) { /* cover is best-effort */ }
             setForm((f) => ({
                 ...f,
-                videos: videoUrl ? [videoUrl, ...f.videos] : f.videos,
-                images: coverUrl ? [coverUrl, ...f.images] : f.images,
+                videos: safeUrl(videoUrl) ? cleanMedia([safeUrl(videoUrl), ...f.videos]) : f.videos,
+                images: safeUrl(coverUrl) ? cleanMedia([safeUrl(coverUrl), ...f.images]) : f.images,
             }));
-            setAiReview(data);
+            setAiReview(cleanAiReview(data));
             setStep(2);
             toast.success(tr("اقتراحات الذكاء الاصطناعي"));
         } catch (e) {
-            setErr(formatApiError(e.response?.data?.detail) || tr("فشل تحليل الفيديو بالذكاء الاصطناعي"));
-        } finally { setAiBusy(false); }
+            setErr(errorDetail(e, tr("فشل تحليل الفيديو بالذكاء الاصطناعي")));
+        } finally { setAiBusy(false); releaseAction("ai-video"); }
     };
 
     // Phase 3 (3F): AI diff review. Each chip applies only on tap; the
     // current typed value is shown next to the suggestion so a replace
     // is always an explicit choice.
     const aiFieldLabel = (key) => {
-        const field = (cat?.fields || []).find((f) => f.key === key)
-            || (safeCategories.find((c) => c.key === aiReview?.category_key)?.fields || [])
-                .find((f) => f.key === key);
-        return field ? pickLabel(field) : key;
+        const safeK = safeKey(key);
+        const reviewCat = aiReview ? safeCategories.find((c) => c.key === aiReview.category_key) : null;
+        const field = (cat ? cat.fields : []).find((f) => f.key === safeK)
+            || (reviewCat ? reviewCat.fields : []).find((f) => f.key === safeK);
+        return field ? pickLabel(field) : safeK;
     };
     const aiValueLabel = (key, value) => {
-        const field = (cat?.fields || []).find((f) => f.key === key);
+        const field = (cat ? cat.fields : []).find((f) => f.key === safeKey(key));
+        const details = field && Array.isArray(field.options_detail) ? field.options_detail : [];
         const one = (v) => {
-            const detail = (field?.options_detail || []).find((d) => String(d.key) === String(v));
-            return detail ? (detail.label || detail.label_ar || String(v)) : String(v);
+            const detail = details.find((d) => isObj(d) && String(d.key) === String(v));
+            return detail ? safeStr(detail.label || detail.label_ar || v, 300) : safeStr(v, 500);
         };
-        return Array.isArray(value) ? value.map(one).join(", ") : one(value);
+        return Array.isArray(value) ? value.slice(0, 20).map(one).join(", ") : one(value);
     };
-    const rejectAiSuggestion = (chipId) => {
+    const rejectAiSuggestion = (chipIdArg) => {
+        const chipId = safeStr(chipIdArg, 80);
         setAiReview((r) => {
             if (!r) return r;
             if (chipId === "category") return { ...r, category_key: "", subcategory_key: "" };
             if (chipId === "subcategory") return { ...r, subcategory_key: "" };
             if (chipId === "title") return { ...r, title: "" };
             if (chipId === "description") return { ...r, description: "" };
-            if (chipId === "price") return { ...r, suggested_price_range: null, suggested_price_min: 0, suggested_price_max: 0 };
+            if (chipId === "price") return { ...r, suggested_price_range: { min: null, max: null, mid: null, confidence: null, sample_size: 0 }, suggested_price_min: null, suggested_price_max: null };
             if (chipId.startsWith("cf-")) {
-                return { ...r, field_suggestions: (r.field_suggestions || []).filter((x) => x.key !== chipId.slice(3)) };
+                return { ...r, field_suggestions: r.field_suggestions.filter((x) => x.key !== chipId.slice(3)) };
             }
             return r;
         });
     };
     const applyAiSuggestion = async (kind, payload) => {
         if (kind === "category") {
-            // Preserve compatible typed fields; warn only on real loss.
-            const ok = await chooseCategory(payload.category, payload.subcategory || "",
-                { ...(form.custom_fields?.is_story ? { is_story: true } : {}),
-                  ...(form.custom_fields?.is_auction ? { is_auction: true } : {}) });
+            const p = isObj(payload) ? payload : {};
+            const ok = await chooseCategory(safeKey(p.category), safeKey(p.subcategory),
+                { ...(form.custom_fields.is_story === true ? { is_story: true } : {}),
+                  ...(form.custom_fields.is_auction === true ? { is_auction: true } : {}) });
             if (ok) setAiReview((r) => r ? { ...r, category_key: "", subcategory_key: "" } : r);
             return ok;
         }
         if (kind === "field") {
-            const targetCat = aiReview?.category_key || form.category;
-            const targetSub = aiReview?.subcategory_key || form.subcategory;
+            const p = isObj(payload) ? payload : {};
+            const key = safeKey(p.key);
+            if (!key) return false;
+            const targetCat = (aiReview && aiReview.category_key) || form.category;
+            const targetSub = (aiReview && aiReview.subcategory_key) || form.subcategory;
             if (!validateAiFieldSuggestion({ categories: safeCategories,
-                categoryKey: targetCat, subcategoryKey: targetSub, suggestion: payload })) {
-                rejectAiSuggestion(`cf-${payload.key}`);
+                categoryKey: targetCat, subcategoryKey: targetSub, suggestion: { key, value: deepForm(p.value) } })) {
+                rejectAiSuggestion(`cf-${key}`);
                 return false;
             }
-            setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, [payload.key]: payload.value } }));
-            rejectAiSuggestion(`cf-${payload.key}`);
+            setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, [key]: deepForm(p.value) } }));
+            rejectAiSuggestion(`cf-${key}`);
             return true;
         }
-        setForm((f) => ({ ...f, [kind]: payload }));
-        rejectAiSuggestion(kind);
-        return true;
+        if (kind === "title") { setForm((f) => ({ ...f, title: safeStr(payload, 1000) })); rejectAiSuggestion("title"); return true; }
+        if (kind === "description") { setForm((f) => ({ ...f, description: safeStr(payload, 20000) })); rejectAiSuggestion("description"); return true; }
+        if (kind === "price") { const price = strictPrice(payload); if (!price) return false; setForm((f) => ({ ...f, price })); rejectAiSuggestion("price"); return true; }
+        return false;
     };
     const aiReviewPanel = () => {
         if (!aiReview) return null;
         const chips = [];
-        const conf = (c) => c != null ? ` · ${Math.round(c * 100)}%` : "";
-        const diff = (current, next) => `${current || "—"} ← ${next}`;
+        const conf = (c) => { const n = numOrNull(c); return n != null ? ` · ${Math.round(Math.min(n, 1) * 100)}%` : ""; };
+        const diff = (current, next) => `${safeStr(current, 1000) || "—"} ← ${safeStr(next, 1000)}`;
         if (aiReview.category_key && aiReview.category_key !== form.category
             && safeCategories.some((c) => c.key === aiReview.category_key
                 && !["auctions", "all"].includes(c.key))) {
             const c = safeCategories.find((x) => x.key === aiReview.category_key);
-            const sub = c?.subcategories?.find((x) => x.key === aiReview.subcategory_key);
+            const sub = c ? c.subcategories.find((x) => x.key === aiReview.subcategory_key) : null;
             chips.push({ id: "category", testid: "ai-apply-category",
                 label: `${tr("التصنيف")}: ${diff(pickName(cat), `${pickName(c)}${sub ? " › " + pickName(sub) : ""}`)}${conf(aiReview.confidence)}`,
                 apply: () => applyAiSuggestion("category",
                     { category: aiReview.category_key, subcategory: aiReview.subcategory_key }) });
         } else if (aiReview.subcategory_key && aiReview.subcategory_key !== form.subcategory) {
-            const sub = cat?.subcategories?.find((x) => x.key === aiReview.subcategory_key);
+            const sub = cat ? cat.subcategories.find((x) => x.key === aiReview.subcategory_key) : null;
             if (sub) chips.push({ id: "subcategory", testid: "ai-apply-subcategory",
-                label: `${tr("الفئة الفرعية")}: ${diff(pickName(cat?.subcategories?.find((x) => x.key === form.subcategory)), pickName(sub))}${conf(aiReview.confidence)}`,
+                label: `${tr("الفئة الفرعية")}: ${diff(pickName(cat.subcategories.find((x) => x.key === form.subcategory)), pickName(sub))}${conf(aiReview.confidence)}`,
                 apply: () => { setForm((f) => ({ ...f, subcategory: aiReview.subcategory_key }));
                     rejectAiSuggestion("subcategory"); } });
         }
@@ -1490,35 +1723,37 @@ export default function PostListing() {
                 label: `${t("description")}: ${diff(form.description, aiReview.description)}`,
                 apply: () => applyAiSuggestion("description", aiReview.description) });
         }
-        const range = aiReview.suggested_price_range || {};
-        const pMin = range.min ?? aiReview.suggested_price_min;
-        const pMax = range.max ?? aiReview.suggested_price_max;
+        const range = aiReview.suggested_price_range;
+        const pMin = range.min != null ? range.min : aiReview.suggested_price_min;
+        const pMax = range.max != null ? range.max : aiReview.suggested_price_max;
         const mid = range.mid || (pMin && pMax ? Math.round((pMin + pMax) / 2) : 0);
         if (mid && String(mid) !== String(form.price)) {
             const rangeText = pMin && pMax
-                ? `${Number(pMin).toLocaleString()} – ${Number(pMax).toLocaleString()}`
-                : Number(mid).toLocaleString();
-            const sample = range.sample_size ?? aiReview.sample_size;
+                ? `${pMin.toLocaleString()} – ${pMax.toLocaleString()}`
+                : mid.toLocaleString();
+            const sample = range.sample_size || aiReview.sample_size;
             chips.push({ id: "price", testid: "ai-apply-price",
-                label: `${t("price")}: ${diff(form.price, rangeText)}${conf(range.confidence ?? aiReview.price_confidence)}${sample ? ` · ${sample} ${tr("إعلان")}` : ""}`,
+                label: `${t("price")}: ${diff(form.price, rangeText)}${conf(range.confidence != null ? range.confidence : aiReview.price_confidence)}${sample ? ` · ${sample} ${tr("إعلان")}` : ""}`,
                 apply: () => applyAiSuggestion("price", String(mid)) });
         }
-        for (const fsug of aiReview.field_suggestions || []) {
-            if (String(form.custom_fields?.[fsug.key] ?? "") === String(fsug.value)) continue;
+        for (const fsug of aiReview.field_suggestions) {
+            if (String(form.custom_fields[fsug.key] != null ? form.custom_fields[fsug.key] : "") === String(fsug.value)) continue;
             const targetCat = aiReview.category_key || form.category;
             const targetSub = aiReview.subcategory_key || form.subcategory;
             if (!validateAiFieldSuggestion({ categories: safeCategories,
                 categoryKey: targetCat, subcategoryKey: targetSub, suggestion: fsug })) continue;
             chips.push({ id: `cf-${fsug.key}`, testid: `ai-apply-field-${fsug.key}`,
-                label: `${aiFieldLabel(fsug.key)}: ${diff(aiValueLabel(fsug.key, form.custom_fields?.[fsug.key] ?? ""), aiValueLabel(fsug.key, fsug.value))}${conf(fsug.confidence)}`,
+                label: `${aiFieldLabel(fsug.key)}: ${diff(aiValueLabel(fsug.key, form.custom_fields[fsug.key] != null ? form.custom_fields[fsug.key] : ""), aiValueLabel(fsug.key, fsug.value))}${conf(fsug.confidence)}`,
                 apply: () => applyAiSuggestion("field", fsug) });
         }
         if (!chips.length) return null;
-        const acceptAll = () => {
-            // Category first (preserving compatible fields), then the rest.
-            const ordered = [...chips].sort((a, b) =>
-                (a.id === "category" ? -1 : b.id === "category" ? 1 : 0));
-            for (const chip of ordered) chip.apply();
+        const acceptAll = async () => {
+            if (!claimAction("ai-accept-all")) return;
+            try {
+                const ordered = [...chips].sort((a, b) =>
+                    (a.id === "category" ? -1 : b.id === "category" ? 1 : 0));
+                for (const chip of ordered) await chip.apply();
+            } finally { releaseAction("ai-accept-all"); }
         };
         return (
             <div data-testid="ai-review-panel" className="p-3 rounded-2xl bg-violet-50 dark:bg-violet-900/20 border border-violet-300 dark:border-violet-700 space-y-2">
@@ -1559,7 +1794,7 @@ export default function PostListing() {
         auctions: tr("تفاصيل المزاد"), services: tr("تفاصيل الخدمة"),
         livestock: tr("تفاصيل الحيوان"), equipment: tr("تفاصيل المعدات"),
     };
-    const taxonomyBox = (extraProps = {}) => {
+    const taxonomyBox = (extraPropsArg = {}) => { const extraProps = isObj(extraPropsArg) ? extraPropsArg : {};
         if (!cat) return null;
         const titleKey = TAXONOMY_BOX_TITLES[form.category] || null;
         return (
@@ -1567,7 +1802,7 @@ export default function PostListing() {
                 category={cat}
                 subcategory={form.subcategory}
                 value={form.custom_fields}
-                onChange={(patch) => setForm({ ...form, custom_fields: { ...form.custom_fields, ...patch } })}
+                onChange={(patch) => setForm((f) => ({ ...f, custom_fields: cleanCfForm({ ...f.custom_fields, ...(isObj(patch) ? patch : {}) }) }))}
                 tr={tr}
                 lang={lang}
                 excludeKeys={[
@@ -1593,7 +1828,7 @@ export default function PostListing() {
                     sellerType: sellerTypeDefault(user),
                     startingBid: form.price,
                 }}
-                currency={country?.currency || form.currency || ""}
+                currency={(country && country.currency) || form.currency || ""}
                 onMoreToggle={() => funnel("posting_more_details_opened")}
                 {...extraProps}
             />
@@ -1603,7 +1838,7 @@ export default function PostListing() {
     // Suggested title from identity fields (brand/model/year, type...).
     // Auto-fills only while the title is empty or still equals the
     // previous suggestion — a typed title is never overwritten.
-    const subNode = cat?.subcategories?.find((x) => x.key === form.subcategory);
+    const subNode = cat ? cat.subcategories.find((x) => x.key === form.subcategory) || null : null;
     const titleSuggestion = buildSuggestedTitle(form, cat, subNode, pickName, {
         rooms: tr("غرف"), areaUnit: tr("م²"),
     });
@@ -1623,8 +1858,8 @@ export default function PostListing() {
     // Auction default duration actually set in state (item 4).
     useEffect(() => {
         if (!isAuction) return;
-        if (!form.custom_fields?.auction_duration && !form.custom_fields?.end_date) {
-            setForm((f) => (f.custom_fields?.auction_duration || f.custom_fields?.end_date
+        if (!form.custom_fields.auction_duration && !form.custom_fields.end_date) {
+            setForm((f) => (f.custom_fields.auction_duration || f.custom_fields.end_date
                 ? f
                 : { ...f, custom_fields: { ...f.custom_fields,
                     auction_duration: "7_days", end_time: undefined } }));
@@ -1633,18 +1868,19 @@ export default function PostListing() {
     }, [isAuction]);
 
     const priceMode = priceModeOf(form);
-    const setPriceMode = (mode) => setForm((f) => ({
+    const setPriceMode = (mode) => { if (!["fixed","negotiable","free","on_request"].includes(mode)) return; setForm((f) => ({
         ...f,
         custom_fields: { ...f.custom_fields, price_mode: mode, negotiable: undefined },
-    }));
+    })); };
 
     // Auction extras kept from the old box: reserve / buy-now are system
     // keys (not taxonomy fields), plus the inline validation hints.
     const auctionExtras = () => {
-        const cf = form.custom_fields || {};
-        const startNum = parseFloat(form.price || 0);
-        const incrementNum = parseFloat(cf.min_increment || cf.bid_increment || 0);
-        const buyNowNum = parseFloat(cf.buy_now_price || 0);
+        const cf = form.custom_fields;
+        const startNum = strictPrice(form.price) ? Number(strictPrice(form.price)) : 0;
+        const incrementRaw = cf.min_increment != null && cf.min_increment !== "" ? cf.min_increment : cf.bid_increment;
+        const incrementNum = strictPrice(incrementRaw) ? Number(strictPrice(incrementRaw)) : 0;
+        const buyNowNum = strictPrice(cf.buy_now_price) ? Number(strictPrice(cf.buy_now_price)) : 0;
         const incrementTooLow = incrementNum > 0 && startNum > 0 && incrementNum < startNum * 0.01;
         const buyNowBelowStart = buyNowNum > 0 && startNum > 0 && buyNowNum <= startNum;
         const numCell = (label, key, hint) => (
@@ -1652,12 +1888,12 @@ export default function PostListing() {
                 <span className="block text-[10px] font-arabic font-bold text-[var(--text-muted)] mb-1">{label}</span>
                 <div className="relative">
                     <input
-                        type="number" inputMode="numeric" value={cf[key] || ""}
-                        onChange={(e) => setForm({ ...form, custom_fields: { ...form.custom_fields, [key]: e.target.value } })}
+                        type="number" inputMode="numeric" value={cf[key] != null ? String(cf[key]) : ""}
+                        onChange={(e) => setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, [key]: safeStr(e && e.target ? e.target.value : "", 64) } }))}
                         data-testid={`field-${key}`}
                         className="w-full bg-[var(--surface-elevated)] rounded-xl px-2 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin pe-10"
                     />
-                    <span className="absolute end-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--primary)] pointer-events-none">{country?.currency || form.currency || ""}</span>
+                    <span className="absolute end-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--primary)] pointer-events-none">{(country && country.currency) || form.currency || ""}</span>
                 </div>
                 {hint && <span className="block text-[9px] font-arabic-body text-[var(--text-muted)] mt-1">{hint}</span>}
             </label>
@@ -1683,8 +1919,8 @@ export default function PostListing() {
                     </div>
                     {cf.auction_duration === "custom_date" && (
                         <input aria-label={tr("تاريخ الانتهاء")} type="datetime-local" data-testid="field-end_date"
-                            value={(cf.end_date || "").slice(0, 16)}
-                            onChange={(e) => setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, end_date: e.target.value, end_time: undefined } }))}
+                            value={safeStr(cf.end_date, 32).slice(0, 16)}
+                            onChange={(e) => setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, end_date: safeStr(e && e.target ? e.target.value : "", 32), end_time: undefined } }))}
                             className="mt-2 w-full bg-[var(--surface-elevated)] rounded-xl px-2 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                     )}
                 </div>
@@ -1712,7 +1948,7 @@ export default function PostListing() {
     // notes already typed are kept (regeneration replaces only the
     // previously generated block).
     const generateDescription = () => {
-        const cf = form.custom_fields || {};
+        const cf = form.custom_fields;
         const lines = [];
         if (form.title) lines.push(form.title);
         const primary = cat ? visibleFields(cat, form.subcategory, cf)
@@ -1722,14 +1958,15 @@ export default function PostListing() {
         for (const f of primary) {
             const v = cf[f.key];
             if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)) continue;
-            const detail = (f.options_detail || []).find((d) => String(d.key) === String(v));
-            lines.push(`${pickLabel(f)}: ${detail ? (detail.label || detail.label_ar) : (Array.isArray(v) ? v.join(", ") : v)}`);
+            const details = Array.isArray(f.options_detail) ? f.options_detail : [];
+            const detail = details.find((d) => isObj(d) && String(d.key) === String(v));
+            lines.push(`${pickLabel(f)}: ${detail ? safeStr(detail.label || detail.label_ar, 300) : (Array.isArray(v) ? v.slice(0, 20).map((x) => safeStr(x, 300)).join(", ") : safeStr(v, 1000))}`);
         }
         if (form.city) lines.push(`${tr("المدينة")}: ${form.city}${form.district ? ` — ${form.district}` : ""}`);
         const generated = generatedDescription(lines);
         if (!generated) return;
         setForm((f) => {
-            const prev = prevGeneratedDescRef.current;
+            const prev = safeStr(prevGeneratedDescRef.current, 20000);
             let next = generated;
             if (f.description && prev && f.description.includes(prev)) {
                 next = f.description.replace(prev, generated);
@@ -1737,32 +1974,32 @@ export default function PostListing() {
                 next = `${generated}\n${f.description}`;
             }
             prevGeneratedDescRef.current = generated;
-            return { ...f, description: next.slice(0, 4000) };
+            return { ...f, description: safeStr(next, 20000) };
         });
     };
 
     // Single media strip used in stage 1 and stage 2 (item 15):
     // add-more inside the strip, reorder, explicit cover, retry failed.
-    const mediaStrip = (include3d = true) => (
+    const mediaStrip = (include3dArg = true) => { const include3d = include3dArg !== false; return (
         <div data-testid="media-strip" className="space-y-2">
             <div className="flex flex-wrap gap-2">
                 <label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
                     <ImageIcon className="w-4 h-4 text-[var(--primary)]" /> {t("gallery")}
-                    <input data-testid="upload-images" type="file" accept="image/*" multiple className="hidden" onChange={(e) => onFiles(e.target.files, "image")} disabled={busy} />
+                    <input data-testid="upload-images" type="file" accept="image/*" multiple className="hidden" onChange={(e) => onFiles(e && e.target ? e.target.files : [], "image")} disabled={busy} />
                 </label>
                 <label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
                     <CameraIcon className="w-4 h-4 text-[var(--primary)]" /> {t("camera")}
-                    <input data-testid="capture-camera" type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onFiles(e.target.files, "image")} disabled={busy} />
+                    <input data-testid="capture-camera" type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onFiles(e && e.target ? e.target.files : [], "image")} disabled={busy} />
                 </label>
                 <label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
                     <Video className="w-4 h-4 text-[var(--accent)]" /> {tr("فيديو")}
-                    <input data-testid="upload-videos" type="file" accept="video/*" className="hidden" onChange={(e) => onFiles(e.target.files, "video")} disabled={busy} />
+                    <input data-testid="upload-videos" type="file" accept="video/*" className="hidden" onChange={(e) => onFiles(e && e.target ? e.target.files : [], "video")} disabled={busy} />
                 </label>
                 {include3d && (<label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-cyan-500/40 hover:border-cyan-500 text-xs font-arabic font-bold text-[var(--text)]">
-                    <Box className="w-4 h-4 text-[var(--primary)]" /> {form.custom_fields?.model_3d_url ? tr("استبدال نموذج 3D") : tr("نموذج 3D")}
-                    <input data-testid="upload-model-3d" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" className="hidden" onChange={(e) => onFiles(e.target.files, "model")} disabled={busy} />
+                    <Box className="w-4 h-4 text-[var(--primary)]" /> {form.custom_fields.model_3d_url ? tr("استبدال نموذج 3D") : tr("نموذج 3D")}
+                    <input data-testid="upload-model-3d" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" className="hidden" onChange={(e) => onFiles(e && e.target ? e.target.files : [], "model")} disabled={busy} />
                 </label>)}
-                {form.custom_fields?.model_3d_url && (
+                {form.custom_fields.model_3d_url && (
                     <button type="button" data-testid="remove-model-3d"
                         onClick={() => setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, model_3d_url: "" } }))}
                         className="px-3 py-2 rounded-full border border-red-300 text-red-600 font-arabic font-bold text-xs hover:bg-red-50">
@@ -1826,7 +2063,7 @@ export default function PostListing() {
                 </div>
             )}
         </div>
-    );
+    ); };
 
     const draftStatusText = {
         saving: tr("جارٍ حفظ المسودة..."),
@@ -1911,7 +2148,7 @@ export default function PostListing() {
                         <input aria-label={tr("ما الذي تريد نشره؟ اكتب كلمة واحدة…")}
                             data-testid="category-search"
                             value={catQuery}
-                            onChange={(e) => setCatQuery(e.target.value)}
+                            onChange={(e) => setCatQuery(safeStr(e && e.target ? e.target.value : "", 200))}
                             placeholder={tr("ما الذي تريد نشره؟ اكتب كلمة واحدة…")}
                             className="w-full bg-[var(--surface-elevated)] rounded-2xl ps-10 pe-3 py-3 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body"
                         />
@@ -1970,11 +2207,11 @@ export default function PostListing() {
                         {mediaStrip(false)}
                         <div className="flex flex-wrap gap-2 mt-2">
                             <label data-testid="sell-with-ai-btn" className={`cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-[var(--primary)] bg-[var(--primary)]/10 text-xs font-arabic font-bold text-[var(--text)] ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
-                                <input type="file" accept="image/*" className="hidden" onChange={(e) => sellWithAI(e.target.files?.[0])} />
+                                <input type="file" accept="image/*" className="hidden" onChange={(e) => sellWithAI(e && e.target && e.target.files ? e.target.files[0] : null)} />
                                 <Sparkle className="w-4 h-4 text-[var(--primary)]" /> {aiBusy ? tr("جارٍ تحليل الصورة...") : tr("تعبئة ذكية من صورة")}
                             </label>
                             <label data-testid="sell-with-ai-video-btn" className={`cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-[var(--accent)] bg-[var(--accent)]/10 text-xs font-arabic font-bold text-[var(--text)] ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
-                                <input type="file" accept="video/*" className="hidden" onChange={(e) => sellWithAIVideo(e.target.files?.[0])} />
+                                <input type="file" accept="video/*" className="hidden" onChange={(e) => sellWithAIVideo(e && e.target && e.target.files ? e.target.files[0] : null)} />
                                 <Video className="w-4 h-4 text-[var(--accent)]" /> {aiBusy ? tr("جارٍ تحليل الفيديو...") : tr("تعبئة ذكية من فيديو")}
                             </label>
                         </div>
@@ -2039,7 +2276,7 @@ export default function PostListing() {
                                     <div className="text-sm font-arabic font-black text-[var(--text)] mb-2">{tr("الفئة الفرعية")} *</div>
                                     {cat.subcategories.length > 8 && (
                                         <input data-testid="subcategory-search" value={subQuery}
-                                            onChange={(e) => setSubQuery(e.target.value)}
+                                            onChange={(e) => setSubQuery(safeStr(e && e.target ? e.target.value : "", 200))}
                                             placeholder={tr("ابحث في التصنيفات الفرعية...")}
                                             aria-label={tr("ابحث في التصنيفات الفرعية...")}
                                             className="w-full mb-2 bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
@@ -2175,7 +2412,7 @@ export default function PostListing() {
                     {/* Title after specs; suggestion updates live */}
                     <div>
                         <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">{form.category === "jobs" ? tr("المسمى الوظيفي") : t("title")} *</label>
-                        <input aria-label={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} data-testid="post-title" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value, custom_fields: f.category === "jobs" ? { ...f.custom_fields, job_title: e.target.value } : f.custom_fields }))} onBlur={() => setFieldErrors((e) => ({ ...e, title: form.title.trim().length >= 4 ? undefined : tr("أدخل عنوانًا من 4 أحرف على الأقل") }))} maxLength={120} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.title ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} />
+                        <input aria-label={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} data-testid="post-title" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: safeStr(e && e.target ? e.target.value : "", 1000), custom_fields: f.category === "jobs" ? { ...f.custom_fields, job_title: safeStr(e && e.target ? e.target.value : "", 1000) } : f.custom_fields }))} onBlur={() => setFieldErrors((e) => ({ ...e, title: form.title.trim().length >= 4 ? undefined : tr("أدخل عنوانًا من 4 أحرف على الأقل") }))} maxLength={120} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.title ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} />
                         {fieldErrors.title && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.title}</p>}
                         {form.category !== "jobs" && titleSuggestion && form.title !== titleSuggestion && (
                             <button type="button" data-testid="title-suggestion" onClick={() => setForm({ ...form, title: titleSuggestion })} className="text-[11px] text-[var(--primary)] font-arabic-body mt-1 flex items-center gap-1 hover:underline">
@@ -2193,7 +2430,7 @@ export default function PostListing() {
                                 <Sparkles className="w-3 h-3" /> {tr("توليد الوصف من المواصفات")}
                             </button>
                         </div>
-                        <textarea aria-label={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} data-testid="post-description" maxLength={4000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} onBlur={() => setFieldErrors((e) => ({ ...e, description: form.description.trim().length >= 5 ? undefined : tr("أدخل وصفًا من 5 أحرف على الأقل") }))} rows={4} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.description ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} />
+                        <textarea aria-label={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} data-testid="post-description" maxLength={4000} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: safeStr(e && e.target ? e.target.value : "", 20000) }))} onBlur={() => setFieldErrors((e) => ({ ...e, description: form.description.trim().length >= 5 ? undefined : tr("أدخل وصفًا من 5 أحرف على الأقل") }))} rows={4} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.description ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} />
                         {fieldErrors.description && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.description}</p>}
                     </div>
 
@@ -2231,7 +2468,7 @@ export default function PostListing() {
                             {(isAuction || ["fixed", "negotiable"].includes(priceMode)) && (
                                 <div className="relative">
                                     <input aria-label={tr("أدخل السعر")} data-testid="post-price" type="number" inputMode="numeric" value={form.price}
-                                        onChange={(e) => setForm((f) => ({ ...f, price: e.target.value,
+                                        onChange={(e) => setForm((f) => ({ ...f, price: safeStr(e && e.target ? e.target.value : "", 64),
                                             custom_fields: { ...f.custom_fields, starting_bid: undefined, starting_price: undefined } }))}
                                         className={`w-full bg-[var(--surface-elevated)] rounded-xl px-4 py-3 text-base border ${fieldErrors.price ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin font-bold tracking-wider`}
                                         placeholder={tr("أدخل السعر")} style={{ minHeight: "48px" }} />
@@ -2244,11 +2481,11 @@ export default function PostListing() {
                                     {priceHint.p25 != null ? (
                                         <>
                                             <span>
-                                                {tr("إعلانات مشابهة في دولتك:")} {Number(priceHint.p25).toLocaleString()} – {Number(priceHint.p75).toLocaleString()} {country?.currency || ""}
-                                                {" "}({tr("الوسيط")} {Number(priceHint.median).toLocaleString()}، {priceHint.sample_size} {tr("إعلان")}
+                                                {tr("إعلانات مشابهة في دولتك:")} {priceHint.p25.toLocaleString()} – {(priceHint.p75 || priceHint.p25).toLocaleString()} {(country && country.currency) || ""}
+                                                {" "}({tr("الوسيط")} {(priceHint.median || 0).toLocaleString()}{"\u060c"} {priceHint.sample_size} {tr("إعلان")}
                                                 {priceHint.confidence ? `، ${tr("الثقة")}: ${priceHint.confidence}` : ""})
                                             </span>
-                                            <button type="button" data-testid="price-hint-apply" onClick={() => setForm({ ...form, price: String(Math.round(priceHint.median)) })} className="ms-2 font-arabic font-bold text-[var(--primary)] hover:underline">
+                                            <button type="button" data-testid="price-hint-apply" onClick={() => { if (priceHint.median) setForm((f) => ({ ...f, price: String(Math.round(priceHint.median)) })); }} className="ms-2 font-arabic font-bold text-[var(--primary)] hover:underline">
                                                 {tr("استخدم الوسيط")}
                                             </button>
                                         </>
@@ -2274,10 +2511,10 @@ export default function PostListing() {
             {/* Stage 2 media: same strip as stage 1, add-more inside it */}
             {step === 2 && (
                 <div data-testid="media-section" tabIndex={-1} className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] space-y-4 mt-4">
-                    {(form.images || []).length + (form.videos || []).length > 0 && !form.custom_fields?.is_story ? (
+                    {form.images.length + form.videos.length > 0 && !form.custom_fields?.is_story ? (
                         <details data-testid="media-summary-details">
                             <summary className="font-arabic font-bold text-base text-[var(--text)] cursor-pointer">
-                                {t("upload_media")} — {(form.images || []).length} {tr("صورة")} · {(form.videos || []).length} {tr("فيديو")} · {tr("إضافة المزيد")}
+                                {t("upload_media")} — {form.images.length} {tr("صورة")} · {form.videos.length} {tr("فيديو")} · {tr("إضافة المزيد")}
                             </summary>
                             <div className="mt-3 space-y-4">
                                 {fieldErrors.media && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.media}</p>}
@@ -2295,7 +2532,7 @@ export default function PostListing() {
             {/* Stage 2 location + contact summary cards (asked once) */}
             {step === 2 && (
                 <div className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] space-y-4 mt-4">
-                    <button type="button" data-testid="location-summary" onClick={() => setLocationOpen((v) => !v)} className="w-full flex items-center justify-between gap-2 text-start">
+                    <button type="button" data-testid="location-summary" onClick={() => setLocationOpen((v) => v !== true)} className="w-full flex items-center justify-between gap-2 text-start">
                         <span className="font-arabic font-bold text-base text-[var(--text)] flex items-center gap-2">
                             <MapPin className="w-4 h-4 text-[var(--primary)]" /> {tr("الموقع")}
                             <span className="text-sm font-arabic-body font-normal text-[var(--text-muted)]">
@@ -2313,13 +2550,13 @@ export default function PostListing() {
                         <div className="flex items-center justify-between mb-1.5 gap-2 flex-wrap">
                             <label className="block text-sm font-arabic font-bold text-[var(--text)]">
                                 {tr("المدينة")} <span className="text-[var(--danger)]">*</span>
-                                {country?.flag && <span className="ms-2 text-[11px] font-normal text-[var(--text-muted)]">({country.flag} {country.name_ar})</span>}
+                                {country && country.flag && <span className="ms-2 text-[11px] font-normal text-[var(--text-muted)]">({country.flag} {country.name_ar})</span>}
                             </label>
                             <button
                                 type="button"
                                 data-testid="post-geo-locate-btn"
                                 onClick={geoLocateAndFill}
-                                disabled={geoBusy}
+                                disabled={geoBusy === true}
                                 className="text-[11px] font-arabic font-bold text-emerald-600 hover:underline flex items-center gap-1 disabled:opacity-50"
                                 title={tr("اقترح المدينة والحي من موقعك الحالي")}
                             >
@@ -2336,12 +2573,9 @@ export default function PostListing() {
                         <LocationPicker cityFirst
                             country={(editId && editCountry) || activeCountryCode || "SA"}
                             value={form.location || {}}
-                            onChange={(next) => {
-                                // Mirror Arabic city/district snapshots for
-                                // drafts/display; submit sends canonical IDs.
-                                // Pin defaults to the selected node coords
-                                // until the user places it manually.
-                                const coords = pinManualRef.current
+                            onChange={(nextArg) => {
+                                const next = cleanSelection(nextArg);
+                                const coords = pinManualRef.current === true
                                     ? null : selectionCoords(next);
                                 setForm((f) => ({
                                     ...f,
@@ -2357,16 +2591,16 @@ export default function PostListing() {
                         <summary className="text-xs font-arabic font-bold text-[var(--primary)] cursor-pointer">{tr("تحديد أدق على الخريطة (اختياري)")}</summary>
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-2">{tr("الدبوس اختياري: اضغط على الخريطة أو استخدم زر الموقع الحالي")}</p>
                     <div className="h-64 sm:h-80 rounded-2xl overflow-hidden border border-[var(--border)] mt-2">
-                        <MapContainer center={[form.lat || 24.7136, form.lng || 46.6753]} zoom={form.lat ? 14 : 6} className="w-full h-full">
+                        <MapContainer center={[form.lat != null ? form.lat : 24.7136, form.lng != null ? form.lng : 46.6753]} zoom={form.lat != null ? 14 : 6} className="w-full h-full">
                             <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; OpenStreetMap' />
-                            <ClickHandler onClick={(latlng) => { pinManualRef.current = true; setForm((f) => ({ ...f, lat: latlng.lat, lng: latlng.lng })); }} />
-                            {form.lat && <Marker position={[form.lat, form.lng]} />}
+                            <ClickHandler onClick={(latlng) => { const lat = safeLat(latlng && latlng.lat), lng = safeLng(latlng && latlng.lng); if (lat == null || lng == null) return; pinManualRef.current = true; setForm((f) => ({ ...f, lat, lng })); }} />
+                            {form.lat != null && form.lng != null && <Marker position={[form.lat, form.lng]} /> }
                         </MapContainer>
                     </div>
-                    {form.lat && <div className="text-xs text-[var(--success)] font-arabic-body">{tr("✓ تم تحديد الموقع")}</div>}
+                    {form.lat != null && <div className="text-xs text-[var(--success)] font-arabic-body">{tr("✓ تم تحديد الموقع")}</div>}
                     </details>
                     </>)}
-                    <button type="button" data-testid="contact-summary" onClick={() => setContactOpen((v) => !v)} className="w-full flex items-center justify-between gap-2 text-start pt-2 border-t border-[var(--border)]">
+                    <button type="button" data-testid="contact-summary" onClick={() => setContactOpen((v) => v !== true)} className="w-full flex items-center justify-between gap-2 text-start pt-2 border-t border-[var(--border)]">
                         <span className="font-arabic font-bold text-base text-[var(--text)] flex items-center gap-2">
                             <Phone className="w-4 h-4 text-[var(--primary)]" /> {tr("التواصل")}
                             <span className="text-sm font-arabic-body font-normal text-[var(--text-muted)]">
@@ -2381,7 +2615,7 @@ export default function PostListing() {
                     </button>
                     {contactOpen && (<>
                     <label className="flex items-center gap-2 cursor-pointer">
-                        <input data-testid="show-phone-checkbox" type="checkbox" checked={form.show_phone} onChange={(e) => setForm({ ...form, show_phone: e.target.checked })} className="w-4 h-4 accent-[var(--primary)]" />
+                        <input data-testid="show-phone-checkbox" type="checkbox" checked={form.show_phone} onChange={(e) => setForm((f) => ({ ...f, show_phone: Boolean(e && e.target && e.target.checked === true) }))} className="w-4 h-4 accent-[var(--primary)]" />
                         <span className="text-sm font-arabic-body text-[var(--text)]">{t("show_phone")}</span>
                     </label>
 
@@ -2397,13 +2631,13 @@ export default function PostListing() {
                         };
                         const dial = DIAL_BY_CC[activeCountryCode] || "+966";
                         const ph = PLACEHOLDER_BY_CC[activeCountryCode] || "+9665XXXXXXXX";
-                        const accountPhone = user?.phone_full || (user?.country_code && user?.phone ? `${DIAL_BY_CC[user.country_code] || ""}${user.phone}` : "");
-                        const canUseAccountPhone = Boolean(user?.phone_verified && accountPhone);
+                        const accountPhone = safePhone(user && user.phone_full) || (user && user.country_code && user.phone ? `${DIAL_BY_CC[user.country_code] || ""}${user.phone}` : "");
+                        const canUseAccountPhone = Boolean(user && user.phone_verified === true && accountPhone);
                         // Source is explicit state; switching source never
                         // erases the custom number (closure item 12).
-                        const useAccountPhone = () => { if (canUseAccountPhone) setForm({ ...form, contact_phone_source: "account" }); };
-                        const useOtherPhone = () => setForm({ ...form, contact_phone_source: "custom",
-                            contact_phone: form.contact_phone || dial + " " });
+                        const useAccountPhone = () => { if (canUseAccountPhone) setForm((f) => ({ ...f, contact_phone_source: "account" })); };
+                        const useOtherPhone = () => setForm((f) => ({ ...f, contact_phone_source: "custom",
+                            contact_phone: f.contact_phone || dial + " " }));
                         const usingOther = form.contact_phone_source === "custom";
                         return (
                             <div>
@@ -2438,9 +2672,9 @@ export default function PostListing() {
                                             aria-label={tr("مفتاح الدولة")} aria-label={tr("مفتاح الدولة")} aria-label={tr("مفتاح الدولة")} data-testid="contact-phone-dial-select"
                                             value={(form.contact_phone || "").split(" ")[0] || dial}
                                             onChange={(e) => {
-                                                const newDial = e.target.value;
+                                                const newDial = Object.values(DIAL_BY_CC).includes(e && e.target ? e.target.value : "") ? e.target.value : dial;
                                                 const rest = (form.contact_phone || "").split(" ").slice(1).join(" ");
-                                                setForm({ ...form, contact_phone: `${newDial} ${rest}`.trim() });
+                                                setForm((f) => ({ ...f, contact_phone: `${newDial} ${safeStr(rest, 20).replace(/[^\d]/g, "")}`.trim() }));
                                             }}
                                             className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-s-xl px-2 py-3 text-sm font-arabic-body cursor-pointer outline-none focus:border-[var(--primary)]"
                                             dir="ltr"
@@ -2458,7 +2692,7 @@ export default function PostListing() {
                                             value={(form.contact_phone || "").split(" ").slice(1).join(" ")}
                                             onChange={(e) => {
                                                 const d = (form.contact_phone || "").split(" ")[0] || dial;
-                                                setForm({ ...form, contact_phone: `${d} ${e.target.value}`.trim() });
+                                                setForm((f) => ({ ...f, contact_phone: `${Object.values(DIAL_BY_CC).includes(d) ? d : dial} ${safeStr(e && e.target ? e.target.value : "", 20).replace(/[^\d]/g, "")}`.trim() }));
                                             }}
                                             className="flex-1 px-4 py-3 rounded-e-xl bg-[var(--surface-elevated)] border border-s-0 border-[var(--border)] font-arabic-body text-sm outline-none focus:border-[var(--primary)]"
                                         />
@@ -2470,14 +2704,14 @@ export default function PostListing() {
 
                     </>)}
                     {(disclosureRequired(form.category, form.subcategory,
-                        form.custom_fields?.post_type || form.post_type)
-                        || form.defects_declaration?.status) && (
+                        form.custom_fields.post_type || form.post_type)
+                        || form.defects_declaration && form.defects_declaration.status) && (
                         <div className="mt-4">
                             <DisclosureField category={form.category}
                                 declaration={form.defects_declaration}
                                 error={fieldErrors.disclosure}
                                 onChange={(d) => setForm((f) => ({
-                                    ...f, defects_declaration: d }))} />
+                                    ...f, defects_declaration: cleanDefects(d) }))} />
                         </div>
                     )}
                     {/* Final sweep A: listing mode — standard /
@@ -2486,15 +2720,15 @@ export default function PostListing() {
                         auctions stay standard. */}
                                         {!["jobs", "services", "auctions"].includes(form.category) && (
                         <button type="button" data-testid="price-more-toggle"
-                            aria-expanded={priceMoreOpen || (form.listing_mode && form.listing_mode !== "standard") || !!form.min_offer_amount || !!form.short_video?.enabled}
-                            onClick={() => setPriceMoreOpen((v) => !v)}
+                            aria-expanded={priceMoreOpen || form.listing_mode !== "standard" || Boolean(form.min_offer_amount) || Boolean(form.short_video && form.short_video.enabled)}
+                            onClick={() => setPriceMoreOpen((v) => v !== true)}
                             className="mt-4 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
-                            <ChevronDown className={`w-4 h-4 transition-transform ${(priceMoreOpen || (form.listing_mode && form.listing_mode !== "standard") || !!form.min_offer_amount || !!form.short_video?.enabled) ? "rotate-180" : ""}`} />
+                            <ChevronDown className={`w-4 h-4 transition-transform ${(priceMoreOpen || form.listing_mode !== "standard" || Boolean(form.min_offer_amount) || Boolean(form.short_video && form.short_video.enabled)) ? "rotate-180" : ""}`} />
                             {tr("خيارات إضافية")} — {tr("مقايضة / إيجار / حد أدنى للعروض / فيديو قصير")}
                         </button>
                     )}
 {!["jobs", "services", "auctions"].includes(form.category)
-                        && (priceMoreOpen || (form.listing_mode && form.listing_mode !== "standard") || !!form.min_offer_amount || !!form.short_video?.enabled) && (
+                        && (priceMoreOpen || form.listing_mode !== "standard" || Boolean(form.min_offer_amount) || Boolean(form.short_video && form.short_video.enabled)) && (
                         <div data-testid="price-more-panel" className="mt-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
                             <label className="block text-sm font-black text-[var(--text)] mb-2">
                                 {tr("نوع الإعلان")}
@@ -2539,7 +2773,7 @@ export default function PostListing() {
                                     <label className="block text-sm font-bold text-[var(--text)] sm:col-span-2">
                                         {tr("أريد بدلًا — الوصف")}
                                         <input aria-label={tr("مثال: دراجة هوائية بحالة ممتازة")} required maxLength={200} value={form.barter?.want_text || ""}
-                                            onChange={(e) => setForm((f) => ({ ...f, barter: { ...f.barter, want_text: e.target.value } }))}
+                                            onChange={(e) => setForm((f) => ({ ...f, barter: { ...f.barter, want_text: safeStr(e && e.target ? e.target.value : "", 500) } }))}
                                             placeholder={tr("مثال: دراجة هوائية بحالة ممتازة")}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                     </label>
@@ -2553,25 +2787,25 @@ export default function PostListing() {
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("أقل مدة (أيام)")}
                                         <input type="number" min="1" max="30" value={form.rental_terms?.min_days ?? 1}
-                                            onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, min_days: Number(e.target.value) } }))}
+                                            onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, min_days: safeInt(e && e.target ? e.target.value : 0, 30) } }))}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                     </label>
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("أقصى مدة (أيام)")}
                                         <input type="number" min="1" max="90" value={form.rental_terms?.max_days ?? 30}
-                                            onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, max_days: Number(e.target.value) } }))}
+                                            onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, max_days: safeInt(e && e.target ? e.target.value : 0, 365) } }))}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                     </label>
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("تأمين معلن (اختياري)")}
                                         <input type="number" min="0" value={form.rental_terms?.deposit_amount ?? ""}
-                                            onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, deposit_amount: e.target.value === "" ? null : Number(e.target.value) } }))}
+                                            onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, deposit_amount: !e || !e.target || e.target.value === "" ? null : (strictPrice(e.target.value) ? Number(strictPrice(e.target.value)) : null) } }))}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                     </label>
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("صور حالة مطلوبة")}
                                         <input type="number" min="1" max="10" value={form.rental_terms?.min_condition_photos ?? 3}
-                                            onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, min_condition_photos: Number(e.target.value) } }))}
+                                            onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, min_condition_photos: safeInt(e && e.target ? e.target.value : 0, 20) } }))}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                     </label>
                                     <p className="text-xs text-[var(--text-muted)] col-span-2 sm:col-span-4">
@@ -2592,7 +2826,7 @@ export default function PostListing() {
                                         {tr("الحد الأدنى للعروض (اختياري)")}
                                         <input aria-label={tr("العروض الأقل تُرفض تلقائيًا")} type="number" min="0"
                                             value={form.min_offer_amount ?? ""}
-                                            onChange={(e) => setForm((f) => ({ ...f, min_offer_amount: e.target.value }))}
+                                            onChange={(e) => setForm((f) => ({ ...f, min_offer_amount: safeStr(e && e.target ? e.target.value : "", 64) }))}
                                             placeholder={tr("العروض الأقل تُرفض تلقائيًا")}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                     </label>
@@ -2611,7 +2845,7 @@ export default function PostListing() {
                                 <label className="block text-sm font-bold text-[var(--text)] mt-2">
                                     {tr("مدة الفيديو بالثواني")}
                                     <input type="number" min="1" max="90" value={form.short_video.duration_seconds ?? 30}
-                                        onChange={(e) => setForm((f) => ({ ...f, short_video: { ...f.short_video, duration_seconds: Number(e.target.value) } }))}
+                                        onChange={(e) => setForm((f) => ({ ...f, short_video: { ...f.short_video, duration_seconds: safeInt(e && e.target ? e.target.value : 0, 600) } }))}
                                         className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                 </label>
                             )}
@@ -2651,7 +2885,7 @@ export default function PostListing() {
                             </ul>
                         )}
                         <button type="button" data-testid="readiness-more-toggle" aria-expanded={readinessMoreOpen}
-                            onClick={() => setReadinessMoreOpen((v) => !v)}
+                            onClick={() => setReadinessMoreOpen((v) => v !== true)}
                             className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
                             <ChevronDown className={`w-4 h-4 transition-transform ${readinessMoreOpen ? "rotate-180" : ""}`} />
                             {tr("تفاصيل الظهور والجودة والمخاطر")}
@@ -2672,10 +2906,10 @@ export default function PostListing() {
                         <QualityScorePanel countryCode={activeCountryCode} draft={{
                             title: form.title || "",
                             description: form.description || "",
-                            price: form.price ? Number(form.price) : null,
+                            price: strictPrice(form.price) ? Number(strictPrice(form.price)) : null,
                             category: form.category || "",
                             subcategory: form.subcategory || undefined,
-                            custom_fields: form.custom_fields || {},
+                            custom_fields: cleanCfForm(form.custom_fields, true),
                             images: form.images || [],
                             city: form.city || undefined,
                             district: form.district || undefined,
@@ -2687,7 +2921,7 @@ export default function PostListing() {
                         <RiskPreviewPanel countryCode={activeCountryCode} draft={{
                             title: form.title || "",
                             description: form.description || "",
-                            price: form.price ? Number(form.price) : null,
+                            price: strictPrice(form.price) ? Number(strictPrice(form.price)) : null,
                             category: form.category || "",
                             subcategory: form.subcategory || undefined,
                             city: form.city || undefined,
@@ -2703,7 +2937,7 @@ export default function PostListing() {
                             ...(editId ? { listing_id: editId } : {}),
                         }} />
                         </>)}
-                        <button type="button" data-testid="preview-toggle" onClick={() => setShowPreview((v) => !v)} className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                        <button type="button" data-testid="preview-toggle" onClick={() => setShowPreview((v) => v !== true)} className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
                             <Eye className="w-3.5 h-3.5" /> {showPreview ? tr("إخفاء المعاينة") : tr("معاينة الإعلان قبل النشر")}
                         </button>
                         {showPreview && (
@@ -2721,11 +2955,11 @@ export default function PostListing() {
                                                 : tr("الراتب عند التواصل"))
                                             : form.category === "services"
                                             ? (form.custom_fields?.rate
-                                                ? `${Number(form.custom_fields.rate).toLocaleString()} ${country?.currency || ""}`
+                                                ? `${(strictPrice(form.custom_fields.rate) ? Number(strictPrice(form.custom_fields.rate)) : 0).toLocaleString()} ${(country && country.currency) || ""}`
                                                 : tr("الأجر عند التواصل"))
                                             : priceMode === "free" ? tr("مجاني")
                                             : priceMode === "on_request" ? tr("السعر عند التواصل")
-                                            : form.price ? `${Number(form.price).toLocaleString()} ${country?.currency || form.currency}${priceMode === "negotiable" ? ` (${tr("قابل للتفاوض")})` : ""}`
+                                            : strictPrice(form.price) ? `${Number(strictPrice(form.price)).toLocaleString()} ${(country && country.currency) || form.currency}${priceMode === "negotiable" ? ` (${tr("قابل للتفاوض")})` : ""}`
                                             : tr("السعر مطلوب")}
                                     </div>
                                     <p className="text-sm font-arabic-body text-[var(--text-muted)] line-clamp-3">{form.description}</p>
@@ -2778,7 +3012,7 @@ export default function PostListing() {
 }
 
 function ClickHandler({ onClick }) {
-    useMapEvents({ click: (e) => onClick(e.latlng) });
+    useMapEvents({ click: (e) => { try { if (typeof onClick === "function") onClick(e && e.latlng ? e.latlng : null); } catch (_) {} } });
     return null;
 }
 
