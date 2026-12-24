@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import api from "../api";
 import { colors, radius } from "../theme";
@@ -95,6 +95,7 @@ export default function MyListingPickerMobile(props = {}) {
     try { auth = useAuth(); } catch (_) { auth = null; }
     const user = field(auth, "user");
     const [mine, setMine] = useState([]);
+    const pressRef = useRef({ id: null, at: 0 });
     useEffect(() => {
         if (!user) { setMine([]); return undefined; }
         let alive = true;
@@ -110,11 +111,15 @@ export default function MyListingPickerMobile(props = {}) {
         }
         Promise.resolve(request).then((response) => {
             if (!alive) return;
-            setMine(listingPickerRowsOf(response && response.data));
+            setMine(listingPickerRowsOf(field(response, "data")));
         }).catch(() => { if (alive) setMine([]); });
         return () => { alive = false; };
     }, [countryCode, user]);
     const pressListing = (id) => {
+        const now = Date.now();
+        const last = pressRef.current;
+        if (last.id === id && now - last.at < 600) return; // double-tap guard
+        pressRef.current = { id, at: now };
         try {
             if (typeof onChange === "function") onChange(id);
         } catch (_) {}
@@ -130,6 +135,7 @@ export default function MyListingPickerMobile(props = {}) {
                     <TouchableOpacity key={l.id}
                         accessibilityRole="button"
                         accessibilityLabel={l.title}
+                        accessibilityState={{ selected }}
                         onPress={() => pressListing(l.id)}
                         style={[s.chip, selected && s.chipActive]}>
                         <Text style={[s.chipText,
@@ -145,16 +151,21 @@ export default function MyListingPickerMobile(props = {}) {
     );
 }
 
+const colorOf = (key, fallback) =>
+    typeof colors?.[key] === "string" && colors[key] ? colors[key] : fallback;
+const pillRadius = typeof radius?.pill === "number"
+    && Number.isFinite(radius.pill) && radius.pill > 0 ? radius.pill : 999;
+
 const s = StyleSheet.create({
-    label: { fontSize: 12, fontWeight: "800", color: colors.textMuted, marginBottom: 6 },
+    label: { fontSize: 12, fontWeight: "800", color: colorOf("textMuted", "#64748B"), marginBottom: 6 },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 },
     chip: {
         minHeight: 44, justifyContent: "center", paddingHorizontal: 12,
-        borderRadius: radius.pill || 999, borderWidth: 1,
-        borderColor: colors.border, backgroundColor: colors.surfaceElevated || colors.surface,
+        borderRadius: pillRadius, borderWidth: 1,
+        borderColor: colorOf("border", "#E2E8F0"), backgroundColor: colorOf("surfaceElevated", colorOf("surface", "#FFFFFF")),
         maxWidth: "100%",
     },
-    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-    chipText: { fontSize: 12, fontWeight: "700", color: colors.text },
-    chipTextActive: { color: colors.primaryFg || "#fff" },
+    chipActive: { backgroundColor: colorOf("primary", "#0F766E"), borderColor: colorOf("primary", "#0F766E") },
+    chipText: { fontSize: 12, fontWeight: "700", color: colorOf("text", "#0F172A") },
+    chipTextActive: { color: colorOf("primaryFg", "#fff") },
 });

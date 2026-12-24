@@ -4,7 +4,7 @@
 // collections, trade-ins, showcase/scheduled renew, multi-location
 // search, share-pack and entity lookup — full mirror of the web hub
 // (Axis D parity; same endpoints, same labels).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet,
 } from "react-native";
@@ -14,11 +14,96 @@ import { useCountry } from "../CountryContext";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import MyListingPickerMobile from "../components/MyListingPickerMobile";
+function field(obj, key) {
+  try { return obj?.[key]; } catch (_) { return undefined; }
+}
+function recordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function plainCopyOf(v) {
+  const rec = recordOf(v);
+  const out = {};
+  let keys = [];
+  try { keys = Object.keys(rec).slice(0, 200); } catch (_) { keys = []; }
+  for (const key of keys) out[key] = field(rec, key);
+  return out;
+}
+function safeHookValue(fn) {
+  try { return fn(); } catch (_) { return null; }
+}
+function textOf(v, max = 500) {
+  if (typeof v === "string") return v.slice(0, max);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
+  return "";
+}
+function idOf(v) {
+  return textOf(v, 200).trim();
+}
+function rowsOf(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const row of v.slice(0, 500)) {
+    if (row && typeof row === "object" && !Array.isArray(row)) out.push(plainCopyOf(row));
+  }
+  return out;
+}
+function itemsOf(data) {
+  const direct = rowsOf(data);
+  return direct.length || Array.isArray(data) ? direct : rowsOf(field(data, "items"));
+}
+function finiteOf(v, fallback = 0) {
+  try {
+    const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(num) ? num : fallback;
+  } catch (_) { return fallback; }
+}
+function numberTextOf(v) {
+  return finiteOf(v, 0).toLocaleString("en-US");
+}
+function errorTextOf(err, fallback) {
+  try {
+    const detail = field(field(field(err, "response"), "data"), "detail");
+    const formatted = typeof formatApiError === "function" ? formatApiError(detail) : textOf(detail);
+    return textOf(formatted) || fallback;
+  } catch (_) { return fallback; }
+}
+function navigateOf(nav, route, params) {
+  try {
+    const navigate = field(nav, "navigate");
+    if (typeof navigate === "function") navigate(route, params);
+  } catch (_) {}
+}
+function useSafeT() {
+  const tRaw = field(safeHookValue(useI18n), "t");
+  return useCallback((v) => {
+    try {
+      const r = typeof tRaw === "function" ? tRaw(v) : v;
+      return typeof r === "string" && r ? r.slice(0, 500) : v;
+    } catch (_) { return v; }
+  }, [tRaw]);
+}
+function safeUserOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? plainCopyOf(v) : null;
+}
+
+const safeColors = plainCopyOf(colors);
+const shadowCard = recordOf(field(shadow, "card"));
+
 
 export function ReauditGapsScreen() {
-    const { t } = useI18n();
-    const { country } = useCountry();
-    const { user } = useAuth();
+    const t = useSafeT();
+    const country = textOf(field(safeHookValue(useCountry), "country"), 20);
+    const user = safeUserOf(field(safeHookValue(useAuth), "user"));
+    const userId = idOf(field(user, "id"));
+    const aliveRef = useRef(true);
+    const loadSeqRef = useRef(0);
+    const busyRef = useRef(new Set());
+    useEffect(() => () => { aliveRef.current = false; }, []);
+    const once = async (key, fn) => {
+        if (busyRef.current.has(key)) return; // double-tap action guard
+        busyRef.current.add(key);
+        try { await fn(); } catch (_) {} finally { busyRef.current.delete(key); }
+    };
     const [error, setError] = useState("");
     const [calc, setCalc] = useState({ price: "", down_payment: "", months: "12", annual_rate_pct: "" });
     const [calcOut, setCalcOut] = useState(null);
@@ -40,261 +125,303 @@ export function ReauditGapsScreen() {
     const [entity, setEntity] = useState(null);
 
     const load = useCallback(async () => {
-        const [tr2, a, col, ti, ar] = await Promise.all([
+        const seq = ++loadSeqRef.current;
+        const current = () => aliveRef.current && loadSeqRef.current === seq;
+        const results = await Promise.all([
             api.get("/market/price-trend", { params: { country_code: country, months: 12 } }).catch(() => null),
             user ? api.get("/seller/analytics", { params: { days: 30 } }).catch(() => null) : null,
             user ? api.get("/collections/mine").catch(() => null) : null,
             user ? api.get("/seller/trade-ins").catch(() => null) : null,
             user ? api.get("/seller/auto-reply").catch(() => null) : null,
         ]);
-        if (tr2) setTrend(tr2.data);
-        if (a) setAnalytics(a.data);
-        if (col) setCollections(col.data.items || []);
-        if (ti) setTradeIns(ti.data.items || []);
-        if (ar) setAutoReply({ enabled: !!ar.data.enabled, template: ar.data.template || "" });
+        if (!current()) return;
+        const dataOf = (r) => field(plainCopyOf(r), "data");
+        const [tr2, a, col, ti, ar] = Array.isArray(results) ? results : [];
+        if (tr2) setTrend(plainCopyOf(dataOf(tr2)));
+        if (a) setAnalytics(plainCopyOf(dataOf(a)));
+        if (col) setCollections(itemsOf(dataOf(col)));
+        if (ti) setTradeIns(itemsOf(dataOf(ti)));
+        if (ar) {
+            const reply = plainCopyOf(dataOf(ar));
+            setAutoReply({ enabled: !!field(reply, "enabled"), template: textOf(field(reply, "template"), 1000) });
+        }
     }, [country, user]);
     useEffect(() => { load(); }, [load]);
 
     const runCalc = async () => {
-        setError("");
+        const calcSafe = plainCopyOf(calc);
+        const price = finiteOf(textOf(field(calcSafe, "price"), 30).trim(), NaN);
+        const downPayment = finiteOf(textOf(field(calcSafe, "down_payment"), 30).trim() || "0", NaN);
+        const months = finiteOf(textOf(field(calcSafe, "months"), 10).trim(), NaN);
+        const rate = finiteOf(textOf(field(calcSafe, "annual_rate_pct"), 10).trim() || "0", NaN);
+        if (!Number.isFinite(price) || price < 0 || !Number.isFinite(downPayment) || downPayment < 0
+            || !Number.isFinite(months) || months < 1 || months > 600
+            || !Number.isFinite(rate) || rate < 0 || rate > 1000) {
+            if (aliveRef.current) setError(t("أدخل أرقامًا صحيحة للحاسبة"));
+            return;
+        }
+        if (aliveRef.current) setError("");
         try {
             const r = await api.post("/tools/finance-calculator", {
-                price: Number(calc.price),
-                down_payment: Number(calc.down_payment || 0),
-                months: Number(calc.months),
-                annual_rate_pct: Number(calc.annual_rate_pct || 0),
-                fees: 0,
+                price, down_payment: downPayment,
+                months: Math.floor(months), annual_rate_pct: rate, fees: 0,
             });
-            setCalcOut(r.data);
+            if (aliveRef.current) setCalcOut(plainCopyOf(field(plainCopyOf(r), "data")));
         } catch (e) {
-            setError(formatApiError(e.response?.data?.detail) || t("تعذر تنفيذ الإجراء"));
+            if (aliveRef.current) setError(errorTextOf(e, t("تعذر تنفيذ الإجراء")));
         }
     };
 
-    const fail = (e) => setError(formatApiError(e.response?.data?.detail) || t("تعذر تنفيذ الإجراء"));
+    const fail = (e) => { if (aliveRef.current) setError(errorTextOf(e, t("تعذر تنفيذ الإجراء"))); };
     const bulkPreview = async () => {
         setError(""); setNotice("");
-        try { const r = await api.post("/seller/bulk-import/preview", { csv_text: csv, country_code: country }); setPreview(r.data); }
+        try { const r = await api.post("/seller/bulk-import/preview", { csv_text: textOf(csv, 50000), country_code: country }); if (aliveRef.current) setPreview(plainCopyOf(field(plainCopyOf(r), "data"))); }
         catch (e) { fail(e); }
     };
     const bulkCommit = async () => {
         setError("");
         try {
-            const r = await api.post("/seller/bulk-import/commit", { csv_text: csv, country_code: country });
-            setNotice(`${t("تم الاستيراد")}: ${r.data.created} / ${r.data.updated} / ${r.data.deleted}`);
-            setPreview(null);
+            const r = await api.post("/seller/bulk-import/commit", { csv_text: textOf(csv, 50000), country_code: country });
+            const result = plainCopyOf(field(plainCopyOf(r), "data"));
+            if (aliveRef.current) {
+                setNotice(`${t("تم الاستيراد")}: ${numberTextOf(field(result, "created"))} / ${numberTextOf(field(result, "updated"))} / ${numberTextOf(field(result, "deleted"))}`);
+                setPreview(null);
+            }
         } catch (e) { fail(e); }
     };
     const saveAutoReply = async () => {
         setError("");
-        try { await api.put("/seller/auto-reply", autoReply); setNotice(t("تم حفظ الرد الآلي")); }
+        try { await api.put("/seller/auto-reply", { enabled: !!field(plainCopyOf(autoReply), "enabled"), template: textOf(field(plainCopyOf(autoReply), "template"), 1000) }); if (aliveRef.current) setNotice(t("تم حفظ الرد الآلي")); }
         catch (e) { fail(e); }
     };
     const previewReply = async () => {
         setError("");
-        try { const r = await api.post("/seller/auto-reply/preview", autoReply); setNotice(r.data.preview || ""); }
+        try { const r = await api.post("/seller/auto-reply/preview", { enabled: !!field(plainCopyOf(autoReply), "enabled"), template: textOf(field(plainCopyOf(autoReply), "template"), 1000) }); if (aliveRef.current) setNotice(textOf(field(plainCopyOf(field(plainCopyOf(r), "data")), "preview"), 1000)); }
         catch (e) { fail(e); }
     };
     const saveTiers = async () => {
         setError("");
         const body = {};
-        Object.entries(tiers).forEach(([k, v]) => { if (v !== "") body[k] = Number(v); });
-        try { await api.put("/seller/bundle-preset", { tiers: body, country_code: country }); setNotice(t("تم حفظ خصم الحزمة")); }
+        Object.entries(plainCopyOf(tiers)).forEach(([k, v]) => {
+            const num = finiteOf(textOf(v, 10).trim(), NaN);
+            if (textOf(v, 10).trim() !== "" && Number.isFinite(num) && num >= 0 && num <= 100) body[k] = num;
+        });
+        try { await api.put("/seller/bundle-preset", { tiers: body, country_code: country }); if (aliveRef.current) setNotice(t("تم حفظ خصم الحزمة")); }
         catch (e) { fail(e); }
     };
     const createCollection = async () => {
         setError("");
         try {
-            await api.post("/collections", { title: collectionTitle, listing_ids: [], country_code: country });
-            setCollectionTitle(""); load();
+            const title = textOf(collectionTitle, 200).trim();
+            if (!title) { if (aliveRef.current) setError(t("أدخل اسم المجموعة")); return; }
+            await api.post("/collections", { title, listing_ids: [], country_code: country });
+            if (aliveRef.current) setCollectionTitle("");
+            load();
         } catch (e) { fail(e); }
     };
     const joinCollection = async (id) => {
         setError("");
         try {
-            await api.post(`/collections/${id}/join`, {});
-            await api.post(`/collections/${id}/items`, { listing_id: listingId });
+            const collectionId = idOf(id);
+            const targetListingId = idOf(listingId);
+            if (!collectionId || !targetListingId) { if (aliveRef.current) setError(t("اختر إعلانًا أولاً")); return; } // empty-id: no fetch
+            await api.post(`/collections/${encodeURIComponent(collectionId)}/join`, {});
+            await api.post(`/collections/${encodeURIComponent(collectionId)}/items`, { listing_id: targetListingId });
             load();
         } catch (e) { fail(e); }
     };
     const searchPlaces = async () => {
         setError("");
         try {
-            const r = await api.get("/search/multi-location", { params: { locations: places, country_code: country } });
-            setPlaceResults(r.data.items || []);
+            const locations = textOf(places, 500).trim();
+            if (!locations) { if (aliveRef.current) setPlaceResults([]); return; }
+            const r = await api.get("/search/multi-location", { params: { locations, country_code: country } });
+            if (aliveRef.current) setPlaceResults(itemsOf(field(plainCopyOf(r), "data")));
         } catch (e) { fail(e); }
     };
     const loadSharePack = async () => {
         setError("");
         try {
-            const r = await api.get(`/listings/${listingId}/share-pack`, { params: { country_code: country } });
-            setSharePack(r.data);
+            const targetId = idOf(listingId);
+            if (!targetId) { if (aliveRef.current) setError(t("اختر إعلانًا أولاً")); return; } // empty-id: no fetch
+            const r = await api.get(`/listings/${encodeURIComponent(targetId)}/share-pack`, { params: { country_code: country } });
+            if (aliveRef.current) setSharePack(plainCopyOf(field(plainCopyOf(r), "data")));
         } catch (e) { fail(e); }
     };
     const tradeIn = async () => {
         setError("");
         try {
-            await api.post(`/listings/${listingId}/trade-in`, { trade_in_value: 0, trade_in_title: t("طلبات الاستبدال"), country_code: country });
-            setNotice(t("طلبات الاستبدال"));
+            const targetId = idOf(listingId);
+            if (!targetId) { if (aliveRef.current) setError(t("اختر إعلانًا أولاً")); return; }
+            await api.post(`/listings/${encodeURIComponent(targetId)}/trade-in`, { trade_in_value: 0, trade_in_title: t("طلبات الاستبدال"), country_code: country });
+            if (aliveRef.current) setNotice(t("طلبات الاستبدال"));
         } catch (e) { fail(e); }
     };
     const showcase = async () => {
         setError("");
         try {
-            await api.post("/seller/showcase", { listing_ids: [listingId], idempotency_key: `showcase-${listingId}-${Date.now()}` });
-            setNotice(t("أدوات البائع والبحث"));
+            const targetId = idOf(listingId);
+            if (!targetId) { if (aliveRef.current) setError(t("اختر إعلانًا أولاً")); return; }
+            await api.post("/seller/showcase", { listing_ids: [targetId], idempotency_key: `showcase-${targetId}-${Date.now()}` });
+            if (aliveRef.current) setNotice(t("أدوات البائع والبحث"));
         } catch (e) { fail(e); }
     };
     const scheduleRenew = async () => {
         setError("");
         try {
-            await api.post("/seller/scheduled-renew", { listing_id: listingId, run_at: new Date(Date.now() + 86400000).toISOString() });
-            setNotice(t("أدوات البائع والبحث"));
+            const targetId = idOf(listingId);
+            if (!targetId) { if (aliveRef.current) setError(t("اختر إعلانًا أولاً")); return; }
+            await api.post("/seller/scheduled-renew", { listing_id: targetId, run_at: new Date(Date.now() + 86400000).toISOString() });
+            if (aliveRef.current) setNotice(t("أدوات البائع والبحث"));
         } catch (e) { fail(e); }
     };
     const loadEntity = async () => {
         setError("");
         try {
-            const slug = entityName.trim().replace(/\s+/g, "-");
+            const slug = textOf(entityName, 200).trim().replace(/\s+/g, "-");
+            if (!slug) { if (aliveRef.current) setError(t("أدخل اسمًا للبحث")); return; } // empty slug: no fetch
             const kind = "compound";
-            const r = await api.get(`/entities/${kind}/${slug}`, { params: { country_code: country } });
-            setEntity(r.data);
-            const preset = user ? await api.get(`/sellers/${user.id}/bundle-preset`, { params: { country_code: country } }).catch(() => null) : null;
-            if (preset?.data?.tiers) setTiers({ 2: preset.data.tiers["2"] || "", 3: preset.data.tiers["3"] || "", 5: preset.data.tiers["5"] || "" });
+            const r = await api.get(`/entities/${kind}/${encodeURIComponent(slug)}`, { params: { country_code: country } });
+            if (aliveRef.current) setEntity(plainCopyOf(field(plainCopyOf(r), "data")));
+            const preset = userId ? await api.get(`/sellers/${encodeURIComponent(userId)}/bundle-preset`, { params: { country_code: country } }).catch(() => null) : null;
+            const presetTiers = plainCopyOf(field(plainCopyOf(field(plainCopyOf(preset), "data")), "tiers"));
+            if (aliveRef.current && Object.keys(presetTiers).length) {
+                setTiers({ 2: textOf(field(presetTiers, "2"), 10), 3: textOf(field(presetTiers, "3"), 10), 5: textOf(field(presetTiers, "5"), 10) });
+            }
         } catch (e) { fail(e); }
     };
 
     return (
         <ScrollView style={s.wrap} contentContainerStyle={s.content}>
-            {!!error && <Text style={s.error}>{error}</Text>}
-            {!!notice && <Text style={s.notice}>{notice}</Text>}
+            {!!error && <Text accessibilityLiveRegion="polite" style={s.error}>{textOf(error, 500)}</Text>}
+            {!!notice && <Text accessibilityLiveRegion="polite" style={s.notice}>{textOf(notice, 1000)}</Text>}
             {user ? (
-                <View style={[s.section, shadow.card]} testID="bulk-import">
+                <View style={[s.section, shadowCard]} testID="bulk-import">
                     <Text style={s.title}>{t("استيراد إعلانات جماعي للمعارض")}</Text>
                     <Text style={s.muted}>{t("الصق CSV بعناوين: external_id,title,description,price,category,city — المعاينة قبل النشر، وكل صف يمر ببوابات الإشراف")}</Text>
-                    <TextInput accessibilityLabel={t("استيراد إعلانات جماعي للمعارض")} style={s.input} multiline value={csv} onChangeText={setCsv} />
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={bulkPreview}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تنفيذ الاستيراد")} style={[s.btn, !preview && s.disabled]} disabled={!preview} onPress={bulkCommit}><Text style={s.btnText}>{t("تنفيذ الاستيراد")}</Text></TouchableOpacity>
-                    {preview ? <Text style={s.body}>{t("صفوف صالحة")}: {preview.valid} / {preview.total}{preview.invalid ? ` — ${t("غير صالحة")}: ${preview.invalid}` : ""}</Text> : null}
+                    <TextInput accessibilityLabel={t("استيراد إعلانات جماعي للمعارض")} style={s.input} multiline value={csv} onChangeText={(v) => setCsv(textOf(v, 50000))} />
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={() => once("bulkPreview", bulkPreview)}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تنفيذ الاستيراد")} style={[s.btn, !preview && s.disabled]} disabled={!preview} onPress={() => once("bulkCommit", bulkCommit)}><Text style={s.btnText}>{t("تنفيذ الاستيراد")}</Text></TouchableOpacity>
+                    {preview ? <Text style={s.body}>{t("صفوف صالحة")}: {numberTextOf(field(plainCopyOf(preview), "valid"))} / {numberTextOf(field(plainCopyOf(preview), "total"))}{finiteOf(field(plainCopyOf(preview), "invalid"), 0) ? ` — ${t("غير صالحة")}: ${numberTextOf(field(plainCopyOf(preview), "invalid"))}` : ""}</Text> : null}
                 </View>
             ) : null}
-            <View style={[s.section, shadow.card]} testID="finance-calc">
+            <View style={[s.section, shadowCard]} testID="finance-calc">
                 <Text style={s.title}>{t("حاسبة تمويل توضيحية")}</Text>
                 <TextInput accessibilityLabel={t("السعر")} style={s.input} keyboardType="numeric"
-                    placeholder={t("السعر")} value={calc.price}
-                    onChangeText={(v) => setCalc({ ...calc, price: v })} />
+                    placeholder={t("السعر")} value={textOf(field(plainCopyOf(calc), "price"), 30)}
+                    onChangeText={(v) => setCalc((prev) => ({ ...plainCopyOf(prev), price: textOf(v, 30) }))} />
                 <TextInput accessibilityLabel={t("الدفعة الأولى")} style={s.input} keyboardType="numeric"
-                    placeholder={t("الدفعة الأولى")} value={calc.down_payment}
-                    onChangeText={(v) => setCalc({ ...calc, down_payment: v })} />
+                    placeholder={t("الدفعة الأولى")} value={textOf(field(plainCopyOf(calc), "down_payment"), 30)}
+                    onChangeText={(v) => setCalc((prev) => ({ ...plainCopyOf(prev), down_payment: textOf(v, 30) }))} />
                 <TextInput accessibilityLabel={t("عدد الأشهر")} style={s.input} keyboardType="numeric"
-                    placeholder={t("عدد الأشهر")} value={calc.months}
-                    onChangeText={(v) => setCalc({ ...calc, months: v })} />
+                    placeholder={t("عدد الأشهر")} value={textOf(field(plainCopyOf(calc), "months"), 30)}
+                    onChangeText={(v) => setCalc((prev) => ({ ...plainCopyOf(prev), months: textOf(v, 30) }))} />
                 <TextInput accessibilityLabel={t("النسبة السنوية")} style={s.input} keyboardType="numeric"
-                    placeholder={t("النسبة السنوية")} value={calc.annual_rate_pct}
-                    onChangeText={(v) => setCalc({ ...calc, annual_rate_pct: v })} />
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("احسب")} style={s.btn} onPress={runCalc}>
+                    placeholder={t("النسبة السنوية")} value={textOf(field(plainCopyOf(calc), "annual_rate_pct"), 30)}
+                    onChangeText={(v) => setCalc((prev) => ({ ...plainCopyOf(prev), annual_rate_pct: textOf(v, 30) }))} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("احسب")} style={s.btn} onPress={() => once("runCalc", runCalc)}>
                     <Text style={s.btnText}>{t("احسب")}</Text>
                 </TouchableOpacity>
                 {calcOut ? (
                     <View>
-                        <Text style={s.body}>{t("القسط الشهري التوضيحي")}: {calcOut.monthly_payment}</Text>
-                        <Text style={s.body}>{t("إجمالي التكلفة التوضيحية")}: {calcOut.total_cost}</Text>
-                        <Text style={s.muted}>{calcOut.label}</Text>
+                        <Text style={s.body}>{t("القسط الشهري التوضيحي")}: {numberTextOf(field(plainCopyOf(calcOut), "monthly_payment"))}</Text>
+                        <Text style={s.body}>{t("إجمالي التكلفة التوضيحية")}: {numberTextOf(field(plainCopyOf(calcOut), "total_cost"))}</Text>
+                        <Text style={s.muted}>{textOf(field(plainCopyOf(calcOut), "label"), 500)}</Text>
                     </View>
                 ) : null}
             </View>
 
-            <View style={[s.section, shadow.card]} testID="price-trend">
+            <View style={[s.section, shadowCard]} testID="price-trend">
                 <Text style={s.title}>{t("اتجاهات الأسعار")}</Text>
-                {(trend?.series || []).map((p) => (
-                    <Text key={p.month} style={s.body}>
-                        {p.month}: {p.gated ? t("بيانات غير كافية بعد") : p.median_price} ({p.sample_size})
+                {rowsOf(field(plainCopyOf(trend), "series")).map((point, pointIndex) => (
+                    <Text key={textOf(field(point, "month"), 50) || `trend-${pointIndex}`} style={s.body}>
+                        {textOf(field(point, "month"), 50)}: {field(point, "gated") ? t("بيانات غير كافية بعد") : numberTextOf(field(point, "median_price"))} ({numberTextOf(field(point, "sample_size"))})
                     </Text>
                 ))}
-                {trend ? <Text style={s.muted}>{trend.label}</Text> : null}
+                {trend ? <Text style={s.muted}>{textOf(field(plainCopyOf(trend), "label"), 500)}</Text> : null}
             </View>
 
             {analytics ? (
-                <View style={[s.section, shadow.card]} testID="seller-analytics">
+                <View style={[s.section, shadowCard]} testID="seller-analytics">
                     <Text style={s.title}>{t("تحليلات البائع")}</Text>
                     <Text style={s.body}>
-                        {t("انطباعات")}: {analytics.totals.impressions} — {t("مشاهدات")}: {analytics.totals.views}
+                        {t("انطباعات")}: {numberTextOf(field(plainCopyOf(field(plainCopyOf(analytics), "totals")), "impressions"))} — {t("مشاهدات")}: {numberTextOf(field(plainCopyOf(field(plainCopyOf(analytics), "totals")), "views"))}
                     </Text>
-                    <Text style={s.muted}>{analytics.note}</Text>
+                    <Text style={s.muted}>{textOf(field(plainCopyOf(analytics), "note"), 500)}</Text>
                 </View>
             ) : null}
 
-            <View style={[s.section, shadow.card]} testID="collections">
+            <View style={[s.section, shadowCard]} testID="collections">
                 <Text style={s.title}>{t("مجموعات مشتركة")}</Text>
-                {collections.map((c) => (
-                    <Text key={c.id} style={s.body}>{c.title} ({(c.listings || []).length})</Text>
+                {rowsOf(collections).map((c, cIndex) => (
+                    <Text key={idOf(field(c, "id")) || `collection-${cIndex}`} style={s.body}>{textOf(field(c, "title"), 300)} ({numberTextOf(Array.isArray(field(c, "listings")) ? field(c, "listings").length : 0)})</Text>
                 ))}
             </View>
 
             {tradeIns.length ? (
-                <View style={[s.section, shadow.card]} testID="trade-ins">
+                <View style={[s.section, shadowCard]} testID="trade-ins">
                     <Text style={s.title}>{t("طلبات الاستبدال")}</Text>
-                    {tradeIns.map((x) => (
-                        <Text key={x.id} style={s.body}>{x.trade_in_title}: {x.estimated_difference}</Text>
+                    {rowsOf(tradeIns).map((x, xIndex) => (
+                        <Text key={idOf(field(x, "id")) || `trade-${xIndex}`} style={s.body}>{textOf(field(x, "trade_in_title"), 300)}: {numberTextOf(field(x, "estimated_difference"))}</Text>
                     ))}
                 </View>
             ) : null}
 
             {user ? (
-                <View style={[s.section, shadow.card]} testID="auto-reply">
+                <View style={[s.section, shadowCard]} testID="auto-reply">
                     <Text style={s.title}>{t("رد آلي بموافقتك")}</Text>
                     <TouchableOpacity accessibilityRole="switch" accessibilityState={{ checked: autoReply.enabled }}
                         accessibilityLabel={t("تفعيل الرد الآلي على سؤال التوفر")}
-                        onPress={() => setAutoReply({ ...autoReply, enabled: !autoReply.enabled })}>
+                        onPress={() => setAutoReply((prev) => ({ enabled: !field(plainCopyOf(prev), "enabled"), template: textOf(field(plainCopyOf(prev), "template"), 1000) }))}>
                         <Text style={s.body}>{autoReply.enabled ? "✓ " : ""}{t("تفعيل الرد الآلي على سؤال التوفر")}</Text>
                     </TouchableOpacity>
-                    <TextInput accessibilityLabel={t("رد آلي بموافقتك")} style={s.input} multiline value={autoReply.template}
+                    <TextInput accessibilityLabel={t("رد آلي بموافقتك")} style={s.input} multiline value={textOf(field(plainCopyOf(autoReply), "template"), 1000)}
                         placeholder={t("نعم، {title} ما زال متاحًا بسعر {price} في {city}")}
-                        onChangeText={(v) => setAutoReply({ ...autoReply, template: v })} />
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} style={s.btn} onPress={saveAutoReply}><Text style={s.btnText}>{t("حفظ")}</Text></TouchableOpacity>
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={previewReply}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                        onChangeText={(v) => setAutoReply((prev) => ({ enabled: !!field(plainCopyOf(prev), "enabled"), template: textOf(v, 1000) }))} />
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} style={s.btn} onPress={() => once("saveAutoReply", saveAutoReply)}><Text style={s.btnText}>{t("حفظ")}</Text></TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={() => once("previewReply", previewReply)}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
                 </View>
             ) : null}
 
             {user ? (
-                <View style={[s.section, shadow.card]} testID="bundle-preset">
+                <View style={[s.section, shadowCard]} testID="bundle-preset">
                     <Text style={s.title}>{t("خصم حزمة معد مسبقًا")}</Text>
                     {[2, 3, 5].map((n) => (
                         <TextInput key={n} accessibilityLabel={`${n}+`} style={s.input} keyboardType="numeric"
-                            placeholder={`${n}+ %`} value={String(tiers[n])}
-                            onChangeText={(v) => setTiers({ ...tiers, [n]: v })} />
+                            placeholder={`${n}+ %`} value={textOf(field(plainCopyOf(tiers), String(n)), 10)}
+                            onChangeText={(v) => setTiers((prev) => ({ ...plainCopyOf(prev), [n]: textOf(v, 10) }))} />
                     ))}
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} style={s.btn} onPress={saveTiers}><Text style={s.btnText}>{t("حفظ")}</Text></TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} style={s.btn} onPress={() => once("saveTiers", saveTiers)}><Text style={s.btnText}>{t("حفظ")}</Text></TouchableOpacity>
                 </View>
             ) : null}
 
             {user ? (
-                <View style={[s.section, shadow.card]} testID="collections-create">
+                <View style={[s.section, shadowCard]} testID="collections-create">
                     <Text style={s.title}>{t("مجموعات مشتركة")}</Text>
                     <TextInput accessibilityLabel={t("مجموعات مشتركة")} style={s.input} value={collectionTitle}
-                        placeholder={t("اسم المجموعة")} onChangeText={setCollectionTitle} />
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء")} style={s.btn} onPress={createCollection}><Text style={s.btnText}>{t("إنشاء")}</Text></TouchableOpacity>
+                        placeholder={t("اسم المجموعة")} onChangeText={(v) => setCollectionTitle(textOf(v, 200))} />
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء")} style={s.btn} onPress={() => once("createCollection", createCollection)}><Text style={s.btnText}>{t("إنشاء")}</Text></TouchableOpacity>
                 </View>
             ) : null}
 
-            <View style={[s.section, shadow.card]} testID="multi-location">
+            <View style={[s.section, shadowCard]} testID="multi-location">
                 <Text style={s.title}>{t("أدوات البائع والبحث")}</Text>
                 <TextInput accessibilityLabel={t("أدوات البائع والبحث")} style={s.input} value={places}
-                    placeholder={t("ابحث عن مدينة...")} onChangeText={setPlaces} />
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={searchPlaces}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
-                {placeResults.map((i) => <Text key={i.id} style={s.body}>{i.title}</Text>)}
-                <MyListingPickerMobile value={listingId} onChange={setListingId} countryCode={country} />
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="QR" style={s.btn} onPress={loadSharePack}><Text style={s.btnText}>QR</Text></TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("طلبات الاستبدال")} style={s.btn} onPress={tradeIn}><Text style={s.btnText}>{t("طلبات الاستبدال")}</Text></TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Showcase" style={s.btn} onPress={showcase}><Text style={s.btnText}>Showcase</Text></TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={scheduleRenew}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
-                {sharePack ? <Text style={s.body}>{sharePack.qr_payload}</Text> : null}
-                <TextInput accessibilityLabel={t("مجموعات مشتركة")} style={s.input} value={entityName} onChangeText={setEntityName} />
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={loadEntity}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
-                {entity ? <Text style={s.body}>{entity.name}: {entity.capsule.listing_count}</Text> : null}
-                {collections.map((c) => (
-                    <TouchableOpacity key={c.id} accessibilityRole="button" accessibilityLabel={c.title} style={s.btn} onPress={() => joinCollection(c.id)}>
-                        <Text style={s.btnText}>{c.title}</Text>
+                    placeholder={t("ابحث عن مدينة...")} onChangeText={(v) => setPlaces(textOf(v, 500))} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={() => once("searchPlaces", searchPlaces)}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                {rowsOf(placeResults).map((i, iIndex) => <Text key={idOf(field(i, "id")) || `place-${iIndex}`} style={s.body}>{textOf(field(i, "title"), 300)}</Text>)}
+                <MyListingPickerMobile value={listingId} onChange={(v) => setListingId(idOf(v))} countryCode={country} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="QR" style={s.btn} onPress={() => once("loadSharePack", loadSharePack)}><Text style={s.btnText}>QR</Text></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("طلبات الاستبدال")} style={s.btn} onPress={() => once("tradeIn", tradeIn)}><Text style={s.btnText}>{t("طلبات الاستبدال")}</Text></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Showcase" style={s.btn} onPress={() => once("showcase", showcase)}><Text style={s.btnText}>Showcase</Text></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={() => once("scheduleRenew", scheduleRenew)}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                {sharePack ? <Text style={s.body}>{textOf(field(plainCopyOf(sharePack), "qr_payload"), 2000)}</Text> : null}
+                <TextInput accessibilityLabel={t("مجموعات مشتركة")} style={s.input} value={entityName} onChangeText={(v) => setEntityName(textOf(v, 200))} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={() => once("loadEntity", loadEntity)}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                {entity ? <Text style={s.body}>{textOf(field(plainCopyOf(entity), "name"), 300)}: {numberTextOf(field(plainCopyOf(field(plainCopyOf(entity), "capsule")), "listing_count"))}</Text> : null}
+                {rowsOf(collections).map((c, cIndex) => (
+                    <TouchableOpacity key={idOf(field(c, "id")) || `join-${cIndex}`} accessibilityRole="button" accessibilityLabel={textOf(field(c, "title"), 300)} accessibilityState={{ disabled: !idOf(field(c, "id")) }} disabled={!idOf(field(c, "id"))} style={s.btn} onPress={() => once(`join-${idOf(field(c, "id"))}`, () => joinCollection(field(c, "id")))}>
+                        <Text style={s.btnText}>{textOf(field(c, "title"), 300)}</Text>
                     </TouchableOpacity>
                 ))}
             </View>
@@ -303,19 +430,19 @@ export function ReauditGapsScreen() {
 }
 
 const s = StyleSheet.create({
-    wrap: { flex: 1, backgroundColor: colors.bg },
+    wrap: { flex: 1, backgroundColor: safeColors.bg },
     content: { padding: 16, gap: 12, paddingBottom: 40 },
-    section: { backgroundColor: colors.surface, borderRadius: 20, padding: 16, gap: 8 },
-    title: { fontSize: 16, fontWeight: "800", color: colors.text },
-    body: { fontSize: 14, color: colors.text },
-    muted: { fontSize: 12, color: colors.textMuted },
+    section: { backgroundColor: safeColors.surface, borderRadius: 20, padding: 16, gap: 8 },
+    title: { fontSize: 16, fontWeight: "800", color: safeColors.text },
+    body: { fontSize: 14, color: safeColors.text },
+    muted: { fontSize: 12, color: safeColors.textMuted },
     error: { fontSize: 14, color: "#DC2626" },
     notice: { fontSize: 14, color: "#15803D" },
     disabled: { opacity: 0.5 },
     input: {
-        borderWidth: 1, borderColor: colors.border, borderRadius: 12,
-        paddingHorizontal: 12, paddingVertical: 10, color: colors.text,
+        borderWidth: 1, borderColor: safeColors.border, borderRadius: 12,
+        paddingHorizontal: 12, paddingVertical: 10, color: safeColors.text,
     },
-    btn: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
+    btn: { backgroundColor: safeColors.primary, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
     btnText: { color: "#fff", fontWeight: "800" },
 });

@@ -5,7 +5,7 @@
 // background blur need native modules not in the bundle, so those dock
 // buttons render disabled with a note instead of faking the feature;
 // TURN status is surfaced, never hidden.
-import React, { useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { RTCView } from "react-native-webrtc";
 import {
@@ -14,6 +14,54 @@ import {
 } from "lucide-react-native";
 import { turnStatus } from "../chatClientState";
 import { useI18n } from "../I18nContext";
+
+function field(obj, key) {
+  try { return obj?.[key]; } catch (_) { return undefined; }
+}
+function recordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function plainCopyOf(v) {
+  const rec = recordOf(v);
+  const out = {};
+  let keys = [];
+  try { keys = Object.keys(rec).slice(0, 200); } catch (_) { keys = []; }
+  for (const key of keys) out[key] = field(rec, key);
+  return out;
+}
+function safeHookValue(fn) {
+  try { return fn(); } catch (_) { return null; }
+}
+function textOf(v, max = 500) {
+  if (typeof v === "string") return v.slice(0, max);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
+  return "";
+}
+function idOf(v) {
+  const s = textOf(v, 200).trim();
+  return s || "";
+}
+function rowsOf(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const row of v.slice(0, 500)) {
+    if (row && typeof row === "object" && !Array.isArray(row)) out.push(plainCopyOf(row));
+  }
+  return out;
+}
+function itemsOf(data) {
+  return rowsOf(field(data, "items"));
+}
+function finiteOf(v, fallback = 0) {
+  try {
+    const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(num) ? num : fallback;
+  } catch (_) { return fallback; }
+}
+function numberTextOf(v) {
+  return finiteOf(v, 0).toLocaleString("en-US");
+}
+
 
 const statusLabels = (t) => ({
     outgoing: t("جارٍ الاتصال…"),
@@ -27,9 +75,28 @@ const statusLabels = (t) => ({
     failed: t("فشلت المكالمة"),
 });
 
-function DockButton({ testID, label, onPress, active, danger, accept, disabled, children }) {
+function DockButton(props) {
+    const testID = textOf(field(props, "testID"), 100) || undefined;
+    const label = textOf(field(props, "label"), 200);
+    const onPress = field(props, "onPress");
+    const active = field(props, "active") === true;
+    const danger = field(props, "danger") === true;
+    const accept = field(props, "accept") === true;
+    const disabled = field(props, "disabled") === true || typeof onPress !== "function";
+    const children = field(props, "children");
+    const pressRef = useRef(0);
+    const pressOnce = () => {
+        if (disabled) return;
+        const now = Date.now();
+        if (now - pressRef.current < 600) return; // double-tap accept/hangup guard
+        pressRef.current = now;
+        try {
+            const result = onPress();
+            if (result && typeof result.catch === "function") result.catch(() => {});
+        } catch (_) {}
+    };
     return (
-        <Pressable testID={testID} onPress={onPress} disabled={disabled}
+        <Pressable testID={testID} onPress={pressOnce} disabled={disabled}
             accessibilityRole="button" accessibilityLabel={label}
             accessibilityState={{ disabled: Boolean(disabled), selected: Boolean(active) }}
             style={({ pressed }) => [
@@ -48,16 +115,37 @@ function DockButton({ testID, label, onPress, active, danger, accept, disabled, 
     );
 }
 
-export default function VideoCallPanel({ call, iceResponse, localStreamUrl,
-    remoteStreamUrl, peerName, duration, quality, speakerEnabled,
-    onAccept, onReject, onHangup, onToggleMute, onToggleCamera,
-    onSwitchCamera, onToggleSpeaker, onMinimize }) {
-    const { t } = useI18n();
+export default function VideoCallPanel(props) {
+    const rawCall = field(props, "call");
+    const call = rawCall && typeof rawCall === "object" && !Array.isArray(rawCall) ? plainCopyOf(rawCall) : null;
+    const iceResponse = field(props, "iceResponse");
+    const localStreamUrl = textOf(field(props, "localStreamUrl"), 2000);
+    const remoteStreamUrl = textOf(field(props, "remoteStreamUrl"), 2000);
+    const peerName = textOf(field(props, "peerName"), 200).trim();
+    const duration = textOf(field(props, "duration"), 50);
+    const quality = textOf(field(props, "quality"), 50);
+    const speakerEnabled = field(props, "speakerEnabled") === true;
+    const onAccept = field(props, "onAccept");
+    const onReject = field(props, "onReject");
+    const onHangup = field(props, "onHangup");
+    const onToggleMute = field(props, "onToggleMute");
+    const onToggleCamera = field(props, "onToggleCamera");
+    const onSwitchCamera = field(props, "onSwitchCamera");
+    const onToggleSpeaker = field(props, "onToggleSpeaker");
+    const onMinimize = field(props, "onMinimize");
+    const tRaw = field(safeHookValue(useI18n), "t");
+    const t = useCallback((v) => { try { const r = typeof tRaw === "function" ? tRaw(v) : v; return typeof r === "string" && r ? r.slice(0, 500) : v; } catch (_) { return v; } }, [tRaw]);
     const [swapped, setSwapped] = useState(false);
-    if (!call || call.status === "idle") return null;
-    const turn = turnStatus(iceResponse);
-    const inCall = ["connecting", "connected", "reconnecting"].includes(call.status);
-    const ringing = call.status === "incoming" || call.status === "outgoing";
+    const status = textOf(field(call, "status"), 50);
+    if (!call || status === "idle" || !status) return null;
+    const muted = field(call, "muted") === true;
+    const cameraOn = field(call, "cameraOn") === true;
+    const facing = textOf(field(call, "facing"), 50);
+    let turn = {};
+    try { turn = recordOf(turnStatus(iceResponse)); } catch (_) { turn = {}; }
+    const turnConfigured = field(turn, "configured") === true;
+    const inCall = ["connecting", "connected", "reconnecting"].includes(status);
+    const ringing = status === "incoming" || status === "outgoing";
     const qualityLabel = quality === "poor" ? t("جودة الاتصال ضعيفة")
         : quality === "fair" ? t("جودة الاتصال متوسطة") : t("جودة الاتصال جيدة");
     const qualityColor = quality === "poor" ? "#F87171"
@@ -73,26 +161,27 @@ export default function VideoCallPanel({ call, iceResponse, localStreamUrl,
                 <View style={styles.avatarWrap}>
                     <View style={[styles.avatar, ringing && styles.avatarRinging]}>
                         <Text style={styles.avatarText}>
-                            {(peerName || "?").trim().slice(0, 1).toUpperCase()}
+                            {(peerName || "?").slice(0, 1).toUpperCase()}
                         </Text>
                     </View>
                 </View>
             )}
-            {localStreamUrl && call.cameraOn ? (
+            {localStreamUrl && cameraOn ? (
                 <RTCView testID="video-call-local" streamURL={localStreamUrl}
-                    objectFit="cover" mirror={call.facing === "user"}
+                    objectFit="cover" mirror={facing === "user"}
                     style={swapped ? styles.main : styles.pip} />
             ) : null}
             <Pressable testID="video-call-pip" onPress={() => setSwapped((v) => !v)}
                 accessibilityRole="button" accessibilityLabel={t("تبديل الصورة المصغرة")}
+                accessibilityState={{ selected: swapped }}
                 style={styles.pipTouch} />
             <View style={styles.topBar}>
                 <View style={styles.identity}>
                     <Text numberOfLines={1} style={styles.name}>
                         {peerName || t("مكالمة فيديو")}
                     </Text>
-                    <Text testID="video-call-status" style={styles.status}>
-                        {statusLabels(t)[call.status] || call.status}
+                    <Text testID="video-call-status" style={styles.status} accessibilityLiveRegion="polite">
+                        {textOf(field(statusLabels(t), status), 200) || t("مكالمة فيديو")}
                         {inCall && duration ? ` · ${duration}` : ""}
                     </Text>
                 </View>
@@ -110,18 +199,18 @@ export default function VideoCallPanel({ call, iceResponse, localStreamUrl,
                     ) : null}
                 </View>
             </View>
-            {call.status === "reconnecting" ? (
+            {status === "reconnecting" ? (
                 <Text testID="video-call-reconnecting" style={styles.reconnect}>
                     {t("الاتصال ضعيف، جارٍ إعادة التوصيل…")}
                 </Text>
             ) : null}
-            {!turn.configured ? (
+            {!turnConfigured ? (
                 <Text testID="video-call-turn-note" style={styles.turnNote}>
                     {t("TURN غير مهيأ بعد: قد تفشل المكالمة على بعض الشبكات (STUN فقط)")}
                 </Text>
             ) : null}
             <View style={styles.dockWrap}>
-                {call.status === "incoming" ? (
+                {status === "incoming" ? (
                     <View style={styles.incomingRow}>
                         <DockButton testID="video-call-reject" label={t("رفض")} danger
                             onPress={onReject}>
@@ -135,23 +224,23 @@ export default function VideoCallPanel({ call, iceResponse, localStreamUrl,
                 ) : (
                     <>
                         <View style={styles.dockRow}>
-                            <DockButton testID="video-call-mute" active={call.muted}
-                                label={call.muted ? t("إلغاء الكتم") : t("كتم")}
+                            <DockButton testID="video-call-mute" active={muted}
+                                label={muted ? t("إلغاء الكتم") : t("كتم")}
                                 onPress={onToggleMute} disabled={!inCall}>
-                                {call.muted ? <MicOff size={24} color={iconColor(call.muted)} />
+                                {muted ? <MicOff size={24} color={iconColor(muted)} />
                                     : <Mic size={24} color="#FFFFFF" />}
                             </DockButton>
-                            <DockButton testID="video-call-camera" active={!call.cameraOn}
-                                label={call.cameraOn ? t("إيقاف الكاميرا") : t("تشغيل الكاميرا")}
+                            <DockButton testID="video-call-camera" active={!cameraOn}
+                                label={cameraOn ? t("إيقاف الكاميرا") : t("تشغيل الكاميرا")}
                                 onPress={onToggleCamera} disabled={!inCall}>
-                                {call.cameraOn ? <Video size={24} color="#FFFFFF" />
+                                {cameraOn ? <Video size={24} color="#FFFFFF" />
                                     : <VideoOff size={24} color="#07152F" />}
                             </DockButton>
                             <DockButton testID="video-call-switch" label={t("تبديل الكاميرا")}
-                                onPress={onSwitchCamera} disabled={!inCall || !call.cameraOn}>
+                                onPress={onSwitchCamera} disabled={!inCall || !cameraOn}>
                                 <SwitchCamera size={24} color="#FFFFFF" />
                             </DockButton>
-                            {onToggleSpeaker ? (
+                            {typeof onToggleSpeaker === "function" ? (
                                 <DockButton testID="video-call-speaker" active={speakerEnabled}
                                     label={t("مكبر الصوت")} onPress={onToggleSpeaker}
                                     disabled={!inCall}>
@@ -168,7 +257,7 @@ export default function VideoCallPanel({ call, iceResponse, localStreamUrl,
                                 disabled>
                                 <Sparkles size={24} color="#FFFFFF" />
                             </DockButton>
-                            {onMinimize ? (
+                            {typeof onMinimize === "function" ? (
                                 <DockButton testID="video-call-minimize" label={t("تصغير")}
                                     onPress={onMinimize} disabled={!inCall}>
                                     <Minimize2 size={24} color="#FFFFFF" />
@@ -176,7 +265,7 @@ export default function VideoCallPanel({ call, iceResponse, localStreamUrl,
                             ) : null}
                             <DockButton testID="video-call-hangup" label={t("إنهاء")} danger
                                 onPress={onHangup}
-                                disabled={!(inCall || call.status === "outgoing")}>
+                                disabled={!(inCall || status === "outgoing")}>
                                 <PhoneOff size={24} color="#FFFFFF" />
                             </DockButton>
                         </View>
