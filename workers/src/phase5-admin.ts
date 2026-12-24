@@ -18,6 +18,7 @@ import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { requireActor, isActor, resolveRequestCountry, publicCacheHeaders, type Actor } from './listings-routes.ts';
 import { dbForCountry, isSupportedCountry, normalizeArabic, SUPPORTED_COUNTRIES } from './logic.mjs';
 import { handleRemainingRoute } from './remaining-routes.ts';
+import { scoreGaps } from './market-gap.mjs';
 
 // Already owned: listings-routes (countries, categories), groupc-routes
 // (car-models, car-trims, phone-models, phone-variants, lifecycle,
@@ -2024,6 +2025,75 @@ async function metaRoute(request: Request, env: Env, url: URL, pathname: string)
   return json({ country, banner: active }, 200, headers);
 }
 
+
+// Market-gap radar (backend GET /api/admin/reports/market-gap parity):
+// unmet demand vs active supply per category/city, THIS country only
+// (ctx.country; an admin naming another country is re-scoped by
+// requireStaff, a moderator never reaches here — admin-only below).
+// Workers demand source is demand_events (zero-result searches, 14-day
+// retention) because search_terms carries no category/city; buy_requests
+// are open+unexpired. Aggregates only, min_demand suppresses small
+// samples. Direct classifieds: admin action queue, no money movement.
+async function marketGap(ctx: Ctx, url: URL): Promise<Response> {
+  const intParam = (name: string, def: number, lo: number, hi: number) => {
+    const raw = url.searchParams.getAll(name);
+    if (raw.length === 0) return def;
+    if (raw.length > 1 || !/^\d{1,6}$/.test(raw[0]!)) return null;
+    const n = Number(raw[0]);
+    return n >= lo && n <= hi ? n : null;
+  };
+  const minDemand = intParam('min_demand', 5, 1, 1000);
+  const limit = intParam('limit', 50, 1, 200);
+  if (minDemand === null || limit === null) return bad('query_invalid');
+  const now = Date.now();
+  const rowsOf = async (sql: string, ...binds: unknown[]) => {
+    const res: unknown = await ctx.db.prepare(sql).bind(...binds).all<Row>();
+    const results = isPlainObj(res) && Array.isArray(res.results)
+      ? res.results : null;
+    if (!results || results.some((r) => !isPlainObj(r))) {
+      throw new Error('market_gap_malformed');
+    }
+    return results as Row[];
+  };
+  const zero = await rowsOf(
+    'SELECT country_code, category, COALESCE(city, \'\') city, ' +
+    'COUNT(*) zero_searches FROM demand_events ' +
+    'WHERE country_code = ? GROUP BY category, city ' +
+    'ORDER BY zero_searches DESC LIMIT 500', ctx.country);
+  const wanted = await rowsOf(
+    'SELECT country_code, category_slug category, city_name city, ' +
+    'COUNT(*) buy_requests FROM buy_requests ' +
+    "WHERE country_code = ? AND status = 'open' AND expires_at > ? " +
+    'GROUP BY category_slug, city_name LIMIT 500', ctx.country, now);
+  const supply = await rowsOf(
+    'SELECT l.country_code, c.slug category, COALESCE(loc.slug, \'\') city, ' +
+    'COUNT(*) active_listings FROM listings l ' +
+    'JOIN categories c ON c.id = l.category_id ' +
+    'AND c.country_code = l.country_code ' +
+    'LEFT JOIN locations loc ON loc.id = l.city_id ' +
+    'AND loc.country_code = l.country_code ' +
+    "WHERE l.country_code = ? AND l.status = 'active' " +
+    'AND l.deleted_at IS NULL GROUP BY c.slug, loc.slug LIMIT 1000',
+    ctx.country);
+  const demand = new Map<string, Row>();
+  for (const r of [...zero, ...wanted]) {
+    const key = `${ctx.country}|${String(r.category)}|${String(r.city ?? '')}`;
+    const cur = demand.get(key) ?? { country_code: ctx.country,
+      category: r.category, city: r.city ?? '',
+      zero_searches: 0, buy_requests: 0 };
+    if (typeof r.zero_searches === 'number') {
+      cur.zero_searches = (cur.zero_searches as number) + r.zero_searches;
+    }
+    if (typeof r.buy_requests === 'number') {
+      cur.buy_requests = (cur.buy_requests as number) + r.buy_requests;
+    }
+    demand.set(key, cur);
+  }
+  return jsonNoStore({ country_code: ctx.country, min_demand: minDemand,
+    rows: scoreGaps([...demand.values()], supply, minDemand, limit),
+    scope: 'demand_events_14d_plus_open_buy_requests_vs_active_listings' });
+}
+
 // ---------------------------------------------------------------------------
 // Dispatcher
 // ---------------------------------------------------------------------------
@@ -2123,6 +2193,11 @@ async function handlePhase5AdminRouteInner(
   const get = method === 'GET';
   // Simple GET aggregates.
   if (get && p === 'overview') return overview(ctx);
+  if (p === 'reports/market-gap') {
+    if (!get) return methodNotAllowed(['GET']);
+    if (ctx.role !== 'admin') return errorJson(403, 'admin_required', 'admin_required');
+    return marketGap(ctx, url);
+  }
   if (get && p === 'stats') return stats(ctx);
   if (get && p === 'country-overview') return countryOverview(request, env, url);
   if (get && p === 'live-infra') return liveInfra(ctx, env);

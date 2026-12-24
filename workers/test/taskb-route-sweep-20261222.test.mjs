@@ -1,5 +1,5 @@
 // Full-source audit 2026-12-22 Task B: dynamic sweep of EVERY contract
-// route (609) against real SQLite with ALL migrations applied, seeded
+// route (611) against real SQLite with ALL migrations applied, seeded
 // EG+SA, called as EG user / EG admin / guest. Guards:
 //  * no route answers 500 or throws for any of the three callers;
 //  * a guest never gets 2xx from an /api/admin/ route;
@@ -168,8 +168,8 @@ const KNOWN_GENERIC_404 = new Set([
   'GET /api/locations/cache/stats',
 ]);
 
-test('all 609 contract routes: no 500, guest never 2xx on admin, gaps allowlisted', async () => {
-  assert.equal(routes.length, 609);
+test('all 611 contract routes: no 500, guest never 2xx on admin, gaps allowlisted', async () => {
+  assert.equal(routes.length, 611);
   const problems = [];
   for (const route of routes) {
     const label = `${route.method} ${route.path}`;

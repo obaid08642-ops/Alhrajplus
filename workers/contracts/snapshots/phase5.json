@@ -1,5 +1,5 @@
 {
- "count": 149,
+ "count": 150,
  "entries": [
   {
    "actor": "admin",
@@ -4663,6 +4663,34 @@
      "with_video_pct": {
       "sample": 0.0,
       "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "pending_capture",
+   "content_type": "application/json",
+   "method": "GET",
+   "note": "added 2026-12-24 after 609 capture; shape from backend handler, pending FastAPI recapture",
+   "path": "/api/admin/reports/market-gap",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "type": "string"
+     },
+     "min_demand": {
+      "type": "number"
+     },
+     "rows": {
+      "length": 0,
+      "type": "array"
+     },
+     "scope": {
+      "type": "string"
      }
     },
     "type": "object"

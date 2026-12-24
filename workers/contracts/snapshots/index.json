@@ -6,6 +6,7 @@
   "external_provider": 12,
   "external_provider_ai": 11,
   "external_provider_oauth": 13,
+  "pending_capture": 2,
   "upload_multipart": 5,
   "websocket": 2
  },
@@ -32,12 +33,13 @@
     "captured": 138,
     "destructive": 19,
     "external_provider": 2,
-    "external_provider_ai": 7
+    "external_provider_ai": 7,
+    "pending_capture": 1
    },
-   "count": 166,
+   "count": 167,
    "status_classes": {
     "2xx": 153,
-    "4xx": 11,
+    "4xx": 12,
     "5xx": 2
    }
   },
@@ -77,11 +79,12 @@
     "cron": 4,
     "destructive": 15,
     "external_provider_ai": 1,
+    "pending_capture": 1,
     "upload_multipart": 1
    },
-   "count": 149,
+   "count": 150,
    "status_classes": {
-    "2xx": 116,
+    "2xx": 117,
     "4xx": 29,
     "5xx": 4
    }
@@ -116,10 +119,10 @@
  "source_routes": "workers/contracts/routes.json",
  "status_classes": {
   "1xx": 2,
-  "2xx": 492,
+  "2xx": 493,
   "3xx": 5,
-  "4xx": 90,
+  "4xx": 91,
   "5xx": 20
  },
- "total": 609
+ "total": 611
 }

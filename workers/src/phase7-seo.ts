@@ -687,6 +687,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     path === '/api/listings/discovery-preview' || /^\/api\/listings\/[^/]+\/discovery-profile$/.test(path) ||
     /^\/api\/shares\/[^/]+\/open$/.test(path) || /^\/api\/static-pages\/[^/]+$/.test(path) ||
     /^\/(api\/)?(robots\.txt|sitemap\.xml|feed\.(xml|atom)|llms(-full)?\.txt|openapi\.json)$/.test(path) ||
+    /^\/[A-Za-z0-9-]{8,128}\.txt$/.test(path) ||
     /^\/(api\/)?sitemaps\//.test(path) ||
     /^\/(listing|category|city|compare|guides|jobs|market|model|docs)(\/|$)/.test(path);
   if (!mine) return null;
@@ -1053,6 +1054,24 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
       return json({ ...agg, month: new Date().getUTCMonth() + 1 }, 200, publicCacheHeaders(c.country, c.explicit));
     }
     return notFoundPage();
+  }
+  // Backend GET /{key}.txt parity: IndexNow ownership file at site root.
+  // Fail-closed: only the configured key answers, anything else is the
+  // same plain 404 (a guess never mints or confirms a key). robots.txt /
+  // llms.txt are owned above by their own handlers and never reach here.
+  const keyFile = path.match(/^\/([A-Za-z0-9-]{8,128})\.txt$/);
+  if (keyFile && path !== '/robots.txt' && path !== '/llms.txt' &&
+      path !== '/llms-full.txt') {
+    if (!get) return methodNotAllowed(['GET', 'HEAD']);
+    const configured = envStr(env.INDEXNOW_KEY).trim();
+    const ok = /^[A-Za-z0-9-]{8,128}$/.test(configured) &&
+      keyFile[1]!.toLowerCase() === configured.toLowerCase();
+    return new Response(
+      request.method === 'HEAD' ? null : ok ? configured : 'Not Found', {
+        status: ok ? 200 : 404,
+        headers: { 'content-type': 'text/plain; charset=utf-8',
+          'cache-control': ok ? 'public, max-age=3600' : 'no-store' },
+      });
   }
   if (path === '/api/seo/indexnow/key') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);

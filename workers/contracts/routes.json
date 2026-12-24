@@ -1,8 +1,8 @@
 {
-  "generated": "2026-12-21",
+  "generated": "2026-12-24",
   "source": "AST extraction from backend/server.py + backend/locations.py + backend/kyc_verification.py (router prefixes api=/api, admin_router=/api/admin via api.include_router, locations=/api/locations, kyc under /api); phases manually reviewed Phase 0 slice A + gate-fix additions 2026-12-21",
-  "note": "609 total decorated routes = 606 non-HEAD + 3 explicit HEAD (HEAD /, HEAD /health, HEAD /api/health), all included — no HEAD exclusion. method API_ROUTE = FastAPI api_route GET+HEAD (32); WEBSOCKET = websocket route (2). plan_phase is the appendix phase where present; phase is the corrected final phase. 26 routes added in gate fix (14 locations + 9 KYC + 3 HEAD) have no plan_phase (absent from plan appendix) and carry correction_reason_ar. Drift guard: scripts/check-route-map.mjs diffs this file against contracts/backend-routes.json.",
-  "count": 609,
+  "note": "611 total (609 at 2026-12-21 + reveal-contact + market-gap 2026-12-24) decorated routes = 606 non-HEAD + 3 explicit HEAD (HEAD /, HEAD /health, HEAD /api/health), all included — no HEAD exclusion. method API_ROUTE = FastAPI api_route GET+HEAD (32); WEBSOCKET = websocket route (2). plan_phase is the appendix phase where present; phase is the corrected final phase. 26 routes added in gate fix (14 locations + 9 KYC + 3 HEAD) have no plan_phase (absent from plan appendix) and carry correction_reason_ar. Drift guard: scripts/check-route-map.mjs diffs this file against contracts/backend-routes.json.",
+  "count": 611,
   "routes": [
     {
       "method": "API_ROUTE",
@@ -3750,6 +3750,18 @@
       "path": "/api/admin/kyc/purge-expired",
       "phase": 5,
       "correction_reason_ar": "تطهير وثائق KYC منتهية إداريًا — مرحلة 5"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/reveal-contact",
+      "phase": 2,
+      "correction_reason_ar": "أُضيف 2026-12-24: route خلفي جديد بعد عقد 2026-12-21 (609→611)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports/market-gap",
+      "phase": 5,
+      "correction_reason_ar": "أُضيف 2026-12-24: route خلفي جديد بعد عقد 2026-12-21 (609→611)"
     }
   ]
 }
