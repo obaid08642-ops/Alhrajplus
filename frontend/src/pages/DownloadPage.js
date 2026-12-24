@@ -16,16 +16,40 @@ import { detectPlatform, STORE_URLS, storeUrlFor } from "@/lib/platform";
  *   greyed-out placeholder showing "قريباً" so the page is always usable
  *   even before stores are configured.
  */
+const getField = (o, k) => { try { return o && typeof o === "object" ? o[k] : undefined; } catch (_) { return undefined; } };
+// Store destinations are handed to location.replace, an href and a QR
+// code: only real store schemes survive, never javascript:/data:,
+// protocol-relative, credential-bearing or bidi-spoofed values.
+const safeStoreUrl = (v) => {
+    if (typeof v !== "string" || v.length > 2048) return "";
+    const u = v.trim();
+    if (!u || /[\\\s\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(u)) return "";
+    if (u.startsWith("/") && !u.startsWith("//")) return u;
+    try {
+        const p = new URL(u);
+        if (!["https:", "http:", "itms-apps:", "market:"].includes(p.protocol)) return "";
+        if ((p.protocol === "https:" || p.protocol === "http:") && (!p.hostname || p.username || p.password)) return "";
+        return u;
+    } catch (_) { return ""; }
+};
+const safePlatform = (v) => (["ios", "android", "huawei", "desktop", "unknown"].includes(v) ? v : "unknown");
+const readStoreUrl = (key) => safeStoreUrl(getField(STORE_URLS, key));
+const resolveStoreUrl = (platform) => {
+    try { return safeStoreUrl(storeUrlFor(safePlatform(platform))); } catch (_) { return ""; }
+};
+
 export default function DownloadPage() {
     const [platform, setPlatform] = useState("unknown");
     const [redirectAttempted, setRedirectAttempted] = useState(false);
 
     useEffect(() => {
-        const p = detectPlatform();
+        let detected = "unknown";
+        try { detected = detectPlatform(); } catch (_) { detected = "unknown"; }
+        const p = safePlatform(detected);
         setPlatform(p);
         // Auto-redirect mobile users to the correct store if configured.
         if (p !== "desktop" && p !== "unknown") {
-            const target = storeUrlFor(p);
+            const target = resolveStoreUrl(p);
             if (target) {
                 // Tiny delay so SSR / hydration finishes and the user sees
                 // a brief "redirecting…" flash instead of a blank page.
@@ -43,7 +67,7 @@ export default function DownloadPage() {
             key: "appstore",
             label: tr("App Store"),
             sub: "iOS",
-            url: STORE_URLS.appstore,
+            url: readStoreUrl("appstore"),
             icon: Apple,
             color: "from-black to-neutral-700",
             fg: "text-white",
@@ -52,7 +76,7 @@ export default function DownloadPage() {
             key: "playstore",
             label: tr("Google Play"),
             sub: "Android",
-            url: STORE_URLS.playstore,
+            url: readStoreUrl("playstore"),
             icon: Smartphone,
             color: "from-emerald-500 to-emerald-700",
             fg: "text-white",
@@ -61,7 +85,7 @@ export default function DownloadPage() {
             key: "appgallery",
             label: tr("AppGallery"),
             sub: "Huawei",
-            url: STORE_URLS.appgallery,
+            url: readStoreUrl("appgallery"),
             icon: Globe,
             color: "from-red-500 to-red-700",
             fg: "text-white",
@@ -73,7 +97,7 @@ export default function DownloadPage() {
             <div className="w-full max-w-4xl">
                 {redirectAttempted && (
                     <div data-testid="redirect-notice" className="bg-[var(--primary)]/10 border border-[var(--primary)]/30 text-[var(--primary)] rounded-2xl p-3 text-center font-arabic-body text-sm mb-4">
-                        {tr("جاري تحويلك إلى المتجر...")} <a className="font-bold underline" href={storeUrlFor(platform)}>{tr("اضغط هنا إن لم يتم التحويل")}</a>
+                        {tr("جاري تحويلك إلى المتجر...")} <a className="font-bold underline" href={resolveStoreUrl(platform)}>{tr("اضغط هنا إن لم يتم التحويل")}</a>
                     </div>
                 )}
 
@@ -105,7 +129,8 @@ export default function DownloadPage() {
 
 function StoreCard({ store }) {
     const Icon = store.icon;
-    const available = !!store.url;
+    const url = safeStoreUrl(getField(store, "url"));
+    const available = !!url;
 
     return (
         <div
@@ -126,7 +151,7 @@ function StoreCard({ store }) {
 
             <div className="bg-white p-2 rounded-xl mb-3 shadow-sm border border-[var(--border)]" data-testid={`qr-${store.key}`}>
                 {available ? (
-                    <QRCodeSVG value={store.url} size={140} level="M" includeMargin={false} />
+                    <QRCodeSVG value={url} size={140} level="M" includeMargin={false} />
                 ) : (
                     <div className="w-[140px] h-[140px] flex items-center justify-center text-[var(--text-muted)]">
                         <QrCode className="w-14 h-14 opacity-40" />
@@ -136,7 +161,7 @@ function StoreCard({ store }) {
 
             {available ? (
                 <a
-                    href={store.url}
+                    href={url}
                     target="_blank"
                     rel="noopener noreferrer"
                     data-testid={`btn-${store.key}`}

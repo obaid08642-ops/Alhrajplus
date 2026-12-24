@@ -8,13 +8,57 @@ import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 
-const safeText = (v) => (typeof v === "string" ? v : (typeof v === "number" && Number.isFinite(v) ? String(v) : ""));
-const safeMoney = (v) => { if (v == null || v === "") return "—"; const num = Number(v); return Number.isFinite(num) ? num.toLocaleString() : "—"; };
-const sanitizeDeals = (raw) => (Array.isArray(raw) ? raw : [])
-    .filter((x) => x && typeof x === "object" && x.id != null)
-    .map((x) => ({ ...x, title: safeText(x.title), city: safeText(x.city),
-        images: (Array.isArray(x.images) ? x.images : []).filter((i) => typeof i === "string" && i),
-        discount_pct: (x.discount_pct != null && x.discount_pct !== "" && Number.isFinite(Number(x.discount_pct))) ? Math.min(100, Math.max(0, Math.round(Number(x.discount_pct)))) : null }));
+const UNSAFE_TEXT = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]|[\u{d800}-\u{dbff}](?![\u{dc00}-\u{dfff}])|(?<![\u{d800}-\u{dbff}])[\u{dc00}-\u{dfff}]|[\u{e0000}-\u{e007f}]/gu;
+const cleanText = (v, max = 500) => {
+    const s = typeof v === "string" ? v : (typeof v === "number" && Number.isFinite(v) ? String(v) : "");
+    return s.replace(UNSAFE_TEXT, "").slice(0, max).replace(UNSAFE_TEXT, "").trim();
+};
+const getField = (o, k) => { try { return o && typeof o === "object" ? o[k] : undefined; } catch (_) { return undefined; } };
+const isRecord = (v) => { try { return Boolean(v) && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } };
+const safeId = (v) => {
+    if (typeof v === "number" && Number.isSafeInteger(v) && v > 0) return String(v);
+    if (typeof v !== "string") return "";
+    const id = v.trim();
+    return id && id.length <= 128 && /^[A-Za-z0-9._~-]+$/.test(id) && id !== "." && id !== ".." ? id : "";
+};
+// Money is a non-negative finite amount, never Number(true)===1,
+// Number([])===0 or Number("1e999")===Infinity from a hostile payload.
+const safeAmount = (v) => {
+    const num = typeof v === "number" ? v
+        : (typeof v === "string" && /^\d+(?:\.\d+)?$/.test(v.trim()) ? Number(v.trim()) : NaN);
+    return Number.isFinite(num) && num >= 0 && num <= 1e12 ? num : null;
+};
+const safeMoney = (v) => { const num = safeAmount(v); return num == null ? "—" : num.toLocaleString(); };
+const safeImage = (v) => {
+    if (typeof v !== "string" || v.length > 2048) return "";
+    const u = v.trim();
+    if (!u || /[\\\s\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(u)) return "";
+    if (u.startsWith("/") && !u.startsWith("//")) return u;
+    try { const p = new URL(u); return (p.protocol === "https:" || p.protocol === "http:") && !p.username && !p.password ? u : ""; } catch (_) { return ""; }
+};
+const sanitizeDeals = (raw) => {
+    const out = []; const seen = new Set();
+    let list = []; try { list = Array.isArray(raw) ? raw.slice(0, 200) : []; } catch (_) { return out; }
+    for (const x of list) {
+        if (out.length >= 30) break;
+        if (!isRecord(x)) continue;
+        const id = safeId(getField(x, "id"));
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const rawImages = getField(x, "images");
+        let images = []; try { images = Array.isArray(rawImages) ? rawImages.slice(0, 50) : []; } catch (_) { images = []; }
+        const discount = safeAmount(getField(x, "discount_pct"));
+        out.push({ id, title: cleanText(getField(x, "title"), 300), city: cleanText(getField(x, "city"), 128),
+            images: images.map(safeImage).filter(Boolean).slice(0, 10),
+            price: safeAmount(getField(x, "price")), market_median: safeAmount(getField(x, "market_median")),
+            savings: safeAmount(getField(x, "savings")),
+            currency_code: cleanText(getField(x, "currency_code"), 32),
+            currency: cleanText(getField(x, "currency"), 32),
+            country_code: cleanText(getField(x, "country_code"), 32),
+            discount_pct: discount == null ? null : Math.min(100, Math.round(discount)) });
+    }
+    return out;
+};
 
 export default function DealsPage() {
     const { user } = useAuth();
@@ -26,11 +70,13 @@ export default function DealsPage() {
     useEffect(() => {
         let cancelled = false;
         const params = { limit: 30 };
-        if (country) params.country_code = country;
+        if (typeof country === "string" && /^[A-Za-z]{2}$/.test(country.trim())) params.country_code = country.trim().toUpperCase();
         setError("");
         setLoading(true);
-        api.get("/deals/today", { params })
-            .then(({ data }) => { if (!cancelled) setDeals(sanitizeDeals(Array.isArray(data) ? data : data?.items)); })
+        let request;
+        try { request = api.get("/deals/today", { params }); } catch (_) { request = Promise.reject(new Error("request")); }
+        Promise.resolve(request)
+            .then((res) => { if (!cancelled) { const data = getField(res, "data"); setDeals(sanitizeDeals(Array.isArray(data) ? data : getField(data, "items"))); } })
             .catch(() => { if (!cancelled) { setDeals([]); setError(tr("تعذر تحميل الصفقات الحالية")); } })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
@@ -80,7 +126,7 @@ export default function DealsPage() {
 
 function DealCard({ deal }) {
     return (
-        <Link to={`/listing/${deal.id}`} data-testid={`deal-card-${deal.id}`} className="group bg-[var(--surface)] rounded-2xl overflow-hidden border border-emerald-500/30 hover:border-emerald-500 hover:-translate-y-1 hover:shadow-xl hover:shadow-emerald-500/20 transition-all flex flex-col relative">
+        <Link to={`/listing/${encodeURIComponent(deal.id)}`} data-testid={`deal-card-${deal.id}`} className="group bg-[var(--surface)] rounded-2xl overflow-hidden border border-emerald-500/30 hover:border-emerald-500 hover:-translate-y-1 hover:shadow-xl hover:shadow-emerald-500/20 transition-all flex flex-col relative">
             {deal.discount_pct != null && deal.discount_pct > 0 && (
             <div className="absolute top-2 start-2 z-10 bg-gradient-to-br from-red-500 to-red-700 text-white rounded-full px-2.5 py-1 text-[10px] font-black font-arabic flex items-center gap-1 shadow-lg">
                 <TrendingDown className="w-3 h-3" /> -{deal.discount_pct}%
@@ -90,7 +136,7 @@ function DealCard({ deal }) {
                 <Flame className="w-3 h-3" /> {tr("صفقة")}
             </div>
             <div className="aspect-[4/3] overflow-hidden bg-[var(--surface-elevated)]">
-                {deal.images?.[0] ? (
+                {(Array.isArray(deal.images) && deal.images[0]) ? (
                     <img src={optimizeImage(deal.images[0], { w: 480 })} srcSet={buildSrcSet(deal.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={deal.title} loading="lazy" decoding="async" width={480} height={360} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 ) : (
                     <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)] text-xs font-arabic">{tr("لا توجد صورة")}</div>

@@ -9,6 +9,95 @@ import { selectionToIds, selectionNames } from "@/lib/locationSelection";
 import { SupportTicketThread } from "@/components/account/AccountPanels";
 import { WantedMatches } from "@/components/NovelBits";
 
+const MAX_ROWS = 200;
+
+const BAD_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+const field = (o, k) => { try { return o == null ? undefined : o[k]; } catch (_) { return undefined; } };
+const cleanText = (v, max) => {
+    const s = typeof v === "string" ? v
+        : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+    return s.replace(BAD_CHARS, "").slice(0, max);
+};
+const safeId = (v) => {
+    if (typeof v === "number") return Number.isSafeInteger(v) && v > 0 ? v : null;
+    if (typeof v !== "string") return null;
+    const s = v.trim();
+    return /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(s)
+        && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null;
+};
+const safeCountry = (v) => (typeof v === "string" && /^[A-Za-z]{2}$/.test(v.trim())
+    ? v.trim().toUpperCase() : "");
+const errorText = (e, fallback) => {
+    const detail = field(field(field(e, "response"), "data"), "detail");
+    return cleanText(detail, 500).trim() || fallback;
+};
+const shallowClean = (row) => {
+    let copy;
+    try { copy = { ...row }; } catch (_) { return null; }
+    for (const k of Object.keys(copy)) {
+        const v = copy[k];
+        if (typeof v === "string") copy[k] = cleanText(v, 5000);
+        else if (Array.isArray(v)) { try { copy[k] = v.slice(0, 50); } catch (_) { copy[k] = []; } }
+    }
+    return copy;
+};
+const cleanRows = (items, cleanOne, max) => {
+    if (!Array.isArray(items)) return [];
+    const out = []; const seen = new Set();
+    let list; try { list = items.slice(0, max * 2); } catch (_) { return []; }
+    for (const item of list) {
+        if (out.length >= max) break;
+        let row = null;
+        try { row = cleanOne(item); } catch (_) { row = null; }
+        if (!row || seen.has(String(row.id))) continue;
+        seen.add(String(row.id)); out.push(row);
+    }
+    return out;
+};
+
+const cleanWorkflowRow = (r) => {
+    if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+    const id = safeId(field(r, "id"));
+    if (id == null) return null;
+    const copy = shallowClean(r);
+    if (!copy) return null;
+    return { ...copy, id, user_id: safeId(field(r, "user_id")),
+        title: cleanText(field(r, "title"), 300),
+        subject: cleanText(field(r, "subject"), 300),
+        description: cleanText(field(r, "description"), 5000),
+        message: cleanText(field(r, "message"), 5000),
+        status: cleanText(field(r, "status"), 64),
+        category: cleanText(field(r, "category"), 100),
+        country_code: safeCountry(field(r, "country_code")),
+        created_at: cleanText(field(r, "created_at"), 64) };
+};
+const strictBudget = (v) => {
+    if (v === "" || v == null) return null;
+    if (typeof v !== "string" || !/^\d{1,13}(\.\d{1,2})?$/.test(v.trim())) return undefined;
+    const n = Number(v.trim());
+    return Number.isFinite(n) && n >= 0 && n <= 1000000000000 ? n : undefined;
+};
+const cleanKeywords = (v) => cleanText(v, 2000).split(/[,\u060c]/)
+    .map((k) => k.trim().slice(0, 50)).filter(Boolean).slice(0, 20);
+const pickLocationIds = (location) => {
+    let ids = {};
+    try { ids = selectionToIds(location) || {}; } catch (_) { ids = {}; }
+    const out = {};
+    for (const k of ["region_id", "city_id", "district_id", "location_id"]) {
+        const v = safeId(field(ids, k));
+        if (v != null) out[k] = v;
+    }
+    return out;
+};
+const locationCity = (location) => {
+    try { return cleanText(field(selectionNames(location), "city"), 100); }
+    catch (_) { return ""; }
+};
+const safeDateTime = (v) => {
+    const d = new Date(cleanText(v, 64));
+    return Number.isNaN(d.getTime()) ? "" : d.toLocaleString();
+};
+const oneOf = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
 export default function WorkflowPage({ kind = "buy" }) {
   const { t } = useI18n();
   const { country } = useCountry();
@@ -29,29 +118,54 @@ export default function WorkflowPage({ kind = "buy" }) {
   const load = useCallback(async () => {
     setLoading(true); setMessage("");
     const path = isBuy ? (tab === "mine" ? "/buy-requests/mine" : "/buy-requests") : "/support/tickets";
-    try { const r = await api.get(path, { params: { country_code: country } }); setRows(Array.isArray(r.data) ? r.data : []); }
-    catch (e) { setRows([]); setMessage(e?.response?.data?.detail || t("تعذر تحميل البيانات")); }
+    try { const cc = safeCountry(country); const r = await api.get(path, { params: cc ? { country_code: cc } : {} }); setRows(cleanRows(field(r, "data"), cleanWorkflowRow, MAX_ROWS)); }
+    catch (e) { setRows([]); setMessage(errorText(e, t("تعذر تحميل البيانات"))); }
     finally { setLoading(false); }
   }, [country, isBuy, t, tab]);
   useEffect(() => { load(); }, [load]);
 
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setMessage("");
-    try { await api.post(isBuy ? "/buy-requests" : "/support/tickets", { ...form, ...(isBuy ? { country_code: country, ...selectionToIds(location), city: selectionNames(location).city || form.city || "", budget_min: form.budget_min === "" ? null : Number(form.budget_min), budget_max: form.budget_max === "" ? null : Number(form.budget_max), keywords: String(form.keywords || "").split(/[,،]/).map((k) => k.trim()).filter(Boolean), subcategory: form.subcategory || null } : {}) }); setMessage(t("تم الحفظ بنجاح")); setForm(isBuy ? { title: "", category: "", subcategory: "", keywords: "", condition: "any", alerts_enabled: true, description: "", budget_min: "", budget_max: "", city: "" } : { subject: "", message: "", category: "general", priority: "normal" }); setLocation({}); await load(); }
-    catch (e2) { setMessage(e2?.response?.data?.detail || t("تعذر حفظ البيانات")); }
+    try {
+      let payload;
+      if (isBuy) {
+        const budgetMin = strictBudget(form.budget_min);
+        const budgetMax = strictBudget(form.budget_max);
+        if (budgetMin === undefined || budgetMax === undefined
+            || (budgetMin != null && budgetMax != null && budgetMin > budgetMax)) {
+          setMessage(t("تعذر حفظ البيانات")); return;
+        }
+        const cc = safeCountry(country);
+        payload = { title: cleanText(form.title, 200), category: cleanText(form.category, 100),
+          subcategory: cleanText(form.subcategory, 100) || null,
+          keywords: cleanKeywords(form.keywords),
+          condition: oneOf(form.condition, ["any", "new", "used"], "any"),
+          alerts_enabled: form.alerts_enabled === true,
+          description: cleanText(form.description, 5000),
+          ...(cc ? { country_code: cc } : {}), ...pickLocationIds(location),
+          city: locationCity(location) || cleanText(form.city, 100),
+          budget_min: budgetMin, budget_max: budgetMax };
+      } else {
+        payload = { subject: cleanText(form.subject, 200), message: cleanText(form.message, 5000),
+          category: oneOf(form.category, ["general", "account", "listing", "payment", "report"], "general"),
+          priority: oneOf(form.priority, ["normal", "high", "urgent"], "normal") };
+      }
+      await api.post(isBuy ? "/buy-requests" : "/support/tickets", payload); setMessage(t("تم الحفظ بنجاح")); setForm(isBuy ? { title: "", category: "", subcategory: "", keywords: "", condition: "any", alerts_enabled: true, description: "", budget_min: "", budget_max: "", city: "" } : { subject: "", message: "", category: "general", priority: "normal" }); setLocation({}); await load(); }
+    catch (e2) { setMessage(errorText(e2, t("تعذر حفظ البيانات"))); }
     finally { setBusy(false); }
   };
-  const set = (key, value) => setForm((x) => ({ ...x, [key]: value }));
+  const set = (key, value) => setForm((x) => ({ ...x, [key]: typeof value === "string" ? value.slice(0, 5000) : value }));
   // In-app dialog instead of window.prompt (last native prompt in the
   // web app; #406 replaced the rest via lib/appDialog, which this page
   // cannot import until that PR merges, so the dialog lives here).
   const respond = (row) => { setRespondText(""); setRespondRow(row); };
   const submitRespond = async (e) => {
     e.preventDefault();
-    const text = respondText.trim();
-    if (!respondRow || !text) return;
-    try { await api.post(`/buy-requests/${respondRow.id}/respond`, { message: text }); setMessage(t("تم إرسال ردك")); setRespondRow(null); }
-    catch (e2) { setMessage(e2?.response?.data?.detail || t("تعذر حفظ البيانات")); }
+    const text = cleanText(respondText, 2000).trim();
+    const id = safeId(field(respondRow, "id"));
+    if (id == null || !text) return;
+    try { await api.post(`/buy-requests/${encodeURIComponent(id)}/respond`, { message: text }); setMessage(t("تم إرسال ردك")); setRespondRow(null); }
+    catch (e2) { setMessage(errorText(e2, t("تعذر حفظ البيانات"))); }
   };
   return <main className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-28">
     <div className="flex items-center justify-between gap-3 mb-5"><div className="flex items-center gap-3"><div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary)] flex items-center justify-center">{isBuy ? <ShoppingBag className="w-5 h-5" /> : <LifeBuoy className="w-5 h-5" />}</div><div><h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)]">{t(isBuy ? "طلبات الشراء" : "الدعم والمساعدة")}</h1><p className="text-xs text-[var(--text-muted)]">{t(isBuy ? "اطلب منتجًا أو خدمة من البائعين في الدولة المختارة" : "أنشئ تذكرة وتابع حالتها مع فريق الدعم")}</p></div></div><button onClick={load} className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={t("تحديث")}><RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /></button></div>
@@ -61,7 +175,7 @@ export default function WorkflowPage({ kind = "buy" }) {
       <button disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold disabled:opacity-50"><Send className="w-4 h-4" />{busy ? t("جاري الحفظ...") : t(isBuy ? "نشر طلب الشراء" : "إرسال التذكرة")}</button>
     </form>
     {isBuy && <div className="flex gap-2 mb-4"><button onClick={() => setTab("board")} className={`rounded-xl px-4 py-2 text-sm font-arabic font-bold border ${tab === "board" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-transparent" : "bg-[var(--surface)] border-[var(--border)] text-[var(--text)]"}`}>{t("طلبات السوق")}</button><button onClick={() => setTab("mine")} className={`rounded-xl px-4 py-2 text-sm font-arabic font-bold border ${tab === "mine" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-transparent" : "bg-[var(--surface)] border-[var(--border)] text-[var(--text)]"}`}>{t("طلباتي")}</button></div>}
-    <div className="space-y-3">{!loading && rows.length === 0 && <div className="text-center py-10 text-[var(--text-muted)] font-arabic-body">{t("لا توجد بيانات بعد")}</div>}{rows.map((row) => <article key={row.id} className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4"><div className="flex items-start justify-between gap-3"><div><h2 className="font-arabic font-bold text-[var(--text)]">{row.title || row.subject}</h2><p className="text-sm text-[var(--text-muted)] mt-1">{row.description || row.message}</p></div><span className="text-xs rounded-full px-2.5 py-1 bg-[var(--primary)]/10 text-[var(--primary)]">{row.status}</span></div><div className="mt-3 text-xs text-[var(--text-muted)]">{row.country_code || row.category || ""} · {row.created_at ? new Date(row.created_at).toLocaleString() : ""}</div>{!isBuy && <div className="mt-3"><button onClick={() => setOpenTicket(openTicket === row.id ? null : row.id)} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)]" data-testid={`support-open-${row.id}`}>{openTicket === row.id ? t("إخفاء الردود") : t("عرض الردود والرد")}</button>{openTicket === row.id && <SupportTicketThread ticketId={row.id} onReplied={load} />}</div>}{isBuy && tab === "mine" && row.user_id === user?.id && <WantedMatches request={row} onChanged={load} />}{isBuy && tab === "board" && row.user_id !== user?.id && <div className="mt-3"><button onClick={() => respond(row)} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)]"><Send className="w-3.5 h-3.5" />{t("رد على الطلب")}</button></div>}</article>)}</div>
+    <div className="space-y-3">{!loading && rows.length === 0 && <div className="text-center py-10 text-[var(--text-muted)] font-arabic-body">{t("لا توجد بيانات بعد")}</div>}{rows.map((row) => <article key={row.id} className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4"><div className="flex items-start justify-between gap-3"><div><h2 className="font-arabic font-bold text-[var(--text)]">{row.title || row.subject}</h2><p className="text-sm text-[var(--text-muted)] mt-1">{row.description || row.message}</p></div><span className="text-xs rounded-full px-2.5 py-1 bg-[var(--primary)]/10 text-[var(--primary)]">{row.status}</span></div><div className="mt-3 text-xs text-[var(--text-muted)]">{row.country_code || row.category || ""} · {safeDateTime(row.created_at)}</div>{!isBuy && <div className="mt-3"><button onClick={() => setOpenTicket(openTicket === row.id ? null : row.id)} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)]" data-testid={`support-open-${row.id}`}>{openTicket === row.id ? t("إخفاء الردود") : t("عرض الردود والرد")}</button>{openTicket === row.id && <SupportTicketThread ticketId={row.id} onReplied={load} />}</div>}{isBuy && tab === "mine" && row.user_id != null && String(row.user_id) === String(user?.id) && <WantedMatches request={row} onChanged={load} />}{isBuy && tab === "board" && String(row.user_id) !== String(user?.id) && <div className="mt-3"><button onClick={() => respond(row)} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)]"><Send className="w-3.5 h-3.5" />{t("رد على الطلب")}</button></div>}</article>)}</div>
     {respondRow && <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-3" role="dialog" aria-modal="true" aria-label={t("اكتب ردك للبائع أو المشتري")}>
       <form onSubmit={submitRespond} className="w-full max-w-md rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3">
         <label htmlFor="workflow-respond-text" className="font-arabic font-bold text-[var(--text)]">{t("اكتب ردك للبائع أو المشتري")}</label>

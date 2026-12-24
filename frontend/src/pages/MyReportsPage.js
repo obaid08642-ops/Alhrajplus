@@ -17,6 +17,72 @@ import {
 // identity, and neither does this page.
 
 const PAGE = 50;
+const MAX_ROWS = 500;
+
+const BAD_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+const field = (o, k) => { try { return o == null ? undefined : o[k]; } catch (_) { return undefined; } };
+const cleanText = (v, max) => {
+    const s = typeof v === "string" ? v
+        : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+    return s.replace(BAD_CHARS, "").slice(0, max);
+};
+const safeId = (v) => {
+    if (typeof v === "number") return Number.isSafeInteger(v) && v > 0 ? v : null;
+    if (typeof v !== "string") return null;
+    const s = v.trim();
+    return /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(s)
+        && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null;
+};
+const safeCountry = (v) => (typeof v === "string" && /^[A-Za-z]{2}$/.test(v.trim())
+    ? v.trim().toUpperCase() : "");
+const errorText = (e, fallback) => {
+    const detail = field(field(field(e, "response"), "data"), "detail");
+    return cleanText(detail, 500).trim() || fallback;
+};
+const shallowClean = (row) => {
+    let copy;
+    try { copy = { ...row }; } catch (_) { return null; }
+    for (const k of Object.keys(copy)) {
+        const v = copy[k];
+        if (typeof v === "string") copy[k] = cleanText(v, 5000);
+        else if (Array.isArray(v)) { try { copy[k] = v.slice(0, 50); } catch (_) { copy[k] = []; } }
+    }
+    return copy;
+};
+const cleanRows = (items, cleanOne, max) => {
+    if (!Array.isArray(items)) return [];
+    const out = []; const seen = new Set();
+    let list; try { list = items.slice(0, max * 2); } catch (_) { return []; }
+    for (const item of list) {
+        if (out.length >= max) break;
+        let row = null;
+        try { row = cleanOne(item); } catch (_) { row = null; }
+        if (!row || seen.has(String(row.id))) continue;
+        seen.add(String(row.id)); out.push(row);
+    }
+    return out;
+};
+
+const cleanReport = (r) => {
+    if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+    const id = safeId(field(r, "id"));
+    if (id == null) return null;
+    const copy = shallowClean(r);
+    if (!copy) return null;
+    return { ...copy, id,
+        status: cleanText(field(r, "status"), 64),
+        category: cleanText(field(r, "category"), 64),
+        severity: cleanText(field(r, "severity"), 64),
+        outcome_code: cleanText(field(r, "outcome_code"), 64),
+        reason: cleanText(field(r, "reason"), 2000),
+        created_at: cleanText(field(r, "created_at"), 64),
+        listing_id: safeId(field(r, "listing_id")) };
+};
+const strictTotal = (v, fallback) => {
+    const n = typeof v === "number" ? v
+        : typeof v === "string" && /^\d{1,15}$/.test(v.trim()) ? Number(v.trim()) : NaN;
+    return Number.isFinite(n) && n >= 0 ? Math.min(1000000000, Math.floor(n)) : fallback;
+};
 const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-arabic font-bold";
 
 export default function MyReportsPage() {
@@ -36,22 +102,29 @@ export default function MyReportsPage() {
     const seqRef = useRef(0);
     const load = useCallback(async (offset = 0) => {
         if (!user) return;
+        const off = typeof offset === "number" && Number.isSafeInteger(offset) && offset > 0
+            ? Math.min(offset, MAX_ROWS) : 0;
         const seq = ++seqRef.current;
         setBusy(true); setError("");
         try {
+            const cc = safeCountry(country);
             const { data } = await api.get("/reports/mine", {
-                params: { country_code: country, limit: PAGE, offset },
+                params: { ...(cc ? { country_code: cc } : {}), limit: PAGE, offset: off },
             });
             if (seqRef.current !== seq) return; // stale page/country
-            const items = Array.isArray(data?.items) ? data.items : [];
-            setRows((prev) => (offset
-                ? [...prev, ...items.filter(
-                    (i) => !prev.some((p) => p.id === i.id))]
-                : items));
-            setTotal(Number(data?.total || items.length));
+            const items = cleanRows(field(data, "items"), cleanReport, PAGE);
+            setRows((prev) => {
+                if (!off) return items;
+                const seen = new Set(prev.map((p) => String(p.id)));
+                return [...prev, ...items.filter((i) => !seen.has(String(i.id)))]
+                    .slice(0, MAX_ROWS);
+            });
+            setTotal(strictTotal(field(data, "total"), items.length));
         } catch (e) {
             if (seqRef.current === seq) {
-                setError(formatApiError(e.response?.data?.detail) || tr("تعذر تحميل البيانات"));
+                let msg = "";
+                try { msg = cleanText(formatApiError(field(field(field(e, "response"), "data"), "detail")), 500).trim(); } catch (_) { msg = ""; }
+                setError(msg || tr("تعذر تحميل البيانات"));
             }
         } finally { if (seqRef.current === seq) setBusy(false); }
     }, [user, country]);
@@ -67,7 +140,7 @@ export default function MyReportsPage() {
                     <div className="min-w-0">
                         <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] truncate">{tr("بلاغاتي")}</h1>
                         <p className="text-xs text-[var(--text-muted)] font-arabic-body">
-                            {tr("تابع حالة كل بلاغ وموعد مراجعته المستهدف")} · {country}
+                            {tr("تابع حالة كل بلاغ وموعد مراجعته المستهدف")} · {safeCountry(country)}
                         </p>
                     </div>
                 </div>
@@ -129,7 +202,7 @@ export default function MyReportsPage() {
                                 )}
                                 <ReportTimeline report={r} />
                                 {r.listing_id && (
-                                    <Link to={`/listing/${r.listing_id}`}
+                                    <Link to={`/listing/${encodeURIComponent(r.listing_id)}`}
                                         className="inline-block text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
                                         {tr("فتح الإعلان")}
                                     </Link>

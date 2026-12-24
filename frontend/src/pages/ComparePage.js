@@ -13,21 +13,55 @@ import { buildUtmUrl, shareIntents } from "@/lib/shareLinks";
  * no competitor names in metadata). Fail-closed: noindex until the
  * payload loads.
  */
-const safeText = (v) => (typeof v === "string" ? v : (typeof v === "number" && Number.isFinite(v) ? String(v) : ""));
-const safeHttpUrl = (v) => { if (typeof v !== "string") return ""; try { const u = new URL(v); return (u.protocol === "https:" || u.protocol === "http:") ? u.href : ""; } catch { return ""; } };
+const UNSAFE_TEXT = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]|[\u{d800}-\u{dbff}](?![\u{dc00}-\u{dfff}])|(?<![\u{d800}-\u{dbff}])[\u{dc00}-\u{dfff}]|[\u{e0000}-\u{e007f}]/gu;
+const cleanText = (v, max = 500) => {
+    const s = typeof v === "string" ? v : (typeof v === "number" && Number.isFinite(v) ? String(v) : "");
+    return s.replace(UNSAFE_TEXT, "").slice(0, max).replace(UNSAFE_TEXT, "").trim();
+};
+const getField = (o, k) => { try { return o && typeof o === "object" ? o[k] : undefined; } catch (_) { return undefined; } };
+const isRecord = (v) => { try { return Boolean(v) && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } };
+const safeHttpUrl = (v) => {
+    if (typeof v !== "string" || v.length > 2048) return "";
+    const u = v.trim();
+    if (!u || /[\\\s\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(u)) return "";
+    try { const p = new URL(u); return (p.protocol === "https:" || p.protocol === "http:") && !p.username && !p.password ? p.href : ""; } catch (_) { return ""; }
+};
+// A platform key is a lookup key into row.values: "__proto__" would
+// resolve to Object.prototype (an object child crash) and a duplicate
+// or object key breaks React keys, so only plain bounded keys survive.
+const safeKey = (v) => {
+    if (typeof v !== "string") return "";
+    const k = v.trim();
+    return k && k.length <= 64 && /^[A-Za-z0-9._~-]+$/.test(k)
+        && k !== "__proto__" && k !== "constructor" && k !== "prototype" ? k : "";
+};
+const recordList = (v, max) => { try { return Array.isArray(v) ? v.slice(0, max).filter((x) => isRecord(x)) : []; } catch (_) { return []; } };
 const sanitizePayload = (raw) => {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-    const platforms = (Array.isArray(raw.platforms) ? raw.platforms : [])
-        .filter((p) => p && typeof p === "object" && p.key != null)
-        .map((p) => ({ ...p, name: safeText(p.name), source: safeHttpUrl(p.source) }));
-    const rows = (Array.isArray(raw.rows) ? raw.rows : [])
-        .filter((r) => r && typeof r === "object" && safeText(r.feature))
-        .map((r) => ({ ...r, feature: safeText(r.feature), note: safeText(r.note),
-            values: (r.values && typeof r.values === "object" && !Array.isArray(r.values))
-                ? Object.fromEntries(Object.entries(r.values).map(([k, v]) => [k, safeText(v)])) : {} }));
-    return { ...raw, title: safeText(raw.title), intro: safeText(raw.intro),
-        reviewed_at: safeText(raw.reviewed_at), updated_at: safeText(raw.updated_at),
-        disclaimer: safeText(raw.disclaimer), platforms, rows };
+    if (!isRecord(raw)) return null;
+    const platforms = []; const seenKeys = new Set();
+    for (const p of recordList(getField(raw, "platforms"), 100)) {
+        if (platforms.length >= 20) break;
+        const key = safeKey(getField(p, "key"));
+        if (!key || seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        platforms.push({ key, name: cleanText(getField(p, "name"), 200), source: safeHttpUrl(getField(p, "source")) });
+    }
+    const rows = []; const seenFeatures = new Set();
+    for (const r of recordList(getField(raw, "rows"), 500)) {
+        if (rows.length >= 100) break;
+        const feature = cleanText(getField(r, "feature"), 300);
+        if (!feature || seenFeatures.has(feature)) continue;
+        seenFeatures.add(feature);
+        const rawValues = getField(r, "values");
+        const values = Object.create(null);
+        if (isRecord(rawValues)) {
+            for (const p of platforms) values[p.key] = cleanText(getField(rawValues, p.key), 500);
+        }
+        rows.push({ feature, note: cleanText(getField(r, "note"), 1000), values });
+    }
+    return { title: cleanText(getField(raw, "title"), 300), intro: cleanText(getField(raw, "intro"), 2000),
+        reviewed_at: cleanText(getField(raw, "reviewed_at"), 64), updated_at: cleanText(getField(raw, "updated_at"), 64),
+        disclaimer: cleanText(getField(raw, "disclaimer"), 2000), platforms, rows };
 };
 
 export default function ComparePage() {
@@ -39,8 +73,11 @@ export default function ComparePage() {
     useEffect(() => {
         let cancelled = false;
         setState("loading");
-        api.get("/seo/compare", { params: { lang: payloadLang } })
-            .then(({ data: payload }) => {
+        setData(null);
+        let request;
+        try { request = api.get("/seo/compare", { params: { lang: payloadLang } }); } catch (_) { request = Promise.reject(new Error("request")); }
+        Promise.resolve(request)
+            .then((res) => { const payload = getField(res, "data");
                 if (cancelled) return;
                 const clean = sanitizePayload(payload);
                 if (!clean) { setState("error"); return; }
@@ -51,14 +88,26 @@ export default function ComparePage() {
         return () => { cancelled = true; };
     }, [payloadLang]);
 
-    const title = data?.title || tr("مقارنة منصات الإعلانات المبوبة");
+    const title = cleanText(getField(data, "title"), 300) || cleanText(tr("مقارنة منصات الإعلانات المبوبة"), 300);
     const path = payloadLang === "en" ? "/compare?lang=en" : "/compare";
-    const shareUrl = typeof window !== "undefined"
-        ? buildUtmUrl(`${window.location.origin}/compare`,
-            { source: "copy", medium: "share", campaign: "compare" })
-        : "";
-    const rawIntents = shareUrl ? shareIntents(title, shareUrl) : {};
-    const intents = Object.fromEntries(Object.entries(rawIntents && typeof rawIntents === "object" ? rawIntents : {}).map(([k, v]) => [k, safeHttpUrl(v)]).filter(([, v]) => v));
+    let shareUrl = "";
+    try {
+        const origin = typeof window !== "undefined" ? getField(getField(window, "location"), "origin") : "";
+        if (typeof origin === "string" && safeHttpUrl(origin)) {
+            shareUrl = safeHttpUrl(buildUtmUrl(`${origin}/compare`,
+                { source: "copy", medium: "share", campaign: "compare" }));
+        }
+    } catch (_) { shareUrl = ""; }
+    let intents = {};
+    try {
+        const rawIntents = shareUrl ? shareIntents(title, shareUrl) : {};
+        if (isRecord(rawIntents)) {
+            let entries = []; try { entries = Object.entries(rawIntents).slice(0, 50); } catch (_) { entries = []; }
+            intents = Object.fromEntries(entries
+                .map(([k, v]) => [safeKey(k), safeHttpUrl(v)])
+                .filter(([k, v]) => k && v).slice(0, 10));
+        }
+    } catch (_) { intents = {}; }
 
     return (
         <>

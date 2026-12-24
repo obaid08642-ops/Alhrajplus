@@ -12,6 +12,77 @@ import { BadgeCheck, Briefcase, MapPin, MessageCircle } from "lucide-react";
  * country. Account verification is labelled as exactly that — no
  * invented company-verification badge.
  */
+
+const UNSAFE_TEXT = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]|[\u{d800}-\u{dbff}](?![\u{dc00}-\u{dfff}])|(?<![\u{d800}-\u{dbff}])[\u{dc00}-\u{dfff}]|[\u{e0000}-\u{e007f}]/gu;
+const cleanText = (v, max = 500) => {
+    const s = typeof v === "string" ? v : (typeof v === "number" && Number.isFinite(v) ? String(v) : "");
+    return s.replace(UNSAFE_TEXT, "").slice(0, max).replace(UNSAFE_TEXT, "").trim();
+};
+const getField = (o, k) => { try { return o && typeof o === "object" ? o[k] : undefined; } catch (_) { return undefined; } };
+const isRecord = (v) => { try { return Boolean(v) && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } };
+const safeDetail = (e, fallback) => cleanText(getField(getField(getField(e, "response"), "data"), "detail"), 500) || fallback;
+
+const safeId = (v) => {
+    if (typeof v === "number" && Number.isSafeInteger(v) && v > 0) return String(v);
+    if (typeof v !== "string") return "";
+    const id = v.trim();
+    return id && id.length <= 128 && /^[A-Za-z0-9._~-]+$/.test(id) && id !== "." && id !== ".." ? id : "";
+};
+const safeCode = (v, max = 35) => { const c = cleanText(v, max); return /^[A-Za-z0-9_-]+$/.test(c) ? c : undefined; };
+const safeAvatar = (v) => {
+    if (typeof v !== "string" || v.length > 2048) return "";
+    const u = v.trim();
+    if (/[\\\s\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(u)) return "";
+    if (u.startsWith("/") && !u.startsWith("//")) return u;
+    try { const parsed = new URL(u); return parsed.protocol === "https:" || parsed.protocol === "http:" ? u : ""; } catch (_) { return ""; }
+};
+const safeCount = (v) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? Math.min(v, 1000000) : 0);
+const recordList = (v, max) => (Array.isArray(v) ? v.slice(0, max).filter((x) => isRecord(x)) : []);
+const sanitizeCategories = (raw) => recordList(raw, 200).map((c) => ({
+    key: cleanText(getField(c, "key"), 64),
+    label: cleanText(getField(c, "label"), 200),
+    subcategories: recordList(getField(c, "subcategories"), 200).map((x) => ({ key: cleanText(getField(x, "key"), 64), label: cleanText(getField(x, "label"), 200) })).filter((x) => x.key),
+    fields: recordList(getField(c, "fields"), 100).map((f) => ({
+        key: cleanText(getField(f, "key"), 64),
+        options_detail: recordList(getField(f, "options_detail"), 200).map((o) => ({ key: cleanText(getField(o, "key"), 128), label: cleanText(getField(o, "label"), 200), label_ar: cleanText(getField(o, "label_ar"), 200) })),
+    })).filter((f) => f.key),
+})).filter((c) => c.key);
+const sanitizeJobs = (raw) => {
+    const out = []; const seen = new Set();
+    for (const job of recordList(raw, 500)) {
+        if (out.length >= 100) break;
+        const id = safeId(getField(job, "id"));
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const clean = { id, title: cleanText(getField(job, "title"), 300), subcategory: cleanText(getField(job, "subcategory"), 64), city: cleanText(getField(job, "city"), 128) };
+        let keys = []; try { keys = Object.keys(job).slice(0, 100); } catch (_) {}
+        for (const k of keys) {
+            if (k in clean || k === "__proto__" || k === "constructor" || k === "prototype") continue;
+            const v = getField(job, k);
+            if (v == null || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) clean[k] = v;
+            else if (typeof v === "string") clean[k] = cleanText(v, 500);
+        }
+        out.push(clean);
+    }
+    return out;
+};
+const sanitizeCompany = (data, fallbackId) => {
+    if (!isRecord(data)) return null;
+    return {
+        id: safeId(getField(data, "id")) || fallbackId,
+        name: cleanText(getField(data, "name"), 200),
+        avatar_url: safeAvatar(getField(data, "avatar_url")),
+        employer_type: cleanText(getField(data, "employer_type"), 128),
+        sector: cleanText(getField(data, "sector"), 128),
+        company_size: cleanText(getField(data, "company_size"), 128),
+        city: cleanText(getField(data, "city"), 128),
+        active_jobs_count: safeCount(getField(data, "active_jobs_count")),
+        account_verified: getField(data, "account_verified") === true,
+        about: cleanText(getField(data, "about"), 5000),
+        active_jobs: sanitizeJobs(getField(data, "active_jobs")),
+    };
+};
+
 export default function CompanyPage() {
     const { employerId } = useParams();
     const { country } = useCountry();
@@ -22,20 +93,23 @@ export default function CompanyPage() {
 
     useEffect(() => {
         let active = true;
+        const id = safeId(employerId);
+        if (!id) { setCompany(null); setCategories([]); setLoading(false); return () => { active = false; }; }
         setLoading(true);
         Promise.allSettled([
-            api.get(`/employers/${employerId}`,
-                { params: { country_code: country } }),
+            api.get(`/employers/${encodeURIComponent(id)}`,
+                { params: { country_code: safeCode(country, 16) } }),
             api.get("/meta/categories",
-                { params: { lang, country_code: country } }),
+                { params: { lang: safeCode(lang), country_code: safeCode(country, 16) } }),
         ]).then(([emp, cats]) => {
             if (!active) return;
-            setCompany(emp.status === "fulfilled" ? emp.value.data : null);
+            setCompany(emp.status === "fulfilled" ? sanitizeCompany(getField(emp.value, "data"), id) : null);
             if (cats.status === "fulfilled") {
-                const data = cats.value.data;
-                setCategories(Array.isArray(data) ? data : (data?.items || []));
-            }
-        }).finally(() => { if (active) setLoading(false); });
+                const data = getField(cats.value, "data");
+                setCategories(sanitizeCategories(Array.isArray(data) ? data : getField(data, "items")));
+            } else setCategories([]);
+        }).catch(() => { if (active) { setCompany(null); setCategories([]); } })
+            .finally(() => { if (active) setLoading(false); });
         return () => { active = false; };
     }, [employerId, country, lang]);
 
@@ -48,8 +122,8 @@ export default function CompanyPage() {
     const fieldLabel = (fieldKey, value) => {
         const field = (jobsCat?.fields || []).find((f) => f.key === fieldKey);
         const hit = (field?.options_detail || [])
-            .find((o) => String(o.key) === String(value));
-        return hit ? (hit.label || hit.label_ar) : value;
+            .find((o) => o.key === cleanText(value, 128));
+        return hit ? (hit.label || hit.label_ar || cleanText(value, 128)) : cleanText(value, 128);
     };
 
     return (
@@ -75,7 +149,7 @@ export default function CompanyPage() {
                             </div>
                         )}
                     </div>
-                    <Link to={`/chat?to=${company.id}`} className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
+                    <Link to={`/chat?to=${encodeURIComponent(company.id)}`} className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
                         <MessageCircle className="w-4 h-4" />{tr("تواصل")}
                     </Link>
                 </div>
@@ -85,7 +159,7 @@ export default function CompanyPage() {
                 <h2 className="font-arabic font-black text-xl text-[var(--text)] mb-3">{tr("الوظائف المفتوحة")}</h2>
                 <div className="space-y-3">
                     {(company.active_jobs || []).map((job) => (
-                        <Link key={job.id} to={`/listing/${job.id}`}
+                        <Link key={job.id} to={`/listing/${encodeURIComponent(job.id)}`}
                             className="flex items-center justify-between gap-3 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 hover:border-[var(--primary)]/50">
                             <div className="min-w-0">
                                 <div className="font-arabic font-bold text-[var(--text)] truncate">{job.title}</div>
