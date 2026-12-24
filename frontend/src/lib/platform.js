@@ -16,10 +16,23 @@ function safeRead(obj, key) {
     }
 }
 
+const INVISIBLE_CHARS = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+const INVISIBLE_TEST = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
+
 function boundedString(value) {
     return typeof value === "string" && value
-        ? value.slice(0, MAX_UA_CHARS)
+        ? value.slice(0, MAX_UA_CHARS).replace(INVISIBLE_CHARS, "")
         : "";
+}
+
+// A real hostname only: no empty labels ("example..com"), no
+// underscore or hyphen-edge labels a URL parser happily accepts.
+function validHostname(host) {
+    if (!host || host.length > 253) return false;
+    if (host.includes(":")) return true; // IPv6 literal
+    return host.split(".").every((label) => label.length >= 1
+        && label.length <= 63
+        && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label));
 }
 
 export function detectPlatform() {
@@ -40,7 +53,11 @@ export function detectPlatform() {
     } catch (_) {
         msStream = undefined;
     }
+    if (!ua) return "unknown";
     if (/iPad|iPhone|iPod/.test(ua) && !msStream) return "ios";
+    const touchPoints = safeRead(nav, "maxTouchPoints");
+    if (/Macintosh/.test(ua) && typeof touchPoints === "number"
+        && Number.isFinite(touchPoints) && touchPoints > 1) return "ios";
     if (/HMSCore|HuaweiBrowser|; HUAWEI|; HONOR/i.test(ua)) return "huawei";
     if (/android/i.test(ua)) return "android";
     return "desktop";
@@ -54,14 +71,18 @@ function safeStoreUrl(raw) {
     if (typeof raw !== "string") return "";
     const value = raw.trim();
     if (!value || value.length > MAX_STORE_URL_CHARS
-        || /[\u0000-\u0020\u007f\\]/.test(value)) return "";
+        || /[\u0000-\u0020\u007f\\]/.test(value)
+        || INVISIBLE_TEST.test(value)) return "";
     if (value.startsWith("/") && !value.startsWith("//")) return value;
     try {
         const parsed = new URL(value);
         if (!["https:", "http:", "itms-apps:", "market:"]
             .includes(parsed.protocol)) return "";
-        if ((parsed.protocol === "https:" || parsed.protocol === "http:")
-            && !parsed.hostname) return "";
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+            if (!validHostname(parsed.hostname.toLowerCase())
+                || parsed.username || parsed.password
+                || parsed.port === "0") return "";
+        }
         return value;
     } catch (_) {
         return "";
@@ -88,9 +109,10 @@ export function storeUrlFor(platform) {
     };
     // Own keys only: map["constructor"]/"toString"/"__proto__" would
     // otherwise return inherited functions/objects as a "store URL".
-    if (typeof platform !== "string" || platform.length > 32
-        || !Object.prototype.hasOwnProperty.call(map, platform)) return "";
-    return map[platform] || "";
+    if (typeof platform !== "string" || platform.length > 32) return "";
+    const key = platform.replace(INVISIBLE_CHARS, "").trim().toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(map, key)) return "";
+    return map[key] || "";
 }
 
 // Frozen: one consumer mutating this shared object must not be able to

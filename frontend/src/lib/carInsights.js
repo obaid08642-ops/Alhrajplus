@@ -23,7 +23,17 @@ const safeGet = (obj, key) => {
     try { return obj[key]; } catch (_) { return undefined; }
 };
 
-const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isRecord = (v) => {
+    try {
+        return v !== null && typeof v === "object" && !Array.isArray(v);
+    } catch (_) {
+        return false;
+    }
+};
+
+const isArray = (v) => {
+    try { return Array.isArray(v); } catch (_) { return false; }
+};
 
 function cleanNumber(value, lo, hi, integer = false) {
     let num;
@@ -36,27 +46,57 @@ function cleanNumber(value, lo, hi, integer = false) {
     return integer ? Math.trunc(num) : num;
 }
 
-function validServiceDate(value, now) {
+function validServiceDate(value, nowMs) {
     if (typeof value !== "string" || value.length > MAX_DATE_TEXT_LENGTH) return null;
-    if (/[\u0000-\u001f\u007f]/.test(value)) return null;
+    // Bidi/zero-width marks in the retained text would let a payload
+    // visually reorder the displayed last-service date.
+    if (/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/.test(value)) return null;
     const text = value.trim();
-    const day = text.slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}($|[T ])/.test(text)) return null;
-    const parsed = new Date(`${day}T00:00:00Z`);
+    // Date alone, or date + a real time (optional seconds/fraction and
+    // zone). Trailing junk is not a service date and must not be
+    // echoed into the UI as one.
+    const m = /^(\d{4}-\d{2}-\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)? ?([Zz]|[+-]\d{2}:?\d{2})?)?$/.exec(text);
+    if (!m) return null;
+    const day = m[1];
+    const parsed = new Date(day + "T00:00:00Z");
     if (Number.isNaN(parsed.getTime())
         || parsed.toISOString().slice(0, 10) !== day) return null;
-    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const tomorrow = new Date(nowMs + 24 * 60 * 60 * 1000);
     if (day > tomorrow.toISOString().slice(0, 10)) return null;
-    return text;
+    let key = parsed.getTime();
+    if (m[2] !== undefined) {
+        if (Number(m[2]) > 23 || Number(m[3]) > 59
+            || (m[4] !== undefined && Number(m[4]) > 59)) return null;
+        let zone = "Z";
+        if (m[6] && m[6].toLowerCase() !== "z") {
+            const digits = m[6].replace(":", "");
+            if (Number(digits.slice(1, 3)) > 14
+                || Number(digits.slice(3, 5)) > 59) return null;
+            zone = digits.slice(0, 3) + ":" + digits.slice(3, 5);
+        }
+        const fraction = m[5] ? "." + (m[5] + "000").slice(0, 3) : "";
+        const instant = Date.parse(day + "T" + m[2] + ":" + m[3] + ":"
+            + (m[4] || "00") + fraction + zone);
+        if (!Number.isFinite(instant)) return null;
+        key = instant;
+    }
+    return { text, key };
 }
 
 export function carInsights(car, now = new Date()) {
     if (!isRecord(car)) return null;
-    let at = null;
+    let atMs = null;
     try {
-        if (now instanceof Date && Number.isFinite(now.getTime())) at = now;
-    } catch (_) { at = null; }
-    if (!at) at = new Date();
+        if (now instanceof Date) {
+            const t = now.getTime();
+            if (Number.isFinite(t)) atMs = t;
+        }
+    } catch (_) { atMs = null; }
+    let at = atMs === null ? null : new Date(atMs);
+    if (!at || !Number.isFinite(at.getTime())) {
+        atMs = Date.now();
+        at = new Date(atMs);
+    }
     let currentYear;
     try { currentYear = at.getFullYear(); } catch (_) { return null; }
     if (!Number.isSafeInteger(currentYear)) return null;
@@ -65,7 +105,7 @@ export function carInsights(car, now = new Date()) {
     const ageYears = year && year <= currentYear
         ? Math.max(1, currentYear - year + 1) : null;
     const rawRecords = safeGet(car, "records");
-    const records = Array.isArray(rawRecords) ? rawRecords : [];
+    const records = isArray(rawRecords) ? rawRecords : [];
     let total = 0;
     try { total = Math.min(records.length, MAX_RECORDS_SCANNED); } catch (_) { total = 0; }
     if (!Number.isSafeInteger(total) || total < 0) total = 0;
@@ -78,11 +118,15 @@ export function carInsights(car, now = new Date()) {
         try { record = records[i]; } catch (_) { continue; }
         if (!isRecord(record)) continue;
         recordsCount += 1;
-        const kind = safeGet(record, "kind");
+        const rawKind = safeGet(record, "kind");
+        const kind = typeof rawKind === "string" && rawKind.length <= 32
+            ? rawKind.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "")
+                .trim().toLowerCase()
+            : "";
         if (kind === "accident") accidents += 1;
         if (kind === "service") {
-            const date = validServiceDate(safeGet(record, "date"), at);
-            if (date && (lastService === null || date > lastService)) {
+            const date = validServiceDate(safeGet(record, "date"), atMs);
+            if (date && (lastService === null || date.key > lastService.key)) {
                 lastService = date;
             }
         }
@@ -94,17 +138,18 @@ export function carInsights(car, now = new Date()) {
     const rawSummary = safeGet(car, "summary");
     const summary = isRecord(rawSummary) ? rawSummary : {};
     if (!lastService) {
-        lastService = validServiceDate(safeGet(summary, "last_service_date"), at);
+        lastService = validServiceDate(safeGet(summary, "last_service_date"), atMs);
     }
     return {
         ageYears,
-        avgKmPerYear: ageYears && mileage
+        avgKmPerYear: ageYears && mileage !== null
             ? Math.round(mileage / ageYears) : null,
         recordsCount: recordsCount
             || cleanNumber(safeGet(summary, "service_records_count"), 0, 500, true)
             || 0,
-        lastService,
-        totalRecordedCost,
+        lastService: lastService ? lastService.text : null,
+        totalRecordedCost: totalRecordedCost === null ? null
+            : Math.round(totalRecordedCost * 100) / 100,
         accidents,
     };
 }
