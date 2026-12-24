@@ -119,7 +119,7 @@ const SORT_KEYS = [{
   labelKey: "الأكثر مشاهدة"
 }, {
   key: "fastest_response",
-  labelKey: "الأسرع ردًا"
+  labelKey: "الأسرع ردًا" /* i18n-data: labelKey resolved via t() at render, like sibling sort options */
 }];
 export default function SearchScreen({
   navigation,
