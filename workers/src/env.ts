@@ -57,6 +57,7 @@ export interface Env {
   EMAIL_API_KEY?: string;
   TELEGRAM_BOT_TOKEN?: string;
   SESSION_SIGNING_KEY?: string;
+  DEMAND_SIGNAL_SALT?: string; // secret; falls back to SESSION_SIGNING_KEY
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
   R2_ACCOUNT_ID?: string;

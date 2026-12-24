@@ -39,6 +39,10 @@ import {
   type ListingDbRow,
 } from './listings.mjs';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
+import { firstResponseMinutes, responseTimeSummary } from './groupc.mjs';
+import {
+  RESPONDER_POOL_LIMIT, rankFastestResponse,
+} from './responder-rank.mjs';
 
 export interface UserRow {
   id: string;
@@ -379,7 +383,8 @@ function parsePriceBound(raw: string | null): number | null | 'invalid' {
 // Legacy GET /api/listings sort + paging parity, integrated with the
 // cursor design instead of replacing it:
 // - sort: newest (default) / oldest / price_asc / price_desc / popular /
-//   nearest / farthest; unknown values fall back to newest (legacy
+//   nearest / farthest / fastest_response; unknown values fall back to
+//   newest (legacy
 //   if/elif-else behaviour). With q and no explicit sort, relevance
 //   (bm25 rank) stays the primary key as before.
 // - is_boosted (boosted_until > now) is ALWAYS the first ordering key,
@@ -399,7 +404,95 @@ function parsePriceBound(raw: string | null): number | null | 'invalid' {
 //   in both directions. Null prices also sort last in both price sorts.
 const BROWSE_SORTS = [
   'newest', 'oldest', 'price_asc', 'price_desc', 'popular', 'nearest', 'farthest',
+  'fastest_response',
 ] as const;
+
+// Batched seller first-reply medians for sort=fastest_response
+// (workers/D1 parity with backend _seller_response_medians): same
+// country scope, same inactive/deleted/foreign + blocked counterpart
+// exclusion as GET /api/sellers/{id}/response-time, same >=3-sample
+// gate (responseTimeSummary). Bounded scans: sellers beyond the caps
+// are simply unmeasured and rank after measured sellers.
+async function sellerResponseMedians(
+  db: D1Database, country: string, sellerIds: string[],
+): Promise<Map<string, { median_minutes: number; samples: number }>> {
+  const ids = [...new Set(sellerIds.filter((id) => cleanId(id) !== null))]
+    .slice(0, 100);
+  const out = new Map<string, { median_minutes: number; samples: number }>();
+  if (!ids.length) return out;
+  const ph = ids.map(() => '?').join(', ');
+  const participants = safeRows<{ conversation_id: string; user_id: string }>(
+    (await db.prepare(
+      'SELECT cp.conversation_id, cp.user_id ' +
+      'FROM conversation_participants cp ' +
+      'JOIN conversations c ON c.id = cp.conversation_id ' +
+      'WHERE c.country_code = ? AND cp.conversation_id IN (' +
+      'SELECT conversation_id FROM conversation_participants ' +
+      `WHERE user_id IN (${ph})) LIMIT 5000`,
+    ).bind(country, ...ids).all()).results)
+    .filter((r) => cleanId(r.conversation_id) !== null &&
+      cleanId(r.user_id) !== null);
+  const byConvo = new Map<string, string[]>();
+  for (const row of participants) {
+    if (!byConvo.has(row.conversation_id)) byConvo.set(row.conversation_id, []);
+    byConvo.get(row.conversation_id)!.push(row.user_id);
+  }
+  const sellerSet = new Set(ids);
+  const counterpartIds = [...new Set(participants
+    .map((r) => r.user_id).filter((id) => !sellerSet.has(id)))].slice(0, 500);
+  const excluded = new Set<string>();
+  let blockedPairs = new Set<string>();
+  if (counterpartIds.length) {
+    const cph = counterpartIds.map(() => '?').join(', ');
+    const bad = safeRows<{ id: string }>((await db.prepare(
+      'SELECT id FROM users WHERE id IN (' + cph + ') AND ' +
+      "(status <> 'active' OR deleted_at IS NOT NULL OR country_code <> ?)",
+    ).bind(...counterpartIds, country).all()).results);
+    for (const row of bad) if (cleanId(row.id) !== null) excluded.add(row.id);
+    const blocks = safeRows<{ blocker_id: string; blocked_id: string }>(
+      (await db.prepare(
+        'SELECT blocker_id, blocked_id FROM blocks WHERE country_code = ? ' +
+        `AND (blocker_id IN (${ph}) OR blocked_id IN (${ph})) LIMIT 1000`,
+      ).bind(country, ...ids, ...ids).all()).results);
+    // A blocked pair poisons only that pair's conversation, handled
+    // per seller below via blockedPairs.
+    blockedPairs = new Set(blocks
+      .filter((b) => cleanId(b.blocker_id) !== null &&
+        cleanId(b.blocked_id) !== null)
+      .map((b) => `${b.blocker_id}|${b.blocked_id}`));
+  }
+  const keptIds = [...byConvo.keys()].slice(0, 1000);
+  if (!keptIds.length) return out;
+  const kph = keptIds.map(() => '?').join(', ');
+  const messages = safeRows<{
+    conversation_id: string; sender_id: string; created_at: number;
+  }>((await db.prepare(
+    'SELECT conversation_id, sender_id, created_at FROM messages ' +
+    `WHERE country_code = ? AND conversation_id IN (${kph}) ` +
+    'AND deleted_for_all_at IS NULL ORDER BY created_at ASC, id ASC ' +
+    'LIMIT 20000',
+  ).bind(country, ...keptIds).all()).results)
+    .filter((m) => cleanId(m.conversation_id) !== null &&
+      cleanId(m.sender_id) !== null &&
+      typeof m.created_at === 'number' && Number.isFinite(m.created_at));
+  for (const sid of ids) {
+    const mine = new Map<string, string[]>();
+    for (const [convoId, parties] of byConvo) {
+      if (!parties.includes(sid)) continue;
+      const others = parties.filter((id) => id !== sid);
+      if (others.some((id) => excluded.has(id))) continue;
+      if (others.some((id) =>
+        blockedPairs.has(`${sid}|${id}`) ||
+        blockedPairs.has(`${id}|${sid}`))) continue;
+      mine.set(convoId, parties);
+    }
+    if (!mine.size) continue;
+    const summary = responseTimeSummary(
+      firstResponseMinutes(messages, sid, mine));
+    if (summary) out.set(sid, summary);
+  }
+  return out;
+}
 type BrowseSort = (typeof BROWSE_SORTS)[number];
 
 function parseNonNegativeInt(raw: string | null): number | null {
@@ -527,6 +620,12 @@ async function browseListings(
   if (cursorRaw !== null && cursor === null) {
     return errorJson(400, 'invalid_cursor', 'invalid_cursor');
   }
+  // fastest_response ranks a bounded pool in memory (medians are
+  // computed on demand, backend parity), so it pages by page/skip
+  // only. A cursor is refused explicitly, never silently mixed.
+  if (sort === 'fastest_response' && cursorRaw !== null) {
+    return errorJson(400, 'invalid_cursor', 'invalid_cursor');
+  }
   const now = Date.now();
 
   // Ordering tuple: (is_boosted DESC, primary, sort_at DESC, id).
@@ -567,6 +666,11 @@ async function browseListings(
     }
     case 'relevance':
       primaryExpr = RANK_EXPR; primaryDir = 'ASC'; break;
+    case 'fastest_response':
+      // Pool order only: relevance top-pool with q, newest pool
+      // without; rankFastestResponse applies the speed ordering.
+      primaryExpr = fts === null ? 'l.sort_at' : RANK_EXPR;
+      primaryDir = fts === null ? 'DESC' : 'ASC'; break;
     default: // newest
       primaryExpr = 'l.sort_at'; primaryDir = 'DESC'; break;
   }
@@ -635,8 +739,9 @@ async function browseListings(
     ` ORDER BY is_boosted DESC, sort_key ${primaryDir}` +
     (hasSortAtTiebreak ? ', l.sort_at DESC' : '') +
     `, l.id ${idDir} LIMIT ?`;
-  binds.push(limit + 1);
-  if (offsetMode) {
+  const fastest = sort === 'fastest_response';
+  binds.push(fastest ? RESPONDER_POOL_LIMIT : limit + 1);
+  if (offsetMode && !fastest) {
     sql += ' OFFSET ?';
     binds.push(skip);
   }
@@ -646,10 +751,18 @@ async function browseListings(
   const scoped = safeRows<ListingJoinRow>(
     filterCountryRows<ListingJoinRow>(safeRows(results), country))
     .filter((row) => listingRowSane(row) && row.country_code === country);
-  const pageRows = scoped.slice(0, limit);
+  let pageRows = scoped.slice(0, limit);
+  let poolTotal: number | null = null;
+  if (fastest) {
+    const medians = await sellerResponseMedians(
+      db, country, scoped.map((row) => row.seller_id));
+    const ranked = rankFastestResponse(scoped, medians);
+    poolTotal = ranked.length;
+    pageRows = ranked.slice(skip, skip + limit);
+  }
   const last = pageRows[pageRows.length - 1];
   const nextCursor =
-    !offsetMode && scoped.length > limit && last
+    !fastest && !offsetMode && scoped.length > limit && last
       ? safeEncodeCursor({
           kind,
           country,
@@ -672,7 +785,9 @@ async function browseListings(
       }),
       country,
       limit,
-      total: null, // count skipped under cursor/offset paging (scale)
+      // Pool size for fastest_response (backend parity); count
+      // skipped under cursor/offset paging otherwise (scale).
+      total: poolTotal,
       next_cursor: nextCursor,
       sort,
       ...pagingFields,
