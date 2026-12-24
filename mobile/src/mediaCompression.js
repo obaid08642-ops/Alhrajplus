@@ -30,6 +30,24 @@ function _pos(value) {
         && value > 0 ? value : null;
 }
 
+// Array.isArray itself throws on a revoked proxy: a poisoned
+// asset/input object must fail closed as malformed, not crash
+// the publish flow before any field is even read.
+function _isRecord(value) {
+    try {
+        return Boolean(value) && typeof value === "object"
+            && !Array.isArray(value);
+    } catch (_) { return false; }
+}
+
+// Pixel dimensions are integers. A fractional/sub-pixel dimension
+// (0.4 x 100) used to plan a 1px-wide encode claiming scaled:false;
+// present-but-fractional is malformed metadata, not a photo size.
+function _dim(value) {
+    const n = _pos(value);
+    return n !== null && Number.isInteger(n) ? n : null;
+}
+
 // Normalised mime base ("image/jpeg" from "IMAGE/JPEG;charset=.."),
 // null when absent/empty (unknown: encoder re-plans), "" when a
 // present value is malformed/huge/control-bearing (fail closed).
@@ -51,8 +69,8 @@ function _kind(kind) {
 
 /** Fit w×h inside maxDim, never upscale. Null on malformed input. */
 export function fitDimensions(width, height, maxDim) {
-    const w = _pos(width), h = _pos(height);
-    const rawMax = _pos(maxDim);
+    const w = _dim(width), h = _dim(height);
+    const rawMax = _dim(maxDim);
     // An absurd maxDim must not plan an absurd encode size.
     const max = rawMax ? Math.min(rawMax, MAX_SOURCE_DIM) : null;
     if (!w || !h || !max) return null;
@@ -80,7 +98,7 @@ export function pickFormat(webpSupported) {
  */
 const _present = (v) => v !== undefined && v !== null;
 export function planImage(input) {
-    if (!input || typeof input !== "object" || Array.isArray(input)) {
+    if (!_isRecord(input)) {
         return { action: "reject", reason: "malformed_input" };
     }
     let width, height, size, type;
@@ -92,8 +110,8 @@ export function planImage(input) {
     // Present-but-malformed numbers (string/0/negative/NaN) fail
     // closed; only genuinely absent metadata may re-plan later.
     if ((_present(size) && !_pos(size))
-        || (_present(width) && !_pos(width))
-        || (_present(height) && !_pos(height))) {
+        || (_present(width) && !_dim(width))
+        || (_present(height) && !_dim(height))) {
         return { action: "reject", reason: "malformed_input" };
     }
     const bytes = _pos(size);
@@ -107,7 +125,7 @@ export function planImage(input) {
     if (mime === "" || (mime && !mime.startsWith("image/"))) {
         return { action: "reject", reason: "unsupported_type" };
     }
-    const w = _pos(width), h = _pos(height);
+    const w = _dim(width), h = _dim(height);
     // One reported bomb dimension rejects even if the other is
     // absent (previously unknown_dims sailed past the bound).
     if ((w && w > MAX_SOURCE_DIM) || (h && h > MAX_SOURCE_DIM)
@@ -130,7 +148,7 @@ export function planImage(input) {
 
 /** Validate a picked video. -> { ok, reason } */
 export function validateVideo(input) {
-    if (!input || typeof input !== "object" || Array.isArray(input)) {
+    if (!_isRecord(input)) {
         return { ok: false, reason: "malformed_input" };
     }
     let size, duration;
@@ -170,7 +188,7 @@ export function pickerOptions(kind) {
 export function validateAsset(asset, kind) {
     const k = _kind(kind);
     if (!k) return { ok: false, reason: "unsupported_kind" };
-    if (!asset || typeof asset !== "object" || Array.isArray(asset)) {
+    if (!_isRecord(asset)) {
         return { ok: false, reason: "malformed_asset" };
     }
     let fileSize, durationMs, width, height, mimeType;

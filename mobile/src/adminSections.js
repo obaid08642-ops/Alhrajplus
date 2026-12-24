@@ -53,20 +53,36 @@ const fieldOf = (obj, key) => {
   try { return obj !== null && typeof obj === "object" ? obj[key] : undefined; }
   catch (_) { return undefined; }
 };
-// A route/panel name is a short string; a truthy bool/object/number
-// (or a throwing getter) is not a mobile surface and must not inflate
-// the parity count.
+// A route/panel name is a short identifier string; a truthy
+// bool/object/number, a padded/whitespace/control-bearing string
+// (or a throwing getter) is not a mobile surface and must not
+// inflate the parity count. A row explicitly marked webOnly has
+// no mobile surface even if a stale route field rides along.
 const surfaceOf = (section) => {
+  if (fieldOf(section, "webOnly") === true) return null;
   for (const key of ["route", "inScreen"]) {
     const value = fieldOf(section, key);
-    if (typeof value === "string" && value.length > 0 && value.length <= 128) {
+    if (typeof value === "string" && value.length > 0 && value.length <= 128
+        && !/[\s\u0000-\u001f\u007f\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(value)) {
       return value;
     }
   }
   return null;
 };
-const rowsOf = (sections) => (Array.isArray(sections)
-  ? sections.slice(0, MAX_SECTIONS_SCAN) : []);
+// Array.isArray itself throws on a revoked proxy, and slice() on a
+// getter-bombed array can throw too: malformed input is no rows,
+// never a crash in the admin dashboard.
+const rowsOf = (sections) => {
+  try {
+    return Array.isArray(sections) ? sections.slice(0, MAX_SECTIONS_SCAN) : [];
+  } catch (_) { return []; }
+};
+const isRow = (section) => {
+  try {
+    return section !== null && typeof section === "object"
+      && !Array.isArray(section);
+  } catch (_) { return false; }
+};
 
 export function adminSectionOf(key) {
   if (typeof key !== "string" || key.length === 0 || key.length > 64) return null;
@@ -78,13 +94,20 @@ export const ADMIN_SECTION_KEYS = Object.freeze(
 );
 
 export function adminParitySummary(sections = ADMIN_SECTIONS) {
-  const list = rowsOf(sections);
+  // Only real, uniquely-keyed section rows count: junk rows used to
+  // inflate `total`/`webOnly`, and a duplicated key counted twice,
+  // so the parity numbers could claim surfaces that do not exist.
+  const seen = new Set();
+  let total = 0;
   let mobile = 0;
-  for (const section of list) {
-    if (section !== null && typeof section === "object" && !Array.isArray(section)
-        && surfaceOf(section) !== null) {
-      mobile += 1;
-    }
+  for (const section of rowsOf(sections)) {
+    if (!isRow(section)) continue;
+    const key = fieldOf(section, "key");
+    if (typeof key !== "string" || key.length === 0 || key.length > 64
+        || /[\s\u0000-\u001f\u007f]/.test(key) || seen.has(key)) continue;
+    seen.add(key);
+    total += 1;
+    if (surfaceOf(section) !== null) mobile += 1;
   }
-  return Object.freeze({ total: list.length, mobile, webOnly: list.length - mobile });
+  return Object.freeze({ total, mobile, webOnly: total - mobile });
 }

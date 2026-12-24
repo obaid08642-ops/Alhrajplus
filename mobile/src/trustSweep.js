@@ -74,7 +74,26 @@ export const TRANSPARENCY_METRIC_LABELS = Object.freeze({
     report_resolution: "بلاغات أُغلقت في الفترة", // i18n-data: tr() key
 });
 
-const UNSAFE_LABEL_TEXT = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
+// Includes the Arabic letter mark (U+061C), deprecated bidi
+// controls (U+206A-206F), Mongolian vowel separator (U+180E) and
+// tag characters (U+E0000-E01FF): all invisible/spoofing in a
+// rendered trust label. ZWJ/ZWNJ stay allowed (real Arabic text).
+const UNSAFE_LABEL_TEXT = /[\u0000-\u001f\u007f-\u009f\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2066-\u206f\ufeff\u{e0000}-\u{e01ff}]/u;
+// A lone surrogate renders as a replacement glyph and can smuggle
+// a split code point past the checks above.
+function hasLoneSurrogate(text) {
+    for (let i = 0; i < text.length; i += 1) {
+        const c = text.charCodeAt(i);
+        if (c >= 0xd800 && c <= 0xdbff) {
+            const next = text.charCodeAt(i + 1);
+            if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+            i += 1;
+        } else if (c >= 0xdc00 && c <= 0xdfff) return true;
+    }
+    return false;
+}
+const isUnsafeLabelText = (text) => UNSAFE_LABEL_TEXT.test(text)
+    || hasLoneSurrogate(text);
 export function labelOf(map, code) {
     let value;
     try {
@@ -82,7 +101,7 @@ export function labelOf(map, code) {
         // whole shape check belongs inside the guard.
         if (!map || typeof map !== "object" || Array.isArray(map)
             || typeof code !== "string" || code.length === 0
-            || code.length > 128 || UNSAFE_LABEL_TEXT.test(code)
+            || code.length > 128 || isUnsafeLabelText(code)
             || /\s/.test(code)) {
             return null;
         }
@@ -95,9 +114,10 @@ export function labelOf(map, code) {
     // data and must render as no label, never as an object/number.
     // Bidi/control characters in the value would spoof the rendered
     // trust label (declared dressed as verified), so reject them too.
-    return typeof value === "string" && value.trim().length > 0
-        && value.length <= 512 && !UNSAFE_LABEL_TEXT.test(value)
-        ? value : null;
+    if (typeof value !== "string" || value.length > 512
+        || isUnsafeLabelText(value)) return null;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
 }
 
 // A possession badge is fresh only while the server block exists
@@ -105,6 +125,39 @@ export function labelOf(map, code) {
 // A possession badge is a short-lived proof; an expiry years out
 // is malformed server data, not a fresh badge.
 export const MAX_POSSESSION_HORIZON_MS = 366 * 24 * 60 * 60 * 1000;
+
+// Strict ISO-8601 instant only. Date.parse leniency accepted
+// "Dec 25, 2026", "2026/12/25", date-only and timezone-less
+// strings (read in device-local time, so the same badge was fresh
+// longer on some phones), and some engines roll impossible dates
+// (Feb 30) into March instead of rejecting them. Components are
+// range-checked and round-tripped through Date.UTC so a rollover
+// can never extend a badge.
+const ISO_INSTANT_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/;
+function parseIsoInstant(text) {
+    const m = ISO_INSTANT_RE.exec(text);
+    if (!m) return null;
+    const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
+    if (month < 1 || month > 12 || day < 1 || day > 31
+        || hour > 23 || minute > 59 || second > 59) return null;
+    const ms = m[7] ? Number((m[7] + "000").slice(0, 3)) : 0;
+    let offsetMs = 0;
+    if (m[8] !== "Z") {
+        const offHour = Number(m[8].slice(1, 3));
+        const offMinute = Number(m[8].slice(4, 6));
+        if (offHour > 14 || offMinute > 59
+            || (offHour === 14 && offMinute !== 0)) return null;
+        offsetMs = (offHour * 60 + offMinute) * 60000
+            * (m[8][0] === "-" ? -1 : 1);
+    }
+    const utc = Date.UTC(year, month - 1, day, hour, minute, second, ms);
+    const check = new Date(utc);
+    if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1
+        || check.getUTCDate() !== day || check.getUTCHours() !== hour
+        || check.getUTCMinutes() !== minute
+        || check.getUTCSeconds() !== second) return null;
+    return utc - offsetMs;
+}
 
 export function possessionFresh(listing, now = Date.now()) {
     let expiresAt;
@@ -119,10 +172,10 @@ export function possessionFresh(listing, now = Date.now()) {
     }
     if (typeof expiresAt !== "string" || expiresAt.length === 0
         || expiresAt.length > 64 || expiresAt !== expiresAt.trim()
-        || UNSAFE_LABEL_TEXT.test(expiresAt)
+        || isUnsafeLabelText(expiresAt)
         || typeof now !== "number" || !Number.isFinite(now)
         || now <= 0) return false;
-    const expires = new Date(expiresAt).getTime();
-    return Number.isFinite(expires) && expires > now
+    const expires = parseIsoInstant(expiresAt);
+    return expires !== null && expires > now
         && expires - now <= MAX_POSSESSION_HORIZON_MS;
 }
