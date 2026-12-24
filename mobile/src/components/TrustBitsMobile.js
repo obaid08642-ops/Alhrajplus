@@ -26,7 +26,8 @@ import {
 // wrong-typed values) must degrade per-field, never crash a screen;
 // callbacks/api/navigation/alerts are best-effort, lists bounded.
 const safeGet = (o, k) => { try { return o == null ? undefined : o[k]; } catch { return undefined; } };
-const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const safeIsArray = (v) => { try { return Array.isArray(v); } catch { return false; } };
+const recOf = (v) => { try { return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
 const strOf = (v, max = 500) => (typeof v === "string" ? v.slice(0, max)
     : (typeof v === "number" && Number.isFinite(v) ? String(v).slice(0, max) : ""));
 const idOf = (v) => strOf(v, 128) || "0";
@@ -40,7 +41,7 @@ const clampOf = (v, lo, hi, fallback = null) => {
     return n == null ? fallback : Math.min(hi, Math.max(lo, n));
 };
 const listOf = (v, scan = 200, show = 50) => {
-    if (!Array.isArray(v)) return [];
+    if (!safeIsArray(v)) return [];
     let len = 0;
     try { len = Math.min(v.length, scan); } catch { return []; }
     const out = [];
@@ -100,7 +101,13 @@ const spreadOf = (v) => {
     const src = recOf(v); const out = {};
     let keys = [];
     try { keys = Object.keys(src).slice(0, 200); } catch { return out; }
-    for (const k of keys) out[k] = safeGet(src, k);
+    for (const k of keys) {
+        try {
+            Object.defineProperty(out, k, {
+                value: safeGet(src, k), enumerable: true,
+                writable: true, configurable: true });
+        } catch { /* skip hostile key */ }
+    }
     return out;
 };
 const boundedSetter = (setter, max) => (v) => {
@@ -414,8 +421,8 @@ export function DisclosureBlockMobile(props) {
             const code = strOf(safeGet(row, "code"), 64);
             const key = strOf(callOf(labelOf, DEFECT_LABELS, code), 200);
             return { code, note: strOf(safeGet(row, "note"), 300),
-                label: key ? tr(key) : code };
-        }).filter((item) => item.code);
+                label: key ? tr(key) : "" };
+        }).filter((item) => item.code && item.label);
     if (!disclosure || typeof disclosure !== "object"
         || status === "not_required") return null;
     const titleText = tr("الإفصاح عن العيوب");
@@ -668,7 +675,7 @@ export function ViewingProposeModal(props) {
                 const data = recOf(safeGet(res, "data"));
                 const rows = safeGet(data, "tips");
                 safeSet(setTips,
-                    Array.isArray(rows) ? listOf(rows, 200, 50) : null);
+                    safeIsArray(rows) ? listOf(rows, 200, 50) : null);
             })
             .catch(() => { if (active) safeSet(setTips, null); });
         return () => { active = false; };

@@ -20,7 +20,8 @@ import QrScanModalMobile from "./QrScanModalMobile";
 // wrong-typed values) must degrade per-field, never crash a screen;
 // callbacks/api/navigation/alerts are best-effort, lists bounded.
 const safeGet = (o, k) => { try { return o == null ? undefined : o[k]; } catch { return undefined; } };
-const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const safeIsArray = (v) => { try { return Array.isArray(v); } catch { return false; } };
+const recOf = (v) => { try { return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
 const strOf = (v, max = 500) => (typeof v === "string" ? v.slice(0, max)
     : (typeof v === "number" && Number.isFinite(v) ? String(v).slice(0, max) : ""));
 const idOf = (v) => strOf(v, 128) || "0";
@@ -34,7 +35,7 @@ const clampOf = (v, lo, hi, fallback = null) => {
     return n == null ? fallback : Math.min(hi, Math.max(lo, n));
 };
 const listOf = (v, scan = 200, show = 50) => {
-    if (!Array.isArray(v)) return [];
+    if (!safeIsArray(v)) return [];
     let len = 0;
     try { len = Math.min(v.length, scan); } catch { return []; }
     const out = [];
@@ -94,7 +95,13 @@ const spreadOf = (v) => {
     const src = recOf(v); const out = {};
     let keys = [];
     try { keys = Object.keys(src).slice(0, 200); } catch { return out; }
-    for (const k of keys) out[k] = safeGet(src, k);
+    for (const k of keys) {
+        try {
+            Object.defineProperty(out, k, {
+                value: safeGet(src, k), enumerable: true,
+                writable: true, configurable: true });
+        } catch { /* skip hostile key */ }
+    }
     return out;
 };
 const boundedSetter = (setter, max) => (v) => {
@@ -185,7 +192,7 @@ export function Novel2Hub(props) {
     const listingId = strOf(listingIdRaw, 128);
     const setListingId = boundedSetter(setListingIdRaw, 128);
     const listing = listingRaw && typeof listingRaw === "object"
-        && !Array.isArray(listingRaw) ? listingRaw : null;
+        && !safeIsArray(listingRaw) ? listingRaw : null;
     const setListing = (v) => safeSet(setListingRaw, v);
     const loadRef = useRef(false);
     const loadListing = useCallback(async (id, silent) => {
@@ -197,7 +204,7 @@ export function Novel2Hub(props) {
             });
             const data = safeGet(res, "data");
             setListing(data && typeof data === "object"
-                && !Array.isArray(data) ? data : null);
+                && !safeIsArray(data) ? data : null);
         } catch (e) {
             if (!silent) { try { fail(e); } catch { /* noop */ } }
             setListing(null);
@@ -279,7 +286,7 @@ function PriceVotePanel(props) {
     const fail = useFail();
     const [dataRaw, setDataRaw] = useState(null);
     const data = dataRaw && typeof dataRaw === "object"
-        && !Array.isArray(dataRaw) ? dataRaw : null;
+        && !safeIsArray(dataRaw) ? dataRaw : null;
     const setData = (v) => safeSet(setDataRaw, v);
     const voteRef = useRef(false);
     const load = useCallback(() => {
@@ -290,7 +297,7 @@ function PriceVotePanel(props) {
             });
         req.then((res) => {
             const d = safeGet(res, "data");
-            setData(d && typeof d === "object" && !Array.isArray(d) ? d : null);
+            setData(d && typeof d === "object" && !safeIsArray(d) ? d : null);
         }).catch(() => setData(null));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [listingId, user]);
@@ -306,7 +313,7 @@ function PriceVotePanel(props) {
                     `/listings/${encodeURIComponent(listingId)}/price-vote`,
                     { vote: cleanValue });
             const d = safeGet(res, "data");
-            setData(d && typeof d === "object" && !Array.isArray(d) ? d : null);
+            setData(d && typeof d === "object" && !safeIsArray(d) ? d : null);
         } catch (e) { try { fail(e); } catch { /* noop */ } }
         finally { busyDone(voteRef); }
     };
@@ -365,7 +372,7 @@ function HeatPanel(props) {
     const t = tr;
     const [dataRaw, setDataRaw] = useState(null);
     const data = dataRaw && typeof dataRaw === "object"
-        && !Array.isArray(dataRaw) ? dataRaw : null;
+        && !safeIsArray(dataRaw) ? dataRaw : null;
     const setData = (v) => safeSet(setDataRaw, v);
     const category = strOf(safeGet(listing, "category"), 128);
     const city = strOf(safeGet(listing, "city"), 128);
@@ -376,7 +383,7 @@ function HeatPanel(props) {
             params: { category, city, country_code: countryCode },
         }).then((res) => {
             const d = safeGet(res, "data");
-            setData(d && typeof d === "object" && !Array.isArray(d) ? d : null);
+            setData(d && typeof d === "object" && !safeIsArray(d) ? d : null);
         }).catch(() => setData(null));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [category, city, countryCode]);
@@ -470,7 +477,7 @@ function HagglePanel(props) {
     const [valueRaw, setValueRaw] = useState("");
     const [autoCounterRaw, setAutoCounterRaw] = useState(true);
     const rule = ruleRaw && typeof ruleRaw === "object"
-        && !Array.isArray(ruleRaw) ? ruleRaw : null;
+        && !safeIsArray(ruleRaw) ? ruleRaw : null;
     const setRule = (v) => safeSet(setRuleRaw, v);
     const mode = modeRaw === "floor" ? "floor" : "pct";
     const setMode = (v) => safeSet(setModeRaw, v === "floor" ? "floor" : "pct");
@@ -488,7 +495,7 @@ function HagglePanel(props) {
         reqOf("get", `/listings/${encodeURIComponent(listingId)}/haggle-rule`)
             .then((res) => {
                 const d = safeGet(res, "data");
-                setRule(d && typeof d === "object" && !Array.isArray(d) ? d : null);
+                setRule(d && typeof d === "object" && !safeIsArray(d) ? d : null);
             }).catch(() => setRule(null));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [listingId, user]);
@@ -507,7 +514,7 @@ function HagglePanel(props) {
             const res = await reqOf("put",
                 `/listings/${encodeURIComponent(listingId)}/haggle-rule`, body);
             const d = safeGet(res, "data");
-            setRule(d && typeof d === "object" && !Array.isArray(d) ? d : null);
+            setRule(d && typeof d === "object" && !safeIsArray(d) ? d : null);
             alertOf(t("تم تفعيل التفاوض المنظم"));
         } catch (e) { try { fail(e); } catch { /* noop */ } }
         finally { busyDone(busyRef); }
@@ -518,7 +525,7 @@ function HagglePanel(props) {
             const res = await reqOf("delete",
                 `/listings/${encodeURIComponent(listingId)}/haggle-rule`);
             const d = safeGet(res, "data");
-            setRule(d && typeof d === "object" && !Array.isArray(d) ? d : null);
+            setRule(d && typeof d === "object" && !safeIsArray(d) ? d : null);
         } catch (e) { try { fail(e); } catch { /* noop */ } }
         finally { busyDone(busyRef); }
     };
@@ -616,7 +623,7 @@ function DealReceiptPanel(props) {
     const [scanForRaw, setScanForRaw] = useState(null);
     const setItems = (v) => safeSet(setItemsRaw, v);
     const issued = issuedRaw && typeof issuedRaw === "object"
-        && !Array.isArray(issuedRaw) ? issuedRaw : null;
+        && !safeIsArray(issuedRaw) ? issuedRaw : null;
     const setIssued = (v) => safeSet(setIssuedRaw, v);
     const counterparty = strOf(counterpartyRaw, 128);
     const setCounterparty = boundedSetter(setCounterpartyRaw, 128);
@@ -652,7 +659,7 @@ function DealReceiptPanel(props) {
                     consent_public: consent,
                 });
             const d = safeGet(res, "data");
-            setIssued(d && typeof d === "object" && !Array.isArray(d) ? d : null);
+            setIssued(d && typeof d === "object" && !safeIsArray(d) ? d : null);
             load();
         } catch (e) { try { fail(e); } catch { /* noop */ } }
         finally { busyDone(busyRef); }
@@ -823,7 +830,7 @@ function InspectionPanel(props) {
     const [notesRaw, setNotesRaw] = useState("");
     const [editingRaw, setEditingRaw] = useState(null);
     const template = templateRaw && typeof templateRaw === "object"
-        && !Array.isArray(templateRaw) ? templateRaw : null;
+        && !safeIsArray(templateRaw) ? templateRaw : null;
     const setTemplate = (v) => safeSet(setTemplateRaw, v);
     const setItems = (v) => safeSet(setItemsRaw, v);
     const answers = recOf(answersRaw);
@@ -841,7 +848,7 @@ function InspectionPanel(props) {
         if (!key) return null;
         return { key, label_ar: strOf(safeGet(item, "label_ar"), 300) };
     });
-    const cleanAnswers = {};
+    const cleanAnswers = Object.create(null);
     for (const item of templateItems) {
         const v = safeGet(answers, item.key);
         cleanAnswers[item.key] = v === "fail" || v === "na" ? v : "pass";
@@ -850,10 +857,10 @@ function InspectionPanel(props) {
         reqOf("get", `/listings/${encodeURIComponent(listingId)}/inspection-template`)
             .then((res) => {
                 const d = safeGet(res, "data");
-                const tpl = d && typeof d === "object" && !Array.isArray(d)
+                const tpl = d && typeof d === "object" && !safeIsArray(d)
                     ? d : null;
                 setTemplate(tpl);
-                const next = {};
+                const next = Object.create(null);
                 for (const item of rowsOf(safeGet(tpl, "items"), 200, 50,
                     (x) => {
                         const key = strOf(safeGet(x, "key"), 128);
@@ -909,7 +916,7 @@ function InspectionPanel(props) {
             id: idOf(safeGet(item, "id")),
             status: strOf(safeGet(item, "status"), 64),
             version: clampOf(safeGet(item, "version"), 0, 1000000, 0),
-            signedCount: Array.isArray(signedBy)
+            signedCount: safeIsArray(signedBy)
                 ? Math.min(2, listOf(signedBy, 10, 2).length) : 0,
             my_signed: safeGet(item, "my_signed") === true,
             answers: recOf(safeGet(item, "answers")),
