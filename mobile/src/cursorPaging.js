@@ -51,8 +51,13 @@ const cleanCursor = (value) => (
 // are <=50 items; 1000 is generous. Returns a copy so callers cannot
 // mutate the backend payload (or vice versa) through the state.
 const MAX_PAGE_ITEMS = 1000;
+const safeIsArray = (value) => {
+    // Array.isArray on a revoked proxy throws; a corrupt payload
+    // must degrade to an empty page, never crash the feed.
+    try { return Array.isArray(value); } catch { return false; }
+};
 const safeItems = (value) => {
-    if (!Array.isArray(value)) return [];
+    if (!safeIsArray(value)) return [];
     try {
         const n = value.length;
         if (!Number.isSafeInteger(n) || n < 0) return [];
@@ -79,8 +84,8 @@ export function listingPageState(data, options) {
     const opts = asOptions(options);
     const limit = cleanLimit(safeGet(opts, "limit"), LISTINGS_PAGE_LIMIT);
     const loaded = cleanCount(safeGet(opts, "loaded"));
-    const items = safeItems(Array.isArray(data) ? data : safeGet(data, "items"));
-    let nextCursor = Array.isArray(data) ? null : cleanCursor(safeGet(data, "next_cursor"));
+    const items = safeItems(safeIsArray(data) ? data : safeGet(data, "items"));
+    let nextCursor = safeIsArray(data) ? null : cleanCursor(safeGet(data, "next_cursor"));
     const total = safeGet(data, "total");
     let hasMore;
     if (!items.length || safeGet(data, "fuzzy") === true) {
@@ -117,7 +122,9 @@ export function nextListingPageParams(options) {
     if (typeof fetched !== "number" || !Number.isInteger(fetched) || fetched < 0) {
         return { limit, page: 1 };
     }
-    return { limit, page: Math.min(MAX_COUNT, fetched) + 1 };
+    // Cap at MAX_COUNT itself: fetched == MAX_COUNT used to emit
+    // page MAX_COUNT + 1, past the documented count ceiling.
+    return { limit, page: Math.min(MAX_COUNT, fetched + 1) };
 }
 
 // Append a page without duplicating ids already shown (offset pages
@@ -125,7 +132,7 @@ export function nextListingPageParams(options) {
 // keys must stay unique either way).
 export function appendUniqueById(prev, next) {
     let before;
-    try { before = Array.isArray(prev) ? prev.slice() : []; }
+    try { before = safeIsArray(prev) ? prev.slice() : []; }
     catch { before = []; }
     const incoming = safeItems(next);
     const keyOf = (it) => {
@@ -166,18 +173,21 @@ export const JOBS_PAGE_LIMIT = 50;
 
 export function applicationPageState(data, options) {
     const limit = cleanLimit(safeGet(asOptions(options), "limit"), JOBS_PAGE_LIMIT);
-    if (Array.isArray(data)) {
+    if (safeIsArray(data)) {
         const items = safeItems(data);
         return { items, nextCursor: null, hasMore: items.length >= limit };
     }
     const items = safeItems(safeGet(data, "items"));
-    const nextCursor = cleanCursor(safeGet(data, "next_cursor"));
+    let nextCursor = cleanCursor(safeGet(data, "next_cursor"));
     // A full object page with no cursor (older backend shape, or a
     // cursor the cleaner rejected as corrupt) still has a next page
     // via offset -- applicationPageParams sends offset>0 then. The
     // old rule ended the feed here, silently truncating applications
     // at the first 50. A short page ends it, as with listings.
     const hasMore = Boolean(items.length && (nextCursor || items.length >= limit));
+    // Mirror listingPageState: an exhausted feed must not hand back
+    // a live cursor a caller could loop on despite hasMore=false.
+    if (!hasMore) nextCursor = null;
     return { items, nextCursor, hasMore };
 }
 
