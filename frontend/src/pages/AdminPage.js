@@ -1,45 +1,47 @@
-import InsightsPanel from "@/components/admin/InsightsPanel";
-import { useCallback, useEffect, useRef, useState } from "react";
-import ControlsPanel from "@/components/admin/ControlsPanel";
+const InsightsPanel = lazy(() => import("@/components/admin/InsightsPanel"));
+import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
+const ControlsPanel = lazy(() => import("@/components/admin/ControlsPanel"));
 import { useNavigate as rawUseNavigate, Link, useLocation as rawUseLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { Shield, Users, FileText, Flag, Palette, Image as ImageIcon, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, DollarSign, Search as SearchIcon, Monitor, Gift, RefreshCw, Download, ShoppingBag, LifeBuoy, Menu, LayoutDashboard, ArrowUpRight, HelpCircle, Star, Clock, Command } from "lucide-react";
 import { tr as rawTr } from "@/contexts/I18nContext";
 import { canAccessAdmin as rawCanAccessAdmin } from "@/lib/accessControl";
-import AnalyticsPanel from "@/components/admin/AnalyticsPanel";
-import ModerationPanel from "@/components/admin/ModerationPanel";
-import ListingsPanel from "@/components/admin/ListingsPanel";
-import UsersPanel from "@/components/admin/UsersPanel";
-import AdminNotificationsPanel from "@/components/admin/AdminNotificationsPanel";
-import FraudPanel from "@/components/admin/FraudPanel";
-import OverviewPanel from "@/components/admin/OverviewPanel";
-import TeamPanel from "@/components/admin/TeamPanel";
-import ReportsCenterPanel from "@/components/admin/ReportsCenterPanel";
-import AdsPanel from "@/components/admin/AdsPanel";
-import LocationsPanel from "@/components/admin/LocationsPanel";
-import AIProvidersPanel from "@/components/admin/AIProvidersPanel";
-import AdminBuyRequestsPanel from "@/components/admin/AdminBuyRequestsPanel";
-import AdminSupportPanel from "@/components/admin/AdminSupportPanel";
-import AdminQuestionsPanel from "@/components/admin/AdminQuestionsPanel";
-import VisitorsPanel from "@/components/admin/VisitorsPanel";
-import ReferralsPanel from "@/components/admin/ReferralsPanel";
-import LogsPanel from "@/components/admin/LogsPanel";
-import ThemePanel from "@/components/admin/ThemePanel";
-import EconomyPanel from "@/components/admin/EconomyPanel";
-import FinancePanel from "@/components/admin/FinancePanel";
-import MonitoringPanel from "@/components/admin/MonitoringPanel";
-import SEOPanel from "@/components/admin/SEOPanel";
-import StatsPanel from "@/components/admin/StatsPanel";
-import ListingLifecyclePanel from "@/components/admin/ListingLifecyclePanel";
-import DataIntegrityPanel from "@/components/admin/DataIntegrityPanel";
-import ReportsPanel from "@/components/admin/ReportsPanel";
-import AppealsPanel from "@/components/admin/AppealsPanel";
-import LicenceReviewPanel from "@/components/admin/LicenceReviewPanel";
-import KycReviewPanel from "@/components/admin/KycReviewPanel";
-import SeriousnessAppealsPanel from "@/components/admin/SeriousnessAppealsPanel";
-import BannedWordsPanel from "@/components/admin/BannedWordsPanel";
-import { AdminToolsPanel, FeatureFlagsPanel, MediaCleanupPanel } from "@/components/admin/OpsPanels";
+const AnalyticsPanel = lazy(() => import("@/components/admin/AnalyticsPanel"));
+const ModerationPanel = lazy(() => import("@/components/admin/ModerationPanel"));
+const ListingsPanel = lazy(() => import("@/components/admin/ListingsPanel"));
+const UsersPanel = lazy(() => import("@/components/admin/UsersPanel"));
+const AdminNotificationsPanel = lazy(() => import("@/components/admin/AdminNotificationsPanel"));
+const FraudPanel = lazy(() => import("@/components/admin/FraudPanel"));
+const OverviewPanel = lazy(() => import("@/components/admin/OverviewPanel"));
+const TeamPanel = lazy(() => import("@/components/admin/TeamPanel"));
+const ReportsCenterPanel = lazy(() => import("@/components/admin/ReportsCenterPanel"));
+const AdsPanel = lazy(() => import("@/components/admin/AdsPanel"));
+const LocationsPanel = lazy(() => import("@/components/admin/LocationsPanel"));
+const AIProvidersPanel = lazy(() => import("@/components/admin/AIProvidersPanel"));
+const AdminBuyRequestsPanel = lazy(() => import("@/components/admin/AdminBuyRequestsPanel"));
+const AdminSupportPanel = lazy(() => import("@/components/admin/AdminSupportPanel"));
+const AdminQuestionsPanel = lazy(() => import("@/components/admin/AdminQuestionsPanel"));
+const VisitorsPanel = lazy(() => import("@/components/admin/VisitorsPanel"));
+const ReferralsPanel = lazy(() => import("@/components/admin/ReferralsPanel"));
+const LogsPanel = lazy(() => import("@/components/admin/LogsPanel"));
+const ThemePanel = lazy(() => import("@/components/admin/ThemePanel"));
+const EconomyPanel = lazy(() => import("@/components/admin/EconomyPanel"));
+const FinancePanel = lazy(() => import("@/components/admin/FinancePanel"));
+const MonitoringPanel = lazy(() => import("@/components/admin/MonitoringPanel"));
+const SEOPanel = lazy(() => import("@/components/admin/SEOPanel"));
+const StatsPanel = lazy(() => import("@/components/admin/StatsPanel"));
+const ListingLifecyclePanel = lazy(() => import("@/components/admin/ListingLifecyclePanel"));
+const DataIntegrityPanel = lazy(() => import("@/components/admin/DataIntegrityPanel"));
+const ReportsPanel = lazy(() => import("@/components/admin/ReportsPanel"));
+const AppealsPanel = lazy(() => import("@/components/admin/AppealsPanel"));
+const LicenceReviewPanel = lazy(() => import("@/components/admin/LicenceReviewPanel"));
+const KycReviewPanel = lazy(() => import("@/components/admin/KycReviewPanel"));
+const SeriousnessAppealsPanel = lazy(() => import("@/components/admin/SeriousnessAppealsPanel"));
+const BannedWordsPanel = lazy(() => import("@/components/admin/BannedWordsPanel"));
+const AdminToolsPanel = lazy(() => import("@/components/admin/OpsPanels").then((m) => ({ default: m.AdminToolsPanel })));
+const FeatureFlagsPanel = lazy(() => import("@/components/admin/OpsPanels").then((m) => ({ default: m.FeatureFlagsPanel })));
+const MediaCleanupPanel = lazy(() => import("@/components/admin/OpsPanels").then((m) => ({ default: m.MediaCleanupPanel })));
 import { filterAdminTabs as rawFilterAdminTabs, toggleFavorite as rawToggleFavorite, pushRecent as rawPushRecent, readKeyList as rawReadKeyList, writeKeyList as rawWriteKeyList, safeCountryScope as rawSafeCountryScope } from "@/lib/adminCrm";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -274,6 +276,7 @@ export default function AdminPage() {
                     <span>{countrySelect}</span>
                 </div>
                 <div className="px-3 sm:px-6 lg:px-8 pb-24 max-w-[1400px] mx-auto w-full">
+                <Suspense fallback={<div className="py-16 text-center text-sm font-arabic-body text-[var(--text-muted)]" aria-busy="true">…</div>}>
                 {safeTab === "overview" && <OverviewPanel country={safeAdminCountry} onOpenReports={() => openTab("reports")} />}
                 {safeTab === "stats" && <StatsPanel />}
                 {safeTab === "analytics" && <AnalyticsPanel country={safeAdminCountry} />}
@@ -309,6 +312,7 @@ export default function AdminPage() {
                 {safeTab === "support" && <AdminSupportPanel />}
                 {safeTab === "ai" && <AIProvidersPanel />}
                 {safeTab === "ops" && <><FeatureFlagsPanel /><MediaCleanupPanel /><AdminToolsPanel /></>}
+                </Suspense>
                 </div>
             </main>
             {safePaletteOpen && (

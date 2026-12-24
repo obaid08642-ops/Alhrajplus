@@ -478,6 +478,22 @@ TEMPLATES: dict = {
         "bn": ("💸 দাম কমেছে -{pct}%", "“{title}”-এর দাম {price} হয়েছে"),
         "fr": ("💸 Baisse de prix -{pct} %", "« {title} » est passé à {price}"),
     },
+    "price_drop_digest": {
+        "ar": ("💸 {count} من إعلاناتك المتابَعة انخفض سعرها", "أكبر تخفيض -{top_pct}% خلال آخر ٢٤ ساعة — راجعها قبل أن تُباع"),
+        "en": ("💸 {count} of your watched listings dropped in price", "Biggest drop -{top_pct}% in the last 24 hours — check them before they sell"),
+        "ur": ("💸 آپ کے دیکھے گئے {count} اشتہارات کی قیمت کم ہوئی", "پچھلے 24 گھنٹوں میں سب سے بڑی کمی -{top_pct}% — بکنے سے پہلے دیکھ لیں"),
+        "hi": ("💸 आपके देखे गए {count} विज्ञापनों की कीमत घटी", "पिछले 24 घंटों में सबसे बड़ी गिरावट -{top_pct}% — बिकने से पहले देखें"),
+        "bn": ("💸 আপনার দেখা {count}টি বিজ্ঞাপনের দাম কমেছে", "গত ২৪ ঘণ্টায় সবচেয়ে বড় কমতি -{top_pct}% — বিক্রি হওয়ার আগে দেখুন"),
+        "fr": ("💸 {count} de vos annonces suivies ont baissé de prix", "Plus forte baisse -{top_pct} % sur 24 h — consultez-les avant qu'elles ne partent"),
+    },
+    "seller_demand": {
+        "ar": ("📈 طلب بلا عرض في فئتك", "بحث {count} مشترين عن «{term}» ولم يجدوا إعلانًا مطابقًا — انشر إعلانك ليصلوا إليك مباشرة"),
+        "en": ("📈 Unmet demand in your category", "{count} buyers searched for “{term}” and found no matching listing — publish yours so they reach you directly"),
+        "ur": ("📈 آپ کے زمرے میں غیر پوری طلب", "{count} خریداروں نے «{term}» تلاش کیا اور مماثل اشتہار نہ ملا — اپنا اشتہار شائع کریں تاکہ وہ براہ راست آپ تک پہنچیں"),
+        "hi": ("📈 आपकी श्रेणी में अधूरी माँग", "{count} खरीदारों ने “{term}” खोजा और मिलता विज्ञापन नहीं मिला — अपना विज्ञापन प्रकाशित करें ताकि वे सीधे आप तक पहुँचें"),
+        "bn": ("📈 আপনার বিভাগে অপূর্ণ চাহিদা", "{count} জন ক্রেতা «{term}» খুঁজেছেন কিন্তু মিল বিজ্ঞাপন পাননি — আপনার বিজ্ঞাপন প্রকাশ করুন যাতে তারা সরাসরি আপনার কাছে পৌঁছান"),
+        "fr": ("📈 Demande non satisfaite dans votre catégorie", "{count} acheteurs ont cherché « {term} » sans trouver d'annonce correspondante — publiez la vôtre pour qu'ils vous joignent directement"),
+    },
     # Phase 5 (5B) listing expiry lifecycle.
     "listing_expiring": {
         "ar": ("⏳ إعلانك يقترب من الانتهاء", "«{title}» ينتهي خلال {days} يوم — جدّده بضغطة واحدة ليبقى ظاهرًا"),

@@ -37,7 +37,7 @@ function safeDeep(v, depth = 0) { try { if (typeof v === "string") return safeSt
 function cleanList(raw, cleaner, cap = 200) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, cap)) { let c = null; try { c = cleaner(it); } catch (_) { c = null; } const key = c && (c.id || c.key); if (c && key && !seen.has(key)) { seen.add(key); out.push(c); } } return out; }
 function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : safeStr(v, 2000); } catch (_) { return safeStr(v, 2000); } }
 function strictPrice(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v.trim() : ""; return /^\d{1,12}(\.\d{1,2})?$/.test(s) ? s : ""; } catch (_) { return ""; } }
-const SORT_KEYS = ["newest","oldest","price_asc","price_desc","popular","nearest","farthest"];
+const SORT_KEYS = ["newest","oldest","price_asc","price_desc","popular","nearest","farthest","fastest_response"];
 function safeSort(v) { return SORT_KEYS.includes(v) ? v : "newest"; }
 function safeDays(v) { const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : ""; return ["1","7","30"].includes(s) ? s : ""; }
 function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
@@ -387,6 +387,7 @@ export default function CategoryPage() {
                         <option value="price_asc">{tr("السعر: من الأقل")}</option>
                         <option value="price_desc">{tr("السعر: من الأعلى")}</option>
                         <option value="popular">{tr("الأكثر مشاهدة")}</option>
+                        <option value="fastest_response">{tr("الأسرع ردًا")}</option>
                         <option value="nearest">{tr("الأقرب")}</option>
                         <option value="farthest">{tr("الأبعد")}</option>
                     </select>
