@@ -39,7 +39,10 @@ function isUsableProvider(value) {
 async function removePending() {
     // removeItem may throw synchronously or return a non-promise
     // on a malformed storage shim; neither may crash the callback.
-    try { await AsyncStorage.removeItem(KEY); } catch (_) {}
+    // Reports success: a marker that could not be removed is still
+    // live, so a consume must not claim single-use success.
+    try { await AsyncStorage.removeItem(KEY); return true; }
+    catch (_) { return false; }
 }
 
 let pendingChain = Promise.resolve();
@@ -108,6 +111,7 @@ async function consumeOAuthPendingInner(expectedState) {
     }
     // A forged deep link must not burn the legitimate marker.
     if (state !== expectedState) return false;
-    await removePending();
-    return true;
+    // Single-use means removed: if removal failed the same callback
+    // could be replayed, so fail closed instead of accepting it.
+    return removePending();
 }

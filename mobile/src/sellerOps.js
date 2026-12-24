@@ -125,7 +125,14 @@ export const DASHBOARD_BUCKET_LABELS = {
     other: "أخرى", // i18n-data: t() key
 };
 
-const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+// Array.isArray throws on a revoked proxy; an uninspectable payload
+// is malformed (null/false below), never a screen crash.
+const isRecord = (v) => {
+    try {
+        return v !== null && typeof v === "object" && !Array.isArray(v);
+    } catch (_) { return false; }
+};
+const INVISIBLE_CONTROLS = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
 const fieldOf = (obj, key) => {
     try { return obj == null ? undefined : obj[key]; } catch (_) { return undefined; }
 };
@@ -145,12 +152,16 @@ export function labelKey(map, code) {
     // A malformed map/code must resolve to null, never throw (null map)
     // or leak a non-string (string/array "length", object values)
     // toward a text renderer.
-    if (!isRecord(map) || !code || typeof code !== "string" || code.length > 128) return null;
+    if (!isRecord(map) || !code || typeof code !== "string" || code.length > 128
+        || INVISIBLE_CONTROLS.test(code)) return null;
     let own = false;
     try { own = Object.prototype.hasOwnProperty.call(map, code); } catch (_) { return null; }
     if (!own) return null;
     const value = fieldOf(map, code);
-    return typeof value === "string" && value.length <= 1000 ? value : null;
+    // Bidi/zero-width/control-bearing values are display spoofs, not
+    // labels (same rule as adjacent.js labelOf).
+    return typeof value === "string" && value.length <= 1000
+        && !INVISIBLE_CONTROLS.test(value) ? value : null;
 }
 
 export function allSellerOpsLabelKeys() {
