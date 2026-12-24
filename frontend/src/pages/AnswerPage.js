@@ -21,6 +21,122 @@ import { fillTemplate } from "@/lib/intentFacts";
  */
 const enc = encodeURIComponent;
 
+const BAD_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+const field = (o, k) => { try { return o == null ? undefined : o[k]; } catch (_) { return undefined; } };
+const cleanText = (v, max) => {
+    const s = typeof v === "string" ? v
+        : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+    return s.replace(BAD_CHARS, "").slice(0, max);
+};
+const safeId = (v) => {
+    if (typeof v === "number") return Number.isSafeInteger(v) && v > 0 ? v : null;
+    if (typeof v !== "string") return null;
+    const s = v.trim();
+    return /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(s)
+        && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null;
+};
+const strictCount = (v, fallback = 0) => {
+    const n = typeof v === "number" ? v
+        : typeof v === "string" && /^\d{1,15}$/.test(v.trim()) ? Number(v.trim()) : NaN;
+    return Number.isFinite(n) && n >= 0 ? Math.min(1000000000, Math.floor(n)) : fallback;
+};
+const safeCountry = (v) => (typeof v === "string" && /^[A-Za-z]{2}$/.test(v.trim())
+    ? v.trim().toUpperCase() : "");
+const strictMoney = (v) => {
+    const n = typeof v === "number" ? v
+        : typeof v === "string" && /^\d{1,15}(\.\d{1,2})?$/.test(v.trim())
+            ? Number(v.trim()) : NaN;
+    return Number.isFinite(n) && n >= 0 ? Math.min(1000000000000, n) : null;
+};
+const shallowClean = (row) => {
+    let copy;
+    try { copy = { ...row }; } catch (_) { return null; }
+    for (const k of Object.keys(copy)) {
+        const v = copy[k];
+        if (typeof v === "string") copy[k] = cleanText(v, 5000);
+        else if (Array.isArray(v)) { try { copy[k] = v.slice(0, 50); } catch (_) { copy[k] = []; } }
+    }
+    return copy;
+};
+const cleanRows = (items, cleanOne, max) => {
+    if (!Array.isArray(items)) return [];
+    const out = []; const seen = new Set();
+    let list; try { list = items.slice(0, max * 2); } catch (_) { return []; }
+    for (const item of list) {
+        if (out.length >= max) break;
+        let row = null;
+        try { row = cleanOne(item); } catch (_) { row = null; }
+        if (!row || seen.has(String(row.id))) continue;
+        seen.add(String(row.id)); out.push(row);
+    }
+    return out;
+};
+const validDateText = (v) => {
+    const s = cleanText(v, 64).trim();
+    if (!s) return "";
+    const d = new Date(s);
+    return Number.isFinite(d.getTime()) ? s : "";
+};
+
+const safeSlug = (v) => {
+    const s = cleanText(v, 100).trim().toLowerCase();
+    return /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,79}$/u.test(s)
+        && s !== "__proto__" && s !== "constructor" ? s : "";
+};
+const safePath = (v, fallback) => {
+    const s = cleanText(v, 300).trim();
+    return /^\/(?![/\\])[^\s\\]*$/.test(s) ? s : fallback;
+};
+const cleanCategory = (r) => {
+    if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+    const key = safeSlug(field(r, "key"));
+    if (!key) return null;
+    const copy = shallowClean(r);
+    if (!copy) return null;
+    return { ...copy, id: key, key,
+        name: cleanText(field(r, "name"), 200),
+        name_ar: cleanText(field(r, "name_ar"), 200),
+        name_en: cleanText(field(r, "name_en"), 200) };
+};
+const cleanTopListing = (r) => {
+    if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+    const slug = safeSlug(field(r, "slug"));
+    const id = safeId(field(r, "id"));
+    if (!slug && id == null) return null;
+    const copy = shallowClean(r);
+    if (!copy) return null;
+    return { ...copy, id: slug || id, slug: slug || null,
+        title: cleanText(field(r, "title"), 300),
+        price: strictMoney(field(r, "price")),
+        price_text_ar: cleanText(field(r, "price_text_ar"), 200),
+        city: cleanText(field(r, "city"), 200) };
+};
+const cleanAnswer = (d, fallbackPath) => {
+    if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+    const labels = field(d, "labels");
+    const gate = field(d, "gate");
+    let pmin = strictMoney(field(d, "price_min"));
+    let pmax = strictMoney(field(d, "price_max"));
+    if (pmin != null && pmax != null && pmin > pmax) { pmin = null; pmax = null; }
+    return {
+        count: strictCount(field(d, "count")),
+        heading: cleanText(field(d, "heading"), 300),
+        intro_ar: cleanText(field(d, "intro_ar"), 5000),
+        capsule_text_ar: cleanText(field(d, "capsule_text_ar"), 5000),
+        labels: { category: cleanText(field(labels, "category"), 200),
+                  city: cleanText(field(labels, "city"), 200) },
+        canonical_path: safePath(field(d, "canonical_path"), fallbackPath),
+        gate: { indexable: field(gate, "indexable") === true },
+        price_median: strictMoney(field(d, "price_median")),
+        price_min: pmin, price_max: pmax,
+        priced_count: strictCount(field(d, "priced_count")),
+        sample_truncated: field(d, "sample_truncated") === true,
+        currency: cleanText(field(d, "currency"), 12),
+        updated_at: validDateText(field(d, "updated_at")),
+        top_listings: cleanRows(field(d, "top_listings"), cleanTopListing, 50) };
+};
+
+
 export default function AnswerPage() {
     const { kind, slug, categoryKey } = useParams();
     const { tr, pickName, lang } = useI18n();
@@ -30,70 +146,89 @@ export default function AnswerPage() {
     const [state, setState] = useState("loading"); // loading|ready|empty|error|notfound
     const [reloadTick, setReloadTick] = useState(0);
 
-    const safeKind = String(kind || "").toLowerCase();
-    const cityId = String(slug || "").toLowerCase();
-    const category = String(categoryKey || "").toLowerCase();
+    const kindRaw = cleanText(kind, 32).trim().toLowerCase();
+    const safeKind = kindRaw === "cheapest" || kindRaw === "best" ? kindRaw : "";
+    const cityId = safeSlug(slug);
+    const category = safeSlug(categoryKey);
+    const validRoute = Boolean(safeKind && cityId && category);
     const otherKind = safeKind === "cheapest" ? "best" : "cheapest";
+    const safeLang = typeof lang === "string" && /^[a-z]{2}(-[A-Za-z]{2})?$/.test(lang)
+        ? lang : "ar";
+    const fallbackPath = validRoute
+        ? `/answer/${enc(safeKind)}/${enc(cityId)}/${enc(category)}` : "/";
 
     useEffect(() => {
         let cancelled = false;
-        api.get("/meta/categories", { params: { lang } })
-            .then(({ data: rows }) => {
-                if (!cancelled) setCategories(Array.isArray(rows) ? rows : []);
+        api.get("/meta/categories", { params: { lang: safeLang } })
+            .then((res) => {
+                if (!cancelled) {
+                    setCategories(cleanRows(field(res, "data"), cleanCategory, 200));
+                }
             })
             .catch(() => {});
         return () => { cancelled = true; };
-    }, [lang]);
+    }, [safeLang]);
 
     useEffect(() => {
         let cancelled = false;
-        setState("loading");
         setData(null);
         setSibling(null);
+        if (!validRoute) { setState("notfound"); return () => { cancelled = true; }; }
+        setState("loading");
         api.get("/seo/answer", {
             params: { kind: safeKind, city_id: cityId, category },
-        }).then(({ data: payload }) => {
+        }).then((res) => {
             if (cancelled) return;
+            const payload = cleanAnswer(field(res, "data"), fallbackPath);
             setData(payload);
             setState(payload && payload.count > 0 ? "ready" : "empty");
         }).catch((err) => {
             if (cancelled) return;
-            setState(err?.response?.status === 404 ? "notfound" : "error");
+            setState(field(field(err, "response"), "status") === 404
+                ? "notfound" : "error");
         });
         // Sibling gate check for the cross-link (bot parity).
         api.get("/seo/answer", {
             params: { kind: otherKind, city_id: cityId, category },
-        }).then(({ data: payload }) => {
-            if (!cancelled && payload?.gate?.indexable) setSibling(payload);
+        }).then((res) => {
+            if (cancelled) return;
+            const payload = cleanAnswer(field(res, "data"),
+                `/answer/${enc(otherKind)}/${enc(cityId)}/${enc(category)}`);
+            if (payload && payload.gate.indexable) setSibling(payload);
         }).catch(() => {});
         return () => { cancelled = true; };
-    }, [safeKind, otherKind, cityId, category, reloadTick]);
+    }, [validRoute, safeKind, otherKind, cityId, category, fallbackPath, reloadTick]);
 
     const categoryEntry = categories.find((c) => c.key === category);
-    const categoryName = categoryEntry
-        ? pickName(categoryEntry)
-        : (data?.labels?.category || category);
+    let pickedName = "";
+    if (categoryEntry) {
+        try { pickedName = cleanText(pickName(categoryEntry), 200); } catch (_) { pickedName = ""; }
+    }
+    const categoryName = pickedName || data?.labels?.category || category;
     const cityName = data?.labels?.city || cityId;
+    const safeFill = (tpl, vars) => {
+        try { return cleanText(fillTemplate(cleanText(tpl, 500), vars), 1000); }
+        catch (_) { return cleanText(tpl, 500); }
+    };
     const headingTemplate = safeKind === "cheapest"
         ? tr("أرخص {name} في {city}")
         : tr("أفضل {name} في {city}");
-    const localHeading = fillTemplate(headingTemplate,
+    const localHeading = safeFill(headingTemplate,
         { name: categoryName, city: cityName });
-    const heading = (lang === "ar" && data?.heading)
+    const heading = (safeLang === "ar" && data?.heading)
         ? data.heading : localHeading;
-    const canonicalPath = data?.canonical_path
-        || `/answer/${enc(safeKind)}/${enc(cityId)}/${enc(category)}`;
+    const canonicalPath = safePath(data?.canonical_path, fallbackPath);
     const indexable = Boolean(
         state === "ready" && data?.gate?.indexable);
-    const fmt = (n) => Number(n).toLocaleString(
-        lang === "ar" ? "ar-EG" : "en-US");
+    const fmt = (n) => strictCount(n).toLocaleString(
+        safeLang === "ar" ? "ar-EG" : "en-US");
     const updatedLabel = data?.updated_at
-        ? new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", {
+        ? new Intl.DateTimeFormat(safeLang === "ar" ? "ar-EG" : "en-GB", {
             year: "numeric", month: "long", day: "numeric",
         }).format(new Date(data.updated_at))
         : "";
-    const description = (lang === "ar" && (data?.intro_ar || data?.capsule_text_ar))
-        || fillTemplate(
+    const description = (safeLang === "ar" && (data?.intro_ar || data?.capsule_text_ar))
+        || safeFill(
             tr("أحدث إعلانات {name} مع الصور والأسعار الحالية وروابط الإعلانات ذات الصلة."),
             { name: heading });
     const linkCls = "inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors";
@@ -104,7 +239,7 @@ export default function AnswerPage() {
                 title={heading}
                 description={description}
                 path={canonicalPath}
-                lang={lang}
+                lang={safeLang}
                 noindex={!indexable}
                 alternates={indexable
                     ? [{ lang: "ar", path: canonicalPath },
@@ -121,7 +256,7 @@ export default function AnswerPage() {
                     <span aria-hidden="true">/</span>
                     <Link to={`/city/${enc(cityId)}/${enc(category)}`}
                         className="hover:text-[var(--primary)]">
-                        {fillTemplate(tr("إعلانات {city}"), { city: cityName })}
+                        {safeFill(tr("إعلانات {city}"), { city: cityName })}
                     </Link>
                     <span aria-hidden="true">/</span>
                     <span className="text-[var(--text)] font-bold">{heading}</span>
@@ -137,7 +272,7 @@ export default function AnswerPage() {
 
                 {state === "ready" && data && (
                     <>
-                        {lang === "ar" && data.intro_ar && (
+                        {safeLang === "ar" && data.intro_ar && (
                             <p className="mt-3 font-arabic-body text-sm sm:text-base text-[var(--text)]"
                                 data-testid="answer-intro">
                                 {data.intro_ar}
@@ -170,7 +305,7 @@ export default function AnswerPage() {
                             )}
                             {data.price_median != null && data.sample_truncated && (
                                 <span className="text-[var(--text-muted)]">
-                                    {fillTemplate(
+                                    {safeFill(
                                         tr("الأسعار من أحدث {count} إعلان"),
                                         { count: fmt(data.priced_count) })}
                                 </span>
@@ -183,7 +318,7 @@ export default function AnswerPage() {
                                     </time>
                                 </span>
                             )}
-                            {lang === "ar" && data.capsule_text_ar && (
+                            {safeLang === "ar" && data.capsule_text_ar && (
                                 <p className="w-full text-[var(--text-muted)]">
                                     {data.capsule_text_ar}
                                 </p>
@@ -199,12 +334,12 @@ export default function AnswerPage() {
                                 <li key={item.id || item.slug}
                                     className="flex items-center justify-between gap-3 px-4 py-3">
                                     <Link
-                                        to={`/listing/${enc(item.slug || item.id)}`}
+                                        to={`/listing/${enc(String(item.slug || item.id))}`}
                                         className="font-arabic font-bold text-sm sm:text-base text-[var(--text)] hover:text-[var(--primary)]">
                                         {item.title}
                                     </Link>
                                     <span className="shrink-0 font-arabic-body text-sm text-[var(--text-muted)]">
-                                        {lang === "ar" || item.price == null
+                                        {safeLang === "ar" || item.price == null
                                             ? item.price_text_ar
                                             : `${fmt(item.price)} ${data.currency || ""}`}
                                         {item.city ? ` · ${item.city}` : ""}
@@ -219,7 +354,7 @@ export default function AnswerPage() {
                     <div data-testid="answer-empty"
                         className="mt-4 bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--border)]">
                         <p className="text-[var(--text-muted)] font-arabic-body mb-4">
-                            {fillTemplate(
+                            {safeFill(
                                 tr("لا توجد إعلانات مطابقة لـ{heading} حالياً."),
                                 { heading })}
                         </p>
@@ -251,14 +386,14 @@ export default function AnswerPage() {
                     <div className="flex flex-wrap gap-2">
                         <Link to={`/city/${enc(cityId)}/${enc(category)}`}
                             className={linkCls}>
-                            {fillTemplate(tr("إعلانات {city}"),
+                            {safeFill(tr("إعلانات {city}"),
                                 { city: cityName })}
                         </Link>
                         {sibling && (
                             <Link to={sibling.canonical_path} className={linkCls}>
-                                {lang === "ar" && sibling.heading
+                                {safeLang === "ar" && sibling.heading
                                     ? sibling.heading
-                                    : fillTemplate(
+                                    : safeFill(
                                         otherKind === "cheapest"
                                             ? tr("أرخص {name} في {city}")
                                             : tr("أفضل {name} في {city}"),

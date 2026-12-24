@@ -1,9 +1,55 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
-import { tr } from "@/contexts/I18nContext";
+import { tr as rawTr } from "@/contexts/I18nContext";
 import MyListingPicker from "@/components/MyListingPicker";
+
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function safeNum(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; } catch (_) { return 0; } }
+function safeSigned(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; const n = Number(v); return Number.isFinite(n) ? Math.max(-max, Math.min(n, max)) : 0; } catch (_) { return 0; } }
+function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null; } catch (_) { return null; } }
+function safePath(v) { try { const s = safeStr(v, 2048).trim(); if (!s.startsWith("/") || s.startsWith("//") || /[\s\\]/.test(s)) return ""; return s; } catch (_) { return ""; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+function safeDateStr(v) { try { const s = safeStr(v, 32).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return ""; const d = new Date(s + "T00:00:00Z"); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : ""; } catch (_) { return ""; } }
+function safeCountry(v) { try { const s = String(v || ""); return /^[A-Za-z]{2}$/.test(s) ? s.toUpperCase() : undefined; } catch (_) { return undefined; } }
+
+const tr = (v) => { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } };
+function cleanItems(raw, mapFn) {
+    const out = [], seen = new Set();
+    if (!Array.isArray(raw)) return out;
+    for (const it of raw.slice(0, 200)) { try {
+        if (!isObj(it)) continue;
+        const id = safeId(it.id); if (!id || seen.has(id)) continue;
+        const mapped = mapFn(it, id); if (!mapped) continue;
+        seen.add(id); out.push(mapped);
+    } catch (_) {} }
+    return out;
+}
+function cleanTrend(raw) {
+    try {
+        if (!isObj(raw)) return null;
+        const series = [], seen = new Set();
+        for (const p of (Array.isArray(raw.series) ? raw.series : []).slice(0, 60)) { try {
+            if (!isObj(p)) continue;
+            const month = safeStr(p.month, 7);
+            if (!/^\d{4}-\d{2}$/.test(month) || seen.has(month)) continue;
+            seen.add(month);
+            series.push({ month, gated: p.gated === true,
+                median_price: safeNum(p.median_price), sample_size: safeNum(p.sample_size, 1e9) });
+        } catch (_) {} }
+        return { series, label: safeStr(raw.label, 1000) };
+    } catch (_) { return null; }
+}
+function cleanAnalytics(raw) {
+    try {
+        if (!isObj(raw) || !isObj(raw.totals)) return null;
+        return { totals: { impressions: safeNum(raw.totals.impressions, 1e12),
+            views: safeNum(raw.totals.views, 1e12), contacts: safeNum(raw.totals.contacts, 1e12) },
+            note: safeStr(raw.note, 1000) };
+    } catch (_) { return null; }
+}
 
 // Reaudit 2026-12-12 gaps hub: bulk dealer import, illustrative
 // finance calculator, price trends, seller analytics, auto-reply,
@@ -45,145 +91,181 @@ export default function ReauditGapsPage() {
     const [sharePack, setSharePack] = useState(null);
     const [entityName, setEntityName] = useState("");
     const [entity, setEntity] = useState(null);
+    const busyRef = useRef(new Set());
+    const cc = safeCountry(country);
+    const lid = safeId(listingId);
+    const begin = (k) => { if (busyRef.current.has(k)) return false; busyRef.current.add(k); return true; };
+    const end = (k) => busyRef.current.delete(k);
 
-    const fail = (e) => setError(formatApiError(e.response?.data?.detail) || tr("تعذر تنفيذ الإجراء"));
+    const fail = (e) => { let msg = ""; try { msg = formatApiError(e?.response?.data?.detail); } catch (_) { msg = ""; }
+        setError(safeStr(msg, 1000) || tr("تعذر تنفيذ الإجراء")); };
     const searchPlaces = async () => {
+        if (!begin("places")) return;
         setError("");
         try {
-            const r = await api.get("/search/multi-location", { params: { locations: places, country_code: country } });
-            setPlaceResults(r.data.items || []);
-        } catch (e) { fail(e); }
+            const r = await api.get("/search/multi-location", { params: { locations: safeStr(places, 500), country_code: cc } });
+            setPlaceResults(cleanItems(r?.data?.items, (i, id) => ({ id, title: safeStr(i.title, 300) })));
+        } catch (e) { fail(e); } finally { end("places"); }
     };
     const loadSharePack = async () => {
+        if (!lid || !begin("share")) return;
         setError("");
         try {
-            const r = await api.get(`/listings/${listingId}/share-pack`, { params: { country_code: country } });
-            setSharePack(r.data);
-        } catch (e) { fail(e); }
+            const r = await api.get(`/listings/${lid}/share-pack`, { params: { country_code: cc } });
+            setSharePack(isObj(r?.data) ? { qr_payload: safeStr(r.data.qr_payload, 2048) } : null);
+        } catch (e) { fail(e); } finally { end("share"); }
     };
     const tradeIn = async () => {
+        if (!lid || !begin("trade")) return;
         setError("");
         try {
-            await api.post(`/listings/${listingId}/trade-in`, {
-                trade_in_value: 0, trade_in_title: tr("طلبات الاستبدال"), country_code: country,
+            await api.post(`/listings/${lid}/trade-in`, {
+                trade_in_value: 0, trade_in_title: tr("طلبات الاستبدال"), country_code: cc,
             });
             setNotice(tr("طلبات الاستبدال"));
-        } catch (e) { fail(e); }
+        } catch (e) { fail(e); } finally { end("trade"); }
     };
     const showcase = async () => {
+        if (!lid || !begin("showcase")) return;
         setError("");
         try {
             await api.post("/seller/showcase", {
-                listing_ids: [listingId],
-                idempotency_key: `showcase-${listingId}-${Date.now()}`,
+                listing_ids: [lid],
+                idempotency_key: `showcase-${lid}-${Date.now()}`,
             });
             setNotice(tr("أدوات البائع والبحث"));
-        } catch (e) { fail(e); }
+        } catch (e) { fail(e); } finally { end("showcase"); }
     };
     const scheduleRenew = async () => {
+        if (!lid || !begin("renew")) return;
         setError("");
         try {
             await api.post("/seller/scheduled-renew", {
-                listing_id: listingId,
+                listing_id: lid,
                 run_at: new Date(Date.now() + 86400000).toISOString(),
             });
             setNotice(tr("أدوات البائع والبحث"));
-        } catch (e) { fail(e); }
+        } catch (e) { fail(e); } finally { end("renew"); }
     };
     const previewReply = async () => {
+        if (!begin("previewReply")) return;
         setError("");
         try {
-            const r = await api.post("/seller/auto-reply/preview", autoReply);
-            setNotice(r.data.preview || "");
-        } catch (e) { fail(e); }
+            const r = await api.post("/seller/auto-reply/preview",
+                { enabled: autoReply.enabled === true, template: safeStr(autoReply.template, 2000) });
+            setNotice(safeStr(r?.data?.preview, 2000));
+        } catch (e) { fail(e); } finally { end("previewReply"); }
     };
     const joinCollection = async (id) => {
+        const cid = safeId(id);
+        if (!cid || !lid || !begin("join")) return;
         setError("");
         try {
-            await api.post(`/collections/${id}/join`, {});
-            await api.post(`/collections/${id}/items`, { listing_id: listingId });
+            await api.post(`/collections/${cid}/join`, {});
+            await api.post(`/collections/${cid}/items`, { listing_id: lid });
             load();
-        } catch (e) { fail(e); }
+        } catch (e) { fail(e); } finally { end("join"); }
     };
     const loadEntity = async () => {
+        const slug = safeStr(entityName, 200).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+        if (!slug || !begin("entity")) return;
         setError("");
         try {
-            const slug = entityName.trim().replace(/\s+/g, "-");
             const kind = "compound";
-            const r = await api.get(`/entities/${kind}/${slug}`, { params: { country_code: country } });
-            setEntity(r.data);
-            const preset = user ? await api.get(`/sellers/${user.id}/bundle-preset`, { params: { country_code: country } }).catch(() => null) : null;
-            if (preset?.data?.tiers) setTiers({ 2: preset.data.tiers["2"] || "", 3: preset.data.tiers["3"] || "", 5: preset.data.tiers["5"] || "" });
-        } catch (e) { fail(e); }
+            const r = await api.get(`/entities/${kind}/${slug}`, { params: { country_code: cc } });
+            setEntity(isObj(r?.data) ? { name: safeStr(r.data.name, 300),
+                capsule: { listing_count: safeNum(isObj(r.data.capsule) ? r.data.capsule.listing_count : 0, 1e12) } } : null);
+            const uid = safeId(user?.id);
+            const preset = uid ? await api.get(`/sellers/${uid}/bundle-preset`, { params: { country_code: cc } }).catch(() => null) : null;
+            if (isObj(preset?.data?.tiers)) setTiers({ 2: safeNum(preset.data.tiers["2"], 100) || "",
+                3: safeNum(preset.data.tiers["3"], 100) || "", 5: safeNum(preset.data.tiers["5"], 100) || "" });
+        } catch (e) { fail(e); } finally { end("entity"); }
     };
 
 
     const load = useCallback(async () => {
         try {
             const [t, a, ar, col, ti] = await Promise.all([
-                api.get("/market/price-trend", { params: { country_code: country, months: 12 } }).catch(() => null),
+                api.get("/market/price-trend", { params: { country_code: cc, months: 12 } }).catch(() => null),
                 user ? api.get("/seller/analytics", { params: { days: 30 } }).catch(() => null) : null,
                 user ? api.get("/seller/auto-reply").catch(() => null) : null,
                 user ? api.get("/collections/mine").catch(() => null) : null,
                 user ? api.get("/seller/trade-ins").catch(() => null) : null,
             ]);
-            if (t) setTrend(t.data);
-            if (a) setAnalytics(a.data);
-            if (ar) setAutoReply({ enabled: !!ar.data.enabled, template: ar.data.template || "" });
-            if (col) setCollections(col.data.items || []);
-            if (ti) setTradeIns(ti.data.items || []);
+            if (t) setTrend(cleanTrend(t.data));
+            if (a) setAnalytics(cleanAnalytics(a.data));
+            if (ar) setAutoReply({ enabled: isObj(ar.data) && ar.data.enabled === true,
+                template: isObj(ar.data) ? safeStr(ar.data.template, 2000) : "" });
+            if (col) setCollections(cleanItems(col.data?.items, (c, id) => ({ id,
+                title: safeStr(c.title, 300),
+                listings: cleanItems(c.listings, (l, lid2) => ({ id: lid2 })) })));
+            if (ti) setTradeIns(cleanItems(ti.data?.items, (x, id) => ({ id,
+                trade_in_title: safeStr(x.trade_in_title, 300),
+                estimated_difference: safeSigned(x.estimated_difference) })));
         } catch (e) { fail(e); }
     }, [country, user]);
     useEffect(() => { load(); }, [load]);
 
     const bulkPreview = async () => {
+        if (!begin("bulkPreview")) return;
         setError(""); setNotice("");
         try {
-            const r = await api.post("/seller/bulk-import/preview", { csv_text: csv, country_code: country });
-            setPreview(r.data);
-        } catch (e) { fail(e); }
+            const r = await api.post("/seller/bulk-import/preview", { csv_text: safeStr(csv, 500000), country_code: cc });
+            setPreview(isObj(r?.data) ? { valid: safeNum(r.data.valid, 1e9),
+                total: safeNum(r.data.total, 1e9), invalid: safeNum(r.data.invalid, 1e9) } : null);
+        } catch (e) { fail(e); } finally { end("bulkPreview"); }
     };
     const bulkCommit = async () => {
+        if (!preview || !begin("bulkCommit")) return;
         setError("");
         try {
-            const r = await api.post("/seller/bulk-import/commit", { csv_text: csv, country_code: country });
-            setNotice(`${tr("تم الاستيراد")}: ${r.data.created} / ${r.data.updated} / ${r.data.deleted}`);
+            const r = await api.post("/seller/bulk-import/commit", { csv_text: safeStr(csv, 500000), country_code: cc });
+            setNotice(`${tr("تم الاستيراد")}: ${safeNum(r?.data?.created, 1e9)} / ${safeNum(r?.data?.updated, 1e9)} / ${safeNum(r?.data?.deleted, 1e9)}`);
             setPreview(null);
-        } catch (e) { fail(e); }
+        } catch (e) { fail(e); } finally { end("bulkCommit"); }
     };
     const runCalc = async () => {
+        const price = safeNum(calc.price), down = safeNum(calc.down_payment);
+        const months = Math.floor(safeNum(calc.months, 360));
+        const rate = safeNum(calc.annual_rate_pct, 100), fees = safeNum(calc.fees);
+        if (!price || down > price || !months || !begin("calc")) { if (price) setError(tr("تعذر تنفيذ الإجراء")); return; }
         setError("");
         try {
             const r = await api.post("/tools/finance-calculator", {
-                price: Number(calc.price), down_payment: Number(calc.down_payment || 0),
-                months: Number(calc.months), annual_rate_pct: Number(calc.annual_rate_pct || 0),
-                fees: Number(calc.fees || 0),
+                price, down_payment: down, months, annual_rate_pct: rate, fees,
             });
-            setCalcOut(r.data);
-        } catch (e) { fail(e); }
+            setCalcOut(isObj(r?.data) ? { monthly_payment: safeNum(r.data.monthly_payment),
+                total_cost: safeNum(r.data.total_cost), label: safeStr(r.data.label, 1000) } : null);
+        } catch (e) { fail(e); } finally { end("calc"); }
     };
     const saveAutoReply = async () => {
+        if (!begin("autoReply")) return;
         setError("");
         try {
-            await api.put("/seller/auto-reply", autoReply);
+            await api.put("/seller/auto-reply",
+                { enabled: autoReply.enabled === true, template: safeStr(autoReply.template, 2000) });
             setNotice(tr("تم حفظ الرد الآلي"));
-        } catch (e) { fail(e); }
+        } catch (e) { fail(e); } finally { end("autoReply"); }
     };
     const saveTiers = async () => {
+        if (!begin("tiers")) return;
         setError("");
         const body = {};
-        Object.entries(tiers).forEach(([k, v]) => { if (v !== "") body[k] = Number(v); });
+        [2, 3, 5].forEach((k) => { const v = tiers[k];
+            if (v !== "" && v != null) body[k] = safeNum(v, 100); });
         try {
-            await api.put("/seller/bundle-preset", { tiers: body, country_code: country });
+            await api.put("/seller/bundle-preset", { tiers: body, country_code: cc });
             setNotice(tr("تم حفظ خصم الحزمة"));
-        } catch (e) { fail(e); }
+        } catch (e) { fail(e); } finally { end("tiers"); }
     };
     const createCollection = async () => {
+        const title = safeStr(collectionTitle, 300).trim();
+        if (!title || !begin("createCollection")) return;
         setError("");
         try {
-            await api.post("/collections", { title: collectionTitle, listing_ids: [], country_code: country });
+            await api.post("/collections", { title, listing_ids: [], country_code: cc });
             setCollectionTitle(""); load();
-        } catch (e) { fail(e); }
+        } catch (e) { fail(e); } finally { end("createCollection"); }
     };
 
     return (

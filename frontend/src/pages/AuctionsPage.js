@@ -1,19 +1,54 @@
 import { currencyLabelFor } from "../lib/currency";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import api, { formatApiError } from "@/lib/api";
+import api, { formatApiError as rawFormatApiError } from "@/lib/api";
 import { Gavel, Clock, TrendingUp, Users, X, Sparkles, Wifi, WifiOff, Plus, BadgeCheck } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { tr } from "@/contexts/I18nContext";
+import { tr as rawTr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { useAuctionLive } from "@/hooks/useAuctionLive";
 import useFocusTrap from "@/hooks/useFocusTrap";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
+function safeNum(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; } catch (_) { return 0; } }
+function safeSigned(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; const n = Number(v); return Number.isFinite(n) ? Math.max(-max, Math.min(n, max)) : 0; } catch (_) { return 0; } }
+function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null; } catch (_) { return null; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+function safeUrl(v) { try { const s = safeStr(v, 2048).trim(); if (!s || /[\s\\]/.test(s)) return ""; if (s.startsWith("/") && !s.startsWith("//")) return s; const u = new URL(s); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password ? u.href : ""; } catch (_) { return ""; } }
+function safeDateTime(v) { try { const s = safeStr(v, 64).trim(); if (!s) return ""; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); const d = new Date(s); if (Number.isNaN(d.getTime())) return ""; if (m) { const chk = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); if (chk.getUTCFullYear() !== +m[1] || chk.getUTCMonth() !== +m[2] - 1 || chk.getUTCDate() !== +m[3]) return ""; } return d.toISOString(); } catch (_) { return ""; } }
+function safeCountry(v) { try { const s = typeof v === "string" ? v : ""; return /^[A-Za-z]{2}$/.test(s) ? s.toUpperCase() : undefined; } catch (_) { return undefined; } }
+function safeErrDetail(err, fallback) { try { const d = err?.response?.data?.detail; const s = safeStr(typeof d === "string" ? d : "", 500).trim(); return s || fallback; } catch (_) { return fallback; } }
+function safePrimitives(raw, maxStr = 1000) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 100)) { if (k === "__proto__" || k === "constructor" || k === "prototype") continue; try { const v = raw[k]; if (typeof v === "string") out[k] = safeStr(v, maxStr); else if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean" || v === null) out[k] = v; } catch (_) {} } } catch (_) {} return out; }
+
+function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } }
+function formatApiError(v) { try { const r = rawFormatApiError(v); return typeof r === "string" ? safeStr(r, 500) : ""; } catch (_) { return ""; } }
+function cleanBid(raw) { try { if (!isObj(raw)) return null; const id = safeId(raw.id); return { id: id || "", amount: safeNum(raw.amount), bidder_name: safeStr(raw.bidder_name, 200), verified: raw.verified === true }; } catch (_) { return null; } }
+function cleanBidList(raw) { const out = [], seen = new Set(); const arr = Array.isArray(raw) ? raw : (isObj(raw) && Array.isArray(raw.items) ? raw.items : []); for (const b of arr.slice(0, 200)) { const c = cleanBid(b); if (c && c.id && !seen.has(c.id)) { seen.add(c.id); out.push(c); } } return out; }
+function cleanAuction(raw) { try { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null;
+  const cf = isObj(raw.custom_fields) ? raw.custom_fields : {}, am = isObj(raw.auction_meta) ? raw.auction_meta : {};
+  const images = []; const seenImg = new Set();
+  for (const im of (Array.isArray(raw.images) ? raw.images : []).slice(0, 20)) { const u = safeUrl(im); if (u && !seenImg.has(u)) { seenImg.add(u); images.push(u); } }
+  const inc = safeNum(cf.bid_increment) || safeNum(cf.min_increment) || safeNum(am.min_increment) || safeNum(am.bid_increment) || safeNum(raw.bid_increment) || safeNum(raw.min_increment);
+  return { id, title: safeStr(raw.title, 500), city: safeStr(raw.city, 200), price: safeNum(raw.price),
+    bid_count: Math.floor(safeNum(raw.bid_count, 1e9)), images,
+    top_bid: isObj(raw.top_bid) ? cleanBid(raw.top_bid) : null,
+    auction_end_at: safeDateTime(raw.auction_end_at),
+    custom_fields: { end_time: safeDateTime(cf.end_time), bid_increment: inc || undefined },
+    auction_meta: { min_increment: inc || undefined },
+    bid_increment: inc || undefined, country_code: safeCountry(raw.country_code),
+    currency: safeStr(raw.currency, 10) };
+} catch (_) { return null; } }
+function cleanAuctionList(raw) { const out = [], seen = new Set(); const arr = Array.isArray(raw) ? raw : (isObj(raw) && Array.isArray(raw.items) ? raw.items : null); if (!arr) return null; for (const it of arr.slice(0, 100)) { const c = cleanAuction(it); if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); } } return out; }
+function safeImage(v, opts) { try { const u = safeUrl(v); return u ? safeUrl(optimizeImage(u, opts)) : ""; } catch (_) { return ""; } }
+function safeSrcSet(v, widths) { try { const u = safeUrl(v); if (!u) return undefined; const r = buildSrcSet(u, widths); return typeof r === "string" && !/javascript:|data:/i.test(r) ? safeStr(r, 4096) : undefined; } catch (_) { return undefined; } }
+function safeCurrencyLabel(listing) { try { const r = currencyLabelFor(listing); return typeof r === "string" ? safeStr(r, 20) : ""; } catch (_) { return ""; } }
+
 export default function AuctionsPage() {
-    const { user } = useAuth();
     const navigate = useNavigate();
-    const { country } = useCountry();
+    const { country: rawCountry } = useCountry();
+    const country = safeCountry(rawCountry);
     const [searchParams] = useSearchParams();
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -21,15 +56,17 @@ export default function AuctionsPage() {
     const [active, setActive] = useState(null); // listing being bid on
     const [refreshKey, setRefreshKey] = useState(0);
     // Deep-link: ?openBidFor=ID from the listing detail "مزايدة الآن" CTA.
-    const openBidFor = searchParams.get("openBidFor");
+    const openBidFor = safeId(searchParams.get("openBidFor"));
 
     useEffect(() => {
         const params = { limit: 30 };
         if (country) params.country_code = country;
         setLoadError("");
+        const failText = tr("تعذر تحميل المزادات. حاول مرة أخرى.");
         api.get("/auctions/active", { params })
-            .then(({ data }) => setItems(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])))
-            .catch(() => { setItems([]); setLoadError(tr("تعذر تحميل المزادات. حاول مرة أخرى.")); })
+            .then((res) => { let cleaned = null; try { cleaned = cleanAuctionList(res?.data); } catch (_) { cleaned = null; }
+                if (!cleaned) { setItems([]); setLoadError(failText); return; } setItems(cleaned); })
+            .catch(() => { setItems([]); setLoadError(failText); })
             .finally(() => setLoading(false));
     }, [country, refreshKey]);
 
@@ -37,7 +74,7 @@ export default function AuctionsPage() {
     // the active list. Falls back silently if the auction has ended.
     useEffect(() => {
         if (!openBidFor || !items.length) return;
-        const match = items.find(it => it.id === openBidFor);
+        const match = (Array.isArray(items) ? items : []).find(it => it && it.id === openBidFor);
         if (match) setActive(match);
     }, [openBidFor, items]);
 
@@ -103,15 +140,16 @@ export default function AuctionsPage() {
     );
 }
 
-function AuctionCard({ listing, onBid }) {
-    const top = listing?.top_bid && typeof listing.top_bid === "object" ? listing.top_bid : null;
-    const startPrice = listing.price || 0;
+function AuctionCard({ listing: rawListing, onBid }) {
+    const listing = cleanAuction(rawListing) || { id: "", title: "", city: "", price: 0, bid_count: 0, images: [], top_bid: null, auction_end_at: "", custom_fields: {} };
+    const top = listing.top_bid;
+    const startPrice = listing.price;
     const currentPrice = top?.amount || startPrice;
     return (
         <div data-testid={`auction-card-${listing.id}`} className="bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--accent)] hover:shadow-lg transition-all flex flex-col">
             <Link to={`/listing/${listing.id}`} className="block aspect-[5/3] bg-[var(--surface-elevated)] overflow-hidden relative">
                 {listing.images?.[0] ? (
-                    <img src={optimizeImage(listing.images[0], { w: 480 })} srcSet={buildSrcSet(listing.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={listing.title} loading="lazy" decoding="async" width={480} height={288} className="w-full h-full object-cover" />
+                    <img src={safeImage(listing.images[0], { w: 480 })} srcSet={safeSrcSet(listing.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={listing.title} loading="lazy" decoding="async" width={480} height={288} className="w-full h-full object-cover" />
                 ) : (
                     <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)] font-arabic">{tr("لا توجد صورة")}</div>
                 )}
@@ -129,7 +167,7 @@ function AuctionCard({ listing, onBid }) {
                 <div className="flex items-end justify-between gap-2 mt-auto pt-2 border-t border-[var(--border)] flex-wrap">
                     <div className="min-w-0">
                         <div className="text-xs text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
-                        <div className="font-latin font-black text-lg text-[var(--accent)] truncate">{Number(currentPrice).toLocaleString()} <span className="text-xs text-[var(--text-muted)]">{currencyLabelFor(listing)}</span></div>
+                        <div className="font-latin font-black text-lg text-[var(--accent)] truncate">{Number(currentPrice).toLocaleString()} <span className="text-xs text-[var(--text-muted)]">{safeCurrencyLabel(listing)}</span></div>
                     </div>
                     <button type="button" data-testid={`bid-btn-${listing.id}`} onClick={onBid} className="shrink-0 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-4 py-2 text-xs font-bold font-arabic flex items-center gap-1 active:scale-95 transition-transform">
                         <Gavel className="w-3 h-3" /> {tr("زايد الآن")}
@@ -140,8 +178,9 @@ function AuctionCard({ listing, onBid }) {
     );
 }
 
-function AuctionCountdown({ iso, compact = false }) {
-    const [remaining, setRemaining] = useState(() => Math.max(0, new Date(iso || 0).getTime() - Date.now()));
+function AuctionCountdown({ iso: rawIso, compact = false }) {
+    const iso = safeDateTime(rawIso);
+    const [remaining, setRemaining] = useState(() => iso ? Math.max(0, new Date(iso).getTime() - Date.now()) : 0);
     useEffect(() => {
         if (!iso) return undefined;
         const tick = () => setRemaining(Math.max(0, new Date(iso).getTime() - Date.now()));
@@ -162,7 +201,8 @@ function AuctionCountdown({ iso, compact = false }) {
     );
 }
 
-function BidDialog({ listing, onClose, onPlaced }) {
+function BidDialog({ listing: rawListing, onClose, onPlaced }) {
+    const listing = cleanAuction(rawListing) || { id: "", title: "", price: 0, bid_count: 0, images: [], top_bid: null, auction_end_at: "", custom_fields: {}, country_code: undefined };
     const { user } = useAuth();
     const navigate = useNavigate();
     const [bids, setBids] = useState([]);
@@ -170,24 +210,21 @@ function BidDialog({ listing, onClose, onPlaced }) {
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState("");
     const trapRef = useFocusTrap(onClose);
+    const submittingRef = useRef(false);
     // Live subscription — replaces 2-3s polling. Returns latest top bid + count
     // pushed directly from the server via WebSocket. Falls back to REST bids
     // history below for the timeline list.
-    const live = useAuctionLive(listing.id, listing.country_code);
-    const top = live.topBid || bids[0] || null;
-    const auctionEndAt = live.auctionEndAt || listing.auction_end_at || listing.custom_fields?.end_time;
-    const liveCount = live.bidCount || bids.length;
+    const liveRaw = useAuctionLive(listing.id, listing.country_code);
+    const live = isObj(liveRaw) ? liveRaw : {};
+    const liveTop = isObj(live.topBid) ? cleanBid(live.topBid) : null;
+    const top = liveTop || bids[0] || null;
+    const auctionEndAt = safeDateTime(live.auctionEndAt) || listing.auction_end_at || listing.custom_fields?.end_time;
+    const liveCount = Math.floor(safeNum(live.bidCount, 1e9)) || bids.length;
+    const liveConnected = live.connected === true;
+    const liveLastEventAt = safeStr(typeof live.lastEventAt === "string" ? live.lastEventAt : (typeof live.lastEventAt === "number" && Number.isFinite(live.lastEventAt) ? String(live.lastEventAt) : ""), 64);
     // Owner-defined min increment (saved as `custom_fields.bid_increment` in the post form).
-    const minIncrement = Number(
-        listing.custom_fields?.bid_increment
-        || listing.custom_fields?.min_increment
-        || listing.auction_meta?.min_increment
-        || listing.auction_meta?.bid_increment
-        || listing.bid_increment
-        || listing.min_increment
-        || 1
-    ) || 1;
-    const currentAmount = top?.amount || listing.price || 0;
+    const minIncrement = safeNum(listing.custom_fields?.bid_increment) || 1;
+    const currentAmount = safeNum(top?.amount) || listing.price;
     const minRequired = currentAmount + minIncrement;
 
     // Hide global BottomNav while this dialog is open — sets a body class the
@@ -198,35 +235,40 @@ function BidDialog({ listing, onClose, onPlaced }) {
     }, []);
 
     useEffect(() => {
-        api.get(`/auctions/${listing.id}/bids`).then(({ data }) => setBids(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []))).catch(() => setBids([]));
+        if (!listing.id) { setBids([]); return; }
+        api.get(`/auctions/${listing.id}/bids`).then((res) => { try { setBids(cleanBidList(res?.data)); } catch (_) { setBids([]); } }).catch(() => setBids([]));
     }, [listing.id]);
 
     // Whenever a new live event arrives, refresh the history list so names appear.
     useEffect(() => {
-        if (!live.lastEventAt) return;
-        api.get(`/auctions/${listing.id}/bids`).then(({ data }) => setBids(data || [])).catch(() => { });
-    }, [live.lastEventAt, listing.id]);
+        if (!liveLastEventAt || !listing.id) return;
+        api.get(`/auctions/${listing.id}/bids`).then((res) => { try { setBids(cleanBidList(res?.data)); } catch (_) {} }).catch(() => { });
+    }, [liveLastEventAt, listing.id]);
 
     const submit = async (e) => {
         e.preventDefault();
+        if (submittingRef.current || busy) return;
+        if (!listing.id) return;
         if (!user) {
             navigate("/login");
             return;
         }
         // Client-side validation mirrors backend enforcement so users see the
         // error instantly without a roundtrip.
-        const val = parseFloat(amount);
-        if (!Number.isFinite(val) || val < minRequired) {
+        const amountStr = safeStr(typeof amount === "string" ? amount : "", 32).trim();
+        const val = /^\d+(\.\d+)?$/.test(amountStr) ? Number(amountStr) : NaN;
+        if (!Number.isFinite(val) || val <= 0 || val > 1e15 || val < minRequired) {
             setErr(`${tr("الحد الأدنى للمزايدة")}: ${minRequired.toLocaleString()} (${tr("زيادة لا تقل عن")} ${minIncrement.toLocaleString()})`);
             return;
         }
-        setErr(""); setBusy(true);
+        setErr(""); submittingRef.current = true; setBusy(true);
         try {
             await api.post(`/auctions/${listing.id}/bid`, { amount: val });
             onPlaced();
         } catch (e) {
-            setErr(formatApiError(e.response?.data?.detail) || tr("تعذر إيداع المزايدة"));
-        } finally { setBusy(false); }
+            let detail = null; try { detail = e?.response?.data?.detail; } catch (_) { detail = null; }
+            setErr(formatApiError(detail) || tr("تعذر إيداع المزايدة"));
+        } finally { submittingRef.current = false; setBusy(false); }
     };
 
     return (
@@ -235,9 +277,9 @@ function BidDialog({ listing, onClose, onPlaced }) {
                 <div className="flex items-center justify-between p-4 border-b border-[var(--border)]">
                     <h3 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2 min-w-0 truncate"><Gavel className="w-5 h-5 text-[var(--primary)]" /> {tr("المزايدة على")} {listing.title}</h3>
                     <div className="flex items-center gap-1.5">
-                        <span data-testid="bid-live-status" title={live.connected ? "Live updates ON" : "Reconnecting..."} className={`inline-flex items-center gap-1 text-xs font-arabic font-bold px-2 py-1 rounded-full ${live.connected ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
-                            {live.connected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-                            {live.connected ? tr("مباشر") : tr("جاري الاتصال")}
+                        <span data-testid="bid-live-status" title={liveConnected ? "Live updates ON" : "Reconnecting..."} className={`inline-flex items-center gap-1 text-xs font-arabic font-bold px-2 py-1 rounded-full ${liveConnected ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
+                            {liveConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+                            {liveConnected ? tr("مباشر") : tr("جاري الاتصال")}
                         </span>
                         <button type="button" data-testid="bid-close-btn" onClick={onClose} className="w-10 h-10 shrink-0 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]" aria-label={tr("إغلاق")}><X className="w-4 h-4" /></button>
                     </div>
@@ -247,7 +289,7 @@ function BidDialog({ listing, onClose, onPlaced }) {
                     <div className="bg-[var(--surface-elevated)] rounded-xl p-3 flex items-center justify-between">
                         <div>
                             <div className="text-xs text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
-                            <div className="font-latin font-black text-2xl text-[var(--accent)]">{Number(top?.amount || listing.price || 0).toLocaleString()} <span className="text-xs">{currencyLabelFor(listing)}</span></div>
+                            <div className="font-latin font-black text-2xl text-[var(--accent)]">{safeNum(top?.amount || listing.price).toLocaleString()} <span className="text-xs">{safeCurrencyLabel(listing)}</span></div>
                         </div>
                         <div className="text-end">
                             <div className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("عدد المزايدات")}</div>
@@ -259,7 +301,7 @@ function BidDialog({ listing, onClose, onPlaced }) {
                         <label className="block text-xs font-arabic font-bold text-[var(--text)]">{tr("مبلغ المزايدة ")}<span className="text-[var(--text-muted)] font-arabic-body">(الحد الأدنى: {minRequired.toLocaleString()})</span></label>
                         <input aria-label={tr("مبلغ المزايدة")} data-testid="bid-amount" type="number" min={minRequired} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`${minRequired}`} className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
                         {err && <div className="text-xs text-red-600 font-arabic-body">{err}</div>}
-                        <button type="button" data-testid="bid-submit" disabled={busy || !amount} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                        <button type="submit" data-testid="bid-submit" disabled={busy || !amount} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
                             <Gavel className="w-4 h-4" /> {busy ? tr("جاري الإيداع...") : tr("أكد المزايدة")}
                         </button>
                     </form>
@@ -273,7 +315,7 @@ function BidDialog({ listing, onClose, onPlaced }) {
                                         <div className="font-arabic-body text-xs text-[var(--text)]">
                                             {b.bidder_name} {b.verified && <BadgeCheck className="w-3.5 h-3.5 inline-block align-[-2px] text-[var(--primary)]" />} {i === 0 && <span className="text-[var(--primary)] font-bold">{tr("(الأعلى)")}</span>}
                                         </div>
-                                        <div className="font-latin font-bold text-sm text-[var(--text)]">{Number(b.amount).toLocaleString()}</div>
+                                        <div className="font-latin font-bold text-sm text-[var(--text)]">{safeNum(b.amount).toLocaleString()}</div>
                                     </div>
                                 ))}
                             </div>
