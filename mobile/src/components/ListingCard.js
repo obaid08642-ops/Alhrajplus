@@ -3,7 +3,7 @@ import { View, Text, Image, TouchableOpacity, StyleSheet } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Heart, MapPin, BadgeCheck, Flame, Camera, Store, User } from "lucide-react-native";
 import { colors, radius, shadow } from "../theme";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import api from "../api";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
@@ -31,6 +31,30 @@ import { thumbUrl } from "../imageUrl";
 export function cardRecordOf(v) {
   return v && typeof v === "object" && !Array.isArray(v) ? v : {};
 }
+function field(obj, key) {
+  try { return obj?.[key]; } catch (_) { return undefined; }
+}
+function plainCopyOf(v) {
+  // Copy own fields through field() so a throwing getter on the API
+  // payload degrades that one field instead of crashing the card.
+  const rec = cardRecordOf(v);
+  const out = {};
+  let keys = [];
+  try { keys = Object.keys(rec).slice(0, 200); } catch (_) { keys = []; }
+  for (const key of keys) out[key] = field(rec, key);
+  return out;
+}
+function safeHookValue(fn) {
+  try { return fn(); } catch (_) { return null; }
+}
+const colorOf = (key, fallback) => {
+  const value = field(colors, key);
+  return typeof value === "string" && value ? value : fallback;
+};
+const shadowCard = (() => {
+  const card = field(shadow, "card");
+  return card && typeof card === "object" && !Array.isArray(card) ? card : {};
+})();
 export function cardIdOf(v) {
   if (typeof v === "number" && Number.isSafeInteger(v) && v > 0) return String(v);
   if (typeof v !== "string") return null;
@@ -94,43 +118,56 @@ export function relativeTime(iso, lang) {
 }
 // Slice C individual/trader split badge (classification from
 // declared/observable signals, never a verification claim).
-export function SellerTypeBadgeMobile({ sellerType }) {
-  const { t: tFn } = useI18n();
-  const t = (v) => { try { const r = typeof tFn === "function" ? tFn(v) : v; return typeof r === "string" ? r : v; } catch (_) { return v; } };
+export function SellerTypeBadgeMobile(props) {
+  const sellerType = field(props, "sellerType");
+  const tFn = field(safeHookValue(useI18n), "t");
+  const t = (v) => { try { const r = typeof tFn === "function" ? tFn(v) : v; return typeof r === "string" && r ? r.slice(0, 500) : v; } catch (_) { return v; } };
   if (sellerType !== "trader" && sellerType !== "individual") return null;
   const trader = sellerType === "trader";
   const Icon = trader ? Store : User;
-  return <View testID={`seller-type-${sellerType}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: trader ? "rgba(245,158,11,0.16)" : colors.surfaceElevated, borderWidth: 1, borderColor: trader ? "rgba(245,158,11,0.5)" : colors.border, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
-            <Icon size={10} color={trader ? "#B45309" : colors.textMuted} />
-            <Text style={{ color: trader ? "#B45309" : colors.textMuted, fontSize: 8, fontWeight: "900" }}>{t(trader ? "تاجر" : "فرد")}</Text>
+  return <View testID={`seller-type-${sellerType}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: trader ? "rgba(245,158,11,0.16)" : colorOf("surfaceElevated", "#F1F5F9"), borderWidth: 1, borderColor: trader ? "rgba(245,158,11,0.5)" : colorOf("border", "#E2E8F0"), borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
+            <Icon size={10} color={trader ? "#B45309" : colorOf("textMuted", "#64748B")} />
+            <Text style={{ color: trader ? "#B45309" : colorOf("textMuted", "#64748B"), fontSize: 8, fontWeight: "900" }}>{trader ? t("تاجر") : t("فرد")}</Text>
         </View>;
 }
 function ListingCard(props) {
-  const listing = cardRecordOf(props?.listing);
-  const wide = props?.wide === true;
-  const highlightQuery = cardTextOf(props?.highlightQuery, 100);
-  const { t: tFn, lang } = useI18n();
-  const t = (v) => { try { const r = typeof tFn === "function" ? tFn(v) : v; return typeof r === "string" ? r : v; } catch (_) { return v; } };
-  const nav = useNavigation();
-  const auth = cardRecordOf(useAuth());
-  const user = auth.user && typeof auth.user === "object" && !Array.isArray(auth.user) ? auth.user : null;
+  const listing = plainCopyOf(field(props, "listing"));
+  const wide = field(props, "wide") === true;
+  const highlightQuery = cardTextOf(field(props, "highlightQuery"), 100);
+  const i18n = safeHookValue(useI18n);
+  const tFn = field(i18n, "t");
+  const lang = field(i18n, "lang");
+  const t = (v) => { try { const r = typeof tFn === "function" ? tFn(v) : v; return typeof r === "string" && r ? r.slice(0, 500) : v; } catch (_) { return v; } };
+  const nav = safeHookValue(useNavigation);
+  const auth = plainCopyOf(safeHookValue(useAuth));
+  const rawUser = field(auth, "user");
+  const user = rawUser && typeof rawUser === "object" && !Array.isArray(rawUser) ? plainCopyOf(rawUser) : null;
   const [fav, setFav] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [favBusy, setFavBusy] = useState(false);
+  const openRef = useRef(0);
+  const favRef = useRef(false);
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
   const images = cardImagesOf(listing.images);
   // Static cover + count (4D-3): no auto-rotating card photos.
   const imageCount = cardImageCountOf(listing.image_count, images.length);
   const facts = cardFactsOf(listing.card_facts);
   const listingId = cardIdOf(listing.id);
-  const isOwner = !!user && cardIdOf(user.id) !== null && cardIdOf(user.id) === cardIdOf(listing.user_id);
+  const userId = user ? cardIdOf(field(user, "id")) : null;
+  const isOwner = userId !== null && userId === cardIdOf(listing.user_id);
   const status = listing.status;
   const boosted = listing.is_boosted === true;
   useEffect(() => {
     let mounted = true;
-    if (user && listingId && cardIdOf(user.id)) {
+    if (userId && listingId) {
       // Batched: all cards mounting together share one
       // /favorites/check-batch request (see listingFlags.js).
       try {
-        Promise.resolve(checkFavorite(user.id, listingId)).then((value) => {
+        Promise.resolve(checkFavorite(userId, listingId)).then((value) => {
           if (mounted) setFav(value === true);
         }).catch(() => {});
       } catch (_) {}
@@ -138,30 +175,39 @@ function ListingCard(props) {
     return () => {
       mounted = false;
     };
-  }, [user, listingId]);
+  }, [userId, listingId]);
   const open = () => {
     if (!listingId) return;
+    const now = Date.now();
+    if (now - openRef.current < 600) return; // double-tap guard
+    openRef.current = now;
     try { Promise.resolve(api.post(`/listings/${encodeURIComponent(listingId)}/click`)).catch(() => {}); } catch (_) {}
-    try { nav?.navigate?.("ListingDetail", { id: listingId }); } catch (_) {}
+    try { const navigate = field(nav, "navigate"); if (typeof navigate === "function") navigate("ListingDetail", { id: listingId }); } catch (_) {}
   };
   const toggleFav = async e => {
-    e?.stopPropagation?.();
-    if (!user) {
-      try { nav?.navigate?.("Login"); } catch (_) {}
-      return;
-    }
-    if (!listingId) return;
+    try { const stop = field(e, "stopPropagation"); if (typeof stop === "function") stop.call(e); } catch (_) {}
+    if (favRef.current) return; // double-tap / race guard
+    favRef.current = true;
+    if (aliveRef.current) setFavBusy(true);
     try {
+      if (!user) {
+        try { const navigate = field(nav, "navigate"); if (typeof navigate === "function") navigate("Login"); } catch (_) {}
+        return;
+      }
+      if (!listingId) return;
       if (fav) {
         await api.delete(`/favorites/${encodeURIComponent(listingId)}`);
-        setFav(false);
-        setFavoriteCached(user.id, listingId, false);
+        if (aliveRef.current) setFav(false);
+        setFavoriteCached(userId, listingId, false);
       } else {
         await api.post(`/favorites/${encodeURIComponent(listingId)}`);
-        setFav(true);
-        setFavoriteCached(user.id, listingId, true);
+        if (aliveRef.current) setFav(true);
+        setFavoriteCached(userId, listingId, true);
       }
-    } catch (_) {}
+    } catch (_) {} finally {
+      favRef.current = false;
+      if (aliveRef.current) setFavBusy(false);
+    }
   };
   // Slice A: hiding removes the card immediately (undo via alert).
   if (hidden) return null;
@@ -179,13 +225,13 @@ function ListingCard(props) {
                     <HighlightedText text={title} query={highlightQuery} style={styles.textCoverTitle} />
                 </View>;
   if (wide) {
-    return <TouchableOpacity activeOpacity={0.9} onPress={open} style={[styles.wide, shadow.card]} testID="listing-card" accessibilityRole="button" accessibilityLabel={listing.title || ""}>
+    return <TouchableOpacity activeOpacity={0.9} onPress={open} style={[styles.wide, shadowCard]} testID="listing-card" accessibilityRole="button" accessibilityLabel={title || t("إعلان")} disabled={!listingId} accessibilityState={{ disabled: !listingId }}>
                 <View style={styles.wideImgBox}>
                     {img ? <Image source={{
           uri: thumbUrl(img, 600)
         }} style={styles.wideImg} /> : textCover}
                     {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
-                    <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={12} testID={`fav-btn-${listing.id}`}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav, disabled: favBusy, busy: favBusy }} disabled={favBusy} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={12} testID={`fav-btn-${listing.id}`}>
                         <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
                     </TouchableOpacity>
                     <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
@@ -202,7 +248,7 @@ function ListingCard(props) {
                     <View style={styles.wideFoot}>
                         <PriceDisplay listing={listing} />
                         <View style={styles.cityRow}>
-                            <MapPin size={11} color={colors.textMuted} />
+                            <MapPin size={11} color={colorOf("textMuted", "#64748B")} />
                             <Text style={styles.muted} numberOfLines={1}>{[place, published].filter(Boolean).join(" · ")}</Text>
                             <SellerTypeBadgeMobile sellerType={listing.seller_type} />
                         </View>
@@ -210,13 +256,13 @@ function ListingCard(props) {
                 </View>
             </TouchableOpacity>;
   }
-  return <TouchableOpacity activeOpacity={0.85} onPress={open} style={[styles.card, shadow.card]} testID="listing-card" accessibilityRole="button" accessibilityLabel={listing.title || ""}>
+  return <TouchableOpacity activeOpacity={0.85} onPress={open} style={[styles.card, shadowCard]} testID="listing-card" accessibilityRole="button" accessibilityLabel={title || t("إعلان")} disabled={!listingId} accessibilityState={{ disabled: !listingId }}>
             <View style={styles.imgBox}>
                 {img ? <Image source={{
           uri: thumbUrl(img, 600)
         }} style={styles.img} /> : textCover}
                 {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
-                <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={12} testID={`fav-btn-${listing.id}`}>
+                <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav, disabled: favBusy, busy: favBusy }} disabled={favBusy} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={12} testID={`fav-btn-${listing.id}`}>
                     <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
                 </TouchableOpacity>
                 <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
@@ -255,9 +301,9 @@ function ListingCard(props) {
                 <ConfirmedAvailableBadgeMobile listing={listing} compact />
                 {facts.length > 0 && <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text>}
                 <View style={styles.cityRow}>
-                    <MapPin size={10} color={colors.textMuted} />
+                    <MapPin size={10} color={colorOf("textMuted", "#64748B")} />
                     <Text style={styles.muted} numberOfLines={1}>{[place, published].filter(Boolean).join(" · ")}</Text>
-                    {trustTier && <View testID={`trust-badge-${trustTier}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: trustTier === "trusted" ? "#059669" : colors.primary, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
+                    {trustTier && <View testID={`trust-badge-${trustTier}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: trustTier === "trusted" ? "#059669" : colorOf("primary", "#0F766E"), borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
                         <BadgeCheck size={10} color="#fff" />
                         <Text style={{ color: "#fff", fontSize: 8, fontWeight: "900" }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[trustTier])}</Text>
                     </View>}
@@ -268,17 +314,17 @@ function ListingCard(props) {
 }
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surfaceCard,
+    backgroundColor: colorOf("surfaceCard", "#FFFFFF"),
     borderRadius: 20,
     overflow: "hidden",
     flex: 1,
     margin: 4,
     minWidth: 0,
-    ...shadow.card
+    ...shadowCard
   },
   imgBox: {
     aspectRatio: 4 / 3,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: colorOf("surfaceElevated", "#F1F5F9"),
     position: "relative",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
@@ -291,7 +337,7 @@ const styles = StyleSheet.create({
   imgPlaceholder: {
     width: "100%",
     height: "100%",
-    backgroundColor: colors.surfaceElevated
+    backgroundColor: colorOf("surfaceElevated", "#F1F5F9")
   },
   imageCount: {
     position: "absolute",
@@ -312,7 +358,7 @@ const styles = StyleSheet.create({
   },
   facts: {
     fontSize: 10,
-    color: colors.textMuted,
+    color: colorOf("textMuted", "#64748B"),
     fontWeight: "600",
     marginTop: 2,
   },
@@ -331,7 +377,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 8,
     start: 8,
-    backgroundColor: colors.accent,
+    backgroundColor: colorOf("accent", "#F59E0B"),
     borderRadius: 999,
     flexDirection: "row",
     alignItems: "center",
@@ -342,7 +388,7 @@ const styles = StyleSheet.create({
   boostText: {
     fontSize: 9,
     fontWeight: "800",
-    color: colors.secondary
+    color: colorOf("secondary", "#0F172A")
   },
   statusBadge: {
     position: "absolute",
@@ -363,13 +409,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 13,
     fontWeight: "700",
-    color: colors.text,
+    color: colorOf("text", "#0F172A"),
     marginBottom: 4,
     lineHeight: 18
   },
   desc: {
     fontSize: 11,
-    color: colors.textMuted,
+    color: colorOf("textMuted", "#64748B"),
     lineHeight: 16,
     marginTop: 2
   },
@@ -382,16 +428,16 @@ const styles = StyleSheet.create({
   price: {
     fontSize: 15,
     fontWeight: "900",
-    color: colors.primary
+    color: colorOf("primary", "#0F766E")
   },
   currency: {
     fontSize: 10,
     fontWeight: "600",
-    color: colors.primary
+    color: colorOf("primary", "#0F766E")
   },
   muted: {
     fontSize: 10,
-    color: colors.textMuted,
+    color: colorOf("textMuted", "#64748B"),
     fontWeight: "500"
   },
   cityRow: {
@@ -402,16 +448,16 @@ const styles = StyleSheet.create({
   },
   wide: {
     flexDirection: "row",
-    backgroundColor: colors.surfaceCard,
+    backgroundColor: colorOf("surfaceCard", "#FFFFFF"),
     borderRadius: 20,
     overflow: "hidden",
     marginBottom: 10,
-    ...shadow.card
+    ...shadowCard
   },
   wideImgBox: {
     width: 120,
     height: 120,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: colorOf("surfaceElevated", "#F1F5F9"),
     position: "relative"
   },
   textCover: {
@@ -423,13 +469,13 @@ const styles = StyleSheet.create({
   textCoverLabel: {
     fontSize: 13,
     fontWeight: "900",
-    color: colors.primary,
+    color: colorOf("primary", "#0F766E"),
     textAlign: "center"
   },
   textCoverTitle: {
     fontSize: 11,
     fontWeight: "600",
-    color: colors.textMuted,
+    color: colorOf("textMuted", "#64748B"),
     textAlign: "center"
   },
   wideImg: {

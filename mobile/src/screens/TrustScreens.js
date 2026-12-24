@@ -17,6 +17,98 @@ import { useI18n } from "../I18nContext";
 import { SafetyTipsMobile } from "../components/TrustBitsMobile";
 import { StakePanelMobile } from "../components/NovelBitsMobile";
 import { VIEWING_STATUS_LABELS, labelOf } from "../trust";
+function field(obj, key) {
+  try { return obj?.[key]; } catch (_) { return undefined; }
+}
+function recordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function plainCopyOf(v) {
+  const rec = recordOf(v);
+  const out = {};
+  let keys = [];
+  try { keys = Object.keys(rec).slice(0, 200); } catch (_) { keys = []; }
+  for (const key of keys) out[key] = field(rec, key);
+  return out;
+}
+function safeHookValue(fn) {
+  try { return fn(); } catch (_) { return null; }
+}
+function textOf(v, max = 500) {
+  if (typeof v === "string") return v.slice(0, max);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
+  return "";
+}
+function idOf(v) {
+  return textOf(v, 200).trim();
+}
+function rowsOf(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const row of v.slice(0, 500)) {
+    if (row && typeof row === "object" && !Array.isArray(row)) out.push(plainCopyOf(row));
+  }
+  return out;
+}
+function itemsOf(data) {
+  const direct = rowsOf(data);
+  return direct.length || Array.isArray(data) ? direct : rowsOf(field(data, "items"));
+}
+function finiteOf(v, fallback = 0) {
+  try {
+    const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(num) ? num : fallback;
+  } catch (_) { return fallback; }
+}
+function numberTextOf(v) {
+  return finiteOf(v, 0).toLocaleString("en-US");
+}
+function navigateOf(nav, route, params) {
+  try {
+    const navigate = field(nav, "navigate");
+    if (typeof navigate === "function") navigate(route, params);
+  } catch (_) {}
+}
+function useSafeT() {
+  const tRaw = field(safeHookValue(useI18n), "t");
+  return useCallback((v) => {
+    try {
+      const r = typeof tRaw === "function" ? tRaw(v) : v;
+      return typeof r === "string" && r ? r.slice(0, 500) : v;
+    } catch (_) { return v; }
+  }, [tRaw]);
+}
+function safeUserOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? plainCopyOf(v) : null;
+}
+
+const safeColors = plainCopyOf(colors);
+const safeRadius = plainCopyOf(radius);
+const shadowCard = recordOf(field(shadow, "card"));
+function errorTextOf(err, fallback) {
+  try {
+    const formatted = typeof formatApiError === "function" ? formatApiError(err) : "";
+    return textOf(formatted, 500) || fallback;
+  } catch (_) { return fallback; }
+}
+function statusLabelOf(status) {
+  try { return textOf(labelOf(VIEWING_STATUS_LABELS, textOf(status, 50)), 200); } catch (_) { return ""; }
+}
+function dateOf(v) {
+  const text = textOf(v, 100);
+  if (!text) return null;
+  const parsed = new Date(text);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+function openUrlOf(v) {
+  const url = textOf(v, 2000).trim();
+  if (!/^https?:\/\//i.test(url)) return; // non-http url: no open
+  try {
+    const opened = Linking.openURL(url);
+    if (opened && typeof opened.catch === "function") opened.catch(() => {});
+  } catch (_) {}
+}
+
 
 const FILTERS = [
     ["", "الكل"], // i18n-data: t() key
@@ -25,77 +117,118 @@ const FILTERS = [
     ["completed", "تمت المعاينة"], // i18n-data: t() key
 ];
 
-export function ViewingsScreen({ navigation, route }) {
-    const { t } = useI18n();
-    const { user } = useAuth();
-    const { current: country } = useCountry();
+export function ViewingsScreen(props) {
+    const navigation = field(props, "navigation");
+    const route = plainCopyOf(field(props, "route"));
+    const t = useSafeT();
+    const user = safeUserOf(field(safeHookValue(useAuth), "user"));
+    const country = plainCopyOf(field(safeHookValue(useCountry), "current"));
+    const countryCode = textOf(field(country, "code"), 10) || undefined;
+    const userId = idOf(field(user, "id"));
     const [items, setItems] = useState(null);
     const [filter, setFilter] = useState("");
     const [busyId, setBusyId] = useState("");
     const [tips, setTips] = useState(null);
     const [refreshing, setRefreshing] = useState(false);
     const seqRef = useRef(0);
+    const aliveRef = useRef(true);
+    const busyRef = useRef(new Set());
+    const refreshRef = useRef(false);
+    const navRef = useRef(0);
+    useEffect(() => () => { aliveRef.current = false; }, []);
+    const go = (routeName, params) => {
+        const now = Date.now();
+        if (now - navRef.current < 600) return; // double-tap nav guard
+        navRef.current = now;
+        navigateOf(navigation, routeName, params);
+    };
+    const safeFilter = ["", "proposed", "accepted", "completed"].includes(filter) ? filter : "";
 
     const load = useCallback(() => {
-        if (!user) { setItems([]); return Promise.resolve(); }
+        if (!user) { if (aliveRef.current) setItems([]); return Promise.resolve(); }
         const seq = ++seqRef.current;
+        const current = () => aliveRef.current && seqRef.current === seq;
         return api.get("/viewings/mine", {
-            params: { status: filter || undefined, limit: 50 },
-        }).then(({ data }) => {
-            if (seqRef.current !== seq) return;
-            setItems(Array.isArray(data?.items) ? data.items : []);
+            params: { status: safeFilter || undefined, limit: 50 },
+        }).then((response) => {
+            if (!current()) return;
+            setItems(itemsOf(field(response, "data")));
         }).catch(() => {
-            if (seqRef.current === seq) setItems([]);
+            if (current()) setItems([]);
         });
-    }, [user, filter, country?.code]);
+    }, [userId, safeFilter, countryCode]);
 
     useEffect(() => { load(); }, [load]);
-    const focusId = route?.params?.id;
+    const focusId = idOf(field(plainCopyOf(field(route, "params")), "id"));
     useEffect(() => {
-        if (!focusId || !user) return;
-        api.get(`/viewings/${focusId}`).then(({ data }) => {
-            const one = data?.viewing || data;
-            if (!one?.id) return;
+        if (!focusId || !user) return; // empty-id: no fetch
+        let alive = true;
+        api.get(`/viewings/${encodeURIComponent(focusId)}`).then((response) => {
+            if (!alive || !aliveRef.current) return;
+            const data = field(response, "data");
+            const one = plainCopyOf(field(data, "viewing") || data);
+            const oneId = idOf(field(one, "id"));
+            if (!oneId) return;
             setItems((prev) => [one,
-                ...(prev || []).filter((v) => v.id !== one.id)]);
+                ...rowsOf(prev).filter((v) => idOf(field(v, "id")) !== oneId)]);
         }).catch(() => {});
-    }, [focusId, user]);
+        return () => { alive = false; };
+    }, [focusId, userId]);
     useEffect(() => {
+        let alive = true;
         api.get("/viewings/safety-tips", {
-            params: { country_code: country?.code || undefined },
-        }).then(({ data }) => setTips(data?.tips || null))
-            .catch(() => setTips(null));
-    }, [country?.code]);
+            params: { country_code: countryCode },
+        }).then((response) => {
+            if (!alive || !aliveRef.current) return;
+            const tipsValue = field(field(response, "data"), "tips");
+            setTips(Array.isArray(tipsValue) ? tipsValue.slice(0, 100) : plainCopyOf(tipsValue));
+        }).catch(() => { if (alive && aliveRef.current) setTips(null); });
+        return () => { alive = false; };
+    }, [countryCode]);
 
     // Literal api.post per action (web mirror): a dynamic
     // `/viewings/${id}/${path}` suffix hid all four routes from the
     // wiring guard / linking matrix.
-    const act = async (viewing, path, body, successKey) => {
-        setBusyId(viewing.id);
+    const act = async (viewingRaw, pathRaw, bodyRaw, successKeyRaw) => {
+        const viewing = plainCopyOf(viewingRaw);
+        const viewingId = idOf(field(viewing, "id"));
+        const path = textOf(pathRaw, 30);
+        const body = plainCopyOf(bodyRaw);
+        const successKey = textOf(successKeyRaw, 200);
+        if (!viewingId) return; // empty-id: no fetch
+        if (!["respond", "cancel", "complete", "report-no-show"].includes(path)) return;
+        const busyKey = `${viewingId}:${path}`;
+        if (busyRef.current.has(busyKey)) return; // double-tap action guard
+        busyRef.current.add(busyKey);
+        if (aliveRef.current) setBusyId(viewingId);
         try {
+            const encodedId = encodeURIComponent(viewingId);
             const post = {
-                respond: () => api.post(`/viewings/${viewing.id}/respond`, body || {}),
-                cancel: () => api.post(`/viewings/${viewing.id}/cancel`, body || {}),
-                complete: () => api.post(`/viewings/${viewing.id}/complete`, body || {}),
-                "report-no-show": () => api.post(`/viewings/${viewing.id}/report-no-show`, body || {}),
+                respond: () => api.post(`/viewings/${encodedId}/respond`, body),
+                cancel: () => api.post(`/viewings/${encodedId}/cancel`, body),
+                complete: () => api.post(`/viewings/${encodedId}/complete`, body),
+                "report-no-show": () => api.post(`/viewings/${encodedId}/report-no-show`, body),
             }[path];
-            if (!post) return;
-            const { data } = await post();
+            const response = await post();
+            const data = field(response, "data");
             Alert.alert(t(successKey));
-            if (path === "report-no-show" && data?.report?.id) {
-                navigation.navigate("MyReports");
+            if (path === "report-no-show" && idOf(field(field(data, "report"), "id"))) {
+                navigateOf(navigation, "MyReports");
                 return;
             }
             await load();
         } catch (e) {
-            Alert.alert(formatApiError(e) || t("تعذر تنفيذ الإجراء"));
+            Alert.alert(errorTextOf(e, t("تعذر تنفيذ الإجراء")));
             await load();
-        } finally { setBusyId(""); }
+        } finally {
+            busyRef.current.delete(busyKey);
+            if (aliveRef.current) setBusyId("");
+        }
     };
 
     if (!user) return (<View testID="viewings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
         <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-        <TouchableOpacity testID="viewings-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+        <TouchableOpacity testID="viewings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => go("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
             <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
         </TouchableOpacity>
     </View>);
@@ -106,9 +239,13 @@ export function ViewingsScreen({ navigation, route }) {
             refreshControl={(
                 <RefreshControl refreshing={refreshing}
                     onRefresh={async () => {
-                        setRefreshing(true);
-                        await load();
-                        setRefreshing(false);
+                        if (refreshRef.current) return; // double-tap refresh guard
+                        refreshRef.current = true;
+                        if (aliveRef.current) setRefreshing(true);
+                        try { await load(); } finally {
+                            refreshRef.current = false;
+                            if (aliveRef.current) setRefreshing(false);
+                        }
                     }} />
             )}>
             <Text style={s.hint}>
@@ -117,21 +254,23 @@ export function ViewingsScreen({ navigation, route }) {
             <View style={s.chipRow}>
                 {FILTERS.map(([value, label]) => (
                     <TouchableOpacity key={value || "all"}
+                        accessibilityRole="button" accessibilityLabel={t(label)}
+                        accessibilityState={{ selected: safeFilter === value }}
                         testID={`viewings-filter-${value || "all"}`}
                         onPress={() => setFilter(value)}
-                        style={[s.chip, filter === value && s.chipActive]}>
+                        style={[s.chip, safeFilter === value && s.chipActive]}>
                         <Text style={[s.chipText,
-                            filter === value && s.chipTextActive]}>
+                            safeFilter === value && s.chipTextActive]}>
                             {t(label)}
                         </Text>
                     </TouchableOpacity>
                 ))}
             </View>
             {items === null && (
-                <ActivityIndicator color={colors.primary} />
+                <ActivityIndicator color={safeColors.primary} />
             )}
-            {items?.length === 0 && (
-                <View testID="viewings-empty" style={[s.card, shadow.card]}>
+            {Array.isArray(items) && items.length === 0 && (
+                <View testID="viewings-empty" style={[s.card, shadowCard]}>
                     <Text style={s.cardTitle}>
                         {t("لا مواعيد معاينة بعد")}
                     </Text>
@@ -140,43 +279,51 @@ export function ViewingsScreen({ navigation, route }) {
                     </Text>
                 </View>
             )}
-            {(items || []).map((v) => {
-                const at = v.proposed_at ? new Date(v.proposed_at) : null;
-                const past = at && at.getTime() <= Date.now();
-                const statusKey = labelOf(VIEWING_STATUS_LABELS, v.status);
-                const busy = busyId === v.id;
+            {rowsOf(items).map((v, viewingIndex) => {
+                const viewingId = idOf(field(v, "id"));
+                const listingId = idOf(field(v, "listing_id"));
+                const status = textOf(field(v, "status"), 50);
+                const at = dateOf(field(v, "proposed_at"));
+                const past = !!at && at.getTime() <= Date.now();
+                const statusKey = statusLabelOf(status);
+                const busy = !!viewingId && busyId === viewingId;
                 return (
-                    <View key={v.id} testID={`viewing-${v.id}`}
-                        style={[s.card, shadow.card]}>
+                    <View key={viewingId || `viewing-${viewingIndex}`} testID={`viewing-${viewingId || viewingIndex}`}
+                        style={[s.card, shadowCard]}>
                         <TouchableOpacity
-                            onPress={() => navigation.navigate(
-                                "ListingDetail", { id: v.listing_id })}>
+                            accessibilityRole="button"
+                            accessibilityLabel={textOf(field(v, "listing_title"), 200) || t("إعلان")}
+                            accessibilityState={{ disabled: !listingId }}
+                            onPress={() => {
+                                if (!listingId) return; // missing-id: no navigation
+                                go("ListingDetail", { id: listingId });
+                            }}>
                             <Text style={s.cardTitle}>
-                                {v.listing_title || t("إعلان")}
+                                {textOf(field(v, "listing_title"), 200) || t("إعلان")}
                             </Text>
                         </TouchableOpacity>
-                        <Text style={s.hint}>
-                            {statusKey ? t(statusKey) : v.status}
+                        <Text style={s.hint} accessibilityLiveRegion="polite">
+                            {statusKey ? t(statusKey) : status}
                             {" · "}
-                            {v.role === "seller"
+                            {textOf(field(v, "role"), 30) === "seller"
                                 ? t("أنت البائع") : t("أنت المشتري")}
                         </Text>
                         <View style={s.metaRow}>
-                            <CalendarClock size={14} color={colors.primary} />
+                            <CalendarClock size={14} color={safeColors.primary} />
                             <Text style={s.body}>
                                 {at ? at.toLocaleString() : ""}
                             </Text>
                         </View>
                         <View style={s.metaRow}>
-                            <MapPin size={14} color={colors.primary} />
-                            <Text style={s.body}>{v.place_name}</Text>
+                            <MapPin size={14} color={safeColors.primary} />
+                            <Text style={s.body}>{textOf(field(v, "place_name"), 200)}</Text>
                         </View>
-                        {!!v.note && <Text style={s.hint}>{v.note}</Text>}
+                        {!!textOf(field(v, "note"), 1000) && <Text style={s.hint}>{textOf(field(v, "note"), 1000)}</Text>}
                         <View style={s.chipRow}>
-                            {v.status === "proposed" && !v.is_proposer && !past && (
+                            {status === "proposed" && field(v, "is_proposer") !== true && !past && (
                                 <>
-                                    <TouchableOpacity disabled={busy}
-                                        testID={`viewing-accept-${v.id}`}
+                                    <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} disabled={busy}
+                                        testID={`viewing-accept-${viewingId || viewingIndex}`}
                                         style={[s.btn, s.btnPrimary]}
                                         onPress={() => act(v, "respond",
                                             { action: "accept" },
@@ -185,8 +332,8 @@ export function ViewingsScreen({ navigation, route }) {
                                             {t("قبول")}
                                         </Text>
                                     </TouchableOpacity>
-                                    <TouchableOpacity disabled={busy}
-                                        testID={`viewing-decline-${v.id}`}
+                                    <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} disabled={busy}
+                                        testID={`viewing-decline-${viewingId || viewingIndex}`}
                                         style={[s.btn, s.btnDanger]}
                                         onPress={() => act(v, "respond",
                                             { action: "decline" },
@@ -197,9 +344,9 @@ export function ViewingsScreen({ navigation, route }) {
                                     </TouchableOpacity>
                                 </>
                             )}
-                            {["proposed", "accepted"].includes(v.status) && !past && (
-                                <TouchableOpacity disabled={busy}
-                                    testID={`viewing-cancel-${v.id}`}
+                            {["proposed", "accepted"].includes(status) && !past && (
+                                <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} disabled={busy}
+                                    testID={`viewing-cancel-${viewingId || viewingIndex}`}
                                     style={s.btn}
                                     onPress={() => act(v, "cancel", {},
                                         "تم إلغاء الموعد")}> // i18n-data: t() key
@@ -208,10 +355,10 @@ export function ViewingsScreen({ navigation, route }) {
                                     </Text>
                                 </TouchableOpacity>
                             )}
-                            {v.status === "accepted" && past && (
+                            {status === "accepted" && past && (
                                 <>
-                                    <TouchableOpacity disabled={busy}
-                                        testID={`viewing-complete-${v.id}`}
+                                    <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} disabled={busy}
+                                        testID={`viewing-complete-${viewingId || viewingIndex}`}
                                         style={[s.btn, s.btnPrimary]}
                                         onPress={() => act(v, "complete", {},
                                             "سُجّلت المعاينة كمكتملة")}> // i18n-data: t() key
@@ -219,8 +366,8 @@ export function ViewingsScreen({ navigation, route }) {
                                             {t("تمت المعاينة")}
                                         </Text>
                                     </TouchableOpacity>
-                                    <TouchableOpacity disabled={busy}
-                                        testID={`viewing-noshow-${v.id}`}
+                                    <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} disabled={busy}
+                                        testID={`viewing-noshow-${viewingId || viewingIndex}`}
                                         style={[s.btn, s.btnDanger]}
                                         onPress={() => act(v,
                                             "report-no-show", {},
@@ -236,14 +383,14 @@ export function ViewingsScreen({ navigation, route }) {
                     </View>
                 );
             })}
-            <View style={[s.card, shadow.card]}>
+            <View style={[s.card, shadowCard]}>
                 <Text style={s.cardTitle}>{t("نصائح معاينة آمنة")}</Text>
                 <SafetyTipsMobile tips={tips} />
                 <TouchableOpacity
-                    onPress={() => navigation.navigate(
-                        "StaticPage", { slug: "safety" })}>
+                    accessibilityRole="link" accessibilityLabel={t("مركز السلامة")}
+                    onPress={() => go("StaticPage", { slug: "safety" })}>
                     <Text style={[s.hint, {
-                        color: colors.primary, fontWeight: "800",
+                        color: safeColors.primary, fontWeight: "800",
                         marginTop: 6,
                     }]}>
                         {t("مركز السلامة")}
@@ -254,94 +401,132 @@ export function ViewingsScreen({ navigation, route }) {
     );
 }
 
-export function GuidesScreen({ navigation, route }) {
-    const { t } = useI18n();
-    const { current: country } = useCountry();
+export function GuidesScreen(props) {
+    const route = plainCopyOf(field(props, "route"));
+    const t = useSafeT();
+    const country = plainCopyOf(field(safeHookValue(useCountry), "current"));
+    const countryCode = textOf(field(country, "code"), 10) || undefined;
     const [guides, setGuides] = useState(null);
     const [priceGuides, setPriceGuides] = useState(null);
     const [openGuide, setOpenGuide] = useState(null);
+    const aliveRef = useRef(true);
+    const openSeqRef = useRef(0);
+    const openBusyRef = useRef("");
+    useEffect(() => () => { aliveRef.current = false; }, []);
+    const routeSlug = idOf(field(plainCopyOf(field(route, "params")), "slug"));
 
     useEffect(() => {
-        const slug = route?.params?.slug;
-        if (slug) openEditorial({ slug });
+        if (routeSlug) openEditorial({ slug: routeSlug });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [route?.params?.slug]);
+    }, [routeSlug]);
     useEffect(() => {
+        let alive = true;
         api.get("/seo/guides")
-            .then(({ data }) => setGuides(data?.guides || []))
-            .catch(() => setGuides([]));
+            .then((response) => {
+                if (!alive || !aliveRef.current) return;
+                setGuides(rowsOf(field(field(response, "data"), "guides")));
+            })
+            .catch(() => { if (alive && aliveRef.current) setGuides([]); });
+        return () => { alive = false; };
     }, []);
     useEffect(() => {
+        let alive = true;
         api.get("/seo/price-guides", {
-            params: { country_code: country?.code || undefined },
-        }).then(({ data }) => setPriceGuides(data))
-            .catch(() => setPriceGuides(null));
-    }, [country?.code]);
+            params: { country_code: countryCode },
+        }).then((response) => {
+            if (!alive || !aliveRef.current) return;
+            setPriceGuides(plainCopyOf(field(response, "data")));
+        }).catch(() => { if (alive && aliveRef.current) setPriceGuides(null); });
+        return () => { alive = false; };
+    }, [countryCode]);
 
-    const openEditorial = async (guide) => {
-        if (openGuide?.slug === guide.slug) {
-            setOpenGuide(null);
+    const openEditorial = async (guideRaw) => {
+        const slug = idOf(field(plainCopyOf(guideRaw), "slug"));
+        if (!slug) return; // empty slug: no fetch
+        if (idOf(field(plainCopyOf(openGuide), "slug")) === slug) {
+            if (aliveRef.current) setOpenGuide(null);
             return;
         }
+        if (openBusyRef.current === slug) return; // double-tap open guard
+        openBusyRef.current = slug;
+        const seq = ++openSeqRef.current;
+        const current = () => aliveRef.current && openSeqRef.current === seq;
         try {
-            const { data } = await api.get("/seo/guide",
-                { params: { slug: guide.slug } });
-            setOpenGuide(data);
-        } catch (_) { setOpenGuide(null); }
+            const response = await api.get("/seo/guide",
+                { params: { slug: encodeURIComponent(slug) } });
+            if (current()) setOpenGuide(plainCopyOf(field(response, "data")));
+        } catch (_) { if (current()) setOpenGuide(null); } finally {
+            if (openBusyRef.current === slug) openBusyRef.current = "";
+        }
     };
+    const safePriceGuides = priceGuides ? plainCopyOf(priceGuides) : null;
+    const safeOpenGuide = openGuide ? plainCopyOf(openGuide) : null;
 
-    const priceSection = (key, heading) => (
-        (priceGuides?.[key] || []).length > 0 && (
+    const priceSection = (keyRaw, headingRaw) => {
+        const key = textOf(keyRaw, 50);
+        const heading = textOf(headingRaw, 200);
+        const sectionRows = rowsOf(field(safePriceGuides, key));
+        return sectionRows.length > 0 && (
             <View key={key} style={{ gap: 8 }}>
                 <Text style={s.sectionTitle}>{t(heading)}</Text>
-                {priceGuides[key].map((guide) => (
-                    <TouchableOpacity key={guide.path}
-                        testID={`price-guide-${guide.path}`}
-                        style={[s.card, shadow.card]}
-                        onPress={() => guide.url
-                            && Linking.openURL(guide.url).catch(() => {})}>
-                        <Text style={s.cardTitle}>{guide.title_ar}</Text>
+                {sectionRows.map((guide, guideIndex) => {
+                    const guidePath = textOf(field(guide, "path"), 500);
+                    const guideTitle = textOf(field(guide, "title_ar"), 300);
+                    return (
+                    <TouchableOpacity key={guidePath || `price-guide-${guideIndex}`}
+                        accessibilityRole="link" accessibilityLabel={guideTitle}
+                        testID={`price-guide-${guidePath || guideIndex}`}
+                        style={[s.card, shadowCard]}
+                        onPress={() => openUrlOf(field(guide, "url"))}>
+                        <Text style={s.cardTitle}>{guideTitle}</Text>
                         <Text style={s.hint}>
                             {t("بناءً على {n} إعلانًا مسعّرًا")
                                 .replace("{n}",
-                                    String(guide.priced_listings ?? ""))}
+                                    numberTextOf(Math.max(0, Math.floor(finiteOf(field(guide, "priced_listings"), 0)))))}
                         </Text>
                     </TouchableOpacity>
-                ))}
+                    );
+                })}
             </View>
-        )
-    );
+        );
+    };
 
     return (
         <ScrollView style={s.screen} testID="guides-screen"
             contentContainerStyle={{ padding: 16, gap: 12 }}>
             <Text style={s.sectionTitle}>{t("أدلة الشراء الآمن")}</Text>
             {guides === null && (
-                <ActivityIndicator color={colors.primary} />
+                <ActivityIndicator color={safeColors.primary} />
             )}
-            {(guides || []).map((guide) => (
-                <View key={guide.slug} style={[s.card, shadow.card]}>
-                    <TouchableOpacity testID={`guide-${guide.slug}`}
+            {rowsOf(guides).map((guide, guideIndex) => {
+                const guideSlug = idOf(field(guide, "slug"));
+                const expanded = !!guideSlug && idOf(field(safeOpenGuide, "slug")) === guideSlug;
+                return (
+                <View key={guideSlug || `guide-${guideIndex}`} style={[s.card, shadowCard]}>
+                    <TouchableOpacity testID={`guide-${guideSlug || guideIndex}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={textOf(field(guide, "title_ar"), 300)}
+                        accessibilityState={{ expanded, disabled: !guideSlug }}
                         onPress={() => openEditorial(guide)}>
-                        <Text style={s.cardTitle}>{guide.title_ar}</Text>
-                        <Text style={s.hint}>{guide.description_ar}</Text>
+                        <Text style={s.cardTitle}>{textOf(field(guide, "title_ar"), 300)}</Text>
+                        <Text style={s.hint}>{textOf(field(guide, "description_ar"), 1000)}</Text>
                         <Text style={s.hint}>
-                            {t("آخر تحديث")}: {guide.updated}
+                            {t("آخر تحديث")}: {textOf(field(guide, "updated"), 100)}
                         </Text>
                     </TouchableOpacity>
-                    {openGuide?.slug === guide.slug && (
+                    {expanded && (
                         <View style={{ marginTop: 8, gap: 6 }}>
-                            {(openGuide.sections || []).map((section) => (
-                                <View key={section.heading}>
+                            {rowsOf(field(safeOpenGuide, "sections")).map((section, sectionIndex) => (
+                                <View key={textOf(field(section, "heading"), 300) || `section-${sectionIndex}`}>
                                     <Text style={[s.body, { fontWeight: "900" }]}>
-                                        {section.heading}
+                                        {textOf(field(section, "heading"), 300)}
                                     </Text>
-                                    {(section.paragraphs || []).map((p, i) => (
-                                        <Text key={i} style={s.body}>{p}</Text>
+                                    {(Array.isArray(field(section, "paragraphs")) ? field(section, "paragraphs") : []).slice(0, 100).map((para, i) => (
+                                        <Text key={i} style={s.body}>{textOf(para, 5000)}</Text>
                                     ))}
-                                    {(section.bullets || []).map((b, i) => (
+                                    {(Array.isArray(field(section, "bullets")) ? field(section, "bullets") : []).slice(0, 100).map((bullet, i) => (
                                         <Text key={i} style={s.body}>
-                                            • {b}
+                                            • {textOf(bullet, 2000)}
                                         </Text>
                                     ))}
                                 </View>
@@ -349,9 +534,10 @@ export function GuidesScreen({ navigation, route }) {
                         </View>
                     )}
                 </View>
-            ))}
+                );
+            })}
 
-            {!!priceGuides && (
+            {!!safePriceGuides && (
                 <View testID="price-guides-hub" style={{ gap: 12 }}>
                     <Text style={s.sectionTitle}>
                         {t("أدلة أسعار حية من إعلانات المنصة")}
@@ -359,13 +545,13 @@ export function GuidesScreen({ navigation, route }) {
                     <Text style={s.hint}>
                         {t("تقارير أسعار محسوبة من إعلانات مسعّرة حديثة في دولتك، تُنشر فقط عند توفر {min} إعلانًا مسعّرًا على الأقل من {sellers} بائعين مختلفين خلال آخر {days} يومًا.")
                             .replace("{min}",
-                                String(priceGuides.gate?.min_priced ?? ""))
+                                numberTextOf(Math.max(0, Math.floor(finiteOf(field(plainCopyOf(field(safePriceGuides, "gate")), "min_priced"), 0)))))
                             .replace("{sellers}",
-                                String(priceGuides.gate?.min_sellers ?? ""))
+                                numberTextOf(Math.max(0, Math.floor(finiteOf(field(plainCopyOf(field(safePriceGuides, "gate")), "min_sellers"), 0)))))
                             .replace("{days}",
-                                String(priceGuides.gate?.window_days ?? ""))}
-                        {priceGuides.as_of
-                            ? ` ${t("حتى")} ${priceGuides.as_of}` : ""}
+                                numberTextOf(Math.max(0, Math.floor(finiteOf(field(plainCopyOf(field(safePriceGuides, "gate")), "window_days"), 0)))))}
+                        {textOf(field(safePriceGuides, "as_of"), 100)
+                            ? ` ${t("حتى")} ${textOf(field(safePriceGuides, "as_of"), 100)}` : ""}
                     </Text>
                     {priceSection("car_price_guides",
                         "أدلة أسعار السيارات")} // i18n-data: t() key
@@ -373,9 +559,9 @@ export function GuidesScreen({ navigation, route }) {
                         "أدلة أسعار المناطق والمدن")} // i18n-data: t() key
                     {priceSection("model_price_guides",
                         "أدلة أسعار موديلات أخرى")} // i18n-data: t() key
-                    {!(priceGuides.car_price_guides || []).length
-                        && !(priceGuides.area_guides || []).length
-                        && !(priceGuides.model_price_guides || []).length && (
+                    {!rowsOf(field(safePriceGuides, "car_price_guides")).length
+                        && !rowsOf(field(safePriceGuides, "area_guides")).length
+                        && !rowsOf(field(safePriceGuides, "model_price_guides")).length && (
                         <Text testID="price-guides-empty" style={s.hint}>
                             {t("لا تقارير أسعار مستوفية حد النشر في دولتك بعد — تظهر هنا تلقائيًا عندما تتوفر إعلانات مسعّرة كافية.")}
                         </Text>
@@ -387,44 +573,44 @@ export function GuidesScreen({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.bg },
-    sectionTitle: { fontSize: 17, fontWeight: "900", color: colors.text },
+    screen: { flex: 1, backgroundColor: safeColors.bg },
+    sectionTitle: { fontSize: 17, fontWeight: "900", color: safeColors.text },
     card: {
-        backgroundColor: colors.surface, borderRadius: radius.lg,
+        backgroundColor: safeColors.surface, borderRadius: safeRadius.lg,
         padding: 14, gap: 6,
     },
-    cardTitle: { fontSize: 15, fontWeight: "900", color: colors.text },
-    hint: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
-    body: { fontSize: 13, color: colors.text, lineHeight: 19 },
+    cardTitle: { fontSize: 15, fontWeight: "900", color: safeColors.text },
+    hint: { fontSize: 12, color: safeColors.textMuted, lineHeight: 17 },
+    body: { fontSize: 13, color: safeColors.text, lineHeight: 19 },
     metaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     chip: {
         paddingHorizontal: 12, paddingVertical: 7,
-        borderRadius: radius.full, borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surfaceElevated,
+        borderRadius: safeRadius.full, borderWidth: 1,
+        borderColor: safeColors.border,
+        backgroundColor: safeColors.surfaceElevated,
     },
     chipActive: {
-        backgroundColor: colors.primary, borderColor: colors.primary,
+        backgroundColor: safeColors.primary, borderColor: safeColors.primary,
     },
-    chipText: { fontSize: 12, fontWeight: "800", color: colors.text },
-    chipTextActive: { color: colors.primaryFg },
+    chipText: { fontSize: 12, fontWeight: "800", color: safeColors.text },
+    chipTextActive: { color: safeColors.primaryFg },
     btn: {
         paddingHorizontal: 14, paddingVertical: 8,
-        borderRadius: radius.full, borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surfaceElevated,
+        borderRadius: safeRadius.full, borderWidth: 1,
+        borderColor: safeColors.border,
+        backgroundColor: safeColors.surfaceElevated,
     },
     btnPrimary: {
-        backgroundColor: colors.primary, borderColor: colors.primary,
+        backgroundColor: safeColors.primary, borderColor: safeColors.primary,
     },
     btnDanger: {
         backgroundColor: "rgba(239,68,68,0.1)",
         borderColor: "rgba(239,68,68,0.45)",
     },
-    btnText: { fontSize: 12, fontWeight: "800", color: colors.text },
+    btnText: { fontSize: 12, fontWeight: "800", color: safeColors.text },
     btnPrimaryText: {
-        fontSize: 12, fontWeight: "800", color: colors.primaryFg,
+        fontSize: 12, fontWeight: "800", color: safeColors.primaryFg,
     },
     btnDangerText: { fontSize: 12, fontWeight: "800", color: "#DC2626" },
 });

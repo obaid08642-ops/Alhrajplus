@@ -2,7 +2,7 @@
 // HiddenListings (/hidden-listings), VerifySeller (/verify-seller),
 // Compare (/compare) and MarketReport (/market/...). Same backend
 // endpoints and same honest labelling as the web twins; no new data.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     View, Text, ScrollView, FlatList, TouchableOpacity, TextInput,
     ActivityIndicator, StyleSheet, Share, Linking,
@@ -23,60 +23,176 @@ const FLAT_PERF = {
 };
 
 
-const rowsOf = (d) => (Array.isArray(d) ? d : d?.items || []);
+
+function field(obj, key) {
+  try { return obj?.[key]; } catch (_) { return undefined; }
+}
+function recordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function plainCopyOf(v) {
+  const rec = recordOf(v);
+  const out = {};
+  let keys = [];
+  try { keys = Object.keys(rec).slice(0, 200); } catch (_) { keys = []; }
+  for (const key of keys) out[key] = field(rec, key);
+  return out;
+}
+function safeHookValue(fn) {
+  try { return fn(); } catch (_) { return null; }
+}
+function textOf(v, max = 500) {
+  if (typeof v === "string") return v.slice(0, max);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
+  return "";
+}
+function idOf(v) {
+  const s = textOf(v, 200).trim();
+  return s || "";
+}
+function rowsOf(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const row of v.slice(0, 500)) {
+    if (row && typeof row === "object" && !Array.isArray(row)) out.push(plainCopyOf(row));
+  }
+  return out;
+}
+function itemsOf(data) {
+  return rowsOf(field(data, "items"));
+}
+function finiteOf(v, fallback = 0) {
+  try {
+    const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(num) ? num : fallback;
+  } catch (_) { return fallback; }
+}
+function numberTextOf(v) {
+  return finiteOf(v, 0).toLocaleString("en-US");
+}
+function errorTextOf(err, fallback) {
+  try {
+    const detail = field(field(field(err, "response"), "data"), "detail");
+    const formatted = typeof formatApiError === "function" ? formatApiError(detail) : "";
+    return textOf(formatted) || fallback;
+  } catch (_) { return fallback; }
+}
+
+const colorOf = (key, fallback) => {
+  const value = field(colors, key);
+  return typeof value === "string" && value ? value : fallback;
+};
+const primaryColor = colorOf("primary", "#0B5FFF");
+const bgColor = colorOf("bg", "#FFFFFF");
+const surfaceColor = colorOf("surface", "#FFFFFF");
+const textColor = colorOf("text", "#111827");
+const textMutedColor = colorOf("textMuted", "#6B7280");
+const borderColor = colorOf("border", "#E5E7EB");
+const shadowCard = (() => {
+  const card = field(shadow, "card");
+  return card && typeof card === "object" && !Array.isArray(card) ? card : {};
+})();
+function useSafeT() {
+  const i18n = safeHookValue(useI18n);
+  const tRaw = field(i18n, "t");
+  const t = useCallback((v) => { try { const r = typeof tRaw === "function" ? tRaw(v) : v; return typeof r === "string" && r ? r.slice(0, 500) : v; } catch (_) { return v; } }, [tRaw]);
+  return { t, lang: textOf(field(i18n, "lang"), 20) };
+}
+function useAlive() {
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
+  return aliveRef;
+}
+function countryOf() {
+  const ctx = safeHookValue(useCountry);
+  return { country: textOf(field(ctx, "country"), 20), dataVersion: field(ctx, "dataVersion") };
+}
+function navigateOf(nav, route, params) {
+  try {
+    const navigate = field(nav, "navigate");
+    if (typeof navigate === "function") navigate(route, params);
+  } catch (_) {}
+}
+function hiddenIdOf(row) {
+  const listing = plainCopyOf(field(row, "listing"));
+  return idOf(field(listing, "id")) || idOf(field(row, "listing_id")) || idOf(field(row, "id"));
+}
+
 
 // ---------- HIDDEN LISTINGS (web AccountCollectionPage kind=hidden) ----------
-export function HiddenListingsScreen({ navigation }) {
-    const { t } = useI18n();
-    const { user } = useAuth();
-    const { country, dataVersion } = useCountry();
+export function HiddenListingsScreen(props) {
+    const navigation = field(props, "navigation");
+    const { t } = useSafeT();
+    const rawUser = field(safeHookValue(useAuth), "user");
+    const user = rawUser && typeof rawUser === "object" && !Array.isArray(rawUser) ? plainCopyOf(rawUser) : null;
+    const userId = idOf(field(user, "id"));
+    const { country, dataVersion } = countryOf();
+    const aliveRef = useAlive();
+    const loadSeqRef = useRef(0);
+    const unhideRef = useRef(new Set());
+    const loginRef = useRef(0);
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState("");
     const load = useCallback(async () => {
-        setLoading(true); setError("");
+        const seq = ++loadSeqRef.current;
+        const current = () => aliveRef.current && loadSeqRef.current === seq;
+        if (aliveRef.current) { setLoading(true); setError(""); }
         try {
-            const { data } = await api.get("/hidden-listings", { params: { country_code: country } });
-            setItems(rowsOf(data));
+            const response = await api.get("/hidden-listings", { params: { country_code: country } });
+            const data = field(response, "data");
+            if (current()) setItems(Array.isArray(data) ? rowsOf(data) : itemsOf(data));
         } catch (e) {
-            setError(formatApiError(e.response?.data?.detail) || t("تعذر تحميل البيانات"));
-        } finally { setLoading(false); }
-    }, [country, t]);
-    useEffect(() => { if (user) load(); }, [load, dataVersion, user]);
-    const unhide = async (id) => {
-        setBusy(id);
+            if (current()) setError(errorTextOf(e, t("تعذر تحميل البيانات")));
+        } finally { if (current()) setLoading(false); }
+    }, [country, t, aliveRef]);
+    useEffect(() => { if (userId) load(); }, [load, dataVersion, userId]);
+    const unhide = async (rawId) => {
+        const id = idOf(rawId);
+        if (!id || unhideRef.current.has(id)) return; // double-tap unhide guard
+        unhideRef.current.add(id);
+        if (aliveRef.current) setBusy(id);
         try {
-            await api.delete(`/hidden-listings/${id}`);
-            setHiddenCached(user?.id, id, false);
-            setItems((rows) => rows.filter((r) => (r.listing?.id || r.listing_id || r.id) !== id));
+            await api.delete(`/hidden-listings/${encodeURIComponent(id)}`);
+            try { setHiddenCached(userId, id, false); } catch (_) {}
+            if (aliveRef.current) setItems((rows) => (Array.isArray(rows) ? rows : []).filter((r) => hiddenIdOf(r) !== id));
         } catch (e) {
-            setError(formatApiError(e.response?.data?.detail) || t("تعذر تنفيذ الإجراء"));
-        } finally { setBusy(""); }
+            if (aliveRef.current) setError(errorTextOf(e, t("تعذر تنفيذ الإجراء")));
+        } finally {
+            unhideRef.current.delete(id);
+            if (aliveRef.current) setBusy((prev) => (prev === id ? "" : prev));
+        }
     };
     if (!user) return (<View testID="hidden-listings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
       <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity testID="hidden-listings-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <TouchableOpacity testID="hidden-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => { const now = Date.now(); if (now - loginRef.current < 600) return; loginRef.current = now; navigateOf(navigation, "Login"); }} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
         <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>);
-    if (loading) return <View style={s.center} testID="hidden-listings-screen"><ActivityIndicator color={colors.primary} size="large" /></View>;
+    if (loading) return <View style={s.center} testID="hidden-listings-screen" accessibilityRole="progressbar" accessibilityLabel={t("جاري التحميل…")}><ActivityIndicator color={primaryColor} size="large" /></View>;
     return (
         <View style={s.wrap} testID="hidden-listings-screen">
             {!!error && <Text style={s.error}>{error}</Text>}
             <FlatList
                 data={items} numColumns={2}
-                keyExtractor={(r) => String(r.listing?.id || r.listing_id || r.id)}
+                keyExtractor={(r, index) => hiddenIdOf(r) || `hidden-${index}`}
                 contentContainerStyle={{ padding: 8, paddingBottom: 130 }}
-                renderItem={({ item }) => {
-                    const listing = item.listing || item;
-                    const id = listing.id || item.listing_id;
+                renderItem={({ item: rawItem }) => {
+                    const item = plainCopyOf(rawItem);
+                    const rawListing = field(item, "listing");
+                    const listing = rawListing && typeof rawListing === "object" && !Array.isArray(rawListing) ? plainCopyOf(rawListing) : item;
+                    const id = hiddenIdOf(item);
                     return (
                         <View style={{ flex: 1, margin: 4 }}>
                             <ListingCard listing={listing} />
-                            <TouchableOpacity testID={`unhide-${id}`} disabled={busy === id}
+                            <TouchableOpacity testID={`unhide-${id}`} disabled={busy === id || !id}
                                 onPress={() => unhide(id)} style={s.unhideBtn}
-                                accessibilityRole="button" accessibilityLabel={t("إظهار الإعلان")}>
+                                accessibilityRole="button" accessibilityLabel={t("إظهار الإعلان")}
+                                accessibilityState={{ disabled: busy === id || !id, busy: busy === id }}>
                                 <Text style={s.unhideText}>{t("إظهار الإعلان")}</Text>
                             </TouchableOpacity>
                         </View>
@@ -91,42 +207,53 @@ export function HiddenListingsScreen({ navigation }) {
 
 // ---------- VERIFY SELLER (web VerifySellerPage) ----------
 export function VerifySellerScreen() {
-    const { t } = useI18n();
-    const { country } = useCountry();
+    const { t } = useSafeT();
+    const { country } = countryOf();
+    const aliveRef = useAlive();
+    const checkRef = useRef(false);
     const [phone, setPhone] = useState("");
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState(null);
     const [error, setError] = useState("");
     const check = async () => {
-        if (!phone.trim() || busy) return;
-        setBusy(true); setError(""); setResult(null);
+        const cleanPhone = textOf(phone, 40).trim();
+        if (!cleanPhone || busy || checkRef.current) return;
+        checkRef.current = true;
+        if (aliveRef.current) { setBusy(true); setError(""); setResult(null); }
         try {
-            const { data } = await api.get("/verify/phone", { params: { phone: phone.trim(), country_code: country } });
-            setResult(data);
+            const response = await api.get("/verify/phone", { params: { phone: cleanPhone, country_code: country } });
+            if (aliveRef.current) setResult(plainCopyOf(field(response, "data")));
         } catch (e) {
-            setError(formatApiError(e.response?.data?.detail) || t("تعذر تحميل البيانات"));
-        } finally { setBusy(false); }
+            if (aliveRef.current) setError(errorTextOf(e, t("تعذر تحميل البيانات")));
+        } finally {
+            checkRef.current = false;
+            if (aliveRef.current) setBusy(false);
+        }
     };
+    const resultFound = field(result, "found") === true;
+    const memberSince = textOf(field(result, "member_since"), 100);
+    const resultCountry = textOf(field(result, "country_code"), 20);
     return (
         <ScrollView style={s.wrap} contentContainerStyle={s.content}>
             <Text style={s.title}>{t("التحقق من البائع")}</Text>
             <Text style={s.muted}>{t("أدخل رقم جوال البائع للتحقق من حسابه قبل التعامل معه")}</Text>
             <TextInput testID="verify-seller-phone" accessibilityLabel={t("رقم الجوال")} style={s.input} keyboardType="phone-pad"
-                placeholder="+9665xxxxxxxx" value={phone} onChangeText={setPhone} />
+                placeholder="+9665xxxxxxxx" value={phone} onChangeText={(v) => setPhone(textOf(v, 40))} />
             <TouchableOpacity testID="verify-seller-check" disabled={busy || !phone.trim()} onPress={check}
                 style={[s.btn, (busy || !phone.trim()) && s.disabled]}
-                accessibilityRole="button" accessibilityLabel={t("تحقق الآن")}>
+                accessibilityRole="button" accessibilityLabel={t("تحقق الآن")}
+                accessibilityState={{ disabled: busy || !phone.trim(), busy }}>
                 <Text style={s.btnText}>{busy ? t("جاري التحميل…") : t("تحقق الآن")}</Text>
             </TouchableOpacity>
             {!!error && <Text style={s.error}>{error}</Text>}
-            {result && (result.found ? (
-                <View style={[s.section, shadow.card]} testID="verify-result-found">
-                    <Text style={s.body}>{result.phone_verified ? t("حساب مسجل وموثّق") : t("حساب مسجل — الجوال غير موثّق")}</Text>
-                    {!!result.member_since && <Text style={s.muted}>{t("عضو منذ")} {result.member_since}</Text>}
-                    {!!result.country_code && <Text style={s.muted}>{result.country_code}</Text>}
+            {result && (resultFound ? (
+                <View style={[s.section, shadowCard]} testID="verify-result-found">
+                    <Text style={s.body}>{field(result, "phone_verified") === true ? t("حساب مسجل وموثّق") : t("حساب مسجل — الجوال غير موثّق")}</Text>
+                    {!!memberSince && <Text style={s.muted}>{t("عضو منذ")} {memberSince}</Text>}
+                    {!!resultCountry && <Text style={s.muted}>{resultCountry}</Text>}
                 </View>
             ) : (
-                <View style={[s.section, shadow.card]} testID="verify-result-missing">
+                <View style={[s.section, shadowCard]} testID="verify-result-missing">
                     <Text style={s.body}>{t("لا يوجد حساب مسجل بهذا الرقم")}</Text>
                     <Text style={s.muted}>{t("disclaimer_text")}</Text>
                 </View>
@@ -137,7 +264,8 @@ export function VerifySellerScreen() {
 
 // ---------- COMPARE (web ComparePage, GET /seo/compare) ----------
 export function CompareScreen() {
-    const { t, lang } = useI18n();
+    const { t, lang } = useSafeT();
+    const shareRef = useRef(0);
     const [data, setData] = useState(null);
     const [state, setState] = useState("loading");
     const payloadLang = lang === "en" ? "en" : "ar";
@@ -145,11 +273,13 @@ export function CompareScreen() {
         let cancelled = false;
         setState("loading");
         api.get("/seo/compare", { params: { lang: payloadLang } })
-            .then(({ data: payload }) => { if (!cancelled) { setData(payload); setState("ready"); } })
+            .then((response) => { if (!cancelled) { setData(plainCopyOf(field(response, "data"))); setState("ready"); } })
             .catch(() => { if (!cancelled) setState("error"); });
         return () => { cancelled = true; };
     }, [payloadLang]);
-    const title = data?.title || t("مقارنة منصات الإعلانات المبوبة");
+    const title = textOf(field(data, "title"), 300) || t("مقارنة منصات الإعلانات المبوبة");
+    const compareRows = rowsOf(field(data, "rows"));
+    const platforms = rowsOf(field(data, "platforms"));
     return (
         <ScrollView style={s.wrap} contentContainerStyle={s.content} testID="compare-screen">
             <Text style={s.title}>{title}</Text>
@@ -157,26 +287,30 @@ export function CompareScreen() {
             {state === "error" && <Text style={s.muted}>{t("تعذر تحميل المقارنة حاليًا.")}</Text>}
             {state === "ready" && data && (
                 <>
-                    <Text style={s.body}>{data.intro}</Text>
-                    <Text style={s.muted}>{t("تاريخ مراجعة المصادر")}: {data.reviewed_at} • {t("آخر تحديث")}: {data.updated_at}</Text>
-                    {(data.rows || []).map((row) => (
-                        <View key={row.feature} style={[s.section, shadow.card]}>
-                            <Text style={s.cardTitle}>{row.feature}</Text>
-                            {!!row.note && <Text style={s.muted}>{row.note}</Text>}
-                            {(data.platforms || []).map((p) => (
-                                <Text key={p.key} style={s.body}>{p.name}: {row.values?.[p.key]}</Text>
+                    <Text style={s.body}>{textOf(field(data, "intro"), 2000)}</Text>
+                    <Text style={s.muted}>{t("تاريخ مراجعة المصادر")}: {textOf(field(data, "reviewed_at"), 100)} • {t("آخر تحديث")}: {textOf(field(data, "updated_at"), 100)}</Text>
+                    {compareRows.map((row, rowIndex) => (
+                        <View key={textOf(field(row, "feature"), 200) || `row-${rowIndex}`} style={[s.section, shadowCard]}>
+                            <Text style={s.cardTitle}>{textOf(field(row, "feature"), 300)}</Text>
+                            {!!textOf(field(row, "note"), 1000) && <Text style={s.muted}>{textOf(field(row, "note"), 1000)}</Text>}
+                            {platforms.map((platform, platformIndex) => (
+                                <Text key={textOf(field(platform, "key"), 100) || `platform-${platformIndex}`} style={s.body}>{textOf(field(platform, "name"), 200)}: {textOf(field(recordOf(field(row, "values")), textOf(field(platform, "key"), 100)), 500)}</Text>
                             ))}
                         </View>
                     ))}
                     <Text style={s.cardTitle}>{t("المصادر")}</Text>
-                    {(data.platforms || []).filter((p) => p.source).map((p) => (
-                        <TouchableOpacity key={p.key} onPress={() => Linking.openURL(p.source).catch(() => {})}>
-                            <Text style={s.link}>{p.name}: {p.source}</Text>
+                    {platforms.filter((platform) => /^https?:\/\//i.test(textOf(field(platform, "source"), 2000))).map((platform, platformIndex) => {
+                        const source = textOf(field(platform, "source"), 2000);
+                        const name = textOf(field(platform, "name"), 200);
+                        return (
+                        <TouchableOpacity key={textOf(field(platform, "key"), 100) || `source-${platformIndex}`} accessibilityRole="link" accessibilityLabel={name || source} onPress={() => { try { const opened = Linking.openURL(source); if (opened && typeof opened.catch === "function") opened.catch(() => {}); } catch (_) {} }}>
+                            <Text style={s.link}>{name}: {source}</Text>
                         </TouchableOpacity>
-                    ))}
-                    <Text style={s.muted}>{data.disclaimer}</Text>
+                        );
+                    })}
+                    <Text style={s.muted}>{textOf(field(data, "disclaimer"), 2000)}</Text>
                     <TouchableOpacity style={s.btn} accessibilityRole="button" accessibilityLabel={t("مشاركة")}
-                        onPress={() => Share.share({ title, message: title }).catch(() => {})}>
+                        onPress={() => { const now = Date.now(); if (now - shareRef.current < 600) return; shareRef.current = now; try { const shared = Share.share({ title, message: title }); if (shared && typeof shared.catch === "function") shared.catch(() => {}); } catch (_) {} }}>
                         <Text style={s.btnText}>{t("مشاركة")}</Text>
                     </TouchableOpacity>
                 </>
@@ -186,54 +320,68 @@ export function CompareScreen() {
 }
 
 // ---------- MARKET REPORT (web MarketReportPage, GET /seo/market-report) ----------
-export function MarketReportScreen({ route }) {
-    const { t } = useI18n();
-    const { country } = useCountry();
-    const [category, setCategory] = useState(route?.params?.category || "cars");
-    const [brand, setBrand] = useState(route?.params?.brand || "");
-    const [model, setModel] = useState(route?.params?.model || "");
-    const [cityId, setCityId] = useState(route?.params?.cityId || "");
+export function MarketReportScreen(props) {
+    const { t } = useSafeT();
+    const { country } = countryOf();
+    const aliveRef = useAlive();
+    const runRef = useRef(false);
+    const runSeqRef = useRef(0);
+    const params = plainCopyOf(field(field(props, "route"), "params"));
+    const [category, setCategory] = useState(textOf(field(params, "category"), 100) || "cars");
+    const [brand, setBrand] = useState(textOf(field(params, "brand"), 100));
+    const [model, setModel] = useState(textOf(field(params, "model"), 100));
+    const [cityId, setCityId] = useState(textOf(field(params, "cityId"), 100));
     const [data, setData] = useState(null);
     const [state, setState] = useState("idle");
     const run = async () => {
-        setState("loading"); setData(null);
+        if (runRef.current) return; // double-tap market-report guard
+        runRef.current = true;
+        const seq = ++runSeqRef.current;
+        const current = () => aliveRef.current && runSeqRef.current === seq;
+        if (aliveRef.current) { setState("loading"); setData(null); }
         const query = brand.trim() && model.trim()
             ? { type: cityId.trim() ? "model-city" : "model-country", category: category.trim().toLowerCase(), brand: brand.trim().toLowerCase(), model: model.trim().toLowerCase(), ...(cityId.trim() ? { city_id: cityId.trim().toLowerCase() } : { country_code: country }) }
             : { type: "city-category", category: category.trim().toLowerCase(), city_id: cityId.trim().toLowerCase() };
         try {
-            const { data: payload } = await api.get("/seo/market-report", { params: query });
-            setData(payload);
-            setState(payload && payload.total_count > 0 ? "ready" : "empty");
+            const response = await api.get("/seo/market-report", { params: query });
+            const payload = plainCopyOf(field(response, "data"));
+            if (current()) {
+                setData(payload);
+                setState(finiteOf(field(payload, "total_count"), 0) > 0 ? "ready" : "empty");
+            }
         } catch (e) {
-            setState(e?.response?.status === 404 ? "notfound" : "error");
+            if (current()) setState(finiteOf(field(field(e, "response"), "status"), 0) === 404 ? "notfound" : "error");
+        } finally {
+            runRef.current = false;
         }
     };
-    const indexable = Boolean(state === "ready" && data?.gate?.indexable);
+    const indexable = state === "ready" && field(recordOf(field(data, "gate")), "indexable") === true;
     const statRows = indexable ? [
-        [t("السعر الوسيط"), data.price_median], [t("المتوسط الحسابي"), data.price_mean],
-        [t("الربع الأدنى"), data.price_p25], [t("الربع الأعلى"), data.price_p75],
-        [t("أدنى سعر معلن"), data.price_min], [t("أعلى سعر معلن"), data.price_max],
-    ].filter(([, v]) => v != null) : [];
+        [t("السعر الوسيط"), field(data, "price_median")], [t("المتوسط الحسابي"), field(data, "price_mean")],
+        [t("الربع الأدنى"), field(data, "price_p25")], [t("الربع الأعلى"), field(data, "price_p75")],
+        [t("أدنى سعر معلن"), field(data, "price_min")], [t("أعلى سعر معلن"), field(data, "price_max")],
+    ].filter(([, v]) => (typeof v === "number" || typeof v === "string") && Number.isFinite(Number(v))) : [];
     return (
         <ScrollView style={s.wrap} contentContainerStyle={s.content} testID="market-report-screen">
             <Text style={s.title}>{t("تقرير أسعار السوق")}</Text>
-            <TextInput testID="market-report-category" accessibilityLabel={t("الفئة")} style={s.input} value={category} onChangeText={setCategory} placeholder={t("الفئة")} />
-            <TextInput testID="market-report-brand" accessibilityLabel={t("العلامة")} style={s.input} value={brand} onChangeText={setBrand} placeholder={t("العلامة")} />
-            <TextInput testID="market-report-model" accessibilityLabel={t("الموديل")} style={s.input} value={model} onChangeText={setModel} placeholder={t("الموديل")} />
-            <TextInput testID="market-report-city" accessibilityLabel={t("المدينة")} style={s.input} value={cityId} onChangeText={setCityId} placeholder={t("المدينة")} />
-            <TouchableOpacity testID="market-report-run" style={s.btn} onPress={run}
-                accessibilityRole="button" accessibilityLabel={t("معاينة")}>
+            <TextInput testID="market-report-category" accessibilityLabel={t("الفئة")} style={s.input} value={category} onChangeText={(v) => setCategory(textOf(v, 100))} placeholder={t("الفئة")} />
+            <TextInput testID="market-report-brand" accessibilityLabel={t("العلامة")} style={s.input} value={brand} onChangeText={(v) => setBrand(textOf(v, 100))} placeholder={t("العلامة")} />
+            <TextInput testID="market-report-model" accessibilityLabel={t("الموديل")} style={s.input} value={model} onChangeText={(v) => setModel(textOf(v, 100))} placeholder={t("الموديل")} />
+            <TextInput testID="market-report-city" accessibilityLabel={t("المدينة")} style={s.input} value={cityId} onChangeText={(v) => setCityId(textOf(v, 100))} placeholder={t("المدينة")} />
+            <TouchableOpacity testID="market-report-run" style={[s.btn, state === "loading" && s.disabled]} onPress={run} disabled={state === "loading"}
+                accessibilityRole="button" accessibilityLabel={t("معاينة")}
+                accessibilityState={{ disabled: state === "loading", busy: state === "loading" }}>
                 <Text style={s.btnText}>{t("معاينة")}</Text>
             </TouchableOpacity>
             {state === "loading" && <Text style={s.muted}>{t("جاري التحميل…")}</Text>}
             {(state === "empty" || state === "notfound") && <Text style={s.muted} testID="market-report-empty">{t("لا توجد بيانات كافية بعد لنشر هذا التقرير.")}</Text>}
             {state === "error" && <Text style={s.error} testID="market-report-error">{t("تعذر تحميل البيانات")}</Text>}
             {state === "ready" && data && (
-                <View style={[s.section, shadow.card]} testID="market-report-ready">
-                    {!!data.heading && <Text style={s.cardTitle}>{data.heading}</Text>}
-                    <Text style={s.body}>{data.summary_ar || t("لا توجد بيانات كافية بعد لنشر هذا التقرير.")}</Text>
+                <View style={[s.section, shadowCard]} testID="market-report-ready">
+                    {!!textOf(field(data, "heading"), 300) && <Text style={s.cardTitle}>{textOf(field(data, "heading"), 300)}</Text>}
+                    <Text style={s.body}>{textOf(field(data, "summary_ar"), 2000) || t("لا توجد بيانات كافية بعد لنشر هذا التقرير.")}</Text>
                     {statRows.map(([label, value]) => (
-                        <Text key={label} style={s.body}>{label}: {Number(value).toLocaleString("en-US")}</Text>
+                        <Text key={label} style={s.body}>{label}: {numberTextOf(value)}</Text>
                     ))}
                 </View>
             )}
@@ -242,30 +390,34 @@ export function MarketReportScreen({ route }) {
 }
 
 // ---------- CAR REPORT (web CarReportPage, GET /cars/:id/report) ----------
-export function CarReportScreen({ route }) {
-    const { t } = useI18n();
-    const carId = route?.params?.carId || "";
-    const token = route?.params?.token || "";
+export function CarReportScreen(props) {
+    const { t } = useSafeT();
+    const params = plainCopyOf(field(field(props, "route"), "params"));
+    const carId = idOf(field(params, "carId"));
+    const token = textOf(field(params, "token"), 500);
     const [report, setReport] = useState(null);
     const [error, setError] = useState("");
     useEffect(() => {
         let cancelled = false;
-        api.get(`/cars/${carId}/report`, { params: { token } })
-            .then(({ data }) => { if (!cancelled) setReport(data); })
+        if (!carId) { setError(t("تقرير السيارة غير متاح")); return () => { cancelled = true; }; }
+        api.get(`/cars/${encodeURIComponent(carId)}/report`, { params: { token } })
+            .then((response) => { if (!cancelled) setReport(plainCopyOf(field(response, "data"))); })
             .catch(() => { if (!cancelled) setError(t("تقرير السيارة غير متاح")); });
         return () => { cancelled = true; };
     }, [carId, token, t]);
+    const records = rowsOf(field(report, "records"));
+    const kindLabels = { service: t("صيانة"), repair: t("إصلاح"), accident: t("حادث"), mileage: t("عداد"), document: t("مستند"), other: t("أخرى") };
     if (error) return <View style={s.center} testID="car-report-screen"><Text style={s.error} testID="car-report-error">{error}</Text></View>;
-    if (!report) return <View style={s.center} testID="car-report-screen"><ActivityIndicator color={colors.primary} size="large" /></View>;
+    if (!report) return <View style={s.center} testID="car-report-screen" accessibilityRole="progressbar" accessibilityLabel={t("جاري التحميل…")}><ActivityIndicator color={primaryColor} size="large" /></View>;
     return (
         <ScrollView style={s.wrap} contentContainerStyle={s.content} testID="car-report-screen">
-            <Text style={s.title}>{report.brand} {report.model} {report.trim || ""} {report.year}</Text>
+            <Text style={s.title}>{textOf(field(report, "brand"), 100)} {textOf(field(report, "model"), 100)} {textOf(field(report, "trim"), 100)} {textOf(field(report, "year"), 20)}</Text>
             <Text style={s.muted}>{t("تقرير تاريخ سجله المالك — ليست فحصًا من المنصة")}</Text>
-            {(report.records || []).map((r, i) => (
-                <View key={i} style={[s.section, shadow.card]}>
-                    <Text style={s.cardTitle}>{t({ service: "صيانة", repair: "إصلاح", accident: "حادث", mileage: "عداد", document: "مستند", other: "أخرى" }[r.kind] || r.kind)}</Text>
-                    <Text style={s.body}>{r.title}</Text>
-                    {!!r.date && <Text style={s.muted}>{r.date}</Text>}
+            {records.map((r, i) => (
+                <View key={i} style={[s.section, shadowCard]}>
+                    <Text style={s.cardTitle}>{field(kindLabels, textOf(field(r, "kind"), 50)) || t("أخرى")}</Text>
+                    <Text style={s.body}>{textOf(field(r, "title"), 500)}</Text>
+                    {!!textOf(field(r, "date"), 100) && <Text style={s.muted}>{textOf(field(r, "date"), 100)}</Text>}
                 </View>
             ))}
         </ScrollView>
@@ -273,20 +425,20 @@ export function CarReportScreen({ route }) {
 }
 
 const s = StyleSheet.create({
-    wrap: { flex: 1, backgroundColor: colors.bg },
-    center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.bg },
+    wrap: { flex: 1, backgroundColor: bgColor },
+    center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: bgColor },
     content: { padding: 16, gap: 12, paddingBottom: 40 },
-    section: { backgroundColor: colors.surface, borderRadius: 20, padding: 16, gap: 8 },
-    title: { fontSize: 20, fontWeight: "900", color: colors.text },
-    cardTitle: { fontSize: 16, fontWeight: "800", color: colors.text },
-    body: { fontSize: 14, color: colors.text },
-    muted: { fontSize: 12, color: colors.textMuted },
+    section: { backgroundColor: surfaceColor, borderRadius: 20, padding: 16, gap: 8 },
+    title: { fontSize: 20, fontWeight: "900", color: textColor },
+    cardTitle: { fontSize: 16, fontWeight: "800", color: textColor },
+    body: { fontSize: 14, color: textColor },
+    muted: { fontSize: 12, color: textMutedColor },
     error: { fontSize: 14, color: "#DC2626", padding: 12 },
-    link: { fontSize: 12, color: colors.primary },
-    input: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: colors.text, backgroundColor: colors.surface },
-    btn: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
+    link: { fontSize: 12, color: primaryColor },
+    input: { borderWidth: 1, borderColor: borderColor, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: textColor, backgroundColor: surfaceColor },
+    btn: { backgroundColor: primaryColor, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
     btnText: { color: "#fff", fontWeight: "800" },
     disabled: { opacity: 0.5 },
-    unhideBtn: { marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: colors.surface, alignItems: "center" },
-    unhideText: { color: colors.primary, fontWeight: "800", fontSize: 12 },
+    unhideBtn: { marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: surfaceColor, alignItems: "center" },
+    unhideText: { color: primaryColor, fontWeight: "800", fontSize: 12 },
 });

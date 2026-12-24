@@ -1,5 +1,5 @@
 // AuctionsScreen — mirrors web /app/frontend/src/pages/AuctionsPage.js
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, Modal, TextInput, FlatList, Alert, Image, KeyboardAvoidingView, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,16 +11,97 @@ import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import { useI18n } from "../I18nContext";
 import { thumbUrl } from "../imageUrl";
-export default function AuctionsScreen({ route }) {
-  const {
-    t
-  } = useI18n();
-  const { palette } = useThemeMode();
-  const nav = useNavigation();
-  const insets = useSafeAreaInsets();
-  const {
-    user
-  } = useAuth();
+function field(obj, key) {
+  try { return obj?.[key]; } catch (_) { return undefined; }
+}
+function recordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function plainCopyOf(v) {
+  const rec = recordOf(v);
+  const out = {};
+  let keys = [];
+  try { keys = Object.keys(rec).slice(0, 200); } catch (_) { keys = []; }
+  for (const key of keys) out[key] = field(rec, key);
+  return out;
+}
+function safeHookValue(fn) {
+  try { return fn(); } catch (_) { return null; }
+}
+function textOf(v, max = 500) {
+  if (typeof v === "string") return v.slice(0, max);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
+  return "";
+}
+function idOf(v) {
+  return textOf(v, 200).trim();
+}
+function rowsOf(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const row of v.slice(0, 500)) {
+    if (row && typeof row === "object" && !Array.isArray(row)) out.push(plainCopyOf(row));
+  }
+  return out;
+}
+function itemsOf(data) {
+  const direct = rowsOf(data);
+  return direct.length || Array.isArray(data) ? direct : rowsOf(field(data, "items"));
+}
+function finiteOf(v, fallback = 0) {
+  try {
+    const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(num) ? num : fallback;
+  } catch (_) { return fallback; }
+}
+function numberTextOf(v) {
+  return finiteOf(v, 0).toLocaleString("en-US");
+}
+function errorTextOf(err, fallback) {
+  try {
+    const detail = field(field(field(err, "response"), "data"), "detail");
+    const formatted = typeof formatApiError === "function" ? formatApiError(detail) : textOf(detail);
+    return textOf(formatted) || fallback;
+  } catch (_) { return fallback; }
+}
+function navigateOf(nav, route, params) {
+  try {
+    const navigate = field(nav, "navigate");
+    if (typeof navigate === "function") navigate(route, params);
+  } catch (_) {}
+}
+function useSafeT() {
+  const tRaw = field(safeHookValue(useI18n), "t");
+  return useCallback((v) => {
+    try {
+      const r = typeof tRaw === "function" ? tRaw(v) : v;
+      return typeof r === "string" && r ? r.slice(0, 500) : v;
+    } catch (_) { return v; }
+  }, [tRaw]);
+}
+function safeUserOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? plainCopyOf(v) : null;
+}
+
+const safeColors = plainCopyOf(colors);
+const shadowCard = recordOf(field(shadow, "card"));
+function thumbOf(v) {
+  const uri = textOf(v, 2000);
+  if (!uri) return "";
+  try { return textOf(thumbUrl(uri, 800), 2000) || uri; } catch (_) { return uri; }
+}
+
+export default function AuctionsScreen(props) {
+  const route = plainCopyOf(field(props, "route"));
+  const t = useSafeT();
+  const safePalette = plainCopyOf(field(safeHookValue(useThemeMode), "palette"));
+  const nav = safeHookValue(useNavigation);
+  const user = safeUserOf(field(safeHookValue(useAuth), "user"));
+  const aliveRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const loadRef = useRef(false);
+  const createRef = useRef(0);
+  useEffect(() => () => { aliveRef.current = false; }, []);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -28,23 +109,23 @@ export default function AuctionsScreen({ route }) {
   const [active, setActive] = useState(null);
   // Auto-open the bid sheet when navigated here with `openBidFor` param
   // (used by the sticky CTA on the listing detail screen).
-  const openBidFor = route?.params?.openBidFor;
+  const openBidFor = idOf(field(plainCopyOf(field(route, "params")), "openBidFor"));
   const load = useCallback(async () => {
-    setLoadError("");
+    if (loadRef.current) { if (aliveRef.current) setRefreshing(false); return; } // double-tap load guard
+    loadRef.current = true;
+    const seq = ++loadSeqRef.current;
+    const current = () => aliveRef.current && loadSeqRef.current === seq;
+    if (aliveRef.current) setLoadError("");
     try {
-      const {
-        data
-      } = await api.get("/auctions/active", {
-        params: {
-          limit: 30
-        }
-      });
-      setItems(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []));
-    } catch (_) { setItems([]); setLoadError(t("تعذر تحميل المزادات. حاول مرة أخرى.")); } finally {
-      setLoading(false);
-      setRefreshing(false);
+      const response = await api.get("/auctions/active", { params: { limit: 30 } });
+      if (current()) setItems(itemsOf(field(response, "data")));
+    } catch (_) {
+      if (current()) { setItems([]); setLoadError(t("تعذر تحميل المزادات. حاول مرة أخرى.")); }
+    } finally {
+      loadRef.current = false;
+      if (current()) { setLoading(false); setRefreshing(false); }
     }
-  }, []);
+  }, [t]);
   useEffect(() => {
     load();
   }, [load]);
@@ -52,21 +133,21 @@ export default function AuctionsScreen({ route }) {
   // bid sheet automatically. Useful for deep-links from the listing CTA.
   useEffect(() => {
     if (!openBidFor || !items.length) return;
-    const match = items.find(it => it.id === openBidFor);
+    const match = items.find(it => idOf(field(it, "id")) === openBidFor);
     if (match) setActive(match);
   }, [openBidFor, items]);
   return <ScrollView testID="auctions-screen" style={{
     flex: 1,
-    backgroundColor: palette.bg
+    backgroundColor: safePalette.bg
   }} contentContainerStyle={{
     padding: 12,
     paddingBottom: 130
   }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => {
     setRefreshing(true);
     load();
-  }} tintColor={colors.primary} />}>
+  }} tintColor={safeColors.primary} />}>
             {/* Hero */}
-            <View style={[styles.hero, shadow.card]}>
+            <View style={[styles.hero, shadowCard]}>
                 <LinearGradient colors={["rgba(255,209,102,0.18)", "rgba(137,207,240,0.10)", "rgba(15,26,53,0.05)"]} style={StyleSheet.absoluteFillObject} start={{
         x: 0,
         y: 0
@@ -75,7 +156,7 @@ export default function AuctionsScreen({ route }) {
         y: 1
       }} />
                 <View style={styles.heroRow}>
-                    <View style={styles.heroIconBox}><Gavel size={26} color={colors.secondary} /></View>
+                    <View style={styles.heroIconBox}><Gavel size={26} color={safeColors.secondary} /></View>
                     <View style={{
           flex: 1
         }}>
@@ -84,8 +165,8 @@ export default function AuctionsScreen({ route }) {
                     </View>
                 </View>
                 <View style={styles.chipsRow}>
-                    <View style={styles.chip}><Sparkles size={11} color={colors.accent} /><Text style={styles.chipText}>{t("مزايدة فورية")}</Text></View>
-                    <View style={styles.chip}><Users size={11} color={colors.primary} /><Text style={styles.chipText}>{t("من جميع الدول")}</Text></View>
+                    <View style={styles.chip}><Sparkles size={11} color={safeColors.accent} /><Text style={styles.chipText}>{t("مزايدة فورية")}</Text></View>
+                    <View style={styles.chip}><Users size={11} color={safeColors.primary} /><Text style={styles.chipText}>{t("من جميع الدول")}</Text></View>
                 </View>
             </View>
 
@@ -96,20 +177,20 @@ export default function AuctionsScreen({ route }) {
         alignItems: "center",
         gap: 6
       }}>
-                    <TrendingUp size={14} color={colors.primary} />
+                    <TrendingUp size={14} color={safeColors.primary} />
                     <Text style={styles.listTitle}>{t("المزادات النشطة")} <Text style={styles.muted}>({items.length})</Text></Text>
                 </View>
-                <TouchableOpacity testID="auctions-create" onPress={() => nav.navigate("Post")} style={styles.createBtn}>
+                <TouchableOpacity testID="auctions-create" accessibilityRole="button" accessibilityLabel={t("أنشئ مزاد")} onPress={() => { const now = Date.now(); if (now - createRef.current < 600) return; createRef.current = now; navigateOf(nav, "Post"); }} style={styles.createBtn}>
                     <Plus size={14} color="#fff" strokeWidth={2.8} /><Text style={styles.createBtnText}>{t("أنشئ مزاد")}</Text>
                 </TouchableOpacity>
             </View>
 
-            {loading ? <ActivityIndicator color={palette.primary} style={{
+            {loading ? <ActivityIndicator accessibilityRole="progressbar" accessibilityLabel={t("جاري التحميل...")} color={safePalette.primary} style={{
       marginTop: 30
-    }} /> : loadError ? <View style={styles.empty}><WifiOff size={40} color={palette.danger || colors.danger} /><Text style={styles.emptyText}>{loadError}</Text><TouchableOpacity onPress={load} style={styles.createBtn}><Text style={styles.createBtnText}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : items.length === 0 ? <View style={styles.empty}>
-                    <Gavel size={40} color={colors.textMuted} />
+    }} /> : loadError ? <View style={styles.empty}><WifiOff size={40} color={safePalette.danger || safeColors.danger} /><Text accessibilityLiveRegion="polite" style={styles.emptyText}>{loadError}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} accessibilityState={{ disabled: loading, busy: loading }} disabled={loading} onPress={load} style={styles.createBtn}><Text style={styles.createBtnText}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : items.length === 0 ? <View style={styles.empty}>
+                    <Gavel size={40} color={safeColors.textMuted} />
                     <Text style={styles.emptyText}>{t("لا توجد مزادات نشطة الآن")}</Text>
-                </View> : items.map(l => <AuctionCard key={l.id} listing={l} onBid={() => setActive(l)} />)}
+                </View> : items.map((l, index) => <AuctionCard key={idOf(field(l, "id")) || `auction-${index}`} listing={l} onBid={() => { if (idOf(field(l, "id"))) setActive(l); }} />)}
 
             {active && <BidModal user={user} listing={active} onClose={() => setActive(null)} onPlaced={() => {
       setActive(null);
@@ -117,28 +198,35 @@ export default function AuctionsScreen({ route }) {
     }} />}
         </ScrollView>;
 }
-function AuctionCard({
-  listing,
-  onBid
-}) {
-  const { t } = useI18n();
-  
-  const nav = useNavigation();
-  const top = listing.top_bid;
-  const currentPrice = top?.amount || listing.price || 0;
-  return <View style={[styles.card, shadow.card]}>
-            <TouchableOpacity onPress={() => nav.navigate("ListingDetail", {
-      id: listing.id
-    })} activeOpacity={0.9}>
+function AuctionCard(props) {
+  const listing = plainCopyOf(field(props, "listing"));
+  const onBidRaw = field(props, "onBid");
+  const t = useSafeT();
+  const nav = safeHookValue(useNavigation);
+  const openRef = useRef(0);
+  const bidRef = useRef(0);
+  const top = plainCopyOf(field(listing, "top_bid"));
+  const hasTop = !!idOf(field(top, "id")) || finiteOf(field(top, "amount"), 0) > 0;
+  const currentPrice = Math.max(0, finiteOf(field(top, "amount"), 0) || finiteOf(field(listing, "price"), 0));
+  const listingId = idOf(field(listing, "id"));
+  const rawImages = field(listing, "images");
+  const imageUri = thumbOf(Array.isArray(rawImages) ? rawImages[0] : "");
+  const title = textOf(field(listing, "title"), 300);
+  const city = textOf(field(listing, "city"), 200);
+  const currency = textOf(field(listing, "currency"), 50) || t("ر.س");
+  const bidCount = Math.max(0, Math.floor(finiteOf(field(listing, "bid_count"), 0)));
+  const customFields = plainCopyOf(field(listing, "custom_fields"));
+  return <View style={[styles.card, shadowCard]}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={title || t("المزادات الحية")} accessibilityState={{ disabled: !listingId }} disabled={!listingId} onPress={() => { const now = Date.now(); if (now - openRef.current < 600 || !listingId) return; openRef.current = now; navigateOf(nav, "ListingDetail", { id: listingId }); }} activeOpacity={0.9}>
                 <View style={styles.cardImgBox}>
-                    {listing.images?.[0] ? <Image source={{
-          uri: thumbUrl(listing.images[0], 800)
+                    {imageUri ? <Image accessibilityLabel={title} source={{
+          uri: imageUri
         }} style={{
           width: "100%",
           height: "100%"
         }} /> : <View style={{
           flex: 1,
-          backgroundColor: colors.surfaceElevated
+          backgroundColor: safeColors.surfaceElevated
         }} />}
                     <View style={styles.liveBadge}>
                         <View style={styles.liveDot} />
@@ -146,22 +234,22 @@ function AuctionCard({
                     </View>
                     <View style={styles.bidsBadge}>
                         <Clock size={10} color="#fff" />
-                        <Text style={styles.bidsText}>{listing.bid_count} {t("مزايدة")}</Text>
+                        <Text style={styles.bidsText}>{numberTextOf(bidCount)} {t("مزايدة")}</Text>
                     </View>
                 </View>
             </TouchableOpacity>
             <View style={{
       padding: 12
     }}>
-                <Text style={styles.cardTitle} numberOfLines={1}>{listing.title}</Text>
-                <Text style={styles.cardCity} numberOfLines={1}>{listing.city}</Text>
-                <AuctionCountdown iso={listing.auction_end_at || listing.custom_fields?.end_time} />
+                <Text style={styles.cardTitle} numberOfLines={1}>{title}</Text>
+                <Text style={styles.cardCity} numberOfLines={1}>{city}</Text>
+                <AuctionCountdown iso={textOf(field(listing, "auction_end_at"), 100) || textOf(field(customFields, "end_time"), 100)} />
                 <View style={styles.cardFoot}>
                     <View>
-                        <Text style={styles.cardLabel}>{top ? t("أعلى مزايدة") : t("السعر الابتدائي")}</Text>
-                        <Text style={styles.cardPrice}>{Number(currentPrice).toLocaleString()} <Text style={styles.cardCurrency}>{listing.currency || t("ر.س")}</Text></Text>
+                        <Text style={styles.cardLabel}>{hasTop ? t("أعلى مزايدة") : t("السعر الابتدائي")}</Text>
+                        <Text style={styles.cardPrice}>{numberTextOf(currentPrice)} <Text style={styles.cardCurrency}>{currency}</Text></Text>
                     </View>
-                    <TouchableOpacity onPress={onBid} style={styles.bidBtn}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("زايد الآن")} accessibilityState={{ disabled: !listingId }} disabled={!listingId} onPress={() => { const now = Date.now(); if (now - bidRef.current < 600 || !listingId) return; bidRef.current = now; try { if (typeof onBidRaw === "function") onBidRaw(); } catch (_) {} }} style={styles.bidBtn}>
                         <Gavel size={13} color="#fff" />
                         <Text style={styles.bidBtnText}>{t("زايد الآن")}</Text>
                     </TouchableOpacity>
@@ -169,12 +257,17 @@ function AuctionCard({
             </View>
         </View>;
 }
-function AuctionCountdown({ iso }) {
-  const { t } = useI18n();
-  const [remaining, setRemaining] = useState(() => Math.max(0, new Date(iso || 0).getTime() - Date.now()));
+function AuctionCountdown(props) {
+  const iso = textOf(field(props, "iso"), 100).trim();
+  const t = useSafeT();
+  const remainingOf = () => {
+    const end = iso ? new Date(iso).getTime() : NaN;
+    return Number.isFinite(end) ? Math.max(0, Math.min(end - Date.now(), 86400000 * 3650)) : 0;
+  };
+  const [remaining, setRemaining] = useState(remainingOf);
   useEffect(() => {
     if (!iso) return undefined;
-    const tick = () => setRemaining(Math.max(0, new Date(iso).getTime() - Date.now()));
+    const tick = () => setRemaining(remainingOf());
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
@@ -185,70 +278,86 @@ function AuctionCountdown({ iso }) {
   const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const secs = seconds % 60;
-  return <Text style={[styles.countdown, !remaining && styles.countdownEnded]}>{remaining ? `${t("متبقي")} ${days} ${t("ي")} ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}` : t("انتهى المزاد — محفوظ في ملفك")}</Text>;
+  return <Text accessibilityLiveRegion="polite" style={[styles.countdown, !remaining && styles.countdownEnded]}>{remaining ? `${t("متبقي")} ${days} ${t("ي")} ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}` : t("انتهى المزاد — محفوظ في ملفك")}</Text>;
 }
 
-function BidModal({
-  user,
-  listing,
-  onClose,
-  onPlaced
-}) {
-  const { t } = useI18n();
-  const insets = useSafeAreaInsets();
-  const nav = useNavigation();
+function BidModal(props) {
+  const user = safeUserOf(field(props, "user"));
+  const listing = plainCopyOf(field(props, "listing"));
+  const onCloseRaw = field(props, "onClose");
+  const onPlacedRaw = field(props, "onPlaced");
+  const onClose = () => { try { if (typeof onCloseRaw === "function") onCloseRaw(); } catch (_) {} };
+  const onPlaced = () => { try { if (typeof onPlacedRaw === "function") onPlacedRaw(); } catch (_) {} };
+  const listingId = idOf(field(listing, "id"));
+  const t = useSafeT();
+  const insets = plainCopyOf(safeHookValue(useSafeAreaInsets));
+  const nav = safeHookValue(useNavigation);
+  const aliveRef = useRef(true);
+  const busyRef = useRef(false);
+  const closeRef = useRef(0);
+  useEffect(() => () => { aliveRef.current = false; }, []);
   const [bids, setBids] = useState([]);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
+    if (!listingId) { setBids([]); return undefined; } // empty-id: no fetch
     let alive = true;
-    const loadBids = () => api.get(`/auctions/${listing.id}/bids`).then(({ data }) => {
-      if (alive) setBids(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []));
-    }).catch(() => {});
+    let seq = 0;
+    const loadBids = () => {
+      const mine = ++seq;
+      api.get(`/auctions/${encodeURIComponent(listingId)}/bids`).then((response) => {
+        if (alive && mine === seq) setBids(itemsOf(field(response, "data")));
+      }).catch(() => {});
+    };
     loadBids();
     const timer = setInterval(loadBids, 4000);
     return () => { alive = false; clearInterval(timer); };
-  }, [listing.id]);
-  const top = bids[0];
+  }, [listingId]);
+  const top = plainCopyOf(bids[0]);
+  const hasTop = bids.length > 0;
   // Owner-defined min increment per bid (saved as `custom_fields.bid_increment`).
-  const minIncrement = Number(
-    listing.custom_fields?.bid_increment
-    || listing.custom_fields?.min_increment
-    || listing.auction_meta?.min_increment
-    || listing.auction_meta?.bid_increment
-    || listing.bid_increment
-    || listing.min_increment
-    || 1
-  ) || 1;
-  const currentAmount = top?.amount || listing.price || 0;
+  const customFields = plainCopyOf(field(listing, "custom_fields"));
+  const auctionMeta = plainCopyOf(field(listing, "auction_meta"));
+  const rawIncrement = finiteOf(field(customFields, "bid_increment"), 0)
+    || finiteOf(field(customFields, "min_increment"), 0)
+    || finiteOf(field(auctionMeta, "min_increment"), 0)
+    || finiteOf(field(auctionMeta, "bid_increment"), 0)
+    || finiteOf(field(listing, "bid_increment"), 0)
+    || finiteOf(field(listing, "min_increment"), 0);
+  const minIncrement = rawIncrement > 0 ? Math.min(rawIncrement, 1000000000) : 1;
+  const currentAmount = Math.max(0, finiteOf(field(top, "amount"), 0) || finiteOf(field(listing, "price"), 0));
+  const title = textOf(field(listing, "title"), 300);
+  const currency = textOf(field(listing, "currency"), 50) || t("ر.س");
   const minRequired = currentAmount + minIncrement;
   const submit = async () => {
+    if (busyRef.current) return; // double-tap submit guard
+    if (!listingId) { Alert.alert(t("تنبيه"), t("تعذر إيداع المزايدة")); return; }
     if (!user) {
       onClose();
-      nav.navigate("Login");
+      navigateOf(nav, "Login");
       return;
     }
-    const val = parseFloat(amount);
-    if (!Number.isFinite(val) || val < minRequired) {
-      Alert.alert(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${minRequired.toLocaleString()} (${t("زيادة لا تقل عن")} ${minIncrement.toLocaleString()})`);
+    const val = finiteOf(textOf(amount, 30).trim(), NaN);
+    if (!Number.isFinite(val) || val < minRequired || val > 1000000000000) {
+      Alert.alert(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${numberTextOf(minRequired)} (${t("زيادة لا تقل عن")} ${numberTextOf(minIncrement)})`);
       return;
     }
-    setBusy(true);
+    busyRef.current = true;
+    if (aliveRef.current) setBusy(true);
     try {
-      await api.post(`/auctions/${listing.id}/bid`, {
-        amount: val
-      });
+      await api.post(`/auctions/${encodeURIComponent(listingId)}/bid`, { amount: val });
       onPlaced();
     } catch (e) {
-      Alert.alert(t("تنبيه"), e.response?.data?.detail || t("تعذر إيداع المزايدة"));
+      Alert.alert(t("تنبيه"), errorTextOf(e, t("تعذر إيداع المزايدة")));
     } finally {
-      setBusy(false);
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
     }
   };
   return <Modal animationType="slide" transparent visible onRequestClose={onClose}>
             <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalBg}>
                 <View style={[styles.modalSheet, {
-        paddingBottom: Math.max(insets.bottom, 16)
+        paddingBottom: Math.max(finiteOf(field(insets, "bottom"), 0), 16)
       }]}>
                     <View style={styles.modalHead}>
                         <View style={{
@@ -257,31 +366,31 @@ function BidModal({
             gap: 8,
             flex: 1
           }}>
-                            <Gavel size={18} color={colors.primary} />
-                            <Text style={styles.modalTitle} numberOfLines={1}>{t("المزايدة على")} {listing.title}</Text>
+                            <Gavel size={18} color={safeColors.primary} />
+                            <Text style={styles.modalTitle} numberOfLines={1}>{t("المزايدة على")} {title}</Text>
                         </View>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={styles.closeBtn}><X size={16} color={colors.textMuted} /></TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={() => { const now = Date.now(); if (now - closeRef.current < 600) return; closeRef.current = now; onClose(); }} style={styles.closeBtn}><X size={16} color={safeColors.textMuted} /></TouchableOpacity>
                     </View>
                     <View style={{
           padding: 14,
           gap: 12
         }}>
-                        <AuctionCountdown iso={listing.auction_end_at || listing.custom_fields?.end_time} />
+                        <AuctionCountdown iso={textOf(field(listing, "auction_end_at"), 100) || textOf(field(customFields, "end_time"), 100)} />
                     <View style={styles.topBidBox}>
                             <View>
-                                <Text style={styles.cardLabel}>{top ? t("أعلى مزايدة") : t("السعر الابتدائي")}</Text>
-                                <Text style={styles.modalPrice}>{Number(top?.amount || listing.price || 0).toLocaleString()} <Text style={styles.cardCurrency}>{listing.currency || t("ر.س")}</Text></Text>
+                                <Text style={styles.cardLabel}>{hasTop ? t("أعلى مزايدة") : t("السعر الابتدائي")}</Text>
+                                <Text style={styles.modalPrice}>{numberTextOf(currentAmount)} <Text style={styles.cardCurrency}>{currency}</Text></Text>
                             </View>
                             <View style={{
               alignItems: "flex-end"
             }}>
                                 <Text style={styles.cardLabel}>{t("عدد المزايدات")}</Text>
-                                <Text style={styles.modalBidsCount}>{bids.length}</Text>
+                                <Text style={styles.modalBidsCount}>{numberTextOf(bids.length)}</Text>
                             </View>
                         </View>
-                        <Text style={styles.label}>{t("مبلغ المزايدة")} <Text style={styles.muted}>(الحد الأدنى: {minRequired.toLocaleString()})</Text></Text>
-                        <TextInput value={amount} onChangeText={setAmount} keyboardType="numeric" placeholder={String(minRequired)} placeholderTextColor={colors.textMuted} style={styles.bidInput} />
-                        <TouchableOpacity onPress={submit} disabled={busy || !amount} style={[styles.submitBtn, (busy || !amount) && {
+                        <Text style={styles.label}>{t("مبلغ المزايدة")} <Text style={styles.muted}>({t("الحد الأدنى")}: {numberTextOf(minRequired)})</Text></Text>
+                        <TextInput accessibilityLabel={t("مبلغ المزايدة")} value={amount} onChangeText={(v) => setAmount(textOf(v, 30))} keyboardType="numeric" placeholder={String(minRequired)} placeholderTextColor={safeColors.textMuted} style={styles.bidInput} />
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("أكد المزايدة")} accessibilityState={{ disabled: busy || !amount.trim(), busy }} onPress={submit} disabled={busy || !amount.trim()} style={[styles.submitBtn, (busy || !amount) && {
             opacity: 0.5
           }]}>
                             {busy ? <ActivityIndicator color="#fff" /> : <><Gavel size={14} color="#fff" /><Text style={styles.submitBtnText}>{t("أكد المزايدة")}</Text></>}
@@ -290,17 +399,17 @@ function BidModal({
             marginTop: 6
           }}>
                                 <Text style={styles.label}>{t("تاريخ المزايدات")}</Text>
-                                <FlatList data={bids} keyExtractor={b => b.id} style={{
+                                <FlatList data={bids} keyExtractor={(b, index) => idOf(field(b, "id")) || `bid-${index}`} style={{
               maxHeight: 180,
               marginTop: 6
             }} renderItem={({
               item,
               index
             }) => <View style={[styles.bidRow, index === 0 && styles.bidRowTop]}>
-                                            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={styles.bidName}>{item.bidder_name}</Text>{item.verified && <BadgeCheck size={14} color={colors.primary} />}{index === 0 && <Text style={{
-                  color: colors.primary, fontWeight: "800"
+                                            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={styles.bidName}>{textOf(field(plainCopyOf(item), "bidder_name"), 200)}</Text>{!!field(plainCopyOf(item), "verified") && <BadgeCheck size={14} color={safeColors.primary} />}{index === 0 && <Text style={{
+                  color: safeColors.primary, fontWeight: "800"
                 }}>{t("(الأعلى)")}</Text>}</View>
-                                            <Text style={styles.bidAmount}>{Number(item.amount).toLocaleString()}</Text>
+                                            <Text style={styles.bidAmount}>{numberTextOf(field(plainCopyOf(item), "amount"))}</Text>
                                         </View>} />
                             </View>}
                     </View>
@@ -326,18 +435,18 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 16,
-    backgroundColor: colors.accent,
+    backgroundColor: safeColors.accent,
     alignItems: "center",
     justifyContent: "center"
   },
   heroTitle: {
     fontSize: 20,
     fontWeight: "900",
-    color: colors.text
+    color: safeColors.text
   },
   heroSub: {
     fontSize: 11,
-    color: colors.textMuted,
+    color: safeColors.textMuted,
     marginTop: 2
   },
   chipsRow: {
@@ -350,17 +459,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: colors.surface,
+    backgroundColor: safeColors.surface,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderWidth: 1,
-    borderColor: colors.border
+    borderColor: safeColors.border
   },
   chipText: {
     fontSize: 10,
     fontWeight: "800",
-    color: colors.text
+    color: safeColors.text
   },
   listHead: {
     flexDirection: "row",
@@ -371,15 +480,15 @@ const styles = StyleSheet.create({
   listTitle: {
     fontSize: 14,
     fontWeight: "800",
-    color: colors.text
+    color: safeColors.text
   },
   muted: {
-    color: colors.textMuted,
+    color: safeColors.textMuted,
     fontWeight: "500",
     fontSize: 11
   },
   createBtn: {
-    backgroundColor: colors.primary,
+    backgroundColor: safeColors.primary,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 7
@@ -390,29 +499,29 @@ const styles = StyleSheet.create({
     fontWeight: "800"
   },
   empty: {
-    backgroundColor: colors.surface,
+    backgroundColor: safeColors.surface,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: safeColors.border,
     padding: 30,
     alignItems: "center",
     gap: 10
   },
   emptyText: {
-    color: colors.textMuted,
+    color: safeColors.textMuted,
     fontSize: 12
   },
   card: {
-    backgroundColor: colors.surface,
+    backgroundColor: safeColors.surface,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: safeColors.border,
     overflow: "hidden",
     marginBottom: 12
   },
   cardImgBox: {
     aspectRatio: 5 / 3,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: safeColors.surfaceElevated,
     position: "relative"
   },
   liveBadge: {
@@ -458,22 +567,22 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 13.5,
     fontWeight: "800",
-    color: colors.text
+    color: safeColors.text
   },
   cardCity: {
     fontSize: 11,
-    color: colors.textMuted,
+    color: safeColors.textMuted,
     marginTop: 2
   },
   countdown: {
     fontSize: 10,
-    color: colors.textMuted,
+    color: safeColors.textMuted,
     marginTop: 4,
     marginBottom: 6,
     textAlign: "left"
   },
   countdownEnded: {
-    color: colors.danger,
+    color: safeColors.danger,
     fontWeight: "800"
   },
   cardFoot: {
@@ -483,24 +592,24 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderColor: colors.border
+    borderColor: safeColors.border
   },
   cardLabel: {
     fontSize: 9,
-    color: colors.textMuted
+    color: safeColors.textMuted
   },
   cardPrice: {
     fontSize: 18,
     fontWeight: "900",
-    color: colors.accent
+    color: safeColors.accent
   },
   cardCurrency: {
     fontSize: 10,
-    color: colors.textMuted,
+    color: safeColors.textMuted,
     fontWeight: "600"
   },
   bidBtn: {
-    backgroundColor: colors.primary,
+    backgroundColor: safeColors.primary,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -519,7 +628,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end"
   },
   modalSheet: {
-    backgroundColor: colors.surface,
+    backgroundColor: safeColors.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     maxHeight: "85%"
@@ -529,24 +638,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 14,
     borderBottomWidth: 1,
-    borderColor: colors.border,
+    borderColor: safeColors.border,
     gap: 8
   },
   modalTitle: {
     fontSize: 14,
     fontWeight: "900",
-    color: colors.text
+    color: safeColors.text
   },
   closeBtn: {
     width: 44,
     height: 44,
     borderRadius: 999,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: safeColors.surfaceElevated,
     alignItems: "center",
     justifyContent: "center"
   },
   topBidBox: {
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: safeColors.surfaceElevated,
     borderRadius: 18,
     padding: 12,
     flexDirection: "row",
@@ -556,32 +665,32 @@ const styles = StyleSheet.create({
   modalPrice: {
     fontSize: 24,
     fontWeight: "900",
-    color: colors.accent,
+    color: safeColors.accent,
     marginTop: 2
   },
   modalBidsCount: {
     fontSize: 20,
     fontWeight: "900",
-    color: colors.text
+    color: safeColors.text
   },
   label: {
     fontSize: 11,
     fontWeight: "800",
-    color: colors.text
+    color: safeColors.text
   },
   bidInput: {
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: safeColors.surfaceElevated,
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
     fontWeight: "800",
-    color: colors.text,
+    color: safeColors.text,
     borderWidth: 1,
-    borderColor: colors.border
+    borderColor: safeColors.border
   },
   submitBtn: {
-    backgroundColor: colors.primary,
+    backgroundColor: safeColors.primary,
     borderRadius: 18,
     paddingVertical: 12,
     alignItems: "center",
@@ -601,7 +710,7 @@ const styles = StyleSheet.create({
     padding: 10,
     marginBottom: 4,
     borderRadius: 16,
-    backgroundColor: colors.surfaceElevated
+    backgroundColor: safeColors.surfaceElevated
   },
   bidRowTop: {
     backgroundColor: "rgba(137,207,240,0.10)",
@@ -610,11 +719,11 @@ const styles = StyleSheet.create({
   },
   bidName: {
     fontSize: 11.5,
-    color: colors.text
+    color: safeColors.text
   },
   bidAmount: {
     fontSize: 13,
     fontWeight: "800",
-    color: colors.text
+    color: safeColors.text
   }
 });

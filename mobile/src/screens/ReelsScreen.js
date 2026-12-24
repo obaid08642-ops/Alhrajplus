@@ -14,6 +14,83 @@ import { useCountry } from "../CountryContext";
 import PriceDisplay from "../components/PriceDisplay";
 import { LISTINGS_PAGE_LIMIT, listingPageState, appendUniqueById } from "../cursorPaging";
 import { setFavoriteCached } from "../listingFlags";
+
+function field(obj, key) {
+  try { return obj?.[key]; } catch (_) { return undefined; }
+}
+function recordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function plainCopyOf(v) {
+  const rec = recordOf(v);
+  const out = {};
+  let keys = [];
+  try { keys = Object.keys(rec).slice(0, 200); } catch (_) { keys = []; }
+  for (const key of keys) out[key] = field(rec, key);
+  return out;
+}
+function safeHookValue(fn) {
+  try { return fn(); } catch (_) { return null; }
+}
+function textOf(v, max = 500) {
+  if (typeof v === "string") return v.slice(0, max);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
+  return "";
+}
+function idOf(v) {
+  const s = textOf(v, 200).trim();
+  return s || "";
+}
+function rowsOf(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const row of v.slice(0, 500)) {
+    if (row && typeof row === "object" && !Array.isArray(row)) out.push(plainCopyOf(row));
+  }
+  return out;
+}
+function itemsOf(data) {
+  return rowsOf(field(data, "items"));
+}
+function finiteOf(v, fallback = 0) {
+  try {
+    const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(num) ? num : fallback;
+  } catch (_) { return fallback; }
+}
+function numberTextOf(v) {
+  return finiteOf(v, 0).toLocaleString("en-US");
+}
+
+const themeColors = recordOf(field(theme, "colors"));
+const colorOf = (key, fallback) => {
+  const value = field(themeColors, key);
+  return typeof value === "string" && value ? value : fallback;
+};
+const primaryColor = colorOf("primary", "#0B5FFF");
+const accentColor = colorOf("accent", "#0B5FFF");
+function reelRowsOf(data, withVideosOnly) {
+  return itemsOf(data).map((i) => {
+    const rawVideos = field(i, "videos");
+    const videos = (Array.isArray(rawVideos) ? rawVideos : [])
+      .map((v) => textOf(v, 2000)).filter(Boolean).slice(0, 20);
+    const fallback = textOf(field(i, "video_url"), 2000) || textOf(field(i, "video"), 2000);
+    return { ...i, videos: videos.length ? videos : (fallback ? [fallback] : []) };
+  }).filter((i) => !withVideosOnly || i.videos.length > 0);
+}
+function pageItemsOf(data) {
+  try {
+    const state = recordOf(listingPageState(data));
+    return { items: rowsOf(field(state, "items")), nextCursor: field(state, "nextCursor") ?? null };
+  } catch (_) { return { items: [], nextCursor: null }; }
+}
+function navigateOf(nav, route, params) {
+  try {
+    const navigate = field(nav, "navigate");
+    if (typeof navigate === "function") navigate(route, params);
+  } catch (_) {}
+}
+
 // Reel size follows the CURRENT window (rotation/fold/split).
 // Full-screen reels — bottom nav is hidden while this screen is focused, so
 // each reel takes the whole device height (TikTok / YT-Shorts behaviour).
@@ -21,13 +98,15 @@ import { setFavoriteCached } from "../listingFlags";
 // Reels-style vertical feed of listings with REAL video playback (expo-video).
 // Each reel auto-plays when visible, pauses when scrolled away.
 export default function ReelsScreen() {
-  const { height: REEL_H, width: SCREEN_W } = useWindowDimensions();
-  const {
-    t
-  } = useI18n();
-  const nav = useNavigation();
-  const { user } = useAuth();
-  const { country } = useCountry();
+  const dims = safeHookValue(useWindowDimensions);
+  const REEL_H = Math.max(1, finiteOf(field(dims, "height"), 640));
+  const SCREEN_W = Math.max(1, finiteOf(field(dims, "width"), 360));
+  const tRaw = field(safeHookValue(useI18n), "t");
+  const t = useCallback((v) => { try { const r = typeof tRaw === "function" ? tRaw(v) : v; return typeof r === "string" && r ? r.slice(0, 500) : v; } catch (_) { return v; } }, [tRaw]);
+  const nav = safeHookValue(useNavigation);
+  const rawUser = field(safeHookValue(useAuth), "user");
+  const user = rawUser && typeof rawUser === "object" && !Array.isArray(rawUser) ? plainCopyOf(rawUser) : null;
+  const country = textOf(field(safeHookValue(useCountry), "country"), 20);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -38,16 +117,29 @@ export default function ReelsScreen() {
   const feedGenRef = useRef(0);
   const countryRef = useRef("");
   countryRef.current = country || "";
+  const aliveRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const loadKeyRef = useRef(null);
+  const loadMoreRef = useRef(false);
+  const exitRef = useRef(0);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
 
   // Tab bar is hidden permanently via `Tab.Screen options` in App.js — no
   // need for runtime focus-effect hacks here. Reels screen is full-immersive.
   const loadItems = useCallback(async () => {
-    setLoading(true);
-    setLoadError("");
+    const loadKey = country || "";
+    if (loadKeyRef.current === loadKey) return; // double-tap retry guard
+    loadKeyRef.current = loadKey;
+    const seq = ++loadSeqRef.current;
+    const current = () => aliveRef.current && loadSeqRef.current === seq;
+    if (aliveRef.current) { setLoading(true); setLoadError(""); }
     try {
         // STRICT country isolation: use CountryContext as the source of truth;
         // AsyncStorage fallback keeps cold start compatible with older builds.
-        const cc = country || (await AsyncStorage.getItem("hp_country").catch(() => null)) || "";
+        const cc = country || textOf(await AsyncStorage.getItem("hp_country").catch(() => null), 20) || "";
         const baseParams = {
           limit: LISTINGS_PAGE_LIMIT, // backend hard-caps /listings at 20
           sort: "newest"
@@ -57,90 +149,90 @@ export default function ReelsScreen() {
         feedGenRef.current += 1;
         let shortItems = [];
         try {
-          const { data } = await api.get("/listings/short-videos", {
+          const response = await api.get("/listings/short-videos", {
             params: { limit: LISTINGS_PAGE_LIMIT, ...(cc ? { country_code: cc } : {}) }
           });
-          const first = listingPageState(data);
-          shortItems = first.items.filter(i => (i.videos?.length || 0) > 0);
-          setNextCursor(first.nextCursor);
-        } catch (_) { setNextCursor(null); }
+          const first = pageItemsOf(field(response, "data"));
+          shortItems = first.items.filter(i => Array.isArray(field(i, "videos")) && field(i, "videos").length > 0);
+          if (current()) setNextCursor(first.nextCursor);
+        } catch (_) { if (current()) setNextCursor(null); }
         // Prefer real stories (subcategory=story).
         let storyItems = [];
         try {
-          const {
-            data
-          } = await api.get("/listings", {
+          const response = await api.get("/listings", {
             params: {
               ...baseParams,
               subcategory: "story"
             }
           });
-          storyItems = (data.items || []).map(i => ({ ...i, videos: Array.isArray(i.videos) && i.videos.length ? i.videos : [i.video_url || i.video].filter(Boolean) })).filter(i => i.videos.length > 0);
+          storyItems = reelRowsOf(field(response, "data"), true);
         } catch (_) {}
         let withVideos = [];
         try {
-          const {
-            data
-          } = await api.get("/listings", {
+          const response = await api.get("/listings", {
             params: baseParams
           });
-          withVideos = (data.items || []).map(i => ({ ...i, videos: Array.isArray(i.videos) && i.videos.length ? i.videos : [i.video_url || i.video].filter(Boolean) })).filter(i => i.videos.length > 0 && i.subcategory !== "story");
+          withVideos = reelRowsOf(field(response, "data"), true).filter(i => field(i, "subcategory") !== "story");
         } catch (_) {}
         let imageOnly = [];
         try {
-          const {
-            data
-          } = await api.get("/listings", {
+          const response = await api.get("/listings", {
             params: {
               ...baseParams,
               limit: 20
             }
           });
-          imageOnly = (data.items || []).filter(i => (i.videos?.length || 0) === 0 && (i.images?.length || 0) >= 1);
+          imageOnly = itemsOf(field(response, "data")).filter(i => !(Array.isArray(field(i, "videos")) && field(i, "videos").length > 0) && Array.isArray(field(i, "images")) && field(i, "images").length >= 1);
         } catch (_) {}
         const seen = new Set();
         const merged = [];
         for (const arr of [shortItems, storyItems, withVideos, imageOnly]) {
           for (const it of arr) {
-            if (!seen.has(it.id)) {
-              seen.add(it.id);
+            const key = idOf(field(it, "id"));
+            if (key && !seen.has(key)) {
+              seen.add(key);
               merged.push(it);
             }
           }
         }
-        setItems(merged);
+        if (current()) setItems(merged);
       } catch (_) {
-        setItems([]);
-        setLoadError(t("تعذر تحميل الفيديوهات"));
+        if (current()) { setItems([]); setLoadError(t("تعذر تحميل الفيديوهات")); }
       } finally {
-        setLoading(false);
+        if (loadKeyRef.current === loadKey) loadKeyRef.current = null;
+        if (current()) setLoading(false);
       }
   }, [country, t]);
 
   useEffect(() => { loadItems(); }, [loadItems]);
   const loadMoreReels = useCallback(async () => {
-    if (!nextCursor || loadingMore) return;
-    setLoadingMore(true);
+    if (!nextCursor || loadingMore || loadMoreRef.current) return;
+    loadMoreRef.current = true;
+    if (aliveRef.current) setLoadingMore(true);
     const gen = feedGenRef.current;
+    const current = () => aliveRef.current && gen === feedGenRef.current;
     try {
       const cc = countryRef.current;
-      const { data } = await api.get("/listings/short-videos", {
+      const response = await api.get("/listings/short-videos", {
         params: { limit: LISTINGS_PAGE_LIMIT, cursor: nextCursor, ...(cc ? { country_code: cc } : {}) }
       });
-      if (gen !== feedGenRef.current) return;
-      const next = listingPageState(data);
-      const fresh = next.items.filter(i => (i.videos?.length || 0) > 0);
-      setItems(prev => appendUniqueById(prev, fresh));
+      if (!current()) return;
+      const next = pageItemsOf(field(response, "data"));
+      const fresh = next.items.filter(i => Array.isArray(field(i, "videos")) && field(i, "videos").length > 0);
+      setItems(prev => { try { const merged = appendUniqueById(Array.isArray(prev) ? prev : [], fresh); return Array.isArray(merged) ? merged : prev; } catch (_) { return prev; } });
       setNextCursor(next.nextCursor);
     } catch (_) {
-      if (gen === feedGenRef.current) setNextCursor(null);
-    } finally { setLoadingMore(false); }
+      if (current()) setNextCursor(null);
+    } finally {
+      loadMoreRef.current = false;
+      if (aliveRef.current) setLoadingMore(false);
+    }
   }, [nextCursor, loadingMore]);
-  const onViewable = useCallback(({
-    viewableItems
-  }) => {
-    if (viewableItems.length > 0) {
-      setActiveIndex(viewableItems[0].index ?? 0);
+  const onViewable = useCallback((event) => {
+    const viewableItems = field(event, "viewableItems");
+    if (Array.isArray(viewableItems) && viewableItems.length > 0) {
+      const index = finiteOf(field(viewableItems[0], "index"), 0);
+      setActiveIndex(Math.max(0, Math.min(10000, Math.floor(index))));
     }
   }, []);
   const viewConfig = useRef({
@@ -149,25 +241,31 @@ export default function ReelsScreen() {
   // Horizontal-swipe-to-exit gesture (YouTube Shorts / FB Reels style).
   // CRITICAL: useRef must be called BEFORE any conditional early return
   // (loading / empty state) otherwise hook count changes between renders.
+  const exitOnce = useCallback(() => {
+    const now = Date.now();
+    if (now - exitRef.current < 600) return; // double-tap exit guard
+    exitRef.current = now;
+    try {
+      const canGoBack = field(nav, "canGoBack");
+      const goBack = field(nav, "goBack");
+      if (typeof canGoBack === "function" && canGoBack() && typeof goBack === "function") goBack();
+      else navigateOf(nav, "HomeTab");
+    } catch (_) {}
+  }, [nav]);
   const exitPan = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 24 && Math.abs(g.dy) < 16,
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(finiteOf(field(g, "dx"))) > 24 && Math.abs(finiteOf(field(g, "dy"))) < 16,
     onPanResponderRelease: (_, g) => {
-      if (Math.abs(g.dx) > 70 && Math.abs(g.dy) < 50) {
-        try {
-          if (nav.canGoBack?.()) nav.goBack();
-          else nav.navigate("HomeTab");
-        } catch (_) {}
-      }
+      if (Math.abs(finiteOf(field(g, "dx"))) > 70 && Math.abs(finiteOf(field(g, "dy"))) < 50) exitOnce();
     },
   })).current;
   if (loading) {
-    return <View style={styles.center} testID="reels-screen"><ActivityIndicator color="#fff" /></View>;
+    return <View style={styles.center} testID="reels-screen" accessibilityRole="progressbar" accessibilityLabel={t("جاري التحميل…")}><ActivityIndicator color="#fff" /></View>;
   }
   if (loadError) {
     return <View style={styles.center} testID="reels-screen">
                 <Film size={48} color="rgba(255,255,255,0.6)" />
                 <Text style={styles.emptyText}>{loadError}</Text>
-                <TouchableOpacity onPress={loadItems} style={styles.postCta} testID="reels-retry-btn">
+                <TouchableOpacity onPress={loadItems} disabled={loading} accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} accessibilityState={{ disabled: loading, busy: loading }} style={styles.postCta} testID="reels-retry-btn">
                     <Text style={styles.postCtaText}>{t("إعادة المحاولة")}</Text>
                 </TouchableOpacity>
             </View>;
@@ -176,7 +274,7 @@ export default function ReelsScreen() {
     return <View style={styles.center} testID="reels-screen">
                 <Film size={48} color="rgba(255,255,255,0.6)" />
                 <Text style={styles.emptyText}>{t("لا توجد قصص بعد")}</Text>
-                <TouchableOpacity onPress={() => nav.navigate("Post")} style={styles.postCta} testID="reels-empty-post-btn">
+                <TouchableOpacity onPress={() => { const now = Date.now(); if (now - exitRef.current < 600) return; exitRef.current = now; navigateOf(nav, "Post"); }} accessibilityRole="button" accessibilityLabel={t("انشر أول ستوري")} style={styles.postCta} testID="reels-empty-post-btn">
                     <Text style={styles.postCtaText}>{t("انشر أول ستوري")}</Text>
                 </TouchableOpacity>
             </View>;
@@ -186,17 +284,18 @@ export default function ReelsScreen() {
             <StatusBar barStyle="light-content" backgroundColor="#000" />
             {/* Floating exit button — top-right, mirrors YT-Shorts × */}
             <TouchableOpacity
-              onPress={() => { try { nav.canGoBack?.() ? nav.goBack() : nav.navigate("HomeTab"); } catch (_) {} }}
+              onPress={exitOnce}
               style={styles.exitBtn}
               hitSlop={10}
               testID="reels-exit-btn"
+              accessibilityRole="button"
               accessibilityLabel={t("خروج")}
             >
               <X size={22} color="#fff" strokeWidth={3} />
             </TouchableOpacity>
             <FlatList
               data={items}
-              keyExtractor={x => x.id}
+              keyExtractor={(x, index) => idOf(field(x, "id")) || `reel-${index}`}
               pagingEnabled
               initialNumToRender={2}
               maxToRenderPerBatch={2}
@@ -216,42 +315,59 @@ export default function ReelsScreen() {
                 offset: REEL_H * index,
                 index
               })}
-              renderItem={({
-                item,
-                index
-              }) => <ReelItem item={item} height={REEL_H} width={SCREEN_W} active={index === activeIndex} muted={muted} onToggleMute={() => setMuted(m => !m)} onOpen={() => nav.navigate("ListingDetail", {
-                id: item.id
-              })} user={user} />}
+              renderItem={({ item, index }) => <ReelItem item={item} height={REEL_H} width={SCREEN_W} active={index === activeIndex} muted={muted} onToggleMute={() => setMuted(m => !m)} onOpen={() => navigateOf(nav, "ListingDetail", { id: idOf(field(item, "id")) })} user={user} />}
             />
         </View>;
 }
-function ReelItem({
-  height,
-  width,
-  item,
-  active,
-  muted,
-  onToggleMute,
-  onOpen,
-  user
-}) {
-  const { t } = useI18n();
-  const nav = useNavigation();
-  const insets = useSafeAreaInsets();
+function ReelItem(props) {
+  const height = Math.max(1, finiteOf(field(props, "height"), 640));
+  const width = Math.max(1, finiteOf(field(props, "width"), 360));
+  const item = plainCopyOf(field(props, "item"));
+  const active = field(props, "active") === true;
+  const muted = field(props, "muted") === true;
+  const onToggleMute = field(props, "onToggleMute");
+  const onOpen = field(props, "onOpen");
+  const rawUser = field(props, "user");
+  const user = rawUser && typeof rawUser === "object" && !Array.isArray(rawUser) ? plainCopyOf(rawUser) : null;
+  const itemId = idOf(field(item, "id"));
+  const title = textOf(field(item, "title"), 300);
+  const city = textOf(field(item, "city"), 100);
+  const currency = textOf(field(item, "currency"), 20);
+  const price = finiteOf(field(item, "price"), 0);
+  const seller = plainCopyOf(field(item, "seller"));
+  const sellerId = idOf(field(seller, "id"));
+  const tRaw = field(safeHookValue(useI18n), "t");
+  const t = useCallback((v) => { try { const r = typeof tRaw === "function" ? tRaw(v) : v; return typeof r === "string" && r ? r.slice(0, 500) : v; } catch (_) { return v; } }, [tRaw]);
+  const nav = safeHookValue(useNavigation);
+  const insets = recordOf(safeHookValue(useSafeAreaInsets));
+  const insetTop = Math.max(0, finiteOf(field(insets, "top"), 0));
+  const insetBottom = Math.max(0, finiteOf(field(insets, "bottom"), 0));
+  const likeRef = useRef(false);
+  const shareRef = useRef(false);
+  const openRef = useRef(0);
+  const aliveItemRef = useRef(true);
+  const [likeBusy, setLikeBusy] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+  useEffect(() => {
+    aliveItemRef.current = true;
+    return () => { aliveItemRef.current = false; };
+  }, []);
   // When the Reels screen is unfocused (user switched tab / pressed X /
   // navigated to ListingDetail) we MUST pause every active player. Owner
   // mandate: video should NEVER keep playing after leaving Reels.
   const isFocused = useIsFocused();
   const [liked, setLiked] = useState(false);
-  const [likes, setLikes] = useState(item.favorites || 0);
+  const [likes, setLikes] = useState(Math.max(0, Math.floor(finiteOf(field(item, "favorites"), 0))));
   // User-controlled pause via tap-on-video (separate from auto-pause when reel
   // scrolls off-screen). Default = playing.
   const [userPaused, setUserPaused] = useState(false);
-  const videoUrl = item.videos?.[0];
+  const rawVideos = field(item, "videos");
+  const videoUrl = Array.isArray(rawVideos) ? textOf(rawVideos[0], 2000) : "";
+  const rawImages = field(item, "images");
+  const imageUrl = Array.isArray(rawImages) ? textOf(rawImages[0], 2000) : "";
   const player = useVideoPlayer(videoUrl || null, p => {
     if (!p) return;
-    p.loop = true;
-    p.muted = false;
+    try { p.loop = true; p.muted = false; } catch (_) {}
   });
   useEffect(() => {
     if (!player || !videoUrl) return;
@@ -280,50 +396,72 @@ function ReelItem({
 
   // Tap on the video area → toggle play/pause (NOT navigate to listing).
   // Listing detail is reachable via the explicit "فتح الإعلان" CTA below.
+  const openOnce = () => {
+    if (!itemId || typeof onOpen !== "function") return;
+    const now = Date.now();
+    if (now - openRef.current < 600) return; // double-tap open guard
+    openRef.current = now;
+    try { onOpen(); } catch (_) {}
+  };
   const onTapVideo = () => {
     if (!videoUrl) {
-      // No video → keep legacy behaviour (image card opens listing).
-      onOpen?.();
+      openOnce();
       return;
     }
     setUserPaused(p => !p);
   };
 
   const onLike = async () => {
-    if (!user) { nav.navigate("Login"); return; }
+    if (likeRef.current) return; // double-tap favourite race guard
+    if (!user) { navigateOf(nav, "Login"); return; }
+    if (!itemId) return;
+    likeRef.current = true;
+    if (aliveItemRef.current) setLikeBusy(true);
     // Phase 9: POST /favorites is a toggle — trust the server's
     // favorited flag (web Reels pattern) instead of assuming local
     // state, so an already-favorited reel never inverts.
     try {
-      const { data } = await api.post(`/favorites/${item.id}`);
-      const now = !!data?.favorited;
-      setLikes(n => Math.max(0, n + (now === liked ? 0 : now ? 1 : -1)));
-      setLiked(now);
-      setFavoriteCached(user.id, item.id, now);
-    } catch (_) {}
+      const response = await api.post(`/favorites/${encodeURIComponent(itemId)}`);
+      const now = field(field(response, "data"), "favorited") === true;
+      if (aliveItemRef.current) {
+        setLikes(n => Math.max(0, finiteOf(n, 0) + (now === liked ? 0 : now ? 1 : -1)));
+        setLiked(now);
+      }
+      try { setFavoriteCached(field(user, "id"), itemId, now); } catch (_) {}
+    } catch (_) {} finally {
+      likeRef.current = false;
+      if (aliveItemRef.current) setLikeBusy(false);
+    }
   };
   const onShare = async () => {
+    if (shareRef.current || !itemId) return; // double-tap share guard
+    shareRef.current = true;
+    if (aliveItemRef.current) setShareBusy(true);
     try {
-      const url = `${SITE_URL}/listing/${item.id}`;
-      await Share.share({ message: `${item.title}\n${url}`, url });
-    } catch (_) {}
+      const base = textOf(SITE_URL, 500).replace(/\/+$/, "");
+      const url = `${base}/listing/${encodeURIComponent(itemId)}`;
+      await Share.share({ message: `${title}\n${url}`, url });
+    } catch (_) {} finally {
+      shareRef.current = false;
+      if (aliveItemRef.current) setShareBusy(false);
+    }
   };
 
-  return <TouchableOpacity activeOpacity={0.95} onPress={onTapVideo} style={[styles.reel, { width, height }]} testID={`reel-${item.id}`}>
-            {videoUrl ? <VideoView player={player} style={styles.media} contentFit="cover" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} /> : item.images?.[0] ? <Image source={{
-      uri: item.images[0]
+  return <TouchableOpacity activeOpacity={0.95} onPress={onTapVideo} style={[styles.reel, { width, height }]} testID={`reel-${itemId}`} accessibilityRole="button" accessibilityLabel={title || t("إعلان")} accessibilityState={{ disabled: !videoUrl && !itemId, selected: userPaused }}>
+            {videoUrl ? <VideoView player={player} style={styles.media} contentFit="cover" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} /> : imageUrl ? <Image source={{
+      uri: imageUrl
     }} style={styles.media} resizeMode="cover" /> : <View style={[styles.media, {
       backgroundColor: "#111"
     }]} />}
 
-            <View style={[styles.overlay, { paddingTop: Math.max(insets.top, 16) + 8, paddingBottom: Math.max(insets.bottom, 12) + 12 }]} pointerEvents="box-none">
+            <View style={[styles.overlay, { paddingTop: Math.max(insetTop, 16) + 8, paddingBottom: Math.max(insetBottom, 12) + 12 }]} pointerEvents="box-none">
                 <View style={styles.topBar}>
                     <Text style={styles.brandText}>الحراج <Text style={styles.brandAccent}>{t("بلس")}</Text></Text>
                 </View>
                 {/* Mute toggle — moved DOWN per owner directive. Sits below
                     the top bar so it never overlaps the safe-area notch
                     or the brand text. */}
-                {videoUrl && <TouchableOpacity accessibilityRole="button" accessibilityLabel={muted ? t("إلغاء الكتم") : t("كتم الصوت")} onPress={onToggleMute} hitSlop={12} style={styles.muteBtn} testID={`reel-mute-${item.id}`}>
+                {videoUrl && <TouchableOpacity accessibilityRole="button" accessibilityLabel={muted ? t("إلغاء الكتم") : t("كتم الصوت")} onPress={() => { try { if (typeof onToggleMute === "function") onToggleMute(); } catch (_) {} }} accessibilityState={{ selected: muted }} hitSlop={12} style={styles.muteBtn} testID={`reel-mute-${itemId}`}>
                     {muted ? <VolumeX size={18} color="#fff" /> : <Volume2 size={18} color="#fff" />}
                 </TouchableOpacity>}
 
@@ -333,48 +471,55 @@ function ReelItem({
 
                 {/* Side action rail — like / share / price-tag / location (mirrors web). */}
                 <View style={styles.sideRail} pointerEvents="box-none">
-                    <TouchableOpacity onPress={onLike} style={styles.sideBtn} testID={`reel-like-${item.id}`}>
+                    <TouchableOpacity onPress={onLike} disabled={likeBusy || !itemId} accessibilityRole="button" accessibilityLabel={t("إعجاب")} accessibilityState={{ disabled: likeBusy || !itemId, busy: likeBusy, selected: liked }} style={styles.sideBtn} testID={`reel-like-${itemId}`}>
                         <Heart size={26} color={liked ? "#EF4444" : "#fff"} fill={liked ? "#EF4444" : "transparent"} strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{likes}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={onShare} style={styles.sideBtn} testID={`reel-share-${item.id}`}>
+                    <TouchableOpacity onPress={onShare} disabled={shareBusy || !itemId} accessibilityRole="button" accessibilityLabel={t("شارك")} accessibilityState={{ disabled: shareBusy || !itemId, busy: shareBusy }} style={styles.sideBtn} testID={`reel-share-${itemId}`}>
                         <Share2 size={24} color="#fff" strokeWidth={2.4} />
                         <Text style={styles.sideTxt}>{t("شارك")}</Text>
                     </TouchableOpacity>
-                    {item.price ? <View style={[styles.sideBtn, styles.pricePill]}>
-                        <Text style={styles.priceChip}>{Number(item.price).toLocaleString()}</Text>
-                        <Text style={styles.sideTxt}>{item.currency || t("ر.س")}</Text>
+                    {price > 0 ? <View style={[styles.sideBtn, styles.pricePill]}>
+                        <Text style={styles.priceChip}>{numberTextOf(price)}</Text>
+                        <Text style={styles.sideTxt}>{currency || t("ر.س")}</Text>
                     </View> : null}
-                    {item.city ? <View style={styles.sideBtn}>
+                    {city ? <View style={styles.sideBtn}>
                         <MapPin size={22} color="#fff" strokeWidth={2.4} />
-                        <Text style={styles.sideTxtSmall} numberOfLines={1}>{item.city}</Text>
+                        <Text style={styles.sideTxtSmall} numberOfLines={1}>{city}</Text>
                     </View> : null}
                 </View>
 
                 <View style={styles.bottomBar}>
-                    <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
+                    <Text style={styles.title} numberOfLines={2}>{title}</Text>
                     <PriceDisplay listing={item} color="#fff" />
-                    {item.city ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><MapPin size={13} color="#fff" /><Text style={styles.meta}>{item.city}</Text></View> : null}
+                    {city ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><MapPin size={13} color="#fff" /><Text style={styles.meta}>{city}</Text></View> : null}
                     {/* Twin CTA row — Open Ad + Contact Seller — fills the bottom whitespace
                         the owner highlighted in their screenshot. */}
                     <View style={styles.ctaRow}>
-                        <TouchableOpacity style={[styles.cta, styles.ctaPrimary]} onPress={onOpen} testID={`reel-open-${item.id}`}>
+                        <TouchableOpacity style={[styles.cta, styles.ctaPrimary]} onPress={openOnce} disabled={!itemId} accessibilityRole="button" accessibilityLabel={t("عرض الإعلان")} accessibilityState={{ disabled: !itemId }} testID={`reel-open-${itemId}`}>
                             <Text style={styles.ctaText}>{t("عرض الإعلان")}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                             style={[styles.cta, styles.ctaContact]}
                             onPress={() => {
-                                if (!user) { nav.navigate("Login"); return; }
-                                if (!item.seller?.id) return;
-                                nav.navigate("Chat", {
-                                    to: item.seller.id,
-                                    listing_id: item.id,
-                                    seller_id: item.seller.id,
-                                    seller_name: item.seller.name,
+                                const now = Date.now();
+                                if (now - openRef.current < 600) return;
+                                openRef.current = now;
+                                if (!user) { navigateOf(nav, "Login"); return; }
+                                if (!sellerId || !itemId) return;
+                                navigateOf(nav, "Chat", {
+                                    to: sellerId,
+                                    listing_id: itemId,
+                                    seller_id: sellerId,
+                                    seller_name: textOf(field(seller, "name"), 200),
                                     listing: item,
                                 });
                             }}
-                            testID={`reel-contact-${item.id}`}
+                            disabled={!itemId}
+                            accessibilityRole="button"
+                            accessibilityLabel={t("تواصل مع البائع")}
+                            accessibilityState={{ disabled: !itemId }}
+                            testID={`reel-contact-${itemId}`}
                         >
                             <Text style={styles.ctaText}>{t("تواصل مع البائع")}</Text>
                         </TouchableOpacity>
@@ -425,7 +570,7 @@ const styles = StyleSheet.create({
     fontSize: 14
   },
   postCta: {
-    backgroundColor: theme.colors.primary,
+    backgroundColor: primaryColor,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 999
@@ -463,7 +608,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 6
   },
   brandAccent: {
-    color: theme.colors.primary
+    color: primaryColor
   },
   muteBtn: {
     position: "absolute",
@@ -540,7 +685,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 8
   },
   price: {
-    color: theme.colors.primary,
+    color: primaryColor,
     fontWeight: "900",
     fontSize: 22,
     lineHeight: 28,
@@ -575,10 +720,10 @@ const styles = StyleSheet.create({
     marginBottom: 8
   },
   ctaPrimary: {
-    backgroundColor: theme.colors.primary
+    backgroundColor: primaryColor
   },
   ctaContact: {
-    backgroundColor: theme.colors.accent
+    backgroundColor: accentColor
   },
   ctaText: {
     color: "#fff",

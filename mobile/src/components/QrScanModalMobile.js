@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { View, Text, TouchableOpacity, Modal, StyleSheet } from "react-native";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
@@ -89,6 +89,9 @@ function ScannerInner(props = {}) {
     const onClose = field(props, "onClose");
     const t = safeT(useI18n, 500);
     const scannedRef = useRef(false);
+    const closeRef = useRef(false);
+    const permissionRef = useRef(false);
+    const [requesting, setRequesting] = useState(false);
     let hookResult = null;
     try { hookResult = useCameraPermissions(); } catch (_) { hookResult = null; }
     let permission = null;
@@ -100,16 +103,18 @@ function ScannerInner(props = {}) {
         }
     } catch (_) { permission = null; requestPermission = null; }
     const safeClose = () => {
+        if (closeRef.current) return; // double-tap guard
+        closeRef.current = true;
         try {
             if (typeof onClose === "function") onClose();
-        } catch (_) {}
+        } catch (_) { closeRef.current = false; }
     };
     const handleScan = (event) => {
         if (scannedRef.current) return;
         const code = qrScanEventCodeOf(event);
         if (!code || typeof onCode !== "function") return;
         scannedRef.current = true;
-        try { onCode(code); } catch (_) {}
+        try { onCode(code); } catch (_) { scannedRef.current = false; }
     };
     if (!qrPermissionGrantedOf(permission)) {
         return (
@@ -117,14 +122,23 @@ function ScannerInner(props = {}) {
                 <Text style={s.body}>{t("امسح رمز QR")}</Text>
                 <TouchableOpacity style={s.btn} accessibilityRole="button" testID="qr-scan-permission-btn"
                     accessibilityLabel={t("امسح رمز QR")}
+                    disabled={requesting}
+                    accessibilityState={{ disabled: requesting, busy: requesting }}
                     onPress={() => {
                         if (typeof requestPermission !== "function") return;
+                        if (permissionRef.current) return; // re-entry guard
+                        permissionRef.current = true;
+                        setRequesting(true);
+                        const release = () => {
+                            permissionRef.current = false;
+                            setRequesting(false);
+                        };
                         try {
                             const pending = requestPermission();
-                            if (pending && typeof pending.catch === "function") {
-                                pending.catch(() => {});
-                            }
-                        } catch (_) { /* permission UI stays up */ }
+                            if (pending && typeof pending.then === "function") {
+                                pending.then(release, release);
+                            } else release();
+                        } catch (_) { release(); /* permission UI stays up */ }
                     }}>
                     <Text style={s.btnText}>{t("امسح رمز QR")}</Text>
                 </TouchableOpacity>
@@ -159,10 +173,13 @@ export default function QrScanModalMobile(props = {}) {
     const onClose = field(props, "onClose");
     const t = safeT(useI18n, 500);
     if (!qrScanVisibleOf(visible)) return null;
+    const closeRef = useRef(false);
     const safeClose = () => {
+        if (closeRef.current) return; // double-tap guard
+        closeRef.current = true;
         try {
             if (typeof onClose === "function") onClose();
-        } catch (_) {}
+        } catch (_) { closeRef.current = false; }
     };
     let camera = null;
     try {
@@ -172,7 +189,7 @@ export default function QrScanModalMobile(props = {}) {
     const CameraView = field(camera, "CameraView");
     const useCameraPermissions = field(camera, "useCameraPermissions");
     return (
-        <Modal visible animationType="slide" onRequestClose={safeClose}>
+        <Modal visible animationType="slide" onRequestClose={safeClose} accessibilityViewIsModal>
             {CameraView && (typeof CameraView === "function"
                 || (typeof CameraView === "object"))
                 && typeof useCameraPermissions === "function" ? (
@@ -194,11 +211,14 @@ export default function QrScanModalMobile(props = {}) {
     );
 }
 
+const colorOf = (key, fallback) =>
+    typeof colors?.[key] === "string" && colors[key] ? colors[key] : fallback;
+
 const s = StyleSheet.create({
     fill: { flex: 1 },
-    center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12, backgroundColor: colors.bg },
-    body: { fontSize: 14, color: colors.text, textAlign: "center" },
-    btn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 18, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-    btnText: { fontSize: 13, fontWeight: "800", color: colors.text },
+    center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12, backgroundColor: colorOf("bg", "#FFFFFF") },
+    body: { fontSize: 14, color: colorOf("text", "#0F172A"), textAlign: "center" },
+    btn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 18, borderRadius: 999, borderWidth: 1, borderColor: colorOf("border", "#E2E8F0"), backgroundColor: colorOf("surface", "#FFFFFF") },
+    btnText: { fontSize: 13, fontWeight: "800", color: colorOf("text", "#0F172A") },
     close: { position: "absolute", bottom: 32, alignSelf: "center" },
 });
