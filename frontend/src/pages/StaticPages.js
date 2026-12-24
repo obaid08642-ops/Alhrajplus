@@ -1,15 +1,63 @@
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ChevronLeft, Bell, Globe, Shield, FileText, Info, Mail, HelpCircle, Lock, Trash2, Moon, Coins } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
-import { useI18n, tr } from "@/contexts/I18nContext";
-import { useEffect, useState } from "react";
-import api from "@/lib/api";
-import { APEX_HOST, CONTACT_EMAIL, SUPPORT_EMAIL } from "@/lib/siteConfig";
+import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
+import { useTheme as rawUseTheme } from "@/contexts/ThemeContext";
+import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
+import { useEffect, useRef, useState } from "react";
+import rawApi from "@/lib/api";
+import { APEX_HOST as rawApexHost, CONTACT_EMAIL as rawContactEmail, SUPPORT_EMAIL as rawSupportEmail } from "@/lib/siteConfig";
 import NotificationsPanel from "@/components/NotificationsPanel";
 import { SessionsPanel, ResendVerificationButton } from "@/components/account/AccountPanels";
-import { toast } from "sonner";
-import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import { toast as rawToast } from "sonner";
+import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
+
+const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
+const LONE_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(LONE_RE, "").slice(0, max).replace(LONE_RE, ""); } catch (_) { return ""; } }
+function safeNum(v, max = 1e15) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 0; if (typeof v === "string" && !/^\d{1,15}(\.\d{1,4})?$/.test(v.trim())) return 0; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; } catch (_) { return 0; } }
+function safeInt(v, max = 1e9) { return Math.floor(safeNum(v, max)); }
+function numOrNull(v) { try { if (v == null) return null; const n = safeNum(v); return n > 0 ? n : null; } catch (_) { return null; } }
+function safeId(v) { try { const s = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : null; } catch (_) { return null; } }
+function safeKey(v) { try { const s = typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : ""; } catch (_) { return ""; } }
+function safeSlug(v) { try { const s = safeStr(v, 128).trim(); return s && !/[\s\/\\?#%<>"'`\u0000-\u001f]/.test(s) && s !== ".." && s !== "." && !s.startsWith(".") && !s.endsWith(".") && s !== "__proto__" && s !== "constructor" && s !== "prototype" ? s : ""; } catch (_) { return ""; } }
+function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
+function getF(o, k) { try { return isObj(o) || Array.isArray(o) ? o[k] : undefined; } catch (_) { return undefined; } }
+function safeUrl(v) { try { const s = safeStr(v, 2048).trim(); if (!s || /[\s\\]/.test(s)) return ""; if (s.startsWith("/") && !s.startsWith("//")) return safeInternalPath(s); const u = new URL(s); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password ? u.href : ""; } catch (_) { return ""; } }
+function safeInternalPath(v) { try { const s = safeStr(v, 2048).trim(); if (!s.startsWith("/") || s.startsWith("//") || /[\s\\\u0000-\u001f]/.test(s) || /%(?:2f|5c|00)/i.test(s)) return ""; let dec = s; try { dec = decodeURIComponent(s); } catch (_) { return ""; } if (dec.startsWith("//") || dec.includes("\\") || /^[a-z][a-z0-9+.-]*:/i.test(dec.slice(1))) return ""; if (/[?&](?:token|access_token|refresh_token|password|otp|code|secret)=/i.test(s)) { const u = new URL(s, "https://x.invalid"); for (const k of ["token","access_token","refresh_token","password","otp","code","secret"]) u.searchParams.delete(k); return u.pathname + u.search + u.hash; } return s; } catch (_) { return ""; } }
+function safeDateTime(v) { try { const s = safeStr(v, 64).trim(); if (!s) return null; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); const d = new Date(s); if (Number.isNaN(d.getTime())) return null; if (m) { const chk = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); if (chk.getUTCFullYear() !== +m[1] || chk.getUTCMonth() !== +m[2] - 1 || chk.getUTCDate() !== +m[3]) return null; } const y = d.getUTCFullYear(); return y >= 2000 && y <= 2100 ? d.toISOString() : null; } catch (_) { return null; } }
+function safeCountry(v) { try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return /^[A-Z]{2}$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeLang(v) { try { const s = typeof v === "string" ? v.trim() : ""; return /^[a-z]{2}(-[A-Za-z]{2})?$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function safeCurrency(v) { try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return /^[A-Z]{3}$/.test(s) ? s : ""; } catch (_) { return ""; } }
+function redact(s) { return s.replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]").replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g, "[redacted]").replace(/\b(token|access_token|refresh_token|password|secret|otp|code)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]").replace(/\b[A-Za-z0-9+/=_-]{40,}\b/g, "[redacted]"); }
+function safeError(v, max = 500) { try { return redact(safeStr(typeof v === "string" ? v : "", max)).trim(); } catch (_) { return ""; } }
+function errorDetail(e) { try { const d = getF(getF(getF(e, "response"), "data"), "detail"); if (typeof d === "string") return safeError(d); if (Array.isArray(d)) return safeError(d.map((x) => safeStr(getF(x, "msg") || getF(x, "message") || (typeof x === "string" ? x : ""), 200)).filter(Boolean).join(" ")); return ""; } catch (_) { return ""; } }
+function safePrimitives(raw, maxStr = 500) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 100)) { if (k === "__proto__" || k === "constructor" || k === "prototype" || /token|password|secret|otp/i.test(k)) continue; try { const v = raw[k]; if (typeof v === "string") out[k] = safeStr(v, maxStr); else if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean" || v === null) out[k] = v; } catch (_) {} } } catch (_) {} return out; }
+function safeDeep(v, depth = 0) { try { if (typeof v === "string") return safeStr(v, 1000); if (typeof v === "number") return Number.isFinite(v) ? Math.max(-1e15, Math.min(v, 1e15)) : 0; if (typeof v === "boolean" || v === null) return v; if (depth >= 4) return null; if (Array.isArray(v)) { const out = []; for (const it of v.slice(0, 100)) { try { out.push(safeDeep(it, depth + 1)); } catch (_) { out.push(null); } } return out; } if (isObj(v)) { const out = {}; for (const k of Object.keys(v).slice(0, 100)) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(k) || k === "__proto__" || k === "constructor" || k === "prototype" || /token|password|secret/i.test(k)) continue; try { out[k] = safeDeep(v[k], depth + 1); } catch (_) {} } return out; } return null; } catch (_) { return null; } }
+function cleanList(raw, cleaner, cap = 200) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, cap)) { let c = null; try { c = cleaner(it); } catch (_) { c = null; } const key = c && (c.id || c.key || c.code); if (c && key && !seen.has(key)) { seen.add(key); out.push(c); } } return out; }
+function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
+function safeApiPath(v) { try { const s = safeStr(v, 2048).trim(); if (!s.startsWith("/") || s.startsWith("//") || /[\s\\\u0000-\u001f]/.test(s) || /%(?:2e|2f|5c|00)/i.test(s)) return ""; if (s.split(/[/?#]/).some((seg) => seg === ".." || seg === ".")) return ""; return s; } catch (_) { return ""; } }
+function safeParams(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 50)) { if (!/^[A-Za-z0-9_.\[\]-]{1,64}$/.test(k) || k === "__proto__" || k === "constructor" || k === "prototype") continue; try { const v = raw[k]; if (typeof v === "string") { const s = safeStr(v, 512); if (s) out[k] = s; } else if (typeof v === "number" && Number.isFinite(v)) out[k] = v; else if (typeof v === "boolean") out[k] = v; } catch (_) {} } } catch (_) {} return out; }
+function safeBody(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 50)) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(k) || k === "__proto__" || k === "constructor" || k === "prototype") continue; try { const v = raw[k]; if (typeof v === "string") out[k] = /password|token|code|secret/i.test(k) ? v.slice(0, 8192) : safeStr(v, 8192); else if (typeof v === "number" && Number.isFinite(v)) out[k] = v; else if (typeof v === "boolean" || v === null) out[k] = v; } catch (_) {} } } catch (_) {} return out; }
+function wrapApi(rawApi) { const call = (method) => (path, a, b) => { const p = safeApiPath(path); if (!p) return Promise.reject(new Error("bad path")); const isPost = method === "post"; const body = isPost ? safeBody(a) : undefined; const opts = isPost ? b : a; const safeOpts = isObj(opts) ? { ...safePrimitives(opts), params: safeParams(getF(opts, "params")) } : undefined; return Promise.resolve().then(() => isPost ? rawApi.post(p, body, safeOpts) : rawApi.get(p, safeOpts)).then((res) => { let data = null; try { data = getF(res, "data"); } catch (_) { data = null; } return { data }; }); }; return { get: call("get"), post: call("post") }; }
+
+const api = wrapApi(rawApi);
+function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 4000) : safeStr(v, 4000); } catch (_) { return safeStr(v, 4000); } }
+const toast = { error: (m) => { try { rawToast.error(safeError(m) || tr("تعذر إرسال الطلب")); } catch (_) {} }, success: (m) => { try { rawToast.success(safeStr(m, 500)); } catch (_) {} } };
+async function confirmDialog(msg) { try { return (await rawConfirmDialog(safeStr(msg, 1000))) === true; } catch (_) { return false; } }
+async function promptDialog(msg) { try { const r = await rawPromptDialog(safeStr(msg, 1000)); return typeof r === "string" ? safeStr(r, 1000) : null; } catch (_) { return null; } }
+function safeEmail(v) { const e = safeStr(v, 254).trim(); return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(e) ? e : ""; }
+const CONTACT_EMAIL = safeEmail(rawContactEmail);
+const SUPPORT_EMAIL = safeEmail(rawSupportEmail);
+const APEX_HOST = (() => { const h = safeStr(rawApexHost, 253).trim().toLowerCase(); return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h) ? h : ""; })();
+const LANGS = ["auto", "ar", "en", "ur", "hi", "bn", "fr"];
+function useI18n() { let r = {}; try { r = rawUseI18n(); } catch (_) { r = {}; } if (!isObj(r)) r = {}; let available = []; try { available = Array.isArray(r.available) ? [...new Set(r.available.filter((l) => LANGS.includes(l)))] : []; } catch (_) { available = []; } if (!available.length) available = LANGS.slice(); return { t: (k) => { try { const v = typeof r.t === "function" ? r.t(safeKey(k)) : ""; return typeof v === "string" ? safeStr(v, 500) : safeKey(k); } catch (_) { return safeKey(k); } }, tr, lang: LANGS.includes(getF(r, "lang")) ? r.lang : "ar", available, isAutoLanguage: getF(r, "isAutoLanguage") === true, setLang: (l) => { try { if (LANGS.includes(l) && typeof r.setLang === "function") r.setLang(l); } catch (_) {} } }; }
+function useAuth() { let r = {}; try { r = rawUseAuth(); } catch (_) { r = {}; } if (!isObj(r)) r = {}; const u = getF(r, "user"); return { user: isObj(u) ? safePrimitives(u) : null, logout: () => { try { if (typeof r.logout === "function") return r.logout(); } catch (_) {} return undefined; } }; }
+function useTheme() { let r = {}; try { r = rawUseTheme(); } catch (_) { r = {}; } if (!isObj(r)) r = {}; return { themeMode: ["system", "light", "dark"].includes(getF(r, "themeMode")) ? r.themeMode : "system", isDark: getF(r, "isDark") === true, setThemeMode: (m) => { try { if (["system", "light", "dark"].includes(m) && typeof r.setThemeMode === "function") r.setThemeMode(m); } catch (_) {} } }; }
+function cleanMfaStatus(data) { if (!isObj(data)) return null; const rem = getF(data, "recovery_codes_remaining"); return { enabled: getF(data, "enabled") === true, recovery_codes_remaining: rem == null ? null : safeInt(rem, 1000) }; }
+function cleanRecoveryCodes(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const c of arr.slice(0, 20)) { const code = safeStr(c, 64).trim(); if (/^[A-Za-z0-9-]{4,64}$/.test(code) && !seen.has(code)) { seen.add(code); out.push(code); } } return out; }
+function cleanMfaSetup(data) { if (!isObj(data)) return null; const secret = safeStr(getF(data, "secret"), 128).trim(); const codes = cleanRecoveryCodes(getF(data, "recovery_codes")); return { secret: /^[A-Za-z2-7= -]{8,128}$/.test(secret) ? secret : "", recovery_codes: codes.length ? codes : undefined, done: getF(data, "done") === true }; }
+function mfaError(e, fallback) { return errorDetail(e) || fallback; }
+function cleanSections(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const sec of arr.slice(0, 50)) { try { if (!Array.isArray(sec)) continue; const heading = safeStr(sec[0], 300); const body = safeStr(sec[1], 4000); if (heading && body && !seen.has(heading)) { seen.add(heading); out.push([heading, body]); } } catch (_) {} } return out; }
 
 function MfaSecurityPanel() {
     const { tr } = useI18n();
@@ -18,13 +66,20 @@ function MfaSecurityPanel() {
     const [code, setCode] = useState("");
     const [notice, setNotice] = useState("");
     const [busy, setBusy] = useState(false);
-    const refresh = async () => { try { const { data } = await api.get("/auth/mfa/status"); setStatus(data); } catch { setStatus(null); } };
-    useEffect(() => { refresh(); }, []);
-    const enroll = async () => { setBusy(true); setNotice(""); try { const { data } = await api.post("/auth/mfa/enroll"); setSetup(data); } catch (e) { setNotice(e.response?.data?.detail || tr("تعذر بدء التحقق الثنائي")); } finally { setBusy(false); } };
-    const verify = async () => { setBusy(true); setNotice(""); try { const { data } = await api.post("/auth/mfa/enroll/verify", { code }); setSetup({ ...setup, recovery_codes: data.recovery_codes, done: true }); setCode(""); await refresh(); } catch (e) { setNotice(e.response?.data?.detail || tr("رمز التحقق غير صحيح")); } finally { setBusy(false); } };
-    const regenerate = async () => { setBusy(true); setNotice(""); try { const { data } = await api.post("/auth/mfa/recovery-codes", { code }); setSetup({ recovery_codes: data.recovery_codes, done: true }); setCode(""); await refresh(); setNotice(tr("تم إنشاء رموز استرداد جديدة")); } catch (e) { setNotice(e.response?.data?.detail || tr("أدخل رمز التحقق الحالي")); } finally { setBusy(false); } };
-    const disable = async () => { setBusy(true); setNotice(""); try { await api.post("/auth/mfa/disable", { code }); setCode(""); setSetup(null); await refresh(); setNotice(tr("تم تعطيل التحقق الثنائي. سجّل الدخول مرة أخرى.")); } catch (e) { setNotice(e.response?.data?.detail || tr("رمز التحقق غير صحيح")); } finally { setBusy(false); } };
-    return <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 mb-3" data-testid="mfa-security-panel"><div className="flex items-center gap-3 mb-2"><Shield className="w-5 h-5 text-[var(--primary)]" /><div><h2 className="font-arabic font-bold text-sm text-[var(--text)]">{tr("التحقق بخطوتين")}</h2><p className="text-xs text-[var(--text-muted)] font-arabic-body">{status?.enabled ? tr("مفعّل لحماية تسجيل الدخول") : tr("أضف تطبيق مصادقة لحماية حسابك")}</p></div></div>{notice && <p className="text-xs text-[var(--danger)] mb-2">{notice}</p>}{setup?.recovery_codes ? <div className="rounded-xl bg-[var(--warning)]/10 p-3 text-xs text-[var(--text)]"><b>{tr("احفظ رموز الاسترداد الآن؛ لن تظهر مرة أخرى.")}</b><p className="mt-2 break-all font-mono">{setup.recovery_codes.join(" · ")}</p></div> : setup ? <div className="space-y-2"><p className="text-xs text-[var(--text-muted)]">{tr("أضف هذا المفتاح في تطبيق المصادقة ثم أدخل الرمز:")}</p><code className="block break-all rounded-lg bg-[var(--surface-elevated)] p-2 text-xs">{setup.secret}</code><input aria-label={tr("رمز من 6 أرقام")} value={code} onChange={(e) => setCode(e.target.value)} placeholder={tr("رمز من 6 أرقام")} className="w-full rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm" /><button disabled={busy} onClick={verify} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-xl text-xs font-bold">{tr("تأكيد وتفعيل")}</button></div> : status?.enabled ? <><div className="flex gap-2"><input aria-label={tr("رمز للتحكم بالحماية")} value={code} onChange={(e) => setCode(e.target.value)} placeholder={tr("رمز للتحكم بالحماية")} className="flex-1 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm" /><button disabled={busy} onClick={regenerate} className="border border-[var(--border)] px-3 rounded-xl text-xs font-bold text-[var(--text)]" data-testid="mfa-regenerate-recovery">{tr("إنشاء رموز جديدة")}</button><button disabled={busy} onClick={disable} className="text-red-600 border border-red-500/40 px-3 rounded-xl text-xs font-bold">{tr("تعطيل")}</button></div><p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-2" data-testid="mfa-recovery-remaining">{tr("رموز الاسترداد المتبقية")}: {status.recovery_codes_remaining ?? "—"}</p></> : <button disabled={busy} onClick={enroll} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-xl text-xs font-bold">{tr("تفعيل التحقق بخطوتين")}</button>}</section>;
+    const busyRef = useRef(false);
+    const safeStatus = cleanMfaStatus(status);
+    const safeSetup = cleanMfaSetup(setup);
+    const safeCode = safeStr(code, 64);
+    const safeNotice = safeError(notice);
+    const safeBusy = busy === true;
+    const refresh = async () => { try { const { data } = await api.get("/auth/mfa/status"); setStatus(cleanMfaStatus(data)); } catch { setStatus(null); } };
+    useEffect(() => { let cancelled = false; api.get("/auth/mfa/status").then(({ data }) => { if (!cancelled) setStatus(cleanMfaStatus(data)); }).catch(() => { if (!cancelled) setStatus(null); }); return () => { cancelled = true; }; }, []);
+    const guard = async (fn) => { if (busyRef.current) return; busyRef.current = true; setBusy(true); setNotice(""); try { await fn(); } finally { busyRef.current = false; setBusy(false); } };
+    const enroll = () => guard(async () => { try { const { data } = await api.post("/auth/mfa/enroll"); const clean = cleanMfaSetup(data); if (clean && clean.secret) setSetup(clean); else setNotice(tr("تعذر بدء التحقق الثنائي")); } catch (e) { setNotice(mfaError(e, tr("تعذر بدء التحقق الثنائي"))); } });
+    const verify = () => guard(async () => { try { const { data } = await api.post("/auth/mfa/enroll/verify", { code: safeCode.trim() }); setSetup(cleanMfaSetup({ recovery_codes: getF(data, "recovery_codes"), done: true })); setCode(""); await refresh(); } catch (e) { setNotice(mfaError(e, tr("رمز التحقق غير صحيح"))); } });
+    const regenerate = () => guard(async () => { try { const { data } = await api.post("/auth/mfa/recovery-codes", { code: safeCode.trim() }); setSetup(cleanMfaSetup({ recovery_codes: getF(data, "recovery_codes"), done: true })); setCode(""); await refresh(); setNotice(tr("تم إنشاء رموز استرداد جديدة")); } catch (e) { setNotice(mfaError(e, tr("أدخل رمز التحقق الحالي"))); } });
+    const disable = () => guard(async () => { try { await api.post("/auth/mfa/disable", { code: safeCode.trim() }); setCode(""); setSetup(null); await refresh(); setNotice(tr("تم تعطيل التحقق الثنائي. سجّل الدخول مرة أخرى.")); } catch (e) { setNotice(mfaError(e, tr("رمز التحقق غير صحيح"))); } });
+    return <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 mb-3" data-testid="mfa-security-panel"><div className="flex items-center gap-3 mb-2"><Shield className="w-5 h-5 text-[var(--primary)]" /><div><h2 className="font-arabic font-bold text-sm text-[var(--text)]">{tr("التحقق بخطوتين")}</h2><p className="text-xs text-[var(--text-muted)] font-arabic-body">{safeStatus?.enabled ? tr("مفعّل لحماية تسجيل الدخول") : tr("أضف تطبيق مصادقة لحماية حسابك")}</p></div></div>{safeNotice && <p className="text-xs text-[var(--danger)] mb-2">{safeNotice}</p>}{safeSetup?.recovery_codes ? <div className="rounded-xl bg-[var(--warning)]/10 p-3 text-xs text-[var(--text)]"><b>{tr("احفظ رموز الاسترداد الآن؛ لن تظهر مرة أخرى.")}</b><p className="mt-2 break-all font-mono">{safeSetup.recovery_codes.join(" · ")}</p></div> : safeSetup ? <div className="space-y-2"><p className="text-xs text-[var(--text-muted)]">{tr("أضف هذا المفتاح في تطبيق المصادقة ثم أدخل الرمز:")}</p><code className="block break-all rounded-lg bg-[var(--surface-elevated)] p-2 text-xs">{safeSetup.secret}</code><input aria-label={tr("رمز من 6 أرقام")} value={safeCode} onChange={(e) => setCode(safeStr(e.target.value, 64))} name="one-time-code" autoComplete="one-time-code" inputMode="numeric" maxLength={64} placeholder={tr("رمز من 6 أرقام")} className="w-full rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm" /><button disabled={safeBusy} onClick={verify} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-xl text-xs font-bold">{tr("تأكيد وتفعيل")}</button></div> : safeStatus?.enabled ? <><div className="flex gap-2"><input aria-label={tr("رمز للتحكم بالحماية")} value={safeCode} onChange={(e) => setCode(safeStr(e.target.value, 64))} name="one-time-code" autoComplete="one-time-code" inputMode="numeric" maxLength={64} placeholder={tr("رمز للتحكم بالحماية")} className="flex-1 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] px-3 py-2 text-sm" /><button disabled={safeBusy} onClick={regenerate} className="border border-[var(--border)] px-3 rounded-xl text-xs font-bold text-[var(--text)]" data-testid="mfa-regenerate-recovery">{tr("إنشاء رموز جديدة")}</button><button disabled={safeBusy} onClick={disable} className="text-red-600 border border-red-500/40 px-3 rounded-xl text-xs font-bold">{tr("تعطيل")}</button></div><p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-2" data-testid="mfa-recovery-remaining">{tr("رموز الاسترداد المتبقية")}: {safeStatus.recovery_codes_remaining ?? "—"}</p></> : <button disabled={safeBusy} onClick={enroll} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-xl text-xs font-bold">{tr("تفعيل التحقق بخطوتين")}</button>}</section>;
 }
 
 export function SettingsPage() {
@@ -41,7 +96,7 @@ export function SettingsPage() {
         hi: "हिन्दी",
         bn: "বাংলা",
         fr: "Français",
-    })[code] || code;
+    })[LANGS.includes(code) ? code : ""] || safeStr(code, 20);
 
     const items = [
         { icon: Lock, label: tr("الأمان والخصوصية"), to: "/settings?security=mfa", desc: tr("كلمة المرور، حذف الحساب، البيانات") },
@@ -53,12 +108,16 @@ export function SettingsPage() {
         { icon: Info, label: tr("عن التطبيق"), to: "/about" },
     ];
 
+    const deleteRef = useRef(false);
     const deleteAccount = async () => {
+        if (deleteRef.current || !user) return;
         if (!await confirmDialog(tr("سيتم تعطيل حسابك. هل أنت متأكد؟"))) return;
+        if (deleteRef.current) return;
+        deleteRef.current = true;
         try {
             await api.post("/auth/request-account-deletion");
             toast.success(tr("تم استلام طلب حذف الحساب. سيتم مراجعته من قبل الإدارة خلال 48 ساعة."));
-        } catch (_) { toast.error(tr("تعذر إرسال الطلب")); }
+        } catch (_) { toast.error(tr("تعذر إرسال الطلب")); } finally { deleteRef.current = false; }
     };
 
     return (
@@ -119,10 +178,11 @@ export function SettingsPage() {
 }
 
 export function StaticPage({ title, children }) {
+    const safeTitle = safeStr(title, 300);
     return (
         <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-24">
             <Link to="/profile" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary)] font-arabic-body inline-flex items-center gap-1 mb-3"><ArrowLeft className="w-4 h-4" />{tr(" العودة")}</Link>
-            <h1 className="font-arabic font-black text-2xl sm:text-3xl text-[var(--text)] mb-5">{title}</h1>
+            <h1 className="font-arabic font-black text-2xl sm:text-3xl text-[var(--text)] mb-5">{safeTitle}</h1>
             <div className="bg-[var(--surface)] rounded-3xl p-6 border border-[var(--border)] font-arabic-body text-sm text-[var(--text)] leading-relaxed space-y-4">
                 {children}
             </div>
@@ -131,7 +191,7 @@ export function StaticPage({ title, children }) {
 }
 
 function LegalSections({ sections }) {
-    return sections.map(([heading, body]) => (
+    return cleanSections(sections).map(([heading, body]) => (
         <section key={heading}>
             <h2 className="font-arabic font-bold text-base text-[var(--text)]">{heading}</h2>
             <p className="mt-1">{body}</p>
@@ -258,12 +318,18 @@ export function ContactPage() {
     const [form, setForm] = useState({ subject: "", message: "" });
     const [busy, setBusy] = useState(false);
     const [ok, setOk] = useState(false);
+    const busyRef = useRef(false);
+    const safeForm = { subject: safeStr(getF(form, "subject"), 200), message: safeStr(getF(form, "message"), 5000) };
+    const safeBusy = busy === true; const safeOk = ok === true;
     const submit = async (e) => {
-        e.preventDefault(); setBusy(true);
+        try { e.preventDefault(); } catch (_) {}
+        if (busyRef.current) return;
+        busyRef.current = true;
+        setBusy(true);
         try {
-            await api.post("/contact", form);
+            await api.post("/contact", { subject: safeForm.subject.trim(), message: safeForm.message.trim() });
             setOk(true); setForm({ subject: "", message: "" });
-        } catch (_) {} finally { setBusy(false); }
+        } catch (_) { toast.error(tr("تعذر إرسال الطلب")); } finally { busyRef.current = false; setBusy(false); }
     };
     return (
         <StaticPage title={tr("تواصل معنا")}>
@@ -272,14 +338,14 @@ export function ContactPage() {
             <p className="flex items-center gap-1.5"><Mail className="w-4 h-4" /> {SUPPORT_EMAIL}</p>
             <p>{tr("🌐 الموقع: alhraj.online").replace("alhraj.online", APEX_HOST)}</p>
             <p>{tr("💬 آلية التواصل: عند إرسال هذا النموذج تصلنا رسالتك على لوحة الإدارة وسيتم الرد على بريدك الإلكتروني خلال 24-48 ساعة. تأكد من إدخال بريد إلكتروني صحيح.")}</p>
-            {ok ? (
+            {safeOk ? (
                 <div className="bg-[var(--success)]/10 text-[var(--success)] rounded-xl p-3 font-bold">{tr("✅ تم استلام رسالتك. سنرد عليك قريباً.")}</div>
             ) : (
                 <form onSubmit={submit} className="space-y-3">
-                    <input aria-label={tr("الموضوع")} data-testid="contact-subject" required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder={tr("الموضوع")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
-                    <textarea aria-label={tr("اكتب رسالتك...")} data-testid="contact-message" required rows={5} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} placeholder={tr("اكتب رسالتك...")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]"></textarea>
-                    <button data-testid="contact-send" disabled={busy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-bold text-sm font-arabic disabled:opacity-50">
-                        {busy ? tr("جاري الإرسال...") : tr("إرسال")}
+                    <input aria-label={tr("الموضوع")} data-testid="contact-subject" required value={safeForm.subject} onChange={(e) => setForm({ ...safeForm, subject: safeStr(e.target.value, 200) })} maxLength={200} placeholder={tr("الموضوع")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
+                    <textarea aria-label={tr("اكتب رسالتك...")} data-testid="contact-message" required rows={5} value={safeForm.message} onChange={(e) => setForm({ ...safeForm, message: safeStr(e.target.value, 5000) })} maxLength={5000} placeholder={tr("اكتب رسالتك...")} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]"></textarea>
+                    <button data-testid="contact-send" disabled={safeBusy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-bold text-sm font-arabic disabled:opacity-50">
+                        {safeBusy ? tr("جاري الإرسال...") : tr("إرسال")}
                     </button>
                 </form>
             )}
