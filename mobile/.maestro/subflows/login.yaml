@@ -1,6 +1,24 @@
 appId: com.harajplus.app
 ---
 # Subflow: sign in with env credentials (E2E_EMAIL / E2E_PASSWORD).
+# Staging prerequisites: disposable account, email verified, MFA OFF
+# (an MFA challenge never reaches tab-HomeTab), backend = staging.
+# Cold-start contract (same as flow 04, run 49416215425): launchApp
+# clearState + wait for home BEFORE openLink, otherwise the deep link
+# is lost while the auth gate / NavigationContainer is not mounted
+# and mobile-login-email never appears. clearState also drops any
+# session left by the previous flow, so every auth flow starts from
+# the same guest state instead of inheriting a logged-in account
+# (whose login screen may redirect away from the email field).
+# clearKeychain: iOS keychain survives clearState; a SecureStore
+# token there would resurrect the previous session on iOS only.
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
 - openLink: harajplus://login
 - extendedWaitUntil:
     visible:

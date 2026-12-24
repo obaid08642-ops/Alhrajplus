@@ -86,6 +86,7 @@ export default function NotificationsPanel() {
     const [busy, setBusy] = useState(false);
     const [prefs, setPrefs] = useState(null);
     const [msg, setMsg] = useState("");
+    const [prefsState, setPrefsState] = useState("loading"); // loading | ready | error
     const busyRef = useRef(false);
     const togglingRef = useRef(new Set());
     const mountedRef = useRef(true);
@@ -106,13 +107,25 @@ export default function NotificationsPanel() {
     useEffect(() => {
         let cancelled = false;
         if (supported) refreshStatus(() => cancelled);
+        loadPrefs(() => cancelled);
+        return () => { cancelled = true; };
+    }, [supported]);
+
+    // A failed prefs load used to leave prefs=null forever: the whole
+    // per-type section silently vanished with no error and no retry.
+    const loadPrefs = (isCancelled) => {
+        if (!isCancelled?.()) setPrefsState("loading");
         let pending;
         try { pending = api.get("/push/preferences"); } catch (_) { pending = null; }
         Promise.resolve(pending)
-            .then((res) => { if (!cancelled) setPrefs(normalizePrefs(res?.data)); })
-            .catch(() => {});
-        return () => { cancelled = true; };
-    }, [supported]);
+            .then((res) => {
+                if (isCancelled?.()) return;
+                const next = normalizePrefs(res?.data);
+                if (next) { setPrefs(next); setPrefsState("ready"); }
+                else setPrefsState("error");
+            })
+            .catch(() => { if (!isCancelled?.()) setPrefsState("error"); });
+    };
 
     const enable = async () => {
         if (busyRef.current) return;
@@ -236,11 +249,20 @@ export default function NotificationsPanel() {
             </div>
 
             {/* Per-type prefs */}
+            {prefsState === "loading" && !prefs && (
+                <div role="status" className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("جاري التحميل...")}</div>
+            )}
+            {prefsState === "error" && !prefs && (
+                <div role="alert" className="flex items-center justify-between gap-3 text-xs font-arabic-body text-[var(--text-muted)]">
+                    <span>{tr("تعذر حفظ التفضيل — حاول مجدداً")}</span>
+                    <button type="button" data-testid="prefs-retry" onClick={() => loadPrefs()} className="min-h-12 px-4 rounded-full border border-[var(--border)] font-bold text-[var(--text)]">{tr("حاول مجدداً")}</button>
+                </div>
+            )}
             {prefs && (
                 <div className="space-y-1.5">
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body mb-2">{tr("اختر أنواع الإشعارات التي تريد استلامها:")}</div>
                     {PREF_KEYS.map((p) => (
-                        <label key={p.key} data-testid={`pref-${p.key}`} className="flex min-h-12 items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-[var(--surface-elevated)] cursor-pointer">
+                        <div key={p.key} data-testid={`pref-${p.key}`} className="flex min-h-12 items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-[var(--surface-elevated)] cursor-pointer">
                             <span className="font-arabic-body text-sm text-[var(--text)]">{tr(p.label)}</span>
                             <button
                                 type="button"
@@ -252,7 +274,7 @@ export default function NotificationsPanel() {
                                     <span className={`absolute top-0.5 ${prefs[p.key] ? "start-0.5" : "start-[22px]"} h-5 w-5 rounded-full bg-white shadow transition-all`}></span>
                                 </span>
                             </button>
-                        </label>
+                        </div>
                     ))}
                 </div>
             )}

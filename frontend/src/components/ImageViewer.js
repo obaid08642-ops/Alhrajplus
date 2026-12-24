@@ -1,11 +1,23 @@
 import { useState, useEffect, useRef } from "react";
 import { X, ZoomIn, ZoomOut, ChevronLeft, ChevronRight } from "lucide-react";
 import { tr } from "@/contexts/I18nContext";
+import useFocusTrap from "../hooks/useFocusTrap";
 
-const clampZoom = (z, max = 4) => (Number.isFinite(z) ? Math.min(Math.max(z, 1), max) : 1);
+const MAX_ZOOM = 5;
+const clampZoom = (z, max = MAX_ZOOM) => (Number.isFinite(z) ? Math.min(Math.max(z, 1), max) : 1);
 const finiteOr0 = (n) => (Number.isFinite(n) ? n : 0);
 
-export default function ImageViewer({ images = [], initialIndex = 0, onClose, alt = "" }) {
+// Same mount contract as CountryPicker: useFocusTrap captures its root
+// on mount, so the dialog subtree must mount only when there is an
+// image to show (a viewer mounted empty, then filled, would otherwise
+// never trap focus).
+export default function ImageViewer(props) {
+    const images = props && Array.isArray(props.images) ? props.images : [];
+    if (!images.some((src) => typeof src === "string" && src.trim())) return null;
+    return <ImageViewerDialog {...props} />;
+}
+
+function ImageViewerDialog({ images = [], initialIndex = 0, onClose, alt = "" }) {
     // Malformed-prop guards: a non-array images (string/object from a bad
     // API payload) crashed on the thumbnail map, object/blank entries
     // rendered src="[object Object]"/broken thumbs, a fractional
@@ -16,7 +28,7 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
     const safeImages = Array.isArray(images)
         ? images.filter((src) => typeof src === "string" && src.trim())
         : [];
-    const safeAlt = typeof alt === "string" ? alt : "";
+    const safeAlt = typeof alt === "string" ? alt.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").slice(0, 200) : "";
     const safeOnClose = typeof onClose === "function" ? onClose : undefined;
     const [idx, setIdx] = useState(initialIndex);
     const [zoom, setZoom] = useState(1);
@@ -25,22 +37,28 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
     const swipeRef = useRef({ sx: 0, sy: 0, time: 0, started: false });
     const pinchRef = useRef({ dist: 0, startZoom: 1 });
     const lastTapRef = useRef(0);
+    const dialogRef = useFocusTrap();
 
     const next = () => { if (safeImages.length) setIdx((i) => (Math.floor(finiteOr0(i)) + 1) % safeImages.length); };
     const prev = () => { if (safeImages.length) setIdx((i) => (Math.floor(finiteOr0(i)) - 1 + safeImages.length) % safeImages.length); };
     // Clamp for render: initialIndex may be out of range / NaN, or images may
     // shrink while open — images[idx] would be undefined and counter wrong.
     const safeIdx = safeImages.length ? Math.min(Math.max(Math.floor(finiteOr0(idx)), 0), safeImages.length - 1) : 0;
-    const safeZoom = clampZoom(zoom, 5);
-    const safeOffset = { x: finiteOr0(offset?.x), y: finiteOr0(offset?.y) };
+    const safeZoom = clampZoom(zoom);
+    // Bound pan so a long drag cannot lose the image entirely off-screen.
+    const panLimit = 1200 * Math.max(0, safeZoom - 1);
+    const safeOffset = {
+        x: Math.min(Math.max(finiteOr0(offset?.x), -panLimit), panLimit),
+        y: Math.min(Math.max(finiteOr0(offset?.y), -panLimit), panLimit),
+    };
 
     useEffect(() => {
         const onKey = (e) => {
             if (e.key === "Escape") safeOnClose?.();
             if (e.key === "ArrowLeft") next();
             if (e.key === "ArrowRight") prev();
-            if (e.key === "+" || e.key === "=") setZoom((z) => clampZoom(clampZoom(z, 5) + 0.5));
-            if (e.key === "-") setZoom((z) => clampZoom(clampZoom(z, 5) - 0.5));
+            if (e.key === "+" || e.key === "=") setZoom((z) => clampZoom(clampZoom(z) + 0.5));
+            if (e.key === "-") setZoom((z) => clampZoom(clampZoom(z) - 0.5));
         };
         window.addEventListener("keydown", onKey);
         const prevOverflow = document.body.style.overflow;
@@ -55,7 +73,7 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
         e.preventDefault();
         if (!Number.isFinite(e.deltaY)) return;
         const delta = e.deltaY > 0 ? -0.2 : 0.2;
-        setZoom((z) => clampZoom(clampZoom(z, 5) + delta));
+        setZoom((z) => clampZoom(clampZoom(z) + delta));
     };
 
     // ----- Mouse drag (when zoomed) -----
@@ -86,7 +104,7 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
         // Double-tap detection
         const now = Date.now();
         if (lastTapRef.current && now - lastTapRef.current < 300) {
-            setZoom((z) => (clampZoom(z, 5) > 1 ? 1 : 2.5));
+            setZoom((z) => (clampZoom(z) > 1 ? 1 : 2.5));
             setOffset({ x: 0, y: 0 });
             lastTapRef.current = 0;
             swipeRef.current.started = false;
@@ -106,7 +124,7 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
             const dy = e.touches[0].clientY - e.touches[1].clientY;
             const newDist = Math.hypot(dx, dy);
             const scale = newDist / pinchRef.current.dist;
-            setZoom(() => clampZoom(pinchRef.current.startZoom * scale, 5));
+            setZoom(() => clampZoom(pinchRef.current.startZoom * scale));
             return;
         }
         const t = e.touches[0];
@@ -138,7 +156,7 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
     const showNav = safeImages.length > 1;
 
     return (
-        <div className="fixed inset-0 z-[100] bg-black/95 flex items-center justify-center" data-testid="image-viewer-overlay" role="dialog" aria-modal="true" aria-label={tr("عارض الصور")}>
+        <div ref={dialogRef} className="fixed inset-0 z-[100] bg-black/95 flex items-center justify-center" data-testid="image-viewer-overlay" role="dialog" aria-modal="true" aria-label={tr("عارض الصور")}>
             <button type="button" data-testid="iv-close" onClick={safeOnClose} aria-label={tr("إغلاق")} className="absolute top-3 end-3 w-14 h-14 rounded-full bg-red-500/95 hover:bg-red-500 shadow-2xl text-white flex items-center justify-center z-[110] border-2 border-white/40"><X className="w-7 h-7" /></button>
 
             <div className="absolute top-5 start-4 bg-white/15 backdrop-blur text-white rounded-full px-4 py-1.5 text-sm font-bold font-arabic-body shadow-lg z-[105]">
@@ -146,9 +164,9 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose, al
             </div>
 
             <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex gap-2 items-center bg-white/15 backdrop-blur rounded-full p-1.5 z-[105] shadow-lg">
-                <button type="button" data-testid="iv-zoom-out" aria-label={tr("تصغير الصورة")} onClick={() => setZoom((z) => clampZoom(clampZoom(z, 5) - 0.5))} className="w-10 h-10 rounded-full text-white hover:bg-white/25 flex items-center justify-center"><ZoomOut className="w-5 h-5" /></button>
+                <button type="button" data-testid="iv-zoom-out" aria-label={tr("تصغير الصورة")} disabled={safeZoom <= 1} onClick={() => setZoom((z) => clampZoom(clampZoom(z) - 0.5))} className="w-12 h-12 rounded-full text-white hover:bg-white/25 disabled:opacity-40 flex items-center justify-center"><ZoomOut className="w-5 h-5" /></button>
                 <span className="text-white text-xs font-bold font-mono px-2 min-w-[3em] text-center">{Math.round(safeZoom * 100)}%</span>
-                <button type="button" data-testid="iv-zoom-in" aria-label={tr("تكبير الصورة")} onClick={() => setZoom((z) => clampZoom(clampZoom(z, 5) + 0.5))} className="w-10 h-10 rounded-full text-white hover:bg-white/25 flex items-center justify-center"><ZoomIn className="w-5 h-5" /></button>
+                <button type="button" data-testid="iv-zoom-in" aria-label={tr("تكبير الصورة")} disabled={safeZoom >= MAX_ZOOM} onClick={() => setZoom((z) => clampZoom(clampZoom(z) + 0.5))} className="w-12 h-12 rounded-full text-white hover:bg-white/25 disabled:opacity-40 flex items-center justify-center"><ZoomIn className="w-5 h-5" /></button>
             </div>
 
             {showNav && (

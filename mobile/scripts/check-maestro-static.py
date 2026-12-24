@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Static Maestro coverage guard (no device): appId, runner parity,
-guest-flow testIDs exist in mobile source.
+guest+auth flow testIDs exist in mobile source, login-subflow
+cold-start contract, full-suite env completeness in both runners.
 Run from repo root: python3 mobile/scripts/check-maestro-static.py
-Known-broken, NOT checked here: mobile/.maestro/groupb/*.yaml
-(wrong appId com.alhrajplus.app + 17 testIDs absent from source,
-auth/seed assumptions) — reported as warnings. Android-only Back
+groupb/*.yaml: appId checked (it is com.harajplus.app on main; the
+old "wrong appId" note was stale), testIDs warning-only (spec flows,
+not in any runner). Android-only Back
 (pressKey: Back / - back) in a guest flow is a FAILURE unless it sits
 inside a runFlow gated `platform: Android` (iOS has no Back key; the
 iOS branch must use edge-swipe / backdrop tap / hideKeyboard)."""
@@ -58,12 +59,57 @@ for name in android:
             if "platform: Android" not in window:
                 fail.append(f"{name}:{n + 1}: ungated Android-only Back key in iOS guest list")
 
+# --- Auth flows + login subflow (previously unchecked: testID rot and
+# env gaps in the auth suite were invisible to this guard) ---
+auth = []
+for p in sorted(glob.glob(os.path.join(ROOT, "mobile/.maestro/flows/*.yaml"))):
+    t = open(p).read()
+    if "subflows/login.yaml" in t:
+        auth.append(os.path.basename(p))
+        if "appId: com.harajplus.app" not in t:
+            fail.append(f"{os.path.basename(p)}: appId is not com.harajplus.app")
+        for i in sorted(set(re.findall(r'id:\s*["\']([\w\-]+)["\']', t))):
+            if not known(i):
+                fail.append(f"{os.path.basename(p)}: testID {i} not found in mobile source")
+# Login subflow cold-start contract: launchApp clearState + home wait
+# must precede openLink (flow 04 / run 49416215425 deep-link loss).
+login_p = os.path.join(ROOT, "mobile/.maestro/subflows/login.yaml")
+lt = "\n".join(l for l in open(login_p).read().splitlines()
+               if not l.lstrip().startswith("#"))  # commands only, not comments
+seq = [lt.find(x) for x in ("launchApp", "clearState: true",
+                            "home-search-box", "openLink: harajplus://login",
+                            "mobile-login-email", "mobile-login-submit",
+                            "tab-HomeTab")]
+if any(x < 0 for x in seq) or seq != sorted(seq):
+    fail.append("subflows/login.yaml: cold-start sequence launchApp/clearState -> home-search-box -> openLink login -> email/submit -> tab-HomeTab broken")
+for i in sorted(set(re.findall(r'id:\s*["\']([\w\-]+)["\']', lt))):
+    if not known(i):
+        fail.append(f"subflows/login.yaml: testID {i} not found in mobile source")
+# Every E2E_* var an auth flow actually interpolates (${...}, not a
+# comment mention) must be required AND passed by both runners;
+# SUITE=full must fail closed, never fall back to guest silently.
+needed = set()
+for name in auth:
+    needed |= set(re.findall(r"\$\{(E2E_[A-Z_]+)\}",
+                             open(os.path.join(ROOT, "mobile/.maestro/flows", name)).read()))
+needed |= set(re.findall(r"\$\{(E2E_[A-Z_]+)\}", lt))
+for script in ("mobile/scripts/run-maestro-android.sh",
+               "mobile/scripts/run-maestro-ios.sh"):
+    st = open(os.path.join(ROOT, script)).read()
+    for v in sorted(needed):
+        if f"-e {v}=" not in st:
+            fail.append(f"{script}: auth flows need {v} but runner never passes it to Maestro")
+    if "SUITE=full but missing staging env" not in st:
+        fail.append(f"{script}: SUITE=full is not fail-closed on missing staging env")
+
 for p in sorted(glob.glob(os.path.join(ROOT, "mobile/.maestro/groupb/*.yaml"))):
-    warn.append(f"groupb/{os.path.basename(p)}: known-broken spec (appId/testIDs), not in any runner")
+    if "appId: com.harajplus.app" not in open(p).read():
+        fail.append(f"groupb/{os.path.basename(p)}: appId is not com.harajplus.app")
+    warn.append(f"groupb/{os.path.basename(p)}: spec flow (testIDs unchecked), not in any runner")
 
 for w in warn:
     print("WARN", w)
 for f in fail:
     print("FAIL", f)
-print(f"guest flows: {len(android)} android / {len(ios)} ios; warnings: {len(warn)}; failures: {len(fail)}")
+print(f"guest flows: {len(android)} android / {len(ios)} ios; auth flows: {len(auth)}; env vars: {sorted(needed)}; warnings: {len(warn)}; failures: {len(fail)}")
 sys.exit(1 if fail else 0)
