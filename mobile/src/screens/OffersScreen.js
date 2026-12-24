@@ -13,7 +13,9 @@ import api from "../api";
 const safeGet = (obj, key) => {
     try { return obj == null ? undefined : obj[key]; } catch (_) { return undefined; }
 };
-const safeStr = (value, max) => (typeof value === "string" ? value.slice(0, max) : "");
+const CTRL_RE = /[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const CTRL_TEST = /[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069\uFEFF]/;
+const safeStr = (value, max) => (typeof value === "string" ? value.slice(0, max).replace(CTRL_RE, "") : "");
 const safeSet = (setter, value) => { try { setter(value); } catch (_) {} };
 const safeCtx = (fn) => {
     try {
@@ -22,31 +24,45 @@ const safeCtx = (fn) => {
     } catch (_) { return {}; }
 };
 const safeId = (value) => {
-    if (typeof value === "string") return value.slice(0, 128);
-    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string") {
+        if (value.length > 160) return "";
+        const id = value.trim();
+        if (!id || id === "." || id === ".." || /\s/.test(id) || CTRL_TEST.test(id)) return "";
+        return id.slice(0, 128);
+    }
+    if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return value;
     return "";
 };
+const plainNumber = (value) => {
+    if (typeof value === "number") return Number.isFinite(value) ? value : NaN;
+    if (typeof value !== "string" || value.length > 32) return NaN;
+    const text = value.trim();
+    return /^\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+};
 const cleanAmount = (value) => {
-    const n = Number(typeof value === "string" ? value.slice(0, 32) : value);
+    const n = plainNumber(value);
     return Number.isFinite(n) && n > 0 ? Math.min(1000000000000, n) : 0;
 };
 function cleanOffer(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
     const listing = safeGet(value, "listing");
-    const rawStatus = safeStr(safeGet(value, "status"), 32);
+    const rawStatus = safeStr(safeGet(value, "status"), 32).trim().toLowerCase();
     const status = ["accepted", "rejected", "expired", "countered", "pending"].includes(rawStatus) ? rawStatus : "pending";
     const rawExpiry = safeStr(safeGet(value, "expires_at"), 64);
     let expiresText = "";
+    let expiresPast = false;
     if (rawExpiry) {
         try {
-            const date = new Date(rawExpiry);
-            if (Number.isFinite(date.getTime())) expiresText = safeStr(date.toLocaleString(), 64);
-        } catch (_) { expiresText = ""; }
+            const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(rawExpiry);
+            const calendarOk = !iso || (() => { const d = new Date(Date.UTC(+iso[1], +iso[2] - 1, +iso[3])); return d.getUTCFullYear() === +iso[1] && d.getUTCMonth() === +iso[2] - 1 && d.getUTCDate() === +iso[3]; })();
+            const date = calendarOk ? new Date(rawExpiry) : null;
+            if (date && Number.isFinite(date.getTime())) { expiresText = safeStr(date.toLocaleString(), 64); expiresPast = date.getTime() < Date.now(); }
+        } catch (_) { expiresText = ""; expiresPast = false; }
     }
-    const rawAmount = Number(safeGet(value, "amount"));
+    const rawAmount = plainNumber(safeGet(value, "amount"));
     const id = safeId(safeGet(value, "id"));
     if (id === "") return null;
-    return {
+    return Object.freeze({
         id,
         listing_id: safeId(safeGet(value, "listing_id")),
         title: safeStr(safeGet(listing, "title"), 300),
@@ -56,18 +72,20 @@ function cleanOffer(value) {
         is_seller: safeGet(value, "is_seller") === true,
         expires_at: expiresText ? rawExpiry : "",
         expiresText,
-    };
+        expiresPast,
+    });
 }
 function cleanOffers(list) {
     if (!Array.isArray(list)) return [];
     const out = [];
+    const seen = new Set();
     for (let i = 0; i < Math.min(list.length, 500) && out.length < 100; i++) {
         let item;
         try { item = list[i]; } catch (_) { continue; }
         const offer = cleanOffer(item);
-        if (offer) out.push(offer);
+        if (offer && !seen.has(String(offer.id))) { seen.add(String(offer.id)); out.push(offer); }
     }
-    return out;
+    return Object.freeze(out);
 }
 const clientActionId = () => {
     try {
@@ -87,7 +105,7 @@ export default function OffersScreen() {
   const t = (key) => {
     try {
       const value = typeof rawT === "function" ? rawT(key) : key;
-      return typeof value === "string" && value ? value.slice(0, 300) : key;
+      return typeof value === "string" && value && !CTRL_TEST.test(value.slice(0, 300)) ? value.slice(0, 300) : key;
     } catch (_) { return key; }
   };
   const theme = safeCtx(useThemeMode);
@@ -113,10 +131,11 @@ export default function OffersScreen() {
   const [busy, setBusy] = useState("");
   const [counter, setCounter] = useState(null);
   const [counterAmount, setCounterAmount] = useState("");
-  const busyRef = useRef({});
+  const busyRef = useRef(Object.create(null));
+  const navRef = useRef(0);
   const guard = useCallback((key, fn) => {
-    let map = {};
-    try { map = busyRef.current && typeof busyRef.current === "object" ? busyRef.current : {}; } catch (_) { map = {}; }
+    let map = Object.create(null);
+    try { const cur = busyRef.current; map = cur && typeof cur === "object" && Object.getPrototypeOf(cur) === null ? cur : Object.create(null); } catch (_) { map = Object.create(null); }
     try { busyRef.current = map; } catch (_) {}
     if (map[key]) return map[key];
     const promise = (async () => fn())();
@@ -146,10 +165,11 @@ export default function OffersScreen() {
       if (result && typeof result.catch === "function") result.catch(() => {});
     } catch (_) {}
   };
-  const guestLogin = () => navigate("Login");
+  const navOnce = (fn) => { const now = Date.now(); if (now - navRef.current < 800) return; navRef.current = now; fn(); };
+  const guestLogin = () => navOnce(() => navigate("Login"));
   const openListing = (offer) => {
     const clean = cleanOffer(offer);
-    if (clean) navigate("ListingDetail", { id: clean.listing_id });
+    if (clean && clean.listing_id !== "") navOnce(() => navigate("ListingDetail", { id: clean.listing_id }));
   };
 
   const load = useCallback(() => guard("load", async () => {
@@ -199,7 +219,7 @@ export default function OffersScreen() {
     const filtered = firstDot < 0 ? raw : raw.slice(0, firstDot + 1) + raw.slice(firstDot + 1).replace(/\./g, "");
     safeSet(setCounterAmount, filtered.slice(0, 32));
   };
-  const cancelCounter = () => { safeSet(setCounter, null); safeSet(setCounterAmount, ""); };
+  const cancelCounter = () => { if (busyId !== "") return; safeSet(setCounter, null); safeSet(setCounterAmount, ""); };
   const sendCounter = () => {
     if (!counterClean || !cleanAmount(counterAmountClean)) { showError(""); return Promise.resolve(false); }
     return decide(counterClean, "counter", counterAmountClean);
@@ -220,8 +240,8 @@ export default function OffersScreen() {
     <Text accessibilityRole="header" accessibilityLabel={titleText} style={[s.title, { color: palette.text }]}>{titleText}</Text>
     <Text accessibilityRole="text" accessibilityLabel={subtitleText} style={[s.sub, { color: palette.textMuted }]}>{subtitleText}</Text>
     {isLoading ? <ActivityIndicator color={safeColors.primary} style={{ marginTop: 40 }} /> : offersClean.length === 0 ? <View style={s.empty}><Tag size={34} color={palette.textMuted} /><Text accessibilityRole="text" accessibilityLabel={emptyText} style={[s.emptyText, { color: palette.textMuted }]}>{emptyText}</Text></View> : offersClean.map((offer) => {
-      const expired = ["accepted", "rejected", "expired"].includes(offer.status);
-      const statusLabel = offer.status === "accepted" ? t("مقبول") : offer.status === "rejected" ? t("مرفوض") : offer.status === "expired" ? t("منتهي") : offer.status === "countered" ? t("عرض مضاد") : t("قيد المراجعة");
+      const expired = ["accepted", "rejected", "expired"].includes(offer.status) || offer.expiresPast === true;
+      const statusLabel = offer.status === "accepted" ? t("مقبول") : offer.status === "rejected" ? t("مرفوض") : offer.status === "expired" || offer.expiresPast === true ? t("منتهي") : offer.status === "countered" ? t("عرض مضاد") : t("قيد المراجعة");
       const metaText = `${offer.is_seller ? t("عرض وارد") : t("عرضي")} · ${offer.amount.toLocaleString()} ${offer.currency}`;
       const expiryLabel = t("ينتهي");
       return <View key={String(offer.id)} style={[s.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -235,7 +255,7 @@ export default function OffersScreen() {
         {!offer.is_seller && offer.status === "countered" && !expired && <View style={s.actions}><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("قبول العرض المضاد")} accessibilityState={{ disabled: busyId === offer.id, busy: busyId === offer.id }} onPress={() => decide(offer, "accept")} disabled={busyId === offer.id} style={[s.action, { backgroundColor: "#059669" }]}><Check size={14} color="#fff" /><Text style={s.actionText}>{t("قبول العرض المضاد")}</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("رفض")} accessibilityState={{ disabled: busyId === offer.id, busy: busyId === offer.id }} onPress={() => decide(offer, "reject")} disabled={busyId === offer.id} style={[s.action, { backgroundColor: "#DC2626" }]}><X size={14} color="#fff" /><Text style={s.actionText}>{t("رفض")}</Text></TouchableOpacity></View>}
       </View>;
     })}
-    <Modal visible={!!counterClean} transparent animationType="fade" onRequestClose={cancelCounter}><KeyboardAvoidingView behavior={safeGet(Platform, "OS") === "ios" ? "padding" : undefined} style={s.modalBg}><View style={[s.modal, { backgroundColor: palette.surface }]}><Text accessibilityRole="header" accessibilityLabel={modalTitle} style={[s.modalTitle, { color: palette.text }]}>{modalTitle}</Text><TextInput testID="offer-counter-amount" accessibilityLabel={t("قيمة العرض")} accessibilityState={{ disabled: busyId !== "" }} value={counterAmountClean} onChangeText={onCounterAmountChange} keyboardType="decimal-pad" placeholder={t("قيمة العرض")} placeholderTextColor={palette.textMuted} style={[s.input, { color: palette.text, borderColor: palette.border }]} /><View style={s.modalActions}><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء")} accessibilityState={{ disabled: busyId !== "" }} onPress={cancelCounter} style={[s.modalBtn, { backgroundColor: palette.surfaceElevated }]}><Text style={{ color: palette.text, fontWeight: "800" }}>{t("إلغاء")}</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} accessibilityState={{ disabled: !cleanAmount(counterAmountClean) || busyId !== "", busy: busyId !== "" }} onPress={sendCounter} style={[s.modalBtn, { backgroundColor: safeColors.primary }]}><Text style={{ color: safeColors.primaryFg, fontWeight: "800" }}>{t("إرسال")}</Text></TouchableOpacity></View></View></KeyboardAvoidingView></Modal>
+    <Modal visible={!!counterClean} transparent animationType="fade" onRequestClose={cancelCounter}><KeyboardAvoidingView behavior={safeGet(Platform, "OS") === "ios" ? "padding" : undefined} style={s.modalBg}><View style={[s.modal, { backgroundColor: palette.surface }]}><Text accessibilityRole="header" accessibilityLabel={modalTitle} style={[s.modalTitle, { color: palette.text }]}>{modalTitle}</Text><TextInput testID="offer-counter-amount" accessibilityLabel={t("قيمة العرض")} accessibilityState={{ disabled: busyId !== "" }} value={counterAmountClean} onChangeText={onCounterAmountChange} keyboardType="decimal-pad" placeholder={t("قيمة العرض")} placeholderTextColor={palette.textMuted} style={[s.input, { color: palette.text, borderColor: palette.border }]} /><View style={s.modalActions}><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء")} accessibilityState={{ disabled: busyId !== "" }} disabled={busyId !== ""} onPress={cancelCounter} style={[s.modalBtn, { backgroundColor: palette.surfaceElevated }]}><Text style={{ color: palette.text, fontWeight: "800" }}>{t("إلغاء")}</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} accessibilityState={{ disabled: !cleanAmount(counterAmountClean) || busyId !== "", busy: busyId !== "" }} disabled={!cleanAmount(counterAmountClean) || busyId !== ""} onPress={sendCounter} style={[s.modalBtn, { backgroundColor: safeColors.primary }]}><Text style={{ color: safeColors.primaryFg, fontWeight: "800" }}>{t("إرسال")}</Text></TouchableOpacity></View></View></KeyboardAvoidingView></Modal>
   </ScrollView>;
 }
 

@@ -27,10 +27,37 @@ const FAB_SIZE = 58;
  * yet (mount-phase race) — caller treats that as "show the FAB".
  */
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-const HIDE_ROUTES = ["AIAssistant", "ReelsTab", "Login", "Register", "Chat"];
+const HIDE_ROUTES = Object.freeze(["AIAssistant", "ReelsTab", "Login", "Register", "Chat"]);
+function field(obj, key) {
+    try {
+        return obj?.[key];
+    } catch (_) {
+        return undefined;
+    }
+}
+function safeT(useI18nFn, cap) {
+    // Missing/throwing i18n context, or t throwing / returning a
+    // non-string or huge value, falls back to the source label
+    // instead of crashing the host screen or handing <Text> an object.
+    let i18n = null;
+    try { i18n = useI18nFn(); } catch (_) { i18n = null; }
+    const tRaw = field(i18n, "t");
+    return (key) => {
+        try {
+            const value = typeof tRaw === "function" ? tRaw(key) : null;
+            return typeof value === "string" && value ? value.slice(0, cap) : key;
+        } catch (_) {
+            return key;
+        }
+    };
+}
+// Real window dims are positive and far below this ceiling; a
+// malformed 1e308 dim previously clamped the FAB to a huge offset.
+const dimOf = (v) => (Number.isFinite(v) && v > 0 && v <= 100000 ? v : null);
 
 export function hideOnRouteOf(routeName) {
-    return typeof routeName === "string" && HIDE_ROUTES.includes(routeName);
+    return typeof routeName === "string" && routeName.length <= 128
+        && HIDE_ROUTES.includes(routeName);
 }
 
 export function getRouteName(navRef) {
@@ -47,7 +74,8 @@ export function getRouteName(navRef) {
             const route = node.routes[idx];
             if (!isRecord(route)) return "";
             if (!isRecord(route.state)) {
-                return typeof route.name === "string" ? route.name : "";
+                const name = route.name;
+                return typeof name === "string" && name.length <= 128 ? name : "";
             }
             node = route.state;
         }
@@ -60,25 +88,44 @@ export function getRouteName(navRef) {
 const clampTo = (v, hi) => Math.max(0, Math.min(Math.max(0, hi), v));
 
 export function fabPositionOf(obj, W, H) {
-    if (!isRecord(obj) || !Number.isFinite(obj.x) || !Number.isFinite(obj.y)
-        || !Number.isFinite(W) || !Number.isFinite(H)) return null;
-    return { x: clampTo(obj.x, W - FAB_SIZE), y: clampTo(obj.y, H - FAB_SIZE) };
+    // Throwing x/y getters are malformed persisted data to drop,
+    // never a crash; dims are sanity-capped (see dimOf).
+    const x = field(obj, "x");
+    const y = field(obj, "y");
+    const w = dimOf(W);
+    const h = dimOf(H);
+    if (!isRecord(obj) || !Number.isFinite(x) || !Number.isFinite(y) || !w || !h) return null;
+    return Object.freeze({ x: clampTo(x, w - FAB_SIZE), y: clampTo(y, h - FAB_SIZE) });
 }
 
 export function fabReleaseOf(g, W, H) {
-    if (!isRecord(g) || !Number.isFinite(g.moveX) || !Number.isFinite(g.moveY)
-        || !Number.isFinite(W) || !Number.isFinite(H)) return null;
-    return {
-        x: (g.moveX < W / 2) ? 16 : W - FAB_SIZE - 16,
-        y: Math.max(80, Math.min(Math.max(80, H - FAB_SIZE - 160), g.moveY - FAB_SIZE / 2)),
-        isTap: Number.isFinite(g.dx) && Number.isFinite(g.dy)
-            && Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6,
-    };
+    const moveX = field(g, "moveX");
+    const moveY = field(g, "moveY");
+    const dx = field(g, "dx");
+    const dy = field(g, "dy");
+    const w = dimOf(W);
+    const h = dimOf(H);
+    if (!isRecord(g) || !Number.isFinite(moveX) || !Number.isFinite(moveY) || !w || !h) return null;
+    return Object.freeze({
+        // Clamped on-screen even on a window narrower/shorter than
+        // the FAB + margins (previously x/y could go negative or
+        // past the bottom edge).
+        x: clampTo(moveX < w / 2 ? 16 : w - FAB_SIZE - 16, w - FAB_SIZE),
+        y: clampTo(Math.max(80, Math.min(Math.max(80, h - FAB_SIZE - 160), moveY - FAB_SIZE / 2)), h - FAB_SIZE),
+        isTap: Number.isFinite(dx) && Number.isFinite(dy)
+            && Math.abs(dx) < 6 && Math.abs(dy) < 6,
+    });
 }
 
-export default function AIAssistantFab({ navRef }) {
-    const { t } = useI18n();
-    const { width: W, height: H } = useWindowDimensions();
+export default function AIAssistantFab(props = {}) {
+    // Null props / throwing prop, i18n or dims getters degrade to
+    // defaults instead of crashing the host screen.
+    const navRef = field(props, "navRef");
+    const t = safeT(useI18n, 500);
+    let win = null;
+    try { win = useWindowDimensions(); } catch (_) { win = null; }
+    const W = dimOf(field(win, "width")) ?? 360;
+    const H = dimOf(field(win, "height")) ?? 640;
 
     // We can't subscribe to the navigation ref via hooks, so we poll it
     // using a "listener" pattern: subscribe to navRef.addListener('state').
@@ -91,8 +138,9 @@ export default function AIAssistantFab({ navRef }) {
         // navigation container refs expose addListener for state changes.
         let off;
         try {
-            off = typeof navRef.addListener === "function"
-                ? navRef.addListener("state", update) : undefined;
+            const addListener = field(navRef, "addListener");
+            off = typeof addListener === "function"
+                ? addListener.call(navRef, "state", update) : undefined;
         } catch (_) { off = undefined; }
         return () => {
             clearTimeout(initial);
@@ -111,14 +159,25 @@ export default function AIAssistantFab({ navRef }) {
     const navRefRef = useRef(navRef);
     navRefRef.current = navRef;
     const navAtRef = useRef(0);
+    // Serializes hide/restore persistence: a slow hide write landing
+    // after a fast restore remove would re-hide the FAB on restart.
+    const persistRef = useRef(Promise.resolve());
+    const persist = (op) => {
+        persistRef.current = persistRef.current.then(op, op).catch(() => {});
+    };
     const openAssistant = () => {
         const now = Date.now();
         if (now - navAtRef.current < 600) return; // double-tap guard
         navAtRef.current = now;
         try {
-            const nav = navRefRef.current?.current;
-            if (typeof nav?.navigate === "function") nav.navigate("AIAssistant");
-            else navAtRef.current = 0;
+            const nav = field(navRefRef.current, "current");
+            const navigate = field(nav, "navigate");
+            if (typeof navigate === "function") {
+                const r = navigate.call(nav, "AIAssistant");
+                if (r && typeof r.catch === "function") {
+                    r.catch(() => { navAtRef.current = 0; });
+                }
+            } else navAtRef.current = 0;
         } catch (_) { navAtRef.current = 0; }
     };
     useEffect(() => { pan.stopAnimation((v) => pan.setValue(clampFabPosition(v, { width: W, height: H, size: FAB_SIZE }))); }, [W, H, pan]);
@@ -135,7 +194,9 @@ export default function AIAssistantFab({ navRef }) {
                 if (!alive) return;
                 if (h === "1") setHidden(true);
                 const p = await AsyncStorage.getItem(POS_KEY);
-                if (!alive || !p) return;
+                // A real position payload is a few dozen chars; never
+                // JSON.parse an unbounded persisted string.
+                if (!alive || typeof p !== "string" || !p || p.length > 256) return;
                 const { W: w, H: hgt } = dimsRef.current;
                 const pos = fabPositionOf(JSON.parse(p), w, hgt);
                 if (pos) pan.setValue(clampFabPosition(pos, { width: w, height: hgt, size: FAB_SIZE }));
@@ -147,7 +208,10 @@ export default function AIAssistantFab({ navRef }) {
     // PanResponder for smooth dragging.
     const panResponder = useRef(
         PanResponder.create({
-            onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4,
+            onMoveShouldSetPanResponder: (_, g) => {
+                try { return Math.abs(g?.dx) > 4 || Math.abs(g?.dy) > 4; }
+                catch (_) { return false; }
+            },
             onPanResponderGrant: () => {
                 pan.extractOffset();
             },
@@ -173,7 +237,7 @@ export default function AIAssistantFab({ navRef }) {
     if (hideOnRoute) return null;
     if (hidden) {
         return (
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إظهار المساعد الذكي")} onPress={async () => { setHidden(false); try { await AsyncStorage.removeItem(HIDDEN_KEY); } catch (_) {} }} style={styles.restorePill} testID="ai-fab-restore">
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إظهار المساعد الذكي")} onPress={() => { setHidden(false); persist(() => AsyncStorage.removeItem(HIDDEN_KEY)); }} style={styles.restorePill} testID="ai-fab-restore">
                     <Sparkles size={14} color="#fff" />
                     <Text style={styles.restorePillText}>{t("إظهار المساعد الذكي")}</Text>
             </TouchableOpacity>
@@ -191,10 +255,10 @@ export default function AIAssistantFab({ navRef }) {
                 <View style={styles.aiBadge}><Text style={styles.aiBadgeText}>AI</Text></View>
             </View>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إخفاء المساعد")}
-                onPress={async () => { setHidden(true); try { await AsyncStorage.setItem(HIDDEN_KEY, "1"); } catch (_) {} }}
+                onPress={() => { setHidden(true); persist(() => AsyncStorage.setItem(HIDDEN_KEY, "1")); }}
                 style={styles.closeBtn}
                 testID="ai-fab-mobile-close"
-                hitSlop={8}
+                hitSlop={12}
             >
                 <X size={11} color="#EF4444" strokeWidth={3} />
             </TouchableOpacity>

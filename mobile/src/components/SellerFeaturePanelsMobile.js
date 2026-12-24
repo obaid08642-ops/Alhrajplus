@@ -18,11 +18,13 @@ const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } }
 const safeSet = (fn, v) => { try { if (typeof fn === "function") fn(v); } catch { /* degrade */ } };
 const safeCap = (cap, dflt) => (Number.isSafeInteger(cap) && cap > 0
   ? Math.min(cap, 2000) : dflt);
+const CTRL_RE = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
 export function sfIdOf(v) {
   if (typeof v === "number") return Number.isSafeInteger(v) && v > 0 ? String(v) : null;
-  if (typeof v !== "string") return null;
+  if (typeof v !== "string" || v.length > 160) return null;
   const s = v.trim();
-  return s && s.length <= 128 && !/[\s\u0000-\u001f\u007f/\\?#]/.test(s) ? s : null;
+  return s && s !== "." && s !== ".." && s.length <= 128
+    && !/[\s\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069/\\?#]/.test(s) ? s : null;
 }
 export function sfRowsOf(v) {
   if (!Array.isArray(v)) return [];
@@ -37,27 +39,34 @@ export function sfRowsOf(v) {
     if (!id || seen.has(id)) continue;
     seen.add(id); out.push(r);
   }
-  return out;
+  return Object.freeze(out);
 }
 export function sfTextOf(v, cap) {
   const max = safeCap(cap, 200);
-  if (typeof v === "string") return v.slice(0, max);
+  if (typeof v === "string") return v.replace(CTRL_RE, " ").slice(0, max);
   if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
   return "";
 }
 export function sfNumberOf(v) {
-  if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  if (typeof v === "string" && v.trim() && v.trim().length <= 32) {
+  if (typeof v === "number") return Number.isFinite(v) && Math.abs(v) <= 1e12 ? v : null;
+  if (typeof v === "string" && v.length <= 40 && /^-?\d+(\.\d+)?$/.test(v.trim())) {
     const n = Number(v.trim());
-    return Number.isFinite(n) ? n : null;
+    return Number.isFinite(n) && Math.abs(n) <= 1e12 ? n : null;
   }
   return null;
 }
 export function sfDateOf(v, len) {
-  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, len || 10) : "";
+  if (typeof v !== "string" || v.length > 64) return "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?=$|[T ])/.exec(v);
+  if (!m) return "";
+  const y = Number(m[1]); const mo = Number(m[2]); const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return "";
+  return v.slice(0, safeCap(len, 10));
 }
 export function sfCountryOf(v) {
-  return typeof v === "string" && /^[A-Za-z]{2}$/.test(v.trim()) ? v.trim().toUpperCase() : undefined;
+  return typeof v === "string" && v.length <= 8 && /^[A-Za-z]{2}$/.test(v.trim())
+    ? v.trim().toUpperCase() : undefined;
 }
 export function sfScoreOf(v) {
   const n = sfNumberOf(v);
@@ -71,23 +80,25 @@ export function sfMissingOf(v) {
   for (let i = 0; i < len && out.length < 20; i++) {
     let x;
     try { x = v[i]; } catch { continue; }
-    const text = sfTextOf(x, 120);
-    if (text) out.push(text);
+    const text = sfTextOf(x, 120).trim();
+    if (text && !out.includes(text)) out.push(text);
   }
-  return out;
+  return Object.freeze(out);
 }
 export function sfProfileOf(v) {
   const r = sfRecordOf(v);
   const score = sfScoreOf(safeGet(r, "quality_score"));
   const missing = sfMissingOf(safeGet(r, "missing"));
-  return score === null && missing.length === 0 ? null : { quality_score: score, missing };
+  return score === null && missing.length === 0 ? null
+    : Object.freeze({ quality_score: score, missing });
 }
 export function sfTranslateOf(t, key) {
   const fallback = typeof key === "string" ? key.slice(0, 500) : "";
   if (typeof t !== "function") return fallback;
   try {
     const v = t(key);
-    return typeof v === "string" && v.trim() ? v.slice(0, 500) : fallback;
+    return typeof v === "string" && v.trim() && !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v)
+      ? v.slice(0, 500) : fallback;
   } catch (_) { return fallback; }
 }
 export function tr(key) {
@@ -106,7 +117,9 @@ export function sfNavigateOf(navigation, id) {
   if (!cleanId || typeof navigate !== "function") return false;
   try {
     const r = navigate.call(navigation, "ListingDetail", { id: cleanId });
-    if (r && typeof r.catch === "function") r.catch(() => {});
+    try {
+      if (r && typeof r.catch === "function") r.catch(() => {});
+    } catch { /* malformed thenable */ }
     return true;
   } catch { return false; }
 }
@@ -172,7 +185,15 @@ export default function SellerFeaturePanelsMobile(props) {
             try { loadShares(); } catch { /* degrade */ }
         } catch (_) {} finally { stopGuard.current.delete(cleanId); }
     };
-    const openListing = (id) => sfNavigateOf(navigation, id);
+    const navAtRef = useRef(0);
+    const openListing = (id) => {
+        const now = Date.now();
+        if (now - navAtRef.current < 800) return false;
+        navAtRef.current = now;
+        const ok = sfNavigateOf(navigation, id);
+        if (!ok) navAtRef.current = 0;
+        return ok;
+    };
     const dropsTitle = tr("جدولة تخفيض السعر تلقائيًا");
     const offersTitle = tr("عروض إعلان محدد");
     const sharesTitle = tr("مشاركة الموقع (بعد إتمام الصفقة)");
@@ -197,7 +218,7 @@ export default function SellerFeaturePanelsMobile(props) {
                         const nextAt = sfDateOf(safeGet(d, "next_drop_at"), 10);
                         const dropLine = `${pct === null ? "" : pct}% · ${interval === null ? "" : interval} ${tr("يوم")} · ${tr("الحالة")}: ${sfTextOf(safeGet(d, "status"), 60)}${nextAt ? ` · ${tr("التخفيض القادم")}: ${nextAt}` : ""}`;
                         return (
-                        <TouchableOpacity key={sfIdOf(safeGet(d, "id"))} accessibilityRole="button"
+                        <TouchableOpacity key={sfIdOf(safeGet(d, "id"))} accessibilityRole="button" hitSlop={8}
                             accessibilityLabel={`${listingLabel}: ${dropLine}`}
                             onPress={() => openListing(safeGet(d, "listing_id"))}>
                             <Text style={s.line}>{dropLine}</Text>

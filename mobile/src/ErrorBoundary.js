@@ -10,8 +10,49 @@ import { colors } from "./theme";
 // prototype objects whose String() throws). Only a real, capped string
 // may reach <Text> — an object child would crash the boundary itself
 // and take the whole app down with the original error.
+const CTRL_RE = /[\u0000-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const CTRL_TEST = /[\u0000-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/;
 function cappedText(value, max) {
-    return typeof value === "string" && value ? value.slice(0, max) : "";
+    if (typeof value !== "string" || !value) return "";
+    const cap = Number.isSafeInteger(max) && max > 0 ? max : 500;
+    // Strip control/bidi spoofing; never split a surrogate pair.
+    let out = value.slice(0, cap).replace(CTRL_RE, "").slice(0, cap);
+    const last = out.charCodeAt(out.length - 1);
+    if (last >= 0xD800 && last <= 0xDBFF) out = out.slice(0, -1);
+    return out;
+}
+// tr() itself may throw or return a non-string/control-bearing
+// value; the boundary must still render. Thunk form keeps the
+// literal inside tr() for the i18n guard.
+function safeTr(thunk) {
+    try {
+        const v = thunk();
+        return typeof v === "string" && v
+            && !CTRL_TEST.test(v.slice(0, 1000)) ? v.slice(0, 500) : "";
+    } catch (_) {
+        return "";
+    }
+}
+function runtimeError() {
+    try {
+        return typeof global !== "undefined"
+            ? global.__APP_RUNTIME_ERROR__ : null;
+    } catch (_) {
+        return null;
+    }
+}
+function clearRuntimeError() {
+    try {
+        if (typeof global !== "undefined") global.__APP_RUNTIME_ERROR__ = null;
+    } catch (_) {}
+}
+function colorOf(key, fallback) {
+    try {
+        const v = colors && typeof colors === "object" ? colors[key] : null;
+        return typeof v === "string" && v && v.length <= 64 ? v : fallback;
+    } catch (_) {
+        return fallback;
+    }
 }
 function errorMessageText(err) {
     try {
@@ -50,17 +91,17 @@ export default class ErrorBoundary extends Component {
         // Surface any runtime error captured by the global crash trap in App.js
         // even if React's render path itself didn't throw (e.g. an import-time
         // throw caught by ErrorUtils.setGlobalHandler).
-        const runtimeErr = typeof global !== "undefined" && global.__APP_RUNTIME_ERROR__;
+        const runtimeErr = runtimeError();
         if (!this.state.hasError && !runtimeErr) return this.props.children;
         const msg = cappedText(this.state.message, 500) || errorMessageText(runtimeErr);
         const stack = errorStackText(runtimeErr);
         return (
             <View style={s.wrap} testID="error-boundary">
-                <Text style={s.title}>{tr("حدث خطأ غير متوقع")}</Text>
+                <Text style={s.title} accessibilityRole="header">{safeTr(() => tr("حدث خطأ غير متوقع"))}</Text>
                 {!!msg && <Text style={s.body} numberOfLines={4}>{msg}</Text>}
                 {!!stack && <Text style={[s.body, { fontSize: 10, opacity: 0.7 }]} numberOfLines={12}>{stack}</Text>}
-                <TouchableOpacity onPress={() => { if (typeof global !== "undefined") global.__APP_RUNTIME_ERROR__ = null; this.reset(); }} style={s.btn} testID="error-boundary-retry">
-                    <Text style={s.btnText}>{tr("إعادة المحاولة")}</Text>
+                <TouchableOpacity onPress={() => { clearRuntimeError(); this.reset(); }} style={s.btn} testID="error-boundary-retry" accessibilityRole="button">
+                    <Text style={s.btnText}>{safeTr(() => tr("إعادة المحاولة"))}</Text>
                 </TouchableOpacity>
             </View>
         );
@@ -68,9 +109,9 @@ export default class ErrorBoundary extends Component {
 }
 
 const s = StyleSheet.create({
-    wrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, backgroundColor: colors.bg },
-    title: { fontSize: 18, fontWeight: "900", color: colors.text, textAlign: "center", marginBottom: 12 },
-    body: { fontSize: 12, color: colors.textMuted, textAlign: "center", marginBottom: 24 },
-    btn: { backgroundColor: colors.primary, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999 },
+    wrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, backgroundColor: colorOf("bg", "#fff") },
+    title: { fontSize: 18, fontWeight: "900", color: colorOf("text", "#111"), textAlign: "center", marginBottom: 12 },
+    body: { fontSize: 12, color: colorOf("textMuted", "#555"), textAlign: "center", marginBottom: 24 },
+    btn: { backgroundColor: colorOf("primary", "#111"), paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, minHeight: 44, justifyContent: "center" },
     btnText: { color: "#fff", fontWeight: "900", fontSize: 14 },
 });

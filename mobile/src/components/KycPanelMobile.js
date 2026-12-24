@@ -14,7 +14,7 @@ import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 
-const DOC_LABELS = {
+const DOC_LABELS = Object.freeze({
   national_id: "بطاقة هوية وطنية", // i18n-data: t() key
   iqama: "إقامة", // i18n-data: t() key
   emirates_id: "هوية إماراتية", // i18n-data: t() key
@@ -22,7 +22,7 @@ const DOC_LABELS = {
   qid: "بطاقة قطرية", // i18n-data: t() key
   cpr: "بطاقة هوية بحرينية", // i18n-data: t() key
   passport: "جواز سفر", // i18n-data: t() key
-};
+});
 
 
 // KYC status arrives from the API: only strict booleans may show the
@@ -49,9 +49,11 @@ const safeAlert = (...args) => {
     if (typeof alert === "function") alert.call(Alert, ...args);
   } catch { /* degrade */ }
 };
+const CTRL_RE = /[\u0000-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const CTRL_TEST = /[\u0000-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/;
 export function kycTextOf(v, cap) {
   const max = Number.isSafeInteger(cap) && cap > 0 ? cap : 200;
-  if (typeof v === "string") return v.trim().slice(0, max);
+  if (typeof v === "string") return v.replace(CTRL_RE, "").trim().slice(0, max);
   if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
   return "";
 }
@@ -74,8 +76,9 @@ export function kycDocTypesOf(v) {
 export function kycStatusOf(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
   const rawStatus = safeGet(data, "status");
-  const status = typeof rawStatus === "string"
-    && /^[a-z_]{1,40}$/.test(rawStatus.trim()) ? rawStatus.trim() : "none";
+  const normStatus = typeof rawStatus === "string" && rawStatus.length <= 64
+    ? rawStatus.trim().toLowerCase() : "";
+  const status = /^[a-z_]{1,40}$/.test(normStatus) ? normStatus : "none";
   const consentVersion = kycTextOf(safeGet(data, "consent_version"), 64);
   return {
     enabled: safeGet(data, "enabled") === true,
@@ -95,11 +98,14 @@ export function kycDocLabelKeyOf(d) {
 }
 export function kycCanSubmitOf(status, docType) {
   const s = kycRecordOf(status);
+  const rawName = safeGet(s, "status");
+  const name = typeof rawName === "string" && rawName.length <= 64
+    ? rawName.trim().toLowerCase() : "";
   return safeGet(s, "enabled") === true && safeGet(s, "badge_active") === false
-    && safeGet(s, "status") !== "pending"
+    && name !== "pending"
     && kycDocTypesOf(safeGet(s, "document_types")).includes(docType);
 }
-const KYC_IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+const KYC_IMAGE_MIMES = Object.freeze(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
 export function kycImageDataUriOf(asset) {
   const a = kycRecordOf(asset);
   const b64 = safeGet(a, "base64");
@@ -112,7 +118,7 @@ export function kycImageDataUriOf(asset) {
 export function kycTextTranslateOf(t, key) {
   try {
     const v = typeof t === "function" ? t(key) : null;
-    if (typeof v === "string" && v.trim()) return v.slice(0, 1000);
+    if (typeof v === "string" && v.trim() && !CTRL_TEST.test(v.slice(0, 1000))) return v.slice(0, 1000);
   } catch (_) {}
   return typeof key === "string" ? key.slice(0, 1000) : "";
 }
@@ -139,8 +145,12 @@ export default function KycPanelMobile() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const withdrawRef = useRef(false);
+  const pickRef = useRef(false);
+  const loadSeqRef = useRef(0);
 
   const load = useCallback(() => {
+    const seq = loadSeqRef.current + 1;
+    loadSeqRef.current = seq;
     if (!signedIn) { safeSet(setStatus, null); return; }
     let pending;
     try {
@@ -149,11 +159,12 @@ export default function KycPanelMobile() {
       pending = Promise.resolve(get.call(api, "/users/me/kyc"));
     } catch { safeSet(setStatus, null); return; }
     pending.then((res) => {
+      if (loadSeqRef.current !== seq) return;
       const next = kycStatusOf(safeGet(res, "data"));
       safeSet(setStatus, next);
       const types = next ? next.document_types : [];
       safeSet(setDocType, (prev) => (types.includes(prev) ? prev : (types[0] || "")));
-    }).catch(() => safeSet(setStatus, null));
+    }).catch(() => { if (loadSeqRef.current === seq) safeSet(setStatus, null); });
   }, [signedIn]);
   useEffect(() => { try { load(); } catch { /* degrade */ } }, [load]);
 
@@ -166,6 +177,8 @@ export default function KycPanelMobile() {
   if (!statusEnabled && statusName === "none" && !badgeActive) return null;
 
   const pickFront = async () => {
+    if (pickRef.current || busyRef.current) return;
+    pickRef.current = true;
     try {
       const requestPerm = safeGet(ImagePicker, "requestMediaLibraryPermissionsAsync");
       const launch = safeGet(ImagePicker, "launchImageLibraryAsync");
@@ -182,12 +195,14 @@ export default function KycPanelMobile() {
       if (Array.isArray(assets)) { try { asset = assets[0]; } catch { asset = null; } }
       const uri = kycImageDataUriOf(asset);
       if (uri) safeSet(setFront, uri);
-    } catch (_) {}
+    } catch (_) {} finally { pickRef.current = false; }
   };
 
   const submit = async () => {
-    const number = typeof docNumber === "string" ? docNumber.trim().slice(0, 40) : "";
-    const frontOk = typeof front === "string" && front.length <= 12000100;
+    const number = typeof docNumber === "string"
+      ? docNumber.replace(CTRL_RE, "").trim().slice(0, 40) : "";
+    const frontOk = typeof front === "string" && front.length <= 12000100
+      && /^data:image\/(jpeg|png|webp|heic|heif);base64,[A-Za-z0-9+/]+={0,2}$/.test(front);
     if (busy || busyRef.current || !kycCanSubmitOf(status, docType) || !frontOk
       || consent !== true || !number) return;
     busyRef.current = true;
@@ -200,7 +215,7 @@ export default function KycPanelMobile() {
         document_number: number,
         front_image_base64: front,
         consent,
-        consent_version: safeGet(status, "consent_version"),
+        consent_version: kycTextOf(safeGet(status, "consent_version"), 64) || undefined,
       });
       safeSet(setStatus, kycStatusOf(safeGet(res, "data")));
       safeSet(setDocNumber, ""); safeSet(setFront, null); safeSet(setConsent, false);
@@ -271,10 +286,10 @@ export default function KycPanelMobile() {
             {docTypes.map((d) => {
               const chipLabel = tr(kycDocLabelKeyOf(d));
               return (
-              <TouchableOpacity key={d} onPress={() => safeSet(setDocType, d)}
+              <TouchableOpacity key={d} disabled={!!busy} onPress={() => safeSet(setDocType, d)}
                 testID={`kyc-doc-type-${d}`}
                 accessibilityRole="button" accessibilityLabel={chipLabel}
-                accessibilityState={{ selected: docType === d }}
+                accessibilityState={{ selected: docType === d, disabled: !!busy }}
                 style={[s.chip, docType === d && s.chipActive]}>
                 <Text style={[s.chipText, docType === d && { color: "#fff" }]}>
                   {chipLabel}
@@ -283,11 +298,11 @@ export default function KycPanelMobile() {
               );
             })}
           </View>
-          <TextInput value={typeof docNumber === "string" ? docNumber : ""} onChangeText={(v) => safeSet(setDocNumber, typeof v === "string" ? v.slice(0, 40) : "")}
+          <TextInput value={typeof docNumber === "string" ? docNumber : ""} onChangeText={(v) => safeSet(setDocNumber, typeof v === "string" ? v.replace(CTRL_RE, "").slice(0, 40) : "")}
             placeholder={docNumberLabel} placeholderTextColor={kycColorOf(safeGet(palette, "textMuted"))}
             accessibilityLabel={docNumberLabel}
             style={input} testID="kyc-doc-number" maxLength={40} />
-          <TouchableOpacity onPress={pickFront} testID="kyc-pick-front"
+          <TouchableOpacity onPress={pickFront} disabled={!!busy} testID="kyc-pick-front"
             accessibilityRole="button" accessibilityLabel={pickLabel}
             accessibilityState={{ disabled: !!busy }}
             style={[s.btn, { backgroundColor: kycColorOf(safeGet(palette, "surfaceElevated")) || kycColorOf(safeGet(palette, "surface")) }]}>
@@ -295,9 +310,9 @@ export default function KycPanelMobile() {
               {pickLabel}
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => safeSet(setConsent, (prev) => prev !== true)} testID="kyc-consent"
+          <TouchableOpacity onPress={() => safeSet(setConsent, (prev) => prev !== true)} disabled={!!busy} testID="kyc-consent"
             accessibilityRole="checkbox" accessibilityLabel={consentText}
-            accessibilityState={{ checked: consent === true }}>
+            accessibilityState={{ checked: consent === true, disabled: !!busy }}>
             <Text style={[s.body, { color: kycColorOf(safeGet(palette, "textMuted")) }]}>
               {consent ? "☑ " : "☐ "}
               {consentText}

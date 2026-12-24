@@ -14,17 +14,17 @@ import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useMoneyFormatter, currencySymbol } from "./DecisionNumbersMobile";
 
-export const CONFIDENCE_LABELS = {
+export const CONFIDENCE_LABELS = Object.freeze({
     high: "ثقة عالية", // i18n-data: t() key
     medium: "ثقة متوسطة", // i18n-data: t() key
     low: "ثقة منخفضة", // i18n-data: t() key
-};
+});
 
-export const DAYS_BAND_LABELS = {
+export const DAYS_BAND_LABELS = Object.freeze({
     fast: "يُباع عادة بسرعة", // i18n-data: t() key
     typical: "مدة بيع معتادة", // i18n-data: t() key
     slow: "يأخذ وقتاً أطول للبيع", // i18n-data: t() key
-};
+});
 
 
 // Malformed-payload guards: a valuation is a trust surface, so only
@@ -35,8 +35,16 @@ const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const moneyNum = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1e12 ? v : null);
 const countNum = (v) => (typeof v === "number" && Number.isInteger(v) && v > 0 && v <= 1e9 ? v : null);
 const dayNum = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 36500 ? v : null);
-const ownLabel = (map, key) => (typeof key === "string"
-    && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null);
+const CTRL_RE = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
+// Backend enum keys are lowercase; "HIGH" / " Fast " previously
+// missed the label map and silently dropped confidence/band text.
+const ownLabel = (map, key) => {
+    if (typeof key !== "string" || key.length > 32 || CTRL_RE.test(key)) return null;
+    const k = key.trim().toLowerCase();
+    return Object.prototype.hasOwnProperty.call(map, k) ? map[k] : null;
+};
+const enumOf = (v) => (typeof v === "string" && v.length <= 64 && !CTRL_RE.test(v)
+    ? v.trim().toLowerCase() : "");
 // Throwing getters / null or throwing contexts must never crash the
 // panel: every external read degrades to the Arabic fallback text.
 const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
@@ -45,7 +53,8 @@ const safeTOf = (ctx) => {
     return (key) => {
         try {
             const v = typeof raw === "function" ? raw(key) : null;
-            return typeof v === "string" && v.trim() ? v.slice(0, 500) : String(key).slice(0, 500);
+            return typeof v === "string" && v.trim() && !CTRL_RE.test(v)
+                ? v.slice(0, 500) : String(key).slice(0, 500);
         } catch { return String(key).slice(0, 500); }
     };
 };
@@ -56,7 +65,7 @@ const fmtOf = () => {
     return (v) => {
         try {
             const r = typeof raw === "function" ? raw(v) : null;
-            if (typeof r === "string" && r.trim()) return r.slice(0, 64);
+            if (typeof r === "string" && r.trim() && !CTRL_RE.test(r)) return r.slice(0, 64);
             if (typeof r === "number" && Number.isFinite(r)) return String(r).slice(0, 64);
         } catch { /* fall through */ }
         return String(v).slice(0, 64);
@@ -75,8 +84,8 @@ export function valuationView(payload) {
         const samples = countNum(safeGet(est, "samples"));
         if (p25 !== null && median !== null && p75 !== null && samples !== null
             && p25 <= median && median <= p75) {
-            estimate = { p25, median, p75, samples,
-                confidenceKey: ownLabel(CONFIDENCE_LABELS, safeGet(est, "confidence")) };
+            estimate = Object.freeze({ p25, median, p75, samples,
+                confidenceKey: ownLabel(CONFIDENCE_LABELS, safeGet(est, "confidence")) });
         }
     }
     let days = null;
@@ -86,38 +95,39 @@ export function valuationView(payload) {
         if (median !== null) {
             const p25 = dayNum(safeGet(exp, "p25_days"));
             const p75 = dayNum(safeGet(exp, "p75_days"));
-            days = { median,
+            days = Object.freeze({ median,
                 range: (p25 !== null && p75 !== null && p25 <= median && median <= p75)
-                    ? [p25, p75] : null,
+                    ? Object.freeze([p25, p75]) : null,
                 bandKey: ownLabel(DAYS_BAND_LABELS, safeGet(exp, "band")),
-                samples: countNum(safeGet(exp, "samples")) };
+                samples: countNum(safeGet(exp, "samples")) });
         }
     }
     const pos = safeGet(data, "position");
-    const bandRaw = isRecord(pos) ? safeGet(pos, "band") : null;
-    const band = typeof bandRaw === "string"
-        && bandRaw.trim() && bandRaw.length <= 32
-        ? bandRaw.trim() : null;
-    return { data, estimate, days, band,
-        insufficient: safeGet(data, "estimate_reason") === "insufficient_samples"
-            || safeGet(data, "reason") === "insufficient_samples" };
+    // "DEAL"/"High" previously fell through to the generic near-market
+    // sentence; control/bidi in the band must never reach the label.
+    const bandNorm = enumOf(isRecord(pos) ? safeGet(pos, "band") : null);
+    const band = bandNorm && bandNorm.length <= 32 ? bandNorm : null;
+    return Object.freeze({ data, estimate, days, band,
+        insufficient: enumOf(safeGet(data, "estimate_reason")) === "insufficient_samples"
+            || enumOf(safeGet(data, "reason")) === "insufficient_samples" });
 }
 
 export function listingIdPath(listingId) {
     if (typeof listingId === "number" && Number.isSafeInteger(listingId) && listingId > 0) {
         return String(listingId);
     }
-    if (typeof listingId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(listingId.trim())) {
+    if (typeof listingId === "string" && listingId.length <= 160
+        && /^[A-Za-z0-9_-]{1,128}$/.test(listingId.trim())) {
         return listingId.trim();
     }
     return null;
 }
 
 export function allValuationLabelKeys() {
-    return [
+    return Object.freeze([
         ...Object.values(CONFIDENCE_LABELS),
         ...Object.values(DAYS_BAND_LABELS),
-    ];
+    ]);
 }
 
 /** Expected-days line. Renders nothing without data. */
@@ -134,7 +144,7 @@ export function ExpectedDaysLineMobile(props) {
         + (view.samples ? ` · ${fmt(view.samples)} ${t("إعلان مباع فعلياً")}` : "");
     return (
         <View testID="expected-days-to-sell" style={s.daysRow} accessible accessibilityRole="text" accessibilityLabel={text.slice(0, 500)}>
-            <Clock size={14} color={colors.primaryHover} />
+            <Clock size={14} color={safeGet(colors, "primaryHover")} />
             <Text style={s.bodyText}>{text}</Text>
         </View>
     );
@@ -144,7 +154,7 @@ export default function ValuationPanelMobile(props) {
     const ctx = i18nOf();
     const t = safeTOf(ctx);
     const langRaw = safeGet(ctx, "lang");
-    const lang = typeof langRaw === "string" ? langRaw.slice(0, 16) : "";
+    const lang = enumOf(langRaw).slice(0, 16);
     const fmt = fmtOf();
     const listingId = safeGet(props, "listingId");
     let currency = safeGet(props, "currency");
@@ -180,7 +190,7 @@ export default function ValuationPanelMobile(props) {
         if (!view.insufficient) return null;
         return (
             <View testID="valuation-panel-empty" style={[s.panel, s.panelRow]} accessible accessibilityRole="text" accessibilityLabel={t("كم يساوي؟")}>
-                <Scale size={16} color={colors.primaryHover} />
+                <Scale size={16} color={safeGet(colors, "primaryHover")} />
                 <Text style={[s.bodyText, s.flexText]}>
                     <Text style={s.boldText}>{t("كم يساوي؟")}</Text>
                     {" — "}{t("لا إعلانات مشابهة كافية لتقدير موثوق بعد")}
@@ -199,7 +209,8 @@ export default function ValuationPanelMobile(props) {
     const confidenceKey = estimate ? estimate.confidenceKey : null;
     try { currency = currencySymbol(safeGet(data, "currency_code"), currency); }
     catch { currency = null; }
-    currency = typeof currency === "string" ? currency.slice(0, 16)
+    currency = typeof currency === "string" && !CTRL_RE.test(currency)
+        ? currency.slice(0, 16)
         : (typeof currency === "number" && Number.isFinite(currency)
             ? String(currency).slice(0, 16) : null);
     const sep = lang === "ar" ? "، " : ", "; // i18n-data: list separator
@@ -211,9 +222,9 @@ export default function ValuationPanelMobile(props) {
         : null;
 
     return (
-        <View testID="valuation-panel" style={s.panel} accessible accessibilityRole="text" accessibilityLabel={t("كم يساوي؟")}>
+        <View testID="valuation-panel" style={s.panel} accessible accessibilityRole="text" accessibilityLabel={(estimateText || t("كم يساوي؟")).slice(0, 500)}>
             <View style={s.headRow}>
-                <Scale size={16} color={colors.primaryHover} />
+                <Scale size={16} color={safeGet(colors, "primaryHover")} />
                 <Text style={s.headText}>{t("كم يساوي؟")}</Text>
                 {!!sentence && (
                     <Text testID="valuation-position" style={s.boldText}>{sentence}</Text>
@@ -236,20 +247,20 @@ export default function ValuationPanelMobile(props) {
 
 const s = StyleSheet.create({
     panel: {
-        marginTop: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.border,
-        backgroundColor: colors.surfaceElevated, paddingHorizontal: 12, paddingVertical: 10,
+        marginTop: 12, borderRadius: 16, borderWidth: 1, borderColor: safeGet(colors, "border"),
+        backgroundColor: safeGet(colors, "surfaceElevated"), paddingHorizontal: 12, paddingVertical: 10,
     },
     panelRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     headRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
-    headText: { fontSize: 14, fontWeight: "900", color: colors.text },
-    boldText: { fontSize: 13, fontWeight: "800", color: colors.text },
-    bodyText: { fontSize: 13, color: colors.textMuted, lineHeight: 19 },
+    headText: { fontSize: 14, fontWeight: "900", color: safeGet(colors, "text") },
+    boldText: { fontSize: 13, fontWeight: "800", color: safeGet(colors, "text") },
+    bodyText: { fontSize: 13, color: safeGet(colors, "textMuted"), lineHeight: 19 },
     flexText: { flex: 1 },
     estimateText: { marginTop: 6 },
     confidenceChip: {
-        borderRadius: 999, borderWidth: 1, borderColor: colors.border,
-        backgroundColor: colors.surfaceCard, paddingHorizontal: 8, paddingVertical: 1,
+        borderRadius: 999, borderWidth: 1, borderColor: safeGet(colors, "border"),
+        backgroundColor: safeGet(colors, "surfaceCard"), paddingHorizontal: 8, paddingVertical: 1,
     },
-    confidenceText: { fontSize: 10, fontWeight: "800", color: colors.textMuted },
+    confidenceText: { fontSize: 10, fontWeight: "800", color: safeGet(colors, "textMuted") },
     daysRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
 });

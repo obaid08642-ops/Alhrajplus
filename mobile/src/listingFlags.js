@@ -28,10 +28,16 @@ export const FLAG_CACHE_TTL_MS = 15000;
 // hit, while a numeric id never matched the string id the backend
 // returns. Normalize once: trimmed non-blank string, or a positive
 // safe-integer number as its string form; anything else is no id.
+const ID_MAX_LEN = 128;
+// Comma would split one id into several ids= params, ?#%&+=/\
+// would corrupt the query, whitespace/control/bidi spoof logs/UI.
+const ID_BAD_RE = /[\u0000-\u0020\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF,/?#%&+=\\]/;
 function normalizeId(value) {
   if (typeof value === "string") {
+    if (value.length > 512) return null;
     const trimmed = value.trim();
-    return trimmed ? trimmed : null;
+    return trimmed && trimmed.length <= ID_MAX_LEN
+      && !ID_BAD_RE.test(trimmed) ? trimmed : null;
   }
   if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) {
     return String(value);
@@ -56,13 +62,20 @@ function saneMs(value, fallback, max) {
  */
 export function createFlagBatcher(fetchBatch, options) {
   const opts = options && typeof options === "object" ? options : {};
-  const windowMs = saneMs(opts.windowMs, FLAG_BATCH_WINDOW_MS, 5000);
-  const ttlMs = saneMs(opts.ttlMs, FLAG_CACHE_TTL_MS, 3600000);
-  const maxIds = Number.isSafeInteger(opts.maxIds) && opts.maxIds > 0
-    ? Math.min(opts.maxIds, 1000) : FLAG_BATCH_MAX_IDS;
-  const nowFn = typeof opts.now === "function" ? opts.now : () => Date.now();
-  const scheduleFn = typeof opts.schedule === "function"
-    ? opts.schedule : (fn, ms) => setTimeout(fn, ms);
+  // Throwing option getters must not crash construction.
+  const safeOpt = (key) => { try { return opts[key]; } catch (_) { return undefined; } };
+  const fetchFn = typeof fetchBatch === "function" ? fetchBatch
+    : async () => { throw new Error("malformed flag fetcher"); };
+  const windowMs = saneMs(safeOpt("windowMs"), FLAG_BATCH_WINDOW_MS, 5000);
+  const ttlMs = saneMs(safeOpt("ttlMs"), FLAG_CACHE_TTL_MS, 3600000);
+  const rawMaxIds = safeOpt("maxIds");
+  const maxIds = Number.isSafeInteger(rawMaxIds) && rawMaxIds > 0
+    ? Math.min(rawMaxIds, 1000) : FLAG_BATCH_MAX_IDS;
+  const rawNow = safeOpt("now");
+  const nowFn = typeof rawNow === "function" ? rawNow : () => Date.now();
+  const rawSchedule = safeOpt("schedule");
+  const scheduleFn = typeof rawSchedule === "function"
+    ? rawSchedule : (fn, ms) => setTimeout(fn, ms);
   // A throwing/NaN clock must not reject or uncache every check.
   const now = () => {
     try {
@@ -74,8 +87,24 @@ export function createFlagBatcher(fetchBatch, options) {
     }
   };
 
-  const cache = new Map(); // id -> { value, expiresAt }
+  const cache = new Map(); // id -> { value, expiresAt, local? }
   const pending = new Map(); // id -> [resolve]
+  const MAX_CACHE_ENTRIES = 1000;
+  const MAX_PENDING_IDS = 10000;
+  // Bound memory in a long scrolling session: expired first,
+  // then oldest-inserted (Map order; writes refresh recency).
+  const pruneCache = () => {
+    if (cache.size <= MAX_CACHE_ENTRIES) return;
+    const t = now();
+    for (const [id, entry] of cache) {
+      if (cache.size <= MAX_CACHE_ENTRIES) return;
+      if (!(entry.expiresAt > t)) cache.delete(id);
+    }
+    for (const id of cache.keys()) {
+      if (cache.size <= MAX_CACHE_ENTRIES) return;
+      cache.delete(id);
+    }
+  };
   let timer = null;
   // Bumped by clear(): a flush/fetch started before an account
   // switch must neither fetch under the new account's auth nor
@@ -91,7 +120,7 @@ export function createFlagBatcher(fetchBatch, options) {
     for (let i = 0; i < ids.length; i += maxIds) {
       const chunk = ids.slice(i, i + maxIds);
       Promise.resolve()
-        .then(() => fetchBatch(chunk))
+        .then(() => fetchFn(chunk))
         .then((onIds) => {
           // Only an array/Set of ids is a result. A string result
           // ("a") used to become a Set of characters and report a
@@ -100,18 +129,36 @@ export function createFlagBatcher(fetchBatch, options) {
           if (!Array.isArray(onIds) && !(onIds instanceof Set)) {
             throw new Error("malformed flag batch result");
           }
+          // Account switched while in flight: previous owner's
+          // flags must not resolve into the new account's cards.
+          if (gen !== generation) {
+            for (const id of chunk) {
+              for (const resolve of waiters.get(id)) resolve(false);
+            }
+            return;
+          }
+          const chunkSet = new Set(chunk);
           const on = new Set();
+          let scanned = 0;
           for (const raw of onIds) {
+            if (++scanned > 10000) break;
             const id = normalizeId(raw);
-            if (id) on.add(id);
+            if (id && chunkSet.has(id)) on.add(id);
           }
           for (const id of chunk) {
-            const value = on.has(id);
-            if (gen === generation) {
-              cache.set(id, { value, expiresAt: now() + ttlMs });
+            // A toggle during the flight wins over the stale
+            // batch result (cache never contradicts the user).
+            const local = cache.get(id);
+            if (local && local.local && local.expiresAt > now()) {
+              for (const resolve of waiters.get(id)) resolve(local.value);
+              continue;
             }
+            const value = on.has(id);
+            cache.delete(id);
+            cache.set(id, { value, expiresAt: now() + ttlMs });
             for (const resolve of waiters.get(id)) resolve(value);
           }
+          pruneCache();
         })
         .catch(() => {
           // Error = false, uncached (next mount retries).
@@ -128,6 +175,10 @@ export function createFlagBatcher(fetchBatch, options) {
       if (!id) return Promise.resolve(false);
       const hit = cache.get(id);
       if (hit && hit.expiresAt > now()) return Promise.resolve(hit.value);
+      if (hit) cache.delete(id);
+      if (!pending.has(id) && pending.size >= MAX_PENDING_IDS) {
+        return Promise.resolve(false);
+      }
       return new Promise((resolve) => {
         const list = pending.get(id);
         if (list) list.push(resolve);
@@ -135,7 +186,12 @@ export function createFlagBatcher(fetchBatch, options) {
         if (timer === null) {
           const gen = generation;
           try {
-            timer = scheduleFn(() => flush(gen), windowMs);
+            let fired = false;
+            const handle = scheduleFn(() => { fired = true; flush(gen); }, windowMs);
+            // A synchronous scheduler already flushed (timer was
+            // reset inside flush); a null/undefined handle still
+            // counts as scheduled so no second timer is armed.
+            timer = fired ? null : (handle === null || handle === undefined ? true : handle);
           } catch (_) {
             // No working timer: flush now instead of rejecting a
             // check callers treat as never-throwing.
@@ -147,7 +203,11 @@ export function createFlagBatcher(fetchBatch, options) {
     },
     setCached(rawId, value) {
       const id = normalizeId(rawId);
-      if (id) cache.set(id, { value: !!value, expiresAt: now() + ttlMs });
+      if (id) {
+        cache.delete(id);
+        cache.set(id, { value: !!value, expiresAt: now() + ttlMs, local: true });
+        pruneCache();
+      }
     },
     clear() {
       generation += 1;

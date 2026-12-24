@@ -15,12 +15,12 @@ import { useCountry } from "../CountryContext";
 import { colors } from "../theme";
 
 // FlatList perf defaults — defined once at module scope.
-const FLAT_PERF = {
+const FLAT_PERF = Object.freeze({
   initialNumToRender: 8,
   maxToRenderPerBatch: 8,
   windowSize: 7,
   removeClippedSubviews: true
-};
+});
 import { isFieldVisible } from "./TaxonomyFieldsMobile";
 
 // Throwing getters / null or throwing contexts / malformed taxonomy
@@ -34,19 +34,22 @@ const safeSlice = (v, cap) => {
 const safeKeys = (o, cap) => {
   try { return isRecord(o) ? Object.keys(o).slice(0, cap) : []; } catch { return []; }
 };
-const textOf = (v, cap) => (typeof v === "string" ? v.slice(0, cap) : "");
+const CTRL_RE = /[\u0000-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const CTRL_TEST = /[\u0000-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/;
+const textOf = (v, cap) => (typeof v === "string" ? v.slice(0, cap).replace(CTRL_RE, "") : "");
 const scalarText = (v, cap) => {
-  if (typeof v === "string") return v.slice(0, cap);
+  if (typeof v === "string") return v.slice(0, cap).replace(CTRL_RE, "");
   if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, cap);
   return "";
 };
-const keyOf = (v) => (typeof v === "string" && v && v.length <= 64 ? v : "");
+const keyOf = (v) => (typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(v) ? v : "");
 const safeTOf = (ctx) => {
   const raw = safeGet(ctx, "t");
   return (key) => {
     try {
       const v = typeof raw === "function" ? raw(key) : null;
-      return typeof v === "string" && v.trim() ? v.slice(0, 500) : String(key).slice(0, 500);
+      return typeof v === "string" && v.trim() && !CTRL_TEST.test(v.slice(0, 500))
+        ? v.slice(0, 500) : String(key).slice(0, 500);
     } catch { return String(key).slice(0, 500); }
   };
 };
@@ -58,15 +61,32 @@ const countryCodeOf = () => {
   } catch { return ""; }
 };
 const safeCall = (fn) => { try { fn(); } catch { /* best-effort */ } };
-const normalizeOptions = (list) => safeSlice(list, 500).map((d) => {
-  if (!isRecord(d)) return null;
-  const rawKey = safeGet(d, "key");
-  const key = scalarText(rawKey, 128);
-  if (!key && rawKey !== 0 && rawKey !== "") return null;
-  const labelAr = textOf(safeGet(d, "label_ar"), 200);
-  const label = textOf(safeGet(d, "label"), 200) || labelAr || key;
-  return { key, label, label_ar: labelAr };
-}).filter(Boolean);
+const normalizeOptions = (list) => {
+  const seen = new Set();
+  const out = [];
+  for (const d of safeSlice(list, 500)) {
+    if (!isRecord(d)) continue;
+    const rawKey = safeGet(d, "key");
+    const key = scalarText(rawKey, 128).trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const labelAr = textOf(safeGet(d, "label_ar"), 200);
+    const label = textOf(safeGet(d, "label"), 200) || labelAr || key;
+    out.push(Object.freeze({ key, label, label_ar: labelAr }));
+  }
+  return Object.freeze(out);
+};
+const boundOf = (raw) => {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  if (typeof raw !== "string" || raw.length > 64) return null;
+  const v = raw.trim();
+  if (/^-?\d+(\.\d+)?$/.test(v)) return v;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return null;
+  const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return dt.getUTCFullYear() === +m[1] && dt.getUTCMonth() === +m[2] - 1
+    && dt.getUTCDate() === +m[3] ? v : null;
+};
 
 export function cfParams(value) {
   const params = {};
@@ -76,23 +96,34 @@ export function cfParams(value) {
       const v = safeGet(value, key);
       if (v === undefined || v === null || v === "") continue;
       if (Array.isArray(v)) {
-        const items = safeSlice(v, 100)
-          .filter((x) => typeof x === "string"
-            || (typeof x === "number" && Number.isFinite(x))
-            || typeof x === "boolean")
-          .map((x) => String(x).slice(0, 128));
+        const seen = new Set();
+        const items = [];
+        for (const x of safeSlice(v, 100)) {
+          if (typeof x !== "string" && !(typeof x === "number" && Number.isFinite(x))
+            && typeof x !== "boolean") continue;
+          const item = String(x).slice(0, 128).replace(CTRL_RE, "").trim();
+          if (!item || item.includes(",") || item.includes("[") || item.includes("]")
+            || seen.has(item)) continue;
+          seen.add(item);
+          items.push(item);
+        }
         if (items.length) params[`cf[${key}]`] = items.join(",");
       } else if (isRecord(v)) {
-        for (const bound of ["min", "max"]) {
-          const raw = safeGet(v, bound);
-          if (!raw) continue;
-          if (typeof raw === "string") params[`cf[${key}][${bound}]`] = raw.slice(0, 64);
-          else if (typeof raw === "number" && Number.isFinite(raw)) {
-            params[`cf[${key}][${bound}]`] = raw;
+        let lo = boundOf(safeGet(v, "min"));
+        let hi = boundOf(safeGet(v, "max"));
+        if (lo !== null && hi !== null) {
+          const loN = Number(lo); const hiN = Number(hi);
+          if ((Number.isFinite(loN) && Number.isFinite(hiN) && loN > hiN)
+            || (typeof lo === "string" && typeof hi === "string"
+              && lo.includes("-") && hi.includes("-") && lo > hi)) {
+            const tmp = lo; lo = hi; hi = tmp;
           }
         }
+        if (lo !== null) params[`cf[${key}][min]`] = lo;
+        if (hi !== null) params[`cf[${key}][max]`] = hi;
       } else if (typeof v === "string") {
-        params[`cf[${key}]`] = v.slice(0, 500);
+        const clean = v.slice(0, 500).replace(CTRL_RE, "");
+        if (clean) params[`cf[${key}]`] = clean;
       } else if ((typeof v === "number" && Number.isFinite(v))
         || typeof v === "boolean") {
         params[`cf[${key}]`] = v;
@@ -107,9 +138,11 @@ export function activeFilterCount(value) {
   for (const key of safeKeys(value, 1000)) {
     try {
       const v = safeGet(value, key);
-      const active = Array.isArray(v) ? v.length > 0
-        : isRecord(v) ? !!(safeGet(v, "min") || safeGet(v, "max"))
-        : v !== undefined && v !== null && v !== "";
+      const scalarActive = (x) => (typeof x === "string" && !!x.replace(CTRL_RE, "").trim())
+        || (typeof x === "number" && Number.isFinite(x)) || x === true;
+      const active = Array.isArray(v) ? safeSlice(v, 100).some(scalarActive)
+        : isRecord(v) ? scalarActive(safeGet(v, "min")) || scalarActive(safeGet(v, "max"))
+        : scalarActive(v);
       if (active) count += 1;
     } catch { /* skip malformed entry */ }
   }
@@ -117,8 +150,14 @@ export function activeFilterCount(value) {
 }
 
 const catalogCache = new Map();
-function fetchCatalog(name, lang, countryCode) {
-  const cacheKey = `${name}:${lang}:${countryCode || ""}`;
+function fetchCatalog(rawName, rawLang, rawCountry) {
+  const name = keyOf(rawName);
+  if (!name) return Promise.resolve(null);
+  const lang = typeof rawLang === "string" && /^[a-z]{2}(-[A-Za-z]{2})?$/.test(rawLang)
+    ? rawLang : "ar";
+  const countryCode = typeof rawCountry === "string"
+    && /^[A-Za-z]{2}$/.test(rawCountry.trim()) ? rawCountry.trim().toUpperCase() : "";
+  const cacheKey = `${name}:${lang}:${countryCode}`;
   if (!catalogCache.has(cacheKey)) {
     let pending;
     try {
@@ -146,7 +185,7 @@ export default function TaxonomyFiltersMobile(props) {
   const countryCode = countryCodeOf();
   const values = isRecord(value) ? value : {};
   const excludeKeys = safeSlice(excludeRaw, 100)
-    .filter((k) => typeof k === "string");
+    .map((k) => keyOf(k)).filter(Boolean);
   const [catalogs, setCatalogs] = useState({});
   const [models, setModels] = useState([]);
   const [picker, setPicker] = useState(null); // {field, options}
@@ -154,7 +193,8 @@ export default function TaxonomyFiltersMobile(props) {
   const emitChange = (patch) => {
     try {
       const r = typeof onChange === "function" ? onChange(patch) : null;
-      if (r && typeof r.catch === "function") r.catch(() => {});
+      const onRejected = safeGet(r, "catch");
+      if (typeof onRejected === "function") onRejected.call(r, () => {});
     } catch { /* best-effort */ }
   };
   let valuesKey = "";
@@ -163,16 +203,21 @@ export default function TaxonomyFiltersMobile(props) {
       ? JSON.stringify(values).slice(0, 4000) : "many";
   } catch { valuesKey = "unserializable"; }
 
-  const fields = useMemo(() => safeSlice(safeGet(category, "fields"), 1000)
+  const fields = useMemo(() => {
+    const seenFieldKeys = new Set();
+    return safeSlice(safeGet(category, "fields"), 1000)
     .filter((f) => {
       try {
-        return isRecord(f) && !!keyOf(safeGet(f, "key"))
-          && !!safeGet(f, "filterable")
-          && !excludeKeys.includes(safeGet(f, "key"))
+        const fk = isRecord(f) ? keyOf(safeGet(f, "key")) : "";
+        if (!fk || seenFieldKeys.has(fk)) return false;
+        const keep = !!safeGet(f, "filterable")
+          && !excludeKeys.includes(fk)
           && !!isFieldVisible(f, category, subcategory, values);
+        if (keep) seenFieldKeys.add(fk);
+        return keep;
       } catch { return false; }
-    })
-    .slice(0, 100),
+    }).slice(0, 100);
+  },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [category, subcategory, valuesKey]);
 
@@ -230,6 +275,7 @@ export default function TaxonomyFiltersMobile(props) {
       if (!fieldKey) return;
       const patch = {};
       for (const k of safeKeys(values, 100)) {
+        if (!keyOf(k)) continue;
         const v = safeGet(values, k);
         if (v !== undefined) patch[k] = v;
       }
