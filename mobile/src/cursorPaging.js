@@ -42,10 +42,23 @@ const cleanCount = (value, fallback = 0) => (
 // wedge the feed, so it is dropped and paging falls back to offset.
 const cleanCursor = (value) => (
     typeof value === "string" && value.length >= 1 && value.length <= 2048
-        && !/[\s\u0000-\u001f\u007f]/.test(value)
+        && /^[A-Za-z0-9._~+\/=\-]+$/.test(value)
         ? value
         : null
 );
+// A corrupt/huge page (or a proxy array whose length/slice throws)
+// must not crash paging or be scanned/copied unboundedly. Real pages
+// are <=50 items; 1000 is generous. Returns a copy so callers cannot
+// mutate the backend payload (or vice versa) through the state.
+const MAX_PAGE_ITEMS = 1000;
+const safeItems = (value) => {
+    if (!Array.isArray(value)) return [];
+    try {
+        const n = value.length;
+        if (!Number.isSafeInteger(n) || n < 0) return [];
+        return value.slice(0, Math.min(n, MAX_PAGE_ITEMS));
+    } catch { return []; }
+};
 const asOptions = (value) => (
     value && typeof value === "object" ? value : {}
 );
@@ -66,8 +79,7 @@ export function listingPageState(data, options) {
     const opts = asOptions(options);
     const limit = cleanLimit(safeGet(opts, "limit"), LISTINGS_PAGE_LIMIT);
     const loaded = cleanCount(safeGet(opts, "loaded"));
-    const rawItems = Array.isArray(data) ? data : safeGet(data, "items");
-    const items = Array.isArray(rawItems) ? rawItems : [];
+    const items = safeItems(Array.isArray(data) ? data : safeGet(data, "items"));
     let nextCursor = Array.isArray(data) ? null : cleanCursor(safeGet(data, "next_cursor"));
     const total = safeGet(data, "total");
     let hasMore;
@@ -97,22 +109,34 @@ export function nextListingPageParams(options) {
     const limit = cleanLimit(safeGet(opts, "limit"), LISTINGS_PAGE_LIMIT);
     const cursor = cleanCursor(safeGet(opts, "cursor"));
     if (cursor && cursorSortSupported(safeGet(opts, "sort"))) return { limit, cursor };
-    return { limit, page: Math.max(1, cleanCount(safeGet(opts, "page"), 1)) + 1 };
+    const fetched = safeGet(opts, "page");
+    if (fetched === 0) return { limit, page: 1 };
+    return { limit, page: Math.max(1, cleanCount(fetched, 1)) + 1 };
 }
 
 // Append a page without duplicating ids already shown (offset pages
 // can overlap when new listings land between fetches; FlatList/grid
 // keys must stay unique either way).
 export function appendUniqueById(prev, next) {
-    const before = Array.isArray(prev) ? prev : [];
-    const incoming = Array.isArray(next) ? next : [];
-    const idOf = (it) => safeGet(it, "id");
-    const seen = new Set(before.map(idOf).filter((id) => id != null));
+    let before;
+    try { before = Array.isArray(prev) ? prev.slice() : []; }
+    catch { before = []; }
+    const incoming = safeItems(next);
+    const keyOf = (it) => {
+        const id = safeGet(it, "id");
+        return typeof id === "string" || typeof id === "number"
+            || typeof id === "boolean" ? String(id) : null;
+    };
+    const seen = new Set();
+    for (const it of before) {
+        const key = keyOf(it);
+        if (key != null) seen.add(key);
+    }
     const fresh = incoming.filter((it) => {
-        const id = idOf(it);
-        if (id == null) return true;
-        if (seen.has(id)) return false;
-        seen.add(id); // duplicates inside one page stay unique too
+        const key = keyOf(it);
+        if (key == null) return true;
+        if (seen.has(key)) return false;
+        seen.add(key); // duplicates inside one page stay unique too
         return true;
     });
     return [...before, ...fresh];
@@ -129,10 +153,10 @@ export const JOBS_PAGE_LIMIT = 50;
 export function applicationPageState(data, options) {
     const limit = cleanLimit(safeGet(asOptions(options), "limit"), JOBS_PAGE_LIMIT);
     if (Array.isArray(data)) {
-        return { items: data, nextCursor: null, hasMore: data.length >= limit };
+        const items = safeItems(data);
+        return { items, nextCursor: null, hasMore: items.length >= limit };
     }
-    const rawItems = safeGet(data, "items");
-    const items = Array.isArray(rawItems) ? rawItems : [];
+    const items = safeItems(safeGet(data, "items"));
     const nextCursor = cleanCursor(safeGet(data, "next_cursor"));
     return { items, nextCursor, hasMore: Boolean(items.length && nextCursor) };
 }

@@ -30,14 +30,15 @@ function cleanCountryCode(countryCode) {
     if (typeof countryCode !== "string" || countryCode.length > 32) return "SA";
     const trimmed = countryCode.trim();
     if (!trimmed || trimmed.length > 8) return "SA";
-    return trimmed.toUpperCase();
+    const upper = trimmed.toUpperCase();
+    return /^[A-Z]{2,3}$/.test(upper) ? upper : "SA";
 }
 
 export function validatePhone(rawPhone, countryCode = "SA") {
     // Arabic/Persian digits (Arabic keyboard, paste from contacts)
     // must survive: \D alone would strip them to an empty string.
     let raw = rawPhone;
-    if (typeof raw === "number") raw = Number.isFinite(raw) ? String(raw) : "";
+    if (typeof raw === "number") raw = Number.isSafeInteger(raw) ? String(raw) : "";
     if (typeof raw !== "string") raw = "";
     // A real number plus extension fits in 64 chars. Anything longer is
     // malformed paste/storage: the extension regex, digit conversion and
@@ -48,9 +49,11 @@ export function validatePhone(rawPhone, countryCode = "SA") {
     if (oversized) raw = "";
     // Trailing extension digits are not part of the subscriber number.
     raw = raw.replace(/(?:ext\.?|extension|\u062a\u062d\u0648\u064a\u0644\u0629|\u062f\u0627\u062e\u0644\u064a)\s*[:#]?\s*[0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]+\s*$/i, "");
-    let digits = toLatinDigits(raw).replace(/\D/g, "");
+    const malformed = !/^[\s()\-.\d\u0660-\u0669\u06f0-\u06f9\uff10-\uff19+]*$/.test(raw)
+        || (raw.includes("+") && !/^\s*\+[^+]*$/.test(raw));
+    let digits = malformed ? "" : toLatinDigits(raw).replace(/\D/g, "");
     const rule = RULES[cleanCountryCode(countryCode)];
-    if (oversized) digits = "0";
+    if (oversized || malformed) digits = "0";
     if (!digits) return { ok: false, error: "أدخل رقم الجوال" }; // i18n-allow: pre-existing error copy, unchanged; surrounding validation hardened
     // Pasted international form (+966…, 00966…) for the selected
     // country is the same subscriber number — strip the dial code

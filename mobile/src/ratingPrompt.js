@@ -10,6 +10,21 @@ const SESSION_KEY = "hp_session_count_v1";
 const NINETY_DAYS = 90 * 24 * 3600 * 1000;
 const SKEW_MS = 60 * 1000; // tolerate a small backward clock adjustment
 
+const TIMEOUT = Symbol("hp-rating-timeout");
+function withTimeout(promise, ms) {
+    // Bound every await on the prompt/session paths; the losing
+    // promise keeps race handlers, so a late rejection is not
+    // unhandled, and the timer is always cleared.
+    let timer;
+    const bounded = Promise.race([
+        Promise.resolve(promise),
+        new Promise((resolve) => {
+            timer = setTimeout(() => resolve(TIMEOUT), ms);
+        }),
+    ]);
+    return bounded.finally(() => clearTimeout(timer));
+}
+
 function isRecord(value) {
     return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -61,9 +76,11 @@ export function noteAppSession() {
     // count and both wrote count+1, losing a session every race.
     const run = sessionChain.then(async () => {
         try {
-            const raw = await AsyncStorage.getItem(SESSION_KEY);
-            const next = parseSessionCount(raw) + 1;
-            await AsyncStorage.setItem(SESSION_KEY, String(next));
+            const raw = await withTimeout(AsyncStorage.getItem(SESSION_KEY), 5000);
+            if (raw === TIMEOUT) return 0;
+            const next = Math.min(parseSessionCount(raw) + 1,
+                Number.MAX_SAFE_INTEGER);
+            await withTimeout(AsyncStorage.setItem(SESSION_KEY, String(next)), 5000);
             return next;
         } catch (_) { return 0; }
     });
@@ -86,15 +103,19 @@ export async function maybeRequestRatingAfterSuccess() {
 
 async function maybeRequestRatingAfterSuccessInner() {
     try {
-        const [raw, sessionsRaw] = await Promise.all([
+        const reads = await withTimeout(Promise.all([
             AsyncStorage.getItem(KEY),
             AsyncStorage.getItem(SESSION_KEY),
-        ]);
+        ]), 5000);
+        if (reads === TIMEOUT) return false;
+        const [raw, sessionsRaw] = reads;
         // The stored state is one timestamp; oversized text is malformed
         // storage and must fail closed, not be JSON-parsed unboundedly
         // (and a huge padded old stamp must not re-arm the prompt).
         if (typeof raw === "string" && raw.length > 1024) return false;
+        if (raw !== null && raw !== undefined && typeof raw !== "string") return false;
         const parsed = raw ? JSON.parse(raw) : {};
+        if (raw && !isRecord(parsed)) return false;
         const state = {
             ...(isRecord(parsed) ? parsed : {}),
             sessions: parseSessionCount(sessionsRaw),
@@ -106,12 +127,14 @@ async function maybeRequestRatingAfterSuccessInner() {
             StoreReview = require("expo-store-review");
         } catch (_) { return false; }
         if (typeof StoreReview?.hasAction !== "function"
-            || typeof StoreReview?.requestReview !== "function"
-            || !(await StoreReview.hasAction())) return false;
-        await AsyncStorage.setItem(KEY, JSON.stringify({
+            || typeof StoreReview?.requestReview !== "function") return false;
+        const canAct = await withTimeout(StoreReview.hasAction(), 5000);
+        if (canAct === TIMEOUT || !canAct) return false;
+        const written = await withTimeout(AsyncStorage.setItem(KEY, JSON.stringify({
             lastPromptAt: Date.now(),
-        }));
-        await StoreReview.requestReview();
+        })), 5000);
+        if (written === TIMEOUT) return false;
+        await withTimeout(StoreReview.requestReview(), 5000);
         return true;
     } catch (_) { return false; }
 }

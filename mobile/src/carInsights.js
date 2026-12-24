@@ -13,6 +13,16 @@ const MAX_RECORDS = 10000;
 const MAX_NUMBER_TEXT = 32;
 const MAX_DATE_TEXT = 64;
 
+function safeIsArray(value) {
+    try {
+        return Array.isArray(value);
+    } catch (_) {
+        // Uninspectable (revoked proxy): treat as a malformed
+        // container so callers reject/ignore it instead of reading it.
+        return true;
+    }
+}
+
 function safeGet(obj, key) {
     try {
         return obj?.[key];
@@ -46,6 +56,12 @@ function validServiceDate(value, now) {
         && (Number(hh) > 23 || Number(mm) > 59 || Number(ss || 0) > 59)) {
         return null;
     }
+    if (tz !== undefined && tz !== "Z") {
+        const offset = /^[+-](\d{2}):?(\d{2})$/.exec(tz);
+        if (!offset || Number(offset[1]) > 23 || Number(offset[2]) > 59) {
+            return null;
+        }
+    }
     const parsed = new Date(`${day}T00:00:00Z`);
     if (Number.isNaN(parsed.getTime())
         || parsed.toISOString().slice(0, 10) !== day) return null;
@@ -57,19 +73,32 @@ function validServiceDate(value, now) {
         // "tomorrow". Naive times keep the calendar-day rule, since
         // their zone is the device's, not UTC.
         const instant = new Date(text.replace(" ", "T"));
-        if (!Number.isNaN(instant.getTime())
-            && instant.getTime() > now.getTime() + 24 * 60 * 60 * 1000) {
+        if (Number.isNaN(instant.getTime())
+            || instant.getTime() > now.getTime() + 24 * 60 * 60 * 1000) {
             return null;
         }
     }
     return text;
 }
 
+function serviceDateKey(text) {
+    const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/.test(text) && text.length > 10;
+    const iso = zoned ? text.replace(" ", "T")
+        : `${text.slice(0, 10)}T${text.length > 10 ? text.slice(11, 19) : "00:00:00"}Z`;
+    const time = new Date(iso).getTime();
+    return Number.isNaN(time) ? 0 : time;
+}
+
 export function carInsights(car, now = new Date()) {
-    if (!car || typeof car !== "object" || Array.isArray(car)) return null;
+    if (!car || typeof car !== "object" || safeIsArray(car)) return null;
     let at = new Date();
     try {
-        if (now instanceof Date && Number.isFinite(now.getTime())) at = now;
+        // Copy the timestamp into a plain Date: a Date subclass with
+        // throwing/lying getFullYear/toISOString must not crash or
+        // spoof the year/future-window checks below.
+        if (now instanceof Date && Number.isFinite(now.getTime())) {
+            at = new Date(now.getTime());
+        }
     } catch (_) { /* keep the fresh date */ }
     const year = cleanNumber(safeGet(car, "year"), 1920, at.getFullYear() + 1, true);
     const mileage = cleanNumber(safeGet(car, "mileage_km"), 0, 5_000_000, true);
@@ -77,8 +106,12 @@ export function carInsights(car, now = new Date()) {
         ? Math.max(1, at.getFullYear() - year + 1) : null;
     const rawRecords = safeGet(car, "records");
     const records = [];
-    if (Array.isArray(rawRecords)) {
-        const limit = Math.min(rawRecords.length, MAX_RECORDS);
+    if (safeIsArray(rawRecords)) {
+        let declared = 0;
+        try { declared = rawRecords.length; } catch (_) { declared = 0; }
+        const limit = Math.min(
+            Number.isFinite(declared) && declared > 0 ? declared : 0,
+            MAX_RECORDS);
         for (let i = 0; i < limit; i += 1) {
             let record;
             try {
@@ -86,7 +119,7 @@ export function carInsights(car, now = new Date()) {
             } catch (_) {
                 continue;
             }
-            if (record && typeof record === "object" && !Array.isArray(record)) {
+            if (record && typeof record === "object" && !safeIsArray(record)) {
                 records.push(record);
             }
         }
@@ -94,10 +127,11 @@ export function carInsights(car, now = new Date()) {
     const serviceDates = records
         .filter((r) => safeGet(r, "kind") === "service")
         .map((r) => validServiceDate(safeGet(r, "date"), at))
-        .filter(Boolean).sort();
+        .filter(Boolean)
+        .sort((a, b) => serviceDateKey(a) - serviceDateKey(b) || (a < b ? -1 : 1));
     const rawSummary = safeGet(car, "summary");
     const summary = rawSummary && typeof rawSummary === "object"
-        && !Array.isArray(rawSummary) ? rawSummary : {};
+        && !safeIsArray(rawSummary) ? rawSummary : {};
     const lastService = serviceDates.pop()
         || validServiceDate(safeGet(summary, "last_service_date"), at);
     const costs = records
