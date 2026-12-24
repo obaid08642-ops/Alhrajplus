@@ -6,7 +6,7 @@
  * Every screen has honest loading / error (with retry) / empty states and
  * never fabricates rows. Shapes are taken from backend/server.py.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
@@ -31,23 +31,157 @@ const FLAT_PERF = {
   removeClippedSubviews: true
 };
 
+
+function field(obj, key) {
+  try { return obj?.[key]; } catch (_) { return undefined; }
+}
+function recordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function plainCopyOf(v) {
+  const rec = recordOf(v);
+  const out = {};
+  let keys = [];
+  try { keys = Object.keys(rec).slice(0, 200); } catch (_) { keys = []; }
+  for (const key of keys) out[key] = field(rec, key);
+  return out;
+}
+function recordOrNull(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? plainCopyOf(v) : null;
+}
+function textOf(v, max = 500) {
+  if (typeof v === "string") return v.slice(0, max);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
+  return "";
+}
+function idOf(v) {
+  const raw = textOf(v, 200).trim();
+  return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(raw) ? raw : "";
+}
+function finiteOf(v, fallback = 0) {
+  try {
+    const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(num) ? num : fallback;
+  } catch (_) { return fallback; }
+}
+function countOf(v) {
+  return Math.min(1000000000, Math.max(0, Math.floor(finiteOf(v, 0))));
+}
+function moneyTextOf(v, lang) {
+  const num = Math.min(1e12, Math.max(0, finiteOf(v, 0)));
+  try { return num.toLocaleString(lang === "ar" ? "ar" : "en-US"); }
+  catch (_) { return String(num); }
+}
+function rowsOf(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const row of v.slice(0, 500)) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const copy = plainCopyOf(row);
+    const rid = idOf(field(copy, "id"));
+    if (rid) {
+      if (seen.has(rid)) continue;
+      seen.add(rid);
+    }
+    out.push(copy);
+  }
+  return out;
+}
+function dateTextOf(v) {
+  if (typeof v !== "string" && typeof v !== "number") return "";
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return ""; // invalid date: no display
+  try { return d.toLocaleString(); } catch (_) { return ""; }
+}
+function errorTextOf(e, fallback) {
+  let detail = field(field(field(e, "response"), "data"), "detail");
+  if (detail === undefined) detail = e;
+  try {
+    const msg = typeof formatApiError === "function" ? formatApiError(detail) : "";
+    const clean = textOf(msg, 300).trim();
+    if (clean) return clean;
+  } catch (_) { /* fall through */ }
+  return textOf(fallback, 300);
+}
+function tOf(tRaw) {
+  return (v) => {
+    try {
+      const r = typeof tRaw === "function" ? tRaw(v) : v;
+      return typeof r === "string" ? r : textOf(v, 500);
+    } catch (_) { return textOf(v, 500); }
+  };
+}
+function callOf(fn, ...args) {
+  try { return typeof fn === "function" ? fn(...args) : undefined; }
+  catch (_) { return undefined; }
+}
+
+const safeColors = plainCopyOf(colors);
+const safeShadow = plainCopyOf(shadow);
+function useI18nOf() {
+  const i18n = useI18n();
+  const rawLang = textOf(field(i18n, "lang"), 16);
+  return { t: tOf(field(i18n, "t")), lang: /^[A-Za-z-]{2,16}$/.test(rawLang) ? rawLang : "ar" };
+}
+function usePaletteOf() {
+  return plainCopyOf(field(useThemeMode(), "palette"));
+}
+function useAuthOf() {
+  const auth = useAuth();
+  return {
+    user: recordOrNull(field(auth, "user")),
+    logout: field(auth, "logout"),
+    refresh: field(auth, "refresh"),
+  };
+}
+function platformOSOf() {
+  try { return textOf(field(Platform, "OS"), 16); } catch (_) { return ""; }
+}
+function useNavToOf(navigation, allowed) {
+  const navBusyRef = useRef(false);
+  return (name, params) => { // double-tap nav guard
+    if (navBusyRef.current || !allowed.includes(name)) return;
+    navBusyRef.current = true;
+    setTimeout(() => { navBusyRef.current = false; }, 600);
+    callOf(field(navigation, "navigate"), name, params);
+  };
+}
+
 function fmtWhen(value, lang) {
-  if (!value) return "";
+  if (typeof value !== "string" && typeof value !== "number") return "";
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value);
-  return d.toLocaleString(lang === "ar" ? "ar" : lang, { dateStyle: "medium", timeStyle: "short" });
+  if (Number.isNaN(d.getTime())) return ""; // invalid date: no display
+  const safeLang = /^[A-Za-z-]{2,16}$/.test(textOf(lang, 16)) ? textOf(lang, 16) : "ar";
+  try {
+    return d.toLocaleString(safeLang, { dateStyle: "medium", timeStyle: "short" });
+  } catch (_) { return ""; }
 }
 
 /** Shared loading/error/empty block. `error` is a message string or "". */
-function StateBlock({ loading, error, empty, emptyText, onRetry, testID }) {
-  const { t } = useI18n();
-  const { palette } = useThemeMode();
-  if (loading) return <ActivityIndicator color={colors.primary} style={{ padding: 36 }} testID={`${testID}-loading`} />;
+function StateBlock(props) {
+  const { t } = useI18nOf();
+  const palette = usePaletteOf();
+  const retryBusyRef = useRef(false);
+  const safeProps = plainCopyOf(props);
+  const loading = field(safeProps, "loading") === true;
+  const error = textOf(field(safeProps, "error"), 300);
+  const empty = field(safeProps, "empty") === true;
+  const emptyText = textOf(field(safeProps, "emptyText"), 500);
+  const onRetry = field(safeProps, "onRetry");
+  const testID = textOf(field(safeProps, "testID"), 64) || "state";
+  if (loading) return <ActivityIndicator color={field(safeColors, "primary")} style={{ padding: 36 }} testID={`${testID}-loading`} />;
   if (error) {
     return (
-      <View style={[s.stateCard, { backgroundColor: palette.surface, borderColor: palette.border }]} testID={`${testID}-error`}>
-        <Text style={[s.stateText, { color: "#DC2626" }]}>{error}</Text>
-        <TouchableOpacity onPress={onRetry} style={s.retryBtn} testID={`${testID}-retry`}>
+      <View style={[s.stateCard, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]} testID={`${testID}-error`}>
+        <Text style={[s.stateText, { color: "#DC2626" }]} accessibilityLiveRegion="polite">{error}</Text>
+        <TouchableOpacity onPress={() => { // double-tap retry guard
+          if (retryBusyRef.current) return;
+          retryBusyRef.current = true;
+          setTimeout(() => { retryBusyRef.current = false; }, 600);
+          callOf(onRetry);
+        }} style={s.retryBtn} testID={`${testID}-retry`}
+          accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")}>
           <Text style={s.retryText}>{t("إعادة المحاولة")}</Text>
         </TouchableOpacity>
       </View>
@@ -55,22 +189,25 @@ function StateBlock({ loading, error, empty, emptyText, onRetry, testID }) {
   }
   if (empty) {
     return (
-      <View style={[s.stateCard, { backgroundColor: palette.surface, borderColor: palette.border }]} testID={`${testID}-empty`}>
-        <Text style={[s.stateText, { color: palette.textMuted }]}>{emptyText}</Text>
+      <View style={[s.stateCard, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]} testID={`${testID}-empty`}>
+        <Text style={[s.stateText, { color: field(palette, "textMuted") }]} accessibilityLiveRegion="polite">{emptyText}</Text>
       </View>
     );
   }
   return null;
 }
 
-function GuestGate({ testID }) {
-  const { t } = useI18n();
-  const { palette } = useThemeMode();
+function GuestGate(props) {
+  const { t } = useI18nOf();
+  const palette = usePaletteOf();
   const nav = useNavigation();
+  const navTo = useNavToOf(nav, ["Login"]);
+  const testID = textOf(field(plainCopyOf(props), "testID"), 64) || "guest";
   return (
-    <View style={[s.center, { backgroundColor: palette.bg }]} testID={testID}>
-      <Text style={[s.stateText, { color: palette.textMuted }]}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity onPress={() => nav.navigate("Login")} style={s.primaryBtn} testID={`${testID}-login-btn`}>
+    <View style={[s.center, { backgroundColor: field(palette, "bg") }]} testID={testID}>
+      <Text style={[s.stateText, { color: field(palette, "textMuted") }]}>{t("يجب تسجيل الدخول أولاً")}</Text>
+      <TouchableOpacity onPress={() => navTo("Login")} style={s.primaryBtn} testID={`${testID}-login-btn`}
+        accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")}>
         <Text style={s.primaryBtnText}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>
@@ -78,88 +215,116 @@ function GuestGate({ testID }) {
 }
 
 function useListLoader(loader, deps) {
-  const [rows, setRows] = useState([]);
+  const { t } = useI18nOf();
+  const [rows, setRowsRaw] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const aliveRef = useRef(true);
+  const seqRef = useRef(0);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
+  const setRows = useCallback((next) => {
+    setRowsRaw((prev) => rowsOf(typeof next === "function" ? callOf(next, rowsOf(prev)) : next));
+  }, []);
   const load = useCallback(async () => {
+    const seq = ++seqRef.current; // sequence race guard
     setLoading(true);
     setError("");
     try {
-      const data = await loader();
-      setRows(Array.isArray(data) ? data : []);
+      const data = typeof loader === "function" ? await loader() : [];
+      if (!aliveRef.current || seqRef.current !== seq) return;
+      setRowsRaw(rowsOf(data));
     } catch (e) {
-      setRows([]);
-      setError(formatApiError(e));
+      if (!aliveRef.current || seqRef.current !== seq) return;
+      setRowsRaw([]);
+      setError(errorTextOf(e, t("تعذر تحميل البيانات")));
     } finally {
-      setLoading(false);
+      if (aliveRef.current && seqRef.current === seq) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, Array.isArray(deps) ? deps : []);
   useEffect(() => { load(); }, [load]);
-  return { rows, setRows, loading, error, load };
+  return { rows: rowsOf(rows), setRows, loading, error, load };
 }
 
 // ---------------------------------------------------------------------------
 // 1. Price alerts — GET /price-alerts, DELETE /price-alerts/{listing_id}
 //    Creation lives on ListingDetail (POST /price-alerts/{listing_id}).
 // ---------------------------------------------------------------------------
-export function PriceAlertsScreen({ navigation }) {
-  const { t, lang } = useI18n();
-  const { user } = useAuth();
-  const { palette } = useThemeMode();
+export function PriceAlertsScreen(props) {
+  const navigation = field(plainCopyOf(props), "navigation");
+  const navTo = useNavToOf(navigation, ["ListingDetail"]);
+  const busyRef = useRef(new Set());
+  const { t, lang } = useI18nOf();
+  const { user } = useAuthOf();
+  const palette = usePaletteOf();
   const [busyId, setBusyId] = useState("");
   const { rows, setRows, loading, error, load } = useListLoader(async () => {
     if (!user) return [];
-    const { data } = await api.get("/price-alerts");
-    return data;
-  }, [user?.id]);
+    const res = await api.get("/price-alerts");
+    return field(res, "data");
+  }, [idOf(field(user, "id"))]);
 
   if (!user) return <GuestGate testID="price-alerts-guest" />;
 
-  const remove = (item) => {
-    Alert.alert(t("حذف تنبيه السعر؟"), item.title || "", [
+  const remove = (item) => { // double-tap delete guard
+    const listingId = idOf(field(item, "listing_id"));
+    if (!listingId || busyRef.current.has(listingId)) return; // missing-id: no delete
+    Alert.alert(t("حذف تنبيه السعر؟"), textOf(field(item, "title"), 300), [
       { text: t("إلغاء"), style: "cancel" },
       {
         text: t("حذف"), style: "destructive",
         onPress: async () => {
-          setBusyId(item.listing_id);
+          if (busyRef.current.has(listingId)) return;
+          busyRef.current.add(listingId);
+          setBusyId(listingId);
           try {
-            await api.delete(`/price-alerts/${item.listing_id}`);
-            setRows((xs) => xs.filter((x) => x.listing_id !== item.listing_id));
+            await api.delete(`/price-alerts/${encodeURIComponent(listingId)}`);
+            setRows((xs) => rowsOf(xs).filter((x) => idOf(field(x, "listing_id")) !== listingId));
           } catch (e) {
-            Alert.alert(t("خطأ"), formatApiError(e) || t("تعذر حذف تنبيه السعر"));
-          } finally { setBusyId(""); }
+            Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر حذف تنبيه السعر")));
+          } finally { busyRef.current.delete(listingId); setBusyId(""); }
         },
       },
     ]);
   };
 
   return (
-    <View style={[s.root, { backgroundColor: palette.bg }]}>
-      <View style={s.headRow}><Bell size={21} color={colors.primary} /><Text style={[s.title, { color: palette.text }]}>{t("تنبيهات الأسعار")}</Text></View>
+    <View style={[s.root, { backgroundColor: field(palette, "bg") }]}>
+      <View style={s.headRow}><Bell size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("تنبيهات الأسعار")}</Text></View>
       <FlatList
         data={rows}
-        keyExtractor={(x) => String(x.id || x.listing_id)}
+        keyExtractor={(x, i) => idOf(field(x, "id")) || idOf(field(x, "listing_id")) || `alert-${i}`}
         {...FLAT_PERF}
         contentContainerStyle={s.content}
         refreshing={loading}
         onRefresh={load}
         ListEmptyComponent={<StateBlock loading={loading} error={error} empty={!loading && !error} emptyText={`${t("لا توجد تنبيهات أسعار بعد")}\n${t("أنشئ تنبيهًا من صفحة الإعلان وسنعلمك عند انخفاض السعر")}`} onRetry={load} testID="price-alerts" />}
-        renderItem={({ item }) => (
-          <View style={[s.card, { backgroundColor: palette.surface, borderColor: palette.border }]} testID={`price-alert-${item.listing_id}`}>
-            <TouchableOpacity style={{ flex: 1 }} onPress={() => navigation.navigate("ListingDetail", { id: item.listing_id })}>
-              <Text style={[s.cardTitle, { color: palette.text }]} numberOfLines={2}>{item.title || t("إعلان")}</Text>
-              <Text style={[s.cardSub, { color: palette.textMuted }]}>
-                {t("السعر المستهدف")}: {Number(item.target_price || 0).toLocaleString(lang)}
-                {item.current_price != null ? ` · ${t("السعر الحالي")}: ${Number(item.current_price).toLocaleString(lang)}` : ""}
+        renderItem={({ item }) => {
+          const listingId = idOf(field(item, "listing_id"));
+          const title = textOf(field(item, "title"), 300) || t("إعلان");
+          const created = fmtWhen(field(item, "created_at"), lang);
+          return (
+          <View style={[s.card, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]} testID={`price-alert-${listingId}`}>
+            <TouchableOpacity style={{ flex: 1 }} disabled={!listingId}
+              accessibilityRole="button" accessibilityLabel={title}
+              accessibilityState={{ disabled: !listingId }}
+              onPress={() => { if (listingId) navTo("ListingDetail", { id: listingId }); }}>
+              <Text style={[s.cardTitle, { color: field(palette, "text") }]} numberOfLines={2}>{title}</Text>
+              <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>
+                {t("السعر المستهدف")}: {moneyTextOf(field(item, "target_price"), lang)}
+                {field(item, "current_price") != null ? ` · ${t("السعر الحالي")}: ${moneyTextOf(field(item, "current_price"), lang)}` : ""}
               </Text>
-              {!!item.created_at && <Text style={[s.cardSub, { color: palette.textMuted }]}>{fmtWhen(item.created_at, lang)}</Text>}
+              {!!created && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{created}</Text>}
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => remove(item)} disabled={busyId === item.listing_id} style={s.iconBtn} testID={`price-alert-delete-${item.listing_id}`} accessibilityLabel={t("حذف")}>
-              {busyId === item.listing_id ? <ActivityIndicator size="small" color="#DC2626" /> : <Trash2 size={18} color="#DC2626" />}
+            <TouchableOpacity onPress={() => remove(item)} disabled={!listingId || busyId === listingId} style={s.iconBtn} testID={`price-alert-delete-${listingId}`} accessibilityRole="button" accessibilityLabel={t("حذف")} accessibilityState={{ disabled: !listingId || busyId === listingId, busy: busyId === listingId }}>
+              {busyId === listingId ? <ActivityIndicator size="small" color="#DC2626" /> : <Trash2 size={18} color="#DC2626" />}
             </TouchableOpacity>
           </View>
-        )}
+          );
+        }}
       />
     </View>
   );
@@ -169,53 +334,65 @@ export function PriceAlertsScreen({ navigation }) {
 // 3a. Sessions — GET /auth/sessions, DELETE /auth/sessions/{id},
 //     POST /auth/sessions/logout-all
 // ---------------------------------------------------------------------------
-export function SessionsScreen({ navigation }) {
-  const { t, lang } = useI18n();
-  const { user, logout } = useAuth();
-  const { palette } = useThemeMode();
+export function SessionsScreen(props) {
+  const navigation = field(plainCopyOf(props), "navigation");
+  const navTo = useNavToOf(navigation, ["Main"]);
+  const busyRef = useRef(new Set());
+  const { t, lang } = useI18nOf();
+  const { user, logout } = useAuthOf();
+  const palette = usePaletteOf();
   const [busyId, setBusyId] = useState("");
   const { rows, setRows, loading, error, load } = useListLoader(async () => {
     if (!user) return [];
-    const { data } = await api.get("/auth/sessions");
-    return data?.sessions || [];
-  }, [user?.id]);
+    const res = await api.get("/auth/sessions");
+    return field(field(res, "data"), "sessions");
+  }, [idOf(field(user, "id"))]);
 
   if (!user) return <GuestGate testID="sessions-guest" />;
 
   const finishLogout = async () => {
-    await logout();
-    navigation.navigate("Main", { screen: "HomeTab" });
+    try { if (typeof logout === "function") await logout(); } catch (_) { /* still navigate */ }
+    navTo("Main", { screen: "HomeTab" });
   };
-  const revoke = (session) => {
-    Alert.alert(t("إلغاء هذه الجلسة؟"), session.current ? t("هذه جلستك الحالية؛ سيتم تسجيل خروجك.") : "", [
+  const revoke = (session) => { // double-tap revoke guard
+    const sessionId = idOf(field(session, "id"));
+    if (!sessionId || busyRef.current.has(sessionId)) return; // missing-id: no revoke
+    const isCurrent = field(session, "current") === true;
+    Alert.alert(t("إلغاء هذه الجلسة؟"), isCurrent ? t("هذه جلستك الحالية؛ سيتم تسجيل خروجك.") : "", [
       { text: t("إلغاء"), style: "cancel" },
       {
         text: t("إلغاء الجلسة"), style: "destructive",
         onPress: async () => {
-          setBusyId(session.id);
+          if (busyRef.current.has(sessionId)) return;
+          busyRef.current.add(sessionId);
+          setBusyId(sessionId);
           try {
-            await api.delete(`/auth/sessions/${session.id}`);
-            if (session.current) { await finishLogout(); return; }
-            setRows((xs) => xs.filter((x) => x.id !== session.id));
+            await api.delete(`/auth/sessions/${encodeURIComponent(sessionId)}`);
+            if (isCurrent) { await finishLogout(); return; }
+            setRows((xs) => rowsOf(xs).filter((x) => idOf(field(x, "id")) !== sessionId));
           } catch (e) {
-            Alert.alert(t("خطأ"), formatApiError(e) || t("تعذر إلغاء الجلسة"));
-          } finally { setBusyId(""); }
+            Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر إلغاء الجلسة")));
+          } finally { busyRef.current.delete(sessionId); setBusyId(""); }
         },
       },
     ]);
   };
-  const logoutAll = () => {
+  const logoutAll = () => { // double-tap logout-all guard
+    if (busyRef.current.has("all")) return;
     Alert.alert(t("تسجيل الخروج من كل الأجهزة"), t("سيتم تسجيل خروجك من كل الأجهزة. متابعة؟"), [
       { text: t("إلغاء"), style: "cancel" },
       {
         text: t("تسجيل الخروج"), style: "destructive",
         onPress: async () => {
+          if (busyRef.current.has("all")) return;
+          busyRef.current.add("all");
           setBusyId("all");
           try {
             await api.post("/auth/sessions/logout-all");
             await finishLogout();
           } catch (e) {
-            Alert.alert(t("خطأ"), formatApiError(e) || t("تعذر إلغاء الجلسة"));
+            Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر إلغاء الجلسة")));
+            busyRef.current.delete("all");
             setBusyId("");
           }
         },
@@ -224,39 +401,49 @@ export function SessionsScreen({ navigation }) {
   };
 
   return (
-    <View style={[s.root, { backgroundColor: palette.bg }]}>
-      <View style={s.headRow}><ShieldCheck size={21} color={colors.primary} /><Text style={[s.title, { color: palette.text }]}>{t("جلسات تسجيل الدخول")}</Text></View>
+    <View style={[s.root, { backgroundColor: field(palette, "bg") }]}>
+      <View style={s.headRow}><ShieldCheck size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("جلسات تسجيل الدخول")}</Text></View>
       <FlatList
         data={rows}
-        keyExtractor={(x) => String(x.id)}
+        keyExtractor={(x, i) => idOf(field(x, "id")) || `session-${i}`}
         {...FLAT_PERF}
         contentContainerStyle={s.content}
         refreshing={loading}
         onRefresh={load}
         ListEmptyComponent={<StateBlock loading={loading} error={error} empty={!loading && !error} emptyText={t("لا توجد جلسات نشطة")} onRetry={load} testID="sessions" />}
         ListFooterComponent={rows.length ? (
-          <TouchableOpacity onPress={logoutAll} disabled={busyId === "all"} style={[s.dangerBtn, busyId === "all" && s.disabled]} testID="sessions-logout-all">
+          <TouchableOpacity onPress={logoutAll} disabled={busyId === "all"} style={[s.dangerBtn, busyId === "all" && s.disabled]} testID="sessions-logout-all"
+            accessibilityRole="button" accessibilityLabel={t("تسجيل الخروج من كل الأجهزة")}
+            accessibilityState={{ disabled: busyId === "all", busy: busyId === "all" }}>
             <LogOut size={16} color="#fff" /><Text style={s.dangerBtnText}>{t("تسجيل الخروج من كل الأجهزة")}</Text>
           </TouchableOpacity>
         ) : null}
-        renderItem={({ item }) => (
-          <View style={[s.card, { backgroundColor: palette.surface, borderColor: palette.border }]} testID={`session-${item.id}`}>
+        renderItem={({ item }) => {
+          const sessionId = idOf(field(item, "id"));
+          const lastSeen = fmtWhen(field(item, "last_seen_at"), lang);
+          const created = fmtWhen(field(item, "created_at"), lang);
+          const expires = fmtWhen(field(item, "expires_at"), lang);
+          return (
+          <View style={[s.card, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]} testID={`session-${sessionId}`}>
             <View style={{ flex: 1 }}>
-              <Text style={[s.cardTitle, { color: palette.text }]} numberOfLines={1}>
-                {item.current ? t("الجلسة الحالية") : t("جلسة تسجيل دخول")}
-                {item.mfa_verified ? ` · ${t("التحقق بخطوتين")}` : ""}
+              <Text style={[s.cardTitle, { color: field(palette, "text") }]} numberOfLines={1}>
+                {field(item, "current") === true ? t("الجلسة الحالية") : t("جلسة تسجيل دخول")}
+                {field(item, "mfa_verified") === true ? ` · ${t("التحقق بخطوتين")}` : ""}
               </Text>
-              {!!item.user_agent && <Text style={[s.cardSub, { color: palette.textMuted }]} numberOfLines={2}>{item.user_agent}</Text>}
-              {!!item.ip && <Text style={[s.cardSub, { color: palette.textMuted }]}>IP: {item.ip}</Text>}
-              {!!item.last_seen_at && <Text style={[s.cardSub, { color: palette.textMuted }]}>{t("آخر نشاط")}: {fmtWhen(item.last_seen_at, lang)}</Text>}
-              {!!item.created_at && <Text style={[s.cardSub, { color: palette.textMuted }]}>{t("بدأت في")}: {fmtWhen(item.created_at, lang)}</Text>}
-              {!!item.expires_at && <Text style={[s.cardSub, { color: palette.textMuted }]}>{t("تنتهي في")}: {fmtWhen(item.expires_at, lang)}</Text>}
+              {!!textOf(field(item, "user_agent"), 300) && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]} numberOfLines={2}>{textOf(field(item, "user_agent"), 300)}</Text>}
+              {!!textOf(field(item, "ip"), 64) && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>IP: {textOf(field(item, "ip"), 64)}</Text>}
+              {!!lastSeen && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{t("آخر نشاط")}: {lastSeen}</Text>}
+              {!!created && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{t("بدأت في")}: {created}</Text>}
+              {!!expires && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{t("تنتهي في")}: {expires}</Text>}
             </View>
-            <TouchableOpacity onPress={() => revoke(item)} disabled={busyId === item.id} style={s.revokeBtn} testID={`session-revoke-${item.id}`}>
-              {busyId === item.id ? <ActivityIndicator size="small" color="#DC2626" /> : <Text style={s.revokeText}>{t("إلغاء الجلسة")}</Text>}
+            <TouchableOpacity onPress={() => revoke(item)} disabled={!sessionId || busyId === sessionId} style={s.revokeBtn} testID={`session-revoke-${sessionId}`}
+              accessibilityRole="button" accessibilityLabel={t("إلغاء الجلسة")}
+              accessibilityState={{ disabled: !sessionId || busyId === sessionId, busy: busyId === sessionId }}>
+              {busyId === sessionId ? <ActivityIndicator size="small" color="#DC2626" /> : <Text style={s.revokeText}>{t("إلغاء الجلسة")}</Text>}
             </TouchableOpacity>
           </View>
-        )}
+          );
+        }}
       />
     </View>
   );
@@ -266,11 +453,16 @@ export function SessionsScreen({ navigation }) {
 // 5. Support ticket detail + replies —
 //    GET /support/tickets/{id}, POST /support/tickets/{id}/replies {message}
 // ---------------------------------------------------------------------------
-export function SupportTicketDetailScreen({ route }) {
-  const { t, lang } = useI18n();
-  const { user } = useAuth();
-  const { palette } = useThemeMode();
-  const ticketId = route?.params?.ticketId;
+export function SupportTicketDetailScreen(props) {
+  const route = field(plainCopyOf(props), "route");
+  const aliveRef = useRef(true);
+  const seqRef = useRef(0);
+  const sendBusyRef = useRef(false);
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
+  const { t, lang } = useI18nOf();
+  const { user } = useAuthOf();
+  const palette = usePaletteOf();
+  const ticketId = idOf(field(plainCopyOf(field(route, "params")), "ticketId"));
   const [ticket, setTicket] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -278,16 +470,21 @@ export function SupportTicketDetailScreen({ route }) {
   const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
+    const seq = ++seqRef.current; // sequence race guard
     if (!user) { setLoading(false); return; }
     if (!ticketId) { setLoading(false); setError(t("تعذر تحميل البيانات")); return; }
     setLoading(true); setError("");
     try {
-      const { data } = await api.get(`/support/tickets/${ticketId}`);
-      setTicket(data);
+      const res = await api.get(`/support/tickets/${encodeURIComponent(ticketId)}`);
+      if (!aliveRef.current || seqRef.current !== seq) return;
+      setTicket(recordOrNull(field(res, "data")));
     } catch (e) {
+      if (!aliveRef.current || seqRef.current !== seq) return;
       setTicket(null);
-      setError(formatApiError(e));
-    } finally { setLoading(false); }
+      setError(errorTextOf(e, t("تعذر تحميل البيانات")));
+    } finally {
+      if (aliveRef.current && seqRef.current === seq) setLoading(false);
+    }
   }, [ticketId, t, user]);
   useEffect(() => { load(); }, [load]);
 
@@ -295,29 +492,38 @@ export function SupportTicketDetailScreen({ route }) {
 
   const statusLabel = (status) => ({
     open: t("مفتوحة"), pending_user: t("بانتظار ردك"), closed: t("مغلقة"), resolved: t("مغلقة"),
-  }[status] || status || "");
-  const messages = Array.isArray(ticket?.messages) ? ticket.messages : [];
+  }[textOf(status, 64)] || "");
+  const messages = rowsOf(field(ticket, "messages"));
 
-  const sendReply = async () => {
-    const message = reply.trim();
-    if (!message || sending) return;
+  const sendReply = async () => { // double-tap send guard
+    const message = textOf(reply, 4000).trim();
+    if (!message || !ticketId || sendBusyRef.current) return;
+    sendBusyRef.current = true;
     setSending(true);
     try {
-      const { data } = await api.post(`/support/tickets/${ticketId}/replies`, { message });
+      const res = await api.post(`/support/tickets/${encodeURIComponent(ticketId)}/replies`, { message });
+      if (!aliveRef.current) return;
       setReply("");
-      if (data?.message) {
-        setTicket((prev) => prev ? { ...prev, status: "open", messages: [...(prev.messages || []), data.message] } : prev);
+      const newMessage = recordOrNull(field(field(res, "data"), "message"));
+      if (newMessage) {
+        setTicket((prev) => {
+          const safePrev = recordOrNull(prev);
+          return safePrev ? { ...safePrev, status: "open", messages: [...rowsOf(field(safePrev, "messages")), newMessage] } : safePrev;
+        });
       } else {
         await load();
       }
     } catch (e) {
-      Alert.alert(t("خطأ"), formatApiError(e) || t("تعذر إرسال الرد"));
-    } finally { setSending(false); }
+      if (aliveRef.current) Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر إرسال الرد")));
+    } finally {
+      sendBusyRef.current = false;
+      if (aliveRef.current) setSending(false);
+    }
   };
 
   return (
-    <KeyboardAvoidingView style={[s.root, { backgroundColor: palette.bg }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <View style={s.headRow}><Headset size={21} color={colors.primary} /><Text style={[s.title, { color: palette.text }]}>{t("تفاصيل تذكرة الدعم")}</Text></View>
+    <KeyboardAvoidingView style={[s.root, { backgroundColor: field(palette, "bg") }]} behavior={platformOSOf() === "ios" ? "padding" : undefined}>
+      <View style={s.headRow}><Headset size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("تفاصيل تذكرة الدعم")}</Text></View>
       {loading || error || !ticket ? (
         <View style={s.content}>
           <StateBlock loading={loading} error={error} empty={!loading && !error && !ticket} emptyText={t("لا توجد بيانات بعد")} onRetry={load} testID="support-detail" />
@@ -326,45 +532,50 @@ export function SupportTicketDetailScreen({ route }) {
         <>
           <FlatList
             data={messages}
-            keyExtractor={(x, i) => String(x.id || i)}
+            keyExtractor={(x, i) => idOf(field(x, "id")) || `msg-${i}`}
         {...FLAT_PERF}
             contentContainerStyle={s.content}
             refreshing={loading}
             onRefresh={load}
             ListHeaderComponent={(
-              <View style={[s.card, s.columnCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                <Text style={[s.cardTitle, { color: palette.text }]}>{ticket.subject}</Text>
-                <Text style={[s.cardSub, { color: palette.textMuted }]}>
-                  {statusLabel(ticket.status)}
-                  {ticket.category ? ` · ${ticket.category}` : ""}
-                  {ticket.priority ? ` · ${ticket.priority}` : ""}
+              <View style={[s.card, s.columnCard, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]}>
+                <Text style={[s.cardTitle, { color: field(palette, "text") }]}>{textOf(field(ticket, "subject"), 300)}</Text>
+                <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>
+                  {statusLabel(field(ticket, "status"))}
+                  {textOf(field(ticket, "category"), 64) ? ` · ${textOf(field(ticket, "category"), 64)}` : ""}
+                  {textOf(field(ticket, "priority"), 64) ? ` · ${textOf(field(ticket, "priority"), 64)}` : ""}
                 </Text>
-                {!!ticket.created_at && <Text style={[s.cardSub, { color: palette.textMuted }]}>{fmtWhen(ticket.created_at, lang)}</Text>}
+                {!!fmtWhen(field(ticket, "created_at"), lang) && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{fmtWhen(field(ticket, "created_at"), lang)}</Text>}
               </View>
             )}
             ListEmptyComponent={<StateBlock loading={false} error="" empty emptyText={t("لا توجد ردود بعد")} onRetry={load} testID="support-replies" />}
             renderItem={({ item }) => {
-              const mine = item.author_id === user.id;
+              const mine = !!idOf(field(user, "id"))
+                && idOf(field(item, "author_id")) === idOf(field(user, "id"));
+              const created = fmtWhen(field(item, "created_at"), lang);
               return (
-                <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleOther, { backgroundColor: mine ? colors.primary : palette.surface, borderColor: palette.border }]} testID={`support-msg-${item.id}`}>
-                  <Text style={[s.bubbleText, { color: mine ? "#fff" : palette.text }]}>{item.message}</Text>
-                  {!!item.created_at && <Text style={[s.bubbleTime, { color: mine ? "rgba(255,255,255,0.85)" : palette.textMuted }]}>{fmtWhen(item.created_at, lang)}</Text>}
+                <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleOther, { backgroundColor: mine ? field(safeColors, "primary") : field(palette, "surface"), borderColor: field(palette, "border") }]} testID={`support-msg-${idOf(field(item, "id"))}`}>
+                  <Text style={[s.bubbleText, { color: mine ? "#fff" : field(palette, "text") }]}>{textOf(field(item, "message"), 4000)}</Text>
+                  {!!created && <Text style={[s.bubbleTime, { color: mine ? "rgba(255,255,255,0.85)" : field(palette, "textMuted") }]}>{created}</Text>}
                 </View>
               );
             }}
           />
-          <View style={[s.composer, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <View style={[s.composer, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]}>
             <TextInput
-              value={reply}
-              onChangeText={setReply}
+              value={textOf(reply, 4000)}
+              onChangeText={(v) => setReply(textOf(v, 4000))}
+              accessibilityLabel={t("اكتب ردك على التذكرة")}
               placeholder={t("اكتب ردك على التذكرة")}
-              placeholderTextColor={palette.textMuted}
+              placeholderTextColor={field(palette, "textMuted")}
               multiline
               maxLength={4000}
-              style={[s.composerInput, { color: palette.text, backgroundColor: palette.surfaceCard, borderColor: palette.border }]}
+              style={[s.composerInput, { color: field(palette, "text"), backgroundColor: field(palette, "surfaceCard"), borderColor: field(palette, "border") }]}
               testID="support-reply-input"
             />
-            <TouchableOpacity onPress={sendReply} disabled={sending || !reply.trim()} style={[s.primaryBtn, (sending || !reply.trim()) && s.disabled]} testID="support-reply-send">
+            <TouchableOpacity onPress={sendReply} disabled={sending || !textOf(reply, 4000).trim()} style={[s.primaryBtn, (sending || !textOf(reply, 4000).trim()) && s.disabled]} testID="support-reply-send"
+              accessibilityRole="button" accessibilityLabel={t("إرسال الرد")}
+              accessibilityState={{ disabled: sending || !textOf(reply, 4000).trim(), busy: sending }}>
               {sending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.primaryBtnText}>{t("إرسال الرد")}</Text>}
             </TouchableOpacity>
           </View>
@@ -379,33 +590,36 @@ export function SupportTicketDetailScreen({ route }) {
 //     [{name, city, verified, invites}] (public, top 10)
 // ---------------------------------------------------------------------------
 export function ReferralLeaderboardScreen() {
-  const { t, lang } = useI18n();
-  const { palette } = useThemeMode();
+  const { t, lang } = useI18nOf();
+  const palette = usePaletteOf();
   const { rows, loading, error, load } = useListLoader(async () => {
-    const { data } = await api.get("/referral/leaderboard");
-    return data;
+    const res = await api.get("/referral/leaderboard");
+    return field(res, "data");
   }, []);
   return (
-    <View style={[s.root, { backgroundColor: palette.bg }]} testID="referral-leaderboard-screen">
-      <View style={s.headRow}><Trophy size={21} color={colors.accent} /><Text style={[s.title, { color: palette.text }]}>{t("لوحة صدارة الإحالات")}</Text></View>
+    <View style={[s.root, { backgroundColor: field(palette, "bg") }]} testID="referral-leaderboard-screen">
+      <View style={s.headRow}><Trophy size={21} color={field(safeColors, "accent")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("لوحة صدارة الإحالات")}</Text></View>
       <FlatList
         data={rows}
-        keyExtractor={(x, i) => `${x.name || "user"}-${i}`}
+        keyExtractor={(x, i) => `${textOf(field(x, "name"), 80) || "user"}-${i}`}
         {...FLAT_PERF}
         contentContainerStyle={s.content}
         refreshing={loading}
         onRefresh={load}
         ListEmptyComponent={<StateBlock loading={loading} error={error} empty={!loading && !error} emptyText={t("لا توجد إحالات بعد")} onRetry={load} testID="referral-leaderboard" />}
-        renderItem={({ item, index }) => (
-          <View style={[s.card, { backgroundColor: palette.surface, borderColor: palette.border }]} testID={`leaderboard-${index}`}>
-            <Text style={[s.rank, { color: index < 3 ? colors.accent : palette.textMuted }]}>{index + 1}</Text>
+        renderItem={({ item, index }) => {
+          const rank = countOf(index) + 1;
+          return (
+          <View style={[s.card, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]} testID={`leaderboard-${countOf(index)}`}>
+            <Text style={[s.rank, { color: rank <= 3 ? field(safeColors, "accent") : field(palette, "textMuted") }]}>{rank}</Text>
             <View style={{ flex: 1 }}>
-              <Text style={[s.cardTitle, { color: palette.text }]} numberOfLines={1}>{item.name || t("مستخدم")}{item.verified ? ` · ${t("موثّق")}` : ""}</Text>
-              {!!item.city && <Text style={[s.cardSub, { color: palette.textMuted }]}>{item.city}</Text>}
+              <Text style={[s.cardTitle, { color: field(palette, "text") }]} numberOfLines={1}>{textOf(field(item, "name"), 120) || t("مستخدم")}{field(item, "verified") === true ? ` · ${t("موثّق")}` : ""}</Text>
+              {!!textOf(field(item, "city"), 120) && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{textOf(field(item, "city"), 120)}</Text>}
             </View>
-            <Text style={[s.cardTitle, { color: colors.primary }]}>{Number(item.invites || 0).toLocaleString(lang)} {t("دعوات")}</Text>
+            <Text style={[s.cardTitle, { color: field(safeColors, "primary") }]}>{moneyTextOf(field(item, "invites"), lang)} {t("دعوات")}</Text>
           </View>
-        )}
+          );
+        }}
       />
     </View>
   );
@@ -417,69 +631,81 @@ export function ReferralLeaderboardScreen() {
 //     The endpoint returns ids only (no names), so rows show direction +
 //     status + time and open the chat thread with the other participant.
 // ---------------------------------------------------------------------------
-export function CallHistoryScreen({ navigation }) {
-  const { t, lang } = useI18n();
-  const { user } = useAuth();
-  const { palette } = useThemeMode();
+export function CallHistoryScreen(props) {
+  const navigation = field(plainCopyOf(props), "navigation");
+  const navTo = useNavToOf(navigation, ["Chat"]);
+  const { t, lang } = useI18nOf();
+  const { user } = useAuthOf();
+  const palette = usePaletteOf();
   const { rows, loading, error, load } = useListLoader(async () => {
     if (!user) return [];
-    const { data } = await api.get("/voice/calls", { params: { limit: 50 } });
-    return data;
-  }, [user?.id]);
+    const res = await api.get("/voice/calls", { params: { limit: 50 } });
+    return field(res, "data");
+  }, [idOf(field(user, "id"))]);
 
   if (!user) return <GuestGate testID="call-history-guest" />;
 
   const statusLabel = (call, outgoing) => {
-    switch (call.status) {
+    switch (textOf(field(call, "status"), 64)) {
       case "missed": return outgoing ? t("لم يتم الرد") : t("مكالمة فائتة");
       case "rejected": return t("تم رفض المكالمة");
       case "connected": return t("مكالمة جارية");
       case "ended": return t("انتهت مكالمة صوتية");
       case "ringing":
       case "offered": return t("جاري الاتصال");
-      default: return call.status || "";
+      default: return "";
     }
   };
   const durationLabel = (call) => {
-    if (!call.accepted_at || !call.ended_at) return "";
-    const secs = Math.max(0, Math.round((new Date(call.ended_at) - new Date(call.accepted_at)) / 1000));
+    const accepted = field(call, "accepted_at");
+    const ended = field(call, "ended_at");
+    if ((typeof accepted !== "string" && typeof accepted !== "number")
+      || (typeof ended !== "string" && typeof ended !== "number")) return "";
+    const acceptedMs = new Date(accepted).getTime();
+    const endedMs = new Date(ended).getTime();
+    if (!Number.isFinite(acceptedMs) || !Number.isFinite(endedMs)) return ""; // invalid date: no display
+    const secs = Math.min(86400, Math.max(0, Math.round((endedMs - acceptedMs) / 1000)));
     if (!Number.isFinite(secs) || secs <= 0) return "";
     return `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
   };
 
   return (
-    <View style={[s.root, { backgroundColor: palette.bg }]}>
-      <View style={s.headRow}><Phone size={21} color={colors.primary} /><Text style={[s.title, { color: palette.text }]}>{t("سجل المكالمات الصوتية")}</Text></View>
+    <View style={[s.root, { backgroundColor: field(palette, "bg") }]}>
+      <View style={s.headRow}><Phone size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("سجل المكالمات الصوتية")}</Text></View>
       <FlatList
         data={rows}
-        keyExtractor={(x) => String(x.id)}
+        keyExtractor={(x, i) => idOf(field(x, "id")) || `call-${i}`}
         {...FLAT_PERF}
         contentContainerStyle={s.content}
         refreshing={loading}
         onRefresh={load}
         ListEmptyComponent={<StateBlock loading={loading} error={error} empty={!loading && !error} emptyText={t("لا توجد مكالمات بعد")} onRetry={load} testID="call-history" />}
         renderItem={({ item }) => {
-          const outgoing = item.caller_id === user.id;
-          const otherId = outgoing ? item.callee_id : item.caller_id;
-          const missed = item.status === "missed" || item.status === "rejected";
+          const outgoing = !!idOf(field(user, "id"))
+            && idOf(field(item, "caller_id")) === idOf(field(user, "id"));
+          const otherId = idOf(outgoing ? field(item, "callee_id") : field(item, "caller_id"));
+          const missed = ["missed", "rejected"].includes(textOf(field(item, "status"), 64));
           const Icon = missed ? PhoneMissed : outgoing ? PhoneOutgoing : PhoneIncoming;
           const dur = durationLabel(item);
           return (
             <TouchableOpacity
-              style={[s.card, { backgroundColor: palette.surface, borderColor: palette.border }]}
+              style={[s.card, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]}
               disabled={!otherId}
-              onPress={() => navigation.navigate("Chat", { to: otherId })}
-              testID={`call-history-${item.id}`}
+              accessibilityRole="button"
+              accessibilityLabel={outgoing ? t("مكالمة صوتية صادرة") : t("مكالمة صوتية واردة")}
+              accessibilityState={{ disabled: !otherId }}
+              onPress={() => { if (otherId) navTo("Chat", { to: otherId }); }}
+              testID={`call-history-${idOf(field(item, "id"))}`}
             >
               <View style={[s.callIcon, { backgroundColor: missed ? "#FEE2E2" : "rgba(79,182,230,0.15)" }]}>
-                <Icon size={18} color={missed ? "#DC2626" : colors.primary} />
+                <Icon size={18} color={missed ? "#DC2626" : field(safeColors, "primary")} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[s.cardTitle, { color: palette.text }]}>{outgoing ? t("مكالمة صوتية صادرة") : t("مكالمة صوتية واردة")}</Text>
-                <Text style={[s.cardSub, { color: missed ? "#DC2626" : palette.textMuted }]}>
+                <Text style={[s.cardTitle, { color: field(palette, "text") }]}>{outgoing ? t("مكالمة صوتية صادرة") : t("مكالمة صوتية واردة")}</Text>
+                <Text style={[s.cardSub, { color: missed ? "#DC2626" : field(palette, "textMuted") }]}>
                   {statusLabel(item, outgoing)}{dur ? ` · ${dur}` : ""}
                 </Text>
-                {!!item.created_at && <Text style={[s.cardSub, { color: palette.textMuted }]}>{fmtWhen(item.created_at, lang)}</Text>}
+                {!!fmtWhen(field(item, "created_at"), lang) && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{fmtWhen(field(item, "created_at"), lang)}</Text>}
               </View>
             </TouchableOpacity>
           );
@@ -493,106 +719,141 @@ export function CallHistoryScreen({ navigation }) {
 // 7c. Seller storefront settings — PUT /users/me/storefront
 //     Prefill from GET /sellers/{own id} (public store fields).
 // ---------------------------------------------------------------------------
-export function StorefrontSettingsScreen({ navigation }) {
-  const { t } = useI18n();
-  const { user, refresh } = useAuth();
-  const { palette } = useThemeMode();
+export function StorefrontSettingsScreen(props) {
+  const navigation = field(plainCopyOf(props), "navigation");
+  const navTo = useNavToOf(navigation, ["SellerProfile"]);
+  const aliveRef = useRef(true);
+  const saveBusyRef = useRef(false);
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
+  const { t } = useI18nOf();
+  const { user, refresh } = useAuthOf();
+  const palette = usePaletteOf();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ store_name: "", store_description: "", store_logo: "", store_cover: "", hours_note: "" });
   const [existingHours, setExistingHours] = useState(null);
-  const set = (key, value) => setForm((x) => ({ ...x, [key]: value }));
+  const set = (key, value) => {
+    if (!["store_name", "store_description", "store_logo", "store_cover", "hours_note"].includes(key)) return;
+    setForm((x) => ({ ...plainCopyOf(x), [key]: textOf(value, 1000) }));
+  };
 
   const load = useCallback(async () => {
     if (!user) { setLoading(false); return; }
+    const ownId = idOf(field(user, "id"));
+    if (!ownId) { setLoading(false); setError(t("تعذر تحميل البيانات")); return; }
     setLoading(true); setError("");
     try {
-      const { data } = await api.get(`/sellers/${user.id}`);
-      const hours = data?.business_hours && typeof data.business_hours === "object" ? data.business_hours : null;
+      const res = await api.get(`/sellers/${encodeURIComponent(ownId)}`);
+      if (!aliveRef.current) return;
+      const data = recordOrNull(field(res, "data"));
+      const hours = recordOrNull(field(data, "business_hours"));
       setExistingHours(hours);
       setForm({
-        store_name: data?.store_name || user.store_name || "",
-        store_description: data?.store_description || user.store_description || "",
-        store_logo: data?.store_logo || user.store_logo || "",
-        store_cover: data?.store_cover || user.store_cover || "",
-        hours_note: hours?.note || "",
+        store_name: textOf(field(data, "store_name"), 100) || textOf(field(user, "store_name"), 100),
+        store_description: textOf(field(data, "store_description"), 1000) || textOf(field(user, "store_description"), 1000),
+        store_logo: textOf(field(data, "store_logo"), 500) || textOf(field(user, "store_logo"), 500),
+        store_cover: textOf(field(data, "store_cover"), 500) || textOf(field(user, "store_cover"), 500),
+        hours_note: textOf(field(hours, "note"), 200),
       });
     } catch (e) {
+      if (!aliveRef.current) return;
       // Prefill is best-effort: keep whatever the account already carries and
       // say so, instead of blocking the form behind a failed read.
-      setError(formatApiError(e));
+      setError(errorTextOf(e, t("تعذر تحميل البيانات")));
       setForm({
-        store_name: user.store_name || "", store_description: user.store_description || "",
-        store_logo: user.store_logo || "", store_cover: user.store_cover || "", hours_note: "",
+        store_name: textOf(field(user, "store_name"), 100),
+        store_description: textOf(field(user, "store_description"), 1000),
+        store_logo: textOf(field(user, "store_logo"), 500),
+        store_cover: textOf(field(user, "store_cover"), 500), hours_note: "",
       });
-    } finally { setLoading(false); }
-  }, [user]);
+    } finally { if (aliveRef.current) setLoading(false); }
+  }, [user, t]);
   useEffect(() => { load(); }, [load]);
 
   if (!user) return <GuestGate testID="storefront-guest" />;
 
-  const save = async () => {
-    if (saving) return;
+  const save = async () => { // double-tap save guard
+    if (saveBusyRef.current) return;
+    const safeForm = plainCopyOf(form);
+    const logo = textOf(field(safeForm, "store_logo"), 500).trim();
+    const cover = textOf(field(safeForm, "store_cover"), 500).trim();
+    const httpsOk = (u) => !u || /^https:\/\/[^\s]{1,2048}$/.test(u); // empty/non-https url: no save
+    if (!httpsOk(logo) || !httpsOk(cover)) {
+      Alert.alert(t("خطأ"), t("تعذر حفظ إعدادات المتجر"));
+      return;
+    }
+    saveBusyRef.current = true;
     setSaving(true);
     try {
-      const business_hours = { ...(existingHours || {}), note: form.hours_note.trim() };
+      const business_hours = { ...plainCopyOf(existingHours), note: textOf(field(safeForm, "hours_note"), 200).trim() };
       if (!business_hours.note) delete business_hours.note;
       await api.put("/users/me/storefront", {
-        store_name: form.store_name.trim(),
-        store_description: form.store_description.trim(),
-        store_logo: form.store_logo.trim() || null,
-        store_cover: form.store_cover.trim() || null,
+        store_name: textOf(field(safeForm, "store_name"), 100).trim(),
+        store_description: textOf(field(safeForm, "store_description"), 1000).trim(),
+        store_logo: logo || null,
+        store_cover: cover || null,
         business_hours,
       });
-      await refresh?.();
-      Alert.alert(t("تم"), t("تم حفظ إعدادات المتجر"));
+      try { if (typeof refresh === "function") await refresh(); } catch (_) { /* saved already */ }
+      if (aliveRef.current) Alert.alert(t("تم"), t("تم حفظ إعدادات المتجر"));
     } catch (e) {
-      Alert.alert(t("خطأ"), formatApiError(e) || t("تعذر حفظ إعدادات المتجر"));
-    } finally { setSaving(false); }
+      if (aliveRef.current) Alert.alert(t("خطأ"), errorTextOf(e, t("تعذر حفظ إعدادات المتجر")));
+    } finally {
+      saveBusyRef.current = false;
+      if (aliveRef.current) setSaving(false);
+    }
   };
 
-  const field = (key, placeholder, opts = {}) => (
+  const formField = (key, placeholder, optsRaw) => {
+    const opts = plainCopyOf(optsRaw);
+    const maxLength = Math.min(1000, Math.max(1, countOf(field(opts, "maxLength")) || 500));
+    return (
     <TextInput
-      value={form[key]}
-      onChangeText={(v) => set(key, v)}
-      placeholder={placeholder}
-      placeholderTextColor={palette.textMuted}
-      multiline={!!opts.multiline}
-      autoCapitalize={opts.url ? "none" : "sentences"}
-      keyboardType={opts.url ? "url" : "default"}
-      maxLength={opts.maxLength || 500}
-      style={[s.field, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.border }, opts.multiline && s.multiline]}
+      value={textOf(field(plainCopyOf(form), key), maxLength)}
+      onChangeText={(v) => set(key, textOf(v, maxLength))}
+      placeholder={textOf(placeholder, 200)}
+      placeholderTextColor={field(palette, "textMuted")}
+      multiline={field(opts, "multiline") === true}
+      autoCapitalize={field(opts, "url") === true ? "none" : "sentences"}
+      keyboardType={field(opts, "url") === true ? "url" : "default"}
+      maxLength={maxLength}
+      accessibilityLabel={textOf(placeholder, 200)}
+      style={[s.field, { color: field(palette, "text"), backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }, field(opts, "multiline") === true && s.multiline]}
       testID={`storefront-${key}`}
     />
-  );
+    );
+  };
 
   return (
-    <KeyboardAvoidingView style={[s.root, { backgroundColor: palette.bg }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={[s.root, { backgroundColor: field(palette, "bg") }]} behavior={platformOSOf() === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        <View style={s.headRow}><Store size={21} color={colors.primary} /><Text style={[s.title, { color: palette.text }]}>{t("إعدادات واجهة المتجر")}</Text></View>
-        {loading ? <ActivityIndicator color={colors.primary} style={{ padding: 36 }} testID="storefront-loading" /> : (
+        <View style={s.headRow}><Store size={21} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("إعدادات واجهة المتجر")}</Text></View>
+        {loading ? <ActivityIndicator color={field(safeColors, "primary")} style={{ padding: 36 }} testID="storefront-loading" /> : (
           <>
-            {!!error && <Text style={[s.cardSub, { color: "#DC2626", marginBottom: 10 }]}>{error}</Text>}
-            <Text style={[s.label, { color: palette.text }]}>{t("اسم المتجر")}</Text>
-            {field("store_name", t("اسم المتجر"), { maxLength: 100 })}
-            <Text style={[s.label, { color: palette.text }]}>{t("وصف المتجر")}</Text>
-            {field("store_description", t("وصف المتجر"), { multiline: true, maxLength: 1000 })}
-            <Text style={[s.label, { color: palette.text }]}>{t("رابط شعار المتجر")}</Text>
-            {field("store_logo", "https://…", { url: true })}
-            <Text style={[s.label, { color: palette.text }]}>{t("رابط غلاف المتجر")}</Text>
-            {field("store_cover", "https://…", { url: true })}
-            <Text style={[s.label, { color: palette.text }]}>{t("ساعات العمل")}</Text>
-            {field("hours_note", t("ساعات العمل"), { maxLength: 200 })}
-            <TouchableOpacity onPress={save} disabled={saving} style={[s.primaryBtn, s.saveBtn, saving && s.disabled]} testID="storefront-save">
+            {!!textOf(error, 300) && <Text style={[s.cardSub, { color: "#DC2626", marginBottom: 10 }]} accessibilityLiveRegion="polite">{textOf(error, 300)}</Text>}
+            <Text style={[s.label, { color: field(palette, "text") }]}>{t("اسم المتجر")}</Text>
+            {formField("store_name", t("اسم المتجر"), { maxLength: 100 })}
+            <Text style={[s.label, { color: field(palette, "text") }]}>{t("وصف المتجر")}</Text>
+            {formField("store_description", t("وصف المتجر"), { multiline: true, maxLength: 1000 })}
+            <Text style={[s.label, { color: field(palette, "text") }]}>{t("رابط شعار المتجر")}</Text>
+            {formField("store_logo", "https://…", { url: true })}
+            <Text style={[s.label, { color: field(palette, "text") }]}>{t("رابط غلاف المتجر")}</Text>
+            {formField("store_cover", "https://…", { url: true })}
+            <Text style={[s.label, { color: field(palette, "text") }]}>{t("ساعات العمل")}</Text>
+            {formField("hours_note", t("ساعات العمل"), { maxLength: 200 })}
+            <TouchableOpacity onPress={save} disabled={saving} style={[s.primaryBtn, s.saveBtn, saving && s.disabled]} testID="storefront-save"
+              accessibilityRole="button" accessibilityLabel={t("حفظ إعدادات المتجر")}
+              accessibilityState={{ disabled: saving, busy: saving }}>
               {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.primaryBtnText}>{t("حفظ إعدادات المتجر")}</Text>}
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => navigation.navigate("SellerProfile", { sellerId: user.id })} style={s.linkBtn} testID="storefront-preview">
-              <Text style={[s.linkText, { color: colors.primary }]}>{t("معاينة متجري")}</Text>
+            <TouchableOpacity onPress={() => { const ownId = idOf(field(user, "id")); if (ownId) navTo("SellerProfile", { sellerId: ownId }); }} style={s.linkBtn} testID="storefront-preview"
+              accessibilityRole="button" accessibilityLabel={t("معاينة متجري")}>
+              <Text style={[s.linkText, { color: field(safeColors, "primary") }]}>{t("معاينة متجري")}</Text>
             </TouchableOpacity>
             <View style={s.pointsNote}>
               <Coins size={15} color="#B7791F" />
-              <Text style={[s.cardSub, { color: palette.textMuted, flex: 1 }]}>{t("نقاط فقط — لا يمكن تحويل Coins إلى نقد أو سحبها.")}</Text>
+              <Text style={[s.cardSub, { color: field(palette, "textMuted"), flex: 1 }]}>{t("نقاط فقط — لا يمكن تحويل Coins إلى نقد أو سحبها.")}</Text>
             </View>
           </>
         )}
@@ -609,7 +870,7 @@ const s = StyleSheet.create({
   title: { fontSize: 20, fontWeight: "900" },
   card: {
     flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1,
-    borderRadius: 16, padding: 14, marginBottom: 10, ...shadow.card,
+    borderRadius: 16, padding: 14, marginBottom: 10, ...plainCopyOf(field(safeShadow, "card")),
   },
   columnCard: { flexDirection: "column", alignItems: "stretch" },
   cardTitle: { fontSize: 15, fontWeight: "800" },
@@ -617,10 +878,10 @@ const s = StyleSheet.create({
   iconBtn: { padding: 8 },
   stateCard: { borderWidth: 1, borderRadius: 16, padding: 22, alignItems: "center", gap: 12 },
   stateText: { fontSize: 13, textAlign: "center", lineHeight: 20 },
-  retryBtn: { backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 },
+  retryBtn: { backgroundColor: field(safeColors, "primary"), borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 },
   retryText: { color: "#fff", fontWeight: "800", fontSize: 12 },
   primaryBtn: {
-    backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 18,
+    backgroundColor: field(safeColors, "primary"), borderRadius: 999, paddingHorizontal: 18,
     paddingVertical: 10, alignItems: "center", justifyContent: "center",
   },
   primaryBtnText: { color: "#fff", fontWeight: "900", fontSize: 13 },

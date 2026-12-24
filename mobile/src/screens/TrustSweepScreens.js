@@ -20,6 +20,53 @@ import {
     VERIFICATION_STATUS_LABELS, VERIFICATION_TIER_LABELS, labelOf,
 } from "../trustSweep";
 
+// --- watch-0427 hardening helpers (correct-data behaviour preserved) ---
+const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const recOrNull = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : null);
+const arrOf = (v) => (Array.isArray(v) ? v : []);
+const textOf = (v, cap = 200) => (typeof v === "string" || typeof v === "number"
+  ? String(v).replace(/[\u0000-\u001F\u007F]/g, " ").slice(0, cap) : "");
+const finiteOf = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const clampOf = (v, lo, hi) => Math.min(hi, Math.max(lo, finiteOf(v, lo)));
+const countOf = (v) => Math.round(clampOf(v, 0, 1000000000));
+const moneyTextOf = (v) => clampOf(v, 0, 1000000000000).toLocaleString();
+const pctOf = (v) => Math.round(clampOf(v, 0, 100));
+const idOf = (v) => { const s = textOf(v, 128).trim(); return s && !/[\s/\\?#]/.test(s) ? s : ""; };
+const encId = (v) => encodeURIComponent(idOf(v));
+const dateTextOf = (v) => { // invalid date: no display
+  if (!v) return ""; const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString();
+};
+const rowsOf = (v, key = "id") => { // non-array/null-row/duplicate/missing-id sanitization
+  const seen = new Set(); const out = [];
+  for (const row of arrOf(v)) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const k = idOf(row[key]);
+    if (k) { if (seen.has(k)) continue; seen.add(k); }
+    out.push(row); if (out.length >= 500) break;
+  }
+  return out;
+};
+const tOf = (fn) => (typeof fn === "function"
+  ? (s) => { try { const r = fn(s); return typeof r === "string" ? r : textOf(s, 500); } catch { return textOf(s, 500); } }
+  : (s) => textOf(s, 500));
+const errorTextOf = (e, fallback) => {
+  try { const m = formatApiError(e); if (typeof m === "string" && m.trim()) return textOf(m, 300); } catch {}
+  return fallback;
+};
+const safeColors = { background: "#FFFFFF", surface: "#FFFFFF", surfaceElevated: "#F3F4F6",
+  border: "#E5E7EB", text: "#111827", textMuted: "#6B7280", primary: "#0F766E",
+  primaryFg: "#FFFFFF", accent: "#F59E0B", secondary: "#111827", danger: "#DC2626",
+  ...(colors && typeof colors === "object" ? colors : {}) };
+
+const safeRadius = { lg: 16, md: 12, full: 999,
+  ...(radius && typeof radius === "object" ? radius : {}) };
+const labelTextOf = (map, key) => { // whitelist: unknown status/kind never rendered raw
+  const k = textOf(key, 64); const m = recOf(map);
+  return Object.prototype.hasOwnProperty.call(m, k) ? textOf(m[k], 200) : "";
+};
+const currencyOf = (v) => (/^[A-Z]{3}$/.test(textOf(v, 8)) ? textOf(v, 8) : "");
+
 const TABS = [
     ["ratings", "التقييم الأعمى"], // i18n-data: t() key
     ["seriousness", "سجل الجدية"], // i18n-data: t() key
@@ -39,19 +86,34 @@ const COUNT_LABELS = {
     closed_reports: "بلاغات أُغلقت", // i18n-data: t() key
 };
 
-export function TrustSweepScreen({ navigation, route }) {
-    const { t } = useI18n();
-    const { user } = useAuth();
-    const { current: country } = useCountry();
+export function TrustSweepScreen(props) {
+    const safeProps = recOf(props);
+    const navigation = recOf(safeProps.navigation);
+    const route = recOf(safeProps.route);
+    const t = tOf(recOf(useI18n()).t);
+    const user = recOrNull(recOf(useAuth()).user);
+    const country = recOrNull(recOf(useCountry()).current);
+    const aliveRef = useRef(true);
+    const busyRef = useRef("");
+    const navRef = useRef(0);
+    const refreshRef = useRef(false);
+    useEffect(() => { aliveRef.current = true;
+        return () => { aliveRef.current = false; }; }, []);
+    const goLogin = () => { // double-tap nav guard + whitelist route
+        const now = Date.now();
+        if (now - navRef.current < 800) return;
+        navRef.current = now;
+        try { if (typeof navigation.navigate === "function") navigation.navigate("Login"); } catch {}
+    };
     const [tab, setTab] = useState(
-        TABS.some(([k]) => k === route?.params?.tab)
+        TABS.some(([k]) => k === recOf(route.params).tab)
             ? route.params.tab : "ratings");
     // Deep link harajplus://trust?tab=<key> must switch the tab even
     // when this screen is already mounted (useState initial value only
     // runs once). Horizontal chip strip is off-screen for later tabs.
     useEffect(() => {
-        if (TABS.some(([k]) => k === route?.params?.tab)) setTab(route.params.tab);
-    }, [route?.params?.tab]);
+        if (TABS.some(([k]) => k === recOf(route.params).tab)) setTab(route.params.tab);
+    }, [recOf(route.params).tab]);
     const [data, setData] = useState(null);
     const [busyId, setBusyId] = useState("");
     const [refreshing, setRefreshing] = useState(false);
@@ -68,50 +130,56 @@ export function TrustSweepScreen({ navigation, route }) {
     const load = useCallback(() => {
         const seq = ++seqRef.current;
         setData(null);
-        const countryCode = /^[A-Z]{2}$/.test(country?.code || "") ? country.code : null;
+        const countryCode = /^[A-Z]{2}$/.test(country && country.code || "") ? country.code : null;
         const jobs = {
             ratings: () => Promise.all([
                 api.get("/deal-confirmations/mine"),
                 api.get("/deal-ratings/mine"),
             ]).then(([deals, ratings]) => ({
-                deals: deals.data?.items || [],
-                ratings: ratings.data || {},
+                deals: rowsOf(recOf(recOf(deals).data).items),
+                ratings: recOf(recOf(ratings).data),
             })),
             seriousness: () => api.get("/users/me/seriousness")
-                .then((r) => r.data),
+                .then((r) => recOf(recOf(r).data)),
             verification: () => api.get("/users/me/verification")
-                .then((r) => r.data),
+                .then((r) => recOf(recOf(r).data)),
             "seller-offers": () => api.get("/seller-offers/mine")
-                .then((r) => r.data),
+                .then((r) => recOf(recOf(r).data)),
             transparency: () => api.get("/trust/transparency", {
                 params: countryCode ? { country_code: countryCode } : {},
-            }).then((r) => r.data),
+            }).then((r) => recOf(recOf(r).data)),
         };
         if (!user && tab !== "transparency") {
             setData({});
             return Promise.resolve();
         }
-        return jobs[tab]().then((value) => {
-            if (seqRef.current === seq) setData(value);
+        const job = jobs[tab];
+        if (typeof job !== "function") { setData({}); return Promise.resolve(); }
+        return job().then((value) => { // alive/sequence race guard
+            if (aliveRef.current && seqRef.current === seq) setData(recOf(value));
         }).catch(() => {
-            if (seqRef.current === seq) setData({});
+            if (aliveRef.current && seqRef.current === seq) setData({});
         });
-    }, [user, tab, country?.code]);
+    }, [user, tab, country && country.code]);
 
     useEffect(() => { load(); }, [load]);
 
     const act = async (id, run, doneLabel) => {
-        setBusyId(id);
+        const safeId = idOf(id);
+        if (!safeId || typeof run !== "function") return null; // missing-id: no action
+        if (busyRef.current) return null; // double-tap act guard
+        busyRef.current = safeId;
+        setBusyId(safeId);
         try {
             const result = await run();
-            if (doneLabel) Alert.alert(t(doneLabel));
+            if (!aliveRef.current) return result;
+            if (doneLabel) Alert.alert(t(textOf(doneLabel, 200)));
             await load();
             return result;
         } catch (e) {
-            Alert.alert(formatApiError(e.response?.data?.detail)
-                || t("تعذر التحديث"));
+            if (aliveRef.current) Alert.alert(errorTextOf(e, t("تعذر التحديث")));
             return null;
-        } finally { setBusyId(""); }
+        } finally { busyRef.current = ""; if (aliveRef.current) setBusyId(""); }
     };
 
     const card = (key, children) => (
@@ -120,20 +188,20 @@ export function TrustSweepScreen({ navigation, route }) {
 
     let body = null;
     if (data === null) {
-        body = <ActivityIndicator color={colors.primary}
+        body = <ActivityIndicator color={safeColors.primary}
             style={{ marginTop: 32 }} />;
     } else if (!user && tab !== "transparency") {
         body = card("login", (
-            <TouchableOpacity style={s.primaryBtn} testID="trust-guest-login-btn"
-                onPress={() => navigation.navigate("Login")}>
+            <TouchableOpacity accessibilityRole="button" style={s.primaryBtn} testID="trust-guest-login-btn"
+                onPress={goLogin}>
                 <Text style={s.primaryBtnText}>
                     {t("سجّل الدخول لعرض مركز الثقة")}</Text>
             </TouchableOpacity>
         ));
     } else if (tab === "ratings") {
-        const deals = (data.deals || [])
-            .filter((d) => d.status === "confirmed");
-        const ratings = data.ratings || {};
+        const deals = rowsOf(data.deals)
+            .filter((d) => d.status === "confirmed" && idOf(d.id));
+        const ratings = recOf(data.ratings);
         body = (
             <View>
                 <Text style={s.intro}>
@@ -143,59 +211,60 @@ export function TrustSweepScreen({ navigation, route }) {
                     <Text style={s.empty}>
                         {t("لا صفقات مؤكدة بعد. أكّد سعر البيع من صفحة الإعلان أولًا.")}</Text>
                 )}
-                {deals.map((deal) => card(deal.id, (
+                {deals.map((deal) => card(idOf(deal.id), (
                     <View>
                         <Text style={s.title}>
-                            {deal.listing_title || deal.listing_id}</Text>
+                            {textOf(deal.listing_title, 160) || idOf(deal.listing_id)}</Text>
                         <Text style={s.body}>
                             {t("السعر المؤكد")}:{" "}
-                            {Number(deal.final_price).toLocaleString()}
-                            {" "}{deal.currency_code || ""}
+                            {moneyTextOf(deal.final_price)}
+                            {" "}{currencyOf(deal.currency_code)}
                         </Text>
                         {deal.delivery?.state === "delivered" ? (
                             <Text style={s.body}>
                                 {t("تم التسليم — باب التقييم الأعمى مفتوح")}
-                                {deal.delivery.blind_rating_closes_at
-                                    ? ` · ${t("يُغلق")}: ${new Date(deal.delivery.blind_rating_closes_at).toLocaleDateString()}`
+                                {dateTextOf(deal.delivery.blind_rating_closes_at)
+                                    ? ` · ${t("يُغلق")}: ${dateTextOf(deal.delivery.blind_rating_closes_at)}`
                                     : ""}
                             </Text>
                         ) : (
                             <View>
-                                {mintedPins[deal.id] && (
-                                    <Text style={s.pin}>
-                                        {mintedPins[deal.id]}</Text>
+                                {!!textOf(mintedPins[deal.id], 12) && (
+                                    <Text style={s.pin} accessibilityLiveRegion="polite">
+                                        {textOf(mintedPins[deal.id], 12)}</Text>
                                 )}
                                 <Text style={s.body}>
                                     {t("أعطِ الرمز للطرف الآخر عند التسليم الفعلي فقط، ويدخله هو لإثبات الاستلام.")}
                                 </Text>
-                                <TouchableOpacity style={s.actionBtn}
+                                <TouchableOpacity accessibilityRole="button" style={s.actionBtn}
                                     disabled={busyId === deal.id}
                                     onPress={() => act(deal.id,
                                         async () => {
-                                            const { data: minted } =
-                                                await api.post(
-                                                    `/deal-confirmations/${deal.id}/delivery-pin`, {});
-                                            setMintedPins((p) => ({
-                                                ...p,
-                                                [deal.id]: minted.pin,
+                                            const minted = recOf(recOf(await api.post(
+                                                `/deal-confirmations/${encId(deal.id)}/delivery-pin`, {})).data);
+                                            const pin = textOf(minted.pin, 12);
+                                            if (pin && aliveRef.current) setMintedPins((p) => ({
+                                                ...recOf(p),
+                                                [idOf(deal.id)]: pin,
                                             }));
                                         })}>
                                     <Text style={s.actionText}>
                                         {t("إنشاء رمز التسليم")}</Text>
                                 </TouchableOpacity>
-                                <TextInput
-                                    value={pinInputs[deal.id] || ""}
+                                <TextInput accessibilityLabel={t("إدخال")}
+                                    value={textOf(pinInputs[deal.id], 12)}
+                                    maxLength={12}
                                     onChangeText={(v) => setPinInputs(
-                                        (p) => ({ ...p, [deal.id]: v }))}
+                                        (p) => ({ ...recOf(p), [idOf(deal.id)]: textOf(v, 12).replace(/[^0-9]/g, "") }))}
                                     placeholder={t("رمز التسليم الذي استلمته")}
                                     keyboardType="numeric"
                                     style={s.input} />
-                                <TouchableOpacity style={s.actionBtn}
+                                <TouchableOpacity accessibilityRole="button" style={s.actionBtn}
                                     disabled={busyId === deal.id}
                                     onPress={() => act(deal.id, () =>
                                         api.post(
-                                            `/deal-confirmations/${deal.id}/delivery-confirm`,
-                                            { pin: pinInputs[deal.id] || "" }),
+                                            `/deal-confirmations/${encId(deal.id)}/delivery-confirm`,
+                                            { pin: textOf(pinInputs[deal.id], 12).replace(/[^0-9]/g, "") }),
                                         "تم إثبات التسليم — باب التقييم الأعمى مفتوح")}>
                                     <Text style={s.actionText}>
                                         {t("تأكيد الاستلام بالرمز")}</Text>
@@ -204,20 +273,22 @@ export function TrustSweepScreen({ navigation, route }) {
                         )}
                     </View>
                 )))}
-                {(ratings.awaiting_my_rating || []).map((item) =>
-                    card(`await-${item.deal_id}`, (
+                {rowsOf(ratings.awaiting_my_rating, "deal_id").filter((item) => idOf(item.deal_id)).map((item) =>
+                    card(`await-${idOf(item.deal_id)}`, (
                         <View>
                             <Text style={s.title}>
-                                {item.listing_title}</Text>
+                                {textOf(item.listing_title, 160)}</Text>
                             <Text style={s.body}>
                                 {t("تقييمك مخفي ولا يراه الطرف الآخر حتى يقيّم هو أيضًا أو تنتهي المهلة، ولا يمكن تعديله بعد الإرسال.")}
                             </Text>
                             <View style={s.chipsRow}>
                                 {[1, 2, 3, 4, 5].map((value) => (
-                                    <TouchableOpacity key={value}
+                                    <TouchableOpacity accessibilityRole="button" key={value}
+                                        accessibilityState={{ selected: stars[item.deal_id] === value }}
+                                        accessibilityLabel={t("تقييم بالنجوم")}
                                         onPress={() => setStars((p) => ({
-                                            ...p,
-                                            [item.deal_id]: value,
+                                            ...recOf(p),
+                                            [idOf(item.deal_id)]: clampOf(value, 1, 5),
                                         }))}
                                         style={[s.chip,
                                             stars[item.deal_id] === value
@@ -229,24 +300,24 @@ export function TrustSweepScreen({ navigation, route }) {
                                     </TouchableOpacity>
                                 ))}
                             </View>
-                            <TextInput
-                                value={comments[item.deal_id] || ""}
+                            <TextInput accessibilityLabel={t("إدخال")}
+                                value={textOf(comments[item.deal_id], 500)}
                                 maxLength={500}
                                 placeholder={t("تعليق (اختياري — دون بيانات تواصل)")}
                                 onChangeText={(v) => setComments(
                                     (p) => ({
-                                        ...p, [item.deal_id]: v }))}
+                                        ...recOf(p), [idOf(item.deal_id)]: textOf(v, 500) }))}
                                 style={s.input} />
-                            <TouchableOpacity style={s.primaryBtn}
+                            <TouchableOpacity accessibilityRole="button" style={s.primaryBtn}
                                 disabled={busyId === item.deal_id
                                     || !stars[item.deal_id]}
                                 onPress={() => act(item.deal_id, () =>
                                     api.post(
-                                        `/deal-confirmations/${item.deal_id}/blind-rating`,
+                                        `/deal-confirmations/${encId(item.deal_id)}/blind-rating`,
                                         {
-                                            stars: stars[item.deal_id],
+                                            stars: Math.round(clampOf(stars[item.deal_id], 1, 5)),
                                             comment:
-                                                comments[item.deal_id] || "",
+                                                textOf(comments[item.deal_id], 500),
                                         }),
                                     "أُرسل تقييمك مخفيًا")}>
                                 <Text style={s.primaryBtnText}>
@@ -254,14 +325,14 @@ export function TrustSweepScreen({ navigation, route }) {
                             </TouchableOpacity>
                         </View>
                     )))}
-                {(ratings.items || [])
-                    .map((rating) => card(rating.id, (
+                {rowsOf(ratings.items)
+                    .map((rating) => card(idOf(rating.id) || textOf(rating.listing_title, 40), (
                         <View>
                             <Text style={s.title}>
-                                {rating.listing_title}</Text>
+                                {textOf(rating.listing_title, 160)}</Text>
                             <Text style={s.body}>
                                 {rating.status === "revealed"
-                                    ? `${rating.stars} ★ ${rating.comment || ""}`
+                                    ? `${Math.round(clampOf(rating.stars, 0, 5))} ★ ${textOf(rating.comment, 500)}`
                                     : t("تقييم مخفي — يظهر عند تقييم الطرفين أو انتهاء المهلة")}
                             </Text>
                         </View>
@@ -278,60 +349,59 @@ export function TrustSweepScreen({ navigation, route }) {
                 {card("summary", (
                     <View>
                         <Text style={s.title}>
-                            {summary.available
-                                ? `${summary.score}/100 · ${t(labelOf(SERIOUSNESS_LEVEL_LABELS, summary.level) || "")}`
+                            {summary.available === true
+                                ? `${pctOf(summary.score)}/100 · ${t(labelTextOf(SERIOUSNESS_LEVEL_LABELS, summary.level))}`
                                 : t("بيانات غير كافية بعد لدرجة جدية")}
                         </Text>
                         <Text style={s.body}>
                             {t("نتائج إيجابية")}:{" "}
-                            {summary.positive_events ?? 0}
+                            {countOf(summary.positive_events)}
                             {" · "}{t("نتائج سلبية")}:{" "}
-                            {summary.negative_events ?? 0}
+                            {countOf(summary.negative_events)}
                         </Text>
                     </View>
                 ))}
-                {(data.events || []).map((event) => card(
-                    event.key, (
+                {rowsOf(data.events, "key").filter((event) => idOf(event.key)).map((event) => card(
+                    idOf(event.key), (
                         <View>
                             <Text style={s.title}>
-                                {t(labelOf(SERIOUSNESS_EVENT_LABELS,
-                                    event.kind) || event.kind)}
-                                {" "}({event.weight > 0 ? "+" : ""}
-                                {event.weight})
+                                {t(labelTextOf(SERIOUSNESS_EVENT_LABELS,
+                                    event.kind))}
+                                {" "}({finiteOf(event.weight) > 0 ? "+" : ""}
+                                {Math.round(clampOf(event.weight, -100, 100))})
                             </Text>
                             <Text style={s.body}>
-                                {new Date(event.at)
-                                    .toLocaleDateString()}
+                                {dateTextOf(event.at)}
                                 {event.excluded_by_appeal
                                     ? ` · ${t("مستبعد باعتراض مقبول")}` : ""}
                                 {event.appeal_status === "pending"
                                     ? ` · ${t("اعتراض قيد المراجعة")}` : ""}
                             </Text>
-                            {event.weight < 0
+                            {finiteOf(event.weight) < 0
                                 && !event.excluded_by_appeal
                                 && event.appeal_status !== "pending" && (
                                 <View>
-                                    <TextInput
-                                        value={appealReasons[
-                                            event.key] || ""}
+                                    <TextInput accessibilityLabel={t("إدخال")}
+                                        value={textOf(appealReasons[
+                                            event.key], 1000)}
                                         maxLength={1000}
                                         placeholder={t("سبب الاعتراض — اشرح ما حدث")}
                                         onChangeText={(v) =>
                                             setAppealReasons((p) => ({
-                                                ...p,
-                                                [event.key]: v,
+                                                ...recOf(p),
+                                                [idOf(event.key)]: textOf(v, 1000),
                                             }))}
                                         style={s.input} />
-                                    <TouchableOpacity style={s.actionBtn}
+                                    <TouchableOpacity accessibilityRole="button" style={s.actionBtn}
                                         onPress={() => act(
                                             event.key, () =>
                                                 api.post(
                                                     "/users/me/seriousness/appeals",
                                                     {
                                                         event_key:
-                                                            event.key,
+                                                            idOf(event.key),
                                                         reason:
-                                                            appealReasons[event.key] || "",
+                                                            textOf(appealReasons[event.key], 1000),
                                                     }),
                                             "وصل اعتراضك وسيُراجع")}>
                                         <Text style={s.actionText}>
@@ -354,20 +424,20 @@ export function TrustSweepScreen({ navigation, route }) {
                     <View>
                         <Text style={s.title}>
                             {t("مستواك الحالي")}:{" "}
-                            {t(labelOf(VERIFICATION_TIER_LABELS,
-                                verification.tier) || "")}
+                            {t(labelTextOf(VERIFICATION_TIER_LABELS,
+                                verification.tier))}
                         </Text>
-                        {(verification.levels || []).map((level) => (
-                            <Text key={level.key} style={s.body}>
-                                {t(labelOf(VERIFICATION_LEVEL_LABELS,
-                                    level.key) || level.key)}
+                        {rowsOf(verification.levels, "key").map((level) => (
+                            <Text key={idOf(level.key) || textOf(level.status, 40)} style={s.body}>
+                                {t(labelTextOf(VERIFICATION_LEVEL_LABELS,
+                                    level.key))}
                                 {": "}
-                                {t(labelOf(VERIFICATION_STATUS_LABELS,
-                                    level.status) || level.status)}
-                                {level.number_masked
-                                    ? ` ${level.number_masked}` : ""}
-                                {level.expires_at
-                                    ? ` · ${t("ينتهي")}: ${new Date(level.expires_at).toLocaleDateString()}`
+                                {t(labelTextOf(VERIFICATION_STATUS_LABELS,
+                                    level.status))}
+                                {textOf(level.number_masked, 32)
+                                    ? ` ${textOf(level.number_masked, 32)}` : ""}
+                                {dateTextOf(level.expires_at)
+                                    ? ` · ${t("ينتهي")}: ${dateTextOf(level.expires_at)}`
                                     : ""}
                             </Text>
                         ))}
@@ -381,13 +451,14 @@ export function TrustSweepScreen({ navigation, route }) {
                             {t("يُحفظ الرقم مقنّعًا، ويبقى «مُعلَنًا» حتى تتحقق الإدارة. إعلان جديد يلغي أي توثيق سابق.")}
                         </Text>
                         <View style={s.chipsRow}>
-                            {Object.entries(LICENCE_TYPE_LABELS)
+                            {Object.entries(recOf(LICENCE_TYPE_LABELS))
                                 .map(([value, label]) => (
-                                    <TouchableOpacity key={value}
-                                        onPress={() => setLicType(value)}
+                                    <TouchableOpacity accessibilityRole="button" key={value}
+                                        onPress={() => setLicType(textOf(value, 64))}
                                         style={[s.chip,
                                             licType === value
-                                                && s.chipActive]}>
+                                                && s.chipActive]}
+                                        accessibilityState={{ selected: licType === value }}>
                                         <Text style={[s.chipText,
                                             licType === value
                                                 && s.chipTextActive]}>
@@ -395,24 +466,29 @@ export function TrustSweepScreen({ navigation, route }) {
                                     </TouchableOpacity>
                                 ))}
                         </View>
-                        <TextInput value={licNumber}
-                            onChangeText={setLicNumber}
+                        <TextInput accessibilityLabel={t("إدخال")} value={textOf(licNumber, 64)} maxLength={64}
+                            onChangeText={(v) => setLicNumber(textOf(v, 64))}
                             placeholder={t("رقم الرخصة")}
                             style={s.input} />
-                        <TextInput value={licExpiry}
-                            onChangeText={setLicExpiry}
+                        <TextInput accessibilityLabel={t("إدخال")} value={textOf(licExpiry, 10)} maxLength={10}
+                            onChangeText={(v) => setLicExpiry(textOf(v, 10).replace(/[^0-9-]/g, ""))}
                             placeholder={t("تاريخ انتهاء الرخصة (اختياري) YYYY-MM-DD")}
                             autoCapitalize="none" style={s.input} />
-                        <TouchableOpacity style={s.primaryBtn}
+                        <TouchableOpacity accessibilityRole="button" style={s.primaryBtn}
                             disabled={busyId === "licence"}
-                            onPress={() => act("licence", () =>
+                            onPress={() => {
+                                const exp = textOf(licExpiry, 10).trim();
+                                const validExp = !exp || (/^\d{4}-\d{2}-\d{2}$/.test(exp) && dateTextOf(exp));
+                                if (!validExp || !Object.prototype.hasOwnProperty.call(recOf(LICENCE_TYPE_LABELS), licType)
+                                    || !textOf(licNumber, 64).trim()) { Alert.alert(t("تعذر التحديث")); return; }
+                                act("licence", () =>
                                 api.post("/users/me/licence-declaration",
                                     {
                                         licence_type: licType,
-                                        licence_number: licNumber,
-                                        expires_at: licExpiry || null,
+                                        licence_number: textOf(licNumber, 64).trim(),
+                                        expires_at: exp || null,
                                     }),
-                                "حُفظ إعلان الرخصة مقنّعًا — بانتظار تحقق الإدارة")}>
+                                t("حُفظ إعلان الرخصة مقنّعًا — بانتظار تحقق الإدارة")); }}>
                             <Text style={s.primaryBtnText}>
                                 {t("حفظ إعلان الرخصة")}</Text>
                         </TouchableOpacity>
@@ -421,7 +497,7 @@ export function TrustSweepScreen({ navigation, route }) {
             </View>
         );
     } else if (tab === "seller-offers") {
-        const items = data.items || [];
+        const items = rowsOf(data.items).filter((o) => idOf(o.id));
         body = (
             <View>
                 <Text style={s.intro}>
@@ -431,44 +507,44 @@ export function TrustSweepScreen({ navigation, route }) {
                     <Text style={s.empty}>
                         {t("لا عروض بائعين بعد.")}</Text>
                 )}
-                {items.map((offer) => card(offer.id, (
+                {items.map((offer) => card(idOf(offer.id), (
                     <View>
                         <Text style={s.title}>
-                            {offer.listing_title}</Text>
+                            {textOf(offer.listing_title, 160)}</Text>
                         <Text style={s.body}>
-                            {Number(offer.asking_price).toLocaleString()}
+                            {moneyTextOf(offer.asking_price)}
                             {" ← "}
-                            {Number(offer.amount).toLocaleString()}
-                            {" "}{offer.currency_code || ""}
+                            {moneyTextOf(offer.amount)}
+                            {" "}{currencyOf(offer.currency_code)}
                             {" · "}
-                            {t(labelOf(SELLER_OFFER_STATUS_LABELS,
-                                offer.status) || offer.status)}
-                            {offer.expires_at
-                                ? ` · ${t("ينتهي")}: ${new Date(offer.expires_at).toLocaleDateString()}`
+                            {t(labelTextOf(SELLER_OFFER_STATUS_LABELS,
+                                offer.status))}
+                            {dateTextOf(offer.expires_at)
+                                ? ` · ${t("ينتهي")}: ${dateTextOf(offer.expires_at)}`
                                 : ""}
                         </Text>
-                        {!!offer.message && (
-                            <Text style={s.body}>{offer.message}</Text>
+                        {!!textOf(offer.message, 500) && (
+                            <Text style={s.body}>{textOf(offer.message, 500)}</Text>
                         )}
                         {offer.status === "pending" && (
                             <View style={s.chipsRow}>
                                 {offer.role === "buyer" && (
                                     <>
-                                        <TouchableOpacity
+                                        <TouchableOpacity accessibilityRole="button"
                                             style={s.actionBtn}
                                             onPress={() => act(offer.id,
                                                 () => api.post(
-                                                    `/seller-offers/${offer.id}/respond`,
+                                                    `/seller-offers/${encId(offer.id)}/respond`,
                                                     { action: "accept" }),
                                                 "قُبل العرض — الدفع خارج المنصة")}>
                                             <Text style={s.actionText}>
                                                 {t("قبول العرض")}</Text>
                                         </TouchableOpacity>
-                                        <TouchableOpacity
+                                        <TouchableOpacity accessibilityRole="button"
                                             style={s.actionBtn}
                                             onPress={() => act(offer.id,
                                                 () => api.post(
-                                                    `/seller-offers/${offer.id}/respond`,
+                                                    `/seller-offers/${encId(offer.id)}/respond`,
                                                     { action: "reject" }),
                                                 "رُفض العرض")}>
                                             <Text style={s.actionText}>
@@ -477,10 +553,10 @@ export function TrustSweepScreen({ navigation, route }) {
                                     </>
                                 )}
                                 {offer.role === "seller" && (
-                                    <TouchableOpacity style={s.actionBtn}
+                                    <TouchableOpacity accessibilityRole="button" style={s.actionBtn}
                                         onPress={() => act(offer.id,
                                             () => api.post(
-                                                `/seller-offers/${offer.id}/respond`,
+                                                `/seller-offers/${encId(offer.id)}/respond`,
                                                 { action: "cancel" }),
                                             "أُلغي العرض")}>
                                         <Text style={s.actionText}>
@@ -494,8 +570,8 @@ export function TrustSweepScreen({ navigation, route }) {
             </View>
         );
     } else {
-        const counts = data.counts || {};
-        const metrics = data.metrics || [];
+        const counts = recOf(data.counts);
+        const metrics = rowsOf(data.metrics, "key").filter((m) => idOf(m.key));
         body = (
             <View>
                 <Text style={s.intro}>
@@ -509,7 +585,7 @@ export function TrustSweepScreen({ navigation, route }) {
                             .map(([key, label]) => (
                                 <Text key={key} style={s.body}>
                                     {t(label)}:{" "}
-                                    {Number(counts[key] ?? 0)
+                                    {countOf(counts[key])
                                         .toLocaleString()}
                                 </Text>
                             ))}
@@ -519,21 +595,21 @@ export function TrustSweepScreen({ navigation, route }) {
                     <View>
                         <Text style={s.title}>
                             {t("مؤشرات الثقة")}</Text>
-                        {(Array.isArray(metrics) ? metrics : [])
+                        {metrics
                             .map((metric) => (
-                                <Text key={metric.key} style={s.body}>
-                                    {t(labelOf(
+                                <Text key={idOf(metric.key)} style={s.body}>
+                                    {t(labelTextOf(
                                         TRANSPARENCY_METRIC_LABELS,
-                                        metric.key) || metric.key)}
+                                        metric.key))}
                                     {": "}
-                                    {metric.available
-                                        ? (metric.key.endsWith("_rate")
-                                            || metric.key
+                                    {metric.available === true
+                                        ? (textOf(metric.key, 64).endsWith("_rate")
+                                            || textOf(metric.key, 64)
                                                 .endsWith("_share")
-                                            ? `${Math.round(metric.value * 100)}٪`
-                                            : Number(metric.value)
+                                            ? `${pctOf(finiteOf(metric.value) * 100)}\u066A`
+                                            : clampOf(metric.value, 0, 1000000)
                                                 .toFixed(1))
-                                        : `${t("بيانات غير كافية بعد")} (${t("يلزم")} ${metric.gate_min_sample})`}
+                                        : `${t("بيانات غير كافية بعد")} (${t("يلزم")} ${countOf(metric.gate_min_sample)})`}
                                 </Text>
                             ))}
                     </View>
@@ -546,15 +622,21 @@ export function TrustSweepScreen({ navigation, route }) {
         <ScrollView testID="trust-sweep-screen" style={s.root}
             contentContainerStyle={s.content}
             refreshControl={<RefreshControl refreshing={refreshing}
-                onRefresh={async () => {
+                onRefresh={async () => { // double-tap refresh guard
+                    if (refreshRef.current) return;
+                    refreshRef.current = true;
                     setRefreshing(true);
-                    await load();
-                    setRefreshing(false);
+                    try { await load(); } finally {
+                        refreshRef.current = false;
+                        if (aliveRef.current) setRefreshing(false);
+                    }
                 }} />}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}
                 contentContainerStyle={s.chipsRow}>
                 {TABS.map(([key, label]) => (
-                    <TouchableOpacity key={key} testID={`trust-tab-${key}`}
+                    <TouchableOpacity accessibilityRole="button" key={key} testID={`trust-tab-${key}`}
+                        accessibilityState={{ selected: tab === key }}
+                        accessibilityLabel={t(label)}
                         onPress={() => setTab(key)}
                         style={[s.chip, tab === key && s.chipActive]}>
                         <Text style={[s.chipText,
@@ -569,66 +651,66 @@ export function TrustSweepScreen({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.background },
+    root: { flex: 1, backgroundColor: safeColors.background },
     content: { padding: 16, paddingBottom: 40 },
     intro: {
-        fontSize: 13, color: colors.textMuted, marginTop: 8,
+        fontSize: 13, color: safeColors.textMuted, marginTop: 8,
         lineHeight: 20,
     },
     empty: {
-        fontSize: 14, color: colors.textMuted, marginTop: 24,
+        fontSize: 14, color: safeColors.textMuted, marginTop: 24,
         textAlign: "center",
     },
     card: {
-        backgroundColor: colors.surface, borderWidth: 1,
-        borderColor: colors.border, borderRadius: radius.lg,
+        backgroundColor: safeColors.surface, borderWidth: 1,
+        borderColor: safeColors.border, borderRadius: safeRadius.lg,
         padding: 14, marginTop: 12,
     },
-    title: { fontSize: 15, fontWeight: "900", color: colors.text },
+    title: { fontSize: 15, fontWeight: "900", color: safeColors.text },
     body: {
-        fontSize: 13, color: colors.textMuted, marginTop: 4,
+        fontSize: 13, color: safeColors.textMuted, marginTop: 4,
         lineHeight: 19,
     },
     pin: {
-        fontSize: 32, fontWeight: "900", color: colors.text,
+        fontSize: 32, fontWeight: "900", color: safeColors.text,
         textAlign: "center", letterSpacing: 8, marginVertical: 10,
     },
     input: {
-        backgroundColor: colors.surfaceElevated, borderWidth: 1,
-        borderColor: colors.border, borderRadius: radius.md,
+        backgroundColor: safeColors.surfaceElevated, borderWidth: 1,
+        borderColor: safeColors.border, borderRadius: safeRadius.md,
         paddingHorizontal: 12, paddingVertical: 10,
-        color: colors.text, marginTop: 8,
+        color: safeColors.text, marginTop: 8,
     },
     actionBtn: {
         alignItems: "center", justifyContent: "center",
-        backgroundColor: colors.surfaceElevated,
-        borderRadius: radius.md, paddingVertical: 12,
+        backgroundColor: safeColors.surfaceElevated,
+        borderRadius: safeRadius.md, paddingVertical: 12,
         paddingHorizontal: 16, marginTop: 8, minHeight: 44,
     },
     actionText: {
-        fontSize: 14, fontWeight: "800", color: colors.text,
+        fontSize: 14, fontWeight: "800", color: safeColors.text,
     },
     primaryBtn: {
-        backgroundColor: colors.primary, borderRadius: radius.md,
+        backgroundColor: safeColors.primary, borderRadius: safeRadius.md,
         paddingVertical: 13, alignItems: "center", marginTop: 12,
         minHeight: 48,
     },
     primaryBtnText: {
-        color: colors.primaryFg, fontSize: 15, fontWeight: "900",
+        color: safeColors.primaryFg, fontSize: 15, fontWeight: "900",
     },
     chipsRow: {
         flexDirection: "row", flexWrap: "wrap", gap: 8,
         paddingVertical: 8,
     },
     chip: {
-        borderWidth: 1, borderColor: colors.border,
-        borderRadius: radius.full, paddingHorizontal: 12,
+        borderWidth: 1, borderColor: safeColors.border,
+        borderRadius: safeRadius.full, paddingHorizontal: 12,
         paddingVertical: 8, minHeight: 44, justifyContent: "center",
     },
     chipActive: {
-        backgroundColor: colors.primary,
-        borderColor: colors.primary,
+        backgroundColor: safeColors.primary,
+        borderColor: safeColors.primary,
     },
-    chipText: { fontSize: 13, fontWeight: "800", color: colors.text },
-    chipTextActive: { color: colors.primaryFg },
+    chipText: { fontSize: 13, fontWeight: "800", color: safeColors.text },
+    chipTextActive: { color: safeColors.primaryFg },
 });

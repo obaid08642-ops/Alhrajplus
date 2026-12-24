@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Alert, Modal } from "react-native";
 import { ChevronLeft, Globe, Fingerprint } from "lucide-react-native";
@@ -15,25 +15,120 @@ import { trackEvent } from "../analytics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { PENDING_ACTION_KEY, parsePendingAction, pendingActionRoute, isAuthenticated } from "../guestGate";
 
+function field(obj, key) {
+  try { return obj?.[key]; } catch (_) { return undefined; }
+}
+function recordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function plainCopyOf(v) {
+  const rec = recordOf(v);
+  const out = {};
+  let keys = [];
+  try { keys = Object.keys(rec).slice(0, 200); } catch (_) { keys = []; }
+  for (const key of keys) out[key] = field(rec, key);
+  return out;
+}
+function recordOrNull(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? plainCopyOf(v) : null;
+}
+function safeHookValue(fn) {
+  try { return fn(); } catch (_) { return null; }
+}
+function textOf(v, max = 500) {
+  if (typeof v === "string") return v.slice(0, max);
+  if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, max);
+  return "";
+}
+function idOf(v) { return textOf(v, 200).trim(); }
+function finiteOf(v, fallback = 0) {
+  try {
+    const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(num) ? num : fallback;
+  } catch (_) { return fallback; }
+}
+function countOf(v) {
+  return Math.min(1000000000, Math.max(0, Math.floor(finiteOf(v, 0))));
+}
+function numberTextOf(v) { return countOf(v).toLocaleString("en-US"); }
+function rowsOf(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const row of v.slice(0, 500)) {
+    if (row && typeof row === "object" && !Array.isArray(row)) out.push(plainCopyOf(row));
+  }
+  return out;
+}
+function useTOf(tRaw) {
+  return useCallback((v) => {
+    try {
+      const r = typeof tRaw === "function" ? tRaw(v) : v;
+      return typeof r === "string" && r ? r.slice(0, 500) : v;
+    } catch (_) { return v; }
+  }, [tRaw]);
+}
+function safeUserOf(v) { return recordOrNull(v); }
+function navigateOf(nav, route, params) {
+  try {
+    const navigate = field(nav, "navigate");
+    if (typeof navigate === "function" && /^[A-Za-z][A-Za-z0-9_]*$/.test(textOf(route, 80))) {
+      navigate(route, params);
+    }
+  } catch (_) {}
+}
+function callOf(fn, ...args) {
+  if (typeof fn !== "function") return undefined;
+  return fn(...args);
+}
+function errorTextOf(err, fallback) {
+  try {
+    const formatted = typeof formatApiError === "function" ? formatApiError(err) : "";
+    return textOf(formatted, 500) || fallback;
+  } catch (_) { return fallback; }
+}
+function alertOf(title, message, buttons) {
+  try { Alert.alert(textOf(title, 300), message == null ? undefined : textOf(message, 1000), buttons); } catch (_) {}
+}
+
+const safeThemeColors = plainCopyOf(field(theme, "colors"));
+const safeThemeRadius = plainCopyOf(field(theme, "radius"));
+const shadowSoft = recordOf(field(shadow, "soft"));
+function platformOSOf() { return textOf(field(Platform, "OS"), 20); }
+function routeNameOf(v) {
+  const name = textOf(v, 80).trim();
+  return /^[A-Za-z][A-Za-z0-9_]*$/.test(name) ? name : "";
+}
+function paramsOf(v) { return plainCopyOf(v); }
+function authenticatedOf(user) {
+  try { return typeof isAuthenticated === "function" && isAuthenticated(user) === true; }
+  catch (_) { return false; }
+}
+async function asyncCallOf(fn, ...args) {
+  if (typeof fn !== "function") throw new Error("unavailable");
+  return fn(...args);
+}
+
+
 // Helper: navigate to the main tabs in a way that clears the auth stack so
 // the user cannot accidentally swipe back into the login screen post-login.
 // Tries multiple navigation strategies for maximum reliability.
 function goHome(navigation) {
-  if (!navigation) return;
-  // Strategy 1: popToTop — if Login was pushed on top of Main, pop back to it
+  if (!navigation || typeof navigation !== "object") return;
   try {
-    if (navigation.canGoBack && navigation.canGoBack()) {
-      navigation.popToTop?.();
+    const canGoBack = field(navigation, "canGoBack");
+    if (typeof canGoBack === "function" && canGoBack.call(navigation) === true) {
+      const popToTop = field(navigation, "popToTop");
+      if (typeof popToTop === "function") { popToTop.call(navigation); return; }
+    }
+  } catch (_) {}
+  try {
+    const reset = field(navigation, "reset");
+    if (typeof reset === "function") {
+      reset.call(navigation, { index: 0, routes: [{ name: "Main" }] });
       return;
     }
   } catch (_) {}
-  // Strategy 2: reset stack to a single Main route
-  try {
-    navigation.reset({ index: 0, routes: [{ name: "Main" }] });
-    return;
-  } catch (_) {}
-  // Strategy 3: plain navigate
-  try { navigation.navigate("Main"); } catch (_) {}
+  navigateOf(navigation, "Main");
 }
 
 // Resume-after-login consumer for the guest gate: a gated action
@@ -47,12 +142,12 @@ let pendingResumeInFlight = null;
 let lastResumeKey = null;
 let lastResumeAt = 0;
 async function resumeOrHome(navigation, user, routeParams) {
-  if (!navigation) return;
-  if (!isAuthenticated(user)) { goHome(navigation); return; }
-  const key = String(user.id ?? user.user_id);
+  if (!navigation || typeof navigation !== "object") return;
+  const safeUser = safeUserOf(user);
+  if (!authenticatedOf(safeUser)) { goHome(navigation); return; }
+  const key = idOf(field(safeUser, "id")) || idOf(field(safeUser, "user_id"));
+  if (!key) { goHome(navigation); return; } // missing-id: no resume dedupe key
   const now = Date.now();
-  // Explicit submit handlers and the user-state effect both fire for
-  // one sign-in; the second call must not undo the first navigation.
   if (lastResumeKey === key && now - lastResumeAt < 5000) return;
   lastResumeKey = key;
   lastResumeAt = now;
@@ -60,58 +155,84 @@ async function resumeOrHome(navigation, user, routeParams) {
     pendingResumeInFlight = (async () => {
       try {
         const raw = await AsyncStorage.getItem(PENDING_ACTION_KEY);
-        if (raw == null) return null;
+        if (typeof raw !== "string" || !raw || raw.length > 10000) return null;
         await AsyncStorage.removeItem(PENDING_ACTION_KEY);
-        return pendingActionRoute(parsePendingAction(raw), user);
+        const parsed = typeof parsePendingAction === "function" ? parsePendingAction(raw) : null;
+        const routed = typeof pendingActionRoute === "function"
+          ? pendingActionRoute(parsed, safeUser) : null;
+        const rec = plainCopyOf(routed);
+        const name = routeNameOf(field(rec, "name"));
+        return name ? { name, params: paramsOf(field(rec, "params")) } : null;
       } catch (_) { return null; }
     })();
   }
   let route = null;
   try { route = await pendingResumeInFlight; } finally { pendingResumeInFlight = null; }
-  // Explicit guest-publish return (PostScreen) wins over the stash and
-  // carries its params (edit/video) that the pending action cannot.
-  if (routeParams?.returnTo === "Post") {
-    const rp = routeParams.returnParams;
-    route = { name: "Post", params: rp && typeof rp === "object" && !Array.isArray(rp) ? rp : {} };
+  const safeRouteParams = plainCopyOf(routeParams);
+  if (textOf(field(safeRouteParams, "returnTo"), 80) === "Post") {
+    route = { name: "Post", params: paramsOf(field(safeRouteParams, "returnParams")) };
   }
-  if (route) {
+  if (route && routeNameOf(route.name)) {
     try {
       const routes = route.name === "Main" ? [route] : [{ name: "Main" }, route];
-      navigation.reset({ index: routes.length - 1, routes });
-      return;
+      const reset = field(navigation, "reset");
+      if (typeof reset === "function") {
+        reset.call(navigation, { index: routes.length - 1, routes });
+        return;
+      }
     } catch (_) {}
-    try { navigation.navigate(route.name, route.params); return; } catch (_) {}
+    navigateOf(navigation, route.name, route.params);
+    return;
   }
   goHome(navigation);
 }
 
 // Top header for auth screens — RIGHT: back-to-home, LEFT: language picker pill.
-function AuthHeader({ navigation }) {
-  const { t, lang, setLang, supported } = useI18n();
+function AuthHeader(props) {
+  const navigation = field(props, "navigation");
+  const i18n = plainCopyOf(safeHookValue(useI18n));
+  const t = useTOf(field(i18n, "t"));
+  const langRaw = textOf(field(i18n, "lang"), 20).trim();
+  const setLang = field(i18n, "setLang");
   const [open, setOpen] = useState(false);
+  const navRef = useRef(0);
   const LANG_LABELS = {
     auto: "تلقائي حسب الجهاز", ar: "العربية 🇸🇦", en: "English 🇬🇧", hi: "हिन्दी 🇮🇳",
     ur: "اردو 🇵🇰", bn: "বাংলা 🇧🇩", fr: "Français 🇫🇷"
+  }; // i18n-data: language names shown in their own language
+  const lang = Object.prototype.hasOwnProperty.call(LANG_LABELS, langRaw) ? langRaw : "auto";
+  const supportedRaw = field(i18n, "supported");
+  const supported = (Array.isArray(supportedRaw) ? supportedRaw : Object.keys(LANG_LABELS))
+    .map((code) => textOf(code, 20).trim())
+    .filter((code, idx, arr) => Object.prototype.hasOwnProperty.call(LANG_LABELS, code) && arr.indexOf(code) === idx)
+    .slice(0, 20);
+  const go = () => {
+    const now = Date.now();
+    if (now - navRef.current < 600) return; // double-tap nav guard
+    navRef.current = now;
+    goHome(navigation);
+  };
+  const pick = (code) => {
+    try { callOf(setLang, code); } catch (_) {}
+    setOpen(false);
   };
   return (
     <View style={styles.authHeader} testID="auth-header">
-      {/* RIGHT side (RTL: end) — back to Home */}
-      <TouchableOpacity onPress={() => goHome(navigation)} style={styles.headerHomeBtn} testID="auth-header-home-btn" hitSlop={6}>
-        <ChevronLeft size={18} color={theme.colors.primary} strokeWidth={2.6} />
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الرئيسية")} onPress={go} style={styles.headerHomeBtn} testID="auth-header-home-btn" hitSlop={6}>
+        <ChevronLeft size={18} color={safeThemeColors.primary} strokeWidth={2.6} />
         <Text style={styles.headerHomeText}>{t("الرئيسية")}</Text>
       </TouchableOpacity>
-      {/* LEFT side — language pill */}
-      <TouchableOpacity onPress={() => setOpen(true)} style={styles.headerLangPill} testID="auth-header-lang-btn" hitSlop={6}>
-        <Globe size={14} color={theme.colors.primaryDeep} strokeWidth={2.4} />
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("اختر اللغة")} accessibilityState={{ expanded: open }} onPress={() => setOpen(true)} style={styles.headerLangPill} testID="auth-header-lang-btn" hitSlop={6}>
+        <Globe size={14} color={safeThemeColors.primaryDeep} strokeWidth={2.4} />
         <Text style={styles.headerLangText}>{LANG_LABELS[lang] || lang}</Text>
       </TouchableOpacity>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <TouchableOpacity activeOpacity={1} onPress={() => setOpen(false)} style={styles.langSheetBg}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} activeOpacity={1} onPress={() => setOpen(false)} style={styles.langSheetBg}>
           <View style={styles.langSheet}>
             <Text style={styles.langSheetTitle}>{t("اختر اللغة")}</Text>
             {supported.map(code => (
-              <TouchableOpacity key={code} onPress={() => { setLang(code); setOpen(false); }} style={[styles.langRow, code === lang && styles.langRowActive]} testID={`auth-lang-opt-${code}`}>
-                <Text style={[styles.langRowText, code === lang && { color: theme.colors.primary, fontWeight: "900" }]}>{LANG_LABELS[code]}</Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={LANG_LABELS[code]} accessibilityState={{ selected: code === lang }} key={code} onPress={() => pick(code)} style={[styles.langRow, code === lang && styles.langRowActive]} testID={`auth-lang-opt-${code}`}>
+                <Text style={[styles.langRowText, code === lang && { color: safeThemeColors.primary, fontWeight: "900" }]}>{LANG_LABELS[code]}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -121,79 +242,94 @@ function AuthHeader({ navigation }) {
   );
 }
 
-function SocialButtons({
-  navigation,
-  onSuccess
-}) {
-  const { t } = useI18n();
-  const { startMfaChallenge } = useAuth();
-  const [busy, setBusy] = useState(null); // provider key or null
-  // Web parity: hide OAuth providers the backend has not configured
-  // (GET /auth/providers); fail-open like web if the call fails.
+function SocialButtons(props) {
+  const navigation = field(props, "navigation");
+  const onSuccess = field(props, "onSuccess");
+  const i18n = plainCopyOf(safeHookValue(useI18n));
+  const t = useTOf(field(i18n, "t"));
+  const auth = plainCopyOf(safeHookValue(useAuth));
+  const startMfaChallenge = field(auth, "startMfaChallenge");
+  const [busy, setBusy] = useState(null);
+  const busyRef = useRef(false);
+  const aliveRef = useRef(true);
   const [providers, setProviders] = useState({ google: true, apple: true, x: true, snapchat: true });
   useEffect(() => {
-    api.get("/auth/providers").then(({ data }) => setProviders(data)).catch(() => {});
+    aliveRef.current = true;
+    let request = null;
+    try { request = api.get("/auth/providers"); } catch (_) { request = null; }
+    if (request && typeof request.then === "function") {
+      request.then((response) => {
+        if (!aliveRef.current) return;
+        const data = plainCopyOf(field(response, "data"));
+        setProviders({
+          google: field(data, "google") !== false,
+          apple: field(data, "apple") !== false,
+          x: field(data, "x") !== false,
+          snapchat: field(data, "snapchat") !== false,
+        });
+      }).catch(() => {});
+    }
+    return () => { aliveRef.current = false; };
   }, []);
   const run = (provider, fn) => async () => {
+    if (busyRef.current) return; // double-tap social guard
+    if (!["google", "apple", "x", "snapchat"].includes(provider) || typeof fn !== "function") return;
+    busyRef.current = true;
     setBusy(provider);
     try {
-      const result = await fn();
-      if (result?.mfa_required && result?.challenge_id) {
-        startMfaChallenge(result.challenge_id);
+      const result = plainCopyOf(await fn());
+      const challengeId = idOf(field(result, "challenge_id"));
+      if (field(result, "mfa_required") === true && challengeId) {
+        try { callOf(startMfaChallenge, challengeId); } catch (_) {}
         return;
       }
-      const fresh = await onSuccess?.();
-      await resumeOrHome(navigation, fresh && fresh.id ? fresh : null);
+      let fresh = null;
+      try { fresh = safeUserOf(await asyncCallOf(onSuccess)); } catch (_) { fresh = null; }
+      await resumeOrHome(navigation, fresh && idOf(field(fresh, "id")) ? fresh : null);
     } catch (e) {
-      if (!String(e?.message || "").includes(t("إلغاء")) && !String(e?.message || "").toLowerCase().includes("cancel")) {
-        Alert.alert(t("خطأ"), e.message || `${t("حدث خطأ. حاول مرة أخرى.")} (${provider})`);
+      const message = textOf(field(e, "message"), 500);
+      if (aliveRef.current && !message.includes(t("إلغاء")) && !message.toLowerCase().includes("cancel")) {
+        alertOf(t("خطأ"), message || `${t("حدث خطأ. حاول مرة أخرى.")} (${provider})`);
       }
     } finally {
-      setBusy(null);
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(null);
     }
   };
-  return <View style={{
-    gap: 8
-  }}>
-            {providers.google !== false && <TouchableOpacity onPress={run("google", signInWithGoogle)} disabled={!!busy} style={[styles.googleBtn, busy && styles.btnDisabled]} testID="mobile-google-btn">
-                <Text style={styles.googleIcon}>G</Text>
-                <Text style={styles.googleText}>{busy === "google" ? "..." : t("متابعة بحساب Google")}</Text>
-            </TouchableOpacity>}
-            {providers.apple !== false && <TouchableOpacity onPress={run("apple", signInWithApple)} disabled={!!busy || Platform.OS === "android"} style={[styles.appleBtn, busy && styles.btnDisabled, Platform.OS === "android" && {
-      display: "none"
-    }]} testID="mobile-apple-btn">
-                <Text style={styles.appleIcon}></Text>
-                <Text style={styles.appleText}>{busy === "apple" ? "..." : t("متابعة بحساب Apple")}</Text>
-            </TouchableOpacity>}
-            <View style={{
-      flexDirection: "row",
-      gap: 8
-    }}>
-                {providers.x !== false && <TouchableOpacity onPress={run("x", signInWithX)} disabled={!!busy} style={[styles.xBtn, busy && styles.btnDisabled]} testID="mobile-x-btn">
-                    <Text style={styles.xText}>{busy === "x" ? "..." : "X"}</Text>
-                </TouchableOpacity>}
-                {providers.snapchat !== false && <TouchableOpacity onPress={run("snapchat", signInWithSnapchat)} disabled={!!busy} style={[styles.snapBtn, busy && styles.btnDisabled]} testID="mobile-snap-btn">
-                    <Text style={styles.snapText}>{busy === "snapchat" ? "..." : "Snapchat"}</Text>
-                </TouchableOpacity>}
+  const isAndroid = platformOSOf() === "android";
+  const socialBtn = (provider, label, btnStyle, textStyle, iconText, iconStyle, testID, hidden) => (
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!busy, busy: busy === provider }} onPress={run(provider, provider === "google" ? signInWithGoogle : provider === "apple" ? signInWithApple : provider === "x" ? signInWithX : signInWithSnapchat)} disabled={!!busy || hidden} style={[btnStyle, busy && styles.btnDisabled, hidden && { display: "none" }]} testID={testID}>
+      {!!iconText && <Text style={iconStyle}>{iconText}</Text>}
+      <Text style={textStyle}>{busy === provider ? "..." : label}</Text>
+    </TouchableOpacity>
+  );
+  return <View style={{ gap: 8 }}>
+            {providers.google !== false && socialBtn("google", t("متابعة بحساب Google"), styles.googleBtn, styles.googleText, "G", styles.googleIcon, "mobile-google-btn", false)}
+            {providers.apple !== false && socialBtn("apple", t("متابعة بحساب Apple"), styles.appleBtn, styles.appleText, "", styles.appleIcon, "mobile-apple-btn", isAndroid)}
+            <View style={{ flexDirection: "row", gap: 8 }}>
+                {providers.x !== false && socialBtn("x", "X", styles.xBtn, styles.xText, "", styles.xText, "mobile-x-btn", false)}
+                {providers.snapchat !== false && socialBtn("snapchat", "Snapchat", styles.snapBtn, styles.snapText, "", styles.snapText, "mobile-snap-btn", false)}
             </View>
         </View>;
 }
-export function LoginScreen({
-  navigation,
-  route
-}) {
-  const insets = useSafeAreaInsets();
-  const { t } = useI18n();
-  const { palette } = useThemeMode();
-  const {
-    user,
-    login,
-    refresh,
-    mfaChallenge,
-    verifyMfa,
-    clearMfaChallenge
-  } = useAuth();
-  
+export function LoginScreen(props) {
+  const navigation = field(props, "navigation");
+  const route = plainCopyOf(field(props, "route"));
+  const routeParams = plainCopyOf(field(route, "params"));
+  const insets = plainCopyOf(safeHookValue(useSafeAreaInsets));
+  const topInset = Math.min(200, Math.max(0, finiteOf(field(insets, "top"), 0)));
+  const i18n = plainCopyOf(safeHookValue(useI18n));
+  const t = useTOf(field(i18n, "t"));
+  const themeMode = plainCopyOf(safeHookValue(useThemeMode));
+  const safePalette = plainCopyOf(field(themeMode, "palette"));
+  const auth = plainCopyOf(safeHookValue(useAuth));
+  const user = safeUserOf(field(auth, "user"));
+  const userId = idOf(field(user, "id"));
+  const login = field(auth, "login");
+  const refresh = field(auth, "refresh");
+  const mfaChallenge = field(auth, "mfaChallenge");
+  const verifyMfa = field(auth, "verifyMfa");
+  const clearMfaChallenge = field(auth, "clearMfaChallenge");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -203,103 +339,147 @@ export function LoginScreen({
   const [bioEnabled, setBioEnabled] = useState(false);
   const [bioLabel, setBioLabel] = useState(t("البصمة"));
   const [askEnable, setAskEnable] = useState(false);
-
-  // If the user becomes truthy while we're sitting on the login screen
-  // (e.g., social OAuth deep-link returns a token), navigate to Main
-  // immediately so we never get stuck on this screen.
+  const aliveRef = useRef(true);
+  const busyRef = useRef(false);
+  const navRef = useRef(0);
+  useEffect(() => () => { aliveRef.current = false; }, []);
+  const go = (routeName, params) => {
+    const now = Date.now();
+    if (now - navRef.current < 600) return; // double-tap nav guard
+    navRef.current = now;
+    navigateOf(navigation, routeName, params);
+  };
   useEffect(() => {
-    if (user && user.id) resumeOrHome(navigation, user, route?.params);
-  }, [user, navigation]);
+    if (userId) resumeOrHome(navigation, user, routeParams);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, navigation]);
   useEffect(() => {
+    let cancelled = false;
     (async () => {
-      const info = await isBiometricAvailable();
-      setBioAvailable(info.available);
-      if (info.types) {
-        // 1=Fingerprint, 2=Facial, 3=Iris
-        if (info.types.includes(2)) setBioLabel("FaceID");else if (info.types.includes(1)) setBioLabel(t("بصمة الإصبع"));
-      }
-      const enabled = await isBiometricEnabled();
-      setBioEnabled(enabled);
-      if (enabled && info.available) {
-        // Auto-prompt on mount
-        const creds = await tryBiometricLogin();
-        if (creds?.email && creds?.password) {
-          setBusy(true);
-          try {
-            const signedIn = await login(creds.email, creds.password);
-            await resumeOrHome(navigation, signedIn, route?.params);
-          } catch (_) {} finally {
-            setBusy(false);
+      try {
+        const info = plainCopyOf(await asyncCallOf(isBiometricAvailable));
+        if (cancelled || !aliveRef.current) return;
+        const available = field(info, "available") === true;
+        setBioAvailable(available);
+        const types = Array.isArray(field(info, "types")) ? field(info, "types") : [];
+        if (types.includes(2)) setBioLabel("FaceID");
+        else if (types.includes(1)) setBioLabel(t("بصمة الإصبع"));
+        const enabled = await asyncCallOf(isBiometricEnabled);
+        if (cancelled || !aliveRef.current) return;
+        setBioEnabled(enabled === true);
+        if (enabled === true && available && !busyRef.current) {
+          const creds = plainCopyOf(await asyncCallOf(tryBiometricLogin));
+          const credEmail = textOf(field(creds, "email"), 254);
+          const credPassword = textOf(field(creds, "password"), 256);
+          if (credEmail && credPassword && !cancelled && aliveRef.current) {
+            busyRef.current = true;
+            setBusy(true);
+            try {
+              const signedIn = await asyncCallOf(login, credEmail, credPassword);
+              await resumeOrHome(navigation, signedIn, routeParams);
+            } catch (_) {} finally {
+              busyRef.current = false;
+              if (aliveRef.current) setBusy(false);
+            }
           }
         }
-      }
+      } catch (_) {}
     })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const submit = async () => {
+    if (busyRef.current) return; // double-tap submit guard
+    const safeEmail = textOf(email, 254).trim();
+    const safePassword = textOf(password, 256);
+    if (!safeEmail || !safePassword) {
+      setErr(t("حدث خطأ. حاول مرة أخرى."));
+      return;
+    }
+    busyRef.current = true;
     setErr("");
     setBusy(true);
     try {
-      const result = await login(email, password);
-      if (result?.mfaRequired) return;
-      // Navigate only after authentication is complete.
-      // the user never gets stranded on this screen. The biometric enrollment
-      // prompt (if available) is shown AFTER navigation via Alert.alert so
-      // it never blocks the redirect.
-      await resumeOrHome(navigation, result, route?.params);
+      const result = plainCopyOf(await asyncCallOf(login, safeEmail, safePassword));
+      if (field(result, "mfaRequired") === true) return;
+      await resumeOrHome(navigation, result, routeParams);
       try {
-        const enabled = await isBiometricEnabled();
-        if (!enabled && bioAvailable) {
-          Alert.alert(
+        const enabled = await asyncCallOf(isBiometricEnabled);
+        if (enabled !== true && bioAvailable && aliveRef.current) {
+          alertOf(
             `${t("تفعيل الدخول بـ")}${bioLabel}`,
             t("في المرات القادمة؟"),
             [
               { text: t("ليس الآن"), style: "cancel" },
               { text: t("تفعيل"), onPress: async () => {
-                const ok = await enableBiometric(email, password);
-                if (ok) Alert.alert(`${t("تفعيل الدخول بـ")}${bioLabel}.`);
-              }}
+                try {
+                  const ok = await asyncCallOf(enableBiometric, safeEmail, safePassword);
+                  if (ok === true && aliveRef.current) alertOf(`${t("تفعيل الدخول بـ")}${bioLabel}.`);
+                } catch (_) {}
+              } }
             ]
           );
         }
       } catch (_) {}
     } catch (e) {
-      setErr(formatApiError(e) || t("حدث خطأ. حاول مرة أخرى."));
+      if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
     } finally {
-      setBusy(false);
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
     }
   };
   const submitMfa = async () => {
+    if (busyRef.current) return; // double-tap mfa guard
+    const code = textOf(mfaCode, 64).trim();
+    if (!code) { setErr(t("حدث خطأ. حاول مرة أخرى.")); return; }
+    busyRef.current = true;
     setErr(""); setBusy(true);
-    try { const signedIn = await verifyMfa(mfaCode); await resumeOrHome(navigation, signedIn, route?.params); }
-    catch (e) { setErr(formatApiError(e) || t("حدث خطأ. حاول مرة أخرى.")); }
-    finally { setBusy(false); }
+    try {
+      const signedIn = await asyncCallOf(verifyMfa, code);
+      await resumeOrHome(navigation, signedIn, routeParams);
+    } catch (e) {
+      if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
+    } finally {
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
+    }
   };
   const doEnableBio = async () => {
-    const ok = await enableBiometric(email, password);
-    if (ok) {
-      setBioEnabled(true);
-      Alert.alert(`${t("تفعيل الدخول بـ")}${bioLabel}.`);
-    }
-    setAskEnable(false);
-    resumeOrHome(navigation, user, route?.params);
+    if (busyRef.current) return; // double-tap biometric guard
+    busyRef.current = true;
+    try {
+      const ok = await asyncCallOf(enableBiometric, textOf(email, 254).trim(), textOf(password, 256));
+      if (ok === true && aliveRef.current) {
+        setBioEnabled(true);
+        alertOf(`${t("تفعيل الدخول بـ")}${bioLabel}.`);
+      }
+    } catch (_) {}
+    busyRef.current = false;
+    if (aliveRef.current) setAskEnable(false);
+    resumeOrHome(navigation, user, routeParams);
   };
   const doBiometricLogin = async () => {
+    if (busyRef.current) return; // double-tap biometric guard
+    busyRef.current = true;
     setBusy(true);
     try {
-      const creds = await tryBiometricLogin();
-      if (creds?.email && creds?.password) {
-        const signedIn = await login(creds.email, creds.password);
-        await resumeOrHome(navigation, signedIn, route?.params);
-      } else {
+      const creds = plainCopyOf(await asyncCallOf(tryBiometricLogin));
+      const credEmail = textOf(field(creds, "email"), 254);
+      const credPassword = textOf(field(creds, "password"), 256);
+      if (credEmail && credPassword) {
+        const signedIn = await asyncCallOf(login, credEmail, credPassword);
+        await resumeOrHome(navigation, signedIn, routeParams);
+      } else if (aliveRef.current) {
         setErr(t("حدث خطأ. حاول مرة أخرى."));
       }
     } catch (e) {
-      setErr(formatApiError(e) || t("حدث خطأ. حاول مرة أخرى."));
+      if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
     } finally {
-      setBusy(false);
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
     }
   };
-  return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.wrap, { backgroundColor: palette.bg, paddingTop: insets.top }]}>
+  return <KeyboardAvoidingView behavior={platformOSOf() === "ios" ? "padding" : undefined} style={[styles.wrap, { backgroundColor: safePalette.bg, paddingTop: topInset }]}>
             <ScrollView contentContainerStyle={styles.scroll}>
                 <AuthHeader navigation={navigation} />
                 <View style={styles.card}>
@@ -309,36 +489,36 @@ export function LoginScreen({
                     </View>
                     <Text style={styles.title}>{t("تسجيل الدخول")}</Text>
 
-                    {err ? <View style={styles.errorBox}><Text style={styles.errorText}>{err}</Text></View> : null}
+                    {err ? <View accessibilityLiveRegion="polite" style={styles.errorBox}><Text style={styles.errorText}>{err}</Text></View> : null}
 
                     {mfaChallenge ? <><Text style={[styles.enableBioText, { textAlign: "center", marginBottom: 10 }]}>{t("أدخل رمز تطبيق المصادقة أو أحد رموز الاسترداد لإتمام تسجيل الدخول")}</Text>
-                        <TextInput placeholder={t("رمز التحقق أو رمز الاسترداد")} placeholderTextColor={theme.colors.textMuted} value={mfaCode} onChangeText={setMfaCode} autoCapitalize="characters" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق أو رمز الاسترداد")} style={styles.input} testID="mobile-mfa-code" />
-                        <TouchableOpacity onPress={submitMfa} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-mfa-submit"><Text style={styles.btnText}>{busy ? "..." : t("تأكيد التحقق")}</Text></TouchableOpacity>
-                        <TouchableOpacity onPress={() => { clearMfaChallenge(); setMfaCode(""); }} style={styles.linkWrap} testID="mobile-mfa-back"><Text style={styles.linkText}>{t("العودة إلى تسجيل الدخول")}</Text></TouchableOpacity>
-                    </> : <><TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} testID="mobile-login-email" />
-                    <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={theme.colors.textMuted} value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" textContentType="password" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="mobile-login-password" />
-                    <TouchableOpacity onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("تسجيل الدخول")}</Text></TouchableOpacity>
-                    {bioEnabled && bioAvailable && <TouchableOpacity onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={20} color={theme.colors.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
+                        <TextInput placeholder={t("رمز التحقق أو رمز الاسترداد")} placeholderTextColor={safeThemeColors.textMuted} value={mfaCode} maxLength={64} onChangeText={(v) => setMfaCode(textOf(v, 64))} autoCapitalize="characters" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق أو رمز الاسترداد")} style={styles.input} testID="mobile-mfa-code" />
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تأكيد التحقق")} accessibilityState={{ disabled: busy, busy }} onPress={submitMfa} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-mfa-submit"><Text style={styles.btnText}>{busy ? "..." : t("تأكيد التحقق")}</Text></TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة إلى تسجيل الدخول")} onPress={() => { try { callOf(clearMfaChallenge); } catch (_) {} setMfaCode(""); }} style={styles.linkWrap} testID="mobile-mfa-back"><Text style={styles.linkText}>{t("العودة إلى تسجيل الدخول")}</Text></TouchableOpacity>
+                    </> : <><TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={safeThemeColors.textMuted} value={email} maxLength={254} onChangeText={(v) => setEmail(textOf(v, 254))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} testID="mobile-login-email" />
+                    <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={safeThemeColors.textMuted} value={password} maxLength={256} onChangeText={(v) => setPassword(textOf(v, 256))} secureTextEntry autoComplete="current-password" textContentType="password" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="mobile-login-password" />
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("تسجيل الدخول")}</Text></TouchableOpacity>
+                    {bioEnabled && bioAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t("الدخول بـ")}${bioLabel}`} accessibilityState={{ disabled: busy, busy }} onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={20} color={safeThemeColors.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
 
                     {askEnable && <View style={styles.enableBioBox}>
                             <Text style={styles.enableBioText}>{t("تفعيل الدخول بـ")}{bioLabel}{t("في المرات القادمة؟")}</Text>
                             <View style={styles.enableBioRow}>
-                                <TouchableOpacity onPress={doEnableBio} style={styles.enableBioYes} testID="mobile-enable-bio-yes">
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تفعيل")} onPress={doEnableBio} style={styles.enableBioYes} testID="mobile-enable-bio-yes">
                                     <Text style={styles.enableBioYesText}>{t("تفعيل")}</Text>
                                 </TouchableOpacity>
-                                <TouchableOpacity onPress={() => { setAskEnable(false); resumeOrHome(navigation, user, route?.params); }} style={styles.enableBioNo}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("ليس الآن")} onPress={() => { setAskEnable(false); resumeOrHome(navigation, user, routeParams); }} style={styles.enableBioNo}>
                                     <Text style={styles.enableBioNoText}>{t("ليس الآن")}</Text>
                                 </TouchableOpacity>
                             </View>
                         </View>}
 
                     <View style={styles.divider}><View style={styles.line} /><Text style={styles.dividerText}>{t("أو")}</Text><View style={styles.line} /></View>
-                    <SocialButtons navigation={navigation} onSuccess={() => refresh()} />
+                    <SocialButtons navigation={navigation} onSuccess={() => asyncCallOf(refresh)} />
 
-                    <TouchableOpacity onPress={() => navigation.navigate("Register", { returnTo: route?.params?.returnTo, returnParams: route?.params?.returnParams })} style={styles.linkWrap}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} onPress={() => go("Register", { returnTo: textOf(field(routeParams, "returnTo"), 80) || undefined, returnParams: paramsOf(field(routeParams, "returnParams")) })} style={styles.linkWrap}>
                         <Text style={styles.linkText}>{t("ليس لديك حساب؟")} <Text style={styles.linkStrong}>{t("إنشاء حساب")}</Text></Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => navigation.navigate("ForgotPassword")} style={{
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("نسيت كلمة المرور؟")} onPress={() => go("ForgotPassword")} style={{
           marginTop: 6,
           alignItems: "center"
         }} testID="mobile-forgot-link">
@@ -350,65 +530,99 @@ export function LoginScreen({
             </ScrollView>
         </KeyboardAvoidingView>;
 }
-export function RegisterScreen({
-  navigation,
-  route
-}) {
-  const { t } = useI18n();
-  const { palette } = useThemeMode();
-  const {
-    user,
-    register,
-    refresh
-  } = useAuth();
-  
+export function RegisterScreen(props) {
+  const navigation = field(props, "navigation");
+  const route = plainCopyOf(field(props, "route"));
+  const routeParams = plainCopyOf(field(route, "params"));
+  const i18n = plainCopyOf(safeHookValue(useI18n));
+  const t = useTOf(field(i18n, "t"));
+  const themeMode = plainCopyOf(safeHookValue(useThemeMode));
+  const safePalette = plainCopyOf(field(themeMode, "palette"));
+  const auth = plainCopyOf(safeHookValue(useAuth));
+  const user = safeUserOf(field(auth, "user"));
+  const userId = idOf(field(user, "id"));
+  const register = field(auth, "register");
+  const refresh = field(auth, "refresh");
+  const initialRefCode = textOf(field(routeParams, "ref"), 32).trim().toUpperCase();
   const [form, setForm] = useState({
     name: "",
     email: "",
     password: "",
     phone: "",
     country_code: "SA",
-    referral_code: String(route?.params?.ref || "").toUpperCase()
+    referral_code: initialRefCode
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  // Mirror LoginScreen: if user becomes truthy (e.g., social auth),
-  // resume any stashed guest action, else bail to home.
+  const aliveRef = useRef(true);
+  const busyRef = useRef(false);
+  const navRef = useRef(0);
+  useEffect(() => () => { aliveRef.current = false; }, []);
+  const go = (routeName, params) => {
+    const now = Date.now();
+    if (now - navRef.current < 600) return; // double-tap nav guard
+    navRef.current = now;
+    navigateOf(navigation, routeName, params);
+  };
   useEffect(() => {
-    if (user && user.id) resumeOrHome(navigation, user, route?.params);
-  }, [user, navigation]);
-  // D4: funnel entry — reaching the register screen starts a signup.
-  useEffect(() => { trackEvent("signup_started", { path: "/register" }); }, []);
-  // Web parity: referral-open attribution ping (platform=mobile).
+    if (userId) resumeOrHome(navigation, user, routeParams);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, navigation]);
   useEffect(() => {
-    const code = String(route?.params?.ref || "").trim().toUpperCase();
+    try { callOf(trackEvent, "signup_started", { path: "/register" }); } catch (_) {}
+  }, []);
+  useEffect(() => {
+    const code = initialRefCode;
     if (!code) return;
-    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    api.post("/referral/open", { code, visitor_id: `mobile_${suffix}`, session_id: `mobile_${suffix}`, platform: "mobile" }).catch(() => {});
+    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+    try {
+      const request = api.post("/referral/open", { code, visitor_id: `mobile_${suffix}`, session_id: `mobile_${suffix}`, platform: "mobile" });
+      if (request && typeof request.catch === "function") request.catch(() => {});
+    } catch (_) {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const phoneExample = (() => {
+    try {
+      return textOf(typeof phoneExampleFor === "function"
+        ? phoneExampleFor(textOf(field(form, "country_code"), 10) || "SA") : "", 40);
+    } catch (_) { return ""; }
+  })();
   const submit = async () => {
+    if (busyRef.current) return; // double-tap submit guard
+    const safeForm = {
+      name: textOf(field(form, "name"), 100).trim(),
+      email: textOf(field(form, "email"), 254).trim(),
+      password: textOf(field(form, "password"), 256),
+      phone: textOf(field(form, "phone"), 20),
+      country_code: textOf(field(form, "country_code"), 10) || "SA",
+      referral_code: textOf(field(form, "referral_code"), 32).trim().toUpperCase(),
+    };
+    busyRef.current = true;
     setErr("");
     setBusy(true);
     try {
-      const v = validatePhone(form.phone, form.country_code);
-      if (!v.ok) {
-        setErr(v.error);
-        setBusy(false);
+      let validation = {};
+      try {
+        validation = plainCopyOf(typeof validatePhone === "function"
+          ? validatePhone(safeForm.phone, safeForm.country_code) : null);
+      } catch (_) { validation = {}; }
+      if (field(validation, "ok") !== true) {
+        if (aliveRef.current) setErr(textOf(field(validation, "error"), 500) || t("حدث خطأ. حاول مرة أخرى."));
         return;
       }
-      const signedIn = await register({
-        ...form,
-        phone: v.normalized
+      const signedIn = await asyncCallOf(register, {
+        ...safeForm,
+        phone: textOf(field(validation, "normalized"), 20) || safeForm.phone
       });
-      await resumeOrHome(navigation, signedIn, route?.params);
+      await resumeOrHome(navigation, signedIn, routeParams);
     } catch (e) {
-      setErr(formatApiError(e) || t("حدث خطأ. حاول مرة أخرى."));
+      if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
     } finally {
-      setBusy(false);
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
     }
   };
-  return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.wrap, { backgroundColor: palette.bg }]}>
+  return <KeyboardAvoidingView behavior={platformOSOf() === "ios" ? "padding" : undefined} style={[styles.wrap, { backgroundColor: safePalette.bg }]}>
             <ScrollView contentContainerStyle={styles.scroll}>
                 <AuthHeader navigation={navigation} />
                 <View style={styles.card}>
@@ -418,38 +632,23 @@ export function RegisterScreen({
                     </View>
                     <Text style={styles.title}>{t("إنشاء حساب")}</Text>
 
-                    {err ? <View style={styles.errorBox}><Text style={styles.errorText}>{err}</Text></View> : null}
+                    {err ? <View accessibilityLiveRegion="polite" style={styles.errorBox}><Text style={styles.errorText}>{err}</Text></View> : null}
 
-                    <TextInput placeholder={t("الاسم الكامل")} placeholderTextColor={theme.colors.textMuted} value={form.name} onChangeText={v => setForm({
-          ...form,
-          name: v
-        })} autoComplete="name" textContentType="name" accessibilityLabel={t("الاسم الكامل")} style={styles.input} />
-                    <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={form.email} onChangeText={v => setForm({
-          ...form,
-          email: v
-        })} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} />
-                    <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={theme.colors.textMuted} value={form.password} onChangeText={v => setForm({
-          ...form,
-          password: v
-        })} secureTextEntry autoComplete="new-password" textContentType="newPassword" accessibilityLabel={t("كلمة المرور")} style={styles.input} />
-                    <TextInput placeholder={t("رقم الجوال") + ` (${phoneExampleFor(form.country_code)})`} placeholderTextColor={theme.colors.textMuted} value={form.phone} onChangeText={v => setForm({
-          ...form,
-          phone: toLatinDigits(v).replace(/\D/g, "")
-        })} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال")} style={styles.input} testID="register-phone-input" />
+                    <TextInput placeholder={t("الاسم الكامل")} placeholderTextColor={safeThemeColors.textMuted} value={form.name} maxLength={100} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), name: textOf(v, 100) }))} autoComplete="name" textContentType="name" accessibilityLabel={t("الاسم الكامل")} style={styles.input} />
+                    <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={safeThemeColors.textMuted} value={form.email} maxLength={254} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), email: textOf(v, 254) }))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} />
+                    <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={safeThemeColors.textMuted} value={form.password} maxLength={256} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), password: textOf(v, 256) }))} secureTextEntry autoComplete="new-password" textContentType="newPassword" accessibilityLabel={t("كلمة المرور")} style={styles.input} />
+                    <TextInput placeholder={t("رقم الجوال") + (phoneExample ? ` (${phoneExample})` : "")} placeholderTextColor={safeThemeColors.textMuted} value={form.phone} maxLength={20} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), phone: (() => { try { return textOf(typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 40)) : textOf(v, 40), 40).replace(/\D/g, "").slice(0, 20); } catch (_) { return textOf(v, 40).replace(/\D/g, "").slice(0, 20); } })() }))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال")} style={styles.input} testID="register-phone-input" />
 
-                    <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={theme.colors.textMuted} value={form.referral_code} onChangeText={v => setForm({
-          ...form,
-          referral_code: v.toUpperCase()
-        })} autoCapitalize="characters" style={styles.input} testID="register-referral-input" />
+                    <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={safeThemeColors.textMuted} value={form.referral_code} maxLength={32} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), referral_code: textOf(v, 32).toUpperCase() }))} autoCapitalize="characters" accessibilityLabel={t("كود الإحالة (اختياري)")} style={styles.input} testID="register-referral-input" />
 
-                    <TouchableOpacity onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]}>
                         <Text style={styles.btnText}>{busy ? "..." : t("إنشاء حساب")}</Text>
                     </TouchableOpacity>
 
                     <View style={styles.divider}><View style={styles.line} /><Text style={styles.dividerText}>{t("أو")}</Text><View style={styles.line} /></View>
-                    <SocialButtons navigation={navigation} onSuccess={() => refresh()} />
+                    <SocialButtons navigation={navigation} onSuccess={() => asyncCallOf(refresh)} />
 
-                    <TouchableOpacity onPress={() => navigation.navigate("Login")} style={styles.linkWrap}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => go("Login")} style={styles.linkWrap}>
                         <Text style={styles.linkText}>{t("لديك حساب بالفعل؟")} <Text style={styles.linkStrong}>{t("تسجيل الدخول")}</Text></Text>
                     </TouchableOpacity>
                 </View>
@@ -459,7 +658,7 @@ export function RegisterScreen({
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
-    backgroundColor: theme.colors.bg
+    backgroundColor: safeThemeColors.bg
   },
   scroll: {
     flexGrow: 1,
@@ -483,7 +682,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6
   },
   headerHomeText: {
-    color: theme.colors.primary,
+    color: safeThemeColors.primary,
     fontWeight: "900",
     fontSize: 14
   },
@@ -491,7 +690,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: theme.colors.surfaceCard,
+    backgroundColor: safeThemeColors.surfaceCard,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -502,7 +701,7 @@ const styles = StyleSheet.create({
     elevation: 2
   },
   headerLangText: {
-    color: theme.colors.primaryDeep,
+    color: safeThemeColors.primaryDeep,
     fontWeight: "800",
     fontSize: 12.5
   },
@@ -528,7 +727,7 @@ const styles = StyleSheet.create({
   langSheetTitle: {
     fontSize: 16,
     fontWeight: "900",
-    color: theme.colors.text,
+    color: safeThemeColors.text,
     textAlign: "center",
     marginBottom: 12
   },
@@ -543,17 +742,17 @@ const styles = StyleSheet.create({
   },
   langRowText: {
     fontSize: 15,
-    color: theme.colors.text,
+    color: safeThemeColors.text,
     textAlign: "right",
     fontWeight: "700"
   },
   card: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.xl,
+    backgroundColor: safeThemeColors.surface,
+    borderRadius: safeThemeRadius.xl,
     padding: 20,
     borderWidth: 1,
-    borderColor: theme.colors.border,
-    ...shadow.soft
+    borderColor: safeThemeColors.border,
+    ...shadowSoft
   },
   logo: {
     flexDirection: "row",
@@ -564,25 +763,25 @@ const styles = StyleSheet.create({
   logoMain: {
     fontSize: 30,
     fontWeight: "900",
-    color: theme.colors.secondary
+    color: safeThemeColors.secondary
   },
   logoSub: {
     fontSize: 16,
     fontWeight: "700",
-    color: theme.colors.primary,
+    color: safeThemeColors.primary,
     marginStart: 6
   },
   title: {
     fontSize: 18,
     fontWeight: "800",
     textAlign: "center",
-    color: theme.colors.text,
+    color: safeThemeColors.text,
     marginBottom: 16
   },
   errorBox: {
     backgroundColor: "#FEE2E2",
     padding: 10,
-    borderRadius: theme.radius.md,
+    borderRadius: safeThemeRadius.md,
     marginBottom: 10
   },
   errorText: {
@@ -591,21 +790,21 @@ const styles = StyleSheet.create({
     fontSize: 13
   },
   input: {
-    backgroundColor: theme.colors.surfaceElevated,
-    borderRadius: theme.radius.md,
+    backgroundColor: safeThemeColors.surfaceElevated,
+    borderRadius: safeThemeRadius.md,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: safeThemeColors.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
-    color: theme.colors.text,
+    color: safeThemeColors.text,
     marginBottom: 10,
     textAlign: "right"
   },
   btn: {
-    backgroundColor: theme.colors.primary,
+    backgroundColor: safeThemeColors.primary,
     paddingVertical: 14,
-    borderRadius: theme.radius.md,
+    borderRadius: safeThemeRadius.md,
     alignItems: "center",
     marginTop: 6
   },
@@ -613,7 +812,7 @@ const styles = StyleSheet.create({
     opacity: 0.6
   },
   btnText: {
-    color: theme.colors.primaryFg,
+    color: safeThemeColors.primaryFg,
     fontWeight: "900",
     fontSize: 15
   },
@@ -622,10 +821,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    backgroundColor: theme.colors.surfaceElevated,
+    backgroundColor: safeThemeColors.surfaceElevated,
     borderWidth: 2,
-    borderColor: theme.colors.primary,
-    borderRadius: theme.radius.md,
+    borderColor: safeThemeColors.primary,
+    borderRadius: safeThemeRadius.md,
     paddingVertical: 12,
     marginTop: 8
   },
@@ -633,20 +832,20 @@ const styles = StyleSheet.create({
     fontSize: 18
   },
   bioText: {
-    color: theme.colors.primary,
+    color: safeThemeColors.primary,
     fontWeight: "800",
     fontSize: 14
   },
   enableBioBox: {
     backgroundColor: "#E8F2FA",
-    borderRadius: theme.radius.md,
+    borderRadius: safeThemeRadius.md,
     padding: 12,
     marginTop: 10,
     borderWidth: 1,
-    borderColor: theme.colors.primary + "40"
+    borderColor: safeThemeColors.primary + "40"
   },
   enableBioText: {
-    color: theme.colors.text,
+    color: safeThemeColors.text,
     fontSize: 13,
     textAlign: "center",
     marginBottom: 10,
@@ -658,13 +857,13 @@ const styles = StyleSheet.create({
   },
   enableBioYes: {
     flex: 1,
-    backgroundColor: theme.colors.primary,
+    backgroundColor: safeThemeColors.primary,
     paddingVertical: 10,
-    borderRadius: theme.radius.md,
+    borderRadius: safeThemeRadius.md,
     alignItems: "center"
   },
   enableBioYesText: {
-    color: theme.colors.primaryFg,
+    color: safeThemeColors.primaryFg,
     fontWeight: "900",
     fontSize: 13
   },
@@ -672,13 +871,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "transparent",
     paddingVertical: 10,
-    borderRadius: theme.radius.md,
+    borderRadius: safeThemeRadius.md,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: theme.colors.border
+    borderColor: safeThemeColors.border
   },
   enableBioNoText: {
-    color: theme.colors.textMuted,
+    color: safeThemeColors.textMuted,
     fontWeight: "700",
     fontSize: 13
   },
@@ -687,11 +886,11 @@ const styles = StyleSheet.create({
     alignItems: "center"
   },
   linkText: {
-    color: theme.colors.textMuted,
+    color: safeThemeColors.textMuted,
     fontSize: 13
   },
   linkStrong: {
-    color: theme.colors.primary,
+    color: safeThemeColors.primary,
     fontWeight: "700"
   },
   divider: {
@@ -703,10 +902,10 @@ const styles = StyleSheet.create({
   line: {
     flex: 1,
     height: 1,
-    backgroundColor: theme.colors.border
+    backgroundColor: safeThemeColors.border
   },
   dividerText: {
-    color: theme.colors.textMuted,
+    color: safeThemeColors.textMuted,
     fontSize: 11
   },
   googleBtn: {
@@ -716,9 +915,9 @@ const styles = StyleSheet.create({
     gap: 10,
     backgroundColor: "#fff",
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: safeThemeColors.border,
     paddingVertical: 12,
-    borderRadius: theme.radius.md
+    borderRadius: safeThemeRadius.md
   },
   googleIcon: {
     width: 24,
@@ -743,7 +942,7 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: "#000",
     paddingVertical: 12,
-    borderRadius: theme.radius.md
+    borderRadius: safeThemeRadius.md
   },
   appleIcon: {
     color: "#fff",
@@ -758,7 +957,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#000",
     paddingVertical: 11,
-    borderRadius: theme.radius.md,
+    borderRadius: safeThemeRadius.md,
     alignItems: "center"
   },
   xText: {
@@ -770,7 +969,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#FFFC00",
     paddingVertical: 11,
-    borderRadius: theme.radius.md,
+    borderRadius: safeThemeRadius.md,
     alignItems: "center"
   },
   snapText: {
