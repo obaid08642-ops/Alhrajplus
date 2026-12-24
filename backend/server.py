@@ -15844,6 +15844,36 @@ async def list_listings(
     # replica; per-viewer blocked/hidden reads stay on the primary.
     _rdb = db_read if cache_key else db
     if q and q.strip():
+        if sort == _responder_rank.SORT_KEY:
+            # Fastest-responder ordering WITH text search: rank the
+            # search engine's bounded candidate pool (its limit cap
+            # is 200) by seller first-reply median, exactly like the
+            # browse pool below. Page/skip only -- a cursor is
+            # refused explicitly, never silently relevance-paged.
+            if cursor:
+                raise HTTPException(422, "invalid cursor")
+            try:
+                _pool_page = await _search_listings_page_engine(
+                    _rdb, q.strip(), query, sort_field, limit=200,
+                    cursor=None, skip=0)
+            except ValueError:
+                raise HTTPException(422, "invalid cursor")
+            _pool = _pool_page["items"]
+            _medians = await _seller_response_medians(
+                [it.get("user_id") for it in _pool],
+                country_code_or_default(country_code))
+            _pool = _responder_rank.rank_listings(_pool, _medians)
+            items = _pool[skip:skip + limit]
+            await _attach_card_extras(items, card_lang, prune=True)
+            for _it in items:
+                _strip_auction_secrets(_it)
+            _record_impressions(
+                items, country_code_or_default(country_code))
+            return {"total": len(_pool),
+                    "total_approx": _pool_page["total_approx"],
+                    "items": items, "fuzzy": _pool_page["fuzzy"],
+                    "next_cursor": None,
+                    "page": page or (skip // limit + 1), "limit": limit}
         try:
             _page = await _search_listings_page_engine(
                 _rdb, q.strip(), query, sort_field, limit=limit,
@@ -25273,6 +25303,9 @@ async def empty_search(body: EmptySearchIn, response: Response,
                     "term": body.term.strip()[:60],
                     "searcher_hash": _searcher,
                     "ts": datetime.now(timezone.utc).timestamp(),
+                    # Date twin of ts: Mongo TTL indexes only expire
+                    # Date fields, a numeric epoch never expires.
+                    "created_at": datetime.now(timezone.utc),
                 })
     try:
         import taxonomy as _tx
@@ -43376,6 +43409,17 @@ async def _run_index_migrations() -> dict:
                       [("user_id", 1), ("country_code", 1),
                        ("q_lower", 1)], unique=True)
     await db.search_history.create_index([("user_id", 1), ("ts", -1)])
+    # Seller-demand signal retention: events expire 14 days after
+    # created_at (2x the 7-day aggregation window; TTL needs the
+    # Date field written beside the float ts). Sweep read index +
+    # cooldown uniqueness for demand_signal_sent upserts.
+    await _safe_index(db.demand_events, "created_at",
+                      expireAfterSeconds=14 * 86400)
+    await _safe_index(db.demand_events,
+                      [("country_code", 1), ("category", 1),
+                       ("ts", -1)])
+    await _safe_index(db.demand_signal_sent,
+                      [("user_id", 1), ("signal_key", 1)], unique=True)
     await _safe_index(db.job_applications,
                       [("listing_id", 1), ("applicant_id", 1)],
                       unique=True)
