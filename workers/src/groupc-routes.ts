@@ -1473,15 +1473,20 @@ async function aiPriceBadge(
   const db = dbForCountry(env, country);
   if (!dbOk(db)) return dbNotConfigured();
   const now = Date.now();
+  const headers = publicCacheHeaders(country, explicit);
+  // Subject must be publicly visible in its country: active, unexpired,
+  // seller in good standing (backend public_listing_filter).
   const subject = await db.prepare(
-    'SELECT id, category_id, price_minor, currency_code, price_type FROM listings ' +
-    "WHERE id = ? AND country_code = ? AND status = 'active' AND deleted_at IS NULL " +
-    'AND (expires_at IS NULL OR expires_at > ?)',
-  ).bind(listingId, country, now).first<{
+    'SELECT l.id, l.category_id, l.price_minor, l.currency_code, ' +
+    'l.price_type FROM listings l JOIN users u ON u.id = l.seller_id ' +
+    "WHERE l.id = ? AND l.country_code = ? AND l.status = 'active' " +
+    'AND l.deleted_at IS NULL ' +
+    'AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+    "AND u.country_code = ? AND u.status = 'active' AND u.deleted_at IS NULL",
+  ).bind(listingId, country, now, country).first<{
     id: string; category_id: string; price_minor: number | null;
     currency_code: string; price_type: string;
   }>();
-  const headers = publicCacheHeaders(country, explicit);
   if (subject !== null && subject !== undefined &&
       (!isRow(subject) || subject.id !== listingId || !cleanId(subject.category_id) ||
        !(subject.price_minor === null ||
@@ -1491,20 +1496,54 @@ async function aiPriceBadge(
        !cleanText(subject.price_type, 40))) {
     return internalError();
   }
-  if (!subject || subject.price_minor === null || subject.price_minor <= 0 ||
+  // Backend comparable law: a real asking price is > 1 major unit
+  // (price_minor > 100); 1.00 is the symbolic on-request placeholder
+  // and free/on_request/auction money never compares to the market.
+  if (!subject || subject.price_minor === null || subject.price_minor <= 100 ||
       subject.price_type === 'free' || subject.price_type === 'on_request' ||
       subject.price_type === 'auction') {
     return json({ badge: null }, 200, headers);
   }
-  const results = rowsOf<{ price_minor: number }>(await db.prepare(
-    'SELECT price_minor FROM listings WHERE country_code = ? AND category_id = ? ' +
-    "AND status = 'active' AND deleted_at IS NULL " +
-    'AND (expires_at IS NULL OR expires_at > ?) AND id <> ? ' +
-    'AND price_minor IS NOT NULL AND price_minor > 0 AND currency_code = ? ' +
-    "AND price_type IN ('fixed', 'negotiable') " +
-    'ORDER BY created_at DESC, id DESC LIMIT 200',
-  ).bind(country, subject.category_id, now, listingId, subject.currency_code)
-    .all());
+  // The market currency is the country's own (backend
+  // normalize_currency); a foreign-currency subject gets no badge and
+  // foreign-currency rows never enter the sample. A missing countries
+  // row (partial seed) falls back to the subject currency, the old
+  // behaviour, rather than failing the read.
+  let marketCurrency = subject.currency_code;
+  try {
+    const countryRow = await db.prepare(
+      'SELECT currency_code FROM countries WHERE code = ? AND is_active = 1',
+    ).bind(country).first<{ currency_code: string }>();
+    if (countryRow && isRow(countryRow) &&
+        typeof countryRow.currency_code === 'string' &&
+        /^[A-Z]{3}$/.test(countryRow.currency_code)) {
+      if (subject.currency_code !== countryRow.currency_code) {
+        return json({ badge: null }, 200, headers);
+      }
+      marketCurrency = countryRow.currency_code;
+    }
+  } catch { /* countries table unmigrated: subject currency stands */ }
+  const comparableSql = (demo: string): string =>
+    'SELECT l.price_minor FROM listings l JOIN users u ON u.id = l.seller_id ' +
+    'WHERE l.country_code = ? AND l.category_id = ? ' +
+    "AND l.status = 'active' AND l.deleted_at IS NULL " +
+    'AND (l.expires_at IS NULL OR l.expires_at > ?) AND l.id <> ? ' +
+    'AND l.price_minor IS NOT NULL AND l.price_minor > 100 ' +
+    'AND l.currency_code = ? ' +
+    "AND l.price_type IN ('fixed', 'negotiable') " +
+    "AND u.country_code = ? AND u.status = 'active' AND u.deleted_at IS NULL" +
+    `${demo} ORDER BY l.created_at DESC, l.id DESC LIMIT 200`;
+  const runComparables = async (demo: string) => rowsOf<{ price_minor: number }>(
+    await db.prepare(comparableSql(demo))
+      .bind(country, subject.category_id, now, listingId, marketCurrency, country)
+      .all());
+  let results: { price_minor: number }[] | null;
+  try {
+    // Demo rows never move the market, when is_demo has migrated.
+    results = await runComparables(' AND l.is_demo = 0');
+  } catch {
+    results = await runComparables('');
+  }
   if (!results || results.some((r) => !isRow(r) ||
       !cleanInt(r.price_minor, 1, 1000000000000))) {
     return internalError();

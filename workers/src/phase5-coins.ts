@@ -671,13 +671,60 @@ async function creditOnce(
 
 // --- coins / wallet ---------------------------------------------------------
 
-const LEVEL_THRESHOLDS = [0, 100, 300, 700, 1500];
-function levelOf(lifetimeEarned: number): number {
-  let level = 1;
-  LEVEL_THRESHOLDS.forEach((t, i) => {
-    if (lifetimeEarned >= t) level = i + 1;
-  });
-  return level;
+// Backend level model (coins_economy.compute_level, levels 1-4):
+// L2 = 10 approved listings or 5 qualified invites; L3 = 50 approved
+// + proven rating (>=3 ratings averaging >=4) + no open reports;
+// L4 = 25 qualified invites. The old lifetime-earned ladder (1-5)
+// disagreed with every client, which clamps level to 1-4.
+export function computeLevel(signals: {
+  approvedListings: number; qualifiedInvites: number;
+  ratingAvg: number; ratingCount: number; openReports: number;
+}): number {
+  if (signals.qualifiedInvites >= 25) return 4;
+  if (signals.approvedListings >= 50 && signals.ratingCount >= 3 &&
+      signals.ratingAvg >= 4.0 && signals.openReports <= 0) return 3;
+  if (signals.approvedListings >= 10 || signals.qualifiedInvites >= 5) {
+    return 2;
+  }
+  return 1;
+}
+
+/** coins_economy.concurrent_limit: per-level map, else never below the
+ *  base limit and never above the highest configured level limit. */
+function concurrentLimit(cfg: EconomyConfig, level: number): number {
+  const limits = cfg.level_concurrent_limits;
+  if (Object.prototype.hasOwnProperty.call(limits, String(level))) {
+    return Math.max(1, Math.min(50, limits[String(level)] ?? 1));
+  }
+  const base = Math.max(1, Math.min(50, cfg.concurrent_featured_limit));
+  const configured = Object.values(limits)
+    .map((v) => Math.max(1, Math.min(50, v)));
+  return level > 1 ? Math.max(base, ...configured) : base;
+}
+
+/** coins_economy.level_discount_pct: exact tier, else the best tier
+ *  at or below the level (levels below the first tier get none). */
+function levelDiscountPct(cfg: EconomyConfig, level: number): number {
+  const discounts = cfg.level_discounts;
+  if (Object.prototype.hasOwnProperty.call(discounts, String(level))) {
+    return Math.max(0, Math.min(90, discounts[String(level)] ?? 0));
+  }
+  const eligible = Object.entries(discounts)
+    .filter(([tier]) => level >= Number(tier))
+    .map(([, pct]) => Math.max(0, Math.min(90, pct)));
+  return eligible.length ? Math.max(...eligible) : 0;
+}
+
+/** Partial-deploy guard: a signal table/column that has not migrated
+ *  yet reads as absent (backend defaults), never as a 500. */
+async function tryFirst<T>(
+  db: D1Database, sql: string, binds: unknown[],
+): Promise<T | null> {
+  try {
+    return await db.prepare(sql).bind(...binds).first<T>() ?? null;
+  } catch {
+    return null;
+  }
 }
 
 async function coinsMe(actor: Actor, env: Env): Promise<Response> {
@@ -706,13 +753,114 @@ async function coinsMe(actor: Actor, env: Env): Promise<Response> {
   const balance = safeSigned(agg?.balance);
   const monthlyEarned = safeCount(agg?.monthly_earned);
   const earned = safeCount(agg?.earned);
+
+  // Legacy level/spend signals, each from its real Workers table
+  // (backend _coins_recompute_level / _coins_spend_gate). Approved =
+  // listings that passed review (active/paused/sold/expired), exact
+  // reposts collapsed on the fingerprint fields Workers stores
+  // (title/desc norms + category + price; no image/subcategory
+  // columns exist on the listing row).
+  const uid = actor.user.id;
+  const cc = actor.user.country_code;
+  const approvedRow = await tryFirst<{ n: number }>(actor.db,
+    'SELECT COUNT(*) AS n FROM (SELECT 1 FROM listings ' +
+    'WHERE seller_id = ? AND country_code = ? AND deleted_at IS NULL ' +
+    "AND status IN ('active', 'paused', 'sold', 'expired') " +
+    'GROUP BY title_norm, desc_norm, category_id, price_minor)',
+    [uid, cc]);
+  const approvedListings = safeCount(approvedRow?.n);
+  const invitesRow = await tryFirst<{ n: number }>(actor.db,
+    'SELECT COUNT(*) AS n FROM referral_events ' +
+    "WHERE referrer_id = ? AND country_code = ? AND status = 'qualified'",
+    [uid, cc]);
+  const qualifiedInvites = safeCount(invitesRow?.n);
+  const ratingsRow = await tryFirst<{ avg_stars: number | null; n: number }>(
+    actor.db,
+    'SELECT AVG(stars) AS avg_stars, COUNT(*) AS n FROM seller_ratings ' +
+    "WHERE seller_id = ? AND country_code = ? AND status = 'visible'",
+    [uid, cc]);
+  const ratingCount = safeCount(ratingsRow?.n);
+  const ratingAvgRaw = ratingsRow?.avg_stars;
+  const ratingAvg = ratingCount > 0 && typeof ratingAvgRaw === 'number' &&
+      Number.isFinite(ratingAvgRaw) && ratingAvgRaw >= 0 && ratingAvgRaw <= 5
+    ? Math.round(ratingAvgRaw * 100) / 100 : 0;
+  const reportsRow = await tryFirst<{ n: number }>(actor.db,
+    'SELECT COUNT(*) AS n FROM reports ' +
+    "WHERE country_code = ? AND target_type = 'user' AND target_id = ? " +
+    "AND status IN ('open', 'reviewing')",
+    [cc, uid]);
+  const openReports = safeCount(reportsRow?.n);
+  // Verified = email OR phone OR identity (backend _coins_user_verified).
+  const userRow = await tryFirst<{
+    email_verified_at: number | null; phone_verified_at: number | null;
+  }>(actor.db,
+    'SELECT email_verified_at, phone_verified_at FROM users ' +
+    'WHERE id = ? AND country_code = ?',
+    [uid, cc]);
+  let verified = safeTs(userRow?.email_verified_at) ||
+    safeTs(userRow?.phone_verified_at);
+  if (!verified) {
+    const identityRow = await tryFirst<{ n: number }>(actor.db,
+      'SELECT COUNT(*) AS n FROM trust_identity_verifications ' +
+      "WHERE user_id = ? AND country_code = ? AND status = 'verified' " +
+      'AND (expires_at IS NULL OR expires_at > ?)',
+      [uid, cc, now]);
+    verified = safeCount(identityRow?.n) > 0;
+  }
+  if (!verified) {
+    const identityAtRow = await tryFirst<{
+      identity_verified_at: number | null;
+    }>(actor.db,
+      'SELECT identity_verified_at FROM users ' +
+      'WHERE id = ? AND country_code = ?',
+      [uid, cc]);
+    verified = safeTs(identityAtRow?.identity_verified_at);
+  }
+  const level = computeLevel({
+    approvedListings, qualifiedInvites, ratingAvg, ratingCount, openReports,
+  });
+  // Publicly featured right now (backend _user_featured_count): active,
+  // unexpired, boost still running; demo rows excluded when the
+  // is_demo column has migrated.
+  const featuredSql = (demo: string): string =>
+    'SELECT COUNT(*) AS n FROM listings ' +
+    'WHERE seller_id = ? AND country_code = ? ' +
+    "AND status = 'active' AND deleted_at IS NULL " +
+    'AND boosted_until IS NOT NULL AND boosted_until > ? ' +
+    `AND (expires_at IS NULL OR expires_at > ?)${demo}`;
+  const featuredRow =
+    await tryFirst<{ n: number }>(
+      actor.db, featuredSql(' AND is_demo = 0'), [uid, cc, now, now]) ??
+    await tryFirst<{ n: number }>(
+      actor.db, featuredSql(''), [uid, cc, now, now]);
+  const spendReasons: string[] = [];
+  if (!verified) spendReasons.push('not_verified');
+  if (approvedListings < 1) spendReasons.push('no_approved_listing');
   return jsonNoStore({
     balance,
     coins_balance: balance,
     country_code: actor.user.country_code,
     welcome_claimed: safeCount(agg?.welcome_claimed) > 0,
     welcome_coins: cfg.welcome_coins,
-    level: levelOf(earned),
+    level,
+    level_state: {
+      level,
+      approved_listings: approvedListings,
+      qualified_invites: qualifiedInvites,
+      rating_avg: ratingAvg,
+      rating_count: ratingCount,
+      open_reports: openReports,
+      verified,
+    },
+    level_discount_pct: levelDiscountPct(cfg, level),
+    spend_gate: {
+      allowed: spendReasons.length === 0,
+      verified,
+      approved_listings: approvedListings,
+      reasons: spendReasons,
+    },
+    concurrent_featured_limit: concurrentLimit(cfg, level),
+    concurrent_featured_current: safeCount(featuredRow?.n),
     lifetime_earned: earned,
     monthly_earn_cap: cfg.monthly_earn_cap,
     monthly_earned: monthlyEarned,
@@ -720,9 +868,17 @@ async function coinsMe(actor: Actor, env: Env): Promise<Response> {
     expiry_days: cfg.coins_expiry_days,
     // No per-row expiry is tracked in the ledger, so nothing is claimed
     // to be expiring; expiry enforcement is a later cron concern.
+    // warning_days is the configured warning window (backend
+    // expiring_summary), reported even while no lot can expire.
     expiring_soon_amount: 0,
     expiring_soon_earliest_at: null,
+    warning_days: cfg.coins_expiry_warning_days,
+    // No publish-hold / rollover queue exists in Workers: publish
+    // coins land immediately and over-cap credits are refused, never
+    // queued, so both pending lists are honestly empty.
     pending_coins: 0,
+    pending_publish: [],
+    pending_rollover: [],
     purchasable: false,
     coins: 'earned_only_never_money',
     ledger: (Array.isArray(results) ? results : [])

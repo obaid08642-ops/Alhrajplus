@@ -348,6 +348,144 @@ async function featureFlags(env: Env, db: D1Database, country: string): Promise<
   return flags;
 }
 
+// --- Backend meta/theme/flags/health parity (matrix 2026-12-25) ----------
+// FastAPI also serves, on these same routes: the flat 13-key theme
+// (seed_data.DEFAULT_THEME via server.py get_theme/admin_set_theme),
+// rollout flags + version + updated_at (server.py
+// ROLLOUT_FEATURE_FLAG_DEFAULTS/_resolved_feature_flags), the client
+// contract payload (server.py _client_contract), and health
+// service/version/time/checks (observability.health_payload). The
+// Workers-native keys stay alongside; stored admin_controls rows are
+// the real source for theme/flags values and updated_at.
+const CLIENT_CONTRACT_VERSION = '2026.08.19.1';
+const ROLLOUT_FLAG_DEFAULTS: Record<string, boolean> = {
+  image_search: true, voice_search: true, pwa_install: true,
+  premium_navigation: true,
+  // KYC identity-document badge: OFF pending owner legal sign-off.
+  kyc_identity_verification: false,
+};
+function flagBool(v: unknown): boolean | null {
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'string') {
+    const n = v.trim().toLowerCase();
+    if (['1', 'true', 'yes', 'on'].includes(n)) return true;
+    if (['0', 'false', 'no', 'off'].includes(n)) return false;
+  }
+  return null;
+}
+function envText(env: Env, name: string): string {
+  const v = (env as unknown as Record<string, unknown>)[name];
+  return typeof v === 'string' ? v : '';
+}
+// server.py _resolved_feature_flags: stored value, then FEATURE_FLAG_*
+// env kill switch wins. Only the 5 rollout names are resolved here;
+// the wider Workers flag set stays in feature_flags above.
+function rolloutFlags(env: Env, stored: unknown): Record<string, boolean> {
+  const flags = { ...ROLLOUT_FLAG_DEFAULTS };
+  for (const name of Object.keys(flags)) {
+    const fromStored = isPlainObj(stored) ? flagBool(stored[name]) : null;
+    if (fromStored !== null) flags[name] = fromStored;
+    const fromEnv = flagBool(envText(env, `FEATURE_FLAG_${name.toUpperCase()}`));
+    if (fromEnv !== null) flags[name] = fromEnv;
+  }
+  return flags;
+}
+function flagEnvOverrides(env: Env): string[] {
+  return Object.keys(ROLLOUT_FLAG_DEFAULTS)
+    .filter((name) =>
+      flagBool(envText(env, `FEATURE_FLAG_${name.toUpperCase()}`)) !== null)
+    .sort();
+}
+async function getControlMeta(
+  db: D1Database, country: string, key: string,
+): Promise<{ value: unknown; updated_at: string | null }> {
+  try {
+    const row: unknown = await db.prepare(
+      'SELECT value_json, updated_at FROM admin_controls WHERE country_code = ? AND key = ?',
+    ).bind(country, key).first();
+    if (!isPlainObj(row)) return { value: null, updated_at: null };
+    let value: unknown = null;
+    if (typeof row.value_json === 'string' && row.value_json.length <= 65_536) {
+      try { value = JSON.parse(row.value_json) as unknown; } catch { value = null; }
+    }
+    const ms = typeof row.updated_at === 'number' &&
+      Number.isSafeInteger(row.updated_at) && row.updated_at > 0
+      ? row.updated_at : null;
+    return {
+      value,
+      // Backend updated_at is an ISO-8601 string; D1 stores epoch ms.
+      updated_at: ms === null ? null
+        : new Date(ms).toISOString().replace('Z', '+00:00'),
+    };
+  } catch { return { value: null, updated_at: null }; }
+}
+// seed_data.DEFAULT_THEME verbatim (Arabic values unicode-escaped).
+const THEME_DEFAULTS: Record<string, string> = {
+  primary_color: '#89CFF0',
+  primary_hover: '#6DAEE0',
+  secondary_color: '#0A1128',
+  accent_color: '#D4AF37',
+  font_arabic_heading: 'Alexandria',
+  font_arabic_body: 'Tajawal',
+  font_latin_heading: 'Outfit',
+  font_latin_body: 'Plus Jakarta Sans',
+  logo_text: '\u0627\u0644\u062d\u0631\u0627\u062c',
+  logo_suffix: '\u0628\u0644\u0633',
+  site_name: '\u0627\u0644\u062d\u0631\u0627\u062c \u0628\u0644\u0633',
+  tagline_ar: '\u0628\u064a\u0639 \u0648 \u0627\u0634\u062a\u0631\u064a | \u062c\u062f\u064a\u062f \u0623\u0648 \u0645\u0633\u062a\u0639\u0645\u0644',
+  tagline_en: 'Buy & Sell | New or Used',
+};
+const THEME_FIELDS = Object.keys(THEME_DEFAULTS);
+// server.py _validated_theme_value + the admin_set_theme stored-value
+// cleanup rule for the remaining fields. Null = invalid, caller falls
+// back to the default (read) or rejects (write).
+function validatedThemeValue(field: string, value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  if (['primary_color', 'nav_color', 'primary_hover', 'secondary_color',
+    'accent_color'].includes(field)) {
+    return /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3}([0-9a-fA-F]{2})?)?$/.test(v)
+      ? v : null;
+  }
+  if (field === 'font_arabic_heading' || field === 'font_arabic_body') {
+    return /^[A-Za-z0-9][A-Za-z0-9 \-]{0,59}$/.test(v) ? v : null;
+  }
+  if (field === 'site_name' || field === 'tagline_ar') {
+    const limit = field === 'site_name' ? 80 : 160;
+    if (v.length > limit || CTRL_RE.test(v) || /[<>]/.test(v)) return null;
+    if (field === 'site_name' && v.length === 0) return null;
+    return v;
+  }
+  return v.length <= 200 && !CTRL_RE.test(v) && !/[<>]/.test(v) ? v : null;
+}
+function flatTheme(stored: unknown): Row {
+  const out: Row = {};
+  for (const k of THEME_FIELDS) {
+    out[k] = (isPlainObj(stored) ? validatedThemeValue(k, stored[k]) : null)
+      ?? THEME_DEFAULTS[k];
+  }
+  return out;
+}
+// observability.health_payload/build_version: service is the Workers
+// identity (index.ts /health), version only from fixed build-metadata
+// env names, checks report the real D1 state (no mongo/redis here).
+function healthParity(env: Env, checks: Row): Row {
+  let version = 'unknown';
+  for (const name of ['GIT_SHA', 'RENDER_GIT_COMMIT', 'SOURCE_VERSION',
+    'APP_VERSION', 'BUILD_SHA']) {
+    const v = envText(env, name).trim();
+    if (/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(v)) {
+      version = v.length > 12 && /^[0-9a-fA-F]+$/.test(v) ? v.slice(0, 12) : v;
+      break;
+    }
+  }
+  return {
+    service: 'alhrajplus-workers', version,
+    time: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    checks,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Read-only aggregates
 // ---------------------------------------------------------------------------
@@ -542,7 +680,14 @@ async function monitoring(ctx: Ctx, run: boolean): Promise<Response> {
 // ---------------------------------------------------------------------------
 async function configGet(ctx: Ctx, env: Env, key: string): Promise<Response> {
   if (key === 'feature_flags') {
-    return jsonNoStore({ country: ctx.country, feature_flags: await featureFlags(env, ctx.db, ctx.country) });
+    const meta = await getControlMeta(ctx.db, ctx.country, key);
+    return jsonNoStore({
+      country: ctx.country,
+      feature_flags: await featureFlags(env, ctx.db, ctx.country),
+      flags: rolloutFlags(env, meta.value),
+      env_overrides: flagEnvOverrides(env),
+      updated_at: meta.updated_at,
+    });
   }
   const stored = await getControl(ctx.db, ctx.country, key);
   return jsonNoStore({ country: ctx.country, key, value: stored, configured: stored !== null });
@@ -556,7 +701,7 @@ async function configPut(
   // validates, so malformed input never partially applies.
   let economyWrites: [string, unknown][] = [];
   if (key === 'feature_flags') {
-    const raw: unknown = body.feature_flags ?? body.value ?? body;
+    const raw: unknown = body.feature_flags ?? body.flags ?? body.value ?? body;
     if (!isPlainObj(raw)) return bad('feature_flags_invalid');
     const flags: Record<string, boolean> = {};
     for (const [k, v] of Object.entries(raw)) {
@@ -677,14 +822,49 @@ async function configPut(
   } else if (key === 'theme') {
     const raw: unknown = body.theme ?? body.value ?? body;
     if (!isPlainObj(raw)) return bad('theme_invalid');
+    // Merge over the stored control like backend admin_set_theme: a
+    // partial update never drops previously set fields, and stored
+    // values that fail today's validation are pruned, not re-served.
+    const existing = await getControl(ctx.db, ctx.country, 'theme');
     const clean: Row = {};
-    for (const k of ['primary_color', 'accent_color', 'background_color', 'mode', 'logo_url']) {
+    if (isPlainObj(existing)) {
+      for (const k of [...THEME_FIELDS, 'nav_color']) {
+        const v = validatedThemeValue(k, existing[k]);
+        if (v !== null) clean[k] = v;
+      }
+      if (typeof existing.background_color === 'string' &&
+          /^#[0-9a-fA-F]{3,8}$/.test(existing.background_color)) {
+        clean.background_color = existing.background_color;
+      }
+      if (typeof existing.mode === 'string' &&
+          ['light', 'dark', 'auto'].includes(existing.mode)) {
+        clean.mode = existing.mode;
+      }
+      if (typeof existing.logo_url === 'string' &&
+          validUrl(existing.logo_url) !== 'invalid') {
+        clean.logo_url = existing.logo_url;
+      }
+    }
+    for (const k of [...THEME_FIELDS, 'nav_color',
+      'background_color', 'mode', 'logo_url']) {
       if (raw[k] === undefined) continue;
+      if (k !== 'background_color' && k !== 'mode' && k !== 'logo_url') {
+        const v = validatedThemeValue(k, raw[k]);
+        if (v === null) return bad('theme_invalid');
+        clean[k] = v;
+        continue;
+      }
       const v = str(raw[k], 300);
       if (!v) return bad('theme_invalid');
-      if (k.endsWith('_color') && !/^#[0-9a-fA-F]{3,8}$/.test(v)) return bad('theme_invalid');
-      if (k === 'mode' && !['light', 'dark', 'auto'].includes(v)) return bad('theme_invalid');
-      if (k === 'logo_url' && validUrl(v) === 'invalid') return bad('theme_invalid');
+      if (k === 'background_color' && !/^#[0-9a-fA-F]{3,8}$/.test(v)) {
+        return bad('theme_invalid');
+      }
+      if (k === 'mode' && !['light', 'dark', 'auto'].includes(v)) {
+        return bad('theme_invalid');
+      }
+      if (k === 'logo_url' && validUrl(v) === 'invalid') {
+        return bad('theme_invalid');
+      }
       clean[k] = v;
     }
     value = clean;
@@ -717,10 +897,23 @@ async function configPut(
       'ON CONFLICT(country_code, key) DO UPDATE SET value_json = excluded.value_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at',
     ).bind(ctx.country, k, JSON.stringify(v), ctx.actor.user.id, Date.now()).run();
   }
+  const previousFlags = key === 'feature_flags'
+    ? await getControl(ctx.db, ctx.country, key) : null;
   await putControl(ctx, key, value);
   await audit(ctx, action, 'admin_control', key, str(body.reason, 500) ?? action);
   if (key === 'feature_flags') {
-    return jsonNoStore({ country: ctx.country, feature_flags: await featureFlags(env, ctx.db, ctx.country) });
+    const meta = await getControlMeta(ctx.db, ctx.country, key);
+    return jsonNoStore({
+      country: ctx.country,
+      feature_flags: await featureFlags(env, ctx.db, ctx.country),
+      flags: rolloutFlags(env, meta.value),
+      env_overrides: flagEnvOverrides(env),
+      updated_at: meta.updated_at,
+      changed: JSON.stringify(previousFlags) !== JSON.stringify(value),
+    });
+  }
+  if (key === 'theme') {
+    return jsonNoStore({ country: ctx.country, key, value, ...flatTheme(value) });
   }
   return jsonNoStore({ country: ctx.country, key, value });
 }
@@ -1934,17 +2127,30 @@ async function healthReady(env: Env): Promise<Response> {
     db = env.DB ?? dbForCountry(env, fallback);
   } catch { db = undefined; }
   if (!dbSane(db)) {
-    return jsonNoStore({ status: 'not_ready', db: false, reason: 'db_not_configured' }, 503);
+    return jsonNoStore({
+      status: 'not_ready', db: false, reason: 'db_not_configured',
+      ...healthParity(env, { db: 'down', admin_controls_table: 'unknown' }),
+    }, 503);
   }
   try {
     await db.prepare('SELECT 1 AS n').first();
     const migrated = await tableExists(db, 'admin_controls');
     return jsonNoStore(
-      { status: migrated ? 'ready' : 'not_ready', db: true, phase5_admin_migrated: migrated },
+      {
+        status: migrated ? 'ready' : 'not_ready', db: true,
+        phase5_admin_migrated: migrated,
+        ...healthParity(env, {
+          db: 'ok',
+          admin_controls_table: migrated ? 'ok' : 'missing',
+        }),
+      },
       migrated ? 200 : 503,
     );
   } catch {
-    return jsonNoStore({ status: 'not_ready', db: false, reason: 'db_query_failed' }, 503);
+    return jsonNoStore({
+      status: 'not_ready', db: false, reason: 'db_query_failed',
+      ...healthParity(env, { db: 'down', admin_controls_table: 'unknown' }),
+    }, 503);
   }
 }
 
@@ -2001,6 +2207,31 @@ async function metaRoute(request: Request, env: Env, url: URL, pathname: string)
       coins: { earned_only: true, money_wallet: false, topup: false },
       classifieds: { direct_only: true, payments: false, escrow: false, shipping: false },
       kyc_enabled: envFlag(env, 'KYC_ENABLED'),
+      // server.py _client_contract() verbatim.
+      version: CLIENT_CONTRACT_VERSION,
+      supported_languages: ['ar', 'en', 'ur', 'hi', 'bn', 'fr'],
+      defaults: {
+        language: 'ar', country_code: 'SA',
+        calendar: 'gregory', numbering_system: 'latn',
+      },
+      request_context: {
+        country_query: 'country_code',
+        language_header: 'X-Haraj-Language',
+        client_header: 'X-Haraj-Client',
+        contract_header: 'X-Haraj-Contract-Version',
+      },
+      capabilities: {
+        listing_detail: {
+          path: '/listings/{id}', method: 'GET', query: ['lang'],
+          localized_fields: ['title', 'description', 'seo_available_languages'],
+        },
+        public_discovery: {
+          path: '/discovery/listings', method: 'GET', read_only: true,
+        },
+        admin_monitoring: {
+          path: '/admin/monitoring/summary', method: 'GET', admin_only: true,
+        },
+      },
     }, 200, { 'cache-control': 'public, max-age=300' });
   }
   const resolved: unknown = resolveRequestCountry(request, url, env);
@@ -2024,7 +2255,14 @@ async function metaRoute(request: Request, env: Env, url: URL, pathname: string)
   }
   const headers = rawHeaders as Record<string, string>;
   if (pathname === '/api/meta/feature-flags') {
-    return json({ country, feature_flags: await featureFlags(env, db, country) }, 200, headers);
+    const meta = await getControlMeta(db, country, 'feature_flags');
+    return json({
+      country,
+      feature_flags: await featureFlags(env, db, country),
+      version: CLIENT_CONTRACT_VERSION,
+      flags: rolloutFlags(env, meta.value),
+      updated_at: meta.updated_at,
+    }, 200, headers);
   }
   if (pathname === '/api/meta/theme') {
     const stored = await getControl(db, country, 'theme');
@@ -2039,11 +2277,16 @@ async function metaRoute(request: Request, env: Env, url: URL, pathname: string)
       if (typeof stored.logo_url === 'string' &&
           validUrl(stored.logo_url) !== 'invalid') clean.logo_url = stored.logo_url;
     }
-    const configured = Object.keys(clean).length > 0;
+    const flat = flatTheme(stored);
+    const flatConfigured = isPlainObj(stored) && THEME_FIELDS.some(
+      (k) => validatedThemeValue(k, stored[k]) !== null);
+    const configured = Object.keys(clean).length > 0 || flatConfigured;
     return json({
       country,
-      theme: configured ? clean : { primary_color: '#0f766e', mode: 'auto' },
+      theme: configured ? { ...flat, ...clean }
+        : { primary_color: '#0f766e', mode: 'auto' },
       configured,
+      ...flat,
     }, 200, headers);
   }
   // /api/site/banner: only the known, bounded banner shape is public.
