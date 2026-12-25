@@ -11,6 +11,7 @@ import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { requireActor, isActor, resolveRequestCountry, publicCacheHeaders, dbNotConfigured } from './listings-routes.ts';
 import { dbForCountry, isSupportedCountry, SUPPORTED_COUNTRIES, normalizeArabic } from './logic.mjs';
+import { extractKeywords, cleanAttrs } from './seo-keywords.mjs';
 
 type Row = Record<string, unknown>;
 export const PHASE7_ROUTES = [
@@ -206,12 +207,16 @@ function cleanListing(r: unknown, country: string): Row | null {
     country_code: country,
     category_slug: slugOk(String(r.category_slug ?? '')) ? r.category_slug : null,
     category_name: boundedStr(r.category_name, 200),
+    category_name_en: boundedStr(r.category_name_en, 200),
     city_slug: slugOk(String(r.city_slug ?? '')) ? r.city_slug : null,
     city_name: boundedStr(r.city_name, 200),
+    city_name_en: boundedStr(r.city_name_en, 200),
+    attrs: cleanAttrs(r.attrs_json),
+    expires_at: expires,
     price_minor: minor,
     currency_code: typeof r.currency_code === 'string' && /^[A-Z]{3}$/.test(r.currency_code)
       ? r.currency_code : null,
-    price_type: r.price_type === 'free' ? 'free' : 'fixed',
+    price_type: boundedStr(r.price_type, 32)?.toLowerCase() ?? 'fixed',
     condition: boundedStr(r.condition, 64),
     view_count: safeInt(r.view_count, 0, 1000000000) ?? 0,
     published_at: safeDate(r.published_at), updated_at: safeDate(r.updated_at),
@@ -268,7 +273,7 @@ async function textResponse(request: Request, c: Ctx, body: string, type: string
     headers: { 'content-type': type, ...cacheHead(c, etag) },
   });
 }
-function page(c: Ctx, title: string, desc: string, path: string, inner: string, jsonLd?: unknown, noindex = false): string {
+function page(c: Ctx, title: string, desc: string, path: string, inner: string, jsonLd?: unknown, noindex = false, extraHead = ''): string {
   const url = canon(c, path);
   const dir = c.lang === 'ar' ? 'rtl' : 'ltr';
   return `<!doctype html><html lang="${c.lang}" dir="${dir}"><head><meta charset="utf-8">` +
@@ -287,12 +292,16 @@ function page(c: Ctx, title: string, desc: string, path: string, inner: string, 
     `<meta property="og:locale" content="ar_${c.country}">` +
     `<meta property="og:image" content="${esc(c.base)}/og-image.png">` +
     `<meta name="twitter:card" content="summary_large_image">` +
+    `<meta name="twitter:title" content="${esc(title.slice(0, 300))}">` +
+    `<meta name="twitter:description" content="${esc(desc.slice(0, 300))}">` +
     `<meta name="twitter:image" content="${esc(c.base)}/og-image.png">` +
+    extraHead +
     (jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}</script>` : '') +
     `</head><body><main>${inner}</main></body></html>`;
 }
 const LISTING_SQL =
-  'SELECT l.*, c.slug AS category_slug, c.name_ar AS category_name, loc.slug AS city_slug, loc.name_ar AS city_name ' +
+  'SELECT l.*, c.slug AS category_slug, c.name_ar AS category_name, c.name_en AS category_name_en, ' +
+  'loc.slug AS city_slug, loc.name_ar AS city_name, loc.name_en AS city_name_en ' +
   'FROM listings l JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
   'JOIN locations loc ON loc.id = l.city_id AND loc.country_code = l.country_code ';
 const ACTIVE = "l.status = 'active' AND l.deleted_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?)";
@@ -309,13 +318,28 @@ function cardsHtml(c: Ctx, rows: Row[]): string {
     `<li><a href="${esc(canon(c, `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`))}">${esc(r.title)}</a> ` +
     `<span class="price">${esc(priceText(r))}</span> <span>${esc(r.city_name ?? '')}</span></li>`).join('') + '</ul>';
 }
+function keywordsOf(r: Row) {
+  return extractKeywords({ title: r.title, description: r.description,
+    categoryNameAr: r.category_name, categoryNameEn: r.category_name_en,
+    cityNameAr: r.city_name, cityNameEn: r.city_name_en, attrs: r.attrs });
+}
 function publicListing(c: Ctx, r: Row): Row {
+  const kw = keywordsOf(r);
+  const ref = encodeURIComponent(String(r.slug ?? r.id));
   return {
     id: r.id, slug: r.slug, title: r.title, description: r.description, country_code: r.country_code,
     category_slug: r.category_slug, city_slug: r.city_slug, price_minor: r.price_minor,
     currency_code: r.currency_code, price_text: priceText(r), condition: r.condition,
     view_count: r.view_count, published_at: r.published_at, updated_at: r.updated_at,
-    canonical_url: canon(c, `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`),
+    canonical_url: canon(c, `/listing/${ref}`),
+    // Auto opening keywords from title/description/attrs (ar + en).
+    keywords: { ar: kw.ar, en: kw.en },
+    seo_title: kw.seoTitleAr, seo_title_en: kw.seoTitleEn || null,
+    // Deep link: web URL opens the app when installed (App Links /
+    // Universal Links), the web listing page otherwise; scheme is the
+    // in-app twin. Country is always explicit in both forms.
+    deep_link: { web: canon(c, `/listing/${ref}`),
+      app: `harajplus://${c.country.toLowerCase()}/listing/${ref}` },
   };
 }
 async function findListing(db: D1Database, c: Ctx, ref: string): Promise<Row | null> {
@@ -371,9 +395,14 @@ const countOf = (row: unknown): number | null => {
       ? Math.min(100000000, Math.floor(raw))
       : safeInt(raw, 0, 100000000);
 };
-const sitemapIndexBody = (maps: string[]): string =>
+const sitemapIndexBody = (maps: Array<string | { loc: string; lastmod?: number | null }>): string =>
   '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-  maps.map((m) => `<sitemap><loc>${xmlEsc(m)}</loc></sitemap>`).join('') + '</sitemapindex>';
+  maps.map((m) => {
+    const loc = typeof m === 'string' ? m : m.loc;
+    const lm = typeof m === 'string' ? null : safeDate(m.lastmod);
+    return `<sitemap><loc>${xmlEsc(loc)}</loc>` +
+      (lm ? `<lastmod>${new Date(lm).toISOString()}</lastmod>` : '') + '</sitemap>';
+  }).join('') + '</sitemapindex>';
 async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
   if (!c.db) return dbNotConfigured();
   const n = await c.db.prepare(`SELECT COUNT(*) AS n FROM listings l WHERE l.country_code = ? AND ${ACTIVE}`)
@@ -390,13 +419,24 @@ async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
   ).bind(c.country, Date.now(), MIN_SAMPLE).first<Row>();
   const landingCount = countOf(ln);
   if (landingCount === null) throw new Error('db_shape');
+  // Index-level lastmod = newest listing change, so crawlers can tell
+  // the listings sitemaps moved the moment a listing is published.
+  const newest = await c.db.prepare(
+    `SELECT MAX(l.updated_at) AS lastmod FROM listings l WHERE l.country_code = ? AND ${ACTIVE}`,
+  ).bind(c.country, Date.now()).first<Row>();
+  const listingsLastmod = isRow(newest) ? safeDate(newest.lastmod) : null;
   const pages = Math.min(100000, Math.max(1, Math.ceil(count / PAGE_SIZE)));
   const landingPages = Math.max(1, Math.ceil(landingCount / PAGE_SIZE));
   const cc = c.country.toLowerCase();
-  const maps = [`${c.base}/${cc}/sitemaps/static.xml`];
-  for (let i = 1; i <= landingPages; i += 1) maps.push(`${c.base}/${cc}/sitemaps/landings/${i}.xml`);
+  const maps: Array<string | { loc: string; lastmod?: number | null }> =
+    [`${c.base}/${cc}/sitemaps/static.xml`];
+  for (let i = 1; i <= landingPages; i += 1) {
+    maps.push({ loc: `${c.base}/${cc}/sitemaps/landings/${i}.xml`, lastmod: listingsLastmod });
+  }
   if (pages <= PAGE_SIZE) {
-    for (let i = 1; i <= pages; i += 1) maps.push(`${c.base}/${cc}/sitemaps/listings/${i}.xml`);
+    for (let i = 1; i <= pages; i += 1) {
+      maps.push({ loc: `${c.base}/${cc}/sitemaps/listings/${i}.xml`, lastmod: listingsLastmod });
+    }
   } else {
     // A sitemap index may hold at most 50,000 sitemaps; shard the
     // listings pages through listings-index/{shard}.xml (1,000 each)
@@ -527,22 +567,84 @@ function openApi(c: Ctx): Row {
   };
 }
 
-async function htmlListing(request: Request, c: Ctx, ref: string): Promise<Response> {
+async function htmlListing(request: Request, c: Ctx, ref: string, env: Env): Promise<Response> {
   if (!c.db) return dbNotConfigured();
   const r = await findListing(c.db, c, ref);
   if (!r) return notFoundPage();
   const path = `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`;
-  const inner = `<h1>${esc(r.title)}</h1><p class="price">${esc(priceText(r))}</p>` +
-    `<p>${esc(r.description)}</p><p>${esc(r.category_name ?? '')} — ${esc(r.city_name ?? '')}</p>`;
-  const ld = { '@context': 'https://schema.org', '@type': 'Product', name: r.title, description: r.description,
-    url: canon(c, path), image: `${c.base}/og-image.png`,
-    sku: String(r.id), category: r.category_name ?? undefined,
-    offers: safeInt(r.price_minor, 0, 1000000000000) !== null && typeof r.currency_code === 'string'
-      ? { '@type': 'Offer', url: canon(c, path), priceCurrency: r.currency_code,
-          price: (r.price_minor as number) / 100, availability: 'https://schema.org/InStock',
-          areaServed: c.country }
-      : undefined };
-  return htmlResponse(request, c, page(c, String(r.title), String(r.description ?? ''), path, inner, ld));
+  const kw = keywordsOf(r);
+  const catPath = r.category_slug ? `/category/${encodeURIComponent(String(r.category_slug))}` : null;
+  const cityPath = r.city_slug ? `/city/${encodeURIComponent(String(r.city_slug))}` : null;
+  const cityCatPath = r.city_slug && r.category_slug
+    ? `/city/${encodeURIComponent(String(r.city_slug))}/${encodeURIComponent(String(r.category_slug))}` : null;
+  // Internal links: breadcrumb + category/city landings + related active
+  // listings in the same category, all country-prefixed canonicals.
+  let related: Row[] = [];
+  if (r.category_slug) {
+    related = (await listingCards(c.db, c, 'AND c.slug = ? AND l.id <> ?',
+      [r.category_slug, r.id], 6)).filter((x) => x.id !== r.id);
+  }
+  const crumbs = [
+    `<a href="${esc(canon(c, '/'))}">الرئيسية</a>`,
+    catPath ? `<a href="${esc(canon(c, catPath))}">${esc(r.category_name ?? r.category_slug)}</a>` : '',
+    cityCatPath ? `<a href="${esc(canon(c, cityCatPath))}">${esc(r.category_name ?? '')} — ${esc(r.city_name ?? '')}</a>`
+      : cityPath ? `<a href="${esc(canon(c, cityPath))}">${esc(r.city_name ?? r.city_slug)}</a>` : '',
+  ].filter(Boolean).join(' › ');
+  const attrsHtml = kw.attrs.length
+    ? '<dl>' + kw.attrs.map((a) =>
+        `<dt>${esc(a.key)}</dt><dd>${esc(a.value)}</dd>`).join('') + '</dl>' : '';
+  const relatedHtml = related.length
+    ? `<nav aria-label="related"><h2>إعلانات مشابهة</h2>${cardsHtml(c, related)}</nav>` : '';
+  const inner = `<nav aria-label="breadcrumb">${crumbs}</nav>` +
+    `<h1>${esc(r.title)}</h1><p class="price">${esc(priceText(r))}</p>` +
+    `<p>${esc(r.description)}</p><p>${esc(r.category_name ?? '')} — ${esc(r.city_name ?? '')}</p>` +
+    attrsHtml + relatedHtml;
+  const allKeywords = [...kw.ar, ...kw.en];
+  const ld = { '@context': 'https://schema.org', '@graph': [
+    { '@type': 'Product', name: r.title, description: r.description,
+      url: canon(c, path), image: `${c.base}/og-image.png`,
+      sku: String(r.id), category: r.category_name ?? undefined,
+      keywords: allKeywords.length ? allKeywords.join(', ') : undefined,
+      inLanguage: 'ar',
+      datePosted: safeDate(r.published_at) ? new Date(safeDate(r.published_at) as number).toISOString() : undefined,
+      additionalProperty: kw.attrs.length ? kw.attrs.map((a) =>
+        ({ '@type': 'PropertyValue', name: a.key, value: a.value })) : undefined,
+      // Honest price: only fixed/free listings advertise a sale price;
+      // auction/on_request/unknown types never do (direct classifieds).
+      itemCondition: ({ new: 'https://schema.org/NewCondition',
+        used: 'https://schema.org/UsedCondition',
+        refurbished: 'https://schema.org/RefurbishedCondition' } as Record<string, string>)[
+        String(r.condition ?? '').toLowerCase()],
+      offers: safeInt(r.price_minor, 0, 1000000000000) !== null && typeof r.currency_code === 'string' &&
+          (r.price_type === 'fixed' || r.price_type === 'free')
+        ? { '@type': 'Offer', url: canon(c, path), priceCurrency: r.currency_code,
+            price: (r.price_minor as number) / 100, availability: 'https://schema.org/InStock',
+            areaServed: c.country,
+            validFrom: safeDate(r.published_at) ? new Date(safeDate(r.published_at) as number).toISOString() : undefined,
+            validThrough: safeDate(r.expires_at) ? new Date(safeDate(r.expires_at) as number).toISOString() : undefined }
+        : undefined },
+    { '@type': 'BreadcrumbList', itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'الرئيسية', item: canon(c, '/') },
+      ...(catPath ? [{ '@type': 'ListItem', position: 2,
+        name: String(r.category_name ?? r.category_slug), item: canon(c, catPath) }] : []),
+      { '@type': 'ListItem', position: catPath ? 3 : 2, name: String(r.title), item: canon(c, path) },
+    ] },
+  ] };
+  // App-link meta, config-driven only: emitted solely when the owner has
+  // configured the real package / store id (no placeholder ids, ever).
+  const pkg = envStr(env.ANDROID_APP_LINK_PACKAGE).trim();
+  const appStoreId = envStr(env.APPLE_APP_STORE_ID).trim();
+  const extraHead =
+    (allKeywords.length ? `<meta name="keywords" content="${esc(allKeywords.join(', '))}">` : '') +
+    (/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(pkg)
+      ? `<meta property="al:android:package" content="${esc(pkg)}">` +
+        `<meta property="al:android:url" content="harajplus://${c.country.toLowerCase()}${esc(path)}">` +
+        `<meta property="al:android:app_name" content="Alhrajplus">` : '') +
+    (/^\d{5,15}$/.test(appStoreId)
+      ? `<meta name="apple-itunes-app" content="app-id=${esc(appStoreId)}, app-argument=${esc(canon(c, path))}">` +
+        `<meta property="al:ios:url" content="harajplus://${c.country.toLowerCase()}${esc(path)}">` +
+        `<meta property="al:ios:app_store_id" content="${esc(appStoreId)}">` : '');
+  return htmlResponse(request, c, page(c, kw.seoTitleAr, kw.metaDescriptionAr, path, inner, ld, false, extraHead));
 }
 async function htmlListingList(request: Request, c: Ctx, title: string, path: string,
   where: string, binds: unknown[]): Promise<Response> {
@@ -610,6 +712,103 @@ async function requireAdmin(request: Request, env: Env, url: URL): Promise<{ db:
   return { db: actor.db, country: user.country_code, actorId: user.id };
 }
 
+// Publish-time IndexNow: queue the canonical URL (+ its category/city
+// landings) in indexnow_submissions, then submit immediately with a
+// bounded timeout. Never throws and never blocks/fails publishing: on
+// any failure the row stays queued/failed for the cron drain below.
+// IndexNow reaches Bing/Yandex/Naver/Seznam; Google does not consume
+// IndexNow and its Indexing API is restricted to JobPosting/Broadcast
+// content, so Google discovery is sitemap + internal links only and
+// indexing is never guaranteed or instant.
+export async function submitListingIndexNow(
+  env: Env, db: D1Database, country: string,
+  listing: { slug?: unknown; id?: unknown; categorySlug?: unknown; citySlug?: unknown },
+): Promise<{ configured: boolean; queued: number; submitted: number }> {
+  const none = { configured: false, queued: 0, submitted: 0 };
+  try {
+    if (!isSupportedCountry(country) || !db || typeof db.prepare !== 'function') return none;
+    const base = validBase(env.PUBLIC_SITE_URL);
+    if (!base) return none; // no public origin yet: honest no-op
+    const ref = refOk(listing.slug) ? listing.slug : (refOk(listing.id) ? listing.id : null);
+    if (!ref) return none;
+    const cc = country.toLowerCase();
+    const urls = [`${base}/${cc}/listing/${encodeURIComponent(ref)}`];
+    if (slugOk(String(listing.categorySlug ?? ''))) {
+      urls.push(`${base}/${cc}/category/${encodeURIComponent(String(listing.categorySlug))}`);
+    }
+    if (slugOk(String(listing.citySlug ?? '')) && slugOk(String(listing.categorySlug ?? ''))) {
+      urls.push(`${base}/${cc}/city/${encodeURIComponent(String(listing.citySlug))}/${encodeURIComponent(String(listing.categorySlug))}`);
+    }
+    const keyRaw = envStr(env.INDEXNOW_KEY).trim();
+    const key = /^[A-Za-z0-9-]{8,128}$/.test(keyRaw) ? keyRaw : '';
+    for (const u of urls) {
+      await db.prepare('INSERT INTO indexnow_submissions (id, country_code, url, url_hash, status, created_at) VALUES (?,?,?,?,?,?) ' +
+        'ON CONFLICT(country_code, url_hash) DO UPDATE SET status = excluded.status')
+        .bind(crypto.randomUUID(), country, u, await sha256(u),
+          key ? 'queued' : 'unconfigured', Date.now()).run();
+    }
+    if (!key) return { configured: false, queued: urls.length, submitted: 0 };
+    let submitted = 0; let lastError: string | null = null;
+    try {
+      const res = await fetch('https://api.indexnow.org/indexnow', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ host: new URL(base).host, key,
+          keyLocation: `${base}/api/seo/indexnow/key`, urlList: urls }),
+        signal: AbortSignal.timeout(2500),
+      });
+      if (res.ok || res.status === 202) submitted = urls.length;
+      else lastError = `http_${res.status}`;
+    } catch { lastError = 'network_error'; }
+    for (const u of urls) {
+      await db.prepare('UPDATE indexnow_submissions SET status = ?, attempts = attempts + 1, ' +
+        'last_error = ?, submitted_at = ? WHERE country_code = ? AND url_hash = ?')
+        .bind(submitted ? 'submitted' : 'failed', lastError,
+          submitted ? Date.now() : null, country, await sha256(u)).run();
+    }
+    return { configured: true, queued: urls.length, submitted };
+  } catch {
+    return none;
+  }
+}
+
+// Cron drain: retry queued/failed/unconfigured-now-configured rows so a
+// publish that raced a deploy or a network blip still reaches IndexNow.
+export async function drainIndexNowQueue(
+  env: Env, country: string, limit = 100,
+): Promise<{ configured: boolean; submitted: number }> {
+  const base = validBase(env.PUBLIC_SITE_URL);
+  const keyRaw = envStr(env.INDEXNOW_KEY).trim();
+  const key = /^[A-Za-z0-9-]{8,128}$/.test(keyRaw) ? keyRaw : '';
+  const db = dbForCountry(env, country);
+  if (!base || !key || !db) return { configured: Boolean(base && key), submitted: 0 };
+  const lim = safeInt(limit, 1, 500) ?? 100;
+  const rows = rowsOf(await db.prepare(
+    "SELECT url FROM indexnow_submissions WHERE country_code = ? AND status IN ('queued','failed','unconfigured') " +
+    'ORDER BY created_at ASC LIMIT ?',
+  ).bind(country, lim).all<Row>());
+  const urls = rows.map((r) => r.url).filter((u): u is string =>
+    typeof u === 'string' && u.startsWith(`${base}/${country.toLowerCase()}/`));
+  if (!urls.length) return { configured: true, submitted: 0 };
+  let submitted = 0;
+  try {
+    const res = await fetch('https://api.indexnow.org/indexnow', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ host: new URL(base).host, key,
+        keyLocation: `${base}/api/seo/indexnow/key`, urlList: urls }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok || res.status === 202) submitted = urls.length;
+  } catch { /* stays queued for the next cron tick */ }
+  if (submitted) {
+    for (const u of urls) {
+      await db.prepare("UPDATE indexnow_submissions SET status = 'submitted', " +
+        'attempts = attempts + 1, submitted_at = ? WHERE country_code = ? AND url_hash = ?')
+        .bind(Date.now(), country, await sha256(u)).run();
+    }
+  }
+  return { configured: true, submitted };
+}
+
 export async function generateSnapshots(env: Env, country: string, base: string, limit = 500): Promise<{ generated: number; configured: boolean }> {
   const cleanBase = validBase(base);
   const lim = safeInt(limit, 0, 500);
@@ -648,6 +847,7 @@ export async function runPhase7Cron(env: Env): Promise<Phase7CronSummary> {
   for (const cc of SUPPORTED_COUNTRIES) {
     try {
       summary.countries[cc] = await generateSnapshots(env, cc, base, 200);
+      await drainIndexNowQueue(env, cc, 100).catch(() => undefined);
     } catch {
       // Per-country isolation of failures, but never silent or leaking.
       summary.countries[cc] = { generated: 0, configured: true, error: 'snapshot_failed' };
@@ -720,7 +920,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     const ids = envStr(env.IOS_UNIVERSAL_LINK_APP_IDS).split(',').map((s) => s.trim())
       .filter((s) => /^[A-Za-z0-9][A-Za-z0-9.-]{2,127}$/.test(s)).slice(0, 10);
-    return json({ applinks: { apps: [], details: ids.map((appID) => ({ appID, paths: ['/listing/*', '/*/listing/*'] })) },
+    return json({ applinks: { apps: [], details: ids.map((appID) => ({ appID, paths: ['/listing/*', '/*/listing/*', '/category/*', '/*/category/*', '/city/*', '/*/city/*'] })) },
       configured: ids.length > 0 }, 200, publicCacheHeaders(c.country, c.explicit));
   }
   if (path === '/.well-known/assetlinks.json') {
@@ -813,7 +1013,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
 
   // ---- HTML pages ----
   m = seg(/^\/listing\/([^/]+)$/);
-  if (m) { if (!get) return methodNotAllowed(['GET', 'HEAD']); return htmlListing(request, c, m[0]); }
+  if (m) { if (!get) return methodNotAllowed(['GET', 'HEAD']); return htmlListing(request, c, m[0], env); }
   m = seg(/^\/category\/([^/]+)$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
@@ -1242,9 +1442,33 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
         200, publicCacheHeaders(c.country, c.explicit));
     }
     if (path === '/api/seo/deep-links') {
-      return json({ country_code: c.country, links: {
+      const listingRef = singleParam(url, 'listing');
+      let listing: Row | null = null;
+      if (listingRef !== null) {
+        // Country conflict already rejected by ctxOf (path/query); a
+        // foreign-country listing simply does not exist here.
+        const r = await findListing(c.db, c, listingRef);
+        if (!r) return notFoundPage();
+        listing = (publicListing(c, r).deep_link as Row) ?? null;
+      }
+      const storeUrl = (v: unknown): string | null => {
+        const b = validBase(v);
+        return b && b.startsWith('https://') ? b : null;
+      };
+      return json({ country_code: c.country, listing, links: {
         home: canon(c, '/'), sitemap: `${c.base}/${c.country.toLowerCase()}/sitemap.xml`,
-        feed: `${c.base}/${c.country.toLowerCase()}/feed.xml` } }, 200, publicCacheHeaders(c.country, c.explicit));
+        feed: `${c.base}/${c.country.toLowerCase()}/feed.xml` },
+        // Store links are owner-supplied config; null until real
+        // published-store URLs exist (never placeholder links).
+        stores: { google_play: storeUrl(env.GOOGLE_PLAY_URL),
+          app_store: storeUrl(env.APPLE_APP_STORE_URL),
+          app_gallery: storeUrl(env.APP_GALLERY_URL) },
+        app_links: {
+          android_package: /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(envStr(env.ANDROID_APP_LINK_PACKAGE).trim())
+            ? envStr(env.ANDROID_APP_LINK_PACKAGE).trim() : null,
+          assetlinks: `${c.base}/.well-known/assetlinks.json`,
+          apple_app_site_association: `${c.base}/.well-known/apple-app-site-association`,
+        } }, 200, publicCacheHeaders(c.country, c.explicit));
     }
     if (path === '/api/seo/indexing-layers') {
       return json({ country_code: c.country, layers: [
