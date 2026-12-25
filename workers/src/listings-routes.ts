@@ -31,15 +31,40 @@ import {
   moderatorTransition,
   nextExpiryMs,
   ownerTransition,
+  carFileSummary,
+  conditionBlock,
+  confirmedAvailableAt,
+  confirmedSoldPrice,
+  computeRisk,
+  hasRiskHoldFlag,
+  mergeModerationFlags,
+  riskModerationFlags,
+  riskPublicSummary,
+  sanitizeModerationFlags,
+  statusAfterRiskHold,
+  withoutRiskFlags,
   contactPhoneFromAttrs,
+  disclosureRequired,
+  identifierRecord,
+  isoOrNull,
+  maskVin,
+  normalizeImei,
+  normalizeVin,
+  parsePricePercentileSnapshot,
+  pricePercentileBlock,
+  publicIdentifiers,
   publicListing,
+  savedSearchMatches,
+  sellerTypeBasis,
+  sellerVacationBlock,
+  sellerVerificationBlock,
   statusAfterEdit,
   suggestFtsQuery,
   validateListingInput,
   type ListingDbRow,
 } from './listings.mjs';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
-import { mediaPublicUrl } from './media.mjs';
+import { mediaPublicUrl, parseMediaKey } from './media.mjs';
 import { firstResponseMinutes, responseTimeSummary } from './groupc.mjs';
 import {
   RESPONDER_POOL_LIMIT, rankFastestResponse,
@@ -56,6 +81,13 @@ export interface UserRow {
 }
 interface ListingJoinRow extends ListingDbRow {
   seller_name?: string;
+  availability_confirmed_at?: number | null;
+  is_demo?: number | null;
+  seller_phone_verified_at?: number | null;
+  seller_email_verified_at?: number | null;
+  seller_identity_verified_at?: number | null;
+  seller_licence_verified_at?: number | null;
+  seller_profile_json?: string | null;
   seller_status?: string;
   seller_deleted_at?: number | null;
   seller_country?: string;
@@ -75,7 +107,7 @@ export const LISTING_COLUMNS =
   'l.condition, l.status, l.attrs_json, l.lat, l.lng, l.view_count, ' +
   'l.favorite_count, l.comment_count, l.click_count, l.contact_hidden, l.show_phone, ' +
   'l.sort_at, l.published_at, l.renewed_at, l.expires_at, l.created_at, ' +
-  'l.updated_at, l.deleted_at, l.version, ' +
+  'l.updated_at, l.deleted_at, l.version, l.availability_confirmed_at, ' +
   '(u.phone_e164 IS NOT NULL) AS seller_has_phone, u.status AS seller_status, u.deleted_at AS seller_deleted_at';
 const RANK_EXPR = 'bm25(listings_fts, 0, 0, 10.0, 1.0)';
 const PUBLIC_PREDICATE =
@@ -170,6 +202,45 @@ function publicRows(rows: unknown, country: string): Record<string, unknown>[] {
     } catch { /* skip malformed row */ }
   }
   return out;
+}
+// Demo-badge parity (watch-2312): backend public cards project
+// is_demo (CARD_PROJECTION, server.py 14655) so seller_ops.
+// confirmed_available_at nulls the freshness badge for demo
+// listings; workers LISTING_COLUMNS never selected the 0020
+// column, so a demo card with a fresh stamp derived the badge
+// publicListing could not suppress (detail already reads
+// is_demo optionally). One batched optional read stamps the
+// page rows before publicListing; a pre-0020 D1 has no demo
+// marking to read, so rows stay unstamped instead of 500ing
+// browse (same optional pattern as the detail stamps).
+// Owner mine is deliberately NOT stamped: the backend
+// owner-card projection omits is_demo, so its badge derives
+// there too.
+async function stampDemoFlags(
+  db: D1Database, rows: ListingJoinRow[], country: string,
+): Promise<void> {
+  const ids = [...new Set(rows.map((r) => r.id)
+    .filter((id) => cleanId(id) !== null))].slice(0, 100);
+  if (!ids.length) return;
+  try {
+    const marks = ids.map(() => '?').join(',');
+    const found = await db.prepare(
+      'SELECT id, is_demo FROM listings WHERE country_code = ? ' +
+      `AND id IN (${marks})`,
+    ).bind(country, ...ids).all<{ id: string; is_demo: unknown }>();
+    const demo = new Map<string, number>();
+    for (const r of safeRows<{ id: unknown; is_demo: unknown }>(
+      found?.results)) {
+      if (isPlainObj(r) && cleanId(r.id) !== null &&
+          (r.is_demo === 0 || r.is_demo === 1)) {
+        demo.set(r.id as string, r.is_demo);
+      }
+    }
+    for (const row of rows) {
+      const flag = demo.get(row.id);
+      if (flag !== undefined) row.is_demo = flag;
+    }
+  } catch { /* pre-0020: no demo marking exists to stamp */ }
 }
 const safeEncodeCursor = (payload: Parameters<typeof encodeCursor>[0]): string | null => {
   try {
@@ -765,6 +836,7 @@ async function browseListings(
     poolTotal = ranked.length;
     pageRows = ranked.slice(skip, skip + limit);
   }
+  await stampDemoFlags(db, pageRows, country);
   const last = pageRows[pageRows.length - 1];
   const nextCursor =
     !fastest && !offsetMode && scoped.length > limit && last
@@ -827,6 +899,7 @@ async function listingDetail(
   const row = await db
     .prepare(
       `SELECT ${LISTING_COLUMNS}, u.display_name AS seller_name, ` +
+        'u.profile_json AS seller_profile_json, ' +
         'u.country_code AS seller_country, c.slug AS category_slug, ' +
         'city.name_ar AS city_name, city.name_en AS city_name_en, ' +
         'city.level AS city_level, reg.name_ar AS region_name, ' +
@@ -888,9 +961,141 @@ async function listingDetail(
       if (m.kind === 'video' && videos.length < 20) videos.push(url);
     }
   } catch { images = []; videos = []; }
+
+  // Detail join keys (matrix 2026-12-25, remaining 13 keys/route):
+  // every value comes from its real D1 source via the pure ports in
+  // listings.mjs; a failed/absent join yields the backend honest
+  // null, never a fabricated block. The last 3 keys
+  // (price_percentile, identifiers,
+  // saved_search_alerts_dispatched_at) read migration 0037 columns
+  // in their own optional query: pre-0037 D1 answers null / {} /
+  // null -- no snapshot, record or dispatch ever existed there, so
+  // those are the honest values, not unknowns.
+  const pub = publicListing(row);
+  const detailAttrs = isPlainObj(pub?.attrs)
+    ? pub.attrs as Record<string, unknown> : {};
+  const optFirst = async <T,>(sql: string, binds: unknown[]):
+    Promise<T | null> => {
+    try {
+      const found: unknown = await db.prepare(sql)
+        .bind(...binds).first();
+      return isPlainObj(found) ? found as T : null;
+    } catch { return null; }
+  };
+  const [vacation, storefront, activeRow, deal, renewRow, stamps,
+    trustRow] =
+    await Promise.all([
+      optFirst<{ active: number; ends_at: number | null;
+        message: string }>(
+        'SELECT active, ends_at, message FROM user_vacation_modes ' +
+        'WHERE user_id = ? AND country_code = ?',
+        [row.seller_id, country]),
+      optFirst<Record<string, unknown>>(
+        'SELECT store_name, store_description, store_logo, ' +
+        'store_cover, business_hours_json FROM user_storefronts ' +
+        'WHERE user_id = ? AND country_code = ?',
+        [row.seller_id, country]),
+      optFirst<{ n: number }>(
+        'SELECT COUNT(*) n FROM listings WHERE seller_id = ? ' +
+        "AND country_code = ? AND status = 'active' " +
+        'AND deleted_at IS NULL ' +
+        'AND (expires_at IS NULL OR expires_at > ?)',
+        [row.seller_id, country, now]),
+      row.status === 'sold'
+        ? optFirst<Record<string, unknown>>(
+          'SELECT seller_id, buyer_id, final_price_minor, ' +
+          'currency_code, status, consent_json, confirmed_at ' +
+          'FROM deal_confirmations WHERE listing_id = ? ' +
+          "AND country_code = ? AND status = 'confirmed'",
+          [row.id, country])
+        : Promise.resolve(null),
+      // Migration 0036 columns: pre-migration D1 answers nulls
+      // (unknown), never a fabricated 0/stamp.
+      optFirst<{ renew_count: number | null;
+        price_updated_at: number | null }>(
+        'SELECT renew_count, price_updated_at FROM listings ' +
+        'WHERE id = ? AND country_code = ?', [row.id, country]),
+      // 0020 stamps in their own optional read: a pre-0020 D1 (or a
+      // partial test harness) still serves detail with honest
+      // missing levels instead of 500ing the whole page.
+      optFirst<Record<string, unknown>>(
+        'SELECT l.is_demo, u.phone_verified_at, u.email_verified_at, ' +
+        'u.identity_verified_at, u.licence_verified_at ' +
+        'FROM listings l JOIN users u ON u.id = l.seller_id ' +
+        'WHERE l.id = ? AND l.country_code = ?', [row.id, country]),
+      // Migration 0037 columns, optional like 0036 above.
+      optFirst<{ price_percentile_json: string | null;
+        identifiers_json: string | null;
+        saved_search_alerts_dispatched_at: number | null }>(
+        'SELECT price_percentile_json, identifiers_json, ' +
+        'saved_search_alerts_dispatched_at FROM listings ' +
+        'WHERE id = ? AND country_code = ?', [row.id, country]),
+    ]);
+  let carFile: Record<string, unknown> | null = null;
+  const carFileId = cleanId(detailAttrs.car_file_id);
+  if (carFileId !== null) {
+    const car = await optFirst<Record<string, unknown>>(
+      'SELECT id, brand, model, trim, year, mileage_km, ' +
+      'documents_json FROM user_cars WHERE id = ? ' +
+      'AND user_id = ? AND country_code = ? AND deleted_at IS NULL',
+      [carFileId, row.seller_id, country]);
+    if (car && car.id === carFileId) {
+      let records: unknown[] = [];
+      try {
+        const found = await db.prepare(
+          'SELECT kind, record_date, severity FROM user_car_records ' +
+          'WHERE car_id = ? AND user_id = ? AND country_code = ? ' +
+          'ORDER BY record_date DESC, id DESC LIMIT 500',
+        ).bind(carFileId, row.seller_id, country).all();
+        records = safeRows(found?.results).filter(isPlainObj);
+      } catch { records = []; }
+      carFile = carFileSummary(car, records, now) as
+        Record<string, unknown> | null;
+    }
+  }
+  const basis = sellerTypeBasis(detailAttrs, {
+    profile_json: row.seller_profile_json ?? null,
+    storefront: storefront ?? {},
+  }, safeCount(activeRow?.n));
+  const condition = conditionBlock(detailAttrs,
+    typeof row.category_slug === 'string' ? row.category_slug : null);
+  const detailKeys: Record<string, unknown> = {
+    availability_confirmed_at: isoOrNull(row.availability_confirmed_at),
+    confirmed_available_at: confirmedAvailableAt({
+      status: row.status, expires_at: row.expires_at,
+      availability_confirmed_at: row.availability_confirmed_at ?? null,
+      is_demo: stamps?.is_demo ?? 0,
+    }, now),
+    seller_vacation: sellerVacationBlock(vacation, now),
+    seller_verification: sellerVerificationBlock({
+      phone_verified_at: stamps?.phone_verified_at ?? null,
+      email_verified_at: stamps?.email_verified_at ?? null,
+      identity_verified_at: stamps?.identity_verified_at ?? null,
+      licence_verified_at: stamps?.licence_verified_at ?? null,
+    }),
+    confirmed_sold_price: confirmedSoldPrice(deal),
+    car_file: carFile,
+    // Backend classification replaces the declared attr on detail
+    // (seller_filters.classify_seller_type); basis rides along.
+    seller_type: basis.length ? 'trader' : 'individual',
+    seller_type_basis: basis,
+    renew_count: typeof renewRow?.renew_count === 'number' &&
+      Number.isFinite(renewRow.renew_count)
+      ? Math.max(0, Math.trunc(renewRow.renew_count)) : null,
+    price_updated_at: isoOrNull(renewRow?.price_updated_at),
+    price_percentile: parsePricePercentileSnapshot(
+      trustRow?.price_percentile_json ?? null),
+    identifiers: publicIdentifiers(
+      trustRow?.identifiers_json ?? null),
+    saved_search_alerts_dispatched_at: isoOrNull(
+      trustRow?.saved_search_alerts_dispatched_at),
+    // Backend attaches condition_block only when items exist.
+    ...(condition.items.length ? { condition_block: condition } : {}),
+  };
   return json(
     {
-      ...publicListing(row),
+      ...pub,
+      ...detailKeys,
       images,
       videos,
       image_count: images.length,
@@ -1044,6 +1249,1069 @@ const currencyTypeBad = (body: Record<string, unknown>): boolean =>
   body.currency_code !== undefined && body.currency_code !== null &&
   body.currency_code !== '' && typeof body.currency_code !== 'string';
 
+
+// --- Trust snapshot writers (migration 0037) ----------------------
+// Comparable-price snapshot: backend _comparable_prices ladder
+// adapted to D1 (no subcategory column, so city_category ->
+// country_category, the backend no-subcategory ladder), per-seller
+// cap 3, 500-row newest sample, 8-sample honesty gate inside
+// pricePercentileBlock. Subject must be a real local asking price
+// (backend _subject_price_comparable: > 1 unit, not free/on_request/
+// auction, country currency -- create/edit already fence currency).
+// Fail-open to null like _compute_listing_risk_safe: a snapshot
+// failure never blocks publish and never fabricates a block.
+async function computePricePercentileJson(
+  db: D1Database,
+  input: { country: string; categoryId: string; cityId: string;
+    priceMinor: number | null; priceType: string;
+    currencyCode: string; excludeId: string | null; now: number },
+): Promise<string | null> {
+  try {
+    if (input.priceMinor === null || input.priceMinor <= 100 ||
+        !['fixed', 'negotiable'].includes(input.priceType)) return null;
+    const scopes: Array<[string, boolean]> = [
+      ['city_category', true], ['country_category', false],
+    ];
+    for (const [scope, cityScoped] of scopes) {
+      const base =
+        'SELECT l.seller_id, l.price_minor FROM listings l ' +
+        'JOIN users u ON u.id = l.seller_id ' +
+        'WHERE l.country_code = ? AND l.category_id = ? ' +
+        (cityScoped ? 'AND l.city_id = ? ' : '') +
+        "AND l.status = 'active' AND l.deleted_at IS NULL " +
+        'AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+        'AND l.price_minor > 100 AND l.price_minor <= 100000000000000 ' +
+        'AND l.currency_code = ? ' +
+        "AND l.price_type IN ('fixed', 'negotiable') " +
+        "AND u.status = 'active' AND u.deleted_at IS NULL " +
+        (input.excludeId ? 'AND l.id <> ? ' : '');
+      const binds: unknown[] = [input.country, input.categoryId];
+      if (cityScoped) binds.push(input.cityId);
+      binds.push(input.now, input.currencyCode);
+      if (input.excludeId) binds.push(input.excludeId);
+      const tail = 'ORDER BY l.created_at DESC, l.id DESC LIMIT 500';
+      let rows: Array<{ seller_id: string; price_minor: number }> = [];
+      try {
+        // is_demo (0020) excluded where the column exists; a
+        // pre-0020 D1 has no demo marking to exclude.
+        const found = await db.prepare(
+          base + 'AND l.is_demo = 0 ' + tail).bind(...binds)
+          .all<{ seller_id: string; price_minor: number }>();
+        rows = safeRows(found?.results);
+      } catch {
+        const found = await db.prepare(base + tail).bind(...binds)
+          .all<{ seller_id: string; price_minor: number }>();
+        rows = safeRows(found?.results);
+      }
+      const perSeller = new Map<string, number>();
+      const prices: number[] = [];
+      for (const row of rows) {
+        if (!isPlainObj(row) || typeof row.seller_id !== 'string' ||
+            typeof row.price_minor !== 'number' ||
+            !Number.isFinite(row.price_minor)) continue;
+        const seen = perSeller.get(row.seller_id) ?? 0;
+        if (seen >= 3) continue;
+        perSeller.set(row.seller_id, seen + 1);
+        prices.push(row.price_minor / 100);
+      }
+      if (prices.length >= 8) {
+        const block = pricePercentileBlock(
+          input.priceMinor / 100, prices, scope,
+          new Date(input.now).toISOString());
+        return block ? JSON.stringify(block) : null;
+      }
+    }
+    return null;
+  } catch { return null; }
+}
+
+async function identifierHash(kind: string, normalized: string):
+  Promise<string> {
+  // trust_core.identifier_hash: domain-prefixed SHA-256 hex.
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`alhrajplus-${kind}-v1:${normalized}`));
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+interface IdentifierOutcome {
+  error: Response | null;
+  // null = no identifier input supplied (keep stored records);
+  // otherwise the full replacement records object ({} = cleared).
+  records: Record<string, unknown> | null;
+  attrs: Record<string, unknown>;
+}
+
+// Backend _identifier_updates adapted: top-level imei/vin replace,
+// explicit null clears (edit), a fresh full VIN in attrs.vin is
+// validated + rewritten masked, an already-masked attrs.vin is not
+// a new declaration. A supplied-but-invalid identifier is a 422,
+// never silently dropped. Privacy root fix beyond backend: a full
+// attrs.imei (backend custom_fields had no such field; workers
+// attrs ride the public payload verbatim) is treated as the
+// declaration and removed, never stored or served in full.
+async function extractIdentifiers(
+  body: Record<string, unknown>,
+  rawAttrs: Record<string, unknown>,
+  existing: Record<string, unknown>,
+  partial: boolean,
+): Promise<IdentifierOutcome> {
+  const attrs = { ...rawAttrs };
+  const records: Record<string, unknown> = partial ? { ...existing } : {};
+  let changed = !partial;
+  const fail = (code: string): IdentifierOutcome => ({
+    error: errorJson(422, code, code), records: null, attrs,
+  });
+  const declare = async (kind: 'imei' | 'vin', raw: unknown):
+    Promise<Response | null> => {
+    const normalized = kind === 'imei'
+      ? normalizeImei(raw) : normalizeVin(raw);
+    if (!normalized) return errorJson(422, `${kind}_invalid`,
+      `${kind}_invalid`);
+    records[kind] = identifierRecord(
+      kind, normalized, await identifierHash(kind, normalized));
+    changed = true;
+    return null;
+  };
+  for (const kind of ['imei', 'vin'] as const) {
+    const raw = body[kind];
+    if (raw === undefined) continue;
+    if (raw === null) {
+      if (partial) { delete records[kind]; changed = true; }
+      continue;
+    }
+    if (typeof raw !== 'string' || raw.length > 64) {
+      return fail(`${kind}_invalid`);
+    }
+    if (raw.trim() === '') continue;
+    const error = await declare(kind, raw);
+    if (error) return { error, records: null, attrs };
+    if (kind === 'vin') attrs.vin = maskVin(normalizeVin(raw)!);
+  }
+  if (body.vin === undefined && typeof attrs.vin === 'string' &&
+      attrs.vin.trim() !== '' && !attrs.vin.includes('\u2022')) {
+    const error = await declare('vin', attrs.vin);
+    if (error) return { error, records: null, attrs };
+    attrs.vin = maskVin(normalizeVin(attrs.vin)!);
+  }
+  if (typeof attrs.imei === 'string' && attrs.imei.trim() !== '') {
+    if (body.imei === undefined) {
+      const error = await declare('imei', attrs.imei);
+      if (error) return { error, records: null, attrs };
+    }
+    delete attrs.imei;
+  }
+  return { error: null, records: changed ? records : null, attrs };
+}
+
+async function storedIdentifiers(
+  db: D1Database, id: string, country: string,
+): Promise<Record<string, unknown>> {
+  try {
+    const row: unknown = await db.prepare(
+      'SELECT identifiers_json FROM listings ' +
+      'WHERE id = ? AND country_code = ?').bind(id, country).first();
+    if (isPlainObj(row) && typeof row.identifiers_json === 'string') {
+      const parsed: unknown = JSON.parse(row.identifiers_json);
+      if (isPlainObj(parsed)) return parsed;
+    }
+  } catch { /* pre-0037: no records exist */ }
+  return {};
+}
+
+
+// Duplicate-identifier risk signal (backend
+// _duplicate_identifier_signal + trust_core weight 50 in the full
+// compute_risk): same IMEI/VIN hash declared on ANOTHER seller's
+// listing in the same country, excluding deleted/rejected/demo and
+// banned sellers; on edit only an earlier-created other listing
+// counts (subject_created_at law, so the first declarer is never
+// flagged by a later copy). Signal only: workers stores the
+// boolean (0038) for admin review; it feeds the full
+// compute_risk derivation below (watch-2027) as one required
+// signal. Fail-open null
+// (not observed) like _compute_listing_risk_safe; no identifiers
+// declared is an observed 0. Hash only is compared; the full
+// IMEI/VIN and the other listing id never leave this function.
+async function duplicateIdentifierSignal(
+  db: D1Database,
+  records: Record<string, unknown> | null,
+  input: { country: string; sellerId: string;
+    excludeId: string | null; subjectCreatedAt: number | null },
+): Promise<number | null> {
+  const hashes: Array<[string, string]> = [];
+  if (records) {
+    for (const kind of ['imei', 'vin']) {
+      const rec = records[kind];
+      if (isPlainObj(rec) && typeof rec.hash === 'string' &&
+          /^[0-9a-f]{64}$/.test(rec.hash)) hashes.push([kind, rec.hash]);
+    }
+  }
+  if (!hashes.length) return 0;
+  try {
+    for (const [kind, hash] of hashes) {
+      const base =
+        'SELECT l.created_at FROM listings l ' +
+        'JOIN users u ON u.id = l.seller_id ' +
+        'WHERE l.country_code = ? AND l.seller_id <> ? ' +
+        "AND l.status NOT IN ('deleted', 'rejected') " +
+        'AND l.deleted_at IS NULL ' +
+        "AND u.status = 'active' AND u.deleted_at IS NULL " +
+        (input.excludeId ? 'AND l.id <> ? ' : '') +
+        `AND json_extract(l.identifiers_json, '$.${kind}.hash') = ? `;
+      const binds: unknown[] = [input.country, input.sellerId];
+      if (input.excludeId) binds.push(input.excludeId);
+      binds.push(hash);
+      let rows: Array<{ created_at: unknown }> = [];
+      try {
+        const found = await db.prepare(
+          base + 'AND l.is_demo = 0 LIMIT 50').bind(...binds)
+          .all<{ created_at: unknown }>();
+        rows = safeRows(found?.results);
+      } catch {
+        const found = await db.prepare(base + 'LIMIT 50')
+          .bind(...binds).all<{ created_at: unknown }>();
+        rows = safeRows(found?.results);
+      }
+      for (const row of rows) {
+        if (!isPlainObj(row)) continue;
+        if (input.subjectCreatedAt === null) return 1;
+        if (typeof row.created_at === 'number' &&
+            Number.isFinite(row.created_at) &&
+            row.created_at < input.subjectCreatedAt) return 1;
+      }
+    }
+    return 0;
+  } catch { return null; }
+}
+
+// Observed risk signals (trust_core.compute_risk inputs that
+// workers can genuinely observe at create/edit; stored as one
+// JSON object in 0039 risk_signals_json, admin-only):
+// - contact_in_description: backend _contact_in_description --
+//   the phone_spam / offsite_contact patterns from
+//   detect_moderation_flags, exact (Arabic cues unicode-escaped).
+// - repeated_identical_count: own active/paused listings with the
+//   same normalized title in the same country, newest 100,
+//   subject excluded (backend _own_rows law).
+// - price_ratio: price / comparable median, only when the
+//   percentile snapshot cleared its 8-sample gate (backend:
+//   no sample -> no price signal, key absent here).
+// - new_account_high_value: backend law exact -- high-value
+//   category (trust_core.HIGH_VALUE_CATEGORIES) and (account
+//   younger than NEW_ACCOUNT_DAYS=7 days OR zero prior approved
+//   listings in the country). Workers category slug IS the
+//   backend category key (seed generator: slug = taxonomy key,
+//   subcategory = child row), so the mapping is the seeded row
+//   itself, never a guessed table. Prior-approved maps to
+//   statuses that passed review (active/paused/sold/expired/
+//   hidden, not deleted); the subject counts on edit, as in
+//   backend _prior (no exclusion there).
+// - missing_defect_disclosure: disclosure_required(category
+//   slug, subcategory slug or attrs.subcategory, attrs.post_type)
+//   and no valid defects_declaration in attrs (detail law).
+// - duplicate_photo_other_seller / reused_photo_within_listing
+//   (watch-1957, 0040 content_sha256): exact SHA-256 equality
+//   over the subject listing's ready image media. Backend law
+//   adapted: same country only, other seller only (own reuse
+//   never penalized), dead rows never accuse (deleted/removed/
+//   rejected other listings excluded; sold/expired stay),
+//   first-come (only EARLIER other listings count on edit).
+//   Deviation: backend also matches url_hash + perceptual
+//   dHash near-duplicates; workers observes exact bytes only,
+//   so a resized/recompressed copy is a documented miss, never
+//   a fabricated match. same_seller_photo_reuse rides the
+//   same gate (backend _duplicate_photo_signal: reported,
+//   never penalized; dead own rows excluded; first-come
+//   filter is other-seller only, so a later own listing
+//   still counts). Emitted only under a complete gate:
+//   attached media (edit/draft-publish; create has no media
+//   attached yet) where EVERY ready image carries a hash, or
+//   a risk-preview draft (watch-2227) where every one of the
+//   first 6 non-empty image URLs resolves on the configured
+//   platform media base to a ready hashed media row -- the
+//   honest workers subset of backend draft URL fingerprint-
+//   ing (server.py 8188-8213/8614-8691; external URLs and
+//   dHash near-duplicates stay unobserved). Empty draft
+//   images observe all-false, exactly like backend
+//   fingerprints=[]. A partial set could fabricate a
+//   false, so the keys stay absent then.
+// Fail-open per signal like _compute_listing_risk_safe: a
+// failed read omits its key, and the score derivation below
+// then stores NULL (not derived) instead of scoring a
+// partial set.
+const HIGH_VALUE_CATEGORIES = new Set([
+  'cars', 'realestate', 'phones', 'electronics', 'equipment',
+  'business',
+]);
+const NEW_ACCOUNT_MS = 7 * 86_400_000;
+const CONTACT_PHONE_RE =
+  /(?:\+?\d[\s\-\u200f.\u00a0]?){10,}/;
+const CONTACT_OFFSITE_RE = new RegExp(
+  '(whatsapp|\\u0648\\u0627\\u062a\\u0633\\s*\\u0627\\u0628' +
+  '|\\u0648\\u0627\\u062a\\u0633\\u0627\\u0628' +
+  '|\\u062a\\u064a\\u0644\\u064a\\u062c\\u0631\\u0627\\u0645' +
+  '|telegram|\\u0633\\u064a\\u062c\\u0646\\u0627\\u0644|signal)' +
+  '\\s*[:\\-]?\\s*\\+?\\d', 'i');
+async function computeRiskSignalsJson(
+  db: D1Database,
+  input: { country: string; sellerId: string;
+    excludeId: string | null; title: string; description: string;
+    priceMinor: number | null; percentileJson: string | null;
+    categoryId: string | null;
+    attrs: Record<string, unknown>;
+    draftImages?: unknown; draftMediaBase?: string | null },
+): Promise<string> {
+  const signals: Record<string, unknown> = {
+    contact_in_description:
+      CONTACT_PHONE_RE.test(input.description) ||
+      CONTACT_OFFSITE_RE.test(input.description),
+  };
+  try {
+    const normTitle = input.title.trim().toLowerCase()
+      .split(/\s+/).filter(Boolean).join(' ');
+    if (!normTitle) {
+      signals.repeated_identical_count = 0;
+    } else {
+      const found = await db.prepare(
+        'SELECT title FROM listings WHERE seller_id = ? ' +
+        'AND country_code = ? ' +
+        "AND status IN ('active', 'paused') " +
+        (input.excludeId ? 'AND id <> ? ' : '') +
+        'ORDER BY created_at DESC LIMIT 100',
+      ).bind(input.sellerId, input.country,
+        ...(input.excludeId ? [input.excludeId] : []))
+        .all<{ title: unknown }>();
+      let repeated = 0;
+      for (const row of safeRows(found?.results)) {
+        if (!isPlainObj(row) || typeof row.title !== 'string') continue;
+        const other = row.title.trim().toLowerCase()
+          .split(/\s+/).filter(Boolean).join(' ');
+        if (other === normTitle) repeated += 1;
+      }
+      signals.repeated_identical_count = repeated;
+    }
+  } catch { /* unobserved: key absent, never a fabricated 0 */ }
+  try {
+    if (input.percentileJson && input.priceMinor !== null &&
+        input.priceMinor > 0) {
+      const block: unknown = JSON.parse(input.percentileJson);
+      if (isPlainObj(block) && typeof block.median === 'number' &&
+          Number.isFinite(block.median) && block.median > 0) {
+        signals.price_ratio = Number(
+          ((input.priceMinor / 100) / block.median).toFixed(6));
+      }
+    }
+  } catch { /* no snapshot: no price signal */ }
+  try {
+    if (input.categoryId) {
+      const cat: unknown = await db.prepare(
+        'SELECT slug, parent_id FROM categories ' +
+        'WHERE id = ? AND country_code = ?',
+      ).bind(input.categoryId, input.country).first();
+      if (isPlainObj(cat) && typeof cat.slug === 'string' &&
+          cat.slug) {
+        let category: string | null = cat.slug;
+        let subcategory: string | null =
+          typeof input.attrs.subcategory === 'string'
+            ? input.attrs.subcategory : null;
+        if (typeof cat.parent_id === 'string' && cat.parent_id) {
+          const parent: unknown = await db.prepare(
+            'SELECT slug FROM categories ' +
+            'WHERE id = ? AND country_code = ?',
+          ).bind(cat.parent_id, input.country).first();
+          if (isPlainObj(parent) &&
+              typeof parent.slug === 'string' && parent.slug) {
+            category = parent.slug;
+            subcategory = cat.slug;
+          } else {
+            category = null; // parent unresolvable: unobserved
+          }
+        }
+        if (category) {
+          const declaration = isPlainObj(
+            input.attrs.defects_declaration)
+            ? input.attrs.defects_declaration : null;
+          const declared = declaration !== null &&
+            (declaration.status === 'none_declared' ||
+             declaration.status === 'has_defects');
+          signals.missing_defect_disclosure =
+            disclosureRequired(category, subcategory,
+              typeof input.attrs.post_type === 'string'
+                ? input.attrs.post_type : null) && !declared;
+          if (!HIGH_VALUE_CATEGORIES.has(category)) {
+            signals.new_account_high_value = false;
+          } else {
+            const user: unknown = await db.prepare(
+              'SELECT created_at FROM users WHERE id = ?',
+            ).bind(input.sellerId).first();
+            if (isPlainObj(user) &&
+                typeof user.created_at === 'number' &&
+                Number.isFinite(user.created_at)) {
+              if (Date.now() - user.created_at < NEW_ACCOUNT_MS) {
+                signals.new_account_high_value = true;
+              } else {
+                const prior: unknown = await db.prepare(
+                  'SELECT COUNT(*) AS n FROM listings ' +
+                  'WHERE seller_id = ? AND country_code = ? ' +
+                  "AND status IN ('active', 'paused', 'sold', " +
+                  "'expired', 'hidden') AND deleted_at IS NULL",
+                ).bind(input.sellerId, input.country).first();
+                if (isPlainObj(prior) &&
+                    typeof prior.n === 'number' &&
+                    Number.isFinite(prior.n)) {
+                  signals.new_account_high_value = prior.n === 0;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  } catch { /* unobserved: keys absent, never fabricated */ }
+  try {
+    // Photo-hash acquisition, two honest sources. Draft
+    // preview URLs (watch-2227) win when supplied non-empty
+    // (backend fingerprints body.images even with
+    // listing_id); attached media is the edit/draft-publish
+    // source and the listing_id-without-images fallback.
+    let hashes: (string | null)[] | null = null;
+    let draftKeys: string[] | null = null;
+    const draftUrls = Array.isArray(input.draftImages)
+      ? input.draftImages.filter((u): u is string =>
+          typeof u === 'string' && u.trim().length > 0)
+        .slice(0, 6)
+      : null;
+    if (draftUrls !== null &&
+        (draftUrls.length > 0 || !input.excludeId)) {
+      // Backend law: no draft photos -> fingerprints [] ->
+      // all three photo signals observed false.
+      hashes = [];
+      draftKeys = [];
+      for (const rawUrl of draftUrls) {
+        // url_fingerprint normalization (trust_core 367):
+        // query/fragment dropped, trailing slash dropped.
+        const url = rawUrl.trim().split('?')[0].split('#')[0]
+          .replace(/\/+$/, '');
+        const base = input.draftMediaBase;
+        // Host fence: only the configured platform media
+        // base resolves; a lookalike path on a foreign host
+        // is external (backend url_hash would not match).
+        if (!base || !url.startsWith(`${base}/`)) {
+          hashes = null;
+          break;
+        }
+        let key: string;
+        try {
+          key = url.slice(base.length + 1).split('/')
+            .map((s) => decodeURIComponent(s)).join('/');
+        } catch { hashes = null; break; }
+        const parsed = parseMediaKey(key, input.country);
+        // Thumb URLs carry different bytes (backend dHash
+        // territory): unobserved here, never resolved to
+        // the main row's hash.
+        if (!parsed || parsed.role !== 'main') {
+          hashes = null;
+          break;
+        }
+        const row: unknown = await db.prepare(
+          'SELECT content_sha256 FROM media_assets ' +
+          'WHERE r2_key = ? AND country_code = ? ' +
+          "AND kind = 'image' AND status = 'ready' " +
+          'AND deleted_at IS NULL LIMIT 1',
+        ).bind(key, input.country).first();
+        if (!isPlainObj(row) ||
+            typeof row.content_sha256 !== 'string' ||
+            !/^[0-9a-f]{64}$/.test(row.content_sha256)) {
+          hashes = null;
+          break;
+        }
+        draftKeys.push(key);
+        hashes.push(row.content_sha256);
+      }
+    } else if (input.excludeId) {
+      const found = await db.prepare(
+        'SELECT content_sha256 FROM media_assets ' +
+        'WHERE listing_id = ? AND country_code = ? ' +
+        "AND kind = 'image' AND status = 'ready' " +
+        'AND deleted_at IS NULL ' +
+        'ORDER BY sort_order ASC LIMIT 20',
+      ).bind(input.excludeId, input.country)
+        .all<{ content_sha256: unknown }>();
+      hashes = safeRows(found?.results).map((r) =>
+        isPlainObj(r) && typeof r.content_sha256 === 'string' &&
+        /^[0-9a-f]{64}$/.test(r.content_sha256)
+          ? r.content_sha256 : null);
+      // Attached empty set stays unobserved (existing law);
+      // only an explicitly empty DRAFT observes all-false.
+      if (hashes.length === 0) hashes = null;
+    }
+    if (hashes !== null &&
+        hashes.every((h) => h !== null)) {
+      const observed = hashes as string[];
+      signals.reused_photo_within_listing =
+        new Set(observed).size !== observed.length ||
+        (draftKeys !== null &&
+         new Set(draftKeys).size !== draftKeys.length);
+      if (observed.length === 0) {
+        signals.duplicate_photo_other_seller = false;
+        signals.same_seller_photo_reuse = false;
+      } else {
+        const marks = observed.map(() => '?').join(',');
+        const excludeClause = input.excludeId
+          ? 'AND m.listing_id <> ? ' : '';
+        const firstComeClause = input.excludeId
+          ? 'AND l.created_at < (SELECT created_at FROM ' +
+            'listings WHERE id = ?) '
+          : '';
+        const dup: unknown = await db.prepare(
+          'SELECT 1 AS hit FROM media_assets m ' +
+          'JOIN listings l ON l.id = m.listing_id ' +
+          'AND l.country_code = m.country_code ' +
+          'WHERE m.country_code = ? ' +
+          "AND m.kind = 'image' AND m.status = 'ready' " +
+          'AND m.deleted_at IS NULL ' +
+          `AND m.content_sha256 IN (${marks}) ` +
+          excludeClause +
+          'AND l.seller_id <> ? ' +
+          'AND l.deleted_at IS NULL ' +
+          "AND l.status NOT IN ('deleted', 'removed', " +
+          "'rejected') " +
+          firstComeClause + 'LIMIT 1',
+        ).bind(input.country, ...observed,
+          ...(input.excludeId ? [input.excludeId] : []),
+          input.sellerId,
+          ...(input.excludeId ? [input.excludeId] : []))
+          .first();
+        signals.duplicate_photo_other_seller =
+          isPlainObj(dup) && dup.hit === 1;
+        const own: unknown = await db.prepare(
+          'SELECT 1 AS hit FROM media_assets m ' +
+          'JOIN listings l ON l.id = m.listing_id ' +
+          'AND l.country_code = m.country_code ' +
+          'WHERE m.country_code = ? ' +
+          "AND m.kind = 'image' AND m.status = 'ready' " +
+          'AND m.deleted_at IS NULL ' +
+          `AND m.content_sha256 IN (${marks}) ` +
+          excludeClause +
+          'AND l.seller_id = ? ' +
+          'AND l.deleted_at IS NULL ' +
+          "AND l.status NOT IN ('deleted', 'removed', " +
+          "'rejected') LIMIT 1",
+        ).bind(input.country, ...observed,
+          ...(input.excludeId ? [input.excludeId] : []),
+          input.sellerId).first();
+        signals.same_seller_photo_reuse =
+          isPlainObj(own) && own.hit === 1;
+      }
+    }
+  } catch { /* pre-0040/unobserved: keys absent, never assumed */ }
+  return JSON.stringify(signals);
+}
+
+// Saved-search alert dispatch (alert_dispatch.dispatch_saved_search_
+// alerts adapted to D1): candidates are saved searches in the
+// listing country with alerts_enabled on (0038; backend query
+// alerts_enabled != False, legacy/pre-0038 missing column counts
+// as on -- the fallback query below), owner excluded, owner
+// account still in the listing country and not banned/deleted
+// (backend _eligible_owners), matched on stored filters, fan-out
+// capped at 200, scan capped at 5000, dedupe_key
+// saved_search:{saved}:{listing} makes hook retries safe. The
+// stamp is written after the fan-out even when nothing matched
+// (backend law) and only where still null, so a re-activation
+// never re-alerts or moves the stamp; a stamp failure never
+// fails the dispatch. Called when a listing becomes public
+// (admin approve, moderator approve, owner publish/republish/
+// resume/renew, edit staying active) and by the sweep fallback.
+export async function dispatchSavedSearchAlerts(
+  env: Env, db: D1Database,
+  listing: { id: string; country_code: string; seller_id: string;
+    category_id: string; city_id: string; title: string;
+    price_minor: number | null },
+): Promise<{ matched: number; sent: number; duplicates: number;
+  skipped: number }> {
+  const counts = { matched: 0, sent: 0, duplicates: 0, skipped: 0 };
+  try {
+    // Already dispatched: renew/resume/edit re-activation must not
+    // re-alert (stamp law; dedupe_key is the second guard). A
+    // pre-0037 D1 has no stamp column and falls through.
+    try {
+      const stamped: unknown = await db.prepare(
+        'SELECT saved_search_alerts_dispatched_at AS stamp ' +
+        'FROM listings WHERE id = ? AND country_code = ?',
+      ).bind(listing.id, listing.country_code).first();
+      if (isPlainObj(stamped) &&
+          typeof stamped.stamp === 'number' &&
+          Number.isFinite(stamped.stamp)) {
+        counts.skipped += 1;
+        return counts;
+      }
+    } catch { /* pre-0037: no stamp exists */ }
+    let searchText = '';
+    let listingAttrs: Record<string, unknown> = {};
+    try {
+      const row: unknown = await db.prepare(
+        'SELECT title_norm, desc_norm, search_blob, attrs_json ' +
+        'FROM listings ' +
+        'WHERE id = ? AND country_code = ?')
+        .bind(listing.id, listing.country_code).first();
+      if (isPlainObj(row)) {
+        searchText = [row.title_norm, row.desc_norm, row.search_blob]
+          .filter((v) => typeof v === 'string').join(' ');
+        if (typeof row.attrs_json === 'string') {
+          const parsed: unknown = JSON.parse(row.attrs_json);
+          if (isPlainObj(parsed)) listingAttrs = parsed;
+        }
+      }
+    } catch {
+      const row: unknown = await db.prepare(
+        'SELECT title_norm, desc_norm, attrs_json FROM listings ' +
+        'WHERE id = ? AND country_code = ?')
+        .bind(listing.id, listing.country_code).first()
+        .catch(() => null);
+      if (isPlainObj(row)) {
+        searchText = [row.title_norm, row.desc_norm]
+          .filter((v) => typeof v === 'string').join(' ');
+        if (typeof row.attrs_json === 'string') {
+          try {
+            const parsed: unknown = JSON.parse(row.attrs_json);
+            if (isPlainObj(parsed)) listingAttrs = parsed;
+          } catch { /* corrupt attrs match no custom filter */ }
+        }
+      }
+    }
+    const candidateSql = (alertsColumn: boolean,
+      customColumn: boolean) =>
+      'SELECT s.id, s.user_id, s.q_norm, s.category_id, s.city_id, ' +
+      's.min_price_minor, s.max_price_minor' +
+      (customColumn ? ', s.custom_fields_json' : '') +
+      ' FROM saved_searches s ' +
+      'JOIN users u ON u.id = s.user_id ' +
+      'WHERE s.country_code = ? AND s.user_id <> ? ' +
+      'AND u.country_code = s.country_code ' +
+      "AND u.status = 'active' AND u.deleted_at IS NULL " +
+      (alertsColumn
+        ? 'AND (s.alerts_enabled IS NULL OR s.alerts_enabled <> 0) '
+        : '') +
+      'AND (s.category_id IS NULL OR s.category_id = ?) ' +
+      'ORDER BY s.created_at ASC LIMIT 5000';
+    let found;
+    try {
+      found = await db.prepare(candidateSql(true, true))
+        .bind(listing.country_code, listing.seller_id,
+          listing.category_id).all<Record<string, unknown>>();
+    } catch {
+      try {
+        // Pre-0039 D1: no custom_fields store exists, so no saved
+        // search carries a custom filter to match.
+        found = await db.prepare(candidateSql(true, false))
+          .bind(listing.country_code, listing.seller_id,
+            listing.category_id).all<Record<string, unknown>>();
+      } catch {
+        // Pre-0038 D1: no opt-out store exists, every saved
+        // search counts as on (backend legacy rule).
+        found = await db.prepare(candidateSql(false, false))
+          .bind(listing.country_code, listing.seller_id,
+            listing.category_id).all<Record<string, unknown>>();
+      }
+    }
+    const subject = { ...listing, search_text: searchText,
+      attrs: listingAttrs };
+    const matched = safeRows(found?.results)
+      .filter((saved) => isPlainObj(saved) &&
+        cleanId(saved.id) !== null && cleanId(saved.user_id) !== null &&
+        savedSearchMatches(saved, subject));
+    counts.matched = matched.length;
+    const { notifyUser } = await import('./phase6-notifications.ts');
+    for (const saved of matched.slice(0, 200)) {
+      const result: unknown = await notifyUser(env, db, {
+        userId: saved.user_id as string,
+        country: listing.country_code,
+        kind: 'saved_search',
+        category: 'saved_search',
+        params: {
+          listing_id: listing.id,
+          saved_search_id: saved.id,
+          title: listing.title.slice(0, 80),
+        },
+        deepLink: `/listing/${listing.id}`,
+        dedupeKey: `saved_search:${saved.id}:${listing.id}`,
+      }).catch(() => null);
+      const status = isPlainObj(result) ? result.status : null;
+      if (status === 'sent') counts.sent += 1;
+      else if (status === 'duplicate') counts.duplicates += 1;
+      else counts.skipped += 1;
+    }
+    try {
+      await db.prepare(
+        'UPDATE listings SET saved_search_alerts_dispatched_at = ? ' +
+        'WHERE id = ? AND country_code = ? ' +
+        'AND saved_search_alerts_dispatched_at IS NULL',
+      ).bind(Date.now(), listing.id, listing.country_code).run();
+    } catch { /* pre-0037 or stamp race: dedupe_key still guards */ }
+  } catch { counts.skipped += 1; }
+  return counts;
+}
+
+
+// Sweep fallback (alert_dispatch.sweep_saved_search_alerts):
+// recently public listings the publish hook missed -- became
+// active before the dispatch writer existed, or via a transition
+// with no hook -- are dispatched + stamped, bounded so enabling
+// it never blasts old inventory: backend window 48h / limit 200,
+// adapted to D1 timestamps as created_at OR updated_at inside
+// the window (an edit-reactivation/renew of an older listing
+// bumps updated_at; created_at alone would miss exactly those).
+// Active, unexpired, not deleted, seller active, demo excluded
+// where 0020 exists, stamp still null, oldest first. Dedupe keys
+// cover any race with the hook. Pre-0037 D1 (no stamp column)
+// sweeps nothing and reports zeros, never throws.
+export async function sweepSavedSearchAlerts(
+  env: Env, db: D1Database, now = Date.now(),
+): Promise<{ listings: number; matched: number; sent: number;
+  duplicates: number; skipped: number }> {
+  const totals = { listings: 0, matched: 0, sent: 0,
+    duplicates: 0, skipped: 0 };
+  const cutoff = now - 48 * 60 * 60 * 1000;
+  const base =
+    'SELECT l.id, l.country_code, l.seller_id, l.category_id, ' +
+    'l.city_id, l.title, l.price_minor FROM listings l ' +
+    'JOIN users u ON u.id = l.seller_id ' +
+    "WHERE l.status = 'active' AND l.deleted_at IS NULL " +
+    'AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+    'AND l.saved_search_alerts_dispatched_at IS NULL ' +
+    'AND (l.created_at >= ? OR l.updated_at >= ?) ' +
+    "AND u.status = 'active' AND u.deleted_at IS NULL ";
+  const tail = 'ORDER BY l.created_at ASC, l.id ASC LIMIT 200';
+  let rows: Array<Record<string, unknown>> = [];
+  try {
+    try {
+      const found = await db.prepare(base + 'AND l.is_demo = 0 ' + tail)
+        .bind(now, cutoff, cutoff).all<Record<string, unknown>>();
+      rows = safeRows(found?.results);
+    } catch {
+      const found = await db.prepare(base + tail)
+        .bind(now, cutoff, cutoff).all<Record<string, unknown>>();
+      rows = safeRows(found?.results);
+    }
+  } catch { return totals; }
+  for (const row of rows) {
+    if (!isPlainObj(row) || cleanId(row.id) === null ||
+        typeof row.country_code !== 'string' ||
+        cleanId(row.seller_id) === null ||
+        cleanId(row.category_id) === null ||
+        cleanId(row.city_id) === null) {
+      totals.skipped += 1;
+      continue;
+    }
+    totals.listings += 1;
+    const counts = await dispatchSavedSearchAlerts(env, db, {
+      id: row.id as string,
+      country_code: row.country_code,
+      seller_id: row.seller_id as string,
+      category_id: row.category_id as string,
+      city_id: row.city_id as string,
+      title: typeof row.title === 'string' ? row.title : '',
+      price_minor: typeof row.price_minor === 'number' &&
+        Number.isFinite(row.price_minor) ? row.price_minor : null,
+    });
+    totals.matched += counts.matched;
+    totals.sent += counts.sent;
+    totals.duplicates += counts.duplicates;
+    totals.skipped += counts.skipped;
+  }
+  return totals;
+}
+
+// Best-effort dispatch for a listing row that just became/stayed
+// active; the stamp guard inside makes repeat calls no-ops.
+async function dispatchIfActive(
+  env: Env, db: D1Database,
+  row: { id: string; country_code: string; seller_id: string;
+    category_id: string; city_id: string; title: string;
+    price_minor: number | null },
+): Promise<void> {
+  await dispatchSavedSearchAlerts(env, db, row).catch(() => null);
+}
+
+// Draft-publish entry to the same identifier law (create mode:
+// supplied imei/vin become the stored records, attrs.vin masked).
+export async function extractIdentifiersForPublish(
+  body: Record<string, unknown>,
+  attrs: Record<string, unknown>,
+): Promise<IdentifierOutcome> {
+  return extractIdentifiers(body, attrs, {}, false);
+}
+
+export async function storedIdentifiersForPublish(
+  db: D1Database, id: string, country: string,
+): Promise<Record<string, unknown>> {
+  return storedIdentifiers(db, id, country);
+}
+
+// Draft-publish entry to the same percentile snapshot + duplicate
+// signal laws (no second implementation in groupa-routes).
+export async function pricePercentileJsonForPublish(
+  db: D1Database,
+  input: { country: string; categoryId: string; cityId: string;
+    priceMinor: number | null; priceType: string;
+    currencyCode: string; excludeId: string | null; now: number },
+): Promise<string | null> {
+  return computePricePercentileJson(db, input);
+}
+
+export async function riskSignalsJsonForPublish(
+  db: D1Database,
+  input: { country: string; sellerId: string;
+    excludeId: string | null; title: string; description: string;
+    priceMinor: number | null; percentileJson: string | null;
+    categoryId: string | null;
+    attrs: Record<string, unknown>;
+    draftImages?: unknown; draftMediaBase?: string | null },
+): Promise<string> {
+  return computeRiskSignalsJson(db, input);
+}
+
+export async function duplicateIdentifierSignalForPublish(
+  db: D1Database,
+  records: Record<string, unknown> | null,
+  input: { country: string; sellerId: string;
+    excludeId: string | null; subjectCreatedAt: number | null },
+): Promise<number | null> {
+  return duplicateIdentifierSignal(db, records, input);
+}
+
+// Full risk derivation (trust_core.compute_risk via listings.mjs
+// computeRisk, backend _risk_storage_fields shape): score /
+// level / reason codes / computed-at for the 0041 columns.
+// Derived ONLY from a complete observed signal set -- the
+// signals JSON plus the duplicate-identifier boolean (0/1;
+// null = unobserved). Any required signal absent (create-time
+// photo keys, partial hash set, unresolvable category, failed
+// read) returns all-null: not derived, never a fabricated
+// clean 0/low. price_ratio absent is backend None (gate not
+// cleared). Reasons are codes only; weights never leave
+// computeRisk. Admin-only columns, never in public views.
+function riskStorageFields(
+  signalsJson: string,
+  duplicateSignal: number | null,
+  now: number,
+): { score: number | null; level: string | null;
+     reasonsJson: string | null; computedAt: number | null } {
+  const none = { score: null, level: null, reasonsJson: null,
+    computedAt: null };
+  let signals: unknown;
+  try { signals = JSON.parse(signalsJson); } catch { return none; }
+  if (!isPlainObj(signals)) return none;
+  const risk = computeRisk({
+    ...signals,
+    duplicate_identifier_other_seller:
+      duplicateSignal === 1 ? true
+        : duplicateSignal === 0 ? false : null,
+  });
+  if (!risk) return none;
+  return {
+    score: risk.score,
+    level: risk.level,
+    reasonsJson: JSON.stringify(risk.reasons.map((x) => x.code)),
+    computedAt: now,
+  };
+}
+// Owner risk_summary (backend _risk_public_summary) from the
+// derived storage fields: codes only; not-derived reads nulls.
+// same_seller_photo_reuse is read back from the signals JSON
+// and rides only when the photo gate genuinely observed it
+// (strict boolean); create/draft/partial-hash omit the key.
+export function riskSummaryForPublish(fields: {
+  score: number | null; level: string | null;
+  reasonsJson: string | null;
+}, signalsJson?: string | null):
+    ReturnType<typeof riskPublicSummary> {
+  let reuse: unknown;
+  try {
+    const signals: unknown = signalsJson
+      ? JSON.parse(signalsJson) : null;
+    if (isPlainObj(signals)) reuse = signals.same_seller_photo_reuse;
+  } catch { /* corrupt signals: reuse unobserved, omitted */ }
+  return riskPublicSummary(
+    fields.score, fields.level, fields.reasonsJson, reuse);
+}
+// Stored-triple summary for the client_id dedupe replay
+// (backend stored-listing branch: reuse key omitted). The
+// replay previously referenced riskFields before its
+// declaration and crashed; pre-0041/corrupt reads nulls.
+async function storedRiskSummary(
+  db: D1Database, id: string,
+): Promise<ReturnType<typeof riskPublicSummary>> {
+  try {
+    const row: unknown = await db.prepare(
+      'SELECT risk_score, risk_level, risk_reasons_json ' +
+      'FROM listings WHERE id = ?',
+    ).bind(id).first();
+    if (isPlainObj(row)) {
+      return riskPublicSummary(
+        row.risk_score, row.risk_level, row.risk_reasons_json);
+    }
+  } catch { /* pre-0041: no risk columns */ }
+  return riskPublicSummary(null, null, null);
+}
+export function riskStorageFieldsForPublish(
+  signalsJson: string,
+  duplicateSignal: number | null,
+  now: number,
+): { score: number | null; level: string | null;
+     reasonsJson: string | null; computedAt: number | null } {
+  return riskStorageFields(signalsJson, duplicateSignal, now);
+}
+
+// risk_high routing decision (backend create/edit law):
+// - consistent derived high: merge [risk_high, risk:<code>]
+//   into the stored flags (deduped, other flags preserved)
+//   and hold pending_review (draft stays draft).
+// - consistent low/medium: stale risk flags clear, EXCEPT a
+//   listing already held pending/rejected keeps its flags
+//   and hold for admin re-review (falling score never
+//   auto-approves or silently clears).
+// - not derived / corrupt triple: flags column untouched;
+//   an existing risk_high hold still routes a would-be
+//   active/paused/expired status back to pending_review,
+//   so a partial-signal edit cannot release the hold.
+//   Corrupt flags themselves never route (hasRiskHoldFlag
+//   sanitizes) and are never wiped here.
+export function riskHoldDecision(input: {
+  existingStatus: string; nextStatus: string;
+  existingFlagsJson: string | null;
+  riskFields: { score: number | null; level: string | null;
+    reasonsJson: string | null };
+}): { status: string; flagsJson: string | null } {
+  const derived = riskModerationFlags(
+    input.riskFields.score, input.riskFields.level,
+    input.riskFields.reasonsJson);
+  if (derived === null) {
+    return {
+      status: statusAfterRiskHold(input.nextStatus,
+        hasRiskHoldFlag(input.existingFlagsJson)),
+      flagsJson: input.existingFlagsJson,
+    };
+  }
+  if (derived.length > 0) {
+    return {
+      status: statusAfterRiskHold(input.nextStatus, true),
+      flagsJson: JSON.stringify(mergeModerationFlags(
+        input.existingFlagsJson, derived)),
+    };
+  }
+  if (input.nextStatus === 'pending_review' &&
+      (input.existingStatus === 'pending_review' ||
+       input.existingStatus === 'rejected')) {
+    return { status: input.nextStatus,
+      flagsJson: input.existingFlagsJson };
+  }
+  const cleared = withoutRiskFlags(input.existingFlagsJson);
+  return {
+    status: input.nextStatus,
+    flagsJson: cleared === null
+      ? input.existingFlagsJson : JSON.stringify(cleared),
+  };
+}
+export async function moderationFlagsForListing(
+  db: D1Database, id: string,
+): Promise<string | null> {
+  try {
+    const row = await db
+      .prepare('SELECT moderation_flags_json FROM listings ' +
+        'WHERE id = ? AND deleted_at IS NULL')
+      .bind(id)
+      .first<{ moderation_flags_json: string | null }>();
+    return typeof row?.moderation_flags_json === 'string'
+      ? row.moderation_flags_json : null;
+  } catch { return null; /* pre-0042: no flag store */ }
+}
+
+// Admin moderation_flagged ping (backend create/edit law,
+// server.py 14062-14078 / 27236-27252): when a listing is
+// routed to review with a changed risk_high flag set, ping
+// same-country active admins (role=admin, limit 10) with
+// kind/template moderation_flagged, params title[:50] +
+// flags summary (first 3), deep link /admin/listings/{id}.
+// Category system (cap-exempt) + priority high = backend
+// critical lane; a marketing cap or a mute must never
+// silence it. Dynamic phase6 import (phase6 imports
+// requireActor from this file; same pattern as the coins/
+// seo hooks). Best-effort: never fails create/edit, bogus
+// or unchanged flag sets send nothing.
+export async function notifyAdminsModerationFlagged(
+  env: Env, db: D1Database,
+  input: { country: string; listingId: string; title: string;
+    flagsJson: string | null; priorFlagsJson: string | null },
+): Promise<{ sent: number; duplicates: number; skipped: number }> {
+  const counts = { sent: 0, duplicates: 0, skipped: 0 };
+  try {
+    if (!input || typeof db?.prepare !== 'function' ||
+        !isSupportedCountry(input.country) ||
+        cleanId(input.listingId) === null) {
+      counts.skipped += 1;
+      return counts;
+    }
+    const flags = sanitizeModerationFlags(input.flagsJson);
+    if (!flags || flags.length === 0 ||
+        !flags.includes('risk_high')) {
+      counts.skipped += 1;
+      return counts;
+    }
+    const prior = sanitizeModerationFlags(input.priorFlagsJson);
+    if (prior && prior.length === flags.length &&
+        prior.every((f, i) => f === flags[i])) {
+      counts.skipped += 1; // unchanged set: no re-ping
+      return counts;
+    }
+    const found = await db.prepare(
+      "SELECT id FROM users WHERE role = 'admin' " +
+      "AND country_code = ? AND status = 'active' " +
+      'AND deleted_at IS NULL ' +
+      'ORDER BY created_at ASC, id ASC LIMIT 10',
+    ).bind(input.country).all<{ id: unknown }>();
+    const adminIds = safeRows(found?.results)
+      .map((r) => (isPlainObj(r) ? cleanId(r.id) : null))
+      .filter((id): id is string => id !== null);
+    if (adminIds.length === 0) {
+      counts.skipped += 1;
+      return counts;
+    }
+    const { notifyUser } = await import('./phase6-notifications.ts');
+    const dedupe = `moderation_flagged:${input.listingId}:` +
+      flags.join('.');
+    for (const adminId of adminIds) {
+      const result = await notifyUser(env, db, {
+        userId: adminId,
+        country: input.country,
+        kind: 'moderation_flagged',
+        category: 'system',
+        priority: 'high',
+        deepLink: `/admin/listings/${input.listingId}`,
+        params: {
+          title: typeof input.title === 'string'
+            ? input.title.slice(0, 50) : '',
+          flags: flags.slice(0, 3).join(', '),
+          listing_id: input.listingId,
+          flag_codes: flags,
+        },
+        // dedupe_key is globally UNIQUE: per-recipient key
+        // (broadcast law), else only the first admin pings.
+        dedupeKey: dedupe.length + adminId.length + 1 <= 200
+          ? `${dedupe}:${adminId}`
+          : `moderation_flagged:${input.listingId}:${adminId}`,
+      });
+      if (result.status === 'sent') counts.sent += 1;
+      else if (result.status === 'duplicate') counts.duplicates += 1;
+      else counts.skipped += 1;
+    }
+  } catch { counts.skipped += 1; /* best-effort ping */ }
+  return counts;
+}
+
 async function createListing(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'publish', '/api/listings');
   if (!isActor(actor)) return actor.error;
@@ -1087,25 +2355,61 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       if (cleanId(existing.id) === null) return internalError();
       const row = await loadListing(actor.db, existing.id);
       if (!row) return listingNotFound();
-      return jsonNoStore({ ...publicListing(row), deduped: true });
+      return jsonNoStore({ ...publicListing(row), deduped: true,
+        risk_summary: await storedRiskSummary(
+          actor.db, existing.id) });
     }
   }
+  const identifiers = await extractIdentifiers(
+    body, isPlainObj(value.attrs) ? value.attrs : {}, {}, false);
+  if (identifiers.error) return identifiers.error;
   const now = Date.now();
+  const percentileJson = await computePricePercentileJson(actor.db, {
+    country, categoryId: value.category_id!, cityId: value.city_id!,
+    priceMinor: value.price_minor ?? null,
+    priceType: value.price_type ?? 'fixed',
+    currencyCode: countryRow.currency_code, excludeId: null, now,
+  });
+  const duplicateSignal = await duplicateIdentifierSignal(
+    actor.db, identifiers.records, {
+      country, sellerId: actor.user.id, excludeId: null,
+      subjectCreatedAt: null,
+    });
+  const riskSignalsJson = await computeRiskSignalsJson(actor.db, {
+    country, sellerId: actor.user.id, excludeId: null,
+    title: value.title!, description: value.description ?? '',
+    priceMinor: value.price_minor ?? null, percentileJson,
+    categoryId: value.category_id!, attrs: identifiers.attrs,
+  });
+  // Create has no media attached yet, so the photo signals are
+  // unobserved and this is all-null (not derived) by law; the
+  // first edit with hashed media derives the real score.
+  const riskFields = riskStorageFields(
+    riskSignalsJson, duplicateSignal, now);
   const id = crypto.randomUUID();
   const tokenized: unknown = tokenize(value.title!);
   const slugTokens = (Array.isArray(tokenized)
     ? tokenized.filter((t): t is string => typeof t === 'string') : [])
     .slice(0, 8).join('-').slice(0, 60);
   const slug = (slugTokens ? slugTokens + '-' : '') + id.slice(0, 8);
-  const status = value.draft ? 'draft' : 'pending_review';
+  const createDecision = riskHoldDecision({
+    existingStatus: value.draft ? 'draft' : 'pending_review',
+    nextStatus: value.draft ? 'draft' : 'pending_review',
+    existingFlagsJson: null, riskFields,
+  });
+  const status = createDecision.status;
   await actor.db
     .prepare(
       'INSERT INTO listings (id, country_code, seller_id, category_id, city_id, ' +
         'region_id, district_id, slug, ' +
         'title, description, title_norm, desc_norm, price_minor, currency_code, ' +
         'price_type, condition, status, attrs_json, lat, lng, contact_hidden, ' +
-        'show_phone, sort_at, created_at, updated_at, client_id) ' +
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'show_phone, sort_at, created_at, updated_at, client_id, ' +
+        'price_updated_at, price_percentile_json, identifiers_json, ' +
+        'duplicate_identifier_other_seller, risk_signals_json, ' +
+        'risk_score, risk_level, risk_reasons_json, ' +
+        'risk_computed_at, moderation_flags_json) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .bind(
       id, country, actor.user.id, value.category_id, value.city_id,
@@ -1114,9 +2418,14 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       normalizeArabic(value.title!), normalizeArabic(value.description ?? ''),
       value.price_minor ?? null, countryRow.currency_code,
       value.price_type ?? 'fixed', value.condition ?? null, status,
-      JSON.stringify(value.attrs ?? {}), value.lat ?? null, value.lng ?? null,
+      JSON.stringify(identifiers.attrs), value.lat ?? null, value.lng ?? null,
       value.contact_hidden ?? 0, value.show_phone ?? 1, now, now, now,
-      value.client_id ?? null,
+      value.client_id ?? null, now, percentileJson,
+      identifiers.records && Object.keys(identifiers.records).length
+        ? JSON.stringify(identifiers.records) : null,
+      duplicateSignal, riskSignalsJson,
+      riskFields.score, riskFields.level, riskFields.reasonsJson,
+      riskFields.computedAt, createDecision.flagsJson,
     )
     .run()
     .catch(async (err: unknown) => {
@@ -1139,11 +2448,21 @@ async function createListing(request: Request, env: Env): Promise<Response> {
     if (cleanId(dedupedRow.id) === null) return internalError();
     const row = await loadListing(actor.db, dedupedRow.id);
     if (!row) return listingNotFound();
-    return jsonNoStore({ ...publicListing(row), deduped: true });
+    return jsonNoStore({ ...publicListing(row), deduped: true,
+      risk_summary: riskSummaryForPublish(
+        riskFields, riskSignalsJson) });
+  }
+  if (status === 'pending_review') {
+    await notifyAdminsModerationFlagged(env, actor.db, {
+      country, listingId: id, title: value.title!,
+      flagsJson: createDecision.flagsJson, priorFlagsJson: null,
+    });
   }
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
-  return jsonNoStore(publicListing(row), 201);
+  return jsonNoStore({ ...publicListing(row),
+    risk_summary: riskSummaryForPublish(
+      riskFields, riskSignalsJson) }, 201);
 }
 
 export async function loadListing(db: D1Database, id: string): Promise<ListingJoinRow | null> {
@@ -1242,6 +2561,19 @@ async function editListing(
   if (categoryId !== existing.category_id) changed.push('category_id');
   if (cityId !== existing.city_id) changed.push('city_id');
   if (districtId !== (existing.district_id ?? null)) changed.push('district_id');
+  const existingAttrs: Record<string, unknown> = (() => {
+    try {
+      const parsed: unknown = JSON.parse(existing.attrs_json);
+      return isPlainObj(parsed) ? parsed : {};
+    } catch { return {}; }
+  })();
+  const identifiers = await extractIdentifiers(
+    body,
+    value.attrs !== undefined && isPlainObj(value.attrs)
+      ? value.attrs : existingAttrs,
+    await storedIdentifiers(actor.db, id, existing.country_code),
+    true);
+  if (identifiers.error) return identifiers.error;
   const statusRaw: unknown =
     existing.status === 'draft'
       ? value.draft === false
@@ -1249,14 +2581,50 @@ async function editListing(
         : 'draft'
       : statusAfterEdit(existing.status, changed);
   if (typeof statusRaw !== 'string' || statusRaw.length > 32) return internalError();
-  const status = statusRaw;
+  const statusBeforeRisk = statusRaw;
   const now = Date.now();
+  const percentileJson = await computePricePercentileJson(actor.db, {
+    country: existing.country_code, categoryId, cityId,
+    priceMinor, priceType, currencyCode: existing.currency_code,
+    excludeId: id, now,
+  });
+  const duplicateSignal = await duplicateIdentifierSignal(
+    actor.db,
+    identifiers.records ??
+      await storedIdentifiers(actor.db, id, existing.country_code),
+    { country: existing.country_code, sellerId: actor.user.id,
+      excludeId: id, subjectCreatedAt: existing.created_at });
+  const riskSignalsJson = await computeRiskSignalsJson(actor.db, {
+    country: existing.country_code, sellerId: actor.user.id,
+    excludeId: id, title, description, priceMinor, percentileJson,
+    categoryId, attrs: identifiers.attrs,
+  });
+  const riskFields = riskStorageFields(
+    riskSignalsJson, duplicateSignal, now);
+  const priorFlagsJson =
+    await moderationFlagsForListing(actor.db, id);
+  const editDecision = riskHoldDecision({
+    existingStatus: existing.status,
+    nextStatus: statusBeforeRisk,
+    existingFlagsJson: priorFlagsJson,
+    riskFields,
+  });
+  const status = editDecision.status;
   const result = await actor.db
     .prepare(
       'UPDATE listings SET title = ?, description = ?, title_norm = ?, desc_norm = ?, ' +
         'category_id = ?, city_id = ?, region_id = ?, district_id = ?, ' +
         'price_minor = ?, price_type = ?, condition = ?, ' +
+        'price_updated_at = CASE WHEN price_minor IS NOT ? ' +
+        'THEN ? ELSE price_updated_at END, ' +
         'attrs_json = ?, lat = ?, lng = ?, contact_hidden = ?, show_phone = ?, ' +
+        'price_percentile_json = ?, ' +
+        'duplicate_identifier_other_seller = ?, ' +
+        'risk_signals_json = ?, ' +
+        'risk_score = ?, risk_level = ?, ' +
+        'risk_reasons_json = ?, risk_computed_at = ?, ' +
+        'moderation_flags_json = ?, ' +
+        (identifiers.records !== null ? 'identifiers_json = ?, ' : '') +
         'status = ?, version = version + 1, updated_at = ? ' +
         'WHERE id = ? AND seller_id = ? AND version = ? AND deleted_at IS NULL',
     )
@@ -1264,23 +2632,43 @@ async function editListing(
       title, description, normalizeArabic(title), normalizeArabic(description),
       categoryId, cityId, regionId, districtId, priceMinor, priceType,
       value.condition !== undefined ? value.condition : existing.condition,
-      value.attrs !== undefined ? JSON.stringify(value.attrs) : existing.attrs_json,
+      priceMinor, now,
+      JSON.stringify(identifiers.attrs),
       value.lat !== undefined ? value.lat : existing.lat,
       value.lng !== undefined ? value.lng : existing.lng,
       value.contact_hidden ?? existing.contact_hidden,
       value.show_phone ?? existing.show_phone,
+      percentileJson, duplicateSignal, riskSignalsJson,
+      riskFields.score, riskFields.level, riskFields.reasonsJson,
+      riskFields.computedAt, editDecision.flagsJson,
+      ...(identifiers.records !== null
+        ? [Object.keys(identifiers.records).length
+          ? JSON.stringify(identifiers.records) : null]
+        : []),
       status, now, id, actor.user.id, existing.version,
     )
     .run();
   if (changesOf(result) === 0) {
     return errorJson(409, 'version_conflict', 'version_conflict');
   }
+  if (status === 'pending_review') {
+    await notifyAdminsModerationFlagged(env, actor.db, {
+      country: existing.country_code, listingId: id, title,
+      flagsJson: editDecision.flagsJson,
+      priorFlagsJson,
+    });
+  }
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
   if (status === 'active') {
     await indexNowHook(env, actor.db, existing.country_code, row);
+    // Edit-reactivation / stayed-active with no stamp yet: the
+    // stamp guard makes this a no-op once dispatched.
+    await dispatchIfActive(env, actor.db, row);
   }
-  return jsonNoStore(publicListing(row));
+  return jsonNoStore({ ...publicListing(row),
+    risk_summary: riskSummaryForPublish(
+      riskFields, riskSignalsJson) });
 }
 
 async function deleteListing(request: Request, env: Env, id: string): Promise<Response> {
@@ -1364,19 +2752,24 @@ async function ownerAction(
   if (toRaw !== null && (typeof toRaw !== 'string' || toRaw.length > 32)) {
     return internalError();
   }
-  const to = toRaw as string | null;
+  let to = toRaw as string | null;
   if (to === null) {
     return errorJson(409, 'invalid_transition', 'invalid_transition', {
       status: effectiveStatus,
       action,
     });
   }
+  const riskHeld = to === 'active' && hasRiskHoldFlag(
+    await moderationFlagsForListing(actor.db, id));
+  if (riskHeld) to = 'pending_review';
   const now = Date.now();
-  const renewing = action === 'renew' || action === 'resume';
+  const renewing = !riskHeld &&
+    (action === 'renew' || action === 'resume');
   const acted = await actor.db
     .prepare(
       'UPDATE listings SET status = ?, expires_at = ?, renewed_at = ?, ' +
-        'sort_at = ?, sold_at = ?, version = version + 1, updated_at = ? ' +
+        'sort_at = ?, sold_at = ?, renew_count = renew_count + ?, ' +
+        'version = version + 1, updated_at = ? ' +
         'WHERE id = ? AND seller_id = ? AND status = ? AND version = ? AND deleted_at IS NULL',
     )
     .bind(
@@ -1385,6 +2778,7 @@ async function ownerAction(
       action === 'renew' ? now : existing.renewed_at,
       renewing ? now : existing.sort_at,
       action === 'mark-sold' ? now : null,
+      action === 'renew' ? 1 : 0,
       now, id, actor.user.id, existing.status, existing.version,
     )
     .run();
@@ -1397,12 +2791,18 @@ async function ownerAction(
     const coins = await publishCoinHook(
       env, actor.db, actor.user.id, existing.country_code, id);
     await indexNowHook(env, actor.db, existing.country_code, row);
+    await dispatchIfActive(env, actor.db, row);
     return jsonNoStore({ ...publicListing(row), coins_awarded: coins.awarded });
   }
   // Renew/resume back to active and sold/hidden removals also move the
   // sitemap; notify IndexNow so Bing/Yandex recrawl the canonical URL.
   if (to === 'active' || action === 'mark-sold' || action === 'hide') {
     await indexNowHook(env, actor.db, existing.country_code, row);
+  }
+  if (to === 'active') {
+    // Renew/resume of a never-dispatched listing alerts now;
+    // already-stamped listings are a stamp-guard no-op.
+    await dispatchIfActive(env, actor.db, row);
   }
   return jsonNoStore(publicListing(row));
 }
@@ -1449,10 +2849,16 @@ async function moderateListing(
     });
   }
   const now = Date.now();
+  const clearedFlags = decision === 'approve'
+    ? withoutRiskFlags(
+        await moderationFlagsForListing(actor.db, id))
+    : null;
   const moderated = await actor.db
     .prepare(
       'UPDATE listings SET status = ?, moderation_reason = ?, moderated_at = ?, ' +
         'moderated_by = ?, published_at = ?, expires_at = ?, sort_at = ?, ' +
+        (clearedFlags !== null
+          ? 'moderation_flags_json = ?, ' : '') +
         'version = version + 1, updated_at = ? WHERE id = ? AND status = ? AND version = ?',
     )
     .bind(
@@ -1460,6 +2866,8 @@ async function moderateListing(
       to === 'active' ? (row.published_at ?? now) : row.published_at,
       to === 'active' ? (finiteNum(nextExpiryMs(now)) ?? now + 86400000) : row.expires_at,
       to === 'active' ? now : row.sort_at,
+      ...(clearedFlags !== null
+        ? [JSON.stringify(clearedFlags)] : []),
       now, id, row.status, row.version,
     )
     .run();
@@ -1472,6 +2880,7 @@ async function moderateListing(
     const coins = await publishCoinHook(
       env, actor.db, row.seller_id, row.country_code, id);
     await indexNowHook(env, actor.db, row.country_code, updated);
+    await dispatchIfActive(env, actor.db, updated);
     return jsonNoStore({ ...publicListing(updated), coins_awarded: coins.awarded });
   }
   return jsonNoStore(publicListing(updated));
@@ -1688,8 +3097,10 @@ async function similarListings(
     )
     .bind(country, now, base.category_id, id, limit)
     .all<ListingJoinRow>();
-  const items = publicRows(
-    filterCountryRows<ListingJoinRow>(safeRows(results), country), country);
+  const rows = filterCountryRows<ListingJoinRow>(
+    safeRows(results), country);
+  await stampDemoFlags(db, rows, country);
+  const items = publicRows(rows, country);
   return json({ items, country, limit }, 200, publicCacheHeaders(country, explicit));
 }
 

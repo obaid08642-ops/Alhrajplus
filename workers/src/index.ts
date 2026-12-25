@@ -40,12 +40,16 @@ import { classifyGuestGate } from './auth.mjs';
 import { handleOtpRequest, handleOtpVerify, authenticateRequest } from './auth-routes.ts';
 import { providerFlags, authRequiredBody, healthBody } from './logic.mjs';
 import { handlePhase1Request } from './phase1-routes.ts';
-import { handleListingsRoute } from './listings-routes.ts';
+import {
+  handleListingsRoute, sweepSavedSearchAlerts,
+} from './listings-routes.ts';
 import { handleEngagementRoute } from './engagement-routes.ts';
 import { handleDiscoveryRoute } from './discovery-routes.ts';
 import { handleSocialRoute } from './social-routes.ts';
 import { handleJobsRoute } from './jobs-routes.ts';
-import { handleGroupARoute } from './groupa-routes.ts';
+import {
+  handleGroupARoute, sweepCarDocumentReminders,
+} from './groupa-routes.ts';
 import { handleGroupBRoute } from './groupb-routes.ts';
 import { handleGroupCRoute } from './groupc-routes.ts';
 import { handleMediaRoute } from './media-routes.ts';
@@ -1272,6 +1276,28 @@ export async function handleScheduled(
           db, (i) => notifyUser(envWithDb(safe, db), db, i), now);
       } catch {
         logCron({ event: 'cron.price_drop_digest_failed' });
+      }
+      // Saved-search sweep fallback (0037/0038): hourly, bounded
+      // 48h/200 per DB inside the sweep; pre-0037 D1 reports zeros.
+      try {
+        const swept = await sweepSavedSearchAlerts(
+          envWithDb(safe, db), db, now);
+        if (swept.listings) {
+          logCron({ event: 'cron.saved_search_sweep', ...swept });
+        }
+      } catch {
+        logCron({ event: 'cron.saved_search_sweep_failed' });
+      }
+      // Car-document expiry reminders (0039): hourly, bounded
+      // 1000 cars per DB inside the sweep; pre-0039 reports zeros.
+      try {
+        const carSwept = await sweepCarDocumentReminders(
+          envWithDb(safe, db), db, now);
+        if (carSwept.sent || carSwept.duplicates) {
+          logCron({ event: 'cron.car_document_sweep', ...carSwept });
+        }
+      } catch {
+        logCron({ event: 'cron.car_document_sweep_failed' });
       }
       try {
         const phase5: unknown = await runPhase5Cron(envWithDb(safe, db), now);

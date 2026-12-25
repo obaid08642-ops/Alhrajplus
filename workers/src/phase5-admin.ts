@@ -15,7 +15,7 @@
 //    OWNED_META below) so their handlers keep them.
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
-import { requireActor, isActor, resolveRequestCountry, publicCacheHeaders, type Actor } from './listings-routes.ts';
+import { requireActor, isActor, resolveRequestCountry, publicCacheHeaders, dispatchSavedSearchAlerts, type Actor } from './listings-routes.ts';
 import { dbForCountry, isSupportedCountry, normalizeArabic, SUPPORTED_COUNTRIES } from './logic.mjs';
 import { handleRemainingRoute } from './remaining-routes.ts';
 import { scoreGaps } from './market-gap.mjs';
@@ -34,6 +34,7 @@ type Row = Record<string, unknown>;
 
 interface Ctx {
   actor: Actor;
+  env: Env;
   db: D1Database;
   country: string;
   role: 'admin' | 'moderator';
@@ -264,7 +265,7 @@ async function requireStaff(
   const routed: unknown = dbForCountry(env, country);
   const db = routed === undefined || routed === null ? actor.db : routed;
   if (!dbSane(db)) return { error: internalError() };
-  return { actor, db, country, role };
+  return { actor, env, db, country, role };
 }
 function isCtx(v: Ctx | { error: Response }): v is Ctx { return !('error' in v); }
 
@@ -1764,6 +1765,18 @@ async function userBan(ctx: Ctx, request: Request, url: URL, uid: string, ban: b
   if (!user) return notFoundRow('user_not_found');
   if (ban && user.role === 'admin') return errorJson(403, 'cannot_ban_admin', 'cannot_ban_admin');
   const now = Date.now();
+  // Backend idempotency keys (admin_ban/admin_unban): repeat unban
+  // is updated 0 / already_unbanned with no false audit row.
+  // listings_updated is honestly 0: Workers has no seller_banned
+  // stamp column -- banned sellers' listings leave discovery via
+  // the seller-status predicate at read time, so zero listing rows
+  // are written here (backend stamps seller_banned instead).
+  if (!ban && user.status !== 'banned') {
+    return jsonNoStore({
+      id: uid, status: 'active', updated: 0,
+      already_unbanned: true, listings_updated: 0,
+    });
+  }
   if (ban) {
     await ctx.db.prepare(
       "UPDATE users SET status = 'banned', banned_reason = ?, banned_at = ?, banned_by = ?, updated_at = ? WHERE id = ? AND country_code = ?",
@@ -1777,7 +1790,11 @@ async function userBan(ctx: Ctx, request: Request, url: URL, uid: string, ban: b
   }
   await audit(ctx, ban ? 'admin.users.ban' : 'admin.users.unban', 'user', uid,
     reason ?? 'admin.users.unban');
-  return jsonNoStore({ id: uid, status: ban ? 'banned' : 'active' });
+  return jsonNoStore({
+    id: uid, status: ban ? 'banned' : 'active', updated: 1,
+    ...(ban ? {} : { already_unbanned: false }),
+    listings_updated: 0,
+  });
 }
 
 async function verificationPut(
@@ -1878,9 +1895,70 @@ const LISTING_ADMIN_COLS =
   'status, view_count, favorite_count, comment_count, click_count, boosted_until, is_demo, ' +
   'published_at, expires_at, created_at, updated_at, version';
 
+// Backend admin_listings flag law (server.py): flagged=true
+// keeps only listings with at least one moderation_flag;
+// flag_kind narrows by flag token (banned_word:* /
+// offsite_contact|bank_request|external_link / phone_spam /
+// ai:* / risk_high|risk:*), and kind=risk ALSO matches
+// risk_level medium/high (medium publishes but stays
+// admin-visible). Bogus values are rejected, never a
+// silently wider set. Flags live in 0042
+// moderation_flags_json, risk_level in 0041; the json_type
+// guard keeps a corrupt scalar flags value from matching.
+const FLAG_KIND_SQL: Record<string, string> = {
+  banned_words:
+    "EXISTS (SELECT 1 FROM json_each(moderation_flags_json) " +
+    "WHERE substr(value, 1, 12) = 'banned_word:')",
+  suspicious:
+    'EXISTS (SELECT 1 FROM json_each(moderation_flags_json) ' +
+    "WHERE value IN ('offsite_contact', 'bank_request', " +
+    "'external_link'))",
+  phone_spam:
+    'EXISTS (SELECT 1 FROM json_each(moderation_flags_json) ' +
+    "WHERE value = 'phone_spam')",
+  ai:
+    'EXISTS (SELECT 1 FROM json_each(moderation_flags_json) ' +
+    "WHERE substr(value, 1, 3) = 'ai:')",
+  risk:
+    "(EXISTS (SELECT 1 FROM json_each(moderation_flags_json) " +
+    "WHERE value = 'risk_high' OR substr(value, 1, 5) = 'risk:') " +
+    "OR risk_level IN ('medium', 'high'))",
+};
+
+// Backend admin_listings moderation law (server.py
+// 28695/28781-28792): moderation in {pending, approved,
+// rejected} exact, bogus value rejected, never a silently
+// wider set. Workers folds moderation into status (the
+// lifecycle/moderationOf derivation in this file):
+// pending = pending_review, rejected = rejected, approved
+// = any other status. Backend can hold active+pending at
+// once; workers cannot, so that intersection is honestly
+// empty here rather than widened.
+const MODERATION_SQL: Record<string, string> = {
+  pending: "status = 'pending_review'",
+  rejected: "status = 'rejected'",
+  approved: "status NOT IN ('pending_review', 'rejected')",
+};
+
 async function adminListings(ctx: Ctx, url: URL, pendingOnly: boolean): Promise<Response> {
   const page = paging(url);
   if ('error' in page) return page.error;
+  const flagKind = url.searchParams.get('flag_kind');
+  if (flagKind !== null && flagKind !== '' &&
+      !(flagKind in FLAG_KIND_SQL)) {
+    return bad('flag_kind_invalid');
+  }
+  const flaggedRaw = url.searchParams.get('flagged');
+  if (flaggedRaw !== null && flaggedRaw !== '' &&
+      !['true', 'false', '1', '0'].includes(flaggedRaw)) {
+    return bad('flagged_invalid');
+  }
+  const flagged = flaggedRaw === 'true' || flaggedRaw === '1';
+  const moderation = url.searchParams.get('moderation');
+  if (moderation !== null && moderation !== '' &&
+      !(moderation in MODERATION_SQL)) {
+    return bad('moderation_invalid');
+  }
   const binds: unknown[] = [ctx.country];
   let sql = `SELECT ${LISTING_ADMIN_COLS} FROM listings WHERE country_code = ? AND deleted_at IS NULL`;
   if (pendingOnly) sql += " AND status = 'pending_review'";
@@ -1891,6 +1969,7 @@ async function adminListings(ctx: Ctx, url: URL, pendingOnly: boolean): Promise<
     }
     sql += ' AND status = ?'; binds.push(status);
   }
+  if (moderation) sql += ` AND ${MODERATION_SQL[moderation]}`;
   const seller = url.searchParams.get('seller_id');
   if (seller) {
     if (cleanId(seller) === null) return bad('seller_invalid');
@@ -1902,14 +1981,87 @@ async function adminListings(ctx: Ctx, url: URL, pendingOnly: boolean): Promise<
     sql += " AND title_norm LIKE ? ESCAPE '\\'";
     binds.push(`%${escapeLike(normText(q))}%`);
   }
-  const total = await count(ctx.db,
-    `SELECT COUNT(*) n FROM (${sql})`, ...binds);
-  sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
-  const { results } = await ctx.db.prepare(sql).bind(...binds, page.limit, page.offset).all<Row>();
+  // Flag filter SQL is added only when requested, so the
+  // unfiltered list keeps serving on pre-0041/0042 D1. A
+  // filtered request before those migrations is an honest
+  // 503, never the unfiltered (wider) set.
+  const flagFiltered = flagged || (flagKind !== null && flagKind !== '');
+  if (flagKind) {
+    sql += ` AND (CASE WHEN json_type(moderation_flags_json) = 'array' ` +
+      `THEN ${FLAG_KIND_SQL[flagKind]} ` +
+      (flagKind === 'risk'
+        ? "ELSE risk_level IN ('medium', 'high') END)"
+        : 'ELSE 0 END)');
+  } else if (flagged) {
+    sql += " AND json_type(moderation_flags_json) = 'array' " +
+      'AND EXISTS (SELECT 1 FROM json_each(moderation_flags_json))';
+  }
+  let total: number;
+  let results: Row[];
+  try {
+    total = await count(ctx.db,
+      `SELECT COUNT(*) n FROM (${sql})`, ...binds);
+    sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
+    results = (await ctx.db.prepare(sql)
+      .bind(...binds, page.limit, page.offset).all<Row>()).results;
+  } catch (err) {
+    if (!flagFiltered) throw err;
+    return errorJson(503, 'flag_filter_unavailable',
+      'flag_filter_unavailable');
+  }
+  const items = safeRows(results, ctx.country).filter((r) =>
+    cleanId(r.id) !== null && cleanId(r.seller_id) !== null &&
+    boundedStr(r.title, 500) && boundedStr(r.status, 32));
+  // Match reason on the item (admin-only, lifecycle
+  // sanitization): moderation_flags null = never computed /
+  // corrupt / pre-0042, [] = stored empty; risk_level null
+  // when not derived / pre-0041, never fabricated clean.
+  const flagsById = new Map<string, string[] | null>();
+  const riskLevelById = new Map<string, string | null>();
+  if (items.length) {
+    const ids = items.map((r) => r.id as string);
+    const marks = ids.map(() => '?').join(',');
+    let found: { results?: unknown } | null = null;
+    try {
+      found = await ctx.db.prepare(
+        'SELECT id, moderation_flags_json, risk_level ' +
+        `FROM listings WHERE country_code = ? AND id IN (${marks})`,
+      ).bind(ctx.country, ...ids).all<Row>();
+    } catch {
+      try {
+        found = await ctx.db.prepare(
+          'SELECT id, risk_level FROM listings ' +
+          `WHERE country_code = ? AND id IN (${marks})`,
+        ).bind(ctx.country, ...ids).all<Row>();
+      } catch { /* pre-0041: neither observed */ }
+    }
+    for (const row of safeRows(found?.results, ctx.country)) {
+      if (typeof row.id !== 'string') continue;
+      riskLevelById.set(row.id,
+        row.risk_level === 'low' || row.risk_level === 'medium' ||
+        row.risk_level === 'high' ? row.risk_level : null);
+      if (typeof row.moderation_flags_json === 'string' &&
+          row.moderation_flags_json.length <= 4096) {
+        try {
+          const parsed: unknown =
+            JSON.parse(row.moderation_flags_json);
+          if (Array.isArray(parsed) && parsed.length <= 32 &&
+              parsed.every((f) => typeof f === 'string' &&
+                /^[a-z0-9][a-z0-9_:\-]{0,63}$/.test(f))) {
+            flagsById.set(row.id, [...new Set(parsed as string[])]);
+          }
+        } catch { /* corrupt flags read as unknown (null) */ }
+      }
+    }
+  }
   return jsonNoStore({
-    items: safeRows(results, ctx.country).filter((r) =>
-      cleanId(r.id) !== null && cleanId(r.seller_id) !== null &&
-      boundedStr(r.title, 500) && boundedStr(r.status, 32)),
+    items: items.map((r) => ({
+      ...r,
+      moderation: r.status === 'pending_review' ? 'pending'
+        : r.status === 'rejected' ? 'rejected' : 'approved',
+      moderation_flags: flagsById.get(r.id as string) ?? null,
+      risk_level: riskLevelById.get(r.id as string) ?? null,
+    })),
     country: ctx.country, country_code: ctx.country,
     limit: page.limit, offset: page.offset, skip: page.offset,
     total, has_more: page.offset + results.length < total,
@@ -1975,11 +2127,186 @@ async function listingLifecycle(ctx: Ctx, url: URL): Promise<Response> {
     'AND deleted_at IS NULL ORDER BY sort_order, created_at LIMIT 1) AS video_key ' +
     `FROM listings WHERE ${where} ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?`,
   ).bind(...binds, limit, skip).all<Row>();
-  const items = safeRows(itemRows, ctx.country)
-    .filter((r) => boundedStr(r.title, 500) && boundedStr(r.status, 32))
+  const pageRows = safeRows(itemRows, ctx.country)
+    .filter((r) => boundedStr(r.title, 500) && boundedStr(r.status, 32));
+  // Duplicate-identifier signal (0038, admin-only): boolean when
+  // observed, null when never computed / pre-0038. Observed risk
+  // signals (0039, admin-only): sanitized known keys only, null
+  // when never computed / pre-0039. Derived risk score/level/
+  // reason codes (0041, admin-only): null when not derived
+  // (partial signal set / pre-0041), never a fabricated clean
+  // score; reason codes only, weights never exposed, no hash
+  // or other listing id.
+  const signalById = new Map<string, boolean | null>();
+  const riskById = new Map<string, Record<string, unknown> | null>();
+  const riskScoreById = new Map<string, {
+    score: number; level: string;
+    reasons: Array<{ code: string }>; computedAt: number | null;
+  }>();
+  // Moderation flags (0042, admin-only): sanitized tokens;
+  // null = never computed / corrupt / pre-0042, [] = stored
+  // empty. risk_high here is the routing record an admin
+  // clears by approving (listingDecide below).
+  const flagsById = new Map<string, string[] | null>();
+  if (pageRows.length) {
+    const ids = pageRows.map((r) => r.id as string);
+    const marks = ids.map(() => '?').join(',');
+    let found: { results?: unknown } | null = null;
+    try {
+      found = await ctx.db.prepare(
+        'SELECT id, duplicate_identifier_other_seller AS signal, ' +
+        'risk_signals_json, risk_score, risk_level, ' +
+        'risk_reasons_json, risk_computed_at, ' +
+        'moderation_flags_json FROM listings ' +
+        'WHERE country_code = ? ' +
+        `AND id IN (${marks})`,
+      ).bind(ctx.country, ...ids).all<Row>();
+    } catch {
+      try {
+        found = await ctx.db.prepare(
+          'SELECT id, duplicate_identifier_other_seller AS signal, ' +
+          'risk_signals_json, risk_score, risk_level, ' +
+          'risk_reasons_json, risk_computed_at FROM listings ' +
+          'WHERE country_code = ? ' +
+          `AND id IN (${marks})`,
+        ).bind(ctx.country, ...ids).all<Row>();
+      } catch {
+      try {
+        found = await ctx.db.prepare(
+          'SELECT id, duplicate_identifier_other_seller AS signal, ' +
+          'risk_signals_json FROM listings WHERE country_code = ? ' +
+          `AND id IN (${marks})`,
+        ).bind(ctx.country, ...ids).all<Row>();
+      } catch {
+        try {
+          found = await ctx.db.prepare(
+            'SELECT id, duplicate_identifier_other_seller AS signal ' +
+            'FROM listings WHERE country_code = ? ' +
+            `AND id IN (${marks})`,
+          ).bind(ctx.country, ...ids).all<Row>();
+        } catch { /* pre-0038: signals not observed */ }
+      }
+      }
+    }
+    for (const row of safeRows(found?.results, ctx.country)) {
+      if (typeof row.id !== 'string') continue;
+      if (typeof row.moderation_flags_json === 'string' &&
+          row.moderation_flags_json.length <= 4096) {
+        try {
+          const parsed: unknown =
+            JSON.parse(row.moderation_flags_json);
+          if (Array.isArray(parsed) && parsed.length <= 32 &&
+              parsed.every((f) => typeof f === 'string' &&
+                /^[a-z0-9][a-z0-9_:\-]{0,63}$/.test(f))) {
+            flagsById.set(row.id, [...new Set(parsed as string[])]);
+          }
+        } catch { /* corrupt flags read as unknown (null) */ }
+      }
+      signalById.set(row.id,
+        row.signal === 1 ? true : row.signal === 0 ? false : null);
+      if (typeof row.risk_signals_json === 'string' &&
+          row.risk_signals_json.length <= 4096) {
+        try {
+          const parsed: unknown = JSON.parse(row.risk_signals_json);
+          if (isPlainObj(parsed)) {
+            const clean: Record<string, unknown> = {};
+            if (typeof parsed.contact_in_description === 'boolean') {
+              clean.contact_in_description =
+                parsed.contact_in_description;
+            }
+            if (typeof parsed.repeated_identical_count === 'number' &&
+                Number.isInteger(parsed.repeated_identical_count) &&
+                parsed.repeated_identical_count >= 0 &&
+                parsed.repeated_identical_count <= 100) {
+              clean.repeated_identical_count =
+                parsed.repeated_identical_count;
+            }
+            if (typeof parsed.price_ratio === 'number' &&
+                Number.isFinite(parsed.price_ratio) &&
+                parsed.price_ratio > 0) {
+              clean.price_ratio = parsed.price_ratio;
+            }
+            if (typeof parsed.new_account_high_value ===
+                'boolean') {
+              clean.new_account_high_value =
+                parsed.new_account_high_value;
+            }
+            if (typeof parsed.missing_defect_disclosure ===
+                'boolean') {
+              clean.missing_defect_disclosure =
+                parsed.missing_defect_disclosure;
+            }
+            if (typeof parsed.duplicate_photo_other_seller ===
+                'boolean') {
+              clean.duplicate_photo_other_seller =
+                parsed.duplicate_photo_other_seller;
+            }
+            if (typeof parsed.reused_photo_within_listing ===
+                'boolean') {
+              clean.reused_photo_within_listing =
+                parsed.reused_photo_within_listing;
+            }
+            riskById.set(row.id, clean);
+          }
+        } catch { /* corrupt signals read as not observed */ }
+      }
+      // Derived score: expose only a consistent stored triple
+      // (int score 0..100, known level, known reason codes);
+      // anything else reads as not derived (nulls below).
+      if (typeof row.risk_score === 'number' &&
+          Number.isInteger(row.risk_score) &&
+          row.risk_score >= 0 && row.risk_score <= 100 &&
+          (row.risk_level === 'low' ||
+           row.risk_level === 'medium' ||
+           row.risk_level === 'high') &&
+          typeof row.risk_reasons_json === 'string' &&
+          row.risk_reasons_json.length <= 1024) {
+        try {
+          const codes: unknown = JSON.parse(row.risk_reasons_json);
+          const known = new Set([
+            'price_far_below_market', 'price_below_market',
+            'duplicate_photo_other_seller',
+            'duplicate_identifier_other_seller',
+            'new_account_high_value', 'contact_in_description',
+            'repeated_identical_listings',
+            'missing_defect_disclosure',
+            'reused_photo_within_listing',
+          ]);
+          if (Array.isArray(codes) && codes.length <= 9 &&
+              codes.every((c) => typeof c === 'string' &&
+                known.has(c))) {
+            riskScoreById.set(row.id, {
+              score: row.risk_score,
+              level: row.risk_level,
+              reasons: codes.map((code) => ({ code })),
+              computedAt: typeof row.risk_computed_at ===
+                  'number' &&
+                Number.isInteger(row.risk_computed_at) &&
+                row.risk_computed_at > 0
+                ? row.risk_computed_at : null,
+            });
+          }
+        } catch { /* corrupt reasons read as not derived */ }
+      }
+    }
+  }
+  const items = pageRows
     .map((r) => ({
       id: r.id, title: (r.title as string).slice(0, 120),
       user_id: r.user_id, status: r.status,
+      duplicate_identifier_other_seller:
+        signalById.get(r.id as string) ?? null,
+      risk_signals: riskById.get(r.id as string) ?? null,
+      risk_score: riskScoreById.get(r.id as string)?.score ?? null,
+      risk_level: riskScoreById.get(r.id as string)?.level ?? null,
+      risk_reasons:
+        riskScoreById.get(r.id as string)?.reasons ?? [],
+      routes_to_review: riskScoreById.has(r.id as string)
+        ? riskScoreById.get(r.id as string)!.level === 'high'
+        : null,
+      risk_computed_at:
+        riskScoreById.get(r.id as string)?.computedAt ?? null,
+      moderation_flags: flagsById.get(r.id as string) ?? null,
       moderation: r.status === 'pending_review' ? 'pending'
         : r.status === 'rejected' ? 'rejected' : 'approved',
       created_at: r.created_at, updated_at: r.updated_at,
@@ -2035,14 +2362,54 @@ async function listingDecide(ctx: Ctx, request: Request, url: URL, lid: string, 
       "UPDATE listings SET status = 'deleted', deleted_at = ?, version = version + 1, updated_at = ? WHERE id = ? AND country_code = ?",
     ).bind(now, now, lid, ctx.country).run();
   } else if (decision === 'approve') {
+    // Backend admin_approve idempotency: approving an already
+    // active (approved) listing is updated 0 / already_approved,
+    // not a 409 the panel reads as failure.
+    if (row.status === 'active') {
+      return jsonNoStore({
+        id: lid, decision, status: 'active',
+        updated: 0, already_approved: true,
+      });
+    }
     if (!['pending_review', 'hidden', 'rejected'].includes(String(row.status))) {
       return errorJson(409, 'invalid_transition', 'invalid_transition', { status: row.status });
     }
+    // Approving clears the risk routing record (risk_high /
+    // risk:<code>); other flags preserved, corrupt flags
+    // left untouched. Pre-0042 has no flag store to clear.
+    let clearedFlags: string[] | null = null;
+    try {
+      const flagRow = await ctx.db.prepare(
+        'SELECT moderation_flags_json FROM listings ' +
+        'WHERE id = ? AND country_code = ?',
+      ).bind(lid, ctx.country).first<Row>();
+      if (typeof flagRow?.moderation_flags_json === 'string' &&
+          flagRow.moderation_flags_json.length <= 4096) {
+        const parsed: unknown =
+          JSON.parse(flagRow.moderation_flags_json);
+        if (Array.isArray(parsed) && parsed.length <= 32 &&
+            parsed.every((f) => typeof f === 'string' &&
+              /^[a-z0-9][a-z0-9_:\-]{0,63}$/.test(f))) {
+          clearedFlags = [...new Set(parsed as string[])]
+            .filter((f) => f !== 'risk_high' &&
+              !f.startsWith('risk:'));
+        }
+      } else if (flagRow &&
+          flagRow.moderation_flags_json === null) {
+        clearedFlags = [];
+      }
+    } catch { clearedFlags = null; }
     await ctx.db.prepare(
       "UPDATE listings SET status = 'active', moderation_reason = ?, moderated_at = ?, moderated_by = ?, " +
-      'published_at = COALESCE(published_at, ?), expires_at = ?, sort_at = ?, version = version + 1, updated_at = ? ' +
+      'published_at = COALESCE(published_at, ?), expires_at = ?, sort_at = ?, ' +
+      (clearedFlags !== null
+        ? 'moderation_flags_json = ?, ' : '') +
+      'version = version + 1, updated_at = ? ' +
       'WHERE id = ? AND country_code = ?',
-    ).bind(reason, now, ctx.actor.user.id, now, now + 30 * DAY, now, now, lid, ctx.country).run();
+    ).bind(reason, now, ctx.actor.user.id, now, now + 30 * DAY, now,
+      ...(clearedFlags !== null
+        ? [JSON.stringify(clearedFlags)] : []),
+      now, lid, ctx.country).run();
   } else {
     if (!['pending_review', 'active', 'hidden'].includes(String(row.status))) {
       return errorJson(409, 'invalid_transition', 'invalid_transition', { status: row.status });
@@ -2054,33 +2421,139 @@ async function listingDecide(ctx: Ctx, request: Request, url: URL, lid: string, 
   }
   await audit(ctx, `admin.listings.${decision}`, 'listing', lid,
     reason ?? `admin.listings.${decision}`, { from_status: row.status });
-  return jsonNoStore({ id: lid, decision, status: decision === 'approve' ? 'active' : decision === 'reject' ? 'rejected' : 'deleted' });
+  if (decision === 'approve') {
+    // Listing just became public: saved-search fan-out + stamp
+    // (alert_dispatch publish hook). Best-effort, never fails the
+    // approval; dedupe keys make a retry safe.
+    await dispatchSavedSearchAlerts(ctx.env, ctx.db, {
+        id: lid, country_code: ctx.country,
+        seller_id: row.seller_id as string,
+        category_id: row.category_id as string,
+        city_id: row.city_id as string,
+        title: typeof row.title === 'string' ? row.title : '',
+        price_minor: typeof row.price_minor === 'number'
+          ? row.price_minor : null,
+      }).catch(() => null);
+  }
+  // Backend keys: approve updated/already_approved; delete
+  // deleted/media_queued/related_deleted. Workers soft-deletes
+  // only -- no media queue or related-row cascade exists, so those
+  // counts are honestly 0, never invented cleanup numbers.
+  return jsonNoStore({
+    id: lid, decision,
+    status: decision === 'approve' ? 'active'
+      : decision === 'reject' ? 'rejected' : 'deleted',
+    ...(decision === 'approve'
+      ? { updated: 1, already_approved: false } : {}),
+    ...(decision === 'delete'
+      ? { deleted: 1, media_queued: 0, related_deleted: 0 } : {}),
+  });
 }
 
 async function listingsBulkDelete(ctx: Ctx, request: Request, url: URL): Promise<Response> {
+  // Backend admin_bulk_delete_listings contract exactly, adapted to
+  // workers country fencing + soft-delete: dry_run defaults TRUE
+  // (a bare {ids:[...]} post previews, never deletes), a real
+  // delete requires confirm="DELETE_LISTINGS" (the legacy workers
+  // confirm=true + reason shape is still accepted so existing
+  // panel calls keep working), ids deduped and capped at 500,
+  // older_than_days whole days 0..3650, status validated, matched
+  // is the true count, ids page is oldest-first capped at 500,
+  // truncated = matched > page. dry_run writes nothing and audits
+  // nothing. Deleted rows are soft-deleted (workers law): no media
+  // queue / related cascade exists, so those counts are honestly
+  // 0. The admin's own listings and other countries are fenced
+  // out, exactly like the previous workers route.
   const body = await readBody(request);
   if (!body) return bad('body_invalid');
   const countryError = bodyCountryError(ctx, url, body);
   if (countryError) return countryError;
-  const ids = body.ids;
-  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100 ||
-      ids.some((i) => cleanId(i) === null)) return bad('ids_invalid');
-  if (body.confirm !== true) return bad('confirm_required');
-  const reason = str(body.reason, 500);
-  if (!reason) return bad('reason_required');
-  const unique = [...new Set(ids as string[])];
+  const rawIds = body.ids ?? [];
+  if (!Array.isArray(rawIds) ||
+      rawIds.some((i) => typeof i !== 'string' || i.trim() === '')) {
+    return bad('ids_invalid');
+  }
+  if (rawIds.length > 500) return bad('ids_invalid');
+  const ids = [...new Set((rawIds as string[]).map((i) => i.trim()))];
+  if (ids.some((i) => cleanId(i) === null)) return bad('ids_invalid');
+  const rawDays = body.older_than_days ?? 0;
+  if (typeof rawDays !== 'number' || !Number.isFinite(rawDays) ||
+      Math.trunc(rawDays) !== rawDays || rawDays < 0 || rawDays > 3650) {
+    return bad('older_than_days_invalid');
+  }
+  const olderThanDays = rawDays;
+  const status = body.status ?? '';
+  if (typeof status !== 'string') return bad('status_invalid');
+  const statusTrimmed = status.trim();
+  if (statusTrimmed && !['draft', 'pending_review', 'active',
+    'paused', 'sold', 'expired', 'hidden', 'rejected'].includes(
+      statusTrimmed)) return bad('invalid_status');
+  // Legacy workers shape {confirm:true, reason} meant a real
+  // delete and never sent dry_run; keep it deleting. The backend
+  // panel always sends dry_run explicitly.
+  const legacyConfirm = body.confirm === true &&
+    Boolean(str(body.reason, 500));
+  const dryRun = body.dry_run ?? !legacyConfirm;
+  if (typeof dryRun !== 'boolean') return bad('dry_run_invalid');
+  if (!ids.length && olderThanDays <= 0) return bad('ids_invalid');
+  if (!dryRun && body.confirm !== 'DELETE_LISTINGS' && !legacyConfirm) {
+    return bad('confirm_required');
+  }
+  const binds: unknown[] = [ctx.country, ctx.actor.user.id];
+  let where = 'country_code = ? AND seller_id <> ? ' +
+    'AND deleted_at IS NULL';
+  if (ids.length) {
+    where += ` AND id IN (${ids.map(() => '?').join(',')})`;
+    binds.push(...ids);
+  }
+  if (statusTrimmed) {
+    where += ' AND status = ?';
+    binds.push(statusTrimmed);
+  }
+  if (olderThanDays > 0) {
+    where += ' AND created_at <= ?';
+    binds.push(Date.now() - olderThanDays * DAY);
+  }
+  const countRow: unknown = await ctx.db.prepare(
+    `SELECT COUNT(*) AS n FROM listings WHERE ${where}`,
+  ).bind(...binds).first();
+  const matched = isPlainObj(countRow) &&
+    typeof countRow.n === 'number' && Number.isFinite(countRow.n)
+    ? Math.max(0, Math.trunc(countRow.n)) : 0;
+  const found = await ctx.db.prepare(
+    `SELECT id FROM listings WHERE ${where} ` +
+    'ORDER BY created_at ASC, id ASC LIMIT 500',
+  ).bind(...binds).all<{ id: string }>();
+  const pageIds = safeRows(found?.results)
+    .map((row) => row.id)
+    .filter((id): id is string => typeof id === 'string' &&
+      cleanId(id) !== null);
+  if (dryRun) {
+    return jsonNoStore({
+      dry_run: true, matched, ids: pageIds,
+      truncated: matched > pageIds.length, country: ctx.country,
+    });
+  }
   const now = Date.now();
   let deleted = 0;
-  for (const id of unique) {
+  for (const id of pageIds) {
     const res = await ctx.db.prepare(
-      "UPDATE listings SET status = 'deleted', deleted_at = ?, version = version + 1, updated_at = ? " +
-      'WHERE id = ? AND country_code = ? AND deleted_at IS NULL AND seller_id != ?',
+      "UPDATE listings SET status = 'deleted', deleted_at = ?, " +
+      'version = version + 1, updated_at = ? ' +
+      'WHERE id = ? AND country_code = ? AND deleted_at IS NULL ' +
+      'AND seller_id <> ?',
     ).bind(now, now, id, ctx.country, ctx.actor.user.id).run();
     deleted += changesOf(res);
   }
-  await audit(ctx, 'admin.listings.bulk_delete', 'listing', null, reason,
-    { requested: unique.length, deleted, ids: unique.slice(0, 100) });
-  return jsonNoStore({ requested: unique.length, deleted, country: ctx.country });
+  await audit(ctx, 'admin.listings.bulk_delete', 'listing', null,
+    str(body.reason, 500) ?? 'admin.listings.bulk_delete',
+    { requested: ids.length, matched, deleted,
+      ids: pageIds.slice(0, 100) });
+  return jsonNoStore({
+    dry_run: false, deleted, media_queued: 0, related_deleted: 0,
+    matched, truncated: matched > pageIds.length,
+    requested: ids.length, country: ctx.country,
+  });
 }
 
 async function demoListingsDelete(ctx: Ctx, request: Request, url: URL): Promise<Response> {
@@ -2153,12 +2626,23 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
         !boundedStr(row.status, 32)) return notFoundRow('report_not_found');
     const now = Date.now();
     const resolved = status === 'actioned' || status === 'dismissed';
-    await ctx.db.prepare(
+    // Backend report close/status idempotency: a terminal report
+    // closed again is updated 0 / already_closed, no false audit.
+    const alreadyClosed = row.status === 'actioned' ||
+      row.status === 'dismissed';
+    if (alreadyClosed && resolved) {
+      return jsonNoStore({
+        id: rid, status: row.status, updated: 0, already_closed: true,
+      });
+    }
+    const res = await ctx.db.prepare(
       'UPDATE reports SET status = ?, resolved_by = ?, resolved_at = ? WHERE id = ? AND country_code = ?',
     ).bind(status, resolved ? ctx.actor.user.id : null, resolved ? now : null, rid, ctx.country).run();
     await audit(ctx, `admin.reports.${action}`, 'report', rid,
       str(body.reason, 500) ?? `admin.reports.${action}`, { from: row.status, to: status });
-    return jsonNoStore({ id: rid, status });
+    return jsonNoStore({
+      id: rid, status, updated: changesOf(res), already_closed: false,
+    });
   }
   if (sub === null) {
     const page = paging(url);

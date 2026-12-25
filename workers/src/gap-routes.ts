@@ -31,6 +31,15 @@ import { computeLevel } from './phase5-coins.ts';
 import {
   authRequiredBody, dbForCountry, isSupportedCountry,
 } from './logic.mjs';
+import {
+  duplicateIdentifierSignalForPublish,
+  extractIdentifiersForPublish,
+  riskSignalsJsonForPublish,
+} from './listings-routes.ts';
+import {
+  computeRisk, disclosureRequired, pricePercentileBlock,
+} from './listings.mjs';
+import { publicBaseUrl } from './media.mjs';
 
 export const GAP_ROUTES = [
   'PUT /api/users/me',
@@ -1114,6 +1123,7 @@ async function riskPreview(
   const description = str(body.description, 4000) ?? '';
   const category = (str(body.category, 80) ?? '').trim().toLowerCase();
   const subcategory = (str(body.subcategory, 80) ?? '').trim().toLowerCase() || null;
+  const postType = str(body.post_type, 32);
   let price: number | null = null;
   if (body.price !== undefined && body.price !== null) {
     if (typeof body.price !== 'number' || !Number.isFinite(body.price) ||
@@ -1122,11 +1132,24 @@ async function riskPreview(
     }
     price = body.price;
   }
-  const images = Array.isArray(body.images)
-    ? body.images.filter((i) => typeof i === 'string' && i.length <= 2048)
-    : [];
-  if (Array.isArray(body.images) && body.images.length > 30) {
-    return err(422, 'too_many_images');
+  // RiskPreviewIn law: images is a list of at most 30
+  // strings, each at most 2048 chars (server.py 8570-8611).
+  if (body.images !== undefined && body.images !== null) {
+    if (!Array.isArray(body.images)) {
+      return err(422, 'invalid_images');
+    }
+    if (body.images.length > 30) {
+      return err(422, 'too_many_images');
+    }
+    if (body.images.some((u) => typeof u !== 'string' ||
+        u.length > 2048)) {
+      return err(422, 'invalid_images');
+    }
+  }
+  const customFields = isRow(body.custom_fields)
+    ? body.custom_fields : {};
+  if (Object.keys(customFields).length > 200) {
+    return err(422, 'invalid_custom_fields');
   }
   const { db, user, country } = actor;
   let categoryId: string | null = null;
@@ -1134,36 +1157,48 @@ async function riskPreview(
     const cat: unknown = await db.prepare(
       'SELECT id, slug FROM categories WHERE country_code = ? AND (slug = ? OR id = ?) AND is_active = 1',
     ).bind(country, category, category).first();
-    if (!isRow(cat)) return err(422, 'invalid_category', 'فئة غير صالحة');
+    if (!isRow(cat)) return err(422, 'invalid_category', '\u0641\u0626\u0629 \u063a\u064a\u0631 \u0635\u0627\u0644\u062d\u0629');
     categoryId = String(cat.id);
+    if (subcategory) {
+      // Child row when seeded: the signals pipeline then resolves
+      // parent slug + subcategory slug from the rows themselves.
+      const child: unknown = await db.prepare(
+        'SELECT id FROM categories WHERE country_code = ? ' +
+        'AND slug = ? AND parent_id = ? AND is_active = 1',
+      ).bind(country, subcategory, categoryId).first()
+        .catch(() => null);
+      if (isRow(child)) categoryId = String(child.id);
+    }
   }
+  let excludeId: string | null = null;
+  let subjectCreatedAt: number | null = null;
   if (body.listing_id !== undefined && body.listing_id !== null) {
     const ownId = cleanId(body.listing_id);
     const own: unknown = ownId ? await db.prepare(
-      'SELECT id FROM listings WHERE id = ? AND seller_id = ? AND country_code = ?',
+      'SELECT id, created_at FROM listings WHERE id = ? AND seller_id = ? AND country_code = ?',
     ).bind(ownId, user.id, country).first() : null;
-    if (!isRow(own)) return err(404, 'listing_not_found', 'الإعلان غير موجود');
+    if (!isRow(own)) return err(404, 'listing_not_found', '\u0627\u0644\u0625\u0639\u0644\u0627\u0646 \u063a\u064a\u0631 \u0645\u0648\u062c\u0648\u062f');
+    excludeId = ownId;
+    subjectCreatedAt = typeof own.created_at === 'number' &&
+      Number.isFinite(own.created_at) ? own.created_at : null;
   }
-  const reasons: Array<{ code: string }> = [];
-  let score = 0;
-  const add = (code: string, points: number): void => {
-    reasons.push({ code }); score += points;
-  };
-  const text = `${title} ${description}`;
-  if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(text) ||
-      /\+?\d[\d\s-]{7,}\d/.test(text)) add('contact_info_in_text', 35);
-  if (title.trim().length < 10) add('short_title', 10);
-  if (description.trim().length < 30) add('short_description', 15);
-  if (images.length === 0) add('no_images', 20);
-  else if (images.length < 3) add('few_images', 8);
   const declaration = isRow(body.defects_declaration)
     ? body.defects_declaration : null;
-  const disclosureRequired = ['cars', 'vehicles', 'realestate', 'real_estate']
-    .includes(category);
-  if (disclosureRequired && !declaration) add('missing_disclosure', 20);
-  // Price percentile within the same country+category (8-sample gate,
-  // like the legacy honesty rule; below it the field stays null).
+  const attrs: Row = {
+    ...customFields,
+    ...(subcategory ? { subcategory } : {}),
+    ...(postType ? { post_type: postType } : {}),
+    ...(declaration ? { defects_declaration: declaration } : {}),
+  };
+  // Identifier law shared with publish: invalid imei/vin is a
+  // 422, records are hashes only, the duplicate signal compares
+  // hashes and never leaks the other listing.
+  const identifiers = await extractIdentifiersForPublish(body, attrs);
+  if (identifiers.error) return identifiers.error;
+  // Price percentile within the same country+category (8-sample
+  // gate; below it the block and the price signal stay absent).
   let percentile: Row | null = null;
+  let percentileJson: string | null = null;
   if (price !== null && categoryId) {
     const res = await db.prepare(
       "SELECT price_minor FROM listings WHERE country_code = ? AND category_id = ? " +
@@ -1172,24 +1207,70 @@ async function riskPreview(
     ).bind(country, categoryId).all();
     const prices = (res.results ?? []).filter(isRow)
       .map((r) => r.price_minor)
-      .filter((p): p is number => typeof p === 'number');
-    if (prices.length >= 8) {
-      const below = prices.filter((p) => p < price * 100).length;
-      const pct = Math.round(below / prices.length * 100);
-      percentile = { percentile: pct, samples: prices.length,
-        computed_at: new Date().toISOString() };
-      if (pct <= 5) add('price_far_below_market', 25);
-      else if (pct >= 98) add('price_far_above_market', 10);
+      .filter((p): p is number => typeof p === 'number' &&
+        Number.isFinite(p) && p > 0)
+      .map((p) => p / 100);
+    const block = pricePercentileBlock(
+      price, prices, 'country_category',
+      new Date().toISOString());
+    if (block) {
+      percentile = block as unknown as Row;
+      percentileJson = JSON.stringify(block);
     }
   }
-  score = Math.min(100, score);
-  const level = score >= 60 ? 'high' : score >= 30 ? 'medium' : 'low';
+  // Same observed-signal pipeline as publish + computeRisk
+  // (trust_core exact). Draft image URLs on the configured
+  // platform media base resolve to hashed media rows and
+  // the photo signals observe (watch-2227; backend
+  // fingerprints draft URLs, server.py 8614-8691); empty
+  // images observe all-false like backend. External or
+  // unresolvable URLs stay unobserved and the score stays
+  // null -- never a fabricated clean preview. With
+  // listing_id and no draft images the attached hashed
+  // media is observed, exactly like the edit that follows.
+  const signalsJson = await riskSignalsJsonForPublish(db, {
+    country, sellerId: String(user.id), excludeId,
+    title, description,
+    priceMinor: price === null ? null : Math.round(price * 100),
+    percentileJson, categoryId, attrs: identifiers.attrs,
+    draftImages: body.images ?? [],
+    draftMediaBase: publicBaseUrl(
+      env as unknown as Record<string, unknown>),
+  });
+  const duplicateSignal = await duplicateIdentifierSignalForPublish(
+    db, identifiers.records, {
+      country, sellerId: String(user.id), excludeId,
+      subjectCreatedAt,
+    });
+  let signals: Row = {};
+  try {
+    const parsed: unknown = JSON.parse(signalsJson);
+    if (isRow(parsed)) signals = parsed;
+  } catch { /* unobserved: score stays null */ }
+  const risk = computeRisk({
+    ...signals,
+    duplicate_identifier_other_seller:
+      duplicateSignal === 1 ? true
+        : duplicateSignal === 0 ? false : null,
+  });
   return jsonNoStore({
-    score, level, reasons, routes_to_review: level === 'high',
-    same_seller_photo_reuse: false,
+    score: risk ? risk.score : null,
+    level: risk ? risk.level : null,
+    reasons: risk ? risk.reasons : [],
+    routes_to_review: risk ? risk.routes_to_review : null,
+    // Backend preview summary carries same_seller_photo_
+    // reuse; workers includes it only when the photo gate
+    // observed it (attached media, resolved draft URLs, or
+    // an explicitly empty draft; otherwise key omitted,
+    // never a fabricated false).
+    ...(typeof signals.same_seller_photo_reuse === 'boolean'
+      ? { same_seller_photo_reuse:
+          signals.same_seller_photo_reuse }
+      : {}),
     price_percentile: percentile,
     disclosure: {
-      required: disclosureRequired, answered: declaration !== null,
+      required: disclosureRequired(category, subcategory, postType),
+      answered: declaration !== null,
       status: typeof declaration?.status === 'string'
         ? declaration.status : null,
     },
