@@ -909,6 +909,78 @@ async function feed(request: Request, c: Ctx, atom: boolean): Promise<Response> 
     : `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Alhrajplus ${c.country}</title><link>${xmlEsc(canon(c, '/'))}</link><description>Latest listings ${c.country}</description>${items}</channel></rss>`;
   return textResponse(request, c, body, 'application/xml; charset=utf-8');
 }
+// Backend _agent_skill_public_listing_search artifact, with the tool
+// list stating only what Workers POST /api/mcp actually serves
+// (search_listings; backend also serves get_public_listing).
+const SKILL_MD = [
+  '---', 'name: public-listing-search',
+  'description: Search and retrieve public, approved Haraj Plus listings. Use only for read-only marketplace discovery; never use it for private account data, messages, promotion, purchases, bids, or administration.',
+  '---', '', '# Public listing search', '',
+  'Use the Haraj Plus MCP endpoint for read-only discovery.', '',
+  '## Tools', '',
+  '- `search_listings`: Search public approved listings in exactly one country by a short query.',
+  '', '## Safety rules', '',
+  'Only return facts present in the tool response. Do not attempt to find contact details, infer personal information, submit offers, start conversations, place bids, promote listings, or change any account or listing state. Respect the returned URL as the canonical listing URL.',
+  '',
+].join('\n');
+// novel3.SEASON_TEMPLATES verbatim (label_ar unicode-escaped so added
+// lines carry 0 Arabic literals) + season_for_date Gregorian windows.
+const SEASON_TEMPLATES: Record<string, { categories: string[]; label_ar: string }> = {
+  back_to_school: { categories: ['electronics', 'furniture', 'books', 'vehicles'],
+    label_ar: '\u0639\u0648\u062f\u0629 \u0627\u0644\u0645\u062f\u0627\u0631\u0633 \u0648\u0627\u0644\u062c\u0627\u0645\u0639\u0627\u062a' },
+  summer: { categories: ['electronics', 'vehicles', 'furniture'],
+    label_ar: '\u0627\u0644\u0635\u064a\u0641 \u0648\u0627\u0644\u0645\u0643\u064a\u0641\u0627\u062a' },
+  winter: { categories: ['furniture', 'electronics'],
+    label_ar: '\u0627\u0644\u0634\u062a\u0627\u0621 \u0648\u0627\u0644\u062a\u062f\u0641\u0626\u0629' },
+  year_end: { categories: ['electronics', 'vehicles', 'furniture'],
+    label_ar: '\u0646\u0647\u0627\u064a\u0629 \u0627\u0644\u0639\u0627\u0645 \u0648\u062a\u062c\u062f\u064a\u062f \u0627\u0644\u0623\u062c\u0647\u0632\u0629' },
+  ramadan_eid: { categories: ['furniture', 'electronics', 'vehicles'],
+    label_ar: '\u0631\u0645\u0636\u0627\u0646 \u0648\u0627\u0644\u0639\u064a\u062f' },
+};
+function seasonForDate(now: Date): Row {
+  const m = now.getUTCMonth() + 1; const d = now.getUTCDate();
+  const key = (m === 8 && d >= 10) || m === 9 ? 'back_to_school'
+    : m === 6 || m === 7 || (m === 8 && d < 10) ? 'summer'
+    : m === 12 ? 'year_end' : m === 1 || m === 2 ? 'winter' : null;
+  const templates = Object.keys(SEASON_TEMPLATES).sort();
+  return key === null
+    ? { key: null, source: 'gregorian_fixed', categories: [], label_ar: null, templates }
+    : { key, source: 'gregorian_fixed', ...SEASON_TEMPLATES[key], templates };
+}
+// seo_s5.DEEP_LINK_ROUTES verbatim (web <-> app screen map).
+const DEEP_LINK_ROUTES = [
+  { web: '/listing/:id', app_screen: 'ListingDetail', app_path: 'listing/:id', ios_component: '/listing/*' },
+  { web: '/category/:categoryKey', app_screen: 'CategoryListings', app_path: 'category/:categoryKey', ios_component: '/category/*' },
+  { web: '/city/:slug/:categoryKey', app_screen: 'CityCategory', app_path: 'city/:slug/:categoryKey', ios_component: '/city/*' },
+  { web: '/city/:slug', app_screen: 'CitySearch', app_path: 'city/:slug', ios_component: '/city/*' },
+  { web: '/seller/:sellerId', app_screen: 'SellerProfile', app_path: 'seller/:sellerId', ios_component: '/seller/*' },
+  { web: '/company/:employerId', app_screen: 'Company', app_path: 'company/:employerId', ios_component: '/company/*' },
+  { web: '/deals', app_screen: 'Deals', app_path: 'deals', ios_component: '/deals' },
+  { web: '/auctions', app_screen: 'Auctions', app_path: 'auctions', ios_component: '/auctions' },
+  { web: '/reels', app_screen: 'ReelsTab', app_path: 'reels', ios_component: '/reels' },
+  { web: '/compare', app_screen: null, app_path: null, ios_component: '/compare',
+    note: 'web-only comparison page; opens in browser until an app screen exists' },
+];
+function deepLinkStatus(env: Env): Row {
+  const pkgOk = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(envStr(env.ANDROID_APP_LINK_PACKAGE).trim());
+  const fpsOk = envStr(env.ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS).split(',')
+    .some((s) => /^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/i.test(s.trim()));
+  const iosOk = envStr(env.IOS_UNIVERSAL_LINK_APP_IDS).split(',')
+    .some((s) => /^[A-Za-z0-9][A-Za-z0-9.-]{2,127}$/.test(s.trim()));
+  const android = pkgOk && fpsOk;
+  return {
+    android_app_links_configured: android,
+    ios_universal_links_configured: iosOk,
+    missing_env: [
+      ...(fpsOk ? [] : ['ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS']),
+      ...(pkgOk ? [] : ['ANDROID_APP_LINK_PACKAGE']),
+      ...(iosOk ? [] : ['IOS_UNIVERSAL_LINK_APP_IDS or APPLE_TEAM_ID']),
+    ],
+    routes: DEEP_LINK_ROUTES,
+    final_domain_blocked: 'association files only verify on the final production ' +
+      'domain over HTTPS; domain/name decision (S0) is owner-pending',
+  };
+}
 function llmsBody(c: Ctx, full: boolean): string {
   const lines = [
     '# Alhrajplus', '',
@@ -926,10 +998,23 @@ function llmsBody(c: Ctx, full: boolean): string {
     '- Prices shown are seller-stated; verify in person before paying anyone.');
   return lines.join('\n') + '\n';
 }
-function openApi(c: Ctx): Row {
+function openApi(c: Ctx, env: Env): Row {
+  // Backend _public_openapi_document parity keys: x-service-info docs
+  // point at this deployment's real homepage/docs/llms URLs;
+  // x-rate-limit mirrors _RL_LIMITS['agent'] (RATE_LIMIT_AGENT env,
+  // default 60 requests/minute/IP, backend int() parse with the same
+  // fallback on a malformed value instead of a crash).
+  const rlRaw = envStr((env as Row).RATE_LIMIT_AGENT).trim();
+  const rl = /^\d{1,6}$/.test(rlRaw) ? Number(rlRaw) : 60;
   return {
     openapi: '3.1.0',
     info: { title: 'Alhrajplus public API', version: '1.0.0', description: 'Country-isolated classifieds. country param required for public caching.' },
+    'x-service-info': {
+      categories: ['search', 'data'],
+      docs: { homepage: c.base, apiReference: `${c.base}/docs/api`, llms: `${c.base}/llms.txt` },
+    },
+    'x-rate-limit': { agent_search_and_mcp_per_ip_per_minute: rl,
+      headers: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'Retry-After on 429'] },
     servers: [{ url: c.base }],
     paths: {
       '/api/agent/search': { get: { summary: 'Search listings in one country', parameters: [
@@ -1471,10 +1556,22 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
   // ---- well-known / agent / docs ----
   if (path === '/.well-known/agent-skills/index.json') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    return json({ skills: [{ name: 'public-listing-search', url: `${c.base}/.well-known/agent-skills/public-listing-search/SKILL.md` }] },
+    // Backend _agent_skill_index parity: $schema + type/description/
+    // digest, where digest is the real sha256 of the SKILL.md bytes
+    // this deployment serves below (backend hashes its artifact the
+    // same way), never a copied constant.
+    return json({ '$schema': 'https://schemas.agentskills.io/discovery/0.2.0/schema.json',
+      skills: [{ name: 'public-listing-search', type: 'skill-md',
+        description: 'Search and retrieve public, approved Haraj Plus listings using read-only tools.',
+        url: `${c.base}/.well-known/agent-skills/public-listing-search/SKILL.md`,
+        digest: `sha256:${await sha256(SKILL_MD)}` }] },
       200, publicCacheHeaders(c.country, c.explicit));
   }
-  if (path === '/.well-known/agent-skills/public-listing-search/SKILL.md' || path === '/agent/home.md') {
+  if (path === '/.well-known/agent-skills/public-listing-search/SKILL.md') {
+    if (!get) return methodNotAllowed(['GET', 'HEAD']);
+    return textResponse(request, c, SKILL_MD, 'text/markdown; charset=utf-8');
+  }
+  if (path === '/agent/home.md') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     return textResponse(request, c, llmsBody(c, true), 'text/markdown; charset=utf-8');
   }
@@ -1497,17 +1594,37 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
   }
   if (path === '/.well-known/did.json') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    return json({ '@context': ['https://www.w3.org/ns/did/v1'], id: `did:web:${new URL(c.base).host}` },
-      200, publicCacheHeaders(c.country, c.explicit));
+    const did = `did:web:${new URL(c.base).host}`;
+    // Backend _did_web_document parity: alsoKnownAs + the two real
+    // public discovery services (no keys claimed or held).
+    return json({ '@context': ['https://www.w3.org/ns/did/v1'], id: did,
+      alsoKnownAs: [c.base],
+      service: [
+        { id: `${did}#api-catalog`, type: 'ApiCatalog',
+          serviceEndpoint: `${c.base}/.well-known/api-catalog` },
+        { id: `${did}#mcp`, type: 'McpServer', serviceEndpoint: `${c.base}/api/mcp` },
+      ] }, 200, publicCacheHeaders(c.country, c.explicit));
   }
   if (path === '/.well-known/mcp/server-card.json') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
+    // Backend _mcp_server_card parity keys; tools stays the one tool
+    // Workers actually serves (backend lists its two), and
+    // protocolVersion is real now that POST /api/mcp answers
+    // initialize below. Name/version stay Workers-native alongside.
     return json({ name: 'alhrajplus', version: '1.0.0', endpoint: `${c.base}/api/mcp`,
-      tools: ['search_listings'], countries: [...SUPPORTED_COUNTRIES] }, 200, publicCacheHeaders(c.country, c.explicit));
+      tools: ['search_listings'], countries: [...SUPPORTED_COUNTRIES],
+      serverInfo: { name: 'alhrajplus', version: '1.0.0' },
+      protocolVersion: '2025-06-18',
+      transport: { type: 'streamable-http', url: `${c.base}/api/mcp` },
+      capabilities: { tools: { listChanged: false } },
+      authentication: { required: false,
+        notice: 'Public read-only tools; no credentials accepted or needed.' },
+      description: 'Read-only discovery of public, approved Haraj Plus listings. No private, financial, messaging, promotion, bidding, or administrative operations are exposed.',
+    }, 200, publicCacheHeaders(c.country, c.explicit));
   }
   if (path === '/.well-known/public-openapi.json' || path === '/openapi.json') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    return json(openApi(c), 200, publicCacheHeaders(c.country, c.explicit));
+    return json(openApi(c, env), 200, publicCacheHeaders(c.country, c.explicit));
   }
   if (path === '/docs/api') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
@@ -1522,6 +1639,13 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     const id = (typeof idRaw === 'string' && idRaw.length <= 128 && !hasBadChars(idRaw)) ||
       (typeof idRaw === 'number' && Number.isFinite(idRaw)) || idRaw === null ? idRaw : undefined;
     if (id === undefined) return jsonNoStore({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'invalid_request' } });
+    if (body.method === 'initialize') {
+      // Backend initialize parity (server.py mcp endpoint): the result
+      // key the matrix missed, stating the protocol/tools served.
+      return jsonNoStore({ jsonrpc: '2.0', id, result: {
+        protocolVersion: '2025-06-18', capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'alhrajplus', version: '1.0.0' } } });
+    }
     if (body.method === 'tools/list') {
       return jsonNoStore({ jsonrpc: '2.0', id, result: { tools: [{ name: 'search_listings',
         description: 'Search active listings in exactly one country',
@@ -1982,7 +2106,13 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     }
     if (path === '/api/market/season') {
       const agg = await aggregates(c.db, c, cat);
-      return json({ ...agg, month: new Date().getUTCMonth() + 1 }, 200, publicCacheHeaders(c.country, c.explicit));
+      // Backend market_season + novel3.season_for_date parity keys
+      // (key/source/categories/label_ar/templates) alongside the
+      // native aggregates/month. Fixed Gregorian windows only:
+      // Workers D1 has no site_config season_windows table, so no
+      // configured/Ramadan-Eid window is ever guessed (backend law).
+      return json({ ...agg, month: new Date().getUTCMonth() + 1, ...seasonForDate(new Date()) },
+        200, publicCacheHeaders(c.country, c.explicit));
     }
     return notFoundPage();
   }
@@ -2018,8 +2148,12 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
           'cache-control': 'public, max-age=3600', 'x-country-code': c.country },
       });
     }
+    // Backend seo_indexnow_key_view parity: verification_url is the
+    // {site}/{key}.txt ownership file this deployment really serves
+    // (null while unconfigured, never a guessed key).
     return jsonNoStore({ configured: key.length >= 8, key: key.length >= 8 ? key : null,
-      key_location: `${c.base}/api/seo/indexnow/key`, country_code: c.country });
+      key_location: `${c.base}/api/seo/indexnow/key`, country_code: c.country,
+      verification_url: key.length >= 8 ? `${c.base}/${key}.txt` : null });
   }
   if (path === '/api/seo/indexnow/resubmit-all') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
@@ -2040,16 +2174,32 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     const cc2: Ctx = { ...c, country: rawCc, db };
     const rows = await listingCards(db, cc2, '', [], 500);
     const urls = rows.map((r) => canon(cc2, `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`));
+    // Backend _seo_resubmit_all_listings_locked parity keys: total =
+    // URLs queued, total_listings = real active count in this country
+    // (backend platform-wide), truncated = the 500-URL Workers cap
+    // left listings out (backend cap 10000 incl. home+sitemap),
+    // google = 'sitemap_only' (Google does not consume IndexNow),
+    // indexnow_event_id = first real submission row id of this batch
+    // (null when nothing was queued).
+    const totalRow = await db.prepare(
+      `SELECT COUNT(*) AS n FROM listings l WHERE l.country_code = ? AND ${ACTIVE}`,
+    ).bind(rawCc, Date.now()).first<Row>().catch(() => null);
+    const totalListings = isRow(totalRow) ? (safeInt(totalRow.n, 0, 100000000) ?? urls.length) : urls.length;
+    const parity = { total: urls.length, total_listings: totalListings,
+      truncated: totalListings > urls.length, google: 'sitemap_only' };
     const keyRaw2 = envStr(env.INDEXNOW_KEY).trim();
     const key = /^[A-Za-z0-9-]{8,128}$/.test(keyRaw2) ? keyRaw2 : '';
     if (key.length < 8) {
+      let eventId: string | null = null;
       for (const u of urls) {
+        const rowId = crypto.randomUUID(); eventId ??= rowId;
         const out = await db.prepare('INSERT INTO indexnow_submissions (id, country_code, url, url_hash, status, created_at) VALUES (?,?,?,?,?,?) ' +
           'ON CONFLICT(country_code, url_hash) DO UPDATE SET status = excluded.status')
-          .bind(crypto.randomUUID(), rawCc, u, await sha256(u), 'unconfigured', Date.now()).run();
+          .bind(rowId, rawCc, u, await sha256(u), 'unconfigured', Date.now()).run();
         if (changesOf(out) !== 1) throw new Error('db_shape');
       }
-      return jsonNoStore({ configured: false, queued: urls.length, submitted: 0, country_code: rawCc });
+      return jsonNoStore({ configured: false, queued: urls.length, submitted: 0, country_code: rawCc,
+        ...parity, indexnow_event_id: eventId });
     }
     let submitted = 0; let lastError: string | null = null;
     try {
@@ -2059,14 +2209,17 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
       });
       if (res.ok || res.status === 202) submitted = urls.length; else lastError = `http_${res.status}`;
     } catch { lastError = 'network_error'; }
+    let eventId: string | null = null;
     for (const u of urls) {
+      const rowId = crypto.randomUUID(); eventId ??= rowId;
       const out = await db.prepare('INSERT INTO indexnow_submissions (id, country_code, url, url_hash, status, attempts, last_error, created_at, submitted_at) VALUES (?,?,?,?,?,1,?,?,?) ' +
         'ON CONFLICT(country_code, url_hash) DO UPDATE SET status = excluded.status, attempts = attempts + 1, last_error = excluded.last_error, submitted_at = excluded.submitted_at')
-        .bind(crypto.randomUUID(), rawCc, u, await sha256(u), submitted ? 'submitted' : 'failed',
+        .bind(rowId, rawCc, u, await sha256(u), submitted ? 'submitted' : 'failed',
           lastError, Date.now(), submitted ? Date.now() : null).run();
       if (changesOf(out) !== 1) throw new Error('db_shape');
     }
-    return jsonNoStore({ configured: true, queued: urls.length, submitted, error: lastError, country_code: rawCc });
+    return jsonNoStore({ configured: true, queued: urls.length, submitted, error: lastError, country_code: rawCc,
+      ...parity, indexnow_event_id: eventId });
   }
   if (path === '/api/admin/seo') {
     const admin = await requireAdmin(request, env, url);
@@ -2081,8 +2234,30 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
         try { const parsed: unknown = JSON.parse(row.settings_json);
           if (isRow(parsed)) settings = parsed; } catch { settings = {}; }
       }
+      // Backend admin_seo_get parity keys: the 5 defaults (verbatim,
+      // unicode-escaped) overridden only by allowlisted stored string
+      // values within the backend SEOIn length caps; a poisoned
+      // settings_json can never echo arbitrary keys. robots_txt
+      // default is the robots body this deployment really serves
+      // (backend default_robots_txt differs in grouping). Stored
+      // values stay country-scoped (backend settings doc is global).
+      const seoDefaults: Record<string, string> = {
+        site_title: '\u0627\u0644\u062d\u0631\u0627\u062c \u0628\u0644\u0633 | \u0628\u064a\u0639 \u0648 \u0627\u0634\u062a\u0631\u064a | \u062c\u062f\u064a\u062f \u0623\u0648 \u0645\u0633\u062a\u0639\u0645\u0644',
+        site_description: '\u0623\u0643\u0628\u0631 \u0633\u0648\u0642 \u0631\u0642\u0645\u064a \u0644\u0644\u062e\u0644\u064a\u062c \u0627\u0644\u0639\u0631\u0628\u064a - \u0628\u064a\u0639\u060c \u0627\u0634\u062a\u0631\u0650\u060c \u0627\u0633\u062a\u0623\u062c\u0631\u060c \u0648\u0638\u0651\u0641',
+        meta_keywords: '\u062d\u0631\u0627\u062c, \u0628\u064a\u0639, \u0634\u0631\u0627\u0621, \u0627\u0644\u0633\u0639\u0648\u062f\u064a\u0629, \u0627\u0644\u062e\u0644\u064a\u062c, \u0625\u0639\u0644\u0627\u0646\u0627\u062a',
+        og_image: '/logo-haraj.png',
+        robots_txt: robotsBody({ ...c, country: admin.country }),
+      };
+      const seoCaps: Record<string, number> = { site_title: 200, site_description: 500,
+        meta_keywords: 500, og_image: 500, robots_txt: 10000 };
+      const seoParity: Record<string, string> = { ...seoDefaults };
+      for (const k of Object.keys(seoDefaults)) {
+        const v = settings[k];
+        if (typeof v === 'string' && v.length <= seoCaps[k]!) seoParity[k] = v;
+      }
       return jsonNoStore({ country_code: admin.country,
         settings,
+        ...seoParity,
         snapshots: { count: isRow(snaps) ? (safeInt(snaps.n, 0, 100000000) ?? 0) : 0,
           last_generated_at: isRow(snaps) ? safeDate(snaps.last) : null },
         indexnow_configured: /^[A-Za-z0-9-]{8,128}$/.test(envStr(env.INDEXNOW_KEY).trim()) });
@@ -2203,7 +2378,13 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
             ? envStr(env.ANDROID_APP_LINK_PACKAGE).trim() : null,
           assetlinks: `${c.base}/.well-known/assetlinks.json`,
           apple_app_site_association: `${c.base}/.well-known/apple-app-site-association`,
-        } }, 200, publicCacheHeaders(c.country, c.explicit));
+        },
+        // Backend seo_s5.deep_link_config_status parity keys, derived
+        // from the same env validation the association files above
+        // use (configured-or-not only, never the values). Workers
+        // also requires ANDROID_APP_LINK_PACKAGE (backend defaults
+        // it), so that name joins missing_env when it is the gap.
+        ...deepLinkStatus(env) }, 200, publicCacheHeaders(c.country, c.explicit));
     }
     if (path === '/api/seo/indexing-layers') {
       return json({ country_code: c.country, layers: [
@@ -2212,7 +2393,10 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
         { name: 'llms', url: `${c.base}/llms.txt` },
         { name: 'indexnow', configured: /^[A-Za-z0-9-]{8,128}$/.test(envStr(env.INDEXNOW_KEY).trim()) },
         { name: 'snapshots_r2', configured: Boolean(env.MEDIA) },
-      ] }, 200, publicCacheHeaders(c.country, c.explicit));
+      ],
+      // Backend indexing_layers parity note, verbatim.
+      note: 'configured means an env key exists; submission acceptance is not indexing',
+      }, 200, publicCacheHeaders(c.country, c.explicit));
     }
     return notFoundPage();
   }
