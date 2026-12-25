@@ -33,6 +33,7 @@ import {
   requireActor,
   type Actor,
 } from './listings-routes.ts';
+import { publicBaseUrl } from './media.mjs';
 import {
   filterCountryRows,
   normalizeArabic,
@@ -1488,6 +1489,14 @@ async function publishDraft(
         // draft-publish path (and no score could derive).
         categoryId: nextCategory,
         attrs: { ...existingAttrs, ...attrs },
+        // Draft-publish photo observation (watch-0042):
+        // payload.images ride the same draft gate as create
+        // (#571) / risk-preview; absent -> [] -> attached
+        // media fallback inside the gate (edit law), so a
+        // title-only edit draft never fabricates all-false.
+        draftImages: payload.images ?? [],
+        draftMediaBase: publicBaseUrl(
+          env as unknown as Record<string, unknown>),
       });
     const editRiskFields = riskStorageFieldsForPublish(
       editRiskSignalsJson, editDuplicateSignal, now);
@@ -1596,8 +1605,15 @@ async function publishDraft(
         priceMinor: value.price_minor ?? null,
         percentileJson: createPercentileJson,
         categoryId: value.category_id!, attrs,
+        // Draft-publish create photo observation
+        // (watch-0042, backend create law server.py 14000):
+        // payload.images fingerprinted like #571 create,
+        // absent -> [] -> all-false derives; external/gone
+        // URLs stay unobserved, score null.
+        draftImages: payload.images ?? [],
+        draftMediaBase: publicBaseUrl(
+          env as unknown as Record<string, unknown>),
       });
-    // Create: photo signals unobserved, all-null by law.
     const createRiskFields = riskStorageFieldsForPublish(
       createRiskSignalsJson, createDuplicateSignal, now);
     publishRiskFields = createRiskFields;
