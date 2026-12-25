@@ -15,6 +15,40 @@ const textVal = (v) => {
     const s = v == null ? "" : String(v).trim();
     return s && !["other", "unknown"].includes(s.toLowerCase()) ? s : null;
 };
+// Listing fields are seller-controlled: a title containing "</script>"
+// must never break out of the JSON-LD block when Helmet renders to a
+// string (SSR/prerender), and U+2028/U+2029 stay escaped for parsers.
+const jsonLdText = (v) => JSON.stringify(v)
+    .replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+// Only http(s)/site-relative image URLs may reach og:image/schema;
+// javascript:/data:/protocol-relative values degrade to the fallback.
+const safeImageUrl = (v) => {
+    if (typeof v !== "string") return null;
+    const s = v.trim().slice(0, 2048);
+    if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return s;
+    if (/^\/(?!\/)[^\s"'<>]*$/.test(s)) return `${SITE}${s}`;
+    return null;
+};
+const safeImages = (v) => (Array.isArray(v)
+    ? [...new Set(v.map(safeImageUrl).filter(Boolean))].slice(0, 10) : []);
+const safeLangs = (v) => (Array.isArray(v)
+    ? [...new Set(v.filter((l) => typeof l === "string"
+        && Object.hasOwn(LANG_LOCALE, l)))] : []);
+const safeCoord = (v, min, max) => {
+    const n = typeof v === "number" || (typeof v === "string" && v.trim())
+        ? Number(v) : NaN;
+    return Number.isFinite(n) && n >= min && n <= max ? n : null;
+};
+const isoDate = (v) => {
+    if (typeof v !== "string" && typeof v !== "number") return null;
+    const ms = Date.parse(v);
+    return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : null;
+};
+// PageSEO paths are internal: absolute/protocol-relative/backslash
+// values would hijack the canonical to another origin.
+const safePath = (v) => (typeof v === "string"
+    && /^\/(?!\/)[^\s\\"'<>]*$/.test(v.trim()) ? v.trim().slice(0, 512) : "/");
 
 // Mirrors backend/seo_surfaces.py typed builders (jobs/cars/realestate);
 // fields are emitted only when the listing actually carries them — no
@@ -38,14 +72,20 @@ const SALARY_UNITS = {
  * Open Graph + Twitter cards for rich social sharing.
  */
 export function ListingSEO({ listing, language = "ar" }) {
-    if (!listing) return null;
-    const ref = listing.slug || listing.id;
+    if (!listing || typeof listing !== "object" || Array.isArray(listing)) return null;
+    const rawRef = typeof listing.slug === "string" && listing.slug.trim()
+        ? listing.slug.trim() : listing.id;
+    if (rawRef == null || String(rawRef).trim() === "") return null;
+    // Slug is seller-influenced: encode so ?/#/../ cannot rewrite the
+    // canonical path or inject query params.
+    const ref = encodeURIComponent(String(rawRef).trim().slice(0, 200));
     const baseUrl = `${SITE}/listing/${ref}`;
-    const effectiveLanguage = listing.seo_content_language || "ar";
+    const effectiveLanguage = safeLangs([listing.seo_content_language])[0] || "ar";
     const url = effectiveLanguage === "ar" ? baseUrl : `${baseUrl}?lang=${effectiveLanguage}`;
     // Honest price (Phase 4): a salary/rate/starting-bid/on-request price
     // is never advertised as a sale price in title or schema.
-    const cf = listing.custom_fields || {};
+    const cf = listing.custom_fields && typeof listing.custom_fields === "object"
+        && !Array.isArray(listing.custom_fields) ? listing.custom_fields : {};
     const priceMode = cf.price_mode || null;
     const category = String(listing.category || "").toLowerCase();
     const isJobOrService = category === "jobs" || category === "services";
@@ -54,15 +94,18 @@ export function ListingSEO({ listing, language = "ar" }) {
     const salePrice = !isJobOrService && !isAuction && priceMode !== "on_request"
         && listing.status === "active" && Number(listing.price) > 0
         ? Number(listing.price) : null;
-    const title = `${listing.title} ${salePrice ? `بسعر ${salePrice.toLocaleString("en-US")} ${currencyLabelFor(listing)}`.trimEnd() : ""} | ${listing.city || ""} - ${BRAND}`.slice(0, 200); // i18n-data: SEO title template
-    const description = (listing.description || listing.title).slice(0, 300);
-    const hasOwnImage = Boolean(listing.images?.[0]);
-    const image = listing.images?.[0] || `${SITE}/og-image.png`;
+    const listingTitle = textVal(listing.title) || BRAND;
+    const cityLabel = textVal(listing.city) || "";
+    const title = `${listingTitle} ${salePrice ? `بسعر ${salePrice.toLocaleString("en-US")} ${currencyLabelFor(listing)}`.trimEnd() : ""} | ${cityLabel} - ${BRAND}`.slice(0, 200); // i18n-data: SEO title template
+    const description = (textVal(listing.description) || listingTitle).slice(0, 300);
+    const images = safeImages(listing.images);
+    const hasOwnImage = images.length > 0;
+    const image = images[0] || `${SITE}/og-image.png`;
     const categoryLabel = listing.category_name || listing.category_label
         || listing.categoryLabel || listing.category || null;
-    const keywords = [...new Set([listing.title, categoryLabel, listing.city])].filter(Boolean).join(", ");
-    const availableLanguages = Array.isArray(listing.seo_available_languages) && listing.seo_available_languages.length
-        ? listing.seo_available_languages
+    const keywords = [...new Set([listingTitle, textVal(categoryLabel), cityLabel])].filter(Boolean).join(", ");
+    const availableLanguages = safeLangs(listing.seo_available_languages).length
+        ? safeLangs(listing.seo_available_languages)
         : ["ar"];
 
     // Lifecycle: anything not live (sold/expired/ended/paused/pending,
@@ -106,18 +149,18 @@ export function ListingSEO({ listing, language = "ar" }) {
                 ? (listing.status === "sold" ? "https://schema.org/SoldOut" : "https://schema.org/OutOfStock")
                 : "https://schema.org/InStock",
             ...(condition ? { "itemCondition": String(condition).toLowerCase() === "new" || String(condition).startsWith("جديد") ? "https://schema.org/NewCondition" : "https://schema.org/UsedCondition" } : {}), // i18n-data: legacy stored condition value
-            ...(listing.seller?.name ? { seller: { "@type": "Person", name: listing.seller.name } } : {}),
-            ...(listing.city ? { areaServed: { "@type": "Place", name: listing.city } } : {}),
+            ...(textVal(listing.seller?.name) ? { seller: { "@type": "Person", name: textVal(listing.seller.name).slice(0, 120) } } : {}),
+            ...(cityLabel ? { areaServed: { "@type": "Place", name: cityLabel } } : {}),
         };
     };
 
     const country = String(listing.country_code || "").toUpperCase();
     const address = () => {
-        if (!listing.city && !SUPPORTED_COUNTRIES.includes(country)) return null;
+        if (!cityLabel && !SUPPORTED_COUNTRIES.includes(country)) return null;
         return {
             "@type": "PostalAddress",
-            ...(listing.city ? { addressLocality: listing.city } : {}),
-            ...(listing.district ? { addressRegion: listing.district } : {}),
+            ...(cityLabel ? { addressLocality: cityLabel } : {}),
+            ...(textVal(listing.district) ? { addressRegion: textVal(listing.district).slice(0, 120) } : {}),
             ...(SUPPORTED_COUNTRIES.includes(country) ? { addressCountry: country } : {}),
         };
     };
@@ -128,7 +171,7 @@ export function ListingSEO({ listing, language = "ar" }) {
             "@context": "https://schema.org",
             "@type": "JobPosting",
             "@id": `${url}#job`,
-            "title": textVal(cf.job_title) || listing.title,
+            "title": textVal(cf.job_title) || listingTitle,
             "description": description,
             "url": url,
             "mainEntityOfPage": { "@type": "WebPage", "@id": url },
@@ -136,7 +179,7 @@ export function ListingSEO({ listing, language = "ar" }) {
         };
         const employer = textVal(cf.company_name) || textVal(listing.seller?.name);
         if (employer) schema.hiringOrganization = { "@type": "Organization", name: employer };
-        if (listing.created_at) schema.datePosted = String(listing.created_at).slice(0, 10);
+        if (isoDate(listing.created_at)) schema.datePosted = isoDate(listing.created_at);
         if (ended) {
             // Never advertise a future application deadline for an
             // ended job: clamp to the real end stamp, else omit.
@@ -146,10 +189,12 @@ export function ListingSEO({ listing, language = "ar" }) {
                 schema.validThrough = new Date(endMs).toISOString();
             }
         } else {
-            const validThrough = cf.application_deadline || listing.expires_at;
-            if (validThrough) schema.validThrough = String(validThrough).slice(0, 10);
+            const validThrough = isoDate(cf.application_deadline) || isoDate(listing.expires_at);
+            if (validThrough) schema.validThrough = validThrough;
         }
-        const employment = EMPLOYMENT_TYPES[String(cf.employment_type || "").trim()];
+        const employmentKey = String(cf.employment_type || "").trim();
+        const employment = Object.hasOwn(EMPLOYMENT_TYPES, employmentKey)
+            ? EMPLOYMENT_TYPES[employmentKey] : null;
         if (employment) schema.employmentType = employment;
         if (String(cf.workplace_type || "") === "remote") {
             schema.jobLocationType = "TELECOMMUTE";
@@ -162,10 +207,12 @@ export function ListingSEO({ listing, language = "ar" }) {
         const salaryMin = num(cf.salary_min);
         const salaryMax = num(cf.salary_max);
         if (salaryMin || salaryMax) {
-            const value = { "@type": "QuantitativeValue", unitText: SALARY_UNITS[String(cf.salary_period || "monthly")] || "MONTH" };
+            const unitKey = String(cf.salary_period || "monthly");
+            const value = { "@type": "QuantitativeValue", unitText: Object.hasOwn(SALARY_UNITS, unitKey) ? SALARY_UNITS[unitKey] : "MONTH" };
             if (salaryMin && salaryMax && salaryMin !== salaryMax) {
-                value.minValue = salaryMin;
-                value.maxValue = salaryMax;
+                // Inverted stored ranges must not emit min > max.
+                value.minValue = Math.min(salaryMin, salaryMax);
+                value.maxValue = Math.max(salaryMin, salaryMax);
             } else {
                 value.value = salaryMax || salaryMin;
             }
@@ -182,7 +229,7 @@ export function ListingSEO({ listing, language = "ar" }) {
             "@context": "https://schema.org",
             "@type": "Vehicle",
             "@id": `${url}#vehicle`,
-            "name": listing.title,
+            "name": listingTitle,
             "description": description,
             "url": url,
             "mainEntityOfPage": { "@type": "WebPage", "@id": url },
@@ -216,21 +263,23 @@ export function ListingSEO({ listing, language = "ar" }) {
         if (area) about.floorSize = { "@type": "QuantitativeValue", value: area, unitCode: "MTK" };
         const addr = address();
         if (addr) about.address = addr;
-        if (listing.lat != null && listing.lng != null) {
-            about.geo = { "@type": "GeoCoordinates", latitude: listing.lat, longitude: listing.lng };
+        const lat = safeCoord(listing.lat, -90, 90);
+        const lng = safeCoord(listing.lng, -180, 180);
+        if (lat != null && lng != null && !(lat === 0 && lng === 0)) {
+            about.geo = { "@type": "GeoCoordinates", latitude: lat, longitude: lng };
         }
         schema = {
             "@context": "https://schema.org",
             "@type": "RealEstateListing",
             "@id": `${url}#realestate`,
-            "name": listing.title,
+            "name": listingTitle,
             "description": description,
             "url": url,
             "mainEntityOfPage": { "@type": "WebPage", "@id": url },
             "inLanguage": effectiveLanguage,
             "about": about,
         };
-        if (listing.created_at) schema.datePosted = String(listing.created_at).slice(0, 10);
+        if (isoDate(listing.created_at)) schema.datePosted = isoDate(listing.created_at);
         const offer = buildOffer();
         if (offer) schema.offers = offer;
     } else {
@@ -238,7 +287,7 @@ export function ListingSEO({ listing, language = "ar" }) {
             "@context": "https://schema.org",
             "@id": `${url}#product`,
             "@type": "Product",
-            "name": listing.title,
+            "name": listingTitle,
             "description": description,
             "url": url,
             "mainEntityOfPage": { "@type": "WebPage", "@id": url },
@@ -251,8 +300,8 @@ export function ListingSEO({ listing, language = "ar" }) {
     }
     schema.isPartOf = { "@id": `${SITE}/#website` };
     schema.publisher = { "@id": `${SITE}/#organization` };
-    if (listing.images?.length) schema.image = listing.images;
-    if (categoryLabel) schema.category = categoryLabel;
+    if (images.length) schema.image = images;
+    if (textVal(categoryLabel)) schema.category = textVal(categoryLabel).slice(0, 120);
 
     const categoryItem = listing.category
         ? `${SITE}/category/${encodeURIComponent(listing.category)}${listing.country_code ? `?country_code=${encodeURIComponent(listing.country_code)}` : ""}`
@@ -262,8 +311,8 @@ export function ListingSEO({ listing, language = "ar" }) {
         "@type": "BreadcrumbList",
         "itemListElement": [
             { "@type": "ListItem", position: 1, name: BRAND, item: `${SITE}/` },
-            ...(categoryItem ? [{ "@type": "ListItem", position: 2, name: categoryLabel, item: categoryItem }] : []),
-            { "@type": "ListItem", position: categoryItem ? 3 : 2, name: listing.title, item: url },
+            ...(categoryItem ? [{ "@type": "ListItem", position: 2, name: textVal(categoryLabel) || category, item: categoryItem }] : []),
+            { "@type": "ListItem", position: categoryItem ? 3 : 2, name: listingTitle, item: url },
         ],
     };
 
@@ -303,7 +352,7 @@ export function ListingSEO({ listing, language = "ar" }) {
             <meta name="twitter:image" content={image} />
 
             {/* Typed + breadcrumb JSON-LD mirrors visible facts; it does not guarantee ranking or AI inclusion. */}
-            <script type="application/ld+json">{JSON.stringify([schema, breadcrumbSchema])}</script>
+            <script type="application/ld+json">{jsonLdText([schema, breadcrumbSchema])}</script>
         </Helmet>
     );
 }
@@ -314,37 +363,46 @@ export function ListingSEO({ listing, language = "ar" }) {
  * private/search surfaces that still want a title/canonical.
  */
 export function PageSEO({ title, description, keywords, path, image, noindex = false, lang = "ar", alternates, jsonLd }) {
-    const url = `${SITE}${path || "/"}`;
-    const fullTitle = title ? `${title} | ${BRAND}` : `${BRAND} | بيع، اشترِ، استأجر، وظّف`; // i18n-data: SEO title template
+    const url = `${SITE}${safePath(path)}`;
+    const safeTitle = textVal(title);
+    const safeDescription = textVal(description);
+    const safeKeywords = textVal(keywords);
+    const safeImage = safeImageUrl(image) || `${SITE}/og-image.png`;
+    const safeAlternates = (Array.isArray(alternates) ? alternates : [])
+        .filter((alt) => alt && typeof alt === "object"
+            && (alt.lang === "x-default" || safeLangs([alt.lang]).length)
+            && safePath(alt.path) !== "/")
+        .slice(0, 12);
+    const fullTitle = safeTitle ? `${safeTitle.slice(0, 180)} | ${BRAND}` : `${BRAND} | بيع، اشترِ، استأجر، وظّف`; // i18n-data: SEO title template
     return (
         <Helmet>
             <title>{fullTitle}</title>
             <meta name="title" content={fullTitle} />
-            {description && <meta name="description" content={description} />}
-            {keywords && <meta name="keywords" content={keywords} />}
+            {safeDescription && <meta name="description" content={safeDescription.slice(0, 300)} />}
+            {safeKeywords && <meta name="keywords" content={safeKeywords.slice(0, 300)} />}
             <meta name="robots" content={noindex ? "noindex, follow" : "index, follow, max-image-preview:large, max-snippet:-1"} />
             <link rel="canonical" href={url} />
-            {Array.isArray(alternates) && alternates.map((alt) => (
-                <link key={alt.lang} rel="alternate" hrefLang={alt.lang} href={`${SITE}${alt.path}`} />
+            {safeAlternates.map((alt) => (
+                <link key={alt.lang} rel="alternate" hrefLang={alt.lang} href={`${SITE}${safePath(alt.path)}`} />
             ))}
-            {Array.isArray(alternates) && alternates.length > 0
-                && !alternates.some((alt) => alt.lang === "x-default") && (
+            {safeAlternates.length > 0
+                && !safeAlternates.some((alt) => alt.lang === "x-default") && (
                 <link rel="alternate" hrefLang="x-default" href={url} />
             )}
             <meta property="og:type" content="website" />
             <meta property="og:url" content={url} />
             <meta property="og:title" content={fullTitle} />
-            {description && <meta property="og:description" content={description} />}
-            <meta property="og:image" content={image || `${SITE}/og-image.png`} />
+            {safeDescription && <meta property="og:description" content={safeDescription.slice(0, 300)} />}
+            <meta property="og:image" content={safeImage} />
             <meta property="og:image:alt" content={fullTitle} />
             <meta property="og:site_name" content={BRAND} />
             <meta property="og:locale" content={LANG_LOCALE[lang] || "ar_SA"} />
             <meta name="twitter:card" content="summary_large_image" />
             <meta name="twitter:title" content={fullTitle} />
-            {description && <meta name="twitter:description" content={description} />}
-            <meta name="twitter:image" content={image || `${SITE}/og-image.png`} />
+            {safeDescription && <meta name="twitter:description" content={safeDescription.slice(0, 300)} />}
+            <meta name="twitter:image" content={safeImage} />
             <meta name="twitter:image:alt" content={fullTitle} />
-            {jsonLd && <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>}
+            {jsonLd && typeof jsonLd === "object" && <script type="application/ld+json">{jsonLdText(jsonLd)}</script>}
         </Helmet>
     );
 }

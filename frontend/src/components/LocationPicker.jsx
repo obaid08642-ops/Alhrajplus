@@ -38,7 +38,11 @@ function normNode(raw, fallbackLevel) {
     const id = safeId(raw.id);
     if (!id) return null;
     const node = {};
+    let copied = 0;
     for (const [k, v] of Object.entries(raw)) {
+        if (copied >= 40) break;
+        if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+        copied += 1;
         if (typeof v === "string") node[k] = v.trim().slice(0, 200);
         else if (typeof v === "number" && Number.isFinite(v)) node[k] = v;
         else if (typeof v === "boolean" || v === null) node[k] = v;
@@ -83,7 +87,14 @@ function normPath(data, country) {
         seen.add(node.level); return true;
     });
 }
-const normQuery = (v) => safeText(v, 100);
+// Query text must keep a trailing space while typing: trimming every
+// keystroke glued multi-word searches into one token.
+// Strip controls/bidi marks, collapse runs, trim only the start; the
+// request layer trims before sending.
+const normQuery = (v) => (typeof v === "string"
+    ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+        .replace(/\s+/g, " ").replace(/^ /, "").slice(0, 100)
+    : "");
 
 function labelFor(country, level) {
     if (level === "adm1") {
@@ -115,6 +126,13 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
     const wrapRef = useRef(null);
 
     useEffect(() => {
+        if (!open) return undefined;
+        const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [open]);
+
+    useEffect(() => {
         const onDoc = (e) => {
             try {
                 if (wrapRef.current && e && !wrapRef.current.contains(e.target)) {
@@ -142,7 +160,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
             setFetchError(false);
             const params = { lang, country, limit: 500, level };
             if (parentId) params.parent_id = parentId;
-            if (q) params.q = q;
+            if (q.trim()) params.q = q.trim();
             try {
                 const res = await api.get("/locations/children", { params });
                 let data = normOptions(res?.data, 500, level);
@@ -175,6 +193,8 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                 <button
                     type="button"
                     disabled={disabled}
+                    aria-haspopup="listbox"
+                    aria-expanded={open}
                     onClick={() => setOpen((o) => !o)}
                     data-testid={`location-picker-${level}-trigger`}
                     className="flex-1 min-h-[48px] flex items-center justify-between gap-2 px-3 py-2.5 text-sm text-[var(--text)] outline-none font-arabic-body min-w-0 disabled:cursor-not-allowed"
@@ -213,11 +233,12 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                             maxLength={100}
                             onChange={(e) => setQ(normQuery(e?.target?.value))}
                             placeholder={tr("ابحث...")}
+                            aria-label={tr("ابحث...")}
                             data-testid={`location-picker-${level}-search`}
                             className="flex-1 min-h-[48px] bg-transparent outline-none text-sm font-arabic-body text-[var(--text)] placeholder:text-[var(--text-muted)]"
                         />
                         {q && (
-                            <button type="button" onClick={() => setQ("")} className="min-w-[48px] min-h-[48px] flex items-center justify-center p-1 rounded hover:bg-[var(--surface-elevated)]">
+                            <button type="button" aria-label={tr("مسح")} onClick={() => setQ("")} className="min-w-[48px] min-h-[48px] flex items-center justify-center p-1 rounded hover:bg-[var(--surface-elevated)]">
                                 <X className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                             </button>
                         )}
@@ -275,6 +296,7 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
     const [cityQ, setCityQ] = useState("");
     const [cityOptions, setCityOptions] = useState([]);
     const [cityLoading, setCityLoading] = useState(false);
+    const [cityError, setCityError] = useState(false);
     const [cascadeOpen, setCascadeOpen] = useState(false);
     let levels;
     try { levels = normLevels(levelsForCountry(country)); }
@@ -301,24 +323,26 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
     // across the whole country; picking fills ancestors from the
     // canonical path. The level cascade stays as correction UI.
     useEffect(() => {
-        if (!cityFirst || cityQ.length < 2) {
-            setCityOptions([]); setCityLoading(false);
+        if (!cityFirst || cityQ.trim().length < 2) {
+            setCityOptions([]); setCityLoading(false); setCityError(false);
             return undefined;
         }
         let cancelled = false;
         const timer = setTimeout(async () => {
-            setCityLoading(true);
+            setCityLoading(true); setCityError(false);
             try {
                 const { data } = await api.get("/locations/children", {
                     params: {
                         lang, country, limit: 30,
                         level: country === "EG" ? "adm2,adm3,city" : "adm2,adm3",
-                        q: cityQ,
+                        q: cityQ.trim(),
                     },
                 });
                 if (!cancelled) setCityOptions(normOptions(data, 30, "adm2"));
             } catch (_) {
-                if (!cancelled) setCityOptions([]);
+                // Network failure is not "no results": say so, like the
+                // cascade rows do, instead of silently emptying the list.
+                if (!cancelled) { setCityOptions([]); setCityError(true); }
             } finally {
                 if (!cancelled) setCityLoading(false);
             }
@@ -350,7 +374,12 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
             if (token === pickTokenRef.current && path.length) {
                 const fromPath = normSelection(
                     selectionFromPath(path), country, levels);
-                if (Object.keys(fromPath).length) emit(fromPath);
+                // Only adopt the canonical path when it still contains
+                // the node the user picked; a path missing that level
+                // would silently undo the pick.
+                if (fromPath[level] && fromPath[level].id === item.id) {
+                    emit(fromPath);
+                }
             }
         } catch (_) { /* local selection already applied */ }
         finally {
@@ -383,10 +412,12 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
                             aria-label={tr("ابحث عن المدينة أو الحي")}
                             className="w-full min-h-[48px] bg-[var(--surface-elevated)] rounded-xl ps-10 pe-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                     </div>
-                    {cityQ.length >= 2 && (
+                    {cityQ.trim().length >= 2 && (
                         <div data-testid="location-city-results" className="mt-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden max-h-56 overflow-y-auto">
                             {cityLoading ? (
                                 <div className="px-3 py-3 text-xs text-[var(--text-muted)] font-arabic-body">{tr("جاري التحميل...")}</div>
+                            ) : cityError ? (
+                                <div className="px-3 py-3 text-xs text-red-500 font-arabic-body">{tr("خطأ في الاتصال")}</div>
                             ) : cityOptions.length === 0 ? (
                                 <div className="px-3 py-3 text-xs text-[var(--text-muted)] font-arabic-body">{tr("لا توجد نتائج")}</div>
                             ) : cityOptions.map((it) => (

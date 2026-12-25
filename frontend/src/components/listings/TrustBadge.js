@@ -41,8 +41,10 @@ const TIER_ICON = {
 // functions, leaving Icon/label undefined), and a non-array or duplicated
 // `earned` must not crash (.filter on a string) or flood the card.
 const safeClassName = (v) => (typeof v === "string" ? v.slice(0, 200) : "");
+// open_reports is a negative signal, never an earned positive: it must
+// not render as a green "earned" chip next to verification criteria.
 const safeEarned = (v) => (Array.isArray(v)
-    ? [...new Set(v.filter((k) => typeof k === "string"
+    ? [...new Set(v.filter((k) => typeof k === "string" && k !== "open_reports"
         && Object.hasOwn(TRUST_CRITERION_LABELS, k)))].slice(0, 7)
     : []);
 
@@ -55,6 +57,8 @@ export default function TrustBadge({ trust, className = "" }) {
     return (
         <span
             data-testid={`trust-badge-${trust.tier}`}
+            role="img"
+            aria-label={tr(TRUST_TIER_LABELS[trust.tier])}
             title={tr("مستوى مبني على التوثيق والصفقات والتقييمات — التوثيق لا يعني ضمانًا")}
             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-black font-arabic ${TIER_STYLE[trust.tier]} ${safeClassName(className)}`}
         >
