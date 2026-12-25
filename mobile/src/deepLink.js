@@ -4,6 +4,14 @@
 //   harajplus://listing/{slug}               custom scheme
 //   harajplus://{cc}/listing/{slug}          custom scheme + country
 //   ... same for category/{key} and city/{slug}[/{categoryKey}]
+//   verify-email?token=...  (web VerifyEmailPage twin; token validated
+//     here and again in the screen, never logged or forwarded elsewhere)
+//   market/city/{city}/{category}            city-category report
+//   market/{category}/{brand}/{model}        model-country report
+//   city/{city}/market/{category}/{brand}/{model}  model-city report
+//     (the three web MarketReportPage routes; country prefix/query
+//     rules above apply unchanged, so a report link can never silently
+//     open under a different country than the one it names)
 // Country rules mirror the backend: an explicit supported {cc} prefix is
 // authoritative; ?country=/country_code=/cc= must agree with it or the
 // link is REJECTED (never silently opened in the wrong country); an
@@ -37,7 +45,7 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
 
   let country = null;
   if (segments.length >= 2 && /^[a-z]{2}$/i.test(segments[0]) &&
-      ["listing", "category", "city"].includes(segments[1])) {
+      ["listing", "category", "city", "verify-email", "market"].includes(segments[1])) {
     const cc = segments[0].toUpperCase();
     if (!SUPPORTED_COUNTRIES.includes(cc)) return { ok: false, reason: "country_unsupported" };
     country = cc;
@@ -60,7 +68,30 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
     country = queryCountries[0];
   }
 
-  const [kind, a, b] = segments;
+  const [kind, a, b, c, d, e] = segments;
+  if (kind === "verify-email" && segments.length === 1) {
+    const tokens = url.searchParams.getAll("token");
+    const token = tokens.length === 1 ? tokens[0].trim() : "";
+    if (!token || token.length > 4096 ||
+        /[\s\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/.test(token)) {
+      return { ok: false, reason: "token_invalid" };
+    }
+    return { ok: true, screen: "VerifyEmail", params: { token, country }, country };
+  }
+  const slug = (v) => (refOk(v) ? v.toLowerCase() : null);
+  if (kind === "market" && segments.length === 4 && a === "city" && slug(b) && slug(c)) {
+    return { ok: true, screen: "MarketReport", country,
+      params: { type: "city-category", cityId: slug(b), category: slug(c), country } };
+  }
+  if (kind === "market" && segments.length === 4 && a !== "city" && slug(a) && slug(b) && slug(c)) {
+    return { ok: true, screen: "MarketReport", country,
+      params: { type: "model-country", category: slug(a), brand: slug(b), model: slug(c), country } };
+  }
+  if (kind === "city" && segments.length === 6 && b === "market" &&
+      slug(a) && slug(c) && slug(d) && slug(e)) {
+    return { ok: true, screen: "MarketReport", country,
+      params: { type: "model-city", cityId: slug(a), category: slug(c), brand: slug(d), model: slug(e), country } };
+  }
   if (kind === "listing" && segments.length === 2 && refOk(a)) {
     return { ok: true, screen: "ListingDetail", params: { id: a, country }, country };
   }
