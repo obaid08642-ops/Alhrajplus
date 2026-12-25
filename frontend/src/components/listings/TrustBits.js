@@ -8,8 +8,8 @@ import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import useFocusTrap from "@/hooks/useFocusTrap";
 import {
-    DEFECT_LABELS, RISK_LEVEL_LABELS, RISK_REASON_LABELS,
-    SAFETY_TIP_LABELS, defectCodesFor, labelOf, percentileScopeKey,
+    DEFECT_LABELS, SAFETY_TIP_LABELS, defectCodesFor, labelOf,
+    percentileScopeKey, riskPreviewState,
 } from "@/lib/trust";
 
 // Batch 4 slice B trust UI. Honesty law throughout: seller-declared
@@ -252,13 +252,10 @@ export function RiskPreviewPanel({ draft, countryCode }) {
     }, [draftKey, countryCode, ready]);
 
     if (!result) return null;
-    const levelKey = labelOf(RISK_LEVEL_LABELS, result.level);
-    const reasons = normKeys(
-        (Array.isArray(result.reasons) ? result.reasons : [])
-            .slice(0, 100)
-            .map((r) => labelOf(RISK_REASON_LABELS,
-                isRecord(r) ? safeText(r.code, 64) : "")), 10);
-    const tone = result.level === "high"
+    const state = riskPreviewState(result);
+    if (!state) return null;
+    const { levelKey, reasons } = state;
+    const tone = state.scored && result.level === "high"
         ? "border-amber-500/50 bg-amber-500/5"
         : "border-[var(--border)] bg-[var(--surface)]";
     return (
@@ -269,14 +266,19 @@ export function RiskPreviewPanel({ draft, countryCode }) {
                 <span className="font-arabic font-bold text-sm text-[var(--text)]">
                     {tr("فحص الثقة قبل النشر")}
                 </span>
-                {levelKey && (
+                {levelKey ? (
                     <span data-testid="risk-level"
                         className="text-xs font-arabic font-bold text-[var(--text-muted)]">
                         {tr(levelKey)}
                     </span>
+                ) : (
+                    <span data-testid="risk-level-unknown"
+                        className="text-xs font-arabic font-bold text-[var(--text-muted)]">
+                        {tr("بانتظار الفحص")}
+                    </span>
                 )}
             </div>
-            {reasons.length > 0 ? (
+            {reasons.length > 0 && (
                 <ul className="space-y-1">
                     {reasons.map((key) => (
                         <li key={key}
@@ -286,12 +288,20 @@ export function RiskPreviewPanel({ draft, countryCode }) {
                         </li>
                     ))}
                 </ul>
-            ) : (
-                <p className="text-xs font-arabic-body text-[var(--text-muted)]">
+            )}
+            {state.clean && (
+                <p data-testid="risk-clean-note"
+                    className="text-[11px] font-arabic-body text-[var(--text-muted)]">
                     {tr("لا ملاحظات ثقة على إعلانك حتى الآن.")}
                 </p>
             )}
-            {result.routes_to_review === true && (
+            {state.unknown && (
+                <p data-testid="risk-unknown-note"
+                    className="text-[11px] font-arabic-body text-[var(--text-muted)]">
+                    {tr("لم يُنفذ فحص بعد")}
+                </p>
+            )}
+            {state.routesToReview && (
                 <p data-testid="risk-review-note"
                     className="text-xs font-arabic-body font-bold text-amber-700 dark:text-amber-300">
                     {tr("قد يحتاج إعلانك مراجعة يدوية قبل النشر — عدّل النقاط أعلاه لتسريع النشر. المراجعة ليست رفضًا.")}

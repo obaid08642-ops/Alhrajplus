@@ -240,7 +240,7 @@ test('seriousness: insufficient data is honest; appeal needs a real event', asyn
   assert.equal(res.status, 404);
 });
 
-test('risk-preview: contact info + missing disclosure route to review', async () => {
+test('risk-preview: empty draft derives observed score', async () => {
   const db = makeDb();
   const h = await mint('seller-eg', 'EG');
   const res = await call(db, '/api/listings/risk-preview',
@@ -250,9 +250,15 @@ test('risk-preview: contact info + missing disclosure route to review', async ()
     }) });
   assert.equal(res.status, 200);
   const data = await body(res);
-  const codes = data.reasons.map((r) => r.code);
-  assert.ok(codes.includes('contact_info_in_text'));
-  assert.ok(codes.includes('no_images'));
+  // watch-2227 parity: no divergent codes/weights; an empty
+  // draft observes photo signals false (backend fingerprints
+  // []), so the score derives -- missing car disclosure (15).
+  assert.equal(data.score, 15);
+  assert.equal(data.level, 'low');
+  assert.equal(data.routes_to_review, false);
+  assert.deepEqual(data.reasons.map((r) => r.code),
+    ['missing_defect_disclosure']);
+  assert.equal(data.same_seller_photo_reuse, false);
   assert.equal(data.disclosure.required, true);
   assert.equal(data.country_code, 'EG');
   const bad = await call(db, '/api/listings/risk-preview',

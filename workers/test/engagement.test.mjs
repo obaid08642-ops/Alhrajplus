@@ -1,12 +1,12 @@
 // Phase 2 slice A gate tests: favorites/hidden, comments/questions with
 // moderation + client dedupe, seller ratings aggregate, saved searches /
 // history / trending privacy, atomic deduped view/click counters.
-// Real SQLite + real migrations (0001..0005) + D1 shim, adversarial
+// Real SQLite + every real migration (sorted) + D1 shim, adversarial
 // country isolation (foreign favorite/comment/rate = 404, trending never
 // mixes countries), malformed inputs fail closed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { handleRequest } from '../src/index.ts';
 import { normalizeArabic } from '../src/logic.mjs';
@@ -70,13 +70,13 @@ function makeDb() {
   const db = new DatabaseSync(':memory:');
   currentDb = db;
   db.exec('PRAGMA foreign_keys = ON');
-  for (const file of [
-    '0001_core.sql',
-    '0002_country_isolation.sql',
-    '0002_mfa.sql',
-    '0004_phase2_listings.sql',
-    '0005_phase2_engagement.sql', '0012_gap_review.sql', '0026_locations_completeness.sql',
-  ]) {
+  // Every real migration, sorted (matrix-test pattern). The old
+  // hand-picked 7-migration list predated 0031 boost_rank (browse/
+  // detail SELECT l.boost_rank) and the detail-join tables, so the
+  // counters/hidden tests 500'd on browse/detail -- harness rot,
+  // not product behaviour (watch-2242 root-cause).
+  const migDir = new URL('../migrations/', import.meta.url);
+  for (const file of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
   const now = Date.now();

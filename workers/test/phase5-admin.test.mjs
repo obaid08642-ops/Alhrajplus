@@ -274,9 +274,15 @@ test('listings/reports/questions moderation + bulk-delete confirm + demo cleanup
   assert.equal((await call(db, '/api/admin/reports/r1/close', {
     method: 'POST', tok: mod, body: { reason: 'handled' },
   })).json.status, 'actioned');
-  assert.equal((await call(db, '/api/admin/listings/bulk-delete', {
+  const bulkPreview = await call(db, '/api/admin/listings/bulk-delete', {
     method: 'POST', tok: mod, body: { ids: ['l-real'], reason: 'spam wave' },
-  })).status, 400); // confirm required
+  });
+  assert.equal(bulkPreview.status, 200); // dry_run defaults true
+  assert.equal(bulkPreview.json.dry_run, true);
+  assert.equal(bulkPreview.json.matched, 1);
+  assert.equal(db.prepare(
+    "SELECT deleted_at FROM listings WHERE id = 'l-real'").get().deleted_at,
+    null);
   const bulk = await call(db, '/api/admin/listings/bulk-delete', {
     method: 'POST', tok: mod, body: { ids: ['l-real'], reason: 'spam wave', confirm: true },
   });
