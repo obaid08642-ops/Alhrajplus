@@ -19,7 +19,17 @@ import type { Env } from './env.ts';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import {
   clientCountryMismatch,
+  duplicateIdentifierSignalForPublish,
+  extractIdentifiersForPublish,
   isActor,
+  pricePercentileJsonForPublish,
+  moderationFlagsForListing,
+  notifyAdminsModerationFlagged,
+  riskHoldDecision,
+  riskSignalsJsonForPublish,
+  riskStorageFieldsForPublish,
+  riskSummaryForPublish,
+  storedIdentifiersForPublish,
   requireActor,
   type Actor,
 } from './listings-routes.ts';
@@ -1260,15 +1270,22 @@ async function publishDraft(
     attrs.defects_declaration = defects;
   }
   if (!jsonBounded(attrs, 262144)) return badPayload('attrs_invalid');
-  // Publish-time identifiers: only the last 4 persist, never the full
-  // IMEI/VIN (legacy contract §3).
+  // Publish-time identifiers: masked + hash records (0037), never
+  // the full IMEI/VIN; last-4 attrs kept for legacy readers. A
+  // supplied-but-invalid identifier fails the publish (422 law),
+  // it is never silently dropped to last-4.
+  const publishIdentifiers = await extractIdentifiersForPublish(
+    body, attrs);
+  if (publishIdentifiers.error) {
+    return fail(publishIdentifiers.error, 'identifier_invalid');
+  }
+  Object.assign(attrs, publishIdentifiers.attrs);
   if (typeof body.imei === 'string' && body.imei) {
     attrs.imei_last4 = body.imei.slice(-4);
   }
   if (typeof body.vin === 'string' && body.vin) {
     attrs.vin_last4 = body.vin.slice(-4);
   }
-  delete attrs.vin;
   delete attrs.imei;
 
   for (const field of ['price_minor', 'price']) {
@@ -1392,6 +1409,10 @@ async function publishDraft(
   }
 
   let listingId: string;
+  let publishRiskFields: { score: number | null;
+    level: string | null; reasonsJson: string | null } =
+    { score: null, level: null, reasonsJson: null };
+  let publishRiskSignalsJson: string | null = null;
   if (isEdit) {
     const existing = await loadListingCountry(actor, row.listing_id!);
     if (!existing || existing.seller_id !== actor.user.id) {
@@ -1432,6 +1453,54 @@ async function publishDraft(
     } catch { existingAttrs = {}; }
     const titleNorm: unknown = normalizeArabic(title);
     const descNorm: unknown = normalizeArabic(description);
+    // Percentile snapshot + duplicate signal follow the edit, same
+    // laws as listings edit (1857 gap: draft-publish read null).
+    const editPercentileJson = await pricePercentileJsonForPublish(
+      actor.db, {
+        country, categoryId: nextCategory, cityId: nextCity,
+        priceMinor: value.price_minor !== undefined
+          ? value.price_minor : existing.price_minor,
+        priceType: value.price_type ?? existing.price_type,
+        currencyCode: existing.currency_code,
+        excludeId: existing.id, now,
+      });
+    const editRecords = {
+      ...(await storedIdentifiersForPublish(
+        actor.db, existing.id, country)),
+      ...(publishIdentifiers.records ?? {}),
+    };
+    const editDuplicateSignal =
+      await duplicateIdentifierSignalForPublish(
+        actor.db, editRecords, {
+          country, sellerId: actor.user.id,
+          excludeId: existing.id,
+          subjectCreatedAt: existing.created_at,
+        });
+    const editRiskSignalsJson = await riskSignalsJsonForPublish(
+      actor.db, {
+        country, sellerId: actor.user.id, excludeId: existing.id,
+        title, description,
+        priceMinor: value.price_minor !== undefined
+          ? value.price_minor : existing.price_minor,
+        percentileJson: editPercentileJson,
+        // 1942 signature: without these the new-account and
+        // defect-disclosure signals stayed unobserved on the
+        // draft-publish path (and no score could derive).
+        categoryId: nextCategory,
+        attrs: { ...existingAttrs, ...attrs },
+      });
+    const editRiskFields = riskStorageFieldsForPublish(
+      editRiskSignalsJson, editDuplicateSignal, now);
+    publishRiskFields = editRiskFields;
+    publishRiskSignalsJson = editRiskSignalsJson;
+    const priorFlagsJson =
+      await moderationFlagsForListing(actor.db, existing.id);
+    const editDecision = riskHoldDecision({
+      existingStatus: existing.status,
+      nextStatus: statusAfterEdit(existing.status, changed),
+      existingFlagsJson: priorFlagsJson,
+      riskFields: editRiskFields,
+    });
     if (!boundedStr(titleNorm, 10000) || !boundedStr(descNorm, 10000)) {
       return fail(internalError(), 'normalize_malformed');
     }
@@ -1439,8 +1508,20 @@ async function publishDraft(
       'UPDATE listings SET title = ?, description = ?, title_norm = ?, ' +
       'desc_norm = ?, category_id = ?, city_id = ?, region_id = ?, ' +
       'district_id = ?, price_minor = ?, ' +
+      'price_updated_at = CASE WHEN price_minor IS NOT ? ' +
+      'THEN ? ELSE price_updated_at END, ' +
       'price_type = ?, condition = ?, attrs_json = ?, lat = ?, lng = ?, ' +
-      'contact_hidden = ?, show_phone = ?, status = ?, ' +
+      'contact_hidden = ?, show_phone = ?, ' +
+      'price_percentile_json = ?, ' +
+      'duplicate_identifier_other_seller = ?, ' +
+      'risk_signals_json = ?, ' +
+      'risk_score = ?, risk_level = ?, ' +
+      'risk_reasons_json = ?, risk_computed_at = ?, ' +
+      'moderation_flags_json = ?, ' +
+      (publishIdentifiers.records &&
+        Object.keys(publishIdentifiers.records).length
+        ? 'identifiers_json = ?, ' : '') +
+      'status = ?, ' +
       'version = version + 1, updated_at = ? WHERE id = ? ' +
       'AND country_code = ? AND seller_id = ? AND version = ? ' +
       'AND deleted_at IS NULL',
@@ -1448,6 +1529,8 @@ async function publishDraft(
       title, description, titleNorm, descNorm, nextCategory, nextCity,
       nextRegion, nextDistrict,
       value.price_minor !== undefined ? value.price_minor : existing.price_minor,
+      value.price_minor !== undefined ? value.price_minor : existing.price_minor,
+      now,
       value.price_type ?? existing.price_type,
       value.condition !== undefined ? value.condition : existing.condition,
       JSON.stringify({ ...existingAttrs, ...attrs }),
@@ -1455,12 +1538,30 @@ async function publishDraft(
       value.lng !== undefined ? value.lng : existing.lng,
       value.contact_hidden ?? existing.contact_hidden,
       value.show_phone ?? existing.show_phone,
-      statusAfterEdit(existing.status, changed), now, existing.id, country,
+      editPercentileJson, editDuplicateSignal, editRiskSignalsJson,
+      editRiskFields.score, editRiskFields.level,
+      editRiskFields.reasonsJson, editRiskFields.computedAt,
+      editDecision.flagsJson,
+      ...(publishIdentifiers.records &&
+        Object.keys(publishIdentifiers.records).length
+        ? [JSON.stringify({
+            ...(await storedIdentifiersForPublish(
+              actor.db, existing.id, country)),
+            ...publishIdentifiers.records,
+          })] : []),
+      editDecision.status, now, existing.id, country,
       actor.user.id, existing.version,
     ).run();
     if (changesOf(updated) === 0) {
       return fail(errorJson(409, 'version_conflict', 'version_conflict'),
         'version_conflict');
+    }
+    if (editDecision.status === 'pending_review') {
+      await notifyAdminsModerationFlagged(env, actor.db, {
+        country, listingId: existing.id, title,
+        flagsJson: editDecision.flagsJson,
+        priorFlagsJson,
+      });
     }
     listingId = existing.id;
   } else {
@@ -1473,6 +1574,39 @@ async function publishDraft(
         !boundedStr(titleNorm, 10000) || !boundedStr(descNorm, 10000)) {
       return fail(internalError(), 'normalize_malformed');
     }
+    const createPercentileJson = await pricePercentileJsonForPublish(
+      actor.db, {
+        country, categoryId: value.category_id!,
+        cityId: value.city_id!,
+        priceMinor: value.price_minor ?? null,
+        priceType: value.price_type ?? 'fixed',
+        currencyCode: countryRow.currency_code,
+        excludeId: null, now,
+      });
+    const createDuplicateSignal =
+      await duplicateIdentifierSignalForPublish(
+        actor.db, publishIdentifiers.records, {
+          country, sellerId: actor.user.id, excludeId: null,
+          subjectCreatedAt: null,
+        });
+    const createRiskSignalsJson = await riskSignalsJsonForPublish(
+      actor.db, {
+        country, sellerId: actor.user.id, excludeId: null,
+        title: value.title!, description: value.description ?? '',
+        priceMinor: value.price_minor ?? null,
+        percentileJson: createPercentileJson,
+        categoryId: value.category_id!, attrs,
+      });
+    // Create: photo signals unobserved, all-null by law.
+    const createRiskFields = riskStorageFieldsForPublish(
+      createRiskSignalsJson, createDuplicateSignal, now);
+    publishRiskFields = createRiskFields;
+    publishRiskSignalsJson = createRiskSignalsJson;
+    const createDecision = riskHoldDecision({
+      existingStatus: 'pending_review',
+      nextStatus: 'pending_review',
+      existingFlagsJson: null, riskFields: createRiskFields,
+    });
     const slugTokens = (tokens as string[]).slice(0, 8).join('-').slice(0, 60);
     const slug = (slugTokens ? `${slugTokens}-` : '') + listingId.slice(0, 8);
     const insertedListing = await actor.db.prepare(
@@ -1481,8 +1615,13 @@ async function publishDraft(
       'title_norm, desc_norm, ' +
       'price_minor, currency_code, price_type, condition, status, ' +
       'attrs_json, lat, lng, contact_hidden, show_phone, sort_at, ' +
-      'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' +
-      "?, ?, ?, ?, 'pending_review', ?, ?, ?, ?, ?, ?, ?, ?)",
+      'created_at, updated_at, price_updated_at, identifiers_json, ' +
+      'price_percentile_json, duplicate_identifier_other_seller, ' +
+      'risk_signals_json, risk_score, risk_level, ' +
+      'risk_reasons_json, risk_computed_at, ' +
+      'moderation_flags_json) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' +
+      "?, ?, ?, ?, 'pending_review', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ).bind(
       listingId, country, actor.user.id, value.category_id, value.city_id,
       regionId, value.district_id ?? null,
@@ -1492,10 +1631,23 @@ async function publishDraft(
       value.price_type ?? 'fixed', value.condition ?? null,
       JSON.stringify(attrs), value.lat ?? null, value.lng ?? null,
       value.contact_hidden ?? 0, value.show_phone ?? 1, now, now, now,
+      now,
+      publishIdentifiers.records &&
+        Object.keys(publishIdentifiers.records).length
+        ? JSON.stringify(publishIdentifiers.records) : null,
+      createPercentileJson, createDuplicateSignal,
+      createRiskSignalsJson,
+      createRiskFields.score, createRiskFields.level,
+      createRiskFields.reasonsJson, createRiskFields.computedAt,
+      createDecision.flagsJson,
     ).run();
     if (changesOf(insertedListing) === 0) {
       return fail(internalError(), 'listing_insert_failed');
     }
+    await notifyAdminsModerationFlagged(env, actor.db, {
+      country, listingId, title: value.title!,
+      flagsJson: createDecision.flagsJson, priorFlagsJson: null,
+    });
   }
 
   await actor.db.prepare(
@@ -1510,8 +1662,160 @@ async function publishDraft(
   const publicView: unknown = listing ? publicListing(listing) : null;
   return jsonNoStore({
     ok: true, already_published: false, listing_id: listingId,
-    listing: isPlainObj(publicView) ? publicView : null,
+    listing: isPlainObj(publicView)
+      ? { ...publicView,
+          risk_summary: riskSummaryForPublish(
+            publishRiskFields, publishRiskSignalsJson) }
+      : null,
   });
+}
+
+// --- Car-document expiry reminder sweep -------------------------------
+// Backend alert_dispatch.sweep_car_document_reminders ported to
+// D1: registration/inspection/insurance expiries in
+// user_cars.documents_json notify the owner at the 30-day and
+// 7-day thresholds and once when expired within the 30-day grace
+// window, once per (car, document, expiry, threshold) via the
+// dedupe_key car_doc:{car}:{document}:{expiry}:{threshold} plus
+// the document_reminders_sent_json stamp (0039). A renewed expiry
+// date re-arms every threshold. A document first seen inside the
+// 7-day window gets only the 7-day reminder. Country isolation:
+// only while the car country is still the owner's account
+// country; banned/suspended/deleted owners skipped. Backend
+// pref_key=None (entering the expiry is the opt-in), so the
+// workers category is transactional (cap-exempt). Pre-0039 D1
+// has no stamp store: the sweep reports zeros and sends nothing
+// rather than risking unstamped repeats.
+const CAR_DOCUMENT_KEYS = ['registration', 'inspection', 'insurance'];
+function carDocExpiryIso(entry: unknown): string | null {
+  const raw = isPlainObj(entry) ? entry.expiry : entry;
+  if (typeof raw !== 'string') return null;
+  const iso = raw.trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const parsed = Date.parse(`${iso}T00:00:00Z`);
+  if (Number.isNaN(parsed)) return null;
+  // Reject overflow dates (2026-02-31) Date.parse would roll over.
+  return new Date(parsed).toISOString().slice(0, 10) === iso
+    ? iso : null;
+}
+export async function sweepCarDocumentReminders(
+  env: Env, db: D1Database, now = Date.now(),
+): Promise<{ cars: number; sent: number; duplicates: number;
+  skipped: number }> {
+  const counts = { cars: 0, sent: 0, duplicates: 0, skipped: 0 };
+  const todayIso = new Date(now).toISOString().slice(0, 10);
+  const todayMs = Date.parse(`${todayIso}T00:00:00Z`);
+  const lo = new Date(todayMs - 30 * DAY_MS).toISOString().slice(0, 10);
+  const hi = new Date(todayMs + 30 * DAY_MS).toISOString().slice(0, 10);
+  let rows: Array<Record<string, unknown>> = [];
+  try {
+    const found = await db.prepare(
+      'SELECT c.id, c.country_code, c.user_id, c.brand, c.model, ' +
+      'c.year, c.documents_json, c.document_reminders_sent_json ' +
+      'FROM user_cars c JOIN users u ON u.id = c.user_id ' +
+      'WHERE c.deleted_at IS NULL ' +
+      'AND u.country_code = c.country_code ' +
+      "AND u.status = 'active' AND u.deleted_at IS NULL " +
+      'AND (' + CAR_DOCUMENT_KEYS.map((key) =>
+        `json_extract(c.documents_json, '$.${key}.expiry') ` +
+        'BETWEEN ? AND ?').join(' OR ') + ') ' +
+      'ORDER BY c.id ASC LIMIT 1000',
+    ).bind(lo, hi, lo, hi, lo, hi).all<Record<string, unknown>>();
+    rows = safeRows(found?.results);
+  } catch { return counts; }
+  counts.cars = rows.length;
+  const { notifyUser } = await import('./phase6-notifications.ts');
+  for (const car of rows) {
+    if (!isPlainObj(car) || cleanId(car.id) === null ||
+        cleanId(car.user_id) === null ||
+        typeof car.country_code !== 'string' ||
+        !COUNTRY_RE.test(car.country_code)) {
+      counts.skipped += 1;
+      continue;
+    }
+    let documents: Record<string, unknown> = {};
+    let sentRecord: Record<string, unknown> = {};
+    try {
+      const parsedDocs: unknown = JSON.parse(
+        typeof car.documents_json === 'string'
+          ? car.documents_json : '{}');
+      if (isPlainObj(parsedDocs)) documents = parsedDocs;
+      const parsedSent: unknown = JSON.parse(
+        typeof car.document_reminders_sent_json === 'string'
+          ? car.document_reminders_sent_json : '{}');
+      if (isPlainObj(parsedSent)) sentRecord = parsedSent;
+    } catch { /* corrupt JSON: no due reminder can be proven */ }
+    const due: Array<{ key: string; expiry: string;
+      threshold: string; daysLeft: number }> = [];
+    for (const key of CAR_DOCUMENT_KEYS) {
+      const expiry = carDocExpiryIso(documents[key]);
+      if (!expiry) continue;
+      const daysLeft = Math.round(
+        (Date.parse(`${expiry}T00:00:00Z`) - todayMs) / DAY_MS);
+      const threshold = daysLeft < 0
+        ? (daysLeft >= -30 ? 'expired' : null)
+        : daysLeft <= 7 ? '7' : daysLeft <= 30 ? '30' : null;
+      if (!threshold) continue;
+      const record = sentRecord[key];
+      if (isPlainObj(record) && record.expiry === expiry &&
+          Array.isArray(record.thresholds) &&
+          record.thresholds.includes(threshold)) continue;
+      due.push({ key, expiry, threshold, daysLeft });
+    }
+    if (!due.length) continue;
+    const carName = [car.brand, car.model, car.year]
+      .filter((v) => typeof v === 'string' || typeof v === 'number')
+      .join(' ').trim().slice(0, 80);
+    let changed = false;
+    for (const item of due) {
+      const template = item.threshold === 'expired'
+        ? 'car_document_expired' : 'car_document_expiring';
+      const result: unknown = await notifyUser(env, db, {
+        userId: car.user_id as string,
+        country: car.country_code,
+        kind: 'car_document_expiry',
+        category: 'transactional',
+        titleKey: `notifications.${template}.title`,
+        bodyKey: `notifications.${template}.body`,
+        params: {
+          car: carName, document: item.key,
+          days: Math.max(item.daysLeft, 0), expiry: item.expiry,
+          car_id: car.id, threshold: item.threshold,
+        },
+        deepLink: '/my-cars',
+        dedupeKey:
+          `car_doc:${car.id}:${item.key}:${item.expiry}:${item.threshold}`,
+      }).catch(() => null);
+      const status = isPlainObj(result) ? result.status : null;
+      if (status === 'sent') counts.sent += 1;
+      else if (status === 'duplicate') counts.duplicates += 1;
+      else { counts.skipped += 1; continue; }
+      // Stamp even on duplicate: the notification exists, so this
+      // threshold is done for this expiry date either way.
+      const prior = sentRecord[item.key];
+      const thresholds = isPlainObj(prior) &&
+          prior.expiry === item.expiry &&
+          Array.isArray(prior.thresholds)
+        ? prior.thresholds.filter(
+            (t): t is string => typeof t === 'string')
+        : [];
+      if (!thresholds.includes(item.threshold)) {
+        thresholds.push(item.threshold);
+      }
+      sentRecord[item.key] = { expiry: item.expiry, thresholds };
+      changed = true;
+    }
+    if (changed) {
+      try {
+        await db.prepare(
+          'UPDATE user_cars SET document_reminders_sent_json = ? ' +
+          'WHERE id = ? AND country_code = ? AND user_id = ?',
+        ).bind(JSON.stringify(sentRecord), car.id, car.country_code,
+          car.user_id).run();
+      } catch { /* dedupe_key still prevents a re-send */ }
+    }
+  }
+  return counts;
 }
 
 // --- Possession renewals / price-drop schedules ----------------------------

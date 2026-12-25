@@ -12,7 +12,10 @@
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { clampLimit, dbForCountry, filterCountryRows } from './logic.mjs';
-import { publicListing, type ListingDbRow } from './listings.mjs';
+import {
+  isOptionLabelKey, legacyValueAliasTarget, publicListing,
+  savedSearchMatches, type ListingDbRow,
+} from './listings.mjs';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
 import {
   LISTING_COLUMNS,
@@ -1384,6 +1387,12 @@ interface SavedSearchRow {
   q_norm: string; category_id: string | null; city_id: string | null;
   min_price_minor: number | null; max_price_minor: number | null;
   created_at: number; updated_at: number;
+  // Migration 0038 overlay; absent pre-0038 = enabled (backend
+  // SavedSearchIn default True, legacy missing counts as on).
+  alerts_enabled?: number | boolean | null;
+  // Migration 0039 overlay; absent pre-0039 = no custom filter
+  // was ever stored.
+  custom_fields?: Record<string, unknown>;
 }
 
 function savedSane(r: unknown, country: string, userId?: string): r is SavedSearchRow {
@@ -1407,9 +1416,56 @@ function publicSavedSearch(row: SavedSearchRow) {
     city_id: row.city_id,
     min_price_minor: row.min_price_minor,
     max_price_minor: row.max_price_minor,
+    alerts_enabled: row.alerts_enabled !== 0 &&
+      row.alerts_enabled !== false,
+    custom_fields: row.custom_fields ?? {},
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
+}
+
+// Optional 0038/0039 overlay: pre-0038 D1 has no opt-out store,
+// so every row reads enabled -- exactly the dispatch fallback;
+// pre-0039 has no custom_fields store, so every row reads {}.
+async function overlayAlertsEnabled(
+  db: D1Database, rows: SavedSearchRow[],
+): Promise<void> {
+  if (!rows.length) return;
+  const ids = rows.map((row) => row.id);
+  const marks = ids.map(() => '?').join(',');
+  let found: { results?: unknown[] } | null = null;
+  try {
+    found = await db.prepare(
+      'SELECT id, alerts_enabled, custom_fields_json ' +
+      `FROM saved_searches WHERE id IN (${marks})`,
+    ).bind(...ids).all<Record<string, unknown>>();
+  } catch {
+    try {
+      found = await db.prepare(
+        'SELECT id, alerts_enabled FROM saved_searches ' +
+        `WHERE id IN (${marks})`,
+      ).bind(...ids).all<Record<string, unknown>>();
+    } catch { /* pre-0038: enabled by default, no custom store */ }
+  }
+  if (!found) return;
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const row of found.results ?? []) {
+    if (isRow(row) && typeof row.id === 'string') byId.set(row.id, row);
+  }
+  for (const row of rows) {
+    const stored = byId.get(row.id);
+    if (!stored) continue;
+    row.alerts_enabled =
+      stored.alerts_enabled === 0 || stored.alerts_enabled === false
+        ? 0 : 1;
+    if (typeof stored.custom_fields_json === 'string' &&
+        stored.custom_fields_json.length <= 8192) {
+      try {
+        const parsed: unknown = JSON.parse(stored.custom_fields_json);
+        row.custom_fields = isRow(parsed) ? parsed : {};
+      } catch { row.custom_fields = {}; }
+    }
+  }
 }
 
 const SAVED_COLUMNS =
@@ -1428,6 +1484,13 @@ async function createSavedSearch(
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
   const mismatch = bodyCountryGuard(body, country);
   if (mismatch) return mismatch;
+  // Backend SavedSearchIn.alerts_enabled: bool, default True.
+  if (body.alerts_enabled !== undefined &&
+      typeof body.alerts_enabled !== 'boolean') {
+    return errorJson(400, 'alerts_enabled_invalid',
+      'alerts_enabled_invalid');
+  }
+  const alertsEnabled = body.alerts_enabled !== false;
   const { ok, errors, value } = validateSavedSearchInput(body);
   if (!ok || !value || !cleanText(value.name, 80) || !cleanText(value.q, 200) ||
       !cleanText(value.q_norm, 200) ||
@@ -1435,7 +1498,7 @@ async function createSavedSearch(
       !(value.city_id === null || cleanId(value.city_id)) ||
       !(value.min_price_minor === null || cleanInt(value.min_price_minor, 0, 1000000000000)) ||
       !(value.max_price_minor === null || cleanInt(value.max_price_minor, 0, 1000000000000)) ||
-      typeof value.signature !== 'string' || value.signature.length > 1000) {
+      typeof value.signature !== 'string' || value.signature.length > 8192) {
     return errorJson(400, 'validation_failed', 'validation_failed', { errors });
   }
   if (value.category_id !== null) {
@@ -1459,30 +1522,93 @@ async function createSavedSearch(
       return errorJson(400, 'city_not_in_country', 'city_not_in_country', { country });
     }
   }
+  const customToValidate = isRow(value.custom_fields)
+    ? value.custom_fields : {};
+  if (Object.keys(customToValidate).length &&
+      !(await customFieldsTaxonomyValid(actor.db, country,
+          value.category_id, customToValidate))) {
+    return errorJson(400, 'validation_failed', 'validation_failed',
+      { errors: ['custom_fields_invalid'] });
+  }
   const existing = await actor.db
     .prepare(`SELECT ${SAVED_COLUMNS} FROM saved_searches WHERE user_id = ? AND country_code = ? AND signature = ?`)
     .bind(actor.user.id, country, value.signature)
     .first<SavedSearchRow>();
   if (existing !== null && existing !== undefined) {
     if (!savedSane(existing, country, actor.user.id)) return internalError();
+    // Re-save updates the alert preference (backend save_search
+    // updates the existing row incl. alerts_enabled). The dedupe
+    // signature includes custom_fields, so a re-save here carries
+    // the same custom filter the row already stores.
+    let alertsStored = false;
+    if (body.alerts_enabled !== undefined) {
+      try {
+        await actor.db.prepare(
+          'UPDATE saved_searches SET alerts_enabled = ?, ' +
+          'updated_at = ? WHERE id = ? AND user_id = ? ' +
+          'AND country_code = ?',
+        ).bind(alertsEnabled ? 1 : 0, Date.now(), existing.id,
+          actor.user.id, country).run();
+        alertsStored = true;
+      } catch {
+        if (!alertsEnabled) {
+          return errorJson(503, 'alerts_unavailable',
+            'alerts_unavailable');
+        }
+      }
+    }
+    await overlayAlertsEnabled(actor.db, [existing]);
+    if (alertsStored) existing.alerts_enabled = alertsEnabled ? 1 : 0;
     return jsonNoStore({ ...publicSavedSearch(existing), deduped: true });
   }
   const now = Date.now();
   const id = crypto.randomUUID();
+  const customFields = value.custom_fields ?? {};
+  const hasCustom = Object.keys(customFields).length > 0;
   // Atomic per-user cap, same pattern as reveal/comment limits.
-  const inserted = await actor.db
-    .prepare(
-      'INSERT INTO saved_searches (id, user_id, country_code, name, q, q_norm, category_id, ' +
-        'city_id, min_price_minor, max_price_minor, signature, created_at, updated_at) ' +
-        'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ' +
-        '(SELECT COUNT(*) FROM saved_searches WHERE user_id = ?) < ?',
-    )
-    .bind(
-      id, actor.user.id, country, value.name, value.q, value.q_norm,
-      value.category_id, value.city_id, value.min_price_minor, value.max_price_minor,
-      value.signature, now, now, actor.user.id, SAVED_SEARCH_MAX_PER_USER,
-    )
-    .run();
+  const insertSaved = (alertsColumn: boolean, customColumn: boolean) =>
+    actor.db
+      .prepare(
+        'INSERT INTO saved_searches (id, user_id, country_code, name, q, q_norm, category_id, ' +
+          'city_id, min_price_minor, max_price_minor, signature, created_at, updated_at' +
+          (alertsColumn ? ', alerts_enabled' : '') +
+          (customColumn ? ', custom_fields_json' : '') + ') ' +
+          'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?' +
+          (alertsColumn ? ', ?' : '') + (customColumn ? ', ?' : '') +
+          ' WHERE ' +
+          '(SELECT COUNT(*) FROM saved_searches WHERE user_id = ?) < ?',
+      )
+      .bind(
+        id, actor.user.id, country, value.name, value.q, value.q_norm,
+        value.category_id, value.city_id, value.min_price_minor,
+        value.max_price_minor,
+        value.signature, now, now,
+        ...(alertsColumn ? [alertsEnabled ? 1 : 0] : []),
+        ...(customColumn ? [JSON.stringify(customFields)] : []),
+        actor.user.id, SAVED_SEARCH_MAX_PER_USER,
+      )
+      .run();
+  // Pre-0038/0039 D1 cannot store an opt-out / custom filter;
+  // never silently drop either -- fall back only when the value
+  // being dropped is the default (alerts on, no custom filter).
+  let inserted = null;
+  const attempts: Array<[boolean, boolean]> = [[true, true]];
+  if (!hasCustom) attempts.push([true, false]);
+  if (alertsEnabled) attempts.push([false, true]);
+  if (alertsEnabled && !hasCustom) attempts.push([false, false]);
+  for (const [alertsColumn, customColumn] of attempts) {
+    try {
+      inserted = await insertSaved(alertsColumn, customColumn);
+      break;
+    } catch { /* try the next pre-migration shape */ }
+  }
+  if (inserted === null) {
+    if (hasCustom) {
+      return errorJson(503, 'custom_fields_unavailable',
+        'custom_fields_unavailable');
+    }
+    return errorJson(503, 'alerts_unavailable', 'alerts_unavailable');
+  }
   const changes = metaChanges(inserted);
   if (changes === null || changes > 1) return internalError();
   if (changes === 0) {
@@ -1497,7 +1623,167 @@ async function createSavedSearch(
     .bind(id, actor.user.id, country)
     .first<SavedSearchRow>();
   if (!savedSane(row, country, actor.user.id) || row.id !== id) return internalError();
+  row.alerts_enabled = alertsEnabled ? 1 : 0;
+  row.custom_fields = customFields;
   return jsonNoStore(publicSavedSearch(row), 201);
+}
+
+// Taxonomy validation of saved-search custom_fields (backend
+// save_search -> build_custom_field_filters(custom_field_pairs)):
+// only filterable taxonomy fields, type-checked values, select
+// values accepted exactly as the backend builder accepts them:
+// a known option key, a legacy alias (auto-built label or
+// manual variant, generated table in legacy-value-aliases.mjs)
+// whose stable key is a known option, the value itself being
+// an OPTION_LABELS key, or an alias whose stable key is an
+// OPTION_LABELS key; seeded Arabic/English option labels also
+// stand (the seed-carried subset). Field definitions come from the
+// seeded categories.attrs_schema_json (seed generator field_
+// schema: key/type/filterable/options, already country-filtered,
+// so the backend country-scoped rejection is inherent). A
+// category with no seeded schema (unseeded D1) cannot be
+// validated against anything real, so shape-only validation
+// stands -- the same pre-migration fallback law as 0038/0039.
+// Backend raises 422; workers validation answers 400
+// validation_failed, as every other saved-search shape error.
+function taxonomyFieldDefs(schemaJson: unknown):
+    Array<Record<string, unknown>> {
+  if (typeof schemaJson !== 'string' ||
+      schemaJson.length > 262144) return [];
+  try {
+    const parsed: unknown = JSON.parse(schemaJson);
+    const fields = isRow(parsed) && Array.isArray(parsed.fields)
+      ? parsed.fields : [];
+    return fields.filter(isRow).slice(0, 400);
+  } catch { return []; }
+}
+async function customFieldsTaxonomyValid(
+  db: D1Database, country: string, categoryId: string | null,
+  custom: Record<string, unknown>,
+): Promise<boolean> {
+  const schemas: string[] = [];
+  try {
+    if (categoryId !== null) {
+      const cat: unknown = await db.prepare(
+        'SELECT parent_id, attrs_schema_json FROM categories ' +
+        'WHERE id = ? AND country_code = ?',
+      ).bind(categoryId, country).first();
+      if (!isRow(cat)) return true; // category check already ran
+      if (typeof cat.parent_id === 'string' && cat.parent_id) {
+        const parent: unknown = await db.prepare(
+          'SELECT attrs_schema_json FROM categories ' +
+          'WHERE id = ? AND country_code = ?',
+        ).bind(cat.parent_id, country).first();
+        if (isRow(parent) &&
+            typeof parent.attrs_schema_json === 'string') {
+          schemas.push(parent.attrs_schema_json);
+        }
+      } else if (typeof cat.attrs_schema_json === 'string') {
+        schemas.push(cat.attrs_schema_json);
+      }
+    } else {
+      const found = await db.prepare(
+        'SELECT attrs_schema_json FROM categories ' +
+        'WHERE country_code = ? AND parent_id IS NULL ' +
+        'AND is_active = 1 LIMIT 64',
+      ).bind(country).all<Record<string, unknown>>();
+      for (const row of (found?.results ?? [])) {
+        if (isRow(row) &&
+            typeof row.attrs_schema_json === 'string') {
+          schemas.push(row.attrs_schema_json);
+        }
+      }
+    }
+  } catch { return true; }
+  const defsByKey = new Map<string,
+    Array<Record<string, unknown>>>();
+  for (const schema of schemas) {
+    for (const def of taxonomyFieldDefs(schema)) {
+      if (def.filterable !== true ||
+          typeof def.key !== 'string') continue;
+      const list = defsByKey.get(def.key) ?? [];
+      list.push(def);
+      defsByKey.set(def.key, list);
+    }
+  }
+  if (!defsByKey.size) return true; // unseeded: shape-only law
+  const numeric = (v: unknown): boolean =>
+    (typeof v === 'number' && Number.isFinite(v)) ||
+    (typeof v === 'string' && v.trim() !== '' &&
+     Number.isFinite(Number(v)));
+  const isoDate = (v: unknown): boolean =>
+    typeof v === 'string' &&
+    /^\d{4}-\d{2}-\d{2}/.test(v.trim()) &&
+    !Number.isNaN(Date.parse(v.trim()));
+  const boolValue = (v: unknown): boolean =>
+    typeof v === 'boolean' ||
+    (typeof v === 'string' &&
+     ['true', 'false', '1', '0',
+      '\u0646\u0639\u0645', '\u0644\u0627']
+       .includes(v.trim().toLowerCase()));
+  for (const [key, wanted] of Object.entries(custom)) {
+    const defs = defsByKey.get(key);
+    if (!defs) return false; // unknown / non-filterable filter
+    const types = new Set(defs.map((d) => d.type));
+    const ftype = types.has('select') ? 'select'
+      : types.has('multi') ? 'multi'
+      : types.size === 1 && types.has('boolean') ? 'boolean'
+      : types.size === 1 && types.has('number') ? 'number'
+      : types.size === 1 && types.has('date') ? 'date'
+      : types.has('catalog') ? 'catalog' : 'text';
+    if (isRow(wanted)) { // {min, max} range: number/date only
+      if (ftype === 'number') {
+        if ((wanted.min !== undefined && !numeric(wanted.min)) ||
+            (wanted.max !== undefined && !numeric(wanted.max))) {
+          return false;
+        }
+      } else if (ftype === 'date') {
+        if ((wanted.min !== undefined && !isoDate(wanted.min)) ||
+            (wanted.max !== undefined && !isoDate(wanted.max))) {
+          return false;
+        }
+      } else return false;
+      continue;
+    }
+    const values = Array.isArray(wanted) ? wanted : [wanted];
+    if (ftype === 'number') {
+      if (!values.every(numeric)) return false;
+    } else if (ftype === 'date') {
+      if (!values.every(isoDate)) return false;
+    } else if (ftype === 'boolean') {
+      if (!values.every(boolValue)) return false;
+    } else if (ftype === 'select' || ftype === 'multi') {
+      const valid = new Set<string>();
+      for (const def of defs) {
+        for (const opt of (Array.isArray(def.options)
+            ? def.options : [])) {
+          if (!isRow(opt)) continue;
+          for (const label of [opt.key, opt.label_ar,
+              opt.label_en]) {
+            if (typeof label === 'string' && label) {
+              valid.add(label);
+            }
+          }
+        }
+      }
+      // build_custom_field_filters select/multi law: reject
+      // only when the value is not a valid option, its legacy
+      // alias target is not a valid option, and neither the
+      // value nor its target is an OPTION_LABELS key.
+      const accepted = (v: unknown): boolean => {
+        if (typeof v !== 'string') return false;
+        if (valid.has(v) || isOptionLabelKey(v)) return true;
+        const target = legacyValueAliasTarget(key, v);
+        return target !== null &&
+          (valid.has(String(target)) ||
+           (typeof target === 'string' &&
+            isOptionLabelKey(target)));
+      };
+      if (valid.size && !values.every(accepted)) return false;
+    }
+    // catalog / text: any bounded scalar (shape law already ran)
+  }
+  return true;
 }
 
 async function listSavedSearches(
@@ -1516,10 +1802,12 @@ async function listSavedSearches(
     .all<SavedSearchRow>();
   const results = rowsOf<SavedSearchRow>(all);
   if (results === null) return internalError();
+  const mine = filterCountryRows<SavedSearchRow>(
+    results, actor.user.country_code)
+    .filter((row) => savedSane(row, actor.user.country_code, actor.user.id));
+  await overlayAlertsEnabled(actor.db, mine);
   return jsonNoStore({
-    items: filterCountryRows<SavedSearchRow>(results, actor.user.country_code)
-      .filter((row) => savedSane(row, actor.user.country_code, actor.user.id))
-      .map(publicSavedSearch),
+    items: mine.map(publicSavedSearch),
     country: actor.user.country_code,
   });
 }
@@ -1529,8 +1817,10 @@ async function loadOwnSavedSearch(actor: Actor, id: string): Promise<SavedSearch
     .prepare(`SELECT ${SAVED_COLUMNS} FROM saved_searches WHERE id = ? AND user_id = ? AND country_code = ?`)
     .bind(id, actor.user.id, actor.user.country_code)
     .first<SavedSearchRow>();
-  return savedSane(row, actor.user.country_code, actor.user.id) && row.id === id
-    ? row : null;
+  if (!(savedSane(row, actor.user.country_code, actor.user.id) &&
+      row.id === id)) return null;
+  await overlayAlertsEnabled(actor.db, [row]);
+  return row;
 }
 
 async function deleteSavedSearch(
@@ -1592,15 +1882,27 @@ async function runSavedSearch(
   if (saved.city_id) { sql += ' AND l.city_id = ?'; binds.push(saved.city_id); }
   if (saved.min_price_minor !== null) { sql += ' AND l.price_minor >= ?'; binds.push(saved.min_price_minor); }
   if (saved.max_price_minor !== null) { sql += ' AND l.price_minor <= ?'; binds.push(saved.max_price_minor); }
+  // custom_fields has no SQL index shape in D1 (attrs_json), so
+  // the run filters in JS over a bounded newest-first scan
+  // (500 rows) with the same matcher dispatch uses; q/category/
+  // city/price already narrowed in SQL above.
+  const customFields = saved.custom_fields ?? {};
+  const hasCustom = Object.keys(customFields).length > 0;
   sql += ' ORDER BY l.sort_at DESC, l.id DESC LIMIT ?';
-  binds.push(limit);
+  binds.push(hasCustom ? Math.max(limit, 500) : limit);
   const all = await actor.db.prepare(sql).bind(...binds).all<ListingJoinRow>();
   const results = rowsOf<ListingJoinRow>(all);
   if (results === null) return internalError();
+  let rows = filterCountryRows<ListingJoinRow>(results, country)
+    .filter((row) => listingSane(row, country));
+  if (hasCustom) {
+    rows = rows.filter((row) => savedSearchMatches(
+      { custom_fields: customFields },
+      { attrs_json: row.attrs_json })).slice(0, limit);
+  }
   return jsonNoStore({
     saved_search: publicSavedSearch(saved),
-    items: filterCountryRows<ListingJoinRow>(results, country)
-      .filter((row) => listingSane(row, country)).map(publicListing),
+    items: rows.map(publicListing),
     country,
     limit,
   });

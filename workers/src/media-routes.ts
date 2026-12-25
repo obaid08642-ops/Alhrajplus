@@ -111,7 +111,7 @@ function dbFor(env: Env, country: string): D1Database | null {
   // but garbage per-country binding must fail closed, never fall back.
   return usableDb(dbForCountry(env, country));
 }
-function mediaBinding(env: Env, need: Array<'head' | 'delete' | 'list'>): R2Bucket | null {
+function mediaBinding(env: Env, need: Array<'head' | 'delete' | 'list' | 'get'>): R2Bucket | null {
   const binding = (env as { MEDIA?: unknown }).MEDIA;
   if (!isPlain(binding)) return null;
   for (const m of need) {
@@ -638,11 +638,54 @@ async function completeUpload(request: Request, env: Env): Promise<Response> {
     ).bind(row.id, row.country_code).run(), 1);
     return errorJson(422, verdict.code, verdict.code);
   }
+  // Content fingerprint for duplicate-photo risk observation
+  // (0040): SHA-256 of the landed image bytes, read back from
+  // R2 here because the presigned flow means bytes never
+  // transit the Worker at intent time. Fail-open exactly like
+  // backend _media_fingerprints url_only: a binding without
+  // get, a failed/short read, or a digest failure leaves
+  // content_sha256 null = unobserved, never a fabricated hash,
+  // and never blocks the upload. Videos are not fingerprinted
+  // (backend duplicate-photo law is photos only); the hash is
+  // never selected into MEDIA_COLUMNS, so it cannot leak into
+  // mediaView or any public surface.
+  let contentSha256: string | null = null;
+  if (row.kind === 'image' &&
+      typeof (bucket as unknown as Record<string, unknown>).get ===
+        'function') {
+    try {
+      const obj: unknown = await bucket.get(row.r2_key);
+      if (isPlain(obj) && typeof obj.arrayBuffer === 'function') {
+        const bytes: unknown =
+          await (obj.arrayBuffer as () => Promise<unknown>)();
+        if (bytes instanceof ArrayBuffer &&
+            bytes.byteLength === row.size_bytes) {
+          const digest = await crypto.subtle.digest(
+            'SHA-256', bytes);
+          contentSha256 = [...new Uint8Array(digest)]
+            .map((b) => b.toString(16).padStart(2, '0')).join('');
+        }
+      }
+    } catch { contentSha256 = null; }
+  }
   const now = Date.now();
-  expectChanges(await db.prepare(
-    `UPDATE media_assets SET status = 'ready', etag = ?, thumb_etag = ?, completed_at = ?
-     WHERE id = ? AND country_code = ? AND status = 'uploading'`,
-  ).bind(main.ok ? main.etag : null, thumbEtag, now, row.id, row.country_code).run(), 1);
+  try {
+    expectChanges(await db.prepare(
+      `UPDATE media_assets SET status = 'ready', etag = ?, thumb_etag = ?, completed_at = ?, content_sha256 = ?
+       WHERE id = ? AND country_code = ? AND status = 'uploading'`,
+    ).bind(main.ok ? main.etag : null, thumbEtag, now,
+      contentSha256, row.id, row.country_code).run(), 1);
+  } catch (err) {
+    // Pre-0040 D1 has no hash column: complete the upload
+    // exactly as before (hash unobserved), never fail it.
+    if (!/no such column|has no column/i.test(
+      String((err as Error)?.message ?? err))) throw err;
+    expectChanges(await db.prepare(
+      `UPDATE media_assets SET status = 'ready', etag = ?, thumb_etag = ?, completed_at = ?
+       WHERE id = ? AND country_code = ? AND status = 'uploading'`,
+    ).bind(main.ok ? main.etag : null, thumbEtag, now,
+      row.id, row.country_code).run(), 1);
+  }
   const ready = validMediaRow(await loadMediaRaw(db, row.id));
   if (!ready || ready.id !== row.id || ready.status !== 'ready' ||
       ready.country_code !== row.country_code || ready.owner_id !== row.owner_id) {

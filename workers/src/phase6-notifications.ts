@@ -114,6 +114,9 @@ export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>>
   // i18n-data: 6-lang notification template table
   seller_demand: { ar: ['طلب بلا عرض في فئتك', 'بحث {count} مشترين عن «{term}» ولم يجدوا إعلانًا مطابقًا — انشر إعلانك ليصلوا إليك مباشرة'], en: ['Unmet demand in your category', '{count} buyers searched for “{term}” and found no matching listing — publish yours so they reach you directly'], ur: ['آپ کے زمرے میں غیر پوری طلب', '{count} خریداروں نے «{term}» تلاش کیا اور مماثل اشتہار نہ ملا — اپنا اشتہار شائع کریں تاکہ وہ براہ راست آپ تک پہنچیں'], hi: ['आपकी श्रेणी में अधूरी माँग', '{count} खरीदारों ने “{term}” खोजा और मिलता विज्ञापन नहीं मिला — अपना विज्ञापन प्रकाशित करें ताकि वे सीधे आप तक पहुँचें'], bn: ['আপনার বিভাগে অপূর্ণ চাহিদা', '{count} জন ক্রেতা «{term}» খুঁজেছেন কিন্তু মিল বিজ্ঞাপন পাননি — আপনার বিজ্ঞাপন প্রকাশ করুন যাতে তারা সরাসরি আপনার কাছে পৌঁছান'], fr: ['Demande non satisfaite dans votre catégorie', '{count} acheteurs ont cherché « {term} » sans trouver d’annonce correspondante — publiez la vôtre pour qu’ils vous joignent directement'] },
   price_drop_digest: PRICE_DROP_DIGEST_TEMPLATES,
+  // i18n-data: verbatim backend notification_i18n.py
+  // moderation_flagged (6 locales, {title}/{flags}).
+  moderation_flagged: { ar: ["🚩 إعلان بانتظار المراجعة", "تم احتجاز إعلان «{title}» — السبب: {flags}"], en: ["🚩 Listing awaiting review", "Listing “{title}” was held — reason: {flags}"], ur: ["🚩 اشتہار جائزے کا منتظر ہے", "اشتہار «{title}» روک دیا گیا — وجہ: {flags}"], hi: ["🚩 विज्ञापन समीक्षा की प्रतीक्षा में है", "विज्ञापन “{title}” रोका गया — कारण: {flags}"], bn: ["🚩 বিজ্ঞাপন পর্যালোচনার অপেক্ষায়", "বিজ্ঞাপন “{title}” আটকানো হয়েছে — কারণ: {flags}"], fr: ["🚩 Annonce en attente de révision", "L'annonce « {title} » a été retenue — raison : {flags}"] },
   broadcast: { ar: ['إعلان من المنصة', '{body}'], en: ['Platform announcement', '{body}'], ur: ['پلیٹ فارم کا اعلان', '{body}'], hi: ['प्लेटफ़ॉर्म घोषणा', '{body}'], bn: ['প্ল্যাটফর্ম ঘোষণা', '{body}'], fr: ['Annonce de la plateforme', '{body}'] },
 };
 
@@ -311,6 +314,9 @@ function validTs(v: unknown): number | null {
   return n !== null && n >= 0 && n <= 8_640_000_000_000_000 ? n : null;
 }
 const EXEMPT_CATEGORIES = new Set(['system', 'chat', 'call', 'offer', 'transactional']);
+// Backend _MUTE_EXEMPT_TYPES: a muted listing/kind must
+// never silence a moderation flag to an admin.
+const MUTE_EXEMPT_KINDS = new Set(['moderation_flagged']);
 function normalizeCategory(v: unknown): string | null {
   if (typeof v !== 'string') return null;
   const c = v.trim().toLowerCase();
@@ -472,7 +478,8 @@ export async function notifyUser(env: Env, db: D1Database, input: NotifyInput): 
       await recordDelivery(db, null, userId, country, 'inbox', 'skipped_pref');
       return { status: 'skipped_pref', id: null };
     }
-    if (await isMuted(db, userId, kind, params)) {
+    if (!MUTE_EXEMPT_KINDS.has(kind) &&
+        await isMuted(db, userId, kind, params)) {
       await recordDelivery(db, null, userId, country, 'inbox', 'skipped_mute');
       return { status: 'skipped_mute', id: null };
     }
