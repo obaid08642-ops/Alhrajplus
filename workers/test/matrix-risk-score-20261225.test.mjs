@@ -269,10 +269,11 @@ test('edit derives and stores score; admin-only exposure', async () => {
   assert.equal(cleanItem.routes_to_review, false);
 });
 
-test('create and partial-hash edit stay null, never fabricated', async () => {
+test('create derives, partial-hash edit stays null', async () => {
   const db = makeDb();
   const now = Date.now();
-  // Create: no media attached, photo signals unobserved.
+  // Create (watch-0027): absent images fingerprint []
+  // like backend create; clean score 0 stored, not null.
   const tok = await token('u-a');
   const created = await call(db, '/api/listings', {
     method: 'POST', tok,
@@ -286,10 +287,10 @@ test('create and partial-hash edit stay null, never fabricated', async () => {
     'SELECT risk_score, risk_level, risk_reasons_json, ' +
     'risk_computed_at FROM listings WHERE id = ?',
   ).get(created.json.id);
-  assert.deepEqual({ ...createdRow }, {
-    risk_score: null, risk_level: null,
-    risk_reasons_json: null, risk_computed_at: null,
-  });
+  assert.equal(createdRow.risk_score, 0);
+  assert.equal(createdRow.risk_level, 'low');
+  assert.equal(createdRow.risk_reasons_json, '[]');
+  assert.ok(Number.isInteger(createdRow.risk_computed_at));
   // Partial hash set on edit: still not derived.
   seedListing(db, 'lst-p', 'u-a', now - DAY);
   seedMedia(db, 'm-p1', 'u-a', 'lst-p', 'b'.repeat(64));
