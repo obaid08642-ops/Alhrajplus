@@ -532,19 +532,83 @@ async function countryOverview(request: Request, env: Env, url: URL): Promise<Re
   return jsonNoStore({ items, generated_at: Date.now() });
 }
 
+// Backend _group_counts shape: {value: count} object, null keys dropped.
+async function groupCounts(db: D1Database, sql: string, ...binds: unknown[]): Promise<Row> {
+  const { results } = await db.prepare(sql).bind(...binds).all<Row>();
+  const out: Row = {};
+  for (const r of safeRows(results)) {
+    if (boundedStr(r.k, 64) && r.k.length > 0 && typeof r.n === 'number' &&
+        Number.isSafeInteger(r.n) && r.n >= 0) out[r.k] = r.n;
+  }
+  return out;
+}
+function pct1(n: number, total: number): number | null {
+  return total ? Math.round((1000 * n) / total) / 10 : null;
+}
+function sumCounts(obj: Row): number {
+  return Object.values(obj).reduce((a: number, v) => a + (v as number), 0);
+}
+
 async function stats(ctx: Ctx): Promise<Response> {
   const now = Date.now();
   const base = await countryCounts(ctx.db, ctx.country, now);
-  const [newUsers7d, newListings7d, banned, moderators, admins] = await Promise.all([
+  const [newUsers7d, newListings7d, banned, moderators, admins,
+    openReports, messages24h, newUsers24h, adsActive, totals] = await Promise.all([
     count(ctx.db, 'SELECT COUNT(*) n FROM users WHERE country_code = ? AND created_at >= ?', ctx.country, now - 7 * DAY),
     count(ctx.db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND created_at >= ?', ctx.country, now - 7 * DAY),
     count(ctx.db, "SELECT COUNT(*) n FROM users WHERE country_code = ? AND status = 'banned'", ctx.country),
     count(ctx.db, "SELECT COUNT(*) n FROM users WHERE country_code = ? AND role = 'moderator' AND deleted_at IS NULL", ctx.country),
     count(ctx.db, "SELECT COUNT(*) n FROM users WHERE country_code = ? AND role = 'admin' AND deleted_at IS NULL", ctx.country),
+    // Backend admin_stats parity keys (country-scoped Workers mapping).
+    count(ctx.db, "SELECT COUNT(*) n FROM reports WHERE country_code = ? AND status = 'open'", ctx.country),
+    count(ctx.db, 'SELECT COUNT(*) n FROM messages WHERE country_code = ? AND created_at > ?', ctx.country, now - DAY),
+    count(ctx.db, 'SELECT COUNT(*) n FROM users WHERE country_code = ? AND created_at > ?', ctx.country, now - DAY),
+    count(ctx.db, 'SELECT COUNT(*) n FROM ads WHERE country_code = ? AND is_active = 1', ctx.country),
+    count(ctx.db, 'SELECT COALESCE(SUM(view_count),0) n FROM listings WHERE country_code = ? AND deleted_at IS NULL', ctx.country),
   ]);
+  const totalClicks = await count(ctx.db,
+    'SELECT COALESCE(SUM(click_count),0) n FROM listings WHERE country_code = ? AND deleted_at IS NULL', ctx.country);
+  const { results: topCats } = await ctx.db.prepare(
+    "SELECT category_id AS category, COUNT(*) AS count FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL " +
+    'GROUP BY category_id ORDER BY count DESC LIMIT 5',
+  ).bind(ctx.country).all<Row>();
+  const { results: topKw } = await ctx.db.prepare(
+    'SELECT q_norm AS q, count FROM search_terms WHERE country_code = ? ORDER BY count DESC LIMIT 5',
+  ).bind(ctx.country).all<Row>();
+  // Daily 7d (UTC days, backend admin_stats): users/listings created
+  // that day; views = view_count sum of listings created that day
+  // (the backend approximation, kept as-is).
+  const day0 = Math.floor(now / DAY) * DAY - 6 * DAY;
+  const dailyGroup = async (sql: string): Promise<Map<number, number>> => {
+    const { results } = await ctx.db.prepare(sql).bind(ctx.country, day0).all<Row>();
+    const map = new Map<number, number>();
+    for (const r of safeRows(results)) {
+      if (typeof r.d === 'number' && typeof r.n === 'number') map.set(r.d, r.n);
+    }
+    return map;
+  };
+  const [dailyUsers, dailyListings, dailyViews] = await Promise.all([
+    dailyGroup('SELECT CAST((created_at - ?2) / 86400000 AS INTEGER) AS d, COUNT(*) AS n FROM users WHERE country_code = ?1 AND created_at >= ?2 GROUP BY d'),
+    dailyGroup('SELECT CAST((created_at - ?2) / 86400000 AS INTEGER) AS d, COUNT(*) AS n FROM listings WHERE country_code = ?1 AND created_at >= ?2 GROUP BY d'),
+    dailyGroup('SELECT CAST((created_at - ?2) / 86400000 AS INTEGER) AS d, COALESCE(SUM(view_count),0) AS n FROM listings WHERE country_code = ?1 AND created_at >= ?2 GROUP BY d'),
+  ]);
+  const daily7d = Array.from({ length: 7 }, (_, i) => ({
+    date: new Date(day0 + i * DAY).toISOString().slice(0, 10),
+    users: dailyUsers.get(i) ?? 0,
+    listings: dailyListings.get(i) ?? 0,
+    views: dailyViews.get(i) ?? 0,
+  }));
   return jsonNoStore({
     ...base, new_users_7d: newUsers7d, new_listings_7d: newListings7d,
     users_banned: banned, team: { moderators, admins }, generated_at: now,
+    active_listings: base.listings_active,
+    pending_moderation: base.listings_pending,
+    open_reports: openReports, messages_24h: messages24h,
+    new_users_24h: newUsers24h, ads: adsActive,
+    total_views: totals, total_clicks: totalClicks,
+    top_categories: safeRows(topCats).filter((r) => boundedStr(r.category, 64) && r.category.length > 0),
+    top_keywords: safeRows(topKw).filter((r) => boundedStr(r.q, 200) && r.q.length > 0),
+    daily_7d: daily7d,
   });
 }
 
@@ -1598,10 +1662,101 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
     const resolved = statusRows
       .filter((r) => r.status === 'actioned' || r.status === 'dismissed')
       .reduce((a, r) => a + (r.n as number), 0);
-    return jsonNoStore({
+    const native: Row = {
       country: ctx.country, total, by_status: statusRows,
       by_reason: safeRows(byReason),
       resolution_rate: total ? Math.round((resolved / total) * 1000) / 1000 : null,
+    };
+    // Backend admin_reports_center / admin_funnel_report parity.
+    // Backend defaults: center days=14, funnel days=30, both clamped
+    // 1..90; Workers stays country-scoped (backend country optional).
+    const rawDays = decimalParam(url, 'days');
+    if (rawDays === 'invalid') return bad('days_invalid');
+    const days = Math.max(1, Math.min(90,
+      Math.floor(rawDays ?? (sub === 'center' ? 14 : 30))));
+    const since = Date.now() - days * DAY;
+    if (sub === 'funnel') {
+      const stepDefs: Array<[string, string]> = [
+        ['searches', 'search'], ['listing_views', 'listing_view'],
+        ['contact_seller', 'contact_seller'], ['chats_started', 'chat_started'],
+        ['favorites', 'favorite_added'],
+      ];
+      const steps: Row[] = [];
+      for (const [key, event] of stepDefs) {
+        steps.push({ key, count: await count(ctx.db,
+          'SELECT COUNT(*) n FROM analytics_events WHERE country_code = ? AND event_name = ? AND created_at >= ?',
+          ctx.country, event, since) });
+      }
+      steps.push({ key: 'offers', count: await count(ctx.db,
+        'SELECT COUNT(*) n FROM listing_offers WHERE country_code = ? AND created_at >= ?',
+        ctx.country, since) });
+      const baseCount = steps[0]!.count as number;
+      steps.forEach((step, i) => {
+        step.pct_of_searches = pct1(step.count as number, baseCount);
+        if (i) step.pct_of_previous = pct1(step.count as number, steps[i - 1]!.count as number);
+      });
+      return jsonNoStore({ ...native, country_code: ctx.country, days, steps });
+    }
+    const [byEvent, supportBy, buyBy, moderationBy, reportsBy, reportsTarget] =
+      await Promise.all([
+        groupCounts(ctx.db, 'SELECT event_name AS k, COUNT(*) n FROM analytics_events WHERE country_code = ? AND created_at >= ? GROUP BY event_name', ctx.country, since),
+        groupCounts(ctx.db, 'SELECT status AS k, COUNT(*) n FROM support_tickets WHERE country_code = ? GROUP BY status', ctx.country),
+        groupCounts(ctx.db, 'SELECT status AS k, COUNT(*) n FROM buy_requests WHERE country_code = ? GROUP BY status', ctx.country),
+        // Workers listing status -> backend moderation vocabulary.
+        groupCounts(ctx.db, "SELECT CASE WHEN status = 'pending_review' THEN 'pending' WHEN status = 'rejected' THEN 'rejected' ELSE 'approved' END AS k, COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL GROUP BY k", ctx.country),
+        groupCounts(ctx.db, 'SELECT status AS k, COUNT(*) n FROM reports WHERE country_code = ? GROUP BY status', ctx.country),
+        groupCounts(ctx.db, "SELECT target_type AS k, COUNT(*) n FROM reports WHERE country_code = ? AND status = 'open' GROUP BY target_type", ctx.country),
+      ]);
+    const { results: dailyRows } = await ctx.db.prepare(
+      "SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch') AS date, COUNT(*) AS events " +
+      'FROM analytics_events WHERE country_code = ? AND created_at >= ? GROUP BY date ORDER BY date ASC LIMIT 200',
+    ).bind(ctx.country, since).all<Row>();
+    const [msgTotal, msgPeriod, convTotal, notifSent, notifRead,
+      approvals, rejections, pendingQ, openQReports, newUsers, verified,
+      openReports] = await Promise.all([
+      count(ctx.db, 'SELECT COUNT(*) n FROM messages WHERE country_code = ?', ctx.country),
+      count(ctx.db, 'SELECT COUNT(*) n FROM messages WHERE country_code = ? AND created_at >= ?', ctx.country, since),
+      count(ctx.db, 'SELECT COUNT(*) n FROM conversations WHERE country_code = ?', ctx.country),
+      count(ctx.db, 'SELECT COUNT(*) n FROM notifications WHERE country_code = ?', ctx.country),
+      count(ctx.db, 'SELECT COUNT(*) n FROM notifications WHERE country_code = ? AND read_at IS NOT NULL', ctx.country),
+      count(ctx.db, "SELECT COUNT(*) n FROM audit_log WHERE country_code = ? AND action = 'admin.listings.approve' AND created_at >= ?", ctx.country, since),
+      count(ctx.db, "SELECT COUNT(*) n FROM audit_log WHERE country_code = ? AND action = 'admin.listings.reject' AND created_at >= ?", ctx.country, since),
+      count(ctx.db, "SELECT COUNT(*) n FROM listing_questions WHERE country_code = ? AND moderation_state = 'pending'", ctx.country),
+      count(ctx.db, "SELECT COUNT(*) n FROM reports WHERE country_code = ? AND status = 'open' AND target_type IN ('question','listing_question','listing_question_answer')", ctx.country),
+      count(ctx.db, 'SELECT COUNT(*) n FROM users WHERE country_code = ? AND created_at >= ?', ctx.country, since),
+      count(ctx.db, 'SELECT COUNT(*) n FROM users WHERE country_code = ? AND identity_verified_at IS NOT NULL AND deleted_at IS NULL', ctx.country),
+      count(ctx.db, "SELECT COUNT(*) n FROM reports WHERE country_code = ? AND status = 'open'", ctx.country),
+    ]);
+    return jsonNoStore({
+      ...native, country_code: ctx.country, days,
+      activity: {
+        by_event: byEvent,
+        daily: safeRows(dailyRows).filter((r) => boundedStr(r.date, 10)),
+        total_events: sumCounts(byEvent),
+      },
+      messaging: {
+        messages_total: msgTotal, messages_in_period: msgPeriod,
+        conversations_total: convTotal,
+      },
+      support: { by_status: supportBy, total: sumCounts(supportBy) },
+      buy_requests: { by_status: buyBy, total: sumCounts(buyBy) },
+      notifications: {
+        sent: notifSent, read: notifRead,
+        read_rate: notifSent ? Math.round((notifRead / notifSent) * 1000) / 10 : 0.0,
+      },
+      moderation: {
+        by_status: moderationBy,
+        approvals_in_period: approvals, rejections_in_period: rejections,
+      },
+      public_replies: {
+        pending_questions: pendingQ,
+        // Workers has no pending-answer moderation queue (answers
+        // publish directly), so the real queue depth is 0.
+        pending_answers: 0,
+        open_reports: openQReports,
+      },
+      reports: { open: openReports, by_status: reportsBy, by_target_type: reportsTarget },
+      users: { new_in_period: newUsers, verified },
     });
   }
   if (sub === 'search' || sub === 'keyword-evidence') {
@@ -1632,19 +1787,49 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
     return jsonNoStore(out);
   }
   if (sub === 'listing-quality') {
-    const [total, noDesc, noPrice, noPhoto] = await Promise.all([
-      count(ctx.db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL", ctx.country),
-      count(ctx.db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL AND length(trim(description)) < 20", ctx.country),
-      count(ctx.db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL AND price_minor IS NULL AND price_type = 'fixed'", ctx.country),
+    const active = "country_code = ? AND status = 'active' AND deleted_at IS NULL";
+    const [total, noDesc, noPrice, noPhoto, noImages, noPriceAll,
+      neverViewed, withVideo, stale] = await Promise.all([
+      count(ctx.db, `SELECT COUNT(*) n FROM listings WHERE ${active}`, ctx.country),
+      count(ctx.db, `SELECT COUNT(*) n FROM listings WHERE ${active} AND length(trim(description)) < 20`, ctx.country),
+      count(ctx.db, `SELECT COUNT(*) n FROM listings WHERE ${active} AND price_minor IS NULL AND price_type = 'fixed'`, ctx.country),
       count(ctx.db, "SELECT COUNT(*) n FROM listings l WHERE l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM media_assets m WHERE m.listing_id = l.id AND m.deleted_at IS NULL)", ctx.country),
+      // Backend admin_listing_quality_report parity keys.
+      count(ctx.db, "SELECT COUNT(*) n FROM listings l WHERE l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM media_assets m WHERE m.listing_id = l.id AND m.kind = 'image' AND m.deleted_at IS NULL)", ctx.country),
+      count(ctx.db, `SELECT COUNT(*) n FROM listings WHERE ${active} AND (price_minor IS NULL OR price_minor <= 0)`, ctx.country),
+      count(ctx.db, `SELECT COUNT(*) n FROM listings WHERE ${active} AND view_count <= 0`, ctx.country),
+      count(ctx.db, "SELECT COUNT(*) n FROM listings l WHERE l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL AND EXISTS (SELECT 1 FROM media_assets m WHERE m.listing_id = l.id AND m.kind = 'video' AND m.deleted_at IS NULL)", ctx.country),
+      count(ctx.db, `SELECT COUNT(*) n FROM listings WHERE ${active} AND created_at < ? AND view_count < 5`, ctx.country, Date.now() - 60 * DAY),
     ]);
     const { results: sample } = await ctx.db.prepare(
       "SELECT id, title, status, created_at FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL " +
       'AND (length(trim(description)) < 20 OR (price_minor IS NULL AND price_type = \'fixed\')) ORDER BY created_at DESC LIMIT 50',
     ).bind(ctx.country).all<Row>();
+    // avg_images over the newest-1000 active sample (backend scope).
+    const { results: imgSample } = await ctx.db.prepare(
+      'SELECT (SELECT COUNT(*) FROM media_assets m WHERE m.listing_id = l.id ' +
+      "AND m.kind = 'image' AND m.deleted_at IS NULL) AS c FROM listings l " +
+      "WHERE l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL " +
+      'ORDER BY l.created_at DESC LIMIT 1000',
+    ).bind(ctx.country).all<Row>();
+    const imgCounts = safeRows(imgSample)
+      .map((r) => r.c)
+      .filter((c): c is number => typeof c === 'number' && Number.isSafeInteger(c) && c >= 0);
     return jsonNoStore({
       country: ctx.country, active_total: total, short_description: noDesc,
       missing_price: noPrice, missing_photo: noPhoto, sample: safeRows(sample),
+      country_code: ctx.country, active_listings: total,
+      no_images: noImages, no_images_pct: pct1(noImages, total),
+      no_price: noPriceAll, no_price_pct: pct1(noPriceAll, total),
+      never_viewed: neverViewed, never_viewed_pct: pct1(neverViewed, total),
+      with_video: withVideo, with_video_pct: pct1(withVideo, total),
+      stale_60d_low_views: stale, stale_pct: pct1(stale, total),
+      avg_images: imgCounts.length
+        ? Math.round((imgCounts.reduce((a, c) => a + c, 0) / imgCounts.length) * 100) / 100
+        : null,
+      avg_images_sample_size: imgCounts.length,
+      avg_images_sample_truncated: total > imgCounts.length,
+      avg_images_scope: 'newest_1000_sample',
     });
   }
   return notFoundRow();
