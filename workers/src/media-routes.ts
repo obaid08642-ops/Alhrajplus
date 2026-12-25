@@ -740,17 +740,92 @@ async function deleteMedia(request: Request, env: Env, url: URL, id: string): Pr
 }
 
 // --- Storage status ----------------------------------------------------------------
+// --- Backend storage-status parity (matrix 2026-12-25) ----------------------
+// FastAPI GET /media/storage/status returns media_storage.py
+// StorageConfig.public_status(): mode/primary_provider/dual_folders/
+// providers{cloudinary,r2}. load_config() semantics are mirrored from
+// the same env names; a provider counts as configured only when its
+// Workers credentials are actually usable (Cloudinary: the signature
+// route's shape checks; R2: presign config + public base, matching
+// backend r2_configured). used_bytes is the backend *_USED_BYTES
+// baseline fallback -- Workers has no media_storage_usage counter
+// table, so no live total is invented.
+const STORAGE_FOLDERS = ['listings', 'stories', 'avatars', 'ads', 'chat', 'resumes'];
+function storageEnvText(env: Env, name: string): string {
+  const v = envRecord(env)[name];
+  return typeof v === 'string' ? v.trim() : '';
+}
+function storageEnvBytes(env: Env, names: string[]): number {
+  // Backend _env_int: first non-empty value, max(0, int(float(raw))),
+  // malformed degrades to 0 (unset), never a crash.
+  for (const name of names) {
+    const raw = storageEnvText(env, name);
+    if (!raw) continue;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0;
+  }
+  return 0;
+}
+function storageParity(env: Env, r2Configured: boolean): Record<string, unknown> {
+  const cloudName = storageEnvText(env, 'CLOUDINARY_CLOUD_NAME');
+  const cloudKey = storageEnvText(env, 'CLOUDINARY_API_KEY');
+  const cloudSecret = storageEnvText(env, 'CLOUDINARY_API_SECRET');
+  const cloudinaryConfigured =
+    /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(cloudName) &&
+    /^[A-Za-z0-9]{1,64}$/.test(cloudKey) &&
+    cloudSecret.length >= 8 && cloudSecret.length <= 256 &&
+    !/[\s\u0000-\u001f\u007f]/.test(cloudSecret);
+  const configured: Record<string, boolean> = {
+    cloudinary: cloudinaryConfigured, r2: r2Configured };
+  const configuredList = ['cloudinary', 'r2'].filter((p) => configured[p]);
+  let mode = storageEnvText(env, 'MEDIA_STORAGE_MODE').toLowerCase();
+  if (mode !== 'dual' && mode !== 'cloudinary' && mode !== 'r2') {
+    mode = configuredList.length === 2 ? 'dual'
+      : (configuredList[0] ?? 'cloudinary');
+  }
+  let primary = storageEnvText(env, 'MEDIA_PRIMARY_PROVIDER').toLowerCase();
+  if (primary !== 'cloudinary' && primary !== 'r2') primary = 'cloudinary';
+  const dualRaw = storageEnvText(env, 'MEDIA_DUAL_FOLDERS') ||
+    'listings,stories,avatars,ads';
+  const dualFolders = [...new Set(dualRaw.split(',').map((f) => f.trim())
+    .filter((f) => STORAGE_FOLDERS.includes(f)))].sort();
+  const providerInfo = (provider: string, quotaNames: string[],
+      usedName: string) => {
+    const quota = storageEnvBytes(env, quotaNames);
+    const used = storageEnvBytes(env, [usedName]);
+    return {
+      configured: configured[provider],
+      quota_bytes: quota || null,
+      used_bytes: used,
+      remaining_bytes: quota ? Math.max(0, quota - used) : null,
+    };
+  };
+  return {
+    mode,
+    primary_provider: primary,
+    dual_folders: dualFolders,
+    providers: {
+      cloudinary: providerInfo('cloudinary',
+        ['CLOUDINARY_QUOTA_BYTES', 'MEDIA_CLOUDINARY_QUOTA_BYTES'],
+        'CLOUDINARY_USED_BYTES'),
+      r2: providerInfo('r2',
+        ['R2_QUOTA_BYTES', 'MEDIA_R2_QUOTA_BYTES'], 'R2_USED_BYTES'),
+    },
+  };
+}
+
 async function storageStatus(request: Request, env: Env, url: URL): Promise<Response> {
   // An explicitly named country is validated even for guests: an
   // unsupported/conflicting country is a 400, never silently ignored.
   const explicitGuest = explicitQueryCountry(url);
   if ('error' in explicitGuest) return explicitGuest.error;
   const config = r2PresignConfig(envRecord(env));
+  const publicBaseConfigured = publicBaseUrl(envRecord(env)) !== null;
   const body: Record<string, unknown> = {
     configured: config.ok && mediaBinding(env, ['head', 'delete', 'list']) !== null,
     presign_configured: config.ok,
     binding_configured: mediaBinding(env, ['head', 'delete', 'list']) !== null,
-    public_base_configured: publicBaseUrl(envRecord(env)) !== null,
+    public_base_configured: publicBaseConfigured,
     provider: 'r2',
     caps: {
       image_max_bytes: MEDIA_CAPS.imageMaxBytes,
@@ -758,6 +833,7 @@ async function storageStatus(request: Request, env: Env, url: URL): Promise<Resp
       video_max_duration_ms: MEDIA_CAPS.videoMaxDurationMs,
       thumb_max_bytes: MEDIA_CAPS.thumbMaxBytes,
     },
+    ...storageParity(env, config.ok && publicBaseConfigured),
   };
   const auth = authShape(await authenticateRequest(request, env));
   if (auth === null || auth.state === 'unverifiable') {
@@ -1007,12 +1083,21 @@ async function cleanupLog(request: Request, env: Env, url: URL): Promise<Respons
   const parsed = rawLimit === null ? 50 : Number(rawLimit);
   if (parsed < 1) return errorJson(400, 'limit_invalid', 'limit_invalid');
   const limit = Math.min(parsed, 200);
+  // Backend admin_media_cleanup_log pagination: offset defaults 0 and
+  // clamps to 100000; malformed/duplicate offset is a strict 400 here,
+  // matching the existing limit handling.
+  const rawOffset = singleParam(url, 'offset');
+  if (rawOffset === 'duplicate' ||
+      (rawOffset !== null && !/^\d{1,10}$/.test(rawOffset))) {
+    return errorJson(400, 'offset_invalid', 'offset_invalid');
+  }
+  const offset = Math.min(rawOffset === null ? 0 : Number(rawOffset), 100000);
   const rows = allResults(await gate.db.prepare(
     `SELECT id, country_code, actor_id, action, dry_run, expired_intents, orphan_keys,
             deleted_objects, freed_bytes, created_at
      FROM media_cleanup_log WHERE country_code = ?
-     ORDER BY created_at DESC LIMIT ?`,
-  ).bind(gate.country, limit).all(), limit);
+     ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+  ).bind(gate.country, limit, offset).all(), limit);
   const items = rows.map((r) => {
     if (typeof r.id !== 'string' || !ID_RE.test(r.id) ||
         r.country_code !== gate.country ||
@@ -1031,7 +1116,20 @@ async function cleanupLog(request: Request, env: Env, url: URL): Promise<Respons
       created_at: r.created_at,
     };
   });
-  return jsonNoStore({ country_code: gate.country, items });
+  // Country-scoped total (per-country D1 behind the admin country
+  // gate); backend counted its single global collection.
+  const totalRow: unknown = await gate.db.prepare(
+    'SELECT COUNT(*) AS total FROM media_cleanup_log WHERE country_code = ?',
+  ).bind(gate.country).first();
+  if (!isPlain(totalRow) || !isInt(totalRow.total, 0, 1e12)) {
+    throw new Error('unexpected cleanup log total');
+  }
+  const total = totalRow.total;
+  return jsonNoStore({
+    country_code: gate.country, items,
+    count: items.length, total, limit, offset,
+    has_more: offset + items.length < total,
+  });
 }
 
 // --- OG image redirect ---------------------------------------------------------------
