@@ -66,11 +66,15 @@ test('OPTIONS: plain falls through, garbage preflight method 403, valid 204', as
 });
 
 test('HEAD health/discovery have empty bodies', async () => {
-  for (const path of ['/health', '/.well-known/openid-configuration', '/auth.md']) {
+  for (const path of ['/health', '/auth.md']) {
     const res = await handleRequest(req(path, { method: 'HEAD' }), {});
     assert.equal(res.status, 200, path);
     assert.equal(await res.text(), '', path);
   }
+  const oidcHead = await handleRequest(
+    req('/.well-known/openid-configuration', { method: 'HEAD' }), {});
+  assert.equal(oidcHead.status, 404); // legacy parity, body still empty
+  assert.equal(await oidcHead.text(), '');
 });
 
 test('discovery ignores garbage/credential PUBLIC_SITE_URL', async () => {
@@ -80,10 +84,10 @@ test('discovery ignores garbage/credential PUBLIC_SITE_URL', async () => {
     { PUBLIC_SITE_URL: 'http://app.example.com' },
   ]) {
     const res = await handleRequest(req('/.well-known/openid-configuration'), env);
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 404); // legacy parity: not an OIDC provider
     const body = await res.json();
     assert.ok(!JSON.stringify(body).includes('secret'));
-    assert.ok(!body.issuer || body.issuer === 'https://app.example.com');
+    assert.equal(body.error, 'openid_not_supported');
   }
 });
 

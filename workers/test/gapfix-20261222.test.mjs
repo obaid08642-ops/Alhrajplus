@@ -139,7 +139,8 @@ test('meta/catalog, well-known, kyc disabled shape, session honesty', async () =
   const links = await handleRequest(req('/.well-known/assetlinks.json'), env);
   assert.deepEqual(await links.json(), []);
   const oidc = await handleRequest(req('/.well-known/openid-configuration'), env);
-  assert.equal((await oidc.json()).registration_status, 'not_available');
+  assert.equal(oidc.status, 404); // legacy parity: not an OIDC provider
+  assert.equal((await oidc.json()).error, 'openid_not_supported');
   const reg = await handleRequest(post('/api/auth/register',
     { email: 'e@example.com', password: 'correct horse 9', country: 'EG' }), env);
   const { access_token } = await reg.json();

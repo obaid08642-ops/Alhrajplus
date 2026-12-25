@@ -746,6 +746,14 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
       discovery = json({ name: 'alhrajplus', ...(site ? { url: site } : {}), apis: [
         { name: 'public-listing-search', path: '/api/listings',
           auth: 'guest_browse_account_to_publish_or_contact' }] }, 200, cache);
+    } else if (pathname.endsWith('openid-configuration')) {
+      // Legacy parity: not an OIDC provider, so discovery must 404
+      // honestly instead of serving an OAuth stub that cannot complete.
+      discovery = json({ error: 'openid_not_supported',
+        notice: 'Haraj Plus does not issue OIDC/OAuth grants; ' +
+          'public discovery needs no credentials. See ' +
+          '/.well-known/oauth-authorization-server and /auth.md.' },
+        404, { 'cache-control': 'no-store' });
     } else if (pathname.endsWith('oauth-protected-resource')) {
       discovery = json({ ...(site ? { resource: site } : {}), authorization_servers: [],
         scopes_supported: [] }, 200, cache);

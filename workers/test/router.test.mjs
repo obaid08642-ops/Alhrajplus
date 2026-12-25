@@ -42,6 +42,9 @@ test('guest browse without DB binding is an honest empty stub page', async () =>
     limit: 5,
     total: null,
     next_cursor: null,
+    page: 1,
+    total_approx: true,
+    fuzzy: false,
     sort: 'newest',
     source: 'stub_no_db',
   });
