@@ -509,7 +509,117 @@ async function countryCounts(db: D1Database, country: string, now: number): Prom
 }
 
 async function overview(ctx: Ctx): Promise<Response> {
-  return jsonNoStore({ ...(await countryCounts(ctx.db, ctx.country, Date.now())), generated_at: Date.now() });
+  // Backend admin_overview parity (server.py 27685, stats 28018):
+  // kpis/daily_7d/top_categories/top_keywords/queues/recent_actions/
+  // security_indexes beside the native country counts. Country-scoped
+  // (backend platform-wide). Deviations: category is category_id and
+  // top_keywords q is q_norm (Workers has no slug/q_lower columns);
+  // queue created_at stays epoch ms; report listing_id/
+  // reported_user_id derive from target_type/target_id (D1 reports
+  // has no such columns); recent_actions read audit_log (backend
+  // admin_logs) with ip null (D1 stores only ip_hash, never echoed)
+  // and ts ISO from created_at; security_indexes counts the real
+  // migration-defined D1 indexes/tables in sqlite_master (no runtime
+  // ensure step exists in Workers, so attempted = ok = existing).
+  const now = Date.now();
+  const base = await countryCounts(ctx.db, ctx.country, now);
+  const [newUsers24h, messages24h, openReports, totalViews, totalClicks,
+    coinsIssued7d, coinsSpent7d, indexCount, tableCount] = await Promise.all([
+    count(ctx.db, 'SELECT COUNT(*) n FROM users WHERE country_code = ? AND created_at > ?', ctx.country, now - DAY),
+    count(ctx.db, 'SELECT COUNT(*) n FROM messages WHERE country_code = ? AND created_at > ?', ctx.country, now - DAY),
+    count(ctx.db, "SELECT COUNT(*) n FROM reports WHERE country_code = ? AND status = 'open'", ctx.country),
+    count(ctx.db, 'SELECT COALESCE(SUM(view_count),0) n FROM listings WHERE country_code = ? AND deleted_at IS NULL', ctx.country),
+    count(ctx.db, 'SELECT COALESCE(SUM(click_count),0) n FROM listings WHERE country_code = ? AND deleted_at IS NULL', ctx.country),
+    count(ctx.db, 'SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE country_code = ? AND delta > 0 AND created_at >= ?', ctx.country, now - 7 * DAY),
+    count(ctx.db, 'SELECT COALESCE(SUM(-delta),0) n FROM coins_ledger WHERE country_code = ? AND delta < 0 AND created_at >= ?', ctx.country, now - 7 * DAY),
+    count(ctx.db, "SELECT COUNT(*) n FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%'"),
+    count(ctx.db, "SELECT COUNT(*) n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"),
+  ]);
+  const { results: topCats } = await ctx.db.prepare(
+    "SELECT category_id AS category, COUNT(*) AS count FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL " +
+    'GROUP BY category_id ORDER BY count DESC LIMIT 5',
+  ).bind(ctx.country).all<Row>();
+  const { results: topKw } = await ctx.db.prepare(
+    'SELECT q_norm AS q, count FROM search_terms WHERE country_code = ? ORDER BY count DESC LIMIT 5',
+  ).bind(ctx.country).all<Row>();
+  const day0 = Math.floor(now / DAY) * DAY - 6 * DAY;
+  const dailyGroup = async (sql: string): Promise<Map<number, number>> => {
+    const { results } = await ctx.db.prepare(sql).bind(ctx.country, day0).all<Row>();
+    const map = new Map<number, number>();
+    for (const r of safeRows(results)) {
+      if (typeof r.d === 'number' && typeof r.n === 'number') map.set(r.d, r.n);
+    }
+    return map;
+  };
+  const [dailyUsers, dailyListings, dailyViews] = await Promise.all([
+    dailyGroup('SELECT CAST((created_at - ?2) / 86400000 AS INTEGER) AS d, COUNT(*) AS n FROM users WHERE country_code = ?1 AND created_at >= ?2 GROUP BY d'),
+    dailyGroup('SELECT CAST((created_at - ?2) / 86400000 AS INTEGER) AS d, COUNT(*) AS n FROM listings WHERE country_code = ?1 AND created_at >= ?2 GROUP BY d'),
+    dailyGroup('SELECT CAST((created_at - ?2) / 86400000 AS INTEGER) AS d, COALESCE(SUM(view_count),0) AS n FROM listings WHERE country_code = ?1 AND created_at >= ?2 GROUP BY d'),
+  ]);
+  const daily7d = Array.from({ length: 7 }, (_, i) => ({
+    date: new Date(day0 + i * DAY).toISOString().slice(0, 10),
+    users: dailyUsers.get(i) ?? 0,
+    listings: dailyListings.get(i) ?? 0,
+    views: dailyViews.get(i) ?? 0,
+  }));
+  const { results: pendingRows } = await ctx.db.prepare(
+    'SELECT id, title, category_id AS category, country_code, created_at, seller_id AS user_id ' +
+    "FROM listings WHERE country_code = ? AND status = 'pending_review' AND deleted_at IS NULL " +
+    'ORDER BY created_at DESC LIMIT 5',
+  ).bind(ctx.country).all<Row>();
+  const { results: reportRows } = await ctx.db.prepare(
+    'SELECT id, reason, target_type, target_id, reporter_id, country_code, status, created_at ' +
+    "FROM reports WHERE country_code = ? AND status = 'open' ORDER BY created_at DESC LIMIT 5",
+  ).bind(ctx.country).all<Row>();
+  const { results: actionRows } = await ctx.db.prepare(
+    'SELECT id, actor_id, action, target_id, details_json, created_at FROM audit_log ' +
+    'WHERE country_code = ? ORDER BY created_at DESC LIMIT 10',
+  ).bind(ctx.country).all<Row>();
+  return jsonNoStore({
+    ...base, generated_at: now,
+    kpis: {
+      users: base.users, new_users_24h: newUsers24h,
+      active_listings: base.listings_active,
+      pending_moderation: base.listings_pending,
+      open_reports: openReports, messages_24h: messages24h,
+      total_views: totalViews, total_clicks: totalClicks,
+      coins_issued_7d: coinsIssued7d, coins_spent_7d: coinsSpent7d,
+    },
+    daily_7d: daily7d,
+    top_categories: safeRows(topCats).filter((r) =>
+      boundedStr(r.category, 64) && r.category.length > 0),
+    top_keywords: safeRows(topKw).filter((r) =>
+      boundedStr(r.q, 200) && r.q.length > 0),
+    queues: {
+      pending_listings: safeRows(pendingRows, ctx.country).filter((r) =>
+        boundedStr(r.title, 500)),
+      open_reports: safeRows(reportRows, ctx.country).map((r) => ({
+        ...r,
+        listing_id: r.target_type === 'listing' ? r.target_id : null,
+        reported_user_id: r.target_type === 'user' ? r.target_id : null,
+      })),
+    },
+    recent_actions: safeRows(actionRows).map((r) => {
+      let meta: unknown = {};
+      if (typeof r.details_json === 'string' && r.details_json.length <= 8192) {
+        try {
+          const parsed: unknown = JSON.parse(r.details_json);
+          if (isPlainObj(parsed)) meta = parsed;
+        } catch { meta = {}; }
+      }
+      return {
+        id: r.id, admin_id: r.actor_id, action: r.action,
+        target_id: r.target_id, meta, ip: null,
+        ts: typeof r.created_at === 'number'
+          ? new Date(r.created_at).toISOString().replace('Z', '+00:00')
+          : null,
+      };
+    }),
+    security_indexes: {
+      attempted: indexCount, ok: indexCount, failed: 0,
+      collections: tableCount, failures: [],
+    },
+  });
 }
 
 async function countryOverview(request: Request, env: Env, url: URL): Promise<Response> {
@@ -754,9 +864,25 @@ async function financeSummary(ctx: Ctx): Promise<Response> {
   const holders = await count(ctx.db,
     'SELECT COUNT(*) n FROM (SELECT user_id FROM coins_ledger WHERE country_code = ? GROUP BY user_id HAVING SUM(delta) > 0)',
     ctx.country);
+  // Backend admin_finance_summary parity (server.py 30665): the
+  // platform holds no deal money and charges no commission, so
+  // total_commission/total_wallets/pending_withdrawals/money_holding
+  // are the backend's structural 0/0/0/false, never measured-looking.
+  // Listings are free and coins earned-only in Workers (no paid flag
+  // exists in the D1 schema), so paid_listings_total/this_month_count
+  // are structural 0 too. total_listings is the real country count
+  // (backend platform-wide; soft-deleted rows excluded, as native).
+  // Native currency stays 'coins' (backend 'SAR' not echoed: there is
+  // no money currency to report).
+  const totalListings = await count(ctx.db,
+    'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL',
+    ctx.country);
   return jsonNoStore({
     country: ctx.country, currency: 'coins', money: null,
     coins_outstanding: outstanding, coin_holders: holders, by_reason: safeRows(byReason),
+    total_commission: 0, this_month_count: 0, paid_listings_total: 0,
+    total_wallets: 0, pending_withdrawals: 0,
+    total_listings: totalListings, money_holding: false,
   });
 }
 
@@ -1763,7 +1889,7 @@ async function adminListings(ctx: Ctx, url: URL, pendingOnly: boolean): Promise<
   });
 }
 
-async function listingLifecycle(ctx: Ctx): Promise<Response> {
+async function listingLifecycle(ctx: Ctx, url: URL): Promise<Response> {
   const now = Date.now();
   const { results: byStatus } = await ctx.db.prepare(
     'SELECT status, COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL GROUP BY status ORDER BY n DESC',
@@ -1773,9 +1899,74 @@ async function listingLifecycle(ctx: Ctx): Promise<Response> {
     count(ctx.db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND boosted_until IS NOT NULL AND boosted_until > ?', ctx.country, now),
     count(ctx.db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND is_demo = 1 AND deleted_at IS NULL', ctx.country),
   ]);
+  // Backend admin_listing_lifecycle parity (server.py 29409):
+  // age_days/status/limit/skip review page, oldest first, beside the
+  // native aggregates. limit clamps 1..500 (default 200), skip
+  // 0..100000, age_days 0..3650 (invalid -> 400, backend 422).
+  // Country-scoped (backend country optional). Deviations: status
+  // accepts the Workers set plus backend 'ended' (mapped to
+  // 'expired', echoed as given); soft-deleted rows are excluded
+  // unless status='deleted'; moderation derives from status as in
+  // reports/center; user_id is seller_id; images/videos carry the
+  // first media r2_key (D1 media_assets, no URL column); created_at/
+  // updated_at stay epoch ms; title truncates to 120 chars without
+  // contact masking (no mask helper in Workers; admin-only route,
+  // titles already visible in the admin listings list).
+  const rawAge = decimalParam(url, 'age_days');
+  if (rawAge === 'invalid' || (rawAge !== null && rawAge > 3650)) {
+    return bad('age_days_invalid');
+  }
+  const ageDays = rawAge ?? 0;
+  const status = url.searchParams.get('status') ?? '';
+  if (status !== '' && !['draft', 'pending_review', 'active', 'paused',
+      'sold', 'expired', 'ended', 'hidden', 'rejected', 'deleted']
+      .includes(status)) return bad('status_invalid');
+  const rawLimit = decimalParam(url, 'limit');
+  if (rawLimit === 'invalid') return bad('limit_invalid');
+  const limit = rawLimit === null ? 200 : Math.max(1, Math.min(500, rawLimit));
+  const rawSkip = decimalParam(url, 'skip');
+  if (rawSkip === 'invalid') return bad('skip_invalid');
+  const skip = rawSkip === null ? 0 : Math.min(100_000, rawSkip);
+  const binds: unknown[] = [ctx.country];
+  let where = 'country_code = ?';
+  if (status !== 'deleted') where += ' AND deleted_at IS NULL';
+  if (status !== '') {
+    where += ' AND status = ?';
+    binds.push(status === 'ended' ? 'expired' : status);
+  }
+  if (ageDays > 0) {
+    where += ' AND created_at <= ?';
+    binds.push(now - ageDays * DAY);
+  }
+  const total = await count(ctx.db,
+    `SELECT COUNT(*) n FROM listings WHERE ${where}`, ...binds);
+  const { results: itemRows } = await ctx.db.prepare(
+    'SELECT id, title, seller_id AS user_id, status, created_at, updated_at, country_code, ' +
+    "(SELECT r2_key FROM media_assets WHERE listing_id = listings.id AND kind = 'image' " +
+    'AND deleted_at IS NULL ORDER BY sort_order, created_at LIMIT 1) AS image_key, ' +
+    "(SELECT r2_key FROM media_assets WHERE listing_id = listings.id AND kind = 'video' " +
+    'AND deleted_at IS NULL ORDER BY sort_order, created_at LIMIT 1) AS video_key ' +
+    `FROM listings WHERE ${where} ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?`,
+  ).bind(...binds, limit, skip).all<Row>();
+  const items = safeRows(itemRows, ctx.country)
+    .filter((r) => boundedStr(r.title, 500) && boundedStr(r.status, 32))
+    .map((r) => ({
+      id: r.id, title: (r.title as string).slice(0, 120),
+      user_id: r.user_id, status: r.status,
+      moderation: r.status === 'pending_review' ? 'pending'
+        : r.status === 'rejected' ? 'rejected' : 'approved',
+      created_at: r.created_at, updated_at: r.updated_at,
+      images: boundedStr(r.image_key, 512) && r.image_key.length > 0
+        ? [r.image_key] : [],
+      videos: boundedStr(r.video_key, 512) && r.video_key.length > 0
+        ? [r.video_key] : [],
+      country_code: r.country_code,
+    }));
   return jsonNoStore({
     country: ctx.country, by_status: safeRows(byStatus), expiring_24h: expiring24h,
     boosted_active: boosted, demo_listings: demo,
+    items, total, age_days: ageDays, status,
+    country_code: ctx.country, limit, skip,
   });
 }
 
@@ -2142,6 +2333,81 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
         hits.push({ word: w.word, listing_hits: n });
       }
       out.banned_word_hits = hits;
+      // Backend admin_keyword_evidence_report parity (server.py
+      // 28145, keywords.internal_search_evidence_rows): top
+      // search_terms as unmapped candidate evidence rows beside the
+      // native banned-word hits. limit 1..500 (default 100),
+      // min_count 1..1000000 (default 1); invalid -> 400 (backend
+      // 422). Country-scoped (backend country optional); the native
+      // days validation above still applies. D1 q_norm is already the
+      // normalized per-country key, so no spelling-variant grouping
+      // is needed. PII-shaped queries (email/URL/phone-shaped digit
+      // groups, keywords.looks_like_pii) are dropped even though
+      // recording already filters them. distinct_terms is the
+      // returned page size with the backend scope label;
+      // sample_truncated is docs >= limit, as the backend computes.
+      const rawLimit = decimalParam(url, 'limit');
+      if (rawLimit === 'invalid' || (rawLimit !== null &&
+          (rawLimit < 1 || rawLimit > 500))) return bad('limit_invalid');
+      const limit = rawLimit ?? 100;
+      const rawMin = decimalParam(url, 'min_count');
+      if (rawMin === 'invalid' || (rawMin !== null &&
+          (rawMin < 1 || rawMin > 1_000_000))) return bad('min_count_invalid');
+      const minCount = rawMin ?? 1;
+      const looksPii = (q: string): boolean => {
+        if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(q)) return true;
+        if (/https?:\/\/|www\./i.test(q)) return true;
+        const digits = q
+          .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x660))
+          .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x6f0));
+        for (const seq of digits.match(/\+?\d[\d\s-]*\d|\d+/g) ?? []) {
+          const groups = seq.match(/\d+/g) ?? [];
+          const totalDigits = groups.reduce((a, g) => a + g.length, 0);
+          if (groups.some((g) => g.length >= 7)) return true;
+          if (totalDigits >= 10 && groups.length <= 4 &&
+              groups.every((g) => g.length <= 4)) return true;
+        }
+        return false;
+      };
+      const { results: docs } = await ctx.db.prepare(
+        'SELECT q, count, zero_count, hit_count, last_seen_at FROM search_terms ' +
+        'WHERE country_code = ? AND count >= ? ORDER BY count DESC, q_norm ASC LIMIT ?',
+      ).bind(ctx.country, minCount, limit).all<Row>();
+      const docRows = safeRows(docs);
+      const aggInt = (v: unknown): number =>
+        typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
+          ? Math.min(v, 1_000_000_000) : 0;
+      const terms = docRows
+        .filter((r) => boundedStr(r.q, 200) && r.q.trim().length > 0 &&
+          !looksPii(r.q))
+        .map((r) => {
+          const seen = typeof r.last_seen_at === 'number' &&
+            Number.isSafeInteger(r.last_seen_at) && r.last_seen_at > 0
+            ? new Date(r.last_seen_at).toISOString().replace('Z', '+00:00')
+            : null;
+          const termCount = aggInt(r.count);
+          return {
+            keyword_ar: (r.q as string).trim(), keyword_en: null,
+            country: ctx.country, category_key: null,
+            subcategory_key: null, city: null, intent: 'transactional',
+            evidence_class: 'internal-search',
+            evidence_source: `search_terms:count=${termCount}`,
+            evidence_date: seen ? seen.slice(0, 10) : null,
+            target_page: null, status: 'candidate', dialect_of: null,
+            page_type: null, dialect: null, count: termCount,
+            zero_count: aggInt(r.zero_count), hit_count: aggInt(r.hit_count),
+            last_seen: seen, needs_mapping: true,
+          };
+        })
+        .filter((t) => t.count >= minCount)
+        .slice(0, limit);
+      out.evidence_class = 'internal-search';
+      out.country_code = ctx.country;
+      out.terms = terms;
+      out.distinct_terms = terms.length;
+      out.distinct_terms_scope = 'returned_page';
+      out.limit = limit;
+      out.sample_truncated = docRows.length >= limit;
     }
     return jsonNoStore(out);
   }
@@ -2370,7 +2636,108 @@ async function integrityFindings(db: D1Database, country: string, now: number): 
 async function integrityRoute(ctx: Ctx, request: Request, url: URL, kind: 'fix' | 'repair' | 'rollback' | null): Promise<Response> {
   const now = Date.now();
   if (kind === null) {
-    return jsonNoStore({ country: ctx.country, findings: await integrityFindings(ctx.db, ctx.country, now), checked_at: now });
+    // Backend admin_data_integrity parity (server.py 29990,
+    // _country_integrity_snapshot 29927): newest-limit scan with the
+    // five issue kinds beside the native findings. limit 1..50000
+    // (default 10000); invalid -> 400 (backend 422). Country-scoped
+    // scan (backend platform-wide); listings/users_without_country
+    // count empty-country rows in this DB (they carry no country to
+    // scope by). D1 mappings: city is the locations row for city_id
+    // (mismatch = its country differs, not-in-reference = no such
+    // row), currency mismatch = a known countries currency that is
+    // not this country's, unsupported = country outside the
+    // supported list. Composite FKs make several kinds structurally
+    // rare in D1; they are still measured, never assumed. Sample
+    // rows carry seller_id as user_id, epoch-ms created_at, district/
+    // location_needs_review null (no D1 columns).
+    const rawLimit = decimalParam(url, 'limit');
+    if (rawLimit === 'invalid' || (rawLimit !== null &&
+        (rawLimit < 1 || rawLimit > 50_000))) return bad('limit_invalid');
+    const limit = rawLimit ?? 10_000;
+    const supported = supportedList();
+    const placeholders = supported.map(() => '?').join(',');
+    const issueExprs: Record<string, string> = {
+      country_code_missing:
+        "(s.country_code IS NULL OR trim(s.country_code) = '')",
+      country_code_unsupported:
+        `(s.country_code IS NOT NULL AND trim(s.country_code) <> '' ` +
+        `AND s.country_code NOT IN (${placeholders}))`,
+      city_country_mismatch:
+        '(loc.id IS NOT NULL AND loc.country_code <> s.country_code)',
+      city_not_in_reference:
+        "(s.city_id IS NOT NULL AND trim(s.city_id) <> '' AND loc.id IS NULL)",
+      currency_country_mismatch:
+        '(ctry.currency_code IS NOT NULL AND s.currency_code <> ctry.currency_code ' +
+        'AND s.currency_code IN (SELECT currency_code FROM countries))',
+    };
+    const anyIssue = Object.values(issueExprs).join(' OR ');
+    const scannedCte =
+      'WITH scanned AS (SELECT id, title, country_code, city_id, currency_code, ' +
+      'seller_id, created_at FROM listings WHERE country_code = ? ' +
+      'ORDER BY created_at DESC, id DESC LIMIT ?) ';
+    const joins =
+      'FROM scanned s LEFT JOIN locations loc ON loc.id = s.city_id ' +
+      'LEFT JOIN countries ctry ON ctry.code = s.country_code';
+    const summarySelect = Object.entries(issueExprs)
+      .map(([kindName, expr]) =>
+        `COALESCE(SUM(CASE WHEN ${expr} THEN 1 ELSE 0 END), 0) AS ${kindName}`)
+      .join(', ');
+    const agg: unknown = await ctx.db.prepare(
+      `${scannedCte}SELECT COUNT(*) AS scanned, ` +
+      `COALESCE(SUM(CASE WHEN ${anyIssue} THEN 1 ELSE 0 END), 0) AS issues_total, ` +
+      `${summarySelect} ${joins}`,
+    ).bind(ctx.country, limit, ...supported).first();
+    if (!isPlainObj(agg)) return internalError();
+    const aggInt = (v: unknown): number =>
+      typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : 0;
+    const flagSelect = Object.entries(issueExprs)
+      .map(([kindName, expr]) =>
+        `CASE WHEN ${expr} THEN 1 ELSE 0 END AS f_${kindName}`)
+      .join(', ');
+    const { results: sampleRows } = await ctx.db.prepare(
+      `${scannedCte}SELECT s.id, s.title, s.country_code, loc.name_ar AS city, ` +
+      's.currency_code, s.seller_id AS user_id, s.created_at, ' +
+      `ctry.currency_code AS expected_currency_code, ${flagSelect} ${joins} ` +
+      `WHERE ${anyIssue} ORDER BY s.created_at DESC, s.id DESC LIMIT 50`,
+    ).bind(ctx.country, limit, ...supported).all<Row>();
+    const sampleIssues = safeRows(sampleRows)
+      .filter((r) => boundedStr(r.title, 500))
+      .map((r) => ({
+        id: r.id, title: r.title, country_code: r.country_code,
+        city: boundedStr(r.city, 200) ? r.city : null, district: null,
+        currency: r.currency_code, currency_code: r.currency_code,
+        location_needs_review: null, user_id: r.user_id,
+        created_at: r.created_at,
+        issue_types: Object.keys(issueExprs)
+          .filter((kindName) => r[`f_${kindName}`] === 1),
+        expected_currency: boundedStr(r.expected_currency_code, 8)
+          ? r.expected_currency_code : null,
+        expected_currency_code: boundedStr(r.expected_currency_code, 8)
+          ? r.expected_currency_code : null,
+      }));
+    const [listingsNoCountry, usersNoCountry] = await Promise.all([
+      count(ctx.db, "SELECT COUNT(*) n FROM listings WHERE country_code IS NULL OR trim(country_code) = ''"),
+      count(ctx.db, "SELECT COUNT(*) n FROM users WHERE country_code IS NULL OR trim(country_code) = ''"),
+    ]);
+    const scanned = aggInt(agg.scanned);
+    return jsonNoStore({
+      country: ctx.country,
+      findings: await integrityFindings(ctx.db, ctx.country, now),
+      checked_at: now,
+      listings_without_country: listingsNoCountry,
+      users_without_country: usersNoCountry,
+      scanned_listings: scanned,
+      issues_total: aggInt(agg.issues_total),
+      summary: {
+        country_code_missing: aggInt(agg.country_code_missing),
+        country_code_unsupported: aggInt(agg.country_code_unsupported),
+        city_country_mismatch: aggInt(agg.city_country_mismatch),
+        city_not_in_reference: aggInt(agg.city_not_in_reference),
+        currency_country_mismatch: aggInt(agg.currency_country_mismatch),
+      },
+      sample_issues: sampleIssues,
+      truncated: scanned >= limit,
+    });
   }
   const body = await readBody(request);
   if (!body) return bad('body_invalid');
@@ -3401,7 +3768,7 @@ async function handlePhase5AdminRouteInner(
   // Listings (moderator subset).
   if (get && p === 'listings') return adminListings(ctx, url, false);
   if (get && p === 'listings/pending') return adminListings(ctx, url, true);
-  if (get && p === 'listings/lifecycle') return listingLifecycle(ctx);
+  if (get && p === 'listings/lifecycle') return listingLifecycle(ctx, url);
   if (method === 'POST' && p === 'listings/bulk-delete') return listingsBulkDelete(ctx, request, url);
   const listingAction = p.match(/^listings\/([^/]+)\/(approve|reject)$/);
   if (method === 'POST' && listingAction) {

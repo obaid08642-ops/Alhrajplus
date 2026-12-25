@@ -12,6 +12,7 @@ import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { requireActor, isActor, resolveRequestCountry, publicCacheHeaders, dbNotConfigured } from './listings-routes.ts';
 import { dbForCountry, isSupportedCountry, SUPPORTED_COUNTRIES, normalizeArabic } from './logic.mjs';
 import { extractKeywords, cleanAttrs } from './seo-keywords.mjs';
+import { catalogPayload, carModels, phoneModels, legacyMapPayload } from './groupc.mjs';
 
 type Row = Record<string, unknown>;
 export const PHASE7_ROUTES = [
@@ -1138,6 +1139,299 @@ async function aggregates(db: D1Database, c: Ctx, categoryKey: string | null): P
     min_price_minor: sufficient && isRow(row) ? safeInt(row.min_minor, 0, 1000000000000) : null,
     max_price_minor: sufficient && isRow(row) ? safeInt(row.max_minor, 0, 1000000000000) : null,
     sample_sufficient: sufficient };
+}
+// --- Price guides (backend seo_price_guides_data parity) ------------------
+// Gate-clearing live price reports as hub links: model x country,
+// model x city (cars/phones only) and category x city, over priced
+// public listings created in the last 90 days, published only at
+// >= 20 priced listings from >= 5 distinct sellers (seo_surfaces
+// REPORT_WINDOW_DAYS/REPORT_MIN_PRICED/REPORT_MIN_SELLERS; the
+// SEO_REPORT_MIN_* env retune mirrors report_thresholds, while the
+// reported gate keeps the backend constants exactly as
+// seo_price_guides_data does). D1 mapping: listings.attrs_json carries
+// the backend custom_fields brand/make/car_brand/phone_brand +
+// model/car_model/phone_model values, canonicalized against the real
+// catalog + Arabic brand aliases in groupc.mjs (canonical_model_value:
+// catalog name, lowercase or slug form, or legacy Arabic make; Arabic
+// model names are never guessed; Other never mints a guide). The
+// effective category is the parent categories row when the listing
+// sits on a subcategory row (backend category is the top key), with
+// the legacy pets/books_courses migration applied. Priced means
+// price_minor > 100 (backend price > 1 major), price_type
+// fixed/negotiable, currency_code = the country's currency (D1 has
+// no symbol/free-text currency), and no auction/free/on-request
+// attrs flags. Aggregation caps fail closed with empty guides, like
+// the backend truncated-aggregation law. Deviations: no is_demo /
+// banned-seller exclusion (Workers public predicate has neither),
+// city path segments use the location slug Workers routes resolve
+// (city_id still carries the real location id), lastmod is the ISO
+// form of MAX(updated_at), and the country is the Workers-resolved
+// request country (explicit query/path wins) instead of the backend
+// country_code-or-SA default.
+const REPORT_WINDOW_DAYS = 90;
+const REPORT_MIN_PRICED = 20;
+const REPORT_MIN_SELLERS = 5;
+const REPORT_EXCLUDED = new Set(['jobs', 'services', 'auctions', 'all']);
+const catalogSlug = (name: string): string =>
+  name.toLowerCase().replace(/\+/g, ' plus ')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+interface ModelCatalog { brands: string[]; models: Map<string, string[]> }
+let modelCatalogs: Map<string, ModelCatalog> | null = null;
+let brandAliases: Row | null = null;
+function modelCatalog(category: string): ModelCatalog {
+  if (!modelCatalogs) {
+    modelCatalogs = new Map();
+    for (const cat of ['cars', 'phones']) {
+      const payload = catalogPayload(cat);
+      const entries = isRow(payload) && Array.isArray(payload.entries)
+        ? payload.entries : [];
+      const brands = entries.filter(isRow)
+        .map((e) => boundedStr(e.key, 120))
+        .filter((b): b is string => !!b && b !== 'Other');
+      const models = new Map<string, string[]>();
+      for (const brand of brands) {
+        const list = cat === 'cars' ? carModels(brand) : phoneModels(brand);
+        models.set(brand, list.filter((m) => m !== 'Other'));
+      }
+      modelCatalogs.set(cat, { brands, models });
+    }
+    const legacy = legacyMapPayload();
+    const values = isRow(legacy) && isRow(legacy.value_aliases)
+      ? legacy.value_aliases : {};
+    brandAliases = isRow(values.brand) ? values.brand : {};
+  }
+  return modelCatalogs.get(category) as ModelCatalog;
+}
+function canonicalModel(category: string, makeValue: unknown,
+  modelValue: unknown): [string, string] | null {
+  const makeRaw = typeof makeValue === 'string' ? makeValue.trim() : '';
+  const modelRaw = typeof modelValue === 'string' ? modelValue.trim() : '';
+  if (!makeRaw || !modelRaw || makeRaw.length > 120 || modelRaw.length > 120) {
+    return null;
+  }
+  const catalog = modelCatalog(category);
+  let make = catalog.brands.find((b) =>
+    makeRaw === b || makeRaw === b.toLowerCase() ||
+    makeRaw === catalogSlug(b)) ?? null;
+  if (!make && brandAliases) {
+    const alias = brandAliases[makeRaw];
+    if (typeof alias === 'string' && catalog.brands.includes(alias)) {
+      make = alias;
+    }
+  }
+  if (!make) return null;
+  const model = (catalog.models.get(make) ?? []).find((m) =>
+    modelRaw === m || modelRaw === m.toLowerCase() ||
+    modelRaw === catalogSlug(m));
+  return model ? [make, model] : null;
+}
+const REPORT_NOUN: Record<string, Record<string, string>> = {
+  cars: { EG: '\u0639\u0631\u0628\u064a\u0627\u062a' },
+  phones: { EG: '\u0645\u0648\u0628\u0627\u064a\u0644\u0627\u062a',
+    AE: '\u0645\u0648\u0628\u0627\u064a\u0644\u0627\u062a',
+    KW: '\u0647\u0648\u0627\u062a\u0641',
+    QA: '\u0647\u0648\u0627\u062a\u0641',
+    BH: '\u0647\u0648\u0627\u062a\u0641',
+    OM: '\u0647\u0648\u0627\u062a\u0641' },
+};
+const REPORT_NOUN_DEFAULT: Record<string, string> = {
+  cars: '\u0633\u064a\u0627\u0631\u0627\u062a',
+  phones: '\u062c\u0648\u0627\u0644\u0627\u062a',
+};
+const REPORT_HEADING = '\u062a\u0642\u0631\u064a\u0631 \u0623\u0633\u0639\u0627\u0631';
+const REPORT_IN = '\u0641\u064a';
+interface GuideEntry { seq: number; n: number; link: Row }
+async function priceGuides(db: D1Database, c: Ctx, env: Env): Promise<Row> {
+  const now = Date.now();
+  const cutoff = now - REPORT_WINDOW_DAYS * 86400000;
+  const envInt = (name: string, fallback: number): number => {
+    const raw = envStr((env as Row)[name]).trim();
+    const parsed = /^\d{1,9}$/.test(raw) ? Number(raw) : NaN;
+    return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : fallback;
+  };
+  const minPriced = envInt('SEO_REPORT_MIN_PRICED', REPORT_MIN_PRICED);
+  const minSellers = envInt('SEO_REPORT_MIN_SELLERS', REPORT_MIN_SELLERS);
+  const empty: Row = {
+    as_of: new Date(now).toISOString().slice(0, 10),
+    gate: { min_priced: REPORT_MIN_PRICED,
+      min_sellers: REPORT_MIN_SELLERS, window_days: REPORT_WINDOW_DAYS },
+    car_price_guides: [], model_price_guides: [], area_guides: [],
+  };
+  const attrText = (field: string): string =>
+    `CASE WHEN typeof(json_extract(l.attrs_json, '$.${field}')) ` +
+    `IN ('text', 'integer', 'real') ` +
+    `THEN CAST(json_extract(l.attrs_json, '$.${field}') AS TEXT) END`;
+  const joins = 'FROM listings l ' +
+    'JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
+    'LEFT JOIN categories p ON p.id = c.parent_id AND p.country_code = c.country_code ' +
+    'JOIN locations loc ON loc.id = l.city_id AND loc.country_code = l.country_code ' +
+    'JOIN countries co ON co.code = l.country_code ';
+  const priced = `WHERE l.country_code = ? AND ${ACTIVE} ` +
+    'AND l.created_at >= ? AND l.price_minor > 100 ' +
+    "AND l.price_type IN ('fixed', 'negotiable') " +
+    'AND l.currency_code = co.currency_code ' +
+    `AND lower(trim(COALESCE(${attrText('listing_format')}, ''))) <> 'auction' ` +
+    `AND lower(trim(COALESCE(${attrText('price_mode')}, ''))) ` +
+    "NOT IN ('free', 'on_request') " +
+    "AND COALESCE(json_extract(l.attrs_json, '$.is_auction'), 0) " +
+    "NOT IN (1, 'yes', 'true') ";
+  const effSlug = 'COALESCE(p.slug, c.slug)';
+  const effName = 'COALESCE(p.name_ar, c.name_ar)';
+  const binds = [c.country, now, cutoff];
+  const areaRows = rowsOf(await db.prepare(
+    `SELECT ${effSlug} AS cat_slug, ${effName} AS cat_name, ` +
+    'loc.id AS city_id, loc.slug AS city_slug, loc.name_ar AS city_name, ' +
+    'COUNT(*) AS n, COUNT(DISTINCT l.seller_id) AS sellers, ' +
+    `MAX(l.updated_at) AS last ${joins}${priced}` +
+    `GROUP BY ${effSlug}, loc.id LIMIT 40001`,
+  ).bind(...binds).all<Row>());
+  const brandFields = ['brand', 'make', 'car_brand', 'phone_brand'];
+  const modelFields = ['model', 'car_model', 'phone_model'];
+  const rawCols = [...brandFields, ...modelFields]
+    .map((f, i) => `${attrText(f)} AS raw_${i}`).join(', ');
+  const rawGroup = [...brandFields, ...modelFields]
+    .map((f) => attrText(f)).join(', ');
+  const modelWhere = `${priced}AND ${effSlug} IN ('cars', 'phones') `;
+  const modelRows = rowsOf(await db.prepare(
+    `SELECT ${effSlug} AS cat_slug, loc.id AS city_id, ` +
+    'loc.slug AS city_slug, loc.name_ar AS city_name, ' +
+    `co.name_ar AS country_name, ${rawCols}, COUNT(*) AS n, ` +
+    `MAX(l.updated_at) AS last ${joins}${modelWhere}` +
+    `GROUP BY ${effSlug}, loc.id, ${rawGroup} LIMIT 100001`,
+  ).bind(...binds).all<Row>());
+  const sellerRows = rowsOf(await db.prepare(
+    `SELECT DISTINCT ${effSlug} AS cat_slug, loc.id AS city_id, ` +
+    'loc.slug AS city_slug, loc.name_ar AS city_name, ' +
+    `co.name_ar AS country_name, ${rawCols}, ` +
+    `l.seller_id AS seller_id ${joins}${modelWhere}` +
+    'LIMIT 200001',
+  ).bind(...binds).all<Row>());
+  // Truncated aggregation fails closed (backend law): no partial gate.
+  if (areaRows.length > 40000 || modelRows.length > 100000 ||
+      sellerRows.length > 200000) return empty;
+  const legacyCat = (slug: string): string =>
+    slug === 'pets' ? 'livestock' : slug === 'books_courses' ? 'books' : slug;
+  const lastmod = (v: unknown): string | null => {
+    const ms = safeDate(v);
+    return ms === null ? null : new Date(ms).toISOString();
+  };
+  interface Scope { category: string; make: string; model: string;
+    cityId: string | null; citySlug: string | null; place: string;
+    n: number; sellers: Set<string>; last: number }
+  const scopes = new Map<string, Scope>();
+  const pairsOf = (r: Row): [string, string][] => {
+    const category = String(r.cat_slug ?? '');
+    const pairs = new Map<string, [string, string]>();
+    for (let b = 0; b < 4; b++) {
+      for (let m = 4; m < 7; m++) {
+        const pair = canonicalModel(category, r[`raw_${b}`], r[`raw_${m}`]);
+        if (pair) pairs.set(pair.join('\u0000'), pair);
+      }
+    }
+    return [...pairs.values()];
+  };
+  const scopeOf = (r: Row, pair: [string, string],
+    city: boolean): Scope | null => {
+    const citySlug = boundedStr(r.city_slug, 120);
+    const cityName = boundedStr(r.city_name, 200);
+    const countryName = boundedStr(r.country_name, 200);
+    if (city && (!slugOk(citySlug ?? '') || !cityName ||
+        typeof r.city_id !== 'string' || !r.city_id)) return null;
+    const key = [city ? 'city' : 'country', r.cat_slug, pair[0], pair[1],
+      city ? r.city_id : ''].join('\u0000');
+    let scope = scopes.get(key);
+    if (!scope) {
+      scope = { category: String(r.cat_slug), make: pair[0], model: pair[1],
+        cityId: city ? String(r.city_id) : null,
+        citySlug: city ? citySlug : null,
+        place: city ? (cityName as string) : (countryName ?? c.country),
+        n: 0, sellers: new Set(), last: 0 };
+      scopes.set(key, scope);
+    }
+    return scope;
+  };
+  for (const r of modelRows) {
+    const n = safeInt(r.n, 0, 100000000) ?? 0;
+    if (!n) continue;
+    for (const pair of pairsOf(r)) {
+      for (const city of [false, true]) {
+        const scope = scopeOf(r, pair, city);
+        if (!scope) continue;
+        scope.n += n;
+        scope.last = Math.max(scope.last, safeDate(r.last) ?? 0);
+      }
+    }
+  }
+  for (const r of sellerRows) {
+    if (typeof r.seller_id !== 'string' || !r.seller_id) continue;
+    for (const pair of pairsOf(r)) {
+      for (const city of [false, true]) {
+        scopeOf(r, pair, city)?.sellers.add(r.seller_id);
+      }
+    }
+  }
+  const entries: GuideEntry[] = [];
+  const modelEntries: GuideEntry[] = [];
+  for (const scope of scopes.values()) {
+    if (scope.n < minPriced || scope.sellers.size < minSellers) continue;
+    const base = `/market/${scope.category}/${catalogSlug(scope.make)}/` +
+      catalogSlug(scope.model);
+    const path = scope.citySlug
+      ? `/city/${encodeURIComponent(scope.citySlug)}${base}`
+      : `${base}?country_code=${c.country}`;
+    const noun = REPORT_NOUN[scope.category]?.[c.country] ??
+      REPORT_NOUN_DEFAULT[scope.category] ?? '';
+    modelEntries.push({ seq: 0, n: scope.n, link: {
+      title_ar: `${REPORT_HEADING} ${noun} ${scope.make} ${scope.model} ` +
+        `${REPORT_IN} ${scope.place}`,
+      path, url: c.base + path, kind: 'model', category: scope.category,
+      make: scope.make, model: scope.model, country_code: c.country,
+      city_id: scope.cityId, place_ar: scope.place,
+      priced_listings: scope.n, lastmod: lastmod(scope.last || null),
+    } });
+  }
+  modelEntries.sort((a, b) =>
+    String(a.link.path).localeCompare(String(b.link.path)));
+  modelEntries.forEach((e, i) => { e.seq = i; entries.push(e); });
+  const areaEntries: GuideEntry[] = [];
+  for (const r of areaRows) {
+    const rawSlug = boundedStr(r.cat_slug, 120);
+    const citySlug = boundedStr(r.city_slug, 120);
+    const cityName = boundedStr(r.city_name, 200);
+    const n = safeInt(r.n, 0, 100000000) ?? 0;
+    const sellers = safeInt(r.sellers, 0, 100000000) ?? 0;
+    if (!rawSlug || !slugOk(rawSlug) || !slugOk(citySlug ?? '') ||
+        !cityName || typeof r.city_id !== 'string' || !r.city_id) continue;
+    const category = legacyCat(rawSlug);
+    if (REPORT_EXCLUDED.has(category) || n < minPriced ||
+        sellers < minSellers) continue;
+    const path = `/market/city/${encodeURIComponent(citySlug as string)}/` +
+      encodeURIComponent(category);
+    areaEntries.push({ seq: 0, n, link: {
+      title_ar: `${REPORT_HEADING} ${boundedStr(r.cat_name, 200) ?? category} ` +
+        `${REPORT_IN} ${cityName}`,
+      path, url: c.base + path, kind: 'city-category', category,
+      make: null, model: null, country_code: c.country,
+      city_id: r.city_id, place_ar: cityName, priced_listings: n,
+      lastmod: lastmod(r.last),
+    } });
+  }
+  areaEntries.sort((a, b) =>
+    String(a.link.city_id).localeCompare(String(b.link.city_id)) ||
+    String(a.link.category).localeCompare(String(b.link.category)));
+  areaEntries.forEach((e, i) => {
+    e.seq = modelEntries.length + i; entries.push(e);
+  });
+  // Backend hub order: priced count desc (stable over sitemap order),
+  // capped at 120 links total before the three-way split.
+  entries.sort((a, b) => b.n - a.n || a.seq - b.seq);
+  const links = entries.slice(0, 120).map((e) => e.link);
+  return { ...empty,
+    car_price_guides: links.filter((l) =>
+      l.kind === 'model' && l.category === 'cars'),
+    model_price_guides: links.filter((l) =>
+      l.kind === 'model' && l.category !== 'cars'),
+    area_guides: links.filter((l) => l.kind === 'city-category') };
 }
 async function searchListings(
   db: D1Database, c: Ctx, q: string, limit: number,
@@ -2335,7 +2629,14 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
           updated_at: safeDate(r.updated_at) }));
       return json({ country_code: c.country, guides }, 200, publicCacheHeaders(c.country, c.explicit));
     }
-    if (path === '/api/seo/answer' || path === '/api/seo/market-report' || path === '/api/seo/price-guides') {
+    if (path === '/api/seo/price-guides') {
+      const agg = await aggregates(c.db, c, cat);
+      const guides = await priceGuides(c.db, c, env);
+      return json({ ...agg, ...guides,
+        canonical_url: canon(c, cat ? `/category/${encodeURIComponent(cat)}` : '/') },
+        200, publicCacheHeaders(c.country, c.explicit));
+    }
+    if (path === '/api/seo/answer' || path === '/api/seo/market-report') {
       const agg = await aggregates(c.db, c, cat);
       return json({ ...agg, canonical_url: canon(c, cat ? `/category/${encodeURIComponent(cat)}` : '/') },
         200, publicCacheHeaders(c.country, c.explicit));
