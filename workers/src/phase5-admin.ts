@@ -619,26 +619,98 @@ function daysParam(url: URL): number | null {
 }
 
 async function analytics(ctx: Ctx, url: URL, kind: string): Promise<Response> {
-  const days = daysParam(url);
-  if (days === null) return bad('days_invalid');
-  const since = Date.now() - days * DAY;
   if (kind === 'overview') {
-    const [users, listings, searches, views, clicks] = await Promise.all([
+    // Backend admin_analytics_overview parity: days default 7, clamped
+    // 1..90 (invalid -> 400 days_invalid, backend 422). Workers stays
+    // country-scoped (backend aggregates platform-wide), so
+    // top_countries can only ever carry this country. D1
+    // analytics_events has no visitor/session/category/listing
+    // columns: unique_visitors reads phase5_visitor_events
+    // visitor_hash, unique_sessions reads real auth sessions active
+    // in the window, and top_categories/top_listings read the real
+    // listing_counter_events view ledger joined to listings
+    // (category = category_id, backend slug) instead of client-
+    // supplied props. events_total is the true COUNT (backend sums
+    // its LIMIT-100 event_counts, truncating past 100 event names).
+    const rawDays = decimalParam(url, 'days');
+    if (rawDays === 'invalid') return bad('days_invalid');
+    const days = Math.max(1, Math.min(90, rawDays ?? 7));
+    const since = Date.now() - days * DAY;
+    const [users, listings, searches, views, clicks, eventsTotal,
+      uniqueVisitors, uniqueSessions] = await Promise.all([
       count(ctx.db, 'SELECT COUNT(*) n FROM users WHERE country_code = ? AND created_at >= ?', ctx.country, since),
       count(ctx.db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND created_at >= ?', ctx.country, since),
       count(ctx.db, 'SELECT COUNT(*) n FROM search_events WHERE country_code = ? AND created_at >= ?', ctx.country, since),
       count(ctx.db, "SELECT COUNT(*) n FROM listing_counter_events WHERE country_code = ? AND kind = 'view' AND created_at >= ?", ctx.country, since),
       count(ctx.db, "SELECT COUNT(*) n FROM listing_counter_events WHERE country_code = ? AND kind = 'click' AND created_at >= ?", ctx.country, since),
+      count(ctx.db, 'SELECT COUNT(*) n FROM analytics_events WHERE country_code = ? AND created_at >= ?', ctx.country, since),
+      count(ctx.db, 'SELECT COUNT(DISTINCT visitor_hash) n FROM phase5_visitor_events WHERE country_code = ? AND created_at >= ?', ctx.country, since),
+      count(ctx.db, 'SELECT COUNT(*) n FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.country_code = ? AND COALESCE(s.last_used_at, s.created_at) >= ?', ctx.country, since),
     ]);
-    const { results: daily } = await ctx.db.prepare(
+    const { results: dailyListings } = await ctx.db.prepare(
       'SELECT CAST(created_at / 86400000 AS INTEGER) AS day, COUNT(*) AS listings FROM listings ' +
       'WHERE country_code = ? AND created_at >= ? GROUP BY day ORDER BY day ASC LIMIT 92',
     ).bind(ctx.country, since).all<Row>();
+    const { results: eventCountRows } = await ctx.db.prepare(
+      'SELECT event_name AS event, COUNT(*) AS count FROM analytics_events ' +
+      'WHERE country_code = ? AND created_at >= ? GROUP BY event_name ' +
+      'ORDER BY count DESC, event ASC LIMIT 100',
+    ).bind(ctx.country, since).all<Row>();
+    const eventCounts = safeRows(eventCountRows).filter((r) =>
+      boundedStr(r.event, 64) && r.event.length > 0 &&
+      typeof r.count === 'number' && Number.isSafeInteger(r.count) && r.count >= 0);
+    const { results: dailyRows } = await ctx.db.prepare(
+      "SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch') AS date, " +
+      'event_name AS event, COUNT(*) AS count FROM analytics_events ' +
+      'WHERE country_code = ? AND created_at >= ? GROUP BY date, event ' +
+      'ORDER BY date ASC, event ASC LIMIT 1000',
+    ).bind(ctx.country, since).all<Row>();
+    const daily = safeRows(dailyRows).filter((r) =>
+      boundedStr(r.date, 10) && boundedStr(r.event, 64) &&
+      typeof r.count === 'number' && Number.isSafeInteger(r.count) && r.count >= 0);
+    const funnel: Row = {
+      page_view: 0, search: 0, listing_view: 0, contact_seller: 0,
+      chat_started: 0, listing_created: 0, listing_published: 0,
+    };
+    for (const r of eventCounts) {
+      if (typeof r.event === 'string' && r.event in funnel) funnel[r.event] = r.count;
+    }
+    const { results: topCatRows } = await ctx.db.prepare(
+      'SELECT l.category_id AS key, COUNT(*) AS count ' +
+      'FROM listing_counter_events e JOIN listings l ON l.id = e.listing_id ' +
+      "WHERE e.country_code = ? AND e.kind = 'view' AND e.created_at >= ? " +
+      'GROUP BY l.category_id ORDER BY count DESC, key ASC LIMIT 10',
+    ).bind(ctx.country, since).all<Row>();
+    const topCategories = safeRows(topCatRows).filter((r) =>
+      boundedStr(r.key, 128) && r.key.length > 0 &&
+      typeof r.count === 'number' && Number.isSafeInteger(r.count) && r.count >= 0);
+    const { results: topListingRows } = await ctx.db.prepare(
+      'SELECT l.id AS id, COUNT(*) AS views, l.title AS title, ' +
+      'l.category_id AS category FROM listing_counter_events e ' +
+      'JOIN listings l ON l.id = e.listing_id ' +
+      "WHERE e.country_code = ? AND e.kind = 'view' AND e.created_at >= ? " +
+      'GROUP BY l.id ORDER BY views DESC, l.id ASC LIMIT 10',
+    ).bind(ctx.country, since).all<Row>();
+    const topListings = safeRows(topListingRows).filter((r) =>
+      boundedStr(r.title, 200) && boundedStr(r.category, 128) &&
+      typeof r.views === 'number' && Number.isSafeInteger(r.views) && r.views >= 0);
     return jsonNoStore({
       country: ctx.country, days, new_users: users, new_listings: listings,
-      searches, listing_views: views, listing_clicks: clicks, daily_listings: safeRows(daily),
+      searches, listing_views: views, listing_clicks: clicks,
+      daily_listings: safeRows(dailyListings),
+      since: new Date(since).toISOString().replace('Z', '+00:00'),
+      events_total: eventsTotal,
+      unique_visitors: uniqueVisitors, unique_sessions: uniqueSessions,
+      event_counts: eventCounts, daily, funnel,
+      top_categories: topCategories,
+      top_countries: eventsTotal > 0
+        ? [{ key: ctx.country, count: eventsTotal }] : [],
+      top_listings: topListings,
     });
   }
+  const days = daysParam(url);
+  if (days === null) return bad('days_invalid');
+  const since = Date.now() - days * DAY;
   if (kind === 'visitors') {
     const [sessions, activeUsers, visitors, pageViews] = await Promise.all([
       count(ctx.db, 'SELECT COUNT(*) n FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.country_code = ? AND s.revoked_at IS NULL AND s.expires_at > ?', ctx.country, Date.now()),
@@ -2339,18 +2411,162 @@ async function healthReady(env: Env): Promise<Response> {
   }
 }
 
-async function metrics(ctx: Ctx): Promise<Response> {
-  const base = await countryCounts(ctx.db, ctx.country, Date.now());
+// Backend _METRICS/_track_metric parity, Workers-isolate edition: a
+// real rolling counter set for requests this dispatcher actually
+// served (non-null responses), reset when the isolate recycles --
+// exactly like the backend process counters reset on restart. It
+// cannot see other route groups or other isolates, and Workers has
+// no redis/memory listings cache, async cache, edge purger, counter
+// batcher, dedupe gate or /proc RSS: those report their real
+// off/empty/0 state below instead of invented numbers.
+const METRICS_STARTED_AT = Date.now();
+const LATENCY_BUCKETS_MS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000];
+interface MetricsState {
+  requests_total: number; errors_total: number; slow_total: number;
+  durations_ms: number[]; in_flight: number;
+  status_classes: Record<string, number>;
+  methods: Record<string, number>;
+  latency_histogram_ms: Record<string, number>;
+  by_path: Map<string, { n: number; errs: number; sum_ms: number; max_ms: number }>;
+}
+const METRICS: MetricsState = {
+  requests_total: 0, errors_total: 0, slow_total: 0, durations_ms: [],
+  in_flight: 0, status_classes: {}, methods: {},
+  latency_histogram_ms: Object.fromEntries(
+    [...LATENCY_BUCKETS_MS.map((b) => [`le_${b}`, 0]), ['gt_5000', 0]]),
+  by_path: new Map(),
+};
+function slowThresholdMs(env: Env): number {
+  // server.py SLOW_REQUEST_MS: env int, floor 50, default 500.
+  const raw = envText(env, 'SLOW_REQUEST_MS').trim();
+  return /^\d+$/.test(raw) ? Math.max(50, Number(raw)) : 500;
+}
+// server.py _metric_path: ID/secret-bearing segments collapse to {id}
+// so top_paths can never echo a token or the IndexNow key file.
+function metricPath(path: string): string {
+  const parts = String(path || '/').split('/').map((seg) => {
+    const stem = seg.endsWith('.txt') ? seg.slice(0, -4) : seg;
+    return /^[0-9a-fA-F]{16,}$/.test(stem) ||
+        /^[A-Za-z0-9_-]{24,}$/.test(seg)
+      ? `{id}${seg.endsWith('.txt') ? '.txt' : ''}` : seg;
+  });
+  return parts.join('/') || '/';
+}
+function trackMetric(
+  path: string, status: number, durMs: number, method: string,
+  slowMs: number,
+): void {
+  METRICS.requests_total += 1;
+  const cls = status >= 100 && status <= 599
+    ? `${Math.floor(status / 100)}xx` : 'unknown';
+  METRICS.status_classes[cls] = (METRICS.status_classes[cls] ?? 0) + 1;
+  const verb = String(method || 'GET').toUpperCase().slice(0, 10);
+  METRICS.methods[verb] = (METRICS.methods[verb] ?? 0) + 1;
+  const bucket = LATENCY_BUCKETS_MS.find((b) => durMs <= b);
+  const bucketKey = bucket === undefined ? 'gt_5000' : `le_${bucket}`;
+  METRICS.latency_histogram_ms[bucketKey] =
+    (METRICS.latency_histogram_ms[bucketKey] ?? 0) + 1;
+  if (status >= 500) METRICS.errors_total += 1;
+  if (durMs > slowMs) METRICS.slow_total += 1;
+  METRICS.durations_ms.push(durMs);
+  if (METRICS.durations_ms.length > 500) {
+    METRICS.durations_ms.splice(0, METRICS.durations_ms.length - 500);
+  }
+  const shaped = metricPath(path);
+  const key = METRICS.by_path.has(shaped) || METRICS.by_path.size < 2000
+    ? shaped : '__other__';
+  const entry = METRICS.by_path.get(key) ??
+    { n: 0, errs: 0, sum_ms: 0, max_ms: 0 };
+  entry.n += 1;
+  entry.sum_ms += durMs;
+  if (durMs > entry.max_ms) entry.max_ms = durMs;
+  if (status >= 500) entry.errs += 1;
+  METRICS.by_path.set(key, entry);
+}
+const round1 = (n: number): number => Math.round(n * 10) / 10;
+const round4 = (n: number): number => Math.round(n * 10000) / 10000;
+
+async function metrics(ctx: Ctx, env: Env): Promise<Response> {
+  const now = Date.now();
+  const base = await countryCounts(ctx.db, ctx.country, now);
   const latest: unknown = await ctx.db.prepare(
     'SELECT checked_at FROM monitoring_snapshots WHERE country_code = ? ORDER BY checked_at DESC LIMIT 1',
   ).bind(ctx.country).first().catch(() => null);
   const audit24h = await count(ctx.db,
     'SELECT COUNT(*) n FROM audit_log WHERE country_code = ? AND created_at >= ?',
-    ctx.country, Date.now() - DAY);
-  return jsonNoStore({ ...base, audit_events_24h: audit24h,
+    ctx.country, now - DAY);
+  // Real D1 state: live auth rate-limit buckets (distinct kind+key
+  // with events in the last hour, this country) and the real index
+  // count from sqlite_master. Missing tables report 0/null, never a
+  // guessed registry result.
+  let activeBuckets = 0;
+  try {
+    activeBuckets = await count(ctx.db,
+      'SELECT COUNT(*) n FROM (SELECT 1 FROM auth_rate_events ' +
+      'WHERE country_code = ? AND created_at >= ? GROUP BY kind, key_hash)',
+      ctx.country, now - 3_600_000);
+  } catch { activeBuckets = 0; }
+  let securityIndexes: Row | null = null;
+  try {
+    const indexes = await count(ctx.db,
+      "SELECT COUNT(*) n FROM sqlite_master WHERE type = 'index' " +
+      "AND name NOT LIKE 'sqlite_%'");
+    securityIndexes = { source: 'd1_sqlite_master', indexes };
+  } catch { securityIndexes = null; }
+  const dl = [...METRICS.durations_ms].sort((a, b) => a - b);
+  const n = dl.length;
+  const pct = (p: number): number =>
+    n ? round1(dl[Math.min(n - 1, Math.floor(n * p))]!) : 0;
+  const uptimeS = round1((now - METRICS_STARTED_AT) / 1000);
+  const topPaths = [...METRICS.by_path.entries()]
+    .map(([path, v]) => ({
+      path, n: v.n, errs: v.errs,
+      avg_ms: round1(v.sum_ms / Math.max(1, v.n)),
+      max_ms: round1(v.max_ms),
+    }))
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 20);
+  return jsonNoStore({
+    ...base, audit_events_24h: audit24h,
     last_monitoring_at: isPlainObj(latest) &&
       typeof latest.checked_at === 'number' &&
-      Number.isFinite(latest.checked_at) ? latest.checked_at : null });
+      Number.isFinite(latest.checked_at) ? latest.checked_at : null,
+    // Backend _metrics_endpoint 21 keys, same shapes/rounding.
+    version: healthParity(env, {}).version,
+    started_at: new Date(METRICS_STARTED_AT).toISOString()
+      .replace(/\.\d{3}Z$/, 'Z'),
+    in_flight: METRICS.in_flight,
+    status_classes: { ...METRICS.status_classes },
+    methods: { ...METRICS.methods },
+    latency_histogram_ms: { ...METRICS.latency_histogram_ms },
+    uptime_s: uptimeS,
+    // No /proc in Workers: real value is unmeasurable, backend
+    // itself falls back to 0 when the probe fails.
+    memory_mb: 0,
+    requests_total: METRICS.requests_total,
+    requests_per_min: round1(
+      METRICS.requests_total / Math.max(0.01, uptimeS) * 60),
+    errors_total: METRICS.errors_total,
+    slow_total: METRICS.slow_total,
+    slow_total_gt_500ms: METRICS.slow_total,
+    slow_threshold_ms: slowThresholdMs(env),
+    error_rate: round4(
+      METRICS.errors_total / Math.max(1, METRICS.requests_total)),
+    avg_ms: round1(dl.reduce((a, b) => a + b, 0) / Math.max(1, n)),
+    latency_ms: {
+      p50: pct(0.50), p90: pct(0.90), p95: pct(0.95), p99: pct(0.99),
+      samples: n,
+    },
+    cache: {
+      redis: 'off', cache_layer: 'memory', listings_entries: 0,
+      hits: 0, misses: 0, hit_rate: 0,
+      async_cache: {}, edge_purge: { configured: false },
+      counters: {}, dedupe: {},
+    },
+    rate_limit: { active_buckets: activeBuckets },
+    top_paths: topPaths,
+    security_indexes: securityIndexes,
+  });
 }
 
 async function debugRoute(ctx: Ctx, url: URL, kind: string): Promise<Response> {
@@ -2575,11 +2791,35 @@ const MODERATOR_PREFIXES = ['/api/admin/listings', '/api/admin/reports', '/api/a
 export async function handlePhase5AdminRoute(
   request: Request, env: Env, url: URL,
 ): Promise<Response | null> {
+  const started = Date.now();
+  METRICS.in_flight += 1;
   try {
-    return await handlePhase5AdminRouteInner(request, env, url);
+    const res = await handlePhase5AdminRouteInner(request, env, url);
+    // Only routes this dispatcher actually served are counted;
+    // null fall-throughs belong to other route groups.
+    if (res !== null) {
+      trackMetric(
+        isPlainObj(url) && typeof url.pathname === 'string'
+          ? url.pathname : '/',
+        res.status, Date.now() - started,
+        isPlainObj(request) && typeof request.method === 'string'
+          ? request.method : 'GET',
+        slowThresholdMs(env));
+    }
+    return res;
   } catch {
     // DB/auth/helper throws fail closed; internals never leak.
-    return internalError();
+    const res = internalError();
+    trackMetric(
+      isPlainObj(url) && typeof url.pathname === 'string'
+        ? url.pathname : '/',
+      res.status, Date.now() - started,
+      isPlainObj(request) && typeof request.method === 'string'
+        ? request.method : 'GET',
+      slowThresholdMs(env));
+    return res;
+  } finally {
+    METRICS.in_flight = Math.max(0, METRICS.in_flight - 1);
   }
 }
 
@@ -2638,7 +2878,7 @@ async function handlePhase5AdminRouteInner(
 
   if (pathname === '/api/_metrics') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
-    return metrics(ctx);
+    return metrics(ctx, env);
   }
   const debug = pathname.match(/^\/api\/debug\/(db-check|listings-raw)$/);
   if (debug) {
