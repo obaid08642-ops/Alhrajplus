@@ -1519,8 +1519,16 @@ async function duplicateIdentifierSignal(
 //   rejected other listings excluded; sold/expired stay),
 //   first-come (only EARLIER other listings count on edit).
 //   Deviation: backend also matches url_hash + perceptual
-//   dHash near-duplicates; workers observes exact bytes only,
-//   so a resized/recompressed copy is a documented miss, never
+//   dHash near-duplicates; workers observes exact bytes plus
+//   (watch-2357) exact platform-URL identity: a draft URL
+//   resolving to a ready media row without content_sha256
+//   (pre-0040/fail-open) still identifies that row by r2_key,
+//   the normalized-URL identity backend url_fingerprint
+//   hashes, so an attached other/own listing is observed
+//   true per-signal. A false still needs the complete-hash
+//   gate (missing bytes could match elsewhere), external/
+//   gone-row URLs have no workers url_hash store, and a
+//   resized/recompressed copy is a documented miss, never
 //   a fabricated match. same_seller_photo_reuse rides the
 //   same gate (backend _duplicate_photo_signal: reported,
 //   never penalized; dead own rows excluded; first-come
@@ -1721,14 +1729,16 @@ async function computeRiskSignalsJson(
           "AND kind = 'image' AND status = 'ready' " +
           'AND deleted_at IS NULL LIMIT 1',
         ).bind(key, input.country).first();
-        if (!isPlainObj(row) ||
-            typeof row.content_sha256 !== 'string' ||
-            !/^[0-9a-f]{64}$/.test(row.content_sha256)) {
+        if (!isPlainObj(row)) {
           hashes = null;
           break;
         }
         draftKeys.push(key);
-        hashes.push(row.content_sha256);
+        // Hashless ready row: key identity observed, bytes
+        // unobserved (null entry, partial gate below).
+        hashes.push(typeof row.content_sha256 === 'string' &&
+          /^[0-9a-f]{64}$/.test(row.content_sha256)
+          ? row.content_sha256 : null);
       }
     } else if (input.excludeId) {
       const found = await db.prepare(
@@ -1747,63 +1757,78 @@ async function computeRiskSignalsJson(
       // only an explicitly empty DRAFT observes all-false.
       if (hashes.length === 0) hashes = null;
     }
-    if (hashes !== null &&
-        hashes.every((h) => h !== null)) {
-      const observed = hashes as string[];
-      signals.reused_photo_within_listing =
-        new Set(observed).size !== observed.length ||
+    if (hashes !== null) {
+      const complete = hashes.every((h) => h !== null);
+      const present = hashes.filter(
+        (h): h is string => h !== null);
+      const reusedTrue =
+        new Set(present).size !== present.length ||
         (draftKeys !== null &&
          new Set(draftKeys).size !== draftKeys.length);
-      if (observed.length === 0) {
+      // Reused-within false needs complete bytes, except a
+      // single draft photo cannot repeat itself.
+      if (reusedTrue || complete ||
+          (draftKeys !== null && hashes.length <= 1)) {
+        signals.reused_photo_within_listing = reusedTrue;
+      }
+      if (hashes.length === 0) {
         signals.duplicate_photo_other_seller = false;
         signals.same_seller_photo_reuse = false;
       } else {
-        const marks = observed.map(() => '?').join(',');
         const excludeClause = input.excludeId
           ? 'AND m.listing_id <> ? ' : '';
         const firstComeClause = input.excludeId
           ? 'AND l.created_at < (SELECT created_at FROM ' +
             'listings WHERE id = ?) '
           : '';
-        const dup: unknown = await db.prepare(
-          'SELECT 1 AS hit FROM media_assets m ' +
-          'JOIN listings l ON l.id = m.listing_id ' +
-          'AND l.country_code = m.country_code ' +
-          'WHERE m.country_code = ? ' +
-          "AND m.kind = 'image' AND m.status = 'ready' " +
-          'AND m.deleted_at IS NULL ' +
-          `AND m.content_sha256 IN (${marks}) ` +
-          excludeClause +
-          'AND l.seller_id <> ? ' +
-          'AND l.deleted_at IS NULL ' +
-          "AND l.status NOT IN ('deleted', 'removed', " +
-          "'rejected') " +
-          firstComeClause + 'LIMIT 1',
-        ).bind(input.country, ...observed,
-          ...(input.excludeId ? [input.excludeId] : []),
-          input.sellerId,
-          ...(input.excludeId ? [input.excludeId] : []))
-          .first();
-        signals.duplicate_photo_other_seller =
-          isPlainObj(dup) && dup.hit === 1;
-        const own: unknown = await db.prepare(
-          'SELECT 1 AS hit FROM media_assets m ' +
-          'JOIN listings l ON l.id = m.listing_id ' +
-          'AND l.country_code = m.country_code ' +
-          'WHERE m.country_code = ? ' +
-          "AND m.kind = 'image' AND m.status = 'ready' " +
-          'AND m.deleted_at IS NULL ' +
-          `AND m.content_sha256 IN (${marks}) ` +
-          excludeClause +
-          'AND l.seller_id = ? ' +
-          'AND l.deleted_at IS NULL ' +
-          "AND l.status NOT IN ('deleted', 'removed', " +
-          "'rejected') LIMIT 1",
-        ).bind(input.country, ...observed,
-          ...(input.excludeId ? [input.excludeId] : []),
-          input.sellerId).first();
-        signals.same_seller_photo_reuse =
-          isPlainObj(own) && own.hit === 1;
+        const identityHit = async (
+          sellerClause: string, firstCome: boolean,
+        ): Promise<boolean> => {
+          const clauses: Array<[string, string[]]> = [];
+          if (present.length > 0) {
+            clauses.push([
+              `AND m.content_sha256 IN (${present.map(
+                () => '?').join(',')}) `, present]);
+          }
+          if (!complete && draftKeys !== null &&
+              draftKeys.length > 0) {
+            clauses.push([
+              `AND m.r2_key IN (${draftKeys.map(
+                () => '?').join(',')}) `, draftKeys]);
+          }
+          for (const [identity, values] of clauses) {
+            const hit: unknown = await db.prepare(
+              'SELECT 1 AS hit FROM media_assets m ' +
+              'JOIN listings l ON l.id = m.listing_id ' +
+              'AND l.country_code = m.country_code ' +
+              'WHERE m.country_code = ? ' +
+              "AND m.kind = 'image' AND m.status = 'ready' " +
+              'AND m.deleted_at IS NULL ' +
+              identity + excludeClause + sellerClause +
+              'AND l.deleted_at IS NULL ' +
+              "AND l.status NOT IN ('deleted', 'removed', " +
+              "'rejected') " +
+              (firstCome ? firstComeClause : '') + 'LIMIT 1',
+            ).bind(input.country, ...values,
+              ...(input.excludeId ? [input.excludeId] : []),
+              input.sellerId,
+              ...(firstCome && input.excludeId
+                ? [input.excludeId] : []))
+              .first();
+            if (isPlainObj(hit) && hit.hit === 1) return true;
+          }
+          return false;
+        };
+        const dupHit = await identityHit(
+          'AND l.seller_id <> ? ', true);
+        if (dupHit || complete) {
+          signals.duplicate_photo_other_seller = dupHit;
+        }
+        const ownHit = await identityHit(
+          'AND l.seller_id = ? ', false);
+        if (ownHit || complete) {
+          signals.same_seller_photo_reuse = ownHit;
+        }
       }
     }
   } catch { /* pre-0040/unobserved: keys absent, never assumed */ }
