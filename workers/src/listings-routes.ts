@@ -1528,8 +1528,13 @@ async function duplicateIdentifierSignal(
 //   the normalized-URL identity backend url_fingerprint
 //   hashes, so an attached other/own listing is observed
 //   true per-signal. A false still needs the complete-hash
-//   gate (missing bytes could match elsewhere), external/
-//   gone-row URLs have no workers url_hash store, and a
+//   gate (missing bytes could match elsewhere). External/
+//   gone-row/thumb URLs keep a null hash entry but their
+//   normalized-URL fingerprint (0043 store, written at
+//   direct create) can still observe duplicate/reuse true
+//   per-signal, and a repeated normalized URL observes
+//   reused-within true (backend url_hash law); no store
+//   match stays unobserved, never a fabricated false. A
 //   resized/recompressed copy is a documented miss, never
 //   a fabricated match. same_seller_photo_reuse rides the
 //   same gate (backend _duplicate_photo_signal: reported,
@@ -1564,6 +1569,48 @@ const CONTACT_OFFSITE_RE = new RegExp(
   '|\\u062a\\u064a\\u0644\\u064a\\u062c\\u0631\\u0627\\u0645' +
   '|telegram|\\u0633\\u064a\\u062c\\u0646\\u0627\\u0644|signal)' +
   '\\s*[:\\-]?\\s*\\+?\\d', 'i');
+// Backend url_fingerprint (trust_core 367-375): SHA-256 of
+// the normalized URL (query/fragment/trailing slash dropped).
+function normalizeDraftUrl(raw: string): string {
+  return raw.trim().split('?')[0].split('#')[0]
+    .replace(/\/+$/, '');
+}
+async function urlFingerprintHex(normalized: string):
+  Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256', new TextEncoder().encode(normalized));
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+// 0043 store write (direct create only in this slice;
+// draft-publish/edit population is a documented remaining
+// gap). Backend stores fingerprints for the first 10 images
+// (_MEDIA_HASH_MAX_IMAGES). Fail-open: a pre-0043 D1 has no
+// table and the create must never fail for risk bookkeeping.
+async function storeListingUrlHashes(
+  db: D1Database, country: string, listingId: string,
+  images: unknown, now: number,
+): Promise<void> {
+  try {
+    const urls = Array.isArray(images)
+      ? images.filter((u): u is string =>
+          typeof u === 'string' && u.trim().length > 0)
+        .slice(0, 10)
+      : [];
+    const seen = new Set<string>();
+    for (const raw of urls) {
+      const hash = await urlFingerprintHex(
+        normalizeDraftUrl(raw));
+      if (seen.has(hash)) continue;
+      seen.add(hash);
+      await db.prepare(
+        'INSERT OR IGNORE INTO listing_media_url_hashes ' +
+        '(country_code, url_hash, listing_id, created_at) ' +
+        'VALUES (?, ?, ?, ?)',
+      ).bind(country, hash, listingId, now).run();
+    }
+  } catch { /* pre-0043/unobserved: never fail the create */ }
+}
 async function computeRiskSignalsJson(
   db: D1Database,
   input: { country: string; sellerId: string;
@@ -1688,6 +1735,7 @@ async function computeRiskSignalsJson(
     // source and the listing_id-without-images fallback.
     let hashes: (string | null)[] | null = null;
     let draftKeys: string[] | null = null;
+    let draftUrlHashes: string[] = [];
     const draftUrls = Array.isArray(input.draftImages)
       ? input.draftImages.filter((u): u is string =>
           typeof u === 'string' && u.trim().length > 0)
@@ -1700,30 +1748,30 @@ async function computeRiskSignalsJson(
       hashes = [];
       draftKeys = [];
       for (const rawUrl of draftUrls) {
-        // url_fingerprint normalization (trust_core 367):
-        // query/fragment dropped, trailing slash dropped.
-        const url = rawUrl.trim().split('?')[0].split('#')[0]
-          .replace(/\/+$/, '');
+        const url = normalizeDraftUrl(rawUrl);
+        // Every draft URL is fingerprinted (backend law),
+        // including external/gone/thumb: the 0043 store can
+        // still observe an exact-URL duplicate/reuse true.
+        draftUrlHashes.push(await urlFingerprintHex(url));
         const base = input.draftMediaBase;
         // Host fence: only the configured platform media
-        // base resolves; a lookalike path on a foreign host
-        // is external (backend url_hash would not match).
+        // base resolves to a media row; anything else keeps
+        // a null hash entry (partial gate, no false).
         if (!base || !url.startsWith(`${base}/`)) {
-          hashes = null;
-          break;
+          hashes.push(null);
+          continue;
         }
         let key: string;
         try {
           key = url.slice(base.length + 1).split('/')
             .map((s) => decodeURIComponent(s)).join('/');
-        } catch { hashes = null; break; }
+        } catch { hashes.push(null); continue; }
         const parsed = parseMediaKey(key, input.country);
         // Thumb URLs carry different bytes (backend dHash
-        // territory): unobserved here, never resolved to
-        // the main row's hash.
+        // territory): never resolved to the main row's hash.
         if (!parsed || parsed.role !== 'main') {
-          hashes = null;
-          break;
+          hashes.push(null);
+          continue;
         }
         const row: unknown = await db.prepare(
           'SELECT content_sha256 FROM media_assets ' +
@@ -1732,8 +1780,9 @@ async function computeRiskSignalsJson(
           'AND deleted_at IS NULL LIMIT 1',
         ).bind(key, input.country).first();
         if (!isPlainObj(row)) {
-          hashes = null;
-          break;
+          // Gone-row platform URL: url_hash identity only.
+          hashes.push(null);
+          continue;
         }
         draftKeys.push(key);
         // Hashless ready row: key identity observed, bytes
@@ -1766,7 +1815,9 @@ async function computeRiskSignalsJson(
       const reusedTrue =
         new Set(present).size !== present.length ||
         (draftKeys !== null &&
-         new Set(draftKeys).size !== draftKeys.length);
+         new Set(draftKeys).size !== draftKeys.length) ||
+        new Set(draftUrlHashes).size !==
+          draftUrlHashes.length;
       // Reused-within false needs complete bytes, except a
       // single draft photo cannot repeat itself.
       if (reusedTrue || complete ||
@@ -1779,6 +1830,8 @@ async function computeRiskSignalsJson(
       } else {
         const excludeClause = input.excludeId
           ? 'AND m.listing_id <> ? ' : '';
+        const excludeStoreClause = input.excludeId
+          ? 'AND h.listing_id <> ? ' : '';
         const firstComeClause = input.excludeId
           ? 'AND l.created_at < (SELECT created_at FROM ' +
             'listings WHERE id = ?) '
@@ -1818,6 +1871,39 @@ async function computeRiskSignalsJson(
                 ? [input.excludeId] : []))
               .first();
             if (isPlainObj(hit) && hit.hit === 1) return true;
+          }
+          // 0043 url_hash store: exact normalized-URL identity
+          // for external/gone/thumb draft URLs (partial gate
+          // only; the complete-hash false law is unchanged).
+          // Same dead-row/first-come/seller law. A pre-0043
+          // D1 has no table: that read alone is unobserved,
+          // the media identity above still stands.
+          if (!complete && draftUrlHashes.length > 0) {
+            try {
+              const hit: unknown = await db.prepare(
+                'SELECT 1 AS hit FROM ' +
+                'listing_media_url_hashes h ' +
+                'JOIN listings l ON l.id = h.listing_id ' +
+                'AND l.country_code = h.country_code ' +
+                'WHERE h.country_code = ? ' +
+                `AND h.url_hash IN (${draftUrlHashes.map(
+                  () => '?').join(',')}) ` +
+                excludeStoreClause + sellerClause +
+                'AND l.deleted_at IS NULL ' +
+                "AND l.status NOT IN ('deleted', 'removed', " +
+                "'rejected') " +
+                (firstCome ? firstComeClause : '') +
+                'LIMIT 1',
+              ).bind(input.country, ...draftUrlHashes,
+                ...(input.excludeId ? [input.excludeId] : []),
+                input.sellerId,
+                ...(firstCome && input.excludeId
+                  ? [input.excludeId] : []))
+                .first();
+              if (isPlainObj(hit) && hit.hit === 1) {
+                return true;
+              }
+            } catch { /* pre-0043: store unobserved */ }
           }
           return false;
         };
@@ -2487,6 +2573,11 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       risk_summary: riskSummaryForPublish(
         riskFields, riskSignalsJson) });
   }
+  // 0043: fingerprint the supplied image URLs onto the new
+  // listing so a later external/gone-URL draft can observe
+  // an exact-URL duplicate/reuse (backend media_hashes).
+  await storeListingUrlHashes(
+    actor.db, country, id, body.images, now);
   if (status === 'pending_review') {
     await notifyAdminsModerationFlagged(env, actor.db, {
       country, listingId: id, title: value.title!,

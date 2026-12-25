@@ -190,7 +190,9 @@ test('draft-publish edit observes payload photos', async () => {
   const now = Date.now();
   const tok = await token('u-a');
   seedListing(db, 'lst-mine', 'u-a', now - 3 * DAY);
-  seedListing(db, 'lst-other', 'u-b', now - 3 * DAY);
+  // Other listing must be strictly earlier: first-come law
+  // (equal created_at never accuses on edit).
+  seedListing(db, 'lst-other', 'u-b', now - 4 * DAY);
   seedMedia(db, 'm-other', 'u-b', 'lst-other', 'b'.repeat(64));
   const json = await publishDraft(db, tok,
     { title: 'كنبة مجددة للبيع',
