@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Maestro iOS guest/full flows — parity mirror of run-maestro-android.sh.
-# Guest list below is the same 145 flows, same order, as the
+# Guest list below is the same 149 flows, same order, as the
 # Android runner's GUEST_FLOWS; keep the two lists in sync whenever
 # the Android guest list changes. Full suite = all flows in
 # mobile/.maestro/flows and needs E2E_* secrets (disposable staging
@@ -9,8 +9,8 @@
 # Usage (from repo root, after simulator boot + app install):
 #   bash mobile/scripts/run-maestro-ios.sh "$DEVICE"
 # $1 = simulator UDID passed to `maestro test --device`.
-# Env: SUITE=guest|full (default guest), E2E_EMAIL, E2E_PASSWORD,
-#      E2E_LISTING_ID, E2E_SELLER_ID (full suite only).
+# Env: SUITE=guest|full (default guest); full requires E2E_EMAIL,
+#      E2E_PASSWORD, E2E_SELLER_ID, E2E_SEED_MSG_TEXT (fail-closed).
 set -u
 DEVICE="${1:-}"
 if [ -z "$DEVICE" ]; then
@@ -162,6 +162,9 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/149-guest-home-negatives-later-tab-chips.yaml
   mobile/.maestro/flows/162-guest-ai-reset.yaml
   mobile/.maestro/flows/163-guest-verify-seller-empty-disabled.yaml
+  mobile/.maestro/flows/164-guest-deeplink-aliases.yaml
+  mobile/.maestro/flows/165-guest-auth-fields.yaml
+  mobile/.maestro/flows/166-guest-tabbar-search.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
   mobile/.maestro/flows/154-country-switch-eg-sa-residue.yaml
   mobile/.maestro/flows/156-guest-reveal-number-gate.yaml
@@ -225,10 +228,30 @@ run_preflight() {
   echo "Preflight passed: home renders, running full guest list"
 }
 
-if [ "${SUITE:-guest}" = "full" ] && [ -n "${E2E_EMAIL:-}" ]; then
+# Full suite is fail-closed: SUITE=full with any required staging
+# var missing must FAIL here, never silently fall back to the guest
+# list (a green guest run labelled "full" proves nothing about the
+# auth flows) and never run auth flows with empty seller/seed ids
+# (60 s timeouts per flow, or chat-thread/ with no peer). Names
+# only in the error, never values. E2E_SEED_MSG_TEXT is required by
+# flows 158/161 (seeded peer message); it was previously not passed
+# to Maestro at all, so those flows could never pass in full mode.
+if [ "${SUITE:-guest}" = "full" ]; then
+  missing=""
+  for v in E2E_EMAIL E2E_PASSWORD E2E_SELLER_ID E2E_SEED_MSG_TEXT; do
+    eval "val=\${$v:-}"
+    [ -z "$val" ] && missing="$missing $v"
+  done
+  if [ -n "$missing" ]; then
+    echo "::error title=Maestro full suite prerequisites::SUITE=full but missing staging env:$missing (disposable staging account/peer only; see mobile/.maestro/README.md)"
+    exit 1
+  fi
+fi
+if [ "${SUITE:-guest}" = "full" ]; then
   maestro test --debug-output maestro-output --device "$DEVICE" \
     -e E2E_EMAIL="$E2E_EMAIL" -e E2E_PASSWORD="${E2E_PASSWORD:-}" \
-    -e E2E_LISTING_ID="${E2E_LISTING_ID:-}" -e E2E_SELLER_ID="${E2E_SELLER_ID:-}" \
+    -e E2E_LISTING_ID="${E2E_LISTING_ID:-}" -e E2E_SELLER_ID="$E2E_SELLER_ID" \
+    -e E2E_SEED_MSG_TEXT="$E2E_SEED_MSG_TEXT" \
     mobile/.maestro/flows 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 else

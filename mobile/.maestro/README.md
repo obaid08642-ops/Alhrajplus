@@ -14,13 +14,23 @@ chat, seller/company/jobs, settings/security, static + AI.
 2. Maestro CLI: `curl -Ls "https://get.maestro.mobile.dev" | bash`
    (needs a JDK on PATH).
 3. A disposable staging account + seed listing/seller for authed/data flows.
+   Auth (full) suite prerequisites, all required — the runners fail
+   closed with the missing names instead of silently running guest:
+   `E2E_EMAIL` + `E2E_PASSWORD` (disposable staging account, email
+   verified, MFA off — an MFA challenge never reaches the home tab),
+   `E2E_SELLER_ID` (disposable peer with a chat thread), and
+   `E2E_SEED_MSG_TEXT` (exact text of a message already seeded in
+   that thread; flows 158/161 assert/pin it). Backend must be
+   staging, never production: auth flows perform real writes
+   (chat reply/pin, call, notifications).
 
 ## Run
 ```bash
 maestro test mobile/.maestro/flows/01-home-browse.yaml          # guest, no creds
-maestro test -e E2E_EMAIL=... -e E2E_PASSWORD=... \
-             -e E2E_LISTING_ID=... -e E2E_SELLER_ID=... \
-             mobile/.maestro/flows                              # full suite
+SUITE=full E2E_EMAIL=... E2E_PASSWORD=... E2E_SELLER_ID=... \
+  E2E_SEED_MSG_TEXT=... bash mobile/scripts/run-maestro-android.sh
+# (or run-maestro-ios.sh <UDID>; direct `maestro test flows/` also
+#  needs every -e var above, incl. E2E_SEED_MSG_TEXT)
 maestro studio   # inspect the live hierarchy / record selectors
 ```
 Screenshots: Maestro captures on failure automatically; flows also take
