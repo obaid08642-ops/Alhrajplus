@@ -37,7 +37,7 @@ import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import NativeVoiceCall from "../components/NativeVoiceCall";
 import { useCountry } from "../CountryContext";
-import { createScreenQueue } from "../chatQueueWiring";
+import { createScreenQueue, queueStorageKey } from "../chatQueueWiring";
 import { guestGate, createPendingAction } from "../guestGate";
 import { resizeImageAsset } from "../mediaResize";
 import { pickerOptions, validateAsset } from "../mediaCompression";
@@ -622,16 +622,23 @@ function ChatThread({
   const didInitialScrollRef = useRef(false);
   const typingTimerRef = useRef(null);
   const lastTypingSentRef = useRef(0);
-  const outboxKey = `hp_chat_outbox_${convoId}`;
+  // Fallback outbox key is country+user+convo stamped exactly like
+  // the screen queue (plus a suffix so the two stores never mix).
+  // The old unscoped `hp_chat_outbox_<convo>` key is never read or
+  // written again: its items are unattributable to an account, so
+  // draining them under whoever is signed in is a cross-account
+  // leak. When country/user is unknown this is null and the
+  // fallback fails closed instead of writing an unscoped queue.
+  const stampedKey = queueStorageKey(country || user?.country_code, convoId, user?.id);
+  const outboxKey = stampedKey ? `${stampedKey}_fallback` : null;
 
-  // Offline queue wiring (chatQueueWiring): country+convo scoped
-  // AsyncStorage outbox, same client_message_id on retry. Falls back to
-  // the legacy unscoped outbox only when the country is unknown, so no
-  // queued message is ever silently dropped.
+  // Offline queue wiring (chatQueueWiring): country+user+convo scoped
+  // AsyncStorage outbox, same client_message_id on retry.
   const screenQueue = useMemo(() => createScreenQueue({
     storage: AsyncStorage,
     countryCode: country || user?.country_code,
     convoId,
+    userId: user?.id,
     isOnline: () => true,
     send: async (payload) => {
       const { data } = await api.post("/chat/send", {
@@ -642,7 +649,7 @@ function ChatThread({
         ? { ...data, pending: false, queued: false, failed: false } : m));
       return true;
     },
-  }), [country, user?.country_code, convoId]);
+  }), [country, user?.country_code, user?.id, convoId]);
 
   const queueForRetry = useCallback(async (item) => {
     if (screenQueue) {
@@ -651,6 +658,7 @@ function ChatThread({
       }).catch(() => null);
       if (queued) return;
     }
+    if (!outboxKey) return; // fail closed: never write an unscoped queue
     try {
       const parsed = safeParse(await AsyncStorage.getItem(outboxKey), []);
       const existing = Array.isArray(parsed)
@@ -661,9 +669,10 @@ function ChatThread({
   }, [outboxKey, screenQueue]);
 
   const flushOutbox = useCallback(async () => {
-    // Country-scoped queue first, then drain any legacy unscoped items
-    // queued by older builds (migration, never another country's).
+    // Country+user-scoped queue first, then this account's stamped
+    // fallback items only (never legacy unscoped items: unattributable).
     if (screenQueue) { try { await screenQueue.flush(); } catch (_) {} }
+    if (!outboxKey) return;
     let queued = [];
     try {
       const parsed = safeParse(await AsyncStorage.getItem(outboxKey), []);

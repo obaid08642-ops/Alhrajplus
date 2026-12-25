@@ -614,7 +614,7 @@ export default function ChatPage() {
     // Single WS connection
     const { send: wsSend, connected, subscribe } = useChatSocket();
 
-    // Offline queue wiring (chatQueueWiring): country+convo scoped
+    // Offline queue wiring (chatQueueWiring): country+user+convo scoped
     // localStorage outbox. Flush on open and on browser "online";
     // blocked messages are never enqueued (see send()).
     useEffect(() => {
@@ -625,6 +625,7 @@ export default function ChatPage() {
             storage: window.localStorage,
             countryCode: safeCountry(country) || safeCountry(user.country_code) || undefined,
             convoId: queueConvoId,
+            userId: user.id,
             isOnline: () => navigator.onLine,
             send: async (payload) => {
                 if (!isObj(payload)) return false;

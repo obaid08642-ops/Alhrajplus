@@ -1,7 +1,8 @@
 // Wiring between chat screens and chatOfflineQueue (phase 4).
-// Country-scoped storage key: switching EG<->SA can never surface or
-// flush another country's queued messages. Dedupe/idempotency live in
-// chatOfflineQueue (client_message_id); this layer only binds storage,
+// Country+user-scoped storage key: switching EG<->SA or signing in
+// as another account can never surface or flush queued messages
+// that belong to a different country or a different user.
+// Dedupe/idempotency live in chatOfflineQueue (client_message_id); this layer only binds storage,
 // online flush, and send-failure enqueue. Web + mobile identical;
 // mobile copy imports from "./chatOfflineQueue.js".
 import { createChatOfflineQueue } from "./chatOfflineQueue.js";
@@ -12,7 +13,25 @@ import { normalizeCountry } from "./chatClientState.js";
 const MAX_CONVO_ID_CHARS = 128;
 const MAX_TEXT_CHARS = 8000;
 
-export function queueStorageKey(countryCode, convoId) {
+// The signed-in user is part of the key: on a shared device, account
+// A's queued message must never flush under account B (cross-account
+// leak). Missing/malformed user fails closed (no queue at all).
+// Legacy unstamped keys are deliberately NOT migrated or drained:
+// they are unattributable, so flushing them under whoever logs in
+// next is exactly the leak. Unsent pre-upgrade text is lost rather
+// than mis-sent.
+function cleanUserId(userId) {
+    if (typeof userId === "number") {
+        if (!Number.isSafeInteger(userId) || userId <= 0) return null;
+        userId = String(userId);
+    }
+    if (typeof userId !== "string") return null;
+    const id = userId.trim();
+    if (!id || id.length > MAX_CONVO_ID_CHARS || /[\s\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u.test(id)) return null;
+    return id;
+}
+
+export function queueStorageKey(countryCode, convoId, userId) {
     let cc;
     try { cc = normalizeCountry(countryCode); } catch (_) { return null; }
     if (typeof cc !== "string" || !/^[A-Za-z]{2}$/.test(cc)) return null;
@@ -27,20 +46,25 @@ export function queueStorageKey(countryCode, convoId) {
     // that splits one conversation's outbox across two keys.
     if (!id || id.length > MAX_CONVO_ID_CHARS
         || /[\s\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u.test(id)) return null;
-    return `hp_chat_outbox_${cc.toLowerCase()}_${id}`;
+    const user = cleanUserId(userId);
+    if (!user) return null; // fail closed: unattributed queue never flushes
+    // Escape "_" so user "a_b"+convo "c" cannot collide with
+    // user "a"+convo "b_c" across the separator.
+    const enc = encodeURIComponent(user).replace(/_/g, "%5F");
+    return `hp_chat_outbox_${cc.toLowerCase()}_u${enc}_${id}`;
 }
 
 /**
- * createScreenQueue({ storage, countryCode, convoId, send, isOnline })
+ * createScreenQueue({ storage, countryCode, convoId, userId, send, isOnline })
  * send(payload) -> Promise<boolean> performs POST /chat/send.
- * Returns null when country/convo invalid (fail closed, no queue).
+ * Returns null when country/convo/user invalid (fail closed, no queue).
  */
 export function createScreenQueue(opts = {}) {
-    let storage, countryCode, convoId, send, isOnline;
+    let storage, countryCode, convoId, userId, send, isOnline;
     try {
-        ({ storage, countryCode, convoId, send, isOnline } = opts || {});
+        ({ storage, countryCode, convoId, userId, send, isOnline } = opts || {});
     } catch (_) { return null; }
-    const key = queueStorageKey(countryCode, convoId);
+    const key = queueStorageKey(countryCode, convoId, userId);
     if (!key || typeof send !== "function") return null;
     let queue;
     try { queue = createChatOfflineQueue({ storage, storageKey: key }); }
