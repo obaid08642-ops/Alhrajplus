@@ -97,6 +97,31 @@ export interface EconomyConfig {
   monthly_earn_cap: number;
   coins_expiry_days: number;
   boost_products: BoostProduct[];
+  // Remaining ECONOMY_PUBLIC_KEYS (backend/coins_economy.py): the public
+  // config route must carry every key FastAPI returns, or clients that
+  // read caps/milestones/discounts silently fall back to stale defaults.
+  share_open_coins: number;
+  referral_enabled: boolean;
+  share_rewards_enabled: boolean;
+  concurrent_featured_limit: number;
+  level_concurrent_limits: Record<string, number>;
+  inventory_cap_pct: number;
+  scarcity_threshold_pct: number;
+  scarcity_markup_pct: number;
+  coins_expiry_warning_days: number;
+  publish_daily_cap: number;
+  publish_hold_hours: number;
+  publish_clawback_days: number;
+  publish_milestones: Record<string, number>;
+  referral_milestones: Record<string, number>;
+  referral_monthly_cap: number;
+  share_daily_cap: number;
+  publish_network_daily_cap: number;
+  share_network_daily_cap: number;
+  share_visitor_daily_cap: number;
+  referral_network_monthly_cap: number;
+  welcome_network_daily_cap: number;
+  level_discounts: Record<string, number>;
 }
 const DEFAULT_CONFIG: EconomyConfig = {
   welcome_coins: 30,
@@ -106,6 +131,28 @@ const DEFAULT_CONFIG: EconomyConfig = {
   referral_qualify_days: 7,
   monthly_earn_cap: 600,
   coins_expiry_days: 180,
+  share_open_coins: 1,
+  referral_enabled: true,
+  share_rewards_enabled: true,
+  concurrent_featured_limit: 1,
+  level_concurrent_limits: { '1': 1, '2': 2, '3': 3, '4': 3 },
+  inventory_cap_pct: 20,
+  scarcity_threshold_pct: 15,
+  scarcity_markup_pct: 50,
+  coins_expiry_warning_days: 14,
+  publish_daily_cap: 30,
+  publish_hold_hours: 48,
+  publish_clawback_days: 7,
+  publish_milestones: { '5': 25, '10': 50, '25': 100, '50': 200, '100': 400, '250': 800 },
+  referral_milestones: { '5': 50, '10': 120, '25': 300, '50': 700 },
+  referral_monthly_cap: 200,
+  share_daily_cap: 10,
+  publish_network_daily_cap: 90,
+  share_network_daily_cap: 20,
+  share_visitor_daily_cap: 3,
+  referral_network_monthly_cap: 200,
+  welcome_network_daily_cap: 300,
+  level_discounts: { '3': 10, '4': 15 },
   boost_products: [
     { id: 'boost_24h', kind: 'boost', cost: 10, duration_hours: 24, strength: 1 },
     { id: 'feature_1h', kind: 'feature', cost: 15, duration_hours: 1, strength: 1 },
@@ -120,7 +167,49 @@ const INT_CONFIG_RANGES: Record<string, [number, number]> = {
   referral_qualify_days: [0, 365],
   monthly_earn_cap: [1, 1000000],
   coins_expiry_days: [1, 3650],
+  share_open_coins: [0, 10000],
+  concurrent_featured_limit: [1, 50],
+  inventory_cap_pct: [1, 100],
+  scarcity_threshold_pct: [0, 100],
+  scarcity_markup_pct: [0, 500],
+  coins_expiry_warning_days: [0, 90],
+  publish_daily_cap: [0, 100000],
+  publish_hold_hours: [0, 24 * 30],
+  publish_clawback_days: [0, 90],
+  referral_monthly_cap: [0, 1000000],
+  share_daily_cap: [0, 10000],
+  publish_network_daily_cap: [0, 1000000],
+  share_network_daily_cap: [0, 1000000],
+  share_visitor_daily_cap: [0, 10000],
+  referral_network_monthly_cap: [0, 1000000],
+  welcome_network_daily_cap: [0, 1000000],
 };
+const BOOL_CONFIG_KEYS = ['referral_enabled', 'share_rewards_enabled'] as const;
+/** Dict config keys -> [keyMin, keyMax, valueMin, valueMax], mirroring
+ * normalize_level_limits / normalize_level_discounts /
+ * normalize_milestones in backend/coins_economy.py. */
+const DICT_CONFIG_RANGES: Record<string, [number, number, number, number]> = {
+  level_concurrent_limits: [1, 10, 1, 50],
+  level_discounts: [1, 10, 0, 90],
+  publish_milestones: [1, 1000000, 0, 1000000],
+  referral_milestones: [1, 1000000, 0, 1000000],
+};
+function validDictConfig(
+  raw: unknown, range: [number, number, number, number],
+): Record<string, number> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const entries = Object.entries(raw as Record<string, unknown>);
+  if (entries.length < 1 || entries.length > 64) return null;
+  const out: Record<string, number> = {};
+  for (const [k, v] of entries) {
+    if (!/^(0|[1-9]\d*)$/.test(k)) return null;
+    const key = Number(k);
+    if (!isStrictInt(key, range[0], range[1]) ||
+        !isStrictInt(v, range[2], range[3])) return null;
+    out[String(key)] = v;
+  }
+  return out;
+}
 
 function validBoostProducts(raw: unknown): BoostProduct[] | null {
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > 20) return null;
@@ -152,6 +241,10 @@ async function loadConfig(
   const cfg: EconomyConfig = {
     ...DEFAULT_CONFIG,
     boost_products: DEFAULT_CONFIG.boost_products.map((p) => ({ ...p })),
+    level_concurrent_limits: { ...DEFAULT_CONFIG.level_concurrent_limits },
+    publish_milestones: { ...DEFAULT_CONFIG.publish_milestones },
+    referral_milestones: { ...DEFAULT_CONFIG.referral_milestones },
+    level_discounts: { ...DEFAULT_CONFIG.level_discounts },
   };
   const envWelcome = env.WELCOME_COINS_BONUS;
   if (typeof envWelcome === 'string' && /^\d+$/.test(envWelcome.trim())) {
@@ -173,6 +266,25 @@ async function loadConfig(
     if (row.key === 'boost_products') {
       const products = validBoostProducts(value);
       if (products) cfg.boost_products = products;
+      continue;
+    }
+    if ((BOOL_CONFIG_KEYS as readonly string[]).includes(row.key)) {
+      if (typeof value === 'boolean') {
+        (cfg as unknown as Record<string, unknown>)[row.key] = value;
+      }
+      continue;
+    }
+    const dictRange = DICT_CONFIG_RANGES[row.key];
+    if (dictRange) {
+      const dict = validDictConfig(value, dictRange);
+      if (dict) {
+        // Level maps merge over defaults (normalize_level_*); milestone
+        // maps replace wholesale when non-empty (normalize_milestones).
+        const merged = row.key.endsWith('_milestones')
+          ? dict
+          : { ...(cfg as unknown as Record<string, Record<string, number>>)[row.key], ...dict };
+        (cfg as unknown as Record<string, unknown>)[row.key] = merged;
+      }
       continue;
     }
     const range = INT_CONFIG_RANGES[row.key];
@@ -935,6 +1047,28 @@ async function economyConfigRoute(
     referral_qualify_days: cfg.referral_qualify_days,
     monthly_earn_cap: cfg.monthly_earn_cap,
     coins_expiry_days: cfg.coins_expiry_days,
+    share_open_coins: cfg.share_open_coins,
+    referral_enabled: cfg.referral_enabled,
+    share_rewards_enabled: cfg.share_rewards_enabled,
+    concurrent_featured_limit: cfg.concurrent_featured_limit,
+    level_concurrent_limits: cfg.level_concurrent_limits,
+    inventory_cap_pct: cfg.inventory_cap_pct,
+    scarcity_threshold_pct: cfg.scarcity_threshold_pct,
+    scarcity_markup_pct: cfg.scarcity_markup_pct,
+    coins_expiry_warning_days: cfg.coins_expiry_warning_days,
+    publish_daily_cap: cfg.publish_daily_cap,
+    publish_hold_hours: cfg.publish_hold_hours,
+    publish_clawback_days: cfg.publish_clawback_days,
+    publish_milestones: cfg.publish_milestones,
+    referral_milestones: cfg.referral_milestones,
+    referral_monthly_cap: cfg.referral_monthly_cap,
+    share_daily_cap: cfg.share_daily_cap,
+    publish_network_daily_cap: cfg.publish_network_daily_cap,
+    share_network_daily_cap: cfg.share_network_daily_cap,
+    share_visitor_daily_cap: cfg.share_visitor_daily_cap,
+    referral_network_monthly_cap: cfg.referral_network_monthly_cap,
+    welcome_network_daily_cap: cfg.welcome_network_daily_cap,
+    level_discounts: cfg.level_discounts,
     boost_products: cfg.boost_products,
     spend_on: ['boost', 'feature'],
   }, 200, { 'cache-control': 'private, max-age=60', 'x-country-code': country });

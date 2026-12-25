@@ -563,7 +563,7 @@ async function licenceRow(
 }
 
 /** backend/trust_sweep.verification_levels + trust_lifecycle block. */
-async function verificationBlock(actor: Actor): Promise<Row> {
+export async function verificationBlock(actor: Actor): Promise<Row> {
   const { db, user, country } = actor;
   const now = Date.now();
   const declared = await licenceRow(db, String(user.id));
@@ -873,7 +873,7 @@ function seriousnessScore(events: SeriousEvent[], excluded: string[]): Row {
     points, reason: null };
 }
 
-async function seriousnessFor(
+export async function seriousnessFor(
   db: D1Database, userId: string, country: string,
 ): Promise<{ summary: Row; events: SeriousEvent[]; appeals: Row[] }> {
   const events = await seriousnessEvents(db, userId, country);

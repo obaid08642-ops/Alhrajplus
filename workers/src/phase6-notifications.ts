@@ -267,6 +267,36 @@ function boolMapFromJson(v: unknown): Row {
     return out;
   } catch { return {}; }
 }
+// Canonical notification pref keys (backend push_service.py
+// CANONICAL_NOTIFICATION_PREFS, Smoke15-A): the flat boolean keys
+// FastAPI GET /push/preferences returns and PUT accepts, and the web
+// NotificationsPanel reads/writes one toggle at a time. Workers stores
+// them in notification_preferences.categories_json (same store
+// gap-routes notifSettings reads for /users/me/notifications/settings).
+// Resolution mirrors backend resolve_notification_pref: stored value,
+// else the split-out fallback key (listing_questions rode comments;
+// category_alerts and deals rode broadcasts), else default on.
+export const CANONICAL_NOTIFICATION_PREFS = [
+  'messages', 'listing_status', 'deals', 'watchlist', 'broadcasts',
+  'comments', 'listing_questions', 'price_alerts',
+  'category_alerts', 'jobs',
+] as const;
+const PREF_FALLBACKS: Record<string, string> = {
+  listing_questions: 'comments',
+  category_alerts: 'broadcasts',
+  deals: 'broadcasts',
+};
+export function legacyPushPrefs(categories: Row): Row {
+  const out: Row = {};
+  for (const key of CANONICAL_NOTIFICATION_PREFS) {
+    const fallback = PREF_FALLBACKS[key];
+    const value = typeof categories[key] === 'boolean' ? categories[key]
+      : fallback && typeof categories[fallback] === 'boolean'
+        ? categories[fallback] : true;
+    out[key] = value;
+  }
+  return out;
+}
 function validDeepLink(v: unknown): string | null {
   if (typeof v !== 'string' || v.length === 0 || v.length > 500) return null;
   if (/[\s\\]/.test(v) || BAD_CHARS.test(v)) return null;
@@ -1457,8 +1487,10 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
           : [];
         const quiet = (v: unknown): number | null =>
           typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23 ? v : null;
+        const categoriesMap = prefs ? boolMapFromJson(prefs.categories_json) : {};
         return jsonNoStore({
-          categories: prefs ? boolMapFromJson(prefs.categories_json) : {},
+          ...legacyPushPrefs(categoriesMap),
+          categories: categoriesMap,
           channels: prefs ? boolMapFromJson(prefs.channels_json) : {},
           digest_enabled: prefs ? prefs.digest_enabled !== 0 : true,
           quiet_start: prefs ? quiet(prefs.quiet_start) : null,
@@ -1485,15 +1517,42 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
       };
       const categories = boolMap(body!.categories); const channels = boolMap(body!.channels);
       if (!categories || !channels) return bad('preferences_invalid');
-      const locale = body!.locale === undefined ? 'ar'
+      const flat: Row = {};
+      for (const key of CANONICAL_NOTIFICATION_PREFS) {
+        const v = body![key];
+        if (v === undefined || v === null) continue;
+        if (typeof v !== 'boolean') return bad('preferences_invalid');
+        flat[key] = v;
+      }
+      const hasFlat = Object.keys(flat).length > 0;
+      const stored = hasFlat ? await getPrefs(db, user.id) : null;
+      const categoriesFinal: Row = {
+        ...(body!.categories === undefined && stored
+          ? boolMapFromJson(stored.categories_json) : categories),
+        ...flat,
+      };
+      const channelsFinal: Row = body!.channels === undefined && stored
+        ? boolMapFromJson(stored.channels_json) : channels;
+      const storedLocale = stored &&
+        (LOCALES as readonly string[]).includes(stored.locale as string)
+        ? stored.locale as string : 'ar';
+      const locale = body!.locale === undefined
+        ? (hasFlat ? storedLocale : 'ar')
         : (typeof body!.locale === 'string' &&
           (LOCALES as readonly string[]).includes(body!.locale) ? body!.locale : null);
       if (!locale) return bad('locale_invalid');
       const quiet = (v: unknown): number | null | 'invalid' =>
         v === undefined || v === null ? null : (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23 ? v : 'invalid');
-      const qs = quiet(body!.quiet_start); const qe = quiet(body!.quiet_end);
+      const storedQuiet = (v: unknown): number | null =>
+        typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23 ? v : null;
+      const qs = body!.quiet_start === undefined && hasFlat
+        ? storedQuiet(stored?.quiet_start) : quiet(body!.quiet_start);
+      const qe = body!.quiet_end === undefined && hasFlat
+        ? storedQuiet(stored?.quiet_end) : quiet(body!.quiet_end);
       if (qs === 'invalid' || qe === 'invalid') return bad('quiet_hours_invalid');
-      const digest = body!.digest_enabled === undefined ? 1 : (typeof body!.digest_enabled === 'boolean' ? (body!.digest_enabled ? 1 : 0) : -1);
+      const digest = body!.digest_enabled === undefined
+        ? (hasFlat && stored ? (stored.digest_enabled !== 0 ? 1 : 0) : 1)
+        : (typeof body!.digest_enabled === 'boolean' ? (body!.digest_enabled ? 1 : 0) : -1);
       if (digest < 0) return bad('preferences_invalid');
       // Mobile device token registration rides preferences (no legacy route).
       let expoToken: string | null = null; let platform = 'android';
@@ -1510,14 +1569,14 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
       await db.prepare(
         'INSERT INTO notification_preferences (user_id, country_code, categories_json, channels_json, digest_enabled, quiet_start, quiet_end, locale, updated_at) VALUES (?,?,?,?,?,?,?,?,?) ' +
         'ON CONFLICT(user_id) DO UPDATE SET categories_json = excluded.categories_json, channels_json = excluded.channels_json, digest_enabled = excluded.digest_enabled, quiet_start = excluded.quiet_start, quiet_end = excluded.quiet_end, locale = excluded.locale, updated_at = excluded.updated_at',
-      ).bind(user.id, country, JSON.stringify(categories), JSON.stringify(channels), digest, qs, qe, locale, Date.now()).run();
+      ).bind(user.id, country, JSON.stringify(categoriesFinal), JSON.stringify(channelsFinal), digest, qs, qe, locale, Date.now()).run();
       if (expoToken) {
         await db.prepare(
           'INSERT INTO push_subscriptions (id, user_id, country_code, platform, endpoint, keys_json, user_agent, created_at, last_seen_at, revoked_at) VALUES (?,?,?,?,?,?,?,?,?,NULL) ' +
           'ON CONFLICT(platform, endpoint) DO UPDATE SET user_id = excluded.user_id, country_code = excluded.country_code, last_seen_at = excluded.last_seen_at, revoked_at = NULL',
         ).bind(crypto.randomUUID(), user.id, country, platform, expoToken, '{}', '', Date.now(), Date.now()).run();
       }
-      return jsonNoStore({ ok: true });
+      return jsonNoStore({ ok: true, success: true, prefs: flat });
     }
     if (pathname === '/api/push/web/subscribe' || pathname === '/api/push/web/unsubscribe') {
       if (body!.subscription !== undefined && !isPlainObject(body!.subscription)) {

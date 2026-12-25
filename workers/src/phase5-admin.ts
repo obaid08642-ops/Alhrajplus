@@ -587,6 +587,27 @@ async function configPut(
       referral_coins: [0, 10000], referral_invitee_coins: [0, 10000],
       referral_qualify_days: [0, 365], monthly_earn_cap: [1, 1000000],
       coins_expiry_days: [1, 3650],
+      // Rest of ECONOMY_PUBLIC_KEYS (backend/coins_economy.py
+      // _INT_BOUNDS): without these the public config keys above could
+      // never be tuned per country and stayed frozen at code defaults.
+      share_open_coins: [0, 10000], concurrent_featured_limit: [1, 50],
+      inventory_cap_pct: [1, 100], scarcity_threshold_pct: [0, 100],
+      scarcity_markup_pct: [0, 500], coins_expiry_warning_days: [0, 90],
+      publish_daily_cap: [0, 100000], publish_hold_hours: [0, 24 * 30],
+      publish_clawback_days: [0, 90], referral_monthly_cap: [0, 1000000],
+      share_daily_cap: [0, 10000], publish_network_daily_cap: [0, 1000000],
+      share_network_daily_cap: [0, 1000000],
+      share_visitor_daily_cap: [0, 10000],
+      referral_network_monthly_cap: [0, 1000000],
+      welcome_network_daily_cap: [0, 1000000],
+    };
+    const boolKeys = ['referral_enabled', 'share_rewards_enabled'];
+    // [keyMin, keyMax, valueMin, valueMax], as in phase5-coins.ts.
+    const dictRanges: Record<string, [number, number, number, number]> = {
+      level_concurrent_limits: [1, 10, 1, 50],
+      level_discounts: [1, 10, 0, 90],
+      publish_milestones: [1, 1000000, 0, 1000000],
+      referral_milestones: [1, 1000000, 0, 1000000],
     };
     const raw: unknown = body.config ?? body.value ?? body;
     if (!isPlainObj(raw)) return bad('config_invalid');
@@ -619,6 +640,30 @@ async function configPut(
             strength: item.strength === undefined ? 1 : item.strength });
         }
         clean[k] = products;
+        continue;
+      }
+      if (boolKeys.includes(k)) {
+        if (typeof v !== 'boolean') return bad('config_invalid', { key: k });
+        clean[k] = v;
+        continue;
+      }
+      const dictRange = dictRanges[k];
+      if (dictRange) {
+        if (!isPlainObj(v)) return bad('config_invalid', { key: k });
+        const entries = Object.entries(v);
+        if (entries.length < 1 || entries.length > 64) {
+          return bad('config_invalid', { key: k });
+        }
+        const dict: Row = {};
+        for (const [dk, dv] of entries) {
+          if (!/^(0|[1-9]\d*)$/.test(dk) ||
+              intIn(Number(dk), dictRange[0], dictRange[1]) === null ||
+              intIn(dv, dictRange[2], dictRange[3]) === null) {
+            return bad('config_invalid', { key: k });
+          }
+          dict[String(Number(dk))] = dv;
+        }
+        clean[k] = dict;
         continue;
       }
       const range = ranges[k];

@@ -18,6 +18,8 @@ import {
   isSupportedCountry,
 } from './logic.mjs';
 import { publicListing, type ListingDbRow } from './listings.mjs';
+import { maskContactInfo } from './jobs.mjs';
+import { seriousnessFor, verificationBlock } from './gap-routes.ts';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
 import {
   COLLECTION_MAX_ITEMS,
@@ -581,6 +583,186 @@ function strictLimit(url: URL, fallback: number, max: number): number {
 }
 const verifiedAt = (v: unknown): boolean => cleanTs(v) && v > 0;
 
+// --- Seller profile legacy keys (matrix 2026-12-25) ----------------------
+// FastAPI GET /sellers/{id} also returns name/avatar_url/bio/city/
+// created_at/business_hours/seller_trust/seller_type/seller_type_basis/
+// seriousness/verification/verified. Every value below traces to a real
+// Workers source: users.display_name/created_at/profile_json (gap-routes
+// presentMe fields), user_storefronts.business_hours_json (groupa
+// storefront), seller_ratings + sold listings + open reports feeding the
+// backend trust_lifecycle.compute_trust points (same table gap-routes
+// myTrust uses), seller_filters.seller_level_trader_basis rules, and the
+// existing gap-routes verificationBlock/seriousnessFor computations.
+// Optional tables are fail-soft: a partial deploy yields honest
+// null/empty values, never a fabricated score or a 500.
+type SellerRow = Record<string, unknown>;
+const TRADER_DECLARED = new Set([
+  'dealer', 'trader', 'business', 'store', 'showroom', 'company',
+  '\u0645\u0639\u0631\u0636', '\u062a\u0627\u062c\u0631',
+]);
+
+function sellerProfileJson(seller: SellerRow): SellerRow {
+  try {
+    const parsed: unknown = JSON.parse(
+      typeof seller.profile_json === 'string' ? seller.profile_json : '{}');
+    return isRow(parsed) ? parsed : {};
+  } catch { return {}; }
+}
+const profileStr = (v: unknown, max: number): string | null =>
+  cleanText(v, 1, max, true) ? v : null;
+
+// backend get_seller_profile business_hours sanitizer, verbatim rules:
+// at most 7 days, open/close HH:MM only, closed boolean only.
+function cleanBusinessHours(raw: unknown): SellerRow | null {
+  let hours: unknown = raw;
+  if (typeof raw === 'string') {
+    try { hours = JSON.parse(raw); } catch { return null; }
+  }
+  if (!isRow(hours)) return null;
+  const clean: SellerRow = {};
+  for (const [day, val] of Object.entries(hours).slice(0, 7)) {
+    if (!isRow(val)) continue;
+    const entry: SellerRow = {};
+    for (const k of ['open', 'close']) {
+      const v = typeof val[k] === 'string' ? val[k] : '';
+      if (/^\d{1,2}:\d{2}$/.test(v)) entry[k] = v;
+    }
+    if (typeof val.closed === 'boolean') entry.closed = val.closed;
+    if (Object.keys(entry).length > 0) clean[day.slice(0, 20)] = entry;
+  }
+  return Object.keys(clean).length > 0 ? clean : null;
+}
+
+async function sellerLegacyKeys(
+  db: D1Database, country: string, seller: SellerRow, activeListings: number,
+): Promise<SellerRow> {
+  const sellerId = seller.id as string;
+  const profile = sellerProfileJson(seller);
+  const now = Date.now();
+  const one = async (sql: string, binds: unknown[]): Promise<SellerRow> => {
+    try {
+      const row = firstRow(await db.prepare(sql).bind(...binds).first());
+      return row ?? {};
+    } catch { return {}; }
+  };
+  const store = await one(
+    'SELECT store_name, store_description, store_logo, store_cover, ' +
+    'business_hours_json FROM user_storefronts ' +
+    'WHERE user_id = ? AND country_code = ?', [sellerId, country]);
+  const rating = await one(
+    'SELECT AVG(stars) AS avg_stars, COUNT(*) AS rating_n ' +
+    'FROM seller_ratings WHERE seller_id = ? AND country_code = ? ' +
+    "AND status = 'visible'", [sellerId, country]);
+  const sold = await one(
+    'SELECT COUNT(*) AS sold_n FROM listings WHERE seller_id = ? ' +
+    "AND country_code = ? AND status = 'sold' AND deleted_at IS NULL",
+    [sellerId, country]);
+  const reports = await one(
+    'SELECT COUNT(*) AS report_n FROM reports WHERE target_id = ? ' +
+    "AND country_code = ? AND target_type = 'user' " +
+    "AND status IN ('open', 'reviewing')", [sellerId, country]);
+  const num = (v: unknown): number =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0;
+  const ratingCount = Math.floor(num(rating.rating_n));
+  const ratingAvg = ratingCount > 0
+    ? Math.round(Math.min(5, num(rating.avg_stars)) * 10) / 10 : 0;
+  const soldCount = Math.floor(num(sold.sold_n));
+  const openReports = Math.floor(num(reports.report_n));
+
+  let verification: SellerRow;
+  try {
+    verification = await verificationBlock({ db, user: seller, country });
+  } catch {
+    // Identity/licence tables not migrated yet: contact rung only,
+    // derived from the real users timestamps, same block shape.
+    const phoneOk = verifiedAt(seller.phone_verified_at);
+    verification = {
+      tier: phoneOk ? 'contact' : 'none',
+      tier_level: phoneOk ? 1 : 0,
+      levels: [],
+      phone_verified: phoneOk,
+      email_verified: verifiedAt(seller.email_verified_at),
+      identity_verified: false, identity_expired: false,
+      identity_verified_at: null, identity_expires_at: null,
+      identity_method: null,
+    };
+  }
+  const identityOk = verification.identity_verified === true;
+
+  // trust_lifecycle.compute_trust points + public_trust subset.
+  const ageDays = Math.max(0,
+    Math.floor((now - (seller.created_at as number)) / 86400000));
+  const agePoints = ageDays >= 365 ? 15 : ageDays >= 180 ? 12
+    : ageDays >= 90 ? 9 : ageDays >= 30 ? 6 : ageDays >= 7 ? 3 : 0;
+  const criteria: Array<[string, number]> = [
+    ['phone_verified', verifiedAt(seller.phone_verified_at) ? 15 : 0],
+    ['email_verified', verifiedAt(seller.email_verified_at) ? 10 : 0],
+    ['identity_verified', identityOk ? 15 : 0],
+    ['account_age', agePoints],
+    ['completed_listings',
+      Math.min(20, Math.round(soldCount / 10 * 20))],
+    ['ratings', ratingCount > 0
+      ? Math.min(25, Math.round((ratingAvg / 5) * 15 +
+          Math.min(ratingCount, 20) / 20 * 10)) : 0],
+  ];
+  const penalty = Math.min(30, openReports * 10);
+  const score = Math.max(0, Math.min(100,
+    criteria.reduce((sum, [, p]) => sum + p, 0) - penalty));
+  const contactOk = verifiedAt(seller.phone_verified_at);
+  const tier = score >= 75 && contactOk && ratingCount >= 3 &&
+      openReports === 0 ? 'trusted'
+    : score >= 50 && contactOk ? 'established'
+    : score >= 25 && contactOk ? 'contact_verified' : 'new';
+
+  // seller_filters.seller_level_trader_basis, same three bases.
+  const basis: string[] = [];
+  for (const k of ['account_type', 'seller_type', 'type']) {
+    const v = profile[k];
+    if (typeof v === 'string' &&
+        TRADER_DECLARED.has(v.trim().toLowerCase())) {
+      basis.push('account'); break;
+    }
+  }
+  const hours = cleanBusinessHours(store.business_hours_json);
+  const configured = Boolean(
+    profileStr(store.store_description, 1000) ||
+    profileStr(store.store_logo, 500) ||
+    profileStr(store.store_cover, 500) || hours);
+  if (profileStr(store.store_name, 100) && configured) {
+    basis.push('storefront');
+  }
+  if (activeListings >= 10) basis.push('active_volume');
+
+  let seriousness: unknown = null;
+  try {
+    seriousness = (await seriousnessFor(db, sellerId, country)).summary;
+  } catch { seriousness = null; }
+
+  const avatar = profileStr(profile.avatar_url, 500);
+  const bio = profileStr(profile.bio, 2000);
+  return {
+    name: seller.display_name,
+    avatar_url: avatar && avatar.toLowerCase().startsWith('https://')
+      ? avatar : null,
+    // Public boundary: contact info masked exactly like the backend.
+    bio: bio ? maskContactInfo(bio).slice(0, 2000) : null,
+    city: profileStr(profile.city, 100),
+    created_at: new Date(seller.created_at as number).toISOString(),
+    business_hours: hours,
+    seller_trust: {
+      tier, badge: tier !== 'new', score,
+      earned: criteria.filter(([, p]) => p > 0).map(([k]) => k),
+      rating_avg: ratingAvg, rating_count: ratingCount,
+      sold_count: soldCount,
+    },
+    seller_type: basis.length > 0 ? 'trader' : 'individual',
+    seller_type_basis: basis,
+    seriousness,
+    verification,
+    verified: identityOk,
+  };
+}
+
 async function sellerProfile(request: Request, env: Env, url: URL, sellerId: string): Promise<Response> {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
@@ -591,7 +773,7 @@ async function sellerProfile(request: Request, env: Env, url: URL, sellerId: str
   // indistinguishable from missing/suspended/deleted. The returned row
   // is verified too, so a query bug cannot relabel a foreign seller.
   const seller = firstRow(await db.prepare(
-    'SELECT id, country_code, display_name, created_at, ' +
+    'SELECT id, country_code, display_name, created_at, profile_json, ' +
     'email_verified_at, phone_verified_at FROM users ' +
     "WHERE id = ? AND country_code = ? AND status = 'active' AND deleted_at IS NULL",
   ).bind(sellerId, country).first());
@@ -604,6 +786,7 @@ async function sellerProfile(request: Request, env: Env, url: URL, sellerId: str
     "AND status = 'active' AND deleted_at IS NULL " +
     'AND (expires_at IS NULL OR expires_at > ?)',
   ).bind(country, sellerId, Date.now()).first());
+  const activeListings = countOf(countRow);
   return json({
     id: seller.id,
     display_name: seller.display_name,
@@ -611,9 +794,10 @@ async function sellerProfile(request: Request, env: Env, url: URL, sellerId: str
     member_since: seller.created_at,
     email_verified: verifiedAt(seller.email_verified_at),
     phone_verified: verifiedAt(seller.phone_verified_at),
-    active_listings: countOf(countRow),
+    active_listings: activeListings,
     // Ratings/followers land with slice A; honest nulls, never fake 0.
     rating_avg: null, rating_count: null, followers: null,
+    ...await sellerLegacyKeys(db, country, seller, activeListings),
   }, 200, publicCacheHeaders(country, explicit));
 }
 
