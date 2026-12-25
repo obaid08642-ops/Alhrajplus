@@ -39,6 +39,7 @@ import {
   type ListingDbRow,
 } from './listings.mjs';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
+import { mediaPublicUrl } from './media.mjs';
 import { firstResponseMinutes, responseTimeSummary } from './groupc.mjs';
 import {
   RESPONDER_POOL_LIMIT, rankFastestResponse,
@@ -825,8 +826,23 @@ async function listingDetail(
   const row = await db
     .prepare(
       `SELECT ${LISTING_COLUMNS}, u.display_name AS seller_name, ` +
-        'u.country_code AS seller_country FROM listings l ' +
+        'u.country_code AS seller_country, c.slug AS category_slug, ' +
+        'city.name_ar AS city_name, city.name_en AS city_name_en, ' +
+        'city.level AS city_level, reg.name_ar AS region_name, ' +
+        'reg.name_en AS region_name_en, reg.level AS region_level, ' +
+        'dist.name_ar AS district_name, dist.name_en AS district_name_en, ' +
+        'dist.level AS district_level FROM listings l ' +
         'JOIN users u ON u.id = l.seller_id ' +
+        // Country-fenced taxonomy joins: a foreign category/location row
+        // can never label this listing (legacy category/city keys).
+        'LEFT JOIN categories c ON c.id = l.category_id ' +
+        'AND c.country_code = l.country_code ' +
+        'LEFT JOIN locations city ON city.id = l.city_id ' +
+        'AND city.country_code = l.country_code ' +
+        'LEFT JOIN locations reg ON reg.id = l.region_id ' +
+        'AND reg.country_code = l.country_code ' +
+        'LEFT JOIN locations dist ON dist.id = l.district_id ' +
+        'AND dist.country_code = l.country_code ' +
         'WHERE l.country_code = ? AND l.deleted_at IS NULL AND ' +
         (bySlugOnly ? 'l.slug = ?' : '(l.id = ? OR l.slug = ?)'),
     )
@@ -851,9 +867,32 @@ async function listingDetail(
     if (!canPreview) return listingNotFound();
     preview = true;
   }
+  // Legacy images/videos/image_count: ready media of THIS listing in
+  // THIS country only; url null (unconfigured R2 base) drops the entry,
+  // never a fabricated URL. Bounded like the client gallery cap.
+  let images: string[] = [];
+  let videos: string[] = [];
+  try {
+    const media = await db.prepare(
+      'SELECT kind, r2_key FROM media_assets WHERE listing_id = ? ' +
+      "AND country_code = ? AND status = 'ready' AND deleted_at IS NULL " +
+      "AND kind IN ('image', 'video') ORDER BY sort_order ASC, created_at ASC LIMIT 40",
+    ).bind(row.id, country).all<{ kind: string; r2_key: string }>();
+    for (const m of safeRows<{ kind: string; r2_key: string }>(media?.results)) {
+      if (!isPlainObj(m)) continue;
+      const url = mediaPublicUrl(env as unknown as Record<string, unknown>,
+        typeof m.r2_key === 'string' ? m.r2_key : '', country);
+      if (typeof url !== 'string' || !url) continue;
+      if (m.kind === 'image' && images.length < 20) images.push(url);
+      if (m.kind === 'video' && videos.length < 20) videos.push(url);
+    }
+  } catch { images = []; videos = []; }
   return json(
     {
       ...publicListing(row),
+      images,
+      videos,
+      image_count: images.length,
       seller: {
         id: row.seller_id,
         display_name: typeof row.seller_name === 'string'

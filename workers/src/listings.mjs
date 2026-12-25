@@ -459,6 +459,29 @@ export function publicListing(row) {
   } catch {
     attrs = {};
   }
+  const attrStr = (k) => {
+    const v = attrs[k];
+    return typeof v === 'string' && v.length > 0 && v.length <= 128 ? v : null;
+  };
+  const priceMinor = get('price_minor');
+  const pathIds = [scalar(get('region_id')), scalar(get('city_id')),
+    scalar(get('district_id'))].filter((v) => typeof v === 'string' && v);
+  const pathEntry = (idKey, nameKey, enKey, levelKey) => {
+    const id = scalar(get(idKey));
+    const name = scalar(get(nameKey));
+    if (typeof id !== 'string' || !id || typeof name !== 'string' || !name) return null;
+    return {
+      id, kind: scalar(get(levelKey)), level: scalar(get(levelKey)),
+      name_ar: name, name_en: scalar(get(enKey)),
+    };
+  };
+  const locationPath = [
+    pathEntry('region_id', 'region_name', 'region_name_en', 'region_level'),
+    pathEntry('city_id', 'city_name', 'city_name_en', 'city_level'),
+    pathEntry('district_id', 'district_name', 'district_name_en', 'district_level'),
+  ].filter(Boolean);
+  const format = attrStr('listing_format');
+  const mode = attrStr('listing_mode');
   return {
     id: scalar(get('id')),
     country_code: scalar(get('country_code')),
@@ -493,5 +516,31 @@ export function publicListing(row) {
     created_at: scalar(get('created_at')),
     updated_at: scalar(get('updated_at')),
     version: scalar(get('version')),
+    // Legacy FastAPI contract aliases (matrix 2026-12-25: listing detail
+    // missed 45 snapshot keys; web/mobile read price/custom_fields/
+    // category/city/views/favorites/user_id, never price_minor/attrs).
+    // Additive only: Workers-native keys above are unchanged. Taxonomy
+    // slug/name fields are present only when the query joined them
+    // (detail route); elsewhere they are honestly null.
+    user_id: scalar(get('seller_id')),
+    category: scalar(get('category_slug')),
+    subcategory: scalar(get('subcategory_slug')) ?? attrStr('subcategory'),
+    city: scalar(get('city_name')),
+    region: scalar(get('region_name')),
+    district: scalar(get('district_name')),
+    price: typeof priceMinor === 'number' && Number.isFinite(priceMinor) &&
+      priceMinor >= 0 ? priceMinor / 100 : null,
+    currency: scalar(get('currency_code')),
+    views: count(get('view_count')),
+    favorites: count(get('favorite_count')),
+    custom_fields: attrs,
+    location_id: scalar(get('city_id')),
+    location_path_ids: pathIds,
+    location_path: locationPath,
+    post_type: attrStr('post_type'),
+    seller_type: attrStr('seller_type'),
+    listing_format: format ??
+      (get('price_type') === 'auction' ? 'auction' : 'standard'),
+    listing_mode: mode ?? 'standard',
   };
 }

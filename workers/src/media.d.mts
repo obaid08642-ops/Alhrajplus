@@ -74,7 +74,7 @@ export interface R2PresignConfig {
 export type R2ConfigResult = R2PresignConfig | { ok: false; missing: string[] };
 export declare function r2PresignConfig(env?: Record<string, unknown>): R2ConfigResult;
 export declare function publicBaseUrl(env?: Record<string, unknown>): string | null;
-export declare function mediaPublicUrl(env: Record<string, unknown>, key: string): string | null;
+export declare function mediaPublicUrl(env: Record<string, unknown>, key: string, expectedCountry?: string): string | null;
 
 export interface PresignedPut {
   url: string;
