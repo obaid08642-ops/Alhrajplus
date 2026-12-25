@@ -1531,7 +1531,7 @@ async function duplicateIdentifierSignal(
 //   gate (missing bytes could match elsewhere). External/
 //   gone-row/thumb URLs keep a null hash entry but their
 //   normalized-URL fingerprint (0043 store, written at
-//   direct create) can still observe duplicate/reuse true
+//   create/draft-publish/edit) can still observe true
 //   per-signal, and a repeated normalized URL observes
 //   reused-within true (backend url_hash law); no store
 //   match stays unobserved, never a fabricated false. A
@@ -1582,16 +1582,25 @@ async function urlFingerprintHex(normalized: string):
   return [...new Uint8Array(digest)]
     .map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-// 0043 store write (direct create only in this slice;
-// draft-publish/edit population is a documented remaining
-// gap). Backend stores fingerprints for the first 10 images
+// 0043 store write: direct create inserts; draft-publish
+// and edit replace the set when images are supplied
+// (backend _risk_storage_fields replaces media_hashes on
+// every create/edit computation, so a removed photo must
+// stop accusing; absent images keep the stored set).
+// Backend stores fingerprints for the first 10 images
 // (_MEDIA_HASH_MAX_IMAGES). Fail-open: a pre-0043 D1 has no
-// table and the create must never fail for risk bookkeeping.
+// table and publishing must never fail for bookkeeping.
 async function storeListingUrlHashes(
   db: D1Database, country: string, listingId: string,
-  images: unknown, now: number,
+  images: unknown, now: number, replace = false,
 ): Promise<void> {
   try {
+    if (replace) {
+      await db.prepare(
+        'DELETE FROM listing_media_url_hashes ' +
+        'WHERE country_code = ? AND listing_id = ?',
+      ).bind(country, listingId).run();
+    }
     const urls = Array.isArray(images)
       ? images.filter((u): u is string =>
           typeof u === 'string' && u.trim().length > 0)
@@ -2187,6 +2196,17 @@ export async function riskSignalsJsonForPublish(
   return computeRiskSignalsJson(db, input);
 }
 
+// Draft-publish entry to the 0043 store (replace law
+// above); a non-array payload.images stores nothing.
+export async function storeListingUrlHashesForPublish(
+  db: D1Database, country: string, listingId: string,
+  images: unknown, now: number,
+): Promise<void> {
+  if (!Array.isArray(images)) return;
+  return storeListingUrlHashes(
+    db, country, listingId, images, now, true);
+}
+
 export async function duplicateIdentifierSignalForPublish(
   db: D1Database,
   records: Record<string, unknown> | null,
@@ -2776,6 +2796,13 @@ async function editListing(
     .run();
   if (changesOf(result) === 0) {
     return errorJson(409, 'version_conflict', 'version_conflict');
+  }
+  // 0043 replace: supplied body.images re-fingerprint the
+  // listing; absent images keep the stored set.
+  if (Array.isArray(body.images)) {
+    await storeListingUrlHashes(
+      actor.db, existing.country_code, id, body.images, now,
+      true);
   }
   if (status === 'pending_review') {
     await notifyAdminsModerationFlagged(env, actor.db, {
