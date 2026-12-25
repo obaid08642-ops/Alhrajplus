@@ -814,7 +814,111 @@ async function monitoring(ctx: Ctx, run: boolean): Promise<Response> {
 // ---------------------------------------------------------------------------
 // Config: controls / feature flags / theme / AI / economy / referrals
 // ---------------------------------------------------------------------------
+// Backend get/update_ai_config parity (server.py 26083/26099): the flat
+// 9-key view over the stored ai_config control. Defaults are the
+// backend's (mode automatic, rotation/fallback on, max_attempts 3,
+// quota_threshold_pct 90, cooldown_seconds 60, order from the stored
+// value, else AI_PROVIDER_ORDER, else ['gemini']). The Workers-native
+// enabled/provider_order keys ride along and stay in sync with order.
+// Deviation: Workers has no provider registry to filter order/primary/
+// providers against (backend ai_orchestrator.status), so names are
+// bounded-pattern validated instead of allowlisted; a stored 0 for
+// quota/cooldown is preserved (backend GET's `or` default would
+// resurrect 90/60 after a PUT of 0).
+function aiName(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const s = v.trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9_.-]{0,59}$/.test(s) ? s : null;
+}
+function aiOrder(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [];
+  for (const item of v) {
+    const name = aiName(item);
+    if (name !== null && !out.includes(name)) out.push(name);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+function aiNum(v: unknown, fallback: number, min: number, max: number,
+    integer: boolean): number {
+  // Backend int()/float() coercion incl. numeric strings, then clamp;
+  // unconvertible input falls back (backend except-branch defaults).
+  let n: number;
+  if (typeof v === 'boolean') n = v ? 1 : 0;
+  else if (typeof v === 'number') n = v;
+  else if (typeof v === 'string' && v.trim() !== '') n = Number(v);
+  else return fallback;
+  if (!Number.isFinite(n)) return fallback;
+  if (integer) n = Math.trunc(n);
+  return Math.max(min, Math.min(max, n));
+}
+function aiProviders(v: unknown): Row {
+  // Backend providers patch shape: enabled bool, weight 1..100,
+  // daily/monthly/rpm/rpd/tpm limits 0..10_000_000; invalid numeric
+  // fields are dropped, never stored.
+  const out: Row = {};
+  if (!isPlainObj(v)) return out;
+  for (const [rawName, patch] of Object.entries(v).slice(0, 20)) {
+    const name = aiName(rawName);
+    if (name === null || !isPlainObj(patch)) continue;
+    const item: Row = {};
+    if (patch.enabled !== undefined) item.enabled = Boolean(patch.enabled);
+    if (patch.weight !== undefined &&
+        typeof patch.weight !== 'boolean' &&
+        Number.isFinite(Number(patch.weight)) &&
+        String(patch.weight).trim() !== '') {
+      item.weight = aiNum(patch.weight, 1, 1, 100, true);
+    }
+    for (const field of ['daily_limit', 'monthly_limit', 'rpm_limit',
+        'rpd_limit', 'tpm_limit']) {
+      const raw = patch[field];
+      if (raw !== undefined && typeof raw !== 'boolean' &&
+          Number.isFinite(Number(raw)) && String(raw).trim() !== '') {
+        item[field] = aiNum(raw, 0, 0, 10_000_000, true);
+      }
+    }
+    out[name] = item;
+  }
+  return out;
+}
+function aiConfigView(env: Env, stored: unknown): Row {
+  const doc: Row = isPlainObj(stored) ? stored : {};
+  let order = aiOrder(doc.order);
+  if (order.length === 0) order = aiOrder(doc.provider_order);
+  if (order.length === 0) {
+    order = aiOrder(envText(env, 'AI_PROVIDER_ORDER').split(','));
+  }
+  if (order.length === 0) order = ['gemini'];
+  const mode = typeof doc.mode === 'string' &&
+    ['automatic', 'priority', 'manual'].includes(doc.mode.toLowerCase())
+    ? doc.mode.toLowerCase() : 'automatic';
+  return {
+    mode,
+    primary: aiName(doc.primary) ?? '',
+    rotation_enabled: doc.rotation_enabled === undefined
+      ? true : Boolean(doc.rotation_enabled),
+    fallback_enabled: doc.fallback_enabled === undefined
+      ? true : Boolean(doc.fallback_enabled),
+    max_attempts: aiNum(doc.max_attempts, 3, 1, 20, true),
+    quota_threshold_pct: aiNum(doc.quota_threshold_pct, 90, 0, 100, false),
+    cooldown_seconds: aiNum(doc.cooldown_seconds, 60, 0, 86_400, true),
+    order,
+    providers: aiProviders(doc.providers),
+    enabled: doc.enabled !== false,
+    provider_order: order,
+  };
+}
+
 async function configGet(ctx: Ctx, env: Env, key: string): Promise<Response> {
+  if (key === 'ai_config') {
+    const stored = await getControl(ctx.db, ctx.country, key);
+    const view = aiConfigView(env, stored);
+    return jsonNoStore({
+      country: ctx.country, key, value: view,
+      configured: stored !== null, ...view,
+    });
+  }
   if (key === 'feature_flags') {
     const meta = await getControlMeta(ctx.db, ctx.country, key);
     return jsonNoStore({
@@ -852,14 +956,62 @@ async function configPut(
     if (!isPlainObj(raw)) return bad('ai_config_invalid');
     if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') return bad('ai_config_invalid');
     if (raw.provider_order !== undefined &&
-        (!Array.isArray(raw.provider_order) || raw.provider_order.length > 8 ||
+        (!Array.isArray(raw.provider_order) || raw.provider_order.length > 20 ||
          raw.provider_order.some((p) => !boundedStr(p, 60) || p.length === 0))) {
       return bad('ai_config_invalid');
     }
-    value = {
-      enabled: raw.enabled !== false,
-      provider_order: Array.isArray(raw.provider_order) ? raw.provider_order : [],
-    };
+    if (raw.order !== undefined && !Array.isArray(raw.order)) {
+      return bad('ai_config_invalid');
+    }
+    // Backend update_ai_config partial merge: only supplied keys change;
+    // a save omitting providers/order/toggles never resets them. Native
+    // enabled/provider_order merge the same way and sync with order.
+    const next = aiConfigView(env, await getControl(ctx.db, ctx.country, key));
+    if (raw.enabled !== undefined) next.enabled = raw.enabled;
+    const orderRaw = raw.order !== undefined ? raw.order : raw.provider_order;
+    if (orderRaw !== undefined) {
+      next.order = aiOrder(orderRaw);
+      next.provider_order = next.order;
+    }
+    if (raw.mode !== undefined) {
+      const mode = typeof raw.mode === 'string'
+        ? raw.mode.toLowerCase() : 'automatic';
+      next.mode = ['automatic', 'priority', 'manual'].includes(mode)
+        ? mode : 'automatic';
+    }
+    if (raw.primary !== undefined) next.primary = aiName(raw.primary) ?? '';
+    if (raw.rotation_enabled !== undefined) {
+      next.rotation_enabled = Boolean(raw.rotation_enabled);
+    }
+    if (raw.fallback_enabled !== undefined) {
+      next.fallback_enabled = Boolean(raw.fallback_enabled);
+    }
+    if (raw.max_attempts !== undefined && raw.max_attempts !== null) {
+      next.max_attempts = aiNum(raw.max_attempts, 3, 1, 20, true);
+    }
+    if (raw.quota_threshold_pct !== undefined &&
+        raw.quota_threshold_pct !== null) {
+      next.quota_threshold_pct =
+        aiNum(raw.quota_threshold_pct, 90, 0, 100, false);
+    }
+    if (raw.cooldown_seconds !== undefined && raw.cooldown_seconds !== null) {
+      next.cooldown_seconds = aiNum(raw.cooldown_seconds, 60, 0, 86_400, true);
+    }
+    if (raw.providers !== undefined) {
+      next.providers = {
+        ...(next.providers as Row),
+        ...aiProviders(raw.providers),
+      };
+      // Provider patches merge per provider, not replace (backend).
+      const merged = next.providers as Row;
+      const before = aiConfigView(env,
+        await getControl(ctx.db, ctx.country, key)).providers as Row;
+      for (const [name, patch] of Object.entries(aiProviders(raw.providers))) {
+        merged[name] = { ...(isPlainObj(before[name]) ? before[name] : {}),
+          ...(patch as Row) };
+      }
+    }
+    value = next;
   } else if (key === 'economy_config' || key === 'referrals_config') {
     // Written to the 0018 economy_config table the coins routes read, with
     // the same key whitelist + ranges. Earned-only: no money knobs exist.
@@ -1051,6 +1203,11 @@ async function configPut(
   if (key === 'theme') {
     return jsonNoStore({ country: ctx.country, key, value, ...flatTheme(value) });
   }
+  if (key === 'ai_config') {
+    // Backend update_ai_config returns the flat 9-key view.
+    return jsonNoStore({ country: ctx.country, key, value,
+      ...aiConfigView(env, value) });
+  }
   return jsonNoStore({ country: ctx.country, key, value });
 }
 
@@ -1065,18 +1222,103 @@ async function aiUsage(ctx: Ctx, env: Env, url: URL): Promise<Response> {
   const assistantMessages = await count(ctx.db,
     'SELECT COUNT(*) n FROM ai_assistant_messages WHERE country_code = ? AND created_at >= ?',
     ctx.country, since).catch(() => 0);
-  // Cost is only reported when the owner configured prices; never invented.
+  // Backend ai_usage_report.load_prices: an entry counts only when it is
+  // an object whose rates coerce to finite non-negative numbers (bools
+  // are not rates). Cost is never invented: D1 ai_usage_events carries
+  // provider/model/feature/units only (no prompt/completion token split,
+  // status, duration, request_id or error_type columns), so token/cost/
+  // success/duration figures report null instead of a fabricated split
+  // of units, and error_types is the real empty list.
   let pricesConfigured = false;
   if (typeof env.AI_USAGE_PRICES_JSON === 'string' &&
       env.AI_USAGE_PRICES_JSON.length <= 65_536) {
-    try { JSON.parse(env.AI_USAGE_PRICES_JSON); pricesConfigured = true; } catch { pricesConfigured = false; }
+    try {
+      const parsed: unknown = JSON.parse(env.AI_USAGE_PRICES_JSON);
+      if (isPlainObj(parsed)) {
+        pricesConfigured = Object.values(parsed).some((entry) =>
+          isPlainObj(entry) &&
+          typeof entry.input_per_1m !== 'boolean' &&
+          typeof entry.output_per_1m !== 'boolean' &&
+          Number.isFinite(Math.max(0, Number(entry.input_per_1m ?? 0))) &&
+          Number.isFinite(Math.max(0, Number(entry.output_per_1m ?? 0))));
+      }
+    } catch { pricesConfigured = false; }
   }
+  // Backend usage_report parity keys, aggregated in SQL over the whole
+  // window (backend scans at most 50_000 events and flags truncated;
+  // the SQL aggregate is never truncated, so truncated stays false and
+  // events_scanned is the true window count). Country-scoped like the
+  // native keys (backend platform-wide). feature is the operation
+  // analogue; empty feature/model labels report 'unknown' (backend
+  // _label). Bucket rows are capped at 500 groups.
+  const bucket = (r: Row): Row => {
+    const requests = typeof r.requests === 'number' &&
+      Number.isSafeInteger(r.requests) && r.requests >= 0 ? r.requests : 0;
+    const units = typeof r.units === 'number' &&
+      Number.isSafeInteger(r.units) && r.units >= 0 ? r.units : 0;
+    return {
+      requests, units,
+      success: null, errors: null, success_rate: null,
+      prompt_tokens: null, completion_tokens: null, total_tokens: null,
+      avg_duration_ms: null, cost_usd: null,
+      priced_requests: 0, unpriced_requests: requests,
+      pricing_coverage: requests ? 0 : null, partial_pricing: false,
+    };
+  };
+  const grouped = async (labelSql: string, keyName: string,
+      orderSql: string): Promise<Row[]> => {
+    const { results } = await ctx.db.prepare(
+      `SELECT ${labelSql} AS label, COUNT(*) AS requests, ` +
+      'COALESCE(SUM(units), 0) AS units FROM ai_usage_events ' +
+      `WHERE country_code = ? AND created_at >= ? GROUP BY label ${orderSql} LIMIT 500`,
+    ).bind(ctx.country, since).all<Row>();
+    return safeRows(results)
+      .filter((r) => boundedStr(r.label, 200) && r.label.length > 0)
+      .map((r) => ({ [keyName]: r.label, ...bucket(r) }));
+  };
+  const totalsRow: unknown = await ctx.db.prepare(
+    'SELECT COUNT(*) AS requests, COALESCE(SUM(units), 0) AS units, ' +
+    'COALESCE(SUM(CASE WHEN units = 0 THEN 1 ELSE 0 END), 0) AS zero_units ' +
+    'FROM ai_usage_events WHERE country_code = ? AND created_at >= ?',
+  ).bind(ctx.country, since).first();
+  if (!isPlainObj(totalsRow)) return internalError();
+  const [byOperation, byDay, byModel] = await Promise.all([
+    grouped("CASE WHEN feature = '' THEN 'unknown' ELSE feature END",
+      'operation', 'ORDER BY requests DESC, label ASC'),
+    grouped("strftime('%Y-%m-%d', created_at / 1000, 'unixepoch')",
+      'day', 'ORDER BY label ASC'),
+    grouped("provider || '/' || CASE WHEN model = '' THEN 'unknown' ELSE model END",
+      'provider_model', 'ORDER BY requests DESC, label ASC'),
+  ]);
+  const totals: Row = {
+    ...bucket(totalsRow),
+    // No request_id/duration columns in D1: null, never invented.
+    // zero_token_events counts units = 0 rows (the D1 analogue);
+    // malformed_events is 0 because the D1 CHECK constraints
+    // (units >= 0, bounded labels) reject malformed rows at write.
+    unique_requests: null, p95_duration_ms: null,
+    zero_token_events: typeof totalsRow.zero_units === 'number' &&
+      Number.isSafeInteger(totalsRow.zero_units) && totalsRow.zero_units >= 0
+      ? totalsRow.zero_units : 0,
+    malformed_events: 0,
+  };
   return jsonNoStore({
     country: ctx.country, days, by_provider: safeRows(byProvider),
     assistant_messages: assistantMessages,
     prices_configured: pricesConfigured,
     estimated_cost: null,
-    note: pricesConfigured ? 'unit prices configured; cost rollup not computed here' : 'AI_USAGE_PRICES_JSON not configured',
+    note: pricesConfigured
+      ? 'unit prices configured; D1 units carry no token split, cost not computed'
+      : 'AI_USAGE_PRICES_JSON not configured',
+    generated_at: new Date().toISOString().replace('Z', '+00:00'),
+    events_scanned: totals.requests,
+    truncated: false,
+    pricing_configured: pricesConfigured,
+    totals,
+    by_operation: byOperation,
+    by_day: byDay,
+    by_model: byModel,
+    error_types: [],
   });
 }
 
@@ -1840,6 +2082,51 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
       'GROUP BY q_norm ORDER BY searches DESC LIMIT 50',
     ).bind(ctx.country, since).all<Row>();
     const out: Row = { country: ctx.country, days, top_searches: safeRows(top) };
+    if (sub === 'search') {
+      // Backend admin_search_report parity: all-time search_terms
+      // counters (count/zero_count/hit_count), real aggregate totals,
+      // top/zero term lists from the top-500-by-count sample with the
+      // backend scope labels. Country-scoped (backend country optional);
+      // the native days/top_searches keys above stay as they were.
+      const agg: unknown = await ctx.db.prepare(
+        'SELECT COALESCE(SUM(count), 0) AS total, ' +
+        'COALESCE(SUM(zero_count), 0) AS zero, ' +
+        'COALESCE(SUM(hit_count), 0) AS hit, COUNT(*) AS distinct_terms ' +
+        'FROM search_terms WHERE country_code = ?',
+      ).bind(ctx.country).first();
+      if (!isPlainObj(agg)) return internalError();
+      const aggInt = (v: unknown): number =>
+        typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : 0;
+      const { results: sample } = await ctx.db.prepare(
+        'SELECT q, count, zero_count FROM search_terms ' +
+        'WHERE country_code = ? ORDER BY count DESC, q_norm ASC LIMIT 500',
+      ).bind(ctx.country).all<Row>();
+      const sampleRows = safeRows(sample).filter((r) =>
+        boundedStr(r.q, 200) && r.q.length > 0);
+      const totalSearches = aggInt(agg.total);
+      const zeroTotal = aggInt(agg.zero);
+      const hitTotal = aggInt(agg.hit);
+      const distinctTerms = aggInt(agg.distinct_terms);
+      const reported = zeroTotal + hitTotal;
+      out.total_searches = totalSearches;
+      out.distinct_terms = distinctTerms;
+      out.sampled_terms = sampleRows.length;
+      out.sample_limit = 500;
+      out.sample_truncated = distinctTerms > sampleRows.length;
+      out.top_terms_scope = 'top_500_by_count_sample';
+      out.zero_terms_scope = 'top_500_by_count_sample';
+      out.zero_result_searches = zeroTotal;
+      out.zero_share_pct = reported
+        ? Math.round((1000 * zeroTotal) / reported) / 10 : null;
+      out.top_terms = sampleRows.slice(0, 20)
+        .map((r) => ({ q: r.q, count: aggInt(r.count) }));
+      out.zero_terms = sampleRows
+        .filter((r) => aggInt(r.zero_count) > 0)
+        .sort((a, b) => aggInt(b.zero_count) - aggInt(a.zero_count))
+        .slice(0, 20)
+        .map((r) => ({ q: r.q, zero_count: aggInt(r.zero_count),
+          count: aggInt(r.count) }));
+    }
     if (sub === 'keyword-evidence') {
       const { results: words } = await ctx.db.prepare(
         'SELECT word, word_norm FROM banned_words WHERE country_code = ? LIMIT 100',
@@ -2569,8 +2856,29 @@ async function metrics(ctx: Ctx, env: Env): Promise<Response> {
   });
 }
 
-async function debugRoute(ctx: Ctx, url: URL, kind: string): Promise<Response> {
+async function debugRoute(ctx: Ctx, env: Env, url: URL, kind: string): Promise<Response> {
   if (kind === 'db-check') {
+    // Backend _debug_db_check parity keys over D1. Deviations: there is
+    // no Mongo in Workers, so mongo_url_masked is null (never a fake
+    // masked URL) and db_name names the real D1 binding for this
+    // country; counts/filters are country-scoped (backend platform-
+    // wide); cities counts locations at adm2/city level and
+    // meta_categories has no D1 table, reported -1 (the backend's own
+    // count-failure value); moderation is the Workers status mapping
+    // (pending_review -> pending, rejected -> rejected, else approved,
+    // as in reports/center); sample created_at is epoch ms (D1), not
+    // the backend ISO string.
+    const dbName = (env as unknown as Row)[`DB_${ctx.country}`]
+      ? `DB_${ctx.country}` : 'DB';
+    let pingOk = false;
+    try { pingOk = (await count(ctx.db, 'SELECT 1 n')) === 1; }
+    catch { pingOk = false; }
+    if (!pingOk) {
+      return jsonNoStore({
+        ok: false, ping_error: 'd1_ping_failed',
+        mongo_url_masked: null, db_name: dbName,
+      }, 500);
+    }
     const { results: tables } = await ctx.db.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT 200",
     ).all<Row>();
@@ -2583,9 +2891,85 @@ async function debugRoute(ctx: Ctx, url: URL, kind: string): Promise<Response> {
     const names = safeRows(tables)
       .filter((t) => boundedStr(t.name, 128))
       .map((t) => t.name as string);
+    const scopedCount = async (table: string, extra = ''): Promise<number> => {
+      try {
+        return await count(ctx.db,
+          `SELECT COUNT(*) n FROM ${table} WHERE country_code = ?${extra}`,
+          ctx.country);
+      } catch { return -1; }
+    };
+    const moderationOf = (status: unknown): string =>
+      status === 'pending_review' ? 'pending'
+        : status === 'rejected' ? 'rejected' : 'approved';
+    const [listingsTotal, listingsActive, listingsApproved,
+      usersTotal, messagesTotal, conversationsTotal, adsTotal,
+      categoriesTotal, citiesTotal] = await Promise.all([
+      scopedCount('listings'),
+      scopedCount('listings', " AND status = 'active'"),
+      scopedCount('listings',
+        " AND status NOT IN ('pending_review', 'rejected')"),
+      scopedCount('users'),
+      scopedCount('messages'),
+      scopedCount('conversations'),
+      scopedCount('ads'),
+      scopedCount('categories'),
+      scopedCount('locations', " AND level IN ('adm2', 'city')"),
+    ]);
+    const { results: statusRows } = await ctx.db.prepare(
+      'SELECT DISTINCT status FROM listings WHERE country_code = ? ' +
+      'ORDER BY status LIMIT 50',
+    ).bind(ctx.country).all<Row>();
+    const distinctStatus = safeRows(statusRows)
+      .map((r) => r.status)
+      .filter((s): s is string => boundedStr(s, 64) && s.length > 0)
+      .sort();
+    const sampleRow: unknown = await ctx.db.prepare(
+      'SELECT id, title, status, country_code, category_id, is_demo, ' +
+      'created_at FROM listings WHERE country_code = ? ' +
+      'ORDER BY created_at DESC, id DESC LIMIT 1',
+    ).bind(ctx.country).first();
+    const sampleListing = isPlainObj(sampleRow) &&
+      cleanId(sampleRow.id) !== null &&
+      boundedStr(sampleRow.title, 500) &&
+      boundedStr(sampleRow.status, 64) &&
+      sampleRow.country_code === ctx.country
+      ? {
+          id: sampleRow.id, title: sampleRow.title,
+          status: sampleRow.status,
+          moderation: moderationOf(sampleRow.status),
+          country_code: sampleRow.country_code,
+          category: cleanId(sampleRow.category_id),
+          is_demo: sampleRow.is_demo === 1,
+          created_at: typeof sampleRow.created_at === 'number'
+            ? sampleRow.created_at : null,
+        }
+      : null;
     return jsonNoStore({
       country: ctx.country, integrity_check: integrity,
       table_count: names.length, tables: names,
+      ok: true,
+      mongo_url_masked: null,
+      db_name: dbName,
+      ping: { ok: 1 },
+      collections: names,
+      counts: {
+        listings: listingsTotal, users: usersTotal,
+        messages: messagesTotal, conversations: conversationsTotal,
+        ads: adsTotal, categories: categoriesTotal, cities: citiesTotal,
+        meta_categories: -1,
+      },
+      filters: {
+        listings_total: listingsTotal,
+        listings_active: listingsTotal > 0 ? listingsActive : 0,
+        listings_approved: listingsTotal > 0 ? listingsApproved : 0,
+        listings_visible: listingsTotal > 0 ? listingsActive : 0,
+      },
+      distinct_status_values: distinctStatus,
+      distinct_moderation_values:
+        [...new Set(distinctStatus.map(moderationOf))].sort(),
+      sample_listing: sampleListing,
+      note: 'Workers D1: categories and cities (locations) are real ' +
+        'tables; meta_categories has no D1 table (count -1).',
     });
   }
   // listings-raw: bounded, structural fields only — no title/description/PII.
@@ -2883,7 +3267,7 @@ async function handlePhase5AdminRouteInner(
   const debug = pathname.match(/^\/api\/debug\/(db-check|listings-raw)$/);
   if (debug) {
     if (method !== 'GET') return methodNotAllowed(['GET']);
-    return debugRoute(ctx, url, debug[1]!);
+    return debugRoute(ctx, env, url, debug[1]!);
   }
   if (pathname.startsWith('/api/debug/')) return null;
 
