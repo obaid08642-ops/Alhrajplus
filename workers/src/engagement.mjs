@@ -296,6 +296,112 @@ function optionalPrice(raw, field, errors) {
   return raw === 0 ? 0 : raw;
 }
 
+const CUSTOM_KEY_RE = /^[a-z][a-z0-9_]{0,63}$/;
+const CUSTOM_DANGEROUS = new Set(['__proto__', 'constructor', 'prototype']);
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function customScalar(raw) {
+  if (typeof raw === 'string') {
+    const text = cleanDisplay(raw).trim();
+    return text !== '' && text.length <= 200 ? text : undefined;
+  }
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && Math.abs(raw) <= 1e12 ? raw : undefined;
+  }
+  if (typeof raw === 'boolean') return raw;
+  return undefined;
+}
+/** SavedSearchIn.custom_fields, bounded: backend validates the
+ * filters against the taxonomy at save time
+ * (build_custom_field_filters); workers has no taxonomy port, so
+ * shape is bounded here (<=20 keys, scalar / any-of list /
+ * {min,max} numeric-or-date range) and matching is exact.
+ * Empty entries (null/''/[]) are dropped -- backend matching
+ * skips them, so they carry no filter meaning. */
+function cleanCustomFields(raw, errors) {
+  if (raw === undefined || raw === null) return {};
+  if (!isPlainObject(raw)) {
+    errors.push('custom_fields_invalid');
+    return {};
+  }
+  const entries = Object.entries(raw);
+  if (entries.length > 20) {
+    errors.push('custom_fields_invalid');
+    return {};
+  }
+  const out = {};
+  for (const [key, value] of entries) {
+    if (!CUSTOM_KEY_RE.test(key) || CUSTOM_DANGEROUS.has(key)) {
+      errors.push('custom_fields_invalid');
+      return {};
+    }
+    if (value === null || value === '' ||
+        (Array.isArray(value) && !value.length)) continue;
+    if (Array.isArray(value)) {
+      if (value.length > 20) {
+        errors.push('custom_fields_invalid');
+        return {};
+      }
+      const list = value.map(customScalar);
+      if (list.some((v) => v === undefined)) {
+        errors.push('custom_fields_invalid');
+        return {};
+      }
+      out[key] = list;
+    } else if (isPlainObject(value)) {
+      const keys = Object.keys(value);
+      if (!keys.length || keys.some((k) => k !== 'min' && k !== 'max')) {
+        errors.push('custom_fields_invalid');
+        return {};
+      }
+      const range = {};
+      for (const bound of ['min', 'max']) {
+        const v = value[bound];
+        if (v === undefined || v === null) continue;
+        if (typeof v === 'number' && Number.isFinite(v) &&
+            Math.abs(v) <= 1e12) range[bound] = v;
+        else if (typeof v === 'string' && ISO_DATE_RE.test(v.trim()) &&
+            !Number.isNaN(Date.parse(v.trim()))) range[bound] = v.trim();
+        else {
+          errors.push('custom_fields_invalid');
+          return {};
+        }
+      }
+      if (!Object.keys(range).length) {
+        errors.push('custom_fields_invalid');
+        return {};
+      }
+      if (typeof range.min === 'number' &&
+          typeof range.max === 'number' && range.min > range.max) {
+        errors.push('custom_fields_invalid');
+        return {};
+      }
+      out[key] = range;
+    } else {
+      const scalar = customScalar(value);
+      if (scalar === undefined) {
+        errors.push('custom_fields_invalid');
+        return {};
+      }
+      out[key] = scalar;
+    }
+  }
+  return out;
+}
+/** Canonical custom_fields for the dedupe signature: sorted keys,
+ * URI-escaped so a '|' inside a value can never shift field
+ * boundaries. Empty custom_fields appends nothing, so legacy
+ * signatures (and existing rows) dedupe byte-identically. */
+export function customFieldsSignature(custom) {
+  try {
+    if (!isPlainObject(custom)) return '';
+    const keys = Object.keys(custom).sort();
+    if (!keys.length) return '';
+    const canonical = {};
+    for (const key of keys) canonical[key] = custom[key];
+    return '|cf:' + encodeURIComponent(JSON.stringify(canonical));
+  } catch { return ''; }
+}
+
 /** Saved-search input. Country/category/city country checks happen in
  *  the handler + DB triggers; here only shape. At least one of q /
  *  category / city / price bound must be present (an empty saved search
@@ -330,6 +436,8 @@ export function validateSavedSearchInput(body) {
         }
       }
     }
+    const customFields = cleanCustomFields(
+      own(body, 'custom_fields'), errors);
     const categoryId = optionalId(own(body, 'category_id'), 'category_id', errors);
     const cityId = optionalId(own(body, 'city_id'), 'city_id', errors);
     const minPrice = optionalPrice(own(body, 'min_price_minor'), 'min_price_minor', errors);
@@ -350,6 +458,7 @@ export function validateSavedSearchInput(body) {
       city_id: cityId,
       min_price_minor: minPrice,
       max_price_minor: maxPrice,
+      custom_fields: customFields,
     };
     value.signature = savedSearchSignature(value);
     return { ok: true, errors: [], value };
@@ -379,7 +488,7 @@ export function savedSearchSignature(value) {
       esc(text(own(value, 'city_id'), 128)),
       price(own(value, 'min_price_minor')),
       price(own(value, 'max_price_minor')),
-    ].join('|');
+    ].join('|') + customFieldsSignature(own(value, 'custom_fields'));
   } catch { return '||||'; }
 }
 
