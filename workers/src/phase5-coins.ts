@@ -1570,6 +1570,15 @@ async function referralMe(actor: Actor, env: Env): Promise<Response> {
     referral_coins: cfg.referral_coins,
     referral_invitee_coins: cfg.referral_invitee_coins,
     referral_qualify_days: cfg.referral_qualify_days,
+    // Backend referral/me badge: qualified invites only, 5/10/25 tiers
+    // (unicode-escaped Arabic labels, exact backend strings).
+    badge: qualified >= 25
+      ? '\u0645\u0648\u062b\u0651\u0642 \u0630\u0647\u0628\u064a \u2b50'
+      : qualified >= 10
+        ? '\u0645\u0648\u062b\u0651\u0642 \u0641\u0636\u064a \u{1f948}'
+        : qualified >= 5
+          ? '\u0645\u0648\u062b\u0651\u0642 \u0628\u0631\u0648\u0646\u0632\u064a \u{1f949}'
+          : null,
     next_milestone: milestones.find((m) => m > qualified) ?? null,
     events: (Array.isArray(events) ? events : [])
       .filter((e) => e && typeof e === 'object' && safeId(e.id) !== null &&

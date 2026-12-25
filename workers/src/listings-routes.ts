@@ -559,7 +559,7 @@ async function browseListings(
     // Binding not wired yet (OWNER_STEP): honest empty stub, clearly marked.
     return json(
       {
-        items: [], country, limit, total: null, next_cursor: null,
+        items: [], country, country_code: country, limit, total: null, next_cursor: null,
         // Legacy FastAPI paging keys (cursorPaging reads fuzzy /
         // total_approx; page is always present there).
         page: offsetMode ? page : 1, total_approx: true, fuzzy: false,
@@ -599,7 +599,7 @@ async function browseListings(
   if (q.trim() !== '' && fts === null) {
     return json(
       {
-        items: [], country, limit, total: null, next_cursor: null,
+        items: [], country, country_code: country, limit, total: null, next_cursor: null,
         page: offsetMode ? page : 1, total_approx: true, fuzzy: false,
         sort, ...pagingFields, source: 'd1',
       },
@@ -789,6 +789,7 @@ async function browseListings(
         } catch { return []; }
       }),
       country,
+      country_code: country,
       limit,
       // Pool size for fastest_response (backend parity); count
       // skipped under cursor/offset paging otherwise (scale).

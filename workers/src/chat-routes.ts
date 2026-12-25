@@ -1190,7 +1190,13 @@ async function handlePresence(
     lastSeenAt: (presenceOk ? presence.last_seen_at : target.last_seen_at) as number | null,
   }, userId === actor.user.id);
   if (!isRow(view)) fail(500, 'internal_error');
-  return jsonNoStore({ user_id: userId, ...view });
+  // Backend get_presence reports last_seen (ISO) alongside online;
+  // native last_seen_at (ms) stays. Visibility already gated by
+  // presenceView, so a hidden view reports null, never a timestamp.
+  const lastSeen = view.visible === true &&
+      typeof view.last_seen_at === 'number'
+    ? new Date(view.last_seen_at).toISOString() : null;
+  return jsonNoStore({ user_id: userId, ...view, last_seen: lastSeen });
 }
 
 async function handlePresenceHeartbeat(request: Request, env: Env): Promise<Response> {

@@ -26,7 +26,8 @@ import {
 } from './session-account.mjs';
 import {
   beginMfaEnrollment, confirmMfaEnrollment, verifyLoginMfa, disableMfa,
-  regenerateRecoveryCodes, isMfaEncryptionConfigured, type UserMfaRecord,
+  regenerateRecoveryCodes, isMfaEncryptionConfigured, MFA_PENDING_TTL_MS,
+  type UserMfaRecord,
   type RecoveryCodeRecord,
 } from './mfa.mjs';
 import { mfaGateResponse, mfaGateBody, handleMfaLoginVerify } from './mfa-gate.ts';
@@ -562,8 +563,18 @@ async function handleMfa(
   }
   const record = row ? toRecord(row) : null;
   if (action === 'status') {
+    // Backend mfa_status also reports recovery_codes_remaining: the
+    // unused recovery codes still held (used_at IS NULL, migration 0002).
+    const recRaw: unknown = await db.prepare(
+      'SELECT COUNT(*) AS n FROM mfa_recovery_codes ' +
+      'WHERE user_id = ? AND used_at IS NULL',
+    ).bind(auth.user.id).first();
+    if (!isRow(recRaw) || !cleanInt(recRaw.n, 0, 1000000)) {
+      fail(500, 'internal_error');
+    }
     return jsonNoStore({ enabled: !!row?.enabled_at,
-      pending: !!row && !row.enabled_at });
+      pending: !!row && !row.enabled_at,
+      recovery_codes_remaining: recRaw.n });
   }
   const body = await readBody(request);
   if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
@@ -596,7 +607,8 @@ async function handleMfa(
       // NOT stored; saying otherwise strands the user on a dead secret.
       return errorJson(409, 'already_enabled', 'already_enabled');
     }
-    return jsonNoStore({ secret: r.secretBase32, otpauth_uri: r.otpauthUri });
+    return jsonNoStore({ secret: r.secretBase32, otpauth_uri: r.otpauthUri,
+      expires_in: Math.round(MFA_PENDING_TTL_MS / 1000) });
   }
   const recoveryRaw: unknown = await db.prepare(
     `SELECT id, user_id, code_hash, used_at, created_at
