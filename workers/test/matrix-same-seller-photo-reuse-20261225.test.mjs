@@ -285,12 +285,13 @@ test('preview/create/partial-hash honesty; dedupe replay safe', async () => {
     score: null, level: null, reasons: [],
     routes_to_review: null,
   });
-  // Partial hash set: photo signals unobserved, key omitted
-  // and score stays null even though own reuse exists.
+  // Partial hash set (watch-2357 per-signal honesty): own
+  // reuse observed true from the hashed photo; score stays
+  // null, duplicate/reused-within false never fabricated.
   seedListing(db, 'lst-partial', 'u-a', now - DAY);
   seedMedia(db, 'm-p1', 'u-a', 'lst-partial', H);
   seedMedia(db, 'm-p2', 'u-a', 'lst-partial', null);
   const partial = await editPrice(db, 'lst-partial');
-  assert.ok(!('same_seller_photo_reuse' in partial.risk_summary));
+  assert.equal(partial.risk_summary.same_seller_photo_reuse, true);
   assert.equal(partial.risk_summary.score, null);
 });
