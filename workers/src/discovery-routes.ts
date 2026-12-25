@@ -827,7 +827,8 @@ async function sellerListings(request: Request, env: Env, url: URL, sellerId: st
     'ORDER BY l.sort_at DESC, l.id DESC LIMIT ?',
   ).bind(country, now, sellerId, limit).all();
   const items = publicItems(result, country, limit);
-  return json({ items, total, country }, 200,
+  // Backend seller listings echo country_code; native country stays.
+  return json({ items, total, country, country_code: country }, 200,
     publicCacheHeaders(country, explicit));
 }
 
@@ -1168,10 +1169,20 @@ async function listingNeighbors(request: Request, env: Env, url: URL, id: string
     `WHERE ${PUBLIC_PREDICATE} AND l.category_id = ? AND l.city_id = ? AND l.id <> ? ` +
     'ORDER BY l.sort_at DESC, l.id DESC LIMIT 12',
   ).bind(country, now, current.category_id, current.city_id, id).all();
+  // Backend listing_neighbors returns category = the listing's top
+  // category key; D1 stores category_id (a subcategory row's
+  // parent_id is the top row), so resolve the top slug. A missing/
+  // inactive category row yields null, never a guessed slug.
+  const catRow = await categoryRow(db, country, 'id',
+    current.category_id as string);
+  const parentRow = catRow?.parent_id
+    ? await categoryRow(db, country, 'id', catRow.parent_id) : null;
   return json({
     next: brief(newer), previous: brief(older),
     related: publicItems(relatedResult, country, 12, id),
-    country_code: country, category_id: current.category_id, city_id: current.city_id,
+    country_code: country, category_id: current.category_id,
+    category: parentRow?.slug ?? catRow?.slug ?? null,
+    city_id: current.city_id,
   }, 200, publicCacheHeaders(country, explicit));
 }
 
@@ -1460,7 +1471,24 @@ async function aiHelper(
     if (scopedError) return scopedError;
   }
   const currency = db ? await currencyFor(db, country) : null;
-  if (kind === 'price') return jsonNoStore(aiPriceSuggestBody(country, currency));
+  if (kind === 'price') {
+    // Backend market_based_price_suggest keys: currency mirrors
+    // currency_code (country currency, never a sample row) and
+    // note is its no-samples explanation, which is the honest
+    // Workers state (no estimate is produced here; the native
+    // configured/reason keys say why). Note text is the backend
+    // string, unicode-escaped like other added copy.
+    return jsonNoStore({
+      ...aiPriceSuggestBody(country, currency),
+      currency: currency ?? null,
+      note: '\u0644\u0627 \u062a\u0648\u062c\u062f '
+        + '\u0625\u0639\u0644\u0627\u0646\u0627\u062a '
+        + '\u0645\u0634\u0627\u0628\u0647\u0629 '
+        + '\u0643\u0627\u0641\u064a\u0629 '
+        + '\u0641\u064a \u0627\u0644\u0633\u0648\u0642 '
+        + '\u062d\u0627\u0644\u064a\u0627\u064b.',
+    });
+  }
   if (kind === 'valuation') {
     // Backend valuation() echo (server.py 7278): category/subcategory/
     // city beside the estimate. Id inputs resolve to their slug;
@@ -1627,9 +1655,18 @@ async function routeDiscovery(
   }
   if (pathname === '/api/ai/providers/status') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
+    // Backend ai_provider_status: rotation is AI_PROVIDER_ORDER
+    // with the same 'gemini' default. A malformed env value
+    // (control chars / oversized) falls back to the default
+    // instead of being reflected.
+    const rawRotation = typeof env.AI_PROVIDER_ORDER === 'string'
+      ? env.AI_PROVIDER_ORDER.trim() : '';
+    const rotation = /^[A-Za-z0-9_, -]{1,200}$/.test(rawRotation)
+      ? rawRotation : 'gemini';
     return jsonNoStore({
       configured: false, reason: 'ai_provider_not_wired',
-      providers: [], price_suggest: false, valuation: false, description_aid: false,
+      providers: [], rotation,
+      price_suggest: false, valuation: false, description_aid: false,
     });
   }
   if (pathname === '/api/geo/detect-country') {

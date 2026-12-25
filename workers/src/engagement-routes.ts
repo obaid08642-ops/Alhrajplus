@@ -465,7 +465,10 @@ async function listMarks(
       ...publicListing(row),
       [`${MARK_KEY[table]}_at`]: row.marked_at ?? null,
     }));
-  return jsonNoStore({ items, country, limit: page.limit, offset: page.offset, total });
+  // Backend list_hidden_listings/list_favorites echo country_code;
+  // the native country key stays alongside.
+  return jsonNoStore({ items, country, country_code: country,
+    limit: page.limit, offset: page.offset, total });
 }
 
 async function addMark(
@@ -945,8 +948,15 @@ async function listQuestions(
     .filter((row) => questionSane(row, country) && row.listing_id === listingId)
     .map(publicQuestion);
   const headers = actor ? { 'cache-control': 'private, no-store' } : publicCacheHeaders(country, explicit);
+  // Backend list_listing_questions keys: total_visible is the
+  // visible-row count (the native total here), has_more is
+  // offset + returned rows < total_visible, seller_id is the
+  // listing owner. Native keys stay alongside.
   return json(
-    { items, country, listing_id: listingId, limit: page.limit, offset: page.offset, total },
+    { items, country, listing_id: listingId, limit: page.limit,
+      offset: page.offset, total, total_visible: total,
+      has_more: page.offset + results.length < total,
+      seller_id: listing.seller_id },
     200, headers,
   );
 }
@@ -1856,6 +1866,9 @@ async function countListingEvent(
     if (own === null) return internalError();
     return jsonNoStore({
       listing_id: listingId, country_code: country, kind, counted: false,
+      // Backend click/view contract: ok always true on a 2xx,
+      // tracked only when the event was accepted/counted.
+      ok: true, tracked: false,
       reason: 'own_listing', ...own,
     });
   }
@@ -1905,7 +1918,8 @@ async function countListingEvent(
   const finalCounts = await counts();
   if (finalCounts === null) return internalError();
   return jsonNoStore({
-    listing_id: listingId, country_code: country, kind, counted, ...finalCounts,
+    listing_id: listingId, country_code: country, kind, counted,
+    ok: true, tracked: counted, ...finalCounts,
   });
 }
 

@@ -652,12 +652,20 @@ export function draftView(row) {
   const reserved = new Set([...Object.keys(view), 'publish_key',
     'published_listing_id', 'publishing_started_at',
     'base_listing_updated_at', 'last_publish_error', 'created_at',
-    'updated_at', 'expires_at']);
+    'updated_at', 'expires_at', 'abandoned_reminded_at']);
   for (const [key, entry] of Object.entries(payload)) {
     if (!reserved.has(key) && !UNSAFE_KEYS.has(key)) view[key] = entry;
   }
+  // Backend listing_drafts serialize always carries the payload
+  // title/category keys (null until set) and
+  // abandoned_reminded_at (None on create, stamped by the
+  // abandoned-draft nudge; D1 listing_drafts has no such column
+  // yet, so the honest value here is null, never a payload spoof).
+  if (!('title' in view)) view.title = null;
+  if (!('category' in view)) view.category = null;
   return {
     ...view,
+    abandoned_reminded_at: null,
     publish_key: row.publish_key ?? null,
     published_listing_id: row.published_listing_id ?? null,
     publishing_started_at: iso(row.publishing_started_at),

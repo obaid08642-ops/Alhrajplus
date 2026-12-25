@@ -2016,14 +2016,34 @@ async function reserveRequestRoute(
     expires_at: now + 48 * 60 * 60 * 1000,
     created_at: now, updated_at: now,
   };
+  // Backend request_reservation seeds history with the request
+  // entry; D1 listing_reservations.history_json + listing_title
+  // (0016) are its home, so persist the same entry the response
+  // returns. A pre-0016 DB falls back to the original insert
+  // (history then lives only in this response, never a 409).
+  const history = [{ action: 'request', by: actor.user.id,
+    at: iso(now) }];
+  const insertBinds = [reservation.id, country, id,
+    reservation.buyer_id, reservation.seller_id,
+    reservation.hold_hours, reservation.message,
+    reservation.status, reservation.expires_at, now, now];
   try {
-    const inserted: unknown = await actor.db.prepare(
-      'INSERT INTO listing_reservations (id, country_code, listing_id, ' +
-      'buyer_id, seller_id, hold_hours, message, status, expires_at, ' +
-      'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).bind(reservation.id, country, id, reservation.buyer_id,
-      reservation.seller_id, reservation.hold_hours, reservation.message,
-      reservation.status, reservation.expires_at, now, now).run();
+    let inserted: unknown;
+    try {
+      inserted = await actor.db.prepare(
+        'INSERT INTO listing_reservations (id, country_code, listing_id, ' +
+        'buyer_id, seller_id, hold_hours, message, status, expires_at, ' +
+        'created_at, updated_at, listing_title, history_json) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(...insertBinds, reservation.listing_title,
+        JSON.stringify(history)).run();
+    } catch {
+      inserted = await actor.db.prepare(
+        'INSERT INTO listing_reservations (id, country_code, listing_id, ' +
+        'buyer_id, seller_id, hold_hours, message, status, expires_at, ' +
+        'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(...insertBinds).run();
+    }
     if (changesOf(inserted) <= 0) throw new Error('reserve_insert');
   } catch {
     return errorJson(409, 'reserve_already_open', 'reserve_already_open');
@@ -2031,6 +2051,10 @@ async function reserveRequestRoute(
   return jsonNoStore({
     ...reservation,
     expires_at: iso(reservation.expires_at),
+    // Backend _reservation_view: requested_at is created_at and
+    // history is the stored entry list.
+    requested_at: iso(now),
+    history: [{ action: 'request', by: actor.user.id, at: iso(now) }],
     created_at: iso(now), updated_at: iso(now),
     role: 'buyer',
   }, 201);
