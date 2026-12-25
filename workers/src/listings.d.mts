@@ -112,6 +112,8 @@ export interface ListingDbRow {
   updated_at: number;
   deleted_at: number | null;
   version: number;
+  availability_confirmed_at?: number | null;
+  is_demo?: number | null;
 }
 export interface PublicListing {
   id: string;
@@ -144,6 +146,8 @@ export interface PublicListing {
   created_at: number;
   updated_at: number;
   version: number;
+  availability_confirmed_at?: string | null;
+  confirmed_available_at?: string | null;
   user_id: string;
   category: string | null;
   subcategory: string | null;
@@ -194,3 +198,82 @@ export declare function publicListing(row: ListingDbRow): PublicListing;
 export declare const CONTACT_ATTR_KEYS: readonly string[];
 export declare function stripContactAttrs<T>(value: T): T;
 export declare function contactPhoneFromAttrs(attrsJson: string | null | undefined): string | null;
+
+export declare function isoOrNull(ms: unknown): string | null;
+export declare function confirmedAvailableAt(
+  row: Record<string, unknown>, nowMs: number): string | null;
+export declare function sellerVacationBlock(
+  record: unknown, nowMs: number):
+  { ends_at: string; message: string } | null;
+export declare function sellerVerificationBlock(
+  seller: Record<string, unknown>): Record<string, unknown>;
+export declare function confirmedSoldPrice(
+  deal: unknown): Record<string, unknown> | null;
+export declare function carFileSummary(
+  car: unknown, records: unknown, nowMs: number):
+  Record<string, unknown> | null;
+export declare function declaredTraderBasis(
+  attrs: Record<string, unknown>): string[];
+export declare function sellerTypeBasis(
+  attrs: Record<string, unknown>, seller: Record<string, unknown>,
+  activeCount: number): string[];
+export declare function conditionBlock(
+  attrs: Record<string, unknown>, categorySlug: string | null):
+  { items: Array<{ key: string; value: string | number; tone: string }>;
+    grade: string | null; badges: string[]; signals: number;
+    declared_not_verified: boolean };
+
+export declare function pricePercentileBlock(
+  price: unknown, comparablePrices: unknown, scope: string,
+  computedAt: string | null): Record<string, unknown> | null;
+export declare function parsePricePercentileSnapshot(
+  raw: unknown): Record<string, unknown> | null;
+export declare function normalizeImei(value: unknown): string | null;
+export declare function maskImei(digits: string): string;
+export declare function normalizeVin(value: unknown): string | null;
+export declare function maskVin(vin: string): string;
+export declare function identifierRecord(
+  kind: string, normalized: string, hash: string):
+  Record<string, unknown>;
+export declare function publicIdentifiers(
+  stored: unknown): Record<string, unknown>;
+export declare function savedSearchMatches(
+  saved: Record<string, unknown>,
+  listing: Record<string, unknown>): boolean;
+export declare function legacyValueAliasTarget(
+  fieldKey: string, value: unknown): string | boolean | null;
+export declare function isOptionLabelKey(value: unknown): boolean;
+export declare function customFieldMatchValues(
+  fieldKey: string, value: unknown): unknown[];
+export declare function disclosureRequired(
+  category: unknown, subcategory: unknown,
+  postType: unknown): boolean;
+export declare function computeRisk(
+  signals: Record<string, unknown>): {
+    score: number;
+    level: 'low' | 'medium' | 'high';
+    reasons: Array<{ code: string }>;
+    routes_to_review: boolean;
+  } | null;
+export declare function riskPublicSummary(
+  score: unknown, level: unknown, reasonsJson: unknown,
+  sameSellerPhotoReuse?: unknown): {
+    score: number | null;
+    level: 'low' | 'medium' | 'high' | null;
+    reasons: Array<{ code: string }>;
+    routes_to_review: boolean | null;
+    same_seller_photo_reuse?: boolean;
+  };
+export declare function sanitizeModerationFlags(
+  flagsJson: unknown): string[] | null;
+export declare function riskModerationFlags(
+  score: unknown, level: unknown,
+  reasonsJson: unknown): string[] | null;
+export declare function mergeModerationFlags(
+  existingJson: unknown, added: unknown): string[];
+export declare function withoutRiskFlags(
+  existingJson: unknown): string[] | null;
+export declare function hasRiskHoldFlag(
+  flagsJson: unknown): boolean;
+export declare function statusAfterRiskHold(
+  status: string, held: boolean): string;

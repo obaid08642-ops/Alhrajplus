@@ -4,6 +4,9 @@
 // Arabic literals are unicode-escaped by tooling so this file stays
 // ASCII-clean like the other src/*.mjs modules.
 import { normalizeArabic, tokenize, parseCountryCode, SUPPORTED_COUNTRIES } from './logic.mjs';
+import {
+  LEGACY_VALUE_ALIASES, OPTION_LABEL_KEYS,
+} from './legacy-value-aliases.mjs';
 
 const ZERO_WIDTH = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -516,6 +519,23 @@ export function publicListing(row) {
     created_at: scalar(get('created_at')),
     updated_at: scalar(get('updated_at')),
     version: scalar(get('version')),
+    // Card freshness parity (watch-2257): backend cards project
+    // availability_confirmed_at and stamp confirmed_available_at
+    // fresh-only (<=14 days, active, unexpired, never future;
+    // detail already did, browse/similar/mine never selected
+    // the 0010 column). Emitted only when the row carries the
+    // column: unselected callers keep both keys absent
+    // (unknown), never a fabricated null.
+    ...('availability_confirmed_at' in row ? {
+      availability_confirmed_at:
+        isoOrNull(get('availability_confirmed_at')),
+      confirmed_available_at: confirmedAvailableAt({
+        status: get('status'), expires_at: get('expires_at'),
+        availability_confirmed_at:
+          get('availability_confirmed_at') ?? null,
+        is_demo: get('is_demo') ?? 0,
+      }, Date.now()),
+    } : {}),
     // Legacy FastAPI contract aliases (matrix 2026-12-25: listing detail
     // missed 45 snapshot keys; web/mobile read price/custom_fields/
     // category/city/views/favorites/user_id, never price_minor/attrs).
@@ -567,12 +587,11 @@ export function publicListing(row) {
 // - seo_available_languages: server._listing_seo_languages; Workers
 //   has no seo_localizations writer/store, so only the source
 //   language 'ar' can honestly be claimed.
-// Keys needing other tables/columns (car_file, seller_vacation,
-// seller_verification, confirmed_sold_price, price_percentile,
-// identifiers masked forms, condition_block, seller_type_basis,
-// availability/confirmed stamps, renew_count, price_updated_at,
-// saved_search_alerts_dispatched_at) stay absent until the detail
-// route can select/join their real sources -- never invented here.
+// Keys needing other tables/columns are attached by the detail
+// route from their real sources (helpers at the end of this file);
+// price_percentile, identifiers and saved_search_alerts_dispatched_at
+// are attached by the detail route from migration 0037 columns
+// (helpers at the end of this file) -- never invented here.
 const DISCLOSURE_VEHICLE_EXEMPT = new Set([
   'spare_parts', 'accessories', 'car_services', 'plates',
   'car_rental', 'tires_batteries',
@@ -596,13 +615,204 @@ function legacyText(value) {
   }
   return typeof value === 'string' ? value.trim() : '';
 }
-function disclosureRequired(category, subcategory, postType) {
+// Exported for the risk-signal computation in listings-routes
+// (trust_core.disclosure_required, same port as detail).
+export function disclosureRequired(category, subcategory, postType) {
   if (legacyText(postType).toLowerCase() === 'request') return false;
   const cat = legacyText(category).toLowerCase();
   const sub = legacyText(subcategory).toLowerCase();
   if (cat === 'cars') return !DISCLOSURE_VEHICLE_EXEMPT.has(sub);
   if (cat === 'phones') return !DISCLOSURE_PHONE_EXEMPT.has(sub);
   return cat === 'electronics';
+}
+// trust_core.compute_risk exact port: weights, thresholds
+// (medium >= 35, high >= 60), price ratios (far-below <= 0.55,
+// below <= 0.75), repeated >= 2, score capped at 100, reason
+// order price/photo/identifier/new-account/contact/repeated/
+// disclosure/reused. Weights stay internal to this function;
+// only reason codes leave it. Completeness gate (workers
+// honesty law, stricter than backend where every signal is
+// always a bool): every required signal must be genuinely
+// observed -- the six booleans plus an integer
+// repeated_identical_count -- or the result is null (not
+// derived), never a fabricated clean score from a partial
+// set. price_ratio is the one optional input: absent/null is
+// backend None (no comparable sample cleared the gate); a
+// present-but-invalid ratio is corrupt input, also null.
+const RISK_WEIGHTS = {
+  price_far_below_market: 35,
+  price_below_market: 20,
+  duplicate_photo_other_seller: 45,
+  duplicate_identifier_other_seller: 50,
+  new_account_high_value: 20,
+  contact_in_description: 15,
+  repeated_identical_listings: 20,
+  missing_defect_disclosure: 15,
+  reused_photo_within_listing: 10,
+};
+export function computeRisk(signals) {
+  if (!isPlainObject(signals)) return null;
+  const boolKeys = [
+    'duplicate_photo_other_seller',
+    'duplicate_identifier_other_seller',
+    'new_account_high_value',
+    'contact_in_description',
+    'missing_defect_disclosure',
+    'reused_photo_within_listing',
+  ];
+  for (const key of boolKeys) {
+    if (typeof signals[key] !== 'boolean') return null;
+  }
+  const repeated = signals.repeated_identical_count;
+  if (!Number.isInteger(repeated) || repeated < 0) return null;
+  const ratio = signals.price_ratio;
+  if (ratio !== undefined && ratio !== null &&
+      (typeof ratio !== 'number' || !Number.isFinite(ratio) ||
+       ratio <= 0)) return null;
+  const reasons = [];
+  const add = (code) => reasons.push({ code });
+  if (typeof ratio === 'number') {
+    if (ratio <= 0.55) add('price_far_below_market');
+    else if (ratio <= 0.75) add('price_below_market');
+  }
+  if (signals.duplicate_photo_other_seller) {
+    add('duplicate_photo_other_seller');
+  }
+  if (signals.duplicate_identifier_other_seller) {
+    add('duplicate_identifier_other_seller');
+  }
+  if (signals.new_account_high_value) {
+    add('new_account_high_value');
+  }
+  if (signals.contact_in_description) {
+    add('contact_in_description');
+  }
+  if (repeated >= 2) add('repeated_identical_listings');
+  if (signals.missing_defect_disclosure) {
+    add('missing_defect_disclosure');
+  }
+  if (signals.reused_photo_within_listing) {
+    add('reused_photo_within_listing');
+  }
+  const score = Math.min(100, reasons.reduce(
+    (sum, r) => sum + RISK_WEIGHTS[r.code], 0));
+  const level = score >= 60 ? 'high'
+    : score >= 35 ? 'medium' : 'low';
+  return {
+    score, level, reasons,
+    routes_to_review: score >= 60,
+  };
+}
+// Backend _risk_public_summary (owner/preview): score + level +
+// reason codes + routes_to_review, never weights, never the
+// other seller's listing ids. Sanitized like the admin surface:
+// only a consistent stored triple (int score 0..100, level
+// matching the 35/60 thresholds, known codes only) is exposed;
+// anything else -- not derived yet, corrupt, inconsistent --
+// reads score/level/routes_to_review null with no reasons,
+// never a fabricated clean 0/low/false. same_seller_photo_
+// reuse (backend result branch, server.py 8533-8535) rides
+// only when genuinely observed (strict boolean from the
+// photo-signal gate); unobserved/corrupt omits the key,
+// never a fabricated false. It is never penalized: no
+// weight and no reason code in computeRisk.
+export function riskPublicSummary(score, level, reasonsJson,
+    sameSellerPhotoReuse) {
+  const none = { score: null, level: null, reasons: [],
+    routes_to_review: null };
+  const withReuse = (summary) => {
+    if (typeof sameSellerPhotoReuse === 'boolean') {
+      summary.same_seller_photo_reuse = sameSellerPhotoReuse;
+    }
+    return summary;
+  };
+  if (!Number.isInteger(score) || score < 0 || score > 100 ||
+      typeof reasonsJson !== 'string' ||
+      reasonsJson.length > 1024) return withReuse(none);
+  const wantLevel = score >= 60 ? 'high'
+    : score >= 35 ? 'medium' : 'low';
+  if (level !== wantLevel) return withReuse(none);
+  let codes;
+  try { codes = JSON.parse(reasonsJson); } catch {
+    return withReuse(none);
+  }
+  if (!Array.isArray(codes) || codes.length > 9 ||
+      !codes.every((c) => typeof c === 'string' &&
+        Object.hasOwn(RISK_WEIGHTS, c))) return withReuse(none);
+  return withReuse({
+    score, level,
+    reasons: codes.map((code) => ({ code })),
+    routes_to_review: level === 'high',
+  });
+}
+// Backend moderation_flags law (server.py create/edit): a
+// derived high score appends 'risk_high' plus one
+// 'risk:<code>' per reason and holds the listing pending;
+// a falling score never auto-approves a held listing.
+// Workers store the flags in 0042 moderation_flags_json
+// (NULL = never computed). Sanitized like every risk
+// surface: only bounded flag tokens survive; corrupt or
+// oversized JSON reads null (unknown), never a fabricated
+// clean []. Flags are admin-only: they never enter
+// publicListing or the owner risk_summary shape.
+const MODERATION_FLAG_RE = /^[a-z0-9][a-z0-9_:\-]{0,63}$/;
+export function sanitizeModerationFlags(flagsJson) {
+  if (typeof flagsJson !== 'string' || flagsJson.length > 4096) {
+    return null;
+  }
+  let parsed;
+  try { parsed = JSON.parse(flagsJson); } catch { return null; }
+  if (!Array.isArray(parsed) || parsed.length > 32 ||
+      !parsed.every((f) => typeof f === 'string' &&
+        MODERATION_FLAG_RE.test(f))) return null;
+  return [...new Set(parsed)];
+}
+// Flags a derived triple routes with: null when the triple
+// is not derived / corrupt / inconsistent (never routes),
+// [] for a consistent low/medium, backend flag list for a
+// consistent high (score >= 60 units, level and known
+// reason codes agreeing -- riskPublicSummary law).
+export function riskModerationFlags(score, level, reasonsJson) {
+  const summary = riskPublicSummary(score, level, reasonsJson);
+  if (summary.routes_to_review === null) return null;
+  if (!summary.routes_to_review) return [];
+  return ['risk_high',
+    ...summary.reasons.map((r) => `risk:${r.code}`)];
+}
+export function mergeModerationFlags(existingJson, added) {
+  const existing = sanitizeModerationFlags(existingJson) ?? [];
+  const merged = [...existing];
+  for (const flag of Array.isArray(added) ? added : []) {
+    if (typeof flag === 'string' &&
+        MODERATION_FLAG_RE.test(flag) &&
+        !merged.includes(flag)) merged.push(flag);
+  }
+  if (merged.length > 32) {
+    const kept = merged.slice(0, 32);
+    if (merged.includes('risk_high') &&
+        !kept.includes('risk_high')) kept[31] = 'risk_high';
+    return kept;
+  }
+  return merged;
+}
+// Admin approve clears the risk routing record (other flags
+// preserved); corrupt flags read null so callers leave the
+// column untouched instead of silently wiping unknowns.
+export function withoutRiskFlags(existingJson) {
+  const existing = sanitizeModerationFlags(existingJson);
+  if (existing === null) return null;
+  return existing.filter((f) => f !== 'risk_high' &&
+    !f.startsWith('risk:'));
+}
+export function hasRiskHoldFlag(flagsJson) {
+  const flags = sanitizeModerationFlags(flagsJson);
+  return flags !== null && flags.includes('risk_high');
+}
+// Pending hold: every publishable status routes to review;
+// a draft stays draft (not public; publish re-derives and
+// routes to pending_review by the existing transition).
+export function statusAfterRiskHold(status, held) {
+  return held && status !== 'draft' ? 'pending_review' : status;
 }
 function legacyDetailKeys(row, attrs) {
   const get = (k) => safeGet(row, k);
@@ -688,4 +898,868 @@ function legacyDetailKeys(row, attrs) {
     seller_type_declared_trader: declaredTrader,
     seo_available_languages: ['ar'],
   };
+}
+
+// ---------------------------------------------------------------------------
+// Listing-detail join keys (matrix 2026-12-25: the 13 keys/route left
+// after the 11 attrs-derivable keys above). Pure ports of the FastAPI
+// backend; the detail route supplies the joined rows, nothing here
+// invents a value a table does not hold:
+// - availability_confirmed_at / confirmed_available_at: listings
+//   column (migration 0010) + seller_ops.confirmed_available_at
+//   (fresh <= 14 days, active, unexpired, not demo; stale = null).
+// - seller_vacation: user_vacation_modes (0009) +
+//   adjacent_features.vacation_active (active and ends_at future).
+// - seller_verification: trust_lifecycle.verification_block +
+//   trust_sweep.verification_levels over the D1 stamps that exist
+//   (phone/email/identity/licence verified_at). D1 stores no
+//   identity expiry/method or licence declaration, so those fields
+//   are honestly null and the licence level is verified|missing
+//   only (never 'declared' without a declaration store); a missing
+//   identity expiry keeps counting, the backend legacy rule.
+// - confirmed_sold_price: deal_confirmations (0015), both parties'
+//   consent_public true, sold listings only (server._attach_
+//   adjacent_detail); final_price_minor / 100 like listing price.
+// - car_file: car_files.trust_summary_for_listing + summary over
+//   user_cars/user_car_records (0009), owner+country fenced by the
+//   route query. D1 stores only the share-token HASH, so share is
+//   always null here -- the raw token is never fabricated.
+// - condition_block: decision_numbers.condition_block ported exact,
+//   incl. taxonomy LEGACY_VALUE_ALIASES/AR overrides and the
+//   field->categories scoping; unknown category slug = unscoped
+//   (backend legacy rule). Detail attaches it only when items
+//   exist, exactly like server._attach_decision_blocks.
+// - seller_type_basis: seller_filters.classify_seller_type --
+//   declared (attrs) + declared_licence + account (profile_json
+//   account_type/seller_type/type) + storefront (user_storefronts
+//   name + description/logo/cover/hours) + active_volume (>= 10
+//   active public listings in the country).
+// renew_count / price_updated_at gain real columns + write paths
+// in migration 0036; price_percentile / identifiers /
+// saved_search_alerts_dispatched_at gain columns + writers in
+// migration 0037 (helpers at the end of this file).
+export function isoOrNull(ms) {
+  return typeof ms === 'number' && Number.isFinite(ms) && ms > 0
+    ? new Date(ms).toISOString() : null;
+}
+const RECONFIRM_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
+export function confirmedAvailableAt(row, nowMs) {
+  if (!isPlainObject(row) || row.status !== 'active') return null;
+  if (row.is_demo === 1 || row.is_demo === true) return null;
+  const expires = row.expires_at;
+  if (typeof expires === 'number' && Number.isFinite(expires) &&
+      expires <= nowMs) return null;
+  const confirmed = row.availability_confirmed_at;
+  if (typeof confirmed !== 'number' || !Number.isFinite(confirmed) ||
+      confirmed <= 0 || confirmed > nowMs) return null;
+  if (nowMs - confirmed > RECONFIRM_AFTER_MS) return null;
+  return new Date(confirmed).toISOString();
+}
+export function sellerVacationBlock(record, nowMs) {
+  if (!isPlainObject(record)) return null;
+  const active = record.active === 1 || record.active === true;
+  const ends = record.ends_at;
+  if (!active || typeof ends !== 'number' || !Number.isFinite(ends) ||
+      ends <= nowMs) return null;
+  return {
+    ends_at: new Date(ends).toISOString(),
+    message: typeof record.message === 'string'
+      ? record.message.slice(0, 500) : '',
+  };
+}
+export function sellerVerificationBlock(seller) {
+  const s = isPlainObject(seller) ? seller : {};
+  const stamp = (v) => (typeof v === 'number' && Number.isFinite(v) &&
+    v > 0 ? v : null);
+  const phoneAt = stamp(s.phone_verified_at);
+  const emailAt = stamp(s.email_verified_at);
+  const identityAt = stamp(s.identity_verified_at);
+  const licenceAt = stamp(s.licence_verified_at);
+  const level = (key, status, verifiedAt, basis, extra) => ({
+    key, status,
+    verified_at: isoOrNull(verifiedAt),
+    expires_at: null, basis, ...(extra ?? {}),
+  });
+  const levels = [
+    level('phone', phoneAt ? 'verified' : 'missing', phoneAt,
+      phoneAt ? 'otp' : null),
+    level('email', emailAt ? 'verified' : 'missing', emailAt,
+      emailAt ? 'email_link' : null),
+    level('identity', identityAt ? 'verified' : 'missing', identityAt,
+      null),
+    level('licence', licenceAt ? 'verified' : 'missing', licenceAt,
+      licenceAt ? 'admin_review' : null,
+      { licence_type: null, number_masked: null, country_code: null }),
+  ];
+  const tier = licenceAt ? 'licence'
+    : identityAt ? 'identity' : phoneAt ? 'contact' : 'none';
+  return {
+    tier,
+    tier_level: { none: 0, contact: 1, identity: 2, licence: 3 }[tier],
+    levels,
+    phone_verified: Boolean(phoneAt),
+    email_verified: Boolean(emailAt),
+    identity_verified: Boolean(identityAt),
+    identity_expired: false,
+    identity_verified_at: isoOrNull(identityAt),
+    identity_expires_at: null,
+    identity_method: null,
+  };
+}
+export function confirmedSoldPrice(deal) {
+  if (!isPlainObject(deal) || deal.status !== 'confirmed') return null;
+  let consent = deal.consent;
+  if (typeof deal.consent_json === 'string') {
+    try { consent = JSON.parse(deal.consent_json); } catch { consent = null; }
+  }
+  if (!isPlainObject(consent)) return null;
+  const parties = [deal.seller_id, deal.buyer_id];
+  if (parties.some((p) => typeof p !== 'string' || !p) ||
+      parties[0] === parties[1]) return null;
+  if (!parties.every((p) => consent[p] === true)) return null;
+  const minor = deal.final_price_minor;
+  if (typeof minor !== 'number' || !Number.isFinite(minor) ||
+      minor <= 0) return null;
+  return {
+    price: minor / 100,
+    currency_code: typeof deal.currency_code === 'string' &&
+      /^[A-Z]{3}$/.test(deal.currency_code) ? deal.currency_code : null,
+    confirmed_at: isoOrNull(deal.confirmed_at),
+    basis: 'both_parties_confirmed',
+  };
+}
+const CAR_DOCUMENT_KEYS = ['registration', 'inspection', 'insurance'];
+const CAR_REMINDER_WINDOW_DAYS = 30;
+function carDocumentStatus(documents, nowMs) {
+  const docs = isPlainObject(documents) ? documents : {};
+  const today = new Date(nowMs);
+  const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(),
+    today.getUTCDate());
+  const out = {};
+  for (const key of CAR_DOCUMENT_KEYS) {
+    const entry = docs[key];
+    const raw = isPlainObject(entry) ? entry.expiry : entry;
+    const m = typeof raw === 'string'
+      ? /^(\d{4})-(\d{2})-(\d{2})/.exec(raw.trim()) : null;
+    const expiryMs = m
+      ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : NaN;
+    if (!Number.isFinite(expiryMs)) {
+      out[key] = { expiry: null, status: 'unknown', days_left: null };
+      continue;
+    }
+    const days = Math.round((expiryMs - todayUtc) / 86400000);
+    out[key] = {
+      expiry: new Date(expiryMs).toISOString().slice(0, 10),
+      status: days < 0 ? 'expired'
+        : days <= CAR_REMINDER_WINDOW_DAYS ? 'expiring' : 'valid',
+      days_left: days,
+    };
+  }
+  return out;
+}
+export function carFileSummary(car, records, nowMs) {
+  if (!isPlainObject(car)) return null;
+  const rows = (Array.isArray(records) ? records : [])
+    .filter(isPlainObject);
+  const services = rows.filter(
+    (r) => r.kind === 'service' || r.kind === 'repair');
+  const accidents = rows.filter((r) => r.kind === 'accident');
+  const serviceDates = services
+    .map((r) => r.record_date ?? r.date)
+    .filter((d) => typeof d === 'string' && d.length >= 10)
+    .sort();
+  let documents = car.documents;
+  if (typeof car.documents_json === 'string') {
+    try { documents = JSON.parse(car.documents_json); }
+    catch { documents = {}; }
+  }
+  const docs = carDocumentStatus(documents, nowMs);
+  const str = (v, max) => (typeof v === 'string' && v
+    ? v.slice(0, max) : null);
+  return {
+    owner_reported: true,
+    records_count: rows.length,
+    service_records_count: services.length,
+    accidents_count: accidents.length,
+    accident_history: accidents.some((r) => r.severity === 'major')
+      ? 'major' : accidents.length ? 'minor' : 'none',
+    last_service_date: serviceDates.length
+      ? serviceDates[serviceDates.length - 1].slice(0, 10) : null,
+    documents: Object.fromEntries(CAR_DOCUMENT_KEYS.map((k) => [k, {
+      status: docs[k].status, expiry: docs[k].expiry,
+    }])),
+    mileage_km: typeof car.mileage_km === 'number' &&
+      Number.isFinite(car.mileage_km) ? car.mileage_km : null,
+    car: {
+      brand: str(car.brand, 80), model: str(car.model, 80),
+      trim: str(car.trim, 80),
+      year: typeof car.year === 'number' && Number.isFinite(car.year)
+        ? car.year : null,
+    },
+    // Raw share token is never stored in D1 (hash only): no token
+    // can honestly be handed out from the detail payload.
+    share: null,
+  };
+}
+export function declaredTraderBasis(attrs) {
+  const a = isPlainObject(attrs) ? attrs : {};
+  const basis = [];
+  const seeker = legacyText(a.post_type).toLowerCase() === 'seeker';
+  if (DECLARED_TRADER_VALUES.has(legacyText(a.seller_type).toLowerCase()) ||
+      LISTED_BY_TRADER.has(legacyText(a.listed_by).toLowerCase()) ||
+      (!seeker && (EMPLOYER_TRADER.has(
+          legacyText(a.employer_type).toLowerCase()) ||
+        legacyText(a.company_name) !== ''))) {
+    basis.push('declared');
+  }
+  if (legacyText(a.agent_license) !== '' ||
+      legacyText(a.trakheesi_permit) !== '') {
+    basis.push('declared_licence');
+  }
+  return basis;
+}
+const TRADER_ACTIVE_LISTING_THRESHOLD = 10;
+export function sellerTypeBasis(attrs, seller, activeCount) {
+  const basis = declaredTraderBasis(attrs);
+  const s = isPlainObject(seller) ? seller : {};
+  let profile = s.profile;
+  if (typeof s.profile_json === 'string') {
+    try { profile = JSON.parse(s.profile_json); } catch { profile = null; }
+  }
+  const p = isPlainObject(profile) ? profile : {};
+  for (const key of ['account_type', 'seller_type', 'type']) {
+    if (DECLARED_TRADER_VALUES.has(legacyText(p[key]).toLowerCase())) {
+      basis.push('account');
+      break;
+    }
+  }
+  const store = isPlainObject(s.storefront) ? s.storefront : {};
+  let hours = store.business_hours;
+  if (typeof store.business_hours_json === 'string') {
+    try { hours = JSON.parse(store.business_hours_json); }
+    catch { hours = null; }
+  }
+  const hoursSet = isPlainObject(hours) && Object.values(hours).some(
+    (v) => legacyText(v) !== '' ||
+      ((Array.isArray(v) || isPlainObject(v)) &&
+        Object.values(v).some((x) => legacyText(x) !== '')));
+  const configured = legacyText(store.store_description) !== '' ||
+    legacyText(store.store_logo) !== '' ||
+    legacyText(store.store_cover) !== '' || hoursSet;
+  if (legacyText(store.store_name) !== '' && configured) {
+    basis.push('storefront');
+  }
+  const count = typeof activeCount === 'number' &&
+    Number.isFinite(activeCount) ? Math.trunc(activeCount) : 0;
+  if (count >= TRADER_ACTIVE_LISTING_THRESHOLD) {
+    basis.push('active_volume');
+  }
+  return basis;
+}
+const CONDITION_SIGNALS = {
+  condition: {
+    new: ['good', 2], new_sealed: ['good', 2], like_new: ['good', 2],
+    excellent: ['good', 2], new_with_tags: ['good', 1],
+    very_good: ['good', 1], good: ['good', 1], used: ['neutral', 0],
+    antique: ['neutral', 0], collectors: ['neutral', 0],
+    needs_renovation: ['warn', -1], needs_restoration: ['warn', -1],
+    needs_repair: ['bad', -2], damaged: ['bad', -2],
+    for_parts: ['bad', -2], for_demolition: ['bad', -2],
+  },
+  paint_status: {
+    factory_paint: ['good', 2], exterior_respray: ['warn', -1],
+    interior_respray: ['bad', -2], bodywork: ['bad', -2],
+  },
+  accident_history: {
+    none: ['good', 2], minor: ['warn', -1], major: ['bad', -2],
+    unknown: ['neutral', null],
+  },
+  inspection_status: {
+    recent: ['good', 2], expired: ['warn', -1],
+    needs_renewal: ['warn', -1], none: ['warn', -1],
+  },
+  repair_history: {
+    never: ['good', 2], repaired: ['warn', -1],
+    unknown: ['neutral', null],
+  },
+  warranty: {
+    active: ['good', 2], agent_warranty: ['good', 2],
+    store: ['good', 1], local_warranty: ['good', 1],
+    international_warranty: ['good', 1], uae_warranty: ['good', 1],
+    expired: ['warn', -1], none: ['neutral', 0],
+  },
+  service_history: {
+    documented: ['good', 2], partial: ['neutral', 0],
+    none: ['warn', -1],
+  },
+  finishing_level: {
+    ultra_lux: ['good', 2], super_lux: ['good', 2], lux: ['good', 1],
+    full_finished: ['good', 1], semi_finished: ['neutral', 0],
+    plaster: ['warn', -1], red_brick: ['warn', -1],
+  },
+  health_status: {
+    healthy: ['good', 2], vaccinated_full: ['good', 2],
+    vaccinated_partial: ['neutral', 0], pregnant: ['neutral', 0],
+    under_treatment: ['warn', -1], not_vaccinated: ['warn', -1],
+  },
+};
+const CONDITION_ORDER = [
+  'condition', 'paint_status', 'accident_history', 'inspection_status',
+  'repair_history', 'battery_health', 'warranty', 'service_history',
+  'finishing_level', 'health_status',
+];
+const CONDITION_FIELD_CATEGORIES = {
+  condition: ['all', 'auctions', 'beauty_health', 'books', 'cars',
+    'electronics', 'equipment', 'furniture', 'games', 'garden', 'kids',
+    'personal', 'phones', 'realestate', 'sports'],
+  paint_status: ['cars'],
+  accident_history: ['cars'],
+  inspection_status: ['cars'],
+  repair_history: ['phones'],
+  battery_health: ['phones'],
+  warranty: ['cars', 'electronics', 'phones'],
+  service_history: ['cars'],
+  finishing_level: ['realestate'],
+  health_status: ['livestock'],
+};
+const TAXONOMY_CATEGORIES = new Set([
+  'all', 'auctions', 'beauty_health', 'books', 'business', 'cars',
+  'electronics', 'equipment', 'food', 'furniture', 'games', 'garden',
+  'jobs', 'kids', 'livestock', 'personal', 'phones', 'realestate',
+  'services', 'sports', 'tickets_events',
+]);
+// taxonomy.LEGACY_VALUE_ALIASES + AR_COUNTRY_OVERRIDES, unicode-escaped.
+const CONDITION_VALUE_ALIASES = {"accident_history": {"\u0628\u062f\u0648\u0646 \u062d\u0648\u0627\u062f\u062b": "none", "\u0628\u0633\u064a\u0637\u0629": "minor", "\u062d\u0648\u0627\u062f\u062b \u0628\u0633\u064a\u0637\u0629": "minor", "\u062d\u0648\u0627\u062f\u062b \u0643\u0628\u064a\u0631\u0629": "major", "\u063a\u064a\u0631 \u0645\u0639\u0631\u0648\u0641": "unknown", "\u0643\u0628\u064a\u0631\u0629": "major"}, "battery_health": {}, "condition": {"\u062a\u062d\u062a\u0627\u062c \u0625\u0635\u0644\u0627\u062d\u0627\u062a": "needs_repair", "\u062a\u062d\u0641\u0629 / \u0623\u062b\u0631\u064a": "antique", "\u062c\u062f\u064a\u062f": "new", "\u062c\u062f\u064a\u062f \u0628\u0627\u0644\u062a\u0627\u063a": "new_with_tags", "\u062c\u062f\u064a\u062f \u0628\u0627\u0644\u062a\u0643\u062a": "new_with_tags", "\u062c\u062f\u064a\u062f \u0628\u0627\u0644\u0639\u0644\u0628\u0629": "new_sealed", "\u062c\u062f\u064a\u062f \u0628\u0627\u0644\u0643\u0631\u062a\u0648\u0646": "new_sealed", "\u062c\u062f\u064a\u062f \u0628\u0643\u0631\u062a\u0648\u0646\u0647": "new_sealed", "\u062c\u062f\u064a\u062f \u0645\u062a\u0628\u0631\u0634\u0645 / \u0628\u0627\u0644\u0643\u0631\u062a\u0648\u0646\u0629": "new_sealed", "\u062c\u062f\u064a\u062f \u0648\u0645\u063a\u0644\u0651\u0641": "new_sealed", "\u062c\u062f\u064a\u062f\u0629": "new", "\u062c\u064a\u062f": "good", "\u062c\u064a\u062f \u062c\u062f\u0627\u064b": "very_good", "\u062c\u064a\u062f \u062c\u062f\u064b\u0627": "very_good", "\u0634\u0628\u0647 \u062c\u062f\u064a\u062f": "like_new", "\u0643\u0627\u0644\u062c\u062f\u064a\u062f": "like_new", "\u0643\u0633\u0631 \u0632\u064a\u0631\u0648": "like_new", "\u0644\u0644\u062a\u0631\u0645\u064a\u0645": "needs_restoration", "\u0644\u0644\u0642\u0637\u0639 / \u0627\u0644\u0641\u0643": "for_parts", "\u0644\u0644\u0647\u062f\u0645": "for_demolition", "\u0644\u0644\u0647\u0648\u0627\u0629 / \u0644\u0644\u062c\u0645\u0639": "collectors", "\u0645\u062e\u0628\u0648\u0637\u0629 / \u0639\u0627\u0645\u0644\u0629 \u062d\u0627\u062f\u062b\u0629": "damaged", "\u0645\u0633\u062a\u062e\u062f\u0645": "used", "\u0645\u0633\u062a\u0639\u0645\u0644": "used", "\u0645\u0633\u062a\u0639\u0645\u0644 \u062c\u064a\u062f": "good", "\u0645\u0633\u062a\u0639\u0645\u0644 \u0645\u0645\u062a\u0627\u0632": "excellent", "\u0645\u0633\u062a\u0639\u0645\u0644\u0629": "used", "\u0645\u0635\u062f\u0648\u0645": "damaged", "\u0645\u0641\u062a\u0648\u062d \u063a\u064a\u0631 \u0645\u0633\u062a\u0639\u0645\u0644": "like_new", "\u0645\u0645\u062a\u0627\u0632": "excellent", "\u0645\u0645\u062a\u0627\u0632\u0629": "excellent", "\u064a\u062d\u062a\u0627\u062c \u062a\u062c\u062f\u064a\u062f": "needs_renovation", "\u064a\u062d\u062a\u0627\u062c \u062a\u0631\u0645\u064a\u0645": "needs_restoration", "\u064a\u062d\u062a\u0627\u062c \u062a\u0634\u0637\u064a\u0628 / \u0639\u0644\u0649 \u0627\u0644\u0645\u062d\u0627\u0631\u0629": "needs_renovation", "\u064a\u062d\u062a\u0627\u062c \u0635\u064a\u0627\u0646\u0629": "needs_repair"}, "finishing_level": {"\u0623\u0644\u062a\u0631\u0627 \u0644\u0648\u0643\u0633": "ultra_lux", "\u062a\u0634\u0637\u064a\u0628 \u0643\u0627\u0645\u0644": "full_finished", "\u062a\u0634\u0637\u064a\u0628 \u0644\u0648\u0643\u0633": "lux", "\u0633\u0648\u0628\u0631 \u0644\u0648\u0643\u0633": "super_lux", "\u0639\u0644\u0649 \u0627\u0644\u0637\u0648\u0628": "red_brick", "\u0645\u062d\u0627\u0631\u0629": "plaster", "\u0646\u0635\u0641 \u062a\u0634\u0637\u064a\u0628": "semi_finished"}, "health_status": {"\u0628\u062d\u0627\u062c\u0629 \u0644\u0641\u062d\u0635": "under_treatment", "\u062a\u062d\u062a \u0627\u0644\u0639\u0644\u0627\u062c": "under_treatment", "\u062c\u0632\u0626\u064a \u0627\u0644\u062a\u0637\u0639\u064a\u0645": "vaccinated_partial", "\u062d\u0627\u0645\u0644 / \u0639\u0634\u0627\u0631": "pregnant", "\u062f\u0641\u064a\u0639 / \u0645\u0636\u0627\u0631\u064a\u0639": "pregnant", "\u0633\u0644\u064a\u0645": "healthy", "\u0633\u0644\u064a\u0645 \u062a\u0645\u0627\u0645\u0627\u064b": "healthy", "\u0639\u0634\u0627\u0631": "pregnant", "\u063a\u064a\u0631 \u0645\u0644\u0642\u062d": "not_vaccinated", "\u0643\u0627\u0645\u0644 \u0627\u0644\u062a\u0637\u0639\u064a\u0645\u0627\u062a": "vaccinated_full", "\u0645\u0639\u0627\u0641\u0649 \u0645\u0646 \u0627\u0644\u0623\u0645\u0631\u0627\u0636": "healthy"}, "inspection_status": {"\u0641\u062d\u0635 \u062d\u062f\u064a\u062b": "recent", "\u0641\u062d\u0635 \u0645\u0646\u062a\u0647\u064a": "expired", "\u0644\u0645 \u064a\u062a\u0645 \u0627\u0644\u0641\u062d\u0635": "none", "\u0644\u0645 \u064a\u064f\u0641\u062d\u0635": "none", "\u0645\u0646\u062a\u0647\u064a": "expired", "\u064a\u062d\u062a\u0627\u062c \u062a\u062c\u062f\u064a\u062f": "needs_renewal"}, "paint_status": {"\u0628\u062f\u064a \u0648\u0643\u0627\u0644\u0629": "factory_paint", "\u0631\u0634 \u062e\u0627\u0631\u062c\u064a": "exterior_respray", "\u0631\u0634 \u062e\u0627\u0631\u062c\u064a \u062a\u062c\u0645\u064a\u0644\u064a": "exterior_respray", "\u0631\u0634 \u062f\u0627\u062e\u0644\u064a": "interior_respray", "\u0631\u0634 \u062f\u0648\u0627\u062e\u0644": "interior_respray", "\u0633\u0645\u0643\u0631\u0629": "bodywork", "\u0641\u0627\u0628\u0631\u064a\u0643\u0627 \u0628\u0631\u0647 \u0648\u062c\u0648\u0647": "factory_paint"}, "repair_history": {"\u062a\u0645\u062a \u0635\u064a\u0627\u0646\u062a\u0647": "repaired", "\u063a\u064a\u0631 \u0645\u0639\u0631\u0648\u0641": "unknown", "\u0644\u0645 \u064a\u064f\u0641\u062a\u062d": "never"}, "service_history": {"\u062c\u0632\u0626\u064a": "partial", "\u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631": "none", "\u0645\u0648\u062b\u0642": "documented"}, "warranty": {"\u0628\u062f\u0648\u0646 \u0636\u0645\u0627\u0646": "none", "\u0633\u0627\u0631\u064a": "active", "\u0636\u0645\u0627\u0646 \u0627\u0644\u0648\u0643\u064a\u0644 / \u0627\u0644\u062a\u0648\u0643\u064a\u0644": "agent_warranty", "\u0636\u0645\u0627\u0646 \u0645\u062d\u0644": "store", "\u0636\u0645\u0627\u0646 \u0645\u062d\u0644\u064a / \u0636\u0645\u0627\u0646 \u0627\u0644\u0648\u0643\u064a\u0644": "agent_warranty", "\u0636\u0645\u0627\u0646 \u0645\u0646\u062a\u0647\u064a": "expired", "\u0636\u0645\u0627\u0646 \u0645\u0646\u062a\u0647\u064d": "expired", "\u0636\u0645\u0627\u0646 \u0648\u0643\u064a\u0644": "agent_warranty", "\u0643\u0641\u0627\u0644\u0629 \u0627\u0644\u0648\u0643\u0627\u0644\u0629": "agent_warranty", "\u0644\u0627": "none", "\u0644\u0627 \u064a\u0648\u062c\u062f": "none", "\u0645\u0639 \u0636\u0645\u0627\u0646": "agent_warranty", "\u0645\u0646\u062a\u0647\u064a": "expired", "\u0646\u0639\u0645": "agent_warranty"}};
+function conditionNumber(raw) {
+  if (typeof raw === 'boolean' || raw === null || raw === undefined) {
+    return null;
+  }
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : null;
+  }
+  if (typeof raw === 'string') {
+    const text = raw.trim().replace(/,/g, '')
+      .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660))
+      .replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x6f0));
+    if (!text || text.includes('_')) return null;
+    const value = Number(text);
+    return Number.isFinite(value) ? value : null;
+  }
+  return null;
+}
+function batterySignal(raw) {
+  const value = conditionNumber(raw);
+  if (value === null || !(value > 0 && value <= 100)) return null;
+  const shown = Number.isInteger(value) ? value : value;
+  if (value >= 90) return [shown, 'good', 2];
+  if (value >= 85) return [shown, 'good', 1];
+  if (value >= 80) return [shown, 'neutral', 0];
+  if (value >= 70) return [shown, 'warn', -1];
+  return [shown, 'bad', -2];
+}
+export function conditionBlock(attrs, categorySlug) {
+  const cf = isPlainObject(attrs) ? attrs : {};
+  const rawCategory = typeof categorySlug === 'string'
+    ? categorySlug.trim().toLowerCase() : '';
+  const category = TAXONOMY_CATEGORIES.has(rawCategory) &&
+    rawCategory !== 'all' ? rawCategory : null;
+  const items = [];
+  const scores = [];
+  const declared = {};
+  let unrecognized = false;
+  for (const key of CONDITION_ORDER) {
+    if (category !== null &&
+        !(CONDITION_FIELD_CATEGORIES[key] ?? []).includes(category)) {
+      continue;
+    }
+    const raw = cf[key];
+    if (raw === null || raw === undefined || raw === '' ||
+        raw === false || (Array.isArray(raw) && raw.length === 0)) {
+      continue;
+    }
+    let value;
+    let tone;
+    let score;
+    if (key === 'battery_health') {
+      const signal = batterySignal(raw);
+      if (signal === null) continue;
+      [value, tone, score] = signal;
+    } else {
+      if (typeof raw !== 'string' || raw.trim() === '') continue;
+      const text = raw.trim();
+      value = (CONDITION_VALUE_ALIASES[key] ?? {})[text] ??
+        text.toLowerCase();
+      if (!(value in CONDITION_SIGNALS[key])) unrecognized = true;
+      [tone, score] = CONDITION_SIGNALS[key][value] ?? ['neutral', null];
+    }
+    items.push({ key, value, tone });
+    declared[key] = value;
+    if (score !== null && score !== undefined) scores.push(score);
+  }
+  let grade = null;
+  if (scores.length >= 2) {
+    const bad = scores.filter((s) => s <= -2).length;
+    const average = scores.reduce((a, b) => a + b, 0) / scores.length;
+    if (bad >= 2 || average <= -1.0) grade = 'needs_attention';
+    else if (average >= 1.25 && !bad && !unrecognized) {
+      grade = 'excellent';
+    } else if (average >= 0.4 && !bad && !unrecognized) grade = 'good';
+    else grade = 'fair';
+  }
+  const badges = [];
+  if (declared.paint_status === 'factory_paint' &&
+      declared.accident_history === 'none') badges.push('fabrika');
+  if (declared.accident_history === 'none') badges.push('no_accidents');
+  if (declared.inspection_status === 'recent') badges.push('inspected');
+  if (typeof declared.battery_health === 'number' &&
+      declared.battery_health >= 85) badges.push('battery_85_plus');
+  if (declared.repair_history === 'never') badges.push('never_repaired');
+  if (declared.warranty === 'active' ||
+      declared.warranty === 'agent_warranty') {
+    badges.push('warranty_active');
+  }
+  if (declared.service_history === 'documented') {
+    badges.push('documented_service');
+  }
+  if (['ultra_lux', 'super_lux', 'lux'].includes(
+      declared.finishing_level)) badges.push('lux_finish');
+  if (declared.health_status === 'healthy' ||
+      declared.health_status === 'vaccinated_full') {
+    badges.push('healthy');
+  }
+  return {
+    items, grade, badges, signals: scores.length,
+    declared_not_verified: true,
+  };
+}
+
+// ------------------------------------------------------------------
+// Trust snapshot keys (matrix 2026-12-25, last 3 detail keys):
+// price_percentile (trust_core.price_percentile_block over
+// price_position.compute_price_position, 8-sample honesty gate),
+// identifiers (trust_core normalize/mask/record/public forms) and
+// saved-search alert matching (alert_dispatch.saved_search_matches
+// adapted to the D1 saved_searches columns). Pure ports; routes own
+// SQL, hashing and notification delivery. Nothing here fabricates:
+// below the gate / invalid identifier / no stored record all yield
+// the backend honest null / {} forms.
+// ------------------------------------------------------------------
+// Python round() is banker's rounding (half to even); the backend
+// percentile/median figures use it, so port it exactly instead of
+// Math.round (half up) or samples at .5 boundaries would drift.
+function pyRound(value, digits) {
+  const factor = 10 ** digits;
+  const scaled = value * factor;
+  const floor = Math.floor(scaled);
+  const diff = scaled - floor;
+  let rounded;
+  if (diff > 0.5) rounded = floor + 1;
+  else if (diff < 0.5) rounded = floor;
+  else rounded = floor % 2 === 0 ? floor : floor + 1;
+  return rounded / factor;
+}
+function positiveFinitePrice(value) {
+  if (typeof value === 'boolean') return null;
+  const number = typeof value === 'number' ? value
+    : typeof value === 'string' && value.trim() !== ''
+      ? Number(value) : NaN;
+  return Number.isFinite(number) && number > 0 ? number : null;
+}
+function priceQuantile(sortedPrices, q) {
+  if (!sortedPrices.length) return 0;
+  const idx = Math.min(sortedPrices.length - 1,
+    Math.max(0, pyRound(q * (sortedPrices.length - 1), 0)));
+  return sortedPrices[idx];
+}
+export function pricePercentileBlock(price, comparablePrices, scope,
+  computedAt) {
+  const own = positiveFinitePrice(price);
+  if (own === null || !Array.isArray(comparablePrices)) return null;
+  const prices = comparablePrices
+    .map(positiveFinitePrice)
+    .filter((p) => p !== null)
+    .sort((a, b) => a - b);
+  // price_position.MIN_SAMPLES = 8: below it there is no block.
+  if (prices.length < 8) return null;
+  const below = prices.filter((p) => p < own).length;
+  const equal = prices.filter((p) => p === own).length;
+  const percentile = pyRound(
+    100.0 * (below + 0.5 * equal) / prices.length, 1);
+  const median = priceQuantile(prices, 0.5);
+  let belowMedian = 0.0;
+  if (median > 0 && own < median) {
+    belowMedian = pyRound(100.0 * (median - own) / median, 1);
+  }
+  return {
+    percentile,
+    cheaper_than_pct: pyRound(100.0 - percentile, 1),
+    below_median_pct: belowMedian,
+    median,
+    samples: prices.length,
+    scope,
+    // trust_core.PRICE_WARNING_RATIO = 0.60.
+    warning: Boolean(median > 0 && own / median <= 0.60),
+    computed_at: computedAt ?? null,
+  };
+}
+// Stored snapshot read-back: only the exact backend block shape with
+// finite figures rides the detail payload; a corrupt/legacy JSON
+// value yields null, never a half-trusted block.
+export function parsePricePercentileSnapshot(raw) {
+  let value = raw;
+  if (typeof raw === 'string') {
+    try { value = JSON.parse(raw); } catch { return null; }
+  }
+  if (!isPlainObject(value)) return null;
+  const num = (k) => (typeof value[k] === 'number' &&
+    Number.isFinite(value[k]) ? value[k] : null);
+  const percentile = num('percentile');
+  const cheaper = num('cheaper_than_pct');
+  const belowMedian = num('below_median_pct');
+  const median = num('median');
+  const samples = num('samples');
+  if (percentile === null || cheaper === null ||
+      belowMedian === null || median === null || median <= 0 ||
+      samples === null || !Number.isInteger(samples) || samples < 8 ||
+      typeof value.scope !== 'string' || value.scope.length > 40 ||
+      typeof value.warning !== 'boolean') return null;
+  return {
+    percentile,
+    cheaper_than_pct: cheaper,
+    below_median_pct: belowMedian,
+    median,
+    samples,
+    scope: value.scope,
+    warning: value.warning,
+    computed_at: typeof value.computed_at === 'string' &&
+      value.computed_at.length <= 40 ? value.computed_at : null,
+  };
+}
+// --- identifiers (trust_core) -------------------------------------
+const ARABIC_DIGITS_RE = /[\u0660-\u0669\u06f0-\u06f9]/g;
+function latinDigits(text) {
+  return text.replace(ARABIC_DIGITS_RE, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+function digitsOnly(value) {
+  return latinDigits(String(value ?? '')).replace(/\D/g, '');
+}
+function luhnOk(digits) {
+  let total = 0;
+  for (let i = 0; i < digits.length; i += 1) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    total += d;
+  }
+  return total % 10 === 0;
+}
+export function normalizeImei(value) {
+  const digits = digitsOnly(value);
+  return digits.length === 15 && luhnOk(digits) ? digits : null;
+}
+export function maskImei(digits) {
+  return digits.slice(0, 2) + '\u2022'.repeat(11) + digits.slice(-2);
+}
+const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/;
+export function normalizeVin(value) {
+  const text = latinDigits(
+    String(value ?? '').replace(/[\s-]/g, '')).toUpperCase();
+  return VIN_RE.test(text) ? text : null;
+}
+export function maskVin(vin) {
+  return vin.slice(0, 3) + '\u2022'.repeat(11) + vin.slice(-3);
+}
+// Hash is computed by the route (crypto.subtle is async); the stored
+// record shape is trust_core.identifier_record exactly. The full
+// identifier itself is never persisted.
+export function identifierRecord(kind, normalized, hash) {
+  return {
+    masked: kind === 'imei' ? maskImei(normalized) : maskVin(normalized),
+    hash,
+    source: 'seller_declared',
+    verified: false,
+  };
+}
+export function publicIdentifiers(stored) {
+  let value = stored;
+  if (typeof stored === 'string') {
+    try { value = JSON.parse(stored); } catch { return {}; }
+  }
+  const out = {};
+  if (!isPlainObject(value)) return out;
+  for (const kind of ['imei', 'vin']) {
+    const rec = value[kind];
+    if (isPlainObject(rec) && typeof rec.masked === 'string' &&
+        rec.masked.length > 0 && rec.masked.length <= 32) {
+      out[kind] = {
+        masked: rec.masked,
+        source: 'seller_declared',
+        verified: false,
+      };
+    }
+  }
+  return out;
+}
+// --- saved-search matching (alert_dispatch, D1 columns) -----------
+// D1 saved_searches carries q_norm/category_id/city_id/price bounds
+// only (no alerts_enabled opt-out store, no custom_fields): matching
+// is exactly those stored filters, country/owner fenced by the
+// route query. q_norm must appear in the listing search text.
+function plainCustomFields(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v)
+    ? v : null;
+}
+function parseJsonObject(v) {
+  if (typeof v !== 'string' || v.length > 65536) return null;
+  try { return JSON.parse(v); } catch { return null; }
+}
+// Legacy field-key aliases (taxonomy_validation.
+// LEGACY_FIELD_KEY_ALIASES, exact 20-entry port) + the full
+// legacy VALUE alias table (taxonomy.LEGACY_VALUE_ALIASES,
+// 214 fields / 1565 values incl. the manual 678-value /
+// 127-field table and boolean Arabic yes/no rows) and the
+// OPTION_LABELS key set (621 keys), both GENERATED into
+// legacy-value-aliases.mjs from backend/taxonomy.py by
+// workers/scripts/generate_legacy_value_aliases.py -- never
+// hand-edited. Matching mirrors alert_dispatch.
+// _custom_value_matches over taxonomy_validation.
+// custom_field_match_values; save-time acceptance in
+// engagement-routes mirrors build_custom_field_filters.
+const LEGACY_FIELD_KEY_ALIASES = {
+  make: 'brand', car_brand: 'brand', phone_brand: 'brand',
+  car_model: 'model', phone_model: 'model', car_year: 'year',
+  car_trim: 'trim', job_type: 'employment_type',
+  education_level: 'education', field: 'industry',
+  area: 'area_m2', rental_or_sale: 'deal_type',
+  listing_type: 'deal_type', furnishing: 'furnished',
+  air_conditioning: 'ac_type', experience_years: 'experience',
+  power: 'inverter', phone_color: 'color',
+  mileage: 'kilometers',
+  nationality_required: 'nationality_preference',
+};
+function equivalentFieldKeys(fieldKey) {
+  const keys = new Set([fieldKey]);
+  for (const [legacy, target] of
+      Object.entries(LEGACY_FIELD_KEY_ALIASES)) {
+    if (target === fieldKey) keys.add(legacy);
+  }
+  if (LEGACY_FIELD_KEY_ALIASES[fieldKey]) {
+    keys.add(LEGACY_FIELD_KEY_ALIASES[fieldKey]);
+  }
+  return [...keys];
+}
+const OPTION_LABEL_KEY_SET = new Set(OPTION_LABEL_KEYS);
+// Stored legacy value -> stable key for a field, or null. The
+// equivalent (legacy/target) field keys are unioned: they are
+// the same field under its old and new names (1942 key law),
+// and some alias rows live only under one of the names (car
+// makes under make/brand). Backend lookups use the saved key
+// alone, which is always the taxonomy key after save-time
+// validation, so the union only widens legacy-key reads.
+export function legacyValueAliasTarget(fieldKey, value) {
+  if (typeof value !== 'string') return null;
+  for (const key of equivalentFieldKeys(fieldKey)) {
+    const table = LEGACY_VALUE_ALIASES[key];
+    if (table && Object.hasOwn(table, value)) return table[value];
+  }
+  return null;
+}
+export function isOptionLabelKey(value) {
+  return typeof value === 'string' &&
+    OPTION_LABEL_KEY_SET.has(value);
+}
+// taxonomy_validation.custom_field_match_values: stored values
+// meaning `value` for a field. A legacy Arabic value expands to
+// itself + its stable key + every sibling legacy value of that
+// key; a stable key expands to itself + all its legacy values;
+// numbers match numeric and string storage.
+export function customFieldMatchValues(fieldKey, value) {
+  const values = [];
+  const add = (v) => { if (!values.includes(v)) values.push(v); };
+  add(value);
+  const tables = equivalentFieldKeys(fieldKey)
+    .map((k) => LEGACY_VALUE_ALIASES[k]).filter(Boolean);
+  const target = typeof value === 'string'
+    ? legacyValueAliasTarget(fieldKey, value) : null;
+  if (target !== null) {
+    add(target);
+    for (const table of tables) {
+      for (const [legacy, stable] of Object.entries(table)) {
+        if (stable === target) add(legacy);
+      }
+    }
+  } else {
+    for (const table of tables) {
+      for (const [legacy, stable] of Object.entries(table)) {
+        if (stable === value) add(legacy);
+      }
+    }
+  }
+  const num = typeof value === 'number' &&
+      Number.isFinite(value) ? value
+    : typeof value === 'string' && value.trim() !== '' &&
+      Number.isFinite(Number(value)) ? Number(value) : null;
+  if (num !== null) { add(num); add(String(num)); }
+  return values;
+}
+function boolSignal(v) {
+  if (v === true || v === 1) return true;
+  if (v === false || v === 0) return false;
+  if (typeof v === 'string') {
+    const t = v.trim();
+    if (t === '\u0646\u0639\u0645') return true;
+    if (t === '\u0644\u0627') return false;
+  }
+  return null;
+}
+function customScalarMatches(want, candidate, acceptable) {
+  if (candidate === want) return true;
+  // Legacy value aliases: candidate stored as an Arabic option
+  // label / manual variant of the wanted stable key (or the
+  // reverse) matches exactly, backend acceptable-set law.
+  if (acceptable && acceptable.some((v) => v === candidate)) {
+    return true;
+  }
+  const wantBool = boolSignal(want);
+  const candBool = boolSignal(candidate);
+  if (wantBool !== null && candBool !== null &&
+      (typeof want === 'boolean' || typeof candidate === 'boolean' ||
+       (typeof want === 'string' && boolSignal(want) !== null &&
+        !/^\d+$/.test(want.trim())) ||
+       (typeof candidate === 'string' &&
+        boolSignal(candidate) !== null &&
+        !/^\d+$/.test(candidate.trim())))) {
+    return wantBool === candBool;
+  }
+  const wantNum = typeof want === 'number' ? want
+    : typeof want === 'string' && want.trim() !== '' &&
+      Number.isFinite(Number(want)) ? Number(want) : null;
+  const candNum = typeof candidate === 'number' ? candidate
+    : typeof candidate === 'string' && candidate.trim() !== '' &&
+      Number.isFinite(Number(candidate)) ? Number(candidate) : null;
+  if (wantNum !== null && candNum !== null) return wantNum === candNum;
+  if (typeof want === 'string' && typeof candidate === 'string') {
+    return normalizeArabic(candidate) === normalizeArabic(want);
+  }
+  return false;
+}
+function customValueMatches(wanted, stored, fieldKey) {
+  if (stored === undefined || stored === null) return false;
+  const candidates = Array.isArray(stored) ? stored : [stored];
+  if (plainCustomFields(wanted)) {
+    // {min, max} range only; any other object shape never matches
+    // (backend range law; a malformed bound must not crash or
+    // widen the fan-out).
+    const keys = Object.keys(wanted);
+    if (!keys.length || keys.some((k) => k !== 'min' && k !== 'max')) {
+      return false;
+    }
+    const { min: lo, max: hi } = wanted;
+    for (const value of candidates) {
+      const num = typeof value === 'number' ? value
+        : typeof value === 'string' && value.trim() !== '' &&
+          Number.isFinite(Number(value)) ? Number(value) : null;
+      const loNum = lo === null || lo === undefined ? null
+        : Number.isFinite(Number(lo)) && String(lo).trim() !== ''
+          ? Number(lo) : null;
+      const hiNum = hi === null || hi === undefined ? null
+        : Number.isFinite(Number(hi)) && String(hi).trim() !== ''
+          ? Number(hi) : null;
+      if (num !== null && (lo === null || lo === undefined ||
+            loNum !== null) && (hi === null || hi === undefined ||
+            hiNum !== null)) {
+        if (loNum !== null && num < loNum) continue;
+        if (hiNum !== null && num > hiNum) continue;
+        return true;
+      }
+      // ISO date range (backend _date_range_clause mirror):
+      // inclusive end-of-day on a date-only upper bound.
+      const iso = /^\d{4}-\d{2}-\d{2}/;
+      if (typeof value === 'string' && iso.test(value) &&
+          (lo === null || lo === undefined ||
+            (typeof lo === 'string' && iso.test(lo))) &&
+          (hi === null || hi === undefined ||
+            (typeof hi === 'string' && iso.test(hi)))) {
+        const text = value.trim();
+        if (typeof lo === 'string' && text < lo.trim()) continue;
+        if (typeof hi === 'string') {
+          let hiText = hi.trim();
+          if (hiText.length === 10) hiText += 'T23:59:59';
+          if (text > hiText) continue;
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+  const wantedValues = Array.isArray(wanted) ? wanted : [wanted];
+  return wantedValues.some((want) => {
+    const acceptable = fieldKey
+      ? customFieldMatchValues(fieldKey, want) : null;
+    return candidates.some((candidate) =>
+      customScalarMatches(want, candidate, acceptable));
+  });
+}
+
+export function savedSearchMatches(saved, listing) {
+  if (!isPlainObject(saved) || !isPlainObject(listing)) return false;
+  if (saved.category_id && saved.category_id !== listing.category_id) {
+    return false;
+  }
+  if (saved.city_id && saved.city_id !== listing.city_id) return false;
+  const price = listing.price_minor;
+  if (saved.min_price_minor !== null &&
+      saved.min_price_minor !== undefined) {
+    if (typeof price !== 'number' || price < saved.min_price_minor) {
+      return false;
+    }
+  }
+  if (saved.max_price_minor !== null &&
+      saved.max_price_minor !== undefined) {
+    if (typeof price !== 'number' || price > saved.max_price_minor) {
+      return false;
+    }
+  }
+  // custom_fields (backend saved_search_matches /
+  // _custom_value_matches): every non-empty saved filter must
+  // match the listing attrs, reading legacy equivalent keys
+  // (equivalent_field_keys) and boolean Arabic aliases. Range
+  // {min,max} coalesces the first present equivalent key
+  // (backend _numeric_range_clause ifNull order: taxonomy key,
+  // then legacy keys); scalar/list matches any equivalent key
+  // and any legacy value alias of the wanted value
+  // (custom_field_match_values acceptable set).
+  const custom = plainCustomFields(saved.custom_fields) ??
+    plainCustomFields(parseJsonObject(saved.custom_fields_json));
+  if (custom && Object.keys(custom).length) {
+    const attrs = plainCustomFields(listing.attrs) ??
+      plainCustomFields(parseJsonObject(listing.attrs_json)) ?? {};
+    for (const [key, wanted] of Object.entries(custom)) {
+      if (wanted === null || wanted === '' ||
+          (Array.isArray(wanted) && !wanted.length)) continue;
+      const storedValues = equivalentFieldKeys(key)
+        .map((k) => attrs[k])
+        .filter((v) => v !== undefined && v !== null);
+      if (!storedValues.length) return false;
+      const matched = plainCustomFields(wanted)
+        ? customValueMatches(wanted, storedValues[0], key)
+        : storedValues.some(
+            (v) => customValueMatches(wanted, v, key));
+      if (!matched) return false;
+    }
+  }
+  const q = typeof saved.q_norm === 'string' ? saved.q_norm.trim() : '';
+  if (q) {
+    const haystack = typeof listing.search_text === 'string'
+      ? listing.search_text : '';
+    if (!q.split(/\s+/).every((token) => haystack.includes(token))) {
+      return false;
+    }
+  }
+  return true;
 }
