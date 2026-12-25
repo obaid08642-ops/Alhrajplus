@@ -16,6 +16,7 @@ import { MuteButtonMobile } from "../components/HideMuteButtonsMobile";
 import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleton";
 import { MessageCircle, MessageSquare, HelpCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList } from "lucide-react-native";
 import { routeFromUrl, onNotificationReceived } from "../notifications";
+import { resolveIntentKeys, intentHeading } from "../intentResolve";
 // --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -133,17 +134,20 @@ export function CategoryListingsScreen({
   route,
   navigation
 }) {
-  const t = tOf(recOf(useI18n()).t);
+  const i18n = recOf(useI18n()); const t = tOf(i18n.t); const lang = langOf(i18n.lang);
   const palette = paletteOf(recOf(useThemeMode()).palette);
   const routeParams = recOf(recOf(route).params); const categoryKey = idOf(routeParams.categoryKey); const name = textOf(routeParams.name, 120); const slug = idOf(routeParams.slug);
   // IntentLanding deep-link params (model/jobs kinds, deepLink.js):
   // forwarded to /listings like web IntentLandingPage listingParams.
   const subcategory = idOf(routeParams.subcategory); const brand = idOf(routeParams.brand); const model = idOf(routeParams.model);
+  const intentKind = idOf(routeParams.intentKind); const sector = idOf(routeParams.sector);
   
   const dataVersion = countOf(recOf(useCountry()).dataVersion);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [heading, setHeading] = useState("");
   useEffect(() => {
+    setHeading("");
     if (!categoryKey) {
       setItems([]);
       setLoading(false);
@@ -151,21 +155,60 @@ export function CategoryListingsScreen({
     }
     let alive = true;
     setLoading(true);
-    api.get("/listings", {
-      params: {
-        category: categoryKey,
-        // S5 CityCategory deep link: slug is the city node id;
-        // without it this screen showed the whole country.
-        ...(slug ? { city_id: slug } : {}),
-        ...(subcategory ? { subcategory } : {}),
-        ...(brand ? { "cf[brand]": brand } : {}),
-        ...(model ? { "cf[model]": model } : {}),
-        limit: 30
+    // IntentLanding slug->key resolution (web parity): URL segments are
+    // catalog slugs, listings store stable keys. /seo/landing labels win,
+    // then /meta/catalog entries, then the raw slug. Every lookup is
+    // best-effort: a failure falls back to the slug, never blocks/fakes.
+    const resolveKeys = async () => {
+      if (!intentKind && !brand && !model && !sector) {
+        return { brandKey: brand, modelKey: model, sectorKey: subcategory, heading: "" };
       }
+      let landing = null; let brands = null; let models = null;
+      try {
+        const p = { type: intentKind || (brand ? "make-model" : "jobs-segment"), category: categoryKey };
+        if (slug) p.city_id = slug.toLowerCase();
+        if (brand) p.brand = brand;
+        if (model) p.model = model;
+        if (sector) p.sector = sector;
+        const res = await api.get("/seo/landing", { params: p });
+        landing = res && typeof res === "object" ? res.data : null;
+      } catch (_) { landing = null; }
+      if (brand) {
+        try {
+          const res = await api.get(`/meta/catalog/${encodeURIComponent(categoryKey)}`, { params: {} });
+          brands = res && res.data ? res.data.entries : null;
+        } catch (_) { brands = null; }
+        const first = resolveIntentKeys({ landing, brands, brand, model, sector });
+        if (model && first.brandKey) {
+          try {
+            const res = await api.get(`/meta/catalog/${encodeURIComponent(categoryKey)}`, { params: { brand: first.brandKey } });
+            models = res && res.data ? res.data.entries : null;
+          } catch (_) { models = null; }
+        }
+      }
+      return { ...resolveIntentKeys({ landing, brands, models, brand, model, sector }),
+        heading: intentHeading({ landing, brands, models, brand, model, sector, lang }) };
+    };
+    resolveKeys().then((keys) => {
+      if (!alive) return undefined;
+      setHeading(textOf(keys.heading, 200));
+      const sub = sector ? keys.sectorKey : subcategory;
+      return api.get("/listings", {
+        params: {
+          category: categoryKey,
+          // S5 CityCategory deep link: slug is the city node id;
+          // without it this screen showed the whole country.
+          ...(slug ? { city_id: slug } : {}),
+          ...(sub ? { subcategory: sub } : {}),
+          ...(keys.brandKey ? { "cf[brand]": keys.brandKey } : {}),
+          ...(keys.modelKey ? { "cf[model]": keys.modelKey } : {}),
+          limit: 30
+        }
+      });
     }).then(({
       data
-    }) => {
-      if (alive) setItems(rowsOf(recOf(data).items));
+    } = {}) => {
+      if (alive && data) setItems(rowsOf(recOf(data).items));
     }).catch(() => {
       if (alive) setItems([]);
     }).finally(() => {
@@ -174,7 +217,7 @@ export function CategoryListingsScreen({
     return () => {
       alive = false;
     };
-  }, [categoryKey, slug, subcategory, brand, model, dataVersion]);
+  }, [categoryKey, slug, subcategory, brand, model, sector, intentKind, dataVersion, lang]);
   const renderListing = useCallback(({
     item
   }) => <View style={{
@@ -186,7 +229,7 @@ export function CategoryListingsScreen({
     })} />
         </View>, [navigation]);
   return <View style={[s.wrap, { backgroundColor: palette.bg }]} testID="category-listings-screen">
-            <Text style={s.pageTitle}>{name || t("التصنيف")}</Text>
+            <Text style={s.pageTitle}>{heading || name || t("التصنيف")}</Text>
             {loading ? <View style={s.center}><ActivityIndicator color={safeColors.primary} size="large" /></View> : <FlatList data={items} keyExtractor={item => idOf(recOf(item).id)} numColumns={2} contentContainerStyle={{
       padding: 8,
       paddingBottom: 130
