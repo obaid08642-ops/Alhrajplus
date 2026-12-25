@@ -136,6 +136,9 @@ export function CategoryListingsScreen({
   const t = tOf(recOf(useI18n()).t);
   const palette = paletteOf(recOf(useThemeMode()).palette);
   const routeParams = recOf(recOf(route).params); const categoryKey = idOf(routeParams.categoryKey); const name = textOf(routeParams.name, 120); const slug = idOf(routeParams.slug);
+  // IntentLanding deep-link params (model/jobs kinds, deepLink.js):
+  // forwarded to /listings like web IntentLandingPage listingParams.
+  const subcategory = idOf(routeParams.subcategory); const brand = idOf(routeParams.brand); const model = idOf(routeParams.model);
   
   const dataVersion = countOf(recOf(useCountry()).dataVersion);
   const [items, setItems] = useState([]);
@@ -154,6 +157,9 @@ export function CategoryListingsScreen({
         // S5 CityCategory deep link: slug is the city node id;
         // without it this screen showed the whole country.
         ...(slug ? { city_id: slug } : {}),
+        ...(subcategory ? { subcategory } : {}),
+        ...(brand ? { "cf[brand]": brand } : {}),
+        ...(model ? { "cf[model]": model } : {}),
         limit: 30
       }
     }).then(({
@@ -168,7 +174,7 @@ export function CategoryListingsScreen({
     return () => {
       alive = false;
     };
-  }, [categoryKey, slug, dataVersion]);
+  }, [categoryKey, slug, subcategory, brand, model, dataVersion]);
   const renderListing = useCallback(({
     item
   }) => <View style={{
