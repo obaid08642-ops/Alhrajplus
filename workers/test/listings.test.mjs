@@ -84,6 +84,21 @@ function makeDb() {
   // 0031: listings browse/search order by boost_rank; without it every
   // public page 500s (reaudit 2026-12-24: 12 listings tests red on main).
   db.exec(readFileSync(new URL('../migrations/0031_boost_rank_scale.sql', import.meta.url), 'utf8'));
+  // 0036: create/edit/renew write renew_count/price_updated_at;
+  // without it every listing write 500s.
+  db.exec(readFileSync(new URL('../migrations/0036_listing_detail_stamps.sql', import.meta.url), 'utf8'));
+  // 0037: create/edit/groupa-publish write price_percentile_json /
+  // identifiers_json; detail + dispatch stamp read them.
+  db.exec(readFileSync(new URL('../migrations/0037_listing_trust_snapshot.sql', import.meta.url), 'utf8'));
+  // 0038: create/edit write duplicate_identifier_other_seller;
+  // saved_searches.alerts_enabled opt-out store.
+  db.exec(readFileSync(new URL('../migrations/0038_saved_search_alerts_risk_signal.sql', import.meta.url), 'utf8'));
+  // 0039: create/edit write risk_signals_json.
+  db.exec(readFileSync(new URL('../migrations/0039_car_doc_custom_fields_risk.sql', import.meta.url), 'utf8'));
+  // 0041: create/edit write risk_score/level/reasons/computed_at.
+  db.exec(readFileSync(new URL('../migrations/0041_listing_risk_score.sql', import.meta.url), 'utf8'));
+  // 0042: create/edit write moderation_flags_json.
+  db.exec(readFileSync(new URL('../migrations/0042_listing_moderation_flags.sql', import.meta.url), 'utf8'));
   const now = Date.now();
   const ins = (sql, ...v) => db.prepare(sql).run(...v);
   ins("INSERT OR IGNORE INTO countries VALUES ('EG','مصر','Egypt','EGP','+20',1,1,?,?)", now, now);

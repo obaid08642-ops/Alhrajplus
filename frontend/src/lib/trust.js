@@ -212,6 +212,34 @@ export function labelOf(map, code) {
     return typeof value === "string" ? value : null;
 }
 
+// Risk-preview honesty: only a consistent scored triple (integer
+// score 0..100 units, level matching the 35/60 thresholds, known
+// reason codes) may render as scored/clean. A null score means
+// the check has not run (draft photo unobserved) -- unknown,
+// never clean, and routes_to_review counts only when scored.
+export function riskPreviewState(result) {
+    if (!result || typeof result !== "object") return null;
+    const score = result.score;
+    const levelKey = labelOf(RISK_LEVEL_LABELS, result.level);
+    const expected = typeof score !== "number" ? null
+        : score < 35 ? "low" : score < 60 ? "medium" : "high";
+    const scored = Number.isInteger(score) && score >= 0
+        && score <= 100 && levelKey !== null
+        && result.level === expected;
+    const reasons = (Array.isArray(result.reasons)
+        ? result.reasons : [])
+        .map((r) => labelOf(RISK_REASON_LABELS, r?.code))
+        .filter(Boolean);
+    return {
+        scored,
+        unknown: !scored,
+        levelKey: scored ? levelKey : null,
+        reasons,
+        clean: scored && reasons.length === 0,
+        routesToReview: scored && result.routes_to_review === true,
+    };
+}
+
 // Price-percentile honesty: render only a real gated block.
 export function percentileScopeKey(scope) {
     // "city" must be a whole scope token ("city", "city:riyadh"),

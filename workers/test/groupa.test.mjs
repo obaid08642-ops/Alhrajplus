@@ -86,6 +86,15 @@ function makeDb() {
     '0007_phase2_social.sql', '0008_phase2_jobs.sql',
     '0009_phase2_groupa.sql', '0010_phase2_groupb.sql',
     '0011_phase2_groupc.sql', '0012_gap_review.sql', '0026_locations_completeness.sql',
+    // 0036/0037: draft-publish writes price_updated_at +
+    // identifiers_json.
+    '0036_listing_detail_stamps.sql', '0037_listing_trust_snapshot.sql',
+    '0038_saved_search_alerts_risk_signal.sql',
+    '0039_car_doc_custom_fields_risk.sql',
+    // 0041: draft-publish writes risk_score/level/reasons.
+    '0041_listing_risk_score.sql',
+    // 0042: draft-publish writes moderation_flags_json.
+    '0042_listing_moderation_flags.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url),
       'utf8'));
@@ -431,7 +440,7 @@ test('drafts: create/autosave/conflict/publish idempotent + isolation', async ()
   const publish = await call(db,
     `/api/users/me/listing-drafts/${draft.id}/publish`, {
       method: 'POST', headers: eg,
-      body: body({ idempotency_key: 'publish-key-1', vin: 'VIN123456789' }),
+      body: body({ idempotency_key: 'publish-key-1', vin: '1HGCM82633A004352' }),
     });
   assert.equal(publish.status, 200);
   const published = await publish.json();
@@ -440,8 +449,8 @@ test('drafts: create/autosave/conflict/publish idempotent + isolation', async ()
   assert.equal(published.listing.country_code, 'EG');
   assert.equal(published.listing.status, 'pending_review');
   assert.equal(published.listing.price_minor, 65000000);
-  assert.equal(published.listing.attrs.vin_last4, '6789');
-  assert.equal(JSON.stringify(published.listing).includes('VIN123456789'), false);
+  assert.equal(published.listing.attrs.vin_last4, '4352');
+  assert.equal(JSON.stringify(published.listing).includes('1HGCM82633A004352'), false);
   const listingCount = db.prepare(
     'SELECT COUNT(*) AS n FROM listings WHERE country_code = ?',
   ).get('EG').n;
