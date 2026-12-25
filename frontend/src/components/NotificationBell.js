@@ -93,6 +93,13 @@ const iconMeta = (type) => (
         ? TYPE_ICONS[type]
         : { Icon: Bell, color: "text-[var(--primary)]" }
 );
+// notificationUrl output is payload-influenced: only same-origin
+// absolute paths may reach <Link>; protocol-relative ("//host"),
+// absolute-URL, backslash, or scheme values fall back to the list page
+// instead of navigating the user off-site.
+const safeHref = (v) => (typeof v === "string"
+    && /^\/(?!\/)[^\s\\\u0000-\u001f\u007f]*$/.test(v.trim())
+    ? v.trim().slice(0, 500) : "/notifications");
 const userKeyOf = (user) => {
     if (!isRecord(user)) return "";
     return safeId(user.id) || safeId(user.user_id) || safeText(user.email);
@@ -182,12 +189,17 @@ export default function NotificationBell() {
         return () => { for (const off of offs) { try { off(); } catch (_) {} } };
     }, [user, subscribe, fetchList]);
 
-    // Click outside to close
+    // Click outside / Escape to close
     useEffect(() => {
         if (!open) return;
         const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+        const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
         document.addEventListener("mousedown", onDown);
-        return () => document.removeEventListener("mousedown", onDown);
+        document.addEventListener("keydown", onKey);
+        return () => {
+            document.removeEventListener("mousedown", onDown);
+            document.removeEventListener("keydown", onKey);
+        };
     }, [open]);
 
     const markAllRead = async () => {
@@ -266,8 +278,7 @@ export default function NotificationBell() {
                             </div>
                         ) : items.map((n) => {
                             const meta = iconMeta(n.type);
-                            const rawHref = notificationUrl(n);
-                            const href = typeof rawHref === "string" && rawHref ? rawHref.slice(0, 500) : "/notifications";
+                            const href = safeHref(notificationUrl(n));
                             const Icon = meta.Icon;
                             return (
                                 <Link
