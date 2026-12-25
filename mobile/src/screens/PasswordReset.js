@@ -115,23 +115,44 @@ export function ResetPasswordScreen({
             </View>
         </ScrollView></KeyboardAvoidingView>;
 }
+// Mirror of web VerifyEmailPage hygiene: the token is single-use, so
+// it is validated (string only, bounded, no whitespace/control/bidi)
+// and processed exactly once per token value — a remount or effect
+// re-run must not burn it twice and flip success into a false error.
+// Server copy is untrusted display text: bounded + bidi/control-free.
+const VERIFY_BAD_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+function cleanVerifyToken(v) {
+  if (typeof v !== "string") return null;
+  const clean = v.trim();
+  return clean.length > 0 && clean.length <= 4096 &&
+    !/[\s\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/.test(clean)
+    ? clean : null;
+}
+function safeVerifyMsg(v, fallback) {
+  if (typeof v !== "string") return fallback;
+  const clean = v.replace(VERIFY_BAD_CHARS, "").trim().slice(0, 300);
+  return clean || fallback;
+}
 export function VerifyEmailScreen({ navigation, route }) {
   const { t } = useI18n();
   const [state, setState] = useState("loading");
   const [msg, setMsg] = useState("");
+  const processedRef = useRef(null);
   useEffect(() => {
-    const token = String(route?.params?.token || "");
+    const token = cleanVerifyToken(route?.params?.token);
     if (!token) { setState("err"); setMsg(t("رابط تأكيد غير صالح")); return; }
-    let alive = true;
+    if (processedRef.current === token) return;
+    processedRef.current = token;
     (async () => {
       try {
         const { data } = await api.get("/auth/verify-email", { params: { token } });
-        if (alive) { setState("ok"); setMsg(typeof data?.message === "string" && data.message ? data.message : t("تم التأكيد")); }
+        if (processedRef.current !== token) return;
+        setState("ok"); setMsg(safeVerifyMsg(data?.message, t("تم التأكيد")));
       } catch (e) {
-        if (alive) { setState("err"); setMsg(errText(e, t("تعذر تأكيد البريد"))); }
+        if (processedRef.current !== token) return;
+        setState("err"); setMsg(safeVerifyMsg(errText(e, ""), t("تعذر تأكيد البريد")));
       }
     })();
-    return () => { alive = false; };
   }, [route?.params?.token]); // eslint-disable-line react-hooks/exhaustive-deps
   return <View style={[styles.scroll, { justifyContent: "center" }]} testID="verify-email-screen"><View style={styles.card}>
     <Text style={styles.title}>{t("تأكيد البريد الإلكتروني")}</Text>

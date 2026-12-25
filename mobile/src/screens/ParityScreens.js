@@ -322,7 +322,7 @@ export function CompareScreen() {
 // ---------- MARKET REPORT (web MarketReportPage, GET /seo/market-report) ----------
 export function MarketReportScreen(props) {
     const { t } = useSafeT();
-    const { country } = countryOf();
+    const { country, dataVersion } = countryOf();
     const aliveRef = useAlive();
     const runRef = useRef(false);
     const runSeqRef = useRef(0);
@@ -333,15 +333,34 @@ export function MarketReportScreen(props) {
     const [cityId, setCityId] = useState(textOf(field(params, "cityId"), 100));
     const [data, setData] = useState(null);
     const [state, setState] = useState("idle");
+    // Deep-link parity with the three web MarketReportPage routes:
+    // parseDeepLink passes type + the country the link names. That
+    // country is authoritative for this report (isolation: a report
+    // link must not silently re-scope to the device country); the
+    // selected country is only the fallback for in-app entry.
+    const paramType = ["model-country", "model-city", "city-category"]
+        .includes(field(params, "type")) ? field(params, "type") : "";
+    const paramCountryRaw = textOf(field(params, "country"), 8).toUpperCase();
+    const reportCountry = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"].includes(paramCountryRaw)
+        ? paramCountryRaw
+        : (/^[A-Z]{2}$/.test(textOf(country, 8).toUpperCase()) ? textOf(country, 8).toUpperCase() : "");
+    const autoRunRef = useRef(false);
+    const seenDataVersionRef = useRef(dataVersion);
     const run = async () => {
         if (runRef.current) return; // double-tap market-report guard
         runRef.current = true;
         const seq = ++runSeqRef.current;
         const current = () => aliveRef.current && runSeqRef.current === seq;
         if (aliveRef.current) { setState("loading"); setData(null); }
-        const query = brand.trim() && model.trim()
-            ? { type: cityId.trim() ? "model-city" : "model-country", category: category.trim().toLowerCase(), brand: brand.trim().toLowerCase(), model: model.trim().toLowerCase(), ...(cityId.trim() ? { city_id: cityId.trim().toLowerCase() } : { country_code: country }) }
-            : { type: "city-category", category: category.trim().toLowerCase(), city_id: cityId.trim().toLowerCase() };
+        const type = paramType || (brand.trim() && model.trim()
+            ? (cityId.trim() ? "model-city" : "model-country") : "city-category");
+        const query = { type, category: category.trim().toLowerCase(),
+            ...(reportCountry ? { country_code: reportCountry } : {}) };
+        if (type !== "city-category") {
+            query.brand = brand.trim().toLowerCase();
+            query.model = model.trim().toLowerCase();
+        }
+        if (type !== "model-country") query.city_id = cityId.trim().toLowerCase();
         try {
             const response = await api.get("/seo/market-report", { params: query });
             const payload = plainCopyOf(field(response, "data"));
@@ -355,6 +374,23 @@ export function MarketReportScreen(props) {
             runRef.current = false;
         }
     };
+    // A deep link lands on the report itself (web behaviour), not an
+    // idle form: auto-run once when the link supplied a scope. Manual
+    // in-app entry (no params) keeps the form-first flow.
+    useEffect(() => {
+        if (autoRunRef.current) return;
+        if (!paramType && !field(params, "brand") && !field(params, "model") && !field(params, "cityId")) return;
+        autoRunRef.current = true;
+        run();
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    // Country switch must not leave the previous country's report on
+    // screen (stale-scope parity gap): clear + invalidate in-flight.
+    useEffect(() => {
+        if (seenDataVersionRef.current === dataVersion) return;
+        seenDataVersionRef.current = dataVersion;
+        runSeqRef.current += 1;
+        if (aliveRef.current) { setData(null); setState("idle"); }
+    }, [dataVersion]); // eslint-disable-line react-hooks/exhaustive-deps
     const indexable = state === "ready" && field(recordOf(field(data, "gate")), "indexable") === true;
     const statRows = indexable ? [
         [t("السعر الوسيط"), field(data, "price_median")], [t("المتوسط الحسابي"), field(data, "price_mean")],
