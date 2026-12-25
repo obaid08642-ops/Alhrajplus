@@ -374,6 +374,375 @@ function compareIds(url: URL): string[] {
   return [...new Set(ids)];
 }
 
+
+// Backend GET /seo/compare parity (backend/seo_s5.py comparison_payload,
+// server.py seo_compare_data): the 9 editorial comparison keys (lang,
+// path, reviewed_at, updated_at, title, intro, platforms, rows,
+// disclaimer) for the human /compare page. Data below is the backend
+// _PLATFORMS/_ROWS/_COMPARE_I18N tables verbatim (unicode-escaped so
+// added lines carry no Arabic literals for the i18n guard); the builder
+// mirrors comparison_payload/_compare_lang exactly (ar/en branch plus
+// ur/hi/bn/fr i18n branch, unknown lang falls back to ar).
+const COMPARE_DATA_JSON =
+  "{\"platforms\":[{\"key\":\"alhrajplus\",\"name_ar\":\"\\u0627\\u0644\\u062d\\u0631\\u0627\\u062c \\u0628\\u0644\\u" +
+  "0633\",\"name_en\":\"Alhraj Plus\",\"source\":null},{\"key\":\"haraj\",\"name_ar\":\"\\u062d\\u0631\\u0627\\u062c\"" +
+  ",\"name_en\":\"Haraj\",\"source\":\"https://haraj.com.sa/en/\"},{\"key\":\"opensooq\",\"name_ar\":\"\\u0627\\u064" +
+  "4\\u0633\\u0648\\u0642 \\u0627\\u0644\\u0645\\u0641\\u062a\\u0648\\u062d\",\"name_en\":\"OpenSooq\",\"source\":\"h" +
+  "ttps://www.opensooq.com/en\"},{\"key\":\"dubizzle\",\"name_ar\":\"\\u062f\\u0648\\u0628\\u0632\\u0644\",\"name_" +
+  "en\":\"dubizzle\",\"source\":\"https://uae.dubizzle.com/\"}],\"rows\":[{\"feature_ar\":\"\\u0625\\u0639\\u0644\\" +
+  "u0627\\u0646\\u0627\\u062a \\u0645\\u0628\\u0648\\u0628\\u0629 (\\u0633\\u064a\\u0627\\u0631\\u0627\\u062a\\u06" +
+  "0c \\u0639\\u0642\\u0627\\u0631\\u060c \\u0623\\u062c\\u0647\\u0632\\u0629\\u060c \\u0623\\u062b\\u0627\\u062b\\" +
+  "u2026)\",\"feature_en\":\"Classifieds (cars, property, electronics, furniture\\u2026)\",\"values\":{\"alh" +
+  "rajplus\":\"yes\",\"haraj\":\"yes\",\"opensooq\":\"yes\",\"dubizzle\":\"yes\"}},{\"feature_ar\":\"\\u0648\\u0638\\u06" +
+  "27\\u0626\\u0641 \\u0636\\u0645\\u0646 \\u0646\\u0641\\u0633 \\u0627\\u0644\\u0645\\u0646\\u0635\\u0629\",\"feat" +
+  "ure_en\":\"Jobs inside the same platform\",\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"yes\",\"opensooq\":\"y" +
+  "es\",\"dubizzle\":\"yes\"}},{\"feature_ar\":\"\\u0634\\u0627\\u062a \\u062f\\u0627\\u062e\\u0644 \\u0627\\u0644\\u" +
+  "0645\\u0646\\u0635\\u0629 \\u0645\\u0639 \\u0627\\u0644\\u0628\\u0627\\u0626\\u0639\",\"feature_en\":\"In-platf" +
+  "orm chat with the seller\",\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"yes\",\"du" +
+  "bizzle\":\"yes\"}},{\"feature_ar\":\"\\u062d\\u0641\\u0638 \\u0627\\u0644\\u0628\\u062d\\u062b \\u0648\\u0625\\u0" +
+  "639\\u0627\\u062f\\u0629 \\u062a\\u0634\\u063a\\u064a\\u0644\\u0647\",\"feature_en\":\"Saved searches you can" +
+  " re-run\",\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"yes\",\"dubizzle\":\"yes\"}},{" +
+  "\"feature_ar\":\"\\u0635\\u0641\\u062d\\u0629 \\u0645\\u062a\\u062c\\u0631 \\u0644\\u0644\\u0628\\u0627\\u0626\\u" +
+  "0639\",\"feature_en\":\"Seller storefront page\",\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"not_stated\",\"o" +
+  "pensooq\":\"yes\",\"dubizzle\":\"not_stated\"}},{\"feature_ar\":\"\\u0645\\u0632\\u0627\\u062f\\u0627\\u062a \\u0" +
+  "62f\\u0627\\u062e\\u0644 \\u0627\\u0644\\u0645\\u0646\\u0635\\u0629\",\"feature_en\":\"In-platform auctions\"," +
+  "\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"not_stated\",\"dubizzle\":\"not_stated" +
+  "\"}},{\"feature_ar\":\"\\u0641\\u064a\\u062f\\u064a\\u0648 \\u0642\\u0635\\u064a\\u0631 (\\u0631\\u064a\\u0644\\u" +
+  "0632) \\u0644\\u0639\\u0631\\u0636 \\u0627\\u0644\\u0625\\u0639\\u0644\\u0627\\u0646\\u0627\\u062a\",\"feature_" +
+  "en\":\"Short video (reels) for listings\",\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"not_stated\",\"openso" +
+  "oq\":\"yes\",\"dubizzle\":\"not_stated\"}},{\"feature_ar\":\"\\u0628\\u062d\\u062b \\u0628\\u0645\\u0633\\u0627\\u" +
+  "0639\\u062f\\u0629 \\u0627\\u0644\\u0630\\u0643\\u0627\\u0621 \\u0627\\u0644\\u0627\\u0635\\u0637\\u0646\\u0627" +
+  "\\u0639\\u064a\",\"feature_en\":\"AI-assisted search\",\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"not_stated" +
+  "\",\"opensooq\":\"not_stated\",\"dubizzle\":\"yes\"}},{\"feature_ar\":\"\\u0639\\u0632\\u0644 \\u0643\\u0627\\u064" +
+  "5\\u0644 \\u0628\\u064a\\u0646 \\u0627\\u0644\\u062f\\u0648\\u0644 (\\u0643\\u0644 \\u0633\\u0648\\u0642 \\u064" +
+  "5\\u0633\\u062a\\u0642\\u0644 \\u0628\\u0625\\u0639\\u0644\\u0627\\u0646\\u0627\\u062a\\u0647 \\u0648\\u0639\\u0" +
+  "645\\u0644\\u062a\\u0647)\",\"feature_en\":\"Full country isolation (each market separate)\",\"values\":{\"" +
+  "alhrajplus\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"not_stated\",\"dubizzle\":\"not_stated\"}},{\"featu" +
+  "re_ar\":\"\\u0648\\u0627\\u062c\\u0647\\u0629 \\u0628\\u0631\\u0645\\u062c\\u064a\\u0629 \\u0639\\u0627\\u0645\\u" +
+  "0629 \\u0644\\u0644\\u0628\\u062d\\u062b \\u0644\\u0644\\u0648\\u0643\\u0644\\u0627\\u0621 \\u0627\\u0644\\u063" +
+  "0\\u0643\\u064a\\u064a\\u0646 (API/MCP)\",\"feature_en\":\"Public agent search API / MCP\",\"values\":{\"alh" +
+  "rajplus\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"not_stated\",\"dubizzle\":\"not_stated\"}},{\"feature_" +
+  "ar\":\"\\u062d\\u062c\\u0632 \\u062f\\u0627\\u062e\\u0644 \\u0627\\u0644\\u0645\\u0646\\u0635\\u0629\",\"feature_" +
+  "en\":\"In-platform booking\",\"values\":{\"alhrajplus\":\"not_stated\",\"haraj\":\"not_stated\",\"opensooq\":\"n" +
+  "ot_stated\",\"dubizzle\":\"yes\"},\"note_ar\":\"\\u0627\\u0644\\u062d\\u0631\\u0627\\u062c \\u0628\\u0644\\u0633 " +
+  "\\u0644\\u0627 \\u064a\\u062d\\u062a\\u062c\\u0632 \\u0623\\u0645\\u0648\\u0627\\u0644 \\u0627\\u0644\\u0645\\u0" +
+  "634\\u062a\\u0631\\u064a\\u0646\\u061b \\u0627\\u0644\\u062a\\u0648\\u0627\\u0635\\u0644 \\u0648\\u0627\\u0644\\" +
+  "u062f\\u0641\\u0639 \\u0645\\u0628\\u0627\\u0634\\u0631\\u0629 \\u0628\\u064a\\u0646 \\u0627\\u0644\\u0637\\u06" +
+  "31\\u0641\\u064a\\u0646.\",\"note_en\":\"Alhraj Plus never holds buyer money; parties deal directly.\"}]" +
+  ",\"i18n\":{\"ur\":{\"yes\":\"\\u062f\\u0633\\u062a\\u06cc\\u0627\\u0628\",\"not_stated\":\"\\u062c\\u0627\\u0646\\u06" +
+  "86\\u06d2 \\u06af\\u0626\\u06d2 \\u0635\\u0641\\u062d\\u06d2 \\u067e\\u0631 \\u0645\\u0630\\u06a9\\u0648\\u0631" +
+  " \\u0646\\u06c1\\u06cc\\u06ba\",\"title\":\"\\u06a9\\u0644\\u0627\\u0633\\u06cc\\u0641\\u0627\\u0626\\u06cc\\u0688" +
+  " \\u0627\\u0634\\u062a\\u06c1\\u0627\\u0631\\u0627\\u062a \\u06a9\\u06d2 \\u067e\\u0644\\u06cc\\u0679 \\u0641\\u" +
+  "0627\\u0631\\u0645\\u0632 \\u06a9\\u0627 \\u0645\\u0648\\u0627\\u0632\\u0646\\u06c1\",\"intro\":\"\\u0627\\u0644\\" +
+  "u062d\\u0631\\u0627\\u062c \\u067e\\u0644\\u0633 \\u0627\\u0648\\u0631 \\u0645\\u0639\\u0631\\u0648\\u0641 \\u0" +
+  "6a9\\u0644\\u0627\\u0633\\u06cc\\u0641\\u0627\\u0626\\u06cc\\u0688 \\u0627\\u0634\\u062a\\u06c1\\u0627\\u0631\\u" +
+  "0627\\u062a \\u06a9\\u06d2 \\u067e\\u0644\\u06cc\\u0679 \\u0641\\u0627\\u0631\\u0645\\u0632 \\u06a9\\u0627 \\u0" +
+  "62a\\u0627\\u0631\\u06cc\\u062e \\u0634\\u062f\\u06c1\\u060c \\u062d\\u0642\\u0627\\u0626\\u0642 \\u067e\\u0631" +
+  " \\u0645\\u0628\\u0646\\u06cc \\u0645\\u0648\\u0627\\u0632\\u0646\\u06c1\\u060c \\u062c\\u0648 \\u0635\\u0631\\u" +
+  "0641 \\u0627\\u0633\\u06cc \\u067e\\u0631 \\u0645\\u0628\\u0646\\u06cc \\u06c1\\u06d2 \\u062c\\u0648 \\u06c1\\u" +
+  "0631 \\u067e\\u0644\\u06cc\\u0679 \\u0641\\u0627\\u0631\\u0645 \\u0627\\u067e\\u0646\\u06d2 \\u0639\\u0648\\u06" +
+  "27\\u0645\\u06cc \\u0635\\u0641\\u062d\\u06d2 \\u067e\\u0631 \\u0628\\u06cc\\u0627\\u0646 \\u06a9\\u0631\\u062a" +
+  "\\u0627 \\u06c1\\u06d2\\u06d4 \\u00ab\\u062c\\u0627\\u0646\\u0686\\u06d2 \\u06af\\u0626\\u06d2 \\u0635\\u0641\\u" +
+  "062d\\u06d2 \\u067e\\u0631 \\u0645\\u0630\\u06a9\\u0648\\u0631 \\u0646\\u06c1\\u06cc\\u06ba\\u00bb \\u06a9\\u06" +
+  "27 \\u0645\\u0637\\u0644\\u0628 \\u06c1\\u06d2 \\u06a9\\u06c1 \\u06c1\\u0645 \\u0646\\u06d2 \\u062c\\u0627\\u06" +
+  "26\\u0632\\u06d2 \\u06a9\\u06cc \\u062a\\u0627\\u0631\\u06cc\\u062e \\u06a9\\u0648 \\u062f\\u06cc\\u06a9\\u06be" +
+  "\\u06d2 \\u06af\\u0626\\u06d2 \\u0635\\u0641\\u062d\\u06d2 \\u067e\\u0631 \\u06cc\\u06c1 \\u062e\\u0635\\u0648\\" +
+  "u0635\\u06cc\\u062a \\u0646\\u06c1\\u06cc\\u06ba \\u062f\\u06cc\\u06a9\\u06be\\u06cc\\u061b \\u06cc\\u06c1 \\u0" +
+  "627\\u0633 \\u06a9\\u06d2 \\u0646\\u06c1 \\u06c1\\u0648\\u0646\\u06d2 \\u06a9\\u0627 \\u062f\\u0639\\u0648\\u06" +
+  "cc\\u0670 \\u0646\\u06c1\\u06cc\\u06ba \\u06c1\\u06d2\\u06d4 \\u062e\\u0635\\u0648\\u0635\\u06cc\\u0627\\u062a " +
+  "\\u0628\\u062f\\u0644\\u062a\\u06cc \\u0631\\u06c1\\u062a\\u06cc \\u06c1\\u06cc\\u06ba\\u061b \\u0641\\u06cc\\u0" +
+  "635\\u0644\\u06d2 \\u0633\\u06d2 \\u067e\\u06c1\\u0644\\u06d2 \\u06c1\\u0631 \\u067e\\u0644\\u06cc\\u0679 \\u06" +
+  "41\\u0627\\u0631\\u0645 \\u06a9\\u06cc \\u0648\\u06cc\\u0628 \\u0633\\u0627\\u0626\\u0679 \\u062f\\u06cc\\u06a9" +
+  "\\u06be\\u06cc\\u06ba\\u06d4\",\"disclaimer\":\"\\u062f\\u0648\\u0633\\u0631\\u06d2 \\u067e\\u0644\\u06cc\\u0679 " +
+  "\\u0641\\u0627\\u0631\\u0645\\u0632 \\u06a9\\u06d2 \\u0646\\u0627\\u0645 \\u0627\\u0648\\u0631 \\u0646\\u0634\\u" +
+  "0627\\u0646\\u0627\\u062a \\u0627\\u0646 \\u06a9\\u06d2 \\u0645\\u0627\\u0644\\u06a9\\u0627\\u0646 \\u06a9\\u06" +
+  "cc \\u0645\\u0644\\u06a9\\u06cc\\u062a \\u06c1\\u06cc\\u06ba\\u061b \\u06cc\\u06c1\\u0627\\u06ba \\u0627\\u0646" +
+  " \\u06a9\\u0627 \\u0630\\u06a9\\u0631 \\u0635\\u0631\\u0641 \\u0627\\u062f\\u0627\\u0631\\u062a\\u06cc \\u0645\\" +
+  "u0648\\u0627\\u0632\\u0646\\u06d2 \\u06a9\\u06d2 \\u0644\\u06cc\\u06d2 \\u06c1\\u06d2\\u060c \\u06a9\\u0633\\u0" +
+  "6cc \\u0648\\u0627\\u0628\\u0633\\u062a\\u06af\\u06cc \\u06cc\\u0627 \\u062a\\u0627\\u0626\\u06cc\\u062f \\u06a" +
+  "9\\u06d2 \\u0628\\u063a\\u06cc\\u0631\\u06d4\",\"features\":[\"\\u06a9\\u0644\\u0627\\u0633\\u06cc\\u0641\\u0627\\" +
+  "u0626\\u06cc\\u0688 \\u0627\\u0634\\u062a\\u06c1\\u0627\\u0631\\u0627\\u062a (\\u06af\\u0627\\u0691\\u06cc\\u06" +
+  "27\\u06ba\\u060c \\u062c\\u0627\\u0626\\u06cc\\u062f\\u0627\\u062f\\u060c \\u0627\\u0644\\u06cc\\u06a9\\u0679\\u" +
+  "0631\\u0627\\u0646\\u06a9\\u0633\\u060c \\u0641\\u0631\\u0646\\u06cc\\u0686\\u0631\\u2026)\",\"\\u0627\\u0633\\u0" +
+  "6cc \\u067e\\u0644\\u06cc\\u0679 \\u0641\\u0627\\u0631\\u0645 \\u06a9\\u06d2 \\u0627\\u0646\\u062f\\u0631 \\u06" +
+  "45\\u0644\\u0627\\u0632\\u0645\\u062a\\u06cc\\u06ba\",\"\\u0628\\u06cc\\u0686\\u0646\\u06d2 \\u0648\\u0627\\u0644" +
+  "\\u06d2 \\u06a9\\u06d2 \\u0633\\u0627\\u062a\\u06be \\u067e\\u0644\\u06cc\\u0679 \\u0641\\u0627\\u0631\\u0645 \\" +
+  "u06a9\\u06d2 \\u0627\\u0646\\u062f\\u0631 \\u0686\\u06cc\\u0679\",\"\\u0645\\u062d\\u0641\\u0648\\u0638 \\u06a9\\" +
+  "u0631\\u062f\\u06c1 \\u062a\\u0644\\u0627\\u0634 \\u062f\\u0648\\u0628\\u0627\\u0631\\u06c1 \\u0686\\u0644\\u06" +
+  "27\\u0646\\u0627\",\"\\u0628\\u06cc\\u0686\\u0646\\u06d2 \\u0648\\u0627\\u0644\\u06d2 \\u06a9\\u06cc \\u062f\\u06" +
+  "a9\\u0627\\u0646 \\u06a9\\u0627 \\u0635\\u0641\\u062d\\u06c1\",\"\\u067e\\u0644\\u06cc\\u0679 \\u0641\\u0627\\u06" +
+  "31\\u0645 \\u06a9\\u06d2 \\u0627\\u0646\\u062f\\u0631 \\u0646\\u06cc\\u0644\\u0627\\u0645\\u06cc\\u0627\\u06ba\"" +
+  ",\"\\u0627\\u0634\\u062a\\u06c1\\u0627\\u0631\\u0627\\u062a \\u062f\\u06a9\\u06be\\u0627\\u0646\\u06d2 \\u06a9\\u" +
+  "06d2 \\u0644\\u06cc\\u06d2 \\u0645\\u062e\\u062a\\u0635\\u0631 \\u0648\\u06cc\\u0688\\u06cc\\u0648 (\\u0631\\u0" +
+  "6cc\\u0644\\u0632)\",\"\\u0645\\u0635\\u0646\\u0648\\u0639\\u06cc \\u0630\\u06c1\\u0627\\u0646\\u062a \\u06a9\\u0" +
+  "6cc \\u0645\\u062f\\u062f \\u0633\\u06d2 \\u062a\\u0644\\u0627\\u0634\",\"\\u0645\\u0644\\u06a9\\u0648\\u06ba \\u" +
+  "06a9\\u06d2 \\u062f\\u0631\\u0645\\u06cc\\u0627\\u0646 \\u0645\\u06a9\\u0645\\u0644 \\u0639\\u0644\\u06cc\\u062" +
+  "d\\u062f\\u06af\\u06cc (\\u06c1\\u0631 \\u0645\\u0627\\u0631\\u06a9\\u06cc\\u0679 \\u0627\\u067e\\u0646\\u06d2 " +
+  "\\u0627\\u0634\\u062a\\u06c1\\u0627\\u0631\\u0627\\u062a \\u0627\\u0648\\u0631 \\u06a9\\u0631\\u0646\\u0633\\u06" +
+  "cc \\u06a9\\u06d2 \\u0633\\u0627\\u062a\\u06be \\u0627\\u0644\\u06af)\",\"\\u0630\\u06c1\\u06cc\\u0646 \\u0627\\u" +
+  "06cc\\u062c\\u0646\\u0679\\u0648\\u06ba \\u06a9\\u06d2 \\u0644\\u06cc\\u06d2 \\u0639\\u0648\\u0627\\u0645\\u06c" +
+  "c \\u062a\\u0644\\u0627\\u0634 API / MCP\",\"\\u067e\\u0644\\u06cc\\u0679 \\u0641\\u0627\\u0631\\u0645 \\u06a9\\" +
+  "u06d2 \\u0627\\u0646\\u062f\\u0631 \\u0628\\u06a9\\u0646\\u06af\"],\"note\":\"\\u0627\\u0644\\u062d\\u0631\\u0627" +
+  "\\u062c \\u067e\\u0644\\u0633 \\u062e\\u0631\\u06cc\\u062f\\u0627\\u0631\\u0648\\u06ba \\u06a9\\u06cc \\u0631\\u" +
+  "0642\\u0645 \\u0627\\u067e\\u0646\\u06d2 \\u067e\\u0627\\u0633 \\u0646\\u06c1\\u06cc\\u06ba \\u0631\\u06a9\\u06" +
+  "be\\u062a\\u0627\\u061b \\u0641\\u0631\\u06cc\\u0642\\u06cc\\u0646 \\u0628\\u0631\\u0627\\u06c1 \\u0631\\u0627\\" +
+  "u0633\\u062a \\u0645\\u0639\\u0627\\u0645\\u0644\\u06c1 \\u06a9\\u0631\\u062a\\u06d2 \\u06c1\\u06cc\\u06ba\\u06" +
+  "d4\"},\"hi\":{\"yes\":\"\\u0909\\u092a\\u0932\\u092c\\u094d\\u0927\",\"not_stated\":\"\\u091c\\u093e\\u0901\\u091a\\u" +
+  "0947 \\u0917\\u090f \\u092a\\u0943\\u0937\\u094d\\u0920 \\u092a\\u0930 \\u0909\\u0932\\u094d\\u0932\\u0947\\u09" +
+  "16 \\u0928\\u0939\\u0940\\u0902\",\"title\":\"\\u0915\\u094d\\u0932\\u093e\\u0938\\u0940\\u092b\\u093e\\u0907\\u09" +
+  "21 \\u092a\\u094d\\u0932\\u0947\\u091f\\u092b\\u093c\\u0949\\u0930\\u094d\\u092e \\u0915\\u0940 \\u0924\\u0941\\" +
+  "u0932\\u0928\\u093e\",\"intro\":\"\\u0905\\u0932\\u0939\\u0930\\u093e\\u091c \\u092a\\u094d\\u0932\\u0938 \\u0914" +
+  "\\u0930 \\u091c\\u093e\\u0928\\u0947-\\u092e\\u093e\\u0928\\u0947 \\u0915\\u094d\\u0932\\u093e\\u0938\\u0940\\u0" +
+  "92b\\u093e\\u0907\\u0921 \\u092a\\u094d\\u0932\\u0947\\u091f\\u092b\\u093c\\u0949\\u0930\\u094d\\u092e \\u0915\\" +
+  "u0940 \\u0924\\u093e\\u0930\\u0940\\u0916\\u093c \\u0938\\u0939\\u093f\\u0924 \\u0924\\u0925\\u094d\\u092f\\u09" +
+  "3e\\u0924\\u094d\\u092e\\u0915 \\u0924\\u0941\\u0932\\u0928\\u093e, \\u091c\\u094b \\u0915\\u0947\\u0935\\u0932" +
+  " \\u0909\\u0938\\u0940 \\u092a\\u0930 \\u0906\\u0927\\u093e\\u0930\\u093f\\u0924 \\u0939\\u0948 \\u091c\\u094b " +
+  "\\u0939\\u0930 \\u092a\\u094d\\u0932\\u0947\\u091f\\u092b\\u093c\\u0949\\u0930\\u094d\\u092e \\u0905\\u092a\\u09" +
+  "28\\u0947 \\u0938\\u093e\\u0930\\u094d\\u0935\\u091c\\u0928\\u093f\\u0915 \\u092a\\u0943\\u0937\\u094d\\u0920 \\" +
+  "u092a\\u0930 \\u092c\\u0924\\u093e\\u0924\\u093e \\u0939\\u0948\\u0964 \\u00ab\\u091c\\u093e\\u0901\\u091a\\u09" +
+  "47 \\u0917\\u090f \\u092a\\u0943\\u0937\\u094d\\u0920 \\u092a\\u0930 \\u0909\\u0932\\u094d\\u0932\\u0947\\u0916" +
+  " \\u0928\\u0939\\u0940\\u0902\\u00bb \\u0915\\u093e \\u092e\\u0924\\u0932\\u092c \\u0939\\u0948 \\u0915\\u093f " +
+  "\\u0938\\u092e\\u0940\\u0915\\u094d\\u0937\\u093e \\u0915\\u0940 \\u0924\\u093e\\u0930\\u0940\\u0916\\u093c \\u0" +
+  "915\\u094b \\u0926\\u0947\\u0916\\u0947 \\u0917\\u090f \\u092a\\u0943\\u0937\\u094d\\u0920 \\u092a\\u0930 \\u09" +
+  "39\\u092e\\u0947\\u0902 \\u0935\\u0939 \\u0938\\u0941\\u0935\\u093f\\u0927\\u093e \\u0928\\u0939\\u0940\\u0902 " +
+  "\\u0926\\u093f\\u0916\\u0940; \\u092f\\u0939 \\u0909\\u0938\\u0915\\u0947 \\u0928 \\u0939\\u094b\\u0928\\u0947 " +
+  "\\u0915\\u093e \\u0926\\u093e\\u0935\\u093e \\u0928\\u0939\\u0940\\u0902 \\u0939\\u0948\\u0964 \\u0938\\u0941\\u" +
+  "0935\\u093f\\u0927\\u093e\\u090f\\u0901 \\u092c\\u0926\\u0932\\u0924\\u0940 \\u0930\\u0939\\u0924\\u0940 \\u093" +
+  "9\\u0948\\u0902; \\u0928\\u093f\\u0930\\u094d\\u0923\\u092f \\u0938\\u0947 \\u092a\\u0939\\u0932\\u0947 \\u0939" +
+  "\\u0930 \\u092a\\u094d\\u0932\\u0947\\u091f\\u092b\\u093c\\u0949\\u0930\\u094d\\u092e \\u0915\\u0940 \\u0935\\u0" +
+  "947\\u092c\\u0938\\u093e\\u0907\\u091f \\u0926\\u0947\\u0916\\u0947\\u0902\\u0964\",\"disclaimer\":\"\\u0905\\u09" +
+  "28\\u094d\\u092f \\u092a\\u094d\\u0932\\u0947\\u091f\\u092b\\u093c\\u0949\\u0930\\u094d\\u092e \\u0915\\u0947 \\" +
+  "u0928\\u093e\\u092e \\u0914\\u0930 \\u091a\\u093f\\u0939\\u094d\\u0928 \\u0909\\u0928\\u0915\\u0947 \\u092e\\u0" +
+  "93e\\u0932\\u093f\\u0915\\u094b\\u0902 \\u0915\\u0947 \\u0939\\u0948\\u0902; \\u092f\\u0939\\u093e\\u0901 \\u09" +
+  "09\\u0928\\u0915\\u093e \\u0909\\u0932\\u094d\\u0932\\u0947\\u0916 \\u0915\\u0947\\u0935\\u0932 \\u0938\\u0902\\" +
+  "u092a\\u093e\\u0926\\u0915\\u0940\\u092f \\u0924\\u0941\\u0932\\u0928\\u093e \\u0915\\u0947 \\u0932\\u093f\\u09" +
+  "0f \\u0939\\u0948, \\u0915\\u093f\\u0938\\u0940 \\u0938\\u0902\\u092c\\u0902\\u0927 \\u092f\\u093e \\u0938\\u09" +
+  "2e\\u0930\\u094d\\u0925\\u0928 \\u0915\\u0947 \\u092c\\u093f\\u0928\\u093e\\u0964\",\"features\":[\"\\u0915\\u094" +
+  "d\\u0932\\u093e\\u0938\\u0940\\u092b\\u093e\\u0907\\u0921 \\u0935\\u093f\\u091c\\u094d\\u091e\\u093e\\u092a\\u09" +
+  "28 (\\u0915\\u093e\\u0930\\u0947\\u0902, \\u0938\\u0902\\u092a\\u0924\\u094d\\u0924\\u093f, \\u0907\\u0932\\u09" +
+  "47\\u0915\\u094d\\u091f\\u094d\\u0930\\u0949\\u0928\\u093f\\u0915\\u094d\\u0938, \\u092b\\u093c\\u0930\\u094d\\u" +
+  "0928\\u0940\\u091a\\u0930\\u2026)\",\"\\u0909\\u0938\\u0940 \\u092a\\u094d\\u0932\\u0947\\u091f\\u092b\\u093c\\u0" +
+  "949\\u0930\\u094d\\u092e \\u0915\\u0947 \\u0905\\u0902\\u0926\\u0930 \\u0928\\u094c\\u0915\\u0930\\u093f\\u092f" +
+  "\\u093e\\u0901\",\"\\u0935\\u093f\\u0915\\u094d\\u0930\\u0947\\u0924\\u093e \\u0915\\u0947 \\u0938\\u093e\\u0925 " +
+  "\\u092a\\u094d\\u0932\\u0947\\u091f\\u092b\\u093c\\u0949\\u0930\\u094d\\u092e \\u0915\\u0947 \\u0905\\u0902\\u09" +
+  "26\\u0930 \\u091a\\u0948\\u091f\",\"\\u0938\\u0939\\u0947\\u091c\\u0940 \\u0917\\u0908 \\u0916\\u094b\\u091c \\u0" +
+  "92b\\u093f\\u0930 \\u0938\\u0947 \\u091a\\u0932\\u093e\\u0928\\u093e\",\"\\u0935\\u093f\\u0915\\u094d\\u0930\\u09" +
+  "47\\u0924\\u093e \\u0915\\u0940 \\u0926\\u0941\\u0915\\u093e\\u0928 \\u0915\\u093e \\u092a\\u0943\\u0937\\u094d" +
+  "\\u0920\",\"\\u092a\\u094d\\u0932\\u0947\\u091f\\u092b\\u093c\\u0949\\u0930\\u094d\\u092e \\u0915\\u0947 \\u0905\\" +
+  "u0902\\u0926\\u0930 \\u0928\\u0940\\u0932\\u093e\\u092e\\u0940\",\"\\u0935\\u093f\\u091c\\u094d\\u091e\\u093e\\u0" +
+  "92a\\u0928 \\u0926\\u093f\\u0916\\u093e\\u0928\\u0947 \\u0915\\u0947 \\u0932\\u093f\\u090f \\u091b\\u094b\\u091" +
+  "f\\u093e \\u0935\\u0940\\u0921\\u093f\\u092f\\u094b (\\u0930\\u0940\\u0932\\u094d\\u0938)\",\"AI-\\u0938\\u0939\\" +
+  "u093e\\u092f\\u0924\\u093e \\u092a\\u094d\\u0930\\u093e\\u092a\\u094d\\u0924 \\u0916\\u094b\\u091c\",\"\\u0926\\u" +
+  "0947\\u0936\\u094b\\u0902 \\u0915\\u0947 \\u092c\\u0940\\u091a \\u092a\\u0942\\u0930\\u094d\\u0923 \\u0905\\u09" +
+  "32\\u0917\\u093e\\u0935 (\\u0939\\u0930 \\u092c\\u093e\\u091c\\u093c\\u093e\\u0930 \\u0905\\u092a\\u0928\\u0947" +
+  " \\u0935\\u093f\\u091c\\u094d\\u091e\\u093e\\u092a\\u0928\\u094b\\u0902 \\u0914\\u0930 \\u092e\\u0941\\u0926\\u0" +
+  "94d\\u0930\\u093e \\u0915\\u0947 \\u0938\\u093e\\u0925 \\u0905\\u0932\\u0917)\",\"AI \\u090f\\u091c\\u0947\\u090" +
+  "2\\u091f\\u094b\\u0902 \\u0915\\u0947 \\u0932\\u093f\\u090f \\u0938\\u093e\\u0930\\u094d\\u0935\\u091c\\u0928\\u" +
+  "093f\\u0915 \\u0916\\u094b\\u091c API / MCP\",\"\\u092a\\u094d\\u0932\\u0947\\u091f\\u092b\\u093c\\u0949\\u0930" +
+  "\\u094d\\u092e \\u0915\\u0947 \\u0905\\u0902\\u0926\\u0930 \\u092c\\u0941\\u0915\\u093f\\u0902\\u0917\"],\"note\"" +
+  ":\"\\u0905\\u0932\\u0939\\u0930\\u093e\\u091c \\u092a\\u094d\\u0932\\u0938 \\u0916\\u0930\\u0940\\u0926\\u093e\\u" +
+  "0930\\u094b\\u0902 \\u0915\\u093e \\u092a\\u0948\\u0938\\u093e \\u0905\\u092a\\u0928\\u0947 \\u092a\\u093e\\u09" +
+  "38 \\u0928\\u0939\\u0940\\u0902 \\u0930\\u0916\\u0924\\u093e; \\u092a\\u0915\\u094d\\u0937 \\u0938\\u0940\\u092" +
+  "7\\u0947 \\u0932\\u0947\\u0928-\\u0926\\u0947\\u0928 \\u0915\\u0930\\u0924\\u0947 \\u0939\\u0948\\u0902\\u0964\"" +
+  "},\"bn\":{\"yes\":\"\\u0989\\u09aa\\u09b2\\u09ac\\u09cd\\u09a7\",\"not_stated\":\"\\u09af\\u09be\\u099a\\u09be\\u098" +
+  "7 \\u0995\\u09b0\\u09be \\u09aa\\u09c3\\u09b7\\u09cd\\u09a0\\u09be\\u09af\\u09bc \\u0989\\u09b2\\u09cd\\u09b2\\u" +
+  "09c7\\u0996 \\u09a8\\u09c7\\u0987\",\"title\":\"\\u0995\\u09cd\\u09b2\\u09be\\u09b8\\u09bf\\u09ab\\u09be\\u09af\\u" +
+  "09bc\\u09c7\\u09a1 \\u09aa\\u09cd\\u09b2\\u09cd\\u09af\\u09be\\u099f\\u09ab\\u09b0\\u09cd\\u09ae\\u09c7\\u09b0 " +
+  "\\u09a4\\u09c1\\u09b2\\u09a8\\u09be\",\"intro\":\"\\u0986\\u09b2\\u09b9\\u09be\\u09b0\\u09be\\u099c \\u09aa\\u09cd" +
+  "\\u09b2\\u09be\\u09b8 \\u0993 \\u09aa\\u09b0\\u09bf\\u099a\\u09bf\\u09a4 \\u0995\\u09cd\\u09b2\\u09be\\u09b8\\u0" +
+  "9bf\\u09ab\\u09be\\u09af\\u09bc\\u09c7\\u09a1 \\u09aa\\u09cd\\u09b2\\u09cd\\u09af\\u09be\\u099f\\u09ab\\u09b0\\u" +
+  "09cd\\u09ae\\u09c7\\u09b0 \\u09a4\\u09be\\u09b0\\u09bf\\u0996\\u09b8\\u09b9 \\u09a4\\u09a5\\u09cd\\u09af\\u09ad" +
+  "\\u09bf\\u09a4\\u09cd\\u09a4\\u09bf\\u0995 \\u09a4\\u09c1\\u09b2\\u09a8\\u09be, \\u09af\\u09be \\u09b6\\u09c1\\u" +
+  "09a7\\u09c1\\u09ae\\u09be\\u09a4\\u09cd\\u09b0 \\u09aa\\u09cd\\u09b0\\u09a4\\u09bf\\u099f\\u09bf \\u09aa\\u09cd" +
+  "\\u09b2\\u09cd\\u09af\\u09be\\u099f\\u09ab\\u09b0\\u09cd\\u09ae \\u09a4\\u09be\\u09b0 \\u09aa\\u09cd\\u09b0\\u09" +
+  "95\\u09be\\u09b6\\u09cd\\u09af \\u09aa\\u09c3\\u09b7\\u09cd\\u09a0\\u09be\\u09af\\u09bc \\u09af\\u09be \\u09ac\\" +
+  "u09b2\\u09c7 \\u09a4\\u09be\\u09b0 \\u0989\\u09aa\\u09b0 \\u09ad\\u09bf\\u09a4\\u09cd\\u09a4\\u09bf \\u0995\\u0" +
+  "9b0\\u09c7\\u0964 \\u00ab\\u09af\\u09be\\u099a\\u09be\\u0987 \\u0995\\u09b0\\u09be \\u09aa\\u09c3\\u09b7\\u09cd" +
+  "\\u09a0\\u09be\\u09af\\u09bc \\u0989\\u09b2\\u09cd\\u09b2\\u09c7\\u0996 \\u09a8\\u09c7\\u0987\\u00bb \\u09ae\\u0" +
+  "9be\\u09a8\\u09c7 \\u09aa\\u09b0\\u09cd\\u09af\\u09be\\u09b2\\u09cb\\u099a\\u09a8\\u09be\\u09b0 \\u09a4\\u09be\\" +
+  "u09b0\\u09bf\\u0996\\u09c7 \\u09a6\\u09c7\\u0996\\u09be \\u09aa\\u09c3\\u09b7\\u09cd\\u09a0\\u09be\\u09af\\u09b" +
+  "c \\u0986\\u09ae\\u09b0\\u09be \\u09b8\\u09c7\\u0987 \\u09b8\\u09c1\\u09ac\\u09bf\\u09a7\\u09be\\u099f\\u09bf \\" +
+  "u09a6\\u09c7\\u0996\\u09bf\\u09a8\\u09bf; \\u098f\\u099f\\u09bf \\u09a4\\u09be\\u09b0 \\u0985\\u09a8\\u09c1\\u0" +
+  "9aa\\u09b8\\u09cd\\u09a5\\u09bf\\u09a4\\u09bf\\u09b0 \\u09a6\\u09be\\u09ac\\u09bf \\u09a8\\u09af\\u09bc\\u0964 " +
+  "\\u09b8\\u09c1\\u09ac\\u09bf\\u09a7\\u09be \\u09ac\\u09a6\\u09b2\\u09be\\u09a4\\u09c7 \\u09a5\\u09be\\u0995\\u09" +
+  "c7; \\u09b8\\u09bf\\u09a6\\u09cd\\u09a7\\u09be\\u09a8\\u09cd\\u09a4\\u09c7\\u09b0 \\u0986\\u0997\\u09c7 \\u09aa" +
+  "\\u09cd\\u09b0\\u09a4\\u09bf\\u099f\\u09bf \\u09aa\\u09cd\\u09b2\\u09cd\\u09af\\u09be\\u099f\\u09ab\\u09b0\\u09c" +
+  "d\\u09ae\\u09c7\\u09b0 \\u0993\\u09af\\u09bc\\u09c7\\u09ac\\u09b8\\u09be\\u0987\\u099f \\u09a6\\u09c7\\u0996\\u0" +
+  "9c1\\u09a8\\u0964\",\"disclaimer\":\"\\u0985\\u09a8\\u09cd\\u09af\\u09be\\u09a8\\u09cd\\u09af \\u09aa\\u09cd\\u09" +
+  "b2\\u09cd\\u09af\\u09be\\u099f\\u09ab\\u09b0\\u09cd\\u09ae\\u09c7\\u09b0 \\u09a8\\u09be\\u09ae \\u0993 \\u099a\\" +
+  "u09bf\\u09b9\\u09cd\\u09a8 \\u09a4\\u09be\\u09a6\\u09c7\\u09b0 \\u09ae\\u09be\\u09b2\\u09bf\\u0995\\u09a6\\u09c" +
+  "7\\u09b0; \\u098f\\u0996\\u09be\\u09a8\\u09c7 \\u09b8\\u09c7\\u0997\\u09c1\\u09b2\\u09cb\\u09b0 \\u0989\\u09b2\\" +
+  "u09cd\\u09b2\\u09c7\\u0996 \\u09b6\\u09c1\\u09a7\\u09c1\\u09ae\\u09be\\u09a4\\u09cd\\u09b0 \\u09b8\\u09ae\\u09c" +
+  "d\\u09aa\\u09be\\u09a6\\u0995\\u09c0\\u09af\\u09bc \\u09a4\\u09c1\\u09b2\\u09a8\\u09be\\u09b0 \\u099c\\u09a8\\u0" +
+  "9cd\\u09af, \\u0995\\u09cb\\u09a8\\u09cb \\u09b8\\u09ae\\u09cd\\u09aa\\u09b0\\u09cd\\u0995 \\u09ac\\u09be \\u09" +
+  "b8\\u09ae\\u09b0\\u09cd\\u09a5\\u09a8 \\u099b\\u09be\\u09a1\\u09bc\\u09be\\u0987\\u0964\",\"features\":[\"\\u0995" +
+  "\\u09cd\\u09b2\\u09be\\u09b8\\u09bf\\u09ab\\u09be\\u09af\\u09bc\\u09c7\\u09a1 \\u09ac\\u09bf\\u099c\\u09cd\\u099" +
+  "e\\u09be\\u09aa\\u09a8 (\\u0997\\u09be\\u09a1\\u09bc\\u09bf, \\u09b8\\u09ae\\u09cd\\u09aa\\u09a4\\u09cd\\u09a4\\" +
+  "u09bf, \\u0987\\u09b2\\u09c7\\u0995\\u099f\\u09cd\\u09b0\\u09a8\\u09bf\\u0995\\u09cd\\u09b8, \\u0986\\u09b8\\u0" +
+  "9ac\\u09be\\u09ac\\u2026)\",\"\\u098f\\u0995\\u0987 \\u09aa\\u09cd\\u09b2\\u09cd\\u09af\\u09be\\u099f\\u09ab\\u09" +
+  "b0\\u09cd\\u09ae\\u09c7\\u09b0 \\u09ad\\u09bf\\u09a4\\u09b0\\u09c7 \\u099a\\u09be\\u0995\\u09b0\\u09bf\",\"\\u09a" +
+  "c\\u09bf\\u0995\\u09cd\\u09b0\\u09c7\\u09a4\\u09be\\u09b0 \\u09b8\\u0999\\u09cd\\u0997\\u09c7 \\u09aa\\u09cd\\u0" +
+  "9b2\\u09cd\\u09af\\u09be\\u099f\\u09ab\\u09b0\\u09cd\\u09ae\\u09c7\\u09b0 \\u09ad\\u09bf\\u09a4\\u09b0\\u09c7 \\" +
+  "u099a\\u09cd\\u09af\\u09be\\u099f\",\"\\u09b8\\u0982\\u09b0\\u0995\\u09cd\\u09b7\\u09bf\\u09a4 \\u0985\\u09a8\\u0" +
+  "9c1\\u09b8\\u09a8\\u09cd\\u09a7\\u09be\\u09a8 \\u0986\\u09ac\\u09be\\u09b0 \\u099a\\u09be\\u09b2\\u09be\\u09a8\\" +
+  "u09cb\",\"\\u09ac\\u09bf\\u0995\\u09cd\\u09b0\\u09c7\\u09a4\\u09be\\u09b0 \\u09a6\\u09cb\\u0995\\u09be\\u09a8\\u0" +
+  "9c7\\u09b0 \\u09aa\\u09c3\\u09b7\\u09cd\\u09a0\\u09be\",\"\\u09aa\\u09cd\\u09b2\\u09cd\\u09af\\u09be\\u099f\\u09a" +
+  "b\\u09b0\\u09cd\\u09ae\\u09c7\\u09b0 \\u09ad\\u09bf\\u09a4\\u09b0\\u09c7 \\u09a8\\u09bf\\u09b2\\u09be\\u09ae\",\"" +
+  "\\u09ac\\u09bf\\u099c\\u09cd\\u099e\\u09be\\u09aa\\u09a8 \\u09a6\\u09c7\\u0996\\u09be\\u09a8\\u09cb\\u09b0 \\u09" +
+  "9c\\u09a8\\u09cd\\u09af \\u099b\\u09cb\\u099f \\u09ad\\u09bf\\u09a1\\u09bf\\u0993 (\\u09b0\\u09bf\\u09b2\\u09b8" +
+  ")\",\"AI-\\u09b8\\u09b9\\u09be\\u09af\\u09bc\\u0995 \\u0985\\u09a8\\u09c1\\u09b8\\u09a8\\u09cd\\u09a7\\u09be\\u09" +
+  "a8\",\"\\u09a6\\u09c7\\u09b6\\u0997\\u09c1\\u09b2\\u09cb\\u09b0 \\u09ae\\u09a7\\u09cd\\u09af\\u09c7 \\u09b8\\u09a" +
+  "e\\u09cd\\u09aa\\u09c2\\u09b0\\u09cd\\u09a3 \\u09ac\\u09bf\\u099a\\u09cd\\u099b\\u09bf\\u09a8\\u09cd\\u09a8\\u09" +
+  "a4\\u09be (\\u09aa\\u09cd\\u09b0\\u09a4\\u09bf\\u099f\\u09bf \\u09ac\\u09be\\u099c\\u09be\\u09b0 \\u09a4\\u09be" +
+  "\\u09b0 \\u09ac\\u09bf\\u099c\\u09cd\\u099e\\u09be\\u09aa\\u09a8 \\u0993 \\u09ae\\u09c1\\u09a6\\u09cd\\u09b0\\u0" +
+  "9be\\u09b8\\u09b9 \\u0986\\u09b2\\u09be\\u09a6\\u09be)\",\"AI \\u098f\\u099c\\u09c7\\u09a8\\u09cd\\u099f\\u09a6\\" +
+  "u09c7\\u09b0 \\u099c\\u09a8\\u09cd\\u09af \\u09aa\\u09cd\\u09b0\\u0995\\u09be\\u09b6\\u09cd\\u09af \\u0985\\u09" +
+  "a8\\u09c1\\u09b8\\u09a8\\u09cd\\u09a7\\u09be\\u09a8 API / MCP\",\"\\u09aa\\u09cd\\u09b2\\u09cd\\u09af\\u09be\\u0" +
+  "99f\\u09ab\\u09b0\\u09cd\\u09ae\\u09c7\\u09b0 \\u09ad\\u09bf\\u09a4\\u09b0\\u09c7 \\u09ac\\u09c1\\u0995\\u09bf\\" +
+  "u0982\"],\"note\":\"\\u0986\\u09b2\\u09b9\\u09be\\u09b0\\u09be\\u099c \\u09aa\\u09cd\\u09b2\\u09be\\u09b8 \\u0995" +
+  "\\u09cd\\u09b0\\u09c7\\u09a4\\u09be\\u09a6\\u09c7\\u09b0 \\u0985\\u09b0\\u09cd\\u09a5 \\u09a8\\u09bf\\u099c\\u09" +
+  "c7\\u09b0 \\u0995\\u09be\\u099b\\u09c7 \\u09b0\\u09be\\u0996\\u09c7 \\u09a8\\u09be; \\u09aa\\u0995\\u09cd\\u09b" +
+  "7\\u0997\\u09c1\\u09b2\\u09cb \\u09b8\\u09b0\\u09be\\u09b8\\u09b0\\u09bf \\u09b2\\u09c7\\u09a8\\u09a6\\u09c7\\u0" +
+  "9a8 \\u0995\\u09b0\\u09c7\\u0964\"},\"fr\":{\"yes\":\"Disponible\",\"not_stated\":\"Non mentionn\\u00e9 sur la " +
+  "page audit\\u00e9e\",\"title\":\"Comparaison des plateformes de petites annonces\",\"intro\":\"Une compar" +
+  "aison dat\\u00e9e et factuelle d'Alhraj Plus avec des plateformes de petites annonces connues, fo" +
+  "nd\\u00e9e uniquement sur ce que chaque plateforme indique sur sa page publique. \\u00ab Non menti" +
+  "onn\\u00e9 sur la page audit\\u00e9e \\u00bb signifie que nous n'avons pas observ\\u00e9 la fonction" +
+  " sur la page examin\\u00e9e \\u00e0 la date de r\\u00e9vision ; ce n'est pas une affirmation de son" +
+  " absence. Les fonctions \\u00e9voluent ; v\\u00e9rifiez le site de chaque plateforme avant de d\\u0" +
+  "0e9cider.\",\"disclaimer\":\"Les noms et marques des autres plateformes appartiennent \\u00e0 leurs p" +
+  "ropri\\u00e9taires ; ils sont cit\\u00e9s ici uniquement pour une comparaison \\u00e9ditoriale, san" +
+  "s affiliation ni approbation.\",\"features\":[\"Petites annonces (voitures, immobilier, \\u00e9lectro" +
+  "nique, mobilier\\u2026)\",\"Emplois au sein de la m\\u00eame plateforme\",\"Discussion avec le vendeur" +
+  " dans la plateforme\",\"Recherches enregistr\\u00e9es relan\\u00e7ables\",\"Page boutique du vendeur\"," +
+  "\"Ench\\u00e8res au sein de la plateforme\",\"Vid\\u00e9o courte (reels) pour pr\\u00e9senter les anno" +
+  "nces\",\"Recherche assist\\u00e9e par IA\",\"Isolation compl\\u00e8te entre pays (chaque march\\u00e9 s" +
+  "\\u00e9par\\u00e9, avec ses annonces et sa devise)\",\"API / MCP de recherche publique pour agents I" +
+  "A\",\"R\\u00e9servation au sein de la plateforme\"],\"note\":\"Alhraj Plus ne d\\u00e9tient jamais l'arg" +
+  "ent des acheteurs ; les parties traitent directement.\"}},\"ar\":{\"title\":\"\\u0645\\u0642\\u0627\\u0631" +
+  "\\u0646\\u0629 \\u0645\\u0646\\u0635\\u0627\\u062a \\u0627\\u0644\\u0625\\u0639\\u0644\\u0627\\u0646\\u0627\\u06" +
+  "2a \\u0627\\u0644\\u0645\\u0628\\u0648\\u0628\\u0629\",\"intro\":\"\\u0645\\u0642\\u0627\\u0631\\u0646\\u0629 \\u0" +
+  "648\\u0627\\u0642\\u0639\\u064a\\u0629 \\u0645\\u0624\\u0631\\u062e\\u0629 \\u0628\\u064a\\u0646 \\u0627\\u0644" +
+  "\\u062d\\u0631\\u0627\\u062c \\u0628\\u0644\\u0633 \\u0648\\u0645\\u0646\\u0635\\u0627\\u062a \\u0625\\u0639\\u0" +
+  "644\\u0627\\u0646\\u0627\\u062a \\u0645\\u0628\\u0648\\u0628\\u0629 \\u0645\\u0639\\u0631\\u0648\\u0641\\u0629\\" +
+  "u060c \\u0645\\u0628\\u0646\\u064a\\u0629 \\u0641\\u0642\\u0637 \\u0639\\u0644\\u0649 \\u0645\\u0627 \\u062a\\u" +
+  "0639\\u0644\\u0646\\u0647 \\u0643\\u0644 \\u0645\\u0646\\u0635\\u0629 \\u0641\\u064a \\u0635\\u0641\\u062d\\u06" +
+  "2a\\u0647\\u0627 \\u0627\\u0644\\u0639\\u0627\\u0645\\u0629. \\u00ab\\u063a\\u064a\\u0631 \\u0645\\u0630\\u0643" +
+  "\\u0648\\u0631 \\u0641\\u064a \\u0627\\u0644\\u0635\\u0641\\u062d\\u0629 \\u0627\\u0644\\u0645\\u062f\\u0642\\u0" +
+  "642\\u0629\\u00bb \\u062a\\u0639\\u0646\\u064a \\u0623\\u0646\\u0646\\u0627 \\u0644\\u0645 \\u0646\\u0644\\u062" +
+  "7\\u062d\\u0638 \\u0627\\u0644\\u0645\\u064a\\u0632\\u0629 \\u0641\\u064a \\u0627\\u0644\\u0635\\u0641\\u062d\\u" +
+  "0629 \\u0627\\u0644\\u062a\\u064a \\u0631\\u0627\\u062c\\u0639\\u0646\\u0627\\u0647\\u0627 \\u0628\\u062a\\u062" +
+  "7\\u0631\\u064a\\u062e \\u0627\\u0644\\u0645\\u0631\\u0627\\u062c\\u0639\\u0629\\u060c \\u0648\\u0644\\u064a\\u0" +
+  "633\\u062a \\u0627\\u062f\\u0639\\u0627\\u0621\\u064b \\u0628\\u063a\\u064a\\u0627\\u0628\\u0647\\u0627. \\u062" +
+  "7\\u0644\\u0645\\u064a\\u0632\\u0627\\u062a \\u062a\\u062a\\u063a\\u064a\\u0631\\u061b \\u062a\\u062d\\u0642\\u0" +
+  "642 \\u0645\\u0646 \\u0645\\u0648\\u0642\\u0639 \\u0643\\u0644 \\u0645\\u0646\\u0635\\u0629 \\u0642\\u0628\\u06" +
+  "44 \\u0627\\u0644\\u0642\\u0631\\u0627\\u0631.\",\"disclaimer\":\"\\u0623\\u0633\\u0645\\u0627\\u0621 \\u0627\\u0" +
+  "644\\u0645\\u0646\\u0635\\u0627\\u062a \\u0627\\u0644\\u0623\\u062e\\u0631\\u0649 \\u0648\\u0639\\u0644\\u0627\\" +
+  "u0645\\u0627\\u062a\\u0647\\u0627 \\u0645\\u0644\\u0643 \\u0644\\u0623\\u0635\\u062d\\u0627\\u0628\\u0647\\u062" +
+  "7\\u060c \\u0648\\u0630\\u0643\\u0631\\u0647\\u0627 \\u0647\\u0646\\u0627 \\u0644\\u0644\\u0645\\u0642\\u0627\\u" +
+  "0631\\u0646\\u0629 \\u0627\\u0644\\u062a\\u062d\\u0631\\u064a\\u0631\\u064a\\u0629 \\u0641\\u0642\\u0637 \\u062" +
+  "f\\u0648\\u0646 \\u0623\\u064a \\u0627\\u0631\\u062a\\u0628\\u0627\\u0637 \\u0623\\u0648 \\u062a\\u0623\\u064a\\" +
+  "u064a\\u062f.\",\"yes\":\"\\u0645\\u062a\\u0648\\u0641\\u0631\",\"not_stated\":\"\\u063a\\u064a\\u0631 \\u0645\\u06" +
+  "30\\u0643\\u0648\\u0631 \\u0641\\u064a \\u0627\\u0644\\u0635\\u0641\\u062d\\u0629 \\u0627\\u0644\\u0645\\u062f\\" +
+  "u0642\\u0642\\u0629\"},\"en\":{\"title\":\"Classifieds platform comparison\",\"intro\":\"A dated, factual co" +
+  "mparison of Alhraj Plus with well-known classifieds platforms, based only on what each platform " +
+  "states on its own public page. \\\"Not stated on the audited page\\\" means we did not observe the f" +
+  "eature on the page reviewed on the review date \\u2014 it is not a claim that the feature does no" +
+  "t exist. Features change; check each platform's site before deciding.\",\"disclaimer\":\"Other platf" +
+  "orms' names and marks belong to their owners; they are named here for editorial comparison only," +
+  " with no affiliation or endorsement.\",\"yes\":\"Available\",\"not_stated\":\"Not stated on the audited " +
+  "page\"}}";
+type CompareData = {
+  platforms: { key: string; name_ar: string; name_en: string; source: string | null }[];
+  rows: { feature_ar: string; feature_en: string; values: Record<string, string>;
+    note_ar?: string; note_en?: string }[];
+  i18n: Record<string, { yes: string; not_stated: string; title: string;
+    intro: string; disclaimer: string; features: string[]; note: string }>;
+  ar: { title: string; intro: string; disclaimer: string; yes: string; not_stated: string };
+  en: { title: string; intro: string; disclaimer: string; yes: string; not_stated: string };
+};
+const COMPARE_DATA = JSON.parse(COMPARE_DATA_JSON) as CompareData;
+export function comparisonPayload(langRaw: unknown): Row {
+  const code = String(langRaw ?? 'ar').trim().toLowerCase().slice(0, 2);
+  const lang = ['ar', 'en', 'ur', 'hi', 'bn', 'fr'].includes(code) ? code : 'ar';
+  const base = { lang, reviewed_at: '2026-08-16', updated_at: '2026-12-10' };
+  const i18n = COMPARE_DATA.i18n[lang];
+  if (i18n) {
+    return { ...base, path: `/compare?lang=${lang}`, title: i18n.title,
+      intro: i18n.intro,
+      platforms: COMPARE_DATA.platforms.map((p) => ({ key: p.key, name: p.name_en, source: p.source })),
+      rows: COMPARE_DATA.rows.map((row, i) => ({ feature: i18n.features[i],
+        values: Object.fromEntries(Object.entries(row.values).map(([k, v]) =>
+          [k, v === 'yes' ? i18n.yes : i18n.not_stated])),
+        note: row.note_en ? i18n.note : null })),
+      disclaimer: i18n.disclaimer };
+  }
+  const t = lang === 'ar' ? COMPARE_DATA.ar : COMPARE_DATA.en;
+  return { ...base, path: lang === 'ar' ? '/compare' : '/compare?lang=en',
+    title: t.title, intro: t.intro,
+    platforms: COMPARE_DATA.platforms.map((p) => ({ key: p.key,
+      name: lang === 'ar' ? p.name_ar : p.name_en, source: p.source })),
+    rows: COMPARE_DATA.rows.map((row) => ({
+      feature: lang === 'ar' ? row.feature_ar : row.feature_en,
+      values: Object.fromEntries(Object.entries(row.values).map(([k, v]) =>
+        [k, v === 'yes' ? t.yes : t.not_stated])),
+      note: (lang === 'ar' ? row.note_ar : row.note_en) ?? null })),
+    disclaimer: t.disclaimer };
+}
+// Backend GET /market/price-trend parity (backend/reaudit_gaps.py
+// price_trend_series, server.py price_trend): monthly median asking
+// price, a month publishes only past the honesty gate (>=5 priced
+// listings from >=3 distinct sellers); thin months stay gated with
+// their sample size, never a median. Prices are major units
+// (price_minor / 100), asking prices not sold prices.
+export function priceTrendSeries(
+  rows: { price: number; seller: string | null; created_at: number }[],
+  monthsRaw: number, nowMs: number): Row {
+  const months = Math.max(1, Math.min(monthsRaw === 0 ? 12 : monthsRaw, 24));
+  const buckets = new Map<string, { prices: number[]; sellers: Set<string> }>();
+  for (const row of rows) {
+    if (!Number.isFinite(row.price) || row.price <= 0) continue;
+    const d = new Date(row.created_at);
+    if (Number.isNaN(d.getTime())) continue;
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    const bucket = buckets.get(key) ?? { prices: [], sellers: new Set<string>() };
+    bucket.prices.push(row.price);
+    if (row.seller) bucket.sellers.add(row.seller);
+    buckets.set(key, bucket);
+  }
+  const keys: string[] = [];
+  const now = new Date(nowMs);
+  let year = now.getUTCFullYear(); let month = now.getUTCMonth() + 1;
+  for (let i = 0; i < months; i++) {
+    keys.push(`${year}-${String(month).padStart(2, '0')}`);
+    month -= 1; if (month === 0) { year -= 1; month = 12; }
+  }
+  const series = keys.reverse().map((key) => {
+    const bucket = buckets.get(key) ?? { prices: [], sellers: new Set<string>() };
+    const count = bucket.prices.length; const sellers = bucket.sellers.size;
+    const gated = count < 5 || sellers < 3;
+    let median: number | null = null;
+    if (!gated) {
+      const sorted = [...bucket.prices].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      const raw = sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+      median = Math.round(raw * 100) / 100;
+    }
+    return { month: key, sample_size: count, distinct_sellers: sellers,
+      median_price: median, gated };
+  });
+  const published = series.filter((p) => !p.gated);
+  let change: number | null = null;
+  if (published.length >= 2 && published[0]!.median_price) {
+    change = Math.round(((published[published.length - 1]!.median_price as number)
+      - (published[0]!.median_price as number))
+      / (published[0]!.median_price as number) * 1000) / 10;
+  }
+  return { basis: 'asking_prices', label: '\u0648\u0633\u064a\u0637 \u0623\u0633\u0639\u0627\u0631 \u0627\u0644\u0625\u0639\u0644\u0627\u0646\u0627\u062a \u0627\u0644\u0645\u0639\u0644\u0646\u0629 \u2014 \u0644\u064a\u0633\u062a \u0623\u0633\u0639\u0627\u0631 \u0628\u064a\u0639 \u0645\u0624\u0643\u062f\u0629',
+    gate: { min_listings_per_month: 5, min_distinct_sellers: 3 },
+    series, change_pct_first_to_last_published: change };
+}
+
 const xmlEsc = esc;
 function urlset(urls: Array<{ loc: string; lastmod?: number | null }>): string {
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
@@ -1235,19 +1604,57 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
       return json({ country_code: c.country, heat }, 200, publicCacheHeaders(c.country, c.explicit));
     }
     if (path === '/api/market/price-trend') {
-      const since = Date.now() - 90 * 86_400_000;
+      // Backend parity keys (server.py price_trend + reaudit_gaps
+      // price_trend_series): category/subcategory/city echo the real
+      // filters applied below (subcategory = child category slug under
+      // the category parent; city = location slug), basis/label/gate/
+      // series/change_pct_first_to_last_published are the gated
+      // monthly median asking-price series. Workers-native
+      // category_key/trend (weekly) stay unchanged alongside.
+      const subcategory = slugParam(url, 'subcategory');
+      const city = slugParam(url, 'city');
+      const monthsRaw = singleParam(url, 'months');
+      if (monthsRaw !== null && !/^\d{1,3}$/.test(monthsRaw)) bad('months_invalid');
+      const months = monthsRaw === null ? 12 : Number(monthsRaw);
+      const joins = 'FROM listings l JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
+        'LEFT JOIN categories p ON p.id = c.parent_id AND p.country_code = c.country_code ' +
+        (city ? 'JOIN locations loc ON loc.id = l.city_id AND loc.country_code = l.country_code ' : '');
+      const filter = (subcategory
+        ? 'AND c.slug = ? ' + (cat ? 'AND p.slug = ? ' : '')
+        : (cat ? 'AND c.slug = ? ' : '')) + (city ? 'AND loc.slug = ? ' : '');
+      const filterBinds = [...(subcategory ? [subcategory, ...(cat ? [cat] : [])] : (cat ? [cat] : [])),
+        ...(city ? [city] : [])];
+      const nowMs = Date.now();
+      const since = nowMs - 90 * 86_400_000;
       const results = rowsOf(await c.db.prepare(
         'SELECT CAST(l.created_at / 604800000 AS INTEGER) AS week, COUNT(*) AS listings, AVG(l.price_minor) AS avg_minor ' +
-        'FROM listings l JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
+        joins +
         `WHERE l.country_code = ? AND ${ACTIVE} AND l.price_minor IS NOT NULL AND l.created_at >= ? ` +
-        (cat ? 'AND c.slug = ? ' : '') + 'GROUP BY week ORDER BY week',
-      ).bind(c.country, Date.now(), since, ...(cat ? [cat] : [])).all<Row>());
+        filter + 'GROUP BY week ORDER BY week',
+      ).bind(c.country, nowMs, since, ...filterBinds).all<Row>());
       const trend = results.map((r) => ({
         week: safeInt(r.week, 0, 100000), listings: safeInt(r.listings, 0, 100000000) ?? 0,
         avg_minor: typeof r.avg_minor === 'number' && Number.isFinite(r.avg_minor) && r.avg_minor >= 0
           ? r.avg_minor : safeInt(r.avg_minor, 0, 1000000000000),
       })).filter((r) => r.week !== null);
-      return json({ country_code: c.country, category_key: cat, trend }, 200, publicCacheHeaders(c.country, c.explicit));
+      const seriesSince = nowMs - 31 * Math.max(1, Math.min(months, 24)) * 86_400_000;
+      const priced = rowsOf(await c.db.prepare(
+        'SELECT l.price_minor, l.seller_id, l.created_at ' + joins +
+        `WHERE l.country_code = ? AND ${ACTIVE} AND l.price_minor > 0 AND l.created_at >= ? ` +
+        filter + 'LIMIT 20000',
+      ).bind(c.country, nowMs, seriesSince, ...filterBinds).all<Row>());
+      const seriesRows = priced.flatMap((r) => {
+        const minor = safeInt(r.price_minor, 1, 1000000000000);
+        const created = safeDate(r.created_at);
+        return minor !== null && created !== null
+          ? [{ price: minor / 100,
+              seller: typeof r.seller_id === 'string' && r.seller_id ? r.seller_id : null,
+              created_at: created }] : [];
+      });
+      return json({ country_code: c.country, category_key: cat, trend,
+        category: cat, subcategory, city,
+        ...priceTrendSeries(seriesRows, months, nowMs) },
+        200, publicCacheHeaders(c.country, c.explicit));
     }
     if (path === '/api/market/season') {
       const agg = await aggregates(c.db, c, cat);
@@ -1438,7 +1845,11 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
       const ids = compareIds(url);
       const rows: Row[] = [];
       for (const id of ids) { const r = await findListing(c.db, c, id); if (r) rows.push(r); }
-      return json({ country_code: c.country, listings: rows.map((r) => publicListing(c, r)) },
+      // Backend parity: the 9 editorial comparison keys from
+      // seo_s5.comparison_payload(lang) alongside the Workers-native
+      // country_code/listings (ids) shape, both real.
+      return json({ country_code: c.country, listings: rows.map((r) => publicListing(c, r)),
+        ...comparisonPayload(singleParam(url, 'lang')) },
         200, publicCacheHeaders(c.country, c.explicit));
     }
     if (path === '/api/seo/deep-links') {

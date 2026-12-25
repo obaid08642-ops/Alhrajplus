@@ -742,10 +742,72 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
     } catch { site = ''; } // malformed owner URL must not 500 discovery
     const cache = { 'cache-control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400' };
     let discovery: Response;
-    if (pathname.endsWith('ai-catalog.json') || pathname.endsWith('api-catalog')) {
-      discovery = json({ name: 'alhrajplus', ...(site ? { url: site } : {}), apis: [
-        { name: 'public-listing-search', path: '/api/listings',
-          auth: 'guest_browse_account_to_publish_or_contact' }] }, 200, cache);
+    // Matrix parity (2026-12-25): emit the backend discovery keys
+    // (server.py _oauth_discovery_metadata /
+    // _oauth_protected_resource_metadata / _ard_manifest /
+    // _api_catalog_document) alongside the Workers-native keys.
+    // Unconfigured site => honest null/relative values, never a
+    // fabricated absolute origin (name/domain still deferred).
+    const host = site ? new URL(site).host : '';
+    const abs = (p: string) => (site ? site + p : p);
+    if (pathname.endsWith('ai-catalog.json')) {
+      const entry = (kind: string, displayName: string, type: string,
+          path: string, representativeQueries: string[]) => ({
+        id: host ? `urn:air:${host}:${kind}` : null,
+        identifier: host ? `urn:air:${host}:${kind}` : null,
+        displayName, type, url: abs(path), representativeQueries });
+      discovery = json({ specVersion: '1.0',
+        host: { displayName: 'Haraj Plus',
+          identifier: host ? `did:web:${host}` : null },
+        entries: [
+          entry('api:public-listings', 'Haraj Plus public listings API',
+            'application/linkset+json', '/.well-known/api-catalog',
+            ['Search public used cars in Riyadh',
+             'Find public property listings',
+             'Browse marketplace categories']),
+          entry('mcp:public-listings', 'Haraj Plus read-only MCP tools',
+            'application/mcp-server-card+json',
+            '/.well-known/mcp/server-card.json',
+            ['Find approved public listings',
+             'Get details of a public listing',
+             'Search Haraj Plus inventory']),
+          entry('skills:public-listing-search',
+            'Public listing search agent skill', 'application/json',
+            '/.well-known/agent-skills/index.json',
+            ['Discover Haraj Plus agent skills',
+             'Use the public listing search skill']),
+        ],
+        name: 'alhrajplus', ...(site ? { url: site } : {}), apis: [
+          { name: 'public-listing-search', path: '/api/listings',
+            auth: 'guest_browse_account_to_publish_or_contact' }] },
+        200, cache);
+    } else if (pathname.endsWith('api-catalog')) {
+      const item = (path: string, title: string) =>
+        ({ href: abs(path), title, type: 'application/json' });
+      discovery = new Response(JSON.stringify({
+        linkset: [{
+          anchor: abs('/.well-known/api-catalog'),
+          item: [
+            item('/api/agent/search',
+              'Agent search (read-only, ends in listing links)'),
+            item('/api/listings', 'Public listing discovery'),
+            item('/api/listings/{listing_id}', 'Public listing detail'),
+            item('/api/meta/categories', 'Public categories'),
+            item('/api/meta/countries', 'Supported marketplaces'),
+          ],
+          'service-desc': [{ href: abs('/openapi.json'),
+            type: 'application/vnd.oai.openapi+json;version=3.1',
+            title: 'Public OpenAPI description' }],
+          'service-doc': [{ href: abs('/docs/api'),
+            type: 'text/markdown',
+            title: 'Public API documentation' }],
+          status: [item('/api/health', 'Service health')],
+        }],
+        name: 'alhrajplus', ...(site ? { url: site } : {}), apis: [
+          { name: 'public-listing-search', path: '/api/listings',
+            auth: 'guest_browse_account_to_publish_or_contact' }],
+      }), { status: 200, headers: { ...cache,
+        'content-type': 'application/linkset+json; charset=utf-8' } });
     } else if (pathname.endsWith('openid-configuration')) {
       // Legacy parity: not an OIDC provider, so discovery must 404
       // honestly instead of serving an OAuth stub that cannot complete.
@@ -755,11 +817,20 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
           '/.well-known/oauth-authorization-server and /auth.md.' },
         404, { 'cache-control': 'no-store' });
     } else if (pathname.endsWith('oauth-protected-resource')) {
-      discovery = json({ ...(site ? { resource: site } : {}), authorization_servers: [],
+      discovery = json({ resource: site ? `${site}/api/mcp` : null,
+        resource_name: 'Haraj Plus public listing discovery',
+        resource_documentation: abs('/docs/api'),
+        authorization_servers: [], bearer_methods_supported: [],
         scopes_supported: [] }, 200, cache);
     } else {
-      discovery = json({ ...(site ? { issuer: site } : {}), grant_types_supported: [],
+      discovery = json({ issuer: site || null, grant_types_supported: [],
         response_types_supported: [], scopes_supported: [],
+        service_documentation: abs('/auth.md'),
+        agent_auth: { registration_status: 'not_available',
+          supported_identity_types: [], credential_types: [],
+          notice: 'OAuth authorization grants are not issued by this ' +
+            'deployment. Public MCP and public discovery APIs do not ' +
+            'require credentials.' },
         registration_status: 'not_available',
         notice: 'OAuth authorization grants are not issued by this deployment.' }, 200, cache);
     }
