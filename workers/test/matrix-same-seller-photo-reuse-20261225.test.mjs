@@ -261,7 +261,8 @@ test('preview/create/partial-hash honesty; dedupe replay safe', async () => {
   assert.equal(draft.json.score, 20);
   assert.deepEqual(draft.json.reasons.map((r) => r.code),
     ['repeated_identical_listings']);
-  // Create: no media attached yet, key omitted, nulls.
+  // Create (watch-0027): absent images fingerprint []
+  // like backend create, reuse observed false, score 0.
   const body = { title: 'كنبة جديدة للبيع',
     description: 'وصف كافٍ للإعلان',
     category_id: 'eg-cat-furniture', city_id: 'city-cairo',
@@ -271,8 +272,9 @@ test('preview/create/partial-hash honesty; dedupe replay safe', async () => {
     method: 'POST', tok: await token('u-a'), body,
   });
   assert.equal(created.status, 201, JSON.stringify(created.json));
-  assert.ok(!('same_seller_photo_reuse' in created.json.risk_summary));
-  assert.equal(created.json.risk_summary.score, null);
+  assert.equal(created.json.risk_summary.same_seller_photo_reuse,
+    false);
+  assert.equal(created.json.risk_summary.score, 0);
   // client_id replay: deduped, stored-triple summary, no
   // crash (pre-2212 this referenced riskFields pre-decl).
   const replay = await call(db, '/api/listings', {
@@ -282,8 +284,8 @@ test('preview/create/partial-hash honesty; dedupe replay safe', async () => {
   assert.equal(replay.json.deduped, true);
   assert.equal(replay.json.id, created.json.id);
   assert.deepEqual(replay.json.risk_summary, {
-    score: null, level: null, reasons: [],
-    routes_to_review: null,
+    score: 0, level: 'low', reasons: [],
+    routes_to_review: false,
   });
   // Partial hash set (watch-2357 per-signal honesty): own
   // reuse observed true from the hashed photo; score stays

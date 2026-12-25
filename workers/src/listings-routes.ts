@@ -64,7 +64,9 @@ import {
   type ListingDbRow,
 } from './listings.mjs';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
-import { mediaPublicUrl, parseMediaKey } from './media.mjs';
+import {
+  mediaPublicUrl, parseMediaKey, publicBaseUrl,
+} from './media.mjs';
 import { firstResponseMinutes, responseTimeSummary } from './groupc.mjs';
 import {
   RESPONDER_POOL_LIMIT, rankFastestResponse,
@@ -2405,10 +2407,18 @@ async function createListing(request: Request, env: Env): Promise<Response> {
     title: value.title!, description: value.description ?? '',
     priceMinor: value.price_minor ?? null, percentileJson,
     categoryId: value.category_id!, attrs: identifiers.attrs,
+    // Create-time photo observation (watch-0027, backend
+    // create law server.py 14000): body.images fingerprinted
+    // like risk-preview, absent -> [] -> all-false derives.
+    // Platform-base URLs resolve by r2_key/content hash;
+    // external/gone/thumb stay unobserved, score null.
+    draftImages: body.images ?? [],
+    draftMediaBase: publicBaseUrl(
+      env as unknown as Record<string, unknown>),
   });
-  // Create has no media attached yet, so the photo signals are
-  // unobserved and this is all-null (not derived) by law; the
-  // first edit with hashed media derives the real score.
+  // No media is attached at create; observation is from the
+  // supplied draft URLs only, exactly like the preview the
+  // seller just saw. Unresolvable URLs keep this all-null.
   const riskFields = riskStorageFields(
     riskSignalsJson, duplicateSignal, now);
   const id = crypto.randomUUID();
