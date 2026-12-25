@@ -29,6 +29,7 @@ import {
   riskSignalsJsonForPublish,
   riskStorageFieldsForPublish,
   riskSummaryForPublish,
+  storeListingUrlHashesForPublish,
   storedIdentifiersForPublish,
   requireActor,
   type Actor,
@@ -1565,6 +1566,9 @@ async function publishDraft(
       return fail(errorJson(409, 'version_conflict', 'version_conflict'),
         'version_conflict');
     }
+    // 0043 replace from payload.images (absent keeps set).
+    await storeListingUrlHashesForPublish(
+      actor.db, country, existing.id, payload.images, now);
     if (editDecision.status === 'pending_review') {
       await notifyAdminsModerationFlagged(env, actor.db, {
         country, listingId: existing.id, title,
@@ -1660,6 +1664,10 @@ async function publishDraft(
     if (changesOf(insertedListing) === 0) {
       return fail(internalError(), 'listing_insert_failed');
     }
+    // 0043 store fill from payload.images, like direct
+    // create body.images (#573).
+    await storeListingUrlHashesForPublish(
+      actor.db, country, listingId, payload.images, now);
     await notifyAdminsModerationFlagged(env, actor.db, {
       country, listingId, title: value.title!,
       flagsJson: createDecision.flagsJson, priorFlagsJson: null,
