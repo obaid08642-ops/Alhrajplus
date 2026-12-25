@@ -1,6 +1,6 @@
 import "react-native-gesture-handler";
 import { OWN_HOSTS, DEEP_LINK_PREFIXES } from "./src/siteConfig";
-import { parseDeepLink } from "./src/deepLink";
+import { parseDeepLink, stripCountryPrefix } from "./src/deepLink";
 import { installLatinDigitsPolicy } from "./src/latinDigits";
 
 installLatinDigitsPolicy();
@@ -211,7 +211,16 @@ function Navigation() {
             if (parsed.reason === "country_conflict" || parsed.reason === "country_unsupported") {
                 return undefined;
             }
-            return defaultGetStateFromPath(path, options);
+            const { path: stripped, country } = stripCountryPrefix(path);
+            const state = defaultGetStateFromPath(stripped, options);
+            if (state && country) {
+                let route = state.routes?.[state.routes.length - 1];
+                while (route?.state?.routes?.length) {
+                    route = route.state.routes[route.state.routes.length - 1];
+                }
+                if (route) route.params = { ...(route.params || {}), country };
+            }
+            return state;
         },
         config: {
             screens: {
