@@ -340,15 +340,31 @@ run_preflight() {
   echo "Preflight passed: home renders, running full guest list"
 }
 
+# Flow 156 needs a phone-bearing listing; resolve it live instead of
+# pinning one UUID (deleted listing/phone = systemic guest failure).
+# Fallback is the last known pinned id, with a loud warning; the
+# flow's non-optional show-number assertion is unchanged either way.
+E2E_PHONE_LISTING_ID="${E2E_PHONE_LISTING_ID:-}"
+if [ -z "$E2E_PHONE_LISTING_ID" ]; then
+  E2E_PHONE_LISTING_ID="$(node mobile/scripts/resolve-phone-listing.mjs 2>maestro-output/resolve-phone-listing.log || true)"
+  cat maestro-output/resolve-phone-listing.log || true
+fi
+if [ -z "$E2E_PHONE_LISTING_ID" ]; then
+  E2E_PHONE_LISTING_ID="fa06374e-e908-4edc-8df4-bf8251d17f6b"
+  echo "::warning title=Flow 156 listing resolution::live resolution failed, falling back to pinned listing $E2E_PHONE_LISTING_ID"
+else
+  echo "Flow 156 phone listing: $E2E_PHONE_LISTING_ID"
+fi
 if [ "${SUITE:-guest}" = "full" ] && [ -n "${E2E_EMAIL:-}" ]; then
   maestro test --debug-output maestro-output \
     -e E2E_EMAIL="$E2E_EMAIL" -e E2E_PASSWORD="${E2E_PASSWORD:-}" \
-    -e E2E_LISTING_ID="${E2E_LISTING_ID:-}" -e E2E_SELLER_ID="${E2E_SELLER_ID:-}" \
+    -e E2E_LISTING_ID="${E2E_LISTING_ID:-}" -e E2E_PHONE_LISTING_ID="$E2E_PHONE_LISTING_ID" -e E2E_SELLER_ID="${E2E_SELLER_ID:-}" \
     mobile/.maestro/flows 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 else
   run_preflight
   maestro test --debug-output maestro-output \
+    -e E2E_PHONE_LISTING_ID="$E2E_PHONE_LISTING_ID" \
     "${GUEST_FLOWS[@]}" 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 fi

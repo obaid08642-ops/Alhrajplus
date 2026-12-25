@@ -559,6 +559,9 @@ async function browseListings(
     return json(
       {
         items: [], country, limit, total: null, next_cursor: null,
+        // Legacy FastAPI paging keys (cursorPaging reads fuzzy /
+        // total_approx; page is always present there).
+        page: offsetMode ? page : 1, total_approx: true, fuzzy: false,
         sort: explicitSort ?? 'newest', ...pagingFields, source: 'stub_no_db',
       },
       200, headers,
@@ -596,6 +599,7 @@ async function browseListings(
     return json(
       {
         items: [], country, limit, total: null, next_cursor: null,
+        page: offsetMode ? page : 1, total_approx: true, fuzzy: false,
         sort, ...pagingFields, source: 'd1',
       },
       200, headers,
@@ -788,6 +792,12 @@ async function browseListings(
       // Pool size for fastest_response (backend parity); count
       // skipped under cursor/offset paging otherwise (scale).
       total: poolTotal,
+      // total is exact only when poolTotal is counted; null total =
+      // approximate/unknown, and FTS expansion here is never the
+      // legacy fuzzy fallback, so fuzzy stays honestly false.
+      total_approx: poolTotal === null,
+      fuzzy: false,
+      page: offsetMode ? page : 1,
       next_cursor: nextCursor,
       sort,
       ...pagingFields,

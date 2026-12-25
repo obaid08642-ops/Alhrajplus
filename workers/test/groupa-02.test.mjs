@@ -168,12 +168,16 @@ test('KYC: consent+front+country-key+one-pending; delete revokes badge', async (
 test('well-known + auth.md honest under malformed site url; meta isolation', async () => {
   const db = makeDb();
   const env = envWith(db, { PUBLIC_SITE_URL: 'not a url' });
-  for (const path of ['/.well-known/openid-configuration',
-    '/.well-known/oauth-protected-resource', '/.well-known/ai-catalog.json',
+  for (const path of ['/.well-known/oauth-protected-resource',
+    '/.well-known/ai-catalog.json',
     '/.well-known/assetlinks.json', '/auth.md']) {
     const res = await handleRequest(req(path), env);
     assert.equal(res.status, 200, path);
   }
+  // Legacy parity: openid-configuration 404s (not an OIDC provider).
+  const oidc = await handleRequest(req('/.well-known/openid-configuration'), env);
+  assert.equal(oidc.status, 404);
+  assert.equal((await oidc.json()).error, 'openid_not_supported');
   const did = await handleRequest(req('/.well-known/did.json'), env);
   assert.equal(did.status, 200);
   assert.match((await did.json()).id, /^did:web:/); // phase7 default-base fallback

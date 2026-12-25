@@ -496,6 +496,9 @@ async function addMark(
     listing_id: id,
     country_code: actor.user.country_code,
     [MARK_KEY[table]]: true,
+    // Legacy FastAPI contract keys clients read (data.favorited /
+    // data.ok); additive, MARK_KEY above stays for Workers clients.
+    ...(table === 'favorites' ? { favorited: true } : { ok: true, hidden: true }),
     created,
     favorite_count: fresh?.favorite_count ?? listing.favorite_count,
   }, created ? 201 : 200);
@@ -524,6 +527,9 @@ async function removeMark(
     listing_id: id,
     country_code: actor.user.country_code,
     [MARK_KEY[table]]: false,
+    ...(table === 'favorites'
+      ? { favorited: false }
+      : { ok: true, deleted: changes > 0, hidden: false }),
     removed: changes > 0,
   });
 }
@@ -544,10 +550,12 @@ async function checkMark(
   if (row !== null && row !== undefined && !(isRow(row) && row.yes === 1)) {
     return internalError();
   }
+  const marked = row !== null && row !== undefined;
   return jsonNoStore({
     listing_id: id,
     country_code: actor.user.country_code,
-    [MARK_KEY[table]]: row !== null && row !== undefined,
+    [MARK_KEY[table]]: marked,
+    ...(table === 'favorites' ? { favorited: marked } : { hidden: marked }),
   });
 }
 

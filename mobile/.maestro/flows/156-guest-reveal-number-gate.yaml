@@ -11,12 +11,15 @@ appId: com.harajplus.app
 # the first card's seller has no phone, so showPhone=false and
 # mobile-show-number-btn never renders -- the optional steps were
 # silently skipped and the login assertion timed out.
-# Fix: deep-link (App.js ListingDetail "listing/:id") to the one
-# live SA listing whose seller has a phone, and make the
-# show-number scroll/tap NON-optional so a missing button fails
-# at the button, not misleadingly at the login screen. If that
-# listing is deleted or its phone removed, update the id below
-# (verify: GET /api/listings?country_code=SA + detail phone_full).
+# Fix: deep-link (App.js ListingDetail "listing/:id") to a live SA
+# listing whose seller has a phone, and make the show-number
+# scroll/tap NON-optional so a missing button fails at the button,
+# not misleadingly at the login screen. The id is NOT pinned any
+# more (2026-12-25): both runners resolve E2E_PHONE_LISTING_ID at
+# run time via mobile/scripts/resolve-phone-listing.mjs (list SA +
+# detail phone check), falling back to the last known pinned id
+# with a warning only if resolution fails. Local runs must pass
+# -e E2E_PHONE_LISTING_ID=<id> (see resolver header).
 # tags: guest
 - launchApp:
     clearState: true
@@ -89,7 +92,7 @@ appId: com.harajplus.app
 # Open the phone-bearing listing directly (see header): the first
 # feed card has no seller phone, so its detail has no show-number
 # button to gate.
-- openLink: harajplus://listing/fa06374e-e908-4edc-8df4-bf8251d17f6b
+- openLink: harajplus://listing/${E2E_PHONE_LISTING_ID}
 - extendedWaitUntil:
     visible:
       id: "listing-back-btn"

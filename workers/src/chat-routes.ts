@@ -1028,51 +1028,129 @@ async function handlePrivacy(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/chat/privacy');
   if (!isActor(actor)) return actor.error;
+  // Legacy FastAPI shape {last_seen, online, read_receipts, typing}
+  // is what web ChatPage + mobile ChatScreen read/write; the Workers
+  // names stay additive. last_seen partners <-> contacts; online /
+  // typing persist in migration 0035 columns (defaults true, the
+  // legacy DEFAULT_PRIVACY values, when a row predates them).
+  const shape = (row: Record<string, unknown>): Record<string, unknown> => {
+    const vis = String(row.presence_visibility);
+    return {
+      presence_visibility: vis,
+      read_receipts_enabled: row.read_receipts_enabled === 1,
+      last_seen: vis === 'contacts' ? 'partners' : vis,
+      online: row.online_visible !== 0,
+      read_receipts: row.read_receipts_enabled === 1,
+      typing: row.typing_visible !== 0,
+    };
+  };
+  const load = async (): Promise<Record<string, unknown> | null> => {
+    // Pre-0035 databases lack online/typing columns: fall back to the
+    // legacy defaults instead of 500ing the whole privacy surface.
+    let row: Record<string, unknown> | null;
+    try {
+      row = firstRow(await actor.db.prepare(
+        'SELECT id, country_code, presence_visibility, ' +
+        'read_receipts_enabled, online_visible, typing_visible ' +
+        'FROM users WHERE id = ?',
+      ).bind(actor.user.id).first());
+    } catch {
+      row = firstRow(await actor.db.prepare(
+        'SELECT id, country_code, presence_visibility, ' +
+        'read_receipts_enabled FROM users WHERE id = ?',
+      ).bind(actor.user.id).first());
+      if (row) { row.online_visible = 1; row.typing_visible = 1; }
+    }
+    if (!row || row.id !== actor.user.id ||
+        row.country_code !== actor.user.country_code ||
+        !['everyone', 'contacts', 'nobody'].includes(String(row.presence_visibility)) ||
+        (row.read_receipts_enabled !== 0 && row.read_receipts_enabled !== 1) ||
+        (row.online_visible !== 0 && row.online_visible !== 1) ||
+        (row.typing_visible !== 0 && row.typing_visible !== 1)) return null;
+    return row;
+  };
   if (method === 'GET') {
-    return jsonNoStore({
-      presence_visibility: actor.user.presence_visibility,
-      read_receipts_enabled: actor.user.read_receipts_enabled === 1,
-    });
+    const row = await load();
+    if (!row) fail(500, 'internal_error');
+    return jsonNoStore(shape(row as Record<string, unknown>));
   }
   const body = await readBody(request);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
   const guard = countrySwitchError(actor, body);
   if (guard) return guard;
-  const visibility = body.presence_visibility;
+  // Accept both spellings; conflicting duplicates are refused, never
+  // silently resolved (same rule as aliasValue elsewhere).
+  let visibility = body.presence_visibility;
+  if (body.last_seen !== undefined) {
+    if (!['everyone', 'partners', 'nobody'].includes(String(body.last_seen))) {
+      return errorJson(400, 'last_seen_invalid', 'last_seen_invalid');
+    }
+    const mapped = body.last_seen === 'partners' ? 'contacts' : body.last_seen;
+    if (visibility !== undefined && visibility !== mapped) {
+      return errorJson(400, 'privacy_conflict', 'privacy_conflict');
+    }
+    visibility = mapped;
+  }
   if (visibility !== undefined &&
       !['everyone', 'contacts', 'nobody'].includes(String(visibility))) {
     return errorJson(400, 'presence_visibility_invalid', 'presence_visibility_invalid');
   }
-  if ('read_receipts_enabled' in body &&
-      typeof body.read_receipts_enabled !== 'boolean') {
+  let receipts = body.read_receipts_enabled;
+  if (body.read_receipts !== undefined) {
+    if (typeof body.read_receipts !== 'boolean') {
+      return errorJson(400, 'read_receipts_invalid', 'read_receipts_invalid');
+    }
+    if (receipts !== undefined && receipts !== body.read_receipts) {
+      return errorJson(400, 'privacy_conflict', 'privacy_conflict');
+    }
+    receipts = body.read_receipts;
+  }
+  if (receipts !== undefined && typeof receipts !== 'boolean') {
     return errorJson(400, 'read_receipts_invalid', 'read_receipts_invalid');
   }
-  if (visibility === undefined && !('read_receipts_enabled' in body)) {
+  for (const key of ['online', 'typing'] as const) {
+    if (key in body && typeof body[key] !== 'boolean') {
+      return errorJson(400, `${key}_invalid`, `${key}_invalid`);
+    }
+  }
+  if (visibility === undefined && receipts === undefined &&
+      !('online' in body) && !('typing' in body)) {
     return errorJson(400, 'privacy_invalid', 'privacy_invalid');
   }
-  expectChanges(await actor.db.prepare(
-    'UPDATE users SET presence_visibility = ?, read_receipts_enabled = ?, ' +
-    'updated_at = ? WHERE id = ? AND country_code = ?',
-  ).bind(
-    visibility ?? actor.user.presence_visibility,
-    body.read_receipts_enabled === undefined
-      ? actor.user.read_receipts_enabled
-      : (body.read_receipts_enabled === true ? 1 : 0),
-    Date.now(), actor.user.id, actor.user.country_code,
-  ).run(), [1]);
-  const updated = firstRow(await actor.db.prepare(
-    'SELECT id, country_code, presence_visibility, read_receipts_enabled FROM users WHERE id = ?',
-  ).bind(actor.user.id).first());
-  if (!updated || updated.id !== actor.user.id ||
-      updated.country_code !== actor.user.country_code ||
-      !['everyone', 'contacts', 'nobody'].includes(String(updated.presence_visibility)) ||
-      (updated.read_receipts_enabled !== 0 && updated.read_receipts_enabled !== 1)) {
-    fail(500, 'internal_error');
+  const current = await load();
+  if (!current) fail(500, 'internal_error');
+  const cur = current as Record<string, unknown>;
+  try {
+    expectChanges(await actor.db.prepare(
+      'UPDATE users SET presence_visibility = ?, read_receipts_enabled = ?, ' +
+      'online_visible = ?, typing_visible = ?, updated_at = ? ' +
+      'WHERE id = ? AND country_code = ?',
+    ).bind(
+      visibility ?? cur.presence_visibility,
+      receipts === undefined ? cur.read_receipts_enabled : (receipts === true ? 1 : 0),
+      body.online === undefined ? cur.online_visible : (body.online === true ? 1 : 0),
+      body.typing === undefined ? cur.typing_visible : (body.typing === true ? 1 : 0),
+      Date.now(), actor.user.id, actor.user.country_code,
+    ).run(), [1]);
+  } catch (e) {
+    // Pre-0035 DB: online/typing cannot persist yet -- refuse those
+    // two honestly, still serve visibility/receipts writes.
+    if ('online' in body || 'typing' in body) {
+      return errorJson(503, 'privacy_migration_pending', 'privacy_migration_pending');
+    }
+    expectChanges(await actor.db.prepare(
+      'UPDATE users SET presence_visibility = ?, read_receipts_enabled = ?, ' +
+      'updated_at = ? WHERE id = ? AND country_code = ?',
+    ).bind(
+      visibility ?? cur.presence_visibility,
+      receipts === undefined ? cur.read_receipts_enabled : (receipts === true ? 1 : 0),
+      Date.now(), actor.user.id, actor.user.country_code,
+    ).run(), [1]);
+    void e;
   }
-  return jsonNoStore({
-    presence_visibility: updated.presence_visibility,
-    read_receipts_enabled: updated.read_receipts_enabled === 1,
-  });
+  const updated = await load();
+  if (!updated) fail(500, 'internal_error');
+  return jsonNoStore(shape(updated as Record<string, unknown>));
 }
 
 async function handlePresence(
@@ -1970,6 +2048,12 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
       typeof parsed.turn_configured !== 'boolean') fail(500, 'internal_error');
   return jsonNoStore({
     iceServers: parsed.iceServers,
+    // Legacy FastAPI keys: web VoiceCallModal + mobile
+    // NativeVoiceCall read data.ice_servers only, so without this
+    // alias TURN servers never reach the peer connection.
+    ice_servers: parsed.iceServers,
+    relay_configured: parsed.turn_configured,
+    turn_config_error: null,
     turn_configured: parsed.turn_configured,
     // Honest limit: without TURN, calls on strict-NAT networks may fail
     // to connect media even though signaling works.
