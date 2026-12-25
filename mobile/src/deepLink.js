@@ -4,6 +4,13 @@
 //   harajplus://listing/{slug}               custom scheme
 //   harajplus://{cc}/listing/{slug}          custom scheme + country
 //   ... same for category/{key} and city/{slug}[/{categoryKey}]
+//   model/{category}/{brand}/{model}         web IntentLanding make-model
+//   city/{slug}/model/{category}/{brand}/{model}  city-make-model
+//   jobs/{sector}                            web IntentLanding jobs-segment
+//   city/{slug}/jobs/{sector}                jobs-city (sector = subcategory)
+//   (the four intent kinds route to CategoryListings, which forwards
+//   subcategory / cf[brand] / cf[model] to /listings exactly like the
+//   web IntentLandingPage listingParams; country rules unchanged)
 //   verify-email?token=...  (web VerifyEmailPage twin; token validated
 //     here and again in the screen, never logged or forwarded elsewhere)
 //   market/city/{city}/{category}            city-category report
@@ -45,7 +52,7 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
 
   let country = null;
   if (segments.length >= 2 && /^[a-z]{2}$/i.test(segments[0]) &&
-      ["listing", "category", "city", "verify-email", "market"].includes(segments[1])) {
+      ["listing", "category", "city", "verify-email", "market", "model", "jobs"].includes(segments[1])) {
     const cc = segments[0].toUpperCase();
     if (!SUPPORTED_COUNTRIES.includes(cc)) return { ok: false, reason: "country_unsupported" };
     country = cc;
@@ -91,6 +98,28 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
       slug(a) && slug(c) && slug(d) && slug(e)) {
     return { ok: true, screen: "MarketReport", country,
       params: { type: "model-city", cityId: slug(a), category: slug(c), brand: slug(d), model: slug(e), country } };
+  }
+  if (kind === "model" && segments.length === 4 && slug(a) && slug(b) && slug(c)) {
+    return { ok: true, screen: "CategoryListings", country,
+      params: { categoryKey: slug(a), brand: slug(b), model: slug(c),
+        intentKind: "make-model", country } };
+  }
+  if (kind === "jobs" && segments.length === 2 && slug(a)) {
+    return { ok: true, screen: "CategoryListings", country,
+      params: { categoryKey: "jobs", subcategory: slug(a), sector: slug(a),
+        intentKind: "jobs-segment", country } };
+  }
+  if (kind === "city" && segments.length === 6 && b === "model" &&
+      refOk(a) && slug(c) && slug(d) && slug(e)) {
+    return { ok: true, screen: "CategoryListings", country,
+      params: { slug: a, categoryKey: slug(c), brand: slug(d), model: slug(e),
+        intentKind: "city-make-model", country } };
+  }
+  if (kind === "city" && segments.length === 4 && b === "jobs" &&
+      refOk(a) && slug(c)) {
+    return { ok: true, screen: "CategoryListings", country,
+      params: { slug: a, categoryKey: "jobs", subcategory: slug(c),
+        sector: slug(c), intentKind: "jobs-city", country } };
   }
   if (kind === "listing" && segments.length === 2 && refOk(a)) {
     return { ok: true, screen: "ListingDetail", params: { id: a, country }, country };

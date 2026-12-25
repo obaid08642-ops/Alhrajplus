@@ -7,7 +7,7 @@
 // (/{cc}/listing/) matching the web canonical, not only /listing/.
 
 const COUNTRIES = ["sa", "ae", "kw", "qa", "bh", "om", "eg"];
-const SECTIONS = ["listing", "category", "city", "seller", "company"];
+const SECTIONS = ["listing", "category", "city", "seller", "company", "model", "jobs"];
 
 function hostsFromEnv(env = process.env) {
   const raw = env.EXPO_PUBLIC_SITE_URL;
