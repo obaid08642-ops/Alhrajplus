@@ -27,6 +27,7 @@
 import type { Env } from './env.ts';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
+import { computeLevel } from './phase5-coins.ts';
 import {
   authRequiredBody, dbForCountry, isSupportedCountry,
 } from './logic.mjs';
@@ -166,10 +167,119 @@ const profileOf = (user: Row): Row => {
   } catch { return {}; }
 };
 
-function presentMe(user: Row): Row {
+// Backend _public_user parity keys (matrix PUT /api/users/me, 10 keys):
+// banned/bio/chat_privacy/coins_balance/coins_level/referral_code/
+// referred_by/resume/trust_score/verified, each from its real Workers
+// source (status, profile_json, chat privacy columns, coins_ledger,
+// referral_profiles/events, user_resumes, trust_identity_verifications)
+// with backend signup defaults only where Workers stores nothing yet
+// (bio '', trust_score 50, verified false, chat DEFAULT_PRIVACY).
+async function presentMe(db: D1Database, user: Row): Promise<Row> {
   const profile = profileOf(user);
   const phone = typeof user.phone_e164 === 'string' ? user.phone_e164 : null;
+  const one = async (sql: string): Promise<Row> => {
+    try {
+      const row: unknown = await db.prepare(sql)
+        .bind(user.id, user.country_code).first();
+      return isRow(row) ? row : {};
+    } catch { return {}; } // partial deploy: missing table = no row
+  };
+  const coins = await one(
+    'SELECT COALESCE(SUM(delta), 0) AS balance, ' +
+    'COALESCE(SUM(CASE WHEN delta > 0 THEN delta ELSE 0 END), 0) ' +
+    'AS earned FROM coins_ledger WHERE user_id = ? AND country_code = ?');
+  const intOf = (v: unknown): number =>
+    typeof v === 'number' && Number.isSafeInteger(v) ? v : 0;
+  const coinsBalance = intOf(coins.balance);
+  // Backend coins_economy.compute_level (levels 1-4), shared with
+  // phase5-coins coins/me: same signal queries, so users/me
+  // coins_level and coins/me level can never disagree. The old
+  // lifetime-earned 1-5 ladder is gone (clients clamp level to 1-4).
+  const signal = async (sql: string, binds: unknown[]): Promise<Row> => {
+    try {
+      const row: unknown = await db.prepare(sql).bind(...binds).first();
+      return isRow(row) ? row : {};
+    } catch { return {}; } // partial deploy: missing table = no signal
+  };
+  const approved = await signal(
+    'SELECT COUNT(*) AS n FROM (SELECT 1 FROM listings ' +
+    'WHERE seller_id = ? AND country_code = ? AND deleted_at IS NULL ' +
+    "AND status IN ('active', 'paused', 'sold', 'expired') " +
+    'GROUP BY title_norm, desc_norm, category_id, price_minor)',
+    [user.id, user.country_code]);
+  const invites = await signal(
+    'SELECT COUNT(*) AS n FROM referral_events ' +
+    "WHERE referrer_id = ? AND country_code = ? AND status = 'qualified'",
+    [user.id, user.country_code]);
+  const ratings = await signal(
+    'SELECT AVG(stars) AS avg_stars, COUNT(*) AS n FROM seller_ratings ' +
+    "WHERE seller_id = ? AND country_code = ? AND status = 'visible'",
+    [user.id, user.country_code]);
+  const openReports = await signal(
+    'SELECT COUNT(*) AS n FROM reports ' +
+    "WHERE country_code = ? AND target_type = 'user' AND target_id = ? " +
+    "AND status IN ('open', 'reviewing')",
+    [user.country_code, user.id]);
+  const ratingCount = intOf(ratings.n);
+  const ratingAvg = ratingCount > 0 && typeof ratings.avg_stars === 'number' &&
+      Number.isFinite(ratings.avg_stars) && ratings.avg_stars >= 0 &&
+      ratings.avg_stars <= 5
+    ? Math.round(ratings.avg_stars * 100) / 100 : 0;
+  const coinsLevel = computeLevel({
+    approvedListings: intOf(approved.n),
+    qualifiedInvites: intOf(invites.n),
+    ratingAvg, ratingCount, openReports: intOf(openReports.n),
+  });
+  const referral = await one(
+    'SELECT code FROM referral_profiles WHERE user_id = ? ' +
+    'AND country_code = ?');
+  const referred = await one(
+    'SELECT code FROM referral_events WHERE invitee_id = ? ' +
+    'AND country_code = ?');
+  const resumeRow = await one(
+    'SELECT url, file_name, mime_type, updated_at FROM user_resumes ' +
+    'WHERE user_id = ? AND country_code = ?');
+  const identity = await one(
+    "SELECT status, expires_at FROM trust_identity_verifications " +
+    "WHERE user_id = ? AND country_code = ? AND kind = 'identity'");
+  const vis = typeof user.presence_visibility === 'string' &&
+    ['everyone', 'contacts', 'nobody'].includes(user.presence_visibility)
+    ? user.presence_visibility : null;
+  const codeOf = (v: unknown): string | null =>
+    typeof v === 'string' && /^[A-Za-z0-9._:-]{1,64}$/.test(v) ? v : null;
   return {
+    banned: user.status === 'banned',
+    bio: typeof profile.bio === 'string' ? profile.bio.slice(0, 1000) : '',
+    // chat_upgrade.normalize_privacy over the Workers privacy columns
+    // (chat-routes mapping: contacts <-> partners).
+    chat_privacy: {
+      last_seen: vis === null ? 'partners'
+        : vis === 'contacts' ? 'partners' : vis,
+      online: user.online_visible !== 0,
+      read_receipts: user.read_receipts_enabled === undefined
+        ? true : user.read_receipts_enabled === 1,
+      typing: user.typing_visible !== 0,
+    },
+    coins_balance: coinsBalance,
+    coins_level: coinsLevel,
+    referral_code: codeOf(profile.referral_code) ?? codeOf(referral.code),
+    referred_by: codeOf(profile.referred_by) ?? codeOf(referred.code),
+    resume: typeof resumeRow.url === 'string' && resumeRow.url
+      ? { url: resumeRow.url,
+          file_name: typeof resumeRow.file_name === 'string'
+            ? resumeRow.file_name : '',
+          mime_type: typeof resumeRow.mime_type === 'string'
+            ? resumeRow.mime_type : '',
+          updated_at: typeof resumeRow.updated_at === 'number'
+            ? resumeRow.updated_at : null }
+      : null,
+    trust_score: typeof profile.trust_score === 'number' &&
+      Number.isFinite(profile.trust_score)
+      ? Math.max(0, Math.min(100, Math.round(profile.trust_score))) : 50,
+    verified: profile.verified === true ||
+      (identity.status === 'verified' &&
+        !(typeof identity.expires_at === 'number' &&
+          identity.expires_at <= Date.now())),
     id: user.id,
     name: typeof user.display_name === 'string' ? user.display_name : '',
     display_name: typeof user.display_name === 'string' ? user.display_name : '',
@@ -203,7 +313,9 @@ const LANGUAGES = ['ar', 'en', 'ur', 'hi', 'bn', 'fr'];
 async function updateMe(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'personal');
   if (!isActor(actor)) return actor.error;
-  if (request.method === 'GET') return jsonNoStore(presentMe(actor.user));
+  if (request.method === 'GET') {
+    return jsonNoStore(await presentMe(actor.db, actor.user));
+  }
   const body = await readBody(request);
   if (!body) return err(422, 'invalid_body');
   const { db, user } = actor;
@@ -287,7 +399,7 @@ async function updateMe(request: Request, env: Env): Promise<Response> {
   const fresh: unknown = await db.prepare(
     'SELECT * FROM users WHERE id = ?',
   ).bind(user.id).first();
-  return jsonNoStore(presentMe(isRow(fresh) ? fresh : user));
+  return jsonNoStore(await presentMe(db, isRow(fresh) ? fresh : user));
 }
 
 // --- Notification settings (canonical pref keys, Smoke15-A) -----------------

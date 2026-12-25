@@ -305,10 +305,15 @@ const LISTING_SQL =
   'FROM listings l JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
   'JOIN locations loc ON loc.id = l.city_id AND loc.country_code = l.country_code ';
 const ACTIVE = "l.status = 'active' AND l.deleted_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?)";
-async function listingCards(db: D1Database, c: Ctx, where: string, binds: unknown[], limit = 50): Promise<Row[]> {
+const LISTING_ORDERS: Record<string, string> = {
+  newest: 'l.sort_at DESC, l.id DESC',
+  price_asc: 'l.price_minor ASC, l.created_at DESC, l.id DESC',
+  price_desc: 'l.price_minor DESC, l.created_at DESC, l.id DESC',
+};
+async function listingCards(db: D1Database, c: Ctx, where: string, binds: unknown[], limit = 50, order = 'newest'): Promise<Row[]> {
   const lim = safeInt(limit, 1, 500) ?? 50;
   const results = rowsOf(await db.prepare(
-    `${LISTING_SQL} WHERE l.country_code = ? AND ${ACTIVE} ${where} ORDER BY l.sort_at DESC, l.id DESC LIMIT ?`,
+    `${LISTING_SQL} WHERE l.country_code = ? AND ${ACTIVE} ${where} ORDER BY ${LISTING_ORDERS[order] ?? LISTING_ORDERS.newest} LIMIT ?`,
   ).bind(c.country, Date.now(), ...binds, lim).all<Row>());
   return results.map((r) => cleanListing(r, c.country)).filter((r): r is Row => r !== null);
 }
@@ -1049,24 +1054,212 @@ async function aggregates(db: D1Database, c: Ctx, categoryKey: string | null): P
     max_price_minor: sufficient && isRow(row) ? safeInt(row.max_minor, 0, 1000000000000) : null,
     sample_sufficient: sufficient };
 }
-async function searchListings(db: D1Database, c: Ctx, q: string, limit: number): Promise<Row[]> {
+async function searchListings(
+  db: D1Database, c: Ctx, q: string, limit: number,
+  sort = 'newest', cursor: { ms: number; id: string | null } | null = null,
+): Promise<Row[]> {
   const norm = normalizeArabic(q.slice(0, 200)).trim().slice(0, 200);
-  if (!norm) return listingCards(db, c, '', [], limit);
+  // Backend price sorts rank only real asking prices (_agent_search).
+  const priceWhere = sort === 'newest' ? '' : ' AND l.price_minor > 0';
+  const cursorWhere = cursor === null ? ''
+    : cursor.id === null ? ' AND l.created_at < ?'
+    : ' AND (l.created_at < ? OR (l.created_at = ? AND l.id < ?))';
+  const cursorBinds: unknown[] = cursor === null ? []
+    : cursor.id === null ? [cursor.ms] : [cursor.ms, cursor.ms, cursor.id];
+  if (!norm) {
+    return listingCards(db, c, priceWhere + cursorWhere, cursorBinds, limit, sort);
+  }
   const terms = norm.split(/\s+/).filter(Boolean).slice(0, 6)
     .map((t) => `"${t.replace(/"/g, '')}"*`).join(' ');
   try {
+    const ftsOrder = sort === 'newest'
+      ? 'bm25(listings_fts, 0, 0, 10.0, 1.0)'
+      : LISTING_ORDERS[sort] ?? LISTING_ORDERS.newest;
     const results = rowsOf(await db.prepare(
       `${LISTING_SQL} JOIN listings_fts ON listings_fts.listing_id = l.id ` +
-      `WHERE l.country_code = ? AND ${ACTIVE} AND listings_fts.country_code = ? AND listings_fts MATCH ? ` +
-      'ORDER BY bm25(listings_fts, 0, 0, 10.0, 1.0) LIMIT ?',
-    ).bind(c.country, Date.now(), c.country, terms, safeInt(limit, 1, 500) ?? 20).all<Row>());
+      `WHERE l.country_code = ? AND ${ACTIVE} AND listings_fts.country_code = ? AND listings_fts MATCH ?${priceWhere}${cursorWhere} ` +
+      `ORDER BY ${ftsOrder} LIMIT ?`,
+    ).bind(c.country, Date.now(), c.country, terms, ...cursorBinds,
+      safeInt(limit, 1, 500) ?? 20).all<Row>());
     return results.map((r) => cleanListing(r, c.country)).filter((r): r is Row => r !== null);
   } catch (err) {
     if (err instanceof HttpError) throw err;
     const like = `%${norm.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-    return listingCards(db, c, "AND (l.title_norm LIKE ? ESCAPE '\\' OR l.desc_norm LIKE ? ESCAPE '\\')",
-      [like, like], limit);
+    return listingCards(db, c,
+      "AND (l.title_norm LIKE ? ESCAPE '\\' OR l.desc_norm LIKE ? ESCAPE '\\')" +
+      priceWhere + cursorWhere,
+      [like, like, ...cursorBinds], limit, sort);
   }
+}
+
+// --- Backend discovery/agent/heat parity (matrix 2026-12-25) -------------
+// server.py _encode_feed_cursor: base64url JSON [created_at ISO, id].
+function feedCursor(r: Row): string | null {
+  const ms = safeDate(r.created_at);
+  if (ms === null || typeof r.id !== 'string' || !r.id) return null;
+  const raw = JSON.stringify([new Date(ms).toISOString(), r.id]);
+  return btoa(String.fromCharCode(...new TextEncoder().encode(raw)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+// server.py _decode_feed_cursor: composite cursor or legacy ISO date.
+function decodeFeedCursor(
+  v: string | null,
+): { ms: number; id: string | null } | null {
+  if (v === null) return null;
+  const text = v.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) {
+    const ms = Date.parse(text);
+    if (Number.isFinite(ms)) return { ms, id: null };
+    return bad('cursor_invalid');
+  }
+  try {
+    const b64 = text.replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+    const val: unknown = JSON.parse(new TextDecoder().decode(
+      Uint8Array.from(bin, (ch) => ch.charCodeAt(0))));
+    if (Array.isArray(val) && val.length === 2 &&
+        typeof val[0] === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val[0]) &&
+        typeof val[1] === 'string' && val[1].length >= 1 &&
+        val[1].length <= 120) {
+      const ms = Date.parse(val[0]);
+      if (Number.isFinite(ms)) return { ms, id: val[1] };
+    }
+  } catch { /* malformed cursor: 400 below, backend parity */ }
+  return bad('cursor_invalid');
+}
+// server.py _listing_discovery_profile verbatim: fact-bound keywords/
+// facts/quality_score/missing from visible listing fields only.
+function discoveryProfile(input: {
+  title: string; description: string; category: string; city: string;
+  district: string; price: number | null; fields: Row; hasImage: boolean;
+}): Row {
+  const title = input.title.trim();
+  const description = input.description.trim();
+  const facts: { label: string; value: string }[] = [];
+  for (const [label, value] of [['category', input.category],
+    ['city', input.city], ['district', input.district],
+    ['price', input.price]] as [string, string | number | null][]) {
+    if (value !== null && value !== '' && value !== 0 && value !== '0') {
+      facts.push({ label, value: String(value) });
+    }
+  }
+  for (const key of ['make', 'model', 'year', 'condition', 'property_type',
+    'area_m2', 'rooms', 'brand', 'storage', 'author', 'animal_type']) {
+    const value = input.fields[key];
+    if (value !== null && value !== undefined && value !== '' &&
+        value !== '\u063a\u064a\u0631 \u0645\u062d\u062f\u062f' && value !== '\u0622\u062e\u0631') {
+      facts.push({ label: key, value: String(value).slice(0, 200) });
+    }
+  }
+  const words = [title, input.category, input.city,
+    ...facts.map((f) => f.value)].join(' ')
+    .match(/[\w\u0600-\u06ff-]{2,}/gu) ?? [];
+  const keywords = [...new Set(words.filter((w) => w.length <= 60))]
+    .slice(0, 20);
+  const checks: Record<string, boolean> = {
+    title_present: title.length > 0,
+    descriptive_title: title.length >= 12,
+    description_present: description.length >= 40,
+    location_present: input.city.length > 0,
+    image_present: input.hasImage,
+    price_or_contact: (input.price !== null && input.price !== 0) ||
+      description.includes('\u062a\u0648\u0627\u0635\u0644') ||
+      description.toLowerCase().includes('contact'),
+    category_fields_present: Object.keys(input.fields).length > 0,
+  };
+  const passed = Object.values(checks).filter(Boolean).length;
+  return {
+    keywords, facts,
+    quality_score: Math.round(passed / Object.keys(checks).length * 100),
+    missing: Object.keys(checks).filter((k) => !checks[k]),
+  };
+}
+// novel2.heat_index verbatim: gated demand-vs-supply, banded sample,
+// small source cells suppressed, exact demand counts never published.
+const HEAT_GATE = { min_distinct_users: 10, window_days: 30,
+  basis: 'saved_searches_and_wanted_posts' };
+function heatBand(n: number): string {
+  return n < 25 ? '10-24' : n < 50 ? '25-49' : n < 100 ? '50-99' : '100+';
+}
+function heatIndex(
+  savedIds: unknown[], wantedIds: unknown[], supplyRaw: unknown,
+): Row {
+  const ids = (vals: unknown[]): Set<string> => new Set(
+    vals.filter((u): u is string =>
+      typeof u === 'string' && u.length > 0));
+  const saved = ids(savedIds);
+  const wanted = ids(wantedIds);
+  const distinct = new Set([...saved, ...wanted]);
+  if (distinct.size < HEAT_GATE.min_distinct_users) {
+    return { available: false, reason: 'insufficient_demand_sample',
+      gate: HEAT_GATE };
+  }
+  const supply = Math.min(1e12,
+    Math.max(0, safeInt(supplyRaw, 0, 1000000000000) ?? 0));
+  const demand = saved.size + 1.5 * wanted.size;
+  const index = demand + supply > 0
+    ? Math.round(100 * demand / (demand + supply)) : 0;
+  const breakdown: Row = {};
+  for (const [name, users] of [['saved_searches', saved],
+    ['wanted_posts', wanted]] as [string, Set<string>][]) {
+    if (users.size >= 5) {
+      breakdown[name] = { sample_band: heatBand(Math.max(users.size, 10)) };
+    }
+  }
+  return {
+    available: true, heat_index: index,
+    level: index >= 75 ? 'very_hot' : index >= 55 ? 'hot'
+      : index >= 35 ? 'warm' : 'cold',
+    sample_band: heatBand(distinct.size), active_supply: supply,
+    breakdown, gate: HEAT_GATE,
+  };
+}
+// server.py _heat_for over the real Workers tables: saved_searches
+// (category_id -> categories.slug, city_id only) + open buy_requests
+// (category_slug, city_id/city_name) in the last 30 days, supply =
+// active listings in the same country/category/city. City resolves by
+// location id, slug or name inside this country only.
+async function heatFor(
+  db: D1Database, c: Ctx, category: string,
+  city: string | null, cityId: string | null,
+): Promise<Row> {
+  const since = Date.now() - HEAT_GATE.window_days * 86_400_000;
+  let resolvedCityId = cityId;
+  if (!resolvedCityId && city) {
+    const loc: unknown = await db.prepare(
+      'SELECT id FROM locations WHERE country_code = ? AND ' +
+      '(id = ? OR slug = ? OR name_ar = ? OR name_en = ?) LIMIT 1',
+    ).bind(c.country, city, city, city, city).first().catch(() => null);
+    if (isRow(loc) && typeof loc.id === 'string') resolvedCityId = loc.id;
+  }
+  const saved = rowsOf(await db.prepare(
+    'SELECT s.user_id AS user_id FROM saved_searches s ' +
+    'JOIN categories cat ON cat.id = s.category_id ' +
+    'AND cat.country_code = s.country_code ' +
+    'WHERE s.country_code = ? AND cat.slug = ? AND s.updated_at >= ? ' +
+    'AND s.city_id = ? LIMIT 5000',
+  ).bind(c.country, category, since, resolvedCityId).all<Row>()
+    .catch(() => ({ results: [] as Row[] })));
+  const wanted = rowsOf(await db.prepare(
+    'SELECT user_id FROM buy_requests WHERE country_code = ? AND ' +
+    "category_slug = ? AND status = 'open' AND expires_at > ? AND " +
+    'created_at >= ? AND (city_id = ? OR city_name = ?) LIMIT 5000',
+  ).bind(c.country, category, Date.now(), since, resolvedCityId,
+    city ?? '').all<Row>().catch(() => ({ results: [] as Row[] })));
+  const supplyRow: unknown = await db.prepare(
+    'SELECT COUNT(*) AS n FROM listings l ' +
+    'JOIN categories cat ON cat.id = l.category_id ' +
+    'AND cat.country_code = l.country_code ' +
+    `WHERE l.country_code = ? AND ${ACTIVE} AND cat.slug = ? ` +
+    'AND l.city_id = ?',
+  ).bind(c.country, Date.now(), category, resolvedCityId).first()
+    .catch(() => null);
+  return {
+    country_code: c.country, category, city, city_id: cityId,
+    ...heatIndex(saved.map((r) => r.user_id),
+      wanted.map((r) => r.user_id),
+      isRow(supplyRow) ? supplyRow.n : 0),
+  };
 }
 async function requireAdmin(request: Request, env: Env, url: URL): Promise<{ db: D1Database; country: string; actorId: string } | { error: Response }> {
   const actor = await requireActor(request, env, 'admin', url.pathname);
@@ -1517,9 +1710,32 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     const limitRaw = singleParam(url, 'limit');
     if (limitRaw !== null && !/^[1-9]\d{0,9}$/.test(limitRaw)) bad('limit_invalid');
     const limit = Math.min(50, limitRaw === null ? 20 : Number(limitRaw));
-    const rows = await searchListings(c.db, c, qParam(url), limit);
-    return json({ country_code: c.country, listings: rows.map((r) => publicListing(c, r)) },
-      200, publicCacheHeaders(c.country, c.explicit));
+    const isAgent = path === '/api/agent/search';
+    // Backend AGENT_SEARCH_SORTS; discovery is newest-only. A cursor
+    // with a price sort is a 400, never a silent page-1 repeat.
+    const sortRaw = isAgent ? singleParam(url, 'sort') : null;
+    const sort = sortRaw === null ? 'newest' : sortRaw;
+    if (!['newest', 'price_asc', 'price_desc'].includes(sort)) {
+      bad('sort_invalid');
+    }
+    const cursor = decodeFeedCursor(singleParam(url, 'cursor'));
+    if (cursor !== null && sort !== 'newest') bad('cursor_invalid');
+    // limit+1 proves has_more like backend _agent_search/discovery.
+    const fetched = await searchListings(
+      c.db, c, qParam(url), limit + 1, sort, cursor);
+    const hasMore = fetched.length > limit;
+    const rows = fetched.slice(0, limit);
+    const items = rows.map((r) => publicListing(c, r));
+    return json({
+      country_code: c.country, listings: items,
+      // Backend items/count/next_cursor/read_only (+sort/has_more on
+      // agent/search; has_more is the same real value on discovery).
+      items, count: items.length, read_only: true,
+      has_more: hasMore,
+      next_cursor: hasMore && rows.length && sort === 'newest'
+        ? feedCursor(rows[rows.length - 1] as Row) : null,
+      ...(isAgent ? { sort } : {}),
+    }, 200, publicCacheHeaders(c.country, c.explicit));
   }
   if (path === '/api/listings/discovery-preview') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
@@ -1528,8 +1744,41 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
     const bc = bodyCountries(body);
     if (bc.length && bc[0] !== c.country) return errorJson(400, 'country_conflict', 'country_conflict');
-    const rows = await searchListings(c.db, c, qValue(body.q), 10);
-    return jsonNoStore({ country_code: c.country, listings: rows.map((r) => publicListing(c, r)) });
+    // Backend ListingDiscoveryPreviewIn: an unpersisted draft profile,
+    // never a search. Field caps mirror the pydantic model; the
+    // native listings key answers only a legacy q search.
+    const text = (v: unknown, max: number): string => {
+      if (v === undefined || v === null) return '';
+      if (typeof v !== 'string' || v.length > max || hasBadChars(v)) {
+        return bad('body_invalid');
+      }
+      return v;
+    };
+    const fields = body.custom_fields === undefined ||
+      body.custom_fields === null ? {}
+      : isRow(body.custom_fields) ? body.custom_fields
+      : bad('body_invalid');
+    const images = body.images === undefined || body.images === null ? []
+      : Array.isArray(body.images) && body.images.length <= 30 &&
+        body.images.every((i) => typeof i === 'string' && i.length <= 2048)
+        ? body.images : bad('body_invalid');
+    const price = body.price === undefined || body.price === null ? null
+      : typeof body.price === 'number' && Number.isFinite(body.price) &&
+        Math.abs(body.price) <= 1e12 ? body.price : bad('body_invalid');
+    const profile = discoveryProfile({
+      title: text(body.title, 120), description: text(body.description, 4000),
+      category: text(body.category, 80), city: text(body.city, 120),
+      district: text(body.district, 120), price,
+      fields: fields as Row, hasImage: (images as unknown[]).length > 0,
+    });
+    const rows = body.q === undefined ? []
+      : await searchListings(c.db, c, qValue(body.q), 10);
+    return jsonNoStore({
+      country_code: c.country,
+      listings: rows.map((r) => publicListing(c, r)),
+      source_language: 'ar', available_languages: ['ar'], preview: true,
+      ...profile,
+    });
   }
   m = seg(/^\/api\/listings\/([^/]+)\/discovery-profile$/);
   if (m) {
@@ -1537,7 +1786,31 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!c.db) return dbNotConfigured();
     const r = await findListing(c.db, c, m[0]);
     if (!r) return notFoundPage();
-    return json({ listing: publicListing(c, r) }, 200, publicCacheHeaders(c.country, c.explicit));
+    // Backend profile over the real listing row; Workers stores no
+    // seo_localizations, so available_languages is honestly ['ar']
+    // (backend _listing_seo_languages always includes ar).
+    const media: unknown = await c.db.prepare(
+      "SELECT COUNT(*) AS n FROM media_assets WHERE listing_id = ? " +
+      "AND country_code = ? AND kind = 'image'",
+    ).bind(r.id, c.country).first().catch(() => null);
+    const attrs = isRow(r.attrs) ? r.attrs : {};
+    const minor = safeInt(r.price_minor, 0, 1000000000000);
+    const profile = discoveryProfile({
+      title: boundedStr(r.title, 500) ?? '',
+      description: boundedStr(r.description, 5000) ?? '',
+      category: boundedStr(r.category_slug, 120) ?? '',
+      city: boundedStr(r.city_name, 200) ?? '',
+      district: boundedStr(attrs.district, 120) ?? '',
+      price: minor === null ? null : minor / 100,
+      fields: attrs,
+      hasImage: isRow(media) &&
+        (safeInt(media.n, 0, 1000000) ?? 0) > 0,
+    });
+    return json({
+      listing: publicListing(c, r),
+      listing_id: m[0], source_language: 'ar',
+      available_languages: ['ar'], ...profile,
+    }, 200, publicCacheHeaders(c.country, c.explicit));
   }
   m = seg(/^\/api\/shares\/([^/]+)\/open$/);
   if (m) {
@@ -1601,7 +1874,58 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
         .map((r) => ({ category_key: r.category_key,
           listings: safeInt(r.listings, 0, 100000000) ?? 0,
           views: safeInt(r.views, 0, 1000000000) ?? 0 }));
-      return json({ country_code: c.country, heat }, 200, publicCacheHeaders(c.country, c.explicit));
+      const cityRaw = singleParam(url, 'city');
+      const city = cityRaw !== null && cityRaw.trim() &&
+        cityRaw.length <= 120 && !hasBadChars(cityRaw)
+        ? cityRaw.trim() : null;
+      if (cityRaw !== null && cityRaw.trim() && city === null) {
+        bad('city_invalid');
+      }
+      const cityId = slugParam(url, 'city_id');
+      if (path === '/api/market/heat/top') {
+        // Backend market_heat_top: gated categories only, omitted
+        // below the gate; gate shape is the top-route variant.
+        const limitRaw = singleParam(url, 'limit');
+        if (limitRaw !== null && !/^[1-9]\d{0,9}$/.test(limitRaw)) {
+          bad('limit_invalid');
+        }
+        const limit = Math.min(10, limitRaw === null ? 5 : Number(limitRaw));
+        const items: Row[] = [];
+        if (city !== null || cityId !== null) {
+          const cats = rowsOf(await c.db.prepare(
+            'SELECT slug FROM categories WHERE country_code = ? ' +
+            "AND slug != 'all' ORDER BY slug LIMIT 200",
+          ).bind(c.country).all<Row>().catch(() => ({ results: [] as Row[] })));
+          for (const row of cats) {
+            if (!slugOk(String(row.slug ?? ''))) continue;
+            const item = await heatFor(
+              c.db, c, String(row.slug), city, cityId);
+            if (item.available === true) items.push(item);
+          }
+          items.sort((a, b) =>
+            (Number(b.heat_index) || 0) - (Number(a.heat_index) || 0) ||
+            String(a.category).localeCompare(String(b.category)));
+        }
+        return json({
+          country_code: c.country, heat, city, city_id: cityId,
+          items: items.slice(0, limit),
+          gate: { min_distinct_users: HEAT_GATE.min_distinct_users,
+            window_days: HEAT_GATE.window_days },
+        }, 200, publicCacheHeaders(c.country, c.explicit));
+      }
+      // Backend market_heat needs category+city; without them the
+      // native heat list still answers (documented deviation from
+      // the backend 422) with honest unavailable parity keys.
+      if (cat === null || (city === null && cityId === null)) {
+        return json({
+          country_code: c.country, heat, category: cat, city,
+          city_id: cityId, available: false,
+          reason: 'category_and_city_required', gate: HEAT_GATE,
+        }, 200, publicCacheHeaders(c.country, c.explicit));
+      }
+      const gated = await heatFor(c.db, c, cat, city, cityId);
+      return json({ ...gated, heat },
+        200, publicCacheHeaders(c.country, c.explicit));
     }
     if (path === '/api/market/price-trend') {
       // Backend parity keys (server.py price_trend + reaudit_gaps
