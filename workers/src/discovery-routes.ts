@@ -1086,6 +1086,19 @@ function safeSiteUrl(env: Env, url: URL): string {
   return url.origin;
 }
 
+// Backend reaudit_gaps.share_pack parity keys (links/poster/qr_payload)
+// beside the native sharePack body. Text cleaning mirrors _clean_text
+// (whitespace collapse, then code-point slice); quoting mirrors
+// urllib quote(safe='') (encodeURIComponent leaves !'()* bare).
+function cleanShareText(value: unknown, limit: number): string {
+  return [...String(value ?? '').replace(/\s+/g, ' ').trim()]
+    .slice(0, limit).join('');
+}
+function pythonQuote(value: string): string {
+  return encodeURIComponent(value).replace(/[!\'()*]/g,
+    (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+}
+
 async function listingSharePack(request: Request, env: Env, url: URL, id: string): Promise<Response> {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
@@ -1094,8 +1107,27 @@ async function listingSharePack(request: Request, env: Env, url: URL, id: string
   if (!db) return dbNotConfigured();
   const row = await loadPublicListing(db, country, id);
   if (!row) return listingNotFound();
-  return json(sharePack({ siteUrl: safeSiteUrl(env, url), listing: row }), 200,
-    publicCacheHeaders(country, explicit));
+  const pack = sharePack({ siteUrl: safeSiteUrl(env, url), listing: row });
+  const packUrl = typeof pack.url === 'string' ? pack.url : '';
+  const priceText = typeof pack.price_text === 'string' ? pack.price_text : '';
+  const text = cleanShareText(`${row.title} ${priceText}`.trim(), 200);
+  const encodedUrl = pythonQuote(packUrl);
+  const encodedText = pythonQuote(text);
+  return json({
+    ...pack,
+    qr_payload: packUrl,
+    poster: {
+      title: cleanShareText(row.title, 120),
+      price_text: cleanShareText(priceText, 60),
+      url: packUrl,
+    },
+    links: {
+      whatsapp: `https://wa.me/?text=${encodedText}%20${encodedUrl}`,
+      telegram: `https://t.me/share/url?url=${encodedUrl}&text=${encodedText}`,
+      facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`,
+      x: `https://twitter.com/intent/tweet?text=${encodedText}&url=${encodedUrl}`,
+    },
+  }, 200, publicCacheHeaders(country, explicit));
 }
 
 async function listingNeighbors(request: Request, env: Env, url: URL, id: string): Promise<Response> {
@@ -1141,6 +1173,230 @@ async function listingNeighbors(request: Request, env: Env, url: URL, id: string
     related: publicItems(relatedResult, country, 12, id),
     country_code: country, category_id: current.category_id, city_id: current.city_id,
   }, 200, publicCacheHeaders(country, explicit));
+}
+
+// --- Valuation statistics ---------------------------------------------------
+// Backend valuation is deterministic comparable statistics, not AI
+// (server.py _valuation_payload 7143): widening scopes
+// city+subcategory -> country+subcategory (or city+category when no
+// subcategory) -> country+category, estimate and days widening
+// independently, each stopping at the first scope clearing its
+// 8-sample honesty gate (decision_numbers.py 500/518), per-seller cap
+// 3 (_cap_per_seller 7125), newest 500 rows per scope. D1 mapping:
+// category_id is the single category column (a subcategory is a
+// categories row whose parent_id is the top category; the
+// country_category scope covers the top row plus its children),
+// price_minor/100 is the major-unit price (backend price > 1 major
+// becomes price_minor > 100, ceiling 1e12 major), price_type
+// fixed/negotiable is the no-free/on-request/auction law, and the
+// sold scope swaps active+expiry for status='sold' + sold_at +
+// renewed_at IS NULL (backend republish exclusion; D1 has no
+// republish_count). Deviations: no is_demo/banned-seller exclusion
+// (the Workers public predicate has neither; is_demo is not in every
+// DB), configured/reason stay the native AI-provider keys while
+// estimate_reason/expected_days_reason carry the backend values.
+interface ValuationTarget {
+  categoryId: string | null;
+  subcategoryId: string | null;
+  cityId: string | null;
+  cityPresent: boolean;
+  excludeId: string | null;
+  subjectPrice: number | null;
+}
+interface CategoryRow { id: string; slug: string; parent_id: string | null }
+
+function roundHalfEven(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  const scaled = value * factor;
+  const floor = Math.floor(scaled);
+  const diff = scaled - floor;
+  const rounded = diff > 0.5 + 1e-9 ? floor + 1
+    : diff < 0.5 - 1e-9 ? floor
+    : floor % 2 === 0 ? floor : floor + 1;
+  return rounded / factor;
+}
+function quantileOf(sorted: number[], q: number): number {
+  const idx = Math.min(sorted.length - 1,
+    Math.max(0, roundHalfEven(q * (sorted.length - 1), 0)));
+  return sorted[idx]!;
+}
+function capPerSeller<T extends Record<string, unknown>>(rows: T[]): T[] {
+  const seen = new Map<string, number>();
+  const out: T[] = [];
+  for (const row of rows) {
+    const seller = row.seller_id;
+    if (typeof seller === 'string' && seller !== '') {
+      const count = seen.get(seller) ?? 0;
+      if (count >= 3) continue;
+      seen.set(seller, count + 1);
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+async function categoryRow(
+  db: D1Database, country: string, column: 'id' | 'slug', value: string,
+): Promise<CategoryRow | null> {
+  const row = firstRow(await db.prepare(
+    `SELECT id, slug, parent_id, country_code FROM categories ` +
+    `WHERE ${column} = ? AND country_code = ? AND is_active = 1`,
+  ).bind(value, country).first());
+  if (row === undefined) fail(500, 'internal_error');
+  if (!row) return null;
+  if (!cleanId(row.id) || row.country_code !== country ||
+      typeof row.slug !== 'string' || !SLUG_RE.test(row.slug) ||
+      !(row.parent_id === null || cleanId(row.parent_id))) {
+    fail(500, 'internal_error');
+  }
+  return { id: row.id, slug: row.slug, parent_id: row.parent_id };
+}
+
+async function valuationBody(
+  db: D1Database | null, country: string, currency: string | null,
+  listingId: string | null, target: ValuationTarget,
+): Promise<Record<string, unknown>> {
+  const base = aiValuationBody(country, currency, listingId);
+  let estimate: Record<string, unknown> | null = null;
+  let position: Record<string, unknown> | null = null;
+  let days: Record<string, unknown> | null = null;
+  let estimateSamples = 0;
+  let daysSamples = 0;
+  if (db && currency && (target.categoryId || target.subcategoryId)) {
+    const now = Date.now();
+    const scopes: { name: string; sub: boolean; city: boolean }[] = [];
+    if (target.subcategoryId && target.cityPresent) {
+      scopes.push({ name: 'city_subcategory', sub: true, city: true });
+    }
+    if (target.subcategoryId) {
+      scopes.push({ name: 'country_subcategory', sub: true, city: false });
+    } else if (target.cityPresent) {
+      scopes.push({ name: 'city_category', sub: false, city: true });
+    }
+    scopes.push({ name: 'country_category', sub: false, city: false });
+    const scopeWhere = (scope: { sub: boolean; city: boolean }) => {
+      const clauses: string[] = [];
+      const binds: unknown[] = [];
+      if (scope.sub) {
+        clauses.push('l.category_id = ?');
+        binds.push(target.subcategoryId);
+      } else {
+        clauses.push(
+          'l.category_id IN (SELECT id FROM categories ' +
+          'WHERE country_code = ? AND (id = ? OR parent_id = ?))');
+        binds.push(country, target.categoryId, target.categoryId);
+      }
+      if (scope.city) {
+        clauses.push('l.city_id = ?');
+        binds.push(target.cityId);
+      }
+      if (target.excludeId) {
+        clauses.push('l.id <> ?');
+        binds.push(target.excludeId);
+      }
+      return { sql: clauses.length ? ' AND ' + clauses.join(' AND ') : '', binds };
+    };
+    for (const scope of scopes) {
+      if (scope.city && !target.cityId) continue;
+      const where = scopeWhere(scope);
+      const rows = rowsOf(await db.prepare(
+        'SELECT l.seller_id, l.price_minor FROM listings l ' +
+        "WHERE l.country_code = ? AND l.status = 'active' " +
+        'AND l.deleted_at IS NULL ' +
+        'AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+        'AND l.price_minor > 100 AND l.price_minor <= 100000000000000 ' +
+        'AND l.currency_code = ? ' +
+        "AND l.price_type IN ('fixed', 'negotiable')" + where.sql +
+        ' ORDER BY l.created_at DESC, l.id DESC LIMIT 500',
+      ).bind(country, now, currency, ...where.binds).all(), 500);
+      for (const row of rows) {
+        if (!cleanId(row.seller_id) ||
+            !cleanInt(row.price_minor, 101, 100000000000000)) {
+          fail(500, 'internal_error');
+        }
+      }
+      const prices = capPerSeller(rows)
+        .map((row) => (row.price_minor as number) / 100)
+        .sort((a, b) => a - b);
+      estimateSamples = Math.max(estimateSamples, prices.length);
+      if (prices.length < 8) continue;
+      estimate = {
+        median: roundHalfEven(quantileOf(prices, 0.5), 2),
+        p25: roundHalfEven(quantileOf(prices, 0.25), 2),
+        p75: roundHalfEven(quantileOf(prices, 0.75), 2),
+        samples: prices.length,
+        scope: scope.name,
+        confidence: prices.length >= 50 ? 'high'
+          : prices.length >= 20 ? 'medium' : 'low',
+      };
+      const subject = target.subjectPrice;
+      if (subject !== null && subject > 0) {
+        const below = prices.filter((p) => p < subject).length;
+        const equal = prices.filter((p) => p === subject).length;
+        const percentile = roundHalfEven(
+          100 * (below + 0.5 * equal) / prices.length, 1);
+        position = {
+          price: subject,
+          percentile,
+          band: percentile <= 25 ? 'deal' : percentile <= 75 ? 'fair' : 'high',
+          median: quantileOf(prices, 0.5),
+          p25: quantileOf(prices, 0.25),
+          p75: quantileOf(prices, 0.75),
+          min: prices[0],
+          max: prices[prices.length - 1],
+          samples: prices.length,
+          scope: scope.name,
+        };
+      }
+      break;
+    }
+    for (const scope of scopes) {
+      if (scope.city && !target.cityId) continue;
+      const where = scopeWhere(scope);
+      const rows = rowsOf(await db.prepare(
+        'SELECT l.seller_id, l.created_at, l.sold_at FROM listings l ' +
+        "WHERE l.country_code = ? AND l.status = 'sold' " +
+        'AND l.deleted_at IS NULL AND l.sold_at IS NOT NULL ' +
+        'AND l.sold_at <= ? AND l.renewed_at IS NULL ' +
+        'AND l.price_minor > 100 AND l.price_minor <= 100000000000000 ' +
+        'AND l.currency_code = ? ' +
+        "AND l.price_type IN ('fixed', 'negotiable')" + where.sql +
+        ' ORDER BY l.sold_at DESC, l.id DESC LIMIT 500',
+      ).bind(country, now + 3600000, currency, ...where.binds).all(), 500);
+      const durations: number[] = [];
+      for (const row of capPerSeller(rows)) {
+        if (!cleanTs(row.created_at) || !cleanTs(row.sold_at)) continue;
+        const duration = ((row.sold_at as number) -
+          (row.created_at as number)) / 86400000;
+        if (duration >= 0 && duration <= 3650) durations.push(duration);
+      }
+      durations.sort((a, b) => a - b);
+      daysSamples = Math.max(daysSamples, durations.length);
+      if (durations.length < 8) continue;
+      const median = quantileOf(durations, 0.5);
+      days = {
+        median_days: roundHalfEven(median, 1),
+        p25_days: roundHalfEven(quantileOf(durations, 0.25), 1),
+        p75_days: roundHalfEven(quantileOf(durations, 0.75), 1),
+        samples: durations.length,
+        scope: scope.name,
+        band: median <= 14 ? 'fast' : median <= 45 ? 'typical' : 'slow',
+      };
+      break;
+    }
+  }
+  return {
+    ...base,
+    estimate,
+    estimate_reason: estimate ? null : 'insufficient_samples',
+    estimate_samples: estimateSamples,
+    expected_days_to_sell: days,
+    expected_days_reason: days ? null : 'insufficient_samples',
+    expected_days_samples: daysSamples,
+    position,
+    sample_size: estimateSamples,
+    confidence: estimate ? estimate.confidence : null,
+  };
 }
 
 // --- Honest AI helpers -----------------------------------------------------
@@ -1205,7 +1461,83 @@ async function aiHelper(
   }
   const currency = db ? await currencyFor(db, country) : null;
   if (kind === 'price') return jsonNoStore(aiPriceSuggestBody(country, currency));
-  if (kind === 'valuation') return jsonNoStore(aiValuationBody(country, currency, listingId));
+  if (kind === 'valuation') {
+    // Backend valuation() echo (server.py 7278): category/subcategory/
+    // city beside the estimate. Id inputs resolve to their slug;
+    // legacy slug labels resolve in-country when they exist and are
+    // otherwise echoed as supplied with zero identified comparables
+    // (backend 422s an unknown category; the Workers helper has
+    // always accepted legacy labels, so that stays a deviation).
+    const value = valid.value;
+    const label = (key: string): string | null =>
+      typeof value[key] === 'string' && value[key] !== ''
+        ? value[key] as string : null;
+    let category: CategoryRow | null = null;
+    let subcategory: CategoryRow | null = null;
+    let cityId: string | null = label('city_id');
+    let cityEcho: string | null = label('city');
+    if (db) {
+      const categoryKey = label('category_id') ?? label('category');
+      if (categoryKey) {
+        category = await categoryRow(db, country,
+          label('category_id') ? 'id' : 'slug',
+          label('category_id') ? categoryKey : categoryKey.toLowerCase());
+      }
+      const subcategoryKey = label('subcategory_id') ?? label('subcategory');
+      if (subcategoryKey) {
+        subcategory = await categoryRow(db, country,
+          label('subcategory_id') ? 'id' : 'slug',
+          label('subcategory_id')
+            ? subcategoryKey : subcategoryKey.toLowerCase());
+      }
+      if (!category && subcategory?.parent_id) {
+        category = await categoryRow(db, country, 'id', subcategory.parent_id);
+      }
+      if (category?.parent_id && !subcategory) {
+        subcategory = category;
+        category = await categoryRow(db, country, 'id', category.parent_id);
+      }
+      if (subcategory && category && subcategory.parent_id !== category.id) {
+        return errorJson(400, 'subcategory_invalid', 'subcategory_invalid');
+      }
+      if (cityId) {
+        const row = firstRow(await db.prepare(
+          'SELECT id, slug, country_code FROM locations ' +
+          'WHERE id = ? AND country_code = ? AND is_active = 1',
+        ).bind(cityId, country).first());
+        if (row === undefined) return internalError();
+        if (row && typeof row.slug === 'string' && SLUG_RE.test(row.slug)) {
+          cityEcho = cityEcho ?? row.slug;
+        }
+      } else if (cityEcho) {
+        const row = firstRow(await db.prepare(
+          'SELECT id, slug, country_code FROM locations ' +
+          'WHERE country_code = ? AND is_active = 1 ' +
+          'AND (slug = ? OR name_ar = ?) LIMIT 1',
+        ).bind(country, cityEcho.toLowerCase(), cityEcho).first());
+        if (row === undefined) return internalError();
+        if (row && cleanId(row.id) && row.country_code === country) {
+          cityId = row.id;
+        }
+      }
+    }
+    const body = await valuationBody(db, country, currency, listingId, {
+      categoryId: category && !category.parent_id ? category.id : null,
+      subcategoryId: subcategory?.id ?? null,
+      cityId,
+      cityPresent: cityId !== null || cityEcho !== null,
+      excludeId: listingId,
+      subjectPrice: typeof value.price === 'number' && value.price > 0
+        ? value.price : null,
+    });
+    return jsonNoStore({
+      ...body,
+      category: category?.slug ?? label('category') ?? label('category_id'),
+      subcategory: subcategory?.slug ?? label('subcategory') ??
+        label('subcategory_id'),
+      city: cityEcho ?? cityId,
+    });
+  }
   return jsonNoStore(aiDescriptionBody(country));
 }
 
@@ -1217,7 +1549,33 @@ async function listingValuation(request: Request, env: Env, url: URL, id: string
   if (!db) return dbNotConfigured();
   const row = await loadPublicListing(db, country, id);
   if (!row) return listingNotFound();
-  return jsonNoStore(aiValuationBody(country, row.currency_code, id));
+  // Subject category/city/price from the public row itself; the
+  // subject price only enters the position when it is a real local
+  // asking price (backend _subject_price_comparable 6949).
+  let categoryId: string | null = null;
+  let subcategoryId: string | null = null;
+  if (cleanId(row.category_id)) {
+    const category = await categoryRow(db, country, 'id', row.category_id);
+    if (category?.parent_id) {
+      subcategoryId = category.id;
+      categoryId = category.parent_id;
+    } else {
+      categoryId = row.category_id;
+    }
+  }
+  const currency = await currencyFor(db, country);
+  const subjectPrice = cleanInt(row.price_minor, 101, 100000000000000) &&
+      row.currency_code === currency &&
+      (row.price_type === 'fixed' || row.price_type === 'negotiable')
+    ? (row.price_minor as number) / 100 : null;
+  return jsonNoStore(await valuationBody(db, country, currency ?? row.currency_code, id, {
+    categoryId,
+    subcategoryId,
+    cityId: cleanId(row.city_id) ? row.city_id : null,
+    cityPresent: cleanId(row.city_id),
+    excludeId: id,
+    subjectPrice,
+  }));
 }
 
 // --- Router ------------------------------------------------------------------
