@@ -1414,7 +1414,13 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
     if (pathname === '/api/notifications/read-all') {
       const res: unknown = await db.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND country_code = ? AND read_at IS NULL')
         .bind(Date.now(), user.id, country).run();
-      return jsonNoStore({ ok: true, updated: changesOf(res) });
+      // Backend mark_all_read parity: matched = unread rows the update
+      // targeted, modified = rows changed; in D1 both are the real
+      // changes count of this single UPDATE (read_at was NULL on every
+      // matched row, so every match is modified).
+      const changed = changesOf(res);
+      return jsonNoStore({ ok: true, updated: changed, success: true,
+        matched: changed, modified: changed });
     }
     if (isNotifRead) {
       const res: unknown = await db.prepare('UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ? AND user_id = ? AND country_code = ?')
@@ -1440,7 +1446,12 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
             created_at: r.created_at,
           })).slice(0, 100)
         : [];
-      return jsonNoStore({ items, intents: items, count: items.length });
+      // Backend inbox_intents parity key. Deviation: backend classifies
+      // conversations by keyword (basis 'keyword_classification');
+      // Workers serves stored inbox_intents rows, so the honest basis
+      // names that source instead of claiming a classification.
+      return jsonNoStore({ items, intents: items, count: items.length,
+        basis: 'stored_intents' });
     }
     if (pathname === '/api/notification-mutes') {
       if (method === 'GET') {
@@ -1453,7 +1464,10 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
             .map((r) => ({ scope: r.scope, target_id: r.target_id, created_at: r.created_at }))
             .slice(0, 500)
           : [];
-        return jsonNoStore({ items, mutes: items });
+        // Backend list_notification_mutes parity: total = len(items)
+        // after the same 500 cap, country_code = active country.
+        return jsonNoStore({ items, mutes: items, total: items.length,
+          country_code: country });
       }
       const scope = typeof body!.scope === 'string' && MUTE_SCOPES.includes(body!.scope)
         ? body!.scope : null;
@@ -1471,9 +1485,12 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
         const muted = isPlainObject(row) && row.scope === scope && row.target_id === target;
         return jsonNoStore({ muted, scope, target_id: target });
       }
-      await db.prepare('DELETE FROM notification_mutes WHERE user_id = ? AND country_code = ? AND scope = ? AND target_id = ?')
+      const res: unknown = await db.prepare('DELETE FROM notification_mutes WHERE user_id = ? AND country_code = ? AND scope = ? AND target_id = ?')
         .bind(user.id, country, scope, target).run();
-      return jsonNoStore({ ok: true, muted: false });
+      // Backend delete_notification_mute parity: deleted = a row was
+      // actually removed (idempotent unmute stays ok with false).
+      return jsonNoStore({ ok: true, muted: false, scope, target_id: target,
+        deleted: changesOf(res) > 0 });
     }
     if (pathname === '/api/push/preferences') {
       if (method === 'GET') {
@@ -1674,14 +1691,54 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
         (typeof env.GEMINI_API_KEY === 'string' && env.GEMINI_API_KEY) ||
         (typeof env.EMERGENT_LLM_KEY === 'string' && env.EMERGENT_LLM_KEY));
       // Honest: no invented copy. Built-in template keys are the suggestion pool.
-      return jsonNoStore({ configured, suggestions: configured ? [] : Object.keys(BUILTIN_TEMPLATES), locales: LOCALES });
+      // Backend ai_suggest_notifications parity key. Workers never calls
+      // the LLM here, so a configured key reports 'configured_not_run'
+      // rather than the backend 'ok'/'timeout'/'failed' outcomes.
+      return jsonNoStore({ configured, suggestions: configured ? [] : Object.keys(BUILTIN_TEMPLATES), locales: LOCALES,
+        status: configured ? 'configured_not_run' : 'not_configured' });
     }
     if (pathname === '/api/admin/notifications/audience-preview') {
       const segment = segmentFromBody(body!);
       if (!segment) return bad('segment_invalid');
       const ids = await audience(db, country, segment, BROADCAST_MAX_AUDIENCE + 1);
       if (!Array.isArray(ids)) return ids.error;
-      return jsonNoStore({ country_code: country, audience: Math.min(ids.length, BROADCAST_MAX_AUDIENCE), capped: ids.length > BROADCAST_MAX_AUDIENCE, chunk_size: BROADCAST_CHUNK_SIZE, max_audience: BROADCAST_MAX_AUDIENCE });
+      // Backend admin_audience_preview parity keys, computed over the
+      // same capped audience the native keys report: skipped_optout =
+      // audience members whose stored prefs turn broadcasts off
+      // (notification_engine.opted_out broadcasts rule, Workers store:
+      // categories_json broadcasts/broadcast false; malformed or
+      // oversize prefs JSON is not proof of opt-out, matching
+      // boolMapFromJson), will_receive = audience - skipped_optout,
+      // by_country over the kept set (country-scoped, so at most this
+      // country), push_devices = live push_subscriptions of kept users.
+      const w = segmentWhere(segment, country);
+      if ('error' in w) return w.error;
+      const audSql = `SELECT u.id AS id FROM users u WHERE ${w.sql} ORDER BY u.created_at, u.id LIMIT ?`;
+      const opted = `(p.categories_json IS NOT NULL AND length(p.categories_json) <= 16384
+        AND json_valid(p.categories_json)
+        AND (json_extract(p.categories_json, '$.broadcasts') = 0
+          OR json_extract(p.categories_json, '$.broadcast') = 0))`;
+      const agg: unknown = await db.prepare(
+        `SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN ${opted} THEN 1 ELSE 0 END), 0) AS skipped
+         FROM (${audSql}) a LEFT JOIN notification_preferences p ON p.user_id = a.id`,
+      ).bind(...w.binds, BROADCAST_MAX_AUDIENCE).first<Row>();
+      if (!isPlainObject(agg) || safeInt(agg.total) === null || safeInt(agg.skipped) === null) {
+        return internalError();
+      }
+      const audienceCount = Math.min(ids.length, BROADCAST_MAX_AUDIENCE);
+      const skippedOptout = Math.min(countDisplay(agg.skipped), audienceCount);
+      const willReceive = audienceCount - skippedOptout;
+      const dev: unknown = await db.prepare(
+        `SELECT COUNT(*) AS n FROM push_subscriptions s
+         JOIN (${audSql}) a ON a.id = s.user_id
+         LEFT JOIN notification_preferences p ON p.user_id = a.id
+         WHERE s.country_code = ? AND s.revoked_at IS NULL AND COALESCE(${opted}, 0) = 0`,
+      ).bind(...w.binds, BROADCAST_MAX_AUDIENCE, country).first<Row>();
+      if (!isPlainObject(dev) || safeInt(dev.n) === null) return internalError();
+      return jsonNoStore({ country_code: country, audience: audienceCount, capped: ids.length > BROADCAST_MAX_AUDIENCE, chunk_size: BROADCAST_CHUNK_SIZE, max_audience: BROADCAST_MAX_AUDIENCE,
+        will_receive: willReceive, skipped_optout: skippedOptout,
+        by_country: willReceive > 0 ? { [country]: willReceive } : {},
+        push_devices: countDisplay(dev.n) });
     }
     if (pathname === '/api/admin/notifications/broadcast') {
       const title = freeText(body!.title, 200);
@@ -1731,7 +1788,26 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
         dedupeKey: `admin-test:${country}:${targetId}:${Math.floor(Date.now() / 60_000)}:${isDigest ? 'd' : 't'}`,
       });
       await audit(db, country, ctx.actor.user.id, isDigest ? 'notifications.digest_test' : 'notifications.test', targetId, { status: r.status });
-      return jsonNoStore({ ok: r.status === 'sent', status: r.status, id: r.id });
+      // Backend admin_notification_test / admin_test_digest parity keys:
+      // sent mirrors the real notify outcome (backend test always
+      // inserts; Workers prefs/caps can skip, reported honestly),
+      // notification_id is the inbox row id, push is the real
+      // notification_deliveries ledger for that row (non-inbox
+      // channels grouped by channel/status), never an invented result.
+      const pushRows: unknown = r.id === null ? null : await db.prepare(
+        "SELECT channel, status, COUNT(*) AS n FROM notification_deliveries WHERE notification_id = ? AND channel <> 'inbox' GROUP BY channel, status ORDER BY channel, status",
+      ).bind(r.id).all<Row>();
+      const deliveries = isPlainObject(pushRows) && Array.isArray(pushRows.results)
+        ? pushRows.results.filter((x): x is Row => isPlainObject(x) &&
+            cleanToken(x.channel, 40) !== null && cleanToken(x.status, 40) !== null)
+          .map((x) => ({ channel: x.channel, status: x.status, n: countDisplay(x.n) }))
+        : [];
+      const push: Row = { deliveries };
+      for (const d of deliveries) {
+        push[d.status as string] = countDisplay(push[d.status as string]) + (d.n as number);
+      }
+      return jsonNoStore({ ok: r.status === 'sent', status: r.status, id: r.id,
+        sent: r.status === 'sent', notification_id: r.id, push });
     }
     if (pathname === '/api/admin/notifications/templates') {
       if (method === 'GET') {
@@ -1740,7 +1816,17 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
           ? rows.results.map((r) => templateView(r, country))
             .filter((x): x is Row => x !== null).slice(0, 500)
           : [];
-        return jsonNoStore({ items, builtin: BUILTIN_TEMPLATES, locales: LOCALES, country_code: country });
+        // Backend list_notification_templates parity key: templates =
+        // builtin pool + stored rows. Deviation: the Workers builtin
+        // pool is the key/locale template table (native builtin key),
+        // not the backend admin broadcast-template documents, so each
+        // builtin entry carries its real key + locale texts.
+        const templates = [
+          ...Object.entries(BUILTIN_TEMPLATES)
+            .map(([key, locales]) => ({ key, builtin: true, locales })),
+          ...items,
+        ];
+        return jsonNoStore({ items, builtin: BUILTIN_TEMPLATES, locales: LOCALES, country_code: country, templates });
       }
       const key = cleanToken(body!.key, 100);
       const locale = typeof body!.locale === 'string' &&
