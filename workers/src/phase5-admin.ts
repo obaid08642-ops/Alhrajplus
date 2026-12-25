@@ -175,6 +175,7 @@ function decimalParam(url: URL, name: string): number | null | 'invalid' {
 function paging(url: URL): { limit: number; offset: number } | { error: Response } {
   const rawLimit = decimalParam(url, 'limit');
   const rawOffset = decimalParam(url, 'offset');
+  const rawSkip = decimalParam(url, 'skip');
   const rawPage = decimalParam(url, 'page');
   let limit = 50;
   let offset = 0;
@@ -185,6 +186,9 @@ function paging(url: URL): { limit: number; offset: number } | { error: Response
   if (rawOffset !== null) {
     if (rawOffset === 'invalid' || rawOffset > 100_000) return { error: bad('offset_invalid') };
     offset = rawOffset;
+  } else if (rawSkip !== null) {
+    if (rawSkip === 'invalid' || rawSkip > 100_000) return { error: bad('skip_invalid') };
+    offset = rawSkip;
   } else if (rawPage !== null) {
     if (rawPage === 'invalid' || rawPage < 1 || rawPage > 10_000) return { error: bad('page_invalid') };
     offset = (rawPage - 1) * limit;
@@ -298,15 +302,20 @@ async function tableExists(db: D1Database, name: string): Promise<boolean> {
   return isPlainObj(row) && row.name === name;
 }
 async function listRows(
-  ctx: Ctx, url: URL, sql: string, binds: unknown[],
+  ctx: Ctx, url: URL, sql: string, binds: unknown[], extra: Row = {},
 ): Promise<Response> {
   const page = paging(url);
   if ('error' in page) return page.error;
   const { results } = await ctx.db.prepare(`${sql} LIMIT ? OFFSET ?`)
     .bind(...binds, page.limit, page.offset).all<Row>();
+  const total = await count(ctx.db,
+    `SELECT COUNT(*) n FROM (${sql})`, ...binds);
   return jsonNoStore({
     items: safeRows(results, ctx.country), country: ctx.country,
-    limit: page.limit, offset: page.offset,
+    country_code: ctx.country,
+    limit: page.limit, offset: page.offset, skip: page.offset,
+    total, has_more: page.offset + results.length < total,
+    ...extra,
   });
 }
 
@@ -1806,10 +1815,19 @@ async function verificationPut(
 async function teamRoute(ctx: Ctx, request: Request, url: URL, uid: string | null, grantByEmail: boolean): Promise<Response> {
   const method = request.method.toUpperCase();
   if (method === 'GET' && uid === null && !grantByEmail) {
+    const { results: adminRows } = await ctx.db.prepare(
+      'SELECT id, country_code, display_name, role, status, last_seen_at, created_at FROM users ' +
+      "WHERE country_code = ? AND role = 'admin' AND deleted_at IS NULL " +
+      'ORDER BY created_at ASC LIMIT 200',
+    ).bind(ctx.country).all<Row>();
+    const adminCount = await count(ctx.db,
+      "SELECT COUNT(*) n FROM users WHERE country_code = ? AND role = 'admin' AND deleted_at IS NULL",
+      ctx.country);
     return listRows(ctx, url,
       "SELECT id, country_code, display_name, role, status, last_seen_at, created_at FROM users " +
       "WHERE country_code = ? AND role IN ('moderator','admin') AND deleted_at IS NULL ORDER BY role ASC, created_at ASC",
-      [ctx.country]);
+      [ctx.country],
+      { admins: safeRows(adminRows, ctx.country), count: adminCount });
   }
   if (method !== 'POST') return methodNotAllowed(uid === null && !grantByEmail ? ['GET', 'POST'] : ['POST']);
   const body = await readBody(request);
@@ -1833,6 +1851,10 @@ async function teamRoute(ctx: Ctx, request: Request, url: URL, uid: string | nul
   if (!targetId) return bad('user_required');
   const user = await loadScopedUser(ctx, targetId);
   if (!user) return notFoundRow('user_not_found');
+  if (user.role === role) {
+    return jsonNoStore({ id: targetId, role, success: true,
+      user_id: targetId, changed: false });
+  }
   if (targetId === ctx.actor.user.id && role !== 'admin') return bad('cannot_demote_self');
   if (user.role === 'admin' && role !== 'admin') {
     const admins = await count(ctx.db,
@@ -1844,7 +1866,8 @@ async function teamRoute(ctx: Ctx, request: Request, url: URL, uid: string | nul
     .bind(role, Date.now(), targetId, ctx.country).run();
   await audit(ctx, 'admin.team.role', 'user', targetId,
     str(body.reason, 500) ?? 'admin.team.role', { from: user.role, to: role });
-  return jsonNoStore({ id: targetId, role });
+  return jsonNoStore({ id: targetId, role, success: true,
+    user_id: targetId, changed: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -1879,13 +1902,17 @@ async function adminListings(ctx: Ctx, url: URL, pendingOnly: boolean): Promise<
     sql += " AND title_norm LIKE ? ESCAPE '\\'";
     binds.push(`%${escapeLike(normText(q))}%`);
   }
+  const total = await count(ctx.db,
+    `SELECT COUNT(*) n FROM (${sql})`, ...binds);
   sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
   const { results } = await ctx.db.prepare(sql).bind(...binds, page.limit, page.offset).all<Row>();
   return jsonNoStore({
     items: safeRows(results, ctx.country).filter((r) =>
       cleanId(r.id) !== null && cleanId(r.seller_id) !== null &&
       boundedStr(r.title, 500) && boundedStr(r.status, 32)),
-    country: ctx.country, limit: page.limit, offset: page.offset,
+    country: ctx.country, country_code: ctx.country,
+    limit: page.limit, offset: page.offset, skip: page.offset,
+    total, has_more: page.offset + results.length < total,
   });
 }
 
@@ -2466,10 +2493,19 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
 async function fraudAlerts(ctx: Ctx, url: URL): Promise<Response> {
   const page = paging(url);
   if ('error' in page) return page.error;
+  const rawMinScore = decimalParam(url, 'min_score');
+  if (rawMinScore === 'invalid' ||
+      (rawMinScore !== null && rawMinScore > 100)) {
+    return bad('min_score_invalid');
+  }
+  const minScore = rawMinScore ? Math.max(1, rawMinScore) : 25;
   const { results: stored } = await ctx.db.prepare(
     'SELECT id, country_code, user_id, kind, severity, score, status, created_at FROM fraud_alerts ' +
-    'WHERE country_code = ? ORDER BY created_at DESC LIMIT ? OFFSET ?',
-  ).bind(ctx.country, page.limit, page.offset).all<Row>();
+    'WHERE country_code = ? AND score >= ? ORDER BY created_at DESC LIMIT ? OFFSET ?',
+  ).bind(ctx.country, minScore, page.limit, page.offset).all<Row>();
+  const total = await count(ctx.db,
+    'SELECT COUNT(*) n FROM fraud_alerts WHERE country_code = ? AND score >= ?',
+    ctx.country, minScore);
   // Derived signals (advisory only — a human decides; nothing auto-bans).
   const { results: derived } = await ctx.db.prepare(
     "SELECT target_id AS user_id, COUNT(*) AS open_reports FROM reports " +
@@ -2477,7 +2513,10 @@ async function fraudAlerts(ctx: Ctx, url: URL): Promise<Response> {
     'GROUP BY target_id HAVING COUNT(*) >= 3 ORDER BY open_reports DESC LIMIT 50',
   ).bind(ctx.country).all<Row>();
   return jsonNoStore({
-    country: ctx.country, limit: page.limit, offset: page.offset,
+    country: ctx.country, country_code: ctx.country,
+    limit: page.limit, offset: page.offset, skip: page.offset,
+    total, min_score: minScore,
+    has_more: page.offset + stored.length < total,
     items: safeRows(stored, ctx.country).map((r) => ({ ...r, source: 'stored' })),
     derived_signals: safeRows(derived).filter((r) =>
       cleanId(r.user_id) !== null && typeof r.open_reports === 'number')
@@ -2499,9 +2538,16 @@ async function appealsList(ctx: Ctx, url: URL, kind: string): Promise<Response> 
     if (!['pending', 'approved', 'rejected'].includes(status)) return bad('status_invalid');
     sql += ' AND status = ?'; binds.push(status);
   }
+  const total = await count(ctx.db,
+    `SELECT COUNT(*) n FROM (${sql})`, ...binds);
   sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
   const { results } = await ctx.db.prepare(sql).bind(...binds, page.limit, page.offset).all<Row>();
-  return jsonNoStore({ items: safeRows(results, ctx.country), country: ctx.country, limit: page.limit, offset: page.offset });
+  return jsonNoStore({
+    items: safeRows(results, ctx.country), country: ctx.country,
+    country_code: ctx.country, limit: page.limit, offset: page.offset,
+    skip: page.offset, total,
+    has_more: page.offset + results.length < total,
+  });
 }
 
 async function appealDecide(
@@ -3676,10 +3722,16 @@ async function handlePhase5AdminRouteInner(
   if (get && p === 'ai/usage-report') return aiUsage(ctx, env, url);
   if (get && p === 'fraud/alerts') return fraudAlerts(ctx, url);
   if (get && p === 'licence-verifications') {
-    return listRows(ctx, url,
-      "SELECT id, country_code, user_id, kind, status, badge_visible, reviewer_id, reason, created_at, updated_at " +
-      "FROM verification_reviews WHERE country_code = ? AND kind = 'licence' ORDER BY updated_at DESC",
-      [ctx.country]);
+    const status = url.searchParams.get('status') ?? 'all';
+    if (!['pending', 'approved', 'rejected', 'all'].includes(status)) {
+      return bad('status_invalid');
+    }
+    const binds: unknown[] = [ctx.country];
+    let sql = 'SELECT id, country_code, user_id, kind, status, badge_visible, reviewer_id, reason, created_at, updated_at ' +
+      "FROM verification_reviews WHERE country_code = ? AND kind = 'licence'";
+    if (status !== 'all') { sql += ' AND status = ?'; binds.push(status); }
+    sql += ' ORDER BY updated_at DESC';
+    return listRows(ctx, url, sql, binds, { status });
   }
   if (get && p === 'meetup-stake-disputes') {
     return listRows(ctx, url,
