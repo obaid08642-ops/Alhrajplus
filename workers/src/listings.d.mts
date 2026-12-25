@@ -163,6 +163,32 @@ export interface PublicListing {
   seller_type: string | null;
   listing_format: string;
   listing_mode: string;
+  barter: Record<string, unknown> | null;
+  rental_terms: Record<string, unknown> | null;
+  short_video: Record<string, unknown> | null;
+  defects_declaration: Record<string, unknown> | null;
+  defects_declared_at: string | null;
+  disclosure: {
+    required: boolean;
+    status: string;
+    items: Array<{ code: string | null; note: string }>;
+    declared_by_seller: boolean;
+    verified: boolean;
+    declared_at: string | null;
+  };
+  disclosure_incomplete: boolean;
+  re_license: {
+    number: string;
+    type: string;
+    country_code: string;
+    verified: boolean;
+    source: string;
+    label_ar: string;
+    label_en: string;
+  } | null;
+  auction_end_at: string | null;
+  seller_type_declared_trader: boolean;
+  seo_available_languages: string[];
 }
 export declare function publicListing(row: ListingDbRow): PublicListing;
 export declare const CONTACT_ATTR_KEYS: readonly string[];

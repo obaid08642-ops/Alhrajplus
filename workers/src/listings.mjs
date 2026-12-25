@@ -542,5 +542,150 @@ export function publicListing(row) {
     listing_format: format ??
       (get('price_type') === 'auction' ? 'auction' : 'standard'),
     listing_mode: mode ?? 'standard',
+    ...legacyDetailKeys(row, attrs),
+  };
+}
+
+// Listing-detail legacy keys derivable from the stored row + attrs
+// alone (matrix 2026-12-25: detail/by-slug still missed 24 snapshot
+// keys/route after the 21 aliases above). Every value is traced to
+// the FastAPI backend; nothing is fabricated:
+// - barter/rental_terms/short_video/defects_declaration: stored
+//   verbatim in attrs_json at draft publish (groupa-routes), backend
+//   doc defaults null when the mode/declaration is absent
+//   (server.py create doc).
+// - disclosure/disclosure_incomplete: trust_core.disclosure_block /
+//   disclosure_required ported exactly (declared, never verified).
+// - re_license: server._re_license_block ported exactly
+//   (advertiser-declared, verified false).
+// - auction_end_at: listing_format.normalize_format stores the same
+//   ISO stamp in custom_fields.auction_end_at; passthrough only when
+//   it parses as a date, else null (Workers create does not derive
+//   an auction end, so an absent stamp stays honestly null).
+// - seller_type_declared_trader: seller_filters.
+//   declared_trader_materialized = bool(declared_trader_basis(attrs)).
+// - seo_available_languages: server._listing_seo_languages; Workers
+//   has no seo_localizations writer/store, so only the source
+//   language 'ar' can honestly be claimed.
+// Keys needing other tables/columns (car_file, seller_vacation,
+// seller_verification, confirmed_sold_price, price_percentile,
+// identifiers masked forms, condition_block, seller_type_basis,
+// availability/confirmed stamps, renew_count, price_updated_at,
+// saved_search_alerts_dispatched_at) stay absent until the detail
+// route can select/join their real sources -- never invented here.
+const DISCLOSURE_VEHICLE_EXEMPT = new Set([
+  'spare_parts', 'accessories', 'car_services', 'plates',
+  'car_rental', 'tires_batteries',
+]);
+const DISCLOSURE_PHONE_EXEMPT = new Set([
+  'phone_accessories', 'phone_numbers',
+]);
+const DECLARED_TRADER_VALUES = new Set([
+  'dealer', 'trader', 'business', 'store', 'showroom', 'company',
+  '\u0645\u0639\u0631\u0636', '\u062a\u0627\u062c\u0631',
+]);
+const LISTED_BY_TRADER = new Set(['agent', 'developer']);
+const EMPLOYER_TRADER = new Set([
+  'company', 'recruitment_agency', 'government', 'startup',
+]);
+function legacyText(value) {
+  if (typeof value === 'boolean' || value === null ||
+      value === undefined) return '';
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value !== 0 ? String(value) : '';
+  }
+  return typeof value === 'string' ? value.trim() : '';
+}
+function disclosureRequired(category, subcategory, postType) {
+  if (legacyText(postType).toLowerCase() === 'request') return false;
+  const cat = legacyText(category).toLowerCase();
+  const sub = legacyText(subcategory).toLowerCase();
+  if (cat === 'cars') return !DISCLOSURE_VEHICLE_EXEMPT.has(sub);
+  if (cat === 'phones') return !DISCLOSURE_PHONE_EXEMPT.has(sub);
+  return cat === 'electronics';
+}
+function legacyDetailKeys(row, attrs) {
+  const get = (k) => safeGet(row, k);
+  const objOrNull = (v) => (isPlainObject(v) ? v : null);
+  const category = typeof get('category_slug') === 'string'
+    ? get('category_slug') : null;
+  const subcategory = typeof get('subcategory_slug') === 'string'
+    ? get('subcategory_slug')
+    : (typeof attrs.subcategory === 'string' ? attrs.subcategory : null);
+  const declaration = objOrNull(attrs.defects_declaration);
+  const required = disclosureRequired(category, subcategory,
+    attrs.post_type);
+  const declaredAt = typeof attrs.defects_declared_at === 'string' &&
+    attrs.defects_declared_at.length <= 40
+    ? attrs.defects_declared_at : null;
+  let disclosure;
+  if (declaration && (declaration.status === 'none_declared' ||
+      declaration.status === 'has_defects')) {
+    disclosure = {
+      required,
+      status: declaration.status,
+      items: (Array.isArray(declaration.items)
+        ? declaration.items : [])
+        .filter(isPlainObject).slice(0, 10)
+        .map((i) => ({
+          code: typeof i.code === 'string' ? i.code : null,
+          note: typeof i.note === 'string' ? i.note.slice(0, 300) : '',
+        })),
+      declared_by_seller: true,
+      verified: false,
+      declared_at: declaredAt,
+    };
+  } else {
+    disclosure = {
+      required,
+      status: required ? 'not_declared' : 'not_required',
+      items: [],
+      declared_by_seller: false,
+      verified: false,
+      declared_at: null,
+    };
+  }
+  const licenceNumber = legacyText(attrs.agent_license);
+  const country = typeof get('country_code') === 'string'
+    ? get('country_code').toUpperCase() : '';
+  const reLicense = category === 'realestate' && licenceNumber ? {
+    number: licenceNumber.slice(0, 128),
+    type: country === 'SA' ? 'fal' : 'agent_license',
+    country_code: country,
+    verified: false,
+    source: 'advertiser_declared',
+    label_ar: country === 'SA'
+      ? '\u0631\u0642\u0645 \u0641\u0627\u0644 (\u0645\u064f\u062f\u062e\u0644 \u0645\u0646 \u0627\u0644\u0645\u0639\u0644\u0646)'
+      : '\u0631\u0642\u0645 \u062a\u0631\u062e\u064a\u0635 \u0627\u0644\u0648\u0633\u064a\u0637 (\u0645\u064f\u062f\u062e\u0644 \u0645\u0646 \u0627\u0644\u0645\u0639\u0644\u0646)',
+    label_en: country === 'SA'
+      ? 'FAL number (advertiser-declared)'
+      : 'Agent licence (advertiser-declared)',
+  } : null;
+  const auctionEnd = typeof attrs.auction_end_at === 'string' &&
+    attrs.auction_end_at.length <= 40 &&
+    Number.isFinite(Date.parse(attrs.auction_end_at))
+    ? attrs.auction_end_at : null;
+  const seeker = legacyText(attrs.post_type).toLowerCase() === 'seeker';
+  const declaredTrader =
+    DECLARED_TRADER_VALUES.has(
+      legacyText(attrs.seller_type).toLowerCase()) ||
+    LISTED_BY_TRADER.has(legacyText(attrs.listed_by).toLowerCase()) ||
+    (!seeker && (EMPLOYER_TRADER.has(
+        legacyText(attrs.employer_type).toLowerCase()) ||
+      legacyText(attrs.company_name) !== '')) ||
+    legacyText(attrs.agent_license) !== '' ||
+    legacyText(attrs.trakheesi_permit) !== '';
+  return {
+    barter: objOrNull(attrs.barter),
+    rental_terms: objOrNull(attrs.rental_terms),
+    short_video: objOrNull(attrs.short_video),
+    defects_declaration: declaration,
+    defects_declared_at: declaration ? declaredAt : null,
+    disclosure,
+    disclosure_incomplete: required && !declaration,
+    re_license: reLicense,
+    auction_end_at: auctionEnd,
+    seller_type_declared_trader: declaredTrader,
+    seo_available_languages: ['ar'],
   };
 }
