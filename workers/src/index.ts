@@ -692,6 +692,20 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const { pathname } = url;
   const method = request.method.toUpperCase();
 
+  // Backend root parity (GET/HEAD / and GET /api/): honest service
+  // identity only, no-store so a pinned contract version never misleads.
+  if (pathname === '/' || pathname === '/api/') {
+    if (method !== 'GET' && method !== 'HEAD') {
+      return methodNotAllowed(['GET', 'HEAD']);
+    }
+    const root = jsonNoStore(pathname === '/'
+      ? { status: 'ok', service: 'alhrajplus-workers', docs: '/docs/api' }
+      : { app: 'haraj_plus', status: 'ok', version: '1.0',
+          client_contract_version: '2026.08.19.1' });
+    return method === 'HEAD'
+      ? rewrapResponse(root, new Headers(root.headers), null) : root;
+  }
+
   if (pathname === '/health' || pathname === '/api/health') {
     if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD']);
     const health = jsonNoStore(healthBody());

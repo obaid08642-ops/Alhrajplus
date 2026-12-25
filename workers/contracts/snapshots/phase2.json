@@ -1,5 +1,5 @@
 {
- "count": 166,
+ "count": 167,
  "entries": [
   {
    "actor": "buyer",
@@ -6433,6 +6433,20 @@
     "type": "object"
    },
    "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "pending_capture",
+   "content_type": "application/json",
+   "method": "POST",
+   "note": "added 2026-12-24 after 609 capture; shape pending FastAPI recapture, status is guest gate",
+   "path": "/api/listings/{listing_id}/reveal-contact",
+   "phase": 2,
+   "response_shape": {
+    "keys": {},
+    "type": "object"
+   },
+   "status": 401
   },
   {
    "actor": "seller",
