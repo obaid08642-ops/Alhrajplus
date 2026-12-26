@@ -710,15 +710,15 @@ def test_price_guides_hub_gate_and_isolation(db, monkeypatch):
 def test_guides_index_links_gate_clearing_price_reports():
     import seo_surfaces as seo
     links = [("تقرير أسعار سيارات Toyota Camry في السعودية",
-              "https://www.alhraj.online/market/cars/toyota/camry"
+              "https://www.shaary.net/market/cars/toyota/camry"
               "?country_code=SA", 42)]
-    html = seo.guides_index_html("https://www.alhraj.online", links)
+    html = seo.guides_index_html("https://www.shaary.net", links)
     assert "أدلة أسعار حية" in html and "42" in html
-    md = seo.guides_index_markdown("https://www.alhraj.online", links)
+    md = seo.guides_index_markdown("https://www.shaary.net", links)
     assert "أدلة أسعار حية" in md and "42" in md
     # No links -> no section, no invented numbers.
     assert "أدلة أسعار حية" not in seo.guides_index_html(
-        "https://www.alhraj.online")
+        "https://www.shaary.net")
 
 
 # --- slice D: independent re-review regressions --------------------

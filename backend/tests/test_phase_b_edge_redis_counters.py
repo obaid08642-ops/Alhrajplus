@@ -134,14 +134,14 @@ def test_edge_authenticated_never_shared():
 
 def test_edge_header_language_only_downgraded_query_lang_ok():
     out = policy(query_string="country_code=EG",
-                 request_headers={"x-haraj-language": "en"})
+                 request_headers={"x-shaary-language": "en"})
     assert out["Cache-Control"] == "private, no-cache"
     out = policy(query_string="country_code=EG&lang=en",
-                 request_headers={"x-haraj-language": "en"})
+                 request_headers={"x-shaary-language": "en"})
     assert "CDN-Cache-Control" in out
     # Default-language header cannot poison: variant == default.
     out = policy(query_string="country_code=EG",
-                 request_headers={"x-haraj-language": "ar"})
+                 request_headers={"x-shaary-language": "ar"})
     assert "CDN-Cache-Control" in out
 
 
@@ -495,10 +495,10 @@ def test_server_card_lang_query_wins():
     import server
     from types import SimpleNamespace
     req = SimpleNamespace(
-        headers={"x-haraj-language": "en"},
+        headers={"x-shaary-language": "en"},
         query_params={"lang": "ur"})
     assert server._card_lang(req) == "ur"
-    req2 = SimpleNamespace(headers={"x-haraj-language": "en"},
+    req2 = SimpleNamespace(headers={"x-shaary-language": "en"},
                            query_params={})
     assert server._card_lang(req2) == "en"
 

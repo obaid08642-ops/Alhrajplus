@@ -408,7 +408,7 @@ def test_backup_script_functional_with_fake_mongodump(tmp_path):
     r = subprocess.run(["bash", str(ROOT / "scripts/mongo_backup.sh")],
                        env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    archives = list(outdir.glob("alhraj-*.archive.gz"))
+    archives = list(outdir.glob("shaary-*.archive.gz"))
     assert len(archives) == 1
     assert (outdir / (archives[0].name + ".sha256")).exists()
     argv = log.read_text()

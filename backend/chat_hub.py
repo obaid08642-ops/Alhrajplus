@@ -28,7 +28,7 @@ from typing import Dict, Set, Optional
 
 from fastapi import WebSocket
 
-logger = logging.getLogger("haraj_plus.ws")
+logger = logging.getLogger("shaary.ws")
 
 
 def _env_positive_int(name: str, default: int) -> int:

@@ -27,7 +27,7 @@ import os
 import signal
 
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("haraj_plus.scale_worker")
+logger = logging.getLogger("shaary.scale_worker")
 
 
 def _bounded_int(value, default, lo, hi):

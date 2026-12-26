@@ -25,7 +25,7 @@ def test_category_hub_html_is_single_market():
         capsule={"distinct_local_text": True, "text_ar": "حقائق"})
     assert "موبايلات وتابلت" in eg
     assert "في مصر" in eg
-    assert "canonical\" href=\"https://www.alhraj.online/category/phones?country_code=EG\"" in eg
+    assert "canonical\" href=\"https://www.shaary.net/category/phones?country_code=EG\"" in eg
     # Hreflang only to indexable country hubs (S1 re-review): with no
     # per-country counts supplied, only this hub (count=12, S3 gate) is claimed;
     # ar-SA appears when SA is passed as indexable.
@@ -46,8 +46,8 @@ def test_category_hub_html_is_single_market():
 # ---- typed structured data --------------------------------------------
 def _schema(listing):
     return server._listing_seo_schema(
-        listing, "https://www.alhraj.online",
-        "https://www.alhraj.online/listing/x")
+        listing, "https://www.shaary.net",
+        "https://www.shaary.net/listing/x")
 
 
 def test_job_posting_schema_complete():
@@ -151,17 +151,17 @@ def _city_listing(i):
 
 
 def test_city_html_index_threshold_and_links():
-    url_of = lambda l: f"https://www.alhraj.online/listing/{l['slug']}"
-    thin = seo.city_seo_html("https://www.alhraj.online", _NODE, 2,
+    url_of = lambda l: f"https://www.shaary.net/listing/{l['slug']}"
+    thin = seo.city_seo_html("https://www.shaary.net", _NODE, 2,
                              [_city_listing(1)], url_of)
     assert 'content="noindex, follow"' in thin
     rich = seo.city_seo_html(
-        "https://www.alhraj.online", _NODE, 25,
+        "https://www.shaary.net", _NODE, 25,
         [_city_listing(i) for i in range(1, 4)], url_of,
         category_links=[("سيارات في الرياض",
-                         "https://www.alhraj.online/city/sa-ruh/cars")],
+                         "https://www.shaary.net/city/sa-ruh/cars")],
         sibling_links=[("إعلانات جدة",
-                        "https://www.alhraj.online/city/sa-jed")],
+                        "https://www.shaary.net/city/sa-jed")],
         distinct_sellers=5,
         capsule={"distinct_local_text": True, "text_ar": "حقائق"})
     assert 'content="index, follow' in rich
@@ -172,9 +172,9 @@ def test_city_html_index_threshold_and_links():
 
 
 def test_city_category_html_canonical():
-    url_of = lambda l: f"https://www.alhraj.online/listing/{l['slug']}"
+    url_of = lambda l: f"https://www.shaary.net/listing/{l['slug']}"
     html = seo.city_seo_html(
-        "https://www.alhraj.online", _NODE, 9, [_city_listing(1)], url_of,
+        "https://www.shaary.net", _NODE, 9, [_city_listing(1)], url_of,
         category={"key": "cars", "name_ar": "السيارات"})
     assert "إعلانات السيارات في الرياض" in html
     assert "/city/sa-ruh/cars" in html

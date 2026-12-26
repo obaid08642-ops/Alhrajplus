@@ -27,7 +27,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 import asyncio
 
 BASE_URL = "https://platform-inspect.preview.emergentagent.com"
-ADMIN_EMAIL = "admin@harajplus.com"
+ADMIN_EMAIL = "admin@shaary.net"
 ADMIN_PASSWORD = "Admin@HarajPlus2026"
 
 MONGO_URL = os.environ.get("MONGO_URL", "mongodb://localhost:27017")
@@ -416,7 +416,7 @@ class TestOAuthRegression:
 
     def test_x_start_with_mobile_redirect(self, api):
         r = api.get(f"{BASE_URL}/api/auth/x/start",
-                    params={"mobile_redirect": "harajplus://auth/callback"})
+                    params={"mobile_redirect": "shaary://auth/callback"})
         assert r.status_code in (200, 503), r.text
         if r.status_code == 200:
             url = r.json().get("auth_url", "")

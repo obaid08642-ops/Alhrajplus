@@ -17,8 +17,8 @@ def test_client_contract_declares_shared_context_and_defaults():
         "numbering_system": "latn",
     }
     assert contract["request_context"]["country_query"] == "country_code"
-    assert contract["request_context"]["language_header"] == "X-Haraj-Language"
-    assert contract["request_context"]["client_header"] == "X-Haraj-Client"
+    assert contract["request_context"]["language_header"] == "X-Shaary-Language"
+    assert contract["request_context"]["client_header"] == "X-Shaary-Client"
 
 
 def test_client_contract_keeps_only_supported_languages_and_safe_capabilities():

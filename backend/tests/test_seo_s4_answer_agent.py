@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 import seo_surfaces as seo
 import server
 
-SITE = "https://www.alhraj.online"
+SITE = "https://www.shaary.net"
 BOT = {"user-agent": "OAI-SearchBot/1.0"}
 
 

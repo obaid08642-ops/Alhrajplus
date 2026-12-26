@@ -51,11 +51,11 @@ def test_mobile_deep_link_and_discovery_surfaces_match_listing_urls():
         encoding="utf-8")
     post = (ROOT / "mobile" / "src" / "screens" / "PostScreen.js").read_text(encoding="utf-8")
     config = (ROOT / "mobile" / "app.json").read_text(encoding="utf-8")
-    for token in ('"alhraj.online"', '"https://www.alhraj.online"', 'ListingDetail: "listing/:id"', 'category: "app_deep_link"', 'trackEvent("screen_view"'):
+    for token in ('"shaary.net"', '"https://www.shaary.net"', 'ListingDetail: "listing/:id"', 'category: "app_deep_link"', 'trackEvent("screen_view"'):
         assert token in app
     for token in ('api.post("/listings/discovery-preview"', 'post-discovery-preview', 'post-discovery-readiness', 'لا يضمن ترتيبًا أو فهرسة'):
         assert token in post
-    for token in ('"applinks:alhraj.online"', '"applinks:www.alhraj.online"', '"autoVerify": true'):
+    for token in ('"applinks:shaary.net"', '"applinks:www.shaary.net"', '"autoVerify": true'):
         assert token in config
 
 

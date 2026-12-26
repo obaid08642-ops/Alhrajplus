@@ -46,7 +46,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
-logger = logging.getLogger("haraj_plus.scale")
+logger = logging.getLogger("shaary.scale")
 
 NS = "hp:v2"
 

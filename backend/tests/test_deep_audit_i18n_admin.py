@@ -18,7 +18,7 @@ def test_gulf_no_egyptian_leakage():
     assert "موبايل" not in dialectize("موبايلات", "QA")
 
 def test_brand_and_substrings_and_unknown_country():
-    assert dialectize("الحراج بلس — رقم الجوال", "EG") == "الحراج بلس — رقم الموبايل"
+    assert dialectize("شاري — رقم الجوال", "EG") == "شاري — رقم الموبايل"
     assert dialectize("بدون رسوم", "EG") == "بدون رسوم"      # سوم inside رسوم
     assert dialectize("رقم الجوال", "XX") == "رقم الجوال"    # never guess
     assert dialectize("رقم الجوال", "") == "رقم الجوال"

@@ -10,7 +10,7 @@ import seo_surfaces as seo
 import server
 from fastapi.testclient import TestClient
 
-SITE = "https://www.alhraj.online"
+SITE = "https://www.shaary.net"
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
 
 
@@ -294,7 +294,7 @@ def test_similar_query_same_category_country_public(monkeypatch):
 # ---- Organization / WebSite graph ------------------------------------------
 def test_site_schema_graph():
     org, website = seo.site_schema(SITE)
-    assert org["@type"] == "Organization" and org["name"] == "الحراج بلس"
+    assert org["@type"] == "Organization" and org["name"] == "شاري"
     assert org["logo"] == f"{SITE}/logo-haraj-512.png"
     assert len(org["areaServed"]) == 7
     assert "sameAs" not in org and "sameAs" not in website

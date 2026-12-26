@@ -1,4 +1,4 @@
-"""Provider-agnostic AI orchestration for Alhrajplus.
+"""Provider-agnostic AI orchestration for Shaary.
 
 The module deliberately keeps provider secrets server-side. It supports a
 Gemini/LlmChat adapter and generic OpenAI-compatible chat endpoints configured
@@ -22,7 +22,7 @@ from typing import Any, Optional
 
 import httpx
 
-logger = logging.getLogger("haraj_plus.ai")
+logger = logging.getLogger("shaary.ai")
 
 
 def _now() -> str:

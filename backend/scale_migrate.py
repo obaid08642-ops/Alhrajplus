@@ -16,7 +16,7 @@ import os
 import sys
 
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("haraj_plus.scale_migrate")
+logger = logging.getLogger("shaary.scale_migrate")
 
 
 async def main() -> int:

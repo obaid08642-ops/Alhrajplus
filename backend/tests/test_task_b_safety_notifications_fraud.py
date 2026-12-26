@@ -52,7 +52,7 @@ def test_blocks(text, codes):
 
 @pytest.mark.parametrize("text", [
     "مرحبا، هل السيارة متاحة؟ السعر 5000 وقابل للتفاوض",
-    "استفسار عن سيارة\nhttps://www.alhraj.online/listing/abc-123",
+    "استفسار عن سيارة\nhttps://www.shaary.net/listing/abc-123",
     "شوف إعلاني /listing/xyz",
     "لا تشارك رمز التحقق مع أحد أبداً",
     "never share your OTP with anyone",
@@ -89,7 +89,7 @@ def test_unicode_dot_external_links_blocked():
     # Own-platform host written with unicode dots still allowlists,
     # and the character as plain punctuation never blocks.
     assert chat_blocking.check_chat_block(
-        "استفسار عن سيارة\nhttps://www。alhraj。online/listing/abc-123"
+        "استفسار عن سيارة\nhttps://www。shaary。online/listing/abc-123"
     )["blocked"] is False
     assert chat_blocking.check_chat_block(
         "تمام。شكرا لك")["blocked"] is False

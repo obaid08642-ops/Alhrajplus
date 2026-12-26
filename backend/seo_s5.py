@@ -279,7 +279,7 @@ def deal_post(listing, *, site, canonical_url, channel="whatsapp",
                      flags=re.UNICODE).strip("_")
         if tag and tag not in tags:
             tags.append("#" + tag)
-    brand_tag = "#الحراج_بلس" if lang == "ar" else "#AlhrajPlus"
+    brand_tag = "#شاري" if lang == "ar" else "#Shaary"
     if brand_tag not in tags:
         tags.append(brand_tag)
     facts = " • ".join(x for x in (price, city) if x)
@@ -367,7 +367,7 @@ COMPARISON_REVIEWED_AT = "2026-08-16"   # competitor page audits (repo)
 COMPARISON_UPDATED_AT = "2026-12-10"    # this page's editorial date
 
 _PLATFORMS = [
-    {"key": "alhrajplus", "name_ar": "الحراج بلس", "name_en": "Alhraj Plus",
+    {"key": "shaary", "name_ar": "شاري", "name_en": "Shaary",
      "source": None},
     {"key": "haraj", "name_ar": "حراج", "name_en": "Haraj",
      "source": "https://haraj.com.sa/en/"},
@@ -381,50 +381,50 @@ _PLATFORMS = [
 _ROWS = [
     {"feature_ar": "إعلانات مبوبة (سيارات، عقار، أجهزة، أثاث…)",
      "feature_en": "Classifieds (cars, property, electronics, furniture…)",
-     "values": {"alhrajplus": "yes", "haraj": "yes",
+     "values": {"shaary": "yes", "haraj": "yes",
                 "opensooq": "yes", "dubizzle": "yes"}},
     {"feature_ar": "وظائف ضمن نفس المنصة",
      "feature_en": "Jobs inside the same platform",
-     "values": {"alhrajplus": "yes", "haraj": "yes",
+     "values": {"shaary": "yes", "haraj": "yes",
                 "opensooq": "yes", "dubizzle": "yes"}},
     {"feature_ar": "شات داخل المنصة مع البائع",
      "feature_en": "In-platform chat with the seller",
-     "values": {"alhrajplus": "yes", "haraj": "not_stated",
+     "values": {"shaary": "yes", "haraj": "not_stated",
                 "opensooq": "yes", "dubizzle": "yes"}},
     {"feature_ar": "حفظ البحث وإعادة تشغيله",
      "feature_en": "Saved searches you can re-run",
-     "values": {"alhrajplus": "yes", "haraj": "not_stated",
+     "values": {"shaary": "yes", "haraj": "not_stated",
                 "opensooq": "yes", "dubizzle": "yes"}},
     {"feature_ar": "صفحة متجر للبائع",
      "feature_en": "Seller storefront page",
-     "values": {"alhrajplus": "yes", "haraj": "not_stated",
+     "values": {"shaary": "yes", "haraj": "not_stated",
                 "opensooq": "yes", "dubizzle": "not_stated"}},
     {"feature_ar": "مزادات داخل المنصة",
      "feature_en": "In-platform auctions",
-     "values": {"alhrajplus": "yes", "haraj": "not_stated",
+     "values": {"shaary": "yes", "haraj": "not_stated",
                 "opensooq": "not_stated", "dubizzle": "not_stated"}},
     {"feature_ar": "فيديو قصير (ريلز) لعرض الإعلانات",
      "feature_en": "Short video (reels) for listings",
-     "values": {"alhrajplus": "yes", "haraj": "not_stated",
+     "values": {"shaary": "yes", "haraj": "not_stated",
                 "opensooq": "yes", "dubizzle": "not_stated"}},
     {"feature_ar": "بحث بمساعدة الذكاء الاصطناعي",
      "feature_en": "AI-assisted search",
-     "values": {"alhrajplus": "yes", "haraj": "not_stated",
+     "values": {"shaary": "yes", "haraj": "not_stated",
                 "opensooq": "not_stated", "dubizzle": "yes"}},
     {"feature_ar": "عزل كامل بين الدول (كل سوق مستقل بإعلاناته وعملته)",
      "feature_en": "Full country isolation (each market separate)",
-     "values": {"alhrajplus": "yes", "haraj": "not_stated",
+     "values": {"shaary": "yes", "haraj": "not_stated",
                 "opensooq": "not_stated", "dubizzle": "not_stated"}},
     {"feature_ar": "واجهة برمجية عامة للبحث للوكلاء الذكيين (API/MCP)",
      "feature_en": "Public agent search API / MCP",
-     "values": {"alhrajplus": "yes", "haraj": "not_stated",
+     "values": {"shaary": "yes", "haraj": "not_stated",
                 "opensooq": "not_stated", "dubizzle": "not_stated"}},
     {"feature_ar": "حجز داخل المنصة",
      "feature_en": "In-platform booking",
-     "values": {"alhrajplus": "not_stated", "haraj": "not_stated",
+     "values": {"shaary": "not_stated", "haraj": "not_stated",
                 "opensooq": "not_stated", "dubizzle": "yes"},
-     "note_ar": "الحراج بلس لا يحتجز أموال المشترين؛ التواصل والدفع مباشرة بين الطرفين.",
-     "note_en": "Alhraj Plus never holds buyer money; parties deal directly."},
+     "note_ar": "شاري لا يحتجز أموال المشترين؛ التواصل والدفع مباشرة بين الطرفين.",
+     "note_en": "Shaary never holds buyer money; parties deal directly."},
 ]
 
 
@@ -438,10 +438,10 @@ _COMPARE_I18N = {
     "ur": {
         "yes": "دستیاب", "not_stated": "جانچے گئے صفحے پر مذکور نہیں",
         "title": "کلاسیفائیڈ اشتہارات کے پلیٹ فارمز کا موازنہ",
-        "intro": "الحراج پلس اور معروف کلاسیفائیڈ اشتہارات کے پلیٹ فارمز کا تاریخ شدہ، حقائق پر مبنی موازنہ، جو صرف اسی پر مبنی ہے جو ہر پلیٹ فارم اپنے عوامی صفحے پر بیان کرتا ہے۔ «جانچے گئے صفحے پر مذکور نہیں» کا مطلب ہے کہ ہم نے جائزے کی تاریخ کو دیکھے گئے صفحے پر یہ خصوصیت نہیں دیکھی؛ یہ اس کے نہ ہونے کا دعویٰ نہیں ہے۔ خصوصیات بدلتی رہتی ہیں؛ فیصلے سے پہلے ہر پلیٹ فارم کی ویب سائٹ دیکھیں۔",
+        "intro": "شاری اور معروف کلاسیفائیڈ اشتہارات کے پلیٹ فارمز کا تاریخ شدہ، حقائق پر مبنی موازنہ، جو صرف اسی پر مبنی ہے جو ہر پلیٹ فارم اپنے عوامی صفحے پر بیان کرتا ہے۔ «جانچے گئے صفحے پر مذکور نہیں» کا مطلب ہے کہ ہم نے جائزے کی تاریخ کو دیکھے گئے صفحے پر یہ خصوصیت نہیں دیکھی؛ یہ اس کے نہ ہونے کا دعویٰ نہیں ہے۔ خصوصیات بدلتی رہتی ہیں؛ فیصلے سے پہلے ہر پلیٹ فارم کی ویب سائٹ دیکھیں۔",
         "disclaimer": "دوسرے پلیٹ فارمز کے نام اور نشانات ان کے مالکان کی ملکیت ہیں؛ یہاں ان کا ذکر صرف ادارتی موازنے کے لیے ہے، کسی وابستگی یا تائید کے بغیر۔",
         "reviewed": "ماخذ کے جائزے کی تاریخ", "updated": "آخری تازہ کاری",
-        "sources": "ماخذ", "brand": "الحراج پلس",
+        "sources": "ماخذ", "brand": "شاری",
         "features": [
             "کلاسیفائیڈ اشتہارات (گاڑیاں، جائیداد، الیکٹرانکس، فرنیچر…)",
             "اسی پلیٹ فارم کے اندر ملازمتیں",
@@ -455,15 +455,15 @@ _COMPARE_I18N = {
             "ذہین ایجنٹوں کے لیے عوامی تلاش API / MCP",
             "پلیٹ فارم کے اندر بکنگ",
         ],
-        "note": "الحراج پلس خریداروں کی رقم اپنے پاس نہیں رکھتا؛ فریقین براہ راست معاملہ کرتے ہیں۔",
+        "note": "شاری خریداروں کی رقم اپنے پاس نہیں رکھتا؛ فریقین براہ راست معاملہ کرتے ہیں۔",
     },
     "hi": {
         "yes": "उपलब्ध", "not_stated": "जाँचे गए पृष्ठ पर उल्लेख नहीं",
         "title": "क्लासीफाइड प्लेटफ़ॉर्म की तुलना",
-        "intro": "अलहराज प्लस और जाने-माने क्लासीफाइड प्लेटफ़ॉर्म की तारीख़ सहित तथ्यात्मक तुलना, जो केवल उसी पर आधारित है जो हर प्लेटफ़ॉर्म अपने सार्वजनिक पृष्ठ पर बताता है। «जाँचे गए पृष्ठ पर उल्लेख नहीं» का मतलब है कि समीक्षा की तारीख़ को देखे गए पृष्ठ पर हमें वह सुविधा नहीं दिखी; यह उसके न होने का दावा नहीं है। सुविधाएँ बदलती रहती हैं; निर्णय से पहले हर प्लेटफ़ॉर्म की वेबसाइट देखें।",
+        "intro": "शारी और जाने-माने क्लासीफाइड प्लेटफ़ॉर्म की तारीख़ सहित तथ्यात्मक तुलना, जो केवल उसी पर आधारित है जो हर प्लेटफ़ॉर्म अपने सार्वजनिक पृष्ठ पर बताता है। «जाँचे गए पृष्ठ पर उल्लेख नहीं» का मतलब है कि समीक्षा की तारीख़ को देखे गए पृष्ठ पर हमें वह सुविधा नहीं दिखी; यह उसके न होने का दावा नहीं है। सुविधाएँ बदलती रहती हैं; निर्णय से पहले हर प्लेटफ़ॉर्म की वेबसाइट देखें।",
         "disclaimer": "अन्य प्लेटफ़ॉर्म के नाम और चिह्न उनके मालिकों के हैं; यहाँ उनका उल्लेख केवल संपादकीय तुलना के लिए है, किसी संबंध या समर्थन के बिना।",
         "reviewed": "स्रोत समीक्षा की तारीख़", "updated": "अंतिम अद्यतन",
-        "sources": "स्रोत", "brand": "Alhraj Plus",
+        "sources": "स्रोत", "brand": "Shaary",
         "features": [
             "क्लासीफाइड विज्ञापन (कारें, संपत्ति, इलेक्ट्रॉनिक्स, फ़र्नीचर…)",
             "उसी प्लेटफ़ॉर्म के अंदर नौकरियाँ",
@@ -477,15 +477,15 @@ _COMPARE_I18N = {
             "AI एजेंटों के लिए सार्वजनिक खोज API / MCP",
             "प्लेटफ़ॉर्म के अंदर बुकिंग",
         ],
-        "note": "अलहराज प्लस खरीदारों का पैसा अपने पास नहीं रखता; पक्ष सीधे लेन-देन करते हैं।",
+        "note": "शारी खरीदारों का पैसा अपने पास नहीं रखता; पक्ष सीधे लेन-देन करते हैं।",
     },
     "bn": {
         "yes": "উপলব্ধ", "not_stated": "যাচাই করা পৃষ্ঠায় উল্লেখ নেই",
         "title": "ক্লাসিফায়েড প্ল্যাটফর্মের তুলনা",
-        "intro": "আলহারাজ প্লাস ও পরিচিত ক্লাসিফায়েড প্ল্যাটফর্মের তারিখসহ তথ্যভিত্তিক তুলনা, যা শুধুমাত্র প্রতিটি প্ল্যাটফর্ম তার প্রকাশ্য পৃষ্ঠায় যা বলে তার উপর ভিত্তি করে। «যাচাই করা পৃষ্ঠায় উল্লেখ নেই» মানে পর্যালোচনার তারিখে দেখা পৃষ্ঠায় আমরা সেই সুবিধাটি দেখিনি; এটি তার অনুপস্থিতির দাবি নয়। সুবিধা বদলাতে থাকে; সিদ্ধান্তের আগে প্রতিটি প্ল্যাটফর্মের ওয়েবসাইট দেখুন।",
+        "intro": "আলশারি ও পরিচিত ক্লাসিফায়েড প্ল্যাটফর্মের তারিখসহ তথ্যভিত্তিক তুলনা, যা শুধুমাত্র প্রতিটি প্ল্যাটফর্ম তার প্রকাশ্য পৃষ্ঠায় যা বলে তার উপর ভিত্তি করে। «যাচাই করা পৃষ্ঠায় উল্লেখ নেই» মানে পর্যালোচনার তারিখে দেখা পৃষ্ঠায় আমরা সেই সুবিধাটি দেখিনি; এটি তার অনুপস্থিতির দাবি নয়। সুবিধা বদলাতে থাকে; সিদ্ধান্তের আগে প্রতিটি প্ল্যাটফর্মের ওয়েবসাইট দেখুন।",
         "disclaimer": "অন্যান্য প্ল্যাটফর্মের নাম ও চিহ্ন তাদের মালিকদের; এখানে সেগুলোর উল্লেখ শুধুমাত্র সম্পাদকীয় তুলনার জন্য, কোনো সম্পর্ক বা সমর্থন ছাড়াই।",
         "reviewed": "উৎস পর্যালোচনার তারিখ", "updated": "সর্বশেষ হালনাগাদ",
-        "sources": "উৎস", "brand": "Alhraj Plus",
+        "sources": "উৎস", "brand": "Shaary",
         "features": [
             "ক্লাসিফায়েড বিজ্ঞাপন (গাড়ি, সম্পত্তি, ইলেকট্রনিক্স, আসবাব…)",
             "একই প্ল্যাটফর্মের ভিতরে চাকরি",
@@ -499,16 +499,16 @@ _COMPARE_I18N = {
             "AI এজেন্টদের জন্য প্রকাশ্য অনুসন্ধান API / MCP",
             "প্ল্যাটফর্মের ভিতরে বুকিং",
         ],
-        "note": "আলহারাজ প্লাস ক্রেতাদের অর্থ নিজের কাছে রাখে না; পক্ষগুলো সরাসরি লেনদেন করে।",
+        "note": "আলশারি ক্রেতাদের অর্থ নিজের কাছে রাখে না; পক্ষগুলো সরাসরি লেনদেন করে।",
     },
     "fr": {
         "yes": "Disponible",
         "not_stated": "Non mentionné sur la page auditée",
         "title": "Comparaison des plateformes de petites annonces",
-        "intro": "Une comparaison datée et factuelle d'Alhraj Plus avec des plateformes de petites annonces connues, fondée uniquement sur ce que chaque plateforme indique sur sa page publique. « Non mentionné sur la page auditée » signifie que nous n'avons pas observé la fonction sur la page examinée à la date de révision ; ce n'est pas une affirmation de son absence. Les fonctions évoluent ; vérifiez le site de chaque plateforme avant de décider.",
+        "intro": "Une comparaison datée et factuelle d'Shaary avec des plateformes de petites annonces connues, fondée uniquement sur ce que chaque plateforme indique sur sa page publique. « Non mentionné sur la page auditée » signifie que nous n'avons pas observé la fonction sur la page examinée à la date de révision ; ce n'est pas une affirmation de son absence. Les fonctions évoluent ; vérifiez le site de chaque plateforme avant de décider.",
         "disclaimer": "Les noms et marques des autres plateformes appartiennent à leurs propriétaires ; ils sont cités ici uniquement pour une comparaison éditoriale, sans affiliation ni approbation.",
         "reviewed": "Sources révisées le", "updated": "Dernière mise à jour",
-        "sources": "Sources", "brand": "Alhraj Plus",
+        "sources": "Sources", "brand": "Shaary",
         "features": [
             "Petites annonces (voitures, immobilier, électronique, mobilier…)",
             "Emplois au sein de la même plateforme",
@@ -522,7 +522,7 @@ _COMPARE_I18N = {
             "API / MCP de recherche publique pour agents IA",
             "Réservation au sein de la plateforme",
         ],
-        "note": "Alhraj Plus ne détient jamais l'argent des acheteurs ; les parties traitent directement.",
+        "note": "Shaary ne détient jamais l'argent des acheteurs ; les parties traitent directement.",
     },
 }
 
@@ -566,13 +566,13 @@ def comparison_payload(lang="ar") -> dict:
         "title": ("مقارنة منصات الإعلانات المبوبة" if lang == "ar"
                   else "Classifieds platform comparison"),
         "intro": (
-            "مقارنة واقعية مؤرخة بين الحراج بلس ومنصات إعلانات مبوبة "
+            "مقارنة واقعية مؤرخة بين شاري ومنصات إعلانات مبوبة "
             "معروفة، مبنية فقط على ما تعلنه كل منصة في صفحتها العامة. "
             "«غير مذكور في الصفحة المدققة» تعني أننا لم نلاحظ الميزة في "
             "الصفحة التي راجعناها بتاريخ المراجعة، وليست ادعاءً بغيابها. "
             "الميزات تتغير؛ تحقق من موقع كل منصة قبل القرار."
             if lang == "ar" else
-            "A dated, factual comparison of Alhraj Plus with well-known "
+            "A dated, factual comparison of Shaary with well-known "
             "classifieds platforms, based only on what each platform "
             "states on its own public page. \"Not stated on the audited "
             "page\" means we did not observe the feature on the page "
@@ -647,7 +647,7 @@ def comparison_html(site, lang="ar") -> str:
     sources_label = i18n.get(
         "sources", "المصادر" if data["lang"] == "ar" else "Sources")
     brand = i18n.get(
-        "brand", "الحراج بلس" if data["lang"] == "ar" else "Alhraj Plus")
+        "brand", "شاري" if data["lang"] == "ar" else "Shaary")
     return f'''<!doctype html>
 <html lang="{data["lang"]}" dir="{"rtl" if rtl else "ltr"}">
 <head>

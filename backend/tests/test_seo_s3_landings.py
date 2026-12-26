@@ -15,7 +15,7 @@ import seo_surfaces as seo
 import server
 from fastapi.testclient import TestClient
 
-SITE = "https://www.alhraj.online"
+SITE = "https://www.shaary.net"
 BOT = {"user-agent": "Googlebot/2.1"}
 
 

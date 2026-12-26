@@ -4,7 +4,7 @@ Iter-16 backend tests:
 2. PUT /api/auth/me phone validation per country (admin SA → prefix 5, length 9)
 3. POST /api/admin/digest/test (admin auth) returns sent boolean
 4. POST /api/cron/daily-digest with bad secret → 403
-5. CORS: OPTIONS request from origin alhraj.online should be allowed
+5. CORS: OPTIONS request from origin shaary.net should be allowed
 6. GET /api/listings/{id}/similar — text-similarity ordering (token overlap)
 """
 import os
@@ -13,7 +13,7 @@ import requests
 import uuid
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "").rstrip("/")
-ADMIN_EMAIL = "admin@harajplus.com"
+ADMIN_EMAIL = "admin@shaary.net"
 ADMIN_PASSWORD = "Admin@HarajPlus2026"
 
 
@@ -110,33 +110,33 @@ class TestCronDigest:
 
 
 # ============================================================
-# 5. CORS — alhraj.online origin must be allowed
+# 5. CORS — shaary.net origin must be allowed
 # ============================================================
 class TestCORS:
     def test_options_alhraj_origin(self):
         r = requests.options(
             f"{BASE_URL}/api/auth/me",
             headers={
-                "Origin": "https://alhraj.online",
+                "Origin": "https://shaary.net",
                 "Access-Control-Request-Method": "GET",
                 "Access-Control-Request-Headers": "authorization,content-type",
             },
         )
         assert r.status_code in (200, 204), f"OPTIONS status={r.status_code}"
         allow_origin = r.headers.get("access-control-allow-origin", "")
-        assert allow_origin in ("https://alhraj.online", "*"), f"CORS origin: {allow_origin}"
+        assert allow_origin in ("https://shaary.net", "*"), f"CORS origin: {allow_origin}"
 
     def test_options_www_alhraj_origin(self):
         r = requests.options(
             f"{BASE_URL}/api/auth/me",
             headers={
-                "Origin": "https://www.alhraj.online",
+                "Origin": "https://www.shaary.net",
                 "Access-Control-Request-Method": "GET",
             },
         )
         assert r.status_code in (200, 204)
         allow_origin = r.headers.get("access-control-allow-origin", "")
-        assert allow_origin in ("https://www.alhraj.online", "*"), f"CORS origin: {allow_origin}"
+        assert allow_origin in ("https://www.shaary.net", "*"), f"CORS origin: {allow_origin}"
 
 
 # ============================================================

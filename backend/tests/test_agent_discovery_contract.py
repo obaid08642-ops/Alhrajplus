@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_public_agent_discovery_documents_are_well_formed_and_read_only(monkeypatch):
-    monkeypatch.setenv("FRONTEND_URL", "https://alhraj.online")
+    monkeypatch.setenv("FRONTEND_URL", "https://shaary.net")
 
     catalog = server._api_catalog_document()
     assert list(catalog) == ["linkset"]
@@ -26,16 +26,16 @@ def test_public_agent_discovery_documents_are_well_formed_and_read_only(monkeypa
 
     ard = server._ard_manifest()
     assert ard["specVersion"] == "1.0"
-    assert ard["host"] == {"displayName": "Haraj Plus", "identifier": "did:web:www.alhraj.online"}
+    assert ard["host"] == {"displayName": "Shaary", "identifier": "did:web:www.shaary.net"}
     assert len(ard["entries"]) == 3
-    assert all(entry["identifier"].startswith("urn:air:www.alhraj.online:") for entry in ard["entries"])
+    assert all(entry["identifier"].startswith("urn:air:www.shaary.net:") for entry in ard["entries"])
     assert all(entry["id"] == entry["identifier"] for entry in ard["entries"])
     assert all(("url" in entry) ^ ("data" in entry) for entry in ard["entries"])
     assert all(2 <= len(entry["representativeQueries"]) <= 5 for entry in ard["entries"])
     assert ard["entries"][1]["type"] == "application/mcp-server-card+json"
 
     server_card = server._mcp_server_card()
-    assert server_card["transport"]["url"] == "https://www.alhraj.online/api/mcp"
+    assert server_card["transport"]["url"] == "https://www.shaary.net/api/mcp"
     assert "read-only" in server_card["description"].lower()
 
     oauth = server._oauth_discovery_metadata()
@@ -88,7 +88,7 @@ def test_agent_discovery_http_endpoints_return_machine_readable_contracts():
 
 
 def test_agent_markdown_renderer_excludes_nonpublic_fields(monkeypatch):
-    monkeypatch.setenv("FRONTEND_URL", "https://alhraj.online")
+    monkeypatch.setenv("FRONTEND_URL", "https://shaary.net")
     listing = {
         "id": "public_123", "slug": "public-listing", "title": "سيارة عامة", "description": "وصف معلن", "price": 25000,
         "currency": "SAR", "city": "Riyadh", "category": "cars", "condition": "used", "password_hash": "never-render",
@@ -98,7 +98,7 @@ def test_agent_markdown_renderer_excludes_nonpublic_fields(monkeypatch):
     assert rendered.startswith("---")
     assert "سيارة عامة" in rendered
     assert "never-render" not in rendered
-    assert "https://www.alhraj.online/listing/public-listing" in rendered
+    assert "https://www.shaary.net/listing/public-listing" in rendered
 
 
 def test_agent_skill_digest_matches_published_markdown():
@@ -111,7 +111,7 @@ def test_agent_skill_digest_matches_published_markdown():
 
 
 def test_agent_headers_and_robots_preserve_public_only_policy(monkeypatch):
-    monkeypatch.setenv("FRONTEND_URL", "https://alhraj.online")
+    monkeypatch.setenv("FRONTEND_URL", "https://shaary.net")
     headers = server._agent_public_headers(markdown=True, vary="User-Agent")
     assert 'rel="api-catalog"' in headers["Link"]
     assert 'rel="ai-catalog"' in headers["Link"]
@@ -121,7 +121,7 @@ def test_agent_headers_and_robots_preserve_public_only_policy(monkeypatch):
     # SEO S1: robots policy lives in seo_surfaces; assert the generated
     # document, not source literals.
     import seo_surfaces
-    robots = seo_surfaces.default_robots_txt("https://www.alhraj.online")
+    robots = seo_surfaces.default_robots_txt("https://www.shaary.net")
     assert "Content-Signal: ai-train=no, search=yes, ai-input=yes" in robots
     for path in ("/chat", "/profile", "/wallet", "/admin"):
         assert f"Disallow: {path}" in robots

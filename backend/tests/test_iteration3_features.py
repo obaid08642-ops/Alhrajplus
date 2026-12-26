@@ -1,5 +1,5 @@
 """
-Haraj Plus — Iteration 3 tests for newly added features:
+Shaary — Iteration 3 tests for newly added features:
 - POST /api/ai/translate (Gemini) + translation caching
 - POST /api/ai/image-search (validation + Gemini vision)
 - PUT /api/listings/{id} (auth + ownership)
@@ -327,7 +327,7 @@ class TestLocationShare:
 class TestRegression:
     def test_admin_login(self):
         r = requests.post(f"{API}/auth/login", json={
-            "email": "admin@harajplus.com", "password": "Admin@HarajPlus2026",
+            "email": "admin@shaary.net", "password": "Admin@HarajPlus2026",
         }, timeout=15)
         assert r.status_code == 200
         assert r.json()["user"]["role"] == "admin"

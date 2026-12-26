@@ -16,7 +16,7 @@ import taxonomy as tx
 from search_engine import public_listing_filter
 
 ROOT = Path(__file__).resolve().parents[2]
-SITE = "https://www.alhraj.online"
+SITE = "https://www.shaary.net"
 
 
 # ---- (1) vercel rewrites ------------------------------------------------

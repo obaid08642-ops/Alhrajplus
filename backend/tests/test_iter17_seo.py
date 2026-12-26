@@ -14,7 +14,7 @@ import pytest
 import requests
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://platform-inspect.preview.emergentagent.com").rstrip("/")
-ADMIN_EMAIL = "admin@harajplus.com"
+ADMIN_EMAIL = "admin@shaary.net"
 ADMIN_PASSWORD = "Admin@HarajPlus2026"
 
 
@@ -109,7 +109,7 @@ class TestSeoListing:
         ct = r.headers.get("content-type", "")
         assert "text/html" in ct.lower()
         html = r.text
-        assert "<title>" in html and "الحراج بلس" in html
+        assert "<title>" in html and "شاري" in html
         assert 'name="description"' in html
         assert 'name="keywords"' in html
         # OG

@@ -1,7 +1,7 @@
 """SEO S5 slice A: buying-guide content (Arabic-first, original).
 
 Guides are editorial content published by the platform brand
-(الحراج بلس) — no invented author person and no invented legal
+(شاري) — no invented author person and no invented legal
 operator: the schema publisher/author is the site Organization.
 Procedures differ by country and authority, so the guides describe
 the checks a buyer/renter/applicant can always perform and direct

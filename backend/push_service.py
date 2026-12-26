@@ -20,7 +20,7 @@ from typing import Iterable, Optional
 import httpx
 from pywebpush import webpush, WebPushException
 
-logger = logging.getLogger("haraj_plus.push")
+logger = logging.getLogger("shaary.push")
 
 try:
     import notification_engine as _notif_engine
@@ -59,7 +59,7 @@ try:
     import site_config as _site_cfg
     _DEFAULT_VAPID_CLAIM = f"mailto:admin@{_site_cfg.apex_host()}"
 except Exception:  # pragma: no cover - standalone import guard
-    _DEFAULT_VAPID_CLAIM = "mailto:admin@alhraj.online"  # documented fallback
+    _DEFAULT_VAPID_CLAIM = "mailto:admin@shaary.net"  # documented fallback
 VAPID_CLAIM_EMAIL = os.environ.get("VAPID_CLAIM_EMAIL", _DEFAULT_VAPID_CLAIM).strip()
 
 
