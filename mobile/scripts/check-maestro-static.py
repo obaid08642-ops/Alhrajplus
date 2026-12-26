@@ -189,7 +189,7 @@ login_p = os.path.join(ROOT, "mobile/.maestro/subflows/login.yaml")
 lt = "\n".join(l for l in open(login_p).read().splitlines()
                if not l.lstrip().startswith("#"))  # commands only, not comments
 seq = [lt.find(x) for x in ("launchApp", "clearState: true",
-                            "home-search-box", "openLink: harajplus://login",
+                            "home-search-box", "openLink: shaary://login",
                             "mobile-login-email", "mobile-login-submit",
                             "tab-HomeTab")]
 if any(x < 0 for x in seq) or seq != sorted(seq):

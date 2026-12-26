@@ -3,7 +3,7 @@ appId: com.harajplus.app
 # Guest static safety slug + unknown slug fallback
 # (MoreScreens.js StaticPageScreen): flows 13/39/65/87/103
 # opened terms/privacy/about/contact/refunds and tapped the
-# safety settings row, but harajplus://page/safety itself was
+# safety settings row, but shaary://page/safety itself was
 # never opened, and no flow probed an unknown slug. Safety has
 # a local STATIC_FALLBACK (deposit/OTP warning); an unknown
 # slug falls back to the about page instead of a blank screen.
@@ -14,7 +14,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://page/safety
+- openLink: shaary://page/safety
 - extendedWaitUntil:
     visible:
       id: "static-page-title"
@@ -24,7 +24,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "static-page-body"
 - takeScreenshot: guest-static-safety-104
-- openLink: harajplus://page/no-such-page-104
+- openLink: shaary://page/no-such-page-104
 - extendedWaitUntil:
     visible:
       id: "static-page-title"

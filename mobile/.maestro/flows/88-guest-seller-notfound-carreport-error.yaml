@@ -17,7 +17,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://seller/999999999
+- openLink: shaary://seller/999999999
 - extendedWaitUntil:
     visible:
       id: "seller-not-found"
@@ -25,7 +25,7 @@ appId: com.harajplus.app
 - assertNotVisible:
     id: "seller-load-error"
 - takeScreenshot: guest-seller-notfound-88
-- openLink: harajplus://car-report/999999999
+- openLink: shaary://car-report/999999999
 - extendedWaitUntil:
     visible:
       id: "car-report-screen"

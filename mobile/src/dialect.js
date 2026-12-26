@@ -4,7 +4,7 @@
 // source verbatim, so Egypt saw جوال/سوم/الممشى/قير and the Gulf saw // i18n-data: dialect translation map (dictionary data)
 // موبايل/فابريكا. This layer rewrites ONLY rendered Arabic UI text, only // i18n-data: dialect translation map (dictionary data)
 // when lang==="ar", keyed by the selected country. Keys, stored values,
-// search synonyms and the brand name الحراج بلس are never touched. // i18n-data: dialect translation map (dictionary data)
+// search synonyms and the brand name شاري are never touched. // i18n-data: dialect translation map (dictionary data)
 // Ordered phrase rules first, then word rules with Arabic-letter boundaries
 // so substrings inside other words (رسوم, التأكيد) never match. // i18n-data: dialect translation map (dictionary data)
 
@@ -75,7 +75,7 @@ const GULF_WORDS = [
   ["علشان", "عشان"], ["كده", "كذا"], // i18n-data: dialect translation map (dictionary data)
 ];
 // Brand / proper names that must survive both directions.
-const PROTECTED = ["الحراج بلس", "Haraj Plus"]; // i18n-data: dialect translation map (dictionary data)
+const PROTECTED = ["شاري", "Shaary"]; // i18n-data: dialect translation map (dictionary data)
 
 // Bounded work: rendered UI strings are short; anything beyond the cap
 // is returned untouched instead of running ~40 split/regex scans over a

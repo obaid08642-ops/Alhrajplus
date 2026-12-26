@@ -107,7 +107,7 @@ export function AuthProvider(props) {
     useEffect(() => { fetchMe(); }, [fetchMe]);
 
     // Capture tokens from a deep-link if the user returns to the app via
-    // harajplus://auth/callback#access_token=... while the app was already open
+    // shaary://auth/callback#access_token=... while the app was already open
     // (cold-launch case). Hot-launch is handled inline by socialAuth.js, but
     // some Android variants resume the existing activity instead.
     useEffect(() => {

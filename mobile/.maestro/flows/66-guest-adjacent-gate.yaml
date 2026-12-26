@@ -11,14 +11,14 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://adjacent
+- openLink: shaary://adjacent
 - extendedWaitUntil:
     visible:
       id: "adjacent-guest"
     timeout: 60000
 - assertVisible:
     id: "adjacent-guest-login-btn"
-- openLink: harajplus://adjacent?tab=vacation
+- openLink: shaary://adjacent?tab=vacation
 - extendedWaitUntil:
     visible:
       id: "adjacent-guest"

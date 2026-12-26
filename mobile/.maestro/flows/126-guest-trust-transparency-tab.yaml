@@ -16,7 +16,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://trust
+- openLink: shaary://trust
 - extendedWaitUntil:
     visible:
       id: "trust-sweep-screen"
@@ -27,7 +27,7 @@ appId: com.harajplus.app
     id: "trust-tab-seriousness"
 - assertVisible:
     id: "trust-tab-verification"
-- openLink: harajplus://trust?tab=transparency
+- openLink: shaary://trust?tab=transparency
 - extendedWaitUntil:
     visible:
       id: "trust-sweep-screen"

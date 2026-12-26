@@ -11,7 +11,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://chat-thread
+- openLink: shaary://chat-thread
 - extendedWaitUntil:
     visible:
       id: "chat-guest"
@@ -19,7 +19,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "chat-guest-login-btn"
 - takeScreenshot: guest-chat-thread-gate-108
-- openLink: harajplus://viewings/999999999
+- openLink: shaary://viewings/999999999
 - extendedWaitUntil:
     visible:
       id: "viewings-guest"

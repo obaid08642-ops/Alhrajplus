@@ -32,7 +32,7 @@ appId: com.harajplus.app
 - assertNotVisible:
     id: "notification-bell-badge"
 - takeScreenshot: guest-home-negatives-149
-- openLink: harajplus://adjacent
+- openLink: shaary://adjacent
 - extendedWaitUntil:
     visible:
       id: "adjacent-screen"
@@ -53,7 +53,7 @@ appId: com.harajplus.app
     id: "adjacent-tab-novel3"
     optional: true
 - takeScreenshot: guest-adjacent-later-chips-149
-- openLink: harajplus://trust
+- openLink: shaary://trust
 - extendedWaitUntil:
     visible:
       id: "trust-sweep-screen"

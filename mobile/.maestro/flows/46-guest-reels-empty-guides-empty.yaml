@@ -1,7 +1,7 @@
 appId: com.harajplus.app
 ---
 # Guest guides empty price state + reels empty/error states.
-# Guides first, from Home: harajplus://guides issued from the
+# Guides first, from Home: shaary://guides issued from the
 # Reels tab repeatedly never navigated in CI (#185 2/122, #202
 # rerun 3/142, #209 1/142 — guides-screen never visible despite
 # bounded re-issue and Home recovery), while the same link from
@@ -22,7 +22,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://guides
+- openLink: shaary://guides
 - extendedWaitUntil:
     visible:
       id: "guides-screen"
@@ -33,7 +33,7 @@ appId: com.harajplus.app
     id: "price-guides-empty"
     optional: true
 - takeScreenshot: guest-guides-empty-state
-- openLink: harajplus://reels
+- openLink: shaary://reels
 - extendedWaitUntil:
     visible:
       id: "reels-screen"

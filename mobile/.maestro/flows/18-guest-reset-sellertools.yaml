@@ -10,7 +10,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://reset-password
+- openLink: shaary://reset-password
 - extendedWaitUntil:
     visible:
       id: "mobile-reset-token"
@@ -20,7 +20,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "mobile-reset-submit"
 - takeScreenshot: guest-reset-password
-- openLink: harajplus://seller-tools
+- openLink: shaary://seller-tools
 - extendedWaitUntil:
     visible:
       id: "finance-calc"

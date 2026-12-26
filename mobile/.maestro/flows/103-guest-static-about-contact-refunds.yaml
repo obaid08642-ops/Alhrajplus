@@ -14,7 +14,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://page/about
+- openLink: shaary://page/about
 - extendedWaitUntil:
     visible:
       id: "static-page-title"
@@ -24,7 +24,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "static-page-body"
 - takeScreenshot: guest-static-about-103
-- openLink: harajplus://page/contact
+- openLink: shaary://page/contact
 - extendedWaitUntil:
     visible:
       id: "static-page-title"
@@ -32,7 +32,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "static-page-body"
 - takeScreenshot: guest-static-contact-103
-- openLink: harajplus://page/refunds
+- openLink: shaary://page/refunds
 - extendedWaitUntil:
     visible:
       id: "static-page-title"

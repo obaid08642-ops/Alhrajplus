@@ -14,7 +14,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://adjacent
+- openLink: shaary://adjacent
 - extendedWaitUntil:
     visible:
       id: "adjacent-screen"
@@ -28,14 +28,14 @@ appId: com.harajplus.app
     id: "adjacent-tab-rentals"
     optional: true
 - takeScreenshot: guest-adjacent-tabs-96
-- openLink: harajplus://adjacent?tab=reservations
+- openLink: shaary://adjacent?tab=reservations
 - extendedWaitUntil:
     visible:
       id: "adjacent-guest"
     timeout: 60000
 - assertVisible:
     id: "adjacent-guest-login-btn"
-- openLink: harajplus://adjacent?tab=rentals
+- openLink: shaary://adjacent?tab=rentals
 - extendedWaitUntil:
     visible:
       id: "adjacent-guest"

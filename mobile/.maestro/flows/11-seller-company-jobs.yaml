@@ -11,18 +11,18 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://seller/${E2E_SELLER_ID}
+- openLink: shaary://seller/${E2E_SELLER_ID}
 - extendedWaitUntil:
     visible:
       id: "seller-profile-screen"
     timeout: 60000
 - takeScreenshot: seller-profile
-- openLink: harajplus://company/${E2E_SELLER_ID}
+- openLink: shaary://company/${E2E_SELLER_ID}
 - extendedWaitUntil:
     visible:
       id: "company-page"
     timeout: 60000
-- openLink: harajplus://my-applications
+- openLink: shaary://my-applications
 - extendedWaitUntil:
     visible:
       id: "my-applications-guest"

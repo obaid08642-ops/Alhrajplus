@@ -484,8 +484,8 @@ export function LoginScreen(props) {
                 <AuthHeader navigation={navigation} />
                 <View style={styles.card}>
                     <View style={styles.logo}>
-                        <Text style={styles.logoMain}>{t("الحراج")}</Text>
-                        <Text style={styles.logoSub}>{t("بلس")}</Text>
+                        <Text style={styles.logoMain}>{t("شاري")}</Text>
+                        <Text style={styles.logoSub}>{".net"}</Text>
                     </View>
                     <Text style={styles.title}>{t("تسجيل الدخول")}</Text>
 
@@ -627,8 +627,8 @@ export function RegisterScreen(props) {
                 <AuthHeader navigation={navigation} />
                 <View style={styles.card}>
                     <View style={styles.logo}>
-                        <Text style={styles.logoMain}>{t("الحراج")}</Text>
-                        <Text style={styles.logoSub}>{t("بلس")}</Text>
+                        <Text style={styles.logoMain}>{t("شاري")}</Text>
+                        <Text style={styles.logoSub}>{".net"}</Text>
                     </View>
                     <Text style={styles.title}>{t("إنشاء حساب")}</Text>
 

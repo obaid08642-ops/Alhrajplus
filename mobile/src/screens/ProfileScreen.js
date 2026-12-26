@@ -201,7 +201,7 @@ export default function ProfileScreen() {
                         <LinearGradient colors={[safeColors.primary, "#7CCAEC"]} style={StyleSheet.absoluteFillObject} />
                         <User size={36} color="#fff" />
                     </View>
-                    <Text style={s.guestTitle}>{t("مرحباً بك في الحراج بلس")}</Text>
+                    <Text style={s.guestTitle}>{t("مرحباً بك في شاري")}</Text>
                     <Text style={s.guestSub}>{t("سجّل دخولك لإدارة إعلاناتك ومحفظتك")}</Text>
                     <View style={{
           flexDirection: "row",
@@ -227,7 +227,7 @@ export default function ProfileScreen() {
     shareRef.current = true;
     try {
       await Share.share({
-        message: `${t("كود الإحالة:")} ${code}\n${t("انضم لي على الحراج بلس واحصل على مكافأة!")}${url ? `\n${url}` : ""}`
+        message: `${t("كود الإحالة:")} ${code}\n${t("انضم لي على شاري واحصل على مكافأة!")}${url ? `\n${url}` : ""}`
       });
     } catch (_) {} finally { shareRef.current = false; }
   };

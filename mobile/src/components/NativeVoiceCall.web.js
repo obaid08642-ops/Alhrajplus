@@ -75,7 +75,7 @@ export default function NativeVoiceCallWeb(props = {}) {
   // and a non-function or throwing onClose must not crash the press.
   const visible = field(props, "visible") === true; // strict flag whitelist
   const rawName = field(props, "name");
-  const name = textOf(rawName, 120).trim() || "Haraj Plus"; // capped, control-stripped
+  const name = textOf(rawName, 120).trim() || "Shaary"; // capped, control-stripped
   const onClose = fnOf(field(props, "onClose"));
   const close = () => {
     if (!tapGuard("voice-web-close")) return; // double-tap guard

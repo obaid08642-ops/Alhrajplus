@@ -11,7 +11,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://listing/999999999
+- openLink: shaary://listing/999999999
 - extendedWaitUntil:
     visible:
       id: "listing-detail-error"

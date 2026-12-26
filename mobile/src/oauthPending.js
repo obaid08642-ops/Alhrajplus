@@ -8,7 +8,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 // Instead the app remembers the exact state it initiated before
 // opening the browser, and only accepts deep-link tokens/MFA
 // challenges whose echoed `state` matches it while fresh. A
-// crafted harajplus://auth/callback#access_token=<redacted>
+// crafted shaary://auth/callback#access_token=<redacted>
 // link (or a callback for a flow the attacker started) therefore
 // cannot log the victim in as the attacker.
 const KEY = "hp_oauth_pending";

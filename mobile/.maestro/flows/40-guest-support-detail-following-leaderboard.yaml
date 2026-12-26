@@ -17,13 +17,13 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://support/guest-probe
+- openLink: shaary://support/guest-probe
 - extendedWaitUntil:
     visible:
       id: "support-detail-guest"
     timeout: 60000
 - takeScreenshot: guest-support-detail-gate
-- openLink: harajplus://following
+- openLink: shaary://following
 - extendedWaitUntil:
     visible:
       id: "following-guest"
@@ -31,7 +31,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "following-guest-login-btn"
 - takeScreenshot: guest-following-gate
-- openLink: harajplus://referral/leaderboard
+- openLink: shaary://referral/leaderboard
 - extendedWaitUntil:
     visible:
       id: "referral-leaderboard-screen"

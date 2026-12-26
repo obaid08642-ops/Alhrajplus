@@ -10,7 +10,7 @@ appId: com.harajplus.app
 # of a message the peer already sent in this thread). Real write: staging.
 # tags: auth
 - runFlow: ../subflows/login.yaml
-- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- openLink: shaary://chat-thread/${E2E_SELLER_ID}
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:

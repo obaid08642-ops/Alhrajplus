@@ -183,7 +183,7 @@ export default function AIAssistantScreen() {
           flex: 1
         }}>
                         <Text accessibilityRole="header" style={styles.headerTitle}>{titleText}</Text>
-                        <Text style={styles.headerSub}>{t("اسألني عن أي شيء في الحراج بلس")}</Text>
+                        <Text style={styles.headerSub}>{t("اسألني عن أي شيء في شاري")}</Text>
                     </View>
                     <TouchableOpacity accessibilityRole="button" onPress={openHistory} style={styles.resetBtn} testID="ai-history-btn" accessibilityLabel={historyTitleText}>
                             <History size={14} color="#fff" />

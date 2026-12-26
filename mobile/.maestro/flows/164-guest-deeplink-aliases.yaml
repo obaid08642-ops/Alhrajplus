@@ -6,12 +6,16 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://terms
+- openLink: shaary://terms
 - waitForAnimationToEnd
 - takeScreenshot: deeplink-terms
-- openLink: harajplus://guides
+- openLink: shaary://guides
 - waitForAnimationToEnd
 - takeScreenshot: deeplink-guides
-- openLink: harajplus://trust-transparency
+- openLink: shaary://trust-transparency
 - waitForAnimationToEnd
 - takeScreenshot: deeplink-trust
+# Legacy pre-rename scheme alias must still open the app.
+- openLink: harajplus://terms
+- waitForAnimationToEnd
+- takeScreenshot: deeplink-legacy-alias-terms

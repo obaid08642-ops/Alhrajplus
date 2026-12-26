@@ -132,7 +132,7 @@ async function tryBiometricLoginImpl() {
     let result;
     try {
         result = await LocalAuthentication.authenticateAsync({
-            promptMessage: tr("الدخول إلى الحراج بلس"),
+            promptMessage: tr("الدخول إلى شاري"),
             fallbackLabel: tr("كلمة المرور"),
             disableDeviceFallback: false,
         });

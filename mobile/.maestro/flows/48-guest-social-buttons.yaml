@@ -15,7 +15,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://login
+- openLink: shaary://login
 - extendedWaitUntil:
     visible:
       id: "mobile-login-email"
@@ -33,7 +33,7 @@ appId: com.harajplus.app
     id: "mobile-snap-btn"
     optional: true
 - takeScreenshot: guest-login-social-buttons
-- openLink: harajplus://register
+- openLink: shaary://register
 - extendedWaitUntil:
     visible:
       id: "register-phone-input"

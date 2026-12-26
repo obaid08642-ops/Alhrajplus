@@ -20,7 +20,7 @@ const path = require("node:path");
      { categoryKey: "jobs", subcategory: "engineering", sector: "engineering", intentKind: "jobs-segment", country: "EG" }],
     ["https://example.com/eg/city/eg-cai/jobs/engineering",
      { slug: "eg-cai", categoryKey: "jobs", subcategory: "engineering", sector: "engineering", intentKind: "jobs-city", country: "EG" }],
-    ["harajplus://model/cars/toyota/camry",
+    ["shaary://model/cars/toyota/camry",
      { categoryKey: "cars", brand: "toyota", model: "camry", intentKind: "make-model", country: null }],
   ];
   for (const [url, params] of cases) {

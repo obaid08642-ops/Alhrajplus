@@ -10,7 +10,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://flights
+- openLink: shaary://flights
 - extendedWaitUntil:
     visible:
       id: "flights-screen"

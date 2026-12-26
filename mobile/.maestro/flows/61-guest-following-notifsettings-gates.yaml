@@ -14,7 +14,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://following
+- openLink: shaary://following
 - extendedWaitUntil:
     visible:
       id: "following-guest"
@@ -23,7 +23,7 @@ appId: com.harajplus.app
     id: "following-guest-login-btn"
 - assertNotVisible:
     id: "following-screen"
-- openLink: harajplus://settings/notifications
+- openLink: shaary://settings/notifications
 - extendedWaitUntil:
     visible:
       id: "notif-settings-guest"

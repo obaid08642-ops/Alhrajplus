@@ -1,4 +1,4 @@
-# 📱 الحراج بلس - دليل النشر على Google Play & App Store
+# 📱 شاري - دليل النشر على Google Play & App Store
 
 > دليل خطوة-بخطوة كامل لنشر التطبيق على متجري Play Store و App Store.
 > Backend جاهز ويعمل على: `https://alhrajplus.onrender.com`
@@ -40,7 +40,7 @@ eas login
 eas init
 # سيسألك:
 #   - "Use existing project or create new?" → Create new
-#   - "Project name" → haraj-plus
+#   - "Project name" → shaary
 #   - يولّد projectId ويحدّث app.json تلقائياً
 ```
 
@@ -68,7 +68,7 @@ eas build --platform android --profile production
 
 1. اذهب إلى https://play.google.com/console
 2. **Create app**:
-   - App name: `الحراج بلس`
+   - App name: `شاري`
    - Default language: Arabic (Saudi Arabia)
    - App or game: App
    - Free or paid: Free
@@ -77,7 +77,7 @@ eas build --platform android --profile production
    - **Ads**: Yes, ads (يوجد Trip.com banners)
    - **Content rating**: Complete questionnaire (Marketplace category)
    - **Target audience**: 18+
-   - **Privacy policy**: `https://alhraj.online/privacy`
+   - **Privacy policy**: `https://shaary.net/privacy`
 4. **Store listing**:
    - Short description (80 char): `سوق رقمي ذكي - بيع، اشترِ، استأجر`
    - Full description: انسخ من `/app/mobile/STORE_LISTING_AR.md` (سأنشئه)
@@ -88,7 +88,7 @@ eas build --platform android --profile production
    - Releases → Production → Create new release
    - Upload `.aab` من EAS
    - Release name: `1.0.0`
-   - Release notes (Arabic): `الإصدار الأول من الحراج بلس - سوق ذكي مدعوم بالذكاء الاصطناعي`
+   - Release notes (Arabic): `الإصدار الأول من شاري - سوق ذكي مدعوم بالذكاء الاصطناعي`
 6. اضغط **Review release** → **Start rollout to production**
 7. ⏳ مراجعة Google تستغرق 1-7 أيام (عادةً 2-3)
 
@@ -109,7 +109,7 @@ EAS سيتولى التوقيع تلقائياً. عند أول بناء سيس�
 1. اذهب إلى https://developer.apple.com/account
 2. **Certificates, Identifiers & Profiles** → **Identifiers** → +
 3. اختر **App IDs** → Continue → App
-4. Description: `Haraj Plus`
+4. Description: `Shaary`
 5. Bundle ID: `com.harajplus.app` (يطابق `app.json`)
 6. اختر Capabilities المطلوبة:
    - Push Notifications
@@ -120,10 +120,10 @@ EAS سيتولى التوقيع تلقائياً. عند أول بناء سيس�
 
 1. اذهب إلى https://appstoreconnect.apple.com → My Apps → +
 2. Platform: iOS
-3. Name: `الحراج بلس`
+3. Name: `شاري`
 4. Primary Language: Arabic
 5. Bundle ID: اختر `com.harajplus.app` من القائمة
-6. SKU: `harajplus-ios-001` (أي معرف فريد)
+6. SKU: `shaary-ios-001` (أي معرف فريد)
 7. User Access: Full Access
 
 ### 5c. بناء IPA
@@ -159,18 +159,18 @@ eas submit --platform ios --latest
 2. **Pricing and Availability**: Free, جميع الدول العربية
 3. **App Privacy**:
    - Data collected: Email, Name, Phone, Photos, Location
-   - Privacy Policy URL: `https://alhraj.online/privacy`
+   - Privacy Policy URL: `https://shaary.net/privacy`
 4. **App Review Information**:
    - Sign-in required: Yes
    - Demo Account: 
-     - Email: `demo@alhraj.online`
+     - Email: `demo@shaary.net`
      - Password: `DemoUser2026!`
    - Contact: your email + phone
 5. **Version Information**:
    - Description (4000 char Arabic)
    - Keywords: `حراج, سوق, إعلانات, سيارات, عقارات, جوالات`
-   - Support URL: `https://alhraj.online/contact`
-   - Marketing URL: `https://alhraj.online`
+   - Support URL: `https://shaary.net/contact`
+   - Marketing URL: `https://shaary.net`
 6. Screenshots: 6.5" iPhone (1284×2778) - 3 to 10 صور
 
 ### 5f. Submit for Review
@@ -260,8 +260,8 @@ eas update --channel production --message "إصلاحات وتحسينات"
 - [ ] الـ icons موجودة في `mobile/assets/` (icon.png, splash.png, adaptive-icon.png)
 - [ ] Backend (`https://alhrajplus.onrender.com`) يعمل
 - [ ] Cloudinary، Resend، Google OAuth كلها مضبوطة في Render
-- [ ] Privacy Policy منشورة على `https://alhraj.online/privacy`
-- [ ] Terms of Service منشورة على `https://alhraj.online/terms`
+- [ ] Privacy Policy منشورة على `https://shaary.net/privacy`
+- [ ] Terms of Service منشورة على `https://shaary.net/terms`
 - [ ] حساب demo جاهز لمراجعي Apple/Google
 - [ ] Screenshots جاهزة (3-10 لكل منصة)
 

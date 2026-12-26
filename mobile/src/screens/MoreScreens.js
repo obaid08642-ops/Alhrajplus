@@ -568,7 +568,7 @@ export function MfaSecurityScreen({ navigation }) {
 const STATIC_FALLBACK_KEYS = {
   terms: {
     title: "الشروط والأحكام",
-    body: "باستخدامك تطبيق الحراج بلس فإنك توافق على شروط الاستخدام."
+    body: "باستخدامك تطبيق شاري فإنك توافق على شروط الاستخدام." // i18n-data
   },
   privacy: {
     title: "سياسة الخصوصية",
@@ -580,7 +580,7 @@ const STATIC_FALLBACK_KEYS = {
   },
   about: {
     title: "عن التطبيق",
-    body: "الحراج بلس — منصة بيع وشراء عربية مدعومة بالذكاء الاصطناعي."
+    body: "شاري — منصة بيع وشراء عربية مدعومة بالذكاء الاصطناعي." // i18n-data
   },
   contact: {
     title: "تواصل معنا",

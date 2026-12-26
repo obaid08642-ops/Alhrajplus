@@ -13,14 +13,14 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://trust
+- openLink: shaary://trust
 - extendedWaitUntil:
     visible:
       id: "trust-guest"
     timeout: 60000
 - assertVisible:
     id: "trust-guest-login-btn"
-- openLink: harajplus://viewings
+- openLink: shaary://viewings
 - extendedWaitUntil:
     visible:
       id: "viewings-guest"

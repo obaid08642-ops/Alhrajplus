@@ -7,7 +7,7 @@
 ## 🎯 العنوان (Title)
 
 ```
-الحراج بلس - سوق إعلانات ذكي
+شاري - سوق إعلانات ذكي
 ```
 
 ## 🎯 العنوان الفرعي (Subtitle - iOS فقط، 30 حرف)
@@ -29,7 +29,7 @@
 ### العربية (للسعودية، الإمارات، الكويت، قطر، البحرين، عُمان، مصر)
 
 ```
-🌟 حراج بلس - الجيل الجديد من الإعلانات المبوبة
+🌟 شاري - الجيل الجديد من الإعلانات المبوبة
 
 أكبر سوق رقمي خليجي مدعوم بالذكاء الاصطناعي. بِع واشترِ كل شيء بأمان وسرعة:
 سيارات، عقارات، جوالات، إلكترونيات، أثاث، وظائف، خدمات، وأكثر.
@@ -102,8 +102,8 @@
 
 حمّل الآن وانضم لآلاف البائعين والمشترين!
 
-🌐 الموقع: https://alhraj.online
-📧 الدعم: support@alhraj.online
+🌐 الموقع: https://shaary.net
+📧 الدعم: support@shaary.net
 ```
 
 ---
@@ -154,10 +154,10 @@
 
 | الصفحة | الرابط | السبب |
 |---|---|---|
-| Privacy Policy | `https://alhraj.online/privacy` | إلزامي لـ Google + Apple |
-| Terms of Service | `https://alhraj.online/terms` | إلزامي لـ Apple |
-| Support / Contact | `https://alhraj.online/contact` | إلزامي لـ Apple |
-| About | `https://alhraj.online/about` | موصى به |
+| Privacy Policy | `https://shaary.net/privacy` | إلزامي لـ Google + Apple |
+| Terms of Service | `https://shaary.net/terms` | إلزامي لـ Apple |
+| Support / Contact | `https://shaary.net/contact` | إلزامي لـ Apple |
+| About | `https://shaary.net/about` | موصى به |
 
 ✅ كل هذه الصفحات موجودة بالفعل في الكود ضمن `/app/frontend/src/pages/`.
 
@@ -166,7 +166,7 @@
 ## 👤 حساب Demo لمراجعي Apple
 
 اصنع هذا الحساب قبل تقديم التطبيق:
-- **Email**: `demo@alhraj.online`
+- **Email**: `demo@shaary.net`
 - **Password**: `DemoUser2026!`
 - **Profile**: Pre-loaded with 5 sample listings
 

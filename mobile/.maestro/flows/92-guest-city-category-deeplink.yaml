@@ -9,7 +9,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://city/riyadh/cars
+- openLink: shaary://city/riyadh/cars
 - extendedWaitUntil:
     visible:
       id: "category-listings-screen"

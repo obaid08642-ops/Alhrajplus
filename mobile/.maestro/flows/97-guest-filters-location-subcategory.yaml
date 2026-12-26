@@ -2,7 +2,7 @@ appId: com.harajplus.app
 ---
 # Guest filters modal uncovered ids: filter-location-clear and
 # filter-subcategory-<key> (SearchScreen.js FiltersModal).
-# City deep link harajplus://city/riyadh (App.js CitySearch ->
+# City deep link shaary://city/riyadh (App.js CitySearch ->
 # SearchScreen, slug seeds filters.locationId) makes the
 # location-clear button render deterministically with no API
 # dependency; it is tapped (local modal state only, nothing
@@ -15,7 +15,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://city/riyadh
+- openLink: shaary://city/riyadh
 - extendedWaitUntil:
     visible:
       id: "search-input"

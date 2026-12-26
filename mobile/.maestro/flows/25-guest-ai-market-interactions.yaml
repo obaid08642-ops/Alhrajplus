@@ -9,7 +9,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://ai
+- openLink: shaary://ai
 - extendedWaitUntil:
     visible:
       id: "ai-history-btn"
@@ -34,7 +34,7 @@ appId: com.harajplus.app
           start: 0%, 50%
           end: 90%, 50%
 - waitForAnimationToEnd
-- openLink: harajplus://auctions
+- openLink: shaary://auctions
 - extendedWaitUntil:
     visible:
       id: "auctions-screen"
@@ -42,13 +42,13 @@ appId: com.harajplus.app
 - scroll
 - scroll
 - takeScreenshot: auctions-scrolled
-- openLink: harajplus://deals
+- openLink: shaary://deals
 - extendedWaitUntil:
     visible:
       id: "deals-screen"
     timeout: 60000
 - scroll
-- openLink: harajplus://flights
+- openLink: shaary://flights
 - extendedWaitUntil:
     visible:
       id: "flights-screen"

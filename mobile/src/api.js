@@ -298,14 +298,14 @@ api.interceptors.request.use(async (config) => {
         const langRaw = await AsyncStorage.getItem(LANGUAGE_KEY);
         const language = (typeof langRaw === "string" ? langRaw : "ar")
             .trim().toLowerCase().split(/[-_]/)[0];
-        if (!config.headers["X-Haraj-Language"]) config.headers["X-Haraj-Language"] = SUPPORTED_LANGUAGES.has(language) ? language : "ar";
+        if (!config.headers["X-Shaary-Language"]) config.headers["X-Shaary-Language"] = SUPPORTED_LANGUAGES.has(language) ? language : "ar";
         // Phase B edge cache: language in the URL (CDN cache key),
         // not only in a header -- same law as country_code. GETs
         // only, never clobber an explicit lang.
         const method = typeof config.method === "string" ? config.method.trim().toLowerCase() : "get";
-        if (method === "get") setParam(config, "lang", config.headers["X-Haraj-Language"]);
-        if (!config.headers["X-Haraj-Client"]) config.headers["X-Haraj-Client"] = CLIENT_PLATFORM;
-        if (!config.headers["X-Haraj-Contract-Version"]) config.headers["X-Haraj-Contract-Version"] = CLIENT_CONTRACT_VERSION;
+        if (method === "get") setParam(config, "lang", config.headers["X-Shaary-Language"]);
+        if (!config.headers["X-Shaary-Client"]) config.headers["X-Shaary-Client"] = CLIENT_PLATFORM;
+        if (!config.headers["X-Shaary-Contract-Version"]) config.headers["X-Shaary-Contract-Version"] = CLIENT_CONTRACT_VERSION;
     } catch (_) { /* a storage/header hiccup must never kill the request */ }
     return config;
 });

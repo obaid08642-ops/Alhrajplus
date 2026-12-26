@@ -12,7 +12,7 @@ try { WebBrowser.maybeCompleteAuthSession(); } catch (_) {}
  * Universal OAuth helper for the mobile app.
  *
  * Flow:
- *   1. Build a deep-link return URL using the app scheme ("harajplus://auth/callback").
+ *   1. Build a deep-link return URL using the app scheme ("shaary://auth/callback").
  *   2. Hit /api/auth/<provider>/start?mobile_redirect=... to get the provider URL.
  *   3. openAuthSessionAsync opens an in-app browser. After the user authorizes,
  *      the backend exchanges the code, issues our JWT, then 302-redirects to
@@ -42,7 +42,7 @@ function runOAuth(provider) {
     return promise;
 }
 async function runOAuthImpl(provider) {
-    const returnUrl = Linking.createURL("/auth/callback"); // harajplus://auth/callback
+    const returnUrl = Linking.createURL("/auth/callback"); // shaary://auth/callback
     // Ask backend for the provider consent URL with mobile_redirect set so the
     // backend's final redirect uses our custom scheme.
     const { data } = await api.get(`/auth/${provider}/start`, { params: { mobile_redirect: returnUrl } });

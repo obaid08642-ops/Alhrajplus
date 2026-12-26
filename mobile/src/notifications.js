@@ -54,7 +54,7 @@ try {
 /**
  * Route a tapped notification → navigate to the listing/chat/etc.
  * Backend always includes `url` in the payload (e.g. "/listing/abc",
- * "/chat?to=xyz"). We open it via the harajplus:// scheme so deep-link
+ * "/chat?to=xyz"). We open it via the shaary:// scheme so deep-link
  * handlers inside the app pick it up.
  */
 let _navigationRef = null;
@@ -250,7 +250,7 @@ export function routeFromUrl(rawUrl) {
     }
     // Fallback — try built-in deep linking
     try {
-        const p = Linking.openURL(`harajplus://${url.slice(1)}`);
+        const p = Linking.openURL(`shaary://${url.slice(1)}`);
         if (p && typeof p.catch === "function") p.catch(() => {});
     } catch (_) { /* noop */ }
     return true;

@@ -10,7 +10,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://ai
+- openLink: shaary://ai
 - extendedWaitUntil:
     visible:
       id: "ai-suggestion-0"

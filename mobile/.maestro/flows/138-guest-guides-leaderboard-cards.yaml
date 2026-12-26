@@ -19,7 +19,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://guides
+- openLink: shaary://guides
 - extendedWaitUntil:
     visible:
       id: "guides-screen"
@@ -32,7 +32,7 @@ appId: com.harajplus.app
     id: "price-guide-.+"
     optional: true
 - takeScreenshot: guest-guides-cards-138
-- openLink: harajplus://referral/leaderboard
+- openLink: shaary://referral/leaderboard
 - extendedWaitUntil:
     visible:
       id: "referral-leaderboard-screen"

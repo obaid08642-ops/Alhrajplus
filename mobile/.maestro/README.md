@@ -1,4 +1,4 @@
-# Alhrajplus Mobile E2E (Maestro)
+# Shaary Mobile E2E (Maestro)
 
 Free/open-source (Maestro CLI). Flows cover every screen reachable by tab,
 profile menu, or the deep-link map in `mobile/App.js`:

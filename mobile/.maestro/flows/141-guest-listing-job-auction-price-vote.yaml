@@ -155,7 +155,7 @@ appId: com.harajplus.app
 # in #191-#198 (flow 143, same link). Once the adjacent screen
 # is mounted, re-open with the listing param so the panels can
 # load (route param honoured already-mounted).
-- openLink: harajplus://adjacent?tab=dealtools
+- openLink: shaary://adjacent?tab=dealtools
 - extendedWaitUntil:
     visible:
       id: "adjacent-screen"
@@ -169,7 +169,7 @@ appId: com.harajplus.app
       notVisible:
         id: "adjacent-screen"
     commands:
-      - openLink: harajplus://adjacent?tab=dealtools
+      - openLink: shaary://adjacent?tab=dealtools
       - extendedWaitUntil:
           visible:
             id: "adjacent-screen"
@@ -179,7 +179,7 @@ appId: com.harajplus.app
     visible:
       id: "adjacent-screen"
     timeout: 60000
-- openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+- openLink: shaary://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
 # #202 android rerun (50340883137, 2026-12-18): adjacent-screen
 # appeared but novel2-hub never did in 141+143 (3/142 with flow
 # 46), while flow 32's plain link + same hub wait passed. The
@@ -204,7 +204,7 @@ appId: com.harajplus.app
       - tapOn:
           text: "OK"
           optional: true
-      - openLink: harajplus://adjacent?tab=dealtools
+      - openLink: shaary://adjacent?tab=dealtools
       - extendedWaitUntil:
           visible:
             id: "adjacent-screen"

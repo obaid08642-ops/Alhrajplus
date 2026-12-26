@@ -3,42 +3,42 @@ appId: com.harajplus.app
 # Settings: MFA, sessions, notification settings, price alerts, calls, storefront, leaderboard
 # tags: auth
 - runFlow: ../subflows/login.yaml
-- openLink: harajplus://settings
+- openLink: shaary://settings
 - extendedWaitUntil:
     visible:
       id: "settings-screen"
     timeout: 60000
-- openLink: harajplus://settings/mfa
+- openLink: shaary://settings/mfa
 - extendedWaitUntil:
     visible:
       id: "mfa-security-screen"
     timeout: 60000
-- openLink: harajplus://settings/sessions
+- openLink: shaary://settings/sessions
 - extendedWaitUntil:
     visible:
       id: "sessions"
     timeout: 60000
-- openLink: harajplus://settings/notifications
+- openLink: shaary://settings/notifications
 - extendedWaitUntil:
     visible:
       id: "notif-settings-screen"
     timeout: 60000
-- openLink: harajplus://price-alerts
+- openLink: shaary://price-alerts
 - extendedWaitUntil:
     visible:
       id: "price-alerts"
     timeout: 60000
-- openLink: harajplus://calls
+- openLink: shaary://calls
 - extendedWaitUntil:
     visible:
       id: "call-history"
     timeout: 60000
-- openLink: harajplus://settings/storefront
+- openLink: shaary://settings/storefront
 - extendedWaitUntil:
     visible:
       id: "storefront-save"
     timeout: 60000
-- openLink: harajplus://referral/leaderboard
+- openLink: shaary://referral/leaderboard
 - extendedWaitUntil:
     visible:
       id: "referral-leaderboard-screen"

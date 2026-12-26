@@ -13,7 +13,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://seller-dashboard
+- openLink: shaary://seller-dashboard
 - extendedWaitUntil:
     visible:
       id: "seller-dashboard-guest"

@@ -14,14 +14,14 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://notifications
+- openLink: shaary://notifications
 - extendedWaitUntil:
     visible:
       id: "notifications-guest"
     timeout: 60000
 - assertVisible:
     id: "notifications-guest-login-btn"
-- openLink: harajplus://following
+- openLink: shaary://following
 - extendedWaitUntil:
     visible:
       id: "following-guest"

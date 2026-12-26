@@ -11,17 +11,17 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://buy-requests
+- openLink: shaary://buy-requests
 - extendedWaitUntil:
     visible:
       id: "buy-requests-screen"
     timeout: 60000
-- openLink: harajplus://support
+- openLink: shaary://support
 - extendedWaitUntil:
     visible:
       id: "support-screen"
     timeout: 60000
-- openLink: harajplus://car-report/1
+- openLink: shaary://car-report/1
 - extendedWaitUntil:
     visible:
       id: "car-report-screen"

@@ -19,22 +19,22 @@ appId: com.harajplus.app
 - pressKey: Enter
 - waitForAnimationToEnd
 - takeScreenshot: search-results
-- openLink: harajplus://categories
+- openLink: shaary://categories
 - extendedWaitUntil:
     visible:
       id: "categories-screen"
     timeout: 60000
-- openLink: harajplus://category/cars
+- openLink: shaary://category/cars
 - extendedWaitUntil:
     visible:
       id: "category-listings-screen"
     timeout: 60000
-- openLink: harajplus://city/riyadh
+- openLink: shaary://city/riyadh
 - extendedWaitUntil:
     visible:
       id: "search-input"
     timeout: 60000
-- openLink: harajplus://map
+- openLink: shaary://map
 - extendedWaitUntil:
     visible:
       id: "map-screen"

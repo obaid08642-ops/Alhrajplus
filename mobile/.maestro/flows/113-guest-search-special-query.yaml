@@ -10,7 +10,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://search?q=%25%26%3D%2Btest
+- openLink: shaary://search?q=%25%26%3D%2Btest
 - extendedWaitUntil:
     visible:
       id: "search-input"
@@ -18,7 +18,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "search-filters-btn"
 - takeScreenshot: guest-search-special-query-113
-- openLink: harajplus://search?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- openLink: shaary://search?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 - extendedWaitUntil:
     visible:
       id: "search-input"

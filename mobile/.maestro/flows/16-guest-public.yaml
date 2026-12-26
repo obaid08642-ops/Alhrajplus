@@ -12,75 +12,75 @@ appId: com.harajplus.app
       id: "home-search-box"
     timeout: 60000
 # Public: guides, trust centre, adjacent (bundles/rental/barter)
-- openLink: harajplus://guides
+- openLink: shaary://guides
 - extendedWaitUntil:
     visible:
       id: "guides-screen"
     timeout: 60000
 - takeScreenshot: guest-guides
-- openLink: harajplus://trust
+- openLink: shaary://trust
 - extendedWaitUntil:
     visible:
       id: "trust-sweep-screen"
     timeout: 60000
 - takeScreenshot: guest-trust
-- openLink: harajplus://adjacent
+- openLink: shaary://adjacent
 - extendedWaitUntil:
     visible:
       id: "adjacent-screen"
     timeout: 60000
 - takeScreenshot: guest-adjacent
 # Public: compare, market report, verify seller, referral leaderboard
-- openLink: harajplus://compare
+- openLink: shaary://compare
 - extendedWaitUntil:
     visible:
       id: "compare-screen"
     timeout: 60000
-- openLink: harajplus://market-report
+- openLink: shaary://market-report
 - extendedWaitUntil:
     visible:
       id: "market-report-screen"
     timeout: 60000
 - assertVisible:
     id: "market-report-run"
-- openLink: harajplus://verify-seller
+- openLink: shaary://verify-seller
 - extendedWaitUntil:
     visible:
       id: "verify-seller-check"
     timeout: 60000
-- openLink: harajplus://referral/leaderboard
+- openLink: shaary://referral/leaderboard
 - extendedWaitUntil:
     visible:
       id: "referral-leaderboard-screen"
     timeout: 60000
 # Public forms render for guests (assert only, never submit)
-- openLink: harajplus://support
+- openLink: shaary://support
 - extendedWaitUntil:
     visible:
       id: "support-screen"
     timeout: 60000
-- openLink: harajplus://buy-requests
+- openLink: shaary://buy-requests
 - extendedWaitUntil:
     visible:
       id: "buy-requests-screen"
     timeout: 60000
 # Guest gates: auth-required screens must gate, not crash
-- openLink: harajplus://price-alerts
+- openLink: shaary://price-alerts
 - extendedWaitUntil:
     visible:
       id: "price-alerts-guest"
     timeout: 60000
-- openLink: harajplus://settings/sessions
+- openLink: shaary://settings/sessions
 - extendedWaitUntil:
     visible:
       id: "sessions-guest"
     timeout: 60000
-- openLink: harajplus://calls
+- openLink: shaary://calls
 - extendedWaitUntil:
     visible:
       id: "call-history-guest"
     timeout: 60000
-- openLink: harajplus://settings/storefront
+- openLink: shaary://settings/storefront
 - extendedWaitUntil:
     visible:
       id: "storefront-guest"

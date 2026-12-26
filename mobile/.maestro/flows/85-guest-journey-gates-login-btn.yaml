@@ -16,14 +16,14 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://price-alerts
+- openLink: shaary://price-alerts
 - extendedWaitUntil:
     visible:
       id: "price-alerts-guest"
     timeout: 60000
 - assertVisible:
     id: "price-alerts-guest-login-btn"
-- openLink: harajplus://settings/sessions
+- openLink: shaary://settings/sessions
 - extendedWaitUntil:
     visible:
       id: "sessions-guest"

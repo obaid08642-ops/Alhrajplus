@@ -12,7 +12,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://phone-verification
+- openLink: shaary://phone-verification
 - extendedWaitUntil:
     visible:
       id: "phone-verification-guest"

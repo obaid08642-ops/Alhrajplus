@@ -1,7 +1,7 @@
 appId: com.harajplus.app
 ---
 # Guest register deep link carrying a referral code param
-# (harajplus://register?ref=...): AuthScreens reads
+# (shaary://register?ref=...): AuthScreens reads
 # route.params.ref into the referral field. The form must
 # render with phone + referral inputs. Nothing submitted.
 # tags: guest
@@ -10,7 +10,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://register?ref=guest115
+- openLink: shaary://register?ref=guest115
 - extendedWaitUntil:
     visible:
       id: "register-phone-input"

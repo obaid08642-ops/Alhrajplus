@@ -10,21 +10,21 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://watchlist
+- openLink: shaary://watchlist
 - extendedWaitUntil:
     visible:
       id: "watchlist-guest"
     timeout: 60000
 - assertVisible:
     id: "watchlist-guest-login-btn"
-- openLink: harajplus://hidden-listings
+- openLink: shaary://hidden-listings
 - extendedWaitUntil:
     visible:
       id: "hidden-listings-guest"
     timeout: 60000
 - assertVisible:
     id: "hidden-listings-guest-login-btn"
-- openLink: harajplus://my-cars
+- openLink: shaary://my-cars
 - extendedWaitUntil:
     visible:
       id: "my-cars-guest"
