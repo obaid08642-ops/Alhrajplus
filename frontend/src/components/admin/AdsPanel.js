@@ -132,7 +132,7 @@ export default function AdsPanel() {
                                 <span className="text-[var(--primary-hover)] font-arabic font-bold text-sm flex items-center gap-1.5"><Globe className="w-4 h-4" /> iframe ({a.iframe_width}×{a.iframe_height})</span>
                             </div>
                         ) : (
-                            {a.image_url ? <img src={a.image_url} alt={a.title} loading="lazy" decoding="async" width={480} height={128} className="w-full h-32 object-cover" /> : <div className="w-full h-32 bg-[var(--surface-elevated)] flex items-center justify-center"><Globe className="w-6 h-6 text-[var(--text-muted)]" /></div>}
+                            a.image_url ? <img src={a.image_url} alt={a.title} loading="lazy" decoding="async" width={480} height={128} className="w-full h-32 object-cover" /> : <div className="w-full h-32 bg-[var(--surface-elevated)] flex items-center justify-center"><Globe className="w-6 h-6 text-[var(--text-muted)]" /></div>
                         )}
                         <div className="p-3 flex items-center justify-between">
                             <div className="min-w-0 flex-1">
