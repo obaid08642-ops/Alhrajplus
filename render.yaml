@@ -71,6 +71,22 @@ services:
         generateValue: true
       - key: SITE_URL
         value: https://www.shaary.net
+      # iOS Universal Links: Apple Team ID is a public identifier
+      # (published inside the AASA file; same value as
+      # workers/wrangler.toml + mobile/eas.json). Without these the
+      # backend /.well-known/apple-app-site-association serves {}
+      # and iOS verification can never pass.
+      - key: APPLE_TEAM_ID
+        value: "6AT2W85DBC"
+      - key: IOS_UNIVERSAL_LINK_APP_IDS
+        value: "6AT2W85DBC.com.harajplus.app"
+      # Android App Links: package is known; the Play signing
+      # SHA-256 fingerprint is an owner/store step (Play Console ->
+      # App integrity) — set in the Render dashboard, never invented.
+      - key: ANDROID_APP_LINK_PACKAGE
+        value: com.harajplus.app
+      - key: ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS
+        sync: false
       - key: APP_ENV
         value: production
       # X-Forwarded-For trust depth (smoke round 9): how many proxies

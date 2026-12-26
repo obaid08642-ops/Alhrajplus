@@ -41,13 +41,18 @@ def test_association_files_generated_from_env():
     paths = {c["/"] for c in detail["components"]
              if not c.get("exclude")}
     assert {"/listing/*", "/category/*", "/city/*"} <= paths
+    # Country-prefixed share links (/{cc}/listing/...) must be
+    # claimed too, matching Android intent filters + Workers AASA.
+    assert {"/*/listing/*", "/*/category/*", "/*/city/*",
+            "/*/seller/*", "/*/company/*"} <= paths
     # /compare is web-only: AASA must not claim it into the app,
     # and city report/model/jobs sub-surfaces stay in browser.
     assert "/compare" not in paths
     excluded = {c["/"] for c in detail["components"]
                 if c.get("exclude")}
     assert {"/city/*/market/*", "/city/*/model/*",
-            "/city/*/jobs/*"} <= excluded
+            "/city/*/jobs/*", "/*/city/*/market/*",
+            "/*/city/*/model/*", "/*/city/*/jobs/*"} <= excluded
 
 
 def test_deep_link_map_covers_listing_category_city():

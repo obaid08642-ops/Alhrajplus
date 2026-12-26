@@ -25,8 +25,14 @@ APPLE_TEAM_ID = "6AT2W85DBC"
 IOS_UNIVERSAL_LINK_APP_IDS = "6AT2W85DBC.com.harajplus.app"
 # Android App Links still need the real Play signing SHA-256
 # fingerprint (owner/store step) — deliberately not invented:
-# ANDROID_APP_LINK_PACKAGE = "com.harajplus.app"
+ANDROID_APP_LINK_PACKAGE = "com.harajplus.app"
 # ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS = "<play-signing-sha256>"
+# Canonical public origin for sitemaps/IndexNow/AASA base. Without it
+# publish-time IndexNow is a silent no-op (validBase() fails closed).
+PUBLIC_SITE_URL = "https://www.shaary.net"
+# IndexNow key is owner-generated and set as a secret, never committed:
+#   wrangler secret put INDEXNOW_KEY
+# Until then publish events queue as 'unconfigured' and drain later.
 
 # D1 — OWNER_STEP: `wrangler d1 create shaary` then paste database_id,
 # then `wrangler d1 migrations apply shaary` to run migrations/0001_core.sql.

@@ -123,15 +123,21 @@ def apple_app_site_association(env=None) -> dict:
     # market reports) stay in the browser; /city/* alone would
     # claim them into an unmatched app route.
     for excluded in ("/city/*/market/*", "/city/*/model/*",
-                     "/city/*/jobs/*"):
+                     "/city/*/jobs/*", "/*/city/*/market/*",
+                     "/*/city/*/model/*", "/*/city/*/jobs/*"):
         components.append({"/": excluded, "exclude": True})
     for route in DEEP_LINK_ROUTES:
         if not route.get("app_screen"):
             continue  # web-only (e.g. /compare): never claim it
         path = route["ios_component"]
-        if path not in seen:
-            seen.add(path)
-            components.append({"/": path})
+        # Share/deep links are country-prefixed (/{cc}/listing/...)
+        # while the SEO canonical is bare (/listing/...): claim both
+        # or iOS never opens shared links in the app. Android intent
+        # filters and the Workers AASA already claim both forms.
+        for candidate in (path, f"/*{path}"):
+            if candidate not in seen:
+                seen.add(candidate)
+                components.append({"/": candidate})
     return {"applinks": {"details": [{"appIDs": app_ids,
                                       "components": components}]}}
 
@@ -152,8 +158,9 @@ def deep_link_config_status(env=None) -> dict:
             + ([] if ios else ["IOS_UNIVERSAL_LINK_APP_IDS or APPLE_TEAM_ID"])),
         "routes": DEEP_LINK_ROUTES,
         "final_domain_blocked": (
-            "association files only verify on the final production "
-            "domain over HTTPS; domain/name decision (S0) is owner-pending"),
+            "association files only verify once shaary.net serves "
+            "them over HTTPS from the production origin; merged "
+            "config alone does not verify"),
     }
 
 
