@@ -5,7 +5,7 @@ import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
 import { useFeatureFlag as rawUseFeatureFlag } from "@/contexts/FeatureFlagsContext";
-import { Heart, ListIcon, LogOut, Star, Edit3, Trash2, Gift, Copy, Award, Settings, Info, FileText, Mail, Shield, ChevronLeft, Wallet, Coins, Globe, Smartphone, Apple, Download as DownloadIcon, Tag, Bell, Package, CheckCircle2, CalendarDays, PhoneOff, Bookmark, Users, Sparkles, Car, EyeOff, LayoutDashboard, Flag, CalendarClock } from "lucide-react";
+import { Heart, ListIcon, LogOut, Star, Edit3, Trash2, Gift, Copy, Award, Settings, Info, FileText, Mail, Shield, ChevronLeft, Wallet, Coins, Globe, Smartphone, Apple, Download as DownloadIcon, Tag, Bell, Package, CheckCircle2, CalendarDays, PhoneOff, Bookmark, User, Users, Sparkles, Car, EyeOff, LayoutDashboard, Flag, CalendarClock } from "lucide-react";
 import { detectPlatform as rawDetectPlatform, storeUrlFor as rawStoreUrlFor, STORE_URLS as RAW_STORE_URLS } from "@/lib/platform";
 import { adminMfaEnrollmentRequired as rawAdminMfaEnrollmentRequired, canAccessAdmin as rawCanAccessAdmin } from "@/lib/accessControl";
 import { fill as rawFill } from "@/lib/coinsEconomy";
@@ -246,10 +246,6 @@ export default function ProfilePage() {
     const releaseAction = (key) => { actionBusyRef.current.delete(key); };
 
     useEffect(() => {
-        if (!loading && !user) nav("/login");
-    }, [loading, user, nav]);
-
-    useEffect(() => {
         if (!user) return;
         api.get("/listings/me/mine").then(({ data }) => setMyListings(cleanListings(itemsOf(data)))).catch(() => setMyListings([]));
         api.get("/favorites").then(({ data }) => setFavorites(cleanListings(itemsOf(data)))).catch(() => setFavorites([]));
@@ -323,7 +319,25 @@ export default function ProfilePage() {
         finally { releaseAction(`remove:${listingId}`); }
     };
 
-    if (loading === true || !user) return <div className="p-10 text-center font-arabic">{t("loading")}</div>;
+    if (loading === true) return <div className="p-10 text-center font-arabic">{t("loading")}</div>;
+
+    // Guest profile = mobile ProfileScreen guest view (parity decision):
+    // welcome + login/register instead of redirecting to /login.
+    if (!user) return (
+        <div data-testid="profile-guest" className="max-w-5xl mx-auto px-3 sm:px-6 py-4 pb-24">
+            <div className="bg-[var(--surface)] rounded-3xl p-5 sm:p-8 border border-[var(--border)] text-center">
+                <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center">
+                    <User className="w-8 h-8 sm:w-9 sm:h-9" />
+                </div>
+                <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] mt-4">{tr("مرحباً بك في الحراج بلس")}</h1>
+                <p className="text-sm text-[var(--text-muted)] font-arabic-body mt-2">{tr("سجّل دخولك لإدارة إعلاناتك ومحفظتك")}</p>
+                <div className="flex items-center justify-center gap-2.5 mt-4">
+                    <Link to="/login" data-testid="profile-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("تسجيل الدخول")}</Link>
+                    <Link to="/register" data-testid="profile-guest-register-btn" className="inline-block border border-[var(--border)] text-[var(--text)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("حساب جديد")}</Link>
+                </div>
+            </div>
+        </div>
+    );
 
     return (
         <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 pb-24">
