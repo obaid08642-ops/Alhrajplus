@@ -132,10 +132,10 @@ function Card({ title, status, children, actions }) {
 export default function AdjacentPage() {
     let user = null, loading = true, rawCountry = null, nav = () => {}, params = null, setParams = () => {};
     try { const auth = useAuth(); user = isObj(auth?.user) ? auth.user : null; loading = auth?.loading === true; } catch (_) {}
-    try { rawCountry = useCountry()?.country; } catch (_) {}
+    rawCountry = useCountry()?.country;
     const activeCountry = safeCountry(rawCountry);
-    try { nav = useNavigate(); } catch (_) {}
-    try { [params, setParams] = useSearchParams(); } catch (_) {}
+    nav = useNavigate();
+    [params, setParams] = useSearchParams();
     let rawTab = null, rawListingParam = null;
     try { rawTab = params?.get("tab"); rawListingParam = params?.get("listing"); } catch (_) {}
     const tab = TABS.some(([k]) => k === rawTab) ? rawTab : "bundles";

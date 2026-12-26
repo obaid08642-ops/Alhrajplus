@@ -47,8 +47,8 @@ async function apiCall(method, path, body) { if (!API_PATHS.includes(path)) thro
 const api = { get: (path) => apiCall("get", path), post: (path, body) => apiCall("post", path, body) };
 function useAuth() { let raw = null; try { raw = rawUseAuth(); } catch (_) { raw = null; } const wrap = (k) => { const f = get(raw, k); return async (...args) => { if (typeof f !== "function") throw new Error(""); return f.apply(raw, args); }; }; const mc = get(raw, "mfaChallenge"); return { login: wrap("login"), register: wrap("register"), verifyMfa: wrap("verifyMfa"), clearMfaChallenge: () => { try { const f = get(raw, "clearMfaChallenge"); if (typeof f === "function") f.call(raw); } catch (_) {} }, mfaChallenge: mc === true || isObj(mc) || (typeof mc === "string" && mc.length > 0) ? mc : null }; }
 function useI18n() { let raw = null; try { raw = rawUseI18n(); } catch (_) { raw = null; } const rawT = get(raw, "t"); return { lang: safeStr(get(raw, "lang"), 16), setLang: (l) => { try { const f = get(raw, "setLang"); if (LANGS.includes(l) && typeof f === "function") f.call(raw, l); } catch (_) {} }, available: get(raw, "available"), isAutoLanguage: get(raw, "isAutoLanguage") === true, t: (k) => { const key = safeStr(k, 64); try { const r = typeof rawT === "function" ? rawT.call(raw, key) : ""; return typeof r === "string" && r ? safeStr(r, 500) : key; } catch (_) { return key; } }, tr }; }
-function safeUseNavigate() { let raw = null; try { raw = useNavigate(); } catch (_) { raw = null; } return (to) => { const dest = safeInternalPath(to) || "/"; try { if (typeof raw === "function") raw(dest); } catch (_) {} }; }
-function safeUseSearchParams() { let raw = null; try { raw = useSearchParams(); } catch (_) { raw = null; } let params = null; try { params = Array.isArray(raw) ? raw[0] : null; } catch (_) { params = null; } const safeParams = { get: (k) => { if (!["returnTo", "ref", "token"].includes(k)) return null; try { const f = get(params, "get"); const v = typeof f === "function" ? f.call(params, k) : null; return typeof v === "string" ? safeStr(v, k === "token" ? 4096 : k === "ref" ? 64 : 2048) : null; } catch (_) { return null; } } }; return [safeParams, () => {}]; }
+function useSafeNavigate() { const raw = useNavigate(); return (to) => { const dest = safeInternalPath(to) || "/"; try { if (typeof raw === "function") raw(dest); } catch (_) {} }; }
+function useSafeSearchParams() { const raw = useSearchParams(); let params = null; try { params = Array.isArray(raw) ? raw[0] : null; } catch (_) { params = null; } const safeParams = { get: (k) => { if (!["returnTo", "ref", "token"].includes(k)) return null; try { const f = get(params, "get"); const v = typeof f === "function" ? f.call(params, k) : null; return typeof v === "string" ? safeStr(v, k === "token" ? 4096 : k === "ref" ? 64 : 2048) : null; } catch (_) { return null; } } }; return [safeParams, () => {}]; }
 function cleanProviders(raw) { const out = { google: true, apple: true, x: true, snapchat: true }; if (!isObj(raw)) return { google: false, apple: false, x: false, snapchat: false }; for (const k of Object.keys(out)) { try { const v = raw[k]; out[k] = v === true || v === 1 || (typeof v === "string" && ["true","yes","1"].includes(v.trim().toLowerCase())); } catch (_) { out[k] = true; } } return out; }
 function cleanCountries(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 300)) { try { if (!isObj(it)) continue; const code = safeStr(get(it, "code"), 8).trim().toUpperCase(); if (!/^[A-Z]{2}$/.test(code) || seen.has(code)) continue; seen.add(code); const pc = safeStr(get(it, "phone_code"), 8).trim(); const cities = [], cseen = new Set(); const rawCities = get(it, "cities"); if (Array.isArray(rawCities)) for (const ct of rawCities.slice(0, 500)) { try { const nm = safeStr(isObj(ct) ? get(ct, "name_ar") : ct, 100).trim(); if (nm && !cseen.has(nm)) { cseen.add(nm); cities.push({ name_ar: nm }); } } catch (_) {} } out.push({ code, phone_code: /^\+\d{1,5}$/.test(pc) ? pc : "", phone_length: clampPhoneLen(get(it, "phone_length")), cities, flag: safeStr(get(it, "flag"), 16), name_ar: safeStr(get(it, "name_ar"), 100) }); } catch (_) {} } return out; }
 function cleanFormState(raw) { const f = isObj(raw) ? raw : {}; const cc = safeStr(get(f, "country_code"), 8).trim().toUpperCase(); return { name: safeStr(get(f, "name"), 100), email: safeStr(get(f, "email"), 254), password: typeof get(f, "password") === "string" ? get(f, "password").slice(0, 1024) : "", phone: safeStr(get(f, "phone"), 32).replace(/\D/g, "").slice(0, 15), country_code: /^[A-Z]{2}$/.test(cc) ? cc : "SA", city: safeStr(get(f, "city"), 100), referral_code: safeRefInput(get(f, "referral_code")) }; }
@@ -260,8 +260,8 @@ function postAuthDestination(explicitReturnTo, user) {
 export function LoginPage() {
     const { login, mfaChallenge, verifyMfa, clearMfaChallenge } = useAuth();
     const { t, tr } = useI18n();
-    const nav = safeUseNavigate();
-    const [searchParams] = safeUseSearchParams();
+    const nav = useSafeNavigate();
+    const [searchParams] = useSafeSearchParams();
     // Guest return-to-action: a gated action (chat/comment/offer on a
     // listing) sends the guest here with ?returnTo=<same-app path>;
     // after sign-in they land back on that page instead of home.
@@ -346,8 +346,8 @@ export function LoginPage() {
 export function RegisterPage() {
     const { register } = useAuth();
     const { t, tr } = useI18n();
-    const nav = safeUseNavigate();
-    const [searchParams] = safeUseSearchParams();
+    const nav = useSafeNavigate();
+    const [searchParams] = useSafeSearchParams();
     const refFromUrl = safeRef(searchParams.get("ref"));
     const returnTo = sanitizeReturnTo(searchParams.get("returnTo")) || "/";
     const [form, setForm] = useState({
@@ -594,8 +594,8 @@ function PasswordFieldWithStrength(props) {
 
 export function ResetPasswordPage() {
     const { t, tr } = useI18n();
-    const nav = safeUseNavigate();
-    const [params] = safeUseSearchParams();
+    const nav = useSafeNavigate();
+    const [params] = useSafeSearchParams();
     const token = safeToken(params.get("token"));
     const [passwordState, setPassword] = useState("");
     const [confirmState, setConfirmPw] = useState("");

@@ -56,8 +56,8 @@ function totalOf(data, fallback) { try { const t = isObj(data) ? data.total : un
 function safeApiGet(path, config) { try { return Promise.resolve(api.get(path, config)); } catch (e) { return Promise.reject(e); } }
 function langParams(lang, extra) { const out = {}; if (safeLang(lang)) out.lang = safeLang(lang); if (isObj(extra)) for (const k of Object.keys(extra)) { try { if (extra[k] !== undefined && extra[k] !== "") out[k] = extra[k]; } catch (_) {} } return out; }
 function safeOrigin() { try { const o = safeUrl(typeof window !== "undefined" && window.location ? window.location.origin : ""); return o ? o.replace(/\/+$/, "") : ""; } catch (_) { return ""; } }
-function safeUseParams() { let raw = {}; try { raw = useParams(); } catch (_) { raw = {}; } const get = (k) => { try { return isObj(raw) ? raw[k] : ""; } catch (_) { return ""; } }; return { slug: safeKey(get("slug")), brand: safeKey(get("brand")), model: safeKey(get("model")), sector: safeKey(get("sector")), categoryKey: safeKey(get("categoryKey") || get("category")), category: safeKey(get("category")) }; }
-function safeUseSearchParams() { let raw = null; try { raw = useSearchParams(); } catch (_) { raw = null; } const sp = { get: (k) => { try { const first = Array.isArray(raw) ? raw[0] : raw; return first && typeof first.get === "function" ? safeStr(first.get(k), 200) : ""; } catch (_) { return ""; } } }; return [sp, () => {}]; }
+function useSafeParams() { const raw = useParams(); const get = (k) => { try { return isObj(raw) ? raw[k] : ""; } catch (_) { return ""; } }; return { slug: safeKey(get("slug")), brand: safeKey(get("brand")), model: safeKey(get("model")), sector: safeKey(get("sector")), categoryKey: safeKey(get("categoryKey") || get("category")), category: safeKey(get("category")) }; }
+function useSafeSearchParams() { const raw = useSearchParams(); const sp = { get: (k) => { try { const first = Array.isArray(raw) ? raw[0] : raw; return first && typeof first.get === "function" ? safeStr(first.get(k), 200) : ""; } catch (_) { return ""; } } }; return [sp, () => {}]; }
 function useI18n() { let raw = {}; try { const r = rawUseI18n(); raw = isObj(r) ? r : {}; } catch (_) { raw = {}; } const rawTrFn = (() => { try { return typeof raw.tr === "function" ? raw.tr : (typeof raw.t === "function" ? raw.t : null); } catch (_) { return null; } })(); const tr = (v) => { try { const r = rawTrFn ? rawTrFn(v) : ""; return typeof r === "string" && r ? safeStr(r, 2000) : safeStr(v, 2000); } catch (_) { return safeStr(v, 2000); } }; const pickName = (obj) => { try { const fn = typeof raw.pickName === "function" ? raw.pickName : null; const r = fn ? fn(obj) : ""; if (typeof r === "string" && r) return safeStr(r, 300); } catch (_) {} try { if (isObj(obj)) return safeStr(obj.label, 300) || safeStr(obj.name, 300) || safeStr(obj.label_ar, 300) || safeStr(obj.name_ar, 300) || safeStr(obj.title, 300); } catch (_) {} return ""; }; let lang = ""; try { lang = safeLang(raw.lang); } catch (_) { lang = ""; } return { tr, pickName, lang }; }
 function useCountry() { try { const r = rawUseCountry(); if (typeof r === "string") return { country: safeCountry(r) }; return { country: isObj(r) ? safeCountry(r.country) : "" }; } catch (_) { return { country: "" }; } }
 function nodeLabel(node, lang) { const clean = cleanNode(node, false); if (!clean) return ""; try { const r = rawNodeLabel(clean, safeLang(lang)); if (typeof r === "string" && r) return safeStr(r, 300); } catch (_) {} return safeStr(clean.label, 300) || safeStr(clean.name, 300); }
@@ -111,7 +111,7 @@ const entryLabel = (entry, fallbackKey) => {
 export default function IntentLandingPage(props) {
     const kind = safeKindValue((() => { try { return isObj(props) ? props.kind : undefined; } catch (_) { return undefined; } })());
     const safeKind = kind;
-    const params = safeUseParams();
+    const params = useSafeParams();
     const { slug, brand, model, sector } = params;
     const safeSlug = slug;
     const safeBrand = brand;
@@ -120,7 +120,7 @@ export default function IntentLandingPage(props) {
     const rawCategory = params.categoryKey || (safeKind.startsWith("jobs") ? "jobs" : "");
     const categoryKey = safeKey(rawCategory).toLowerCase();
     const safeCategoryKey = categoryKey;
-    const [searchParams] = safeUseSearchParams();
+    const [searchParams] = useSafeSearchParams();
     // Country pinned by the URL (bot/sitemap links) wins over the
     // visitor's stored country, exactly like category hubs. A city
     // node's own country outranks both (isolation authority).

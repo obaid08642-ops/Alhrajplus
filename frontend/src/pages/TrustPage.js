@@ -127,10 +127,10 @@ const fmtDate = (iso) => {
 export default function TrustPage() {
     let user = null, loading = true, rawCountry = null, nav = () => {}, params = null, setParams = () => {};
     try { const auth = useAuth(); user = isObj(auth?.user) ? auth.user : null; loading = auth?.loading === true; } catch (_) {}
-    try { rawCountry = useCountry()?.country; } catch (_) {}
+    rawCountry = useCountry()?.country;
     const activeCountry = safeCountry(rawCountry);
-    try { nav = useNavigate(); } catch (_) {}
-    try { [params, setParams] = useSearchParams(); } catch (_) {}
+    nav = useNavigate();
+    [params, setParams] = useSearchParams();
     let rawTab = null;
     try { rawTab = params?.get("tab"); } catch (_) { rawTab = null; }
     const tab = TABS.some(([k]) => k === rawTab) ? rawTab : "ratings";

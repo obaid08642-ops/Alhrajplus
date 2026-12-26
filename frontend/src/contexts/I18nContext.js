@@ -657,8 +657,7 @@ function _fallbackI18n() {
 // crash); a poisoned context value was trusted as-is. Clean provider
 // values keep identity; anything else is repaired fail-closed.
 export const useI18n = () => {
-    let ctx;
-    try { ctx = useContext(I18nCtx); } catch (_) { ctx = null; }
+    const ctx = useContext(I18nCtx);
     if (!ctx || typeof ctx !== "object") return _fallbackI18n();
     try {
         const lang = _normalizeLang(ctx.lang);
