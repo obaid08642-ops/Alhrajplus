@@ -4591,7 +4591,7 @@
       "type": "boolean"
      },
      "qr_payload": {
-      "sample": "alhrajplus://deal-receipt/<uuid>?code=<code>",
+      "sample": "shaary://deal-receipt/<uuid>?code=<code>",
       "type": "string"
      },
      "role": {

@@ -273,7 +273,7 @@ export function healthBody(now = new Date()) {
   const valid = now instanceof Date && Number.isFinite(now.getTime());
   return {
     status: 'ok',
-    service: 'alhrajplus-workers',
+    service: 'shaary-workers',
     time: (valid ? now : new Date()).toISOString(),
   };
 }

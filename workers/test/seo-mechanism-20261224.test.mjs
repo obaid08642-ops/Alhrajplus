@@ -132,7 +132,7 @@ test('deep-links endpoint: per-listing, stores null unconfigured, conflict rejec
   publish(db, now);
   const body = await (await call(env, '/eg/api/seo/deep-links?listing=toyota-corolla-2020')).json();
   assert.equal(body.listing.web, 'https://example.test/eg/listing/toyota-corolla-2020');
-  assert.equal(body.listing.app, 'harajplus://eg/listing/toyota-corolla-2020');
+  assert.equal(body.listing.app, 'shaary://eg/listing/toyota-corolla-2020');
   assert.equal(body.stores.google_play, null);
   const conflict = await call(env, '/eg/api/seo/deep-links?listing=toyota-corolla-2020&country=SA');
   assert.equal(conflict.status, 400);
@@ -155,27 +155,27 @@ test('assetlinks/AASA config-driven, empty when unconfigured', async () => {
 });
 
 test('mobile deep-link routing: all formats, conflict/foreign rejected', () => {
-  const hosts = ['www.alhraj.online', 'alhraj.online'];
+  const hosts = ['www.shaary.net', 'shaary.net'];
   const ok = [
-    ['https://www.alhraj.online/eg/listing/toyota-1', 'ListingDetail', 'EG'],
-    ['https://www.alhraj.online/listing/toyota-1', 'ListingDetail', null],
-    ['harajplus://listing/toyota-1', 'ListingDetail', null],
-    ['harajplus://eg/listing/toyota-1', 'ListingDetail', 'EG'],
-    ['https://alhraj.online/sa/category/vehicles', 'CategoryListings', 'SA'],
-    ['https://alhraj.online/eg/city/cairo/vehicles', 'CityCategory', 'EG'],
-    ['https://alhraj.online/city/cairo', 'CitySearch', null],
+    ['https://www.shaary.net/eg/listing/toyota-1', 'ListingDetail', 'EG'],
+    ['https://www.shaary.net/listing/toyota-1', 'ListingDetail', null],
+    ['shaary://listing/toyota-1', 'ListingDetail', null],
+    ['shaary://eg/listing/toyota-1', 'ListingDetail', 'EG'],
+    ['https://shaary.net/sa/category/vehicles', 'CategoryListings', 'SA'],
+    ['https://shaary.net/eg/city/cairo/vehicles', 'CityCategory', 'EG'],
+    ['https://shaary.net/city/cairo', 'CitySearch', null],
   ];
   for (const [url, screen, cc] of ok) {
     const r = parseDeepLink(url, hosts);
     assert.equal(r.ok, true, url); assert.equal(r.screen, screen, url); assert.equal(r.country, cc, url);
   }
-  assert.equal(parseDeepLink('https://www.alhraj.online/eg/listing/x?country=SA', hosts).reason, 'country_conflict');
-  assert.equal(parseDeepLink('https://www.alhraj.online/xx/listing/x', hosts).reason, 'country_unsupported');
+  assert.equal(parseDeepLink('https://www.shaary.net/eg/listing/x?country=SA', hosts).reason, 'country_conflict');
+  assert.equal(parseDeepLink('https://www.shaary.net/xx/listing/x', hosts).reason, 'country_unsupported');
   assert.equal(parseDeepLink('https://evil.example/eg/listing/x', hosts).reason, 'foreign_host');
   assert.equal(parseDeepLink('javascript:alert(1)', hosts).ok, false);
-  const links = listingDeepLinks('https://www.alhraj.online', 'EG', 'toyota-1');
-  assert.equal(links.web, 'https://www.alhraj.online/eg/listing/toyota-1');
-  assert.equal(links.app, 'harajplus://eg/listing/toyota-1');
+  const links = listingDeepLinks('https://www.shaary.net', 'EG', 'toyota-1');
+  assert.equal(links.web, 'https://www.shaary.net/eg/listing/toyota-1');
+  assert.equal(links.app, 'shaary://eg/listing/toyota-1');
 });
 
 test('android intentFilters cover country-prefixed canonical paths', () => {

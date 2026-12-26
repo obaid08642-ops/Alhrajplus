@@ -2,13 +2,13 @@
 // class without a purge storm. Private/auth responses are NEVER shared-cached.
 export const CACHE_VERSION="v3";
 const clean=s=>String(s??"").trim().toLowerCase().replace(/[^a-z0-9\u0600-\u06ff/_-]+/gi,"-").slice(0,120);
-export function listingKey(country,id){return `https://cache.alhraj.internal/${CACHE_VERSION}/${clean(country)}/listing/${clean(id)}`}
+export function listingKey(country,id){return `https://cache.shaary.internal/${CACHE_VERSION}/${clean(country)}/listing/${clean(id)}`}
 export function searchKey(country,{q="",city="",cat="",page=1,sort="new"}={}){
   // Normalize Arabic query whitespace; page capped so deep pagination can't mint infinite keys.
   const p=Math.min(Math.max(1,page|0),50);
-  return `https://cache.alhraj.internal/${CACHE_VERSION}/${clean(country)}/search/${clean(cat)}/${clean(city)}/${clean(sort)}/${p}?q=${encodeURIComponent(String(q).trim().replace(/\s+/g," "))}`;
+  return `https://cache.shaary.internal/${CACHE_VERSION}/${clean(country)}/search/${clean(cat)}/${clean(city)}/${clean(sort)}/${p}?q=${encodeURIComponent(String(q).trim().replace(/\s+/g," "))}`;
 }
-export function homeKey(country,city=""){return `https://cache.alhraj.internal/${CACHE_VERSION}/${clean(country)}/home/${clean(city)||"all"}`}
+export function homeKey(country,city=""){return `https://cache.shaary.internal/${CACHE_VERSION}/${clean(country)}/home/${clean(city)||"all"}`}
 // TTLs (seconds): edge s-maxage + stale-while-revalidate absorbs ad spikes.
 export const TTL={
   home:{sMaxAge:60,swr:300}, search:{sMaxAge:30,swr:120}, listing:{sMaxAge:120,swr:600},

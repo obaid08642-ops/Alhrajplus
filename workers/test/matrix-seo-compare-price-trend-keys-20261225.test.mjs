@@ -73,14 +73,14 @@ test('seo/compare: 9 backend keys (ar default, en, fr, unknown->ar) + listings k
   assert.equal(ar.updated_at, '2026-12-10');
   assert.equal(ar.platforms.length, 4);
   assert.deepEqual(ar.platforms.map((p) => p.key),
-    ['alhrajplus', 'haraj', 'opensooq', 'dubizzle']);
+    ['shaary', 'haraj', 'opensooq', 'dubizzle']);
   assert.equal(ar.rows.length, 11);
   assert.equal(ar.country_code, 'EG');
   assert.equal(ar.listings.length, 1);
   const en = await (await call(env, '/api/seo/compare?country=EG&lang=en')).json();
   assert.equal(en.lang, 'en'); assert.equal(en.path, '/compare?lang=en');
   assert.equal(en.title, 'Classifieds platform comparison');
-  assert.equal(en.platforms[0].name, 'Alhraj Plus');
+  assert.equal(en.platforms[0].name, 'Shaary');
   const fr = await (await call(env, '/api/seo/compare?country=EG&lang=fr')).json();
   assert.equal(fr.lang, 'fr'); assert.equal(fr.path, '/compare?lang=fr');
   assert.equal(fr.rows.length, 11);

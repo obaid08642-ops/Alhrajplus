@@ -28,7 +28,7 @@ test('GET/HEAD / and GET /api/ root parity, no-store, 405 otherwise', async () =
   assert.equal(root.status, 200);
   assert.equal(root.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await root.json(),
-    { status: 'ok', service: 'alhrajplus-workers', docs: '/docs/api' });
+    { status: 'ok', service: 'shaary-workers', docs: '/docs/api' });
   const head = await handleRequest(req('/', { method: 'HEAD' }), {});
   assert.equal(head.status, 200);
   assert.equal(await head.text(), '');

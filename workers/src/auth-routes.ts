@@ -262,7 +262,7 @@ async function sendOtpCode(
 ): Promise<boolean> {
   const minutes = Math.round(OTP_TTL_MS / 60000);
   const text =
-    'Your Alhrajplus sign-in code is ' + code + '. It expires in ' + minutes +
+    'Your Shaary sign-in code is ' + code + '. It expires in ' + minutes +
     ' minutes. If you did not request it, ignore this message.';
   try {
     if (channel === 'email') {
@@ -276,7 +276,7 @@ async function sendOtpCode(
         body: JSON.stringify({
           from: env.EMAIL_OTP_FROM,
           to: [destination],
-          subject: 'Your Alhrajplus sign-in code',
+          subject: 'Your Shaary sign-in code',
           text,
         }),
       });

@@ -93,7 +93,7 @@ test('CSRF gate: cookie mutations need client header or trusted Origin; WS needs
   const base = { requestUrl: 'https://api.example.com/api/listings', originAllowed: false };
   assert.equal(cookieAuthAllowed({ ...base, method: 'GET', headers: h({}) }), true);
   assert.equal(cookieAuthAllowed({ ...base, method: 'POST', headers: h({}) }), false);
-  assert.equal(cookieAuthAllowed({ ...base, method: 'POST', headers: h({ 'x-haraj-client': 'web' }) }), true);
+  assert.equal(cookieAuthAllowed({ ...base, method: 'POST', headers: h({ 'x-shaary-client': 'web' }) }), true);
   assert.equal(cookieAuthAllowed({ ...base, method: 'POST', headers: h({ origin: 'https://evil.test' }) }), false);
   assert.equal(cookieAuthAllowed({ ...base, method: 'POST', headers: h({ origin: 'https://api.example.com' }) }), true);
   assert.equal(cookieAuthAllowed({
@@ -109,7 +109,7 @@ test('CSRF gate: cookie mutations need client header or trusted Origin; WS needs
 test('cookie-only GET /api/auth/me succeeds; guest still 401', async () => {
   const { env, access } = await makeEnv();
   const ok = await handleRequest(req('/api/auth/me', {
-    headers: { cookie: `hp_access=${access}`, 'x-haraj-client': 'web' },
+    headers: { cookie: `hp_access=${access}`, 'x-shaary-client': 'web' },
   }), env);
   assert.equal(ok.status, 200);
   const guest = await handleRequest(req('/api/auth/me'), env);
@@ -125,7 +125,7 @@ test('cookie mutation without CSRF proof is refused, with client header passes g
   assert.equal(forged.status, 401);
   const legit = await handleRequest(req('/api/listings', {
     method: 'POST',
-    headers: { cookie: `hp_access=${access}`, 'x-haraj-client': 'web' },
+    headers: { cookie: `hp_access=${access}`, 'x-shaary-client': 'web' },
   }), env);
   // Past the auth gate, the empty body is what fails (400), not auth.
   assert.equal(legit.status, 400);
@@ -136,7 +136,7 @@ test('refresh by cookie: tokens move to HttpOnly cookies, body is token-free', a
   const res = await handleRequest(req('/api/auth/refresh', {
     method: 'POST',
     headers: {
-      'content-type': 'application/json', 'x-haraj-client': 'web',
+      'content-type': 'application/json', 'x-shaary-client': 'web',
       cookie: `hp_refresh=${refresh}`,
     },
     body: '{}',
@@ -170,7 +170,7 @@ test('logout clears both session cookies for web clients', async () => {
   const { env, access } = await makeEnv();
   const res = await handleRequest(req('/api/auth/logout', {
     method: 'POST',
-    headers: { cookie: `hp_access=${access}`, 'x-haraj-client': 'web' },
+    headers: { cookie: `hp_access=${access}`, 'x-shaary-client': 'web' },
   }), env);
   assert.equal(res.status, 200);
   const cookies = res.headers.getSetCookie();

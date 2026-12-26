@@ -104,7 +104,7 @@ must be preserved per route unless clients change in the same phase.
   `403 "Admin MFA enrollment and verification required"`
   (`require_admin`, `server.py:3353`).
 - OAuth start routes redirect; callbacks set cookies and redirect
-  (mobile deep link `harajplus://auth/callback` allowlisted,
+  (mobile deep link `shaary://auth/callback` allowlisted,
   `_validated_mobile_redirect`, `server.py:2917`). Error paths on
   callbacks are redirects/410s, not JSON — snapshot them separately.
 
@@ -122,7 +122,7 @@ must be preserved per route unless clients change in the same phase.
     branches — the envelope is branch-dependent.
   - Cached responses carry `ETag`, `Cache-Control: public,
     s-maxage=60..120, stale-while-revalidate=300`,
-    `Vary: Accept-Encoding, X-Haraj-Language`, `X-Cache-Ready`;
+    `Vary: Accept-Encoding, X-Shaary-Language`, `X-Cache-Ready`;
     matching `If-None-Match` → `304` empty.
   - Invalid cursor / coordinates → `422` English detail.
 - `GET /api/listings/{listing_id}` (`get_listing`,

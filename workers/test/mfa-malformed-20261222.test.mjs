@@ -223,7 +223,7 @@ test('challenge token hostile inputs and crafted claims rejected', async () => {
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(SIGN_KEY),
       { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key,
-      new TextEncoder().encode(`alhrajplus:mfa-challenge:v1.${payload}`)));
+      new TextEncoder().encode(`shaary:mfa-challenge:v1.${payload}`)));
     return `mfa1.${payload}.${Buffer.from(sig).toString('base64url')}`;
   }
   const iat = Math.floor(NOW / 1000);

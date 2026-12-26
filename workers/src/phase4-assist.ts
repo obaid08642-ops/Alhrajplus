@@ -307,7 +307,7 @@ function assistantRateLimited(key: string, limit: number): boolean {
 
 function assistantPrompt(lang: string): string {
   const langName = ASSISTANT_LANG_NAMES[lang] ?? ASSISTANT_LANG_NAMES.ar;
-  return 'You are the assistant of \'Haraj Plus\' (الحراج بلس) — the largest ' +
+  return 'You are the assistant of \'Shaary\' (شاري) — the largest ' +
     'digital marketplace for the Arab Gulf and Egypt. You help users ' +
     'with: finding listings (cars, real estate, electronics, jobs, ' +
     'services), tips for safe buying and selling, market price ' +

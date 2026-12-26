@@ -181,6 +181,8 @@ export function cacheableResponse(status, headers) {
 export const CORS_ALLOWED_HEADERS = Object.freeze([
   'authorization', 'content-type', 'x-country-code', 'x-requested-with',
   'idempotency-key', 'x-client-version',
+  'x-shaary-language', 'x-shaary-client', 'x-shaary-contract-version',
+  'x-haraj-language', 'x-haraj-client', 'x-haraj-contract-version',
 ]);
 
 export function corsAllowHeaders(requested) {

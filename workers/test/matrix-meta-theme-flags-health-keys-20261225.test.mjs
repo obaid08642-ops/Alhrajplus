@@ -174,7 +174,7 @@ test('client-contract backend payload + health/ready parity keys', async () => {
     { envExtra: { GIT_SHA: 'abcdef0123456789' } });
   assert.equal(ready.status, 200);
   assert.equal(ready.json.status, 'ready');
-  assert.equal(ready.json.service, 'alhrajplus-workers');
+  assert.equal(ready.json.service, 'shaary-workers');
   assert.equal(ready.json.version, 'abcdef012345');
   assert.match(ready.json.time, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
   assert.deepEqual(ready.json.checks,

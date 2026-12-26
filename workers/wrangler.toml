@@ -1,4 +1,4 @@
-# Alhrajplus Worker — Phase 0 skeleton.
+# Shaary Worker — Phase 0 skeleton.
 # Every OWNER_STEP value below must be filled by the owner after creating the
 # Cloudflare account resources; nothing here is a real id or secret, and the
 # Worker must not be deployed until they are replaced. Secrets are set with
@@ -6,7 +6,7 @@
 # Domain is deferred by owner decision: no routes/custom domains yet,
 # workers.dev subdomain only until the name/domain decision lands.
 
-name = "alhrajplus-api"
+name = "shaary-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
@@ -28,11 +28,11 @@ IOS_UNIVERSAL_LINK_APP_IDS = "6AT2W85DBC.com.harajplus.app"
 # ANDROID_APP_LINK_PACKAGE = "com.harajplus.app"
 # ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS = "<play-signing-sha256>"
 
-# D1 — OWNER_STEP: `wrangler d1 create alhrajplus` then paste database_id,
-# then `wrangler d1 migrations apply alhrajplus` to run migrations/0001_core.sql.
+# D1 — OWNER_STEP: `wrangler d1 create shaary` then paste database_id,
+# then `wrangler d1 migrations apply shaary` to run migrations/0001_core.sql.
 [[d1_databases]]
 binding = "DB"
-database_name = "alhrajplus"
+database_name = "shaary"
 database_id = "OWNER_STEP_D1_DATABASE_ID"
 migrations_dir = "migrations"
 
@@ -42,16 +42,16 @@ migrations_dir = "migrations"
 # handler changes. Apply the same migrations to the new database.
 # [[d1_databases]]
 # binding = "DB_EG"
-# database_name = "alhrajplus-eg"
+# database_name = "shaary-eg"
 # database_id = "OWNER_STEP_D1_EG_DATABASE_ID"
 # migrations_dir = "migrations"
 # (same pattern for DB_SA, DB_AE, DB_KW, DB_QA, DB_BH, DB_OM)
 
 # R2 media — OWNER_STEP: enable R2 on the account (requires a payment method
-# even on the free tier), then `wrangler r2 bucket create alhrajplus-media`.
+# even on the free tier), then `wrangler r2 bucket create shaary-media`.
 [[r2_buckets]]
 binding = "MEDIA"
-bucket_name = "alhrajplus-media"
+bucket_name = "shaary-media"
 
 # Chat + auction Durable Objects (Phase 4): one instance per
 # conversation ('<cc>:chat:<id>') and per auction ('<cc>:auction:<id>').

@@ -61,7 +61,7 @@ export declare function authRequiredBody(
 };
 export declare function healthBody(now?: Date): {
   status: 'ok';
-  service: 'alhrajplus-workers';
+  service: 'shaary-workers';
   time: string;
 };
 export declare function parseCountryCode(raw: unknown): string | null;

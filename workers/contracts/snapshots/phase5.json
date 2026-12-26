@@ -5103,7 +5103,7 @@
       "type": "string"
      },
      "site_name": {
-      "sample": "الحراج بلس",
+      "sample": "شاري",
       "type": "string"
      },
      "tagline_ar": {
@@ -7862,11 +7862,11 @@
      "request_context": {
       "keys": {
        "client_header": {
-        "sample": "X-Haraj-Client",
+        "sample": "X-Shaary-Client",
         "type": "string"
        },
        "contract_header": {
-        "sample": "X-Haraj-Contract-Version",
+        "sample": "X-Shaary-Contract-Version",
         "type": "string"
        },
        "country_query": {
@@ -7874,7 +7874,7 @@
         "type": "string"
        },
        "language_header": {
-        "sample": "X-Haraj-Language",
+        "sample": "X-Shaary-Language",
         "type": "string"
        }
       },
@@ -7993,7 +7993,7 @@
       "type": "string"
      },
      "site_name": {
-      "sample": "الحراج بلس",
+      "sample": "شاري",
       "type": "string"
      },
      "tagline_ar": {

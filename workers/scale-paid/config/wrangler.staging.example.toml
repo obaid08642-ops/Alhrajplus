@@ -1,6 +1,6 @@
-# Alhrajplus paid-scale staging EXAMPLE - no secrets, REPLACE_* must be filled by owner/agent at provisioning.
+# Shaary paid-scale staging EXAMPLE - no secrets, REPLACE_* must be filled by owner/agent at provisioning.
 # Direct classifieds only: no payments/escrow/shipping bindings exist here by design.
-name = "alhrajplus-api-staging"
+name = "shaary-api-staging"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true  # staging only; protect with Cloudflare Access
@@ -26,142 +26,142 @@ KILL_SEARCH_HEAVY = "off"
 # Enable read replication per DB in dashboard (D1 > database > Settings) AND use Sessions API withSession() in code; writes always primary.
 [[d1_databases]]
 binding = "DB_GLOBAL"
-database_name = "alhraj-global-staging"
+database_name = "shaary-global-staging"
 database_id = "REPLACE_DB_GLOBAL_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_EG_0"
-database_name = "alhraj-eg-0-staging"
+database_name = "shaary-eg-0-staging"
 database_id = "REPLACE_DB_EG_0_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_EG_1"
-database_name = "alhraj-eg-1-staging"
+database_name = "shaary-eg-1-staging"
 database_id = "REPLACE_DB_EG_1_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_EG_2"
-database_name = "alhraj-eg-2-staging"
+database_name = "shaary-eg-2-staging"
 database_id = "REPLACE_DB_EG_2_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_EG_3"
-database_name = "alhraj-eg-3-staging"
+database_name = "shaary-eg-3-staging"
 database_id = "REPLACE_DB_EG_3_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_EG_4"
-database_name = "alhraj-eg-4-staging"
+database_name = "shaary-eg-4-staging"
 database_id = "REPLACE_DB_EG_4_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_EG_5"
-database_name = "alhraj-eg-5-staging"
+database_name = "shaary-eg-5-staging"
 database_id = "REPLACE_DB_EG_5_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_EG_6"
-database_name = "alhraj-eg-6-staging"
+database_name = "shaary-eg-6-staging"
 database_id = "REPLACE_DB_EG_6_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_EG_7"
-database_name = "alhraj-eg-7-staging"
+database_name = "shaary-eg-7-staging"
 database_id = "REPLACE_DB_EG_7_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_SA_0"
-database_name = "alhraj-sa-0-staging"
+database_name = "shaary-sa-0-staging"
 database_id = "REPLACE_DB_SA_0_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_SA_1"
-database_name = "alhraj-sa-1-staging"
+database_name = "shaary-sa-1-staging"
 database_id = "REPLACE_DB_SA_1_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_SA_2"
-database_name = "alhraj-sa-2-staging"
+database_name = "shaary-sa-2-staging"
 database_id = "REPLACE_DB_SA_2_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_SA_3"
-database_name = "alhraj-sa-3-staging"
+database_name = "shaary-sa-3-staging"
 database_id = "REPLACE_DB_SA_3_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_AE_0"
-database_name = "alhraj-ae-0-staging"
+database_name = "shaary-ae-0-staging"
 database_id = "REPLACE_DB_AE_0_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_AE_1"
-database_name = "alhraj-ae-1-staging"
+database_name = "shaary-ae-1-staging"
 database_id = "REPLACE_DB_AE_1_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_KW_0"
-database_name = "alhraj-kw-0-staging"
+database_name = "shaary-kw-0-staging"
 database_id = "REPLACE_DB_KW_0_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_QA_0"
-database_name = "alhraj-qa-0-staging"
+database_name = "shaary-qa-0-staging"
 database_id = "REPLACE_DB_QA_0_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_BH_0"
-database_name = "alhraj-bh-0-staging"
+database_name = "shaary-bh-0-staging"
 database_id = "REPLACE_DB_BH_0_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_OM_0"
-database_name = "alhraj-om-0-staging"
+database_name = "shaary-om-0-staging"
 database_id = "REPLACE_DB_OM_0_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_SEARCH_EG"
-database_name = "alhraj-search-eg-staging"
+database_name = "shaary-search-eg-staging"
 database_id = "REPLACE_DB_SEARCH_EG_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_SEARCH_SA"
-database_name = "alhraj-search-sa-staging"
+database_name = "shaary-search-sa-staging"
 database_id = "REPLACE_DB_SEARCH_SA_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_SEARCH_AE"
-database_name = "alhraj-search-ae-staging"
+database_name = "shaary-search-ae-staging"
 database_id = "REPLACE_DB_SEARCH_AE_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_SEARCH_KW"
-database_name = "alhraj-search-kw-staging"
+database_name = "shaary-search-kw-staging"
 database_id = "REPLACE_DB_SEARCH_KW_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_SEARCH_QA"
-database_name = "alhraj-search-qa-staging"
+database_name = "shaary-search-qa-staging"
 database_id = "REPLACE_DB_SEARCH_QA_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_SEARCH_BH"
-database_name = "alhraj-search-bh-staging"
+database_name = "shaary-search-bh-staging"
 database_id = "REPLACE_DB_SEARCH_BH_ID"
 migrations_dir = "migrations"
 [[d1_databases]]
 binding = "DB_SEARCH_OM"
-database_name = "alhraj-search-om-staging"
+database_name = "shaary-search-om-staging"
 database_id = "REPLACE_DB_SEARCH_OM_ID"
 migrations_dir = "migrations"
 
 # --- R2 media (custom domain + Cache Rules; no egress fees)
 [[r2_buckets]]
 binding = "MEDIA"
-bucket_name = "alhraj-media-staging"
+bucket_name = "shaary-media-staging"
 [[r2_buckets]]
 binding = "MEDIA_ARCHIVE"  # Infrequent Access class set at bucket creation for expired listings
-bucket_name = "alhraj-media-archive-staging"
+bucket_name = "shaary-media-archive-staging"
 
 # --- KV: config/flags/taxonomy ONLY (writes expensive, eventual consistency)
 [[kv_namespaces]]
@@ -186,37 +186,37 @@ new_sqlite_classes = ["ChatRoom", "AuctionRoom", "RateLimiter"]
 # Create queues + DLQs first (runbook step 6); DLQs intentionally have NO consumer: alert on depth, inspect, replay manually.
 [[queues.producers]]
 binding = "Q_INDEX"
-queue = "alhraj-index-staging"
+queue = "shaary-index-staging"
 [[queues.producers]]
 binding = "Q_NOTIFY"
-queue = "alhraj-notify-staging"
+queue = "shaary-notify-staging"
 [[queues.producers]]
 binding = "Q_MEDIA"
-queue = "alhraj-media-staging"
+queue = "shaary-media-staging"
 [[queues.consumers]]
-queue = "alhraj-index-staging"
+queue = "shaary-index-staging"
 max_batch_size = 100
 max_batch_timeout = 5
 max_retries = 5
 retry_delay = 60
 max_concurrency = 50
-dead_letter_queue = "alhraj-index-dlq-staging"
+dead_letter_queue = "shaary-index-dlq-staging"
 [[queues.consumers]]
-queue = "alhraj-notify-staging"
+queue = "shaary-notify-staging"
 max_batch_size = 100
 max_batch_timeout = 5
 max_retries = 5
 retry_delay = 60
 max_concurrency = 20
-dead_letter_queue = "alhraj-notify-dlq-staging"
+dead_letter_queue = "shaary-notify-dlq-staging"
 [[queues.consumers]]
-queue = "alhraj-media-staging"
+queue = "shaary-media-staging"
 max_batch_size = 100
 max_batch_timeout = 5
 max_retries = 5
 retry_delay = 60
 max_concurrency = 20
-dead_letter_queue = "alhraj-media-dlq-staging"
+dead_letter_queue = "shaary-media-dlq-staging"
 
 # --- Workers Rate Limiting bindings (approximate, per-location; WAF rules are the edge layer, DO limiter the exact per-user layer)
 # namespace_id: unique positive integer string per limit, account-wide. Period must be 10 or 60.

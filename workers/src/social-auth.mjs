@@ -320,8 +320,8 @@ export async function computeCodeChallenge(codeVerifier) {
 // ---------------------------------------------------------------------------
 
 async function deriveKeys(signingKey) {
-  const macRaw = await sha256(encoder.encode('alhrajplus:social-state-mac:v1:' + signingKey));
-  const encRaw = await sha256(encoder.encode('alhrajplus:social-state-enc:v1:' + signingKey));
+  const macRaw = await sha256(encoder.encode('shaary:social-state-mac:v1:' + signingKey));
+  const encRaw = await sha256(encoder.encode('shaary:social-state-enc:v1:' + signingKey));
   const macKey = await crypto.subtle.importKey(
     'raw', macRaw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'],
   );

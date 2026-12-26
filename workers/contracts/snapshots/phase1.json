@@ -82,7 +82,7 @@
       "type": "string"
      },
      "resource_name": {
-      "sample": "Haraj Plus public listing discovery",
+      "sample": "Shaary public listing discovery",
       "type": "string"
      },
      "scopes_supported": {
@@ -108,7 +108,7 @@
       "type": "string"
      },
      "notice": {
-      "sample": "Haraj Plus does not issue OIDC/OAuth grants; public discovery needs no credentials. See /.well-known",
+      "sample": "Shaary does not issue OIDC/OAuth grants; public discovery needs no credentials. See /.well-known",
       "type": "string"
      }
     },
@@ -1252,7 +1252,7 @@
       "type": "string"
      },
      "service": {
-      "sample": "haraj-plus-backend",
+      "sample": "shaary-backend",
       "type": "string"
      },
      "status": {
@@ -1323,7 +1323,7 @@
       "type": "object"
      },
      "service": {
-      "sample": "haraj-plus-backend",
+      "sample": "shaary-backend",
       "type": "string"
      },
      "status": {
@@ -1871,7 +1871,7 @@
    "phase": 1,
    "response_shape": {
     "length": 1034,
-    "sample": "# Auth.md — Haraj Plus agent authentication\n\n## Public read-only access\n\nThe public listing API and the read-only MCP server are available without credentials. Start with `https://example.com/.well-known/api-catalog` or `https://example.com",
+    "sample": "# Auth.md — Shaary agent authentication\n\n## Public read-only access\n\nThe public listing API and the read-only MCP server are available without credentials. Start with `https://example.com/.well-known/api-catalog` or `https://example.com",
     "type": "text"
    },
    "status": 200
@@ -1886,7 +1886,7 @@
    "response_shape": {
     "keys": {
      "service": {
-      "sample": "haraj-plus-backend",
+      "sample": "shaary-backend",
       "type": "string"
      },
      "status": {

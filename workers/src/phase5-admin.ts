@@ -490,7 +490,7 @@ function healthParity(env: Env, checks: Row): Row {
     }
   }
   return {
-    service: 'alhrajplus-workers', version,
+    service: 'shaary-workers', version,
     time: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
     checks,
   };
@@ -3898,9 +3898,9 @@ async function metaRoute(request: Request, env: Env, url: URL, pathname: string)
       },
       request_context: {
         country_query: 'country_code',
-        language_header: 'X-Haraj-Language',
-        client_header: 'X-Haraj-Client',
-        contract_header: 'X-Haraj-Contract-Version',
+        language_header: 'X-Shaary-Language',
+        client_header: 'X-Shaary-Client',
+        contract_header: 'X-Shaary-Contract-Version',
       },
       capabilities: {
         listing_detail: {

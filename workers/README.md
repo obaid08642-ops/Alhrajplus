@@ -1,4 +1,4 @@
-# Alhrajplus Workers (Cloudflare free stack) — Phase 0 skeleton
+# Shaary Workers (Cloudflare free stack) — Phase 0 skeleton
 
 Merged to main via #308 (contracts) and #310 (skeleton), 2026-12-21.
 Not deployed: OWNER_STEP ids below are still placeholders.
@@ -50,8 +50,8 @@ yarn typecheck                 # tsc --noEmit, strict + exactOptionalPropertyTyp
 ## Owner steps before first deploy (in order)
 
 1. Cloudflare account; enable R2 (payment method required even for free).
-2. `wrangler d1 create alhrajplus` -> paste `database_id` into wrangler.toml.
-3. `wrangler r2 bucket create alhrajplus-media`.
-4. `wrangler d1 migrations apply alhrajplus`.
+2. `wrangler d1 create shaary` -> paste `database_id` into wrangler.toml.
+3. `wrangler r2 bucket create shaary-media`.
+4. `wrangler d1 migrations apply shaary`.
 5. Provider credentials via `wrangler secret put` / secure vault only,
    phase by phase (OAuth four, Telegram bot, email OTP sender, push keys).
