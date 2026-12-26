@@ -81,7 +81,6 @@ const getAuctionsScreen = () => require("./src/screens/AuctionsScreen").default;
 const getFlightsScreen = () => require("./src/screens/FlightsScreen").default;
 const getWalletScreen = () => require("./src/screens/WalletScreen").default;
 const getAIAssistantScreen = () => require("./src/screens/AIAssistantScreen").default;
-const getAdminDashboardScreen = () => require("./src/screens/AdminDashboardScreen").default;
 const getBuyRequestsScreen = () => require("./src/screens/WorkflowScreens").BuyRequestsScreen;
 const getSupportTicketsScreen = () => require("./src/screens/WorkflowScreens").SupportTicketsScreen;
 const getMyApplicationsScreen = () => require("./src/screens/JobsScreens").MyApplicationsScreen;
@@ -254,7 +253,8 @@ function Navigation() {
                 MyListings: "my-listings",
                 SellerDashboard: "seller-dashboard",
                 MyReports: "my-reports",
-                AdminDashboard: "admin-dashboard",
+                // Admin is web-only (parity decision): no mobile
+                // admin screen, menu row or deep link is registered.
                 Viewings: "viewings/:id?",
                 Adjacent: "adjacent",
                 Trust: "trust",
@@ -362,7 +362,6 @@ function Navigation() {
                 <Stack.Screen name="Flights" getComponent={getFlightsScreen} options={{ title: t("حجز الطيران") }} />
                 <Stack.Screen name="Wallet" getComponent={getWalletScreen} options={{ title: t("محفظتي") }} />
                 <Stack.Screen name="AIAssistant" getComponent={getAIAssistantScreen} options={{ title: t("المساعد الذكي") }} />
-                <Stack.Screen name="AdminDashboard" getComponent={getAdminDashboardScreen} options={{ title: t("لوحة الإدارة") }} />
                 <Stack.Screen name="BuyRequests" getComponent={getBuyRequestsScreen} options={{ title: t("طلبات الشراء") }} />
                 <Stack.Screen name="Support" getComponent={getSupportTicketsScreen} options={{ title: t("الدعم والمساعدة") }} />
                 <Stack.Screen name="SupportTicketDetail" getComponent={getSupportTicketDetailScreen} options={{ title: t("تفاصيل تذكرة الدعم") }} />

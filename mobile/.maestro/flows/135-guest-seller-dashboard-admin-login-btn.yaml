@@ -1,13 +1,12 @@
 appId: com.harajplus.app
 ---
-# Guest seller-dashboard + admin gate login buttons:
+# Guest seller-dashboard gate login button:
 # seller-dashboard-guest-login-btn (SellerOpsScreens.js:115)
-# and admin-guest-login-btn (AdminDashboardScreen.js:51)
-# render for guests but were never TAPPED by flows 01-130
-# (gates only asserted in flows 62/73/76). Assert both, tap
-# the admin one, land on Login. Routes: SellerDashboard
-# "seller-dashboard", AdminDashboard "admin-dashboard"
-# (App.js linking). Nothing typed or submitted. Read-only.
+# renders for guests but was never TAPPED by flows 01-130
+# (gate only asserted in flows 62/73). Assert it, tap it,
+# land on Login. Route: SellerDashboard "seller-dashboard"
+# (App.js linking). Admin is web-only: no admin gate exists
+# on mobile (flow 76). Nothing typed or submitted. Read-only.
 # tags: guest
 - launchApp
 - extendedWaitUntil:
@@ -21,16 +20,9 @@ appId: com.harajplus.app
     timeout: 60000
 - assertVisible:
     id: "seller-dashboard-guest-login-btn"
-- openLink: harajplus://admin-dashboard
-- extendedWaitUntil:
-    visible:
-      id: "admin-guest"
-    timeout: 60000
-- assertVisible:
-    id: "admin-guest-login-btn"
-- takeScreenshot: guest-seller-dashboard-admin-login-btn-135
+- takeScreenshot: guest-seller-dashboard-login-btn-135
 - tapOn:
-    id: "admin-guest-login-btn"
+    id: "seller-dashboard-guest-login-btn"
 - extendedWaitUntil:
     visible:
       id: "mobile-login-email"

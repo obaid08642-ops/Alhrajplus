@@ -134,13 +134,12 @@ appId: com.harajplus.app
     direction: DOWN
     centerElement: true
     timeout: 60000
-# Admin rows render only for admin accounts; optional.
-- assertVisible:
+# Admin is web-only: no admin menu rows on mobile, even
+# for admin accounts.
+- assertNotVisible:
     id: "menu-admin-dashboard"
-    optional: true
-- assertVisible:
+- assertNotVisible:
     id: "menu-admin-mfa-required"
-    optional: true
 - scrollUntilVisible:
     element:
       id: "profile-watchlist"
