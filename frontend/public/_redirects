@@ -1,0 +1,15 @@
+# Cloudflare Pages redirects for shaary.net (Pages ignores vercel.json).
+#
+# IMPORTANT: Pages _redirects CANNOT proxy to an external domain —
+# "Proxying will only support relative URLs on your site. You cannot
+# proxy external domains" (developers.cloudflare.com/pages/configuration/
+# redirects). A rule like `/api/* https://api.shaary.net/api/:splat 200`
+# is silently dropped and /api/* then returns the SPA shell as HTML.
+# The /api + SEO-document proxy therefore lives in
+# frontend/functions/_middleware.js (Pages Function -> api.shaary.net).
+#
+# No SPA catch-all here either: `/* /index.html 200` is dropped as an
+# infinite loop, and Pages already serves the SPA fallback for unknown
+# paths when no 404.html exists. A catch-all would also mask
+# /robots.txt, /sitemap.xml and /.well-known/* as HTML if the Function
+# is not deployed.

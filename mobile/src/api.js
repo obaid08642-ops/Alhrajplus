@@ -19,7 +19,7 @@ const BACKEND_URL =
     backendCandidate(() => process.env.EXPO_PUBLIC_BACKEND_URL) ||
     backendCandidate(() => Constants.expoConfig?.extra?.backendUrl) ||
     backendCandidate(() => Constants.manifest?.extra?.backendUrl) ||
-    "https://alhrajplus.onrender.com";
+    "https://api.shaary.net";
 
 const api = axios.create({
     baseURL: `${BACKEND_URL}/api`,

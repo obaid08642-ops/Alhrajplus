@@ -5,9 +5,9 @@
 // Exit 1 when none found -- runners then fall back to the last known
 // pinned id with a warning, and flow 156's non-optional button
 // assertion still fails loudly at the button (never weakened).
-// Env: E2E_API_BASE (default https://alhrajplus.onrender.com, the
+// Env: E2E_API_BASE (default https://api.shaary.net, the
 // same backend mobile/src/api.js defaults to), E2E_PHONE_COUNTRY=SA.
-const BASE = (process.env.E2E_API_BASE || 'https://alhrajplus.onrender.com')
+const BASE = (process.env.E2E_API_BASE || 'https://api.shaary.net')
   .replace(/\/+$/, '');
 const COUNTRY = process.env.E2E_PHONE_COUNTRY || 'SA';
 

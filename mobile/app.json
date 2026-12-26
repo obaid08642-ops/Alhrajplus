@@ -1215,7 +1215,7 @@
       ]
     ],
     "extra": {
-      "backendUrl": "https://alhrajplus.onrender.com",
+      "backendUrl": "https://api.shaary.net",
       "eas": {
         "projectId": "REPLACE_WITH_YOUR_EAS_PROJECT_ID"
       },
