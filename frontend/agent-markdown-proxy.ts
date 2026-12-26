@@ -12,11 +12,11 @@ import { next } from "@vercel/functions";
 // BACKEND_ORIGIN (or SITE_URL) in Vercel env, the proxy follows it
 // without a code change; the current origin stays the fallback.
 // vercel.json rewrite destinations cannot read env, so those stay
-// literal until the deferred name/domain decision lands.
+// literal; shaary.net is live, so they point at api.shaary.net.
 const BACKEND_ORIGIN = (
   process.env.BACKEND_ORIGIN ||
   process.env.SITE_URL ||
-  "https://alhrajplus.onrender.com"
+  "https://api.shaary.net"
 ).replace(/\/+$/, "");
 const MARKDOWN_ACCEPT = /(?:^|[,\s])text\/markdown(?:\s*;|[,\s]|$)/i;
 
