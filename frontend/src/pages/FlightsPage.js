@@ -219,7 +219,7 @@ function localToday() {
 
 export default function FlightsPage() {
     let rawCountry = null;
-    try { rawCountry = useCountry()?.country; } catch (_) { rawCountry = null; }
+    rawCountry = useCountry()?.country;
     const country = safeCountry(rawCountry);
     let flightCurrency = "SAR";
     try { flightCurrency = safeCurrency(rawCurrencyForCountry(country)?.code) || "SAR"; } catch (_) { flightCurrency = "SAR"; }
