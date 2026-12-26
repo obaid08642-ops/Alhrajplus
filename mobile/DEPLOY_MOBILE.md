@@ -1,7 +1,7 @@
 # 📱 شاري - دليل النشر على Google Play & App Store
 
 > دليل خطوة-بخطوة كامل لنشر التطبيق على متجري Play Store و App Store.
-> Backend جاهز ويعمل على: `https://alhrajplus.onrender.com`
+> Backend جاهز ويعمل على: `https://api.shaary.net`
 
 ---
 
@@ -258,7 +258,7 @@ eas update --channel production --message "إصلاحات وتحسينات"
 - [ ] حساب Expo جاهز (`eas login` يعمل)
 - [ ] `app.json` فيه bundleIdentifier و package فريدة
 - [ ] الـ icons موجودة في `mobile/assets/` (icon.png, splash.png, adaptive-icon.png)
-- [ ] Backend (`https://alhrajplus.onrender.com`) يعمل
+- [ ] Backend (`https://api.shaary.net`) يعمل
 - [ ] Cloudinary، Resend، Google OAuth كلها مضبوطة في Render
 - [ ] Privacy Policy منشورة على `https://shaary.net/privacy`
 - [ ] Terms of Service منشورة على `https://shaary.net/terms`

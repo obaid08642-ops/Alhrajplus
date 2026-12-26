@@ -11,8 +11,8 @@
 // secure vault only — never in wrangler.toml, never in chat, never in git.
 
 export interface Env {
-  // Bindings (wrangler.toml; ids are OWNER_STEP placeholders until the
-  // Cloudflare account, D1 database and R2 bucket exist).
+  // Bindings (wrangler.toml; D1/KV/Queue ids are the real shaary.net
+  // account resources wired 2026-12-26; R2 bucket still owner-gated).
   // DB is optional only for the Phase 0 skeleton: guest browse answers an
   // honest stub page while the D1 binding is unwired. Make it required and
   // delete the stub branch when Phase 2 lands.
@@ -29,6 +29,8 @@ export interface Env {
   DB_OM?: D1Database;
   DB_EG?: D1Database;
   MEDIA: R2Bucket;
+  CACHE?: KVNamespace; // shaary-cache (wrangler.toml [[kv_namespaces]])
+  JOBS?: Queue; // shaary-jobs producer only; no consumer handler yet
   CHAT_DO: DurableObjectNamespace;
   AUCTION_DO: DurableObjectNamespace;
 

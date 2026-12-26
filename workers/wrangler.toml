@@ -1,21 +1,22 @@
-# Shaary Worker — Phase 0 skeleton.
-# Every OWNER_STEP value below must be filled by the owner after creating the
-# Cloudflare account resources; nothing here is a real id or secret, and the
-# Worker must not be deployed until they are replaced. Secrets are set with
-# `wrangler secret put <NAME>` (secure vault), NEVER written into this file.
-# Domain is deferred by owner decision: no routes/custom domains yet,
-# workers.dev subdomain only until the name/domain decision lands.
+# Shaary Worker — real Cloudflare resources wired 2026-12-26 (shaary.net).
+# D1/KV/Queue ids below are the live account resources (public identifiers,
+# not secrets). Secrets are set with `wrangler secret put <NAME>` (secure
+# vault), NEVER written into this file. Remaining before first deploy:
+# apply D1 migrations, enable R2 + create shaary-media, set secrets.
 
 name = "shaary-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
+# Mobile + Pages /api proxy target. Custom domain creates its DNS record
+# on deploy; do not deploy until D1 migrations + secrets are in place.
+routes = [{ pattern = "api.shaary.net", custom_domain = true }]
 
 # OWNER_STEP: account_id from the Cloudflare dashboard (right sidebar).
 # account_id = "OWNER_STEP_CLOUDFLARE_ACCOUNT_ID"
 
 [vars]
-ENVIRONMENT = "dev"
+ENVIRONMENT = "production"
 DEFAULT_COUNTRY = "EG"
 # Apple Team ID supplied by owner 2026-12-26 (public identifier, also
 # published inside the AASA file; not a secret). Bundle id is
@@ -34,13 +35,26 @@ PUBLIC_SITE_URL = "https://www.shaary.net"
 #   wrangler secret put INDEXNOW_KEY
 # Until then publish events queue as 'unconfigured' and drain later.
 
-# D1 — OWNER_STEP: `wrangler d1 create shaary` then paste database_id,
-# then `wrangler d1 migrations apply shaary` to run migrations/0001_core.sql.
+# D1 — real database `shaary` (created 2026-12-26). Migrations still to
+# apply before deploy: `wrangler d1 migrations apply shaary --remote`.
 [[d1_databases]]
 binding = "DB"
 database_name = "shaary"
-database_id = "OWNER_STEP_D1_DATABASE_ID"
+database_id = "90837358-9077-4d16-9c74-1a76ebc0af54"
 migrations_dir = "migrations"
+
+# KV cache — real namespace `shaary-cache` (created 2026-12-26).
+[[kv_namespaces]]
+binding = "CACHE"
+id = "11bd8bbaee5049b68902368d0551332a"
+
+# Queues — real queue `shaary-jobs` (created 2026-12-26). Producer only:
+# the Worker has no queue() consumer handler yet, and a consumer binding
+# without one fails deploy / would drop jobs. Add [[queues.consumers]]
+# together with the handler; until then cron + D1 outbox drain jobs.
+[[queues.producers]]
+binding = "JOBS"
+queue = "shaary-jobs"
 
 # Per-country D1 split (scale/isolation): when a country outgrows the shared
 # DB (~60% of storage or daily read/write caps), create its own database and
@@ -83,9 +97,9 @@ new_sqlite_classes = ["AuctionDO"]
 # Phase 6:   daily digest enqueue (hourly/daily ticks, job-deduped per
 #            country-local day) + 1-minute tick draining broadcast/digest
 #            job chunks (50 recipients/invocation, max 5000/job) and
-#            quiet-hours deferred pushes. NO Queues binding yet: the D1
-#            notification_broadcast_jobs table is the durable queue until
-#            the owner enables Cloudflare Queues.
+#            quiet-hours deferred pushes. JOBS producer binding exists (shaary-jobs);
+#            consumer handler not wired yet, so the D1
+#            notification_broadcast_jobs table stays the durable queue.
 # Phase 7: browse snapshot rebuild to R2.
 [triggers]
 crons = ["* * * * *", "0 * * * *", "0 3 * * *"]
