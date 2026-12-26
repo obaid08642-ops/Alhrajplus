@@ -28,7 +28,7 @@ export interface Env {
   DB_BH?: D1Database;
   DB_OM?: D1Database;
   DB_EG?: D1Database;
-  MEDIA: R2Bucket;
+  MEDIA?: R2Bucket; // absent until R2 enabled + bucket created (owner step)
   CACHE?: KVNamespace; // shaary-cache (wrangler.toml [[kv_namespaces]])
   JOBS?: Queue; // shaary-jobs producer only; no consumer handler yet
   CHAT_DO: DurableObjectNamespace;

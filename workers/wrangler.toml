@@ -1,19 +1,19 @@
 # Shaary Worker — real Cloudflare resources wired 2026-12-26 (shaary.net).
 # D1/KV/Queue ids below are the live account resources (public identifiers,
 # not secrets). Secrets are set with `wrangler secret put <NAME>` (secure
-# vault), NEVER written into this file. Remaining before first deploy:
-# apply D1 migrations, enable R2 + create shaary-media, set secrets.
+# vault), NEVER written into this file. Live since 2026-12-26: D1
+# migrations 0001-0043 applied, Worker deployed, api.shaary.net attached.
+# Remaining: enable R2 + create shaary-media, then uncomment the MEDIA
+# binding below; set provider secrets.
 
 name = "shaary-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
-# Mobile + Pages /api proxy target. Custom domain creates its DNS record
-# on deploy; do not deploy until D1 migrations + secrets are in place.
+# Mobile + Pages /api proxy target (live custom domain).
 routes = [{ pattern = "api.shaary.net", custom_domain = true }]
 
-# OWNER_STEP: account_id from the Cloudflare dashboard (right sidebar).
-# account_id = "OWNER_STEP_CLOUDFLARE_ACCOUNT_ID"
+account_id = "3f4e43b5254754dd5c3210b3e0624035"
 
 [vars]
 ENVIRONMENT = "production"
@@ -31,12 +31,19 @@ ANDROID_APP_LINK_PACKAGE = "com.harajplus.app"
 # Canonical public origin for sitemaps/IndexNow/AASA base. Without it
 # publish-time IndexNow is a silent no-op (validBase() fails closed).
 PUBLIC_SITE_URL = "https://www.shaary.net"
+# Browser origins allowed to call the API directly (Pages SPA is
+# same-origin via the Functions proxy; this covers apex/www direct calls).
+CORS_ORIGINS = "https://www.shaary.net,https://shaary.net"
+# R2 media naming (bucket itself still owner-gated, see binding below).
+R2_BUCKET = "shaary-media"
+R2_PUBLIC_BASE_URL = "https://media.shaary.net"
 # IndexNow key is owner-generated and set as a secret, never committed:
 #   wrangler secret put INDEXNOW_KEY
 # Until then publish events queue as 'unconfigured' and drain later.
 
-# D1 — real database `shaary` (created 2026-12-26). Migrations still to
-# apply before deploy: `wrangler d1 migrations apply shaary --remote`.
+# D1 — real database `shaary` (created 2026-12-26, migrations 0001-0043
+# applied live 2026-12-26). New migrations: `wrangler d1 migrations apply
+# shaary --remote`.
 [[d1_databases]]
 binding = "DB"
 database_name = "shaary"
@@ -68,10 +75,13 @@ queue = "shaary-jobs"
 # (same pattern for DB_SA, DB_AE, DB_KW, DB_QA, DB_BH, DB_OM)
 
 # R2 media — OWNER_STEP: enable R2 on the account (requires a payment method
-# even on the free tier), then `wrangler r2 bucket create shaary-media`.
-[[r2_buckets]]
-binding = "MEDIA"
-bucket_name = "shaary-media"
+# even on the free tier), then `wrangler r2 bucket create shaary-media` and
+# uncomment this binding. It must stay commented until the bucket exists:
+# an active binding to a missing bucket fails every `wrangler deploy`, and
+# the live Worker runs without MEDIA (code guards env.MEDIA).
+# [[r2_buckets]]
+# binding = "MEDIA"
+# bucket_name = "shaary-media"
 
 # Chat + auction Durable Objects (Phase 4): one instance per
 # conversation ('<cc>:chat:<id>') and per auction ('<cc>:auction:<id>').
