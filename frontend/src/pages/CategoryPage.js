@@ -345,7 +345,7 @@ export default function CategoryPage() {
             title={heading}
             description={(lang === "ar" && safeLandingState && safeLandingState.capsuleTextAr && !isFiltered)
                 ? safeLandingState.capsuleTextAr
-                : `${categoryName}${seoCity ? ` ${tr("في")} ${seoCity}` : ""}: ${tr("أحدث الإعلانات والعروض على الحراج بلس.")}`}
+                : `${categoryName}${seoCity ? ` ${tr("في")} ${seoCity}` : ""}: ${tr("أحدث الإعلانات والعروض على شاري.")}`}
             keywords={[categoryName, seoCity, effectiveCountry, tr("إعلانات"), tr("بيع"), tr("شراء")].filter(Boolean).join(", ")}
             path={hubCanonical}
             lang={lang}

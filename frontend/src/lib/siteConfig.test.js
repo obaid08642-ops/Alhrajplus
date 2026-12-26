@@ -8,8 +8,8 @@ describe("siteConfig plug-in", () => {
 
   test("fallback is the documented placeholder", () => {
     const cfg = load();
-    expect(cfg.SITE_URL).toBe("https://www.alhraj.online");
-    expect(cfg.SUPPORT_EMAIL).toBe("support@alhraj.online");
+    expect(cfg.SITE_URL).toBe("https://www.shaary.net");
+    expect(cfg.SUPPORT_EMAIL).toBe("support@shaary.net");
   });
 
   test("one env var moves canonical/OG/mailboxes/own hosts", () => {
@@ -22,6 +22,6 @@ describe("siteConfig plug-in", () => {
       .toBe("https://www.souqtest.example/og-image.png");
     expect(cfg.CONTACT_EMAIL).toBe("contact@souqtest.example");
     expect(cfg.OWN_HOSTS).toContain("souqtest.example");
-    expect(cfg.OWN_HOSTS).toContain("alhraj.online"); // legacy window
+    expect(cfg.OWN_HOSTS).toContain("shaary.net"); // legacy window
   });
 });

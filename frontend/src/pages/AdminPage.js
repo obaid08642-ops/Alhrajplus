@@ -216,7 +216,7 @@ export default function AdminPage() {
                     <span className="w-9 h-9 rounded-xl bg-[var(--brand-gold)]/15 flex items-center justify-center"><Shield className="w-5 h-5 text-[var(--brand-gold)]" /></span>
                     <div className="min-w-0">
                         <div className="font-arabic font-black leading-tight">{tr("لوحة التحكم")}</div>
-                        <div className="text-[11px] text-white/50 font-arabic-body truncate">{tr("إدارة كاملة لمنصة الحراج بلس")}</div>
+                        <div className="text-[11px] text-white/50 font-arabic-body truncate">{tr("إدارة كاملة لمنصة شاري")}</div>
                     </div>
                     <button onClick={() => setNavOpen(false)} aria-label={tr("إغلاق")} className="lg:hidden ms-auto p-2.5 rounded-lg hover:bg-white/10"><X className="w-4 h-4" /></button>
                 </div>

@@ -1,4 +1,4 @@
-// Harajplus signature notification sound.
+// Shaary signature notification sound.
 // Three-tone ascending pattern (E5 → A5 → C#6) gives a recognizable, premium
 // "ding" — distinct from generic WhatsApp/Skype tones. Uses Web Audio API so
 // there's no MP3 to download and no codec mismatch across browsers.
@@ -60,7 +60,7 @@ function vibrateOnce() {
 }
 
 /**
- * Play the signature Harajplus notification sound.
+ * Play the signature Shaary notification sound.
  * @param {object} opts { volume?: number 0-1 (default 0.18), variant?: "ding"|"alert" }
  */
 export function playNotificationSound(opts = {}) {

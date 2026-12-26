@@ -153,12 +153,12 @@
     "bn": "শেষ নিশ্চিতকরণ",
     "fr": "Dernière confirmation"
   },
-  "اسألني عن أي شيء في الحراج بلس": {
-    "en": "Ask me anything about Haraj Plus",
-    "ur": "حراج پلس کے بارے میں کچھ بھی پوچھیں",
+  "اسألني عن أي شيء في شاري": {
+    "en": "Ask me anything about Shaary",
+    "ur": "شاری کے بارے میں کچھ بھی پوچھیں",
     "hi": "हराज प्लस के बारे में कुछ भी पूछें",
-    "bn": "হারাজ প্লাস সম্পর্কে যা ইচ্ছা জিজ্ঞাসা করুন",
-    "fr": "Demandez-moi tout sur Haraj Plus"
+    "bn": "শারি সম্পর্কে যা ইচ্ছা জিজ্ঞাসা করুন",
+    "fr": "Demandez-moi tout sur Shaary"
   },
   "جلسة جديدة": {
     "en": "New session",
@@ -230,26 +230,26 @@
     "bn": "সর্বশেষ ব্যবহৃত বিভাগ:",
     "fr": "Dernière catégorie utilisée :"
   },
-  "الحراج بلس هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.": {
-    "en": "Haraj Plus is a modern Arab buying and selling platform for Gulf countries, powered by artificial intelligence to make the buying and selling process faster, smarter, and more secure.",
-    "ur": "الحراج بلس خلیجی ممالک کے لیے ایک جدید عربی خرید و فروخت کا پلیٹ فارم ہے، جو مصنوعی ذہانت سے تقویت یافتہ ہے تاکہ خرید و فروخت کے عمل کو تیز، ذہین اور زیادہ محفوظ بنایا جا سکے۔",
+  "شاري هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.": {
+    "en": "Shaary is a modern Arab buying and selling platform for Gulf countries, powered by artificial intelligence to make the buying and selling process faster, smarter, and more secure.",
+    "ur": "شاري خلیجی ممالک کے لیے ایک جدید عربی خرید و فروخت کا پلیٹ فارم ہے، جو مصنوعی ذہانت سے تقویت یافتہ ہے تاکہ خرید و فروخت کے عمل کو تیز، ذہین اور زیادہ محفوظ بنایا جا سکے۔",
     "hi": "हराज प्लस खाड़ी देशों के लिए एक आधुनिक अरबी खरीद-बिक्री मंच है, जो खरीद और बिक्री की प्रक्रिया को तेज, स्मार्ट और अधिक सुरक्षित बनाने के लिए आर्टिफिशियल इंटेलिजेंस द्वारा संचालित है।",
-    "bn": "হারাজ প্লাস উপসাগরীয় দেশগুলির জন্য একটি আধুনিক আরবি কেনা-বেচার প্ল্যাটফর্ম, যা কৃত্রিম বুদ্ধিমত্তা দ্বারা চালিত যাতে কেনা-বেচার প্রক্রিয়া দ্রুত, স্মার্ট এবং আরও নিরাপদ হয়।",
-    "fr": "Haraj Plus est une plateforme arabe moderne d'achat et de vente pour les pays du Golfe, alimentée par l'intelligence artificielle pour rendre le processus d'achat et de vente plus rapide, plus intelligent et plus sûr."
+    "bn": "শারি উপসাগরীয় দেশগুলির জন্য একটি আধুনিক আরবি কেনা-বেচার প্ল্যাটফর্ম, যা কৃত্রিম বুদ্ধিমত্তা দ্বারা চালিত যাতে কেনা-বেচার প্রক্রিয়া দ্রুত, স্মার্ট এবং আরও নিরাপদ হয়।",
+    "fr": "Shaary est une plateforme arabe moderne d'achat et de vente pour les pays du Golfe, alimentée par l'intelligence artificielle pour rendre le processus d'achat et de vente plus rapide, plus intelligent et plus sûr."
   },
-  "🤝 الحراج بلس وسيط فقط • النتائج والأسعار من المحركات أعلاه مباشرة • أكثر من 1,200 شركة طيران": {
-    "en": "🤝 Haraj Plus is only an intermediary • Results and prices directly from the engines above • More than 1,200 airlines",
-    "ur": "🤝 الحراج بلس صرف ایک ثالث ہے • نتائج اور قیمتیں براہ راست اوپر دیے گئے انجنوں سے ہیں • 1,200 سے زیادہ ایئرلائنز",
+  "🤝 شاري وسيط فقط • النتائج والأسعار من المحركات أعلاه مباشرة • أكثر من 1,200 شركة طيران": {
+    "en": "🤝 Shaary is only an intermediary • Results and prices directly from the engines above • More than 1,200 airlines",
+    "ur": "🤝 شاري صرف ایک ثالث ہے • نتائج اور قیمتیں براہ راست اوپر دیے گئے انجنوں سے ہیں • 1,200 سے زیادہ ایئرلائنز",
     "hi": "🤝 हराज प्लस केवल एक मध्यस्थ है • परिणाम और कीमतें सीधे ऊपर दिए गए इंजनों से हैं • 1,200 से अधिक एयरलाइंस",
-    "bn": "🤝 হারাজ প্লাস শুধুমাত্র একজন মধ্যস্থতাকারী • ফলাফল এবং মূল্যগুলি সরাসরি উপরের ইঞ্জিনগুলি থেকে আসে • 1,200টিরও বেশি এয়ারলাইন",
-    "fr": "🤝 Haraj Plus est un simple intermédiaire • Résultats et prix directement des moteurs ci-dessus • Plus de 1 200 compagnies aériennes"
+    "bn": "🤝 শারি শুধুমাত্র একজন মধ্যস্থতাকারী • ফলাফল এবং মূল্যগুলি সরাসরি উপরের ইঞ্জিনগুলি থেকে আসে • 1,200টিরও বেশি এয়ারলাইন",
+    "fr": "🤝 Shaary est un simple intermédiaire • Résultats et prix directement des moteurs ci-dessus • Plus de 1 200 compagnies aériennes"
   },
-  "1. الحراج بلس منصة وسيطة فقط لربط البائعين بالمشترين، ولا نتلقى أي مدفوعات أو نضمن أي صفقة.": {
-    "en": "1. Haraj Plus is only an intermediary platform to connect sellers with buyers, and we do not receive any payments or guarantee any transaction.",
-    "ur": "1. الحراج بلس صرف بیچنے والوں کو خریداروں سے جوڑنے والا ایک ثالثی پلیٹ فارم ہے، اور ہم کوئی ادائیگی وصول نہیں کرتے یا کسی بھی سودے کی ضمانت نہیں دیتے۔",
+  "1. شاري منصة وسيطة فقط لربط البائعين بالمشترين، ولا نتلقى أي مدفوعات أو نضمن أي صفقة.": {
+    "en": "1. Shaary is only an intermediary platform to connect sellers with buyers, and we do not receive any payments or guarantee any transaction.",
+    "ur": "1. شاري صرف بیچنے والوں کو خریداروں سے جوڑنے والا ایک ثالثی پلیٹ فارم ہے، اور ہم کوئی ادائیگی وصول نہیں کرتے یا کسی بھی سودے کی ضمانت نہیں دیتے۔",
     "hi": "1. हराज प्लस केवल खरीदारों को विक्रेताओं से जोड़ने के लिए एक मध्यस्थ मंच है, और हम कोई भुगतान प्राप्त नहीं करते हैं और न ही किसी सौदे की गारंटी देते हैं।",
-    "bn": "1. হারাজ প্লাস শুধুমাত্র বিক্রেতাদের ক্রেতাদের সাথে সংযোগ করার জন্য একটি মধ্যস্থতাকারী প্ল্যাটফর্ম, এবং আমরা কোনো পেমেন্ট গ্রহণ করি না বা কোনো চুক্তি নিশ্চিত করি না।",
-    "fr": "1. Haraj Plus est une plateforme intermédiaire uniquement pour connecter les vendeurs aux acheteurs, nous ne recevons aucun paiement et ne garantissons aucune transaction."
+    "bn": "1. শারি শুধুমাত্র বিক্রেতাদের ক্রেতাদের সাথে সংযোগ করার জন্য একটি মধ্যস্থতাকারী প্ল্যাটফর্ম, এবং আমরা কোনো পেমেন্ট গ্রহণ করি না বা কোনো চুক্তি নিশ্চিত করি না।",
+    "fr": "1. Shaary est une plateforme intermédiaire uniquement pour connecter les vendeurs aux acheteurs, nous ne recevons aucun paiement et ne garantissons aucune transaction."
   },
   "نهدف إلى ربط البائعين والمشترين في الخليج العربي عبر تجربة فاخرة وسلسة، مع ميزات حصرية مثل:": {
     "en": "We aim to connect sellers and buyers in the Arabian Gulf through a luxurious and seamless experience, with exclusive features such as:",
@@ -286,12 +286,12 @@
     "bn": "2. বিক্রেতা প্রদর্শিত তথ্য ও ছবির সত্যতা নিশ্চিত করতে বাধ্য, এবং তার বিজ্ঞাপনের বিষয়বস্তুর জন্য তিনি একাই দায়ী।",
     "fr": "2. Le vendeur s'engage sur l'exactitude des informations et des photos affichées, et assume l'entière responsabilité du contenu de son annonce."
   },
-  "أهلاً بك في الحراج بلس. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:": {
-    "en": "Welcome to Haraj Plus. By using this application, you agree to the following terms:",
-    "ur": "الحراج بلس میں خوش آمدید۔ اس ایپلیکیشن کو استعمال کرکے آپ درج ذیل شرائط سے اتفاق کرتے ہیں:",
+  "أهلاً بك في شاري. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:": {
+    "en": "Welcome to Shaary. By using this application, you agree to the following terms:",
+    "ur": "شاري میں خوش آمدید۔ اس ایپلیکیشن کو استعمال کرکے آپ درج ذیل شرائط سے اتفاق کرتے ہیں:",
     "hi": "हराज प्लस में आपका स्वागत है। इस एप्लिकेशन का उपयोग करके, आप निम्नलिखित शर्तों से सहमत हैं:",
-    "bn": "হারাজ প্লাসে স্বাগতম। এই অ্যাপ্লিকেশনটি ব্যবহার করে আপনি নিম্নলিখিত শর্তাবলীতে সম্মত হচ্ছেন:",
-    "fr": "Bienvenue sur Haraj Plus. En utilisant cette application, vous acceptez les conditions suivantes :"
+    "bn": "শারিে স্বাগতম। এই অ্যাপ্লিকেশনটি ব্যবহার করে আপনি নিম্নলিখিত শর্তাবলীতে সম্মত হচ্ছেন:",
+    "fr": "Bienvenue sur Shaary. En utilisant cette application, vous acceptez les conditions suivantes :"
   },
   "تعذر بدء تسجيل الدخول بـ Snapchat. تأكد من إعدادات Snap Developer Portal.": {
     "en": "Failed to start Snapchat login. Check Snap Developer Portal settings.",
@@ -328,12 +328,12 @@
     "bn": "4. আমরা নিরাপদ পাবলিক স্থানে লেনদেন করার পরামর্শ দিই, এবং পেমেন্টের আগে পণ্যটি যাচাই করতে বলি।",
     "fr": "4. Nous vous conseillons de conclure les transactions dans des lieux publics sûrs et de vérifier le produit avant de payer."
   },
-  "5. تحتفظ إدارة الحراج بلس بحقها في تعليق أو حذف أي حساب يخالف الشروط.": {
-    "en": "5. Haraj Plus administration reserves the right to suspend or delete any account that violates the terms.",
-    "ur": "5. الحراج بلس کی انتظامیہ شرائط کی خلاف ورزی کرنے والے کسی بھی اکاؤنٹ کو معطل یا حذف کرنے کا حق محفوظ رکھتی ہے۔",
+  "5. تحتفظ إدارة شاري بحقها في تعليق أو حذف أي حساب يخالف الشروط.": {
+    "en": "5. Shaary administration reserves the right to suspend or delete any account that violates the terms.",
+    "ur": "5. شاري کی انتظامیہ شرائط کی خلاف ورزی کرنے والے کسی بھی اکاؤنٹ کو معطل یا حذف کرنے کا حق محفوظ رکھتی ہے۔",
     "hi": "5. हराज प्लस प्रशासन शर्तों का उल्लंघन करने वाले किसी भी खाते को निलंबित या हटाने का अधिकार सुरक्षित रखता है।",
-    "bn": "5. হারাজ প্লাস কর্তৃপক্ষ শর্তাবলী লঙ্ঘনকারী যেকোনো অ্যাকাউন্ট স্থগিত বা মুছে ফেলার অধিকার সংরক্ষণ করে।",
-    "fr": "5. La direction de Haraj Plus se réserve le droit de suspendre ou de supprimer tout compte qui enfreint les conditions."
+    "bn": "5. শারি কর্তৃপক্ষ শর্তাবলী লঙ্ঘনকারী যেকোনো অ্যাকাউন্ট স্থগিত বা মুছে ফেলার অধিকার সংরক্ষণ করে।",
+    "fr": "5. La direction de Shaary se réserve le droit de suspendre ou de supprimer tout compte qui enfreint les conditions."
   },
   "تم استلام طلب حذف الحساب. سيتم مراجعته من قبل الإدارة خلال 48 ساعة.": {
     "en": "Account deletion request received. It will be reviewed by administration within 48 hours.",
@@ -475,12 +475,12 @@
     "bn": "পর্যাপ্ত প্রমাণ নেই",
     "fr": "Preuves insuffisantes"
   },
-  "✅ تم تحديد الإعلان كمباع. شكراً لاستخدامك الحراج بلس!": {
-    "en": "✅ The ad has been marked as sold. Thank you for using Haraj Plus!",
-    "ur": "✅ اشتہار کو فروخت شدہ نشانزد کر دیا گیا ہے۔ حراج پلس استعمال کرنے کا شکریہ!",
-    "hi": "✅ विज्ञापन को बेचा गया चिह्नित किया गया है। Haraj Plus का उपयोग करने के लिए धन्यवाद!",
-    "bn": "✅ বিজ্ঞাপনটি বিক্রি হয়েছে হিসেবে চিহ্নিত করা হয়েছে। হারাজ প্লাস ব্যবহার করার জন্য ধন্যবাদ!",
-    "fr": "✅ L'annonce a été marquée comme vendue. Merci d'utiliser Haraj Plus !"
+  "✅ تم تحديد الإعلان كمباع. شكراً لاستخدامك شاري!": {
+    "en": "✅ The ad has been marked as sold. Thank you for using Shaary!",
+    "ur": "✅ اشتہار کو فروخت شدہ نشانزد کر دیا گیا ہے۔ شاری استعمال کرنے کا شکریہ!",
+    "hi": "✅ विज्ञापन को बेचा गया चिह्नित किया गया है। Shaary का उपयोग करने के लिए धन्यवाद!",
+    "bn": "✅ বিজ্ঞাপনটি বিক্রি হয়েছে হিসেবে চিহ্নিত করা হয়েছে। শারি ব্যবহার করার জন্য ধন্যবাদ!",
+    "fr": "✅ L'annonce a été marquée comme vendue. Merci d'utiliser Shaary !"
   },
   "أرقام تنازل رغم أن الصفقة ليست تنازلاً — تحقق من البائع": {
     "en": "Takeover amounts declared although the deal type is not a takeover — check with the seller",
@@ -1000,12 +1000,12 @@
     "bn": "মোট খরচ",
     "fr": "Coût total"
   },
-  "إدارة كاملة لمنصة الحراج بلس": {
-    "en": "Complete management for Haraj Plus platform",
-    "ur": "Haraj Plus / الحراج بلس پلیٹ فارم کا مکمل انتظام",
-    "hi": "हरज प्लस प्लेटफॉर्म का पूर्ण प्रबंधन",
-    "bn": "হারাজ প্লাস প্ল্যাটফর্মের সম্পূর্ণ ব্যবস্থাপনা",
-    "fr": "Gestion complète de la plateforme Haraj Plus"
+  "إدارة كاملة لمنصة شاري": {
+    "en": "Complete management for Shaary platform",
+    "ur": "Shaary / شاري پلیٹ فارم کا مکمل انتظام",
+    "hi": "शारी प्लेटफॉर्म का पूर्ण प्रबंधन",
+    "bn": "শারি প্ল্যাটফর্মের সম্পূর্ণ ব্যবস্থাপনা",
+    "fr": "Gestion complète de la plateforme Shaary"
   },
   "المتصفح لا يدعم البحث الصوتي": {
     "en": "Browser does not support voice search",
@@ -1245,12 +1245,12 @@
     "bn": "কৃত্রিম বুদ্ধিমত্তা দ্বারা চালিত",
     "fr": "Propulsé par l'IA"
   },
-  "🌐 الموقع: alhraj.online": {
-    "en": "🌐 Website: alhraj.online",
-    "ur": "🌐 ویب سائٹ: alhraj.online",
-    "hi": "🌐 वेबसाइट: alhraj.online",
-    "bn": "🌐 ওয়েবসাইট: alhraj.online",
-    "fr": "🌐 Site web: alhraj.online"
+  "🌐 الموقع: shaary.net": {
+    "en": "🌐 Website: shaary.net",
+    "ur": "🌐 ویب سائٹ: shaary.net",
+    "hi": "🌐 वेबसाइट: shaary.net",
+    "bn": "🌐 ওয়েবসাইট: shaary.net",
+    "fr": "🌐 Site web: shaary.net"
   },
   "اكتب وصفاً تفصيلياً...": {
     "en": "Write a detailed description...",
@@ -1567,12 +1567,12 @@
     "bn": "এখনো কোনো কথোপকথন নেই",
     "fr": "Aucune conversation pour le moment"
   },
-  "الحراج بلس منصة وسيطة فقط: تعرض الإعلانات وتتيح التواصل بين البائعين والمشترين، وليست طرفاً في أي عملية بيع أو شراء. لا نستلم ثمن أي سلعة ولا نحتفظ به ولا نحوّله، ولا نقدّم خدمة حجز أموال أو ضمان للصفقات. الدفع والتسليم يتمان مباشرة بين الطرفين وعلى مسؤوليتهما.": {
-    "en": "Alhrajplus is an intermediary platform only: it displays listings and enables buyers and sellers to contact each other, and it is not a party to any sale or purchase. We do not receive, hold, or transfer the price of any item, and we provide no escrow or transaction guarantee. Payment and delivery take place directly between the parties and at their own responsibility.",
-    "ur": "الحراج بلس صرف ایک درمیانی پلیٹ فارم ہے: یہ اشتہارات دکھاتا ہے اور خریداروں و فروخت کنندگان کو رابطے کی سہولت دیتا ہے، اور کسی خرید و فروخت کا فریق نہیں ہے۔ ہم کسی چیز کی قیمت وصول نہیں کرتے، اپنے پاس نہیں رکھتے اور منتقل نہیں کرتے، اور نہ ہی ایسکرو یا لین دین کی ضمانت دیتے ہیں۔ ادائیگی اور حوالگی براہ راست فریقین کے درمیان اور ان کی اپنی ذمہ داری پر ہوتی ہے۔",
-    "hi": "Alhrajplus केवल एक मध्यस्थ प्लेटफ़ॉर्म है: यह विज्ञापन दिखाता है और खरीदारों व विक्रेताओं को संपर्क करने देता है, और किसी भी खरीद-बिक्री का पक्ष नहीं है। हम किसी वस्तु की कीमत प्राप्त नहीं करते, अपने पास नहीं रखते और स्थानांतरित नहीं करते, और न ही एस्क्रो या लेन-देन की गारंटी देते हैं। भुगतान और डिलीवरी सीधे पक्षों के बीच और उनकी अपनी ज़िम्मेदारी पर होती है।",
-    "bn": "Alhrajplus শুধুমাত্র একটি মধ্যস্থতাকারী প্ল্যাটফর্ম: এটি বিজ্ঞাপন দেখায় এবং ক্রেতা ও বিক্রেতাদের যোগাযোগ করতে দেয়, এবং কোনো কেনাবেচার পক্ষ নয়। আমরা কোনো পণ্যের মূল্য গ্রহণ করি না, নিজের কাছে রাখি না বা হস্তান্তর করি না, এবং এসক্রো বা লেনদেনের গ্যারান্টি দিই না। অর্থপ্রদান ও হস্তান্তর সরাসরি পক্ষদের মধ্যে এবং তাদের নিজ দায়িত্বে হয়।",
-    "fr": "Alhrajplus est uniquement une plateforme intermédiaire : elle affiche des annonces et permet aux acheteurs et vendeurs de se contacter, sans être partie à aucune vente ou aucun achat. Nous ne recevons, ne détenons et ne transférons le prix d'aucun article, et nous ne fournissons ni séquestre ni garantie de transaction. Le paiement et la livraison ont lieu directement entre les parties, sous leur propre responsabilité."
+  "شاري منصة وسيطة فقط: تعرض الإعلانات وتتيح التواصل بين البائعين والمشترين، وليست طرفاً في أي عملية بيع أو شراء. لا نستلم ثمن أي سلعة ولا نحتفظ به ولا نحوّله، ولا نقدّم خدمة حجز أموال أو ضمان للصفقات. الدفع والتسليم يتمان مباشرة بين الطرفين وعلى مسؤوليتهما.": {
+    "en": "Shaary is an intermediary platform only: it displays listings and enables buyers and sellers to contact each other, and it is not a party to any sale or purchase. We do not receive, hold, or transfer the price of any item, and we provide no escrow or transaction guarantee. Payment and delivery take place directly between the parties and at their own responsibility.",
+    "ur": "شاري صرف ایک درمیانی پلیٹ فارم ہے: یہ اشتہارات دکھاتا ہے اور خریداروں و فروخت کنندگان کو رابطے کی سہولت دیتا ہے، اور کسی خرید و فروخت کا فریق نہیں ہے۔ ہم کسی چیز کی قیمت وصول نہیں کرتے، اپنے پاس نہیں رکھتے اور منتقل نہیں کرتے، اور نہ ہی ایسکرو یا لین دین کی ضمانت دیتے ہیں۔ ادائیگی اور حوالگی براہ راست فریقین کے درمیان اور ان کی اپنی ذمہ داری پر ہوتی ہے۔",
+    "hi": "Shaary केवल एक मध्यस्थ प्लेटफ़ॉर्म है: यह विज्ञापन दिखाता है और खरीदारों व विक्रेताओं को संपर्क करने देता है, और किसी भी खरीद-बिक्री का पक्ष नहीं है। हम किसी वस्तु की कीमत प्राप्त नहीं करते, अपने पास नहीं रखते और स्थानांतरित नहीं करते, और न ही एस्क्रो या लेन-देन की गारंटी देते हैं। भुगतान और डिलीवरी सीधे पक्षों के बीच और उनकी अपनी ज़िम्मेदारी पर होती है।",
+    "bn": "Shaary শুধুমাত্র একটি মধ্যস্থতাকারী প্ল্যাটফর্ম: এটি বিজ্ঞাপন দেখায় এবং ক্রেতা ও বিক্রেতাদের যোগাযোগ করতে দেয়, এবং কোনো কেনাবেচার পক্ষ নয়। আমরা কোনো পণ্যের মূল্য গ্রহণ করি না, নিজের কাছে রাখি না বা হস্তান্তর করি না, এবং এসক্রো বা লেনদেনের গ্যারান্টি দিই না। অর্থপ্রদান ও হস্তান্তর সরাসরি পক্ষদের মধ্যে এবং তাদের নিজ দায়িত্বে হয়।",
+    "fr": "Shaary est uniquement une plateforme intermédiaire : elle affiche des annonces et permet aux acheteurs et vendeurs de se contacter, sans être partie à aucune vente ou aucun achat. Nous ne recevons, ne détenons et ne transférons le prix d'aucun article, et nous ne fournissons ni séquestre ni garantie de transaction. Le paiement et la livraison ont lieu directement entre les parties, sous leur propre responsabilité."
   },
   "متابعة بحساب Google": {
     "en": "Continue with Google account",
@@ -2575,12 +2575,12 @@
     "bn": "যাত্রীর সংখ্যা",
     "fr": "Nombre de voyageurs"
   },
-  "عن الحراج بلس": {
-    "en": "About Haraj Plus",
-    "ur": "حراج پلس کے بارے میں",
-    "hi": "हरज प्लस के बारे में",
-    "bn": "হারাজ প্লাস সম্পর্কে",
-    "fr": "À propos de Haraj Plus"
+  "عن شاري": {
+    "en": "About Shaary",
+    "ur": "شاری کے بارے میں",
+    "hi": "शारी के बारे में",
+    "bn": "শারি সম্পর্কে",
+    "fr": "À propos de Shaary"
   },
   "البائع وحده مسؤول عن صحة وصف إعلانه وصوره وسعره، وعن ملكيته للسلعة وحقه في بيعها. وعلى البائع الحصول على أي تراخيص يتطلبها نشاطه في بلده، مثل رخصة فال للإعلان العقاري في السعودية حيثما تنطبق، وإظهار رقم الترخيص عندما تطلبه الأنظمة أو المنصة.": {
     "en": "The seller alone is responsible for the accuracy of the listing description, photos, and price, and for owning the item and having the right to sell it. The seller must obtain any licenses required for their activity in their country, such as the FAL real-estate advertising license in Saudi Arabia where it applies, and display the license number when regulations or the platform require it.",
@@ -3359,12 +3359,12 @@
     "bn": "পরিসংখ্যান",
     "fr": "Statistiques"
   },
-  "الحراج بلس": {
-    "en": "Haraj Plus",
-    "ur": "الحراج پلس",
+  "شاري": {
+    "en": "Shaary",
+    "ur": "شاری",
     "hi": "अल-हराज़ प्लस",
-    "bn": "হারাজ প্লাস",
-    "fr": "Haraj Plus"
+    "bn": "শারি",
+    "fr": "Shaary"
   },
   "المستخدمون": {
     "en": "Users",
@@ -4766,9 +4766,9 @@
     "bn": "অবস্থা",
     "fr": "État"
   },
-  "الحراج": {
-    "en": "Haraj",
-    "ur": "الحراج",
+  "شاري": {
+    "en": "Shaary",
+    "ur": "شاری",
     "hi": "हरज",
     "bn": "হারাজ",
     "fr": "Le marché"
@@ -5515,12 +5515,12 @@
     "bn": "ন্যূনতম বৃদ্ধি",
     "fr": "Enchère minimale"
   },
-  "أحدث الإعلانات والعروض على الحراج بلس.": {
-    "en": "The latest listings and offers on Haraj Plus.",
-    "ur": "حراج پلس پر تازہ ترین اشتہارات اور آفرز۔",
+  "أحدث الإعلانات والعروض على شاري.": {
+    "en": "The latest listings and offers on Shaary.",
+    "ur": "شاری پر تازہ ترین اشتہارات اور آفرز۔",
     "hi": "हराज प्लस पर नवीनतम लिस्टिंग और ऑफ़र।",
-    "bn": "হারাজ প্লাসে সর্বশেষ বিজ্ঞাপন ও অফার।",
-    "fr": "Les dernières annonces et offres sur Haraj Plus."
+    "bn": "শারিে সর্বশেষ বিজ্ঞাপন ও অফার।",
+    "fr": "Les dernières annonces et offres sur Shaary."
   },
   "بحث بلا نتائج": {
     "en": "Zero-result searches",
@@ -6635,12 +6635,12 @@
     "bn": "বিভাগ",
     "fr": "Catégories"
   },
-  "الحراج بلس | بيع و اشتري": {
-    "en": "Haraj Plus | Buy & Sell",
-    "ur": "الحراج پلس | بیچیں اور خریدیں۔",
-    "hi": "हरज प्लस | बेचें और खरीदें",
+  "شاري | بيع و اشتري": {
+    "en": "Shaary | Buy & Sell",
+    "ur": "شاری | بیچیں اور خریدیں۔",
+    "hi": "शारी | बेचें और खरीदें",
     "bn": "আল-হারাগ প্লাস | বিক্রি করুন ও কিনুন",
-    "fr": "Haraj Plus | Vendez et achetez"
+    "fr": "Shaary | Vendez et achetez"
   },
   "الوصف (Meta Description)": {
     "en": "Description (Meta Description)",
@@ -7909,12 +7909,12 @@
     "bn": "ন্যূনতম বৃদ্ধি",
     "fr": "incrément minimum"
   },
-  "الحراج بلس وسيط فقط • النتائج والأسعار من المحركات أعلاه مباشرة • أكثر من 1,200 شركة طيران": {
-    "en": "Haraj Plus is only an intermediary • Results and prices come directly from the engines above • More than 1,200 airlines",
-    "ur": "حراج پلس صرف ایک ثالث ہے • نتائج اور قیمتیں براہ راست اوپر دیے گئے انجنوں سے ہیں • 1,200 سے زیادہ ایئرلائنز",
+  "شاري وسيط فقط • النتائج والأسعار من المحركات أعلاه مباشرة • أكثر من 1,200 شركة طيران": {
+    "en": "Shaary is only an intermediary • Results and prices come directly from the engines above • More than 1,200 airlines",
+    "ur": "شاری صرف ایک ثالث ہے • نتائج اور قیمتیں براہ راست اوپر دیے گئے انجنوں سے ہیں • 1,200 سے زیادہ ایئرلائنز",
     "hi": "हराज प्लस केवल मध्यस्थ है • परिणाम और कीमतें सीधे ऊपर दिए गए इंजन से हैं • 1,200 से अधिक एयरलाइंस",
-    "bn": "হারাজ প্লাস কেবল মধ্যস্থতাকারী • ফলাফল ও দাম সরাসরি উপরের ইঞ্জিন থেকে • ১,২০০টিরও বেশি এয়ারলাইন",
-    "fr": "Haraj Plus est uniquement un intermédiaire • Résultats et prix directement issus des moteurs ci-dessus • Plus de 1 200 compagnies aériennes"
+    "bn": "শারি কেবল মধ্যস্থতাকারী • ফলাফল ও দাম সরাসরি উপরের ইঞ্জিন থেকে • ১,২০০টিরও বেশি এয়ারলাইন",
+    "fr": "Shaary est uniquement un intermédiaire • Résultats et prix directement issus des moteurs ci-dessus • Plus de 1 200 compagnies aériennes"
   },
   "إرسال الرد": {
     "en": "Send reply",
@@ -13054,12 +13054,12 @@
     "bn": "অ্যাপ",
     "fr": "Application"
   },
-  "تطبيق الحراج بلس — أسرع وأفضل 🚀": {
-    "en": "Haraj Plus app — faster and better 🚀",
+  "تطبيق شاري — أسرع وأفضل 🚀": {
+    "en": "Shaary app — faster and better 🚀",
     "ur": "ہراج پلس ایپ — تیز تر اور بہتر 🚀",
-    "hi": "Haraj Plus ऐप — तेज़ और बेहतर 🚀",
-    "bn": "Haraj Plus অ্যাপ — দ্রুত ও উন্নত 🚀",
-    "fr": "Application Haraj Plus — plus rapide et meilleur 🚀"
+    "hi": "Shaary ऐप — तेज़ और बेहतर 🚀",
+    "bn": "Shaary অ্যাপ — দ্রুত ও উন্নত 🚀",
+    "fr": "Application Shaary — plus rapide et meilleur 🚀"
   },
   "تعذر إتمام تسجيل الدخول": {
     "en": "Unable to complete login",
@@ -25584,12 +25584,12 @@
     "bn": "দ্রুততম উত্তরদাতা",
     "fr": "Réponses les plus rapides"
   },
-  "مرحباً بك في الحراج بلس": {
-    "en": "Welcome to Haraj Plus",
-    "ur": "حراج پلس میں خوش آمدید",
-    "hi": "Haraj Plus में आपका स्वागत है",
-    "bn": "Haraj Plus-এ স্বাগতম",
-    "fr": "Bienvenue sur Haraj Plus"
+  "مرحباً بك في شاري": {
+    "en": "Welcome to Shaary",
+    "ur": "شاری میں خوش آمدید",
+    "hi": "Shaary में आपका स्वागत है",
+    "bn": "Shaary-এ স্বাগতম",
+    "fr": "Bienvenue sur Shaary"
   },
   "سجّل دخولك لإدارة إعلاناتك ومحفظتك": {
     "en": "Log in to manage your ads and wallet",

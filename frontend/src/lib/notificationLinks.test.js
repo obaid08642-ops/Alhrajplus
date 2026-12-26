@@ -87,7 +87,7 @@ describe("notificationUrl", () => {
   test("keeps an own-host absolute route as an internal path", () => {
     expect(notificationUrl({
       type: "admin_broadcast",
-      data: { route: "https://www.alhraj.online/listing/listing-1?x=1#y" },
+      data: { route: "https://www.shaary.net/listing/listing-1?x=1#y" },
     })).toBe("/listing/listing-1?x=1#y");
   });
 });

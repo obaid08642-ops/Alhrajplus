@@ -243,7 +243,7 @@ function Hero({ t }) {
                 <div className="absolute top-0 right-0 w-72 h-72 bg-[var(--primary)]/20 rounded-full blur-3xl"></div>
                 <div className="absolute bottom-0 left-0 w-80 h-80 bg-[var(--accent)]/10 rounded-full blur-3xl"></div>
                 <div className="relative px-5 py-7 sm:px-12 sm:py-10 flex items-center gap-5">
-                    <picture className="hidden sm:block shrink-0"><source media="(min-width: 640px)" srcSet="/logo-haraj-320.png" /><img src="/logo-haraj-72.png" alt={tr("الحراج بلس")} width={128} height={128} fetchPriority="high" decoding="async" className="w-24 h-24 lg:w-32 lg:h-32 object-contain drop-shadow-2xl" /></picture>
+                    <picture className="hidden sm:block shrink-0"><source media="(min-width: 640px)" srcSet="/logo-haraj-320.png" /><img src="/logo-haraj-72.png" alt={tr("شاري")} width={128} height={128} fetchPriority="high" decoding="async" className="w-24 h-24 lg:w-32 lg:h-32 object-contain drop-shadow-2xl" /></picture>
                     <div className="flex-1">
                         <span className="inline-flex items-center gap-1.5 bg-[var(--primary)]/15 backdrop-blur-md border border-[var(--primary)]/30 text-[var(--primary)] rounded-full px-2.5 py-1 text-xs font-bold mb-2 font-arabic">
                             <Sparkles className="w-3 h-3" /> {tr("مدعوم بالذكاء الاصطناعي")}

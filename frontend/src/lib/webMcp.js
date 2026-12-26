@@ -163,7 +163,7 @@ async function invokePublicMcpTool(name, argumentsValue) {
 const PUBLIC_TOOLS = [
     {
         name: "search_public_listings",
-        description: "Search public, approved Haraj Plus marketplace listings. This tool is read-only and never accesses private accounts, messages, wallets, promotions, bids, or payments.",
+        description: "Search public, approved Shaary marketplace listings. This tool is read-only and never accesses private accounts, messages, wallets, promotions, bids, or payments.",
         inputSchema: {
             type: "object",
             properties: {
@@ -178,7 +178,7 @@ const PUBLIC_TOOLS = [
     },
     {
         name: "get_public_listing",
-        description: "Get one public, approved Haraj Plus listing by listing ID or slug. This tool is read-only.",
+        description: "Get one public, approved Shaary listing by listing ID or slug. This tool is read-only.",
         inputSchema: {
             type: "object",
             properties: {
@@ -214,8 +214,8 @@ export function registerPublicWebMcp() {
         const modelContext = window.navigator?.modelContext;
         if (!modelContext || typeof modelContext.provideContext !== "function") return undefined;
         const registered = modelContext.provideContext({
-            name: "haraj-plus-public-marketplace",
-            description: "Read-only discovery of public, approved Haraj Plus marketplace listings.",
+            name: "shaary-public-marketplace",
+            description: "Read-only discovery of public, approved Shaary marketplace listings.",
             tools: PUBLIC_TOOLS,
         });
         // Some implementations register asynchronously: a rejected

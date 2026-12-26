@@ -329,7 +329,7 @@ export default function ProfilePage() {
                 <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center">
                     <User className="w-8 h-8 sm:w-9 sm:h-9" />
                 </div>
-                <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] mt-4">{tr("مرحباً بك في الحراج بلس")}</h1>
+                <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] mt-4">{tr("مرحباً بك في شاري")}</h1>
                 <p className="text-sm text-[var(--text-muted)] font-arabic-body mt-2">{tr("سجّل دخولك لإدارة إعلاناتك ومحفظتك")}</p>
                 <div className="flex items-center justify-center gap-2.5 mt-4">
                     <Link to="/login" data-testid="profile-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("تسجيل الدخول")}</Link>

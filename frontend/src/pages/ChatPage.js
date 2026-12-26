@@ -736,7 +736,7 @@ export default function ChatPage() {
     }, [activeConvoId]);
 
     // ----------- Notification ping + vibration -----------
-    // Signature Harajplus sound — see /lib/notificationSound.js
+    // Signature Shaary sound — see /lib/notificationSound.js
     const playPing = () => { playNotificationSound(); };
 
     // ----------- Load conversations -----------

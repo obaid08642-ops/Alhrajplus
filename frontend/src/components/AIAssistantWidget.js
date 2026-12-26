@@ -348,7 +348,7 @@ export default function AIAssistantWidget() {
                             </div>
                             <div className="flex-1 min-w-0">
                                 <div className="font-arabic font-bold text-sm text-[var(--text)]">{tr("المساعد الذكي")}</div>
-                                <div className="font-arabic-body text-[12px] text-[var(--text-muted)]">{tr("اسألني عن أي شيء في الحراج بلس")}</div>
+                                <div className="font-arabic-body text-[12px] text-[var(--text-muted)]">{tr("اسألني عن أي شيء في شاري")}</div>
                             </div>
                             {messages.length > 0 && (
                                 <button type="button" data-testid="ai-reset-btn" onClick={reset} className="text-[12px] font-arabic-body text-[var(--text-muted)] hover:text-[var(--text)] min-h-[48px] px-3 py-1 rounded-md">{tr("جلسة جديدة")}</button>

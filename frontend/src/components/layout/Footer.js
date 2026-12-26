@@ -62,8 +62,8 @@ export default function Footer() {
             <div className="mx-auto max-w-7xl px-6 py-10 grid grid-cols-5 gap-8">
                 <div className="col-span-1">
                     <Link to="/" className="flex min-h-[48px] items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]" data-testid="footer-logo">
-                        <img src="/logo-haraj-72.png" alt={tr("الحراج بلس")} width={36} height={36} loading="lazy" decoding="async" className="w-9 h-9 object-contain" />
-                        <span className="font-arabic font-black text-lg text-[var(--text)]">{tr("الحراج بلس")}</span>
+                        <img src="/logo-haraj-72.png" alt={tr("شاري")} width={36} height={36} loading="lazy" decoding="async" className="w-9 h-9 object-contain" />
+                        <span className="font-arabic font-black text-lg text-[var(--text)]">{tr("شاري")}</span>
                     </Link>
                     <p className="mt-3 text-xs leading-relaxed font-arabic-body text-[var(--text-muted)]">
                         {tr("منصة وسيطة فقط: لا نستلم ولا نحتفظ بأموال الصفقات، والبيع والشراء يتم مباشرة بين الطرفين.")}
@@ -89,7 +89,7 @@ export default function Footer() {
             </div>
             <div className="border-t border-[var(--border)]">
                 <div className="mx-auto max-w-7xl px-6 py-4 flex items-center justify-between gap-4 text-xs font-arabic-body text-[var(--text-muted)]">
-                    <span>© {new Date().getFullYear()} {tr("الحراج بلس")} — {tr("جميع الحقوق محفوظة")}</span>
+                    <span>© {new Date().getFullYear()} {tr("شاري")} — {tr("جميع الحقوق محفوظة")}</span>
                     <span>{tr("النشر مجاني وغير محدود")}</span>
                 </div>
             </div>

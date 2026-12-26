@@ -38,8 +38,8 @@ export default function SplashScreen() {
                 </div>
                 <div className="text-center motion-safe:animate-fade-up" style={{ animationDelay: "0.3s" }}>
                     <div className="flex items-baseline justify-center gap-2">
-                        <span className="font-arabic font-black text-3xl sm:text-4xl text-white tracking-tight">{tr("الحراج")}</span>
-                        <span className="font-arabic font-bold text-base sm:text-lg text-[var(--brand-sky)]">{tr("بلس")}</span>
+                        <span className="font-arabic font-black text-3xl sm:text-4xl text-white tracking-tight">{tr("شاري")}</span>
+                        <span className="font-arabic font-bold text-base sm:text-lg text-[var(--brand-sky)]">{".net"}</span>
                     </div>
                     <p className="text-white/60 font-arabic-body text-xs sm:text-sm mt-1">{tr("بيع و اشتري أي شيء")}</p>
                 </div>
