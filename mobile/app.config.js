@@ -1,4 +1,5 @@
 const base = require("./app.json");
+const deeplinks = require("./app.config.deeplinks");
 
 function mergePlugins(...groups) {
   const unique = new Map();
@@ -13,6 +14,21 @@ function mergePlugins(...groups) {
 module.exports = ({ config }) => ({
   ...base.expo,
   ...config,
+  // Universal/App Links derive only from the real chosen domain
+  // (EXPO_PUBLIC_SITE_URL at build time). Unset => no https claims
+  // (fail-closed, harajplus:// scheme still works) instead of the
+  // undecided hardcoded hosts in app.json. AASA/assetlinks must be
+  // live on that domain for verification to pass.
+  ios: {
+    ...(base.expo.ios || {}),
+    ...(config?.ios || {}),
+    associatedDomains: deeplinks.associatedDomains(),
+  },
+  android: {
+    ...(base.expo.android || {}),
+    ...(config?.android || {}),
+    intentFilters: deeplinks.intentFilters(),
+  },
   // react-native-webrtc brings native iOS/Android code and therefore requires
   // a development or production build rather than Expo Go. Keep the plugin in
   // the effective dynamic config, not only app.json, so prebuild sees it.
@@ -38,6 +54,7 @@ module.exports = ({ config }) => ({
 });
 
 // Required build-time variables:
+// EXPO_PUBLIC_SITE_URL (final domain; enables https deep links)
 // EXPO_PUBLIC_BACKEND_URL
 // EXPO_PUBLIC_APPSTORE_URL
 // EXPO_PUBLIC_PLAYSTORE_URL

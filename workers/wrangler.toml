@@ -17,6 +17,16 @@ workers_dev = true
 [vars]
 ENVIRONMENT = "dev"
 DEFAULT_COUNTRY = "EG"
+# Apple Team ID supplied by owner 2026-12-26 (public identifier, also
+# published inside the AASA file; not a secret). Bundle id is
+# com.harajplus.app from mobile/app.json — if the final name/bundle
+# changes before store submission, update IOS_UNIVERSAL_LINK_APP_IDS.
+APPLE_TEAM_ID = "6AT2W85DBC"
+IOS_UNIVERSAL_LINK_APP_IDS = "6AT2W85DBC.com.harajplus.app"
+# Android App Links still need the real Play signing SHA-256
+# fingerprint (owner/store step) — deliberately not invented:
+# ANDROID_APP_LINK_PACKAGE = "com.harajplus.app"
+# ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS = "<play-signing-sha256>"
 
 # D1 — OWNER_STEP: `wrangler d1 create alhrajplus` then paste database_id,
 # then `wrangler d1 migrations apply alhrajplus` to run migrations/0001_core.sql.

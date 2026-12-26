@@ -23,6 +23,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.harajplus.app",
+      "usesAppleSignIn": true,
       "buildNumber": "1",
       "associatedDomains": [
         "applinks:www.alhraj.online",
@@ -762,6 +763,7 @@
       "expo-secure-store",
       "expo-local-authentication",
       "expo-notifications",
+      "expo-apple-authentication",
       [
         "expo-image-picker",
         {
