@@ -15,12 +15,10 @@ Legacy aliases still honoured so existing deploys keep working:
 ``BACKEND_PUBLIC_URL`` (API origin, only when it really differs).
 
 Documented fallback: when neither SITE_URL nor FRONTEND_URL is set
-the historical placeholder ``https://www.alhraj.online`` is used so
+the canonical ``https://www.shaary.net`` is used so
 local/dev/test runs stay deterministic. Production env-check
 (``env_errors``) FAILS CLOSED on that placeholder — a real launch
-must name its real domain explicitly. The name/domain decision is
-the owner's and is deliberately deferred; this module is the socket
-it plugs into, not the decision itself.
+must name its real domain explicitly (SITE_URL=https://www.shaary.net).
 """
 from __future__ import annotations
 
@@ -28,13 +26,15 @@ import os
 import re
 from urllib.parse import urlparse
 
-FALLBACK_SITE_URL = "https://www.alhraj.online"
-FALLBACK_HOST = "alhraj.online"
+FALLBACK_SITE_URL = "https://www.shaary.net"
+FALLBACK_HOST = "shaary.net"
 
 # Origins that stay allowed during/after a domain migration so old
 # links, previews and the legacy domain keep working until the owner
 # retires them. These are transition allowances, not canonicals.
 LEGACY_CORS_ORIGINS = (
+    # Pre-rename hosts (alhraj.online / alhrajplus.com) stay allowed for
+    # CORS during the transition; canonical is https://www.shaary.net.
     "https://alhraj.online",
     "https://www.alhraj.online",
     "https://alhrajplus.com",
@@ -87,7 +87,7 @@ def normalize_origin(raw) -> str:
     if host != "localhost" and not _HOST_RE.match(host):
         raise ValueError(f"invalid host: {host!r}")
     port = f":{parsed.port}" if parsed.port else ""
-    # Legacy: the alhraj.online apex redirects to www, so canonicals
+    # The shaary.net apex redirects to www, so canonicals
     # must name www. Any other domain is taken exactly as configured
     # (apex vs www is the owner's DNS choice, not ours to second-guess).
     if host == FALLBACK_HOST:

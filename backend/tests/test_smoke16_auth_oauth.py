@@ -230,7 +230,7 @@ def _state(state="st-1", binder="binder-1", **extra):
 
 def _mobile_state(state="st-m"):
     return {"state": state, "code_verifier": "v",
-            "mobile_redirect": "harajplus://auth/callback",
+            "mobile_redirect": "shaary://auth/callback",
             "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10)}
 
 
@@ -394,7 +394,7 @@ def test_google_mobile_error_deep_link_state_echo(fake):
         _Req(), state="st-m", error="access_denied"))
     loc = resp.headers["location"]
     assert loc.startswith(
-        "harajplus://auth/callback?error=access_denied")
+        "shaary://auth/callback?error=access_denied")
     assert "state=st-m" in loc
     assert "no-store" in resp.headers["cache-control"]
     assert fake.google_oauth_states.docs == []
@@ -413,7 +413,7 @@ def test_x_web_state_on_mobile_redirect_rejected(fake):
     resp = run(server.x_oauth_callback_mobile(
         _Req(), code="c", state="st-1"))
     assert "error=invalid_state" in resp.headers["location"]
-    assert "harajplus://" not in resp.headers["location"]
+    assert "shaary://" not in resp.headers["location"]
     assert len(fake.x_oauth_states.docs) == 1
 
 
@@ -430,7 +430,7 @@ def test_apple_mobile_error_deep_link_state_echo(fake):
     resp = run(server.apple_oauth_callback(_Req(form={
         "error": "user_cancelled_authorize", "state": "st-m"})))
     loc = resp.headers["location"]
-    assert loc.startswith("harajplus://auth/callback?error=")
+    assert loc.startswith("shaary://auth/callback?error=")
     assert "state=st-m" in loc
     assert resp.status_code == 303
     assert fake.apple_oauth_states.docs == []

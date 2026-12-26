@@ -20,7 +20,7 @@ if not _env_url:
         pass
 assert _env_url, "REACT_APP_BACKEND_URL not set and not found in /app/frontend/.env"
 BASE_URL = _env_url.rstrip("/")
-ADMIN_EMAIL = "admin@harajplus.com"
+ADMIN_EMAIL = "admin@shaary.net"
 ADMIN_PASSWORD = "Admin@HarajPlus2026"
 
 

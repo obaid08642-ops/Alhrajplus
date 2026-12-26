@@ -13,7 +13,7 @@ from urllib.parse import urlparse, parse_qs
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://platform-inspect.preview.emergentagent.com").rstrip("/")
 API = f"{BASE_URL}/api"
 
-ADMIN_EMAIL = "admin@harajplus.com"
+ADMIN_EMAIL = "admin@shaary.net"
 ADMIN_PASSWORD = "Admin@HarajPlus2026"
 
 

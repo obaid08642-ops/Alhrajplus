@@ -410,7 +410,7 @@ def job_posting_schema(listing: dict, canonical: str, title: str,
         "inLanguage": language,
         "hiringOrganization": {
             "@type": "Organization",
-            "name": str(fields.get("company_name") or "الحراج بلس"),
+            "name": str(fields.get("company_name") or "شاري"),
         },
     }
     if listing.get("created_at"):
@@ -601,13 +601,13 @@ def _listing_items_html(listings: list, listing_url_of,
 # titles and proper place names stay as published.
 BOT_LANGUAGES = ("ar", "en", "ur", "hi", "bn", "fr")
 _BOT_I18N = {
-    "ar": {"brand": "الحراج بلس", "latest": "أحدث الإعلانات",
+    "ar": {"brand": "شاري", "latest": "أحدث الإعلانات",
            "similar": "إعلانات مشابهة", "browse_instead": "تصفح بدلًا من ذلك",
            "listing": "إعلان",
            "ended_sold": "هذا الإعلان تم بيعه — لم يعد متاحًا للتواصل.",
            "ended": "هذا الإعلان منتهٍ — لم يعد متاحًا للتواصل.",
            "ended_removed": "انتهت فترة عرض هذا الإعلان وتمت إزالته من نتائج البحث.",
-           "desc": "تصفح أحدث {heading} على الحراج بلس. عدد الإعلانات المتاحة حاليًا: {count}.",
+           "desc": "تصفح أحدث {heading} على شاري. عدد الإعلانات المتاحة حاليًا: {count}.",
            "count_line": "عدد الإعلانات العامة المتاحة: {count}",
            "city_listings": "إعلانات {city}", "cat_listings": "إعلانات {category}",
            "cat_in_city": "إعلانات {category} في {city}",
@@ -615,13 +615,13 @@ _BOT_I18N = {
            "browse_also": "تصفح أيضًا",
            "all_cat_country": "كل إعلانات {category} في {country}",
            "all_city": "كل إعلانات {city}"},
-    "en": {"brand": "Alhraj Plus", "latest": "Latest listings",
+    "en": {"brand": "Shaary", "latest": "Latest listings",
            "similar": "Similar listings", "browse_instead": "Browse instead",
            "listing": "Listing",
            "ended_sold": "This listing has been sold — it is no longer available to contact.",
            "ended": "This listing has ended — it is no longer available to contact.",
            "ended_removed": "This listing's display period ended and it was removed from search results.",
-           "desc": "Browse the latest {heading} on Alhraj Plus. Listings currently available: {count}.",
+           "desc": "Browse the latest {heading} on Shaary. Listings currently available: {count}.",
            "count_line": "Public listings available: {count}",
            "city_listings": "Listings in {city}", "cat_listings": "{category} listings",
            "cat_in_city": "{category} listings in {city}",
@@ -629,13 +629,13 @@ _BOT_I18N = {
            "other_cities": "Other cities", "browse_also": "Browse also",
            "all_cat_country": "All {category} listings in {country}",
            "all_city": "All listings in {city}"},
-    "ur": {"brand": "الحراج پلس", "latest": "تازہ ترین اشتہارات",
+    "ur": {"brand": "شاری", "latest": "تازہ ترین اشتہارات",
            "similar": "ملتے جلتے اشتہارات", "browse_instead": "اس کے بجائے دیکھیں",
            "listing": "اشتہار",
            "ended_sold": "یہ اشتہار فروخت ہو چکا ہے — اب رابطے کے لیے دستیاب نہیں۔",
            "ended": "یہ اشتہار ختم ہو چکا ہے — اب رابطے کے لیے دستیاب نہیں۔",
            "ended_removed": "اس اشتہار کی نمائش کی مدت ختم ہو گئی اور اسے تلاش کے نتائج سے ہٹا دیا گیا۔",
-           "desc": "الحراج پلس پر تازہ ترین {heading} دیکھیں۔ اس وقت دستیاب اشتہارات: {count}۔",
+           "desc": "شاری پر تازہ ترین {heading} دیکھیں۔ اس وقت دستیاب اشتہارات: {count}۔",
            "count_line": "دستیاب عوامی اشتہارات: {count}",
            "city_listings": "{city} میں اشتہارات", "cat_listings": "{category} کے اشتہارات",
            "cat_in_city": "{city} میں {category} کے اشتہارات",
@@ -643,13 +643,13 @@ _BOT_I18N = {
            "browse_also": "یہ بھی دیکھیں",
            "all_cat_country": "{country} میں {category} کے تمام اشتہارات",
            "all_city": "{city} کے تمام اشتہارات"},
-    "hi": {"brand": "Alhraj Plus", "latest": "नवीनतम विज्ञापन",
+    "hi": {"brand": "Shaary", "latest": "नवीनतम विज्ञापन",
            "similar": "मिलते-जुलते विज्ञापन", "browse_instead": "इसके बजाय देखें",
            "listing": "विज्ञापन",
            "ended_sold": "यह विज्ञापन बिक चुका है — अब संपर्क के लिए उपलब्ध नहीं है।",
            "ended": "यह विज्ञापन समाप्त हो चुका है — अब संपर्क के लिए उपलब्ध नहीं है।",
            "ended_removed": "इस विज्ञापन की प्रदर्शन अवधि समाप्त हो गई और इसे खोज परिणामों से हटा दिया गया।",
-           "desc": "Alhraj Plus पर नवीनतम {heading} देखें। वर्तमान में उपलब्ध विज्ञापन: {count}।",
+           "desc": "Shaary पर नवीनतम {heading} देखें। वर्तमान में उपलब्ध विज्ञापन: {count}।",
            "count_line": "उपलब्ध सार्वजनिक विज्ञापन: {count}",
            "city_listings": "{city} में विज्ञापन", "cat_listings": "{category} विज्ञापन",
            "cat_in_city": "{city} में {category} विज्ञापन",
@@ -657,13 +657,13 @@ _BOT_I18N = {
            "other_cities": "अन्य शहर", "browse_also": "यह भी देखें",
            "all_cat_country": "{country} में सभी {category} विज्ञापन",
            "all_city": "{city} के सभी विज्ञापन"},
-    "bn": {"brand": "Alhraj Plus", "latest": "সর্বশেষ বিজ্ঞাপন",
+    "bn": {"brand": "Shaary", "latest": "সর্বশেষ বিজ্ঞাপন",
            "similar": "একই ধরনের বিজ্ঞাপন", "browse_instead": "এর বদলে দেখুন",
            "listing": "বিজ্ঞাপন",
            "ended_sold": "এই বিজ্ঞাপনটি বিক্রি হয়ে গেছে — এখন আর যোগাযোগের জন্য উপলব্ধ নয়।",
            "ended": "এই বিজ্ঞাপনটি শেষ হয়ে গেছে — এখন আর যোগাযোগের জন্য উপলব্ধ নয়।",
            "ended_removed": "এই বিজ্ঞাপনের প্রদর্শনের মেয়াদ শেষ হয়েছে এবং অনুসন্ধানের ফলাফল থেকে সরিয়ে দেওয়া হয়েছে।",
-           "desc": "Alhraj Plus-এ সর্বশেষ {heading} দেখুন। বর্তমানে উপলব্ধ বিজ্ঞাপন: {count}।",
+           "desc": "Shaary-এ সর্বশেষ {heading} দেখুন। বর্তমানে উপলব্ধ বিজ্ঞাপন: {count}।",
            "count_line": "উপলব্ধ প্রকাশ্য বিজ্ঞাপন: {count}",
            "city_listings": "{city}-এ বিজ্ঞাপন", "cat_listings": "{category} বিজ্ঞাপন",
            "cat_in_city": "{city}-এ {category} বিজ্ঞাপন",
@@ -671,13 +671,13 @@ _BOT_I18N = {
            "browse_also": "আরও দেখুন",
            "all_cat_country": "{country}-এ সব {category} বিজ্ঞাপন",
            "all_city": "{city}-এর সব বিজ্ঞাপন"},
-    "fr": {"brand": "Alhraj Plus", "latest": "Dernières annonces",
+    "fr": {"brand": "Shaary", "latest": "Dernières annonces",
            "similar": "Annonces similaires",
            "browse_instead": "Parcourir à la place", "listing": "Annonce",
            "ended_sold": "Cette annonce a été vendue — elle n'est plus disponible pour contact.",
            "ended": "Cette annonce est terminée — elle n'est plus disponible pour contact.",
            "ended_removed": "La période d'affichage de cette annonce est terminée et elle a été retirée des résultats de recherche.",
-           "desc": "Parcourez les dernières annonces {heading} sur Alhraj Plus. Annonces actuellement disponibles : {count}.",
+           "desc": "Parcourez les dernières annonces {heading} sur Shaary. Annonces actuellement disponibles : {count}.",
            "count_line": "Annonces publiques disponibles : {count}",
            "city_listings": "Annonces à {city}", "cat_listings": "Annonces {category}",
            "cat_in_city": "Annonces {category} à {city}",
@@ -811,7 +811,7 @@ def city_agent_markdown(site: str, node: dict, count: int, listings: list,
 
 
 # ---- site identity schema (Organization + WebSite) ---------------------
-# Brand is the current الحراج بلس; domain/name are not final, so every URL
+# Brand is the current شاري; domain/name are not final, so every URL
 # derives from the configured site origin and no sameAs/social profiles
 # are claimed (none are verified).
 def site_schema(site: str) -> list:
@@ -820,8 +820,8 @@ def site_schema(site: str) -> list:
         "@context": "https://schema.org",
         "@type": "Organization",
         "@id": f"{site}/#organization",
-        "name": "الحراج بلس",
-        "alternateName": "Haraj Plus",
+        "name": "شاري",
+        "alternateName": "Shaary",
         "url": f"{site}/",
         "logo": f"{site}/logo-haraj-512.png",
         "areaServed": [
@@ -840,8 +840,8 @@ def site_schema(site: str) -> list:
         "@context": "https://schema.org",
         "@type": "WebSite",
         "@id": f"{site}/#website",
-        "name": "الحراج بلس",
-        "alternateName": "Haraj Plus",
+        "name": "شاري",
+        "alternateName": "Shaary",
         "url": f"{site}/",
         "inLanguage": [code for code, _ in SUPPORTED_LANGUAGES],
         "publisher": {"@id": f"{site}/#organization"},
@@ -1634,7 +1634,7 @@ def llms_txt(site: str, categories: list,
         f"({site}{_guides.guide_path(guide['slug'])}): "
         f"Arabic buying guide, updated {guide['updated']}"
         for guide in _guides.GUIDES)
-    return f"""# Haraj Plus (الحراج بلس)
+    return f"""# Shaary (شاري)
 
 > Arabic-first classified marketplace: public user listings (cars, real
 > estate, phones, jobs, services and more) across seven country-isolated
@@ -1745,7 +1745,7 @@ def llms_full_txt(site: str, categories: list,
         f"({site}{_guides.guide_path(guide['slug'])}): "
         f"Arabic buying guide, updated {guide['updated']}"
         for guide in _guides.GUIDES)
-    return f"""# Haraj Plus (الحراج بلس) — full agent guide
+    return f"""# Shaary (شاري) — full agent guide
 
 > Arabic-first classified marketplace with country-isolated public
 > listings. This file expands the [llms.txt]({site}/llms.txt) guide for
@@ -3898,7 +3898,7 @@ def market_report_summary_ar(subject_ar: str, place_name: str,
         f"{_fmt_amount(stats['mean'])} {currency}، محسوبًا من "
         f"{stats['priced_n']} إعلانًا مسعّرًا {scope} نُشر خلال "
         f"آخر {window_days} يومًا حتى {as_of}. الأسعار كما نشرها "
-        f"المعلنون على الحراج بلس، وهي أسعار عرض لا أسعار بيع "
+        f"المعلنون على شاري، وهي أسعار عرض لا أسعار بيع "
         f"منجزة.")
 
 
@@ -3950,7 +3950,7 @@ def market_report_methodology_ar(place_name: str, stats: dict,
                     if distinct_sellers is not None
                     else "عدد بائعين غير مؤكد")
     return [
-        (f"المصدر: إعلانات عامة منشورة على الحراج بلس في "
+        (f"المصدر: إعلانات عامة منشورة على شاري في "
          f"{place_name} بين {window_start} و{as_of} (آخر "
          f"{window_days} يومًا)، والأسعار كما نشرها المعلنون؛ "
          f"هي أسعار عرض معلنة، لا أسعار بيع منجزة ولا تقييم "
@@ -4004,7 +4004,7 @@ def _seo_head(site: str, *, title: str, description: str,
 <meta property="og:url" content="{html_escape(canonical, quote=True)}" />
 <meta property="og:image" content="{html_escape(site, quote=True)}/og-image.png" />
 <meta property="og:image:alt" content="{html_escape(title, quote=True)}" />
-<meta property="og:site_name" content="الحراج بلس" />
+<meta property="og:site_name" content="شاري" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="{html_escape(title, quote=True)}" />
 <meta name="twitter:description" content="{html_escape(description, quote=True)}" />
@@ -4089,14 +4089,14 @@ def market_report_html(site: str, *, heading: str,
     indexable = bool(gate["indexable"])
     robots = ("index, follow, max-snippet:-1" if indexable
               else "noindex, follow")
-    title = f"{heading} | الحراج بلس"
+    title = f"{heading} | شاري"
     summary = market_report_summary_ar(
         subject_ar, place_name, stats, gate, total_count,
         priced_total, as_of, window_days)
     methodology = market_report_methodology_ar(
         place_name, stats, gate, total_count, priced_total,
         distinct_sellers, as_of, window_start, window_days)
-    crumbs = breadcrumb or [("الحراج بلس", f"{site}/"),
+    crumbs = breadcrumb or [("شاري", f"{site}/"),
                             (heading, canonical)]
     schema = []
     if indexable:
@@ -4218,7 +4218,7 @@ def market_report_markdown(site: str, *, heading: str,
         distinct_sellers, as_of, window_start, window_days)
     lines = [
         "---",
-        f"title: {json.dumps(heading + ' | الحراج بلس', ensure_ascii=False)}",
+        f"title: {json.dumps(heading + ' | شاري', ensure_ascii=False)}",
         f"url: {json.dumps(canonical, ensure_ascii=False)}",
         "language: ar",
         f"date_modified: {as_of}",
@@ -4261,8 +4261,8 @@ def guide_html(site: str, guide: dict,
     """
     site = str(site or "").rstrip("/")
     canonical = site + _guides.guide_path(guide["slug"])
-    title = f"{guide['title_ar']} | الحراج بلس"
-    crumbs = [("الحراج بلس", f"{site}/"),
+    title = f"{guide['title_ar']} | شاري"
+    crumbs = [("شاري", f"{site}/"),
               ("أدلة الشراء", f"{site}/guides"),
               (guide["title_ar"], canonical)]
     article = {
@@ -4305,7 +4305,7 @@ def guide_html(site: str, guide: dict,
     body = [f"<h1>{html_escape(guide['title_ar'], quote=True)}</h1>",
             f'<p class="guide-updated">آخر تحديث: '
             f'<time datetime="{guide["updated"]}">'
-            f'{guide["updated"]}</time> · الحراج بلس</p>',
+            f'{guide["updated"]}</time> · شاري</p>',
             f"<p>{html_escape(guide['description_ar'], quote=True)}</p>"]
     for section in guide["sections"]:
         body.append(
@@ -4342,7 +4342,7 @@ def guide_html(site: str, guide: dict,
 </head>
 <body>
 <main>
-<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">الحراج بلس</a> › <a href="{html_escape(site + '/guides', quote=True)}">أدلة الشراء</a> › <span>{html_escape(guide['title_ar'], quote=True)}</span></nav>
+<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">شاري</a> › <a href="{html_escape(site + '/guides', quote=True)}">أدلة الشراء</a> › <span>{html_escape(guide['title_ar'], quote=True)}</span></nav>
 {chr(10).join(body)}
 </main>
 </body>
@@ -4356,13 +4356,13 @@ def guide_markdown(site: str, guide: dict,
     canonical = site + _guides.guide_path(guide["slug"])
     lines = [
         "---",
-        f"title: {json.dumps(guide['title_ar'] + ' | الحراج بلس', ensure_ascii=False)}",
+        f"title: {json.dumps(guide['title_ar'] + ' | شاري', ensure_ascii=False)}",
         f"url: {json.dumps(canonical, ensure_ascii=False)}",
         "language: ar",
         f"date_modified: {guide['updated']}",
         "content_signal: ai-train=no, search=yes, ai-input=yes",
         "---", "", f"# {guide['title_ar']}", "",
-        f"آخر تحديث: {guide['updated']} · الحراج بلس", "",
+        f"آخر تحديث: {guide['updated']} · شاري", "",
         guide["description_ar"], "",
     ]
     for section in guide["sections"]:
@@ -4396,10 +4396,10 @@ def guides_index_html(site: str, price_links=None) -> str:
     canonical = f"{site}/guides"
     heading = "أدلة الشراء الآمن"
     description = (
-        "أدلة عربية عملية من الحراج بلس: فحص سيارة مستعملة، نقل "
+        "أدلة عربية عملية من شاري: فحص سيارة مستعملة، نقل "
         "الملكية، الاستئجار بأمان، شراء هاتف مستعمل، والبحث عن "
         "وظيفة دون الوقوع في الاحتيال.")
-    title = f"{heading} | الحراج بلس"
+    title = f"{heading} | شاري"
     items = [{"@type": "ListItem", "position": i,
               "url": site + _guides.guide_path(guide["slug"]),
               "name": guide["title_ar"]}
@@ -4413,7 +4413,7 @@ def guides_index_html(site: str, price_links=None) -> str:
         "mainEntity": {"@type": "ItemList",
                        "numberOfItems": len(items),
                        "itemListElement": items},
-    }, _breadcrumb_schema([("الحراج بلس", f"{site}/"),
+    }, _breadcrumb_schema([("شاري", f"{site}/"),
                            (heading, canonical)]),
         *site_schema(site)]
     cards = "".join(
@@ -4447,7 +4447,7 @@ def guides_index_html(site: str, price_links=None) -> str:
 </head>
 <body>
 <main>
-<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">الحراج بلس</a> › <span>{heading}</span></nav>
+<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">شاري</a> › <span>{heading}</span></nav>
 <h1>{heading}</h1>
 <p>{html_escape(description, quote=True)}</p>
 <ul>{cards}</ul>
@@ -4461,7 +4461,7 @@ def guides_index_markdown(site: str, price_links=None) -> str:
     site = str(site or "").rstrip("/")
     lines = [
         "---",
-        f'title: {json.dumps("أدلة الشراء الآمن | الحراج بلس", ensure_ascii=False)}',
+        f'title: {json.dumps("أدلة الشراء الآمن | شاري", ensure_ascii=False)}',
         f'url: {json.dumps(site + "/guides", ensure_ascii=False)}',
         "language: ar",
         "content_signal: ai-train=no, search=yes, ai-input=yes",

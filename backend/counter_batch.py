@@ -45,7 +45,7 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Optional
 
-logger = logging.getLogger("haraj_plus.counters")
+logger = logging.getLogger("shaary.counters")
 
 NS = "hp:v2"
 _PENDING = f"{NS}:counters:pending"

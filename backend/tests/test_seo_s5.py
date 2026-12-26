@@ -126,7 +126,7 @@ def test_comparison_dated_sourced_no_hidden_metadata():
         assert payload["reviewed_at"] == "2026-08-16"
         assert payload["updated_at"] == "2026-12-10"
         assert {p["key"] for p in payload["platforms"]} == {
-            "alhrajplus", "haraj", "opensooq", "dubizzle"}
+            "shaary", "haraj", "opensooq", "dubizzle"}
         assert all(p["source"] for p in payload["platforms"][1:])
         html_doc = seo_s5.comparison_html("https://example.test", lang)
         assert 'name="keywords"' not in html_doc

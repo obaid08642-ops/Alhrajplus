@@ -1,5 +1,5 @@
 """
-الحراج بلس - Backend FastAPI
+شاري - Backend FastAPI
 JWT Auth + Listings + Categories + Cities + Chat + Admin + Cloudinary + Ads
 """
 from dotenv import load_dotenv
@@ -319,7 +319,7 @@ _KNOWN_JWT_SECRET_DEFAULT = 'change-me-in-production'
 _KNOWN_ADMIN_PASSWORD_DEFAULT = 'Admin@HarajPlus2026'
 JWT_SECRET = _env("JWT_SECRET", required=True, default=_KNOWN_JWT_SECRET_DEFAULT)
 JWT_ALGORITHM = "HS256"
-ADMIN_EMAIL = _env("ADMIN_EMAIL", default="admin@harajplus.com")
+ADMIN_EMAIL = _env("ADMIN_EMAIL", default=f"admin@{_site_cfg.apex_host()}")
 ADMIN_PASSWORD = _env("ADMIN_PASSWORD", default=_KNOWN_ADMIN_PASSWORD_DEFAULT)
 
 
@@ -358,7 +358,7 @@ def _assert_no_known_secret_defaults():
 # a deterministic JWT-derived key preserves backward-compatible startup but is
 # logged as an operational hardening gap at startup.
 MFA_ENCRYPTION_KEY = os.environ.get("MFA_ENCRYPTION_KEY", "").strip()
-MFA_ISSUER = os.environ.get("MFA_ISSUER", "Alhraj Plus").strip() or "Alhraj Plus"
+MFA_ISSUER = os.environ.get("MFA_ISSUER", "Shaary").strip() or "Shaary"
 # Admin MFA is enforced by default in production. It remains configurable so
 # isolated local/unit environments can bootstrap an administrator before MFA
 # enrollment, but the backend—not either client—remains the decision point.
@@ -490,7 +490,7 @@ logger.info("[db] MONGO_URL=%s DB_NAME=%s", _mask_mongo_url(MONGO_URL), DB_NAME)
 # App
 # ============================================================
 app = FastAPI(
-    title="Haraj Plus API",
+    title="Shaary API",
     version="1.0",
     # Never expose FastAPI's complete operational schema on the public origin.
     # A deliberately limited, read-only contract is served explicitly at /openapi.json.
@@ -555,7 +555,7 @@ cors_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", DEFAULT_CORS).
 # can widen explicitly via CORS_ORIGIN_REGEX.
 _CORS_REGEX = os.environ.get(
     "CORS_ORIGIN_REGEX",
-    r"https://(haraj-plus|alhrajplus)(-[a-z0-9-]+)?\.vercel\.app$")
+    r"https://(shaary|shaary)(-[a-z0-9-]+)?\.vercel\.app$")
 # Load-test finding (2026-12-12): API JSON shipped uncompressed
 # (/meta/categories alone is ~655KB). Gzip >1KB responses; a fronting
 # proxy may also compress, double-compression is prevented by the
@@ -867,7 +867,7 @@ def _listing_agent_markdown(listing: dict, fallback_ref: str = "", language: str
             if row["answer"]:
                 lines.append(f"  **ج (البائع):** {row['answer']}")
         lines.append("")
-    lines.extend([f"[عرض الإعلان على الحراج بلس]({canonical})"])
+    lines.extend([f"[عرض الإعلان على شاري]({canonical})"])
     # Internal links: category hub (country-scoped) + city landing.
     hub_url = _category_hub_url(listing)
     if hub_url:
@@ -1905,7 +1905,7 @@ async def health_root():
 @app.head("/", include_in_schema=False)
 async def root_index():
     return JSONResponse(
-        {"status": "ok", "service": "haraj-plus-backend", "docs": "/docs/api"},
+        {"status": "ok", "service": "shaary-backend", "docs": "/docs/api"},
         headers={"Cache-Control": "no-store"})
 
 
@@ -2059,7 +2059,7 @@ async def _og_listing_share(listing_id: str, country_code: Optional[str] = None)
     raw_title = _og_text(doc.get("title"), "إعلان")[:200]
     raw_desc = _og_text(doc.get("description"))
     raw_desc = (raw_desc[:280] + "…") if len(raw_desc) > 280 else raw_desc
-    raw_desc = raw_desc or "تصفح هذا الإعلان على الحراج بلس وتواصل مع البائع مباشرة."
+    raw_desc = raw_desc or "تصفح هذا الإعلان على شاري وتواصل مع البائع مباشرة."
     if ended:
         raw_desc = f"{_seo.ended_banner_ar(doc)} {raw_desc}"
     title = html_escape(raw_title, quote=True)
@@ -2081,7 +2081,7 @@ async def _og_listing_share(listing_id: str, country_code: Optional[str] = None)
     city = html_escape(_og_text(doc.get("city")), quote=True)
     image = html_escape(str(image), quote=True)
     spa_url_html = html_escape(spa_url, quote=True)
-    composed_title = f"{title}" + (f" — {html_escape(price_line, quote=True)}" if price_line else "") + " | الحراج بلس"
+    composed_title = f"{title}" + (f" — {html_escape(price_line, quote=True)}" if price_line else "") + " | شاري"
     composed_desc = (f"{html_escape(price_line, quote=True)} • {city} — " if price_line or city else "") + desc
     # Typed structured data (JobPosting/Vehicle/RealEstateListing/Product)
     # from the single builder — same facts bots see on the canonical page,
@@ -2144,7 +2144,7 @@ async def _og_listing_share(listing_id: str, country_code: Optional[str] = None)
   <meta property="og:image:alt" content="{title}" />
   {image_dims}
   {product_price_tags}
-  <meta property="og:site_name" content="الحراج بلس" />
+  <meta property="og:site_name" content="شاري" />
   <meta property="og:locale" content="ar_{str(doc.get("country_code") or "SA").upper() if str(doc.get("country_code") or "").upper() in _seo.SUPPORTED_COUNTRIES else "SA"}" />
 
   <meta name="twitter:card" content="summary_large_image" />
@@ -2360,7 +2360,7 @@ async def send_password_reset_email(to_email: str, reset_url: str, user_name: st
     html = f"""
     <div style="font-family:Arial,Tahoma,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#fff;color:#0F1A35;direction:{t['dir']}">
       <div style="text-align:center;padding:20px 0;border-bottom:2px solid #4FB6E6">
-        <h1 style="color:#0F1A35;font-size:28px;margin:0">الحراج <span style="color:#4FB6E6">بلس</span></h1>
+        <h1 style="color:#0F1A35;font-size:28px;margin:0">شاري <span style="color:#4FB6E6">.net</span></h1>
       </div>
       <h2 style="color:#0F1A35;font-size:20px">{t['greeting']}</h2>
       <p style="color:#475569;font-size:14px;line-height:1.7">{t['body']}</p>
@@ -2372,7 +2372,7 @@ async def send_password_reset_email(to_email: str, reset_url: str, user_name: st
         {t['copy_link']} <span style="color:#4FB6E6;word-break:break-all">{reset_url}</span>
       </p>
       <hr style="border:none;border-top:1px solid #E2E8F0;margin:24px 0">
-      <p style="color:#94A3B8;font-size:11px;text-align:center">© 2026 الحراج بلس</p>
+      <p style="color:#94A3B8;font-size:11px;text-align:center">© 2026 شاري</p>
     </div>
     """
     params = {"from": SENDER_EMAIL, "to": [to_email],
@@ -2481,7 +2481,7 @@ async def send_daily_digest_to(user_id: str, *,
         </p>
       </div>
       <div style="background:#0F1A35;color:#94A3B8;padding:16px;text-align:center;font-size:11px">
-        © 2026 الحراج بلس | <a href="{_public_site_url()}/settings" style="color:#4FB6E6">{t['unsubscribe']}</a>
+        © 2026 شاري | <a href="{_public_site_url()}/settings" style="color:#4FB6E6">{t['unsubscribe']}</a>
       </div>
     </div>
     """
@@ -2966,7 +2966,7 @@ def _validated_mobile_redirect(value) -> Optional[str]:
     mob = str(value or "").strip()
     if not mob:
         return None
-    if mob == "harajplus://auth/callback":
+    if mob in ("shaary://auth/callback", "harajplus://auth/callback"):
         return mob
     if IS_DEV_ENV and re.fullmatch(r"exp://[A-Za-z0-9.\-_:]+/--/auth/callback", mob):
         return mob
@@ -3689,9 +3689,9 @@ def _client_contract():
         },
         "request_context": {
             "country_query": "country_code",
-            "language_header": "X-Haraj-Language",
-            "client_header": "X-Haraj-Client",
-            "contract_header": "X-Haraj-Contract-Version",
+            "language_header": "X-Shaary-Language",
+            "client_header": "X-Shaary-Client",
+            "contract_header": "X-Shaary-Contract-Version",
         },
         "capabilities": {
             "listing_detail": {
@@ -3719,7 +3719,7 @@ async def root(response: Response = None):
     # Smoke16-A: version/status must not be shared-cached (a pinned
     # old contract version misleads clients after a deploy).
     _private_no_store(response)
-    return {"app": "haraj_plus", "status": "ok", "version": "1.0", "client_contract_version": CLIENT_CONTRACT_VERSION}
+    return {"app": "shaary", "status": "ok", "version": "1.0", "client_contract_version": CLIENT_CONTRACT_VERSION}
 
 
 def _meta_cache(response: Response, max_age: int) -> None:
@@ -5523,7 +5523,7 @@ async def x_oauth_callback_mobile(request: Request, code: Annotated[str, Query(m
         db.x_oauth_states, "x", state, request, expect_channel="mobile")
     if not rec:
         return _oauth_error_response(None, state, "invalid_state")
-    mob = _validated_mobile_redirect(rec.get("mobile_redirect")) or "harajplus://auth/callback"
+    mob = _validated_mobile_redirect(rec.get("mobile_redirect")) or "shaary://auth/callback"
     backend = _site_cfg.backend_url(request_base=str(request.base_url).rstrip("/").replace("/api", ""))
     redirect_uri = f"{backend}/api/auth/x/callback-redirect"
     basic = _b64.b64encode(f"{X_CLIENT_ID}:{X_CLIENT_SECRET}".encode()).decode()
@@ -6226,7 +6226,7 @@ async def google_oauth_start(request: Request, response: Response,
                              browser_redirect: int = 0):
     """Return Google OAuth consent URL with a CSRF state token cookie.
 
-    When `mobile_redirect` (a custom URI scheme like `harajplus://auth/callback`)
+    When `mobile_redirect` (a custom URI scheme like `shaary://auth/callback`)
     is provided, the final callback will redirect to that scheme instead of the
     web FRONTEND_URL — enabling deep-link return into the native Expo app.
     Web flows bind the state to this browser via the oauth_state_google
@@ -14187,7 +14187,7 @@ _SUSPICIOUS_PATTERNS = [
     # Off-platform contact requests with explicit cues.
     (_mod_re.compile(r"(?i)(whatsapp|واتس\s*اب|واتساب|تيليجرام|telegram|سيجنال|signal)\s*[:\-]?\s*\+?\d"), "offsite_contact"),
     # External URLs (we still allow them but flag for review).
-    (_mod_re.compile(r"(?i)https?://(?!alhraj\.online|alhrajplus\.com)[\w.\-]+"), "external_link"),
+    (_mod_re.compile(r"(?i)https?://(?!shaary\.online|shaary\.com)[\w.\-]+"), "external_link"),
     # IBAN / bank-transfer requests (common scam pattern).
     (_mod_re.compile(r"(?i)(iban|آيبان|تحويل\s*بنكي|paypal\s*me|بايبال)"), "bank_request"),
 ]
@@ -14697,8 +14697,8 @@ def _card_lang(request) -> str:
         except Exception:
             lang = ""
         if lang not in ("ar", "en", "ur", "hi", "bn", "fr"):
-            lang = str(request.headers.get(
-                "x-haraj-language") or "").lower()
+            lang = str(request.headers.get("x-shaary-language")
+                or request.headers.get("x-haraj-language") or "").lower()
     return lang if lang in ("ar", "en", "ur", "hi", "bn", "fr") else "ar"
 
 
@@ -15681,7 +15681,7 @@ async def list_listings(
             hdrs = {
                 "ETag": f'"{etag_cached}"',
                 "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
-                "Vary": "Accept-Encoding, X-Haraj-Language",
+                "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
                 "X-Cache-Ready": "true",
                 "X-Cache": "HIT",
             }
@@ -15905,7 +15905,7 @@ async def list_listings(
                             media_type="application/json", headers={
                 "Cache-Control": "public, s-maxage=60, "
                                  "stale-while-revalidate=300",
-                "Vary": "Accept-Encoding, X-Haraj-Language",
+                "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
                 "X-Cache-Ready": "true"})
         return _body
 
@@ -15993,7 +15993,7 @@ async def list_listings(
         "Cache-Control": ("private, no-cache"
                           if (_blocked_ids or _hidden_ids) else
                           "public, s-maxage=120, stale-while-revalidate=300"),
-        "Vary": "Accept-Encoding, X-Haraj-Language",
+        "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
         "X-Cache-Ready": "true",
     }
     if inm and inm.strip('"') == etag:
@@ -16354,7 +16354,7 @@ async def recommended_listings(request: Request, category: Optional[str] = None,
             "Cache-Control": ("private, no-cache"
                               if (_blocked or _hidden) else
                               "public, s-maxage=120, stale-while-revalidate=300"),
-            "Vary": "Accept-Encoding, X-Haraj-Language",
+            "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
             "X-Cache-Ready": "true",
         },
     )
@@ -17381,7 +17381,7 @@ async def discovery_listings(
         headers={
             "Cache-Control": ("private, no-cache" if _disc_hidden else
                               "public, s-maxage=120, stale-while-revalidate=300"),
-            "Vary": "Accept-Encoding, X-Haraj-Language",
+            "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
             "X-Agent-Read-Only": "true",
         },
     )
@@ -17612,7 +17612,7 @@ async def agent_search(
         headers={
             "Cache-Control": "public, s-maxage=120, "
                              "stale-while-revalidate=300",
-            "Vary": "Accept-Encoding, X-Haraj-Language",
+            "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
             "X-Agent-Read-Only": "true",
             "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
         })
@@ -17641,7 +17641,7 @@ async def trending_listings(request: Request, limit: int = 20, country_code: Opt
             "Cache-Control": ("private, no-cache"
                               if (_blocked or _hidden) else
                               "public, s-maxage=120, stale-while-revalidate=300"),
-            "Vary": "Accept-Encoding, X-Haraj-Language",
+            "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
             "X-Cache-Ready": "true",
         },
     )
@@ -17688,7 +17688,7 @@ async def story_feed(request: Request, country_code: Optional[str] = None,
             "Cache-Control": ("private, no-cache"
                               if (_blocked_ids or _hidden_ids) else
                               "public, s-maxage=120, stale-while-revalidate=300"),
-            "Vary": "Accept-Encoding, X-Haraj-Language",
+            "Vary": "Accept-Encoding, X-Shaary-Language, X-Haraj-Language",
             "X-Cache-Ready": "true",
         },
     )
@@ -22145,7 +22145,7 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
                     # Use the persisted account name rather than client-provided
                     # signaling data in the notification payload.
                     caller = await db.users.find_one({"id": user_id}, {"_id": 0, "name": 1}) or {}
-                    caller_name = str(caller.get("name") or "Haraj Plus")[:120]
+                    caller_name = str(caller.get("name") or "Shaary")[:120]
                     route = f"/chat?to={user_id}&convo={convo_id}&call_id={call_id}"
                     await _send_user_notification(to, ntype="incoming_call", url=route, template="incoming_call", extra_data={"entity": "conversation", "entity_id": convo_id, "conversation_id": convo_id, "convo_id": convo_id, "caller_id": user_id, "caller_name": caller_name, "call_id": call_id, "country_code": session.get("country_code")}, pref_key="messages")
                 continue
@@ -30939,7 +30939,7 @@ async def admin_finance_summary():
 @admin_router.get("/seo")
 async def admin_seo_get():
     defaults = {
-        "site_title": "الحراج بلس | بيع و اشتري | جديد أو مستعمل",
+        "site_title": "شاري | بيع و اشتري | جديد أو مستعمل",
         "site_description": "أكبر سوق رقمي للخليج العربي - بيع، اشترِ، استأجر، وظّف",
         "meta_keywords": "حراج, بيع, شراء, السعودية, الخليج, إعلانات",
         "og_image": "/logo-haraj.png",
@@ -31300,7 +31300,7 @@ async def ai_suggest_notifications(user: dict = Depends(require_admin)):
         chat = LlmChat(            api_key=EMERGENT_LLM_KEY,
             session_id=f"notif-{uuid.uuid4().hex[:8]}",
             system_message=(
-                "أنت مدير تسويق لتطبيق إعلانات مبوبة عربي اسمه 'الحراج بلس'. "
+                "أنت مدير تسويق لتطبيق إعلانات مبوبة عربي اسمه 'شاري'. "
                 "اقترح 3 إشعارات Push قصيرة وجذابة (عنوان + نص قصير، 60 حرف للعنوان و120 للنص) "
                 "بناءً على الإحصائيات. الإشعارات يجب أن تكون عربية وتحفّز فتح التطبيق. "
                 "أرجع JSON فقط بشكل: [{\"title\":\"...\",\"body\":\"...\"},...]"
@@ -33184,7 +33184,7 @@ async def send_verification_email(to_email: str, verify_url: str, name: str = ""
     html = f"""
     <div style="font-family:Arial,Tahoma,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#fff;color:#0F1A35;direction:{t['dir']}">
       <div style="text-align:center;padding:20px 0;border-bottom:2px solid #4FB6E6">
-        <h1 style="color:#0F1A35;font-size:28px;margin:0">الحراج <span style="color:#4FB6E6">بلس</span></h1>
+        <h1 style="color:#0F1A35;font-size:28px;margin:0">شاري <span style="color:#4FB6E6">.net</span></h1>
       </div>
       <h2 style="color:#0F1A35;font-size:20px">{t['greeting']}</h2>
       <p style="color:#475569;font-size:14px;line-height:1.7">{t['body']}</p>
@@ -33196,7 +33196,7 @@ async def send_verification_email(to_email: str, verify_url: str, name: str = ""
         {t['ignore']}
       </p>
       <hr style="border:none;border-top:1px solid #E2E8F0;margin:24px 0">
-      <p style="color:#94A3B8;font-size:11px;text-align:center">© 2026 الحراج بلس - {_site_cfg.apex_host()}</p>
+      <p style="color:#94A3B8;font-size:11px;text-align:center">© 2026 شاري - {_site_cfg.apex_host()}</p>
     </div>
     """
     params = {"from": SENDER_EMAIL, "to": [to_email],
@@ -35779,9 +35779,9 @@ def _agent_well_known_headers(*, media_type: str = "application/json", max_age: 
 def _agent_docs_markdown() -> str:
     site = _agent_site_url()
     api = f"{site}/api"
-    return f"""# Haraj Plus Public API
+    return f"""# Shaary Public API
 
-Haraj Plus publishes a read-only public discovery surface for listings, categories, countries, and service health. It is suitable for search, retrieval, and grounding. It must not be used to access account data, chats, wallets, promotion, administration, or any other private operation.
+Shaary publishes a read-only public discovery surface for listings, categories, countries, and service health. It is suitable for search, retrieval, and grounding. It must not be used to access account data, chats, wallets, promotion, administration, or any other private operation.
 
 ## Public resources
 
@@ -35839,12 +35839,12 @@ async def _llms_indexable_hubs() -> set:
 def _agent_skill_public_listing_search() -> str:
     return """---
 name: public-listing-search
-description: Search and retrieve public, approved Haraj Plus listings. Use only for read-only marketplace discovery; never use it for private account data, messages, promotion, purchases, bids, or administration.
+description: Search and retrieve public, approved Shaary listings. Use only for read-only marketplace discovery; never use it for private account data, messages, promotion, purchases, bids, or administration.
 ---
 
 # Public listing search
 
-Use the Haraj Plus MCP endpoint for read-only discovery.
+Use the Shaary MCP endpoint for read-only discovery.
 
 ## Tools
 
@@ -35865,7 +35865,7 @@ def _agent_skill_index() -> dict:
         "skills": [{
             "name": "public-listing-search",
             "type": "skill-md",
-            "description": "Search and retrieve public, approved Haraj Plus listings using read-only tools.",
+            "description": "Search and retrieve public, approved Shaary listings using read-only tools.",
             "url": "/.well-known/agent-skills/public-listing-search/SKILL.md",
             "digest": f"sha256:{digest}",
         }],
@@ -35876,7 +35876,7 @@ def _public_openapi_document() -> dict:
     site = _agent_site_url()
     return {
         "openapi": "3.1.0",
-        "info": {"title": "Haraj Plus Public Discovery API", "version": "2026.08.23", "description": "Read-only public discovery endpoints. Private account, chat, wallet, promotion, bidding, and administration endpoints are intentionally excluded."},
+        "info": {"title": "Shaary Public Discovery API", "version": "2026.08.23", "description": "Read-only public discovery endpoints. Private account, chat, wallet, promotion, bidding, and administration endpoints are intentionally excluded."},
         "x-service-info": {
             "categories": ["search", "data"],
             "docs": {
@@ -35924,7 +35924,7 @@ def _ard_manifest() -> dict:
     return {
         "specVersion": "1.0",
         "host": {
-            "displayName": "Haraj Plus",
+            "displayName": "Shaary",
             "identifier": f"did:web:{host}",
         },
         "entries": [
@@ -35932,7 +35932,7 @@ def _ard_manifest() -> dict:
                 # `id` is retained temporarily for older consumers; ARD scanners use `identifier`.
                 "id": f"urn:air:{host}:api:public-listings",
                 "identifier": f"urn:air:{host}:api:public-listings",
-                "displayName": "Haraj Plus public listings API",
+                "displayName": "Shaary public listings API",
                 "type": "application/linkset+json",
                 "url": f"{site}/.well-known/api-catalog",
                 "representativeQueries": ["Search public used cars in Riyadh", "Find public property listings", "Browse marketplace categories"],
@@ -35940,10 +35940,10 @@ def _ard_manifest() -> dict:
             {
                 "id": f"urn:air:{host}:mcp:public-listings",
                 "identifier": f"urn:air:{host}:mcp:public-listings",
-                "displayName": "Haraj Plus read-only MCP tools",
+                "displayName": "Shaary read-only MCP tools",
                 "type": "application/mcp-server-card+json",
                 "url": f"{site}/.well-known/mcp/server-card.json",
-                "representativeQueries": ["Find approved public listings", "Get details of a public listing", "Search Haraj Plus inventory"],
+                "representativeQueries": ["Find approved public listings", "Get details of a public listing", "Search Shaary inventory"],
             },
             {
                 "id": f"urn:air:{host}:skills:public-listing-search",
@@ -35951,7 +35951,7 @@ def _ard_manifest() -> dict:
                 "displayName": "Public listing search agent skill",
                 "type": "application/json",
                 "url": f"{site}/.well-known/agent-skills/index.json",
-                "representativeQueries": ["Discover Haraj Plus agent skills", "Use the public listing search skill"],
+                "representativeQueries": ["Discover Shaary agent skills", "Use the public listing search skill"],
             },
         ],
     }
@@ -35960,7 +35960,7 @@ def _ard_manifest() -> dict:
 def _mcp_server_card() -> dict:
     site = _agent_site_url()
     return {
-        "serverInfo": {"name": "haraj-plus-public-listings", "version": "2026.08.23"},
+        "serverInfo": {"name": "shaary-public-listings", "version": "2026.08.23"},
         # Smoke15-C: state the protocol + tools actually served by
         # POST /api/mcp (initialize/tools/list), nothing more.
         "protocolVersion": "2025-06-18",
@@ -35969,7 +35969,7 @@ def _mcp_server_card() -> dict:
         "tools": [tool["name"] for tool in _mcp_tools()],
         "authentication": {"required": False,
                            "notice": "Public read-only tools; no credentials accepted or needed."},
-        "description": "Read-only discovery of public, approved Haraj Plus listings. No private, financial, messaging, promotion, bidding, or administrative operations are exposed.",
+        "description": "Read-only discovery of public, approved Shaary listings. No private, financial, messaging, promotion, bidding, or administrative operations are exposed.",
     }
 
 
@@ -36015,7 +36015,7 @@ def _oauth_protected_resource_metadata() -> dict:
     site = _agent_site_url()
     return {
         "resource": f"{site}/api/mcp",
-        "resource_name": "Haraj Plus public listing discovery",
+        "resource_name": "Shaary public listing discovery",
         "resource_documentation": f"{site}/docs/api",
         "authorization_servers": [],
         "bearer_methods_supported": [],
@@ -36027,7 +36027,7 @@ def _mcp_tools() -> list[dict]:
     return [
         {
             "name": "search_public_listings",
-            "description": "Search public, approved Haraj Plus listings. Read-only; no contact, payment, promotion, messaging, bidding, or account data is returned.",
+            "description": "Search public, approved Shaary listings. Read-only; no contact, payment, promotion, messaging, bidding, or account data is returned.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -36222,7 +36222,7 @@ async def openid_configuration_well_known():
     # OAuth stub here claimed OIDC discovery that cannot complete.
     return JSONResponse(
         content={"error": "openid_not_supported",
-                 "notice": "Haraj Plus does not issue OIDC/OAuth grants; "
+                 "notice": "Shaary does not issue OIDC/OAuth grants; "
                            "public discovery needs no credentials. See "
                            "/.well-known/oauth-authorization-server and "
                            "/auth.md."},
@@ -36239,15 +36239,15 @@ async def oauth_protected_resource_well_known():
 async def public_home_markdown():
     site = _agent_site_url()
     text = f"""---
-title: Haraj Plus
+title: Shaary
 description: Arabic-first classified marketplace for public listings across seven country-isolated markets (Saudi Arabia, UAE, Kuwait, Qatar, Bahrain, Oman, Egypt).
 url: {site}/
 content_signal: ai-train=no, search=yes, ai-input=yes
 ---
 
-# Haraj Plus
+# Shaary
 
-Haraj Plus is an Arabic-first classified marketplace. Browse public, approved listings by category, country, and search query. This Markdown representation excludes accounts, messages, wallets, promotion, bidding, and administration.
+Shaary is an Arabic-first classified marketplace. Browse public, approved listings by category, country, and search query. This Markdown representation excludes accounts, messages, wallets, promotion, bidding, and administration.
 
 ## Public discovery
 
@@ -36295,7 +36295,7 @@ async def llms_full_txt():
 @app.api_route("/auth.md", methods=["GET", "HEAD"], include_in_schema=False)
 async def agent_auth_markdown():
     site = _agent_site_url()
-    text = f"""# Auth.md — Haraj Plus agent authentication
+    text = f"""# Auth.md — Shaary agent authentication
 
 ## Public read-only access
 
@@ -36303,7 +36303,7 @@ The public listing API and the read-only MCP server are available without creden
 
 ## Protected operations
 
-Haraj Plus does not offer third-party OAuth client registration or OAuth authorization grants in this deployment. Agents must not request, store, or reuse a user's password, JWT, device token, or session. Private actions such as messaging, promotion, bidding, wallet activity, account management, and administration require an authenticated first-party user session and are not exposed through MCP or the public API catalog.
+Shaary does not offer third-party OAuth client registration or OAuth authorization grants in this deployment. Agents must not request, store, or reuse a user's password, JWT, device token, or session. Private actions such as messaging, promotion, bidding, wallet activity, account management, and administration require an authenticated first-party user session and are not exposed through MCP or the public API catalog.
 
 ## Registration and revocation
 
@@ -36794,7 +36794,7 @@ def _listing_seo_schema(listing: dict, site: str, canonical: str, localization: 
 def _listing_breadcrumb_schema(listing: dict, site: str, canonical: str, title: str) -> dict:
     """Describe the public navigation path that is visible on the listing page."""
     category = str(listing.get("category") or "").strip()
-    items = [{"@type": "ListItem", "position": 1, "name": "الحراج بلس", "item": f"{site}/"}]
+    items = [{"@type": "ListItem", "position": 1, "name": "شاري", "item": f"{site}/"}]
     if category:
         category_ref = quote(category, safe="-._~")
         items.append({
@@ -36832,10 +36832,10 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
     price = listing.get("price")
     currency = str(listing.get("currency") or "ر.س")
     price_text = _seo.price_text_ar(listing)
-    full_title = f"{title} - {price_text} - الحراج بلس".strip(" -")[:240]
+    full_title = f"{title} - {price_text} - شاري".strip(" -")[:240]
     image_urls = [str(url) for url in (listing.get("images") or []) if str(url).startswith(("https://", "http://"))]
     image = image_urls[0] if image_urls else f"{site}/og-image.png"
-    keywords = ", ".join(dict.fromkeys(filter(None, [title, str(listing.get("category") or ""), str(listing.get("city") or ""), "الحراج بلس", "إعلانات مبوبة"])))
+    keywords = ", ".join(dict.fromkeys(filter(None, [title, str(listing.get("category") or ""), str(listing.get("city") or ""), "شاري", "إعلانات مبوبة"])))
     listing_schema = _listing_seo_schema(listing, site, canonical, localization, effective_language)
     # SEO S1 lifecycle: ended (grace) listings keep an honest page but
     # structured data must say OutOfStock/SoldOut (jobs: validThrough
@@ -36965,7 +36965,7 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
 <meta property="og:image" content="{image_html}" />
 <meta property="og:url" content="{canonical_html}" />
 <meta property="og:locale" content="{locale_map[effective_language]}" />
-<meta property="og:site_name" content="الحراج بلس" />
+<meta property="og:site_name" content="شاري" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="{full_title_html}" />
 <meta name="twitter:description" content="{desc_html}" />
@@ -36974,7 +36974,7 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
 </head>
 <body>
 <main>
-<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">الحراج بلس</a>{f' › <a href="{category_url_html}">{category_html}</a>' if category_url_html else ''} › <span>{title_html}</span></nav>
+<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">شاري</a>{f' › <a href="{category_url_html}">{category_html}</a>' if category_url_html else ''} › <span>{title_html}</span></nav>
 <article>
 <h1>{title_html}</h1>
 {expired_banner}
@@ -36986,7 +36986,7 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
 {specs_html}
 {qa_html}
 {image_markup}
-<p><a href="{canonical_html}">عرض الإعلان كاملاً على الحراج بلس</a></p>
+<p><a href="{canonical_html}">عرض الإعلان كاملاً على شاري</a></p>
 </article>
 <nav aria-label="تصفح المزيد">
 {f'<p><a href="{category_url_html}">إعلانات {category_html}</a></p>' if category_url_html and category_html else ''}
@@ -37009,7 +37009,7 @@ async def _frontend_shell_for_listing() -> Optional[str]:
     shell_url = os.environ.get("SEO_FRONTEND_SHELL_URL", f"{site}/index.html").strip()
     try:
         async with httpx.AsyncClient(timeout=4.0, follow_redirects=True) as client_http:
-            response = await client_http.get(shell_url, headers={"User-Agent": "HarajPlus-SEO-Shell/1.0"})
+            response = await client_http.get(shell_url, headers={"User-Agent": "Shaary-SEO-Shell/1.0"})
         body = response.text if response.status_code == 200 else ""
         return body if '<div id="root">' in body else None
     except (httpx.HTTPError, httpx.InvalidURL, ValueError):
@@ -37662,7 +37662,7 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
     if not capsule:
         description = (
             f"تصفح أحدث إعلانات {category_name} في {country_name} على "
-            f"الحراج بلس. عدد الإعلانات المتاحة حاليًا: {count}."
+            f"شاري. عدد الإعلانات المتاحة حاليًا: {count}."
             if lang == "ar" else t["desc"].format(
                 heading=heading, count=count))
     return _seo.landing_seo_html(
@@ -38235,7 +38235,7 @@ async def _serve_model_landing(request: Request, category: str,
         city_name=place if node else None)
     site = _sitemap_site_url()
     category_name = category_label(category, "ar", country)
-    breadcrumb = [("الحراج بلس", f"{site}/"),
+    breadcrumb = [("شاري", f"{site}/"),
                   (f"إعلانات {category_name} في "
                    f"{_seo.COUNTRY_NAMES_AR.get(country, country)}",
                    f"{site}/category/{category}?country_code={country}")]
@@ -38369,7 +38369,7 @@ async def _serve_sector_landing(request: Request, sector_key: str,
     heading = _seo.sector_heading_ar(
         sector, country, city_name=place if node else None)
     site = _sitemap_site_url()
-    breadcrumb = [("الحراج بلس", f"{site}/"),
+    breadcrumb = [("شاري", f"{site}/"),
                   (f"وظائف في {_seo.COUNTRY_NAMES_AR.get(country, country)}",
                    f"{site}/category/jobs?country_code={country}")]
     if node:
@@ -38583,7 +38583,7 @@ async def _serve_answer_page(request: Request, kind: str, slug: str,
         query=_city_listing_query(node, resolved),
         category=resolved, link_blocks_fn=link_blocks,
         alternates=[("ar", site + canonical_path)],
-        breadcrumb=[("الحراج بلس", f"{site}/"),
+        breadcrumb=[("شاري", f"{site}/"),
                     (f"إعلانات {label} في {place}",
                      f"{site}/city/{node['id']}/{resolved}"),
                     (heading, site + canonical_path)],
@@ -39357,7 +39357,7 @@ async def _serve_market_report(request: Request, scope: dict):
             headers["X-Robots-Tag"] = "noindex, follow"
         return Response(content=markdown, media_type="text/markdown",
                         headers=headers)
-    breadcrumb = [("الحراج بلس", f"{site}/")]
+    breadcrumb = [("شاري", f"{site}/")]
     if scope["node"]:
         breadcrumb.append((f"إعلانات {scope['place']}",
                            f"{site}/city/{scope['city_id']}"))
@@ -41367,39 +41367,39 @@ async def wallet_claim_welcome_bonus(user: dict = Depends(get_current_user)):
 STATIC_PAGES = {
     'terms': {
         'title': 'الشروط والأحكام',
-        'body': 'أهلاً بك في الحراج بلس. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:\n\nآخر تحديث: 2026-12-10\n\nدور المنصة وعدم الاحتفاظ بالأموال\nالحراج بلس منصة وسيطة فقط: تعرض الإعلانات وتتيح التواصل بين البائعين والمشترين، وليست طرفاً في أي عملية بيع أو شراء. لا نستلم ثمن أي سلعة ولا نحتفظ به ولا نحوّله، ولا نقدّم خدمة حجز أموال أو ضمان للصفقات. الدفع والتسليم يتمان مباشرة بين الطرفين وعلى مسؤوليتهما.\n\nحسابك ومسؤولياتك\nأنت مسؤول عن صحة البيانات التي تقدمها، وعن حماية كلمة المرور وسرية حسابك، وعن كل نشاط يتم عبر حسابك. أبلغنا فوراً عن أي استخدام غير مصرّح به. يجب أن تكون لديك الأهلية القانونية للتعاقد وفق أنظمة بلدك لاستخدام المنصة وإبرام الصفقات.\n\nدقة الإعلانات والتراخيص\nالبائع وحده مسؤول عن صحة وصف إعلانه وصوره وسعره، وعن ملكيته للسلعة وحقه في بيعها. وعلى البائع الحصول على أي تراخيص يتطلبها نشاطه في بلده، مثل رخصة فال للإعلان العقاري في السعودية حيثما تنطبق، وإظهار رقم الترخيص عندما تطلبه الأنظمة أو المنصة.\n\nالمحتوى والسلوك المحظور\nيُمنع نشر ما يخالف الأنظمة، أو السلع المسروقة أو المقلدة، أو ما يحظر بيعه في بلدك، كما يُمنع الاحتيال وانتحال الشخصية والإساءة إلى المستخدمين وإرسال الرسائل المزعجة ونشر بيانات شخصية للغير دون إذن والتحايل على أنظمة المنصة أو إساءة استخدام نقاط Coins.\n\nالعروض والمزادات\nالعرض أو المزايدة عبر المنصة تعبير عن الاهتمام فقط، ولا ينشئ بيعاً ملزماً بذاته. لا يكتمل أي اتفاق إلا إذا اتفق الطرفان صراحة على السلعة والسعر والتسليم، وبعد فحص السلعة. لا تضمن المنصة إتمام أي صفقة أو التزام أي طرف بعرضه.\n\nالإشراف والتعليق\nقد نراجع المحتوى ونخفي أو نحذف ما يخالف هذه الشروط، وقد نقيّد أو نعلّق أو نغلق الحسابات المخالفة أو الاحتيالية، دون إشعار مسبق عند الضرورة لحماية المستخدمين أو الامتثال للأنظمة. يمكنك الاعتراض على أي إجراء عبر صفحة التواصل معنا.\n\nالسلامة عند المقابلة والدفع\nقابل الطرف الآخر في مكان عام آمن، وافحص السلعة قبل الدفع، ولا تحوّل مالاً مقدماً لشخص لا تعرفه. احذر الروابط المشبوهة وطلبات رموز التحقق: لن تطلب منك المنصة كلمة المرور أو رمز التحقق أبداً.\n\nالمحفظة ونقاط Coins\nالمحفظة داخل المنصة للنقاط فقط: نقاط Coins ليست مالاً ولا رصيداً نقدياً، ولا يمكن شراؤها أو سحبها أو تحويلها إلى نقد؛ تُكسب فقط من النشاط داخل المنصة وتُنفق على تمييز الإعلانات، وتنتهي صلاحيتها بعد 180 يوماً من كسبها وفق سياسة الاسترداد ونقاط Coins. النشر والتجديد مجانيان دائماً.\n\nحدود المسؤولية\nتُقدَّم المنصة كما هي، في حدود ما يسمح به القانون. لا نضمن صحة أي إعلان أو هوية أي مستخدم أو جودة أي سلعة أو إتمام أي صفقة، ولسنا مسؤولين عن خسائر تنشأ من صفقات بين المستخدمين أو من محتوى ينشره الغير أو من انقطاع خارج عن سيطرتنا المعقولة. لا شيء في هذه الشروط يحد من مسؤولية لا يجوز تحديدها بموجب القانون.\n\nتغيير هذه الشروط\nقد نحدّث هذه الشروط من وقت لآخر وننشر النسخة المحدّثة في هذه الصفحة مع تاريخ التحديث. استمرارك في استخدام المنصة بعد النشر يعني قبولك النسخة المحدّثة. وسنسعى إلى الإشعار داخل المنصة أو بالبريد الإلكتروني عن التغييرات الجوهرية حيثما أمكن.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
+        'body': 'أهلاً بك في شاري. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:\n\nآخر تحديث: 2026-12-10\n\nدور المنصة وعدم الاحتفاظ بالأموال\nشاري منصة وسيطة فقط: تعرض الإعلانات وتتيح التواصل بين البائعين والمشترين، وليست طرفاً في أي عملية بيع أو شراء. لا نستلم ثمن أي سلعة ولا نحتفظ به ولا نحوّله، ولا نقدّم خدمة حجز أموال أو ضمان للصفقات. الدفع والتسليم يتمان مباشرة بين الطرفين وعلى مسؤوليتهما.\n\nحسابك ومسؤولياتك\nأنت مسؤول عن صحة البيانات التي تقدمها، وعن حماية كلمة المرور وسرية حسابك، وعن كل نشاط يتم عبر حسابك. أبلغنا فوراً عن أي استخدام غير مصرّح به. يجب أن تكون لديك الأهلية القانونية للتعاقد وفق أنظمة بلدك لاستخدام المنصة وإبرام الصفقات.\n\nدقة الإعلانات والتراخيص\nالبائع وحده مسؤول عن صحة وصف إعلانه وصوره وسعره، وعن ملكيته للسلعة وحقه في بيعها. وعلى البائع الحصول على أي تراخيص يتطلبها نشاطه في بلده، مثل رخصة فال للإعلان العقاري في السعودية حيثما تنطبق، وإظهار رقم الترخيص عندما تطلبه الأنظمة أو المنصة.\n\nالمحتوى والسلوك المحظور\nيُمنع نشر ما يخالف الأنظمة، أو السلع المسروقة أو المقلدة، أو ما يحظر بيعه في بلدك، كما يُمنع الاحتيال وانتحال الشخصية والإساءة إلى المستخدمين وإرسال الرسائل المزعجة ونشر بيانات شخصية للغير دون إذن والتحايل على أنظمة المنصة أو إساءة استخدام نقاط Coins.\n\nالعروض والمزادات\nالعرض أو المزايدة عبر المنصة تعبير عن الاهتمام فقط، ولا ينشئ بيعاً ملزماً بذاته. لا يكتمل أي اتفاق إلا إذا اتفق الطرفان صراحة على السلعة والسعر والتسليم، وبعد فحص السلعة. لا تضمن المنصة إتمام أي صفقة أو التزام أي طرف بعرضه.\n\nالإشراف والتعليق\nقد نراجع المحتوى ونخفي أو نحذف ما يخالف هذه الشروط، وقد نقيّد أو نعلّق أو نغلق الحسابات المخالفة أو الاحتيالية، دون إشعار مسبق عند الضرورة لحماية المستخدمين أو الامتثال للأنظمة. يمكنك الاعتراض على أي إجراء عبر صفحة التواصل معنا.\n\nالسلامة عند المقابلة والدفع\nقابل الطرف الآخر في مكان عام آمن، وافحص السلعة قبل الدفع، ولا تحوّل مالاً مقدماً لشخص لا تعرفه. احذر الروابط المشبوهة وطلبات رموز التحقق: لن تطلب منك المنصة كلمة المرور أو رمز التحقق أبداً.\n\nالمحفظة ونقاط Coins\nالمحفظة داخل المنصة للنقاط فقط: نقاط Coins ليست مالاً ولا رصيداً نقدياً، ولا يمكن شراؤها أو سحبها أو تحويلها إلى نقد؛ تُكسب فقط من النشاط داخل المنصة وتُنفق على تمييز الإعلانات، وتنتهي صلاحيتها بعد 180 يوماً من كسبها وفق سياسة الاسترداد ونقاط Coins. النشر والتجديد مجانيان دائماً.\n\nحدود المسؤولية\nتُقدَّم المنصة كما هي، في حدود ما يسمح به القانون. لا نضمن صحة أي إعلان أو هوية أي مستخدم أو جودة أي سلعة أو إتمام أي صفقة، ولسنا مسؤولين عن خسائر تنشأ من صفقات بين المستخدمين أو من محتوى ينشره الغير أو من انقطاع خارج عن سيطرتنا المعقولة. لا شيء في هذه الشروط يحد من مسؤولية لا يجوز تحديدها بموجب القانون.\n\nتغيير هذه الشروط\nقد نحدّث هذه الشروط من وقت لآخر وننشر النسخة المحدّثة في هذه الصفحة مع تاريخ التحديث. استمرارك في استخدام المنصة بعد النشر يعني قبولك النسخة المحدّثة. وسنسعى إلى الإشعار داخل المنصة أو بالبريد الإلكتروني عن التغييرات الجوهرية حيثما أمكن.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@shaary.net',
         'title_en': 'Terms and Conditions',
-        'body_en': "Welcome to Haraj Plus. By using this application, you agree to the following terms:\n\nLast updated: 2026-12-10\n\nRole of the platform and no holding of money\nAlhrajplus is an intermediary platform only: it displays listings and enables buyers and sellers to contact each other, and it is not a party to any sale or purchase. We do not receive, hold, or transfer the price of any item, and we provide no escrow or transaction guarantee. Payment and delivery take place directly between the parties and at their own responsibility.\n\nYour account and responsibilities\nYou are responsible for the accuracy of the information you provide, for protecting your password and account confidentiality, and for all activity through your account. Notify us immediately of any unauthorized use. You must have the legal capacity to contract under the laws of your country to use the platform and conclude deals.\n\nListing accuracy and licenses\nThe seller alone is responsible for the accuracy of the listing description, photos, and price, and for owning the item and having the right to sell it. The seller must obtain any licenses required for their activity in their country, such as the FAL real-estate advertising license in Saudi Arabia where it applies, and display the license number when regulations or the platform require it.\n\nProhibited content and conduct\nIt is prohibited to post anything that violates the law, stolen or counterfeit goods, or anything whose sale is prohibited in your country. Fraud, impersonation, abusing other users, spam, publishing other people's personal data without permission, circumventing platform systems, and abusing Coins points are also prohibited.\n\nOffers and auctions\nAn offer or bid through the platform is only an expression of interest and does not by itself create a binding sale. No agreement is complete unless both parties expressly agree on the item, price, and delivery, after inspecting the item. The platform does not guarantee that any deal will be completed or that any party will honor their offer.\n\nModeration and suspension\nWe may review content and hide or remove anything that violates these terms, and we may restrict, suspend, or close violating or fraudulent accounts, without prior notice where necessary to protect users or comply with the law. You may appeal any action through the Contact Us page.\n\nSafety when meeting and paying\nMeet the other party in a safe public place, inspect the item before paying, and do not send money in advance to someone you do not know. Beware of suspicious links and requests for verification codes: the platform will never ask for your password or verification code.\n\nWallet and Coins points\nThe in-platform wallet is for points only: Coins are not money or a cash balance and cannot be bought, withdrawn or converted to cash; they are earned only from activity on the platform, spent on featuring listings, and expire 180 days after they are earned under the Refunds & Coins policy. Posting and renewing are always free.\n\nLimits of liability\nThe platform is provided as is, to the extent permitted by law. We do not guarantee the accuracy of any listing, the identity of any user, the quality of any item, or the completion of any deal, and we are not liable for losses arising from deals between users, content posted by others, or interruptions beyond our reasonable control. Nothing in these terms limits liability that cannot be limited under the law.\n\nChanges to these terms\nWe may update these terms from time to time and will publish the updated version on this page with the update date. Continuing to use the platform after publication means you accept the updated version. We will seek to notify material changes inside the platform or by email where possible.\n\nFor questions about this policy, write to us at: contact@alhraj.online",
+        'body_en': "Welcome to Shaary. By using this application, you agree to the following terms:\n\nLast updated: 2026-12-10\n\nRole of the platform and no holding of money\nShaary is an intermediary platform only: it displays listings and enables buyers and sellers to contact each other, and it is not a party to any sale or purchase. We do not receive, hold, or transfer the price of any item, and we provide no escrow or transaction guarantee. Payment and delivery take place directly between the parties and at their own responsibility.\n\nYour account and responsibilities\nYou are responsible for the accuracy of the information you provide, for protecting your password and account confidentiality, and for all activity through your account. Notify us immediately of any unauthorized use. You must have the legal capacity to contract under the laws of your country to use the platform and conclude deals.\n\nListing accuracy and licenses\nThe seller alone is responsible for the accuracy of the listing description, photos, and price, and for owning the item and having the right to sell it. The seller must obtain any licenses required for their activity in their country, such as the FAL real-estate advertising license in Saudi Arabia where it applies, and display the license number when regulations or the platform require it.\n\nProhibited content and conduct\nIt is prohibited to post anything that violates the law, stolen or counterfeit goods, or anything whose sale is prohibited in your country. Fraud, impersonation, abusing other users, spam, publishing other people's personal data without permission, circumventing platform systems, and abusing Coins points are also prohibited.\n\nOffers and auctions\nAn offer or bid through the platform is only an expression of interest and does not by itself create a binding sale. No agreement is complete unless both parties expressly agree on the item, price, and delivery, after inspecting the item. The platform does not guarantee that any deal will be completed or that any party will honor their offer.\n\nModeration and suspension\nWe may review content and hide or remove anything that violates these terms, and we may restrict, suspend, or close violating or fraudulent accounts, without prior notice where necessary to protect users or comply with the law. You may appeal any action through the Contact Us page.\n\nSafety when meeting and paying\nMeet the other party in a safe public place, inspect the item before paying, and do not send money in advance to someone you do not know. Beware of suspicious links and requests for verification codes: the platform will never ask for your password or verification code.\n\nWallet and Coins points\nThe in-platform wallet is for points only: Coins are not money or a cash balance and cannot be bought, withdrawn or converted to cash; they are earned only from activity on the platform, spent on featuring listings, and expire 180 days after they are earned under the Refunds & Coins policy. Posting and renewing are always free.\n\nLimits of liability\nThe platform is provided as is, to the extent permitted by law. We do not guarantee the accuracy of any listing, the identity of any user, the quality of any item, or the completion of any deal, and we are not liable for losses arising from deals between users, content posted by others, or interruptions beyond our reasonable control. Nothing in these terms limits liability that cannot be limited under the law.\n\nChanges to these terms\nWe may update these terms from time to time and will publish the updated version on this page with the update date. Continuing to use the platform after publication means you accept the updated version. We will seek to notify material changes inside the platform or by email where possible.\n\nFor questions about this policy, write to us at: contact@shaary.net",
     },
     'privacy': {
         'title': 'سياسة الخصوصية',
-        'body': 'نحرص على حماية بياناتك. إليك ما نجمعه وكيف نستخدمه:\n\nآخر تحديث: 2026-12-10\n\nبيانات الحساب والملف الشخصي\nنجمع الاسم والبريد الإلكتروني ورقم الجوال إن قدمته وصورة الملف الشخصي والدولة والمدينة التي تختارها، وبيانات تسجيل الدخول عند استخدام مزوّدي هوية خارجيين، وذلك لإنشاء حسابك وتشغيله والتواصل معك بشأن الخدمة.\n\nالإعلانات والوسائط والمحادثات\nنصوص إعلاناتك وصورها ومقاطع الفيديو فيها تُرفع وتُخزَّن لدى خدمة Cloudinary وتُعرض علناً لمن يتصفح المنصة. ورسائل المحادثة والوسائط المرسلة فيها تُخزَّن لتشغيل المحادثة، وقد تُراجع عند الإبلاغ عن إساءة أو للامتثال للأنظمة.\n\nالموقع وعنوان IP\nلتحديد دولتك تلقائياً قد يُرسَل عنوان IP الخاص بك إلى خدمات تحديد الموقع ip-api.com وipapi.co وipinfo.io. ولا نطلب موقعك الدقيق إلا بإذن جهازك أو متصفحك، مثلاً لعرض الإعلانات القريبة أو مشاركة موقعك في محادثة، ويمكنك رفض الإذن أو إيقافه من إعدادات الجهاز.\n\nالجهاز والإشعارات\nنجمع معلومات أساسية عن الجهاز والمتصفح لتشغيل الخدمة وتأمينها. وإن فعّلت الإشعارات، نخزّن رموز إشعارات Expo للتطبيق ورموز Web Push للمتصفح لإرسال تنبيهات الرسائل والعروض، ويمكنك إيقاف الإشعارات من إعدادات الجهاز أو المتصفح في أي وقت.\n\nتحليلاتنا الداخلية\nنسجّل أحداث استخدام داخل المنصة، مثل مشاهدات الصفحات والإعلانات وعمليات البحث والجلسات، في سجلات تحليل خاصة بنا لقياس الأداء وتحسين الخدمة ومنع إساءة الاستخدام والاحتيال.\n\nPostHog وGoogle Analytics\nنستخدم خدمة PostHog لتحليل استخدام الواجهة، وقد يشمل ذلك تسجيل جلسات لتفاعلات الواجهة لفهم الأعطال وتحسين التجربة. كما قد يعمل Google Analytics 4 فقط عندما يكون معرّفه مضبوطاً في بيئة النشر، مع تفعيل إخفاء عنوان IP. قد تُعالَج بيانات التحليل هذه لدى هذين المزوّدين خارج بلدك.\n\nميزات الذكاء الاصطناعي\nعند استخدام ميزات الذكاء الاصطناعي، قد يُرسَل نص إعلانك أو صورته أو سؤالك إلى مزوّدي ذكاء اصطناعي خارجيين يضبطهم مشغّل المنصة، مثل Gemini أو مزوّد متوافق مع OpenAI، لإنتاج اقتراح سعر أو وصف أو رد، أو للمساعدة في الإشراف على المحتوى. لا ترسل عبر هذه الميزات بيانات حساسة لا تحتاجها الميزة.\n\nالبريد الإلكتروني\nنرسل رسائل التحقق واستعادة كلمة المرور والتنبيهات عبر خدمة Resend، التي تعالج بريدك الإلكتروني ومحتوى الرسالة لغرض الإرسال فقط.\n\nملفات تعريف الارتباط والتخزين المحلي\nنستخدم ملفات تعريف الارتباط والتخزين المحلي في متصفحك لحفظ جلستك ورموز تسجيل الدخول واللغة والمظهر والدولة والتفضيلات ومسودات الإعلانات، إضافة إلى معرّفات التحليل لدى PostHog وGoogle Analytics عند عملهما. حذف هذه البيانات من المتصفح قد يسجّل خروجك ويفقد تفضيلاتك.\n\nالتحقق من الجوال والهوية\nعند توثيق رقم جوالك قد يُرسَل رقمك إلى خدمة Twilio Verify لإرسال رمز التحقق والتحقق منه. وتوثيق الهوية يتم خارج المنصة أو بمراجعة الإدارة؛ نسجّل نتيجة التوثيق وتاريخ انتهائه وطريقته، ولا نطلب إرسال صور وثائق الهوية عبر محادثات المنصة. وإن قدّمت وثيقة للإدارة لغرض التوثيق، تُستخدم لمراجعة التوثيق فقط وتُحفظ بقدر ما يلزم لذلك والامتثال للأنظمة.\n\nالمكالمات الصوتية\nالمكالمات الصوتية داخل المنصة تعمل بتقنية WebRTC بين الطرفين. لبدء الاتصال قد يتصل جهازك بخادم Google STUN (stun.l.google.com) فيظهر له عنوان IP الخاص بك، وقد تمر الوسائط المشفرة عبر خادم TURN إن كان مضبوطاً في بيئة النشر. لا نسجّل المكالمات الصوتية.\n\nتسجيل الدخول عبر مزوّدين خارجيين\nإن اخترت تسجيل الدخول عبر Google أو Apple أو X أو Snapchat، يشاركنا المزوّد — بموافقتك لديه — معرّف حسابك واسمه وبريده الإلكتروني بقدر ما يتيحه، ونستخدمها لإنشاء حسابك وتسجيل دخولك. يخضع تعامل المزوّد مع بياناتك لسياسة الخصوصية الخاصة به.\n\nسكريبتات خارجية ومراقبة الأخطاء\nقد تُفعَّل خدمة Sentry اختيارياً في بيئة النشر لمراقبة أخطاء الخادم، فتتلقى تقارير الأخطاء وبيانات تقنية عن الجهاز والطلب دون إرسال بيانات شخصية افتراضياً. إن لم تُفعَّل الخدمة لا تُرسَل إليها بيانات.\n\nالمشاركة وعدم بيع البيانات\nلا نبيع بياناتك لأي طرف ثالث. نشارك البيانات فقط مع مزوّدي الخدمة المذكورين في هذه السياسة لتشغيل المنصة، أو عند وجود طلب قانوني ملزم، أو لحماية الحقوق والسلامة ومنع الاحتيال. وما تنشره في إعلانك أو ملفك الشخصي يراه الجمهور، فلا تنشر ما لا تريد إظهاره.\n\nالاحتفاظ بالبيانات وحذف الحساب\nنحتفظ ببياناتك ما دام حسابك نشطاً أو بقدر ما يلزم لتشغيل الخدمة والامتثال للأنظمة ومنع الاحتيال. يمكنك طلب حذف حسابك من الإعدادات؛ يُراجَع الطلب من الإدارة ولا يُنفَّذ فوراً، وقد تبقى نسخ احتياطية أو سجلات أمنية لفترة إضافية قبل حذفها أو جعلها مجهولة.\n\nملخص مدد الاحتفاظ\nباختصار: بيانات الحساب والإعلانات والمحادثات تبقى ما دام الحساب نشطاً أو بقدر ما يلزم للخدمة والامتثال ومنع الاحتيال؛ رموز التحقق وحالات تسجيل الدخول الخارجي قصيرة العمر وتنتهي تلقائياً؛ مسودات الإعلانات غير المنشورة تنتهي وتُحذف مع وسائطها اليتيمة؛ سجلات التحليل والأمان والنسخ الاحتياطية قد تبقى فترة إضافية بعد حذف الحساب قبل حذفها أو جعلها مجهولة. لا نطبّق حالياً حذفاً تلقائياً شاملاً بموعد موحّد لكل البيانات.\n\nحقوقك والتواصل معنا\nيمكنك تعديل بيانات ملفك وإيقاف الإشعارات بنفسك، ويمكنك مراسلتنا لطلب الاطلاع على بياناتك أو تصحيحها أو حذفها أو الاعتراض على معالجة معينة، وسنرد بقدر ما يتيحه القانون المطبق عليك.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
+        'body': 'نحرص على حماية بياناتك. إليك ما نجمعه وكيف نستخدمه:\n\nآخر تحديث: 2026-12-10\n\nبيانات الحساب والملف الشخصي\nنجمع الاسم والبريد الإلكتروني ورقم الجوال إن قدمته وصورة الملف الشخصي والدولة والمدينة التي تختارها، وبيانات تسجيل الدخول عند استخدام مزوّدي هوية خارجيين، وذلك لإنشاء حسابك وتشغيله والتواصل معك بشأن الخدمة.\n\nالإعلانات والوسائط والمحادثات\nنصوص إعلاناتك وصورها ومقاطع الفيديو فيها تُرفع وتُخزَّن لدى خدمة Cloudinary وتُعرض علناً لمن يتصفح المنصة. ورسائل المحادثة والوسائط المرسلة فيها تُخزَّن لتشغيل المحادثة، وقد تُراجع عند الإبلاغ عن إساءة أو للامتثال للأنظمة.\n\nالموقع وعنوان IP\nلتحديد دولتك تلقائياً قد يُرسَل عنوان IP الخاص بك إلى خدمات تحديد الموقع ip-api.com وipapi.co وipinfo.io. ولا نطلب موقعك الدقيق إلا بإذن جهازك أو متصفحك، مثلاً لعرض الإعلانات القريبة أو مشاركة موقعك في محادثة، ويمكنك رفض الإذن أو إيقافه من إعدادات الجهاز.\n\nالجهاز والإشعارات\nنجمع معلومات أساسية عن الجهاز والمتصفح لتشغيل الخدمة وتأمينها. وإن فعّلت الإشعارات، نخزّن رموز إشعارات Expo للتطبيق ورموز Web Push للمتصفح لإرسال تنبيهات الرسائل والعروض، ويمكنك إيقاف الإشعارات من إعدادات الجهاز أو المتصفح في أي وقت.\n\nتحليلاتنا الداخلية\nنسجّل أحداث استخدام داخل المنصة، مثل مشاهدات الصفحات والإعلانات وعمليات البحث والجلسات، في سجلات تحليل خاصة بنا لقياس الأداء وتحسين الخدمة ومنع إساءة الاستخدام والاحتيال.\n\nPostHog وGoogle Analytics\nنستخدم خدمة PostHog لتحليل استخدام الواجهة، وقد يشمل ذلك تسجيل جلسات لتفاعلات الواجهة لفهم الأعطال وتحسين التجربة. كما قد يعمل Google Analytics 4 فقط عندما يكون معرّفه مضبوطاً في بيئة النشر، مع تفعيل إخفاء عنوان IP. قد تُعالَج بيانات التحليل هذه لدى هذين المزوّدين خارج بلدك.\n\nميزات الذكاء الاصطناعي\nعند استخدام ميزات الذكاء الاصطناعي، قد يُرسَل نص إعلانك أو صورته أو سؤالك إلى مزوّدي ذكاء اصطناعي خارجيين يضبطهم مشغّل المنصة، مثل Gemini أو مزوّد متوافق مع OpenAI، لإنتاج اقتراح سعر أو وصف أو رد، أو للمساعدة في الإشراف على المحتوى. لا ترسل عبر هذه الميزات بيانات حساسة لا تحتاجها الميزة.\n\nالبريد الإلكتروني\nنرسل رسائل التحقق واستعادة كلمة المرور والتنبيهات عبر خدمة Resend، التي تعالج بريدك الإلكتروني ومحتوى الرسالة لغرض الإرسال فقط.\n\nملفات تعريف الارتباط والتخزين المحلي\nنستخدم ملفات تعريف الارتباط والتخزين المحلي في متصفحك لحفظ جلستك ورموز تسجيل الدخول واللغة والمظهر والدولة والتفضيلات ومسودات الإعلانات، إضافة إلى معرّفات التحليل لدى PostHog وGoogle Analytics عند عملهما. حذف هذه البيانات من المتصفح قد يسجّل خروجك ويفقد تفضيلاتك.\n\nالتحقق من الجوال والهوية\nعند توثيق رقم جوالك قد يُرسَل رقمك إلى خدمة Twilio Verify لإرسال رمز التحقق والتحقق منه. وتوثيق الهوية يتم خارج المنصة أو بمراجعة الإدارة؛ نسجّل نتيجة التوثيق وتاريخ انتهائه وطريقته، ولا نطلب إرسال صور وثائق الهوية عبر محادثات المنصة. وإن قدّمت وثيقة للإدارة لغرض التوثيق، تُستخدم لمراجعة التوثيق فقط وتُحفظ بقدر ما يلزم لذلك والامتثال للأنظمة.\n\nالمكالمات الصوتية\nالمكالمات الصوتية داخل المنصة تعمل بتقنية WebRTC بين الطرفين. لبدء الاتصال قد يتصل جهازك بخادم Google STUN (stun.l.google.com) فيظهر له عنوان IP الخاص بك، وقد تمر الوسائط المشفرة عبر خادم TURN إن كان مضبوطاً في بيئة النشر. لا نسجّل المكالمات الصوتية.\n\nتسجيل الدخول عبر مزوّدين خارجيين\nإن اخترت تسجيل الدخول عبر Google أو Apple أو X أو Snapchat، يشاركنا المزوّد — بموافقتك لديه — معرّف حسابك واسمه وبريده الإلكتروني بقدر ما يتيحه، ونستخدمها لإنشاء حسابك وتسجيل دخولك. يخضع تعامل المزوّد مع بياناتك لسياسة الخصوصية الخاصة به.\n\nسكريبتات خارجية ومراقبة الأخطاء\nقد تُفعَّل خدمة Sentry اختيارياً في بيئة النشر لمراقبة أخطاء الخادم، فتتلقى تقارير الأخطاء وبيانات تقنية عن الجهاز والطلب دون إرسال بيانات شخصية افتراضياً. إن لم تُفعَّل الخدمة لا تُرسَل إليها بيانات.\n\nالمشاركة وعدم بيع البيانات\nلا نبيع بياناتك لأي طرف ثالث. نشارك البيانات فقط مع مزوّدي الخدمة المذكورين في هذه السياسة لتشغيل المنصة، أو عند وجود طلب قانوني ملزم، أو لحماية الحقوق والسلامة ومنع الاحتيال. وما تنشره في إعلانك أو ملفك الشخصي يراه الجمهور، فلا تنشر ما لا تريد إظهاره.\n\nالاحتفاظ بالبيانات وحذف الحساب\nنحتفظ ببياناتك ما دام حسابك نشطاً أو بقدر ما يلزم لتشغيل الخدمة والامتثال للأنظمة ومنع الاحتيال. يمكنك طلب حذف حسابك من الإعدادات؛ يُراجَع الطلب من الإدارة ولا يُنفَّذ فوراً، وقد تبقى نسخ احتياطية أو سجلات أمنية لفترة إضافية قبل حذفها أو جعلها مجهولة.\n\nملخص مدد الاحتفاظ\nباختصار: بيانات الحساب والإعلانات والمحادثات تبقى ما دام الحساب نشطاً أو بقدر ما يلزم للخدمة والامتثال ومنع الاحتيال؛ رموز التحقق وحالات تسجيل الدخول الخارجي قصيرة العمر وتنتهي تلقائياً؛ مسودات الإعلانات غير المنشورة تنتهي وتُحذف مع وسائطها اليتيمة؛ سجلات التحليل والأمان والنسخ الاحتياطية قد تبقى فترة إضافية بعد حذف الحساب قبل حذفها أو جعلها مجهولة. لا نطبّق حالياً حذفاً تلقائياً شاملاً بموعد موحّد لكل البيانات.\n\nحقوقك والتواصل معنا\nيمكنك تعديل بيانات ملفك وإيقاف الإشعارات بنفسك، ويمكنك مراسلتنا لطلب الاطلاع على بياناتك أو تصحيحها أو حذفها أو الاعتراض على معالجة معينة، وسنرد بقدر ما يتيحه القانون المطبق عليك.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@shaary.net',
         'title_en': 'Privacy Policy',
-        'body_en': "We care about protecting your data. Here's what we collect and how we use it:\n\nLast updated: 2026-12-10\n\nAccount and profile data\nWe collect your name, email address, phone number if you provide it, profile photo, and the country and city you choose, as well as sign-in data when you use external identity providers, in order to create and operate your account and contact you about the service.\n\nListings, media, and chats\nThe text, photos, and videos in your listings are uploaded to and stored with the Cloudinary service and shown publicly to anyone browsing the platform. Chat messages and media sent in chats are stored to operate the conversation and may be reviewed when abuse is reported or to comply with the law.\n\nLocation and IP address\nTo detect your country automatically, your IP address may be sent to the location services ip-api.com, ipapi.co, and ipinfo.io. We only request your precise location with your device or browser permission, for example to show nearby listings or share your location in a chat, and you can refuse or turn off that permission in your device settings.\n\nDevice and notifications\nWe collect basic device and browser information to operate and secure the service. If you enable notifications, we store Expo push tokens for the app and Web Push tokens for the browser to send message and offer alerts, and you can turn notifications off in your device or browser settings at any time.\n\nOur first-party analytics\nWe record usage events inside the platform, such as page and listing views, searches, and sessions, in our own analytics records to measure performance, improve the service, and prevent abuse and fraud.\n\nPostHog and Google Analytics\nWe use the PostHog service to analyze interface usage, which may include session recording of interface interactions to understand faults and improve the experience. Google Analytics 4 may also run only when its ID is configured in the deployment environment, with IP anonymization enabled. This analytics data may be processed by these providers outside your country.\n\nAI features\nWhen you use AI features, your listing text or photo or your question may be sent to external AI providers configured by the platform operator, such as Gemini or an OpenAI-compatible provider, to produce a price suggestion, description, or reply, or to help moderate content. Do not send sensitive data through these features that the feature does not need.\n\nEmail\nWe send verification, password-reset, and alert emails through the Resend service, which processes your email address and the message content for the purpose of sending only.\n\nCookies and local storage\nWe use cookies and local storage in your browser to keep your session and sign-in tokens, language, theme, country, preferences, and listing drafts, in addition to analytics identifiers from PostHog and Google Analytics when they run. Deleting this data from your browser may sign you out and lose your preferences.\n\nPhone and identity verification\nWhen you verify your mobile number, your number may be sent to Twilio Verify to send and check the verification code. Identity verification happens off-platform or through admin review; we record the verification outcome, its expiry date and method, and we do not ask you to send identity-document images through platform chats. If you provide a document to the administration for verification, it is used only to review that verification and kept only as long as needed for that purpose and for legal compliance.\n\nVoice calls\nVoice calls inside the platform use WebRTC between the two parties. To establish the connection your device may contact a Google STUN server (stun.l.google.com), which will see your IP address, and the encrypted media may pass through a TURN server if one is configured in the deployment. We do not record voice calls.\n\nSign-in through external providers\nIf you choose to sign in through Google, Apple, X or Snapchat, the provider shares with us — with your consent there — your account identifier, name and email address to the extent it makes them available, and we use them to create your account and sign you in. The provider's handling of your data is governed by its own privacy policy.\n\nExternal scripts and error monitoring\nThe Sentry service may optionally be enabled in the deployment to monitor server errors; it then receives error reports and technical data about the device and request, without personal data being sent by default. If the service is not enabled, no data is sent to it.\n\nSharing and no sale of data\nWe do not sell your data to any third party. We share data only with the service providers named in this policy to operate the platform, when there is a binding legal request, or to protect rights and safety and prevent fraud. What you publish in your listing or profile is visible to the public, so do not publish anything you do not want shown.\n\nData retention and account deletion\nWe keep your data while your account is active or as needed to operate the service, comply with the law, and prevent fraud. You can request account deletion from Settings; the request is reviewed by the administration and is not carried out immediately, and backups or security logs may remain for an additional period before being deleted or anonymized.\n\nRetention summary\nIn short: account, listing and chat data remain while the account is active or as long as needed for the service, compliance and fraud prevention; verification codes and external sign-in states are short-lived and expire automatically; unpublished listing drafts expire and are deleted together with their orphaned media; analytics and security logs and backups may remain for an additional period after account deletion before being deleted or anonymised. We do not currently apply a single automatic deletion deadline to all data.\n\nYour rights and contacting us\nYou can edit your profile data and turn off notifications yourself, and you can write to us to request access to, correction of, or deletion of your data, or to object to a particular processing, and we will respond to the extent the law applicable to you allows.\n\nFor questions about this policy, write to us at: contact@alhraj.online",
+        'body_en': "We care about protecting your data. Here's what we collect and how we use it:\n\nLast updated: 2026-12-10\n\nAccount and profile data\nWe collect your name, email address, phone number if you provide it, profile photo, and the country and city you choose, as well as sign-in data when you use external identity providers, in order to create and operate your account and contact you about the service.\n\nListings, media, and chats\nThe text, photos, and videos in your listings are uploaded to and stored with the Cloudinary service and shown publicly to anyone browsing the platform. Chat messages and media sent in chats are stored to operate the conversation and may be reviewed when abuse is reported or to comply with the law.\n\nLocation and IP address\nTo detect your country automatically, your IP address may be sent to the location services ip-api.com, ipapi.co, and ipinfo.io. We only request your precise location with your device or browser permission, for example to show nearby listings or share your location in a chat, and you can refuse or turn off that permission in your device settings.\n\nDevice and notifications\nWe collect basic device and browser information to operate and secure the service. If you enable notifications, we store Expo push tokens for the app and Web Push tokens for the browser to send message and offer alerts, and you can turn notifications off in your device or browser settings at any time.\n\nOur first-party analytics\nWe record usage events inside the platform, such as page and listing views, searches, and sessions, in our own analytics records to measure performance, improve the service, and prevent abuse and fraud.\n\nPostHog and Google Analytics\nWe use the PostHog service to analyze interface usage, which may include session recording of interface interactions to understand faults and improve the experience. Google Analytics 4 may also run only when its ID is configured in the deployment environment, with IP anonymization enabled. This analytics data may be processed by these providers outside your country.\n\nAI features\nWhen you use AI features, your listing text or photo or your question may be sent to external AI providers configured by the platform operator, such as Gemini or an OpenAI-compatible provider, to produce a price suggestion, description, or reply, or to help moderate content. Do not send sensitive data through these features that the feature does not need.\n\nEmail\nWe send verification, password-reset, and alert emails through the Resend service, which processes your email address and the message content for the purpose of sending only.\n\nCookies and local storage\nWe use cookies and local storage in your browser to keep your session and sign-in tokens, language, theme, country, preferences, and listing drafts, in addition to analytics identifiers from PostHog and Google Analytics when they run. Deleting this data from your browser may sign you out and lose your preferences.\n\nPhone and identity verification\nWhen you verify your mobile number, your number may be sent to Twilio Verify to send and check the verification code. Identity verification happens off-platform or through admin review; we record the verification outcome, its expiry date and method, and we do not ask you to send identity-document images through platform chats. If you provide a document to the administration for verification, it is used only to review that verification and kept only as long as needed for that purpose and for legal compliance.\n\nVoice calls\nVoice calls inside the platform use WebRTC between the two parties. To establish the connection your device may contact a Google STUN server (stun.l.google.com), which will see your IP address, and the encrypted media may pass through a TURN server if one is configured in the deployment. We do not record voice calls.\n\nSign-in through external providers\nIf you choose to sign in through Google, Apple, X or Snapchat, the provider shares with us — with your consent there — your account identifier, name and email address to the extent it makes them available, and we use them to create your account and sign you in. The provider's handling of your data is governed by its own privacy policy.\n\nExternal scripts and error monitoring\nThe Sentry service may optionally be enabled in the deployment to monitor server errors; it then receives error reports and technical data about the device and request, without personal data being sent by default. If the service is not enabled, no data is sent to it.\n\nSharing and no sale of data\nWe do not sell your data to any third party. We share data only with the service providers named in this policy to operate the platform, when there is a binding legal request, or to protect rights and safety and prevent fraud. What you publish in your listing or profile is visible to the public, so do not publish anything you do not want shown.\n\nData retention and account deletion\nWe keep your data while your account is active or as needed to operate the service, comply with the law, and prevent fraud. You can request account deletion from Settings; the request is reviewed by the administration and is not carried out immediately, and backups or security logs may remain for an additional period before being deleted or anonymized.\n\nRetention summary\nIn short: account, listing and chat data remain while the account is active or as long as needed for the service, compliance and fraud prevention; verification codes and external sign-in states are short-lived and expire automatically; unpublished listing drafts expire and are deleted together with their orphaned media; analytics and security logs and backups may remain for an additional period after account deletion before being deleted or anonymised. We do not currently apply a single automatic deletion deadline to all data.\n\nYour rights and contacting us\nYou can edit your profile data and turn off notifications yourself, and you can write to us to request access to, correction of, or deletion of your data, or to object to a particular processing, and we will respond to the extent the law applicable to you allows.\n\nFor questions about this policy, write to us at: contact@shaary.net",
     },
     'refunds': {
         'title': 'سياسة الاسترداد ونقاط Coins',
-        'body': 'توضح هذه السياسة طبيعة نقاط Coins وكيف تُكسب وتُنفق ومتى تُعاد إلى رصيدك.\n\nآخر تحديث: 2026-12-10\n\nطبيعة نقاط Coins\nنقاط Coins نقاط ترويجية داخل المنصة فقط: ليست عملة ولا مالاً ولا رصيداً نقدياً، ولا قيمة نقدية لها، ولا يمكن شراؤها من المنصة أو سحبها أو تحويلها إلى نقد أو إلى حساب بنكي، ولا بيعها أو نقلها مقابل مال، ولا تستحق عليها أي فوائد. لا توجد أي وسيلة دفع أو شحن لشراء النقاط.\n\nكسب النقاط وإنفاقها\nتُكسب النقاط فقط من نشاطك: نشر إعلانات معتمدة، ودعوات مؤهلة، ومكافأة ترحيب عند توثيق الحساب، وفتح روابط مشاركة إعلاناتك، وفق القواعد والمبالغ المعروضة في محفظتك وقت الكسب، وقد تتغير هذه المبالغ والقواعد. بعض المكافآت تبقى قيد الانتظار فترة قبل إضافتها، ويوجد حد أقصى للكسب الشهري، وقد تُسترجع مكافأة نشر إذا حُذف الإعلان أو رُفض خلال فترة الاسترجاع المعلنة. وتُنفق النقاط على تمييز الإعلانات لمدة ساعة أو ساعتين أو 24 ساعة، ويُخصم الإنفاق من رصيد Coins فقط بعد تأكيدك السعر النهائي المعروض؛ وقد يرتفع سعر التمييز مؤقتاً عند ازدحام التمييز في قسمك ومدينتك، ويُعرض عليك السعر المرتفع قبل أي خصم ولا يُخصم دون تأكيدك. النشر والتجديد مجانيان دائماً ولا يتطلبان نقاطاً.\n\nفترة الانتظار والاسترجاع وتأهل الدعوة\nتبقى مكافأة النشر قيد الانتظار 48 ساعة قبل إضافتها إلى رصيدك، ولا تُكسب مكافأة عن إعلان مكرر المحتوى، وتُسترجع مكافأة النشر كاملة إذا حُذف الإعلان أو رُفض خلال 7 أيام من اعتماده. وتتأهل الدعوة عندما يوثّق المدعو حسابه وينشر إعلاناً معتمداً ويمر 7 أيام على إنشاء حسابه.\n\nتنفيذ الترويج\nيبدأ تمييز الإعلان بعد نجاح خصم النقاط، ويظهر الإعلان مميزاً للمدة التي اخترتها. ترتيب الظهور وعدد المشاهدات والرسائل يتأثر بعوامل أخرى، ولا نضمن بيع السلعة أو عدداً محدداً من المشاهدات أو الرسائل. يوجد حد لعدد الإعلانات المميزة في وقت واحد يرتفع مع مستواك، وحد لنسبة الإعلانات المميزة في كل قسم ومدينة.\n\nمتى نعيد النقاط\nإذا خُصمت نقاطك بسبب خطأ تقني أو خصم مكرر، أو لم يُنفَّذ الترويج بسبب المنصة، راسلنا وسنراجع الحالة؛ وبعد تحقق الإدارة نعيد النقاط المخصومة إلى رصيد Coins الخاص بك. الإعادة تكون نقاطاً لا نقداً. ولا تُعاد النقاط لمجرد عدم بيع السلعة أو تغيير الرأي بعد بدء ترويج نُفِّذ فعلاً.\n\nصفقات البائع والمشتري\nالمنصة لا تستلم ثمن السلع ولا تحتفظ به، لذلك لا تستطيع رد ثمن أي صفقة بين مستخدمين. أي استرداد لثمن سلعة يتفق عليه البائع والمشتري مباشرة بينهما، ويمكنك إبلاغنا عن أي احتيال مشتبه به لمراجعته من جهة الإشراف.\n\nانتهاء صلاحية النقاط\nتنتهي صلاحية نقاط Coins بعد 180 يوماً من تاريخ كسب كل دفعة منها، وتُخصم النقاط الأقرب إلى الانتهاء أولاً عند الإنفاق. ننبّهك داخل المنصة قبل انتهاء أي نقاط بأربعة عشر يوماً على الأقل، وتظهر النقاط التي تقترب من الانتهاء في محفظتك. النقاط المكتسبة قبل بدء تطبيق هذا الانتهاء لا تنتهي صلاحيتها. النقاط المنتهية لا تُعاد ولا تُعوَّض نقداً.\n\nإساءة الاستخدام والاحتيال\nإنشاء حسابات وهمية أو إحالة النفس أو التلاعب بروابط المشاركة لكسب النقاط قد يؤدي إلى عكس النقاط المكتسبة بهذه الطرق وتعليق الحساب. كما قد تُصحَّح النقاط الممنوحة بخطأ واضح في الرصيد.\n\nاذكر بريد حسابك وتاريخ الخصم والإعلان المعني حتى نتمكن من التحقق بسرعة.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
+        'body': 'توضح هذه السياسة طبيعة نقاط Coins وكيف تُكسب وتُنفق ومتى تُعاد إلى رصيدك.\n\nآخر تحديث: 2026-12-10\n\nطبيعة نقاط Coins\nنقاط Coins نقاط ترويجية داخل المنصة فقط: ليست عملة ولا مالاً ولا رصيداً نقدياً، ولا قيمة نقدية لها، ولا يمكن شراؤها من المنصة أو سحبها أو تحويلها إلى نقد أو إلى حساب بنكي، ولا بيعها أو نقلها مقابل مال، ولا تستحق عليها أي فوائد. لا توجد أي وسيلة دفع أو شحن لشراء النقاط.\n\nكسب النقاط وإنفاقها\nتُكسب النقاط فقط من نشاطك: نشر إعلانات معتمدة، ودعوات مؤهلة، ومكافأة ترحيب عند توثيق الحساب، وفتح روابط مشاركة إعلاناتك، وفق القواعد والمبالغ المعروضة في محفظتك وقت الكسب، وقد تتغير هذه المبالغ والقواعد. بعض المكافآت تبقى قيد الانتظار فترة قبل إضافتها، ويوجد حد أقصى للكسب الشهري، وقد تُسترجع مكافأة نشر إذا حُذف الإعلان أو رُفض خلال فترة الاسترجاع المعلنة. وتُنفق النقاط على تمييز الإعلانات لمدة ساعة أو ساعتين أو 24 ساعة، ويُخصم الإنفاق من رصيد Coins فقط بعد تأكيدك السعر النهائي المعروض؛ وقد يرتفع سعر التمييز مؤقتاً عند ازدحام التمييز في قسمك ومدينتك، ويُعرض عليك السعر المرتفع قبل أي خصم ولا يُخصم دون تأكيدك. النشر والتجديد مجانيان دائماً ولا يتطلبان نقاطاً.\n\nفترة الانتظار والاسترجاع وتأهل الدعوة\nتبقى مكافأة النشر قيد الانتظار 48 ساعة قبل إضافتها إلى رصيدك، ولا تُكسب مكافأة عن إعلان مكرر المحتوى، وتُسترجع مكافأة النشر كاملة إذا حُذف الإعلان أو رُفض خلال 7 أيام من اعتماده. وتتأهل الدعوة عندما يوثّق المدعو حسابه وينشر إعلاناً معتمداً ويمر 7 أيام على إنشاء حسابه.\n\nتنفيذ الترويج\nيبدأ تمييز الإعلان بعد نجاح خصم النقاط، ويظهر الإعلان مميزاً للمدة التي اخترتها. ترتيب الظهور وعدد المشاهدات والرسائل يتأثر بعوامل أخرى، ولا نضمن بيع السلعة أو عدداً محدداً من المشاهدات أو الرسائل. يوجد حد لعدد الإعلانات المميزة في وقت واحد يرتفع مع مستواك، وحد لنسبة الإعلانات المميزة في كل قسم ومدينة.\n\nمتى نعيد النقاط\nإذا خُصمت نقاطك بسبب خطأ تقني أو خصم مكرر، أو لم يُنفَّذ الترويج بسبب المنصة، راسلنا وسنراجع الحالة؛ وبعد تحقق الإدارة نعيد النقاط المخصومة إلى رصيد Coins الخاص بك. الإعادة تكون نقاطاً لا نقداً. ولا تُعاد النقاط لمجرد عدم بيع السلعة أو تغيير الرأي بعد بدء ترويج نُفِّذ فعلاً.\n\nصفقات البائع والمشتري\nالمنصة لا تستلم ثمن السلع ولا تحتفظ به، لذلك لا تستطيع رد ثمن أي صفقة بين مستخدمين. أي استرداد لثمن سلعة يتفق عليه البائع والمشتري مباشرة بينهما، ويمكنك إبلاغنا عن أي احتيال مشتبه به لمراجعته من جهة الإشراف.\n\nانتهاء صلاحية النقاط\nتنتهي صلاحية نقاط Coins بعد 180 يوماً من تاريخ كسب كل دفعة منها، وتُخصم النقاط الأقرب إلى الانتهاء أولاً عند الإنفاق. ننبّهك داخل المنصة قبل انتهاء أي نقاط بأربعة عشر يوماً على الأقل، وتظهر النقاط التي تقترب من الانتهاء في محفظتك. النقاط المكتسبة قبل بدء تطبيق هذا الانتهاء لا تنتهي صلاحيتها. النقاط المنتهية لا تُعاد ولا تُعوَّض نقداً.\n\nإساءة الاستخدام والاحتيال\nإنشاء حسابات وهمية أو إحالة النفس أو التلاعب بروابط المشاركة لكسب النقاط قد يؤدي إلى عكس النقاط المكتسبة بهذه الطرق وتعليق الحساب. كما قد تُصحَّح النقاط الممنوحة بخطأ واضح في الرصيد.\n\nاذكر بريد حسابك وتاريخ الخصم والإعلان المعني حتى نتمكن من التحقق بسرعة.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@shaary.net',
         'title_en': 'Refunds and Coins Policy',
-        'body_en': 'This policy explains the nature of Coins points, how they are earned and spent, and when they are re-credited to your balance.\n\nLast updated: 2026-12-10\n\nNature of Coins points\nCoins are in-platform promotional points only: they are not currency, money or a cash balance, have no cash value, and cannot be bought from the platform, withdrawn, converted to cash or to a bank account, sold or transferred for money, and earn no interest. There is no payment or top-up method to buy points.\n\nEarning and spending points\nPoints are earned only from your activity: posting approved listings, qualified invites, a welcome reward on account verification, and opens of your listing share links, under the rules and amounts shown in your wallet when earned; these amounts and rules may change. Some rewards stay pending for a period before being credited, there is a monthly earning cap, and a publish reward may be clawed back if the listing is deleted or rejected within the stated clawback period. Points are spent on featuring listings for 1, 2 or 24 hours, charged from your Coins balance only after you confirm the final price shown; the featuring price may rise temporarily when featuring is crowded in your section and city, and the higher price is shown to you before any charge and is never charged without your confirmation. Posting and renewing are always free and never require points.\n\nWaiting period, clawback and invite qualification\nA publish reward stays pending for 48 hours before it is credited to your balance, no reward is earned for a duplicate-content listing, and a publish reward is clawed back in full if the listing is deleted or rejected within 7 days of approval. An invite qualifies when the invitee verifies their account, posts an approved listing, and 7 days have passed since their account was created.\n\nDelivery of promotion\nFeaturing starts after the points are successfully charged, and the listing appears featured for the duration you chose. Ranking, views and messages depend on other factors, and we do not guarantee a sale or any number of views or messages. There is a limit on how many listings you can feature at once, which rises with your level, and a cap on the featured share in each section and city.\n\nWhen we re-credit points\nIf your points were deducted because of a technical error or a duplicate deduction, or the promotion was not delivered because of the platform, write to us and we will review the case; after the administration verifies it, we will re-credit the deducted points to your Coins balance. Re-credit is in points, not cash. Points are not re-credited merely because the item did not sell or you changed your mind after a promotion that was actually delivered had started.\n\nBuyer and seller deals\nThe platform does not receive or hold the price of items, so it cannot refund the price of any deal between users. Any refund of an item price is agreed directly between the seller and the buyer, and you can report suspected fraud to us for moderation review.\n\nExpiry of points\nCoins expire 180 days after each batch is earned, and the points closest to expiry are spent first. We warn you in the platform at least fourteen days before any points expire, and points nearing expiry are shown in your wallet. Points earned before this expiry took effect do not expire. Expired points are not restored or compensated in cash.\n\nAbuse and fraud\nCreating fake accounts, referring yourself, or manipulating share links to earn points may lead to reversal of points earned in these ways and suspension of the account. Points granted by a clear balance error may also be corrected.\n\nMention your account email, the deduction date, and the listing concerned so we can verify quickly.\n\nFor questions about this policy, write to us at: contact@alhraj.online',
+        'body_en': 'This policy explains the nature of Coins points, how they are earned and spent, and when they are re-credited to your balance.\n\nLast updated: 2026-12-10\n\nNature of Coins points\nCoins are in-platform promotional points only: they are not currency, money or a cash balance, have no cash value, and cannot be bought from the platform, withdrawn, converted to cash or to a bank account, sold or transferred for money, and earn no interest. There is no payment or top-up method to buy points.\n\nEarning and spending points\nPoints are earned only from your activity: posting approved listings, qualified invites, a welcome reward on account verification, and opens of your listing share links, under the rules and amounts shown in your wallet when earned; these amounts and rules may change. Some rewards stay pending for a period before being credited, there is a monthly earning cap, and a publish reward may be clawed back if the listing is deleted or rejected within the stated clawback period. Points are spent on featuring listings for 1, 2 or 24 hours, charged from your Coins balance only after you confirm the final price shown; the featuring price may rise temporarily when featuring is crowded in your section and city, and the higher price is shown to you before any charge and is never charged without your confirmation. Posting and renewing are always free and never require points.\n\nWaiting period, clawback and invite qualification\nA publish reward stays pending for 48 hours before it is credited to your balance, no reward is earned for a duplicate-content listing, and a publish reward is clawed back in full if the listing is deleted or rejected within 7 days of approval. An invite qualifies when the invitee verifies their account, posts an approved listing, and 7 days have passed since their account was created.\n\nDelivery of promotion\nFeaturing starts after the points are successfully charged, and the listing appears featured for the duration you chose. Ranking, views and messages depend on other factors, and we do not guarantee a sale or any number of views or messages. There is a limit on how many listings you can feature at once, which rises with your level, and a cap on the featured share in each section and city.\n\nWhen we re-credit points\nIf your points were deducted because of a technical error or a duplicate deduction, or the promotion was not delivered because of the platform, write to us and we will review the case; after the administration verifies it, we will re-credit the deducted points to your Coins balance. Re-credit is in points, not cash. Points are not re-credited merely because the item did not sell or you changed your mind after a promotion that was actually delivered had started.\n\nBuyer and seller deals\nThe platform does not receive or hold the price of items, so it cannot refund the price of any deal between users. Any refund of an item price is agreed directly between the seller and the buyer, and you can report suspected fraud to us for moderation review.\n\nExpiry of points\nCoins expire 180 days after each batch is earned, and the points closest to expiry are spent first. We warn you in the platform at least fourteen days before any points expire, and points nearing expiry are shown in your wallet. Points earned before this expiry took effect do not expire. Expired points are not restored or compensated in cash.\n\nAbuse and fraud\nCreating fake accounts, referring yourself, or manipulating share links to earn points may lead to reversal of points earned in these ways and suspension of the account. Points granted by a clear balance error may also be corrected.\n\nMention your account email, the deduction date, and the listing concerned so we can verify quickly.\n\nFor questions about this policy, write to us at: contact@shaary.net',
     },
     'safety': {
         'title': 'مركز السلامة',
-        'body': 'دليلك لتجنّب الاحتيال عند البيع والشراء: تعرّف على أنماط الاحتيال الشائعة، وقواعد الدفع والمقابلة الآمنة، وكيف تبلّغ عن أي محاولة مشبوهة.\n\nآخر تحديث: 2026-12-10\n\nأنماط الاحتيال الشائعة\nاحذر: رابط دفع أو توصيل خارج المنصة، طلب مسح رمز QR، طلب رمز التحقق الذي وصلك، طلب عربون أو تحويل قبل رؤية السلعة، الإصرار على الانتقال إلى واتساب من أول رسالة، وسعر أقل بكثير من السوق مع استعجال للدفع.\n\nلا ترسل مالاً مقدماً أبداً\nالمنصة لا تستلم ثمن السلع ولا تحتفظ به ولا تحجزه، ولا توجد خدمة دفع أو توصيل عبر روابط في المحادثة. لا تحوّل عربوناً أو رسوم شحن أو أي مبلغ قبل معاينة السلعة واستلامها، مهما بدا العرض مغرياً.\n\nلا تشارك رمز التحقق أبداً\nلن تطلب منك المنصة أو أي بائع أو مشترٍ حقيقي رمز التحقق (OTP) أو كلمة المرور أو الرقم السري أو رمز CVV. من يطلب الرمز الذي وصلك يحاول سرقة حسابك أو مالك؛ أوقف المحادثة وبلّغ فوراً.\n\nالروابط ورموز QR\nلا تفتح روابط دفع أو شحن أو تأكيد حساب تصل في المحادثة، ولا تمسح رمز QR يرسله الطرف الآخر، ولا تُدخل بياناتك البنكية في صفحة وصلتك من محادثة. الدفع الآمن يكون بعد المعاينة والاستلام مباشرة بين الطرفين.\n\nالمقابلة الآمنة\nقابل الطرف الآخر في مكان عام مضاء وفي وقت مناسب، واصطحب شخصاً معك عند الصفقات الكبيرة، وافحص السلعة ومستندات ملكيتها قبل الدفع، ولا تشارك عنوان منزلك أو موقعك الدقيق قبل الاتفاق.\n\nكيف تبلّغ عن محاولة احتيال\nاستخدم زر الإبلاغ في المحادثة أو الإعلان أو ملف المستخدم، واحظر الطرف الآخر، ولا تحذف المحادثة قبل الإبلاغ حتى تصلنا الرسائل كما هي. يمكنك أيضاً مراسلتنا من صفحة التواصل معنا مع ذكر الإعلان وتاريخ المحادثة.\n\nإذا أرسلت مالاً أو شاركت رمزاً\nتواصل مع بنكك فوراً لطلب إيقاف التحويل أو البطاقة، وغيّر كلمات مرور حساباتك، وبلّغ الجهات المختصة في بلدك، ثم أبلغنا عبر زر الإبلاغ وصفحة التواصل حتى نراجع الحساب الآخر ونقيّده عند ثبوت الاحتيال.\n\nملاحظات حسب الدولة\nالسعودية: تحقق من ترخيص الإعلان العقاري حيث ينطبق ووثّق نقل ملكية المركبات والعقارات عبر القنوات الرسمية. الإمارات والكويت وقطر والبحرين وعُمان: تحقق من ترخيص النشاط التجاري أو العقاري حيث ينطبق ووثّق نقل الملكية رسمياً. مصر: قابل في مكان عام وافحص مستندات الملكية والتوكيلات بعناية قبل أي دفع. في كل الدول: بلّغ بنكك والجهات المختصة فوراً عند أي احتيال.\n\nدور المنصة وحدود مسؤوليتها: المنصة وسيط إلكتروني لعرض الإعلانات وربط البائعين بالمشترين فقط، وليست طرفاً في أي عملية بيع أو شراء، ولا تستلم ثمن أي سلعة ولا تحتفظ به ولا تحوّله، ولا تقدّم خدمة دفع أو حجز أموال أو ضماناً للصفقات. تتم الصفقة والدفع والتسليم مباشرة بين الطرفين وعلى مسؤوليتهما وحدهما، ولا تتحمّل المنصة مسؤولية أي مبلغ يُحوَّل خارجها أو أي اتفاق يتم بين المستخدمين. لا تحوّل عربوناً أو رسوم شحن أو أي مبلغ لشخص لا تعرفه قبل معاينة السلعة واستلامها، وقابل الطرف الآخر في مكان عام وادفع عند المقابلة فقط.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
+        'body': 'دليلك لتجنّب الاحتيال عند البيع والشراء: تعرّف على أنماط الاحتيال الشائعة، وقواعد الدفع والمقابلة الآمنة، وكيف تبلّغ عن أي محاولة مشبوهة.\n\nآخر تحديث: 2026-12-10\n\nأنماط الاحتيال الشائعة\nاحذر: رابط دفع أو توصيل خارج المنصة، طلب مسح رمز QR، طلب رمز التحقق الذي وصلك، طلب عربون أو تحويل قبل رؤية السلعة، الإصرار على الانتقال إلى واتساب من أول رسالة، وسعر أقل بكثير من السوق مع استعجال للدفع.\n\nلا ترسل مالاً مقدماً أبداً\nالمنصة لا تستلم ثمن السلع ولا تحتفظ به ولا تحجزه، ولا توجد خدمة دفع أو توصيل عبر روابط في المحادثة. لا تحوّل عربوناً أو رسوم شحن أو أي مبلغ قبل معاينة السلعة واستلامها، مهما بدا العرض مغرياً.\n\nلا تشارك رمز التحقق أبداً\nلن تطلب منك المنصة أو أي بائع أو مشترٍ حقيقي رمز التحقق (OTP) أو كلمة المرور أو الرقم السري أو رمز CVV. من يطلب الرمز الذي وصلك يحاول سرقة حسابك أو مالك؛ أوقف المحادثة وبلّغ فوراً.\n\nالروابط ورموز QR\nلا تفتح روابط دفع أو شحن أو تأكيد حساب تصل في المحادثة، ولا تمسح رمز QR يرسله الطرف الآخر، ولا تُدخل بياناتك البنكية في صفحة وصلتك من محادثة. الدفع الآمن يكون بعد المعاينة والاستلام مباشرة بين الطرفين.\n\nالمقابلة الآمنة\nقابل الطرف الآخر في مكان عام مضاء وفي وقت مناسب، واصطحب شخصاً معك عند الصفقات الكبيرة، وافحص السلعة ومستندات ملكيتها قبل الدفع، ولا تشارك عنوان منزلك أو موقعك الدقيق قبل الاتفاق.\n\nكيف تبلّغ عن محاولة احتيال\nاستخدم زر الإبلاغ في المحادثة أو الإعلان أو ملف المستخدم، واحظر الطرف الآخر، ولا تحذف المحادثة قبل الإبلاغ حتى تصلنا الرسائل كما هي. يمكنك أيضاً مراسلتنا من صفحة التواصل معنا مع ذكر الإعلان وتاريخ المحادثة.\n\nإذا أرسلت مالاً أو شاركت رمزاً\nتواصل مع بنكك فوراً لطلب إيقاف التحويل أو البطاقة، وغيّر كلمات مرور حساباتك، وبلّغ الجهات المختصة في بلدك، ثم أبلغنا عبر زر الإبلاغ وصفحة التواصل حتى نراجع الحساب الآخر ونقيّده عند ثبوت الاحتيال.\n\nملاحظات حسب الدولة\nالسعودية: تحقق من ترخيص الإعلان العقاري حيث ينطبق ووثّق نقل ملكية المركبات والعقارات عبر القنوات الرسمية. الإمارات والكويت وقطر والبحرين وعُمان: تحقق من ترخيص النشاط التجاري أو العقاري حيث ينطبق ووثّق نقل الملكية رسمياً. مصر: قابل في مكان عام وافحص مستندات الملكية والتوكيلات بعناية قبل أي دفع. في كل الدول: بلّغ بنكك والجهات المختصة فوراً عند أي احتيال.\n\nدور المنصة وحدود مسؤوليتها: المنصة وسيط إلكتروني لعرض الإعلانات وربط البائعين بالمشترين فقط، وليست طرفاً في أي عملية بيع أو شراء، ولا تستلم ثمن أي سلعة ولا تحتفظ به ولا تحوّله، ولا تقدّم خدمة دفع أو حجز أموال أو ضماناً للصفقات. تتم الصفقة والدفع والتسليم مباشرة بين الطرفين وعلى مسؤوليتهما وحدهما، ولا تتحمّل المنصة مسؤولية أي مبلغ يُحوَّل خارجها أو أي اتفاق يتم بين المستخدمين. لا تحوّل عربوناً أو رسوم شحن أو أي مبلغ لشخص لا تعرفه قبل معاينة السلعة واستلامها، وقابل الطرف الآخر في مكان عام وادفع عند المقابلة فقط.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@shaary.net',
         'title_en': 'Safety Centre',
-        'body_en': 'Your guide to avoiding scams when buying and selling: learn the common scam patterns, the rules for safe payment and meeting, and how to report any suspicious attempt.\n\nLast updated: 2026-12-10\n\nCommon scam patterns\nBeware of: a payment or delivery link outside the platform, a request to scan a QR code, a request for the verification code sent to you, a deposit or transfer before seeing the item, insistence on moving to WhatsApp from the first message, and a price far below market with pressure to pay quickly.\n\nNever send money in advance\nThe platform does not receive, hold, or reserve the price of items, and there is no payment or delivery service through links in chat. Never transfer a deposit, shipping fees, or any amount before inspecting and receiving the item, however tempting the offer looks.\n\nNever share your verification code\nThe platform, and any genuine buyer or seller, will never ask for your verification code (OTP), password, PIN, or CVV. Anyone asking for the code sent to you is trying to steal your account or money; stop the conversation and report immediately.\n\nLinks and QR codes\nDo not open payment, shipping, or account-confirmation links sent in chat, do not scan a QR code sent by the other party, and do not enter your bank details on a page that reached you through a conversation. Safe payment happens after inspection and handover, directly between the two parties.\n\nMeeting safely\nMeet the other party in a public, well-lit place at a suitable time, bring someone with you for large deals, inspect the item and its ownership documents before paying, and do not share your home address or precise location before agreeing the deal.\n\nHow to report a scam attempt\nUse the report button in the conversation, listing, or user profile, block the other party, and do not delete the conversation before reporting so the messages reach us as they are. You can also write to us from the Contact page, mentioning the listing and the conversation date.\n\nIf you sent money or shared a code\nContact your bank immediately to stop the transfer or card, change your account passwords, report to the competent authorities in your country, then notify us via the report button and Contact page so we can review the other account and restrict it if fraud is proven.\n\nNotes by country\nSaudi Arabia: verify the real-estate advertising licence where it applies and document vehicle and property ownership transfers through official channels. UAE, Kuwait, Qatar, Bahrain and Oman: verify the commercial or real-estate activity licence where it applies and document ownership transfers officially. Egypt: meet in a public place and carefully check ownership documents and powers of attorney before any payment. In every country: notify your bank and the competent authorities immediately in case of any fraud.\n\nRole of the platform and limits of its responsibility: the platform is an electronic intermediary that displays listings and connects sellers with buyers only. It is not a party to any sale or purchase, does not receive, hold, or transfer the price of any item, and provides no payment, escrow, or transaction-guarantee service. The deal, payment, and handover take place directly between the parties and at their sole responsibility; the platform is not responsible for any amount transferred outside it or any agreement made between users. Never transfer a deposit, shipping fees, or any amount to a stranger before inspecting and receiving the item; meet in a public place and pay only at the meeting.\n\nFor questions about this policy, write to us at: contact@alhraj.online',
+        'body_en': 'Your guide to avoiding scams when buying and selling: learn the common scam patterns, the rules for safe payment and meeting, and how to report any suspicious attempt.\n\nLast updated: 2026-12-10\n\nCommon scam patterns\nBeware of: a payment or delivery link outside the platform, a request to scan a QR code, a request for the verification code sent to you, a deposit or transfer before seeing the item, insistence on moving to WhatsApp from the first message, and a price far below market with pressure to pay quickly.\n\nNever send money in advance\nThe platform does not receive, hold, or reserve the price of items, and there is no payment or delivery service through links in chat. Never transfer a deposit, shipping fees, or any amount before inspecting and receiving the item, however tempting the offer looks.\n\nNever share your verification code\nThe platform, and any genuine buyer or seller, will never ask for your verification code (OTP), password, PIN, or CVV. Anyone asking for the code sent to you is trying to steal your account or money; stop the conversation and report immediately.\n\nLinks and QR codes\nDo not open payment, shipping, or account-confirmation links sent in chat, do not scan a QR code sent by the other party, and do not enter your bank details on a page that reached you through a conversation. Safe payment happens after inspection and handover, directly between the two parties.\n\nMeeting safely\nMeet the other party in a public, well-lit place at a suitable time, bring someone with you for large deals, inspect the item and its ownership documents before paying, and do not share your home address or precise location before agreeing the deal.\n\nHow to report a scam attempt\nUse the report button in the conversation, listing, or user profile, block the other party, and do not delete the conversation before reporting so the messages reach us as they are. You can also write to us from the Contact page, mentioning the listing and the conversation date.\n\nIf you sent money or shared a code\nContact your bank immediately to stop the transfer or card, change your account passwords, report to the competent authorities in your country, then notify us via the report button and Contact page so we can review the other account and restrict it if fraud is proven.\n\nNotes by country\nSaudi Arabia: verify the real-estate advertising licence where it applies and document vehicle and property ownership transfers through official channels. UAE, Kuwait, Qatar, Bahrain and Oman: verify the commercial or real-estate activity licence where it applies and document ownership transfers officially. Egypt: meet in a public place and carefully check ownership documents and powers of attorney before any payment. In every country: notify your bank and the competent authorities immediately in case of any fraud.\n\nRole of the platform and limits of its responsibility: the platform is an electronic intermediary that displays listings and connects sellers with buyers only. It is not a party to any sale or purchase, does not receive, hold, or transfer the price of any item, and provides no payment, escrow, or transaction-guarantee service. The deal, payment, and handover take place directly between the parties and at their sole responsibility; the platform is not responsible for any amount transferred outside it or any agreement made between users. Never transfer a deposit, shipping fees, or any amount to a stranger before inspecting and receiving the item; meet in a public place and pay only at the meeting.\n\nFor questions about this policy, write to us at: contact@shaary.net',
     },
     'about': {
-        'title': 'عن الحراج بلس',
-        'body': 'الحراج بلس هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.\n\nنهدف إلى ربط البائعين والمشترين في الخليج العربي عبر تجربة فاخرة وسلسة، مع ميزات حصرية مثل:\n• اقتراح السعر بالذكاء الاصطناعي\n• عارض صور احترافي وفيديو\n• شات مباشر بكل الوسائط\n• خرائط وإعلانات قريبة منك\n• 5+ لغات لخدمة كل المقيمين\nالإصدار 1.5 — 2026',
-        'title_en': 'About Haraj Plus',
-        'body_en': 'Haraj Plus is a modern Arab buying and selling platform for Gulf countries, powered by artificial intelligence to make the buying and selling process faster, smarter, and more secure.\n\nWe aim to connect sellers and buyers in the Arabian Gulf through a luxurious and seamless experience, with exclusive features such as:\n• AI price suggestion\n• Professional Photo and Video Viewer\n• Live chat with all media\n• Maps and ads near you\n• 5+ languages to serve all residents\nVersion 1.5 — 2026',
+        'title': 'عن شاري',
+        'body': 'شاري هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.\n\nنهدف إلى ربط البائعين والمشترين في الخليج العربي عبر تجربة فاخرة وسلسة، مع ميزات حصرية مثل:\n• اقتراح السعر بالذكاء الاصطناعي\n• عارض صور احترافي وفيديو\n• شات مباشر بكل الوسائط\n• خرائط وإعلانات قريبة منك\n• 5+ لغات لخدمة كل المقيمين\nالإصدار 1.5 — 2026',
+        'title_en': 'About Shaary',
+        'body_en': 'Shaary is a modern Arab buying and selling platform for Gulf countries, powered by artificial intelligence to make the buying and selling process faster, smarter, and more secure.\n\nWe aim to connect sellers and buyers in the Arabian Gulf through a luxurious and seamless experience, with exclusive features such as:\n• AI price suggestion\n• Professional Photo and Video Viewer\n• Live chat with all media\n• Maps and ads near you\n• 5+ languages to serve all residents\nVersion 1.5 — 2026',
     },
     'contact': {
         'title': 'تواصل معنا',
-        'body': 'للأعمال والإعلان وطلبات الشراكة:\n\n📧 contact@alhraj.online\n📧 support@alhraj.online\n🌐 الموقع: alhraj.online\n\n💬 آلية التواصل: نرد على رسائلكم خلال 24-48 ساعة.',
+        'body': 'للأعمال والإعلان وطلبات الشراكة:\n\n📧 contact@shaary.net\n📧 support@shaary.net\n🌐 الموقع: shaary.net\n\n💬 آلية التواصل: نرد على رسائلكم خلال 24-48 ساعة.',
         'title_en': 'Contact Us',
-        'body_en': 'For business, advertising and partnership requests:\n\n📧 contact@alhraj.online\n📧 support@alhraj.online\n🌐 Website: alhraj.online\n\n💬 We reply to your messages within 24-48 hours.',
+        'body_en': 'For business, advertising and partnership requests:\n\n📧 contact@shaary.net\n📧 support@shaary.net\n🌐 Website: shaary.net\n\n💬 We reply to your messages within 24-48 hours.',
     },
 }
 # --- END generated STATIC_PAGES ---
@@ -41410,7 +41410,7 @@ for _page in STATIC_PAGES.values():
     for _field in ("body", "body_en"):
         if isinstance(_page.get(_field), str):
             _page[_field] = _page[_field].replace(
-                "alhraj.online", _site_cfg.apex_host())
+                "shaary.net", _site_cfg.apex_host())
 
 
 @api.get("/static-pages/{slug}")
@@ -41472,7 +41472,7 @@ _LANG_NAMES = {
 def _build_assistant_prompt(lang_code: str) -> str:
     lang_name = _LANG_NAMES.get(lang_code, "Arabic (العربية)")
     return (
-        f"You are the assistant of 'Haraj Plus' (الحراج بلس) — the largest digital marketplace "
+        f"You are the assistant of 'Shaary' (شاري) — the largest digital marketplace "
         f"for the Arab Gulf and Egypt. You help users with: finding listings (cars, real estate, "
         f"electronics, jobs, services), tips for safe buying and selling, market price estimates, "
         f"how to post, flights, and auctions.\n\n"
@@ -41818,7 +41818,7 @@ async def geo_detect_country(request: Request, response: Response = None):
             r = await cli.get(
                 f"https://ip-api.com/json/{ip}",
                 params={"fields": "status,countryCode,country"},
-                headers={"User-Agent": "HarajPlus/1.0"},
+                headers={"User-Agent": "Shaary/1.0"},
             )
             data = r.json() if r.status_code == 200 else {}
         if (data.get("status") or "").lower() == "success":
@@ -41874,7 +41874,7 @@ async def geo_reverse(
                     "accept-language": lang,
                     "addressdetails": "1",
                 },
-                headers={"User-Agent": f"HarajPlus/1.0 ({_public_site_url()})"},
+                headers={"User-Agent": f"Shaary/1.0 ({_public_site_url()})"},
             )
             r.raise_for_status()
             data = r.json() or {}
@@ -42029,7 +42029,7 @@ async def rss_feed(country_code: Optional[str] = None,
         "</item>" for r in rows)
     body = ('<?xml version="1.0" encoding="UTF-8"?>'
             '<rss version="2.0"><channel>'
-            f"<title>الحراج بلس — أحدث الإعلانات ({cc})</title>"
+            f"<title>شاري — أحدث الإعلانات ({cc})</title>"
             f"<link>{site}</link>"
             "<description>أحدث الإعلانات المنشورة في دولتك</description>"
             f"{items}</channel></rss>")
@@ -42054,7 +42054,7 @@ async def atom_feed(country_code: Optional[str] = None,
         "</entry>" for r in rows)
     body = ('<?xml version="1.0" encoding="UTF-8"?>'
             '<feed xmlns="http://www.w3.org/2005/Atom">'
-            f"<title>الحراج بلس — أحدث الإعلانات ({cc})</title>"
+            f"<title>شاري — أحدث الإعلانات ({cc})</title>"
             f"<link href=\"{site}\"/><id>{site}/feed.atom</id>"
             f"{entries}</feed>")
     return Response(content=body, media_type="application/atom+xml",

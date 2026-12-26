@@ -10,7 +10,7 @@ import seo_surfaces as seo
 import server
 from fastapi.testclient import TestClient
 
-SITE = "https://www.alhraj.online"
+SITE = "https://www.shaary.net"
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
 
 

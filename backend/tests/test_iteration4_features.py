@@ -22,7 +22,7 @@ if not BASE_URL:
         pass
 assert BASE_URL, "REACT_APP_BACKEND_URL not set"
 
-ADMIN_EMAIL = "admin@harajplus.com"
+ADMIN_EMAIL = "admin@shaary.net"
 ADMIN_PASSWORD = "Admin@HarajPlus2026"
 RESEND_OWNER_EMAIL = "obaid08642@gmail.com"
 

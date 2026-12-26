@@ -60,7 +60,7 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Optional
 
-logger = logging.getLogger("haraj_plus.seller_events")
+logger = logging.getLogger("shaary.seller_events")
 
 DEFAULT_FLUSH_MS = 2000          # matches the ad-hoc buffer's 2 s
 DEFAULT_FLUSH_SIZE = 500         # events, matches the ad-hoc 500

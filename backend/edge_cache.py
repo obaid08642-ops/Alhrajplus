@@ -16,7 +16,7 @@ default), so this module owns the contract the rule relies on:
   Rule in docs/EDGE-CACHE-REDIS-COUNTERS-AR.md says so in as many
   words: never "ignore query string" on these routes, or an EG
   browse payload would be served to SA visitors.
-* Language isolation: card facts localise by ``X-Haraj-Language``,
+* Language isolation: card facts localise by ``X-Shaary-Language``,
   which Cloudflare's default cache key does NOT include (``Vary``
   is ignored except Accept-Encoding). Clients therefore also send
   ``lang`` as a query parameter on GETs (web+mobile interceptors)
@@ -45,7 +45,7 @@ import time
 from typing import Optional
 from urllib.parse import parse_qsl
 
-logger = logging.getLogger("haraj_plus.edge")
+logger = logging.getLogger("shaary.edge")
 
 # Public-read allowlist: (path regex, kind). Only these routes may
 # be promoted to shared edge caching when the handler set a plain
@@ -209,7 +209,8 @@ def edge_policy(*, method: str, path: str, query_string: str,
     authenticated = ("authorization" in request_headers
                      or bool(cookie_names & _AUTH_COOKIES))
     params = _query_params(query_string)
-    header_lang = str(request_headers.get("x-haraj-language")
+    header_lang = str(request_headers.get("x-shaary-language")
+                      or request_headers.get("x-haraj-language")
                       or "").strip().lower()
     query_lang = str(params.get("lang") or "").strip().lower()
     # Language variant not in the cache key and not the default:

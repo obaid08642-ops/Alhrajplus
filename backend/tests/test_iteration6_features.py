@@ -1,5 +1,5 @@
 """
-Iteration 6 - Haraj Plus
+Iteration 6 - Shaary
 Tests for:
  - Auth: reset-password (no 500), verify-email, resend-verification, register email_verified=false
  - Admin: notifications broadcast + AI suggest
@@ -15,7 +15,7 @@ import requests
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL").rstrip("/")
 API = f"{BASE_URL}/api"
 
-ADMIN_EMAIL = "admin@harajplus.com"
+ADMIN_EMAIL = "admin@shaary.net"
 ADMIN_PASSWORD = "Admin@HarajPlus2026"
 
 

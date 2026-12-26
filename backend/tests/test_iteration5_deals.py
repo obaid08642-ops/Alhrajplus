@@ -24,7 +24,7 @@ BASE_URL = (os.environ.get("REACT_APP_BACKEND_URL") or _read_frontend_env_url() 
 assert BASE_URL, "REACT_APP_BACKEND_URL must be configured"
 API = f"{BASE_URL}/api"
 
-ADMIN_EMAIL = "admin@harajplus.com"
+ADMIN_EMAIL = "admin@shaary.net"
 ADMIN_PASSWORD = "Admin@HarajPlus2026"
 
 

@@ -102,7 +102,7 @@ def test_csrf_asgi_cookie_origin():
         app, path="/api/listings", method="POST",
         headers=[(b"cookie", b"access_token=abc"),
                  (b"origin", b"https://evil.example"),
-                 (b"host", b"www.alhraj.online")])
+                 (b"host", b"www.shaary.net")])
     assert status == 403
     # Bearer-only (no cookie) unaffected; lookalike cookie name too.
     status, _h = _run_asgi(

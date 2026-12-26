@@ -60,7 +60,7 @@ from collections.abc import Mapping as _ABCMapping
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
-logger = logging.getLogger("haraj_plus.scale_foundation")
+logger = logging.getLogger("shaary.scale_foundation")
 
 # ------------------------------------------------- malformed-config guards
 # Env mappings, tier env dicts, queue policy / lane-cap overrides and

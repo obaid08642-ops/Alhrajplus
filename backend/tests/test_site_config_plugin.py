@@ -39,7 +39,7 @@ def test_one_env_var_moves_every_surface():
                 "indexnow_key_location_example", "privacy_url",
                 "terms_url", "support_url"):
         assert s[key].startswith(SITE), (key, s[key])
-        assert "alhraj.online" not in s[key]
+        assert "shaary.net" not in s[key]
     assert s["indexnow_host"] == "www.souqtest.example"
     assert s["support_email"] == "support@souqtest.example"
     assert s["contact_email"] == "contact@souqtest.example"
@@ -55,12 +55,12 @@ def test_seo_builders_follow_the_plug_in():
     site = cfg.site_url(TEST_ENV)
     robots = seo.default_robots_txt(site)
     assert f"Sitemap: {SITE}/sitemap.xml" in robots
-    assert "alhraj.online" not in robots
+    assert "shaary.net" not in robots
     llms = seo.llms_txt(site, [])
-    assert SITE in llms and "alhraj.online" not in llms
+    assert SITE in llms and "shaary.net" not in llms
     schema = json.dumps(seo.site_schema(site))
     assert f"{SITE}/#organization" in schema
-    assert "alhraj.online" not in schema
+    assert "shaary.net" not in schema
 
 
 def test_static_sync_tool_moves_static_surfaces():
@@ -72,7 +72,7 @@ def test_static_sync_tool_moves_static_surfaces():
     assert f'property="og:url" content="{SITE}/"' in index
     assert f'property="og:image" content="{SITE}/og-image.png"' in index
     assert f'"{SITE}/#organization"' in index
-    assert "alhraj.online" not in index
+    assert "shaary.net" not in index
     app = json.loads(tool.render_app_json(
         (ROOT / "mobile/app.json").read_text(encoding="utf-8"), TEST_ENV))
     assert app["expo"]["extra"]["siteUrl"] == SITE
@@ -85,7 +85,7 @@ def test_static_sync_tool_moves_static_surfaces():
     assert f"value: {SITE}" in render and "noreply@souqtest.example" in render
     cloud = tool.render_cloudbuild_yaml(
         (ROOT / "cloudbuild.yaml").read_text(encoding="utf-8"), TEST_ENV)
-    assert f"SITE_URL={SITE}" in cloud and "alhraj.online" not in cloud
+    assert f"SITE_URL={SITE}" in cloud and "shaary.net" not in cloud
     # Idempotent: rendering the rendered output changes nothing.
     assert tool.render_index_html(index, TEST_ENV) == index
     assert tool.render_app_json(json.dumps(app), TEST_ENV) == \
@@ -94,14 +94,14 @@ def test_static_sync_tool_moves_static_surfaces():
 
 def test_legacy_alias_and_fallback_are_documented_behaviour():
     assert cfg.site_url({}) == cfg.FALLBACK_SITE_URL
-    assert cfg.site_url({"FRONTEND_URL": "https://alhraj.online"}) == \
-        "https://www.alhraj.online"  # legacy apex redirects to www
+    assert cfg.site_url({"FRONTEND_URL": "https://shaary.net"}) == \
+        "https://www.shaary.net"  # legacy apex redirects to www
     assert cfg.site_url({"SITE_URL": "souqtest.example"}) == \
         "https://souqtest.example"  # apex kept as configured
     assert cfg.site_url({"SITE_URL": "not a url!!"}) == cfg.FALLBACK_SITE_URL
     # SITE_URL wins over the legacy alias.
     assert cfg.site_url({"SITE_URL": SITE,
-                         "FRONTEND_URL": "https://www.alhraj.online"}) == SITE
+                         "FRONTEND_URL": "https://www.shaary.net"}) == SITE
     # Unconfigured OAuth/email callbacks keep the request host.
     assert cfg.site_url_or("https://api.example", {}) == "https://api.example"
     assert cfg.site_url_or("https://api.example", TEST_ENV) == SITE
@@ -160,7 +160,7 @@ def test_no_hardcoded_domain_outside_documented_fallbacks():
                 continue
             text = path.read_text(encoding="utf-8", errors="ignore")
             for i, line in enumerate(text.splitlines(), 1):
-                if "alhraj.online" not in line:
+                if "shaary.net" not in line:
                     continue
                 # Seeded STATIC_PAGES bodies in server.py are rewritten
                 # to the configured apex host at import (see plug-in
@@ -170,7 +170,7 @@ def test_no_hardcoded_domain_outside_documented_fallbacks():
                         "'body" in line or "contact@" in line
                         or "support@" in line or "الموقع" in line
                         or "Website:" in line or "CONTACT_AR" in line
-                        or '"alhraj.online"' in line):
+                        or '"shaary.net"' in line):
                     continue
                 if rel == "tools/smoke_local.py":
                     continue  # test harness Origin header

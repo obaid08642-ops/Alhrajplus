@@ -133,21 +133,21 @@ def test_indexing_layers_fail_closed_without_keys():
     assert seo.indexing_layers_status(env)["bing_submit_url_batch"][
         "configured"] is False
     for coro in (
-            seo.submit_bing_batch(["https://www.alhraj.online/listing/x"],
-                                  "www.alhraj.online", env=env),
+            seo.submit_bing_batch(["https://www.shaary.net/listing/x"],
+                                  "www.shaary.net", env=env),
             seo.submit_yandex_recrawl(
-                ["https://www.alhraj.online/listing/x"],
-                "www.alhraj.online", env=env),
+                ["https://www.shaary.net/listing/x"],
+                "www.shaary.net", env=env),
             seo.submit_google_job_urls(
-                ["https://www.alhraj.online/listing/x"],
-                "www.alhraj.online", env=env)):
+                ["https://www.shaary.net/listing/x"],
+                "www.shaary.net", env=env)):
         out = asyncio.run(coro)
         assert out["status"] == "disabled" and out["submitted"] == 0
 
 
 def test_google_indexing_refuses_non_listing_urls():
     out = asyncio.run(seo.submit_google_job_urls(
-        ["https://www.alhraj.online/about"], "www.alhraj.online",
+        ["https://www.shaary.net/about"], "www.shaary.net",
         env={}, token="t"))
     assert out["status"] == "skipped"
 

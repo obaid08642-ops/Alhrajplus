@@ -129,7 +129,7 @@ def health_payload(status: str, *, uptime_s: Optional[float] = None,
                    checks: Optional[dict] = None,
                    env: Optional[Mapping[str, str]] = None) -> dict:
     """Structured health body; legacy keys (status/checks) preserved."""
-    payload = {"status": status, "service": "haraj-plus-backend",
+    payload = {"status": status, "service": "shaary-backend",
                "version": build_version(env), "time": utc_now_iso()}
     if uptime_s is not None and not isinstance(uptime_s, bool):
         try:

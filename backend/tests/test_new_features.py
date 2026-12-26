@@ -1,5 +1,5 @@
 """
-Haraj Plus - Tests for new features in iteration 2:
+Shaary - Tests for new features in iteration 2:
 - Forgot password (dev_reset_link path when RESEND_API_KEY empty)
 - Google OAuth endpoint validation
 - Auctions live bidding endpoints
@@ -196,7 +196,7 @@ class TestAuctions:
 class TestRegression:
     def test_login_admin_still_works(self):
         r = requests.post(f"{API}/auth/login", json={
-            "email": "admin@harajplus.com",
+            "email": "admin@shaary.net",
             "password": "Admin@HarajPlus2026",
         })
         assert r.status_code == 200

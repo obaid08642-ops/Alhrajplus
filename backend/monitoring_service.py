@@ -108,7 +108,7 @@ async def monitor_http_check(client: httpx.AsyncClient, name: str, url: str, req
         return {"name": safe_name, "ok": False, "warning": False, "status_code": None, "latency_ms": None, "detail": "invalid url"}
     started = time.perf_counter()
     try:
-        response = await client.get(url, headers={"User-Agent": "HarajPlus-Monitor/1.0"})
+        response = await client.get(url, headers={"User-Agent": "Shaary-Monitor/1.0"})
         latency_ms = round((time.perf_counter() - started) * 1000, 1)
         status_code = response.status_code if isinstance(response.status_code, int) and not isinstance(response.status_code, bool) else None
         body = response.text if isinstance(response.text, str) else ""
@@ -260,7 +260,7 @@ async def record_monitoring_result(db, result: dict, notify: bool = True, *, res
     api_key = resend_api_key.strip() if isinstance(resend_api_key, str) else ""
     sender = sender_email.strip() if isinstance(sender_email, str) else ""
     if (should_alert or should_recover) and api_key and sender and recipient:
-        subject = "🚨 تنبيه مراقبة الحراج بلس" if should_alert else "✅ عادت خدمات الحراج بلس للعمل"
+        subject = "🚨 تنبيه مراقبة شاري" if should_alert else "✅ عادت خدمات شاري للعمل"
         rows = "".join(f"<li><strong>{html_escape(check['name'])}</strong>: {html_escape(str(check['detail']))}</li>" for check in result["checks"] if not check["ok"] or check.get("warning")) or "<li>جميع الفحوص سليمة.</li>"
         try:
             await asyncio.to_thread(resend.Emails.send, {

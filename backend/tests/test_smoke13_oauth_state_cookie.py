@@ -128,7 +128,7 @@ def test_google_start_mobile_no_cookie_no_binding(fake_db, monkeypatch):
                         "https://backend.example/api/auth/google/callback")
     resp = Response()
     out = run(server.google_oauth_start(
-        req(), resp, mobile_redirect="harajplus://auth/callback"))
+        req(), resp, mobile_redirect="shaary://auth/callback"))
     assert out["state"]
     assert "set-cookie" not in resp.headers
     assert "browser_binding_hash" not in fake_db.google_oauth_states.docs[0]
@@ -231,11 +231,11 @@ def test_google_callback_mobile_row_exempt_from_cookie(
     monkeypatch.setattr(server, "GOOGLE_CLIENT_ID", "")
     monkeypatch.setattr(server, "GOOGLE_CLIENT_SECRET", "")
     fake_db.google_oauth_states.docs.append(
-        legacy_state(mobile_redirect="harajplus://auth/callback"))
+        legacy_state(mobile_redirect="shaary://auth/callback"))
     resp = run(server.google_oauth_callback(req(), code="c", state="st-1"))
     # Smoke16-A: mobile errors route to the deep link + state echo.
     assert resp.headers["location"].startswith(
-        "harajplus://auth/callback?error=server_misconfigured")
+        "shaary://auth/callback?error=server_misconfigured")
     assert "state=st-1" in resp.headers["location"]
     assert len(fake_db.google_oauth_states.docs) == 1
 
@@ -339,7 +339,7 @@ def test_snap_post_callback_wrong_binder_rejected(fake_db, monkeypatch):
 def test_verify_helper_mobile_exempt_and_web_bound(fake_db):
     coll = FakeCollection([
         bound_state("web"), legacy_state(
-            "mob", mobile_redirect="harajplus://auth/callback")])
+            "mob", mobile_redirect="shaary://auth/callback")])
     rec, expired, failed = run(server._verify_and_claim_oauth_state(
         coll, "google", "web", req()))
     assert rec is None and failed is True and len(coll.docs) == 2

@@ -348,7 +348,7 @@ def _x_state(fake, state="st-x", mobile=True):
     doc = {"state": state, "code_verifier": "v",
            "expires_at": NOW + timedelta(minutes=10)}
     if mobile:
-        doc["mobile_redirect"] = "harajplus://auth/callback"
+        doc["mobile_redirect"] = "shaary://auth/callback"
     else:
         doc["browser_binding_hash"] = server._oauth_binding_hash("b-x")
     fake.x_oauth_states.docs.append(doc)

@@ -137,14 +137,14 @@ def test_google_callback_expired_state_rejected(fake_db):
 
 def test_x_mobile_callback_expired_state_rejected(fake_db):
     fake_db.x_oauth_states.docs.append(
-        expired_state(mobile_redirect="harajplus://auth/callback"))
+        expired_state(mobile_redirect="shaary://auth/callback"))
     resp = run(server.x_oauth_callback_mobile(req(), code="c", state="st-1"))
     assert resp.headers["location"].endswith("error=invalid_state")
 
 
 def test_snap_callback_expired_state_rejected(fake_db):
     fake_db.snap_oauth_states.docs.append(
-        expired_state(mobile_redirect="harajplus://auth/callback"))
+        expired_state(mobile_redirect="shaary://auth/callback"))
     resp = run(server.snap_oauth_callback_get(req(), code="c", state="st-1"))
     assert "error=invalid_state" in resp.headers["location"]
     assert "access_token" not in resp.headers["location"]
@@ -186,7 +186,7 @@ def test_x_mobile_error_injection_sanitized(fake_db):
         req(), code="", state="st-1", error="x&access_token=stolen"))
     loc = resp.headers["location"]
     assert "access_token" not in loc and "error=invalid_state" in loc
-    assert "harajplus://" not in loc
+    assert "shaary://" not in loc
     assert len(fake_db.x_oauth_states.docs) == 1
 
 

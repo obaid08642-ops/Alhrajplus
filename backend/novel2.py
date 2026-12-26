@@ -110,7 +110,7 @@ def receipt_qr_payload(receipt_id: str, code: str) -> str:
     """What the QR encodes. The code inside is the secret; the
     payload alone (without an authenticated counterparty session
     confirming the same terms) confirms nothing."""
-    return f"alhrajplus://deal-receipt/{receipt_id}?code={code}"
+    return f"shaary://deal-receipt/{receipt_id}?code={code}"
 
 
 def receipt_terms_match(row: dict, final_price, condition) -> bool:

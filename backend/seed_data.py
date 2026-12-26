@@ -1,5 +1,5 @@
 """
-الحراج بلس - Seed Data
+شاري - Seed Data
 الفئات الكاملة + المدن + الإعدادات الافتراضية
 """
 
@@ -190,9 +190,9 @@ DEFAULT_THEME = {
     "font_arabic_body": "Tajawal",
     "font_latin_heading": "Outfit",
     "font_latin_body": "Plus Jakarta Sans",
-    "logo_text": "الحراج",
-    "logo_suffix": "بلس",
-    "site_name": "الحراج بلس",
+    "logo_text": "شاري",
+    "logo_suffix": ".net",
+    "site_name": "شاري",
     "tagline_ar": "بيع و اشتري | جديد أو مستعمل",
     "tagline_en": "Buy & Sell | New or Used",
 }
