@@ -7,7 +7,7 @@ describe("notificationUrl", () => {
     [{ type: "auction", data: { listing_id: "l2" } }, "/auctions?openBidFor=l2"],
     [{ type: "search_alert", data: { query: "iphone" } }, "/search?q=iphone"],
     [{ type: "story", data: { url: "/reels" } }, "/reels"],
-    [{ type: "listing_approved", data: { payload: { url: "https://alhraj.online/listing/l3" } } }, "/listing/l3"],
+    [{ type: "listing_approved", data: { payload: { url: "https://shaary.net/listing/l3" } } }, "/listing/l3"],
   ])("maps %o to %s", (notification, expected) => {
     expect(notificationUrl(notification)).toBe(expected);
   });

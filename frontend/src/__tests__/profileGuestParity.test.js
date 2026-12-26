@@ -7,7 +7,7 @@ import translations from "../auto_translations.json";
 describe("profile guest i18n parity", () => {
   test("guest welcome strings translated in every locale", () => {
     const keys = [
-      "مرحباً بك في الحراج بلس", // i18n-data: translation key under test
+      "مرحباً بك في شاري", // i18n-data: translation key under test
       "سجّل دخولك لإدارة إعلاناتك ومحفظتك", // i18n-data: translation key under test
       "تسجيل الدخول", // i18n-data: translation key under test
       "حساب جديد", // i18n-data: translation key under test

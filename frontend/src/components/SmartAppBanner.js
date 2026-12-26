@@ -57,7 +57,7 @@ export default function SmartAppBanner() {
     useEffect(() => {
         const ua = navigator.userAgent || "";
         // Hide inside the actual native app (Expo ships a UA token).
-        if (/HarajPlusApp|Expo/i.test(ua)) return;
+        if (/ShaaryApp|Expo/i.test(ua)) return;
         setPlatform(detectPlatform());
         let dismissedRaw = "";
         try { dismissedRaw = localStorage.getItem(STORAGE_KEY) || ""; } catch (_) { /* blocked storage: show banner */ }
@@ -81,7 +81,7 @@ export default function SmartAppBanner() {
         e?.stopPropagation();
         const storeUrl = safeStoreUrl(storeUrlFor(platform));
         const path = window.location.pathname + window.location.search;
-        const deepLink = `harajplus:/${path}`;
+        const deepLink = `shaary:/${path}`;
         const start = Date.now();
         // eslint-disable-next-line no-undef
         window.location.href = deepLink;
@@ -115,7 +115,7 @@ export default function SmartAppBanner() {
                     <Smartphone aria-hidden="true" className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                    <div className="font-arabic font-bold text-[12px] sm:text-sm truncate">{tr("تطبيق الحراج بلس — أسرع وأفضل 🚀")}</div>
+                    <div className="font-arabic font-bold text-[12px] sm:text-sm truncate">{tr("تطبيق شاري — أسرع وأفضل 🚀")}</div>
                     <div className="font-arabic-body text-[10px] sm:text-xs text-white/85 truncate">{tr("إشعارات فورية، بحث أسرع، وتجربة متكاملة على جوالك")}</div>
                 </div>
                 <button onClick={openApp} data-testid="app-banner-open" className="shrink-0 min-h-12 bg-white text-[#1F7BBF] font-bold text-[11px] sm:text-xs rounded-full px-4 py-1.5 flex items-center gap-1.5 hover:scale-105 transition-transform shadow">

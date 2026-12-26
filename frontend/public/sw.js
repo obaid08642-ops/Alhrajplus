@@ -1,4 +1,4 @@
-/* الحراج بلس — Service Worker (Web Push)
+/* شاري — Service Worker (Web Push)
  * Handles incoming push events while the page is closed/backgrounded and
  * routes notification clicks to the appropriate deep link.
  */
@@ -10,9 +10,9 @@ self.addEventListener("push", (event) => {
     try {
         payload = event.data ? event.data.json() : {};
     } catch (_) {
-        payload = { title: "الحراج بلس", body: event.data ? event.data.text() : "" };
+        payload = { title: "شاري", body: event.data ? event.data.text() : "" };
     }
-    const title = payload.title || "الحراج بلس";
+    const title = payload.title || "شاري";
     const richImage = payload.image || payload.data?.image || null;
     const lang = payload.data?.language || payload.language || "ar";
     const rtl = ["ar", "ur"].includes(lang);
@@ -29,7 +29,7 @@ self.addEventListener("push", (event) => {
         data: { ...(payload.data || {}), url: payload.url || payload.data?.url || "/", image: richImage },
         // Native vibration pattern — Android only (iOS Safari ignores).
         vibrate: payload.data?.type === "new_message" ? [80, 40, 80] : [40, 20, 40],
-        tag: `${payload.data?.type || "haraj-plus"}:${tagKey}`,
+        tag: `${payload.data?.type || "shaary"}:${tagKey}`,
         renotify: true,
         requireInteraction: payload.data?.type === "incoming_call",
     };

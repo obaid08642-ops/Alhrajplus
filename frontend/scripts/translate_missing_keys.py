@@ -7,7 +7,7 @@ from openai import OpenAI
 ROOT = Path(__file__).resolve().parents[1] / "src"
 AUTO_PATH = ROOT / "auto_translations.json"
 CONTEXT_PATH = ROOT / "contexts" / "I18nContext.js"
-PROGRESS_PATH = Path("/tmp/alhrajplus_translation_progress.json")
+PROGRESS_PATH = Path("/tmp/shaary_translation_progress.json")
 
 langs = ["en", "ur", "hi", "bn", "fr"]
 auto = json.loads(AUTO_PATH.read_text(encoding="utf-8"))

@@ -322,21 +322,21 @@ api.interceptors.request.use((config) => {
         if (cc && !hasParam(config, "country_code") && !hasParam(config, "country")) {
             setParam(config, "country_code", cc);
         }
-        const existingLang = retryHeaderValue(config.headers, "X-Haraj-Language");
+        const existingLang = retryHeaderValue(config.headers, "X-Shaary-Language");
         const language = typeof existingLang === "string"
             && /^[A-Za-z]{2}(-[A-Za-z]{2})?$/.test(existingLang.trim())
             ? existingLang.trim() : preferredLanguage();
-        if (existingLang !== language) setHeader(config, "X-Haraj-Language", language);
+        if (existingLang !== language) setHeader(config, "X-Shaary-Language", language);
         // Phase B edge cache: language must be in the URL (the CDN
         // cache key), not only in a header Cloudflare does not key on
         // -- same law as country_code above. GETs only, never clobber.
         const method = typeof config.method === "string" ? config.method.trim().toLowerCase() : "get";
         if (method === "get") setParam(config, "lang", language);
-        if (!retryHeaderValue(config.headers, "X-Haraj-Client")) {
-            setHeader(config, "X-Haraj-Client", CLIENT_PLATFORM);
+        if (!retryHeaderValue(config.headers, "X-Shaary-Client")) {
+            setHeader(config, "X-Shaary-Client", CLIENT_PLATFORM);
         }
-        if (!retryHeaderValue(config.headers, "X-Haraj-Contract-Version")) {
-            setHeader(config, "X-Haraj-Contract-Version", CLIENT_CONTRACT_VERSION);
+        if (!retryHeaderValue(config.headers, "X-Shaary-Contract-Version")) {
+            setHeader(config, "X-Shaary-Contract-Version", CLIENT_CONTRACT_VERSION);
         }
     } catch (_) { /* a storage/header hiccup must never kill the request */ }
     return config;

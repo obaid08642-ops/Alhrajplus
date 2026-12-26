@@ -71,7 +71,7 @@ export default function AdsPanel() {
         setShowForm(true);
     };
     const useTripBanner = () => {
-        setForm({ ...form, ad_type: "iframe", iframe_url: "https://www.trip.com/partners/ad/DB16696577?Allianceid=8199633&SID=309959147&trip_sub1=alhraj", iframe_width: 300, iframe_height: 250, title: form.title || "Trip.com - حجز طيران وفنادق" }); // i18n-data: stored ad title default
+        setForm({ ...form, ad_type: "iframe", iframe_url: "https://www.trip.com/partners/ad/DB16696577?Allianceid=8199633&SID=309959147&trip_sub1=shaary", iframe_width: 300, iframe_height: 250, title: form.title || "Trip.com - حجز طيران وفنادق" }); // i18n-data: stored ad title default
     };
     const remove = async (id) => {
         const safe = safeId(id);

@@ -7,7 +7,7 @@
 // deterministic; production must set it (see
 // docs/DOMAIN-MIGRATION-AR.md). Static files that cannot read env
 // (public/index.html) are rewritten by tools/sync_site_domain.py.
-export const FALLBACK_SITE_URL = "https://www.alhraj.online";
+export const FALLBACK_SITE_URL = "https://www.shaary.net";
 
 const MAX_ORIGIN_CHARS = 2048;
 const MAX_PATH_CHARS = 8192;
@@ -37,7 +37,7 @@ function normalizeOrigin(raw) {
     let host = parsed.hostname.toLowerCase().replace(/\.$/, "");
     if (!validHostname(host)) return "";
     // Legacy apex redirects to www; canonicals must name www.
-    if (host === "alhraj.online") host = "www.alhraj.online";
+    if (host === "shaary.net") host = "www.shaary.net";
     const port = parsed.port ? `:${parsed.port}` : "";
     return `${parsed.protocol}//${host}${port}`;
   } catch (_) {
@@ -67,8 +67,8 @@ const IS_IP_HOST = SITE_HOST.includes(":")
   || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(SITE_HOST);
 export const OWN_HOSTS = Object.freeze([
   ...new Set(IS_IP_HOST
-    ? [SITE_HOST, "alhraj.online", "www.alhraj.online"]
-    : [SITE_HOST, APEX_HOST, `www.${APEX_HOST}`, "alhraj.online", "www.alhraj.online"]),
+    ? [SITE_HOST, "shaary.net", "www.shaary.net", "alhraj.online", "www.alhraj.online"]
+    : [SITE_HOST, APEX_HOST, `www.${APEX_HOST}`, "shaary.net", "www.shaary.net", "alhraj.online", "www.alhraj.online"]),
 ]);
 
 function safeEmail(raw, fallback) {

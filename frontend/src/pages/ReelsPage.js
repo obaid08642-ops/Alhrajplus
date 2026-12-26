@@ -184,7 +184,7 @@ export default function ReelsPage() {
         const url = `${window.location.origin}/listing/${encodeURIComponent(id)}`;
         try {
             if (navigator.share) {
-                await navigator.share({ title, text: `${title} - ${tr("الحراج بلس")}`, url });
+                await navigator.share({ title, text: `${title} - ${tr("شاري")}`, url });
             } else {
                 await navigator.clipboard.writeText(url);
                 toast.success(tr("✅ تم نسخ رابط الإعلان"));

@@ -299,7 +299,7 @@ export default function GuidePage() {
                             <time dateTime={data.updated}>
                                 {data.updated}
                             </time>
-                            {" · الحراج بلس" /* i18n-data: brand byline, Arabic edition */}
+                            {" · شاري" /* i18n-data: brand byline, Arabic edition */}
                         </p>
                         <p className="mt-3 font-arabic-body text-sm sm:text-base text-[var(--text)]">
                             {data.description_ar}

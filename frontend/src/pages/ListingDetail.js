@@ -522,7 +522,7 @@ export default function ListingDetail() {
         try {
             if (!await confirmDialog(tr("هل تم بيع المنتج فعلاً؟ سيتم إخفاء الإعلان من القائمة العامة."))) return;
             await api.post(`/listings/${listing.id}/mark-sold`);
-            toast.success(tr("✅ تم تحديد الإعلان كمباع. شكراً لاستخدامك الحراج بلس!"));
+            toast.success(tr("✅ تم تحديد الإعلان كمباع. شكراً لاستخدامك شاري!"));
             nav("/profile");
         } catch (e) {
             toast.error(errorDetail(e, tr("تعذر التحديث")));
@@ -868,7 +868,7 @@ export default function ListingDetail() {
                                     const { data } = await api.post(`/listings/${listing.id}/shares`, { client_share_id: clientShareId, channel: typeof navigator !== "undefined" && navigator.share ? "native" : "copy" });
                                     const sharedUrl = safeUrl(isObj(data) ? data.url : ""); if (sharedUrl && origin) { const parsed = new URL(sharedUrl, origin); if (parsed.origin === origin) url = parsed.href; }
                                 } catch (_) { /* Guests keep a normal public link; no reward is claimed. */ }
-                                const shareData = { title: listing.title, text: `${listing.title} - الحراج بلس`, url };
+                                const shareData = { title: listing.title, text: `${listing.title} - ${tr("شاري")}`, url };
                                 try {
                                     if (typeof navigator !== "undefined" && navigator.share) {
                                         await navigator.share(shareData);

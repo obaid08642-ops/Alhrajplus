@@ -3,7 +3,7 @@ import { Helmet } from "react-helmet-async";
 import { SITE_URL as SITE } from "@/lib/siteConfig"; // single domain plug-in (REACT_APP_SITE_URL)
 import { currencyCodeFor, currencyLabelFor } from "../lib/currency";
 export { NoIndexSEO } from "./NoIndexSEO"; // split out: App.js entry must not pull ListingSEO/PageSEO
-const BRAND = "الحراج بلس"; // i18n-data: brand name in SEO metadata
+const BRAND = "شاري"; // i18n-data: brand name in SEO metadata
 const LANG_LOCALE = { ar: "ar_SA", en: "en_US", hi: "hi_IN", ur: "ur_PK", bn: "bn_BD", fr: "fr_FR" };
 const SUPPORTED_COUNTRIES = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"];
 

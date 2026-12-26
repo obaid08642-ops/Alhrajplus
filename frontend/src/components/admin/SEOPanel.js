@@ -25,7 +25,7 @@ export default function SEOPanel() {
     useEffect(() => {
         let live = true;
         api.get("/admin/seo").then(({ data }) => { if (live && !dirtyRef.current) setSeo(normSeo(data)); }).catch(() => { if (live && !dirtyRef.current) setSeo({
-            site_title: "الحراج بلس | بيع و اشتري", // i18n-data: stored site content default, admin-editable
+            site_title: "شاري | بيع و اشتري", // i18n-data: stored site content default, admin-editable
             site_description: "أكبر سوق رقمي للخليج العربي", // i18n-data: stored site content default, admin-editable
             meta_keywords: "حراج, بيع, شراء, السعودية, الخليج", // i18n-data: stored site content default, admin-editable
             og_image: "/logo-haraj-512.png",

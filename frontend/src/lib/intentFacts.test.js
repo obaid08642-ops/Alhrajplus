@@ -74,8 +74,8 @@ test("landingFromEndpoint normalizes gate/capsule/alternates/siblings", () => {
         labels: { heading: "سيارات Toyota Camry للبيع في السعودية" }, // i18n-data: endpoint fixture payload
         available_languages: ["ar-SA", "ar-EG"],
         alternates: [
-            { hreflang: "ar-SA", url: "https://www.alhraj.online/model/cars/toyota/camry?country_code=SA" },
-            { hreflang: "ar-EG", url: "https://www.alhraj.online/model/cars/toyota/camry?country_code=EG" },
+            { hreflang: "ar-SA", url: "https://www.shaary.net/model/cars/toyota/camry?country_code=SA" },
+            { hreflang: "ar-EG", url: "https://www.shaary.net/model/cars/toyota/camry?country_code=EG" },
         ],
         siblings: {
             cities: [{ label: "الرياض", path: "/city/sa-ruh/model/cars/toyota/camry" }], // i18n-data: endpoint fixture payload

@@ -243,7 +243,7 @@ export default function FlightsPage() {
         const enc = encodeURIComponent;
         // YYYY-MM-DD format for Wego/Kayak
         return {
-            skyscanner: `https://www.skyscanner.net/transport/flights/${enc(cleanFrom.toLowerCase())}/${enc(cleanTo.toLowerCase())}/${dDay}${cleanTripType === "round" && rDay ? `/${rDay}` : ""}/?adults=${cleanPax}&currency=${enc(flightCurrency)}&utm_source=harajplus`,
+            skyscanner: `https://www.skyscanner.net/transport/flights/${enc(cleanFrom.toLowerCase())}/${enc(cleanTo.toLowerCase())}/${dDay}${cleanTripType === "round" && rDay ? `/${rDay}` : ""}/?adults=${cleanPax}&currency=${enc(flightCurrency)}&utm_source=shaary`,
             wego: `https://www.wego.com/flights/searches/${enc(cleanFrom)}-${enc(cleanTo)}${cleanTripType === "round" && cleanReturnDate ? `-${cleanReturnDate}` : ""}-${cleanDate}/economy/${cleanPax}adults`,
             kayak: `https://www.kayak.com/flights/${enc(cleanFrom)}-${enc(cleanTo)}/${cleanDate}${cleanTripType === "round" && cleanReturnDate ? `/${cleanReturnDate}` : ""}/${cleanPax}adults?currency=${enc(flightCurrency)}`,
             googleFlights: `https://www.google.com/travel/flights?q=Flights%20to%20${enc(cleanTo)}%20from%20${enc(cleanFrom)}%20on%20${cleanDate}${cleanTripType === "round" && cleanReturnDate ? `%20returning%20${cleanReturnDate}` : ""}`,
@@ -284,12 +284,12 @@ export default function FlightsPage() {
 
     // Trip.com affiliate link (replace from your dashboard if needed)
     const TRIP_AFFILIATE = "https://www.trip.com/t/AYKu00NZbU2";
-    const TRIP_SEARCHBOX_URL = "https://www.trip.com/partners/ad/S16696136?Allianceid=8199633&SID=309959147&trip_sub1=alhraj";
+    const TRIP_SEARCHBOX_URL = "https://www.trip.com/partners/ad/S16696136?Allianceid=8199633&SID=309959147&trip_sub1=shaary";
 
     const buildLinksWithTrip = () => {
         const base = buildLinks();
         // Build trip.com deep link with our affiliate (fallback to standard search)
-        const tripDeep = `https://www.trip.com/flights/showfarefirst?dcity=${encodeURIComponent(cleanFrom)}&acity=${encodeURIComponent(cleanTo)}&ddate=${cleanDate}${cleanTripType === "round" && cleanReturnDate ? `&rdate=${cleanReturnDate}` : ""}&triptype=${cleanTripType === "round" ? "rt" : "ow"}&class=y&quantity=${cleanPax}&Allianceid=8199633&SID=309959147&trip_sub1=alhraj`;
+        const tripDeep = `https://www.trip.com/flights/showfarefirst?dcity=${encodeURIComponent(cleanFrom)}&acity=${encodeURIComponent(cleanTo)}&ddate=${cleanDate}${cleanTripType === "round" && cleanReturnDate ? `&rdate=${cleanReturnDate}` : ""}&triptype=${cleanTripType === "round" ? "rt" : "ow"}&class=y&quantity=${cleanPax}&Allianceid=8199633&SID=309959147&trip_sub1=shaary`;
         return { ...base, trip: tripDeep };
     };
     const searchTrip = (provider) => {
@@ -399,7 +399,7 @@ export default function FlightsPage() {
                 </div>
 
                 <p className="text-[10px] text-[var(--text-muted)] font-arabic-body text-center pt-2 border-t border-[var(--border)]">
-                    {tr("الحراج بلس وسيط فقط • النتائج والأسعار من المحركات أعلاه مباشرة • أكثر من 1,200 شركة طيران")}
+                    {tr("شاري وسيط فقط • النتائج والأسعار من المحركات أعلاه مباشرة • أكثر من 1,200 شركة طيران")}
                 </p>
             </div>
         </div>

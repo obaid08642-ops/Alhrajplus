@@ -311,8 +311,8 @@ export function LoginPage() {
                     <LangButton />
                 </div>
                 <div className="flex items-baseline gap-1.5 justify-center mb-2 select-none">
-                    <span className="font-arabic font-black text-3xl tracking-tight text-[var(--secondary)] dark:text-white">{tr("الحراج")}</span>
-                    <span className="font-arabic font-bold text-base text-[var(--primary)]">{tr("بلس")}</span>
+                    <span className="font-arabic font-black text-3xl tracking-tight text-[var(--secondary)] dark:text-white">{tr("شاري")}</span>
+                    <span className="font-arabic font-bold text-base text-[var(--primary)]">{".net"}</span>
                 </div>
                 <h1 className="font-arabic font-bold text-xl text-center text-[var(--text)] mb-1">{t("login")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("مرحباً بعودتك 👋")}</p>
@@ -439,8 +439,8 @@ export function RegisterPage() {
                     <LangButton />
                 </div>
                 <div className="flex items-baseline gap-1.5 justify-center mb-2 select-none">
-                    <span className="font-arabic font-black text-3xl tracking-tight text-[var(--secondary)] dark:text-white">{tr("الحراج")}</span>
-                    <span className="font-arabic font-bold text-base text-[var(--primary)]">{tr("بلس")}</span>
+                    <span className="font-arabic font-black text-3xl tracking-tight text-[var(--secondary)] dark:text-white">{tr("شاري")}</span>
+                    <span className="font-arabic font-bold text-base text-[var(--primary)]">{".net"}</span>
                 </div>
                 <h1 className="font-arabic font-bold text-xl text-center text-[var(--text)] mb-1">{t("register")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("انضم لمجتمع الخليج 🇸🇦🇦🇪🇰🇼🇶🇦🇧🇭🇴🇲")} 🇪🇬</p>
