@@ -7,10 +7,10 @@ import translations from "../auto_translations.json";
 describe("profile guest i18n parity", () => {
   test("guest welcome strings translated in every locale", () => {
     const keys = [
-      "مرحباً بك في الحراج بلس",
-      "سجّل دخولك لإدارة إعلاناتك ومحفظتك",
-      "تسجيل الدخول",
-      "حساب جديد",
+      "مرحباً بك في الحراج بلس", // i18n-data: translation key under test
+      "سجّل دخولك لإدارة إعلاناتك ومحفظتك", // i18n-data: translation key under test
+      "تسجيل الدخول", // i18n-data: translation key under test
+      "حساب جديد", // i18n-data: translation key under test
     ];
     ["en", "ur", "hi", "bn", "fr"].forEach((locale) => {
       keys.forEach((key) => {
