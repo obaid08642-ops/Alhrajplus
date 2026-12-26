@@ -1,8 +1,8 @@
 {
-  "name": "alhrajplus-workers",
+  "name": "shaary-workers",
   "version": "0.1.0",
   "private": true,
-  "description": "Alhrajplus Cloudflare Workers backend (Phase 0 skeleton). Zero runtime dependencies; devDependencies are typecheck-only.",
+  "description": "Shaary Cloudflare Workers backend (Phase 0 skeleton). Zero runtime dependencies; devDependencies are typecheck-only.",
   "type": "module",
   "engines": {
     "node": ">=22"

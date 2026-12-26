@@ -1,4 +1,4 @@
-// Fail-closed environment validation — Alhrajplus paid scale (direct classifieds only).
+// Fail-closed environment validation — Shaary paid scale (direct classifieds only).
 // Call at Worker startup / first request. Missing or placeholder config THROWS;
 // a feature flag switched on without its secrets THROWS (feature never half-works).
 // No secret VALUES are ever included in error messages.
@@ -33,7 +33,7 @@ export function validateEnv(env) {
     if (!env[`DB_SEARCH_${cc}`]) problems.push(`missing binding DB_SEARCH_${cc}`);
   }
   // Staging must never point at production URLs (and vice versa the name must be explicit).
-  if (env.APP_ENV === "staging" && /^(https?:\/\/)?(www\.)?alhrajplus\./i.test(String(env.PUBLIC_BASE_URL || "")))
+  if (env.APP_ENV === "staging" && /^(https?:\/\/)?(www\.)?shaary\./i.test(String(env.PUBLIC_BASE_URL || "")))
     problems.push("staging PUBLIC_BASE_URL looks like production domain");
   if (problems.length) throw new Error(`env-guard fail-closed (${problems.length}): ${problems.join("; ")}`);
   return { ok: true, appEnv: env.APP_ENV, d1Bindings: 26 };

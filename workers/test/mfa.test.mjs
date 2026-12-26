@@ -63,10 +63,10 @@ test('otpauth URI shape and encoding', () => {
   const uri = buildOtpauthUri({
     secretBase32: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', account: 'user@example.com',
   });
-  assert.ok(uri.startsWith('otpauth://totp/Alhrajplus:user%40example.com?'));
+  assert.ok(uri.startsWith('otpauth://totp/Shaary:user%40example.com?'));
   const params = new URL(uri).searchParams;
   assert.equal(params.get('secret'), 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
-  assert.equal(params.get('issuer'), 'Alhrajplus');
+  assert.equal(params.get('issuer'), 'Shaary');
   assert.equal(params.get('algorithm'), 'SHA1');
   assert.equal(params.get('digits'), '6');
   assert.equal(params.get('period'), '30');

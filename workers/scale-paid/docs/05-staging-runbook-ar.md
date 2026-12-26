@@ -32,19 +32,19 @@
 3. لا ترقِّ إلى Business إلا بقرار منفصل عند حملات كبيرة/حاجة Waiting Room.
 
 ## 4) إنشاء قواعد D1 (26 قاعدة staging)
-لكل اسم في `config/wrangler.staging.example.toml` (alhraj-global-staging، alhraj-eg-0..7-staging، alhraj-sa-0..3، alhraj-ae-0..1، alhraj-kw-0، alhraj-qa-0، alhraj-bh-0، alhraj-om-0، وalhraj-search-{eg,sa,ae,kw,qa,bh,om} — كلها بلاحقة ‎-staging):
+لكل اسم في `config/wrangler.staging.example.toml` (shaary-global-staging، shaary-eg-0..7-staging، shaary-sa-0..3، shaary-ae-0..1، shaary-kw-0، shaary-qa-0، shaary-bh-0، shaary-om-0، وalhraj-search-{eg,sa,ae,kw,qa,bh,om} — كلها بلاحقة ‎-staging):
 1. **Storage & databases ← D1 SQL Database ← Create database** ← الاسم بالضبط ← **Create**.
 2. انسخ **Database ID** الظاهر وأرسله للوكيل (المعرّف ليس سرًا) ليضعه مكان `REPLACE_*_ID`.
 3. داخل كل قاعدة ← **Settings** ← فعّل **Read replication** إن ظهر الخيار (القراءة الموزعة تعمل فقط مع Sessions API في الكود).
 تكرار 26 مرة ممل — البديل: الوكيل ينشئها بـ wrangler بتوكن محدود الصلاحية تضعه أنت في الخزنة الآمنة، لا في الشات.
 
 ## 5) R2 + KV
-1. **Storage & databases ← R2 Object Storage ← Create bucket**: أنشئ `alhraj-media-staging` (Standard) و`alhraj-media-archive-staging` (اختر **Infrequent Access** إن ظهرت كخيار طبقة).
+1. **Storage & databases ← R2 Object Storage ← Create bucket**: أنشئ `shaary-media-staging` (Standard) و`shaary-media-archive-staging` (اختر **Infrequent Access** إن ظهرت كخيار طبقة).
 2. داخل bucket الوسائط ← **Settings ← Custom Domains ← Connect Domain** ← دومين وسائط staging ← **Continue/Connect** (لا تستخدم r2.dev للإنتاج).
-3. **Storage & databases ← KV ← Create namespace** ← `alhraj-config-staging` ← انسخ الـ ID للوكيل.
+3. **Storage & databases ← KV ← Create namespace** ← `shaary-config-staging` ← انسخ الـ ID للوكيل.
 
 ## 6) Queues + DLQ
-**Workers & Pages ← Queues ← Create queue** ثلاث مرات: `alhraj-index-staging`، `alhraj-notify-staging`، `alhraj-media-staging`، وثلاث DLQ: نفس الأسماء + `-dlq`. عند إنشاء كل طابور رئيسي اختر احتفاظ رسائل حتى 14 يومًا إن ظهر الخيار (المدفوع). الـ DLQ بلا مستهلك عمدًا: تراقب عمقه وتعيد التشغيل يدويًا بعد الفحص.
+**Workers & Pages ← Queues ← Create queue** ثلاث مرات: `shaary-index-staging`، `shaary-notify-staging`، `shaary-media-staging`، وثلاث DLQ: نفس الأسماء + `-dlq`. عند إنشاء كل طابور رئيسي اختر احتفاظ رسائل حتى 14 يومًا إن ظهر الخيار (المدفوع). الـ DLQ بلا مستهلك عمدًا: تراقب عمقه وتعيد التشغيل يدويًا بعد الفحص.
 
 ## 7) الأسرار والمتغيرات (لا تُكتب في الكود/الشات أبدًا)
 1. **Workers & Pages** ← اختر Worker الـ staging ← **Settings ← Variables and Secrets ← Add**.

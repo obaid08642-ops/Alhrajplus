@@ -946,7 +946,7 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
       if (recent < 3 && (purpose === 'reset_password' || user.email_verified_at == null)) {
         const token = await mintAuthToken(env, user.id, purpose);
         const base = safeSiteBase(env.PUBLIC_SITE_URL);
-        await sendAuthEmail(env, email, 'Alhrajplus',
+        await sendAuthEmail(env, email, 'Shaary',
           `${base}${purpose === 'reset_password' ? '/reset-password' : '/api/auth/verify-email'}?token=${token}`);
       }
     }
@@ -1045,7 +1045,7 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
     requireBatch(regBatch, [1, 1]);
     const token = await mintAuthToken(env, user.id, 'verify_email');
     const base = safeSiteBase(env.PUBLIC_SITE_URL);
-    const sent = await sendAuthEmail(env, email, 'Alhrajplus',
+    const sent = await sendAuthEmail(env, email, 'Shaary',
       `${base}/api/auth/verify-email?token=${token}`);
     const res = await issueForUser(env, d, user);
     const payload: unknown = await res.json().catch(() => null);
@@ -1097,9 +1097,9 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
 // verified email (or an explicit channel+identifier in the body) -- and
 // confirming it claims the phone for the account's own country only.
 async function sendOtpText(env: Env, channel: string, destination: string, code: string): Promise<boolean> {
-  const text = 'Your Alhrajplus verification code is ' + code +
+  const text = 'Your Shaary verification code is ' + code +
     '. It expires in ' + Math.round(OTP_TTL_MS / 60000) + ' minutes.';
-  if (channel === 'email') return sendAuthEmail(env, destination, 'Alhrajplus code', text);
+  if (channel === 'email') return sendAuthEmail(env, destination, 'Shaary code', text);
   if (!present(env.TELEGRAM_BOT_TOKEN) ||
       !/^[A-Za-z0-9:_-]{10,128}$/.test(env.TELEGRAM_BOT_TOKEN) ||
       !cleanText(destination, 1, 128)) return false;

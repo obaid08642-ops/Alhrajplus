@@ -55,7 +55,7 @@ test('discovery documents: server-card/did/openapi/agent-skills/mcp initialize',
   const { env } = makeEnv({ RATE_LIMIT_AGENT: '42' });
   const card = await (await call(env, '/.well-known/mcp/server-card.json?country=EG')).json();
   assert.equal(card.protocolVersion, '2025-06-18');
-  assert.deepEqual(card.serverInfo, { name: 'alhrajplus', version: '1.0.0' });
+  assert.deepEqual(card.serverInfo, { name: 'shaary', version: '1.0.0' });
   assert.deepEqual(card.transport, { type: 'streamable-http', url: 'https://example.test/api/mcp' });
   assert.deepEqual(card.capabilities, { tools: { listChanged: false } });
   assert.equal(card.authentication.required, false);
@@ -81,7 +81,7 @@ test('discovery documents: server-card/did/openapi/agent-skills/mcp initialize',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'initialize' }) })).json();
   assert.equal(init.result.protocolVersion, '2025-06-18');
-  assert.equal(init.result.serverInfo.name, 'alhrajplus');
+  assert.equal(init.result.serverInfo.name, 'shaary');
 });
 
 test('season/deep-links/indexing-layers parity keys', async () => {

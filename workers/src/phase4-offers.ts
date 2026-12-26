@@ -2489,7 +2489,7 @@ async function createReceipt(actor: Actor, listingId: string, body: Body): Promi
   await notify(actor, other, 'deal_receipt', '/adjacent',
     `receipt:${id}:issue`, { receipt_id: id, listing_id: listingId });
   return jsonNoStore({ ...receiptView(row, actor.user.id), code,
-    qr_payload: `alhrajplus://deal-receipt/${id}?code=${code}` });
+    qr_payload: `shaary://deal-receipt/${id}?code=${code}` });
 }
 
 async function myReceipts(actor: Actor, url: URL): Promise<Response> {

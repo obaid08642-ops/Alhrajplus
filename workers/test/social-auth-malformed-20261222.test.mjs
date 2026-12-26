@@ -127,7 +127,7 @@ test('state verify: NaN now and Infinity exp never accept expired state', async 
   assert.equal((await verifyStateToken('a'.repeat(2000000) + '.b', { signingKey: KEY, nowMs: NOW })).reason, 'malformed');
   // Hand-signed payload with exp 1e999 (JSON.parse -> Infinity).
   const macRaw = new Uint8Array(await crypto.subtle.digest(
-    'SHA-256', new TextEncoder().encode('alhrajplus:social-state-mac:v1:' + KEY)));
+    'SHA-256', new TextEncoder().encode('shaary:social-state-mac:v1:' + KEY)));
   const macKey = await crypto.subtle.importKey('raw', macRaw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const payloadB64 = Buffer.from(
     '{"v":1,"purpose":"social_oauth","provider":"GOOGLE","nonce":"n","country":"SA","returnTo":null,"cv":null,"iat":' +

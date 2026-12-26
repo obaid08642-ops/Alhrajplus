@@ -13,7 +13,7 @@ test('GET /health and /api/health answer legacy health shape, no-store', async (
     assert.equal(res.headers.get('cache-control'), 'no-store');
     const body = await res.json();
     assert.equal(body.status, 'ok');
-    assert.equal(body.service, 'alhrajplus-workers');
+    assert.equal(body.service, 'shaary-workers');
     assert.ok(body.time);
   }
 });

@@ -1,4 +1,4 @@
-// k6 staging load test at 2x expected peak — Alhrajplus paid scale.
+// k6 staging load test at 2x expected peak — Shaary paid scale.
 // Peak model (docs/02): peak-hour Worker rps after CDN cache = 2.4 / 24 / 240
 // for 100k / 1M / 10M sessions-per-month. This script drives 2x that at the
 // EDGE (cache hits included), split search 50% / listing 30% / home 15% /

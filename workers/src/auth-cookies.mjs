@@ -1,5 +1,5 @@
 // HttpOnly web session cookies (2026-12-24, Nayf complete-everything
-// order). Web clients (X-Haraj-Client: web) no longer receive session
+// order). Web clients (X-Shaary-Client: web) no longer receive session
 // tokens in JSON bodies to park in localStorage (XSS-readable): the
 // router moves them into HttpOnly cookies and strips them from the
 // body. Mobile/native clients keep the Bearer body contract unchanged.
@@ -13,7 +13,7 @@
 //
 // CSRF: cookie authentication is ambient, so mutations authenticated
 // by cookie (no Authorization header) additionally require either the
-// custom X-Haraj-Client header (a cross-site simple request cannot
+// custom X-Shaary-Client header (a cross-site simple request cannot
 // set it; setting it forces a CORS preflight) or an Origin that is
 // same-host / explicitly CORS-allowed. WebSocket upgrades (GET, no
 // CORS) require same-host or CORS-allowed Origin for cookie auth.
@@ -26,7 +26,7 @@ const TOKEN_RE = /^[A-Za-z0-9._~+/=-]{1,8192}$/;
 
 export function isWebClient(headers) {
   try {
-    const v = headers?.get?.('x-haraj-client');
+    const v = headers?.get?.('x-shaary-client') ?? headers?.get?.('x-haraj-client');
     return typeof v === 'string' && v.trim().toLowerCase() === 'web';
   } catch { return false; }
 }

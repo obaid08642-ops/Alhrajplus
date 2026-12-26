@@ -41,7 +41,7 @@ export const MFA_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes after 5 failures
 export const MFA_PENDING_TTL_MS = 10 * 60 * 1000; // unconfirmed enrollment expires
 export const MFA_CHALLENGE_TTL_SECONDS = 5 * 60; // login step-up token lifetime
 export const RECOVERY_CODE_COUNT = 10;
-export const MFA_ISSUER_DEFAULT = 'Alhrajplus';
+export const MFA_ISSUER_DEFAULT = 'Shaary';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -433,7 +433,7 @@ async function importAesKey(rawKey) {
 }
 
 function aadFor(userId) {
-  return encoder.encode(`alhrajplus:mfa:v1:${String(userId)}`);
+  return encoder.encode(`shaary:mfa:v1:${String(userId)}`);
 }
 
 export async function encryptTotpSecret(secretBase32, rawKey, options = {}) {
@@ -1010,7 +1010,7 @@ export async function createMfaChallengeToken(input) {
   };
   const payload = bytesToB64Url(encoder.encode(JSON.stringify(claims)));
   const signature = bytesToB64Url(
-    await hmacSha256(signingKey, `alhrajplus:mfa-challenge:v1.${payload}`),
+    await hmacSha256(signingKey, `shaary:mfa-challenge:v1.${payload}`),
   );
   return {
     ok: true,
@@ -1044,7 +1044,7 @@ export async function verifyMfaChallengeToken(token, signingKey, options = {}) {
     return { ok: false, status: 401, reason: 'malformed', claims: null };
   }
   const expectedSig = await hmacSha256(
-    signingKey, `alhrajplus:mfa-challenge:v1.${parts[1]}`,
+    signingKey, `shaary:mfa-challenge:v1.${parts[1]}`,
   );
   if (!timingSafeEqualBytes(expectedSig, givenSig)) {
     return { ok: false, status: 401, reason: 'bad_signature', claims: null };

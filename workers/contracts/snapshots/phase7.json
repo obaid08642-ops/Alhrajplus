@@ -15,7 +15,7 @@
       "type": "string"
      },
      "service": {
-      "sample": "haraj-plus-backend",
+      "sample": "shaary-backend",
       "type": "string"
      },
      "status": {
@@ -58,7 +58,7 @@
       "items": {
        "keys": {
         "description": {
-         "sample": "Search and retrieve public, approved Haraj Plus listings using read-only tools.",
+         "sample": "Search and retrieve public, approved Shaary listings using read-only tools.",
          "type": "string"
         },
         "digest": {
@@ -97,7 +97,7 @@
    "phase": 7,
    "response_shape": {
     "length": 830,
-    "sample": "---\nname: public-listing-search\ndescription: Search and retrieve public, approved Haraj Plus listings. Use only for read-only marketplace discovery; never use it for private account data, messages, promotion, purchases, bids, or administrat",
+    "sample": "---\nname: public-listing-search\ndescription: Search and retrieve public, approved Shaary listings. Use only for read-only marketplace discovery; never use it for private account data, messages, promotion, purchases, bids, or administrat",
     "type": "text"
    },
    "status": 200
@@ -115,7 +115,7 @@
       "items": {
        "keys": {
         "displayName": {
-         "sample": "Haraj Plus public listings API",
+         "sample": "Shaary public listings API",
          "type": "string"
         },
         "id": {
@@ -151,7 +151,7 @@
      "host": {
       "keys": {
        "displayName": {
-        "sample": "Haraj Plus",
+        "sample": "Shaary",
         "type": "string"
        },
        "identifier": {
@@ -409,7 +409,7 @@
       "type": "object"
      },
      "description": {
-      "sample": "Read-only discovery of public, approved Haraj Plus listings. No private, financial, messaging, promo",
+      "sample": "Read-only discovery of public, approved Shaary listings. No private, financial, messaging, promo",
       "type": "string"
      },
      "protocolVersion": {
@@ -419,7 +419,7 @@
      "serverInfo": {
       "keys": {
        "name": {
-        "sample": "haraj-plus-public-listings",
+        "sample": "shaary-public-listings",
         "type": "string"
        },
        "version": {
@@ -471,7 +471,7 @@
         "type": "string"
        },
        "title": {
-        "sample": "Haraj Plus Public Discovery API",
+        "sample": "Shaary Public Discovery API",
         "type": "string"
        },
        "version": {
@@ -829,7 +829,7 @@
    "phase": 7,
    "response_shape": {
     "length": 847,
-    "sample": "---\ntitle: Haraj Plus\ndescription: Arabic-first classified marketplace for public listings across seven country-isolated markets (Saudi Arabia, UAE, Kuwait, Qatar, Bahrain, Oman, Egypt).\nurl: https://example.com/\ncontent_signal: ai-train=no",
+    "sample": "---\ntitle: Shaary\ndescription: Arabic-first classified marketplace for public listings across seven country-isolated markets (Saudi Arabia, UAE, Kuwait, Qatar, Bahrain, Oman, Egypt).\nurl: https://example.com/\ncontent_signal: ai-train=no",
     "type": "text"
    },
    "status": 200
@@ -843,7 +843,7 @@
    "phase": 7,
    "response_shape": {
     "length": 8463,
-    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"noindex, follow\" />\n<title>أرخص السيارات في الرياض | الحراج بلس</",
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"noindex, follow\" />\n<title>أرخص السيارات في الرياض | شاري</",
     "type": "text"
    },
    "status": 200
@@ -904,7 +904,7 @@
       "type": "string"
      },
      "site_title": {
-      "sample": "الحراج بلس | بيع و اشتري | جديد أو مستعمل",
+      "sample": "شاري | بيع و اشتري | جديد أو مستعمل",
       "type": "string"
      }
     },
@@ -1401,7 +1401,7 @@
    "phase": 7,
    "response_shape": {
     "length": 6539,
-    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\"><title>الحراج بلس — أحدث الإعلانات (SA)</title><link href=\"https://example.com\"/><id>https://example.com/feed.atom</id><entry><title>SNAP كنب للإيجار</title><li",
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\"><title>شاري — أحدث الإعلانات (SA)</title><link href=\"https://example.com\"/><id>https://example.com/feed.atom</id><entry><title>SNAP كنب للإيجار</title><li",
     "type": "text"
    },
    "status": 200
@@ -1415,7 +1415,7 @@
    "phase": 7,
    "response_shape": {
     "length": 7099,
-    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>الحراج بلس — أحدث الإعلانات (SA)</title><link>https://example.com</link><description>أحدث الإعلانات المنشورة في دولتك</description><item><title>SNAP كنب للإيجار</title",
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>شاري — أحدث الإعلانات (SA)</title><link>https://example.com</link><description>أحدث الإعلانات المنشورة في دولتك</description><item><title>SNAP كنب للإيجار</title",
     "type": "text"
    },
    "status": 200
@@ -1794,7 +1794,7 @@
         "items": {
          "keys": {
           "description": {
-           "sample": "Search public, approved Haraj Plus listings. Read-only; no contact, payment, promotion, messaging, b",
+           "sample": "Search public, approved Shaary listings. Read-only; no contact, payment, promotion, messaging, b",
            "type": "string"
           },
           "inputSchema": {
@@ -1941,7 +1941,7 @@
       "type": "string"
      },
      "intro": {
-      "sample": "مقارنة واقعية مؤرخة بين الحراج بلس ومنصات إعلانات مبوبة معروفة، مبنية فقط على ما تعلنه كل منصة في صف",
+      "sample": "مقارنة واقعية مؤرخة بين شاري ومنصات إعلانات مبوبة معروفة، مبنية فقط على ما تعلنه كل منصة في صف",
       "type": "string"
      },
      "lang": {
@@ -1956,11 +1956,11 @@
       "items": {
        "keys": {
         "key": {
-         "sample": "alhrajplus",
+         "sample": "shaary",
          "type": "string"
         },
         "name": {
-         "sample": "الحراج بلس",
+         "sample": "شاري",
          "type": "string"
         },
         "source": {
@@ -1988,7 +1988,7 @@
         },
         "values": {
          "keys": {
-          "alhrajplus": {
+          "shaary": {
            "sample": "متوفر",
            "type": "string"
           },
@@ -2566,7 +2566,7 @@
    "response_shape": {
     "keys": {
      "body": {
-      "sample": "أهلاً بك في الحراج بلس. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:\n\nآخر تحديث: <date>\n\nدور",
+      "sample": "أهلاً بك في شاري. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:\n\nآخر تحديث: <date>\n\nدور",
       "type": "string"
      },
      "lang": {
@@ -2667,7 +2667,7 @@
    "phase": 7,
    "response_shape": {
     "length": 9132,
-    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"noindex, follow\" />\n<title>إعلانات الرياض | الحراج بلس</title>\n<m",
+    "sample": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name=\"robots\" content=\"noindex, follow\" />\n<title>إعلانات الرياض | شاري</title>\n<m",
     "type": "text"
    },
    "status": 200
@@ -2751,7 +2751,7 @@
    "phase": 7,
    "response_shape": {
     "length": 1857,
-    "sample": "# Haraj Plus Public API\n\nHaraj Plus publishes a read-only public discovery surface for listings, categories, countries, and service health. It is suitable for search, retrieval, and grounding. It must not be used to access account data, cha",
+    "sample": "# Shaary Public API\n\nShaary publishes a read-only public discovery surface for listings, categories, countries, and service health. It is suitable for search, retrieval, and grounding. It must not be used to access account data, cha",
     "type": "text"
    },
    "status": 200
@@ -2765,7 +2765,7 @@
    "phase": 7,
    "response_shape": {
     "length": 6539,
-    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\"><title>الحراج بلس — أحدث الإعلانات (SA)</title><link href=\"https://example.com\"/><id>https://example.com/feed.atom</id><entry><title>SNAP كنب للإيجار</title><li",
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\"><title>شاري — أحدث الإعلانات (SA)</title><link href=\"https://example.com\"/><id>https://example.com/feed.atom</id><entry><title>SNAP كنب للإيجار</title><li",
     "type": "text"
    },
    "status": 200
@@ -2779,7 +2779,7 @@
    "phase": 7,
    "response_shape": {
     "length": 7099,
-    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>الحراج بلس — أحدث الإعلانات (SA)</title><link>https://example.com</link><description>أحدث الإعلانات المنشورة في دولتك</description><item><title>SNAP كنب للإيجار</title",
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>شاري — أحدث الإعلانات (SA)</title><link>https://example.com</link><description>أحدث الإعلانات المنشورة في دولتك</description><item><title>SNAP كنب للإيجار</title",
     "type": "text"
    },
    "status": 200
@@ -2863,7 +2863,7 @@
    "phase": 7,
    "response_shape": {
     "length": 8524,
-    "sample": "# Haraj Plus (الحراج بلس) — full agent guide\n\n> Arabic-first classified marketplace with country-isolated public\n> listings. This file expands the [llms.txt](https://example.com/llms.txt) guide for\n> agents and answer engines. Public conten",
+    "sample": "# Shaary (شاري) — full agent guide\n\n> Arabic-first classified marketplace with country-isolated public\n> listings. This file expands the [llms.txt](https://example.com/llms.txt) guide for\n> agents and answer engines. Public conten",
     "type": "text"
    },
    "status": 200
@@ -2877,7 +2877,7 @@
    "phase": 7,
    "response_shape": {
     "length": 4732,
-    "sample": "# Haraj Plus (الحراج بلس)\n\n> Arabic-first classified marketplace: public user listings (cars, real\n> estate, phones, jobs, services and more) across seven country-isolated\n> markets. Each market has its own inventory and currency; listings ",
+    "sample": "# Shaary (شاري)\n\n> Arabic-first classified marketplace: public user listings (cars, real\n> estate, phones, jobs, services and more) across seven country-isolated\n> markets. Each market has its own inventory and currency; listings ",
     "type": "text"
    },
    "status": 200
@@ -2944,7 +2944,7 @@
         "type": "string"
        },
        "title": {
-        "sample": "Haraj Plus Public Discovery API",
+        "sample": "Shaary Public Discovery API",
         "type": "string"
        },
        "version": {

@@ -28,7 +28,7 @@ const EG_IMAGE = {
 };
 const ACCOUNT = 'a'.repeat(32);
 const GOOD_ENV = {
-  R2_ACCOUNT_ID: ACCOUNT, R2_BUCKET: 'alhrajplus-media',
+  R2_ACCOUNT_ID: ACCOUNT, R2_BUCKET: 'shaary-media',
   R2_ACCESS_KEY_ID: 'AKIDEXAMPLE', R2_SECRET_ACCESS_KEY: 'secret-example',
 };
 
@@ -195,7 +195,7 @@ test('presigned PUT binds key, type, length, expiry; refuses foreign keys', asyn
   });
   const url = new URL(signed.url);
   assert.equal(url.origin, `https://${ACCOUNT}.r2.cloudflarestorage.com`);
-  assert.equal(url.pathname, `/alhrajplus-media/${key}`);
+  assert.equal(url.pathname, `/shaary-media/${key}`);
   assert.equal(url.searchParams.get('X-Amz-Expires'), '900');
   assert.equal(url.searchParams.get('X-Amz-SignedHeaders'), 'content-length;content-type;host');
   assert.match(url.searchParams.get('X-Amz-Signature'), /^[a-f0-9]{64}$/);

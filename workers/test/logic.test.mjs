@@ -130,7 +130,7 @@ test('envelope: legacy {detail} shape plus additive machine code', () => {
   });
   const h = healthBody(new Date('2026-12-21T00:00:00Z'));
   assert.equal(h.status, 'ok');
-  assert.equal(h.service, 'alhrajplus-workers');
+  assert.equal(h.service, 'shaary-workers');
   assert.equal(h.time, '2026-12-21T00:00:00.000Z');
 });
 

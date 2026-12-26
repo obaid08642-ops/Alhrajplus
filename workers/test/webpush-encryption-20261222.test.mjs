@@ -15,7 +15,7 @@ test('encrypted payload decrypts to the original JSON (browser side)', async () 
   const ua = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
   const uaPublic = new Uint8Array(await crypto.subtle.exportKey('raw', ua.publicKey));
   const auth = crypto.getRandomValues(new Uint8Array(16));
-  const payload = JSON.stringify({ title: 'Alhrajplus', body: 'chat_message', url: '/chat' });
+  const payload = JSON.stringify({ title: 'Shaary', body: 'chat_message', url: '/chat' });
   const body = await encryptWebPushPayload(payload, b64url(uaPublic), b64url(auth));
   assert.ok(body instanceof Uint8Array);
   assert.ok(!Buffer.from(body).includes(Buffer.from('chat_message')), 'no plaintext on the wire');

@@ -1,4 +1,4 @@
-// Alhrajplus Workers entry point — Phase 0 skeleton + Phase 2 batch.
+// Shaary Workers entry point — Phase 0 skeleton + Phase 2 batch.
 //
 // Malformed-input hardening (2026-12-22): the router is the containment
 // boundary for every route group, so garbage env/request/handler/auth/
@@ -703,8 +703,8 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
       return methodNotAllowed(['GET', 'HEAD']);
     }
     const root = jsonNoStore(pathname === '/'
-      ? { status: 'ok', service: 'alhrajplus-workers', docs: '/docs/api' }
-      : { app: 'haraj_plus', status: 'ok', version: '1.0',
+      ? { status: 'ok', service: 'shaary-workers', docs: '/docs/api' }
+      : { app: 'shaary', status: 'ok', version: '1.0',
           client_contract_version: '2026.08.19.1' });
     return method === 'HEAD'
       ? rewrapResponse(root, new Headers(root.headers), null) : root;
@@ -720,7 +720,7 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
 
   if (pathname === '/auth.md') {
     if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD']);
-    const md = '# Alhrajplus authentication\n\n' +
+    const md = '# Shaary authentication\n\n' +
       'Guest-first browsing; an account is required only to publish, ' +
       'contact a seller, comment, or reveal a seller number.\n\n' +
       '- Social: Google, Apple, Snapchat, X\n' +
@@ -761,27 +761,27 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
         identifier: host ? `urn:air:${host}:${kind}` : null,
         displayName, type, url: abs(path), representativeQueries });
       discovery = json({ specVersion: '1.0',
-        host: { displayName: 'Haraj Plus',
+        host: { displayName: 'Shaary',
           identifier: host ? `did:web:${host}` : null },
         entries: [
-          entry('api:public-listings', 'Haraj Plus public listings API',
+          entry('api:public-listings', 'Shaary public listings API',
             'application/linkset+json', '/.well-known/api-catalog',
             ['Search public used cars in Riyadh',
              'Find public property listings',
              'Browse marketplace categories']),
-          entry('mcp:public-listings', 'Haraj Plus read-only MCP tools',
+          entry('mcp:public-listings', 'Shaary read-only MCP tools',
             'application/mcp-server-card+json',
             '/.well-known/mcp/server-card.json',
             ['Find approved public listings',
              'Get details of a public listing',
-             'Search Haraj Plus inventory']),
+             'Search Shaary inventory']),
           entry('skills:public-listing-search',
             'Public listing search agent skill', 'application/json',
             '/.well-known/agent-skills/index.json',
-            ['Discover Haraj Plus agent skills',
+            ['Discover Shaary agent skills',
              'Use the public listing search skill']),
         ],
-        name: 'alhrajplus', ...(site ? { url: site } : {}), apis: [
+        name: 'shaary', ...(site ? { url: site } : {}), apis: [
           { name: 'public-listing-search', path: '/api/listings',
             auth: 'guest_browse_account_to_publish_or_contact' }] },
         200, cache);
@@ -807,7 +807,7 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
             title: 'Public API documentation' }],
           status: [item('/api/health', 'Service health')],
         }],
-        name: 'alhrajplus', ...(site ? { url: site } : {}), apis: [
+        name: 'shaary', ...(site ? { url: site } : {}), apis: [
           { name: 'public-listing-search', path: '/api/listings',
             auth: 'guest_browse_account_to_publish_or_contact' }],
       }), { status: 200, headers: { ...cache,
@@ -816,13 +816,13 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
       // Legacy parity: not an OIDC provider, so discovery must 404
       // honestly instead of serving an OAuth stub that cannot complete.
       discovery = json({ error: 'openid_not_supported',
-        notice: 'Haraj Plus does not issue OIDC/OAuth grants; ' +
+        notice: 'Shaary does not issue OIDC/OAuth grants; ' +
           'public discovery needs no credentials. See ' +
           '/.well-known/oauth-authorization-server and /auth.md.' },
         404, { 'cache-control': 'no-store' });
     } else if (pathname.endsWith('oauth-protected-resource')) {
       discovery = json({ resource: site ? `${site}/api/mcp` : null,
-        resource_name: 'Haraj Plus public listing discovery',
+        resource_name: 'Shaary public listing discovery',
         resource_documentation: abs('/docs/api'),
         authorization_servers: [], bearer_methods_supported: [],
         scopes_supported: [] }, 200, cache);

@@ -1,4 +1,4 @@
-// Shard router — Alhrajplus paid scale foundation (no secrets, pure functions)
+// Shard router — Shaary paid scale foundation (no secrets, pure functions)
 // Countries are fully isolated (owner rule). Large countries sub-shard by a
 // stable hash of listing/user id so no single D1 (single-threaded) is a hotspot.
 // Shard counts are config, not code: raise EG/SA counts by adding DBs + a
@@ -13,13 +13,13 @@ export function shardFor(country, entityId, shards=DEFAULT_SHARDS){
   if(!Number.isInteger(n)||n<1) throw new Error(`bad shard count ${cc}`);
   if(entityId===undefined||entityId===null||entityId==="") throw new Error("entityId required");
   const idx = n===1?0:fnv1a(`${cc}:${entityId}`)%n;
-  return { country:cc, index:idx, binding:`DB_${cc}_${idx}`, name:`alhraj-${cc.toLowerCase()}-${idx}` };
+  return { country:cc, index:idx, binding:`DB_${cc}_${idx}`, name:`shaary-${cc.toLowerCase()}-${idx}` };
 }
 // Global identity lives in its own small DB (users/auth), country data never joins across shards.
 export const GLOBAL_BINDING="DB_GLOBAL";
 // Search: denormalized summary rows are fanned out by Queue into per-country
 // search shards (read-optimized, rebuildable). Source of truth stays listing shard.
-export function searchShardFor(country, shards=DEFAULT_SHARDS){const cc=normalizeCountry(country);return{binding:`DB_SEARCH_${cc}`,name:`alhraj-search-${cc.toLowerCase()}`}}
+export function searchShardFor(country, shards=DEFAULT_SHARDS){const cc=normalizeCountry(country);return{binding:`DB_SEARCH_${cc}`,name:`shaary-search-${cc.toLowerCase()}`}}
 // Durable Objects: one object per conversation / per auction (never per country).
 // Spectators of a hot auction go to read-only relay shards so one DO is not a fan-out bottleneck.
 export function chatDoName(country, conversationId){return `chat:${normalizeCountry(country)}:${conversationId}`}

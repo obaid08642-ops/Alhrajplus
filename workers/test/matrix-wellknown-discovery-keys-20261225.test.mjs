@@ -37,7 +37,7 @@ test('oauth discovery emits agent_auth/issuer/service_documentation', async () =
 test('oauth protected resource emits the 4 backend keys', async () => {
   const { body } = await get('/.well-known/oauth-protected-resource');
   assert.equal(body.resource, `${SITE}/api/mcp`);
-  assert.equal(body.resource_name, 'Haraj Plus public listing discovery');
+  assert.equal(body.resource_name, 'Shaary public listing discovery');
   assert.equal(body.resource_documentation, `${SITE}/docs/api`);
   assert.deepEqual(body.bearer_methods_supported, []);
   assert.deepEqual(body.authorization_servers, []);
@@ -47,7 +47,7 @@ test('oauth protected resource emits the 4 backend keys', async () => {
 test('ai-catalog + api-catalog emit entries/host/specVersion/linkset', async () => {
   const ai = await get('/.well-known/ai-catalog.json');
   assert.equal(ai.body.specVersion, '1.0');
-  assert.deepEqual(ai.body.host, { displayName: 'Haraj Plus',
+  assert.deepEqual(ai.body.host, { displayName: 'Shaary',
     identifier: 'did:web:example.com' });
   assert.equal(ai.body.entries.length, 3);
   assert.equal(ai.body.entries[0].identifier,
@@ -55,7 +55,7 @@ test('ai-catalog + api-catalog emit entries/host/specVersion/linkset', async () 
   assert.equal(ai.body.entries[0].url, `${SITE}/.well-known/api-catalog`);
   assert.equal(ai.body.entries[1].type,
     'application/mcp-server-card+json');
-  assert.equal(ai.body.name, 'alhrajplus'); // native keys kept
+  assert.equal(ai.body.name, 'shaary'); // native keys kept
   assert.equal(ai.body.apis[0].path, '/api/listings');
 
   const api = await get('/.well-known/api-catalog');
@@ -69,7 +69,7 @@ test('ai-catalog + api-catalog emit entries/host/specVersion/linkset', async () 
   assert.equal(link['service-desc'][0].href, `${SITE}/openapi.json`);
   assert.equal(link['service-doc'][0].href, `${SITE}/docs/api`);
   assert.equal(link.status[0].href, `${SITE}/api/health`);
-  assert.equal(api.body.name, 'alhrajplus');
+  assert.equal(api.body.name, 'shaary');
 });
 
 test('unconfigured/malformed site: keys present, honest null/relative', async () => {

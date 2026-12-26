@@ -345,7 +345,7 @@ function publicListing(c: Ctx, r: Row): Row {
     // Universal Links), the web listing page otherwise; scheme is the
     // in-app twin. Country is always explicit in both forms.
     deep_link: { web: canon(c, `/listing/${ref}`),
-      app: `harajplus://${c.country.toLowerCase()}/listing/${ref}` },
+      app: `shaary://${c.country.toLowerCase()}/listing/${ref}` },
   };
 }
 async function findListing(db: D1Database, c: Ctx, ref: string): Promise<Row | null> {
@@ -390,8 +390,8 @@ function compareIds(url: URL): string[] {
 // mirrors comparison_payload/_compare_lang exactly (ar/en branch plus
 // ur/hi/bn/fr i18n branch, unknown lang falls back to ar).
 const COMPARE_DATA_JSON =
-  "{\"platforms\":[{\"key\":\"alhrajplus\",\"name_ar\":\"\\u0627\\u0644\\u062d\\u0631\\u0627\\u062c \\u0628\\u0644\\u" +
-  "0633\",\"name_en\":\"Alhraj Plus\",\"source\":null},{\"key\":\"haraj\",\"name_ar\":\"\\u062d\\u0631\\u0627\\u062c\"" +
+  "{\"platforms\":[{\"key\":\"shaary\",\"name_ar\":\"\\u0627\\u0644\\u062d\\u0631\\u0627\\u062c \\u0628\\u0644\\u" +
+  "0633\",\"name_en\":\"Shaary\",\"source\":null},{\"key\":\"haraj\",\"name_ar\":\"\\u062d\\u0631\\u0627\\u062c\"" +
   ",\"name_en\":\"Haraj\",\"source\":\"https://haraj.com.sa/en/\"},{\"key\":\"opensooq\",\"name_ar\":\"\\u0627\\u064" +
   "4\\u0633\\u0648\\u0642 \\u0627\\u0644\\u0645\\u0641\\u062a\\u0648\\u062d\",\"name_en\":\"OpenSooq\",\"source\":\"h" +
   "ttps://www.opensooq.com/en\"},{\"key\":\"dubizzle\",\"name_ar\":\"\\u062f\\u0648\\u0628\\u0632\\u0644\",\"name_" +
@@ -401,40 +401,40 @@ const COMPARE_DATA_JSON =
   "u2026)\",\"feature_en\":\"Classifieds (cars, property, electronics, furniture\\u2026)\",\"values\":{\"alh" +
   "rajplus\":\"yes\",\"haraj\":\"yes\",\"opensooq\":\"yes\",\"dubizzle\":\"yes\"}},{\"feature_ar\":\"\\u0648\\u0638\\u06" +
   "27\\u0626\\u0641 \\u0636\\u0645\\u0646 \\u0646\\u0641\\u0633 \\u0627\\u0644\\u0645\\u0646\\u0635\\u0629\",\"feat" +
-  "ure_en\":\"Jobs inside the same platform\",\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"yes\",\"opensooq\":\"y" +
+  "ure_en\":\"Jobs inside the same platform\",\"values\":{\"shaary\":\"yes\",\"haraj\":\"yes\",\"opensooq\":\"y" +
   "es\",\"dubizzle\":\"yes\"}},{\"feature_ar\":\"\\u0634\\u0627\\u062a \\u062f\\u0627\\u062e\\u0644 \\u0627\\u0644\\u" +
   "0645\\u0646\\u0635\\u0629 \\u0645\\u0639 \\u0627\\u0644\\u0628\\u0627\\u0626\\u0639\",\"feature_en\":\"In-platf" +
-  "orm chat with the seller\",\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"yes\",\"du" +
+  "orm chat with the seller\",\"values\":{\"shaary\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"yes\",\"du" +
   "bizzle\":\"yes\"}},{\"feature_ar\":\"\\u062d\\u0641\\u0638 \\u0627\\u0644\\u0628\\u062d\\u062b \\u0648\\u0625\\u0" +
   "639\\u0627\\u062f\\u0629 \\u062a\\u0634\\u063a\\u064a\\u0644\\u0647\",\"feature_en\":\"Saved searches you can" +
-  " re-run\",\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"yes\",\"dubizzle\":\"yes\"}},{" +
+  " re-run\",\"values\":{\"shaary\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"yes\",\"dubizzle\":\"yes\"}},{" +
   "\"feature_ar\":\"\\u0635\\u0641\\u062d\\u0629 \\u0645\\u062a\\u062c\\u0631 \\u0644\\u0644\\u0628\\u0627\\u0626\\u" +
-  "0639\",\"feature_en\":\"Seller storefront page\",\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"not_stated\",\"o" +
+  "0639\",\"feature_en\":\"Seller storefront page\",\"values\":{\"shaary\":\"yes\",\"haraj\":\"not_stated\",\"o" +
   "pensooq\":\"yes\",\"dubizzle\":\"not_stated\"}},{\"feature_ar\":\"\\u0645\\u0632\\u0627\\u062f\\u0627\\u062a \\u0" +
   "62f\\u0627\\u062e\\u0644 \\u0627\\u0644\\u0645\\u0646\\u0635\\u0629\",\"feature_en\":\"In-platform auctions\"," +
-  "\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"not_stated\",\"dubizzle\":\"not_stated" +
+  "\"values\":{\"shaary\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"not_stated\",\"dubizzle\":\"not_stated" +
   "\"}},{\"feature_ar\":\"\\u0641\\u064a\\u062f\\u064a\\u0648 \\u0642\\u0635\\u064a\\u0631 (\\u0631\\u064a\\u0644\\u" +
   "0632) \\u0644\\u0639\\u0631\\u0636 \\u0627\\u0644\\u0625\\u0639\\u0644\\u0627\\u0646\\u0627\\u062a\",\"feature_" +
-  "en\":\"Short video (reels) for listings\",\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"not_stated\",\"openso" +
+  "en\":\"Short video (reels) for listings\",\"values\":{\"shaary\":\"yes\",\"haraj\":\"not_stated\",\"openso" +
   "oq\":\"yes\",\"dubizzle\":\"not_stated\"}},{\"feature_ar\":\"\\u0628\\u062d\\u062b \\u0628\\u0645\\u0633\\u0627\\u" +
   "0639\\u062f\\u0629 \\u0627\\u0644\\u0630\\u0643\\u0627\\u0621 \\u0627\\u0644\\u0627\\u0635\\u0637\\u0646\\u0627" +
-  "\\u0639\\u064a\",\"feature_en\":\"AI-assisted search\",\"values\":{\"alhrajplus\":\"yes\",\"haraj\":\"not_stated" +
+  "\\u0639\\u064a\",\"feature_en\":\"AI-assisted search\",\"values\":{\"shaary\":\"yes\",\"haraj\":\"not_stated" +
   "\",\"opensooq\":\"not_stated\",\"dubizzle\":\"yes\"}},{\"feature_ar\":\"\\u0639\\u0632\\u0644 \\u0643\\u0627\\u064" +
   "5\\u0644 \\u0628\\u064a\\u0646 \\u0627\\u0644\\u062f\\u0648\\u0644 (\\u0643\\u0644 \\u0633\\u0648\\u0642 \\u064" +
   "5\\u0633\\u062a\\u0642\\u0644 \\u0628\\u0625\\u0639\\u0644\\u0627\\u0646\\u0627\\u062a\\u0647 \\u0648\\u0639\\u0" +
   "645\\u0644\\u062a\\u0647)\",\"feature_en\":\"Full country isolation (each market separate)\",\"values\":{\"" +
-  "alhrajplus\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"not_stated\",\"dubizzle\":\"not_stated\"}},{\"featu" +
+  "shaary\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"not_stated\",\"dubizzle\":\"not_stated\"}},{\"featu" +
   "re_ar\":\"\\u0648\\u0627\\u062c\\u0647\\u0629 \\u0628\\u0631\\u0645\\u062c\\u064a\\u0629 \\u0639\\u0627\\u0645\\u" +
   "0629 \\u0644\\u0644\\u0628\\u062d\\u062b \\u0644\\u0644\\u0648\\u0643\\u0644\\u0627\\u0621 \\u0627\\u0644\\u063" +
   "0\\u0643\\u064a\\u064a\\u0646 (API/MCP)\",\"feature_en\":\"Public agent search API / MCP\",\"values\":{\"alh" +
   "rajplus\":\"yes\",\"haraj\":\"not_stated\",\"opensooq\":\"not_stated\",\"dubizzle\":\"not_stated\"}},{\"feature_" +
   "ar\":\"\\u062d\\u062c\\u0632 \\u062f\\u0627\\u062e\\u0644 \\u0627\\u0644\\u0645\\u0646\\u0635\\u0629\",\"feature_" +
-  "en\":\"In-platform booking\",\"values\":{\"alhrajplus\":\"not_stated\",\"haraj\":\"not_stated\",\"opensooq\":\"n" +
+  "en\":\"In-platform booking\",\"values\":{\"shaary\":\"not_stated\",\"haraj\":\"not_stated\",\"opensooq\":\"n" +
   "ot_stated\",\"dubizzle\":\"yes\"},\"note_ar\":\"\\u0627\\u0644\\u062d\\u0631\\u0627\\u062c \\u0628\\u0644\\u0633 " +
   "\\u0644\\u0627 \\u064a\\u062d\\u062a\\u062c\\u0632 \\u0623\\u0645\\u0648\\u0627\\u0644 \\u0627\\u0644\\u0645\\u0" +
   "634\\u062a\\u0631\\u064a\\u0646\\u061b \\u0627\\u0644\\u062a\\u0648\\u0627\\u0635\\u0644 \\u0648\\u0627\\u0644\\" +
   "u062f\\u0641\\u0639 \\u0645\\u0628\\u0627\\u0634\\u0631\\u0629 \\u0628\\u064a\\u0646 \\u0627\\u0644\\u0637\\u06" +
-  "31\\u0641\\u064a\\u0646.\",\"note_en\":\"Alhraj Plus never holds buyer money; parties deal directly.\"}]" +
+  "31\\u0641\\u064a\\u0646.\",\"note_en\":\"Shaary never holds buyer money; parties deal directly.\"}]" +
   ",\"i18n\":{\"ur\":{\"yes\":\"\\u062f\\u0633\\u062a\\u06cc\\u0627\\u0628\",\"not_stated\":\"\\u062c\\u0627\\u0646\\u06" +
   "86\\u06d2 \\u06af\\u0626\\u06d2 \\u0635\\u0641\\u062d\\u06d2 \\u067e\\u0631 \\u0645\\u0630\\u06a9\\u0648\\u0631" +
   " \\u0646\\u06c1\\u06cc\\u06ba\",\"title\":\"\\u06a9\\u0644\\u0627\\u0633\\u06cc\\u0641\\u0627\\u0626\\u06cc\\u0688" +
@@ -611,7 +611,7 @@ const COMPARE_DATA_JSON =
   "7\\u0997\\u09c1\\u09b2\\u09cb \\u09b8\\u09b0\\u09be\\u09b8\\u09b0\\u09bf \\u09b2\\u09c7\\u09a8\\u09a6\\u09c7\\u0" +
   "9a8 \\u0995\\u09b0\\u09c7\\u0964\"},\"fr\":{\"yes\":\"Disponible\",\"not_stated\":\"Non mentionn\\u00e9 sur la " +
   "page audit\\u00e9e\",\"title\":\"Comparaison des plateformes de petites annonces\",\"intro\":\"Une compar" +
-  "aison dat\\u00e9e et factuelle d'Alhraj Plus avec des plateformes de petites annonces connues, fo" +
+  "aison dat\\u00e9e et factuelle d'Shaary avec des plateformes de petites annonces connues, fo" +
   "nd\\u00e9e uniquement sur ce que chaque plateforme indique sur sa page publique. \\u00ab Non menti" +
   "onn\\u00e9 sur la page audit\\u00e9e \\u00bb signifie que nous n'avons pas observ\\u00e9 la fonction" +
   " sur la page examin\\u00e9e \\u00e0 la date de r\\u00e9vision ; ce n'est pas une affirmation de son" +
@@ -624,7 +624,7 @@ const COMPARE_DATA_JSON =
   "\"Ench\\u00e8res au sein de la plateforme\",\"Vid\\u00e9o courte (reels) pour pr\\u00e9senter les anno" +
   "nces\",\"Recherche assist\\u00e9e par IA\",\"Isolation compl\\u00e8te entre pays (chaque march\\u00e9 s" +
   "\\u00e9par\\u00e9, avec ses annonces et sa devise)\",\"API / MCP de recherche publique pour agents I" +
-  "A\",\"R\\u00e9servation au sein de la plateforme\"],\"note\":\"Alhraj Plus ne d\\u00e9tient jamais l'arg" +
+  "A\",\"R\\u00e9servation au sein de la plateforme\"],\"note\":\"Shaary ne d\\u00e9tient jamais l'arg" +
   "ent des acheteurs ; les parties traitent directement.\"}},\"ar\":{\"title\":\"\\u0645\\u0642\\u0627\\u0631" +
   "\\u0646\\u0629 \\u0645\\u0646\\u0635\\u0627\\u062a \\u0627\\u0644\\u0625\\u0639\\u0644\\u0627\\u0646\\u0627\\u06" +
   "2a \\u0627\\u0644\\u0645\\u0628\\u0648\\u0628\\u0629\",\"intro\":\"\\u0645\\u0642\\u0627\\u0631\\u0646\\u0629 \\u0" +
@@ -651,7 +651,7 @@ const COMPARE_DATA_JSON =
   "u064a\\u062f.\",\"yes\":\"\\u0645\\u062a\\u0648\\u0641\\u0631\",\"not_stated\":\"\\u063a\\u064a\\u0631 \\u0645\\u06" +
   "30\\u0643\\u0648\\u0631 \\u0641\\u064a \\u0627\\u0644\\u0635\\u0641\\u062d\\u0629 \\u0627\\u0644\\u0645\\u062f\\" +
   "u0642\\u0642\\u0629\"},\"en\":{\"title\":\"Classifieds platform comparison\",\"intro\":\"A dated, factual co" +
-  "mparison of Alhraj Plus with well-known classifieds platforms, based only on what each platform " +
+  "mparison of Shaary with well-known classifieds platforms, based only on what each platform " +
   "states on its own public page. \\\"Not stated on the audited page\\\" means we did not observe the f" +
   "eature on the page reviewed on the review date \\u2014 it is not a claim that the feature does no" +
   "t exist. Features change; check each platform's site before deciding.\",\"disclaimer\":\"Other platf" +
@@ -906,8 +906,8 @@ async function feed(request: Request, c: Ctx, atom: boolean): Promise<Response> 
       : `<item><title>${xmlEsc(r.title)}</title><link>${xmlEsc(link)}</link><guid>${xmlEsc(link)}</guid><pubDate>${new Date(when).toUTCString()}</pubDate><description>${xmlEsc(`${priceText(r)} — ${String(r.description ?? '').slice(0, 200)}`)}</description></item>`;
   }).join('');
   const body = atom
-    ? `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Alhrajplus ${c.country}</title><link href="${xmlEsc(canon(c, '/'))}"/><id>${xmlEsc(canon(c, '/'))}</id><updated>${new Date().toISOString()}</updated>${items}</feed>`
-    : `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Alhrajplus ${c.country}</title><link>${xmlEsc(canon(c, '/'))}</link><description>Latest listings ${c.country}</description>${items}</channel></rss>`;
+    ? `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Shaary ${c.country}</title><link href="${xmlEsc(canon(c, '/'))}"/><id>${xmlEsc(canon(c, '/'))}</id><updated>${new Date().toISOString()}</updated>${items}</feed>`
+    : `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Shaary ${c.country}</title><link>${xmlEsc(canon(c, '/'))}</link><description>Latest listings ${c.country}</description>${items}</channel></rss>`;
   return textResponse(request, c, body, 'application/xml; charset=utf-8');
 }
 // Backend _agent_skill_public_listing_search artifact, with the tool
@@ -915,9 +915,9 @@ async function feed(request: Request, c: Ctx, atom: boolean): Promise<Response> 
 // (search_listings; backend also serves get_public_listing).
 const SKILL_MD = [
   '---', 'name: public-listing-search',
-  'description: Search and retrieve public, approved Haraj Plus listings. Use only for read-only marketplace discovery; never use it for private account data, messages, promotion, purchases, bids, or administration.',
+  'description: Search and retrieve public, approved Shaary listings. Use only for read-only marketplace discovery; never use it for private account data, messages, promotion, purchases, bids, or administration.',
   '---', '', '# Public listing search', '',
-  'Use the Haraj Plus MCP endpoint for read-only discovery.', '',
+  'Use the Shaary MCP endpoint for read-only discovery.', '',
   '## Tools', '',
   '- `search_listings`: Search public approved listings in exactly one country by a short query.',
   '', '## Safety rules', '',
@@ -984,7 +984,7 @@ function deepLinkStatus(env: Env): Row {
 }
 function llmsBody(c: Ctx, full: boolean): string {
   const lines = [
-    '# Alhrajplus', '',
+    '# Shaary', '',
     '> Direct classifieds for SA/AE/KW/QA/BH/OM/EG. Total country isolation: every URL is scoped to one country.',
     '> No payments, escrow, shipping or guarantee; buyers and sellers deal directly.', '',
     '## Countries',
@@ -1009,7 +1009,7 @@ function openApi(c: Ctx, env: Env): Row {
   const rl = /^\d{1,6}$/.test(rlRaw) ? Number(rlRaw) : 60;
   return {
     openapi: '3.1.0',
-    info: { title: 'Alhrajplus public API', version: '1.0.0', description: 'Country-isolated classifieds. country param required for public caching.' },
+    info: { title: 'Shaary public API', version: '1.0.0', description: 'Country-isolated classifieds. country param required for public caching.' },
     'x-service-info': {
       categories: ['search', 'data'],
       docs: { homepage: c.base, apiReference: `${c.base}/docs/api`, llms: `${c.base}/llms.txt` },
@@ -1098,11 +1098,11 @@ async function htmlListing(request: Request, c: Ctx, ref: string, env: Env): Pro
     (allKeywords.length ? `<meta name="keywords" content="${esc(allKeywords.join(', '))}">` : '') +
     (/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(pkg)
       ? `<meta property="al:android:package" content="${esc(pkg)}">` +
-        `<meta property="al:android:url" content="harajplus://${c.country.toLowerCase()}${esc(path)}">` +
-        `<meta property="al:android:app_name" content="Alhrajplus">` : '') +
+        `<meta property="al:android:url" content="shaary://${c.country.toLowerCase()}${esc(path)}">` +
+        `<meta property="al:android:app_name" content="Shaary">` : '') +
     (/^\d{5,15}$/.test(appStoreId)
       ? `<meta name="apple-itunes-app" content="app-id=${esc(appStoreId)}, app-argument=${esc(canon(c, path))}">` +
-        `<meta property="al:ios:url" content="harajplus://${c.country.toLowerCase()}${esc(path)}">` +
+        `<meta property="al:ios:url" content="shaary://${c.country.toLowerCase()}${esc(path)}">` +
         `<meta property="al:ios:app_store_id" content="${esc(appStoreId)}">` : '');
   return htmlResponse(request, c, page(c, kw.seoTitleAr, kw.metaDescriptionAr, path, inner, ld, false, extraHead));
 }
@@ -1856,7 +1856,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     // same way), never a copied constant.
     return json({ '$schema': 'https://schemas.agentskills.io/discovery/0.2.0/schema.json',
       skills: [{ name: 'public-listing-search', type: 'skill-md',
-        description: 'Search and retrieve public, approved Haraj Plus listings using read-only tools.',
+        description: 'Search and retrieve public, approved Shaary listings using read-only tools.',
         url: `${c.base}/.well-known/agent-skills/public-listing-search/SKILL.md`,
         digest: `sha256:${await sha256(SKILL_MD)}` }] },
       200, publicCacheHeaders(c.country, c.explicit));
@@ -1905,15 +1905,15 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     // Workers actually serves (backend lists its two), and
     // protocolVersion is real now that POST /api/mcp answers
     // initialize below. Name/version stay Workers-native alongside.
-    return json({ name: 'alhrajplus', version: '1.0.0', endpoint: `${c.base}/api/mcp`,
+    return json({ name: 'shaary', version: '1.0.0', endpoint: `${c.base}/api/mcp`,
       tools: ['search_listings'], countries: [...SUPPORTED_COUNTRIES],
-      serverInfo: { name: 'alhrajplus', version: '1.0.0' },
+      serverInfo: { name: 'shaary', version: '1.0.0' },
       protocolVersion: '2025-06-18',
       transport: { type: 'streamable-http', url: `${c.base}/api/mcp` },
       capabilities: { tools: { listChanged: false } },
       authentication: { required: false,
         notice: 'Public read-only tools; no credentials accepted or needed.' },
-      description: 'Read-only discovery of public, approved Haraj Plus listings. No private, financial, messaging, promotion, bidding, or administrative operations are exposed.',
+      description: 'Read-only discovery of public, approved Shaary listings. No private, financial, messaging, promotion, bidding, or administrative operations are exposed.',
     }, 200, publicCacheHeaders(c.country, c.explicit));
   }
   if (path === '/.well-known/public-openapi.json' || path === '/openapi.json') {
@@ -1922,7 +1922,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
   }
   if (path === '/docs/api') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    return htmlResponse(request, c, page(c, 'API', 'Alhrajplus public API', '/docs/api',
+    return htmlResponse(request, c, page(c, 'API', 'Shaary public API', '/docs/api',
       `<h1>API</h1><p><a href="${esc(c.base)}/openapi.json">OpenAPI</a></p>`));
   }
   if (path === '/api/mcp') {
@@ -1938,7 +1938,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
       // key the matrix missed, stating the protocol/tools served.
       return jsonNoStore({ jsonrpc: '2.0', id, result: {
         protocolVersion: '2025-06-18', capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'alhrajplus', version: '1.0.0' } } });
+        serverInfo: { name: 'shaary', version: '1.0.0' } } });
     }
     if (body.method === 'tools/list') {
       return jsonNoStore({ jsonrpc: '2.0', id, result: { tools: [{ name: 'search_listings',

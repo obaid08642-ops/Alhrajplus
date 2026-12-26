@@ -99,7 +99,7 @@ async function harness(extra = [], envPatch = {}, bucketPatch = {}) {
         { key: 'eg/media/listing/u-eg/m-1-main.webp', size: 240000 }], truncated: false }; },
   };
   const env = { DB: db, DEFAULT_COUNTRY: 'EG', SESSION_SIGNING_KEY: KEY, MEDIA: bucket,
-    R2_ACCOUNT_ID: 'a'.repeat(32), R2_BUCKET: 'alhrajplus-media',
+    R2_ACCOUNT_ID: 'a'.repeat(32), R2_BUCKET: 'shaary-media',
     R2_ACCESS_KEY_ID: 'AKIDEXAMPLE', R2_SECRET_ACCESS_KEY: 'secret-example',
     R2_PUBLIC_BASE_URL: 'https://cdn.example.test',
     CLOUDINARY_CLOUD_NAME: 'demo-cloud', CLOUDINARY_API_KEY: '123456789',

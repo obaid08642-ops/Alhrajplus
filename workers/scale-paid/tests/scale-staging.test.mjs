@@ -36,7 +36,7 @@ test("env-guard fail-closed", () => {
   const b = fullEnv(); b.PUBLIC_BASE_URL = "REPLACE_PUBLIC_BASE_URL"; assert.throws(() => validateEnv(b), /PUBLIC_BASE_URL/);
   const c = fullEnv(); c.FEATURE_CALLS = "on"; assert.throws(() => validateEnv(c), /TURN_API_TOKEN/);
   const d = fullEnv(); delete d.DB_EG_7; assert.throws(() => validateEnv(d), /DB_EG_7/);
-  const e = fullEnv(); e.PUBLIC_BASE_URL = "https://alhrajplus.com"; assert.throws(() => validateEnv(e), /production/);
+  const e = fullEnv(); e.PUBLIC_BASE_URL = "https://shaary.net"; assert.throws(() => validateEnv(e), /production/);
 });
 
 test("k6 scripts: staging guard + 2x peak tiers + thresholds", () => {

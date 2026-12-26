@@ -659,7 +659,7 @@ export async function pushToUser(
             if (isPlainObject(parsed)) keys = parsed;
           } catch { keys = {}; }
           const encrypted = await encryptWebPushPayload(JSON.stringify({
-            title: 'Alhrajplus',
+            title: 'Shaary',
             body: cleanToken(input?.kind, 64) ?? 'notification',
             url: validDeepLink(input?.deepLink) || '/',
             data: { notification_id: nId, type: cleanToken(input?.kind, 64) ?? 'notification',
@@ -699,7 +699,7 @@ export async function pushToUser(
               ...(typeof env.EXPO_ACCESS_TOKEN === 'string' && env.EXPO_ACCESS_TOKEN.length <= 500
                 ? { authorization: `Bearer ${env.EXPO_ACCESS_TOKEN}` } : {}),
             },
-            body: JSON.stringify({ to: token, title: 'Alhrajplus', body: cleanToken(input?.kind, 64) ?? 'notification', data: { notification_id: nId, deep_link: validDeepLink(input?.deepLink) } }),
+            body: JSON.stringify({ to: token, title: 'Shaary', body: cleanToken(input?.kind, 64) ?? 'notification', data: { notification_id: nId, deep_link: validDeepLink(input?.deepLink) } }),
           });
           if (res.ok) { sent += 1; await recordDelivery(db, nId, userId, country, 'expo_push', 'sent', 'expo'); }
           else { failed += 1; await recordDelivery(db, nId, userId, country, 'expo_push', 'failed', 'expo', `http_${res.status}`); }

@@ -1,4 +1,4 @@
-// Environment bindings for the Alhrajplus Worker.
+// Environment bindings for the Shaary Worker.
 //
 // Binding shapes come from @cloudflare/workers-types (devDependency, types
 // only — zero runtime dependencies), so D1/R2/Durable Object calls are
