@@ -299,7 +299,7 @@ export function AboutPage() {
     return (
         <StaticPage title={tr("عن شاري")}>
             <div className="flex justify-center mb-4">
-                <img src="/logo-haraj-320.png" alt={tr("شاري")} width={96} height={96} loading="lazy" decoding="async" className="w-24 h-24 object-contain" />
+                <img src="/logo-shaary.svg" alt={tr("شاري")} width={96} height={96} loading="lazy" decoding="async" className="w-24 h-24 object-contain" />
             </div>
             <p>{tr("شاري هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.")}</p>
             <p>{tr("نهدف إلى ربط البائعين والمشترين في الخليج العربي عبر تجربة فاخرة وسلسة، مع ميزات حصرية مثل:")}</p>
