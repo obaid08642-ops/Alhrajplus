@@ -9,7 +9,7 @@ GitHub، لا دمج، لا main، لا نشر حي. الاسم/الدومين �
 - **مصدر واحد**: `SITE_URL` (خلفية، `backend/site_config.py`)،
   `REACT_APP_SITE_URL` (ويب)، `extra.siteUrl`/`EXPO_PUBLIC_SITE_URL`
   (موبايل). `FRONTEND_URL` مرادف قديم مقبول، وبلا ضبط احتياطي
-  موثق `https://www.alhraj.online` للتطوير فقط.
+  موثق `https://www.shaary.net` للتطوير فقط.
 - **مشتق منه**: canonical، sitemap، robots، llms/llms-full،
   IndexNow (host + keyLocation)، schema `@id`، OG/Twitter،
   CORS الافتراضي (+أصول انتقالية موثقة)، روابط البريد

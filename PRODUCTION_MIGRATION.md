@@ -1,4 +1,4 @@
-# Production Migration Checklist — Haraj Plus
+# Production Migration Checklist — Shaary
 
 > Last update: Feb 2026 — direct Google OAuth, no third-party auth proxy.
 
@@ -6,7 +6,7 @@
 
 ## 🌐 Production URLs
 
-- **Frontend**: https://alhraj.online (and https://www.alhraj.online) — hosted on Vercel
+- **Frontend**: https://shaary.net (and https://www.shaary.net) — hosted on Vercel
 - **Backend**:  https://alhrajplus.onrender.com — hosted on Render
 - **Database**: MongoDB Atlas
 - **Media**:    Cloudinary
@@ -28,8 +28,8 @@ Go to https://console.cloud.google.com/apis/credentials → OAuth 2.0 Client ID:
 
 **Authorized JavaScript Origins**:
 ```
-https://alhraj.online
-https://www.alhraj.online
+https://shaary.net
+https://www.shaary.net
 https://alhrajplus.vercel.app
 https://haraj-plus.vercel.app
 ```
@@ -51,9 +51,9 @@ https://alhrajplus.onrender.com/api/auth/google/callback
 | `MONGO_URL` | `mongodb+srv://...mongodb.net/haraj_plus_db?...` | MongoDB Atlas connection |
 | `DB_NAME` | `haraj_plus_db` | |
 | `JWT_SECRET` | `<random 64-char hex>` | `openssl rand -hex 32` |
-| `ADMIN_EMAIL` | `admin@harajplus.com` | |
+| `ADMIN_EMAIL` | `admin@shaary.net` | |
 | `ADMIN_PASSWORD` | `<strong password>` | First-run admin seed |
-| `FRONTEND_URL` | `https://alhraj.online` | Used in OAuth redirects |
+| `FRONTEND_URL` | `https://shaary.net` | Used in OAuth redirects |
 | `CORS_ORIGINS` | (leave empty for defaults) | Optional override |
 
 ### Google OAuth
@@ -74,7 +74,7 @@ https://alhrajplus.onrender.com/api/auth/google/callback
 | Key | Where to get |
 |---|---|
 | `RESEND_API_KEY` | https://resend.com/api-keys |
-| `RESEND_FROM` | `Haraj Plus <noreply@alhraj.online>` |
+| `RESEND_FROM` | `Shaary <noreply@shaary.net>` |
 
 ### AI (optional but recommended)
 | Key | Where to get |
@@ -119,12 +119,12 @@ https://alhrajplus.onrender.com/api/auth/snapchat/callback
 
 ## 🌍 DNS Configuration
 
-### `alhraj.online` (apex / root)
+### `shaary.net` (apex / root)
 Pointing to Vercel:
 - Type: `A`     Name: `@`     Value: `76.76.21.21`     (Vercel's anycast)
 - OR Type: `ALIAS`/`ANAME`   Name: `@`     Value: `cname.vercel-dns.com`
 
-### `www.alhraj.online`
+### `www.shaary.net`
 - Type: `CNAME`   Name: `www`   Value: `cname.vercel-dns.com`
 
 ### Verify in Vercel: Settings → Domains → add both domains and follow guided DNS steps.
@@ -146,7 +146,7 @@ Pointing to Vercel:
 | Direct Google OAuth (no Emergent proxy) | ✅ Done |
 | Server-side callback with cookie set + redirect | ✅ Done |
 | Session persistence (httpOnly + SameSite=None + Secure) | ✅ Done |
-| CORS for alhraj.online + Vercel previews | ✅ Done |
+| CORS for shaary.net + Vercel previews | ✅ Done |
 | Cloudinary integration unaffected (no domain restriction) | ✅ Verified |
 | `/health` + `/api/health` (GET + HEAD) | ✅ Done |
 | `--proxy-headers --forwarded-allow-ips='*'` in start command | ✅ Done |

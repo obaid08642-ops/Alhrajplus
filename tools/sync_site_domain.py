@@ -35,7 +35,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 import site_config as cfg  # noqa: E402
 
-LEGACY_HOSTS = ["alhraj.online", "www.alhraj.online", "alhrajplus.com"]
+# Current canonical host + pre-rename hosts: all are "own" hosts the
+# sync tool must recognise/replace, and legacy ones stay claimed in
+# mobile deep-link config during the transition.
+LEGACY_HOSTS = ["shaary.net", "www.shaary.net",
+                "alhraj.online", "www.alhraj.online", "alhrajplus.com"]
 
 
 def _hosts(env):
@@ -104,6 +108,7 @@ def render_render_yaml(text, env):
                   rf"\g<1>{site}", text)
     text = text.replace("- key: FRONTEND_URL", "- key: SITE_URL")
     text = re.sub(r"noreply@[a-z0-9.-]+", f"noreply@{apex}", text)
+    text = re.sub(r"admin@[a-z0-9.-]+", f"admin@{apex}", text)
     return text
 
 
@@ -112,6 +117,7 @@ def render_cloudbuild_yaml(text, env):
     text = re.sub(r"(?:FRONTEND_URL|SITE_URL)=https://[a-z0-9.-]+",
                   f"SITE_URL={site}", text)
     text = re.sub(r"noreply@[a-z0-9.-]+", f"noreply@{apex}", text)
+    text = re.sub(r"ADMIN_EMAIL=[^,\s]+", f"ADMIN_EMAIL=admin@{apex}", text)
     return text
 
 

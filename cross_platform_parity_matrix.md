@@ -1,4 +1,4 @@
-# Cross-platform parity matrix — Alhrajplus Premium
+# Cross-platform parity matrix — Shaary Premium
 
 هذه المصفوفة تفرق بين **وجود الميزة في الكود** وبين اعتمادها على تكامل خارجي أو اختبار جهاز فعلي. لا تُعد الميزة مكتملة إنتاجيًا إلا إذا كان المسار موجودًا، والـ API متوافقًا، والـ build ناجحًا، وتم اختبار الحالات الأساسية.
 

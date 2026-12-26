@@ -1,4 +1,4 @@
-# Dockerfile for Haraj Plus FastAPI backend on Google Cloud Run
+# Dockerfile for Shaary FastAPI backend on Google Cloud Run
 #
 # Why WORKDIR=/app/backend (not /app)?
 #   server.py uses bare imports like `from seed_data import ...` and

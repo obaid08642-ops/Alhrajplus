@@ -1,4 +1,4 @@
-// Playwright E2E — Alhrajplus web. Free/open-source only.
+// Playwright E2E — Shaary web. Free/open-source only.
 // Default: serves ../frontend/build locally and mocks /api/** (deterministic,
 // offline, no backend/Mongo needed). Point at a real env with:
 //   E2E_BASE_URL=https://staging.example E2E_MOCK_API=0 npx playwright test

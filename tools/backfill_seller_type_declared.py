@@ -37,7 +37,7 @@ async def run(apply: bool) -> int:
     if not url:
         print("MONGO_URL is not set", file=sys.stderr)
         return 2
-    db = AsyncIOMotorClient(url)[os.environ.get("DB_NAME", "alhrajplus")]
+    db = AsyncIOMotorClient(url)[os.environ.get("DB_NAME", "shaary")]
     scanned = missing = drifted = written = 0
     ops = []
     cursor = db.listings.find(

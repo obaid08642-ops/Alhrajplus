@@ -1,4 +1,4 @@
-# 🚀 Production Environment Variables — Haraj Plus
+# 🚀 Production Environment Variables — Shaary
 
 > Complete reference for Render (backend) and Vercel (frontend).
 > Last update: Feb 2026
@@ -15,9 +15,9 @@ Open **Render Dashboard → Service → Environment → Add Environment Variable
 | `MONGO_URL` | `mongodb+srv://USER:PASS@cluster.xxxxx.mongodb.net/haraj_plus_db?retryWrites=true&w=majority` |
 | `DB_NAME` | `haraj_plus_db` |
 | `JWT_SECRET` | `<any random 64+ character string — generate at generate-secret.vercel.app/64>` |
-| `ADMIN_EMAIL` | `admin@alhraj.online` |
+| `ADMIN_EMAIL` | `admin@shaary.net` |
 | `ADMIN_PASSWORD` | `<strong password — you can change anytime>` |
-| `FRONTEND_URL` | `https://alhraj.online` |
+| `FRONTEND_URL` | `https://shaary.net` |
 
 ### Google OAuth (use your OWN regenerated values — old ones leaked via earlier commit)
 | Key | Value |
@@ -37,7 +37,7 @@ Open **Render Dashboard → Service → Environment → Add Environment Variable
 | Key | Where |
 |---|---|
 | `RESEND_API_KEY` | resend.com/api-keys |
-| `SENDER_EMAIL` | `noreply@alhraj.online` |
+| `SENDER_EMAIL` | `noreply@shaary.net` |
 
 ### AI (optional)
 | Key | Where |
@@ -65,11 +65,11 @@ Open **Render Dashboard → Service → Environment → Add Environment Variable
 ### CORS (optional override)
 | Key | Value |
 |---|---|
-| `CORS_ORIGINS` | leave blank (defaults already include alhraj.online + vercel.app) |
+| `CORS_ORIGINS` | leave blank (defaults already include shaary.net + vercel.app) |
 
 ---
 
-## 🟢 Vercel — Frontend (https://alhraj.online)
+## 🟢 Vercel — Frontend (https://shaary.net)
 
 Open **Vercel Dashboard → Project → Settings → Environment Variables**:
 
@@ -88,8 +88,8 @@ Open **Vercel Dashboard → Project → Settings → Environment Variables**:
 1. https://console.cloud.google.com/apis/credentials → OAuth 2.0 Client
 2. **Authorized JavaScript Origins**:
    ```
-   https://alhraj.online
-   https://www.alhraj.online
+   https://shaary.net
+   https://www.shaary.net
    ```
 3. **Authorized Redirect URIs**:
    ```
@@ -100,7 +100,7 @@ Open **Vercel Dashboard → Project → Settings → Environment Variables**:
 ### X (Twitter) Developer Portal
 1. https://developer.twitter.com → Your App → User authentication settings
 2. **Callback URL**: `https://alhrajplus.onrender.com/api/auth/x/callback`
-3. **Website URL**: `https://alhraj.online`
+3. **Website URL**: `https://shaary.net`
 
 ### Snapchat — Snap Kit Portal
 1. https://kit.snapchat.com/portal → Your App → Settings
@@ -135,9 +135,9 @@ curl -I https://alhrajplus.onrender.com/health
 curl https://alhrajplus.onrender.com/api/health
 # Expected: {"status":"ok","db":"up"}
 
-# 3. CORS works for alhraj.online
-curl -I -H "Origin: https://alhraj.online" https://alhrajplus.onrender.com/api/listings
-# Look for: access-control-allow-origin: https://alhraj.online
+# 3. CORS works for shaary.net
+curl -I -H "Origin: https://shaary.net" https://alhrajplus.onrender.com/api/listings
+# Look for: access-control-allow-origin: https://shaary.net
 #           access-control-allow-credentials: true
 
 # 4. Google OAuth start works
@@ -147,6 +147,6 @@ curl https://alhrajplus.onrender.com/api/auth/google/start
 # 5. Login + Bearer token works
 curl -X POST https://alhrajplus.onrender.com/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@alhraj.online","password":"YOUR_PASSWORD"}'
+  -d '{"email":"admin@shaary.net","password":"YOUR_PASSWORD"}'
 # Expected: {"user":{...},"access_token":"eyJ...","refresh_token":"eyJ..."}
 ```

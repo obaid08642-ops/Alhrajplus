@@ -35,7 +35,7 @@
 | Android | محاكي (Android Studio/AVD) أو هاتف بـUSB debugging + `adb` من platform-tools. التطبيق مثبّت على الهدف قبل التشغيل؛ Maestro لا يبني التطبيق |
 | iOS | **Mac + Xcode فقط**، محاكي (simulator) فقط — لا iPhone حقيقي، ولا iOS على Linux إطلاقاً |
 | بناء التطبيق عندنا | Expo SDK 54 / RN 0.81 بوحدات أصلية (webrtc/callkeep/maplibre/filament) ⇒ **Expo Go لا يكفي**؛ يلزم development/release build (`appId: com.harajplus.app`). لا `mobile/android/` ولا `mobile/node_modules/` في الشجرة — البناء يبدأ من `yarn install` + `expo prebuild` |
-| الفلوهات | YAML تصريحية بمحددات `id:` (= testID) ونص وروابط عميقة `harajplus://`؛ انتظار تلقائي مدمج؛ لقطات فشل تلقائية + `takeScreenshot` |
+| الفلوهات | YAML تصريحية بمحددات `id:` (= testID) ونص وروابط عميقة `shaary://`؛ انتظار تلقائي مدمج؛ لقطات فشل تلقائية + `takeScreenshot` |
 | التحقق بلا جهاز | `maestro check-syntax` — أعدتُه اليوم: **Checked 15 files: 0 with errors** (14 فلو + subflow). يثبت الصياغة فقط، لا تطابق المحددات مع شاشات حية |
 
 مصادر: توثيق Maestro الرسمي عبر ملخصات محدثة (TestingBot course،

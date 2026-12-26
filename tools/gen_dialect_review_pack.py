@@ -47,7 +47,7 @@ def render() -> str:
     per_country = Counter(
         cc for v in overrides.values() for cc in v)
     lines = [
-        "# حزمة مراجعة اللهجات للناطقين الأصليين — Alhrajplus",
+        "# حزمة مراجعة اللهجات للناطقين الأصليين — Shaary",
         "",
         "> مولّدة آليًا من الكود (`tools/gen_dialect_review_pack.py`) —",
         "> لا تُحرَّر يدويًا. المراجع الناطق الأصلي يعلّم عمود الحكم",

@@ -39,12 +39,12 @@
 4. **حساب مراجعة (demo account)** لمراجعي Apple/Google: حساب حقيقي
    بكلمة مرور تُسلَّم في نموذج المراجعة فقط، لا في الريبو.
 5. **النطاق**: `associatedDomains` وApp Links تشير إلى
-   `alhraj.online` (**منتهٍ منذ 2026-11-30**) و`alhrajplus.com`.
+   `shaary.net` (**منتهٍ منذ 2026-11-30**) و`shaary.net`.
    ملفات التحقق (`apple-app-site-association` / `assetlinks.json`)
    لن تُتحقق على نطاق منتهٍ — تجديد النطاق أو حسم الاسم الجديد
    (Phase 8) شرط قبل التقديم، وإلا تُحذف الروابط من الإعداد.
 6. **owner + backendUrl — تحقق مالك قبل أي بناء**: `mobile/app.json`
-   فيه `"owner": "harajplus"` و`extra.backendUrl` يشير إلى
+   فيه `"owner": "shaary"` و`extra.backendUrl` يشير إلى
    `https://alhrajplus.onrender.com` — **لم يُتحقق منهما من الريبو**:
    يجب أن يطابق owner حساب Expo الفعلي للمالك (وإلا فشل `eas init`/
    البناء أو ذهب لحساب آخر)، وأن يكون backendUrl هو عنوان الإنتاج

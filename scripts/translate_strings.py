@@ -40,7 +40,7 @@ async def translate_batch_for_lang(strings, lang_code, lang_name):
     payload = json.dumps({s: "" for s in strings}, ensure_ascii=False)
     user_msg = UserMessage(text=(
         f"Translate ALL these Arabic strings (JSON keys) into {lang_name}. "
-        f"Preserve emojis, brand 'Haraj Plus / الحراج بلس' literally if appropriate. "
+        f"Preserve emojis, brand 'Shaary / شاري' literally if appropriate. "
         f"For {lang_name} use the natural script. Return JSON object with same keys but translated values.\n\n"
         + payload
     ))

@@ -1,4 +1,4 @@
-# تحقق ما بعد دمج #90 — Alhrajplus (2026-12-12)
+# تحقق ما بعد دمج #90 — Shaary (2026-12-12)
 
 ## نطاق التحقق
 - الشجرة المفحوصة: worktree نظيف جديد `~/workspace/alhraj-audit/post90-verify-wt` عند `origin/main` = `bca16ea` (Merge PR #90)، `git status` نظيف (0) قبل وبعد الفحص.

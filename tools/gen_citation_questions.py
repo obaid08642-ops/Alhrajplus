@@ -225,9 +225,9 @@ def _question(country, category, slot, city, lang, mains, subs, budgets,
         if brand_slice:
             intent = "navigational_brand"
             text = (f"وش أحدث إعلانات {make} {model} {year} وفوق في "
-                    f"{city_name} على الحراج بلس؟" if country == "SA" else
+                    f"{city_name} على شاري؟" if country == "SA" else
                     f"إيه أحدث إعلانات {make} {model} {year} وطالع في "
-                    f"{city_name} على الحراج بلس؟")
+                    f"{city_name} على شاري؟")
         elif lang == "en":
             intent = "buy_exact_spec" if slot % 2 == 0 else "buy_budget"
             text = (f"{want} a used {make} {model}, {year} or newer, under "
@@ -266,9 +266,9 @@ def _question(country, category, slot, city, lang, mains, subs, budgets,
         if brand_slice:
             intent = "navigational_brand"
             text = (f"وش أحدث إعلانات {model} مستعمل في {city_name} على "
-                    "الحراج بلس؟" if country == "SA" else
+                    "شاري؟" if country == "SA" else
                     f"إيه أحدث إعلانات {model} مستعمل في {city_name} على "
-                    "الحراج بلس؟")
+                    "شاري؟")
         elif lang == "en":
             intent = "buy_exact_spec" if slot % 2 == 0 else "best_value"
             text = (f"{want} a used {make} {model} {storage}GB for sale in "
@@ -309,9 +309,9 @@ def _question(country, category, slot, city, lang, mains, subs, budgets,
         if brand_slice:
             intent = "navigational_brand"
             text = (f"وش أحدث إعلانات {_label(sub, country)} في {city_name} "
-                    "على الحراج بلس؟" if country == "SA" else
+                    "على شاري؟" if country == "SA" else
                     f"إيه أحدث إعلانات {_label(sub, country)} في {city_name} "
-                    "على الحراج بلس؟")
+                    "على شاري؟")
         elif lang == "en":
             intent = "rent" if for_rent else "buy_budget"
             text = (f"{want} a "
@@ -358,9 +358,9 @@ def _question(country, category, slot, city, lang, mains, subs, budgets,
     if brand_slice:
         intent = "navigational_brand"
         text = (f"وش أحدث وظائف {_label(sub, country)} في {city_name} على "
-                "الحراج بلس؟" if country == "SA" else
+                "شاري؟" if country == "SA" else
                 f"إيه أحدث وظائف {_label(sub, country)} في {city_name} على "
-                "الحراج بلس؟")
+                "شاري؟")
     elif lang == "en":
         intent = "job_search"
         text = (f"{want} a job in {_label(sub, country, 'en')} in "
@@ -411,7 +411,7 @@ def validate(questions):
         if not q["specs"] or not q["expected_surface"]["path"].startswith("/"):
             problems.append(f"{q['id']}: missing specs/surface")
         if q["intent"] != "navigational_brand" and \
-                ("الحراج بلس" in q["question"] or "Haraj" in q["question"]):
+                ("شاري" in q["question"] or "Haraj" in q["question"]):
             problems.append(f"{q['id']}: brand named in unprompted question")
     return problems
 

@@ -677,21 +677,21 @@ def default_robots_txt(site):
     def test_same_as_unverified_and_placeholder_fail(self):
         index = INDEX_HTML.replace(
             '"name": "x",',
-            '"name": "x", "sameAs": ["https://twitter.com/harajplus"],')
+            '"name": "x", "sameAs": ["https://twitter.com/shaary"],')
         self.assertFails({"frontend/public/index.html": index},
                          "frontend.same_as_verified")
         placeholder = INDEX_HTML.replace(
             '"name": "x",',
-            '"name": "x", "sameAs": ["https://example.com/harajplus"],')
+            '"name": "x", "sameAs": ["https://example.com/shaary"],')
         self.assertFails({"frontend/public/index.html": placeholder},
                          "frontend.same_as_verified")
 
     def test_same_as_allowlisted_passes_stale_fails(self):
         index = INDEX_HTML.replace(
             '"name": "x",',
-            '"name": "x", "sameAs": ["https://twitter.com/harajplus"],')
+            '"name": "x", "sameAs": ["https://twitter.com/shaary"],')
         allow = json.dumps({"same_as": {
-            "https://twitter.com/harajplus":
+            "https://twitter.com/shaary":
                 "ownership verified 2026-12-10"}, "img_alt": {}})
         self.assertPasses(
             {"frontend/public/index.html": index,

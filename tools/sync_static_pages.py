@@ -38,7 +38,7 @@ PAGES = {  # slug -> (web component, Arabic title)
     "refunds": ("RefundsPage", "سياسة الاسترداد ونقاط Coins"),
     "safety": ("SafetyPage", "مركز السلامة"),
 }
-CONTACT_AR = "للاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online"
+CONTACT_AR = "للاستفسار عن هذه السياسة راسلنا على: contact@shaary.net"
 REFUNDS_EXTRA_AR = ("اذكر بريد حسابك وتاريخ الخصم والإعلان المعني حتى "
                     "نتمكن من التحقق بسرعة.")
 
@@ -81,7 +81,7 @@ def _page_body(component: str, table: dict, lang: str) -> str:
     if "RefundsPage" in component[:60]:
         parts.append(render(REFUNDS_EXTRA_AR))
     parts.append(render(CONTACT_AR.rsplit(": ", 1)[0] + ":")
-                 + " contact@alhraj.online")
+                 + " contact@shaary.net")
     return "\n\n".join(parts)
 
 
@@ -103,7 +103,7 @@ def build_pages() -> dict:
         return (table.get(s) or {}).get("en", s)
 
     about_lines = [
-        "الحراج بلس هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.",
+        "شاري هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.",
         "نهدف إلى ربط البائعين والمشترين في الخليج العربي عبر تجربة فاخرة وسلسة، مع ميزات حصرية مثل:",
         "• اقتراح السعر بالذكاء الاصطناعي",
         "• عارض صور احترافي وفيديو",
@@ -113,22 +113,22 @@ def build_pages() -> dict:
         "الإصدار 1.5 — 2026",
     ]
     pages["about"] = {
-        "title": "عن الحراج بلس",
+        "title": "عن شاري",
         "body": "\n\n".join(about_lines[:2]) + "\n" + "\n".join(about_lines[2:]),
-        "title_en": en("عن الحراج بلس"),
+        "title_en": en("عن شاري"),
         "body_en": "\n\n".join(en(x) for x in about_lines[:2]) + "\n"
                    + "\n".join("• " + en(x[2:]) for x in about_lines[2:-1])
                    + "\n" + en(about_lines[-1]),
     }
     contact_ar = ("للأعمال والإعلان وطلبات الشراكة:\n\n"
-                  "📧 contact@alhraj.online\n"
-                  "📧 support@alhraj.online\n"
-                  "🌐 الموقع: alhraj.online\n\n"
+                  "📧 contact@shaary.net\n"
+                  "📧 support@shaary.net\n"
+                  "🌐 الموقع: shaary.net\n\n"
                   "💬 آلية التواصل: نرد على رسائلكم خلال 24-48 ساعة.")
     contact_en = ("For business, advertising and partnership requests:\n\n"
-                  "📧 contact@alhraj.online\n"
-                  "📧 support@alhraj.online\n"
-                  "🌐 Website: alhraj.online\n\n"
+                  "📧 contact@shaary.net\n"
+                  "📧 support@shaary.net\n"
+                  "🌐 Website: shaary.net\n\n"
                   "💬 We reply to your messages within 24-48 hours.")
     pages["contact"] = {
         "title": "تواصل معنا", "body": contact_ar,

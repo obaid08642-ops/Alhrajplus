@@ -1,4 +1,4 @@
-# 🔍 SEO Implementation — Haraj Plus
+# 🔍 SEO Implementation — Shaary
 
 > دليل شامل لكل ميزات SEO المُنفّذة في المشروع.
 
@@ -7,13 +7,13 @@
 ## ✅ ما تم تنفيذه (Production-Ready)
 
 ### 1. Sitemap.xml ديناميكي
-- `GET https://alhraj.online/sitemap.xml` — يولّد تلقائياً من قاعدة البيانات
+- `GET https://shaary.net/sitemap.xml` — يولّد تلقائياً من قاعدة البيانات
 - يحتوي كل الإعلانات النشطة + الصفحات الثابتة
 - يتحدث فوراً عند إضافة أي إعلان (لا cache)
 - مرجع في `<head>` HTML
 
 ### 2. Robots.txt مع AI Bots
-- `GET https://alhraj.online/robots.txt`
+- `GET https://shaary.net/robots.txt`
 - يسمح صراحةً لـ:
   - **GPTBot** (ChatGPT)
   - **ClaudeBot** (Anthropic)
@@ -56,7 +56,7 @@
 
 **كيف يعمل:**
 - `POST /api/listings` → background task يرسل URL لـ `https://api.indexnow.org/IndexNow`
-- ملف التحقق: `https://alhraj.online/{KEY}.txt` (مُنشأ تلقائياً)
+- ملف التحقق: `https://shaary.net/{KEY}.txt` (مُنشأ تلقائياً)
 - Fire-and-forget: لا يبطئ إنشاء الإعلان أبداً
 
 ### 7. Google Sitemap Ping
@@ -85,17 +85,17 @@
 
 ### 1. Google Search Console
 1. اذهب إلى https://search.google.com/search-console
-2. **Add Property** → اختر **URL Prefix** → أدخل `https://alhraj.online`
+2. **Add Property** → اختر **URL Prefix** → أدخل `https://shaary.net`
 3. اختر طريقة التحقق: **HTML tag** أو **DNS**
-4. بعد التحقق: **Sitemaps** → أضف `https://alhraj.online/sitemap.xml`
+4. بعد التحقق: **Sitemaps** → أضف `https://shaary.net/sitemap.xml`
 5. **Request Indexing** للصفحة الرئيسية يدوياً
 6. Google سيبدأ الـ crawling خلال 24-72 ساعة
 
 ### 2. Bing Webmaster Tools
 1. اذهب إلى https://www.bing.com/webmasters
-2. **Add a site** → `https://alhraj.online`
+2. **Add a site** → `https://shaary.net`
 3. **Import from Google Search Console** (إذا حسابك مربوط) أو تحقق يدوياً
-4. **Sitemaps** → أضف `https://alhraj.online/sitemap.xml`
+4. **Sitemaps** → أضف `https://shaary.net/sitemap.xml`
 5. ✨ **IndexNow** نشط بالفعل من الكود — Bing سيستقبل التحديثات فوراً
 
 ### 3. Yandex Webmaster
@@ -159,7 +159,7 @@
 2. 🔴 **يدوي**: سجل الموقع في Search Console + Bing Webmaster (10 دقائق)
 3. 🟠 **يدوي**: تحقق من ملف IndexNow:
    ```bash
-   curl https://alhraj.online/$(curl -s https://alhrajplus.onrender.com/api/seo/indexnow/key -H "Authorization: Bearer YOUR_TOKEN" | jq -r .key).txt
+   curl https://shaary.net/$(curl -s https://alhrajplus.onrender.com/api/seo/indexnow/key -H "Authorization: Bearer YOUR_TOKEN" | jq -r .key).txt
    ```
 4. 🟡 **اختياري**: أضف Privacy Policy + Terms of Service إلى الـ footer
 5. 💡 **اختياري**: شارك رابط الموقع على وسائل التواصل لتسريع الـ indexing

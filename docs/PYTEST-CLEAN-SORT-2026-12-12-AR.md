@@ -40,7 +40,7 @@
   _geo_overpass_rows` (smoke13/14/15، 11)، `search_listings`
   (competitor_gap/hide_mute/trust_filters، 3).
 - نصوص مصدرية متقاعدة: `BACKEND_ORIGIN onrender`،
-  `alhraj.online` في App.js، `_analytics_event("search")`،
+  `shaary.net` في App.js، `_analytics_event("search")`،
   استعلام leaderboard، `fallback_query = ...`،
   `api.post(.../boost)`، حقل `vin` المرفوض الآن 422.
 - عقود توسعت: مفاتيح إضافية في feature flags وردود

@@ -1,6 +1,6 @@
 # Egypt dedup + OSM coordinates slice (2026-12-11)
 
-Slice 1 of the Alhrajplus locations batch. Branch `muse/seo-s1`,
+Slice 1 of the Shaary locations batch. Branch `muse/seo-s1`,
 overlay-only data change (`backend/locations_data/EG_overlay.json` +
 regenerated `EG.json`, provenance in
 `backend/data/osm_coords_provenance.json`) plus two matcher guards in

@@ -1,4 +1,4 @@
-# Alhrajplus Web E2E (Playwright)
+# Shaary Web E2E (Playwright)
 
 Free/open-source only. Deterministic offline mode by default: serves
 `../frontend/build` and mocks every `/api/**` call (see `helpers/mockApi.js`),

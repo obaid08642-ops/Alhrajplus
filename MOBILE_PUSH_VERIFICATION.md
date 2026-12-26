@@ -55,8 +55,8 @@ Notifications.setNotificationHandler({
 |---|---|---|
 | iOS `bundleIdentifier` | `com.harajplus.app` | ✅ |
 | Android `package` | `com.harajplus.app` | ✅ |
-| `scheme` | `harajplus` | ✅ matches deep-link |
-| Owner | `harajplus` | ✅ |
+| `scheme` | `shaary` | ✅ matches deep-link |
+| Owner | `shaary` | ✅ |
 | EAS build profiles | development / preview (APK) / production (AAB) | ✅ |
 
 ### 5️⃣ Deep linking from notifications — يعمل
@@ -64,8 +64,8 @@ Notifications.setNotificationHandler({
 |---|---|
 | Tap notification → app opens correct screen | ✅ via `_navigationRef.navigate(...)` |
 | Cold start tap → routes after navigation ready | ✅ `getLastNotificationResponseAsync` |
-| Universal links (`alhraj.online`, `alhrajplus.com`) | ✅ `associatedDomains` + `intentFilters` (autoVerify) |
-| Custom scheme `harajplus://...` | ✅ iOS `CFBundleURLTypes` + Android intent filter |
+| Universal links (`www.shaary.net`, `shaary.net`) | ✅ `associatedDomains` + `intentFilters` (autoVerify) |
+| Custom scheme `shaary://...` | ✅ iOS `CFBundleURLTypes` + Android intent filter |
 
 ### 6️⃣ Backend push fan-out — يعمل ✅
 - File: `/app/backend/push_service.py`
@@ -230,7 +230,7 @@ The only file that's currently broken-by-placeholder is `app.json::extra.eas.pro
 3. ✅ **Push Token Registration على الأجهزة الحقيقية** — يعمل عبر `getExpoPushTokenAsync({ projectId })`
 4. ✅ **Android channels** — قناة default مع HIGH importance + vibration + sound
 5. ✅ **iOS handlers** — shouldShowAlert + shouldPlaySound + shouldSetBadge
-6. ✅ **app.json / eas.json** — bundleIdentifier=com.harajplus.app صحيح، scheme=harajplus صحيح، **لكن projectId يحتاج `eas init`** (أمر واحد)
+6. ✅ **app.json / eas.json** — bundleIdentifier=com.harajplus.app صحيح، scheme=shaary صحيح، **لكن projectId يحتاج `eas init`** (أمر واحد)
 7. ✅ **Deep linking من الإشعارات** — يعمل في الـ foreground والـ background والـ cold-start
 8. ✅ **EAS سيُهيّئ FCM/APNs تلقائياً** — لا تحتاج رفع شهادات يدوياً (إلا إذا أردت ذلك)
 
