@@ -1,8 +1,9 @@
 appId: com.harajplus.app
 ---
-# Guest gate: login prompt renders instead of an empty
-# authed list / permission error with a retry loop.
-# Nothing submitted.
+# Admin is web-only (parity decision): harajplus://admin-dashboard
+# matches no screen in the App.js linking config, so the app must
+# stay on a usable home surface and no admin guest gate renders.
+# Nothing submitted. Read-only.
 # tags: guest
 - launchApp
 - extendedWaitUntil:
@@ -12,8 +13,10 @@ appId: com.harajplus.app
 - openLink: harajplus://admin-dashboard
 - extendedWaitUntil:
     visible:
-      id: "admin-guest"
+      id: "home-search-box"
     timeout: 60000
-- assertVisible:
+- assertNotVisible:
+    id: "admin-guest"
+- assertNotVisible:
     id: "admin-guest-login-btn"
-- takeScreenshot: guest-admin-gate
+- takeScreenshot: guest-admin-web-only-76

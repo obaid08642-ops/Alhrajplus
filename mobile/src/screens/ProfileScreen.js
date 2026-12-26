@@ -162,8 +162,6 @@ export default function ProfileScreen() {
   const [verification, setVerification] = useState(null);
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [verifyBusy, setVerifyBusy] = useState(false);
-  const adminMfaRequired = textOf(field(user, "role"), 30) === "admin" && field(user, "admin_mfa_required") === true && (field(user, "mfa_enabled") !== true || field(user, "mfa_session_verified") !== true);
-  const canAccessAdmin = textOf(field(user, "role"), 30) === "admin" && !adminMfaRequired;
   const hasUser = !!user;
   const load = useCallback(async () => {
     if (!hasUser) return;
@@ -432,8 +430,6 @@ export default function ProfileScreen() {
                 <MenuRow icon={Settings} label={t("ملف سيارتي")} onPress={() => go("MyCars")} testID="menu-my-cars" />
                 <MenuRow icon={Bell} label={t("الإشعارات")} onPress={() => go("Notifications")} />
                 <MenuRow icon={Settings} label={t("الإعدادات")} onPress={() => go("Settings")} />
-                {canAccessAdmin && <MenuRow icon={Shield} label={t("لوحة الإدارة")} onPress={() => go("AdminDashboard")} testID="menu-admin-dashboard" />}
-                {adminMfaRequired && <MenuRow icon={Shield} label={t("فعّل التحقق بخطوتين للدخول إلى لوحة الإدارة")} onPress={() => go("MfaSecurity")} testID="menu-admin-mfa-required" />}
                 <MenuRow icon={UsersIcon} label={t("متابعاتي")} onPress={() => go("Following")} />
                 <MenuRow icon={Bell} label={t("قائمة المتابعة")} onPress={() => go("Watchlist")} testID="profile-watchlist" />
                 <MenuRow icon={Bell} label={t("تنبيهات الأسعار")} onPress={() => go("PriceAlerts")} testID="profile-price-alerts" />
