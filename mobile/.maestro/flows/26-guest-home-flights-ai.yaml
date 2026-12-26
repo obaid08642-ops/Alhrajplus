@@ -22,7 +22,7 @@ appId: com.harajplus.app
     id: "country-switcher-close"
     optional: true
 - waitForAnimationToEnd
-- openLink: harajplus://flights
+- openLink: shaary://flights
 - extendedWaitUntil:
     visible:
       id: "flights-screen"
@@ -36,7 +36,7 @@ appId: com.harajplus.app
     optional: true
 - waitForAnimationToEnd
 - takeScreenshot: flights-toggle
-- openLink: harajplus://ai
+- openLink: shaary://ai
 - extendedWaitUntil:
     visible:
       id: "ai-history-btn"

@@ -1,6 +1,6 @@
 appId: com.harajplus.app
 ---
-# Admin is web-only (parity decision): harajplus://admin-dashboard
+# Admin is web-only (parity decision): shaary://admin-dashboard
 # matches no screen in the App.js linking config, so the app must
 # stay on a usable home surface and no admin guest gate renders.
 # Nothing submitted. Read-only.
@@ -10,7 +10,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://admin-dashboard
+- openLink: shaary://admin-dashboard
 - extendedWaitUntil:
     visible:
       id: "home-search-box"

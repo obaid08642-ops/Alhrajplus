@@ -456,7 +456,7 @@ function ReelItem(props) {
 
             <View style={[styles.overlay, { paddingTop: Math.max(insetTop, 16) + 8, paddingBottom: Math.max(insetBottom, 12) + 12 }]} pointerEvents="box-none">
                 <View style={styles.topBar}>
-                    <Text style={styles.brandText}>الحراج <Text style={styles.brandAccent}>{t("بلس")}</Text></Text>
+                    <Text style={styles.brandText}>{t("شاري")} <Text style={styles.brandAccent}>.net</Text></Text>
                 </View>
                 {/* Mute toggle — moved DOWN per owner directive. Sits below
                     the top bar so it never overlaps the safe-area notch

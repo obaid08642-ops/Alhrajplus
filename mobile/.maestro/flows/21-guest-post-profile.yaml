@@ -1,7 +1,7 @@
 appId: com.harajplus.app
 ---
-# Guest gates no flow asserted yet: post (harajplus://post) and the
-# profile tab (harajplus://profile). Both must show their guest gate
+# Guest gates no flow asserted yet: post (shaary://post) and the
+# profile tab (shaary://profile). Both must show their guest gate
 # with a login button; tapping post's login lands on the login form.
 # tags: guest
 - launchApp:
@@ -10,7 +10,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://post
+- openLink: shaary://post
 - extendedWaitUntil:
     visible:
       id: "post-guest"
@@ -23,7 +23,7 @@ appId: com.harajplus.app
     visible:
       id: "mobile-login-email"
     timeout: 60000
-- openLink: harajplus://profile
+- openLink: shaary://profile
 - extendedWaitUntil:
     visible:
       id: "profile-guest"

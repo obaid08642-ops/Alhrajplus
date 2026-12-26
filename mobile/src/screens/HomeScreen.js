@@ -375,7 +375,7 @@ function TopBar(props) {
                 style={StyleSheet.absoluteFillObject}
             />
             <View style={styles.brandRow}>
-                <Text style={styles.brandTitle}>{t("الحراج بلس")}</Text>
+                <Text style={styles.brandTitle}>{t("شاري")}</Text>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                     {/* Dark mode toggle — switches the global ThemeContext live. */}
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={isDark ? t("الوضع الفاتح") : t("الوضع الداكن")} accessibilityState={{ selected: isDark }} onPress={toggleDark} style={styles.headerIconBtn} testID="home-dark-toggle" hitSlop={6}>
@@ -634,7 +634,7 @@ function CTASection(props) {
 
 // ====================== Styles ======================
 const styles = StyleSheet.create({
-  // Brand row — "حراج بلس" centered top heading per design brief.
+  // Brand row — Shaary centered top heading per design brief.
   brandRow: {
     flexDirection: "row",
     alignItems: "center",

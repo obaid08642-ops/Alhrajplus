@@ -9,7 +9,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://trust
+- openLink: shaary://trust
 - extendedWaitUntil:
     visible:
       id: "trust-guest"

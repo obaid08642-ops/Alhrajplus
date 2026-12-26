@@ -28,7 +28,7 @@ appId: com.harajplus.app
 - tapOn:
     id: "chat-starred-toggle"
 - takeScreenshot: auth-chat-inbox-152
-- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- openLink: shaary://chat-thread/${E2E_SELLER_ID}
 - extendedWaitUntil:
     visible:
       id: "chat-thread-search"
@@ -68,7 +68,7 @@ appId: com.harajplus.app
 - assertNotVisible:
     id: "msg-action-delete-all"
 - takeScreenshot: auth-chat-thread-152
-- openLink: harajplus://following
+- openLink: shaary://following
 - extendedWaitUntil:
     visible:
       id: "following-screen"
@@ -81,7 +81,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "following-seller-.+"
     optional: true
-- openLink: harajplus://offers
+- openLink: shaary://offers
 - extendedWaitUntil:
     visible:
       id: "offers-screen"
@@ -93,7 +93,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "offer-counter-.+"
     optional: true
-- openLink: harajplus://viewings
+- openLink: shaary://viewings
 - extendedWaitUntil:
     visible:
       id: "viewings-screen"
@@ -112,7 +112,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "viewing-accept-.+"
     optional: true
-- openLink: harajplus://my-listings
+- openLink: shaary://my-listings
 - extendedWaitUntil:
     visible:
       id: "my-listings-screen"
@@ -125,12 +125,12 @@ appId: com.harajplus.app
 - assertVisible:
     id: "boost-.+"
     optional: true
-- openLink: harajplus://my-cars
+- openLink: shaary://my-cars
 - extendedWaitUntil:
     visible:
       id: "my-cars-screen"
     timeout: 60000
-- openLink: harajplus://watchlist
+- openLink: shaary://watchlist
 - extendedWaitUntil:
     visible:
       id: "watchlist-screen"
@@ -138,7 +138,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "watch-remove-.+"
     optional: true
-- openLink: harajplus://hidden-listings
+- openLink: shaary://hidden-listings
 - extendedWaitUntil:
     visible:
       id: "hidden-listings-screen"

@@ -19,7 +19,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://favorites
+- openLink: shaary://favorites
 - extendedWaitUntil:
     visible:
       id: "favorites-guest"
@@ -28,7 +28,7 @@ appId: com.harajplus.app
     id: "favorites-guest-login-btn"
 - assertNotVisible:
     id: "favorites-screen"
-- openLink: harajplus://my-listings
+- openLink: shaary://my-listings
 - extendedWaitUntil:
     visible:
       id: "my-listings-guest"

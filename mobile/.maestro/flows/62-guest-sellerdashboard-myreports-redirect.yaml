@@ -10,7 +10,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://seller-dashboard
+- openLink: shaary://seller-dashboard
 - extendedWaitUntil:
     visible:
       id: "seller-dashboard-guest"
@@ -19,7 +19,7 @@ appId: com.harajplus.app
     id: "seller-dashboard-guest-login-btn"
 - assertNotVisible:
     id: "seller-dashboard"
-- openLink: harajplus://my-reports
+- openLink: shaary://my-reports
 - extendedWaitUntil:
     visible:
       id: "my-reports-guest"

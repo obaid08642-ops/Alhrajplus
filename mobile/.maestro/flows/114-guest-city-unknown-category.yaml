@@ -10,13 +10,13 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://city/riyadh/no-such-category-114
+- openLink: shaary://city/riyadh/no-such-category-114
 - extendedWaitUntil:
     visible:
       id: "category-listings-screen"
     timeout: 60000
 - takeScreenshot: guest-city-unknown-category-114
-- openLink: harajplus://city/no-such-city-114/cars
+- openLink: shaary://city/no-such-city-114/cars
 - extendedWaitUntil:
     visible:
       id: "category-listings-screen"

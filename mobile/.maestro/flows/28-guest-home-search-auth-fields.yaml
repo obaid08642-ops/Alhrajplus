@@ -23,7 +23,7 @@ appId: com.harajplus.app
     id: "home-recent"
     optional: true
 - takeScreenshot: home-recommended-recent
-- openLink: harajplus://search
+- openLink: shaary://search
 - waitForAnimationToEnd
 - assertVisible:
     id: "mobile-image-search-btn"
@@ -35,7 +35,7 @@ appId: com.harajplus.app
     id: "search-save-btn"
     optional: true
 - takeScreenshot: guest-search-entries
-- openLink: harajplus://login
+- openLink: shaary://login
 - extendedWaitUntil:
     visible:
       id: "mobile-login-email"
@@ -47,7 +47,7 @@ appId: com.harajplus.app
     id: "mobile-login-password"
     optional: true
 - takeScreenshot: guest-login-fields
-- openLink: harajplus://register
+- openLink: shaary://register
 - waitForAnimationToEnd
 - assertVisible:
     id: "register-referral-input"

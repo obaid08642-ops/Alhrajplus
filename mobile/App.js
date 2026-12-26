@@ -188,7 +188,7 @@ function Navigation() {
             if (!value) return;
             try {
                 const parsed = new URL(value);
-                const allowed = parsed.protocol === "harajplus:" || OWN_HOSTS.includes(parsed.hostname);
+                const allowed = parsed.protocol === "shaary:" || OWN_HOSTS.includes(parsed.hostname);
                 if (!allowed) return;
                 const listingId = parsed.pathname.match(/^\/listing\/([^/?#]+)/)?.[1];
                 trackEvent("screen_view", { path: parsed.pathname || "/", listing_id: listingId, category: "app_deep_link" });
@@ -201,7 +201,7 @@ function Navigation() {
 
     // Deep-link config so notifications/URLs route to the right screen.
     const linking = {
-        prefixes: [Linking.createURL("/"), "harajplus://", ...DEEP_LINK_PREFIXES],
+        prefixes: [Linking.createURL("/"), "shaary://", ...DEEP_LINK_PREFIXES],
         getStateFromPath: (path, options) => {
             const parsed = parseDeepLink(`https://${OWN_HOSTS[0]}/${String(path).replace(/^\/+/, "")}`, OWN_HOSTS);
             if (parsed.ok) {

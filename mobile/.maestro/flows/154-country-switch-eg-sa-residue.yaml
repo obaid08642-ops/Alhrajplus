@@ -14,7 +14,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://settings
+- openLink: shaary://settings
 - extendedWaitUntil:
     visible:
       id: "settings-screen"
@@ -60,7 +60,7 @@ appId: com.harajplus.app
 # Home must reload scoped to SA, no crash, no guest gate.
 # Settings is a stack screen over Main: FloatingTabBar (tab-*) only
 # renders on tab screens, so tab-HomeTab does not exist here, and
-# HomeTab's deep-link path is "" (no harajplus://home route in
+# HomeTab's deep-link path is "" (no shaary://home route in
 # App.js linking). Back pops Settings onto the Main tabs instead.
 # Android hardware Back does not exist on iOS (411 static checker
 # fails ungated Back in guest flows): gate it, iOS edge-swipe pops
@@ -110,7 +110,7 @@ appId: com.harajplus.app
     optional: true
 - takeScreenshot: country-sa-home
 # Search scope follows the new country
-- openLink: harajplus://search
+- openLink: shaary://search
 - extendedWaitUntil:
     visible:
       id: "search-input"

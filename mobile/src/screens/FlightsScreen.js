@@ -542,7 +542,7 @@ export default function FlightsScreen() {
     const tripType = safeTripType;
     const pax = safePax;
     let url = "";
-    if (provider === "skyscanner") url = `https://www.skyscanner.net/transport/flights/${from.toLowerCase()}/${to.toLowerCase()}/${dDay}${tripType === "round" && rDay ? `/${rDay}` : ""}/?adults=${pax}&currency=SAR&utm_source=harajplus`;else if (provider === "wego") url = `https://www.wego.com/flights/searches/${from}-${to}${tripType === "round" && returnDate ? `-${returnDate}` : ""}-${date}/economy/${pax}adults`;else if (provider === "kayak") url = `https://www.kayak.com/flights/${from}-${to}/${date}${tripType === "round" && returnDate ? `/${returnDate}` : ""}/${pax}adults?currency=SAR`;else if (provider === "googleFlights") url = `https://www.google.com/travel/flights?q=Flights%20to%20${to}%20from%20${from}%20on%20${date}${tripType === "round" && returnDate ? `%20returning%20${returnDate}` : ""}`;else if (provider === "trip") url = `https://www.trip.com/flights/showfarefirst?dcity=${from}&acity=${to}&ddate=${date}${tripType === "round" && returnDate ? `&rdate=${returnDate}` : ""}&triptype=${tripType === "round" ? "rt" : "ow"}&class=y&quantity=${pax}&Allianceid=8199633&SID=309959147&trip_sub1=alhraj`;
+    if (provider === "skyscanner") url = `https://www.skyscanner.net/transport/flights/${from.toLowerCase()}/${to.toLowerCase()}/${dDay}${tripType === "round" && rDay ? `/${rDay}` : ""}/?adults=${pax}&currency=SAR&utm_source=shaary`;else if (provider === "wego") url = `https://www.wego.com/flights/searches/${from}-${to}${tripType === "round" && returnDate ? `-${returnDate}` : ""}-${date}/economy/${pax}adults`;else if (provider === "kayak") url = `https://www.kayak.com/flights/${from}-${to}/${date}${tripType === "round" && returnDate ? `/${returnDate}` : ""}/${pax}adults?currency=SAR`;else if (provider === "googleFlights") url = `https://www.google.com/travel/flights?q=Flights%20to%20${to}%20from%20${from}%20on%20${date}${tripType === "round" && returnDate ? `%20returning%20${returnDate}` : ""}`;else if (provider === "trip") url = `https://www.trip.com/flights/showfarefirst?dcity=${from}&acity=${to}&ddate=${date}${tripType === "round" && returnDate ? `&rdate=${returnDate}` : ""}&triptype=${tripType === "round" ? "rt" : "ow"}&class=y&quantity=${pax}&Allianceid=8199633&SID=309959147&trip_sub1=shaary`;
     if (!url || !/^https:\/\//.test(url)) return; // empty/non-https url: no open
     try {
       const opened = Linking.openURL(url);
@@ -687,7 +687,7 @@ export default function FlightsScreen() {
                         </TouchableOpacity>)}
                 </View>
 
-                <Text style={styles.disclaimer}>{t("الحراج بلس وسيط فقط • النتائج من المحركات أعلاه")}</Text>
+                <Text style={styles.disclaimer}>{t("شاري وسيط فقط • النتائج من المحركات أعلاه")}</Text>
             </View>
 
             <AirportPickerModal visible={pickerFor === "from" || pickerFor === "to"} current={pickerFor === "from" ? safeFrom : safeTo} onPick={c => {

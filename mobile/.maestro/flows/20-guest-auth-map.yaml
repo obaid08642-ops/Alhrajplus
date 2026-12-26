@@ -10,19 +10,19 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://forgot-password
+- openLink: shaary://forgot-password
 - extendedWaitUntil:
     visible:
       id: "mobile-forgot-email"
     timeout: 60000
 - assertVisible:
     id: "mobile-forgot-submit"
-- openLink: harajplus://register
+- openLink: shaary://register
 - extendedWaitUntil:
     visible:
       id: "register-phone-input"
     timeout: 60000
-- openLink: harajplus://map
+- openLink: shaary://map
 - extendedWaitUntil:
     visible:
       id: "map-search-input"

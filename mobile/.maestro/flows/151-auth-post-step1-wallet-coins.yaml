@@ -11,7 +11,7 @@ appId: com.harajplus.app
 # secrets E2E_EMAIL/E2E_PASSWORD.
 # tags: auth
 - runFlow: ../subflows/login.yaml
-- openLink: harajplus://post
+- openLink: shaary://post
 - extendedWaitUntil:
     visible:
       id: "post-category-search"
@@ -68,7 +68,7 @@ appId: com.harajplus.app
 - assertNotVisible:
     id: "post-publish-btn"
 - takeScreenshot: auth-post-step1-151
-- openLink: harajplus://wallet
+- openLink: shaary://wallet
 - extendedWaitUntil:
     visible:
       id: "coins-balance"

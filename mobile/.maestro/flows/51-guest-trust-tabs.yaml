@@ -1,6 +1,6 @@
 appId: com.harajplus.app
 ---
-# Guest trust hub tabs via tab deep links: harajplus://trust?tab=<key>
+# Guest trust hub tabs via tab deep links: shaary://trust?tab=<key>
 # for all five tabs (ratings/seriousness/verification/seller-offers/
 # transparency, TrustSweepScreens.js TABS). Later chips start
 # off-screen in the horizontal strip and scrollUntilVisible RIGHT
@@ -13,7 +13,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://trust
+- openLink: shaary://trust
 - extendedWaitUntil:
     visible:
       id: "trust-sweep-screen"
@@ -29,23 +29,23 @@ appId: com.harajplus.app
       id: "trust-guest"
     timeout: 60000
 - takeScreenshot: guest-trust-ratings-gate
-- openLink: harajplus://trust?tab=seriousness
+- openLink: shaary://trust?tab=seriousness
 - extendedWaitUntil:
     visible:
       id: "trust-guest"
     timeout: 60000
-- openLink: harajplus://trust?tab=verification
+- openLink: shaary://trust?tab=verification
 - extendedWaitUntil:
     visible:
       id: "trust-guest"
     timeout: 60000
-- openLink: harajplus://trust?tab=seller-offers
+- openLink: shaary://trust?tab=seller-offers
 - extendedWaitUntil:
     visible:
       id: "trust-guest"
     timeout: 60000
 - takeScreenshot: guest-trust-seller-offers-gate
-- openLink: harajplus://trust?tab=transparency
+- openLink: shaary://trust?tab=transparency
 - extendedWaitUntil:
     visible:
       id: "trust-sweep-screen"
@@ -53,7 +53,7 @@ appId: com.harajplus.app
 - assertNotVisible:
     id: "trust-guest"
 - takeScreenshot: guest-trust-transparency
-- openLink: harajplus://trust?tab=ratings
+- openLink: shaary://trust?tab=ratings
 - extendedWaitUntil:
     visible:
       id: "trust-guest"

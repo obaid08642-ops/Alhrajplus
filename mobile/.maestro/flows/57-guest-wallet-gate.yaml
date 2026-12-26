@@ -15,7 +15,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://wallet
+- openLink: shaary://wallet
 - extendedWaitUntil:
     visible:
       id: "wallet-guest"

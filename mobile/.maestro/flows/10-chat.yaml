@@ -13,7 +13,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "chat-call-history-btn"
 - takeScreenshot: chat-inbox
-- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- openLink: shaary://chat-thread/${E2E_SELLER_ID}
 # Thread assert on the always-rendered search field (chat-send-btn only
 # appears once text is typed, so it cannot prove the thread opened).
 - extendedWaitUntil:

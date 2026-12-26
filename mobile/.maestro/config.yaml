@@ -1,4 +1,4 @@
-# Maestro workspace config — Alhrajplus (appId com.harajplus.app, see mobile/app.json)
+# Maestro workspace config — Shaary (appId com.harajplus.app, see mobile/app.json)
 # Run: maestro test mobile/.maestro/flows   (device/emulator with a dev or
 # release build installed; Expo Go cannot load native modules webrtc/callkeep)
 # Credentials/data come from env, never commit real ones:

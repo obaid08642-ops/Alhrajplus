@@ -11,7 +11,7 @@ appId: com.harajplus.app
 # Env: E2E_EMAIL/E2E_PASSWORD/E2E_SELLER_ID/E2E_SEED_MSG_TEXT.
 # tags: auth
 - runFlow: ../subflows/login.yaml
-- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- openLink: shaary://chat-thread/${E2E_SELLER_ID}
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:

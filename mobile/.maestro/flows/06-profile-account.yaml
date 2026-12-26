@@ -11,32 +11,32 @@ appId: com.harajplus.app
     optional: true
 - scroll
 - takeScreenshot: profile
-- openLink: harajplus://favorites
+- openLink: shaary://favorites
 - extendedWaitUntil:
     visible:
       id: "favorites-screen"
     timeout: 60000
-- openLink: harajplus://my-listings
+- openLink: shaary://my-listings
 - extendedWaitUntil:
     visible:
       id: "my-listings-screen"
     timeout: 60000
-- openLink: harajplus://saved-searches
+- openLink: shaary://saved-searches
 - extendedWaitUntil:
     visible:
       id: "saved-searches-screen"
     timeout: 60000
-- openLink: harajplus://following
+- openLink: shaary://following
 - extendedWaitUntil:
     visible:
       id: "following-screen"
     timeout: 60000
-- openLink: harajplus://notifications
+- openLink: shaary://notifications
 - extendedWaitUntil:
     visible:
       id: "notifications-screen"
     timeout: 60000
-- openLink: harajplus://settings
+- openLink: shaary://settings
 - extendedWaitUntil:
     visible:
       id: "settings-screen"

@@ -14,11 +14,9 @@ function mergePlugins(...groups) {
 module.exports = ({ config }) => ({
   ...base.expo,
   ...config,
-  // Universal/App Links derive only from the real chosen domain
-  // (EXPO_PUBLIC_SITE_URL at build time). Unset => no https claims
-  // (fail-closed, harajplus:// scheme still works) instead of the
-  // undecided hardcoded hosts in app.json. AASA/assetlinks must be
-  // live on that domain for verification to pass.
+  // Universal/App Links derive from the chosen domain shaary.net
+  // (EXPO_PUBLIC_SITE_URL overrides at build time). AASA/assetlinks
+  // must be live on that domain for verification to pass.
   ios: {
     ...(base.expo.ios || {}),
     ...(config?.ios || {}),
@@ -54,7 +52,7 @@ module.exports = ({ config }) => ({
 });
 
 // Required build-time variables:
-// EXPO_PUBLIC_SITE_URL (final domain; enables https deep links)
+// EXPO_PUBLIC_SITE_URL (defaults to https://www.shaary.net)
 // EXPO_PUBLIC_BACKEND_URL
 // EXPO_PUBLIC_APPSTORE_URL
 // EXPO_PUBLIC_PLAYSTORE_URL

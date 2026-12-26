@@ -10,7 +10,7 @@ appId: com.harajplus.app
 # E2E_EMAIL/E2E_PASSWORD.
 # tags: auth
 - runFlow: ../subflows/login.yaml
-- openLink: harajplus://settings/mfa
+- openLink: shaary://settings/mfa
 - extendedWaitUntil:
     visible:
       id: "mfa-security-screen"
@@ -42,7 +42,7 @@ appId: com.harajplus.app
     id: "mobile-mfa-recovery-codes"
     optional: true
 - takeScreenshot: auth-mfa-153
-- openLink: harajplus://settings/notifications
+- openLink: shaary://settings/notifications
 - extendedWaitUntil:
     visible:
       id: "notif-settings-screen"
@@ -74,7 +74,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "notif-toggle-deals"
     optional: true
-- openLink: harajplus://settings/sessions
+- openLink: shaary://settings/sessions
 - extendedWaitUntil:
     visible:
       id: "sessions"
@@ -85,7 +85,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "session-.+"
     optional: true
-- openLink: harajplus://settings/storefront
+- openLink: shaary://settings/storefront
 - extendedWaitUntil:
     visible:
       id: "storefront-save"
@@ -96,7 +96,7 @@ appId: com.harajplus.app
     direction: DOWN
     centerElement: true
     timeout: 60000
-- openLink: harajplus://seller-dashboard
+- openLink: shaary://seller-dashboard
 - extendedWaitUntil:
     visible:
       id: "seller-dashboard"
@@ -119,7 +119,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "dashboard-discovery-profile"
     optional: true
-- openLink: harajplus://my-applications
+- openLink: shaary://my-applications
 - extendedWaitUntil:
     visible:
       id: "my-applications-screen"

@@ -32,7 +32,7 @@ appId: com.harajplus.app
 # or empty feed -> no listing-card). Pin SA explicitly via Settings
 # (same steps as flows 122/154), then Back to the Main tabs --
 # Settings covers FloatingTabBar and HomeTab has no deep-link path.
-- openLink: harajplus://settings
+- openLink: shaary://settings
 - extendedWaitUntil:
     visible:
       id: "settings-screen"
@@ -92,7 +92,7 @@ appId: com.harajplus.app
 # Open the phone-bearing listing directly (see header): the first
 # feed card has no seller phone, so its detail has no show-number
 # button to gate.
-- openLink: harajplus://listing/${E2E_PHONE_LISTING_ID}
+- openLink: shaary://listing/${E2E_PHONE_LISTING_ID}
 - extendedWaitUntil:
     visible:
       id: "listing-back-btn"

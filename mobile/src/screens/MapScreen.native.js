@@ -12,7 +12,7 @@ import StandaloneFloatingTabBar from "../components/StandaloneFloatingTabBar";
 const RIYADH = { lat: 24.7136, lng: 46.6753 };
 const OSM_RASTER_STYLE = {
   version: 8,
-  name: "Haraj Plus OSM",
+  name: "Shaary OSM",
   sources: {
     osm: {
       type: "raster",

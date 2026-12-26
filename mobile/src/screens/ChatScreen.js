@@ -504,13 +504,13 @@ function ChatThread({
   const i18n = recOf(useI18n()); const t = tOf(i18n.t); const lang = langOf(i18n.lang);
   const themeMode = recOf(useThemeMode()); const isDark = themeMode.isDark === true; const palette = paletteOf(themeMode.palette);
   const nativeCallLabels = useMemo(() => ({
-    appName: "Haraj Plus",
+    appName: "Shaary",
     alertTitle: t("إذن حساب الاتصال"),
-    alertDescription: t("يحتاج الحراج بلس إذنًا لإظهار وإدارة المكالمات الصوتية الواردة."),
+    alertDescription: t("يحتاج شاري إذنًا لإظهار وإدارة المكالمات الصوتية الواردة."),
     cancelButton: t("إلغاء"),
     okButton: t("متابعة"),
     channelName: t("المكالمات الصوتية"),
-    notificationTitle: t("مكالمة صوتية جارية في الحراج بلس"),
+    notificationTitle: t("مكالمة صوتية جارية في شاري"),
   }), [t]);
   
   const user = recOf(useAuth()).user || null;
@@ -790,7 +790,7 @@ function ChatThread({
         const { data } = await api.get(`/voice/calls/${encId(incomingCallId)}/signals`);
         const session = data?.session || {};
         if (!active || session.convo_id !== convoId || session.caller_id !== other.id || !Array.isArray(data?.signals) || !data.signals.length) return;
-        const recovered = { type: "call_invite", from: session.caller_id, convo_id: convoId, call_id: incomingCallId, data: { caller_name: incomingCallerName || other.name || "Haraj Plus" } };
+        const recovered = { type: "call_invite", from: session.caller_id, convo_id: convoId, call_id: incomingCallId, data: { caller_name: incomingCallerName || other.name || "Shaary" } };
         setIncomingCallAccepted(false);
         setIncomingCall(recovered);
         setActiveCallSignal(recovered);
@@ -800,7 +800,7 @@ function ChatThread({
             await showIncomingNativeCall({
               callId: incomingCallId,
               callerName: incomingCallerName || other.name || t("مكالمة صوتية"),
-              handle: "Haraj Plus",
+              handle: "Shaary",
               payload: { to: session.caller_id, convo_id: convoId, call_id: incomingCallId },
               labels: nativeCallLabels,
             });
@@ -827,7 +827,7 @@ function ChatThread({
             await showIncomingNativeCall({
               callId: event.call_id,
               callerName: event.data?.caller_name || other.name || t("مكالمة صوتية"),
-              handle: "Haraj Plus",
+              handle: "Shaary",
               payload: { to: event.from, convo_id: convoId, call_id: event.call_id },
               labels: nativeCallLabels,
             });

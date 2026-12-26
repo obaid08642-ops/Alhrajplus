@@ -14,7 +14,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://my-applications
+- openLink: shaary://my-applications
 - extendedWaitUntil:
     visible:
       id: "my-applications-guest"

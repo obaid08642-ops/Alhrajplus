@@ -4,7 +4,7 @@ import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
 
 // QR scanner for the deal-receipt code (payload:
-// alhrajplus://deal-receipt/{id}?code={code}). expo-camera is
+// shaary://deal-receipt/{id}?code={code}). expo-camera is
 // required lazily so a build without the native module degrades to
 // manual code entry instead of crashing.
 const RECEIPT_CODE_MAX = 256;

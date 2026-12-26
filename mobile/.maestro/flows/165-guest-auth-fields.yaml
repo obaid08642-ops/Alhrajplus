@@ -6,19 +6,19 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://login
+- openLink: shaary://login
 - extendedWaitUntil:
     visible:
       id: "mobile-login-email"
     timeout: 30000
 - assertVisible:
     id: "mobile-login-password"
-- openLink: harajplus://forgot-password
+- openLink: shaary://forgot-password
 - extendedWaitUntil:
     visible:
       id: "mobile-forgot-email"
     timeout: 30000
-- openLink: harajplus://verify-email
+- openLink: shaary://verify-email
 - extendedWaitUntil:
     visible:
       id: "verify-email-screen"

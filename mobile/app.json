@@ -1,14 +1,17 @@
 {
   "expo": {
-    "name": "الحراج بلس",
-    "slug": "haraj-plus",
+    "name": "شاري",
+    "slug": "shaary",
     "owner": "harajplus",
     "version": "1.0.0",
     "newArchEnabled": true,
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "scheme": "harajplus",
+    "scheme": [
+      "shaary",
+      "harajplus"
+    ],
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
@@ -26,8 +29,10 @@
       "usesAppleSignIn": true,
       "buildNumber": "1",
       "associatedDomains": [
-        "applinks:www.alhraj.online",
+        "applinks:www.shaary.net",
+        "applinks:shaary.net",
         "applinks:alhraj.online",
+        "applinks:www.alhraj.online",
         "applinks:alhrajplus.com"
       ],
       "privacyManifests": {
@@ -71,6 +76,7 @@
           {
             "CFBundleURLName": "com.harajplus.app",
             "CFBundleURLSchemes": [
+              "shaary",
               "harajplus"
             ]
           }
@@ -108,6 +114,11 @@
           ],
           "data": [
             {
+              "scheme": "shaary",
+              "host": "auth",
+              "pathPrefix": "/callback"
+            },
+            {
               "scheme": "harajplus",
               "host": "auth",
               "pathPrefix": "/callback"
@@ -124,317 +135,527 @@
           "data": [
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/listing/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/category/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/city/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/seller/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/company/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/deals"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/auctions"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/reels"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
-              "pathPrefix": "/listing/"
-            },
-            {
-              "scheme": "https",
-              "host": "alhraj.online",
-              "pathPrefix": "/category/"
-            },
-            {
-              "scheme": "https",
-              "host": "alhraj.online",
-              "pathPrefix": "/city/"
-            },
-            {
-              "scheme": "https",
-              "host": "alhraj.online",
-              "pathPrefix": "/seller/"
-            },
-            {
-              "scheme": "https",
-              "host": "alhraj.online",
-              "pathPrefix": "/company/"
-            },
-            {
-              "scheme": "https",
-              "host": "alhraj.online",
-              "pathPrefix": "/deals"
-            },
-            {
-              "scheme": "https",
-              "host": "alhraj.online",
-              "pathPrefix": "/auctions"
-            },
-            {
-              "scheme": "https",
-              "host": "alhraj.online",
-              "pathPrefix": "/reels"
-            },
-            {
-              "scheme": "https",
-              "host": "alhrajplus.com",
-              "pathPrefix": "/listing/"
-            },
-            {
-              "scheme": "https",
-              "host": "alhrajplus.com",
-              "pathPrefix": "/category/"
-            },
-            {
-              "scheme": "https",
-              "host": "alhrajplus.com",
-              "pathPrefix": "/city/"
-            },
-            {
-              "scheme": "https",
-              "host": "alhrajplus.com",
-              "pathPrefix": "/seller/"
-            },
-            {
-              "scheme": "https",
-              "host": "alhrajplus.com",
-              "pathPrefix": "/company/"
-            },
-            {
-              "scheme": "https",
-              "host": "alhrajplus.com",
-              "pathPrefix": "/deals"
-            },
-            {
-              "scheme": "https",
-              "host": "alhrajplus.com",
-              "pathPrefix": "/auctions"
-            },
-            {
-              "scheme": "https",
-              "host": "alhrajplus.com",
-              "pathPrefix": "/reels"
-            },
-            {
-              "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/guides"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/terms"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/privacy"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/refunds"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/about"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/contact"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/safety"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/trust"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/trust-transparency"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/verify-email"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/search"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/map"
             },
             {
               "scheme": "https",
-              "host": "alhraj.online",
+              "host": "www.shaary.net",
               "pathPrefix": "/compare"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.shaary.net",
+              "pathPrefix": "/sa/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/sa/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/sa/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/ae/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/ae/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/ae/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/kw/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/kw/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/kw/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/qa/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/qa/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/qa/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/bh/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/bh/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/bh/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/om/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/om/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/om/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/eg/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/eg/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.shaary.net",
+              "pathPrefix": "/eg/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/seller/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/company/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/deals"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/auctions"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/reels"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
               "pathPrefix": "/guides"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "shaary.net",
               "pathPrefix": "/terms"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "shaary.net",
               "pathPrefix": "/privacy"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "shaary.net",
               "pathPrefix": "/refunds"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "shaary.net",
               "pathPrefix": "/about"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "shaary.net",
               "pathPrefix": "/contact"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "shaary.net",
               "pathPrefix": "/safety"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "shaary.net",
               "pathPrefix": "/trust"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "shaary.net",
               "pathPrefix": "/trust-transparency"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "shaary.net",
               "pathPrefix": "/verify-email"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "shaary.net",
               "pathPrefix": "/search"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "shaary.net",
               "pathPrefix": "/map"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "shaary.net",
               "pathPrefix": "/compare"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "shaary.net",
+              "pathPrefix": "/sa/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/sa/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/sa/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/ae/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/ae/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/ae/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/kw/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/kw/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/kw/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/qa/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/qa/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/qa/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/bh/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/bh/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/bh/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/om/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/om/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/om/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/eg/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/eg/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "shaary.net",
+              "pathPrefix": "/eg/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/seller/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/company/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/deals"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/auctions"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/reels"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
               "pathPrefix": "/guides"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhraj.online",
               "pathPrefix": "/terms"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhraj.online",
               "pathPrefix": "/privacy"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhraj.online",
               "pathPrefix": "/refunds"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhraj.online",
               "pathPrefix": "/about"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhraj.online",
               "pathPrefix": "/contact"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhraj.online",
               "pathPrefix": "/safety"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhraj.online",
               "pathPrefix": "/trust"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhraj.online",
               "pathPrefix": "/trust-transparency"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhraj.online",
               "pathPrefix": "/verify-email"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhraj.online",
               "pathPrefix": "/search"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhraj.online",
               "pathPrefix": "/map"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhraj.online",
               "pathPrefix": "/compare"
             },
             {
@@ -544,212 +765,422 @@
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/seller/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/company/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/deals"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/auctions"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/reels"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/guides"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/terms"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/privacy"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/refunds"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/about"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/contact"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/safety"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/trust"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/trust-transparency"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/verify-email"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/search"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/map"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/compare"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
               "pathPrefix": "/sa/listing/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/sa/category/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/sa/city/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/ae/listing/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/ae/category/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/ae/city/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/kw/listing/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/kw/category/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/kw/city/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/qa/listing/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/qa/category/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/qa/city/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/bh/listing/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/bh/category/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/bh/city/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/om/listing/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/om/category/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/om/city/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/eg/listing/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/eg/category/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com",
+              "host": "www.alhraj.online",
               "pathPrefix": "/eg/city/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/seller/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/company/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/deals"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/auctions"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/reels"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/guides"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/terms"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/privacy"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/refunds"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/about"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/contact"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/safety"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/trust"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/trust-transparency"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/verify-email"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/search"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/map"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/compare"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
               "pathPrefix": "/sa/listing/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/sa/category/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/sa/city/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/ae/listing/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/ae/category/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/ae/city/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/kw/listing/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/kw/category/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/kw/city/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/qa/listing/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/qa/category/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/qa/city/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/bh/listing/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/bh/category/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/bh/city/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/om/listing/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/om/category/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/om/city/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/eg/listing/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/eg/category/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online",
+              "host": "alhrajplus.com",
               "pathPrefix": "/eg/city/"
             }
           ]
@@ -788,7 +1219,7 @@
       "eas": {
         "projectId": "REPLACE_WITH_YOUR_EAS_PROJECT_ID"
       },
-      "siteUrl": "https://www.alhraj.online"
+      "siteUrl": "https://www.shaary.net"
     },
     "locales": {
       "en": "./locales/en.json"

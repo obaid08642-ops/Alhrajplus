@@ -51,7 +51,7 @@ appId: com.harajplus.app
           start: 0%, 50%
           end: 90%, 50%
 - waitForAnimationToEnd
-- openLink: harajplus://settings
+- openLink: shaary://settings
 - extendedWaitUntil:
     visible:
       id: "settings-screen"
@@ -71,7 +71,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "settings-screen"
 - takeScreenshot: guest-settings-theme
-- openLink: harajplus://flights
+- openLink: shaary://flights
 - extendedWaitUntil:
     visible:
       id: "flights-screen"

@@ -74,7 +74,7 @@ appId: com.harajplus.app
     id: "badge-expired-.+"
     optional: true
 - takeScreenshot: guest-home-card-dynamics-142
-- openLink: harajplus://reels
+- openLink: shaary://reels
 - extendedWaitUntil:
     visible:
       id: "reels-screen"
@@ -98,7 +98,7 @@ appId: com.harajplus.app
     id: "reel-contact-.+"
     optional: true
 - takeScreenshot: guest-reels-card-dynamics-142
-- openLink: harajplus://search?q=corolla&category=cars
+- openLink: shaary://search?q=corolla&category=cars
 - extendedWaitUntil:
     visible:
       id: "search-input"

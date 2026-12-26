@@ -12,13 +12,13 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://category/no-such-category-105
+- openLink: shaary://category/no-such-category-105
 - extendedWaitUntil:
     visible:
       id: "category-listings-screen"
     timeout: 60000
 - takeScreenshot: guest-invalid-category-105
-- openLink: harajplus://city/no-such-city-105
+- openLink: shaary://city/no-such-city-105
 - extendedWaitUntil:
     visible:
       id: "search-input"

@@ -1,7 +1,7 @@
 appId: com.harajplus.app
 ---
 # Guest adjacent-screen deal/trust hubs via tab deep links:
-# harajplus://adjacent?tab=dealtools (Novel2Hub) and ?tab=novel3
+# shaary://adjacent?tab=dealtools (Novel2Hub) and ?tab=novel3
 # (Novel3Hub). The horizontal chip strip starts later tabs
 # off-screen and scrollUntilVisible RIGHT never revealed them on
 # #160/#169 android, so navigate by deep link instead (route tab
@@ -13,7 +13,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://adjacent?tab=dealtools
+- openLink: shaary://adjacent?tab=dealtools
 - extendedWaitUntil:
     visible:
       id: "adjacent-screen"
@@ -23,7 +23,7 @@ appId: com.harajplus.app
       id: "novel2-hub"
     timeout: 60000
 - takeScreenshot: adjacent-dealtools-hub
-- openLink: harajplus://adjacent?tab=novel3
+- openLink: shaary://adjacent?tab=novel3
 - extendedWaitUntil:
     visible:
       id: "novel3-hub"

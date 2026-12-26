@@ -15,21 +15,21 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://calls
+- openLink: shaary://calls
 - extendedWaitUntil:
     visible:
       id: "call-history-guest"
     timeout: 60000
 - assertVisible:
     id: "call-history-guest-login-btn"
-- openLink: harajplus://settings/storefront
+- openLink: shaary://settings/storefront
 - extendedWaitUntil:
     visible:
       id: "storefront-guest"
     timeout: 60000
 - assertVisible:
     id: "storefront-guest-login-btn"
-- openLink: harajplus://support/guest-probe
+- openLink: shaary://support/guest-probe
 - extendedWaitUntil:
     visible:
       id: "support-detail-guest"

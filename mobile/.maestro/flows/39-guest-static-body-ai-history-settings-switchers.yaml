@@ -13,7 +13,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://page/terms
+- openLink: shaary://page/terms
 - extendedWaitUntil:
     visible:
       id: "static-page-title"
@@ -22,7 +22,7 @@ appId: com.harajplus.app
     id: "static-page-body"
     optional: true
 - takeScreenshot: guest-static-page-body
-- openLink: harajplus://ai
+- openLink: shaary://ai
 - extendedWaitUntil:
     visible:
       id: "ai-history-btn"
@@ -35,7 +35,7 @@ appId: com.harajplus.app
     id: "ai-history-empty"
     optional: true
 - takeScreenshot: guest-ai-history
-- openLink: harajplus://settings
+- openLink: shaary://settings
 - extendedWaitUntil:
     visible:
       id: "settings-screen"

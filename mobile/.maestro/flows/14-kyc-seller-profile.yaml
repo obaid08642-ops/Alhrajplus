@@ -14,7 +14,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://seller/${E2E_SELLER_ID}
+- openLink: shaary://seller/${E2E_SELLER_ID}
 # Was optional-assert only; seller-profile-screen root testID landed in
 # #133, so the profile render is now a real assertion.
 - extendedWaitUntil:

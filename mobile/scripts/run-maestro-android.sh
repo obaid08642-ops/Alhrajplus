@@ -212,7 +212,7 @@ annotate_failure() {
   # logcat artifact needs auth.
   adb logcat -d > maestro-output/logcat.txt 2>/dev/null || true
   local crash
-  crash=$(grep -aE 'FATAL EXCEPTION|AndroidRuntime|APP_RUNTIME_ERROR|ErrorBoundary|ReactNativeJS.*(Error|error)|Process: com\.harajplus' maestro-output/logcat.txt 2>/dev/null | tail -n 6 | tr '\n' ' ' | cut -c1-700)
+  crash=$(grep -aE 'FATAL EXCEPTION|AndroidRuntime|APP_RUNTIME_ERROR|ErrorBoundary|ReactNativeJS.*(Error|error)|Process: com\.shaary' maestro-output/logcat.txt 2>/dev/null | tail -n 6 | tr '\n' ' ' | cut -c1-700)
   [ -z "$crash" ] && crash="no FATAL/AndroidRuntime/APP_RUNTIME_ERROR lines in logcat"
   # ANR evidence (#177: aerr_wait/aerr_close dialog, process alive):
   # the ActivityManager ANR block names the reason (input dispatch /
@@ -221,7 +221,7 @@ annotate_failure() {
   # it was absent from every annotation before this. Full dumps go
   # to the artifact; only the ANR headline rides the annotation.
   local anr
-  anr=$(grep -aE 'ANR in com\.harajplus|Reason: (Input dispatching|Broadcast of Intent|executing service|ContentProvider)|CPU usage from' maestro-output/logcat.txt 2>/dev/null | tail -n 4 | tr '\n' ' ' | cut -c1-500)
+  anr=$(grep -aE 'ANR in com\.shaary|Reason: (Input dispatching|Broadcast of Intent|executing service|ContentProvider)|CPU usage from' maestro-output/logcat.txt 2>/dev/null | tail -n 4 | tr '\n' ' ' | cut -c1-500)
   [ -z "$anr" ] && anr="no ANR lines in logcat"
   adb shell dumpsys activity processes > maestro-output/activity-processes.txt 2>/dev/null || true
   adb shell dumpsys meminfo com.harajplus.app > maestro-output/meminfo.txt 2>/dev/null || true

@@ -1,9 +1,10 @@
 // Config-driven associatedDomains / intentFilters for app.config.js.
-// Replaces the hardcoded undecided domains in app.json
-// (alhraj.online / alhrajplus.com): hosts come from
-// EXPO_PUBLIC_SITE_URL (the one chosen domain, owner step). Unset =>
-// no https claims at all (fail-closed); the harajplus:// scheme link
-// still works. Android pathPrefixes include country-prefixed forms
+// The chosen domain is shaary.net (canonical www.shaary.net); hosts
+// come from EXPO_PUBLIC_SITE_URL when set, else default to shaary.net
+// + www.shaary.net. AASA/assetlinks must be live on that domain for
+// verification to pass. The shaary:// scheme is primary; the legacy
+// harajplus:// scheme stays as an alias so old links still open.
+// Android pathPrefixes include country-prefixed forms
 // (/{cc}/listing/) matching the web canonical, not only /listing/.
 
 const COUNTRIES = ["sa", "ae", "kw", "qa", "bh", "om", "eg"];
@@ -11,7 +12,7 @@ const SECTIONS = ["listing", "category", "city", "seller", "company", "model", "
 
 function hostsFromEnv(env = process.env) {
   const raw = env.EXPO_PUBLIC_SITE_URL;
-  if (typeof raw !== "string" || !raw.trim()) return [];
+  if (typeof raw !== "string" || !raw.trim()) return ["www.shaary.net", "shaary.net"];
   let u; try { u = new URL(raw.trim()); } catch { return []; }
   if (u.protocol !== "https:" || !u.host) return [];
   const apex = u.host.startsWith("www.") ? u.host.slice(4) : u.host;
@@ -25,7 +26,10 @@ function associatedDomains(env) {
 function intentFilters(env) {
   const filters = [{
     action: "VIEW", autoVerify: false, category: ["BROWSABLE", "DEFAULT"],
-    data: [{ scheme: "harajplus", host: "listing" }, { scheme: "harajplus", host: "auth", pathPrefix: "/callback" }],
+    data: [
+      { scheme: "shaary", host: "listing" }, { scheme: "shaary", host: "auth", pathPrefix: "/callback" },
+      { scheme: "harajplus", host: "listing" }, { scheme: "harajplus", host: "auth", pathPrefix: "/callback" },
+    ],
   }];
   const hosts = hostsFromEnv(env);
   if (hosts.length) {

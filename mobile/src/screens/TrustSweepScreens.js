@@ -108,7 +108,7 @@ export function TrustSweepScreen(props) {
     const [tab, setTab] = useState(
         TABS.some(([k]) => k === recOf(route.params).tab)
             ? route.params.tab : "ratings");
-    // Deep link harajplus://trust?tab=<key> must switch the tab even
+    // Deep link shaary://trust?tab=<key> must switch the tab even
     // when this screen is already mounted (useState initial value only
     // runs once). Horizontal chip strip is off-screen for later tabs.
     useEffect(() => {

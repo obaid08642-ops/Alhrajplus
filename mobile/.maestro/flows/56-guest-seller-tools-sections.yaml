@@ -16,7 +16,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://seller-tools
+- openLink: shaary://seller-tools
 - extendedWaitUntil:
     visible:
       id: "finance-calc"

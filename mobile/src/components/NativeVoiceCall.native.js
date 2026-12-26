@@ -171,13 +171,13 @@ export default function NativeVoiceCall({
   const iceRestartsRef = useRef(0);
   const isIncomingPending = role === "receiver" && !incomingAccepted;
   const nativeCallLabels = useMemo(() => ({
-    appName: "Haraj Plus",
+    appName: "Shaary",
     alertTitle: t("إذن حساب الاتصال"),
-    alertDescription: t("يحتاج الحراج بلس إذنًا لإظهار وإدارة المكالمات الصوتية الواردة."),
+    alertDescription: t("يحتاج شاري إذنًا لإظهار وإدارة المكالمات الصوتية الواردة."),
     cancelButton: t("إلغاء"),
     okButton: t("متابعة"),
     channelName: t("المكالمات الصوتية"),
-    notificationTitle: t("مكالمة صوتية جارية في الحراج بلس"),
+    notificationTitle: t("مكالمة صوتية جارية في شاري"),
   }), [t]);
 
   const emit = useCallback((type, data = {}) => {
@@ -373,8 +373,8 @@ export default function NativeVoiceCall({
         arrOf(stream?.getTracks?.()).slice(0, 8).forEach(track => peer.addTrack(track, stream));
 
         if (role === "caller") {
-          showOutgoingNativeCall({ callId, calleeName: name, handle: "Haraj Plus", labels: nativeCallLabels }).catch(() => {});
-          emit("call_invite", { caller_name: name || "Haraj Plus", video: Boolean(video) });
+          showOutgoingNativeCall({ callId, calleeName: name, handle: "Shaary", labels: nativeCallLabels }).catch(() => {});
+          emit("call_invite", { caller_name: name || "Shaary", video: Boolean(video) });
           const offer = await peer.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: Boolean(video) });
           await peer.setLocalDescription(offer);
           emit("call_offer", peer.localDescription);

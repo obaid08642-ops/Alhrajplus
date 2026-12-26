@@ -4,10 +4,10 @@
 // be overridden per-build with EXPO_PUBLIC_SITE_URL. Share links,
 // referral links, report links and deep-link prefixes derive from
 // SITE_URL; nothing else in mobile hardcodes a domain. Unset ->
-// historical placeholder fallback (documented, dev-only).
+// canonical shaary.net fallback.
 import Constants from "expo-constants";
 
-export const FALLBACK_SITE_URL = "https://www.alhraj.online";
+export const FALLBACK_SITE_URL = "https://www.shaary.net";
 
 // A configured origin must be a real host, not whatever String() made
 // of a malformed config value: true -> "https://true", 12345 ->
@@ -42,7 +42,7 @@ function normalizeOrigin(raw) {
     // prefix matching and mints support@example.com. — canonicalise.
     let host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
     if (!isUsableHost(host)) return "";
-    if (host === "alhraj.online") host = "www.alhraj.online";
+    if (host === "shaary.net") host = "www.shaary.net";
     const port = parsed.port ? `:${parsed.port}` : "";
     return `${parsed.protocol}//${host}${port}`;
   } catch (_) {
@@ -90,6 +90,8 @@ export const OWN_HOSTS = [
   ...new Set([
     SITE_HOST, APEX_HOST,
     ...(IS_IP_OR_LOCAL_HOST ? [] : [`www.${APEX_HOST}`]),
+    "shaary.net", "www.shaary.net",
+    // Pre-rename hosts stay recognised so old shared links still open.
     "alhraj.online", "www.alhraj.online", "alhrajplus.com", "www.alhrajplus.com",
   ]),
 ];

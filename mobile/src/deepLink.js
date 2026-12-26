@@ -1,8 +1,8 @@
 // Deep-link parsing for every URL format that can reach the app:
 //   https://{own-host}/{cc}/listing/{slug}   canonical SEO/share form
 //   https://{own-host}/listing/{slug}        legacy bare form
-//   harajplus://listing/{slug}               custom scheme
-//   harajplus://{cc}/listing/{slug}          custom scheme + country
+//   shaary://listing/{slug}               custom scheme
+//   shaary://{cc}/listing/{slug}          custom scheme + country
 //   ... same for category/{key} and city/{slug}[/{categoryKey}]
 //   model/{category}/{brand}/{model}         web IntentLanding make-model
 //   city/{slug}/model/{category}/{brand}/{model}  city-make-model
@@ -36,7 +36,7 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
   }
   let url;
   try { url = new URL(rawUrl); } catch { return { ok: false, reason: "invalid_url" }; }
-  const isScheme = url.protocol === "harajplus:";
+  const isScheme = url.protocol === "shaary:" || url.protocol === "harajplus:"; // legacy alias
   if (!isScheme && url.protocol !== "https:" && url.protocol !== "http:") {
     return { ok: false, reason: "unsupported_scheme" };
   }
@@ -44,7 +44,7 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
     return { ok: false, reason: "foreign_host" };
   }
   // Custom scheme puts the first segment in the host slot:
-  // harajplus://listing/x -> host "listing", path "/x".
+  // shaary://listing/x -> host "listing", path "/x".
   const segments = (isScheme ? [url.hostname, ...url.pathname.split("/")] : url.pathname.split("/"))
     .filter(Boolean)
     .map((s) => { try { return decodeURIComponent(s); } catch { return null; } });
@@ -145,7 +145,7 @@ export function listingDeepLinks(siteUrl, country, slugOrId) {
   const base = typeof siteUrl === "string" ? siteUrl.replace(/\/+$/, "") : "";
   const path = SUPPORTED_COUNTRIES.includes(cc.toUpperCase())
     ? `/${cc}/listing/${ref}` : `/listing/${ref}`;
-  return { web: `${base}${path}`, app: `harajplus://${path.replace(/^\//, "")}` };
+  return { web: `${base}${path}`, app: `shaary://${path.replace(/^\//, "")}` };
 }
 
 // Country-prefixed paths for screens parseDeepLink does not own

@@ -40,7 +40,7 @@ function callKeepOptions(labels = {}) {
   } catch (_) { categoryOptions = 0; mode = undefined; }
   return {
   ios: {
-    appName: textOf(fieldOf(source, "appName"), "Haraj Plus"),
+    appName: textOf(fieldOf(source, "appName"), "Shaary"),
     supportsVideo: false,
     maximumCallGroups: "1",
     maximumCallsPerCallGroup: "1",
@@ -52,14 +52,14 @@ function callKeepOptions(labels = {}) {
   },
   android: {
     alertTitle: textOf(fieldOf(source, "alertTitle"), "Call account permission"),
-    alertDescription: textOf(fieldOf(source, "alertDescription"), "Haraj Plus needs permission to show and manage voice calls."),
+    alertDescription: textOf(fieldOf(source, "alertDescription"), "Shaary needs permission to show and manage voice calls."),
     cancelButton: textOf(fieldOf(source, "cancelButton"), "Cancel"),
     okButton: textOf(fieldOf(source, "okButton"), "Continue"),
     additionalPermissions: [],
     foregroundService: {
-      channelId: "harajplus_calls",
+      channelId: "shaary_calls",
       channelName: textOf(fieldOf(source, "channelName"), "Voice calls"),
-      notificationTitle: textOf(fieldOf(source, "notificationTitle"), "A Haraj Plus voice call is active"),
+      notificationTitle: textOf(fieldOf(source, "notificationTitle"), "A Shaary voice call is active"),
     },
   },
   };
@@ -144,8 +144,8 @@ export async function showIncomingNativeCall(args) {
   if (!callId || !(await ensureNativeCallSystem(fieldOf(source, "labels")))) return false;
   // Double-tap / duplicate push for the same call must not re-display.
   if (fieldOf(knownCalls.get(callId), "direction") === "incoming") return true;
-  const callerName = textOf(fieldOf(source, "callerName"), "Haraj Plus");
-  const handle = textOf(fieldOf(source, "handle"), "Haraj Plus");
+  const callerName = textOf(fieldOf(source, "callerName"), "Shaary");
+  const handle = textOf(fieldOf(source, "handle"), "Shaary");
   const rawPayload = fieldOf(source, "payload");
   const payload = isRecord(rawPayload) ? rawPayload : {};
   rememberCall(callId, { direction: "incoming", callerName, handle, payload });
@@ -163,7 +163,7 @@ export async function showOutgoingNativeCall(args) {
   const callId = callIdOf(fieldOf(source, "callId"));
   if (!callId || !(await ensureNativeCallSystem(fieldOf(source, "labels")))) return false;
   if (fieldOf(knownCalls.get(callId), "direction") === "outgoing") return true;
-  const handle = textOf(fieldOf(source, "handle"), "Haraj Plus");
+  const handle = textOf(fieldOf(source, "handle"), "Shaary");
   const calleeName = textOf(fieldOf(source, "calleeName"), handle);
   rememberCall(callId, { direction: "outgoing", callerName: calleeName, handle });
   try {

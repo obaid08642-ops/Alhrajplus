@@ -12,7 +12,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://listing/not-a-number-110
+- openLink: shaary://listing/not-a-number-110
 - extendedWaitUntil:
     visible:
       id: "listing-detail-error"
@@ -20,7 +20,7 @@ appId: com.harajplus.app
 - assertVisible:
     id: "listing-detail-retry"
 - takeScreenshot: guest-listing-non-numeric-110
-- openLink: harajplus://seller/not-a-number-110
+- openLink: shaary://seller/not-a-number-110
 - extendedWaitUntil:
     visible:
       id: "seller-not-found"
@@ -28,7 +28,7 @@ appId: com.harajplus.app
 - assertNotVisible:
     id: "seller-load-error"
 - takeScreenshot: guest-seller-non-numeric-110
-- openLink: harajplus://company/not-a-number-110
+- openLink: shaary://company/not-a-number-110
 - extendedWaitUntil:
     visible:
       id: "company-page"

@@ -8,7 +8,7 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://profile
+- openLink: shaary://profile
 - extendedWaitUntil:
     visible:
       id: "profile-guest"

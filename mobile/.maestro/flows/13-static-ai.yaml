@@ -10,17 +10,17 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://page/terms
+- openLink: shaary://page/terms
 - extendedWaitUntil:
     visible:
       id: "static-page-title"
     timeout: 60000
-- openLink: harajplus://page/privacy
+- openLink: shaary://page/privacy
 - extendedWaitUntil:
     visible:
       id: "static-page-title"
     timeout: 60000
-- openLink: harajplus://ai
+- openLink: shaary://ai
 - extendedWaitUntil:
     visible:
       id: "ai-history-btn"

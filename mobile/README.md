@@ -1,6 +1,6 @@
-# الحراج بلس — تطبيق الجوال (React Native / Expo)
+# شاري — تطبيق الجوال (React Native / Expo)
 
-تطبيق الحراج بلس لنظامي **iOS و Android**، مبني بـ Expo + React Native، ويتصل بنفس الـ Backend (FastAPI) الذي يستخدمه موقع الويب.
+تطبيق شاري لنظامي **iOS و Android**، مبني بـ Expo + React Native، ويتصل بنفس الـ Backend (FastAPI) الذي يستخدمه موقع الويب.
 
 ## ✨ الميزات المنفذة (Phase 3 — Foundation)
 - ✅ تسجيل الدخول / التسجيل (JWT)
@@ -51,7 +51,7 @@ mobile/
 └── src/
     ├── api.js                      # Axios + JWT from AsyncStorage
     ├── AuthContext.js              # إدارة تسجيل الدخول
-    ├── theme.js                    # ألوان الحراج بلس (Baby Blue + Navy)
+    ├── theme.js                    # ألوان شاري (Baby Blue + Navy)
     ├── components/
     │   └── ListingCard.js
     └── screens/
