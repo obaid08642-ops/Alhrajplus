@@ -26,6 +26,118 @@ prefixes = set(re.findall(r'testID\s*=\s*\{`([\w\-]+)\$\{', src))
 # instantiated ids are <base>-<suffix> where base is a static testID.
 suffixes = set(re.findall(r'testID=\{`\$\{testID\}-([\w\-]+)`\}', src))
 
+# Helper-parameter testIDs: `const socialBtn = (..., testID, ...) => (
+# <TouchableOpacity testID={testID} ... />)` called as
+# socialBtn(..., "mobile-google-btn", ...). The literal never sits next
+# to `testID=`, so the regexes above miss it (false FAILs for the social
+# buttons in flows 04/48). Recognise ONLY a plain string literal passed
+# at the exact parameter position that feeds testID={param} inside that
+# helper's own body, in the same file. No name whitelist: an id that
+# appears nowhere as such an argument (or only at another position, or
+# as a variable) still fails.
+def _mask(t):
+    # Blank string/comment contents, preserving length and newlines, so
+    # structure scans never match inside a literal. Template literals
+    # are blanked whole; that can only miss a recognition (fail-closed).
+    out, i = list(t), 0
+    while i < len(t):
+        c = t[i]
+        if c in "\"'`":
+            j = i + 1
+            while j < len(t) and t[j] != c:
+                j += 2 if t[j] == "\\" else 1
+            for k in range(i + 1, min(j, len(t))):
+                if out[k] != "\n":
+                    out[k] = " "
+            i = j + 1
+        elif t.startswith("//", i) or t.startswith("/*", i):
+            end = t.find("\n", i) if t.startswith("//", i) else t.find("*/", i)
+            end = len(t) if end < 0 else end
+            for k in range(i, end):
+                if out[k] != "\n":
+                    out[k] = " "
+            i = end
+        else:
+            i += 1
+    return "".join(out)
+
+def _span(t, i):
+    # t[i] is ( { or [ in masked text; index just past its matching close.
+    pairs, stack = {"(": ")", "{": "}", "[": "]"}, []
+    while i < len(t):
+        if t[i] in pairs:
+            stack.append(pairs[t[i]])
+        elif stack and t[i] == stack[-1]:
+            stack.pop()
+            if not stack:
+                return i + 1
+        i += 1
+    return len(t)
+
+def _split_top(masked):
+    # (start, end) spans of top-level comma-separated parts.
+    parts, depth, start = [], 0, 0
+    for i, c in enumerate(masked):
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif c == "," and depth == 0:
+            parts.append((start, i))
+            start = i + 1
+    parts.append((start, len(masked)))
+    return parts
+
+for _p in glob.glob(os.path.join(ROOT, "mobile/**/*.js"), recursive=True):
+    _text = open(_p, errors="ignore").read()
+    _masked = _mask(_text)
+    _defs = []  # (helper name, definition start, params, body span)
+    for _m in re.finditer(r'\b(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?\(', _masked):
+        _close = _span(_masked, _m.end() - 1)
+        _arrow = re.match(r'\s*=>\s*', _masked[_close:_close + 40])
+        if not _arrow:
+            continue
+        _body = _close + _arrow.end()
+        _end = _span(_masked, _body) if _masked[_body:_body + 1] in ("(", "{") \
+            else _masked.find(";", _body)
+        _defs.append((_m.group(1), _m.start(),
+                      _masked[_m.end():_close - 1], _body,
+                      len(_masked) if _end < 0 else _end))
+    for _m in re.finditer(r'\bfunction\s+(\w+)\s*\(', _masked):
+        _close = _span(_masked, _m.end() - 1)
+        _brace = re.match(r'\s*\{', _masked[_close:_close + 40])
+        if not _brace:
+            continue
+        _body = _close + _brace.end() - 1
+        _defs.append((_m.group(1), _m.start(),
+                      _masked[_m.end():_close - 1], _body,
+                      _span(_masked, _body)))
+    for _name, _def_at, _params, _body, _end in _defs:
+        _plain = []
+        for _s, _e in _split_top(_params):
+            _pm = re.fullmatch(r'\s*(\w+)\s*(?:=.*)?', _params[_s:_e], re.S)
+            _plain.append(_pm.group(1) if _pm else None)
+        _body_masked = _masked[_body:_end]
+        _positions = {_plain.index(_g) for _g in
+                      re.findall(r'testID\s*=\s*\{\s*(\w+)\s*\}', _body_masked) +
+                      re.findall(r'testID\s*:\s*(\w+)\b', _body_masked)
+                      if _g in _plain}
+        for _pos in _positions:
+            for _call in re.finditer(r'\b' + re.escape(_name) + r'\s*\(', _masked):
+                if _call.start() == _def_at or \
+                        _masked[max(0, _call.start() - 9):_call.start()].endswith("function ") or \
+                        _masked[_call.start() - 1:_call.start()] == ".":
+                    continue
+                _open = _call.end() - 1
+                _args = _split_top(_masked[_open + 1:_span(_masked, _open) - 1])
+                if _pos >= len(_args):
+                    continue
+                _s, _e = _args[_pos]
+                _lit = re.fullmatch(r'\s*["\'`]([\w\-]+)["\'`]\s*',
+                                    _text[_open + 1 + _s:_open + 1 + _e])
+                if _lit:
+                    static.add(_lit.group(1))
+
 def known(i):
     if i in static or any(i.startswith(p) for p in prefixes):
         return True
