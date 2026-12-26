@@ -25583,5 +25583,26 @@
     "hi": "सबसे तेज़ जवाब देने वाले",
     "bn": "দ্রুততম উত্তরদাতা",
     "fr": "Réponses les plus rapides"
+  },
+  "مرحباً بك في الحراج بلس": {
+    "en": "Welcome to Haraj Plus",
+    "ur": "حراج پلس میں خوش آمدید",
+    "hi": "Haraj Plus में आपका स्वागत है",
+    "bn": "Haraj Plus-এ স্বাগতম",
+    "fr": "Bienvenue sur Haraj Plus"
+  },
+  "سجّل دخولك لإدارة إعلاناتك ومحفظتك": {
+    "en": "Log in to manage your ads and wallet",
+    "ur": "اپنے اشتہارات اور ویلٹ کا انتظام کرنے کے لیے لاگ ان کریں",
+    "hi": "अपने विज्ञापनों और वॉलेट को प्रबंधित करने के लिए लॉग इन करें",
+    "bn": "আপনার বিজ্ঞাপন এবং ওয়ালেট পরিচালনা করতে লগইন করুন",
+    "fr": "Connectez-vous pour gérer vos annonces et votre portefeuille"
+  },
+  "حساب جديد": {
+    "en": "New account",
+    "ur": "نیا اکاؤنٹ",
+    "hi": "नया खाता",
+    "bn": "নতুন অ্যাকাউন্ট",
+    "fr": "Nouveau compte"
   }
 }
