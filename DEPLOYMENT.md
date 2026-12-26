@@ -1,6 +1,6 @@
-# 🚀 دليل النشر — الحراج بلس (Haraj Plus)
+# 🚀 دليل النشر — شاري (Shaary)
 
-> هذا الملف يشرح كيفية نشر تطبيق "الحراج بلس" على Google Cloud Run (Backend) + Firebase Hosting (Frontend) + MongoDB Atlas (Database).
+> هذا الملف يشرح كيفية نشر تطبيق "شاري" على Google Cloud Run (Backend) + Firebase Hosting (Frontend) + MongoDB Atlas (Database).
 > الهدف: نشر بضغطة واحدة بعد إعداد المفاتيح.
 
 ---
@@ -9,7 +9,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  المستخدم  →  https://alhraj.online                         │
+│  المستخدم  →  https://shaary.net                         │
 │              │                                               │
 │              ▼                                               │
 │  Firebase Hosting (Static React Build)                       │
@@ -51,8 +51,8 @@
 | `CLOUDINARY_API_KEY` | مفتاح Cloudinary API | نفس المكان |
 | `CLOUDINARY_API_SECRET` | سر Cloudinary | نفس المكان |
 | `RESEND_API_KEY` | مفتاح Resend للإيميلات | https://resend.com/api-keys |
-| `SENDER_EMAIL` | إيميل المرسل (موصى به: `noreply@alhraj.online`) | يُحدّد منك |
-| `FRONTEND_URL` | رابط الموقع المنشور | `https://alhraj.online` |
+| `SENDER_EMAIL` | إيميل المرسل (موصى به: `noreply@shaary.net`) | يُحدّد منك |
+| `FRONTEND_URL` | رابط الموقع المنشور | `https://shaary.net` |
 | `X_CLIENT_ID` | OAuth X (Twitter) | https://developer.x.com |
 | `X_CLIENT_SECRET` | سر X | نفس المكان |
 | `SNAPCHAT_CLIENT_ID` | Snap Kit Client ID | https://kit.snapchat.com/portal |
@@ -84,8 +84,8 @@
 gcloud auth login
 
 # 2. أنشئ مشروع جديد (أو استخدم موجود)
-gcloud projects create haraj-plus --name="Haraj Plus"
-gcloud config set project haraj-plus
+gcloud projects create shaary --name="Shaary"
+gcloud config set project shaary
 
 # 3. فعّل الـ APIs المطلوبة
 gcloud services enable \
@@ -99,7 +99,7 @@ gcloud services enable \
 gcloud artifacts repositories create haraj-images \
   --repository-format=docker \
   --location=me-central1 \
-  --description="Haraj Plus container images"
+  --description="Shaary container images"
 ```
 
 ### الخطوة 3: حفظ المفاتيح في Google Secret Manager
@@ -114,7 +114,7 @@ echo -n "x_client_secret" | gcloud secrets create X_CLIENT_SECRET --data-file=-
 echo -n "snap_client_secret" | gcloud secrets create SNAPCHAT_CLIENT_SECRET --data-file=-
 
 # امنح Cloud Run access إلى Secret Manager
-PROJECT_NUMBER=$(gcloud projects describe haraj-plus --format='value(projectNumber)')
+PROJECT_NUMBER=$(gcloud projects describe shaary --format='value(projectNumber)')
 for secret in MONGO_URL JWT_SECRET GEMINI_API_KEY CLOUDINARY_API_SECRET RESEND_API_KEY X_CLIENT_SECRET SNAPCHAT_CLIENT_SECRET; do
   gcloud secrets add-iam-policy-binding $secret \
     --member="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" \
@@ -135,7 +135,7 @@ done
 
 ### Backend (Cloud Run) — أمر واحد
 ```bash
-cd /path/to/haraj-plus
+cd /path/to/shaary
 gcloud builds submit --config=cloudbuild.yaml \
   --substitutions=_SERVICE_NAME=haraj-api,_REGION=me-central1,_ARTIFACT_REPO=haraj-images
 ```
@@ -160,7 +160,7 @@ yarn build
 ```bash
 cd ..   # العودة إلى /app
 firebase login
-firebase use --add  # اختر مشروع haraj-plus
+firebase use --add  # اختر مشروع shaary
 firebase deploy --only hosting
 ```
 
@@ -171,11 +171,11 @@ Hosting URL: https://haraj-plus.web.app
 
 ---
 
-## 🌐 ربط الدومين alhraj.online
+## 🌐 ربط الدومين shaary.net
 
 ### في Firebase Console:
-1. https://console.firebase.google.com → haraj-plus → Hosting
-2. **Add custom domain** → أدخل `alhraj.online`
+1. https://console.firebase.google.com → shaary → Hosting
+2. **Add custom domain** → أدخل `shaary.net`
 3. Firebase يعطيك TXT record للتحقق + A records للربط
 4. اذهب للوحة الدومين (Namecheap/GoDaddy/إلخ) وأضف:
    - **TXT** record للتحقق
@@ -188,12 +188,12 @@ Hosting URL: https://haraj-plus.web.app
 # Cloud Run service
 gcloud run services update haraj-api \
   --region=me-central1 \
-  --update-env-vars=FRONTEND_URL=https://alhraj.online
+  --update-env-vars=FRONTEND_URL=https://shaary.net
 ```
 
 ### تحديث OAuth Callback URLs:
-- **X (Twitter)**: https://developer.x.com/apps → Callback URL: `https://alhraj.online/auth/x/callback`
-- **Snapchat**: https://kit.snapchat.com → Redirect URLs: `https://alhraj.online/auth/snapchat/callback`
+- **X (Twitter)**: https://developer.x.com/apps → Callback URL: `https://shaary.net/auth/x/callback`
+- **Snapchat**: https://kit.snapchat.com → Redirect URLs: `https://shaary.net/auth/snapchat/callback`
 - **Google (Emergent)**: لن يعمل خارج Emergent — استبدله بـ Google OAuth مباشر إذا احتجت
 
 ---
@@ -225,8 +225,8 @@ firebase deploy --only hosting
 ابحث عن `CORSMiddleware` وحدّث `allow_origins`:
 ```python
 allow_origins=[
-    "https://alhraj.online",
-    "https://www.alhraj.online",
+    "https://shaary.net",
+    "https://www.shaary.net",
     "https://haraj-plus.web.app",
     "https://haraj-plus.firebaseapp.com",
 ]
@@ -271,7 +271,7 @@ eas submit --platform ios
 - [ ] CORS محدّث في server.py
 - [ ] FRONTEND_URL يساوي الدومين الفعلي
 - [ ] X و Snap callback URLs محدّثة في لوحات المطورين
-- [ ] Resend domain (`alhraj.online`) موثّق DNS
+- [ ] Resend domain (`shaary.net`) موثّق DNS
 - [ ] MongoDB Atlas: Network Access = 0.0.0.0/0
 - [ ] Cloud Run: min-instances=0 (للتوفير) أو 1 (لتجنّب cold-start)
 - [ ] Firebase Hosting custom domain verified
@@ -312,7 +312,7 @@ eas submit --platform ios
 ---
 
 ## 📞 للدعم
-- بريد: support@alhraj.online
+- بريد: support@shaary.net
 - GitHub Issues على المستودع
 - Cloud Run docs: https://cloud.google.com/run/docs
 

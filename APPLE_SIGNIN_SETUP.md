@@ -1,10 +1,10 @@
-# Apple Sign-In Setup — الحراج بلس
+# Apple Sign-In Setup — شاري
 
 ## ما تم تنفيذه (Backend + Frontend + Mobile)
 
 ✅ Backend: `/api/auth/apple/start` + `/api/auth/apple/callback` (form_post)  
 ✅ Backend: Client-secret JWT signing (ES256) + JWKS verification (RS256)  
-✅ Backend: `mobile_redirect` query param → redirects to `harajplus://auth/callback` للموبايل  
+✅ Backend: `mobile_redirect` query param → redirects to `shaary://auth/callback` للموبايل  
 ✅ Web Frontend: زر "متابعة بحساب Apple" في صفحة /login  
 ✅ Mobile: `signInWithApple()` في `mobile/src/socialAuth.js` + زر في `AuthScreens.js`
 
@@ -37,12 +37,12 @@ BACKEND_PUBLIC_URL="https://alhrajplus.onrender.com"
 
 ### 2. تسجيل Services ID (للويب)
 - نفس الصفحة → **+** → **Services IDs**
-- Description: "Haraj Plus Web"
+- Description: "Shaary Web"
 - Identifier: `com.harajplus.web`  ← **هذا هو `APPLE_CLIENT_ID`**
 - اضغط Continue → Configure → فعّل **Sign In with Apple**
 - في "Web Authentication Configuration":
   - **Primary App ID**: اختر التطبيق من الخطوة 1
-  - **Domains**: `alhrajplus.onrender.com` و `alhraj.online` و `alhrajplus.com`
+  - **Domains**: `alhrajplus.onrender.com` و `shaary.net` و `shaary.net`
   - **Return URLs**: 
     ```
     https://alhrajplus.onrender.com/api/auth/apple/callback
@@ -50,7 +50,7 @@ BACKEND_PUBLIC_URL="https://alhrajplus.onrender.com"
 - احفظ.
 
 ### 3. إنشاء Private Key (.p8)
-- Keys → **+** → اسم: "HarajPlus Apple Sign In"
+- Keys → **+** → اسم: "Shaary Apple Sign In"
 - فعّل **Sign in with Apple** → Configure → اختر Primary App ID
 - Continue → Register → **Download** ملف `.p8` (مرة واحدة فقط، احفظه!)
 - ✅ **Key ID** يظهر في الصفحة (مثل `ABCDE12345`) ← هذا هو `APPLE_KEY_ID`
@@ -67,7 +67,7 @@ awk '{printf "%s\\n", $0}' AuthKey_ABCDE12345.p8
 انسخ الناتج كقيمة `APPLE_PRIVATE_KEY` (احذف الـ `\n` الأخيرة).
 
 ### 6. أضف المفاتيح على Render
-- Dashboard → خدمتك (alhrajplus) → **Environment** → **Add Environment Variable**
+- Dashboard → خدمتك (shaary) → **Environment** → **Add Environment Variable**
 - أضف الخمسة متغيرات أعلاه
 - **Manual Deploy** → سيعمل التحديث
 
@@ -91,10 +91,10 @@ awk '{printf "%s\\n", $0}' AuthKey_ABCDE12345.p8
 
 ### الموبايل (Expo):
 1. المستخدم يضغط زر Apple في `AuthScreens.js`
-2. `signInWithApple()` → `GET /api/auth/apple/start?mobile_redirect=harajplus://auth/callback`
+2. `signInWithApple()` → `GET /api/auth/apple/start?mobile_redirect=shaary://auth/callback`
 3. `WebBrowser.openAuthSessionAsync` يفتح متصفح in-app
 4. بعد المصادقة، Apple يـ POST إلى `/api/auth/apple/callback`
-5. Backend يلاحظ `mobile_redirect` في state → يحول إلى `harajplus://auth/callback#access_token=...`
+5. Backend يلاحظ `mobile_redirect` في state → يحول إلى `shaary://auth/callback#access_token=...`
 6. التطبيق يلتقط الـ deep link، يحفظ التوكن في `SecureStore`، ويستدعي `fetchMe()`
 
 ---
@@ -124,14 +124,14 @@ awk '{printf "%s\\n", $0}' AuthKey_ABCDE12345.p8
 
 | الخدمة | الحالة | Redirect URI للموبايل |
 |---|---|---|
-| Google | ✅ يعمل | يستخدم `harajplus://auth/callback` عبر backend redirect |
+| Google | ✅ يعمل | يستخدم `shaary://auth/callback` عبر backend redirect |
 | Apple | ✅ يعمل | نفس النمط |
 | X | ✅ يعمل | backend GET handler `/api/auth/x/callback-redirect` |
 | Snapchat | ✅ يعمل | backend GET handler `/api/auth/snapchat/callback-redirect` |
 
 **في كل واحدة منها**, الموبايل يطلب:
 ```
-GET /api/auth/<provider>/start?mobile_redirect=harajplus://auth/callback
+GET /api/auth/<provider>/start?mobile_redirect=shaary://auth/callback
 ```
 ثم يفتح `WebBrowser.openAuthSessionAsync()`. Backend يصدر JWT ويحول إلى الـ scheme. التوكن يُحفظ في `expo-secure-store` ويبقى عند إعادة تشغيل التطبيق.
 
@@ -142,11 +142,11 @@ GET /api/auth/<provider>/start?mobile_redirect=harajplus://auth/callback
   - `https://alhrajplus.onrender.com/api/auth/google/callback` (الويب والموبايل يستخدمانه)
 
 - **X (Twitter)**:
-  - `https://alhraj.online/auth/x/callback` (الويب)
+  - `https://shaary.net/auth/x/callback` (الويب)
   - `https://alhrajplus.onrender.com/api/auth/x/callback-redirect` (الموبايل)
 
 - **Snapchat**:
-  - `https://alhraj.online/auth/snapchat/callback` (الويب)
+  - `https://shaary.net/auth/snapchat/callback` (الويب)
   - `https://alhrajplus.onrender.com/api/auth/snapchat/callback-redirect` (الموبايل)
 
 - **Apple**:
@@ -162,5 +162,5 @@ curl https://alhrajplus.onrender.com/api/auth/apple/start
 # {"auth_url": "https://appleid.apple.com/auth/authorize?..."}
 
 # للموبايل:
-curl "https://alhrajplus.onrender.com/api/auth/apple/start?mobile_redirect=harajplus://auth/callback"
+curl "https://alhrajplus.onrender.com/api/auth/apple/start?mobile_redirect=shaary://auth/callback"
 ```

@@ -7,11 +7,11 @@ MongoDB Database Tools). رابط الاتصال يُقرأ من متغير ال
 ## النسخ الاحتياطي
 
 ```bash
-MONGO_URL='mongodb+srv://…' BACKUP_DIR=/var/backups/alhraj \
+MONGO_URL='mongodb+srv://…' BACKUP_DIR=/var/backups/shaary \
   BACKUP_RETENTION_DAYS=14 scripts/mongo_backup.sh
 ```
 
-- الناتج: `alhraj-YYYYMMDD-HHMMSS.archive.gz` (بتوقيت UTC) داخل
+- الناتج: `shaary-YYYYMMDD-HHMMSS.archive.gz` (بتوقيت UTC) داخل
   `BACKUP_DIR`. يُكتب أولًا بلاحقة `.partial` ثم يُعاد تسميته، فالنسخة
   الفاشلة لا تبدو أبدًا كنسخة صالحة.
 - الاحتفاظ: تُحذف النسخ الأقدم من `BACKUP_RETENTION_DAYS` يومًا
@@ -43,7 +43,7 @@ MONGO_URL='mongodb+srv://…' BACKUP_DIR=/var/backups/alhraj \
 
 ```bash
 MONGO_URL='mongodb+srv://…/alhraj_restore_test' RESTORE_CONFIRM=yes \
-  scripts/mongo_backup.sh restore /path/to/alhraj-20261210-030000.archive.gz
+  scripts/mongo_backup.sh restore /path/to/shaary-20261210-030000.archive.gz
 ```
 
 بدون `RESTORE_CONFIRM=yes` يرفض السكربت العمل. تأكد أن `MONGO_URL`

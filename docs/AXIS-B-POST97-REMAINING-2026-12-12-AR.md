@@ -7,7 +7,7 @@
 
 ## ١. وسم network للجناح الشبكي (20 ملفًا) — تم
 - القائمة المركزية `NETWORK_TEST_FILES` في `backend/tests/conftest.py`
-  (haraj_plus + iteration3–9/11 + iter12–21 + new_features = 20)،
+  (shaary + iteration3–9/11 + iter12–21 + new_features = 20)،
   والوسم مسجل في `backend/pytest.ini`. الملفات العشرون نفسها لم
   تُلمس (لا churn عند الرفع).
 - افتراضيًا تُتخطى بسبب صريح؛ التشغيل ضد خادم حي:

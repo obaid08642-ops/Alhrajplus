@@ -13,9 +13,9 @@ Phase 9. لم يُنفَّذ أيٌّ من هذا على إنتاج حقيقي �
       الدومين مؤجل بقرار المالك — النشر على دومين حقيقي ينتظره،
       والمقبس جاهز (`docs/DOMAIN-MIGRATION-AR.md`).
 - [ ] نسخة احتياطية كاملة قبل الترحيلات:
-      `MONGO_URL=… DB_NAME=… BACKUP_DIR=/var/backups/alhraj scripts/mongo_backup.sh`
+      `MONGO_URL=… DB_NAME=… BACKUP_DIR=/var/backups/shaary scripts/mongo_backup.sh`
       (انظر `docs/BACKUP-RESTORE-AR.md`). تحقق من وجود الأرشيف وبصمته:
-      `cd /var/backups/alhraj && sha256sum -c alhraj-*.archive.gz.sha256`.
+      `cd /var/backups/shaary && sha256sum -c shaary-*.archive.gz.sha256`.
 - [ ] تدريب استعادة على staging من نفس النسخة **قبل** الاعتماد عليها
       (مجدول منذ Phase 7؛ RPO ≤24h، RTO غير مقاس حتى يُقاس هنا).
 - [ ] نافذة صيانة معلنة: الترحيلات idempotent لكنها تكتب على الإعلانات.
@@ -175,7 +175,7 @@ python reindex_search_blob.py --apply # إعادة بناء search_blob (بعد 
 
 - قبل الترحيلات: النسخة الاحتياطية في الخطوة 0 هي نقطة التراجع الكاملة
   (استعادة مدمّرة بـ`--drop`:
-  `MONGO_URL=… DB_NAME=… RESTORE_CONFIRM=yes scripts/mongo_backup.sh restore /path/to/alhraj-….archive.gz`
+  `MONGO_URL=… DB_NAME=… RESTORE_CONFIRM=yes scripts/mongo_backup.sh restore /path/to/shaary-….archive.gz`
   — جرّبها على staging أولًا، ولا توجّهها للإنتاج إلا بقرار صريح).
 - الترحيلات نفسها لا تحتاج تراجعًا جزئيًا: الأصول محفوظة
   (`custom_fields_legacy`/`location_legacy`/`location_path_legacy`)
@@ -188,7 +188,7 @@ python reindex_search_blob.py --apply # إعادة بناء search_blob (بعد 
 ## 7. بنود مالك/قرار لا يحلها النشر
 
 قرار الاسم والدومين مؤجل بقرار المالك (لا يُعاد طرحه؛ المقبس
-والقائمة في `docs/DOMAIN-MIGRATION-AR.md`، ومصير `alhraj.online`
+والقائمة في `docs/DOMAIN-MIGRATION-AR.md`، ومصير `shaary.net`
 من حسابه فقط)، هوية المشغّل القانونية، مزوّد الأرقام المقنّعة
 وميزانية، تكامل REGA الحقيقي لترخيص فال، حسابات GSC/Bing/Yandex
 بعد دومين حي، بنود المتاجر (EAS/Apple/Play — انظر

@@ -1,4 +1,4 @@
-# تقرير تنفيذ Feature Parity — Alhrajplus Premium
+# تقرير تنفيذ Feature Parity — Shaary Premium
 
 ## نطاق هذه الدفعة
 

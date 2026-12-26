@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# MongoDB backup / restore for Alhrajplus (Phase 7 ops, closure-hardened).
+# MongoDB backup / restore for Shaary (Phase 7 ops, closure-hardened).
 #
 # Backup (default):
 #   MONGO_URL='mongodb+srv://...' DB_NAME=haraj_plus_db \
-#     BACKUP_DIR=/var/backups/alhraj scripts/mongo_backup.sh
-#   -> $BACKUP_DIR/alhraj-YYYYMMDD-HHMMSS-<pid>.archive.gz plus a
+#     BACKUP_DIR=/var/backups/shaary scripts/mongo_backup.sh
+#   -> $BACKUP_DIR/shaary-YYYYMMDD-HHMMSS-<pid>.archive.gz plus a
 #      .sha256 checksum file, then prunes archives older than
 #      BACKUP_RETENTION_DAYS (default 14).
 #
 # Restore (DESTRUCTIVE — --drop replaces collections in the target DB):
 #   MONGO_URL='mongodb+srv://...' DB_NAME=targetdb RESTORE_CONFIRM=yes \
-#     scripts/mongo_backup.sh restore /path/to/alhraj-....archive.gz
+#     scripts/mongo_backup.sh restore /path/to/shaary-....archive.gz
 #   Restore refuses to run without RESTORE_CONFIRM=yes. Restore into a
 #   scratch/staging database first and verify counts before ever pointing
 #   this at production (see docs/BACKUP-RESTORE-AR.md).
@@ -48,7 +48,7 @@ esac
 cmd="${1:-backup}"
 
 # Private temp dir + tool config carrying the URI (never argv).
-workdir="$(mktemp -d "${TMPDIR:-/tmp}/alhraj-backup.XXXXXX")"
+workdir="$(mktemp -d "${TMPDIR:-/tmp}/shaary-backup.XXXXXX")"
 chmod 700 "$workdir"
 config="$workdir/mongo-tools.yaml"
 # YAML single-quoted scalar: escape embedded single quotes by doubling.
@@ -83,7 +83,7 @@ case "$cmd" in
     # Unique stamp: seconds + pid, so two runs in the same second (cron
     # overlap / manual + scheduled) never overwrite each other.
     stamp="$(date -u +%Y%m%d-%H%M%S)-$$"
-    archive="$BACKUP_DIR/alhraj-$stamp.archive.gz"
+    archive="$BACKUP_DIR/shaary-$stamp.archive.gz"
     tmp_partial="$archive.partial"
     # Write to .partial first so a failed dump never looks like a backup.
     mongodump --config "$config" --db "$DB_NAME" \
@@ -96,7 +96,7 @@ case "$cmd" in
     # Retention prune: only our own archive pattern, only in BACKUP_DIR.
     if [ "$BACKUP_RETENTION_DAYS" -gt 0 ]; then
       find "$BACKUP_DIR" -maxdepth 1 -type f \
-        \( -name 'alhraj-*.archive.gz' -o -name 'alhraj-*.archive.gz.sha256' \) \
+        \( -name 'shaary-*.archive.gz' -o -name 'shaary-*.archive.gz.sha256' -o -name 'alhraj-*.archive.gz' -o -name 'alhraj-*.archive.gz.sha256' \) \
         -mtime "+$BACKUP_RETENTION_DAYS" \
         -print -delete | sed 's/^/pruned old backup: /'
     fi

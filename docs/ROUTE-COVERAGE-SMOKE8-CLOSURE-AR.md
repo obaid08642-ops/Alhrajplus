@@ -33,10 +33,10 @@ ws/chat، notifications، ai/price-badge.
    واجهتا الويب والموبايل لم تعودا تعرضان رابط تطوير.
 2. **CORS (CRITICAL):** أُلغي `https://.*\.vercel\.app$` مع
    الاعتماديات؛ النمط الآن مشروعنا فقط
-   `(haraj-plus|alhrajplus)(-[a-z0-9-]+)?\.vercel\.app`
+   `(shaary|shaary)(-[a-z0-9-]+)?\.vercel\.app`
    (قابل للتوسيع صراحة عبر `CORS_ORIGIN_REGEX`).
 3. **OAuth `mobile_redirect` (CRITICAL):** قائمة سماح صارمة —
-   `harajplus://auth/callback` فقط (`exp://` في بيئات dev/test
+   `shaary://auth/callback` فقط (`exp://` في بيئات dev/test
    الصريحة فقط)؛ غيره 422 عند `/start` ويُعاد فحصه عند الـcallback
    حتى لا تمر صفوف state قديمة. يشمل Google/X/Snapchat/Apple.
 4. **OAuth يتجاوز MFA وجلسات غير قابلة للإلغاء (CRITICAL):** كل

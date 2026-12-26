@@ -25,7 +25,7 @@
 # Web Push — VAPID (تم توليدها تلقائياً، لا تغيّرها)
 VAPID_PUBLIC_KEY="BE0k4B5LlV4bF1_XNmhH1Fa38mA8vwxHkXb_OsyBif8fcYYzJRthC-3g1F5EXTQUAoIgx272LCGq398EbJWHa5w"
 VAPID_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMG...\n-----END PRIVATE KEY-----"
-VAPID_CLAIM_EMAIL="mailto:admin@alhrajplus.com"
+VAPID_CLAIM_EMAIL="mailto:admin@shaary.net"
 ```
 
 > ⚠️ هذه المفاتيح موجودة بالفعل في `/app/backend/.env`. **لا تستبدلها بمفاتيح جديدة** وإلا سيتم إبطال جميع subscriptions المسجّلة.  
@@ -85,18 +85,18 @@ VAPID_CLAIM_EMAIL="mailto:admin@alhrajplus.com"
 ✅ OAuth 2.0: Enabled
 ✅ Type of App: Confidential client
 ✅ Callback URI / Redirect URL:
-    https://alhraj.online/auth/x/callback                       ← الويب
+    https://shaary.net/auth/x/callback                       ← الويب
     https://alhrajplus.onrender.com/api/auth/x/callback-redirect ← الموبايل
-✅ Website URL: https://alhraj.online
-✅ Terms of service: https://alhraj.online/terms
-✅ Privacy policy: https://alhraj.online/privacy
+✅ Website URL: https://shaary.net
+✅ Terms of service: https://shaary.net/terms
+✅ Privacy policy: https://shaary.net/privacy
 ```
 
 #### المتغيرات في Render
 ```env
 X_CLIENT_ID="<من X Dashboard → Keys and tokens → OAuth 2.0 Client ID>"
 X_CLIENT_SECRET="<من نفس الصفحة → Client Secret>"
-FRONTEND_URL="https://alhraj.online"
+FRONTEND_URL="https://shaary.net"
 BACKEND_PUBLIC_URL="https://alhrajplus.onrender.com"
 ```
 
@@ -129,15 +129,15 @@ curl https://alhrajplus.onrender.com/api/auth/x/start
 ```
 ✅ Status: Production (ليس Development — هذا مهم!)
 ✅ OAuth2 Redirect URLs:
-    https://alhraj.online/auth/snapchat/callback                      ← الويب
+    https://shaary.net/auth/snapchat/callback                      ← الويب
     https://alhrajplus.onrender.com/api/auth/snapchat/callback-redirect ← الموبايل
 ✅ Scopes requested:
     user.display_name
     user.bitmoji.avatar
     user.external_id
 ✅ App Type: Web (OAuth 2.0)
-✅ Privacy Policy URL: https://alhraj.online/privacy
-✅ Terms of Service URL: https://alhraj.online/terms
+✅ Privacy Policy URL: https://shaary.net/privacy
+✅ Terms of Service URL: https://shaary.net/terms
 ```
 
 #### المتغيرات في Render
@@ -168,8 +168,8 @@ curl https://alhrajplus.onrender.com/api/auth/snapchat/start
 |---|---|---|
 | **Google** | `https://alhrajplus.onrender.com/api/auth/google/callback` | نفس الـ Web (الباك يحول للموبايل تلقائياً) |
 | **Apple** | `https://alhrajplus.onrender.com/api/auth/apple/callback` | نفس الـ Web |
-| **X (Twitter)** | `https://alhraj.online/auth/x/callback` | `https://alhrajplus.onrender.com/api/auth/x/callback-redirect` |
-| **Snapchat** | `https://alhraj.online/auth/snapchat/callback` | `https://alhrajplus.onrender.com/api/auth/snapchat/callback-redirect` |
+| **X (Twitter)** | `https://shaary.net/auth/x/callback` | `https://alhrajplus.onrender.com/api/auth/x/callback-redirect` |
+| **Snapchat** | `https://shaary.net/auth/snapchat/callback` | `https://alhrajplus.onrender.com/api/auth/snapchat/callback-redirect` |
 
 ---
 
@@ -186,7 +186,7 @@ curl https://alhrajplus.onrender.com/api/auth/snapchat/start
 ### ✅ Mobile (Expo / React Native)
 | Provider | Status | كيف يعمل؟ |
 |---|---|---|
-| Google | ✅ جاهز | `signInWithGoogle()` → backend → redirect `harajplus://auth/callback#token=...` |
+| Google | ✅ جاهز | `signInWithGoogle()` → backend → redirect `shaary://auth/callback#token=...` |
 | Apple | ✅ جاهز | `signInWithApple()` → نفس النمط |
 | X | ✅ جاهز | `signInWithX()` → backend `/callback-redirect` GET → scheme redirect |
 | Snapchat | ✅ جاهز | `signInWithSnapchat()` → نفس X |

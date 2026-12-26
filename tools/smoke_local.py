@@ -3146,7 +3146,7 @@ def main():
             check("r8 OAuth start evil mobile_redirect 422",
                   _ro.status_code == 422, f"{_ro.status_code}")
             _ro2 = c.get("/api/auth/google/start", params={
-                "mobile_redirect": "harajplus://auth/callback"})
+                "mobile_redirect": "shaary://auth/callback"})
             check("r8 OAuth start app deep-link allowed",
                   _ro2.status_code == 200
                   and "auth_url" in _ro2.json(), f"{_ro2.status_code}")
@@ -3651,7 +3651,7 @@ def main():
         check("r9 CSRF: cookie POST no origin 403",
               _r.status_code == 403, f"{_r.status_code}")
         _r = c.post("/api/admin/notifications/test",
-                    headers={**_ck9, "Origin": "https://alhraj.online"})
+                    headers={**_ck9, "Origin": "https://shaary.net"})
         check("r9 CSRF: cookie POST allowed origin 200",
               _r.status_code == 200, f"{_r.status_code} {_r.text[:80]}")
         _r = c.post("/api/admin/notifications/test",
@@ -4913,7 +4913,7 @@ def main():
                 await getattr(server.db, _coll).insert_one(
                     {"state": f"s12-{suffix}", "code_verifier": "v",
                      "expires_at": _past12,
-                     "mobile_redirect": "harajplus://auth/callback"})
+                     "mobile_redirect": "shaary://auth/callback"})
         _run9(_seed_states12())
         _r = c.get(f"/api/auth/google/callback?code=x&state=s12-{suffix}",
                    follow_redirects=False)
@@ -4973,7 +4973,7 @@ def main():
         c.cookies.clear()
         _r = c.post("/api/auth/logout",
                     headers={"Cookie": f"refresh_token={_refresh12}",
-                             "Origin": "https://alhraj.online"})
+                             "Origin": "https://shaary.net"})
         _r2 = c.post("/api/auth/refresh",
                      json={"refresh_token": _refresh12})
         check("r12 logout refresh-cookie-only revokes session",
@@ -6386,14 +6386,14 @@ def main():
             _exp16 = _dt8.now(_tz8.utc) + _td8(minutes=10)
             await server.db.x_oauth_states.insert_many([
                 {"state": f"r16-x-mob-{suffix}", "code_verifier": "v",
-                 "mobile_redirect": "harajplus://auth/callback",
+                 "mobile_redirect": "shaary://auth/callback",
                  "expires_at": _exp16},
                 {"state": f"r16-x-web-{suffix}", "code_verifier": "v",
                  "browser_binding_hash":
                      server._oauth_binding_hash("binder16"),
                  "expires_at": _exp16},
                 {"state": f"r16-x-moberr-{suffix}", "code_verifier": "v",
-                 "mobile_redirect": "harajplus://auth/callback",
+                 "mobile_redirect": "shaary://auth/callback",
                  "expires_at": _exp16}])
             await server.db.google_oauth_states.insert_many([
                 {"state": f"r16-g-web-{suffix}",
@@ -6401,7 +6401,7 @@ def main():
                      server._oauth_binding_hash("binder16"),
                  "expires_at": _exp16},
                 {"state": f"r16-g-mob-{suffix}",
-                 "mobile_redirect": "harajplus://auth/callback",
+                 "mobile_redirect": "shaary://auth/callback",
                  "expires_at": _exp16}])
             await server.db.snap_oauth_states.insert_many([
                 {"state": f"r16-s-web-{suffix}", "code_verifier": "v",
@@ -6409,7 +6409,7 @@ def main():
                      server._oauth_binding_hash("binder16"),
                  "expires_at": _exp16},
                 {"state": f"r16-s-mob-{suffix}", "code_verifier": "v",
-                 "mobile_redirect": "harajplus://auth/callback",
+                 "mobile_redirect": "shaary://auth/callback",
                  "expires_at": _exp16}])
         _run9(_seed16_states())
 
@@ -6435,7 +6435,7 @@ def main():
                    follow_redirects=False)
         check("r16 web state on mobile redirect rejected, row kept",
               "error=invalid_state" in _r.headers.get("location", "")
-              and "harajplus://" not in _r.headers.get("location", "")
+              and "shaary://" not in _r.headers.get("location", "")
               and _run9(_state16("x_oauth_states",
                                  f"r16-x-web-{suffix}")) is not None,
               f"{_r.status_code} {_r.headers.get('location')}")
@@ -6445,7 +6445,7 @@ def main():
                    follow_redirects=False)
         check("r16 x mobile error deep-link + state echo, consumed",
               _r.headers.get("location", "").startswith(
-                  "harajplus://auth/callback?error=access_denied")
+                  "shaary://auth/callback?error=access_denied")
               and f"state=r16-x-moberr-{suffix}" in _r.headers["location"]
               and "no-store" in _r.headers.get("cache-control", "")
               and _run9(_state16("x_oauth_states",
@@ -6467,7 +6467,7 @@ def main():
                    follow_redirects=False)
         check("r16 google mobile error deep-link + state echo",
               _r.headers.get("location", "").startswith(
-                  "harajplus://auth/callback?error=access_denied")
+                  "shaary://auth/callback?error=access_denied")
               and f"state=r16-g-mob-{suffix}" in _r.headers["location"]
               and _run9(_state16("google_oauth_states",
                                  f"r16-g-mob-{suffix}")) is None,
@@ -6484,7 +6484,7 @@ def main():
               and _run9(_state16("snap_oauth_states",
                                  f"r16-s-web-{suffix}")) is not None
               and _r2.headers.get("location", "").startswith(
-                  "harajplus://auth/callback?error=access_denied")
+                  "shaary://auth/callback?error=access_denied")
               and f"state=r16-s-mob-{suffix}" in _r2.headers["location"],
               f"{_r.headers.get('location')} | {_r2.headers.get('location')}")
         # Presented binder: body tokens yes, auth cookies NO.
@@ -6529,7 +6529,7 @@ def main():
             c.cookies.clear()
             _r2 = c.post("/api/auth/x/callback",
                          headers={"Cookie": "oauth_state_x=binder16",
-                                  "Origin": "https://alhraj.online"},
+                                  "Origin": "https://shaary.net"},
                          json={"code": "c",
                                "state": f"r16-x-web2-{suffix}",
                                "browser_binder": "binder16"})
@@ -6877,7 +6877,7 @@ def main():
         try:
             with c.websocket_connect(
                     "/api/ws/chat", headers={
-                        "Origin": "https://alhraj.online",
+                        "Origin": "https://shaary.net",
                         "Cookie": f"access_token={_tokb}"}) as _ws:
                 _ws.send_text('[1,2,3]')
                 _ws.send_text('{"type":"ping"}')
@@ -7707,7 +7707,7 @@ def main():
         # delete race, cars detail-on-expand contract.
         # ============================================================
         _ropt = c.options("/api/auth/me", headers={
-            "Origin": "https://alhraj.online",
+            "Origin": "https://shaary.net",
             "Access-Control-Request-Method": "GET"})
         _rhead = c.head("/health")
         _rhead2 = c.head("/api/health")
@@ -10954,8 +10954,8 @@ def main():
                       in _robots
                       and "https://www.souqtest.example/" in _sitemap
                       and "https://www.souqtest.example" in _llms
-                      and "alhraj.online" not in _robots
-                      and "alhraj.online" not in _llms,
+                      and "shaary.net" not in _robots
+                      and "shaary.net" not in _llms,
                       f"robots_sitemap={'souqtest' in _robots}")
                 check("domain plug-in canonical+indexnow host",
                       server._public_site_url()

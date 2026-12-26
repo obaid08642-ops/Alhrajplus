@@ -9,7 +9,7 @@
   phase3/phase4-localization (كان المتبقي المسجل 69).
 - بعد الجولة: **1871 ناجح / 0 فاشل** (غير الشبكي كاملًا) +
   دخان محلي `tools/smoke_local.py` ‏**757/757**.
-- الشبكي (20 ملفًا: haraj_plus/iteration*/iter12–21/new_features)
+- الشبكي (20 ملفًا: shaary/iteration*/iter12–21/new_features)
   ما زال خارج الجناح الافتراضي: يحتاج خادمًا/staging أو وسم marker.
 
 ## عيوب منتج حقيقية أُصلحت

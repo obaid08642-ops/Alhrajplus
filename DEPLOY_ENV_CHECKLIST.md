@@ -1,4 +1,4 @@
-# Alhrajplus — Deploy Environment Checklist
+# Shaary — Deploy Environment Checklist
 
 ## قاعدة مهمة
 

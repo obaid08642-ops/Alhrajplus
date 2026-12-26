@@ -70,7 +70,7 @@ https://alhrajplus.onrender.com/api/auth/apple/callback
 ```env
 VAPID_PUBLIC_KEY=BE0k4B5LlV4bF1_XNmhH1Fa38mA8vwxHkXb_OsyBif8fcYYzJRthC-3g1F5EXTQUAoIgx272LCGq398EbJWHa5w
 VAPID_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgMsijg7urmatzJhgI\nYUw/HS1xPxIz05zZuMpP1ZwAiQ2hRANCAARNJOAeS5VeGxdf1zZoR9RWt/JgPL8M\nR5F2/zrMgYn/H3GGMyUbYQvt4NReRF00FAKCIMdu9iwhqt/fBGyVh2uc\n-----END PRIVATE KEY-----
-VAPID_CLAIM_EMAIL=mailto:admin@alhrajplus.com
+VAPID_CLAIM_EMAIL=mailto:admin@shaary.net
 ```
 
 **Vercel (Frontend)**: لا يحتاج أي متغير Push (يجلب VAPID public key من الـ backend).
@@ -121,7 +121,7 @@ VAPID_CLAIM_EMAIL=mailto:admin@alhrajplus.com
 المجلد:          /app/mobile/
 Bundle ID iOS:   com.harajplus.app
 Package Android: com.harajplus.app
-Scheme:          harajplus
+Scheme:          shaary
 EAS projectId:   REPLACE_WITH_YOUR_EAS_PROJECT_ID  ⚠️ سيُولَّد عند `eas init`
 ```
 
@@ -133,9 +133,9 @@ EAS projectId:   REPLACE_WITH_YOUR_EAS_PROJECT_ID  ⚠️ سيُولَّد عن�
 ### الإعدادات المُؤكَّدة في `app.json`:
 - ✅ iOS permissions: Camera, PhotoLibrary, Location, Microphone, FaceID
 - ✅ Android permissions: ACCESS_FINE_LOCATION, CAMERA, RECORD_AUDIO, VIBRATE, USE_BIOMETRIC
-- ✅ Android intentFilters: `harajplus://auth/callback` + universal links لـ alhraj.online
-- ✅ iOS CFBundleURLTypes: scheme `harajplus`
-- ✅ associatedDomains: applinks:alhraj.online, applinks:alhrajplus.com
+- ✅ Android intentFilters: `shaary://auth/callback` + universal links لـ shaary.net
+- ✅ iOS CFBundleURLTypes: scheme `shaary`
+- ✅ associatedDomains: applinks:www.shaary.net, applinks:shaary.net
 
 ### ⚠️ شيء واحد فقط يحتاج تعديل قبل البناء:
 في `/app/mobile/eas.json` السطر 41-43 — استبدل بمعلوماتك:

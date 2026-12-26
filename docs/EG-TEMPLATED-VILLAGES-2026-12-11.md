@@ -1,6 +1,6 @@
 # Egypt templated قرى مركز village copies (2026-12-11)
 
-Slice 1/3 of the Alhrajplus locations batch. Branch `muse/seo-s1`,
+Slice 1/3 of the Shaary locations batch. Branch `muse/seo-s1`,
 overlay-only data change (`backend/locations_data/EG_overlay.json` +
 regenerated `EG.json`), one resolver fix in `backend/locations_core.py`,
 one test. No GitHub writes.

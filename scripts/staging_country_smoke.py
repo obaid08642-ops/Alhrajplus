@@ -9,7 +9,7 @@ BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "https://alhrajplus.onr
 
 
 def get(path: str):
-    req = Request(BASE + path, headers={"Accept": "application/json", "User-Agent": "Alhrajplus-staging-smoke/1.0"})
+    req = Request(BASE + path, headers={"Accept": "application/json", "User-Agent": "Shaary-staging-smoke/1.0"})
     with urlopen(req, timeout=40) as response:
         return response.status, json.loads(response.read().decode("utf-8"))
 

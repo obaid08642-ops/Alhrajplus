@@ -1,4 +1,4 @@
-# Alhrajplus — Feature Parity Gap Matrix
+# Shaary — Feature Parity Gap Matrix
 
 ## الغرض
 
@@ -61,4 +61,4 @@
 
 ## القرار التنفيذي
 
-لن نقول إن Alhrajplus يملك كل ميزات المنافسين قبل إغلاق بنود P0 وP1 أعلاه. التنفيذ التالي يبدأ بـ **Admin Intelligence + Referral Ledger/Anti-fraud** لأنهما طلب مباشر من المستخدم ويمثلان فجوة بنيوية يمكن إعادة استخدامها لباقي verticals. بعدهما تُنفذ Storefront وCars/Real Estate/Jobs على دفعات مستقلة.
+لن نقول إن Shaary يملك كل ميزات المنافسين قبل إغلاق بنود P0 وP1 أعلاه. التنفيذ التالي يبدأ بـ **Admin Intelligence + Referral Ledger/Anti-fraud** لأنهما طلب مباشر من المستخدم ويمثلان فجوة بنيوية يمكن إعادة استخدامها لباقي verticals. بعدهما تُنفذ Storefront وCars/Real Estate/Jobs على دفعات مستقلة.

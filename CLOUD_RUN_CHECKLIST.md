@@ -1,6 +1,6 @@
-# Cloud Run Deployment Checklist — Haraj Plus
+# Cloud Run Deployment Checklist — Shaary
 
-> Quick action checklist to deploy `Haraj Plus` (FastAPI + MongoDB) to Google Cloud Run.
+> Quick action checklist to deploy `Shaary` (FastAPI + MongoDB) to Google Cloud Run.
 > For full step-by-step walkthrough see `DEPLOYMENT.md`.
 
 ---

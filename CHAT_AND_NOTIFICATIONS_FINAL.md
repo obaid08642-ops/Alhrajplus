@@ -41,15 +41,15 @@
 ```env
 # === المتغيرات الأساسية (موجودة بالفعل لا تغيّرها) ===
 MONGO_URL=<mongodb connection string>
-DB_NAME=haraj_plus
+DB_NAME=shaary
 JWT_SECRET=<32+ char random secret>
-FRONTEND_URL=https://alhraj.online
+FRONTEND_URL=https://shaary.net
 BACKEND_PUBLIC_URL=https://alhrajplus.onrender.com
 
 # === Push Notifications (Web VAPID) — مولّدة، انسخها كما هي ===
 VAPID_PUBLIC_KEY=BE0k4B5LlV4bF1_XNmhH1Fa38mA8vwxHkXb_OsyBif8fcYYzJRthC-3g1F5EXTQUAoIgx272LCGq398EbJWHa5w
 VAPID_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgMsijg7urmatzJhgI\nYUw/HS1xPxIz05zZuMpP1ZwAiQ2hRANCAARNJOAeS5VeGxdf1zZoR9RWt/JgPL8M\nR5F2/zrMgYn/H3GGMyUbYQvt4NReRF00FAKCIMdu9iwhqt/fBGyVh2uc\n-----END PRIVATE KEY-----
-VAPID_CLAIM_EMAIL=mailto:admin@alhrajplus.com
+VAPID_CLAIM_EMAIL=mailto:admin@shaary.net
 
 # === Google OAuth (موجودة) ===
 GOOGLE_CLIENT_ID=<from console.cloud.google.com>
@@ -96,7 +96,7 @@ REACT_APP_BACKEND_URL=https://alhrajplus.onrender.com
 // mobile/app.json — موجود بالفعل
 {
   "expo": {
-    "scheme": "harajplus",
+    "scheme": "shaary",
     "extra": {
       "backendUrl": "https://alhrajplus.onrender.com",
       "eas": { "projectId": "<expo-project-id>" }

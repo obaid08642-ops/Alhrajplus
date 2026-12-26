@@ -12,11 +12,11 @@
 
 ### كيف تحصل عليه (3 دقائق)
 1. افتح: **https://analytics.google.com**
-2. **Start measuring** → Account name: `Haraj Plus`
-3. Property name: `alhraj.online` → Time zone: Saudi Arabia → Currency: SAR
+2. **Start measuring** → Account name: `Shaary`
+3. Property name: `shaary.net` → Time zone: Saudi Arabia → Currency: SAR
 4. Business details: Online → Select all
-5. اختر **Web** → Website URL: `https://alhraj.online`
-6. **Stream name**: `alhraj-web` → Create stream
+5. اختر **Web** → Website URL: `https://shaary.net`
+6. **Stream name**: `shaary-web` → Create stream
 7. انسخ **Measurement ID** (شكله: `G-XXXXXXXXXX`)
 
 ### الإضافة على Vercel
@@ -39,7 +39,7 @@
 ### كيف تحصل عليه (5 دقائق)
 1. افتح: **https://search.google.com/search-console**
 2. **Add Property** → اختر **URL Prefix**
-3. أدخل: `https://alhraj.online` → Continue
+3. أدخل: `https://shaary.net` → Continue
 4. اختر **HTML tag** verification → سيظهر لك:
    ```html
    <meta name="google-site-verification" content="XXXXXX..." />
@@ -71,7 +71,7 @@
 ### كيف تحصل عليه (3 دقائق)
 1. افتح: **https://www.bing.com/webmasters**
 2. سجّل دخول بحساب Microsoft
-3. **Add a site** → `https://alhraj.online`
+3. **Add a site** → `https://shaary.net`
 4. **Import from Google Search Console** (الأسهل) — أو يدوياً:
 5. اختر **Meta tag** verification → ستظهر قيمة طويلة من `content="..."`
 6. انسخ القيمة فقط
@@ -127,7 +127,7 @@
 
 ### كيف
 1. افتح: **https://webmaster.yandex.com**
-2. Add Site → `https://alhraj.online`
+2. Add Site → `https://shaary.net`
 3. اختر **Meta tag** → انسخ قيمة `content="..."`
 
 ### الإضافة (يدوياً في index.html — اطلب مني)
@@ -153,7 +153,7 @@
 
 ### كيف
 1. افتح: **https://developers.facebook.com/apps**
-2. Create App → Business → اسم: `Haraj Plus`
+2. Create App → Business → اسم: `Shaary`
 3. App ID يظهر في الأعلى
 
 ### الإضافة (للـ Open Graph المتقدم)
@@ -170,7 +170,7 @@
 
 ### كيف
 1. افتح: **https://www.cloudflare.com/web-analytics**
-2. Add a site → `https://alhraj.online`
+2. Add a site → `https://shaary.net`
 3. ستحصل على snippet JS
 
 أعلمني إذا تريد إضافته (يحتاج تعديل index.html).

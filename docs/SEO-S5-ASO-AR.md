@@ -5,13 +5,13 @@
 كلمات مفتاحية/وصف)، لا ادعاءات «الأكبر/الأول» بلا مصدر، لا وعود
 سعر أو ترتيب، وكل ميزة مذكورة موجودة فعلًا في التطبيق اليوم.
 الاسم النهائي للنطاق/العلامة ما زال قرار مالك (S0/Phase 8) — إن
-تغيّر الاسم تُستبدل «الحراج بلس / Alhraj Plus» فقط وتبقى البنية.
+تغيّر الاسم تُستبدل «شاري / Shaary» فقط وتبقى البنية.
 
 ## العربية (ar) — اللغة الأساسية
 
 | الحقل | الحد | النص | الطول |
 |---|---|---|---|
-| العنوان (Apple/Play) | 30 | الحراج بلس: بيع واشترِ | 22 |
+| العنوان (Apple/Play) | 30 | شاري: بيع واشترِ | 22 |
 | العنوان الفرعي (Apple) | 30 | إعلانات مبوبة قريبة منك | 23 |
 | الكلمات المفتاحية (Apple) | 100 | بيع,شراء,إعلانات,سيارات,عقارات,وظائف,أجهزة,أثاث,مزادات,مستعمل,جديد,شقق | 70 |
 | الوصف القصير (Play) | 80 | بيع واشترِ سيارات وعقار وأجهزة ووظائف في مدينتك، وتواصل مع البائع مباشرة | 72 |
@@ -19,7 +19,7 @@
 
 ### الوصف الكامل (ar)
 
-الحراج بلس منصة إعلانات مبوبة لبيع وشراء السيارات والعقارات
+شاري منصة إعلانات مبوبة لبيع وشراء السيارات والعقارات
 والأجهزة والأثاث، ولتصفح الوظائف والخدمات، داخل مدينتك ودولتك.
 
 ماذا يمكنك أن تفعل؟
@@ -31,7 +31,7 @@
 • أنشئ صفحة متجر تجمع إعلاناتك إن كنت بائعًا متكررًا.
 • كل دولة سوق مستقل تمامًا: إعلاناتها وعملتها ومدنها لا تختلط بغيرها.
 
-الحراج بلس لا يحتجز أموال المشترين ولا يعالج الدفع بين الطرفين؛
+شاري لا يحتجز أموال المشترين ولا يعالج الدفع بين الطرفين؛
 الاتفاق والدفع مباشرة بين البائع والمشتري، وننصح بالمعاينة قبل الدفع
 واللقاء في مكان عام آمن.
 
@@ -39,7 +39,7 @@
 
 | Field | Limit | Copy | Length |
 |---|---|---|---|
-| Title (Apple/Play) | 30 | Alhraj Plus: Buy & Sell | 23 |
+| Title (Apple/Play) | 30 | Shaary: Buy & Sell | 23 |
 | Subtitle (Apple) | 30 | Local classifieds near you | 26 |
 | Keywords (Apple) | 100 | classifieds,buy,sell,cars,property,jobs,electronics,furniture,auctions,used,local,marketplace | 93 |
 | Short description (Play) | 80 | Buy and sell cars, property and jobs in your city. Chat with sellers. | 69 |
@@ -47,7 +47,7 @@
 
 ### Full description (en)
 
-Alhraj Plus is a classifieds marketplace for buying and selling cars,
+Shaary is a classifieds marketplace for buying and selling cars,
 property, electronics and furniture, and for browsing jobs and
 services, in your city and country.
 
@@ -61,7 +61,7 @@ What you can do:
 • Every country is a fully separate market: its listings, currency
   and cities never mix with another country's.
 
-Alhraj Plus never holds buyer money and does not process payment
+Shaary never holds buyer money and does not process payment
 between parties; agreement and payment happen directly between buyer
 and seller. Inspect before you pay and meet in a safe public place.
 

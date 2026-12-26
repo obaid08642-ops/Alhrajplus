@@ -13,7 +13,7 @@ PASSWORD = os.environ.get("STAGING_PASSWORD", "")
 
 
 def request(path: str, method: str = "GET", body=None, token: str | None = None):
-    headers = {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "Alhrajplus-staging-auth-smoke/1.0"}
+    headers = {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "Shaary-staging-auth-smoke/1.0"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     payload = None if body is None else json.dumps(body).encode("utf-8")

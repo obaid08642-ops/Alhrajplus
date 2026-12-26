@@ -1,4 +1,4 @@
-# نتائج المراحل الأربع — Alhrajplus (ملخص صادق، 2026-12-12)
+# نتائج المراحل الأربع — Shaary (ملخص صادق، 2026-12-12)
 
 > مصادر: `PHASE1-FEATURE-AUDIT-CLOSURE-AR.md`،
 > `PHASE2-SCALE-CLOSURE-AR.md`، `PHASE3-E2E-PARITY-CLOSURE-AR.md`،
