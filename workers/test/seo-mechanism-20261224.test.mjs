@@ -152,6 +152,13 @@ test('assetlinks/AASA config-driven, empty when unconfigured', async () => {
   assert.equal(links[0].target.package_name, 'com.harajplus.app');
   const aasa2 = await (await call(env2, '/.well-known/apple-app-site-association')).json();
   assert.ok(aasa2.applinks.details[0].paths.includes('/*/listing/*'));
+  assert.ok(aasa2.applinks.details[0].paths.includes('/*/seller/*'));
+  assert.ok(aasa2.applinks.details[0].paths.includes('NOT /*/city/*/market/*'));
+  // Package defaults to the app.json package (backend parity); only
+  // the Play fingerprint is owner-supplied.
+  const env3 = { ...env, ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS: fp };
+  const links3 = await (await call(env3, '/.well-known/assetlinks.json')).json();
+  assert.equal(links3[0].target.package_name, 'com.harajplus.app');
 });
 
 test('mobile deep-link routing: all formats, conflict/foreign rejected', () => {

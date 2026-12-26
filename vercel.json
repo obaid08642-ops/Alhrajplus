@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
+  "git": {
+    "deploymentEnabled": false
+  },
   "buildCommand": "cd frontend && yarn install --frozen-lockfile && CI=false GENERATE_SOURCEMAP=false yarn build",
   "outputDirectory": "frontend/build",
   "installCommand": "echo 'skip-root-install'",
@@ -141,6 +144,38 @@
     {
       "source": "/:key([a-f0-9]{16,128}).txt",
       "destination": "https://alhrajplus.onrender.com/:key.txt"
+    },
+    {
+      "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/listing/:path*",
+      "destination": "https://alhrajplus.onrender.com/listing/:path*"
+    },
+    {
+      "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/category/:path*",
+      "destination": "https://alhrajplus.onrender.com/category/:path*"
+    },
+    {
+      "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/city/:path*",
+      "destination": "https://alhrajplus.onrender.com/city/:path*"
+    },
+    {
+      "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/model/:path*",
+      "destination": "https://alhrajplus.onrender.com/model/:path*"
+    },
+    {
+      "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/jobs/:path*",
+      "destination": "https://alhrajplus.onrender.com/jobs/:path*"
+    },
+    {
+      "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/market/:path*",
+      "destination": "https://alhrajplus.onrender.com/market/:path*"
+    },
+    {
+      "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/sitemap.xml",
+      "destination": "https://alhrajplus.onrender.com/sitemap.xml"
+    },
+    {
+      "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/sitemaps/:path*",
+      "destination": "https://alhrajplus.onrender.com/sitemaps/:path*"
     },
     {
       "source": "/((?!api|sitemap|robots|auth.md|llms.txt|docs|openapi.json|favicon|logo|assets|static).*)",

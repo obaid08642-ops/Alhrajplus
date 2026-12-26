@@ -963,7 +963,7 @@ const DEEP_LINK_ROUTES = [
     note: 'web-only comparison page; opens in browser until an app screen exists' },
 ];
 function deepLinkStatus(env: Env): Row {
-  const pkgOk = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(envStr(env.ANDROID_APP_LINK_PACKAGE).trim());
+  const pkgOk = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(envStr(env.ANDROID_APP_LINK_PACKAGE).trim() || 'com.harajplus.app');
   const fpsOk = envStr(env.ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS).split(',')
     .some((s) => /^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/i.test(s.trim()));
   const iosOk = envStr(env.IOS_UNIVERSAL_LINK_APP_IDS).split(',')
@@ -978,8 +978,8 @@ function deepLinkStatus(env: Env): Row {
       ...(iosOk ? [] : ['IOS_UNIVERSAL_LINK_APP_IDS or APPLE_TEAM_ID']),
     ],
     routes: DEEP_LINK_ROUTES,
-    final_domain_blocked: 'association files only verify on the final production ' +
-      'domain over HTTPS; domain/name decision (S0) is owner-pending',
+    final_domain_blocked: 'association files only verify once shaary.net serves ' +
+      'them over HTTPS from the production origin; merged config alone does not verify',
   };
 }
 function llmsBody(c: Ctx, full: boolean): string {
@@ -1873,12 +1873,15 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     const ids = envStr(env.IOS_UNIVERSAL_LINK_APP_IDS).split(',').map((s) => s.trim())
       .filter((s) => /^[A-Za-z0-9][A-Za-z0-9.-]{2,127}$/.test(s)).slice(0, 10);
-    return json({ applinks: { apps: [], details: ids.map((appID) => ({ appID, paths: ['/listing/*', '/*/listing/*', '/category/*', '/*/category/*', '/city/*', '/*/city/*'] })) },
+    return json({ applinks: { apps: [], details: ids.map((appID) => ({ appID, paths: ['NOT /city/*/market/*', 'NOT /city/*/model/*', 'NOT /city/*/jobs/*', 'NOT /*/city/*/market/*', 'NOT /*/city/*/model/*', 'NOT /*/city/*/jobs/*', '/listing/*', '/*/listing/*', '/category/*', '/*/category/*', '/city/*', '/*/city/*', '/seller/*', '/*/seller/*', '/company/*', '/*/company/*', '/deals', '/*/deals', '/auctions', '/*/auctions', '/reels', '/*/reels'] })) },
       configured: ids.length > 0 }, 200, publicCacheHeaders(c.country, c.explicit));
   }
   if (path === '/.well-known/assetlinks.json') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    const pkgRaw = envStr(env.ANDROID_APP_LINK_PACKAGE).trim();
+    // Default package mirrors backend seo_s5 + mobile/app.json; the
+    // Play SHA-256 fingerprint stays owner-supplied (never invented),
+    // so assetlinks still serves [] until it is configured.
+    const pkgRaw = envStr(env.ANDROID_APP_LINK_PACKAGE).trim() || 'com.harajplus.app';
     const pkg = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(pkgRaw) && pkgRaw.length <= 128 ? pkgRaw : '';
     const fps = envStr(env.ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS).split(',').map((s) => s.trim())
       .filter((s) => /^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/i.test(s)).slice(0, 10);
