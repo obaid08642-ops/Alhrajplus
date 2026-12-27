@@ -119,6 +119,9 @@ export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>>
   // i18n-data: verbatim backend notification_i18n.py
   // moderation_flagged (6 locales, {title}/{flags}).
   moderation_flagged: { ar: ["🚩 إعلان بانتظار المراجعة", "تم احتجاز إعلان «{title}» — السبب: {flags}"], en: ["🚩 Listing awaiting review", "Listing “{title}” was held — reason: {flags}"], ur: ["🚩 اشتہار جائزے کا منتظر ہے", "اشتہار «{title}» روک دیا گیا — وجہ: {flags}"], hi: ["🚩 विज्ञापन समीक्षा की प्रतीक्षा में है", "विज्ञापन “{title}” रोका गया — कारण: {flags}"], bn: ["🚩 বিজ্ঞাপন পর্যালোচনার অপেক্ষায়", "বিজ্ঞাপন “{title}” আটকানো হয়েছে — কারণ: {flags}"], fr: ["🚩 Annonce en attente de révision", "L'annonce « {title} » a été retenue — raison : {flags}"] },
+  // i18n-data: verbatim backend notification_i18n.py
+  // ai_moderation_flagged (6 locales, {score}/{categories}).
+  ai_moderation_flagged: { ar: ["🤖 AI رصد إعلاناً مشتبهاً", "درجة الخطر {score}% — {categories}"], en: ["🤖 AI flagged a suspicious listing", "Risk score {score}% — {categories}"], ur: ["🤖 AI نے مشتبہ اشتہار پکڑا", "خطرے کا اسکور {score}% — {categories}"], hi: ["🤖 AI ने संदिग्ध विज्ञापन पकड़ा", "जोखिम स्कोर {score}% — {categories}"], bn: ["🤖 AI সন্দেহজনক বিজ্ঞাপন ধরেছে", "ঝুঁকির স্কোর {score}% — {categories}"], fr: ["🤖 L'IA a signalé une annonce suspecte", "Score de risque {score} % — {categories}"] },
   broadcast: { ar: ['إعلان من المنصة', '{body}'], en: ['Platform announcement', '{body}'], ur: ['پلیٹ فارم کا اعلان', '{body}'], hi: ['प्लेटफ़ॉर्म घोषणा', '{body}'], bn: ['প্ল্যাটফর্ম ঘোষণা', '{body}'], fr: ['Annonce de la plateforme', '{body}'] },
 };
 
@@ -318,7 +321,9 @@ function validTs(v: unknown): number | null {
 const EXEMPT_CATEGORIES = new Set(['system', 'chat', 'call', 'offer', 'transactional']);
 // Backend _MUTE_EXEMPT_TYPES: a muted listing/kind must
 // never silence a moderation flag to an admin.
-const MUTE_EXEMPT_KINDS = new Set(['moderation_flagged']);
+const MUTE_EXEMPT_KINDS = new Set([
+  'moderation_flagged', 'ai_moderation_flagged',
+]);
 function normalizeCategory(v: unknown): string | null {
   if (typeof v !== 'string') return null;
   const c = v.trim().toLowerCase();
