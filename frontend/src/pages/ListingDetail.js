@@ -858,7 +858,7 @@ export default function ListingDetail() {
                         <div className="flex items-start justify-between gap-3 mb-3">
                             <h1 className="font-arabic font-black text-xl sm:text-3xl text-[var(--text)] flex-1">{listing.title}</h1>
                             <div className="flex items-center gap-2 shrink-0">
-                            <button data-testid="favorite-btn" onClick={toggleFav} aria-pressed={fav} className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${fav ? "bg-red-500/10 text-red-600" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] hover:text-red-600"}`} title={tr("حفظ في المفضلة")}><Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} /></button>
+                            <button data-testid="favorite-btn" onClick={toggleFav} aria-pressed={fav} className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${fav ? "bg-red-500/10 text-red-600" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] hover:text-red-600"}`} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")}><Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} /></button>
                             <button data-testid="share-btn" onClick={async () => {
                                 if (!claimAction("share")) return;
                                 const origin = typeof window !== "undefined" && window.location ? safeUrl(window.location.origin) : "";
@@ -1093,16 +1093,16 @@ export default function ListingDetail() {
             {!isOwner && listing.seller && listing.seller.id && (
                 <div data-testid="listing-sticky-cta" className="fixed inset-x-0 bottom-0 z-40 bg-[var(--surface)]/96 backdrop-blur-md border-t border-[var(--border)] shadow-[0_-4px_18px_rgba(0,0,0,0.08)]">
                     <div className="max-w-7xl mx-auto px-3 py-3 flex items-stretch gap-2" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0) + 12px)" }}>
-                        <button data-testid="listing-sticky-favorite-btn" onClick={toggleFav} aria-pressed={fav} title={tr("حفظ في المفضلة")} className={`shrink-0 w-12 rounded-2xl flex items-center justify-center border transition-colors ${fav ? "bg-red-500/10 text-red-600 border-red-200" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] border-[var(--border)]"}`}>
+                        <button data-testid="listing-sticky-favorite-btn" onClick={toggleFav} aria-pressed={fav} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")} className={`shrink-0 w-12 rounded-2xl flex items-center justify-center border transition-colors ${fav ? "bg-red-500/10 text-red-600 border-red-200" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] border-[var(--border)]"}`}>
                             <Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} />
                         </button>
                         {(hasPhone || phone) && !isAuction && (
-                            <button type="button" data-testid="listing-sticky-call-btn" onClick={callSeller} disabled={revealBusy === true} title={tr("اتصال مباشر")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[var(--success)] text-white disabled:opacity-60">
+                            <button type="button" data-testid="listing-sticky-call-btn" onClick={callSeller} disabled={revealBusy === true} aria-label={tr("اتصال مباشر")} title={tr("اتصال مباشر")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[var(--success)] text-white disabled:opacity-60">
                                 <Phone className="w-5 h-5" />
                             </button>
                         )}
                         {(hasPhone || phone) && !isAuction && (
-                            <button type="button" data-testid="listing-sticky-whatsapp-btn" onClick={whatsappSeller} disabled={revealBusy === true} title={t("whatsapp")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[#25D366] text-white disabled:opacity-60">
+                            <button type="button" data-testid="listing-sticky-whatsapp-btn" onClick={whatsappSeller} disabled={revealBusy === true} aria-label={t("whatsapp")} title={t("whatsapp")} className="shrink-0 w-12 rounded-2xl flex items-center justify-center bg-[#25D366] text-white disabled:opacity-60">
                                 <MessageCircle className="w-5 h-5" />
                             </button>
                         )}
