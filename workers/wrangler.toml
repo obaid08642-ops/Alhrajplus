@@ -55,13 +55,23 @@ migrations_dir = "migrations"
 binding = "CACHE"
 id = "11bd8bbaee5049b68902368d0551332a"
 
-# Queues — real queue `shaary-jobs` (created 2026-12-26). Producer only:
-# the Worker has no queue() consumer handler yet, and a consumer binding
-# without one fails deploy / would drop jobs. Add [[queues.consumers]]
-# together with the handler; until then cron + D1 outbox drain jobs.
+# Queues — real queue `shaary-jobs` + DLQ `shaary-jobs-dlq` (created
+# 2026-12-26). Messages are wake-up signals only (kind + country; see
+# src/queue-messages.ts): the consumer (src/queue-consumer.ts, wired as
+# the queue() handler in src/index.ts) drains one bounded chunk of the
+# D1 job tables per message, exactly like the cron ticks, which remain
+# the fallback drain. After max_retries a message lands in the DLQ for
+# diagnosis; the D1 rows themselves are never lost with a wake-up.
 [[queues.producers]]
 binding = "JOBS"
 queue = "shaary-jobs"
+
+[[queues.consumers]]
+queue = "shaary-jobs"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 5
+dead_letter_queue = "shaary-jobs-dlq"
 
 # Per-country D1 split (scale/isolation): when a country outgrows the shared
 # DB (~60% of storage or daily read/write caps), create its own database and
@@ -107,8 +117,8 @@ new_sqlite_classes = ["AuctionDO"]
 # Phase 6:   daily digest enqueue (hourly/daily ticks, job-deduped per
 #            country-local day) + 1-minute tick draining broadcast/digest
 #            job chunks (50 recipients/invocation, max 5000/job) and
-#            quiet-hours deferred pushes. JOBS producer binding exists (shaary-jobs);
-#            consumer handler not wired yet, so the D1
+#            quiet-hours deferred pushes. The shaary-jobs queue consumer
+#            drains broadcast chunks between ticks; the D1
 #            notification_broadcast_jobs table stays the durable queue.
 # Phase 7: browse snapshot rebuild to R2.
 [triggers]

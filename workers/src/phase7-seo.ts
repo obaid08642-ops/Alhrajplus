@@ -13,6 +13,7 @@ import { requireActor, isActor, resolveRequestCountry, publicCacheHeaders, dbNot
 import { dbForCountry, isSupportedCountry, SUPPORTED_COUNTRIES, normalizeArabic } from './logic.mjs';
 import { extractKeywords, cleanAttrs } from './seo-keywords.mjs';
 import { catalogPayload, carModels, phoneModels, legacyMapPayload } from './groupc.mjs';
+import { enqueueJobWake } from './queue-messages.ts';
 
 type Row = Record<string, unknown>;
 export const PHASE7_ROUTES = [
@@ -1705,6 +1706,12 @@ export async function submitListingIndexNow(
         'last_error = ?, submitted_at = ? WHERE country_code = ? AND url_hash = ?')
         .bind(submitted ? 'submitted' : 'failed', lastError,
           submitted ? Date.now() : null, country, await sha256(u)).run();
+    }
+    if (submitted < urls.length) {
+      // Rows stay 'failed' in D1; wake the queue consumer for a
+      // delayed retry instead of waiting for the hourly cron drain.
+      await enqueueJobWake(env, 'indexnow_drain', country,
+        { delaySeconds: 120 });
     }
     return { configured: true, queued: urls.length, submitted };
   } catch {
