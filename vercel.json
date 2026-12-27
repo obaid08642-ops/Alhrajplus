@@ -15,167 +15,167 @@
   "rewrites": [
     {
       "source": "/.well-known/assetlinks.json",
-      "destination": "https://alhrajplus.onrender.com/.well-known/assetlinks.json"
+      "destination": "https://api.shaary.net/.well-known/assetlinks.json"
     },
     {
       "source": "/.well-known/apple-app-site-association",
-      "destination": "https://alhrajplus.onrender.com/.well-known/apple-app-site-association"
+      "destination": "https://api.shaary.net/.well-known/apple-app-site-association"
     },
     {
       "source": "/.well-known/api-catalog",
-      "destination": "https://alhrajplus.onrender.com/.well-known/api-catalog"
+      "destination": "https://api.shaary.net/.well-known/api-catalog"
     },
     {
       "source": "/.well-known/public-openapi.json",
-      "destination": "https://alhrajplus.onrender.com/.well-known/public-openapi.json"
+      "destination": "https://api.shaary.net/.well-known/public-openapi.json"
     },
     {
       "source": "/.well-known/oauth-authorization-server",
-      "destination": "https://alhrajplus.onrender.com/.well-known/oauth-authorization-server"
+      "destination": "https://api.shaary.net/.well-known/oauth-authorization-server"
     },
     {
       "source": "/.well-known/openid-configuration",
-      "destination": "https://alhrajplus.onrender.com/.well-known/openid-configuration"
+      "destination": "https://api.shaary.net/.well-known/openid-configuration"
     },
     {
       "source": "/.well-known/oauth-protected-resource",
-      "destination": "https://alhrajplus.onrender.com/.well-known/oauth-protected-resource"
+      "destination": "https://api.shaary.net/.well-known/oauth-protected-resource"
     },
     {
       "source": "/.well-known/mcp/:path*",
-      "destination": "https://alhrajplus.onrender.com/.well-known/mcp/:path*"
+      "destination": "https://api.shaary.net/.well-known/mcp/:path*"
     },
     {
       "source": "/.well-known/agent-skills/:path*",
-      "destination": "https://alhrajplus.onrender.com/.well-known/agent-skills/:path*"
+      "destination": "https://api.shaary.net/.well-known/agent-skills/:path*"
     },
     {
       "source": "/.well-known/ai-catalog.json",
-      "destination": "https://alhrajplus.onrender.com/.well-known/ai-catalog.json"
+      "destination": "https://api.shaary.net/.well-known/ai-catalog.json"
     },
     {
       "source": "/auth.md",
-      "destination": "https://alhrajplus.onrender.com/auth.md"
+      "destination": "https://api.shaary.net/auth.md"
     },
     {
       "source": "/llms.txt",
-      "destination": "https://alhrajplus.onrender.com/llms.txt"
+      "destination": "https://api.shaary.net/llms.txt"
     },
     {
       "source": "/docs/api",
-      "destination": "https://alhrajplus.onrender.com/docs/api"
+      "destination": "https://api.shaary.net/docs/api"
     },
     {
       "source": "/openapi.json",
-      "destination": "https://alhrajplus.onrender.com/openapi.json"
+      "destination": "https://api.shaary.net/openapi.json"
     },
     {
       "source": "/api/:path*",
-      "destination": "https://alhrajplus.onrender.com/api/:path*"
+      "destination": "https://api.shaary.net/api/:path*"
     },
     {
       "source": "/sitemap.xml",
-      "destination": "https://alhrajplus.onrender.com/sitemap.xml"
+      "destination": "https://api.shaary.net/sitemap.xml"
     },
     {
       "source": "/sitemaps/:path*",
-      "destination": "https://alhrajplus.onrender.com/sitemaps/:path*"
+      "destination": "https://api.shaary.net/sitemaps/:path*"
     },
     {
       "source": "/robots.txt",
-      "destination": "https://alhrajplus.onrender.com/robots.txt"
+      "destination": "https://api.shaary.net/robots.txt"
     },
     {
       "source": "/feed.xml",
-      "destination": "https://alhrajplus.onrender.com/feed.xml"
+      "destination": "https://api.shaary.net/feed.xml"
     },
     {
       "source": "/feed.atom",
-      "destination": "https://alhrajplus.onrender.com/feed.atom"
+      "destination": "https://api.shaary.net/feed.atom"
     },
     {
       "source": "/listing/:path*",
-      "destination": "https://alhrajplus.onrender.com/listing/:path*"
+      "destination": "https://api.shaary.net/listing/:path*"
     },
     {
       "source": "/category/:path*",
-      "destination": "https://alhrajplus.onrender.com/category/:path*"
+      "destination": "https://api.shaary.net/category/:path*"
     },
     {
       "source": "/city/:path*",
-      "destination": "https://alhrajplus.onrender.com/city/:path*"
+      "destination": "https://api.shaary.net/city/:path*"
     },
     {
       "source": "/model/:path*",
-      "destination": "https://alhrajplus.onrender.com/model/:path*"
+      "destination": "https://api.shaary.net/model/:path*"
     },
     {
       "source": "/jobs/:path*",
-      "destination": "https://alhrajplus.onrender.com/jobs/:path*"
+      "destination": "https://api.shaary.net/jobs/:path*"
     },
     {
       "source": "/answer/:path*",
-      "destination": "https://alhrajplus.onrender.com/answer/:path*"
+      "destination": "https://api.shaary.net/answer/:path*"
     },
     {
       "source": "/market/:path*",
-      "destination": "https://alhrajplus.onrender.com/market/:path*"
+      "destination": "https://api.shaary.net/market/:path*"
     },
     {
       "source": "/guides",
-      "destination": "https://alhrajplus.onrender.com/guides"
+      "destination": "https://api.shaary.net/guides"
     },
     {
       "source": "/guides/:path*",
-      "destination": "https://alhrajplus.onrender.com/guides/:path*"
+      "destination": "https://api.shaary.net/guides/:path*"
     },
     {
       "source": "/compare",
-      "destination": "https://alhrajplus.onrender.com/compare"
+      "destination": "https://api.shaary.net/compare"
     },
     {
       "source": "/llms-full.txt",
-      "destination": "https://alhrajplus.onrender.com/llms-full.txt"
+      "destination": "https://api.shaary.net/llms-full.txt"
     },
     {
       "source": "/agent/home.md",
-      "destination": "https://alhrajplus.onrender.com/agent/home.md"
+      "destination": "https://api.shaary.net/agent/home.md"
     },
     {
       "source": "/:key([a-f0-9]{16,128}).txt",
-      "destination": "https://alhrajplus.onrender.com/:key.txt"
+      "destination": "https://api.shaary.net/:key.txt"
     },
     {
       "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/listing/:path*",
-      "destination": "https://alhrajplus.onrender.com/listing/:path*"
+      "destination": "https://api.shaary.net/:cc/listing/:path*"
     },
     {
       "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/category/:path*",
-      "destination": "https://alhrajplus.onrender.com/category/:path*"
+      "destination": "https://api.shaary.net/:cc/category/:path*"
     },
     {
       "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/city/:path*",
-      "destination": "https://alhrajplus.onrender.com/city/:path*"
+      "destination": "https://api.shaary.net/:cc/city/:path*"
     },
     {
       "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/model/:path*",
-      "destination": "https://alhrajplus.onrender.com/model/:path*"
+      "destination": "https://api.shaary.net/:cc/model/:path*"
     },
     {
       "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/jobs/:path*",
-      "destination": "https://alhrajplus.onrender.com/jobs/:path*"
+      "destination": "https://api.shaary.net/:cc/jobs/:path*"
     },
     {
       "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/market/:path*",
-      "destination": "https://alhrajplus.onrender.com/market/:path*"
+      "destination": "https://api.shaary.net/:cc/market/:path*"
     },
     {
       "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/sitemap.xml",
-      "destination": "https://alhrajplus.onrender.com/sitemap.xml"
+      "destination": "https://api.shaary.net/:cc/sitemap.xml"
     },
     {
       "source": "/:cc(sa|ae|kw|qa|bh|om|eg)/sitemaps/:path*",
-      "destination": "https://alhrajplus.onrender.com/sitemaps/:path*"
+      "destination": "https://api.shaary.net/:cc/sitemaps/:path*"
     },
     {
       "source": "/((?!api|sitemap|robots|auth.md|llms.txt|docs|openapi.json|favicon|logo|assets|static).*)",
