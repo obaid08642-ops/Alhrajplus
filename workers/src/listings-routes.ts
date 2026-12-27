@@ -75,6 +75,10 @@ import {
 import {
   RESPONDER_POOL_LIMIT, rankFastestResponse,
 } from './responder-rank.mjs';
+import {
+  AI_MODERATION_SYSTEM_PROMPT, aiModerationBlob,
+  parseAiModerationResult,
+} from './ai-moderation.mjs';
 
 export interface UserRow {
   id: string;
@@ -2535,6 +2539,149 @@ export async function notifyAdminsModerationFlagged(
   return counts;
 }
 
+// AI moderation pass (backend ai_moderate_listing law,
+// server.py 14235-14311; create 14121, edit 27337): Gemini
+// classifies title+description best-effort. Fail-closed at
+// every step: no GEMINI_API_KEY (env slot exists, owner
+// sets the secret) = no-op; provider error / malformed
+// reply / pre-0045 columns = nothing written, nothing
+// flagged, nobody pinged -- never a fabricated clean score
+// and never an invented accusation. Risky (score >= 0.6
+// with a known category) merges ai:<category> into the
+// 0042 flags, holds the listing pending_review (draft
+// stays draft; deleted/rejected/sold/expired untouched),
+// and pings same-country active admins (limit 10) with
+// kind/template ai_moderation_flagged, params score% +
+// first 3 categories, deep link /admin/listings/{id}.
+// Awaited like backend create; 8s provider timeout bounds
+// the added latency and only applies when a key is set.
+export async function aiModerateListing(
+  env: Env, db: D1Database,
+  input: { country: string; listingId: string; title: string;
+    description: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ status: string; score: number | null;
+  categories: string[]; sent: number }> {
+  const out = { status: 'skipped', score: null as number | null,
+    categories: [] as string[], sent: 0 };
+  try {
+    const apiKey = env?.GEMINI_API_KEY;
+    if (typeof apiKey !== 'string' || apiKey.trim().length === 0 ||
+        apiKey.length > 512 || /\s/.test(apiKey) ||
+        typeof db?.prepare !== 'function' ||
+        !isSupportedCountry(input?.country) ||
+        cleanId(input?.listingId) === null) return out;
+    const blob = aiModerationBlob(input.title, input.description);
+    if (!blob.trim()) return out;
+    const response = await fetchImpl(
+      'https://generativelanguage.googleapis.com/v1beta/models/' +
+      'gemini-2.5-flash:generateContent',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: AI_MODERATION_SYSTEM_PROMPT }],
+          },
+          contents: [{
+            role: 'user',
+            parts: [{ text: `إعلان للتصنيف:\n${blob}` }],
+          }],
+        }),
+        signal: AbortSignal.timeout(8_000),
+      },
+    );
+    if (!response.ok) return out;
+    const payload: unknown = await response.json();
+    const candidates = isPlainObj(payload) &&
+      Array.isArray(payload.candidates) ? payload.candidates : [];
+    const first = candidates.length > 0 && isPlainObj(candidates[0])
+      ? candidates[0] : null;
+    const parts = first && isPlainObj(first.content) &&
+      Array.isArray(first.content.parts) ? first.content.parts : [];
+    const text = parts.slice(0, 20)
+      .map((part) => isPlainObj(part) &&
+        typeof part.text === 'string' && part.text.length <= 8000
+        ? part.text : '')
+      .join('');
+    const parsed = parseAiModerationResult(text);
+    if (!parsed) return out;
+    out.score = parsed.score;
+    out.categories = parsed.categories;
+    const row: unknown = await db.prepare(
+      'SELECT status, moderation_flags_json FROM listings ' +
+      'WHERE id = ? AND country_code = ? AND deleted_at IS NULL',
+    ).bind(input.listingId, input.country).first();
+    if (!isPlainObj(row) || typeof row.status !== 'string') {
+      return out;
+    }
+    const now = Date.now();
+    let flagsJson: string | null = null;
+    let nextStatus = row.status;
+    if (parsed.risky) {
+      flagsJson = JSON.stringify(mergeModerationFlags(
+        typeof row.moderation_flags_json === 'string'
+          ? row.moderation_flags_json : null,
+        parsed.categories.map((c) => `ai:${c}`)));
+      if (!['draft', 'rejected', 'sold', 'expired', 'deleted']
+        .includes(row.status)) {
+        nextStatus = 'pending_review';
+      }
+    }
+    const updated: unknown = await db.prepare(
+      'UPDATE listings SET ai_moderation_score = ?, ' +
+      'ai_moderation_categories_json = ?, ' +
+      'ai_moderation_reason = ?, ai_moderation_at = ?, ' +
+      'moderation_flags_json = COALESCE(?, ' +
+      'moderation_flags_json), status = ?, updated_at = ? ' +
+      'WHERE id = ? AND country_code = ? ' +
+      'AND deleted_at IS NULL',
+    ).bind(parsed.score, JSON.stringify(parsed.categories),
+      parsed.reason, now, flagsJson, nextStatus, now,
+      input.listingId, input.country).run();
+    if (changesOf(updated) <= 0) return out;
+    out.status = parsed.risky ? 'flagged' : 'clean';
+    if (!parsed.risky) return out;
+    const found = await db.prepare(
+      "SELECT id FROM users WHERE role = 'admin' " +
+      "AND country_code = ? AND status = 'active' " +
+      'AND deleted_at IS NULL ' +
+      'ORDER BY created_at ASC, id ASC LIMIT 10',
+    ).bind(input.country).all<{ id: unknown }>();
+    const adminIds = safeRows(found?.results)
+      .map((r) => (isPlainObj(r) ? cleanId(r.id) : null))
+      .filter((id): id is string => id !== null);
+    if (adminIds.length === 0) return out;
+    const { notifyUser } = await import('./phase6-notifications.ts');
+    const dedupe = `ai_moderation_flagged:${input.listingId}:` +
+      parsed.categories.join('.');
+    for (const adminId of adminIds) {
+      const result = await notifyUser(env, db, {
+        userId: adminId,
+        country: input.country,
+        kind: 'ai_moderation_flagged',
+        category: 'system',
+        priority: 'high',
+        deepLink: `/admin/listings/${input.listingId}`,
+        params: {
+          score: Math.trunc(parsed.score * 100),
+          categories: parsed.categories.slice(0, 3).join(', '),
+          listing_id: input.listingId,
+          flag_codes: parsed.categories.map((c) => `ai:${c}`),
+        },
+        dedupeKey: dedupe.length + adminId.length + 1 <= 200
+          ? `${dedupe}:${adminId}`
+          : `ai_moderation_flagged:${input.listingId}:${adminId}`,
+      });
+      if (result.status === 'sent') out.sent += 1;
+    }
+  } catch { /* best-effort: listing flow never blocked */ }
+  return out;
+}
+
 async function createListing(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'publish', '/api/listings');
   if (!isActor(actor)) return actor.error;
@@ -2694,6 +2841,10 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       flagsJson: createDecision.flagsJson, priorFlagsJson: null,
     });
   }
+  await aiModerateListing(env, actor.db, {
+    country, listingId: id, title: value.title ?? '',
+    description: value.description ?? '',
+  });
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
   return jsonNoStore({ ...publicListing(row),
@@ -2901,6 +3052,10 @@ async function editListing(
       priorFlagsJson,
     });
   }
+  await aiModerateListing(env, actor.db, {
+    country: existing.country_code, listingId: id, title,
+    description,
+  });
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
   if (status === 'active') {
