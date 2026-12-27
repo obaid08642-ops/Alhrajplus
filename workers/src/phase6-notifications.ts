@@ -9,8 +9,9 @@
 // country. Quiet hours (country-local) defer push transport only — the
 // inbox row still lands — and a cron flush sends after quiet ends
 // (priority 'high' bypasses). Broadcast/digest fan-out is a durable D1
-// job table drained in bounded chunks by the 1-minute Cron Trigger:
-// NO Cloudflare Queues binding exists yet (owner step later), so chunk
+// job table drained in bounded chunks by the shaary-jobs queue
+// consumer (queue-consumer.ts) with the 1-minute Cron Trigger as the
+// fallback drain, so chunk
 // size + per-job audience cap below are the free-tier guardrails.
 // ChatDO calls pushChatMessage() after a stored send (best-effort).
 import type { Env } from './env.ts';
@@ -18,6 +19,7 @@ import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { requireActor, isActor, type Actor } from './listings-routes.ts';
 import { dbForCountry, isSupportedCountry } from './logic.mjs';
 import { PRICE_DROP_DIGEST_TEMPLATES } from './price-drop-digest.mjs';
+import { enqueueJobWake } from './queue-messages.ts';
 
 type Row = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -900,7 +902,9 @@ export interface BroadcastJobInput {
   kind?: string; scheduleId?: string | null; createdBy?: string | null;
 }
 /** Enqueue (idempotent on dedupe_prefix) a durable broadcast/digest job.
- *  No Queues binding yet: this D1 table + the 1-minute cron is the queue. */
+ *  This D1 table is the durable queue; callers with an Env send a
+ *  shaary-jobs wake-up (enqueueJobWake) and the 1-minute cron is the
+ *  fallback drain. */
 export async function enqueueBroadcastJob(
   db: D1Database, country: string, opts: BroadcastJobInput,
 ): Promise<Row | { error: Response }> {
@@ -1210,6 +1214,7 @@ export async function runPhase6Cron(
             title: '', body: '', category: 'digest', segment: {}, kind: 'digest',
             dedupePrefix: `digest:${cc}:${localDayKey(cc, now)}`,
           });
+          await enqueueJobWake(env, 'broadcast_drain', cc);
         } catch { /* tables pending */ }
       }
     }
@@ -1764,9 +1769,13 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
       });
       if ('error' in job) return job.error as Response;
       // First bounded chunk inline; remaining chunks drain via the
-      // 1-minute cron (no Queues binding yet). recipients/skipped are
-      // this chunk's delta; totals ride in total_* / processed.
+      // shaary-jobs consumer wake-up below, with the 1-minute cron as
+      // fallback. recipients/skipped are this chunk's delta; totals
+      // ride in total_* / processed.
       const r = await processBroadcastJobChunk(env, db, job.id as string);
+      if (r.status !== 'done' && r.status !== 'failed') {
+        await enqueueJobWake(env, 'broadcast_drain', country);
+      }
       const freshRaw: unknown = await db.prepare('SELECT * FROM notification_broadcast_jobs WHERE id = ?').bind(job.id).first<Row>();
       const fresh = isPlainObject(freshRaw) && freshRaw.id === job.id &&
         freshRaw.country_code === country ? freshRaw : job;

@@ -68,6 +68,7 @@ import {
 } from './demand-signal.mjs';
 import { runPriceDropDigest } from './price-drop-digest.mjs';
 import { handlePhase7Route, runPhase7Cron } from './phase7-seo.ts';
+import { handleQueueBatch } from './queue-consumer.ts';
 import { handleGapRoute } from './gap-routes.ts';
 import { rateLimitResponse } from './rate-limit.ts';
 import {
@@ -1358,6 +1359,18 @@ export default {
       // Never leak stack traces or binding errors to clients, and the
       // last-resort 500 still carries the security/CORS headers.
       return containedError(request, safeEnv(env), internalErrorResponse());
+    }
+  },
+  async queue(batch: MessageBatch<unknown>, env: Env): Promise<void> {
+    // shaary-jobs consumer (wrangler.toml [[queues.consumers]]):
+    // wake-up messages drain one bounded D1 job chunk each; see
+    // queue-consumer.ts. handleQueueBatch never throws and settles
+    // every message (ack/retry) itself.
+    try {
+      await handleQueueBatch(batch, env);
+    } catch {
+      logCron({ event: 'queue.consumer_failed' });
+      try { batch.retryAll({ delaySeconds: 60 }); } catch { /* settled */ }
     }
   },
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {

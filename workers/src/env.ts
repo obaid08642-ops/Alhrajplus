@@ -30,7 +30,7 @@ export interface Env {
   DB_EG?: D1Database;
   MEDIA?: R2Bucket; // absent until R2 enabled + bucket created (owner step)
   CACHE?: KVNamespace; // shaary-cache (wrangler.toml [[kv_namespaces]])
-  JOBS?: Queue; // shaary-jobs producer only; no consumer handler yet
+  JOBS?: Queue; // shaary-jobs producer + consumer (queue-consumer.ts); absent = cron drains only
   CHAT_DO: DurableObjectNamespace;
   AUCTION_DO: DurableObjectNamespace;
 
