@@ -1983,6 +1983,14 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
   }
   if (/^\/(api\/)?sitemap\.xml$/.test(path)) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
+    // Bare /sitemap.xml (no /{cc}/ prefix, no ?country=) is the global
+    // entry point crawlers fetch first: index every country sitemap
+    // instead of silently serving the default country (EG) only, which
+    // hid the other six countries from root-sitemap discovery.
+    if (!c.explicit) {
+      const maps = SUPPORTED_COUNTRIES.map((cc) => `${c.base}/${cc.toLowerCase()}/sitemap.xml`);
+      return textResponse(request, c, sitemapIndexBody(maps), 'application/xml; charset=utf-8');
+    }
     return sitemapIndex(request, c);
   }
   let m = seg(/^\/(?:api\/)?sitemaps\/(static)\.xml$/);
