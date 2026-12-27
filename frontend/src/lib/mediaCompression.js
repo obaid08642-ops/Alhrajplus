@@ -128,6 +128,66 @@ export function validateVideo(input) {
     return { ok: true, reason: null };
 }
 
+/**
+ * Perceptual dHash from 72 grayscale samples (9x8, row-major):
+ * bit = left brighter than right, 16 lowercase hex chars.
+ * Mirrors backend trust_core.dhash_bytes and workers
+ * src/dhash.mjs exactly, including the degenerate rule
+ * (near-uniform <=3 or >=61 ones carries no identity -> null).
+ * Pure; exported for tests.
+ */
+export function dhashFromGray(gray) {
+    if (!gray || typeof gray.length !== "number"
+        || gray.length !== 72) return null;
+    let bits = 0n;
+    for (let row = 0; row < 8; row += 1) {
+        const base = row * 9;
+        for (let col = 0; col < 8; col += 1) {
+            const left = gray[base + col];
+            const right = gray[base + col + 1];
+            if (typeof left !== "number"
+                || typeof right !== "number"
+                || !Number.isFinite(left)
+                || !Number.isFinite(right)) return null;
+            bits = (bits << 1n) | (left > right ? 1n : 0n);
+        }
+    }
+    let ones = 0;
+    for (let v = bits; v !== 0n; v &= v - 1n) ones += 1;
+    if (ones <= 3 || ones >= 61) return null;
+    return bits.toString(16).padStart(16, "0");
+}
+
+/**
+ * dHash of a decoded bitmap via a 9x8 canvas (the device
+ * already decoded the photo for compression; the Workers API
+ * cannot decode images server-side). Luminance weights match
+ * Pillow convert("L") (ITU-R 601-2). Fail-open null: a missing
+ * dHash is unobserved duplicate evidence, never a blocked
+ * upload. Sent as body.dhash to /api/media/upload/complete.
+ */
+export function dhashFromBitmap(bitmap) {
+    try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 9;
+        canvas.height = 8;
+        const ctx = canvas.getContext("2d", {
+            willReadFrequently: true,
+        });
+        if (!ctx) return null;
+        ctx.drawImage(bitmap, 0, 0, 9, 8);
+        const { data } = ctx.getImageData(0, 0, 9, 8);
+        const gray = new Array(72);
+        for (let i = 0; i < 72; i += 1) {
+            gray[i] = (data[i * 4] * 299 + data[i * 4 + 1] * 587
+                + data[i * 4 + 2] * 114) / 1000;
+        }
+        return dhashFromGray(gray);
+    } catch (_) {
+        return null;
+    }
+}
+
 function _canvasBlob(canvas, type, quality) {
     return new Promise((resolve) => {
         try {
@@ -204,7 +264,8 @@ async function _decode(file) {
  */
 export async function compressImageFile(file) {
     const fallback = { file: null, thumbFile: null, compressed: false,
-        width: null, height: null, error: "image_unreadable" };
+        width: null, height: null, dhash: null,
+        error: "image_unreadable" };
     if (!file || typeof file !== "object") return fallback;
     try {
         const bitmap = await _decode(file);
@@ -221,6 +282,7 @@ export async function compressImageFile(file) {
         const thumbBlob = plan.thumb
             ? await _encode(bitmap, plan.thumb, IMAGE_QUALITY)
             : null;
+        const dhash = dhashFromBitmap(bitmap);
         _closeQuietly(bitmap);
         if (!mainBlob || mainBlob.size > MAX_IMAGE_BYTES) {
             return { ...fallback, width, height };
@@ -237,6 +299,7 @@ export async function compressImageFile(file) {
                     `${_field(file, "name") || "image"}-thumb`)
                 : null,
             compressed: true,
+            dhash,
             width: plan.main.width,
             height: plan.main.height,
             error: null,

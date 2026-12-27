@@ -155,7 +155,7 @@ const API_BASE = safeUrl(RAW_API_BASE) || "";
 const tokenStore = { getAccess: () => { try { const v = rawTokenStore && typeof rawTokenStore.getAccess === "function" ? rawTokenStore.getAccess() : ""; return typeof v === "string" && v.length <= 4096 && !/\s/.test(v) ? v : ""; } catch (_) { return ""; } } };
 function formatApiError(detail) { try { const v = rawFormatApiError(typeof detail === "string" ? safeStr(detail, 500) : detail); return typeof v === "string" ? safeStr(v, 500) : ""; } catch (_) { return typeof detail === "string" ? safeStr(detail, 500) : ""; } }
 function trackEvent(event, props) { try { rawTrackEvent(safeKey(event), safePrimitives(props, 200)); } catch (_) {} }
-async function compressImageFile(file) { try { const r = await rawCompressImageFile(file); if (!isObj(r)) return { file: null, thumbFile: null, error: "bad" }; return { file: r.file && typeof r.file === "object" ? r.file : null, thumbFile: r.thumbFile && typeof r.thumbFile === "object" ? r.thumbFile : null, error: safeStr(r.error, 200) }; } catch (_) { return { file: null, thumbFile: null, error: "bad" }; } }
+async function compressImageFile(file) { try { const r = await rawCompressImageFile(file); if (!isObj(r)) return { file: null, thumbFile: null, error: "bad" }; return { file: r.file && typeof r.file === "object" ? r.file : null, thumbFile: r.thumbFile && typeof r.thumbFile === "object" ? r.thumbFile : null, dhash: typeof r.dhash === "string" && /^[0-9a-f]{16}$/.test(r.dhash) ? r.dhash : null, error: safeStr(r.error, 200) }; } catch (_) { return { file: null, thumbFile: null, error: "bad" }; } }
 async function captureVideoPoster(file) { try { const r = await rawCaptureVideoPoster(file); if (!isObj(r)) return { posterFile: null, duration: null }; return { posterFile: r.posterFile && typeof r.posterFile === "object" ? r.posterFile : null, duration: safeNum(r.duration, 86400) }; } catch (_) { return { posterFile: null, duration: null }; } }
 function validateVideo(v) { try { const r = rawValidateVideo({ size: safeInt(isObj(v) ? v.size : 0, 200000000), duration: safeNum(isObj(v) ? v.duration : null, 86400) }); return { ok: isObj(r) && r.ok === true }; } catch (_) { return { ok: false }; } }
 function cleanFieldDefs(raw) { const out = []; let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) {} for (const f of arr.slice(0, 100)) { if (!isObj(f)) continue; const key = safeKey(f.key); if (!key) continue; const o = safeDeep(f) || {}; o.key = key; o.required = f.required === true; out.push(o); } return out; }
@@ -770,6 +770,10 @@ export default function PostListing() {
         // by re-encode, small WebP skipped, original on failure.
         // Pre-generated sizes keep us off Cloudflare Image
         // Transformations (per-unique-image cost) on free R2.
+        // dhash (0044 perceptual fingerprint) is computed here
+        // and sent as body.dhash when this flow moves to the
+        // presigned intent/complete API; the legacy multipart
+        // endpoint computes its own server-side (trust_core).
         const { file: compressed, thumbFile, error } =
             await compressImageFile(file);
         if (!compressed) {
