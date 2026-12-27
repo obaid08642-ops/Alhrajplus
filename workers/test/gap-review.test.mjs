@@ -46,7 +46,13 @@ function makeDb() {
   currentDb = db;
   db.exec('PRAGMA foreign_keys = ON');
   for (const f of ['0001_core.sql', '0002_country_isolation.sql', '0002_mfa.sql',
-    '0004_phase2_listings.sql', '0005_phase2_engagement.sql', '0012_gap_review.sql', '0026_locations_completeness.sql']) {
+    '0004_phase2_listings.sql', '0005_phase2_engagement.sql', '0012_gap_review.sql', '0026_locations_completeness.sql',
+    // 0036: detail/browse select availability_confirmed_at etc.
+    '0009_phase2_groupa.sql', '0010_phase2_groupb.sql', '0036_listing_detail_stamps.sql',
+    '0031_boost_rank_scale.sql', '0037_listing_trust_snapshot.sql',
+    '0038_saved_search_alerts_risk_signal.sql',
+    '0039_car_doc_custom_fields_risk.sql',
+    '0041_listing_risk_score.sql', '0042_listing_moderation_flags.sql']) {
     db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
   }
   const now = Date.now();

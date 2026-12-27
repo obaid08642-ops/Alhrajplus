@@ -29,6 +29,7 @@ is slice 2B; this slice converts existing data faithfully.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -1370,7 +1371,10 @@ def load_seed_nodes(country: Optional[str] = None) -> List[Dict]:
         if cc not in _seed_cache:
             _seed_cache[cc] = load_seed_file_nodes(cc)
         out.extend(_seed_cache[cc])
-    nodes = [dict(n) for n in out]
+    # Deep copy: shallow copies share nested aliases/names lists with
+    # the seed cache, so one caller mutating a node polluted every
+    # later seed_index() in the process (full-suite order failure).
+    nodes = copy.deepcopy(out)
     for node in nodes:
         if not node.get("alias_keys"):
             node["alias_keys"] = alias_keys_for(

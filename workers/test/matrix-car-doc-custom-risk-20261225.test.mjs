@@ -252,7 +252,7 @@ test('custom_fields pre-0039: custom save 503, plain save still works', async ()
     { cars: 0, sent: 0, duplicates: 0, skipped: 0 });
 });
 
-test('risk signals: contact/repeated/price_ratio observed, admin-only, no score', async () => {
+test('risk signals: contact/repeated/price_ratio observed, admin-only, scored', async () => {
   const db = makeDb();
   const now = Date.now();
   // 9 comparables from 3 sellers at 100,000 EGP for the snapshot.
@@ -300,10 +300,14 @@ test('risk signals: contact/repeated/price_ratio observed, admin-only, no score'
   // no defect disclosure -- both signals observed false.
   assert.equal(stored.new_account_high_value, false);
   assert.equal(stored.missing_defect_disclosure, false);
+  assert.equal(stored.duplicate_photo_other_seller, false);
+  assert.equal(stored.reused_photo_within_listing, false);
+  assert.equal(stored.same_seller_photo_reuse, false);
   assert.deepEqual(Object.keys(stored).sort(), [
-    'contact_in_description', 'missing_defect_disclosure',
-    'new_account_high_value', 'price_ratio',
-    'repeated_identical_count',
+    'contact_in_description', 'duplicate_photo_other_seller',
+    'missing_defect_disclosure', 'new_account_high_value',
+    'price_ratio', 'repeated_identical_count',
+    'reused_photo_within_listing', 'same_seller_photo_reuse',
   ]);
   const admin = await token('admin-eg', 'admin');
   const list = await call(db, '/api/admin/listings/lifecycle', { tok: admin });
@@ -312,11 +316,15 @@ test('risk signals: contact/repeated/price_ratio observed, admin-only, no score'
   assert.ok(item, 'created listing in admin list');
   assert.equal(item.risk_signals.contact_in_description, true);
   assert.equal(item.risk_signals.repeated_identical_count, 2);
-  // watch-2027: score keys exist admin-side; create derives
-  // nothing (photo signals unobserved), so they stay null.
-  assert.equal(item.risk_score, null);
-  assert.equal(item.risk_level, null);
-  assert.deepEqual(item.risk_reasons, []);
+  // Photo gate observed (0043), so the score derives admin-side:
+  // price_far_below_market + contact + repeated = 70/high.
+  assert.equal(item.risk_score, 70);
+  assert.equal(item.risk_level, 'high');
+  assert.deepEqual(item.risk_reasons, [
+    { code: 'price_far_below_market' },
+    { code: 'contact_in_description' },
+    { code: 'repeated_identical_listings' },
+  ]);
   const seeded = list.json.items.find((i) => i.id === 'own-1');
   assert.equal(seeded.risk_signals, null);
 });

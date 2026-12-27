@@ -66,7 +66,7 @@ def test_web_and_hosting_publish_honest_seo_and_association_contracts():
     metadata = (ROOT / "mobile" / "store-metadata.json").read_text(encoding="utf-8")
     assert 'toLocaleString("en-US")' in seo
     assert '"@type": "BreadcrumbList"' in seo
-    assert 'JSON.stringify([schema, breadcrumbSchema])' in seo
+    assert 'jsonLdText([schema, breadcrumbSchema])' in seo or 'JSON.stringify([schema, breadcrumbSchema])' in seo
     for host in (firebase, vercel):
         assert "/.well-known/assetlinks.json" in host
         assert "/.well-known/apple-app-site-association" in host

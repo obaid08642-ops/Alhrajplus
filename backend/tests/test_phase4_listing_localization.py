@@ -110,9 +110,9 @@ def test_mobile_listing_detail_passes_language_and_deduplicates_view_events():
         / "screens"
         / "ListingDetailScreen.js"
     ).read_text(encoding="utf-8")
-    assert "const { t, lang } = useI18n();" in source
-    assert "api.get(`/listings/${id}`, { params: { lang } })" in source
+    assert "const i18n = recOf(useI18n());" in source
+    assert "api.get(`/listings/${encId(id)}`, { params: { lang } })" in source
     assert "const viewedListingId = useRef(null);" in source
     assert "const firstLocalizedLoad = viewedListingId.current !== l.data.id;" in source
-    assert "if (firstLocalizedLoad) api.post(`/listings/${id}/view`).catch(() => {});" in source
-    assert "[id, lang]" in source
+    assert "if (firstLocalizedLoad) api.post(`/listings/${encId(id)}/view`).catch(() => {});" in source
+    assert "[id, lang, reloadKey]" in source

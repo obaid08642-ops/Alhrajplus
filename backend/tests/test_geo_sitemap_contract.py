@@ -122,7 +122,7 @@ def test_static_sitemap_and_category_document_only_use_public_inventory():
 def test_vercel_proxies_sitemap_index_children_to_backend():
     config = (Path(__file__).resolve().parents[2] / "vercel.json").read_text(encoding="utf-8")
     assert '"source": "/sitemaps/:path*"' in config
-    assert '"destination": "https://alhrajplus.onrender.com/sitemaps/:path*"' in config
+    assert '"destination": "https://api.shaary.net/sitemaps/:path*"' in config
     assert '"source": "/category/:path*"' in config
 
 

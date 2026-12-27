@@ -293,7 +293,7 @@ test('looksLikePii: phone/email/url bypasses closed, searches pass', () => {
 
 test('validateEmptySearch: getters, invisible term', () => {
   assert.deepEqual(validateEmptySearch({ term: ' camry ', result_count: 0 }),
-    { value: { term: 'camry', resultCount: 0 } });
+    { value: { term: 'camry', resultCount: 0, category: null, city: null } });
   assert.equal(validateEmptySearch(getter({}, 'term')).error, 'body_invalid');
   assert.equal(validateEmptySearch({ term: ZW }).error, 'term_invalid');
   assert.equal(validateEmptySearch({ term: `a${ZW}` }).error, 'term_invalid');

@@ -4,6 +4,8 @@ import os
 import sys
 import types
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 # Stub locations_core: these tests cover migrate_locations' own
@@ -34,15 +36,22 @@ def _resolve(index, country, city=None, district=None):
 
 _core.load_index = _load_index
 _core.resolve_location = _resolve
-sys.modules.setdefault("locations_core", _core)
+# Deliberately NOT installed into sys.modules: a stub locations_core
+# collected before the real module breaks every later import of it.
+# The autouse fixture below pins the fakes on migrate_locations only.
 
 import migrate_locations as m  # noqa: E402
 
 # Pin the fakes on the module itself so the tests hold whether or not
 # the real locations_core was already imported by another test file.
-m.resolve_location = _resolve
-m.load_index = _load_index
-m.LocationError = _core.LocationError
+# Via monkeypatch, NOT at import time: pinning at collection leaked
+# the fake resolver into every later suite (locations_core's real
+# migration transform then failed city_not_found in full runs).
+@pytest.fixture(autouse=True)
+def _pin_fakes(monkeypatch):
+    monkeypatch.setattr(m, "resolve_location", _resolve)
+    monkeypatch.setattr(m, "load_index", _load_index)
+    monkeypatch.setattr(m, "LocationError", _core.LocationError)
 
 
 def test_transform_malformed_rows():

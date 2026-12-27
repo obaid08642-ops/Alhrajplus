@@ -177,7 +177,7 @@ def test_clients_refetch_categories_on_country_switch():
     web = (root / "frontend/src/components/TaxonomyFields.js").read_text()
     assert "hp_country" in web and "|${cc}" in web
     mobile = (root / "mobile/src/components/TaxonomyFieldsMobile.js").read_text()
-    assert "${name}:${lang}:${countryCode" in mobile
+    assert "${safeName}:${safeLang}:${safeCountry}" in mobile
 
 
 # --- catalog country treatment ---------------------------------------------

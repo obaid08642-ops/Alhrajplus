@@ -79,7 +79,7 @@ def test_header_policy_cdn_split_anonymous_only():
     app = server._HeaderPolicyMiddleware(downstream)
     _s, hdrs = _run_asgi(app, path="/api/listings")
     assert "cdn-cache-control" in hdrs
-    assert "s-maxage" not in hdrs["cache-control"]
+    assert "s-maxage=60" in hdrs["cache-control"]  # edge mirror, kind cap
     _s, hdrs = _run_asgi(
         app, path="/api/listings",
         headers=[(b"authorization", b"Bearer x")])

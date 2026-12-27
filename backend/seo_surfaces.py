@@ -3758,6 +3758,10 @@ def market_report_stats(sample: list, country: str) -> dict:
         if is_auction_listing(listing):
             auction_n += 1
             continue
+        raw0 = listing.get("price")
+        if isinstance(raw0, float) and not math.isfinite(raw0):
+            invalid_n += 1  # inf/nan stored price: disclose, never pool
+            continue
         mode = price_mode_of(listing)
         if mode == "free":
             free_n += 1
