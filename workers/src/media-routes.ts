@@ -50,6 +50,7 @@ import {
   verifyLandedObject,
   type MediaRowLike,
 } from './media.mjs';
+import { hashBands, validDhash } from './dhash.mjs';
 
 interface UserRow {
   id: string; country_code: string; role: string; status: string;
@@ -668,23 +669,52 @@ async function completeUpload(request: Request, env: Env): Promise<Response> {
       }
     } catch { contentSha256 = null; }
   }
+  // Perceptual dHash (0044): computed on-device (the Worker
+  // cannot decode JPEG/PNG/WebP natively) and sent with
+  // complete; shape + degeneracy validated server-side.
+  // Absent/invalid/old-client = null = unobserved, never a
+  // blocked upload. Videos are not fingerprinted (photos only).
+  const dhash = row.kind === 'image' ? validDhash(body.dhash) : null;
   const now = Date.now();
   try {
     expectChanges(await db.prepare(
-      `UPDATE media_assets SET status = 'ready', etag = ?, thumb_etag = ?, completed_at = ?, content_sha256 = ?
+      `UPDATE media_assets SET status = 'ready', etag = ?, thumb_etag = ?, completed_at = ?, content_sha256 = ?, dhash = ?
        WHERE id = ? AND country_code = ? AND status = 'uploading'`,
     ).bind(main.ok ? main.etag : null, thumbEtag, now,
-      contentSha256, row.id, row.country_code).run(), 1);
+      contentSha256, dhash, row.id, row.country_code).run(), 1);
   } catch (err) {
-    // Pre-0040 D1 has no hash column: complete the upload
-    // exactly as before (hash unobserved), never fail it.
+    // Pre-0044/pre-0040 D1 has no hash column(s): complete the
+    // upload exactly as before (hash unobserved), never fail it.
     if (!/no such column|has no column/i.test(
       String((err as Error)?.message ?? err))) throw err;
-    expectChanges(await db.prepare(
-      `UPDATE media_assets SET status = 'ready', etag = ?, thumb_etag = ?, completed_at = ?
-       WHERE id = ? AND country_code = ? AND status = 'uploading'`,
-    ).bind(main.ok ? main.etag : null, thumbEtag, now,
-      row.id, row.country_code).run(), 1);
+    try {
+      expectChanges(await db.prepare(
+        `UPDATE media_assets SET status = 'ready', etag = ?, thumb_etag = ?, completed_at = ?, content_sha256 = ?
+         WHERE id = ? AND country_code = ? AND status = 'uploading'`,
+      ).bind(main.ok ? main.etag : null, thumbEtag, now,
+        contentSha256, row.id, row.country_code).run(), 1);
+    } catch (err2) {
+      if (!/no such column|has no column/i.test(
+        String((err2 as Error)?.message ?? err2))) throw err2;
+      expectChanges(await db.prepare(
+        `UPDATE media_assets SET status = 'ready', etag = ?, thumb_etag = ?, completed_at = ?
+         WHERE id = ? AND country_code = ? AND status = 'uploading'`,
+      ).bind(main.ok ? main.etag : null, thumbEtag, now,
+        row.id, row.country_code).run(), 1);
+    }
+  }
+  if (dhash !== null) {
+    // LSH bands for indexed near-duplicate candidate lookup.
+    // Fail-open: a pre-0044 D1 (or a failed band write) leaves
+    // the dHash stored but unfindable, never a failed upload.
+    try {
+      for (const band of hashBands(dhash)) {
+        await db.prepare(
+          'INSERT OR IGNORE INTO media_dhash_bands ' +
+          '(country_code, band, media_id) VALUES (?, ?, ?)',
+        ).bind(row.country_code, band, row.id).run();
+      }
+    } catch { /* pre-0044: bands unobserved */ }
   }
   const ready = validMediaRow(await loadMediaRaw(db, row.id));
   if (!ready || ready.id !== row.id || ready.status !== 'ready' ||

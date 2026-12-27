@@ -69,6 +69,10 @@ import {
 } from './media.mjs';
 import { firstResponseMinutes, responseTimeSummary } from './groupc.mjs';
 import {
+  NEAR_DUPLICATE_MAX_DISTANCE, anyNearDuplicate, hammingHex,
+  hashBands, validDhash,
+} from './dhash.mjs';
+import {
   RESPONDER_POOL_LIMIT, rankFastestResponse,
 } from './responder-rank.mjs';
 
@@ -1520,8 +1524,11 @@ async function duplicateIdentifierSignal(
 //   never penalized), dead rows never accuse (deleted/removed/
 //   rejected other listings excluded; sold/expired stay),
 //   first-come (only EARLIER other listings count on edit).
-//   Deviation: backend also matches url_hash + perceptual
-//   dHash near-duplicates; workers observes exact bytes plus
+//   Deviation: backend also matches url_hash; workers observes
+//   exact bytes, perceptual dHash near-duplicates (0044,
+//   device-computed, Hamming <= 6 via LSH bands; media without
+//   a dHash stays a documented miss, never a fabricated match)
+//   plus
 //   (watch-2357) exact platform-URL identity: a draft URL
 //   resolving to a ready media row without content_sha256
 //   (pre-0040/fail-open) still identifies that row by r2_key,
@@ -1535,7 +1542,8 @@ async function duplicateIdentifierSignal(
 //   per-signal, and a repeated normalized URL observes
 //   reused-within true (backend url_hash law); no store
 //   match stays unobserved, never a fabricated false. A
-//   resized/recompressed copy is a documented miss, never
+//   resized/recompressed copy matches only when both sides
+//   carry a dHash (0044); otherwise a documented miss, never
 //   a fabricated match. same_seller_photo_reuse rides the
 //   same gate (backend _duplicate_photo_signal: reported,
 //   never penalized; dead own rows excluded; first-come
@@ -1547,8 +1555,8 @@ async function duplicateIdentifierSignal(
 //   first 6 non-empty image URLs resolves on the configured
 //   platform media base to a ready hashed media row -- the
 //   honest workers subset of backend draft URL fingerprint-
-//   ing (server.py 8188-8213/8614-8691; external URLs and
-//   dHash near-duplicates stay unobserved). Empty draft
+//   ing (server.py 8188-8213/8614-8691; external URLs stay
+//   unobserved, resolved rows also yield their dHash). Empty draft
 //   images observe all-false, exactly like backend
 //   fingerprints=[]. A partial set could fabricate a
 //   false, so the keys stay absent then.
@@ -1743,6 +1751,7 @@ async function computeRiskSignalsJson(
     // listing_id); attached media is the edit/draft-publish
     // source and the listing_id-without-images fallback.
     let hashes: (string | null)[] | null = null;
+    let subjectDhashes: string[] = [];
     let draftKeys: string[] | null = null;
     let draftUrlHashes: string[] = [];
     const draftUrls = Array.isArray(input.draftImages)
@@ -1782,18 +1791,33 @@ async function computeRiskSignalsJson(
           hashes.push(null);
           continue;
         }
-        const row: unknown = await db.prepare(
-          'SELECT content_sha256 FROM media_assets ' +
-          'WHERE r2_key = ? AND country_code = ? ' +
-          "AND kind = 'image' AND status = 'ready' " +
-          'AND deleted_at IS NULL LIMIT 1',
-        ).bind(key, input.country).first();
+        // Pre-0044 D1 has no dhash column: fall back to the
+        // exact-hash read so sha observation never regresses.
+        let row: unknown;
+        try {
+          row = await db.prepare(
+            'SELECT content_sha256, dhash FROM media_assets ' +
+            'WHERE r2_key = ? AND country_code = ? ' +
+            "AND kind = 'image' AND status = 'ready' " +
+            'AND deleted_at IS NULL LIMIT 1',
+          ).bind(key, input.country).first();
+        } catch {
+          row = await db.prepare(
+            'SELECT content_sha256 FROM media_assets ' +
+            'WHERE r2_key = ? AND country_code = ? ' +
+            "AND kind = 'image' AND status = 'ready' " +
+            'AND deleted_at IS NULL LIMIT 1',
+          ).bind(key, input.country).first();
+        }
         if (!isPlainObj(row)) {
           // Gone-row platform URL: url_hash identity only.
           hashes.push(null);
           continue;
         }
         draftKeys.push(key);
+        const rowDhash = validDhash(
+          (row as Record<string, unknown>).dhash);
+        if (rowDhash !== null) subjectDhashes.push(rowDhash);
         // Hashless ready row: key identity observed, bytes
         // unobserved (null entry, partial gate below).
         hashes.push(typeof row.content_sha256 === 'string' &&
@@ -1801,16 +1825,34 @@ async function computeRiskSignalsJson(
           ? row.content_sha256 : null);
       }
     } else if (input.excludeId) {
-      const found = await db.prepare(
-        'SELECT content_sha256 FROM media_assets ' +
-        'WHERE listing_id = ? AND country_code = ? ' +
-        "AND kind = 'image' AND status = 'ready' " +
-        'AND deleted_at IS NULL ' +
-        'ORDER BY sort_order ASC LIMIT 20',
-      ).bind(input.excludeId, input.country)
-        .all<{ content_sha256: unknown }>();
-      hashes = safeRows(found?.results).map((r) =>
-        isPlainObj(r) && typeof r.content_sha256 === 'string' &&
+      // Pre-0044 fallback as in the draft path above.
+      let found: { results?: unknown } | null;
+      try {
+        found = await db.prepare(
+          'SELECT content_sha256, dhash FROM media_assets ' +
+          'WHERE listing_id = ? AND country_code = ? ' +
+          "AND kind = 'image' AND status = 'ready' " +
+          'AND deleted_at IS NULL ' +
+          'ORDER BY sort_order ASC LIMIT 20',
+        ).bind(input.excludeId, input.country)
+          .all<{ content_sha256: unknown; dhash: unknown }>();
+      } catch {
+        found = await db.prepare(
+          'SELECT content_sha256 FROM media_assets ' +
+          'WHERE listing_id = ? AND country_code = ? ' +
+          "AND kind = 'image' AND status = 'ready' " +
+          'AND deleted_at IS NULL ' +
+          'ORDER BY sort_order ASC LIMIT 20',
+        ).bind(input.excludeId, input.country)
+          .all<{ content_sha256: unknown }>();
+      }
+      const attachedRows = safeRows(found?.results)
+        .filter(isPlainObj);
+      subjectDhashes = attachedRows
+        .map((r) => validDhash(r.dhash))
+        .filter((d): d is string => d !== null);
+      hashes = attachedRows.map((r) =>
+        typeof r.content_sha256 === 'string' &&
         /^[0-9a-f]{64}$/.test(r.content_sha256)
           ? r.content_sha256 : null);
       // Attached empty set stays unobserved (existing law);
@@ -1822,6 +1864,7 @@ async function computeRiskSignalsJson(
       const present = hashes.filter(
         (h): h is string => h !== null);
       const reusedTrue =
+        anyNearDuplicate(subjectDhashes) ||
         new Set(present).size !== present.length ||
         (draftKeys !== null &&
          new Set(draftKeys).size !== draftKeys.length) ||
@@ -1913,6 +1956,52 @@ async function computeRiskSignalsJson(
                 return true;
               }
             } catch { /* pre-0043: store unobserved */ }
+          }
+          // 0044 dHash near-duplicates: LSH band candidates
+          // (indexed, capped like backend's 300-row scan),
+          // exact Hamming distance decides. Same dead-row /
+          // first-come / seller law. Pre-0044 D1 or a failed
+          // read leaves near-duplicates unobserved; the exact
+          // identities above still stand.
+          if (subjectDhashes.length > 0) {
+            try {
+              const bands = [...new Set(subjectDhashes
+                .flatMap((d) => hashBands(d)))];
+              const rows = await db.prepare(
+                'SELECT DISTINCT m.dhash AS dhash FROM ' +
+                'media_dhash_bands b ' +
+                'JOIN media_assets m ON m.id = b.media_id ' +
+                'AND m.country_code = b.country_code ' +
+                'JOIN listings l ON l.id = m.listing_id ' +
+                'AND l.country_code = m.country_code ' +
+                'WHERE b.country_code = ? ' +
+                `AND b.band IN (${bands.map(() => '?')
+                  .join(',')}) ` +
+                "AND m.kind = 'image' AND m.status = 'ready' " +
+                'AND m.deleted_at IS NULL ' +
+                excludeClause + sellerClause +
+                'AND l.deleted_at IS NULL ' +
+                "AND l.status NOT IN ('deleted', 'removed', " +
+                "'rejected') " +
+                (firstCome ? firstComeClause : '') +
+                'LIMIT 300',
+              ).bind(input.country, ...bands,
+                ...(input.excludeId ? [input.excludeId] : []),
+                input.sellerId,
+                ...(firstCome && input.excludeId
+                  ? [input.excludeId] : []))
+                .all<{ dhash: unknown }>();
+              for (const r of safeRows(rows?.results)) {
+                if (!isPlainObj(r)) continue;
+                for (const subject of subjectDhashes) {
+                  const distance = hammingHex(subject, r.dhash);
+                  if (distance !== null &&
+                      distance <= NEAR_DUPLICATE_MAX_DISTANCE) {
+                    return true;
+                  }
+                }
+              }
+            } catch { /* pre-0044: near-dup unobserved */ }
           }
           return false;
         };

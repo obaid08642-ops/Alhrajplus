@@ -1,5 +1,6 @@
 import {
-    fitDimensions, pickFormat, planImage, validateVideo,
+    dhashFromGray, fitDimensions, pickFormat, planImage,
+    validateVideo,
     MAX_IMAGE_BYTES, MAX_VIDEO_BYTES,
 } from "./mediaCompression";
 
@@ -73,4 +74,18 @@ test("validateVideo enforces size and duration caps", () => {
     expect(validateVideo(null).ok).toBe(false);
     expect(validateVideo({ size: NaN, duration: Infinity }).ok)
         .toBe(false);
+});
+
+test("dhashFromGray mirrors backend/workers dHash law", () => {
+    const alternating = Array.from({ length: 72 },
+        (_, i) => ((i % 9) % 2 === 0 ? 200 : 50));
+    expect(dhashFromGray(alternating)).toBe("aaaaaaaaaaaaaaaa");
+    // Near-uniform / monotonic rows are degenerate: no identity.
+    const decreasing = Array.from({ length: 72 },
+        (_, i) => 255 - (i % 9) * 20);
+    expect(dhashFromGray(decreasing)).toBeNull();
+    expect(dhashFromGray(new Array(72).fill(128))).toBeNull();
+    expect(dhashFromGray([1, 2, 3])).toBeNull();
+    expect(dhashFromGray(null)).toBeNull();
+    expect(dhashFromGray(new Array(72).fill("x"))).toBeNull();
 });
