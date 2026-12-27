@@ -253,5 +253,9 @@ test('partial or absent hashes stay unobserved, never fabricated', async () => {
   const sig = JSON.parse(db.prepare(
     'SELECT risk_signals_json s FROM listings WHERE id = ?',
   ).get(created.json.id).s);
-  assert.ok(!('duplicate_photo_other_seller' in sig));
+  // Create path observes the photo gate via the 0043 url-hash store:
+  // no images = observed false, not absent.
+  assert.equal(sig.duplicate_photo_other_seller, false);
+  assert.equal(sig.reused_photo_within_listing, false);
+  assert.equal(sig.same_seller_photo_reuse, false);
 });

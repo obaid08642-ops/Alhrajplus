@@ -98,7 +98,7 @@ test('season/deep-links/indexing-layers parity keys', async () => {
   assert.ok(dl.missing_env.includes('ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS'));
   assert.equal(dl.routes.length, 10);
   assert.equal(dl.routes[0].app_screen, 'ListingDetail');
-  assert.match(dl.final_domain_blocked, /final production domain/);
+  assert.match(dl.final_domain_blocked, /shaary\.net serves them over HTTPS/);
   const layers = await (await call(env, '/api/seo/indexing-layers?country=EG')).json();
   assert.equal(layers.note,
     'configured means an env key exists; submission acceptance is not indexing');

@@ -74,8 +74,9 @@ def test_robots_cache_control(monkeypatch):
     # "seo_page" edge route, so the handler's "public, max-age=3600"
     # becomes a revalidating browser header plus the seo_page edge
     # TTL (capped at 300s) on CDN-Cache-Control.
-    assert resp.headers.get("cache-control") == \
-        "public, max-age=0, stale-while-revalidate=3600"
+    assert resp.headers.get("cache-control") == (
+        "public, max-age=0, s-maxage=300, stale-while-revalidate=3600, "
+        "stale-if-error=86400")
     assert resp.headers.get("cdn-cache-control") == (
         "public, max-age=300, stale-while-revalidate=3600, "
         "stale-if-error=86400")

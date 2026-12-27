@@ -1005,7 +1005,7 @@ function openApi(c: Ctx, env: Env): Row {
   // x-rate-limit mirrors _RL_LIMITS['agent'] (RATE_LIMIT_AGENT env,
   // default 60 requests/minute/IP, backend int() parse with the same
   // fallback on a malformed value instead of a crash).
-  const rlRaw = envStr((env as Row).RATE_LIMIT_AGENT).trim();
+  const rlRaw = envStr((env as unknown as Row).RATE_LIMIT_AGENT).trim();
   const rl = /^\d{1,6}$/.test(rlRaw) ? Number(rlRaw) : 60;
   return {
     openapi: '3.1.0',
@@ -1245,7 +1245,7 @@ async function priceGuides(db: D1Database, c: Ctx, env: Env): Promise<Row> {
   const now = Date.now();
   const cutoff = now - REPORT_WINDOW_DAYS * 86400000;
   const envInt = (name: string, fallback: number): number => {
-    const raw = envStr((env as Row)[name]).trim();
+    const raw = envStr((env as unknown as Row)[name]).trim();
     const parsed = /^\d{1,9}$/.test(raw) ? Number(raw) : NaN;
     return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : fallback;
   };

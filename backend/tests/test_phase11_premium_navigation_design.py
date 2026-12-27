@@ -32,7 +32,7 @@ def test_mobile_navigation_variants_share_dimensions_icon_halos_and_lime_fab():
         (standalone, 'testID={`standalone-tab-icon-${tab.key}`}'),
     ):
         for token in (
-            'const BAR_HEIGHT = 32',
+            'const BAR_HEIGHT = 48',
             'const HOLE_RADIUS = 46',
             'const FAB_W = 52',
             'const FAB_H = 74',

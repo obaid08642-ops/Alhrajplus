@@ -39,6 +39,7 @@ test('guest browse without DB binding is an honest empty stub page', async () =>
   assert.deepEqual(await res.json(), {
     items: [],
     country: 'SA',
+    country_code: 'SA',
     limit: 5,
     total: null,
     next_cursor: null,

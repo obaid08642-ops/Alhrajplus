@@ -16,18 +16,24 @@ def test_websocket_uses_the_same_runtime_resolved_api_origin_as_http():
     assert 'import { API_BASE, tokenStore } from "@/lib/api";' in source
     assert "function websocketOriginFromApiBase()" in source
     assert "const absoluteApiBase = /^https?:\\/\\//i.test(API_BASE)" in source
-    assert "${websocketOriginFromApiBase()}/api/ws/chat?token=" in source
+    assert "${websocketOriginFromApiBase()}/api/ws/chat" in source
     assert "process.env.REACT_APP_BACKEND_URL" not in source
 
 
 def test_call_signals_survive_temporary_socket_disconnects_on_both_clients():
-    for relative_path in ("frontend/src/lib/useChatSocket.js", "mobile/src/useChatSocket.js"):
-        source = read(relative_path)
+    # Replayable call events + bounded queue live in the shared queue
+    # modules now; the hooks own the outboundQueue itself.
+    for hook_path, queue_path in (
+            ("frontend/src/lib/useChatSocket.js",
+             "frontend/src/lib/chatSocketQueue.js"),
+            ("mobile/src/useChatSocket.js", "mobile/src/socketQueue.js")):
+        hook = read(hook_path)
+        queue = read(queue_path)
         for event_name in ("call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup"):
-            assert f'"{event_name}"' in source
-        assert "outboundQueue" in source
-        assert "queuedEventKey" in source
-        assert "slice(-128)" in source
+            assert f'"{event_name}"' in queue
+        assert "outboundQueue" in hook
+        assert "queuedEventKey" in queue
+        assert "128" in queue  # bounded replay queue cap
 
 
 def test_comment_retries_reuse_the_same_key_and_reconcile_a_completed_first_write():

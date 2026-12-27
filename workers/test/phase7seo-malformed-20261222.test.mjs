@@ -125,7 +125,8 @@ test('foreign guide/static/share rows never served; share changes strict', async
 });
 
 test('sitemap: huge count capped, garbage rows/dates dropped', async () => {
-  const db = fakeDb([{ m: 'COUNT(*) AS n FROM listings', first: { n: 1e15 } }]);
+  const db = fakeDb([{ m: 'COUNT(*) AS n FROM listings l', first: { n: 1e15 } },
+    { m: 'COUNT(*) AS n FROM (SELECT 1 FROM listings l', first: { n: 1e15 } }]);
   const r = await call(makeEnv(db), 'GET', '/eg/sitemap.xml');
   assert.equal(r.status, 200);
   assert.ok((await r.text()).length < 20000000);

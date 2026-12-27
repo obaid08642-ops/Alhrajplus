@@ -1572,8 +1572,8 @@ const CONTACT_OFFSITE_RE = new RegExp(
 // Backend url_fingerprint (trust_core 367-375): SHA-256 of
 // the normalized URL (query/fragment/trailing slash dropped).
 function normalizeDraftUrl(raw: string): string {
-  return raw.trim().split('?')[0].split('#')[0]
-    .replace(/\/+$/, '');
+  return (raw.trim().split('?')[0] ?? '').split('#')[0]
+    ?.replace(/\/+$/, '') ?? '';
 }
 async function urlFingerprintHex(normalized: string):
   Promise<string> {
@@ -2042,7 +2042,8 @@ export async function dispatchSavedSearchAlerts(
     const subject = { ...listing, search_text: searchText,
       attrs: listingAttrs };
     const matched = safeRows(found?.results)
-      .filter((saved) => isPlainObj(saved) &&
+      .filter((saved): saved is Record<string, unknown> =>
+        isPlainObj(saved) &&
         cleanId(saved.id) !== null && cleanId(saved.user_id) !== null &&
         savedSearchMatches(saved, subject));
     counts.matched = matched.length;

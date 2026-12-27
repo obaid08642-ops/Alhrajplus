@@ -49,15 +49,22 @@ async def _fake_load_index(db, cc):
 
 
 def _children(**kw):
+    # Restore the real loader afterwards: leaving the fake installed
+    # pollutes every later suite that builds the locations router.
+    original = locations._load_index
     locations._load_index = _fake_load_index
     locations._cache_clear()
-    router = locations.build_router(db=None)
-    endpoint = next(r.endpoint for r in router.routes
-                    if getattr(r, "path", "").endswith("/children"))
-    defaults = dict(parent_id=None, country=None, level=None, q=None,
-                    lang="en", limit=500, include_inactive=False)
-    defaults.update(kw)
-    return asyncio.run(endpoint(Response(), **defaults))
+    try:
+        router = locations.build_router(db=None)
+        endpoint = next(r.endpoint for r in router.routes
+                        if getattr(r, "path", "").endswith("/children"))
+        defaults = dict(parent_id=None, country=None, level=None, q=None,
+                        lang="en", limit=500, include_inactive=False)
+        defaults.update(kw)
+        return asyncio.run(endpoint(Response(), **defaults))
+    finally:
+        locations._load_index = original
+        locations._cache_clear()
 
 
 def test_explicit_country_foreign_parent_returns_empty():

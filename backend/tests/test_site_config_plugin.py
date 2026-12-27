@@ -139,6 +139,8 @@ ALLOWLIST = {
     "backend/site_config.py", "frontend/src/lib/siteConfig.js",
     "mobile/src/siteConfig.js", "backend/push_service.py",
     "tools/sync_site_domain.py", "frontend/src/pages/StaticPages.js",
+    "mobile/src/api.js",  # documented api.shaary.net fallback origin
+    "backend/seo_s5.py",  # prose: association files verify on shaary.net
 }
 
 

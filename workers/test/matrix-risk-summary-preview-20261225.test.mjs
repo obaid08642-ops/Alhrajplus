@@ -174,8 +174,11 @@ test('owner create/edit risk_summary; public detail clean', async () => {
       price_minor: 1_000_000, price_type: 'fixed', attrs: {} },
   });
   assert.equal(created.status, 201, JSON.stringify(created.json));
-  // Create: photo unobserved, summary not derived (nulls).
-  assert.deepEqual(created.json.risk_summary, NONE);
+  // Create: photo gate observed false (0043), summary derives 0/low.
+  assert.deepEqual(created.json.risk_summary, {
+    score: 0, level: 'low', reasons: [], routes_to_review: false,
+    same_seller_photo_reuse: false,
+  });
   assert.ok(!('risk_score' in created.json));
   // Edit with duplicate+reused photo: 45+10=55 medium summary.
   const H = 'a'.repeat(64);

@@ -21,7 +21,7 @@ class FakeCursor:
 
     def sort(self, key, direction):
         self.sort_args = (key, direction)
-        self._docs = sorted(self._docs, key=lambda d: str(d.get(key)))
+        self._docs = sorted(self._docs, key=lambda d: str(d.get(key) if isinstance(d, dict) else d))
         return self
 
     def batch_size(self, size):
@@ -70,7 +70,7 @@ class FakeCollection:
         matched = modified = 0
         for filter_doc, update_doc in ops:
             for doc in self.docs:
-                if doc.get("_id") == filter_doc["_id"]:
+                if isinstance(doc, dict) and doc.get("_id") == filter_doc["_id"]:
                     matched += 1
                     fields = update_doc["$set"]
                     if any(doc.get(k) != v for k, v in fields.items()):

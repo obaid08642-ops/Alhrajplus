@@ -111,7 +111,7 @@ def policy(**over):
 # ---------------------------------------------------------- edge
 def test_edge_anon_browse_split_and_country_tag():
     out = policy()
-    assert "s-maxage" not in out["Cache-Control"]
+    assert "s-maxage=60" in out["Cache-Control"]  # edge mirror, kind cap
     assert "max-age=60" in out["CDN-Cache-Control"]  # kind cap
     assert "stale-if-error=3600" in out["CDN-Cache-Control"]
     assert "cc:EG" in out["Cache-Tag"]

@@ -34,7 +34,7 @@ test('GET/HEAD / and GET /api/ root parity, no-store, 405 otherwise', async () =
   assert.equal(await head.text(), '');
   const api = await handleRequest(req('/api/'), {});
   assert.equal(api.status, 200);
-  assert.deepEqual(await api.json(), { app: 'haraj_plus', status: 'ok',
+  assert.deepEqual(await api.json(), { app: 'shaary', status: 'ok',
     version: '1.0', client_contract_version: '2026.08.19.1' });
   const post = await handleRequest(req('/', { method: 'POST' }), {});
   assert.equal(post.status, 405);

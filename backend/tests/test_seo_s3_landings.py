@@ -558,8 +558,9 @@ def test_landing_data_endpoint_matches_bot_gate(monkeypatch):
     # data) and the market is pinned in the query string, so shared
     # edge caching is the intended contract -- not the raw handler
     # header the pre-edge test asserted.
-    assert resp.headers["cache-control"] == \
-        "public, max-age=0, stale-while-revalidate=300"
+    assert resp.headers["cache-control"] == (
+        "public, max-age=0, s-maxage=60, stale-while-revalidate=300, "
+        "stale-if-error=3600")
     assert resp.headers["cdn-cache-control"] == (
         "public, max-age=60, stale-while-revalidate=300, "
         "stale-if-error=3600")

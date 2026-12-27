@@ -496,10 +496,10 @@ def test_delete_stale_claim_reclaimable_fresh_409(monkeypatch):
 def test_cars_clients_fetch_detail_on_expand():
     web = (ROOT / "frontend/src/pages/MyCarsPage.js").read_text()
     mobile = (ROOT / "mobile/src/screens/MyCarsScreen.js").read_text()
-    assert "api.get(`/users/me/cars/${summaryCar.id}`)" in web
+    assert "api.get(`/users/me/cars/${cid}`)" in web
     assert "toggleOpen" in web and "detail || summaryCar" in web
-    assert "api.get(`/users/me/cars/${carId}`)" in mobile
-    assert "toggleExpand" in mobile and "details[summaryCar.id]" in mobile
+    assert "api.get(`/users/me/cars/${id}`)" in mobile
+    assert "toggleExpand" in mobile and "details[String(summaryCar.id)]" in mobile
 
 
 def test_oauth_presented_binder_tokenstore_gate_and_cookie_clear():

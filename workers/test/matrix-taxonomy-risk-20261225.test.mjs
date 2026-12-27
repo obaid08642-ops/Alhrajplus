@@ -269,8 +269,7 @@ test('risk: new-account + defect signals observed, admin-only', async () => {
     (i) => i.risk_signals?.new_account_high_value === true &&
       i.risk_signals?.missing_defect_disclosure === true);
   assert.ok(flagged, 'flagged listing in admin list');
-  // watch-2027: score keys exist admin-side; this create-path
-  // listing derives nothing (photo unobserved), so null.
-  assert.equal(flagged.risk_score, null);
-  assert.equal(flagged.risk_level, null);
+  // Photo gate observed (0043): new_account + missing_defect = 35.
+  assert.equal(flagged.risk_score, 35);
+  assert.equal(flagged.risk_level, 'medium');
 });

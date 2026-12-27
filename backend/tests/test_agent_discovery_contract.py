@@ -145,7 +145,7 @@ def test_web_and_deployment_register_only_safe_agent_entrypoints():
     assert "@vercel/functions" in markdown_proxy
     # Env-pluggable origin with the current origin as fallback.
     assert "process.env.BACKEND_ORIGIN" in markdown_proxy
-    assert '"https://alhrajplus.onrender.com"' in markdown_proxy
+    assert '"https://api.shaary.net"' in markdown_proxy
     assert "${BACKEND_ORIGIN}/agent/home.md" in markdown_proxy
     root_headers = next(item for item in vercel["headers"] if item["source"] == "/")["headers"]
     assert {header["key"].lower(): header["value"] for header in root_headers}["vary"] == "Accept"

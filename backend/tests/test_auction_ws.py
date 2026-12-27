@@ -444,9 +444,9 @@ def test_state_has_no_winner_id(monkeypatch):
 # --------------------------------------------------------------- frontend
 def test_frontend_sends_country_and_stops_on_1008():
     hook = (ROOT / "frontend/src/hooks/useAuctionLive.js").read_text()
-    assert "country_code=${encodeURIComponent(countryCode)}" in hook
-    assert "event.code === 1008" in hook
-    assert "event.code === 1000" in hook
+    assert "country_code=${encodeURIComponent(country)}" in hook
+    assert "code === 1008" in hook
+    assert "code === 1000" in hook
     for rel in ("frontend/src/components/listings/AuctionPanel.js",
                 "frontend/src/pages/AuctionsPage.js"):
         assert "useAuctionLive(listing.id, listing.country_code)" in \
