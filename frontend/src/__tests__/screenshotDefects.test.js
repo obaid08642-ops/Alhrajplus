@@ -55,3 +55,11 @@ describe("home sections load independently", () => {
     expect(home).toContain("if (safeCats.length === 0) return null;");
   });
 });
+
+describe("dial codes stay valid syntax", () => {
+  test("COUNTRY_DIAL is a plain object (i18n wrap broke the build in #620)", () => {
+    const auth = read("../pages/Auth.js");
+    expect(auth).toContain('EG: "+20", SA: "+966"');
+    expect(auth).not.toContain('tr("+20", SA:');
+  });
+});
