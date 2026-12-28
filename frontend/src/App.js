@@ -25,6 +25,9 @@ const SmartAppBanner = lazy(() => import("@/components/SmartAppBanner"));
 // desktop-gated in Layout so phones never fetch its chunk at all.
 const SiteBanner = lazy(() => import("@/components/SiteBanner"));
 const Footer = lazy(() => import("@/components/layout/Footer"));
+// Name onboarding: renders null unless a logged-in user has no display
+// name (email-OTP/social signup), so lazy keeps it off the entry chunk.
+const NameOnboardingGate = lazy(() => import("@/components/NameOnboardingGate"));
 const BottomNav = lazy(() => import("@/components/layout/BottomNav"));
 import HomePage from "@/pages/HomePage";
 // Auth screens lazy: entry visitors (home/SEO landings) should not pay for them.
@@ -196,6 +199,7 @@ function Layout({ children, hideNav = false }) {
                 <Suspense fallback={null}><SmartAppBanner /></Suspense>
             )}
             {!hideNav && <TopBar />}
+            <Suspense fallback={null}><NameOnboardingGate /></Suspense>
             <div id="main-content" tabIndex={-1} className="outline-none">
                 {children}
             </div>
