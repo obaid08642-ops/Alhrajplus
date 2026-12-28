@@ -5,6 +5,8 @@ import { useI18n, tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import PriceDisplay from "@/components/listings/PriceDisplay";
 import { BadgeCheck, Briefcase, MapPin, MessageCircle } from "lucide-react";
+import { PageSEO } from "@/components/SEO";
+import { NoIndexSEO } from "@/components/NoIndexSEO";
 
 /**
  * Phase 4 slice 4J-2 (web): minimal public company profile derived
@@ -113,8 +115,8 @@ export default function CompanyPage() {
         return () => { active = false; };
     }, [employerId, country, lang]);
 
-    if (loading) return <div className="min-h-[60vh] flex items-center justify-center font-arabic">{tr("جاري التحميل...")}</div>;
-    if (!company) return <div className="min-h-[60vh] flex items-center justify-center font-arabic text-[var(--text-muted)]">{tr("جهة التوظيف غير موجودة")}</div>;
+    if (loading) return <><NoIndexSEO /><div className="min-h-[60vh] flex items-center justify-center font-arabic">{tr("جاري التحميل...")}</div></>;
+    if (!company) return <><NoIndexSEO /><div className="min-h-[60vh] flex items-center justify-center font-arabic text-[var(--text-muted)]">{tr("جهة التوظيف غير موجودة")}</div></>;
 
     const jobsCat = categories.find((c) => c.key === "jobs");
     const sectorLabel = (key) => (jobsCat?.subcategories || [])
@@ -128,6 +130,9 @@ export default function CompanyPage() {
 
     return (
         <main className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-28 space-y-5" data-testid="company-page">
+            <PageSEO title={company.name} description={company.description || tr("الوظائف المفتوحة لدى جهة التوظيف على شاري")}
+                path={`/company/${encodeURIComponent(safeId(employerId) || "")}`}
+                image={company.avatar_url} />
             <div className="rounded-[2rem] border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-8 shadow-xl">
                 <div className="flex flex-wrap items-center gap-4">
                     {company.avatar_url

@@ -1,5 +1,5 @@
 import "@/App.css";
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useParams } from "react-router-dom";
 import { Toaster } from "sonner";
 import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { HelmetProvider } from "react-helmet-async";
@@ -104,6 +104,20 @@ function PageFallback() {
             <div className="w-10 h-10 border-4 border-[var(--primary)] border-t-transparent rounded-full animate-spin"></div>
         </div>
     );
+}
+
+function ScrollToTop() {
+    const { pathname } = useLocation();
+    const firstRef = useRef(true);
+    useEffect(() => {
+        // SPA navigation kept the previous page's scroll offset (a
+        // listing opened from a scrolled feed started mid-page).
+        // Skip the first mount so browser scroll restoration and
+        // in-page anchors on hard loads keep working.
+        if (firstRef.current) { firstRef.current = false; return; }
+        window.scrollTo(0, 0);
+    }, [pathname]);
+    return null;
 }
 
 function AnalyticsRouteTracker() {
@@ -329,7 +343,7 @@ function AppRouter() {
             <Route path="/map" element={<><NoIndexSEO /><Layout><MapPage /></Layout></>} />
             <Route path="/admin" element={<><NoIndexSEO /><AdminRoute><AdminPage /></AdminRoute></>} />
             <Route path="/admin/appeals" element={<><NoIndexSEO /><AdminRoute><AdminPage /></AdminRoute></>} />
-            <Route path="/reels" element={<Layout hideNav><ReelsPage /></Layout>} />
+            <Route path="/reels" element={<><NoIndexSEO /><Layout hideNav><ReelsPage /></Layout></>} />
             <Route path="/auctions" element={<Layout><AuctionsPage /></Layout>} />
             <Route path="/flights" element={<Layout><FlightsPage /></Layout>} />
             <Route path="/deals" element={<Layout><DealsPage /></Layout>} />
@@ -342,7 +356,7 @@ function AppRouter() {
             <Route path="/about" element={<Layout><AboutPage /></Layout>} />
             <Route path="/contact" element={<Layout><ContactPage /></Layout>} />
             <Route path="/safety" element={<Layout><SafetyPage /></Layout>} />
-            <Route path="*" element={<><NoIndexSEO /><Layout><main className="mx-auto max-w-xl px-4 py-20 text-center" data-testid="not-found"><p className="text-5xl font-black text-[var(--text)]">404</p><h1 className="mt-3 text-xl font-bold text-[var(--text)]">{tr("الصفحة غير موجودة")}</h1><a href="/" className="mt-6 inline-block rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-bold text-[var(--primary-fg)]">{tr("العودة للرئيسية")}</a></main></Layout></>} />
+            <Route path="*" element={<><NoIndexSEO /><Layout><main className="mx-auto max-w-xl px-4 py-20 text-center" data-testid="not-found"><p className="text-5xl font-black text-[var(--text)]">404</p><h1 className="mt-3 text-xl font-bold text-[var(--text)]">{tr("الصفحة غير موجودة")}</h1><Link to="/" className="mt-6 inline-block rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-bold text-[var(--primary-fg)]">{tr("العودة للرئيسية")}</Link></main></Layout></>} />
         </Routes>
         </Suspense>
     );
@@ -352,6 +366,10 @@ function AppRouter() {
 function App() {
     // Skip splash for OAuth callbacks, error redirects from /login, and direct deep links
     const skipSplash = typeof window !== "undefined" && (
+        // Brand splash only on home landings: a deep link (listing,
+        // deals, category from search/share) must paint content
+        // immediately, not sit under a 450ms overlay.
+        !/^\/(sa|ae|kw|qa|bh|om|eg)?\/?$/.test(window.location.pathname) ||
         window.location.pathname.startsWith("/auth/") ||
         window.location.hash?.includes("access_token=") ||
         window.location.hash?.includes("session_id=")
@@ -383,6 +401,7 @@ function App() {
                                 {showSplash && <SplashScreen />}
                                 <BrowserRouter>
                                     <Toaster position="top-center" richColors closeButton />
+                                    <ScrollToTop />
                                     <AnalyticsRouteTracker />
                                     <PublicWebMcpBridge />
                                     <AppRouter />

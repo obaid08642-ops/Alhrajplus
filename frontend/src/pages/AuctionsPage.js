@@ -9,6 +9,7 @@ import { useCountry } from "@/contexts/CountryContext";
 import { useAuctionLive } from "@/hooks/useAuctionLive";
 import useFocusTrap from "@/hooks/useFocusTrap";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
+import { PageSEO } from "@/components/SEO";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
 function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
@@ -80,6 +81,7 @@ export default function AuctionsPage() {
 
     return (
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-24">
+            <PageSEO title={tr("المزادات الحية")} description={tr("مزادات حية على شاري: سيارات وعقارات ومقتنيات، ومزايدة فورية بين البائع والمشتري مباشرة")} path="/auctions" />
             {/* Hero */}
             <div className="bg-gradient-to-br from-[var(--accent)]/15 via-[var(--primary)]/10 to-[var(--secondary)]/10 rounded-3xl p-5 sm:p-8 border border-[var(--accent)]/30 mb-5 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-48 h-48 bg-[var(--accent)]/20 rounded-full blur-3xl"></div>

@@ -3,8 +3,12 @@ import ReactDOM from "react-dom/client";
 import "@/index.css";
 import App from "@/App";
 import { installLatinDigitsPolicy } from "@/lib/latinDigits";
+import { stripStaticPageMeta } from "@/lib/staticMeta";
 
 installLatinDigitsPolicy();
+// Helmet owns per-page meta from here on; the static home tags in
+// index.html would otherwise duplicate/conflict with it (see lib).
+stripStaticPageMeta();
 
 if (typeof window !== "undefined") {
   window.addEventListener("beforeinstallprompt", (event) => {

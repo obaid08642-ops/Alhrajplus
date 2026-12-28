@@ -12,6 +12,7 @@ import { StoryStrip, TrendingSection, RecommendedSection, RecentSection } from "
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { optimizeImage as rawOptimizeImage, buildSrcSet as rawBuildSrcSet } from "@/lib/imageOptimizer";
 import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
+import { PageSEO } from "@/components/SEO";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
 function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
@@ -202,10 +203,15 @@ export default function HomePage() {
         return () => { try { io.disconnect(); } catch (_) {} };
     }, [loadMore, safeHasMore]);
 
+    const homeCc = country ? country.toLowerCase() : "";
     return (
         <div className="space-y-5 sm:space-y-8 pb-6">
+            <PageSEO title={tr("بيع، اشترِ، استأجر، وظّف")}
+                description={tr("شاري - سوق رقمي للإعلانات المبوبة في السعودية، الإمارات، الكويت، قطر، البحرين، عُمان ومصر. سيارات، عقارات، إلكترونيات، وظائف وخدمات.")}
+                path={homeCc ? `/${homeCc}` : "/"}
+                alternates={[...["sa", "ae", "kw", "qa", "bh", "om", "eg"].map((c) => ({ lang: `ar-${c.toUpperCase()}`, path: `/${c}` })), { lang: "x-default", path: "/" }]} />
             <Hero t={t} />
-            <QuickActions />
+            <QuickActions country={homeCc} />
             <CategoriesStrip categories={safeCategories} loading={catsLoading === true} t={t} pickName={pickName} expanded={safeShowAllCats} onToggle={() => setShowAllCats(!safeShowAllCats)} />
             <StoryStrip />
             <TrendingSection />
@@ -226,9 +232,9 @@ export default function HomePage() {
     );
 }
 
-function QuickActions() {
+function QuickActions({ country = "" }) {
     const items = [
-        { to: "/deals", Icon: Flame, label: tr("صفقات اليوم"), color: "from-emerald-100 to-red-50 dark:from-emerald-900/20 dark:to-red-900/10" },
+        { to: country ? `/${country}/deals` : "/deals", Icon: Flame, label: tr("صفقات اليوم"), color: "from-emerald-100 to-red-50 dark:from-emerald-900/20 dark:to-red-900/10" },
         { to: "/auctions", Icon: Gavel, label: tr("مزادات"), color: "from-amber-100 to-yellow-50 dark:from-amber-900/20 dark:to-yellow-900/10" },
         { to: "/reels", Icon: Clapperboard, label: tr("قصص فيديو"), color: "from-pink-100 to-rose-50 dark:from-pink-900/20 dark:to-rose-900/10" },
         { to: "/flights", Icon: Plane, label: tr("حجز طيران"), color: "from-blue-100 to-sky-50 dark:from-blue-900/20 dark:to-sky-900/10" },
