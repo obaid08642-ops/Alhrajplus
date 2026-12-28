@@ -982,6 +982,73 @@ async function handleSearchConversation(
   });
 }
 
+// Global chat search (2026-12-29): same normalized matching and
+// ceilings as per-conversation search, across every conversation
+// the actor participates in (country-isolated, hidden/deleted
+// excluded). Bounded: newest-first batches of 200, 50 hits max,
+// 4,000 scanned max, truncated=true when older history remains.
+async function handleSearchAllConversations(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'message',
+    '/api/chat/search');
+  if (!isActor(actor)) return actor.error;
+  const guard = countryGuard(actor, undefined, url);
+  if (guard) return guard;
+  const rawQ = singleParam(url, 'q', 'query_invalid');
+  if (rawQ === null || rawQ.length > 200 ||
+      CONTROL_OR_BIDI_RE.test(rawQ)) {
+    return errorJson(400, 'query_invalid', 'query_invalid');
+  }
+  const q = normalizeArabic(rawQ).trim();
+  if (!q) return errorJson(400, 'query_required', 'query_required');
+  const hits: Record<string, unknown>[] = [];
+  let scanned = 0;
+  let truncated = false;
+  let beforeAt: number | null = null;
+  let beforeId: string | null = null;
+  for (let batch = 0; batch < 20 && hits.length < 50; batch += 1) {
+    const cursor = beforeAt === null ? '' :
+      'AND (messages.created_at < ? OR ' +
+      '(messages.created_at = ? AND messages.id < ?)) ';
+    const binds: unknown[] = [actor.user.id,
+      actor.user.country_code, actor.user.id];
+    if (beforeAt !== null) binds.push(beforeAt, beforeAt, beforeId);
+    const results = rowsOf(await actor.db.prepare(
+      'SELECT messages.* FROM messages ' +
+      'JOIN conversation_participants cp ' +
+      'ON cp.conversation_id = messages.conversation_id ' +
+      'AND cp.user_id = ? ' +
+      'WHERE messages.country_code = ? ' +
+      'AND messages.deleted_for_all_at IS NULL ' +
+      "AND messages.body <> '' " +
+      'AND NOT EXISTS (SELECT 1 FROM message_hidden h ' +
+      'WHERE h.message_id = messages.id AND h.user_id = ?) ' +
+      cursor +
+      'ORDER BY messages.created_at DESC, messages.id DESC ' +
+      'LIMIT 200',
+    ).bind(...binds).all(), 200);
+    if (results.length === 0) break;
+    scanned += results.length;
+    for (const r of results) {
+      if (messageRowOk(r, actor.user.country_code) &&
+          normalizeArabic(r.body as string).includes(q)) {
+        hits.push(messageView(r as unknown as MessageRow));
+        if (hits.length >= 50) break;
+      }
+    }
+    const last = results[results.length - 1];
+    beforeAt = typeof last?.created_at === 'number' &&
+      Number.isFinite(last.created_at) ? last.created_at : null;
+    beforeId = typeof last?.id === 'string' ? last.id : null;
+    if (results.length < 200 || beforeAt === null ||
+        beforeId === null) break;
+    if (batch === 19 && hits.length < 50) truncated = true;
+  }
+  return jsonNoStore({ query: q, messages: hits, scanned,
+    truncated });
+}
+
 async function handleGuardian(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/chat/guardian/check');
   if (!isActor(actor)) return actor.error;
@@ -2477,6 +2544,11 @@ async function handlePhase4RouteInner(
     if (rest.length === 2 && rest[0] === 'safety' && rest[1] === 'appeal') {
       return method === 'POST'
         ? handleSafetyAppeal(request, env) : methodNotAllowed(['POST']);
+    }
+    if (rest.length === 1 && rest[0] === 'search') {
+      return method === 'GET'
+        ? handleSearchAllConversations(request, env, url)
+        : methodNotAllowed(['GET']);
     }
     if (rest.length === 1 && rest[0] === 'starred') {
       return method === 'GET' ? handleStarred(request, env) : methodNotAllowed(['GET']);

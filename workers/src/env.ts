@@ -39,6 +39,7 @@ export interface Env {
   BUILD_SHA?: string; // plain var planted at deploy: merged-main commit SHA, echoed sanitized by /health
   D1_READ_REPLICA?: string; // 'on' = public GETs read via D1 replica sessions (owner enables replication first)
   DEFAULT_COUNTRY?: string; // ISO alpha-2 fallback for guest browse
+  LISTING_AUTO_APPROVE?: string; // 'on' = clean low-risk listings activate instantly (auto-approve.mjs); absent = manual review
 
   // Secrets / provider config — all optional, see providerFlags().
   GOOGLE_CLIENT_ID?: string;

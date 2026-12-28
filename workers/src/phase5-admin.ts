@@ -19,6 +19,7 @@ import { requireActor, isActor, resolveRequestCountry, publicCacheHeaders, dispa
 import { dbForCountry, isSupportedCountry, normalizeArabic, SUPPORTED_COUNTRIES } from './logic.mjs';
 import { handleRemainingRoute } from './remaining-routes.ts';
 import { scoreGaps } from './market-gap.mjs';
+import { turnGuardStatus } from './turn.mjs';
 
 // Already owned: listings-routes (countries, categories), groupc-routes
 // (car-models, car-trims, phone-models, phone-variants, lifecycle,
@@ -4175,6 +4176,13 @@ async function handlePhase5AdminRouteInner(
   if (pathname === '/api/_metrics') {
     if (method !== 'GET') return methodNotAllowed(['GET']);
     return metrics(ctx, env);
+  }
+  if (pathname === '/api/admin/ops/turn-status') {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    // Admin-only TURN egress-guard proof: usage/limit/state,
+    // never credentials (guardStatus does not mint).
+    const status = await turnGuardStatus(env);
+    return jsonNoStore({ country_code: ctx.country, ...status });
   }
   const debug = pathname.match(/^\/api\/debug\/(db-check|listings-raw)$/);
   if (debug) {
