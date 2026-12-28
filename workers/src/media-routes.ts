@@ -374,9 +374,9 @@ function validMediaRow(raw: unknown): MediaRow | null {
   if (!mainKey || mainKey.role !== 'main' || mainKey.scope !== r.scope ||
       mainKey.owner_id !== r.owner_id || mainKey.media_id !== r.id) return null;
   const mimes = KIND_MIMES[r.kind];
-  if (typeof r.mime_type !== 'string' || !mimes.has(r.mime_type)) return null;
+  if (!mimes || typeof r.mime_type !== 'string' || !mimes.has(r.mime_type)) return null;
   const cap = KIND_CAPS[r.kind];
-  if (!isInt(r.size_bytes, 1, cap)) return null;
+  if (cap === undefined || !isInt(r.size_bytes, 1, cap)) return null;
   const thumbParts = [r.thumb_r2_key, r.thumb_mime_type, r.thumb_size_bytes];
   if (thumbParts.some((v) => v !== null)) {
     const thumbKey = parseMediaKey(r.thumb_r2_key, r.country_code);

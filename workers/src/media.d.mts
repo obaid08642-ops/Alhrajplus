@@ -7,6 +7,9 @@ export declare const MEDIA_CAPS: Readonly<{
   imageMaxBytes: number;
   videoMaxBytes: number;
   videoMaxDurationMs: number;
+  audioMaxBytes: number;
+  audioMaxDurationMs: number;
+  documentMaxBytes: number;
   thumbMaxBytes: number;
   thumbMaxDim: number;
   maxDim: number;
@@ -16,6 +19,12 @@ export declare const MEDIA_CAPS: Readonly<{
 }>;
 export declare const IMAGE_MIME_EXT: Readonly<Record<string, string>>;
 export declare const VIDEO_MIME_EXT: Readonly<Record<string, string>>;
+export declare const AUDIO_MIME_EXT: Readonly<Record<string, string>>;
+export declare const DOCUMENT_MIME_EXT: Readonly<Record<string, string>>;
+export declare const DOCUMENT_MIME_CAPS: Readonly<Record<string, number>>;
+export declare const KIND_MIME_EXT: Readonly<
+  Record<'image' | 'video' | 'audio' | 'document', Readonly<Record<string, string>>>
+>;
 export declare const MEDIA_SCOPES: readonly string[];
 export declare const MEDIA_KINDS: readonly string[];
 
@@ -29,7 +38,7 @@ export interface ThumbIntent {
 }
 export interface UploadIntent {
   country_code: string;
-  kind: 'image' | 'video';
+  kind: 'image' | 'video' | 'audio' | 'document';
   scope: string;
   mime_type: string;
   ext: string;
