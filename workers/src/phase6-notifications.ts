@@ -109,6 +109,7 @@ export function isQuietHours(
 // Built-in templates: key -> locale -> [title, body]. {param} substitution.
 export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>> = {
   chat_message: { ar: ['رسالة جديدة', 'لديك رسالة جديدة'], en: ['New message', 'You have a new message'], ur: ['نیا پیغام', 'آپ کے پاس نیا پیغام ہے'], hi: ['नया संदेश', 'आपके पास नया संदेश है'], bn: ['নতুন বার্তা', 'আপনার নতুন বার্তা আছে'], fr: ['Nouveau message', 'Vous avez un nouveau message'] },
+  incoming_call: { ar: ['مكالمة واردة', 'لديك مكالمة واردة الآن'], en: ['Incoming call', 'You have an incoming call now'], ur: ['آنے والی کال', 'آپ کو ابھی کال آ رہی ہے'], hi: ['आने वाली कॉल', 'आपको अभी कॉल आ रही है'], bn: ['ইনকামিং কল', 'আপনার এখন একটি কল আসছে'], fr: ['Appel entrant', 'Vous recevez un appel maintenant'] },
   missed_call: { ar: ['مكالمة فائتة', 'فاتتك مكالمة'], en: ['Missed call', 'You missed a call'], ur: ['مس کال', 'آپ کی کال مس ہو گئی'], hi: ['छूटी कॉल', 'आपकी कॉल छूट गई'], bn: ['মিসড কল', 'আপনার কল মিস হয়েছে'], fr: ['Appel manqué', 'Vous avez manqué un appel'] },
   price_drop: { ar: ['انخفاض سعر', 'انخفض سعر إعلان تتابعه'], en: ['Price drop', 'A listing you follow dropped in price'], ur: ['قیمت میں کمی', 'آپ کی پیروی کردہ قیمت کم ہوئی'], hi: ['कीमत घटी', 'आपकी सूची की कीमत घटी'], bn: ['দাম কমেছে', 'আপনার অনুসরণ করা দাম কমেছে'], fr: ['Baisse de prix', 'Le prix d’une annonce suivie a baissé'] },
   saved_search: { ar: ['نتائج جديدة', 'إعلانات جديدة لبحثك المحفوظ'], en: ['New matches', 'New listings for your saved search'], ur: ['نئے نتائج', 'آپ کی محفوظ تلاش کے نئے اشتہار'], hi: ['नए परिणाम', 'आपकी सहेजी खोज के नए विज्ञापन'], bn: ['নতুন ফলাফল', 'আপনার সংরক্ষিত অনুসন্ধানের নতুন বিজ্ঞাপন'], fr: ['Nouveaux résultats', 'Nouvelles annonces pour votre recherche'] },
@@ -670,12 +671,16 @@ export async function pushToUser(
             body: cleanToken(input?.kind, 64) ?? 'notification',
             url: validDeepLink(input?.deepLink) || '/',
             data: { notification_id: nId, type: cleanToken(input?.kind, 64) ?? 'notification',
-              url: validDeepLink(input?.deepLink) || '/' },
+              url: validDeepLink(input?.deepLink) || '/',
+              call_id: cleanId(input?.params?.call_id),
+              conversation_id: cleanId(input?.params?.conversation_id),
+              caller_id: cleanId(input?.params?.caller_id),
+              call_kind: input?.params?.kind === 'video' ? 'video' : input?.params?.kind === 'audio' ? 'audio' : null },
           }), keys.p256dh, keys.auth);
           const res = await fetch(endpoint as string, {
             method: 'POST',
             redirect: 'manual', // a push service must not bounce us elsewhere
-            headers: { TTL: '86400', Urgency: input?.priority === 'high' ? 'high' : 'normal', Authorization: `vapid t=${jwt}, k=${String(env.VAPID_PUBLIC_KEY)}`,
+            headers: { TTL: input?.priority === 'high' ? '45' : '86400', Urgency: input?.priority === 'high' ? 'high' : 'normal', Authorization: `vapid t=${jwt}, k=${String(env.VAPID_PUBLIC_KEY)}`,
               ...(encrypted ? { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', 'Content-Length': String(encrypted.length) } : {}) },
             ...(encrypted ? { body: encrypted as BodyInit } : {}),
           });
@@ -706,7 +711,15 @@ export async function pushToUser(
               ...(typeof env.EXPO_ACCESS_TOKEN === 'string' && env.EXPO_ACCESS_TOKEN.length <= 500
                 ? { authorization: `Bearer ${env.EXPO_ACCESS_TOKEN}` } : {}),
             },
-            body: JSON.stringify({ to: token, title: 'Shaary', body: cleanToken(input?.kind, 64) ?? 'notification', data: { notification_id: nId, deep_link: validDeepLink(input?.deepLink) } }),
+            body: JSON.stringify({ to: token, title: 'Shaary', body: cleanToken(input?.kind, 64) ?? 'notification',
+              priority: input?.priority === 'high' ? 'high' : 'default',
+              ...(input?.priority === 'high' ? { channelId: 'shaary_calls', ttl: 45, sound: 'default' } : {}),
+              data: { notification_id: nId, deep_link: validDeepLink(input?.deepLink),
+                type: cleanToken(input?.kind, 64) ?? 'notification',
+                call_id: cleanId(input?.params?.call_id),
+                conversation_id: cleanId(input?.params?.conversation_id),
+                caller_id: cleanId(input?.params?.caller_id),
+                call_kind: input?.params?.kind === 'video' ? 'video' : input?.params?.kind === 'audio' ? 'audio' : null } }),
           });
           if (res.ok) { sent += 1; await recordDelivery(db, nId, userId, country, 'expo_push', 'sent', 'expo'); }
           else { failed += 1; await recordDelivery(db, nId, userId, country, 'expo_push', 'failed', 'expo', `http_${res.status}`); }
@@ -787,6 +800,42 @@ export async function pushChatMessage(
     } catch { skipped += 1; }
   }
   return { pushed, skipped, deferred };
+}
+
+/** ChatDO hook: ring the callee's devices when a call starts, even with
+ *  the app closed/backgrounded. Before this, call_incoming only reached
+ *  an already-open WebSocket, so a closed app never rang (only the later
+ *  missed_call inbox row appeared). High priority bypasses quiet hours;
+ *  TTL is the 45s ring window so a stale push never rings late. No inbox
+ *  row: a ringing call is not a notification. Blocked/muted-conversation
+ *  callers never reach here (startCall rejects blocked peers); a muted
+ *  conversation still rings, matching WhatsApp call behaviour.
+ *  Honest limit: Expo/web push is not VoIP PushKit/FCM-call, so iOS may
+ *  delay it; CallKit ringing on a killed app still needs PushKit. */
+export async function pushIncomingCall(
+  env: Env, db: D1Database,
+  input: { callId: string; conversationId: string; callerId: string;
+    calleeId: string; country: string; kind: string },
+): Promise<{ sent: number; failed: number; unconfigured: number; deferred: number }> {
+  const zero = { sent: 0, failed: 0, unconfigured: 0, deferred: 0 };
+  try {
+    if (!validDb(db) || !isPlainObject(input)) return zero;
+    const callId = cleanId(input.callId);
+    const conversationId = cleanId(input.conversationId);
+    const callerId = cleanId(input.callerId);
+    const calleeId = cleanId(input.calleeId);
+    if (!callId || !conversationId || !callerId || !calleeId
+      || callerId === calleeId || !safeSupported(input.country)) return zero;
+    const prefs = await getPrefs(db, calleeId);
+    if (!prefAllows(prefs, 'call', 'push')) return zero;
+    return await pushToUser(env, db, calleeId, input.country, null, {
+      userId: calleeId, country: input.country, kind: 'incoming_call',
+      category: 'call', priority: 'high',
+      deepLink: `/chat/${conversationId}?call_id=${callId}`,
+      params: { call_id: callId, conversation_id: conversationId,
+        caller_id: callerId, kind: input.kind === 'video' ? 'video' : 'audio' },
+    }, { bypassQuiet: true });
+  } catch { return zero; }
 }
 
 /** Cron flush of quiet-deferred pushes (bounded per invocation). */
