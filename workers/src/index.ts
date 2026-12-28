@@ -42,7 +42,9 @@ import {
   providerFlags, telegramOtpReady, normalizeTelegramBotUsername,
   authRequiredBody, healthBody,
 } from './logic.mjs';
-import { resolveTelegramBotUsername } from './telegram-username.mjs';
+import {
+  resolveTelegramBotIdentity, ensureTelegramWebhook,
+} from './telegram-username.mjs';
 import { handlePhase1Request } from './phase1-routes.ts';
 import {
   handleListingsRoute, sweepSavedSearchAlerts,
@@ -502,8 +504,13 @@ async function handleRequestChecked(
   // country-scoped key. Stored/shared copies carry no CORS or cookie
   // headers; each request recomputes its own in withSecurityHeaders.
   const country = explicitCountry(url0);
-  const countryHeader = headerGet(request, 'x-country-code')
-    ?? headerGet(request, 'cf-ipcountry');
+  // Only an explicit X-Country-Code header can contradict the URL
+  // country. cf-ipcountry must NOT: no handler reads it to select a
+  // variant (explicit URL country wins), so treating IP country as
+  // a contradiction only disabled the shared cache for every
+  // cross-country reader (VPN/diaspora/expat browse of EG from a
+  // US IP never hit x-cache, verified live 2026-12-28).
+  const countryHeader = headerGet(request, 'x-country-code');
   let cacheable = false;
   try {
     // Country-independent public meta (handler takes no country input)
@@ -989,16 +996,21 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
     let flags: unknown;
     try { flags = providerFlags(env); } catch { return internalErrorResponse(); }
     if (!isRecord(flags)) return internalErrorResponse();
-    // TELEGRAM_BOT_USERNAME is optional for the owner: when it is not
-    // planted (or malformed), derive the public username from the
-    // planted bot token via getMe (cached per isolate). Only the public
-    // username is exposed; the token never leaves the Worker.
-    let telegramUsername = normalizeTelegramBotUsername(
-      safeGet(flags, 'telegram_bot_username'));
-    if (!telegramUsername) {
-      try { telegramUsername = await resolveTelegramBotUsername(env); }
-      catch { telegramUsername = null; }
-    }
+    // The public username comes from the planted Variable and/or
+    // getMe derivation from the planted token (cached per isolate);
+    // only the public username is exposed, the token never leaves
+    // the Worker. telegram_otp additionally requires getMe to have
+    // verified the token (identity.verified): a correct planted
+    // username with a wrong/invalid token must read not-ready, not
+    // ready -- and not username=null either (2026-12-28 live bug).
+    let telegramUsername: string | null = null;
+    let telegramVerified = false;
+    try {
+      const identity = await resolveTelegramBotIdentity(env);
+      telegramUsername = normalizeTelegramBotUsername(identity?.username);
+      telegramVerified = identity?.verified === true
+        && telegramUsername !== null;
+    } catch { telegramUsername = null; telegramVerified = false; }
     // Rebuilt from known keys only: a garbage flags object can never
     // smuggle extra fields (or secrets) into this public answer.
     return jsonNoStore({
@@ -1007,7 +1019,8 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
       x: safeGet(flags, 'x') === true,
       snapchat: safeGet(flags, 'snapchat') === true,
       email_otp: safeGet(flags, 'email_otp') === true,
-      telegram_otp: telegramOtpReady(env, telegramUsername),
+      telegram_otp: telegramOtpReady(
+        env, telegramVerified ? telegramUsername : null),
       telegram_bot_username: telegramUsername,
       password_optional: safeGet(flags, 'password_optional') === true,
     });
@@ -1406,6 +1419,19 @@ export async function handleScheduled(
   // enqueue stay on the hourly/daily ticks so the minute tick stays
   // inside free-tier invocation budgets.
   const minuteTick = summary.minute_tick;
+  // Hourly: (re)register the Telegram webhook from the planted
+  // token+secret so the owner never calls setWebhook by hand --
+  // replanting TELEGRAM_BOT_TOKEN is then the only owner step, and
+  // a rotated token/secret self-heals within the hour. Best-effort:
+  // failure (e.g. token not yet replanted) never breaks the tick,
+  // and nothing secret is logged.
+  if (cron === '0 * * * *') {
+    try {
+      const registered = await ensureTelegramWebhook(safe);
+      logCron({ event: registered
+        ? 'telegram.webhook_registered' : 'telegram.webhook_not_registered' });
+    } catch { logCron({ event: 'telegram.webhook_not_registered' }); }
+  }
   const seen = new Set<D1Database>();
   const dbs: D1Database[] = [];
   for (const key of ['DB', ...COUNTRY_DB_KEYS]) {
