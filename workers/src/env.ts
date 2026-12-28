@@ -106,8 +106,12 @@ export interface Env {
   CLOUDINARY_CLOUD_NAME?: string;
   CLOUDINARY_API_KEY?: string; // secret
   CLOUDINARY_API_SECRET?: string; // secret
-  // Phase 4 calls.
-  TURN_ICE_SERVERS_JSON?: string; // secret (contains TURN credentials)
+  // Phase 4 calls. Dynamic Cloudflare TURN (turn.mjs): the Worker mints
+  // short-lived (ttl 3600s) ICE credentials from the long-lived TURN
+  // key; static credentials expire (<=48h) and silently rot.
+  TURN_KEY_ID?: string; // Cloudflare Realtime TURN key id (uid)
+  TURN_KEY_API_TOKEN?: string; // secret (TURN key secret, server-only)
+  TURN_ICE_SERVERS_JSON?: string; // secret, legacy fallback only
   // Phase 5 coins/trust/admin/ops.
   CRON_SECRET?: string; // secret
   AI_USAGE_PRICES_JSON?: string;
