@@ -207,7 +207,18 @@ export function providerFlags(env = {}) {
     x: present(get('X_CLIENT_ID')) && present(get('X_CLIENT_SECRET')) && present(get('X_REDIRECT_URI')),
     snapchat: present(get('SNAPCHAT_CLIENT_ID')) && present(get('SNAPCHAT_CLIENT_SECRET')) && present(get('SNAPCHAT_REDIRECT_URI')),
     email_otp: present(get('EMAIL_OTP_FROM')) && (present(get('RESEND_API_KEY')) || present(get('EMAIL_API_KEY'))),
-    telegram_otp: present(get('TELEGRAM_BOT_TOKEN')),
+    // Telegram OTP is only usable end-to-end when the webhook secret is
+    // also planted (otherwise the user can never learn their chat id)
+    // and the public bot username is known for the bot-first link.
+    // Reporting it ready on the token alone showed a login button that
+    // could never complete.
+    telegram_otp: present(get('TELEGRAM_BOT_TOKEN'))
+      && present(get('TELEGRAM_WEBHOOK_SECRET'))
+      && String(get('TELEGRAM_WEBHOOK_SECRET') ?? '').length >= 16
+      && /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(String(get('TELEGRAM_BOT_USERNAME') ?? '').replace(/^@/, '')),
+    telegram_bot_username: /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(String(get('TELEGRAM_BOT_USERNAME') ?? '').replace(/^@/, ''))
+      ? String(get('TELEGRAM_BOT_USERNAME')).replace(/^@/, '')
+      : null,
     // Password is optional by product rule; flag only says the option exists.
     password_optional: true,
   };
