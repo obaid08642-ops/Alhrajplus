@@ -103,6 +103,8 @@ interface ListingJoinRow extends ListingDbRow {
   seller_status?: string;
   seller_deleted_at?: number | null;
   seller_country?: string;
+  moderation_reason?: string | null;
+  moderated_at?: number | null;
   rank?: number;
   is_boosted?: number;
   sort_key?: number;
@@ -914,7 +916,8 @@ async function listingDetail(
   const now = Date.now();
   const row = await db
     .prepare(
-      `SELECT ${LISTING_COLUMNS}, u.display_name AS seller_name, ` +
+      `SELECT ${LISTING_COLUMNS}, l.moderation_reason, l.moderated_at, ` +
+        'u.display_name AS seller_name, ' +
         'u.profile_json AS seller_profile_json, ' +
         'u.country_code AS seller_country, c.slug AS category_slug, ' +
         'city.name_ar AS city_name, city.name_en AS city_name_en, ' +
@@ -1112,6 +1115,16 @@ async function listingDetail(
     {
       ...pub,
       ...detailKeys,
+      // Seller proof lane (2026-12-29): a rejected/hidden seller must
+      // see WHY, not only the status. Owner/moderator preview only;
+      // the public payload never carries moderation internals.
+      ...(preview ? {
+        moderation_reason: typeof row.moderation_reason === 'string'
+          && row.moderation_reason.length <= 500
+          ? row.moderation_reason : null,
+        moderated_at: isoOrNull(
+          typeof row.moderated_at === 'number' ? row.moderated_at : null),
+      } : {}),
       images,
       videos,
       image_count: images.length,
@@ -3063,8 +3076,13 @@ async function editListing(
   });
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
-  if (status === 'active') {
+  if (status === 'active' || existing.status === 'active') {
+    // Became/stayed public, OR was public and this edit held it for
+    // re-moderation: either way the canonical URL changed visibility
+    // and IndexNow must recrawl it (stale-index removal).
     await indexNowHook(env, actor.db, existing.country_code, row);
+  }
+  if (status === 'active') {
     // Edit-reactivation / stayed-active with no stamp yet: the
     // stamp guard makes this a no-op once dispatched.
     await dispatchIfActive(env, actor.db, row);
@@ -3197,9 +3215,9 @@ async function ownerAction(
     await dispatchIfActive(env, actor.db, row);
     return jsonNoStore({ ...publicListing(row), coins_awarded: coins.awarded });
   }
-  // Renew/resume back to active and sold/hidden removals also move the
+  // Renew/resume back to active and sold/paused removals also move the
   // sitemap; notify IndexNow so Bing/Yandex recrawl the canonical URL.
-  if (to === 'active' || action === 'mark-sold' || action === 'hide') {
+  if (to === 'active' || action === 'mark-sold' || action === 'pause') {
     await indexNowHook(env, actor.db, existing.country_code, row);
   }
   if (to === 'active') {
@@ -3286,6 +3304,9 @@ async function moderateListing(
     await dispatchIfActive(env, actor.db, updated);
     return jsonNoStore({ ...publicListing(updated), coins_awarded: coins.awarded });
   }
+  // Hide/reject removes (or keeps removed) a possibly-indexed URL:
+  // ping so Bing/Yandex recrawl and drop the stale listing page.
+  await indexNowHook(env, actor.db, row.country_code, updated);
   return jsonNoStore(publicListing(updated));
 }
 
@@ -3405,7 +3426,8 @@ async function myListings(request: Request, env: Env, url: URL): Promise<Respons
   }
   const binds: unknown[] = [actor.user.id, country];
   let sql =
-    `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
+    `SELECT ${LISTING_COLUMNS}, l.moderation_reason, l.moderated_at ` +
+    'FROM listings l JOIN users u ON u.id = l.seller_id ' +
     'WHERE l.seller_id = ? AND l.country_code = ? AND l.deleted_at IS NULL';
   if (status) { sql += ' AND l.status = ?'; binds.push(status); }
   if (cursor !== null) {
@@ -3421,7 +3443,18 @@ async function myListings(request: Request, env: Env, url: URL): Promise<Respons
   const page = scoped.slice(0, limit);
   const last = page[page.length - 1];
   return jsonNoStore({
-    items: publicRows(page, country),
+    items: page.flatMap((row) => {
+      try {
+        return [{
+          ...(publicListing(row) as unknown as Record<string, unknown>),
+          moderation_reason: typeof row.moderation_reason === 'string'
+            && row.moderation_reason.length <= 500
+            ? row.moderation_reason : null,
+          moderated_at: isoOrNull(
+            typeof row.moderated_at === 'number' ? row.moderated_at : null),
+        }];
+      } catch { return []; }
+    }),
     country,
     limit,
     next_cursor:

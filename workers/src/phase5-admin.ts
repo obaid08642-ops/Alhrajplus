@@ -1891,7 +1891,7 @@ async function teamRoute(ctx: Ctx, request: Request, url: URL, uid: string | nul
 // Listings moderation (moderator subset) + questions + reports
 // ---------------------------------------------------------------------------
 const LISTING_ADMIN_COLS =
-  'id, country_code, seller_id, category_id, city_id, title, price_minor, currency_code, ' +
+  'id, slug, country_code, seller_id, category_id, city_id, title, price_minor, currency_code, ' +
   'status, view_count, favorite_count, comment_count, click_count, boosted_until, is_demo, ' +
   'published_at, expires_at, created_at, updated_at, version';
 
@@ -2333,7 +2333,8 @@ async function loadScopedListing(ctx: Ctx, lid: string): Promise<Row | null> {
       cleanId(row.seller_id) === null ||
       !(row.category_id === null || cleanId(row.category_id) !== null) ||
       !(row.city_id === null || cleanId(row.city_id) !== null) ||
-      !boundedStr(row.title, 500) || !optFinite(row.price_minor) ||
+      !boundedStr(row.title, 500) || !optBoundedStr(row.slug, 200) ||
+      !optFinite(row.price_minor) ||
       !optBoundedStr(row.currency_code, 8) ||
       !['draft', 'pending_review', 'active', 'paused', 'sold', 'expired',
         'hidden', 'rejected', 'deleted'].includes(String(row.status)) ||
@@ -2421,6 +2422,20 @@ async function listingDecide(ctx: Ctx, request: Request, url: URL, lid: string, 
   }
   await audit(ctx, `admin.listings.${decision}`, 'listing', lid,
     reason ?? `admin.listings.${decision}`, { from_status: row.status });
+  // Every admin decision changes public visibility (approve makes it
+  // public -- the main activation path, since owner publish lands in
+  // pending_review; reject/delete remove it). Ping IndexNow with the
+  // canonical slug URL; never fails the decision itself.
+  try {
+    const { submitListingIndexNow } = await import('./phase7-seo.ts');
+    await submitListingIndexNow(ctx.env, ctx.db, ctx.country, {
+      slug: typeof row.slug === 'string' ? row.slug : null, id: lid,
+    });
+  } catch (err) {
+    console.error(JSON.stringify({ event: 'indexnow.admin_hook_failed',
+      country: ctx.country, listing_id: lid,
+      error: String((err as Error)?.message ?? err).slice(0, 200) }));
+  }
   if (decision === 'approve') {
     // Listing just became public: saved-search fan-out + stamp
     // (alert_dispatch publish hook). Best-effort, never fails the
