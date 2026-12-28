@@ -52,7 +52,7 @@ function useSafeNavigate() { const raw = useNavigate(); return (to) => { const d
 function useSafeSearchParams() { const raw = useSearchParams(); let params = null; try { params = Array.isArray(raw) ? raw[0] : null; } catch (_) { params = null; } const safeParams = { get: (k) => { if (!["returnTo", "ref", "token"].includes(k)) return null; try { const f = get(params, "get"); const v = typeof f === "function" ? f.call(params, k) : null; return typeof v === "string" ? safeStr(v, k === "token" ? 4096 : k === "ref" ? 64 : 2048) : null; } catch (_) { return null; } } }; return [safeParams, () => {}]; }
 function cleanProviders(raw) { const out = { google: false, apple: false, x: false, snapchat: false }; if (!isObj(raw)) return { google: false, apple: false, x: false, snapchat: false }; for (const k of Object.keys(out)) { try { const v = raw[k]; out[k] = v === true || v === 1 || (typeof v === "string" && ["true","yes","1"].includes(v.trim().toLowerCase())); } catch (_) { out[k] = false; } } return out; }
 const SUPPORTED_COUNTRIES = ["EG", "SA", "AE", "KW", "QA", "BH", "OM"];
-const COUNTRY_DIAL = { EG: tr("+20", SA: tr("+966", AE: tr("+971", KW: tr("+965", QA: tr("+974", BH: tr("+973", OM: tr("+968" };
+const COUNTRY_DIAL = { EG: "+20", SA: "+966", AE: "+971", KW: "+965", QA: "+974", BH: "+973", OM: "+968" }; // i18n-data: dial codes
 const COUNTRY_PHONE_LEN = { EG: 10, SA: 9, AE: 9, KW: 8, QA: 8, BH: 8, OM: 8 };
 // The active browsing country (URL prefix / stored choice / IP detect
 // via CountryContext) is the signup default — an Egypt-context visitor
