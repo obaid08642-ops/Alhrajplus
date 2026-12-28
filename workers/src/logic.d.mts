@@ -41,6 +41,9 @@ export interface ProviderFlagsEnv {
 export declare function normalizeTelegramBotUsername(
   value: unknown,
 ): string | null;
+export declare function normalizeTrustedTelegramBotUsername(
+  value: unknown,
+): string | null;
 export declare function telegramOtpReady(
   env?: ProviderFlagsEnv,
   usernameOverride?: unknown,
