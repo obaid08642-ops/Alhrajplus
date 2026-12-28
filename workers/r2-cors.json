@@ -1,0 +1,18 @@
+{
+  "_comment": "Live CORS for R2 bucket shaary-media, verified by re-read 2026-12-28 (GET /accounts/<id>/r2/buckets/shaary-media/cors). Codified here so a bucket recreation does not lose the signed-upload PUT rule. Apply with: wrangler r2 bucket cors set shaary-media --file workers/r2-cors.json (remove _comment first if wrangler rejects unknown keys), or PUT the same rules via the Cloudflare API. Preview origin wildcard is required for Pages preview uploads; production origins are www + apex.",
+  "rules": [
+    {
+      "allowed": {
+        "methods": ["GET", "HEAD", "PUT"],
+        "origins": [
+          "https://www.shaary.net",
+          "https://shaary.net",
+          "https://*.shaary-web.pages.dev"
+        ],
+        "headers": ["*"]
+      },
+      "exposeHeaders": ["ETag", "Content-Length", "Content-Type"],
+      "maxAgeSeconds": 86400
+    }
+  ]
+}
