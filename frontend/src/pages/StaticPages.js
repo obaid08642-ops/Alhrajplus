@@ -10,6 +10,7 @@ import NotificationsPanel from "@/components/NotificationsPanel";
 import { SessionsPanel, ResendVerificationButton } from "@/components/account/AccountPanels";
 import { toast as rawToast } from "sonner";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
+import { PageSEO } from "@/components/SEO";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
 const LONE_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
@@ -177,11 +178,12 @@ export function SettingsPage() {
     );
 }
 
-export function StaticPage({ title, children }) {
+export function StaticPage({ title, path, description, children }) {
     const safeTitle = safeStr(title, 300);
     return (
         <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-24">
-            <Link to="/profile" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary)] font-arabic-body inline-flex items-center gap-1 mb-3"><ArrowLeft className="w-4 h-4" />{tr(" العودة")}</Link>
+            {path && <PageSEO title={safeTitle} description={safeStr(description, 300)} path={path} />}
+            <Link to="/" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary)] font-arabic-body inline-flex items-center gap-1 mb-3"><ArrowLeft className="w-4 h-4" />{tr(" العودة")}</Link>
             <h1 className="font-arabic font-black text-2xl sm:text-3xl text-[var(--text)] mb-5">{safeTitle}</h1>
             <div className="bg-[var(--surface)] rounded-3xl p-6 border border-[var(--border)] font-arabic-body text-sm text-[var(--text)] leading-relaxed space-y-4">
                 {children}
@@ -213,7 +215,7 @@ export function TermsPage() {
         [tr("تغيير هذه الشروط"), tr("قد نحدّث هذه الشروط من وقت لآخر وننشر النسخة المحدّثة في هذه الصفحة مع تاريخ التحديث. استمرارك في استخدام المنصة بعد النشر يعني قبولك النسخة المحدّثة. وسنسعى إلى الإشعار داخل المنصة أو بالبريد الإلكتروني عن التغييرات الجوهرية حيثما أمكن.")],
     ];
     return (
-        <StaticPage title={tr("الشروط والأحكام")}>
+        <StaticPage title={tr("الشروط والأحكام")} path="/terms" description={tr("شروط استخدام منصة شاري للإعلانات المبوبة المباشرة بين البائع والمشتري")}>
             <p>{tr("أهلاً بك في شاري. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:")}</p>
             <p className="text-xs text-[var(--text-muted)]">{tr("آخر تحديث")}: 2026-12-10</p>
             <LegalSections sections={sections} />
@@ -243,7 +245,7 @@ export function PrivacyPage() {
         [tr("حقوقك والتواصل معنا"), tr("يمكنك تعديل بيانات ملفك وإيقاف الإشعارات بنفسك، ويمكنك مراسلتنا لطلب الاطلاع على بياناتك أو تصحيحها أو حذفها أو الاعتراض على معالجة معينة، وسنرد بقدر ما يتيحه القانون المطبق عليك.")],
     ];
     return (
-        <StaticPage title={tr("سياسة الخصوصية")}>
+        <StaticPage title={tr("سياسة الخصوصية")} path="/privacy" description={tr("سياسة خصوصية شاري: ما نجمعه وكيف نستخدمه ونحميه")}>
             <p>{tr("نحرص على حماية بياناتك. إليك ما نجمعه وكيف نستخدمه:")}</p>
             <p className="text-xs text-[var(--text-muted)]">{tr("آخر تحديث")}: 2026-12-10</p>
             <LegalSections sections={sections} />
@@ -263,7 +265,7 @@ export function RefundsPage() {
         [tr("إساءة الاستخدام والاحتيال"), tr("إنشاء حسابات وهمية أو إحالة النفس أو التلاعب بروابط المشاركة لكسب النقاط قد يؤدي إلى عكس النقاط المكتسبة بهذه الطرق وتعليق الحساب. كما قد تُصحَّح النقاط الممنوحة بخطأ واضح في الرصيد.")],
     ];
     return (
-        <StaticPage title={tr("سياسة الاسترداد ونقاط Coins")}>
+        <StaticPage title={tr("سياسة الاسترداد ونقاط Coins")} path="/refunds" description={tr("سياسة نقاط Coins على شاري: الكسب والإنفاق ومتى تُعاد النقاط")}>
             <p>{tr("توضح هذه السياسة طبيعة نقاط Coins وكيف تُكسب وتُنفق ومتى تُعاد إلى رصيدك.")}</p>
             <p className="text-xs text-[var(--text-muted)]">{tr("آخر تحديث")}: 2026-12-10</p>
             <LegalSections sections={sections} />
@@ -285,7 +287,7 @@ export function SafetyPage() {
         [tr("ملاحظات حسب الدولة"), tr("السعودية: تحقق من ترخيص الإعلان العقاري حيث ينطبق ووثّق نقل ملكية المركبات والعقارات عبر القنوات الرسمية. الإمارات والكويت وقطر والبحرين وعُمان: تحقق من ترخيص النشاط التجاري أو العقاري حيث ينطبق ووثّق نقل الملكية رسمياً. مصر: قابل في مكان عام وافحص مستندات الملكية والتوكيلات بعناية قبل أي دفع. في كل الدول: بلّغ بنكك والجهات المختصة فوراً عند أي احتيال.")],
     ];
     return (
-        <StaticPage title={tr("مركز السلامة")}>
+        <StaticPage title={tr("مركز السلامة")} path="/safety" description={tr("مركز سلامة شاري: تجنّب الاحتيال عند البيع والشراء المباشر")}>
             <p>{tr("دليلك لتجنّب الاحتيال عند البيع والشراء: تعرّف على أنماط الاحتيال الشائعة، وقواعد الدفع والمقابلة الآمنة، وكيف تبلّغ عن أي محاولة مشبوهة.")}</p>
             <p className="text-xs text-[var(--text-muted)]">{tr("آخر تحديث")}: 2026-12-10</p>
             <LegalSections sections={sections} />
@@ -297,7 +299,7 @@ export function SafetyPage() {
 
 export function AboutPage() {
     return (
-        <StaticPage title={tr("عن شاري")}>
+        <StaticPage title={tr("عن شاري")} path="/about" description={tr("عن شاري: منصة إعلانات مبوبة مباشرة بين البائع والمشتري بدون وسيط")}>
             <div className="flex justify-center mb-4">
                 <img src="/logo-haraj-320.png" alt={tr("شاري")} width={96} height={96} loading="lazy" decoding="async" className="w-24 h-24 object-contain" />
             </div>
@@ -332,7 +334,7 @@ export function ContactPage() {
         } catch (_) { toast.error(tr("تعذر إرسال الطلب")); } finally { busyRef.current = false; setBusy(false); }
     };
     return (
-        <StaticPage title={tr("تواصل معنا")}>
+        <StaticPage title={tr("تواصل معنا")} path="/contact" description={tr("تواصل مع فريق شاري للأعمال والإعلان وطلبات الشراكة والدعم")}>
             <p className="font-bold">{tr("للأعمال والإعلان وطلبات الشراكة:")}</p>
             <p className="flex items-center gap-1.5"><Mail className="w-4 h-4" /> {CONTACT_EMAIL}</p>
             <p className="flex items-center gap-1.5"><Mail className="w-4 h-4" /> {SUPPORT_EMAIL}</p>

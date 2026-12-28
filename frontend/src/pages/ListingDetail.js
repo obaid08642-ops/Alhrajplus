@@ -38,6 +38,7 @@ import { PriceDropLabel, PriceDropPanel } from "@/components/NovelBits";
 import ImageViewer from "@/components/ImageViewer";
 import Model3DViewer from "@/components/Model3DViewer";
 import { ListingSEO } from "@/components/SEO";
+import { NoIndexSEO } from "@/components/NoIndexSEO";
 import {
     buildSpecRows as rawBuildSpecRows, buildQuickFacts as rawBuildQuickFacts, formatQuickFactValue as rawFormatQuickFactValue,
     resolveDetailCategoryKey as rawResolveDetailCategoryKey, DETAIL_QUICK_FACT_LIMIT,
@@ -377,10 +378,10 @@ export default function ListingDetail() {
     };
 
     if (!listing) return (
-        <div className="max-w-xl mx-auto p-10 text-center font-arabic">
+        <><NoIndexSEO /><div className="max-w-xl mx-auto p-10 text-center font-arabic">
             <p className="text-[var(--text)] mb-4">{safeStr(loadError, 300) || t("loading")}</p>
             {loadError && <Link to="/" className="inline-flex rounded-full bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 font-bold">{tr("العودة للرئيسية")}</Link>}
-        </div>
+        </div></>
     );
 
     const images = listing.images;

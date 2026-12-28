@@ -4,6 +4,7 @@ import { tr as rawTr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { currencyForCountry as rawCurrencyForCountry } from "../lib/currency";
 import { toast as rawToast } from "sonner";
+import { PageSEO } from "@/components/SEO";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
 function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
@@ -310,6 +311,7 @@ export default function FlightsPage() {
 
     return (
         <div className="max-w-4xl mx-auto px-3 sm:px-6 py-4 pb-24">
+            <PageSEO title={tr("احجز رحلتك")} description={tr("قارن أسعار الطيران من محركات بحث عالمية في ضغطة واحدة عبر شاري")} path="/flights" />
             <div className="bg-gradient-to-br from-[var(--primary)]/15 via-[var(--secondary)]/5 to-[var(--accent)]/10 rounded-3xl p-5 sm:p-8 border border-[var(--primary)]/30 mb-5 relative overflow-hidden">
                 <div className="absolute top-0 left-0 w-72 h-72 bg-[var(--primary)]/15 rounded-full blur-3xl"></div>
                 <div className="relative flex items-center gap-3">

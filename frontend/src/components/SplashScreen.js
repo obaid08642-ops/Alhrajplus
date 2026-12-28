@@ -6,8 +6,11 @@ import { tr, useI18n } from "@/contexts/I18nContext";
 // pulse/blur animations kept running, screen readers kept reading the
 // brand heading/tagline over the real page, and the page carried a
 // second top-level heading. Reduced-motion users also got the full 2s animated hold.
-const HOLD_MS = 2000;
-const FADE_MS = 700;
+// App unmounts the splash at 450ms; hold+fade must fit inside that
+// or the overlay is cut abruptly mid-opacity (the old 2000+700 never
+// got to fade at all).
+const HOLD_MS = 100;
+const FADE_MS = 350;
 
 export default function SplashScreen() {
     useI18n(); // re-render when the language chunk lands (tr() alone does not subscribe)
@@ -27,7 +30,7 @@ export default function SplashScreen() {
     if (phase === "gone") return null;
     const hide = phase === "fading";
     return (
-        <div aria-hidden="true" data-testid="splash-screen" className={`fixed inset-0 z-[200] flex items-center justify-center bg-gradient-to-br from-[var(--brand-navy)] via-[#1A2952] to-[var(--brand-navy)] transition-opacity duration-700 ${hide ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
+        <div aria-hidden="true" data-testid="splash-screen" className={`fixed inset-0 z-[200] flex items-center justify-center bg-gradient-to-br from-[var(--brand-navy)] via-[#1A2952] to-[var(--brand-navy)] transition-opacity duration-300 ${hide ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
             <div className="absolute inset-0 grain-overlay opacity-30"></div>
             <div className="absolute top-1/4 left-1/4 w-72 h-72 bg-[var(--brand-sky)]/20 rounded-full blur-3xl motion-safe:animate-pulse"></div>
             <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-[var(--brand-gold)]/10 rounded-full blur-3xl motion-safe:animate-pulse" style={{ animationDelay: "0.6s" }}></div>

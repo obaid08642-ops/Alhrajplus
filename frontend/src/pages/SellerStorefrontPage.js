@@ -9,6 +9,8 @@ import TrustBadge, { TrustEarnedChips } from "@/components/listings/TrustBadge";
 import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
 import { BlockStatusBanner, BlockToggleButton } from "@/components/account/AccountPanels";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
+import { PageSEO } from "@/components/SEO";
+import { NoIndexSEO } from "@/components/NoIndexSEO";
 import {
     SERIOUSNESS_LEVEL_LABELS, VERIFICATION_LEVEL_LABELS,
     VERIFICATION_STATUS_LABELS, labelOf,
@@ -163,17 +165,20 @@ export default function SellerStorefrontPage() {
             let msg = ""; try { msg = safeStr(formatApiError(e?.response?.data?.detail), 300); } catch (_) {} setRateMsg(msg || tr("تعذر تنفيذ الإجراء"));
         } finally { setRateBusy(false); }
     };
-    if (loading) return <div className="min-h-[60vh] flex items-center justify-center font-arabic">{tr("جاري التحميل...")}</div>;
+    if (loading) return <><NoIndexSEO /><div className="min-h-[60vh] flex items-center justify-center font-arabic">{tr("جاري التحميل...")}</div></>;
     if (!seller && loadError === "error") return (
-        <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 font-arabic" role="alert" data-testid="seller-storefront-error">
+        <><NoIndexSEO /><div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 font-arabic" role="alert" data-testid="seller-storefront-error">
             <p className="text-[var(--text-muted)]">{tr("تعذر تحميل البيانات")}</p>
             <button onClick={load} data-testid="seller-storefront-retry" className="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-bold text-sm">{tr("إعادة المحاولة")}</button>
-        </div>
+        </div></>
     );
-    if (!seller) return <div className="min-h-[60vh] flex items-center justify-center font-arabic text-[var(--text-muted)]" data-testid="seller-storefront-not-found">{tr("البائع غير موجود")}</div>;
+    if (!seller) return <><NoIndexSEO /><div className="min-h-[60vh] flex items-center justify-center font-arabic text-[var(--text-muted)]" data-testid="seller-storefront-not-found">{tr("البائع غير موجود")}</div></>;
     const title = seller.store_name || seller.name;
     return (
         <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-5" data-testid="seller-storefront-page">
+            <PageSEO title={title} description={seller.store_description || seller.bio || tr("إعلانات البائع على شاري — بيع وشراء مباشر بدون وسيط")}
+                path={`/seller/${encodeURIComponent(safeStr(String(sellerId ?? ""), 128))}`}
+                image={seller.store_cover || seller.avatar_url} />
             <div className="relative overflow-hidden rounded-[2rem] border border-[var(--border)] bg-[var(--surface)] shadow-xl">
                 <div className="h-36 sm:h-52 bg-gradient-to-br from-[#102b3f] via-[#19556d] to-[var(--primary)]">
                     {seller.store_cover && <img src={optimizeImage(seller.store_cover, { w: 1024 })} srcSet={buildSrcSet(seller.store_cover, [480, 768, 1024, 1280])} sizes="100vw" alt={title || ""} loading="eager" fetchPriority="high" decoding="async" width={1024} height={208} className="w-full h-full object-cover opacity-70" />}

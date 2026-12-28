@@ -370,8 +370,12 @@ export function PageSEO({ title, description, keywords, path, image, noindex = f
     const safeImage = safeImageUrl(image) || `${SITE}/og-image.png`;
     const safeAlternates = (Array.isArray(alternates) ? alternates : [])
         .filter((alt) => alt && typeof alt === "object"
-            && (alt.lang === "x-default" || safeLangs([alt.lang]).length)
-            && safePath(alt.path) !== "/")
+            // BCP47 with region (ar-SA, ar-EG...) for per-country homes:
+            // hreflang is language+region, not bare language only.
+            && (alt.lang === "x-default"
+                || (typeof alt.lang === "string"
+                    && /^(ar|en|hi|ur|bn|fr)(-[A-Z]{2})?$/.test(alt.lang)))
+            && (safePath(alt.path) !== "/" || alt.lang === "x-default"))
         .slice(0, 12);
     const fullTitle = safeTitle ? `${safeTitle.slice(0, 180)} | ${BRAND}` : `${BRAND} | بيع، اشترِ، استأجر، وظّف`; // i18n-data: SEO title template
     return (

@@ -7,6 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
+import { PageSEO } from "@/components/SEO";
 
 const UNSAFE_TEXT = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]|[\u{d800}-\u{dbff}](?![\u{dc00}-\u{dfff}])|(?<![\u{d800}-\u{dbff}])[\u{dc00}-\u{dfff}]|[\u{e0000}-\u{e007f}]/gu;
 const cleanText = (v, max = 500) => {
@@ -82,8 +83,14 @@ export default function DealsPage() {
         return () => { cancelled = true; };
     }, [country]);
 
+    const cc = typeof country === "string" && /^[A-Za-z]{2}$/.test(country.trim())
+        ? country.trim().toLowerCase() : "";
     return (
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-24">
+            <PageSEO title={tr("صفقات اليوم الذهبية")}
+                description={tr("أفضل الأسعار تحت متوسط السوق — صفقات اليوم على شاري، بيع وشراء مباشر بدون وسيط")}
+                path={cc ? `/${cc}/deals` : "/deals"}
+                alternates={["sa", "ae", "kw", "qa", "bh", "om", "eg"].map((c) => ({ lang: `ar-${c.toUpperCase()}`, path: `/${c}/deals` }))} />
             <div className="bg-gradient-to-br from-emerald-500/20 via-[var(--primary)]/10 to-red-500/10 rounded-3xl p-5 sm:p-8 border border-emerald-500/30 mb-5 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/20 rounded-full blur-3xl"></div>
                 <div className="absolute bottom-0 left-0 w-80 h-80 bg-red-500/10 rounded-full blur-3xl"></div>

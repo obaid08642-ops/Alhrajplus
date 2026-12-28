@@ -3,6 +3,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { Apple, Smartphone, Globe, Download as DownloadIcon, QrCode } from "lucide-react";
 import { tr } from "@/contexts/I18nContext";
 import { detectPlatform, STORE_URLS, storeUrlFor } from "@/lib/platform";
+import { PageSEO } from "@/components/SEO";
 
 /**
  * Download landing page (/download).
@@ -94,6 +95,7 @@ export default function DownloadPage() {
 
     return (
         <div className="min-h-screen bg-[var(--bg)] flex items-start justify-center px-4 py-10" data-testid="download-page">
+            <PageSEO title={tr("حمّل التطبيق")} description={tr("حمّل تطبيق شاري: تجربة أسرع، إشعارات فورية، ودردشة لحظية على جوالك")} path="/download" />
             <div className="w-full max-w-4xl">
                 {redirectAttempted && (
                     <div data-testid="redirect-notice" className="bg-[var(--primary)]/10 border border-[var(--primary)]/30 text-[var(--primary)] rounded-2xl p-3 text-center font-arabic-body text-sm mb-4">
