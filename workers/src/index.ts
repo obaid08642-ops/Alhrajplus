@@ -90,6 +90,7 @@ import {
   normalizeCacheKey, purgeTagsForMutation,
 } from './public-cache.mjs';
 import { readReplicaEnabled, replicaEnv } from './read-replica.mjs';
+import { dispatchMonitoringAlert } from './monitoring-alerts.mjs';
 
 // Per-isolate flood guard (scale audit 2026-12-22): blunts one source
 // before it burns D1 reads/writes. NOT a global quota -- see
@@ -1398,6 +1399,10 @@ export interface ScheduledSummary {
   phase5_errors: string[];
   phase6_errors: string[];
   phase7: unknown;
+  // Operational alert outcome for this tick (monitoring-alerts.mjs):
+  // a log-safe status token only (healthy/sent/not_configured/...),
+  // never an address, DSN or secret.
+  monitoring_alert: string;
 }
 
 export async function handleScheduled(
@@ -1410,9 +1415,16 @@ export async function handleScheduled(
     cron: typeof cron === 'string' && KNOWN_CRONS.has(cron) ? cron : '',
     minute_tick: cron === '* * * * *', dbs: 0, errors: [],
     phase5_errors: [], phase6_errors: [], phase7: null,
+    monitoring_alert: 'not_evaluated',
   };
   if (typeof cron !== 'string' || !KNOWN_CRONS.has(cron)) {
     summary.errors.push('unknown_cron');
+    // A misconfigured cron trigger is an operational failure too:
+    // alert through the same deduped path (never throws).
+    try {
+      const alert = await dispatchMonitoringAlert(safe, summary);
+      summary.monitoring_alert = alert.status;
+    } catch { summary.monitoring_alert = 'send_failed'; }
     try {
       console.log(JSON.stringify({
         event: 'cron.completed', ...summary,
@@ -1532,6 +1544,22 @@ export async function handleScheduled(
       logCron({ event: 'cron.phase7_failed' });
     }
   }
+  // Operational monitoring (2026-12-29): wire the previously-unread
+  // MONITORING_ALERT_EMAIL / SENTRY_DSN settings to this tick's
+  // sanitized summary -- alert on failures (KV-deduped, cooldown),
+  // one recovery email when healthy again, honest not_configured
+  // when the owner has not planted the settings. Fail-soft: alerting
+  // never breaks the tick it observes.
+  try {
+    const alert = await dispatchMonitoringAlert(safe, summary);
+    summary.monitoring_alert = alert.status;
+    if (alert.status !== 'healthy') {
+      logCron({
+        event: 'monitoring.alert', status: alert.status,
+        issues: alert.issues, fingerprint: alert.fingerprint,
+      });
+    }
+  } catch { summary.monitoring_alert = 'send_failed'; }
   try {
     console.log(JSON.stringify({
       event: 'cron.completed', ...summary, duration_ms: Date.now() - started,
