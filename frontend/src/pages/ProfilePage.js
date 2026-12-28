@@ -9,6 +9,7 @@ import { Heart, ListIcon, LogOut, Star, Edit3, Trash2, Gift, Copy, Award, Settin
 import { detectPlatform as rawDetectPlatform, storeUrlFor as rawStoreUrlFor, STORE_URLS as RAW_STORE_URLS } from "@/lib/platform";
 import { adminMfaEnrollmentRequired as rawAdminMfaEnrollmentRequired, canAccessAdmin as rawCanAccessAdmin } from "@/lib/accessControl";
 import { fill as rawFill } from "@/lib/coinsEconomy";
+import { listingStatusLabelAr, listingStatusTone } from "@/lib/displayNameGate";
 import ListingCard from "@/components/listings/ListingCard";
 import LocationPicker from "@/components/LocationPicker";
 import {
@@ -571,12 +572,12 @@ export default function ProfilePage() {
                                 <ListingCard listing={l} compact />
                                 <div className="mt-1 px-1 flex items-center justify-between gap-2 text-[10px] font-arabic-body text-[var(--text-muted)]" data-testid={`my-listing-meta-${l.id}`}>
                                     <span className="truncate">{l.subcategory_label || l.category_label || tr("إعلان")}</span>
-                                    <span className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${l.status === "active" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : l.status === "sold" ? "bg-sky-500/10 text-sky-700 dark:text-sky-300" : "bg-amber-500/10 text-amber-700 dark:text-amber-300"}`}>{l.status_label || tr("قيد المراجعة")}</span>
+                                    <span className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${listingStatusTone(l.status) === "positive" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : listingStatusTone(l.status) === "negative" ? "bg-red-500/10 text-red-700 dark:text-red-300" : listingStatusTone(l.status) === "info" ? "bg-sky-500/10 text-sky-700 dark:text-sky-300" : "bg-amber-500/10 text-amber-700 dark:text-amber-300"}`}>{tr(listingStatusLabelAr(l.status, l.status_label))}</span>
                                 </div>
-                                <div className="absolute inset-x-2 bottom-6 z-10 flex gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                                {(l.status === "active" || l.is_boosted) && <div className="absolute inset-x-2 bottom-6 z-10 flex gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                                     {l.is_boosted ? <button data-testid={`unboost-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); unboostListing(l); }} className="flex-1 bg-amber-500 text-white px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Star className="w-3 h-3 fill-current" />{tr("مُروَّج")} · {tr("إلغاء الترويج")}</button> : <button data-testid={`boost-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBoostListing(cleanListing(l)); }} className="flex-1 bg-[var(--primary)] text-[var(--primary-fg)] px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold inline-flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />{tr("رَوِّج")}</button>}
-                                </div>
-                                <button data-testid={`del-listing-${l.id}`} onClick={() => removeListing(l.id)} className="absolute top-2 left-2 z-20 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                </div>}
+                                <button data-testid={`del-listing-${l.id}`} aria-label={tr("حذف الإعلان")} onClick={() => removeListing(l.id)} className="absolute top-2 left-2 z-20 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity">
                                     <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                             </div>

@@ -38,6 +38,7 @@ import * as Linking from "expo-linking";
 import FloatingTabBar from "./src/components/FloatingTabBar";
 import AIAssistantFab from "./src/components/AIAssistantFab";
 import { AuthProvider, useAuth } from "./src/AuthContext";
+import NameOnboardingGate from "./src/components/NameOnboardingGate";
 import ErrorBoundary from "./src/ErrorBoundary";
 import { I18nProvider } from "./src/I18nContext";
 import { CountryProvider } from "./src/CountryContext";
@@ -449,6 +450,7 @@ export default function App() {
                             <AuthProvider>
                                 <CountryProvider>
                                     <Navigation />
+                                    <NameOnboardingGate />
                                     <ThemedStatusBar />
                                 </CountryProvider>
                             </AuthProvider>

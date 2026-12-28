@@ -10,6 +10,7 @@ import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { promptFeatureBoost } from "../featureBoost";
 import { AppealBlockMobile, QualitySummaryMobile, ReconfirmPromptMobile } from "../components/SellerOpsBitsMobile";
+import { listingStatusLabelAr, listingStatusTone } from "../displayNameGate";
 
 // FlatList perf defaults reused across screens — defined ONCE so we don't
 // re-allocate inline objects on every render.
@@ -221,16 +222,16 @@ export function MyListingsScreen({
             <ListingCard listing={item} />
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, paddingHorizontal: 5, marginTop: 3 }} testID={`my-listing-meta-${item.id}`}>
               <Text numberOfLines={1} style={{ flex: 1, color: palette.textMuted, fontSize: 10, fontWeight: "600" }}>{safeTextOf(item.subcategory_label) || safeTextOf(item.category_label) || t("إعلان")}</Text>
-              <Text style={{ color: item.status === "active" ? "#047857" : item.status === "sold" ? "#0369A1" : "#B45309", backgroundColor: item.status === "active" ? "#D1FAE5" : item.status === "sold" ? "#E0F2FE" : "#FEF3C7", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 99, fontSize: 9, fontWeight: "800" }}>{safeTextOf(item.status_label) || t("قيد المراجعة")}</Text>
+              <Text style={{ color: listingStatusTone(item.status) === "positive" ? "#047857" : listingStatusTone(item.status) === "negative" ? "#B91C1C" : listingStatusTone(item.status) === "info" ? "#0369A1" : "#B45309", backgroundColor: listingStatusTone(item.status) === "positive" ? "#D1FAE5" : listingStatusTone(item.status) === "negative" ? "#FEE2E2" : listingStatusTone(item.status) === "info" ? "#E0F2FE" : "#FEF3C7", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 99, fontSize: 9, fontWeight: "800" }}>{t(listingStatusLabelAr(item.status, safeTextOf(item.status_label)))}</Text>
             </View>
-            <TouchableOpacity onPress={() => toggleBoost(item)} disabled={busyId === String(item.id)} accessibilityRole="button" accessibilityLabel={item.is_boosted ? t("إلغاء الترويج") : t("رَوِّج")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id), selected: !!item.is_boosted }} style={[styles.boostBtn, item.is_boosted && styles.boostBtnActive]} testID={`boost-${item.id}`}>
+            {(item.status === "active" || item.is_boosted) && <TouchableOpacity onPress={() => toggleBoost(item)} disabled={busyId === String(item.id)} accessibilityRole="button" accessibilityLabel={item.is_boosted ? t("إلغاء الترويج") : t("رَوِّج")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id), selected: !!item.is_boosted }} style={[styles.boostBtn, item.is_boosted && styles.boostBtnActive]} testID={`boost-${item.id}`}>
                 {item.is_boosted ? <Star size={12} color="#fff" fill="#fff" /> : <Rocket size={12} color={theme.colors.primary} />}
                 <Text style={[styles.boostText, item.is_boosted && {
         color: "#fff"
       }]}>
                     {item.is_boosted ? t("مُروَّج") : t("رَوِّج")}
                 </Text>
-            </TouchableOpacity>
+            </TouchableOpacity>}
             {["active", "expired"].includes(item.status) && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6, paddingHorizontal: 2, alignItems: "center" }}>
               {item.status === "active" && !reconfirmDue[item.id] && <TouchableOpacity testID={`avail-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تأكيد التوفر")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id) }} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "confirm-availability")} style={styles.boostBtn}><Text style={styles.boostText}>{t("تأكيد التوفر")}</Text></TouchableOpacity>}
               <TouchableOpacity testID={`renew-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تجديد الإعلان")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id) }} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "renew")} style={styles.boostBtn}><Text style={styles.boostText}>{t("تجديد الإعلان")}</Text></TouchableOpacity>
