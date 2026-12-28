@@ -79,6 +79,7 @@ import {
   AI_MODERATION_SYSTEM_PROMPT, aiModerationBlob,
   parseAiModerationResult,
 } from './ai-moderation.mjs';
+import { resolveAiProviderKey } from './ai-provider.mjs';
 
 export interface UserRow {
   id: string;
@@ -2565,9 +2566,8 @@ export async function aiModerateListing(
   const out = { status: 'skipped', score: null as number | null,
     categories: [] as string[], sent: 0 };
   try {
-    const apiKey = env?.GEMINI_API_KEY;
-    if (typeof apiKey !== 'string' || apiKey.trim().length === 0 ||
-        apiKey.length > 512 || /\s/.test(apiKey) ||
+    const apiKey = resolveAiProviderKey(env)?.key;
+    if (typeof apiKey !== 'string' ||
         typeof db?.prepare !== 'function' ||
         !isSupportedCountry(input?.country) ||
         cleanId(input?.listingId) === null) return out;

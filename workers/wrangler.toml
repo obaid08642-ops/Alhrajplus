@@ -2,7 +2,7 @@
 # D1/KV/Queue ids below are the live account resources (public identifiers,
 # not secrets). Secrets are set with `wrangler secret put <NAME>` (secure
 # vault), NEVER written into this file. Live since 2026-12-26: D1
-# migrations 0001-0043 applied, Worker deployed, api.shaary.net attached.
+# migrations 0001-0045 applied, Worker deployed, api.shaary.net attached.
 # R2 enabled 2026-12-27: bucket shaary-media created, media.shaary.net
 # attached, MEDIA binding added live via settings PATCH (code unchanged).
 # Remaining: set provider secrets (incl. R2 S3 presign keys).
@@ -32,6 +32,17 @@ ANDROID_APP_LINK_PACKAGE = "com.harajplus.app"
 # Canonical public origin for sitemaps/IndexNow/AASA base. Without it
 # publish-time IndexNow is a silent no-op (validBase() fails closed).
 PUBLIC_SITE_URL = "https://www.shaary.net"
+# Social-login redirect URIs (public config, 2026-12-28): client
+# id/secret secrets are already planted live, but providerFlags
+# also requires these vars, so google/x/snapchat reported false.
+# Callback host must be api.shaary.net (verified 2026-12-28: api
+# responds, www /api/auth/* 404s, frontend API_BASE is api).
+# Owner must register these exact URIs in the Google / X /
+# Snapchat consoles; Apple stays unset until its Services ID +
+# .p8 exist.
+GOOGLE_REDIRECT_URI = "https://api.shaary.net/api/auth/google/callback"
+X_REDIRECT_URI = "https://api.shaary.net/api/auth/x/callback"
+SNAPCHAT_REDIRECT_URI = "https://api.shaary.net/api/auth/snapchat/callback"
 # Browser origins allowed to call the API directly (Pages SPA is
 # same-origin via the Functions proxy; this covers apex/www direct calls).
 CORS_ORIGINS = "https://shaary.net,https://www.shaary.net"
@@ -42,7 +53,7 @@ R2_PUBLIC_BASE_URL = "https://media.shaary.net"
 #   wrangler secret put INDEXNOW_KEY
 # Until then publish events queue as 'unconfigured' and drain later.
 
-# D1 — real database `shaary` (created 2026-12-26, migrations 0001-0043
+# D1 — real database `shaary` (created 2026-12-26, migrations 0001-0045
 # applied live 2026-12-26). New migrations: `wrangler d1 migrations apply
 # shaary --remote`.
 [[d1_databases]]

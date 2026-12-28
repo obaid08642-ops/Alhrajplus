@@ -32,6 +32,7 @@
 // anywhere are contained as a generic 500 with no leaked detail;
 // country echoes are bounded; the body cap is a streaming BYTE cap.
 import type { Env } from './env.ts';
+import { resolveAiProviderKey } from './ai-provider.mjs';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
 import {
@@ -353,9 +354,8 @@ async function aiAssistant(
     ? countrySwitchError(actor, ...countryRaws(body, url))
     : guestCountryError(...countryRaws(body, url));
   if (guard) return guard;
-  const apiKey = env.GEMINI_API_KEY;
-  if (typeof apiKey !== 'string' || apiKey.trim().length === 0 ||
-      apiKey.length > 512 || /\s/.test(apiKey) || TEXT_CTRL_RE.test(apiKey)) {
+  const apiKey = resolveAiProviderKey(env)?.key;
+  if (typeof apiKey !== 'string') {
     // Honest 501: no provider configured, no invented reply,
     // nothing persisted.
     return errorJson(501, 'provider_not_configured', 'provider_not_configured', {
