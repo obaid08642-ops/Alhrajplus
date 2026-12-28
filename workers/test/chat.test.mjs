@@ -264,6 +264,16 @@ test('pure: safety warnings, guardian, offline queue, call machine, bid, ice', (
   assert.equal(parseIceServers(undefined).turn_configured, false);
   assert.equal(parseIceServers('[{"urls":"turn:turn.example.com","username":"u","credential":"c"}]').turn_configured, true);
   assert.equal(parseIceServers('not json').turn_configured, false);
+  // Credential-less TURN cannot relay: never report it configured,
+  // and drop it (STUN fallback stays) instead of handing the peer
+  // connection a relay that will reject allocation.
+  const noCred = parseIceServers('[{"urls":"turn:turn.example.com"}]');
+  assert.equal(noCred.turn_configured, false);
+  assert.deepEqual(noCred.iceServers, [{ urls: 'stun:stun.cloudflare.com:3478' }]);
+  const mixed = parseIceServers(
+    '[{"urls":["stun:stun.example.com","turns:turn.example.com"]}]');
+  assert.equal(mixed.turn_configured, false);
+  assert.deepEqual(mixed.iceServers, [{ urls: 'stun:stun.example.com' }]);
   assert.equal(validateSend({ text: 'hi' }).error, 'client_msg_id_required');
   assert.equal(validateSend({ client_msg_id: 'cm-12345678', kind: 'location', location: { lat: 91, lng: 0 } }).error, 'location_invalid');
 });

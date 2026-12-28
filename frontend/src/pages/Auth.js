@@ -45,7 +45,7 @@ const toast = { error: (m) => { try { const f = get(rawToast, "error"); if (type
 const API_PATHS = ["/auth/providers", "/auth/google/start", "/auth/apple/start", "/auth/x/start", "/auth/snapchat/start", "/auth/forgot-password", "/auth/reset-password", "/meta/countries", "/referral/open"];
 async function apiCall(method, path, body) { if (!API_PATHS.includes(path)) throw new Error(""); const f = get(rawApi, method); if (typeof f !== "function") throw new Error(""); const res = method === "get" ? await f.call(rawApi, path) : await f.call(rawApi, path, body); return { data: get(res, "data") }; }
 const api = { get: (path) => apiCall("get", path), post: (path, body) => apiCall("post", path, body) };
-function useAuth() { let raw = null; try { raw = rawUseAuth(); } catch (_) { raw = null; } const wrap = (k) => { const f = get(raw, k); return async (...args) => { if (typeof f !== "function") throw new Error(""); return f.apply(raw, args); }; }; const mc = get(raw, "mfaChallenge"); return { login: wrap("login"), register: wrap("register"), verifyMfa: wrap("verifyMfa"), clearMfaChallenge: () => { try { const f = get(raw, "clearMfaChallenge"); if (typeof f === "function") f.call(raw); } catch (_) {} }, mfaChallenge: mc === true || isObj(mc) || (typeof mc === "string" && mc.length > 0) ? mc : null }; }
+function useAuth() { let raw = null; try { raw = rawUseAuth(); } catch (_) { raw = null; } const wrap = (k) => { const f = get(raw, k); return async (...args) => { if (typeof f !== "function") throw new Error(""); return f.apply(raw, args); }; }; const mc = get(raw, "mfaChallenge"); return { login: wrap("login"), register: wrap("register"), requestEmailOtp: wrap("requestEmailOtp"), verifyEmailOtp: wrap("verifyEmailOtp"), verifyMfa: wrap("verifyMfa"), clearMfaChallenge: () => { try { const f = get(raw, "clearMfaChallenge"); if (typeof f === "function") f.call(raw); } catch (_) {} }, mfaChallenge: mc === true || isObj(mc) || (typeof mc === "string" && mc.length > 0) ? mc : null }; }
 function useI18n() { let raw = null; try { raw = rawUseI18n(); } catch (_) { raw = null; } const rawT = get(raw, "t"); return { lang: safeStr(get(raw, "lang"), 16), setLang: (l) => { try { const f = get(raw, "setLang"); if (LANGS.includes(l) && typeof f === "function") f.call(raw, l); } catch (_) {} }, available: get(raw, "available"), isAutoLanguage: get(raw, "isAutoLanguage") === true, t: (k) => { const key = safeStr(k, 64); try { const r = typeof rawT === "function" ? rawT.call(raw, key) : ""; return typeof r === "string" && r ? safeStr(r, 500) : key; } catch (_) { return key; } }, tr }; }
 function useSafeNavigate() { const raw = useNavigate(); return (to) => { const dest = safeInternalPath(to) || "/"; try { if (typeof raw === "function") raw(dest); } catch (_) {} }; }
 function useSafeSearchParams() { const raw = useSearchParams(); let params = null; try { params = Array.isArray(raw) ? raw[0] : null; } catch (_) { params = null; } const safeParams = { get: (k) => { if (!["returnTo", "ref", "token"].includes(k)) return null; try { const f = get(params, "get"); const v = typeof f === "function" ? f.call(params, k) : null; return typeof v === "string" ? safeStr(v, k === "token" ? 4096 : k === "ref" ? 64 : 2048) : null; } catch (_) { return null; } } }; return [safeParams, () => {}]; }
@@ -258,7 +258,7 @@ function postAuthDestination(explicitReturnTo, user) {
 }
 
 export function LoginPage() {
-    const { login, mfaChallenge, verifyMfa, clearMfaChallenge } = useAuth();
+    const { login, requestEmailOtp, verifyEmailOtp, mfaChallenge, verifyMfa, clearMfaChallenge } = useAuth();
     const { t, tr } = useI18n();
     const nav = useSafeNavigate();
     const [searchParams] = useSafeSearchParams();
@@ -273,6 +273,14 @@ export function LoginPage() {
     const [err, setErr] = useState("");
     const [busy, setBusy] = useState(false);
     const [mfaCode, setMfaCode] = useState("");
+    // Email OTP is the working sign-in while the Worker runs
+    // otp_only (password login answers 503 until Paid/external
+    // verifier). First-time emails get an account in the chosen
+    // country on verify, so this also covers registration.
+    const [otpMode, setOtpMode] = useState(true);
+    const [otpSent, setOtpSent] = useState(false);
+    const [otpCode, setOtpCode] = useState("");
+    const [otpCountry, setOtpCountry] = useState("EG");
     const submitRef = useRef(false);
     const safeEmailInput = safeStr(email, 254);
     const safePassword = typeof password === "string" ? password : "";
@@ -290,6 +298,31 @@ export function LoginPage() {
         setErr(""); setBusy(true);
         try {
             const result = await login(safeStr(safeEmailInput, 254).trim(), safePassword);
+            if (get(result, "mfaRequired") !== true) nav(postAuthDestination(returnTo, result));
+        } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); submitRef.current = false; }
+    };
+    const safeOtpMode = otpMode === true;
+    const safeOtpSent = otpSent === true;
+    const safeOtpCode = safeCode(otpCode);
+    const OTP_COUNTRIES = ["EG", "SA", "AE", "KW", "QA", "BH", "OM"];
+    const safeOtpCountry = OTP_COUNTRIES.includes(otpCountry) ? otpCountry : "EG";
+    const requestOtp = async (e) => {
+        prevent(e);
+        if (submitRef.current) return;
+        const cleanEmail = safeEmail(safeEmailInput);
+        if (!cleanEmail) { setErr(tr("أدخل بريداً إلكترونياً صحيحاً")); return; }
+        submitRef.current = true;
+        setErr(""); setBusy(true);
+        try { await requestEmailOtp(cleanEmail, safeOtpCountry); setOtpSent(true); }
+        catch (e) { setErr(errMsg(e)); } finally { setBusy(false); submitRef.current = false; }
+    };
+    const submitOtp = async (e) => {
+        prevent(e);
+        if (submitRef.current || !safeOtpCode) return;
+        submitRef.current = true;
+        setErr(""); setBusy(true);
+        try {
+            const result = await verifyEmailOtp(safeEmail(safeEmailInput), safeOtpCode, safeOtpCountry);
             if (get(result, "mfaRequired") !== true) nav(postAuthDestination(returnTo, result));
         } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); submitRef.current = false; }
     };
@@ -324,7 +357,22 @@ export function LoginPage() {
                     <input aria-label={tr("رمز التحقق أو رمز الاسترداد")} data-testid="mfa-login-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" autoFocus required value={safeMfaCode} onChange={(e) => setMfaCode(safeCode(eventValue(e)))} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                     <button data-testid="mfa-login-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic disabled:opacity-50">{safeBusy ? t("loading") : tr("تأكيد التحقق")}</button>
                     <button type="button" onClick={() => { safeClearMfa(); setMfaCode(""); }} className="w-full text-xs text-[var(--text-muted)] font-arabic-body">{tr("العودة إلى تسجيل الدخول")}</button>
-                </form> : <><form onSubmit={submit} className="space-y-3">
+                </form> : <>{safeOtpMode ? <form onSubmit={safeOtpSent ? submitOtp : requestOtp} className="space-y-3" data-testid="email-otp-form">
+                    <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="otp-email" />
+                    <select aria-label={tr("الدولة")} data-testid="otp-country" value={safeOtpCountry} onChange={(e) => setOtpCountry(eventValue(e))} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary)]">
+                        <option value="EG">{tr("مصر")}</option>
+                        <option value="SA">{tr("السعودية")}</option>
+                        <option value="AE">{tr("الإمارات")}</option>
+                        <option value="KW">{tr("الكويت")}</option>
+                        <option value="QA">{tr("قطر")}</option>
+                        <option value="BH">{tr("البحرين")}</option>
+                        <option value="OM">{tr("عُمان")}</option>
+                    </select>
+                    {safeOtpSent && <input aria-label={tr("رمز التحقق المرسل إلى بريدك")} data-testid="otp-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" autoFocus required value={safeOtpCode} onChange={(e) => setOtpCode(safeCode(eventValue(e)))} placeholder={tr("رمز التحقق المرسل إلى بريدك")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]" />}
+                    <button data-testid="otp-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{safeBusy ? t("loading") : safeOtpSent ? tr("تأكيد الرمز والدخول") : tr("إرسال رمز الدخول إلى بريدي")}</button>
+                    {safeOtpSent && <button type="button" data-testid="otp-resend" onClick={requestOtp} className="w-full text-xs text-[var(--primary)] font-bold font-arabic-body">{tr("إعادة إرسال الرمز")}</button>}
+                    <p className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("بدون كلمة مرور: يصلك رمز دخول على بريدك، والحساب الجديد يُنشأ تلقائياً عند أول دخول.")}</p>
+                </form> : <form onSubmit={submit} className="space-y-3">
                     <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="login-email" />
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <Lock className="w-4 h-4 text-[var(--text-muted)]" />
@@ -333,7 +381,9 @@ export function LoginPage() {
                     </div>
                     <div className="flex justify-end"><Link to="/forgot-password" data-testid="forgot-password-link" className="text-xs text-[var(--primary)] font-bold font-arabic-body">{t("forgot_password")}</Link></div>
                     <button data-testid="login-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">{safeBusy ? t("loading") : t("login")}</button>
-                </form><SocialLoginButtons /></>}
+                </form>}
+                <button type="button" data-testid="auth-mode-toggle" onClick={() => { setOtpMode(!safeOtpMode); setErr(""); }} className="w-full mt-3 text-xs text-[var(--primary)] font-bold font-arabic-body">{safeOtpMode ? tr("الدخول بكلمة المرور بدلاً من ذلك") : tr("الدخول برمز يصلك على البريد بدلاً من ذلك")}</button>
+                <SocialLoginButtons /></>}
 
                 <div className="text-center mt-5 text-sm font-arabic-body text-[var(--text-muted)]">
                     {t("no_account")} <Link to={returnTo !== "/" ? `/register?returnTo=${encodeURIComponent(returnTo)}` : "/register"} data-testid="goto-register" className="text-[var(--primary)] font-bold">{t("register")}</Link>

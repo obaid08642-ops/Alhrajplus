@@ -732,9 +732,17 @@ export function parseIceServers(rawJson) {
       if (hasUser !== hasCred
         || (hasUser && (!isValidIceCredential(entry.username)
           || !isValidIceCredential(entry.credential)))) continue;
-      if (urls.some((u) => u.startsWith('turn'))) turn = true;
+      // A turn:/turns: URL without credentials cannot relay (the
+      // server will reject allocation), so it must never flip
+      // turn_configured true or reach the peer connection as a
+      // fake relay. Keep any STUN URLs from the same entry.
+      const usable = (hasUser && hasCred)
+        ? urls
+        : urls.filter((u) => u.startsWith('stun:'));
+      if (!usable.length) continue;
+      if (usable.some((u) => u.startsWith('turn'))) turn = true;
       clean.push({
-        urls: urls.length === 1 ? urls[0] : urls,
+        urls: usable.length === 1 ? usable[0] : usable,
         ...(typeof entry.username === 'string' ? { username: entry.username } : {}),
         ...(typeof entry.credential === 'string' ? { credential: entry.credential } : {}),
       });

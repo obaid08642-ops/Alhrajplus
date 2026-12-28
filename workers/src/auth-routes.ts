@@ -839,6 +839,64 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
   });
 }
 
+// Telegram bot-first OTP bootstrap: the user opens the bot and presses
+// Start; Telegram POSTs the update here and the bot replies with the
+// numeric chat id the client then sends as the OTP identifier. Without
+// this webhook a planted TELEGRAM_BOT_TOKEN alone is unusable -- the
+// user has no way to learn their chat id. Fail closed: both the bot
+// token and the webhook secret (set via setWebhook secret_token, echoed
+// by Telegram in x-telegram-bot-api-secret-token) must be configured
+// and match; anything else is refused and nothing is sent.
+export async function handleTelegramWebhook(
+  request: Request, env: Env,
+): Promise<Response> {
+  try {
+    if (!providerConfigured('telegram', env) ||
+        !present(env.TELEGRAM_WEBHOOK_SECRET) ||
+        env.TELEGRAM_WEBHOOK_SECRET.length < 16 ||
+        /[\s\u0000-\u001f\u007f]/.test(env.TELEGRAM_WEBHOOK_SECRET)) {
+      return notConfigured('telegram');
+    }
+    const given = request.headers.get('x-telegram-bot-api-secret-token') ?? '';
+    const expected = env.TELEGRAM_WEBHOOK_SECRET;
+    let diff = given.length ^ expected.length;
+    for (let i = 0; i < Math.max(given.length, expected.length); i += 1) {
+      diff |= (given.charCodeAt(i) || 0) ^ (expected.charCodeAt(i) || 0);
+    }
+    if (diff !== 0) {
+      return errorJson(401, 'invalid_webhook_secret', 'invalid_webhook_secret');
+    }
+    const body: unknown = await readBody(request);
+    const message = isRow(body) && isRow(body.message) ? body.message : null;
+    const chat = message && isRow(message.chat) ? message.chat : null;
+    const chatId = chat && typeof chat.id === 'number' &&
+      Number.isSafeInteger(chat.id) && chat.id !== 0 ? String(chat.id) : null;
+    const text = message && typeof message.text === 'string'
+      ? message.text.trim() : '';
+    // Always 200 for an authenticated update Telegram should not retry;
+    // only /start (or any first message) earns the chat-id reply.
+    if (chatId && (text === '/start' || text.startsWith('/start ') || text === '')) {
+      const reply =
+        'Shaary sign-in: your Telegram chat id is ' + chatId +
+        '. Enter it on the Shaary sign-in screen to receive your code. ' +
+        'Never share sign-in codes with anyone.';
+      try {
+        await fetch(
+          'https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage',
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, text: reply }),
+          },
+        );
+      } catch { /* Telegram retries would duplicate; stay 200. */ }
+    }
+    return jsonNoStore({ ok: true });
+  } catch {
+    return internalError();
+  }
+}
+
 export type AuthState =
   | { state: 'none' }
   | { state: 'unverifiable' }
