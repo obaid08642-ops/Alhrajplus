@@ -18,6 +18,16 @@ account_id = "3f4e43b5254754dd5c3210b3e0624035"
 
 [vars]
 ENVIRONMENT = "production"
+# TURN monthly egress guard (#609, 995 GB cap): the guard in
+# src/turn.mjs is active only when BOTH this plain var and the
+# TURN_ANALYTICS_API_TOKEN secret (Cloudflare API token, Account
+# Analytics Read only, owner-planted) exist. Live audit 2026-12-28:
+# neither was present, so TURN minting (TURN_KEY_ID/TURN_KEY_API_TOKEN
+# secrets are planted) had NO egress cap despite #609 being deployed.
+# This value is the same public account identifier as account_id
+# above, not a secret. Owner still must plant the analytics token
+# secret; until then the guard stays honestly inactive.
+CLOUDFLARE_ACCOUNT_ID = "3f4e43b5254754dd5c3210b3e0624035"
 DEFAULT_COUNTRY = "EG"
 # Apple Team ID supplied by owner 2026-12-26 (public identifier, also
 # published inside the AASA file; not a secret). Bundle id is
