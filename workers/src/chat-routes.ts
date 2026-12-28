@@ -28,13 +28,13 @@ import {
   checkChatBlock,
   detectSafetyWarnings,
   guardianCheck,
-  parseIceServers,
   presenceView,
   validateClientMsgId,
   validateReaction,
   validateSend,
   validateSignal,
 } from './chat.mjs';
+import { resolveIceServers } from './turn.mjs';
 import {
   auctionView,
   callView,
@@ -2047,9 +2047,10 @@ async function handleAuctionAction(
 async function handleIceServers(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'message', '/api/voice/ice-servers');
   if (!isActor(actor)) return actor.error;
-  const parsed: unknown = parseIceServers(
-    (env as unknown as Record<string, unknown> | null)
-      ?.TURN_ICE_SERVERS_JSON as string | undefined);
+  // Dynamic first: mint short-lived Cloudflare TURN credentials
+  // (ttl 3600s, cached briefly per isolate in turn.mjs); static
+  // TURN_ICE_SERVERS_JSON is legacy fallback, then honest STUN-only.
+  const parsed: unknown = await resolveIceServers(env);
   if (!isRow(parsed) || !Array.isArray(parsed.iceServers) ||
       typeof parsed.turn_configured !== 'boolean') fail(500, 'internal_error');
   return jsonNoStore({
@@ -2059,8 +2060,13 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
     // alias TURN servers never reach the peer connection.
     ice_servers: parsed.iceServers,
     relay_configured: parsed.turn_configured,
-    turn_config_error: null,
+    // Set only when dynamic minting was configured but failed and we
+    // fell back; never carries upstream detail or secret material.
+    turn_config_error: typeof parsed.error === 'string' ? parsed.error : null,
     turn_configured: parsed.turn_configured,
+    turn_source: typeof parsed.source === 'string' ? parsed.source : null,
+    expires_at: typeof parsed.expires_at === 'number' ? parsed.expires_at : null,
+    ttl_seconds: typeof parsed.ttl_seconds === 'number' ? parsed.ttl_seconds : null,
     // Honest limit: without TURN, calls on strict-NAT networks may fail
     // to connect media even though signaling works.
     note: parsed.turn_configured ? null : 'stun_only_turn_unproven',

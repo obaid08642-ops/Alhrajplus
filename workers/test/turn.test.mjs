@@ -1,0 +1,158 @@
+// Dynamic TURN credential minting (turn.mjs): Cloudflare
+// generate-ice-servers with mocked fetch/clock. No network, no real
+// secrets. Covers mint shape, brief cache + in-flight dedupe,
+// credential-less TURN honesty, and static/STUN fallbacks.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  TURN_CACHE_MS,
+  TURN_TTL_SECONDS,
+  createIceResolver,
+  sanitizeIceServers,
+} from '../src/turn.mjs';
+
+const ENV = { TURN_KEY_ID: 'key-id-123', TURN_KEY_API_TOKEN: 'tok-secret' };
+const CF_BODY = {
+  iceServers: [
+    { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:53'] },
+    {
+      urls: [
+        'turn:turn.cloudflare.com:3478?transport=udp',
+        'turn:turn.cloudflare.com:443?transport=udp',
+        'turn:turn.cloudflare.com:3478?transport=tcp',
+        'turn:turn.cloudflare.com:80?transport=tcp',
+        'turns:turn.cloudflare.com:5349?transport=tcp',
+        'turns:turn.cloudflare.com:443?transport=tcp',
+      ],
+      username: 'user-abc',
+      credential: 'cred-xyz',
+    },
+  ],
+};
+const okFetch = (calls, body = CF_BODY, status = 201) => async (url, init) => {
+  calls.push({ url, init });
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
+  };
+};
+
+test('turn: mints short-lived ICE via Cloudflare generate-ice-servers', async () => {
+  const calls = [];
+  let t = 1_700_000_000_000;
+  const r = createIceResolver({ fetchImpl: okFetch(calls), now: () => t });
+  const out = await r.resolve(ENV);
+  assert.equal(calls.length, 1);
+  assert.equal(
+    calls[0].url,
+    'https://rtc.live.cloudflare.com/v1/turn/keys/key-id-123/credentials/generate-ice-servers',
+  );
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer tok-secret');
+  assert.deepEqual(JSON.parse(calls[0].init.body), { ttl: 3600 });
+  assert.equal(TURN_TTL_SECONDS, 3600);
+  assert.equal(out.turn_configured, true);
+  assert.equal(out.source, 'cloudflare');
+  assert.equal(out.error, null);
+  assert.equal(out.ttl_seconds, 3600);
+  assert.equal(out.expires_at, t + 3600_000);
+  // All 6 Cloudflare TURN urls survive (443/80 fallbacks not truncated).
+  assert.equal(out.iceServers[1].urls.length, 6);
+  assert.equal(out.iceServers[1].username, 'user-abc');
+  // The long-lived key secret never reaches the client payload.
+  assert.ok(!JSON.stringify(out).includes('tok-secret'));
+  t += 1;
+});
+
+test('turn: brief cache + in-flight dedupe, remints after cache window', async () => {
+  const calls = [];
+  let t = 1_700_000_000_000;
+  const r = createIceResolver({ fetchImpl: okFetch(calls), now: () => t });
+  const [a, b] = await Promise.all([r.resolve(ENV), r.resolve(ENV)]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(a, b);
+  t += TURN_CACHE_MS - 1;
+  await r.resolve(ENV);
+  assert.equal(calls.length, 1);
+  t += 2;
+  await r.resolve(ENV);
+  assert.equal(calls.length, 2);
+  // A different key id never serves the previous key's cache.
+  await r.resolve({ ...ENV, TURN_KEY_ID: 'other-key' });
+  assert.equal(calls.length, 3);
+  assert.ok(calls[2].url.includes('/keys/other-key/'));
+});
+
+test('turn: upstream failure falls back to static, then honest STUN', async () => {
+  const calls = [];
+  const r = createIceResolver({ fetchImpl: okFetch(calls, 'nope', 500) });
+  const withStatic = await r.resolve({
+    ...ENV,
+    TURN_ICE_SERVERS_JSON:
+      '[{"urls":"turn:turn.example.com:3478","username":"u","credential":"c"}]',
+  });
+  assert.equal(withStatic.source, 'static');
+  assert.equal(withStatic.turn_configured, true);
+  assert.equal(withStatic.error, 'turn_credentials_unavailable');
+
+  const r2 = createIceResolver({
+    fetchImpl: async () => { throw new Error('network down'); },
+  });
+  const stun = await r2.resolve(ENV);
+  assert.equal(stun.source, 'stun_only');
+  assert.equal(stun.turn_configured, false);
+  assert.equal(stun.error, 'turn_credentials_unavailable');
+  assert.deepEqual(stun.iceServers, [{ urls: 'stun:stun.cloudflare.com:3478' }]);
+});
+
+test('turn: malformed / credential-less upstream reply is not TURN', async () => {
+  for (const body of [
+    'not json',
+    { iceServers: [{ urls: 'turn:turn.cloudflare.com:3478' }] },
+    { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] },
+    {},
+  ]) {
+    const r = createIceResolver({ fetchImpl: okFetch([], body) });
+    const out = await r.resolve(ENV);
+    assert.equal(out.turn_configured, false, JSON.stringify(body));
+    assert.equal(out.source, 'stun_only');
+    assert.equal(out.error, 'turn_credentials_unavailable');
+  }
+});
+
+test('turn: unconfigured dynamic keys never fetch; static/STUN honest', async () => {
+  let fetched = 0;
+  const fetchImpl = async () => { fetched += 1; throw new Error('must not fetch'); };
+  const r = createIceResolver({ fetchImpl });
+  const stun = await r.resolve({});
+  assert.equal(stun.source, 'stun_only');
+  assert.equal(stun.turn_configured, false);
+  assert.equal(stun.error, null);
+  const half = await r.resolve({ TURN_KEY_ID: 'only-id' });
+  assert.equal(half.source, 'stun_only');
+  const badId = await r.resolve({ TURN_KEY_ID: '../evil', TURN_KEY_API_TOKEN: 'x' });
+  assert.equal(badId.source, 'stun_only');
+  assert.equal(fetched, 0);
+  const stat = await r.resolve({
+    TURN_ICE_SERVERS_JSON:
+      '[{"urls":["stun:stun.example.com","turn:turn.example.com"],"username":"u","credential":"c"}]',
+  });
+  assert.equal(stat.source, 'static');
+  assert.equal(stat.turn_configured, true);
+  assert.equal(fetched, 0);
+});
+
+test('turn: sanitize drops credential-less TURN, keeps STUN, rejects junk', () => {
+  const mixed = sanitizeIceServers([
+    { urls: ['stun:stun.example.com', 'turns:turn.example.com'] },
+    { urls: 'turn:turn.example.com', username: 'u' },
+    { urls: 'https://evil.example.com', username: 'u', credential: 'c' },
+    { urls: 'turn:turn.example.com:99999', username: 'u', credential: 'c' },
+    'junk',
+  ]);
+  assert.equal(mixed.turn_configured, false);
+  assert.deepEqual(mixed.iceServers, [{ urls: 'stun:stun.example.com' }]);
+  assert.deepEqual(sanitizeIceServers(null), { iceServers: [], turn_configured: false });
+  assert.deepEqual(sanitizeIceServers('x'), { iceServers: [], turn_configured: false });
+});
