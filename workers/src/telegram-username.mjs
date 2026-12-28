@@ -14,9 +14,11 @@
 // be used to hammer api.telegram.org. A planted valid username always
 // wins and costs no network call.
 
-import { normalizeTelegramBotUsername } from './logic.mjs';
+import {
+  normalizeTelegramBotUsername, normalizeTrustedTelegramBotUsername,
+} from './logic.mjs';
 
-export { normalizeTelegramBotUsername };
+export { normalizeTelegramBotUsername, normalizeTrustedTelegramBotUsername };
 
 function cleanBotToken(value) {
   // Same malformed-deployment rule as auth-routes providerConfigured():
@@ -63,7 +65,10 @@ export async function resolveTelegramBotUsername(env = {}, fetchImpl) {
         'https://api.telegram.org/bot' + token + '/getMe', init);
       if (res && res.ok) {
         const body = await res.json();
-        username = normalizeTelegramBotUsername(
+        // getMe is authoritative for this token: a real bot name may
+        // contain token/secret/... and must not be rejected as a
+        // mis-plant (only the planted Variable gets that check).
+        username = normalizeTrustedTelegramBotUsername(
           body && body.ok === true && body.result ? body.result.username : null);
       }
     } catch {

@@ -2,6 +2,9 @@
 export declare function normalizeTelegramBotUsername(
   value: unknown,
 ): string | null;
+export declare function normalizeTrustedTelegramBotUsername(
+  value: unknown,
+): string | null;
 export declare function clearTelegramUsernameCache(): void;
 export declare function resolveTelegramBotUsername(
   env?: {

@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   providerFlags, telegramOtpReady, normalizeTelegramBotUsername,
+  normalizeTrustedTelegramBotUsername,
 } from '../src/logic.mjs';
 import {
   resolveTelegramBotUsername, clearTelegramUsernameCache,
@@ -118,4 +119,31 @@ test('resolve: failures are null, never throw, and briefly cached', async () => 
   assert.equal(await resolveTelegramBotUsername(
     { TELEGRAM_BOT_TOKEN: 'x/../../getMe' }, fetchImpl), null);
   assert.equal(await resolveTelegramBotUsername(null, fetchImpl), null);
+});
+
+test('trusted getMe username bypasses env-var-like rejection; planted does not', async () => {
+  // A real bot may legitimately be named with token/secret/... in it.
+  assert.equal(normalizeTrustedTelegramBotUsername('ShaaryTokenBot'), 'ShaaryTokenBot');
+  assert.equal(normalizeTrustedTelegramBotUsername('@my_secret_bot'), 'my_secret_bot');
+  // Shape checks still apply to trusted names.
+  assert.equal(normalizeTrustedTelegramBotUsername('ShaaryToken'), null);
+  assert.equal(normalizeTrustedTelegramBotUsername('1TokenBot'), null);
+  assert.equal(normalizeTrustedTelegramBotUsername(null), null);
+  // The planted Variable keeps the strict check.
+  assert.equal(normalizeTelegramBotUsername('ShaaryTokenBot'), null);
+
+  // getMe derivation returns such a name instead of null (live
+  // 2026-12-28 regression: providers telegram_otp=false, username=null).
+  clearTelegramUsernameCache();
+  const fetchImpl = async () => ({
+    ok: true,
+    json: async () => ({ ok: true, result: { username: 'ShaaryTokenBot' } }),
+  });
+  const env = { TELEGRAM_BOT_TOKEN: '333:CCC', TELEGRAM_BOT_USERNAME: 'TELE_BOT_TOKENOTP_BOT' };
+  assert.equal(await resolveTelegramBotUsername(env, fetchImpl), 'ShaaryTokenBot');
+  // And telegramOtpReady accepts that derived name as the override,
+  // while the mis-planted Variable alone still does not count.
+  const readyEnv = { ...env, TELEGRAM_WEBHOOK_SECRET: SECRET };
+  assert.equal(telegramOtpReady(readyEnv), false);
+  assert.equal(telegramOtpReady(readyEnv, 'ShaaryTokenBot'), true);
 });
