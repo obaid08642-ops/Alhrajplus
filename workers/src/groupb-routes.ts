@@ -31,6 +31,7 @@
 // honesty gates. Direct classifieds only: reserve/trade-in record
 // buyer<->seller intent; no payment, escrow, shipping or guarantee.
 import type { Env } from './env.ts';
+import { resolveAiProviderKey } from './ai-provider.mjs';
 import { json, jsonNoStore, errorJson, methodNotAllowed, notImplemented } from './http.ts';
 import {
   dbNotConfigured, listingNotFound, optionalActor,
@@ -2153,9 +2154,8 @@ async function translateRoute(
     return jsonNoStore(
       { text: cachedText, cached: true, target_lang: target });
   }
-  const apiKey = env.GEMINI_API_KEY;
-  if (typeof apiKey !== 'string' || apiKey.trim().length === 0 ||
-      apiKey.length > 512 || BAD_CHARS.test(apiKey) || /\s/.test(apiKey)) {
+  const apiKey = resolveAiProviderKey(env)?.key;
+  if (typeof apiKey !== 'string') {
     // Honest 501: no provider configured, no fake translation.
     return notImplemented(2, 'listing_translate_provider');
   }

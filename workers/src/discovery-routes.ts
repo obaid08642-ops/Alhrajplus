@@ -10,6 +10,7 @@
 // foreign-country entities are indistinguishable 404s. Seller phone
 // and email never appear in any payload here.
 import type { Env } from './env.ts';
+import { aiProviderStatus } from './ai-provider.mjs';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
 import {
@@ -1659,13 +1660,25 @@ async function routeDiscovery(
     // with the same 'gemini' default. A malformed env value
     // (control chars / oversized) falls back to the default
     // instead of being reflected.
-    const rawRotation = typeof env.AI_PROVIDER_ORDER === 'string'
-      ? env.AI_PROVIDER_ORDER.trim() : '';
-    const rotation = /^[A-Za-z0-9_, -]{1,200}$/.test(rawRotation)
-      ? rawRotation : 'gemini';
+    // Truthful wiring (2026-12-28): configured reflects a usable
+    // GEMINI_API_KEY / EMERGENT_LLM_KEY via ai-provider.mjs, the
+    // same resolver the moderation/assistant/translate call
+    // sites use. An sk-emergent- proxy key is reported present
+    // but unusable on Workers, never as configured. Price /
+    // valuation / description aids are market-data helpers, not
+    // LLM calls, so they stay false here regardless of the key.
+    const ai = aiProviderStatus(env);
     return jsonNoStore({
-      configured: false, reason: 'ai_provider_not_wired',
-      providers: [], rotation,
+      configured: ai.configured,
+      reason: ai.configured ? null
+        : ai.emergent_proxy_key_present
+          ? 'emergent_proxy_key_unusable_on_workers'
+          : 'ai_provider_not_configured',
+      providers: ai.providers, rotation: ai.rotation,
+      source: ai.source,
+      gemini_key_present: ai.gemini_key_present,
+      emergent_key_present: ai.emergent_key_present,
+      emergent_proxy_key_present: ai.emergent_proxy_key_present,
       price_suggest: false, valuation: false, description_aid: false,
     });
   }
