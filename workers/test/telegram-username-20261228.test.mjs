@@ -8,7 +8,8 @@ import {
   normalizeTrustedTelegramBotUsername,
 } from '../src/logic.mjs';
 import {
-  resolveTelegramBotUsername, clearTelegramUsernameCache,
+  resolveTelegramBotUsername, resolveTelegramBotIdentity,
+  ensureTelegramWebhook, clearTelegramUsernameCache,
 } from '../src/telegram-username.mjs';
 
 const SECRET = '1234567890abcdef'; // 16 chars, webhook-secret minimum
@@ -23,10 +24,13 @@ test('normalize: with/without @, must end in bot, 5-32 chars', () => {
   assert.equal(normalizeTelegramBotUsername('Shaary-Bot'), null); // hyphen
   assert.equal(normalizeTelegramBotUsername(''), null);
   assert.equal(normalizeTelegramBotUsername(null), null);
-  // Mis-planted env-var-like values seen live 2026-12-28 are rejected
-  // so getMe derivation can supply the real username.
-  assert.equal(normalizeTelegramBotUsername('TELE_BOT_TOKENOTP_BOT'), null);
-  assert.equal(normalizeTelegramBotUsername('my_secret_bot'), null);
+  // Keyword-containing names are REAL bots (owner's bot is literally
+  // TELE_BOT_TOKENOTP_BOT, confirmed 2026-12-28): shape only, no
+  // token/secret keyword rejection. Token validity is getMe's job.
+  assert.equal(
+    normalizeTelegramBotUsername('TELE_BOT_TOKENOTP_BOT'),
+    'TELE_BOT_TOKENOTP_BOT');
+  assert.equal(normalizeTelegramBotUsername('my_secret_bot'), 'my_secret_bot');
   assert.equal(normalizeTelegramBotUsername(42), null);
 });
 
@@ -59,15 +63,38 @@ test('telegramOtpReady accepts a getMe-derived username override', () => {
   assert.equal(telegramOtpReady({}, 'ShaaryBot'), false);
 });
 
-test('resolve: planted username wins, no network call', async () => {
+test('resolve: planted username shown even when getMe fails, unverified', async () => {
+  // 2026-12-28 live case: correct planted username, token fails
+  // getMe. Username must still surface; verified must stay false so
+  // telegram_otp reads not-ready instead of ready or username=null.
   clearTelegramUsernameCache();
-  let calls = 0;
-  const fetchImpl = async () => { calls += 1; throw new Error('must not fetch'); };
-  const name = await resolveTelegramBotUsername(
-    { TELEGRAM_BOT_TOKEN: '111:AAA', TELEGRAM_BOT_USERNAME: '@ShaaryBot' },
-    fetchImpl);
-  assert.equal(name, 'ShaaryBot');
-  assert.equal(calls, 0);
+  const fetchImpl = async () => { throw new Error('down'); };
+  const env = {
+    TELEGRAM_BOT_TOKEN: '111:AAA',
+    TELEGRAM_BOT_USERNAME: 'TELE_BOT_TOKENOTP_BOT',
+  };
+  assert.deepEqual(await resolveTelegramBotIdentity(env, fetchImpl),
+    { username: 'TELE_BOT_TOKENOTP_BOT', verified: false });
+  assert.equal(await resolveTelegramBotUsername(env, fetchImpl),
+    'TELE_BOT_TOKENOTP_BOT');
+  const readyEnv = { ...env, TELEGRAM_WEBHOOK_SECRET: SECRET };
+  assert.equal(telegramOtpReady(readyEnv, null), false);
+  assert.equal(telegramOtpReady(readyEnv, 'TELE_BOT_TOKENOTP_BOT'), true);
+});
+
+test('resolve: getMe-verified identity wins over planted typo', async () => {
+  clearTelegramUsernameCache();
+  const fetchImpl = async () => ({
+    ok: true,
+    json: async () => ({ ok: true, result: { username: 'RealShaaryBot' } }),
+  });
+  assert.deepEqual(await resolveTelegramBotIdentity(
+    { TELEGRAM_BOT_TOKEN: '111:AAA', TELEGRAM_BOT_USERNAME: 'TypoBot' },
+    fetchImpl), { username: 'RealShaaryBot', verified: true });
+  assert.deepEqual(await resolveTelegramBotIdentity(
+    { TELEGRAM_BOT_USERNAME: 'ShaaryBot' },
+    async () => { throw new Error('must not fetch'); }),
+    { username: 'ShaaryBot', verified: false });
 });
 
 test('resolve: derives username from getMe when only token planted', async () => {
@@ -121,29 +148,50 @@ test('resolve: failures are null, never throw, and briefly cached', async () => 
   assert.equal(await resolveTelegramBotUsername(null, fetchImpl), null);
 });
 
-test('trusted getMe username bypasses env-var-like rejection; planted does not', async () => {
-  // A real bot may legitimately be named with token/secret/... in it.
+test('keyword-containing bot names accepted planted and derived', async () => {
   assert.equal(normalizeTrustedTelegramBotUsername('ShaaryTokenBot'), 'ShaaryTokenBot');
   assert.equal(normalizeTrustedTelegramBotUsername('@my_secret_bot'), 'my_secret_bot');
-  // Shape checks still apply to trusted names.
+  assert.equal(normalizeTelegramBotUsername('ShaaryTokenBot'), 'ShaaryTokenBot');
   assert.equal(normalizeTrustedTelegramBotUsername('ShaaryToken'), null);
   assert.equal(normalizeTrustedTelegramBotUsername('1TokenBot'), null);
   assert.equal(normalizeTrustedTelegramBotUsername(null), null);
-  // The planted Variable keeps the strict check.
-  assert.equal(normalizeTelegramBotUsername('ShaaryTokenBot'), null);
 
-  // getMe derivation returns such a name instead of null (live
-  // 2026-12-28 regression: providers telegram_otp=false, username=null).
   clearTelegramUsernameCache();
   const fetchImpl = async () => ({
     ok: true,
     json: async () => ({ ok: true, result: { username: 'ShaaryTokenBot' } }),
   });
   const env = { TELEGRAM_BOT_TOKEN: '333:CCC', TELEGRAM_BOT_USERNAME: 'TELE_BOT_TOKENOTP_BOT' };
-  assert.equal(await resolveTelegramBotUsername(env, fetchImpl), 'ShaaryTokenBot');
-  // And telegramOtpReady accepts that derived name as the override,
-  // while the mis-planted Variable alone still does not count.
+  assert.deepEqual(await resolveTelegramBotIdentity(env, fetchImpl),
+    { username: 'ShaaryTokenBot', verified: true });
   const readyEnv = { ...env, TELEGRAM_WEBHOOK_SECRET: SECRET };
-  assert.equal(telegramOtpReady(readyEnv), false);
   assert.equal(telegramOtpReady(readyEnv, 'ShaaryTokenBot'), true);
+  assert.equal(telegramOtpReady(readyEnv, null), false);
+});
+
+test('ensureTelegramWebhook registers from planted secrets only', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push([url, init]);
+    return { ok: true, json: async () => ({ ok: true, result: true }) };
+  };
+  assert.equal(await ensureTelegramWebhook(
+    { TELEGRAM_BOT_TOKEN: '444:DDD', TELEGRAM_WEBHOOK_SECRET: SECRET },
+    fetchImpl), true);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0][0], 'https://api.telegram.org/bot444:DDD/setWebhook');
+  const body = JSON.parse(seen[0][1].body);
+  assert.equal(body.url, 'https://api.shaary.net/api/telegram/webhook');
+  assert.equal(body.secret_token, SECRET);
+  assert.deepEqual(body.allowed_updates, ['message']);
+  let calls = 0;
+  const counting = async () => { calls += 1; throw new Error('down'); };
+  assert.equal(await ensureTelegramWebhook({}, counting), false);
+  assert.equal(await ensureTelegramWebhook(
+    { TELEGRAM_BOT_TOKEN: '444:DDD', TELEGRAM_WEBHOOK_SECRET: 'short' },
+    counting), false);
+  assert.equal(calls, 0);
+  assert.equal(await ensureTelegramWebhook(
+    { TELEGRAM_BOT_TOKEN: '444:DDD', TELEGRAM_WEBHOOK_SECRET: SECRET },
+    async () => ({ ok: false, json: async () => ({ ok: false }) })), false);
 });

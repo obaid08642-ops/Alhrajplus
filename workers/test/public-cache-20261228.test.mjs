@@ -155,6 +155,20 @@ test('router: normalized key hits across param order and tracking params', async
     const conflict = await handleRequest(
       req('/api/listings?country_code=EG&country_code=SA&limit=5'), {});
     assert.notEqual(conflict.headers.get('x-cache'), 'HIT');
+    // IP country differing from the explicit URL country must not
+    // disable sharing (no handler selects a variant by cf-ipcountry;
+    // cross-country browse is the normal expat/VPN case).
+    const crossCountry = await handleRequest(
+      req('/api/listings?country_code=EG&limit=5', {
+        headers: { 'cf-ipcountry': 'US' },
+      }), {});
+    assert.equal(crossCountry.headers.get('x-cache'), 'HIT');
+    // An explicit X-Country-Code contradicting the URL still blocks.
+    const headerConflict = await handleRequest(
+      req('/api/listings?country_code=EG&limit=5', {
+        headers: { 'x-country-code': 'SA' },
+      }), {});
+    assert.notEqual(headerConflict.headers.get('x-cache'), 'HIT');
     // Credentialed: never reads the shared entry.
     const authed = await handleRequest(req('/api/listings?country_code=EG&limit=5', {
       headers: { authorization: 'Bearer token' },

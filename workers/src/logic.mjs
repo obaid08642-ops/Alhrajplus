@@ -202,31 +202,31 @@ function present(v) {
 // only letters/digits/underscores, and always end in "bot" (any case).
 // The owner may plant TELEGRAM_BOT_USERNAME with or without a leading @;
 // returns the public username without "@", or null when malformed.
-function normalizeTelegramUsername(value, trusted) {
+function normalizeTelegramUsername(value) {
   if (typeof value !== 'string') return null;
   const name = value.trim().replace(/^@/, '');
-  // Security/ops (2026-12-28 live audit): a PLANTED value that looks
-  // like an env-var name (e.g. TELE_BOT_TOKENOTP_BOT, seen live in
-  // /api/auth/providers) is a mis-plant, not a bot username. Reject
-  // it so resolution falls back to getMe derivation from the token
-  // instead of linking users to a nonexistent t.me handle.
-  if (!trusted && /token|secret|password|api_?key/i.test(name)) return null;
+  // Shape only. A keyword heuristic here was wrong in production
+  // (2026-12-28): the owner's real bot is literally named
+  // TELE_BOT_TOKENOTP_BOT (display name Shaary_Otp, confirmed from
+  // the owner's BotFather screenshot and t.me), and rejecting
+  // planted names containing token/secret/... forced providers to
+  // telegram_otp=false / username=null. Whether the planted token
+  // actually belongs to that bot is a separate question, answered
+  // by getMe verification in telegram-username.mjs -- readiness
+  // requires that verification, the public username does not.
   return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(name) && /bot$/i.test(name)
     ? name
     : null;
 }
 
 export function normalizeTelegramBotUsername(value) {
-  return normalizeTelegramUsername(value, false);
+  return normalizeTelegramUsername(value);
 }
 
-// A username Telegram itself returned from getMe for the planted token
-// is authoritative: a real bot may legitimately be named e.g.
-// ShaaryTokenBot, so the env-var-like rejection above must NOT apply
-// to it (live 2026-12-28: after #617, /api/auth/providers returned
-// telegram_otp=false / username=null). Shape checks still apply.
+// Kept for callers that distinguish a getMe-returned name; the
+// shape rule is now identical for planted and derived names.
 export function normalizeTrustedTelegramBotUsername(value) {
-  return normalizeTelegramUsername(value, true);
+  return normalizeTelegramUsername(value);
 }
 
 // Bot-first Telegram OTP is usable only when all three pieces exist: the
@@ -239,10 +239,14 @@ export function telegramOtpReady(env = {}, usernameOverride) {
   const e = isRecord(env) ? env : {};
   const get = (key) => ownValue(e, key);
   const secret = get('TELEGRAM_WEBHOOK_SECRET');
-  // usernameOverride is by contract the getMe-derived name (trusted);
-  // the planted Variable stays under the strict env-var-like check.
-  const username = normalizeTrustedTelegramBotUsername(usernameOverride) ??
-    normalizeTelegramBotUsername(get('TELEGRAM_BOT_USERNAME'));
+  // An explicit override (including null) is the getMe-verified
+  // verdict from telegram-username.mjs and must NOT fall back to
+  // the planted Variable: a planted name with an unverified/invalid
+  // token is not ready. Only an absent override (sync providerFlags
+  // view) reads the planted Variable.
+  const username = usernameOverride === undefined
+    ? normalizeTelegramBotUsername(get('TELEGRAM_BOT_USERNAME'))
+    : normalizeTrustedTelegramBotUsername(usernameOverride);
   return present(get('TELEGRAM_BOT_TOKEN')) &&
     typeof secret === 'string' && secret.length >= 16 &&
     !/[\s\u0000-\u001f\u007f]/.test(secret) &&
