@@ -214,8 +214,23 @@ function Layout({ children, hideNav = false }) {
 }
 
 // AppRouter: handles OAuth callback fragment detection + main routes
+const COUNTRY_ROUTE_CODES = ["sa", "ae", "kw", "qa", "bh", "om", "eg"];
+
 function AppRouter() {
     const location = useLocation();
+    const { setCountry } = useCountry();
+    // Canonical country URLs are /{cc}/... (sitemap locs, SEO landings,
+    // deep links). The SEO sections are proxied to the Worker, but the
+    // SPA-owned pages under a country prefix (/{cc}/ home, /{cc}/deals,
+    // /{cc}/register, /{cc}/login) must render here with that country
+    // active — previously they fell through to the SPA 404 and the
+    // Egypt sitemap home / deals card looked broken. Sync once per
+    // pathname so a manual country switch afterwards is not overridden.
+    useEffect(() => {
+        const m = /^\/(sa|ae|kw|qa|bh|om|eg)(?:\/|$)/.exec(location.pathname || "");
+        if (m) { try { setCountry(m[1].toUpperCase(), { skipServer: true }); } catch (_) {} }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.pathname]);
     // Subscribe to i18n: many pages/panels call the imported tr() without
     // useI18n(), and React bails out on unchanged element identity, so
     // without a consumer here they would keep the Arabic fallback after a
@@ -246,6 +261,24 @@ function AppRouter() {
             <Route path="/auth/x/callback" element={<><NoIndexSEO /><XAuthCallback /></>} />
             <Route path="/auth/snapchat/callback" element={<><NoIndexSEO /><SnapAuthCallback /></>} />
             <Route path="/" element={<Layout><HomePage /></Layout>} />
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-home`} path={`/${cc}`} element={<Layout><HomePage /></Layout>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-deals`} path={`/${cc}/deals`} element={<Layout><DealsPage /></Layout>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-register`} path={`/${cc}/register`} element={<><NoIndexSEO /><RegisterPage /></>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-login`} path={`/${cc}/login`} element={<><NoIndexSEO /><LoginPage /></>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-listing`} path={`/${cc}/listing/:id`} element={<Layout><ListingDetail /></Layout>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-category`} path={`/${cc}/category/:categoryKey`} element={<Layout><CategoryPage /></Layout>} />
+            ))}
             <Route path="/category/:categoryKey" element={<Layout><CategoryPage /></Layout>} />
             {/* S3 intent landings: human pages at the same URLs the bot
                 surfaces serve, with the same facts and quality gate. */}

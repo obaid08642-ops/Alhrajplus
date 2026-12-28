@@ -125,8 +125,14 @@ export default function DealsPage() {
 }
 
 function DealCard({ deal }) {
+    // Keep the deal's country in the link: the canonical listing URL is
+    // /{cc}/listing/{id}; a bare /listing/{id} resolves country from
+    // IP/default and 404s when that differs from the deal's country.
+    const cc = typeof deal.country_code === "string" && /^[A-Za-z]{2}$/.test(deal.country_code.trim())
+        ? deal.country_code.trim().toLowerCase() : "";
+    const href = cc ? `/${cc}/listing/${encodeURIComponent(deal.id)}` : `/listing/${encodeURIComponent(deal.id)}`;
     return (
-        <Link to={`/listing/${encodeURIComponent(deal.id)}`} data-testid={`deal-card-${deal.id}`} className="group bg-[var(--surface)] rounded-2xl overflow-hidden border border-emerald-500/30 hover:border-emerald-500 hover:-translate-y-1 hover:shadow-xl hover:shadow-emerald-500/20 transition-all flex flex-col relative">
+        <Link to={href} data-testid={`deal-card-${deal.id}`} className="group bg-[var(--surface)] rounded-2xl overflow-hidden border border-emerald-500/30 hover:border-emerald-500 hover:-translate-y-1 hover:shadow-xl hover:shadow-emerald-500/20 transition-all flex flex-col relative">
             {deal.discount_pct != null && deal.discount_pct > 0 && (
             <div className="absolute top-2 start-2 z-10 bg-gradient-to-br from-red-500 to-red-700 text-white rounded-full px-2.5 py-1 text-[10px] font-black font-arabic flex items-center gap-1 shadow-lg">
                 <TrendingDown className="w-3 h-3" /> -{deal.discount_pct}%
