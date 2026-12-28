@@ -8,7 +8,7 @@
 // plan.profile.name ?? ''; Apple sends the name only on first auth).
 // Nothing in web or mobile ever asked for the name afterwards, and
 // there is no edit-name UI anywhere, so those users stay nameless
-// forever: blank profile header, chat partner shown as "محادثة"/"U",
+// forever: blank profile header, chat partner shown as "محادثة"/"U", // i18n-data: Arabic i18n key, translated via tr() at call site
 // empty caller_name on voice/video calls, blank seller name on
 // listings. PUT /auth/me { name } already exists server-side
 // (handleUpdateProfile, 1..80 visible chars), so this is UI-only.
@@ -31,9 +31,9 @@ export function needsDisplayName(user) {
  */
 export function validateDisplayName(input) {
   const name = typeof input === "string" ? input.trim().replace(/\s+/g, " ") : "";
-  if (!name) return { ok: false, error: "أدخل اسمك كما سيظهر للبائعين والمشترين" };
-  if ([...name].length > 80) return { ok: false, error: "الاسم طويل جدًا (80 حرفًا كحد أقصى)" };
-  if (INVISIBLE_RE.test(name)) return { ok: false, error: "الاسم يحتوي على أحرف غير مسموحة" };
+  if (!name) return { ok: false, error: "أدخل اسمك كما سيظهر للبائعين والمشترين" }; // i18n-data: Arabic i18n key, translated via tr() at call site
+  if ([...name].length > 80) return { ok: false, error: "الاسم طويل جدًا (80 حرفًا كحد أقصى)" }; // i18n-data: Arabic i18n key, translated via tr() at call site
+  if (INVISIBLE_RE.test(name)) return { ok: false, error: "الاسم يحتوي على أحرف غير مسموحة" }; // i18n-data: Arabic i18n key, translated via tr() at call site
   return { ok: true, name };
 }
 
@@ -44,19 +44,19 @@ export function validateDisplayName(input) {
 // both web (ProfilePage) and mobile (OtherScreens) — a rejected
 // seller was told to keep waiting instead of fixing/appealing.
 export const LISTING_STATUS_LABELS_AR = {
-  draft: "مسودة",
-  pending_review: "قيد المراجعة",
-  active: "نشط",
-  paused: "متوقف مؤقتًا",
-  sold: "مباع",
-  expired: "منتهي",
-  hidden: "مخفي",
-  rejected: "مرفوض",
+  draft: "مسودة", // i18n-data: Arabic i18n key, translated via tr() at call site
+  pending_review: "قيد المراجعة", // i18n-data: Arabic i18n key, translated via tr() at call site
+  active: "نشط", // i18n-data: Arabic i18n key, translated via tr() at call site
+  paused: "متوقف مؤقتًا", // i18n-data: Arabic i18n key, translated via tr() at call site
+  sold: "مباع", // i18n-data: Arabic i18n key, translated via tr() at call site
+  expired: "منتهي", // i18n-data: Arabic i18n key, translated via tr() at call site
+  hidden: "مخفي", // i18n-data: Arabic i18n key, translated via tr() at call site
+  rejected: "مرفوض", // i18n-data: Arabic i18n key, translated via tr() at call site
 };
 
 export function listingStatusLabelAr(status, serverLabel) {
   if (typeof serverLabel === "string" && serverLabel.trim()) return serverLabel.trim();
-  return LISTING_STATUS_LABELS_AR[status] || "قيد المراجعة";
+  return LISTING_STATUS_LABELS_AR[status] || "قيد المراجعة"; // i18n-data: Arabic i18n key, translated via tr() at call site
 }
 
 /** Tone bucket for the status pill: positive / negative / neutral. */

@@ -630,11 +630,20 @@ test('providers status: flags only, secrets never in the body', async () => {
   assert.equal(res.body.apple, false);
   assert.equal(res.body.snapchat, false);
   assert.equal(res.body.x, false);
-  assert.equal(res.body.telegram_otp, true);
+  // #612: token alone is not ready (webhook secret + username required).
+  assert.equal(res.body.telegram_otp, false);
+  assert.equal(res.body.telegram_bot_username, null);
+  const full = handleProvidersStatus({
+    TELEGRAM_BOT_TOKEN: 'bot-secret-value',
+    TELEGRAM_WEBHOOK_SECRET: 'w'.repeat(16),
+    TELEGRAM_BOT_USERNAME: 'ShaaryTestBot',
+  });
+  assert.equal(full.body.telegram_otp, true);
+  assert.equal(full.body.telegram_bot_username, 'ShaaryTestBot');
   const serialized = JSON.stringify(res.body);
   assert.ok(!serialized.includes('super-secret-value'));
   assert.ok(!serialized.includes('bot-secret-value'));
-  assert.ok(Object.values(res.body).every((v) => typeof v === 'boolean'));
+  assert.ok(Object.entries(res.body).every(([k, v]) => k === 'telegram_bot_username' ? (v === null || typeof v === 'string') : typeof v === 'boolean'));
   assert.equal(handleProvidersStatus().body.google, false);
   assert.equal(handleProvidersStatus(null).status, 200);
 });

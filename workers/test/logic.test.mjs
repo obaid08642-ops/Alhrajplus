@@ -89,6 +89,7 @@ test('providerFlags: unconfigured env reports every provider false', () => {
     snapchat: false,
     email_otp: false,
     telegram_otp: false,
+    telegram_bot_username: null,
     password_optional: true,
   });
   assert.deepEqual(providerFlags(), providerFlags({}));
@@ -109,7 +110,11 @@ test('providerFlags: partial config stays false (callback must complete)', () =>
     true,
   );
   assert.equal(providerFlags({ TELEGRAM_BOT_TOKEN: '  ' }).telegram_otp, false);
-  assert.equal(providerFlags({ TELEGRAM_BOT_TOKEN: 't' }).telegram_otp, true);
+  // #612: token alone is NOT ready -- webhook secret + known username required.
+  assert.equal(providerFlags({ TELEGRAM_BOT_TOKEN: 't' }).telegram_otp, false);
+  assert.equal(providerFlags({ TELEGRAM_BOT_TOKEN: 't', TELEGRAM_WEBHOOK_SECRET: 's'.repeat(16) }).telegram_otp, false);
+  assert.equal(providerFlags({ TELEGRAM_BOT_TOKEN: 't', TELEGRAM_WEBHOOK_SECRET: 's'.repeat(16), TELEGRAM_BOT_USERNAME: '@ShaaryTestBot' }).telegram_otp, true);
+  assert.equal(providerFlags({ TELEGRAM_BOT_USERNAME: '@ShaaryTestBot' }).telegram_bot_username, 'ShaaryTestBot');
   assert.equal(providerFlags({ EMAIL_OTP_FROM: 'a@b.c' }).email_otp, false);
   assert.equal(
     providerFlags({ EMAIL_OTP_FROM: 'a@b.c', RESEND_API_KEY: 'k' }).email_otp,
