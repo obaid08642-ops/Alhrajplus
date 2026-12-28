@@ -89,6 +89,7 @@ import {
   cacheTagsFor, isPrivateCachePath, localInvalidationKeys,
   normalizeCacheKey, purgeTagsForMutation,
 } from './public-cache.mjs';
+import { readReplicaEnabled, replicaEnv } from './read-replica.mjs';
 
 // Per-isolate flood guard (scale audit 2026-12-22): blunts one source
 // before it burns D1 reads/writes. NOT a global quota -- see
@@ -534,6 +535,12 @@ async function handleRequestChecked(
     ? normalizeCacheKey(rawUrl, headerGet(request, 'x-shaary-language'))
     : null;
   if (cacheKey === null) cacheable = false;
+  // D1 read-replica sessions (layer 4, off unless D1_READ_REPLICA=on):
+  // only the same anonymous cacheable public GETs may read from a
+  // replica; everything else keeps the primary binding (see
+  // read-replica.mjs). replicaEnv returns env itself when disabled.
+  const routedEnv = cacheable
+    ? replicaEnv(env, readReplicaEnabled(env)) : env;
   const cacheKeyRequest = cacheKey ? new Request(cacheKey) : null;
   let cache: Cache | undefined;
   if (cacheable) {
@@ -580,9 +587,9 @@ async function handleRequestChecked(
         return withSecurityHeaders(request, env, sharedRes);
       }
       // Oversized/failed shared render: this waiter renders its own.
-      res = await handleRequestRouted(request, env);
+      res = await handleRequestRouted(request, routedEnv);
     } else if (inflightPublic.size < MAX_INFLIGHT) {
-      const origin = handleRequestRouted(request, env);
+      const origin = handleRequestRouted(request, routedEnv);
       const sharedPromise: Promise<SharedResponse> = origin.then(async (r) => {
         const headers = copyHeaders(r.headers,
           new Set([...DROP_RESPONSE_HEADERS, 'set-cookie', 'x-cache']));
@@ -611,10 +618,10 @@ async function handleRequestChecked(
         }
       }
     } else {
-      res = await handleRequestRouted(request, env);
+      res = await handleRequestRouted(request, routedEnv);
     }
   } else {
-    res = await handleRequestRouted(request, env);
+    res = await handleRequestRouted(request, routedEnv);
   }
   if (cache && cacheKeyRequest && shareableResponse(res)) {
     try {
