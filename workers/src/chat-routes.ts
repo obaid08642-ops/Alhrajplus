@@ -2061,15 +2061,23 @@ async function handleIceServers(request: Request, env: Env): Promise<Response> {
     ice_servers: parsed.iceServers,
     relay_configured: parsed.turn_configured,
     // Set only when dynamic minting was configured but failed and we
-    // fell back; never carries upstream detail or secret material.
+    // fell back, or the monthly egress guard stopped TURN
+    // (turn_monthly_limit_reached / turn_usage_guard_unavailable);
+    // never carries upstream detail or secret material.
     turn_config_error: typeof parsed.error === 'string' ? parsed.error : null,
+    turn_usage_bytes: typeof parsed.turn_usage_bytes === 'number'
+      ? parsed.turn_usage_bytes : null,
+    turn_limit_bytes: typeof parsed.turn_limit_bytes === 'number'
+      ? parsed.turn_limit_bytes : null,
     turn_configured: parsed.turn_configured,
     turn_source: typeof parsed.source === 'string' ? parsed.source : null,
     expires_at: typeof parsed.expires_at === 'number' ? parsed.expires_at : null,
     ttl_seconds: typeof parsed.ttl_seconds === 'number' ? parsed.ttl_seconds : null,
     // Honest limit: without TURN, calls on strict-NAT networks may fail
-    // to connect media even though signaling works.
-    note: parsed.turn_configured ? null : 'stun_only_turn_unproven',
+    // to connect media even though signaling works. The guard's own
+    // note (limit reached / meter unavailable) wins when present.
+    note: typeof parsed.note === 'string' ? parsed.note
+      : (parsed.turn_configured ? null : 'stun_only_turn_unproven'),
   });
 }
 
