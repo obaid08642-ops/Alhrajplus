@@ -24,6 +24,7 @@ import { playNotificationSound as rawPlayNotificationSound } from "@/lib/notific
 import "@/styles/chat.css";
 import { toast } from "sonner";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
+import { nextVoiceRate } from "@/lib/callQuality";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
 function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
@@ -199,6 +200,28 @@ function linkify(text) {
 
 
 /** Single message bubble — memoised so list updates don't rerender history. */
+// Voice-note player with WhatsApp-style 1x/1.5x/2x speed toggle.
+function VoiceNoteAudio({ src, testId }) {
+    const [rate, setRate] = useState(1);
+    const audioRef = useRef(null);
+    const cycle = () => {
+        const next = nextVoiceRate(rate);
+        setRate(next);
+        try { if (audioRef.current) audioRef.current.playbackRate = next; } catch (_) {}
+    };
+    return (
+        <span className="flex items-center gap-1 mt-1">
+            <audio controls ref={audioRef} src={src} className="max-w-full" data-testid={testId}
+                onPlay={(e) => { try { e.currentTarget.playbackRate = rate; } catch (_) {} }} />
+            <button type="button" onClick={cycle} data-testid={testId ? `${testId}-rate` : undefined}
+                aria-label={tr("سرعة تشغيل الرسالة الصوتية")}
+                className="text-xs font-bold px-1.5 py-0.5 rounded bg-black/10 hover:bg-black/20 shrink-0">
+                {rate === 1 ? "1x" : rate === 1.5 ? "1.5x" : "2x"}
+            </button>
+        </span>
+    );
+}
+
 const Bubble = (props) => {
     const m = cleanMessage(isObj(props) ? props.m : null);
     const mine = isObj(props) && props.mine === true;
@@ -342,7 +365,7 @@ const Bubble = (props) => {
                 <span className="italic opacity-70" data-testid="deleted-message">{tr("تم حذف هذه الرسالة")}</span>
             ) : (<>
             {m.image && <img src={m.image} alt="" loading="lazy" decoding="async" role="button" tabIndex={0} aria-label={tr("صورة")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => onImageClick && onImageClick(m.image)} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />}
-            {m.voice && <audio controls src={m.voice} className="max-w-full mt-1" />}
+            {m.voice && <VoiceNoteAudio src={m.voice} testId={`voice-${m.id}`} />}
             {m.location && !liveShare && (
                 <a href={`https://www.google.com/maps/search/?api=1&query=${m.location.lat},${m.location.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 underline">
                     <MapPin className="w-4 h-4" /> {tr("عرض الموقع")}
@@ -377,7 +400,7 @@ const Bubble = (props) => {
                 <img src={safeUrl(m.text.slice("📷 ".length).trim())} alt="" loading="lazy" decoding="async" role="button" tabIndex={0} aria-label={tr("صورة")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => onImageClick && onImageClick(safeUrl(m.text.slice("📷 ".length).trim()))} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />
             )}
             {m.text && /^🎙️\s+https?:\/\//.test(m.text) && !m.voice && safeUrl(m.text.slice("🎙️ ".length).trim()) && (
-                <audio controls src={safeUrl(m.text.slice("🎙️ ".length).trim())} className="max-w-full mt-1" />
+                <VoiceNoteAudio src={safeUrl(m.text.slice("🎙️ ".length).trim())} testId={`voice-legacy-${m.id}`} />
             )}
             {m.text && /^📍\s+https?:\/\//.test(m.text) && !m.location && safeUrl(m.text.slice("📍 ".length).trim()) && (
                 <a href={safeUrl(m.text.slice("📍 ".length).trim())} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 underline">

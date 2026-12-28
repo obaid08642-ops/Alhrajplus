@@ -6,6 +6,7 @@ import { setAudioModeAsync } from "expo-audio";
 import api from "../api";
 import VideoCallPanel from "./VideoCallPanel";
 import { useI18n } from "../I18nContext";
+import { applyBitrateCap } from "../callQuality";
 import {
   endNativeCall,
   markNativeCallConnected,
@@ -110,6 +111,7 @@ function classifyCallQuality(lossPct, jitterMs, rttMs) {
   if ((loss !== null && loss >= 3) || (jitter !== null && jitter >= 40) || (rtt !== null && rtt >= 300)) return "fair";
   return "good";
 }
+
 
 function signalPayload(type, to, convoId, callId, data = {}) {
   return { type, to, convo_id: convoId, call_id: callId, data };
@@ -423,7 +425,11 @@ export default function NativeVoiceCall({
           if (r.type === "candidate-pair" && r.state === "succeeded"
               && typeof r.currentRoundTripTime === "number") rtt = clampOf(r.currentRoundTripTime * 1000, 0, 100000);
         });
-        if (!cancelled) setQuality(classifyCallQuality(loss, jitter, rtt));
+        if (!cancelled) {
+          const q = classifyCallQuality(loss, jitter, rtt);
+          setQuality(q);
+          applyBitrateCap(peer, q);
+        }
       } catch (_) {}
     };
     sample();
