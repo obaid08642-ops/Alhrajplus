@@ -29,6 +29,7 @@ test('GET /api/auth/providers: all false when nothing is configured', async () =
     snapchat: false,
     email_otp: false,
     telegram_otp: false,
+    telegram_bot_username: null,
     password_optional: true,
   });
 });
