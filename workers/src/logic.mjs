@@ -321,8 +321,21 @@ export function authRequiredBody(action, returnTo) {
   });
 }
 
-export function healthBody(now = new Date()) {
-  // Same keys as legacy observability.health_payload (status/service/time).
+// Build identity for /health: the deploy step plants the merged-main
+// commit SHA as the plain var BUILD_SHA, so anyone can prove which code
+// is live instead of guessing from merge receipts (merged != live).
+// Only a hex git SHA (7-40 chars) is echoed; anything else (absent,
+// env-var-like garbage, oversized) reports 'unknown' honestly rather
+// than leaking or fabricating a version.
+export function sanitizeBuildSha(raw) {
+  if (typeof raw !== 'string') return 'unknown';
+  const v = raw.trim().toLowerCase();
+  return /^[0-9a-f]{7,40}$/.test(v) ? v : 'unknown';
+}
+
+export function healthBody(now = new Date(), buildSha = undefined) {
+  // Same keys as legacy observability.health_payload (status/service/time),
+  // plus build (see sanitizeBuildSha).
   // A junk/invalid clock falls back to real now instead of throwing on the
   // health endpoint or reporting a fabricated time string.
   const valid = now instanceof Date && Number.isFinite(now.getTime());
@@ -330,6 +343,7 @@ export function healthBody(now = new Date()) {
     status: 'ok',
     service: 'shaary-workers',
     time: (valid ? now : new Date()).toISOString(),
+    build: sanitizeBuildSha(buildSha),
   };
 }
 

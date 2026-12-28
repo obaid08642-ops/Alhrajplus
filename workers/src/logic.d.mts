@@ -72,10 +72,12 @@ export declare function authRequiredBody(
   action: string | null;
   return_to: string | null;
 };
-export declare function healthBody(now?: Date): {
+export declare function sanitizeBuildSha(raw: unknown): string;
+export declare function healthBody(now?: Date, buildSha?: unknown): {
   status: 'ok';
   service: 'shaary-workers';
   time: string;
+  build: string;
 };
 export declare function parseCountryCode(raw: unknown): string | null;
 export declare function clampLimit(raw: unknown, fallback?: number, max?: number): number;
