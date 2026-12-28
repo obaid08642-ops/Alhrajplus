@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, Modal, TextInput, ScrollView, StyleSheet, Alert, Linking, Image } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import api from "../api";
+import { uploadSignedUri } from "../signedUpload";
 import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
@@ -726,18 +727,20 @@ export function ApplyModalMobile(props) {
         if (size && size > 10 * 1024 * 1024) {
             throw new Error(tr("السيرة الذاتية أكبر من 10 ميجابايت"));
         }
-        const fd = new FormData();
-        fd.append("file", {
-            uri: strOf(safeGet(clean, "uri"), 2048),
-            name: strOf(safeGet(clean, "name"), 200) || "resume.pdf",
-            type: strOf(safeGet(clean, "mimeType"), 100)
-                || "application/pdf",
-        });
-        fd.append("folder", "resumes");
-        fd.append("resource_type", "raw");
-        const res = await reqOf("post", "/media/upload", fd,
-            { timeout: 120000 });
-        const out = recOf(safeGet(res, "data"));
+        const rawMime = strOf(safeGet(clean, "mimeType"), 100)
+            .toLowerCase();
+        const fileName = strOf(safeGet(clean, "name"), 200);
+        const mimeType = ["application/pdf", "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
+            .includes(rawMime) ? rawMime
+            : (/\.docx$/i.test(fileName)
+                ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                : /\.doc$/i.test(fileName) ? "application/msword"
+                : "application/pdf");
+        const out = recOf(await uploadSignedUri({
+            api, uri: strOf(safeGet(clean, "uri"), 2048),
+            kind: "document", scope: "listing", mimeType,
+        }));
         const uploadedUrl = urlOf(safeGet(out, "url"))
             || strOf(safeGet(out, "url"), 2048);
         if (!uploadedUrl) {

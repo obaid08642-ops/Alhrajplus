@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { useNavigate as rawUseNavigate, useSearchParams as rawUseSearchParams } from "react-router-dom";
 import { compressImageFile as rawCompressImageFile, captureVideoPoster as rawCaptureVideoPoster, validateVideo as rawValidateVideo } from "@/lib/mediaCompression";
 import api, { formatApiError as rawFormatApiError, API_BASE as RAW_API_BASE, tokenStore as rawTokenStore } from "@/lib/api";
+import { uploadSignedFile as rawUploadSignedFile } from "@/lib/signedUpload";
 import TaxonomyFields, { missingRequiredFields as rawMissingRequiredFields, visibleFields as rawVisibleFields } from "@/components/TaxonomyFields";
 import { trackEvent as rawTrackEvent } from "@/lib/analytics";
 import {
@@ -155,8 +156,8 @@ const API_BASE = safeUrl(RAW_API_BASE) || "";
 const tokenStore = { getAccess: () => { try { const v = rawTokenStore && typeof rawTokenStore.getAccess === "function" ? rawTokenStore.getAccess() : ""; return typeof v === "string" && v.length <= 4096 && !/\s/.test(v) ? v : ""; } catch (_) { return ""; } } };
 function formatApiError(detail) { try { const v = rawFormatApiError(typeof detail === "string" ? safeStr(detail, 500) : detail); return typeof v === "string" ? safeStr(v, 500) : ""; } catch (_) { return typeof detail === "string" ? safeStr(detail, 500) : ""; } }
 function trackEvent(event, props) { try { rawTrackEvent(safeKey(event), safePrimitives(props, 200)); } catch (_) {} }
-async function compressImageFile(file) { try { const r = await rawCompressImageFile(file); if (!isObj(r)) return { file: null, thumbFile: null, error: "bad" }; return { file: r.file && typeof r.file === "object" ? r.file : null, thumbFile: r.thumbFile && typeof r.thumbFile === "object" ? r.thumbFile : null, dhash: typeof r.dhash === "string" && /^[0-9a-f]{16}$/.test(r.dhash) ? r.dhash : null, error: safeStr(r.error, 200) }; } catch (_) { return { file: null, thumbFile: null, error: "bad" }; } }
-async function captureVideoPoster(file) { try { const r = await rawCaptureVideoPoster(file); if (!isObj(r)) return { posterFile: null, duration: null }; return { posterFile: r.posterFile && typeof r.posterFile === "object" ? r.posterFile : null, duration: safeNum(r.duration, 86400) }; } catch (_) { return { posterFile: null, duration: null }; } }
+async function compressImageFile(file) { try { const r = await rawCompressImageFile(file); if (!isObj(r)) return { file: null, thumbFile: null, error: "bad" }; return { file: r.file && typeof r.file === "object" ? r.file : null, thumbFile: r.thumbFile && typeof r.thumbFile === "object" ? r.thumbFile : null, width: safeInt(r.width, 12000) || null, height: safeInt(r.height, 12000) || null, dhash: typeof r.dhash === "string" && /^[0-9a-f]{16}$/.test(r.dhash) ? r.dhash : null, error: safeStr(r.error, 200) }; } catch (_) { return { file: null, thumbFile: null, error: "bad" }; } }
+async function captureVideoPoster(file) { try { const r = await rawCaptureVideoPoster(file); if (!isObj(r)) return { posterFile: null, duration: null }; return { posterFile: r.posterFile && typeof r.posterFile === "object" ? r.posterFile : null, duration: safeNum(r.duration, 86400), width: safeInt(r.width, 12000) || null, height: safeInt(r.height, 12000) || null }; } catch (_) { return { posterFile: null, duration: null }; } }
 function validateVideo(v) { try { const r = rawValidateVideo({ size: safeInt(isObj(v) ? v.size : 0, 200000000), duration: safeNum(isObj(v) ? v.duration : null, 86400) }); return { ok: isObj(r) && r.ok === true }; } catch (_) { return { ok: false }; } }
 function cleanFieldDefs(raw) { const out = []; let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) {} for (const f of arr.slice(0, 100)) { if (!isObj(f)) continue; const key = safeKey(f.key); if (!key) continue; const o = safeDeep(f) || {}; o.key = key; o.required = f.required === true; out.push(o); } return out; }
 function missingRequiredFields(cat, sub, cf, exclude) { try { return cleanFieldDefs(rawMissingRequiredFields(cleanCategory(cat), safeKey(sub), cleanCfForm(cf), Array.isArray(exclude) ? exclude.map(safeKey).filter(Boolean) : [])); } catch (_) { return []; } }
@@ -733,34 +734,17 @@ export default function PostListing() {
     const uploads = cleanUploads(rawUploads);
     const setUploads = (updater) => setRawUploads((prev) => cleanUploads(typeof updater === "function" ? updater(cleanUploads(prev)) : updater));
 
-    // Unified dual storage: one upload to our backend, which writes
-    // Cloudinary + R2 replicas (or overflows on quota) and returns
-    // the primary URL.  XHR keeps per-file progress.
-    const xhrUpload = (file, resourceType, onProgress, folder = "listings") =>
-        new Promise((resolve, reject) => {
-            if (!file || typeof file !== "object" || !(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0) || !API_BASE) { reject(new Error("upload_failed")); return; }
-            const safeType = ["image","video","raw"].includes(resourceType) ? resourceType : "raw";
-            const safeFolder = ["listings","listings-thumbs","listings-posters"].includes(folder) ? folder : "listings";
-            const fd = new FormData();
-            fd.append("file", file);
-            fd.append("folder", safeFolder);
-            fd.append("resource_type", safeType);
-            const xhr = new XMLHttpRequest();
-            xhr.open("POST", `${API_BASE}/media/upload`);
-            const token = tokenStore.getAccess();
-            if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-            xhr.upload.onprogress = (e) => { try { if (e.lengthComputable && e.total > 0 && typeof onProgress === "function") onProgress(Math.min(100, Math.max(0, Math.round((e.loaded / e.total) * 100)))); } catch (_) {} };
-            xhr.onload = () => {
-                try {
-                    const out = JSON.parse(xhr.responseText);
-                    const url = safeUrl(isObj(out) ? out.url : "");
-                    if (xhr.status >= 400 || !url) reject(new Error(safeStr(isObj(out) ? out.detail : "", 300) || "upload_failed"));
-                    else resolve({ url });
-                } catch (err) { reject(new Error("upload_failed")); }
-            };
-            xhr.onerror = () => reject(new Error("network"));
-            xhr.send(fd);
-        });
+    // Signed direct-to-R2 upload (intent -> presigned PUT ->
+    // complete): the Workers API refuses multipart bytes, so the
+    // browser PUTs straight to R2; progress comes from the PUT XHR
+    // inside uploadSignedFile. Thumbnail/poster rides the same
+    // intent as thumb_upload and returns as thumb_url.
+    const signedUpload = async (opts) => {
+        const out = await rawUploadSignedFile({ api, ...opts });
+        const url = safeUrl(isObj(out) ? out.url : "");
+        if (!url) throw new Error("upload_failed");
+        return { url, thumbUrl: safeUrl(isObj(out) ? out.thumb_url : "") };
+    };
 
     const uploadImage = async (file, onProgress, onThumb) => {
         if (!file || typeof file !== "object" || !(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0)) throw new Error(tr("تعذر قراءة الصورة، جرّب صورة أخرى"));
@@ -771,21 +755,18 @@ export default function PostListing() {
         // Pre-generated sizes keep us off Cloudflare Image
         // Transformations (per-unique-image cost) on free R2.
         // dhash (0044 perceptual fingerprint) is computed here
-        // and sent as body.dhash when this flow moves to the
-        // presigned intent/complete API; the legacy multipart
-        // endpoint computes its own server-side (trust_core).
-        const { file: compressed, thumbFile, error } =
+        // and sent as body.dhash on the presigned complete call.
+        const { file: compressed, thumbFile, width, height, dhash, error } =
             await compressImageFile(file);
         if (!compressed) {
             throw new Error(tr("تعذر قراءة الصورة، جرّب صورة أخرى"));
         }
-        const out = await xhrUpload(compressed, "image", onProgress);
-        if (thumbFile && onThumb) {
-            try {
-                const thumb = await xhrUpload(thumbFile, "image",
-                    () => {}, "listings-thumbs");
-                if (thumb.url && typeof onThumb === "function") onThumb(safeUrl(thumb.url));
-            } catch (_) { /* thumbnail is best-effort */ }
+        const out = await signedUpload({
+            file: compressed, kind: "image", scope: "listing",
+            thumbFile, width, height, dhash, onProgress,
+        });
+        if (out.thumbUrl && typeof onThumb === "function") {
+            try { onThumb(out.thumbUrl); } catch (_) { /* best-effort */ }
         }
         return out.url;
     };
@@ -795,16 +776,22 @@ export default function PostListing() {
         if (file.size > MAX_VIDEO_BYTES) throw new Error(tr("الفيديو أكبر من 60 ميجابايت"));
         // No client transcode: validate duration, capture a
         // compressed poster frame, upload the original as-is.
-        const { posterFile, duration } = await captureVideoPoster(file);
+        const { posterFile, duration, width, height } =
+            await captureVideoPoster(file);
         const check = validateVideo({ size: file.size, duration });
         if (!check.ok) throw new Error(tr("الفيديو أكبر من 60 ميجابايت"));
-        const out = await xhrUpload(file, "video", onProgress);
-        if (posterFile && onPoster) {
-            try {
-                const poster = await xhrUpload(posterFile, "image",
-                    () => {}, "listings-posters");
-                if (poster.url && typeof onPoster === "function") onPoster(safeUrl(poster.url));
-            } catch (_) { /* poster is best-effort */ }
+        const mimeType = ["video/mp4", "video/webm", "video/quicktime"]
+            .includes(file.type) ? file.type
+            : (/\.mov$/i.test(file.name || "") ? "video/quicktime"
+                : /\.webm$/i.test(file.name || "") ? "video/webm"
+                : "video/mp4");
+        const out = await signedUpload({
+            file, kind: "video", scope: "listing", mimeType,
+            thumbFile: posterFile, width, height,
+            durationMs: Math.round(duration * 1000), onProgress,
+        });
+        if (out.thumbUrl && typeof onPoster === "function") {
+            try { onPoster(out.thumbUrl); } catch (_) { /* best-effort */ }
         }
         return out.url;
     };
@@ -812,7 +799,10 @@ export default function PostListing() {
     const uploadModel3D = async (file, onProgress) => {
         if (!file || typeof file !== "object" || !(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0)) throw new Error(tr("ملف 3D أكبر من 80 ميجابايت"));
         if (file.size > MAX_MODEL_BYTES) throw new Error(tr("ملف 3D أكبر من 80 ميجابايت"));
-        const out = await xhrUpload(file, "raw", onProgress);
+        const out = await signedUpload({
+            file, kind: "document", scope: "listing",
+            mimeType: "model/gltf-binary", onProgress,
+        });
         return out.url;
     };
 

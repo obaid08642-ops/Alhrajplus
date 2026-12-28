@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
+import { uploadSignedFile } from "@/lib/signedUpload";
 import { applicationPageParams, applicationPageState } from "@/lib/cursorPaging";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n } from "@/contexts/I18nContext";
@@ -384,11 +385,17 @@ export function ApplyModal({ listing, onClose }) {
     const uploadCv = async (f) => {
         if (Number.isFinite(f?.size) && f.size > 10 * 1024 * 1024) throw new Error(tr("السيرة الذاتية أكبر من 10 ميجابايت"));
         if (!validCvFile(f)) throw new Error("");
-        const fd = new FormData();
-        fd.append("file", f);
-        fd.append("folder", "resumes");
-        fd.append("resource_type", "raw");
-        const { data: out } = await api.post("/media/upload", fd);
+        const mimeType = ["application/pdf", "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
+            .includes(safeText(f.type, 100).toLowerCase())
+            ? safeText(f.type, 100).toLowerCase()
+            : (/\.docx$/i.test(f.name || "")
+                ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                : /\.doc$/i.test(f.name || "") ? "application/msword"
+                : "application/pdf");
+        const out = await uploadSignedFile({
+            api, file: f, kind: "document", scope: "listing", mimeType,
+        });
         const url = safeUrl(isRecord(out) ? out.url : "", true);
         if (!url) throw new Error(tr("تعذر رفع السيرة الذاتية"));
         return url;

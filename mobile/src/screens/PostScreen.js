@@ -40,6 +40,7 @@ import {
 import { trackEvent } from "../analytics";
 import { validateAsset } from "../mediaCompression";
 import { resizeImageAsset } from "../mediaResize";
+import { uploadSignedUri } from "../signedUpload";
 import { createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
 import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
 import LocationPicker, { selectionIds, selectionPathLabel, selectionFromPath, fetchSelectionById, resolveLegacySelection } from "../components/LocationPicker";
@@ -702,7 +703,6 @@ export default function PostScreen({
     setMediaJobs(js => js.map(j => j.id === job.id ? { ...j, status: "uploading", error: "" } : j));
     try {
       const isVideo = job.kind === "video";
-      const fd = new FormData();
       const ext = (job.asset.uri.split(".").pop() || (isVideo ? "mp4" : "jpg")).toLowerCase();
       // Native compression (expo-image-manipulator, #397): listing
       // photos resize to 1600px WebP q0.8 + EXIF stripped on device,
@@ -711,23 +711,39 @@ export default function PostScreen({
       // claims compression happened.
       let uploadUri = job.asset.uri;
       let isWebp = false;
+      let thumbUri = null;
+      let width = job.asset.width || null;
+      let height = job.asset.height || null;
+      let thumbWidth = null;
+      let thumbHeight = null;
       if (!isVideo) {
         const resized = await resizeImageAsset(job.asset);
         if (resized.ok && resized.main?.uri) {
           uploadUri = resized.main.uri;
           isWebp = true;
+          width = resized.main.width || width;
+          height = resized.main.height || height;
+          if (resized.thumb?.uri) {
+            thumbUri = resized.thumb.uri;
+            thumbWidth = resized.thumb.width || null;
+            thumbHeight = resized.thumb.height || null;
+          }
         }
       }
-      fd.append("file", {
-        uri: uploadUri,
-        type: isVideo ? `video/${ext === "mov" ? "quicktime" : "mp4"}` : (isWebp ? "image/webp" : "image/jpeg"),
-        name: `${isVideo ? "vid" : "img"}_${Date.now()}.${isVideo ? ext : (isWebp ? "webp" : "jpg")}`,
+      // Signed direct-to-R2 upload (intent -> presigned PUT ->
+      // complete); the Workers API refuses multipart bytes.
+      const out = await uploadSignedUri({
+        api, uri: uploadUri,
+        kind: isVideo ? "video" : "image", scope: "listing",
+        mimeType: isVideo
+          ? (ext === "mov" ? "video/quicktime"
+            : ext === "webm" ? "video/webm" : "video/mp4")
+          : (isWebp ? "image/webp" : "image/jpeg"),
+        thumbUri, thumbMimeType: "image/webp",
+        width, height, thumbWidth, thumbHeight,
+        durationMs: isVideo && job.asset.duration
+          ? Math.round(job.asset.duration) : null,
       });
-      fd.append("folder", "listings");
-      fd.append("resource_type", isVideo ? "video" : "image");
-      // Unified dual storage (Cloudinary + R2 / quota overflow).
-      const { data: out } = await api.post("/media/upload", fd,
-        { timeout: 180000 });
       if (!out.url) throw new Error("upload_failed");
       funnel("posting_media_added");
       setForm(f => isVideo
@@ -828,12 +844,10 @@ export default function PostScreen({
     if (asset.size && asset.size > 80 * 1024 * 1024) { Alert.alert(t("خطأ"), t("ملف 3D أكبر من 80 ميجابايت")); return; }
     setUploadingModel(true);
     try {
-      const fd = new FormData();
-      fd.append("file", { uri: asset.uri, type: asset.mimeType || "model/gltf-binary", name: asset.name || `model_${Date.now()}.glb` });
-      fd.append("folder", "listings");
-      fd.append("resource_type", "raw");
-      const { data: out } = await api.post("/media/upload", fd,
-        { timeout: 300000 });
+      const out = await uploadSignedUri({
+        api, uri: asset.uri, kind: "document", scope: "listing",
+        mimeType: "model/gltf-binary",
+      });
       if (!out.url) throw new Error("upload_failed");
       setForm(f => ({ ...f, custom_fields: { ...f.custom_fields, model_3d_url: out.url } }));
     } catch (_) { Alert.alert(t("خطأ"), t("فشل رفع نموذج 3D")); }

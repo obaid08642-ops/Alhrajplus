@@ -76,6 +76,20 @@ const SCOPES = new Set(['listing', 'chat', 'avatar', 'story']);
 const STATUSES = new Set(['uploading', 'ready', 'failed', 'deleted']);
 const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+const AUDIO_MIMES = new Set(['audio/mp4', 'audio/mpeg', 'audio/webm']);
+const DOCUMENT_MIMES = new Set([
+  'application/pdf', 'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'model/gltf-binary',
+]);
+const KIND_MIMES: Record<string, Set<string>> = {
+  image: IMAGE_MIMES, video: VIDEO_MIMES,
+  audio: AUDIO_MIMES, document: DOCUMENT_MIMES,
+};
+const KIND_CAPS: Record<string, number> = {
+  image: MEDIA_CAPS.imageMaxBytes, video: MEDIA_CAPS.videoMaxBytes,
+  audio: MEDIA_CAPS.audioMaxBytes, document: MEDIA_CAPS.documentMaxBytes,
+};
 const MAX_TS = 4102444800000; // 2100-01-01 epoch ms
 
 const dbNotConfigured = (): Response => errorJson(503, 'db_not_configured', 'db_not_configured');
@@ -354,14 +368,14 @@ function validMediaRow(raw: unknown): MediaRow | null {
   if (typeof r.owner_id !== 'string' || !ID_RE.test(r.owner_id)) return null;
   if (!(r.listing_id === null ||
         (typeof r.listing_id === 'string' && ID_RE.test(r.listing_id)))) return null;
-  if (r.kind !== 'image' && r.kind !== 'video') return null;
+  if (typeof r.kind !== 'string' || !(r.kind in KIND_MIMES)) return null;
   if (typeof r.scope !== 'string' || !SCOPES.has(r.scope)) return null;
   const mainKey = parseMediaKey(r.r2_key, r.country_code);
   if (!mainKey || mainKey.role !== 'main' || mainKey.scope !== r.scope ||
       mainKey.owner_id !== r.owner_id || mainKey.media_id !== r.id) return null;
-  const mimes = r.kind === 'image' ? IMAGE_MIMES : VIDEO_MIMES;
+  const mimes = KIND_MIMES[r.kind];
   if (typeof r.mime_type !== 'string' || !mimes.has(r.mime_type)) return null;
-  const cap = r.kind === 'image' ? MEDIA_CAPS.imageMaxBytes : MEDIA_CAPS.videoMaxBytes;
+  const cap = KIND_CAPS[r.kind];
   if (!isInt(r.size_bytes, 1, cap)) return null;
   const thumbParts = [r.thumb_r2_key, r.thumb_mime_type, r.thumb_size_bytes];
   if (thumbParts.some((v) => v !== null)) {
@@ -375,6 +389,9 @@ function validMediaRow(raw: unknown): MediaRow | null {
   if (!(r.height === null || isInt(r.height, 1, MEDIA_CAPS.maxDim))) return null;
   if (r.kind === 'video') {
     if (!isInt(r.duration_ms, 1, MEDIA_CAPS.videoMaxDurationMs)) return null;
+  } else if (r.kind === 'audio') {
+    if (!(r.duration_ms === null
+      || isInt(r.duration_ms, 1, MEDIA_CAPS.audioMaxDurationMs))) return null;
   } else if (r.duration_ms !== null) return null;
   if (!isInt(r.sort_order, 0, 999)) return null;
   if (typeof r.status !== 'string' || !STATUSES.has(r.status)) return null;
@@ -407,13 +424,14 @@ function validPathId(segment: string): string | null {
 function intentCoercionError(body: Record<string, unknown>): Response | null {
   const exact = (v: unknown, set: Set<string>): boolean =>
     v === undefined || (typeof v === 'string' && set.has(v));
-  if (!exact(body.kind, new Set(['image', 'video']))) {
+  if (!exact(body.kind, new Set(['image', 'video', 'audio', 'document']))) {
     return errorJson(400, 'kind_unsupported', 'kind_unsupported', { field: 'kind' });
   }
   if (!exact(body.scope, SCOPES)) {
     return errorJson(400, 'scope_unsupported', 'scope_unsupported', { field: 'scope' });
   }
-  if (!exact(body.mime_type, new Set([...IMAGE_MIMES, ...VIDEO_MIMES]))) {
+  if (!exact(body.mime_type, new Set([
+    ...IMAGE_MIMES, ...VIDEO_MIMES, ...AUDIO_MIMES, ...DOCUMENT_MIMES]))) {
     return errorJson(400, 'type_unsupported', 'type_unsupported', { field: 'mime_type' });
   }
   for (const field of ['width', 'height', 'duration_ms', 'sort_order', 'idempotency_key']) {
@@ -858,6 +876,18 @@ function storageParity(env: Env, r2Configured: boolean): Record<string, unknown>
   }
   let primary = storageEnvText(env, 'MEDIA_PRIMARY_PROVIDER').toLowerCase();
   if (primary !== 'cloudinary' && primary !== 'r2') primary = 'cloudinary';
+  // Honesty gate: MEDIA_* may be preset to r2 in wrangler.toml before
+  // the owner plants the R2 S3 presign keys. Until R2 is actually
+  // configured the status must not claim it as primary/mode; it
+  // flips automatically once the keys land, no redeploy needed.
+  if (primary === 'r2' && !configured.r2) {
+    primary = configured.cloudinary ? 'cloudinary' : 'r2';
+  }
+  if ((mode === 'r2' && !configured.r2)
+      || (mode === 'dual' && configuredList.length !== 2)) {
+    mode = configuredList.length === 2 ? 'dual'
+      : (configuredList[0] ?? 'cloudinary');
+  }
   const dualRaw = storageEnvText(env, 'MEDIA_DUAL_FOLDERS') ||
     'listings,stories,avatars,ads';
   const dualFolders = [...new Set(dualRaw.split(',').map((f) => f.trim())
@@ -904,6 +934,9 @@ async function storageStatus(request: Request, env: Env, url: URL): Promise<Resp
       image_max_bytes: MEDIA_CAPS.imageMaxBytes,
       video_max_bytes: MEDIA_CAPS.videoMaxBytes,
       video_max_duration_ms: MEDIA_CAPS.videoMaxDurationMs,
+      audio_max_bytes: MEDIA_CAPS.audioMaxBytes,
+      audio_max_duration_ms: MEDIA_CAPS.audioMaxDurationMs,
+      document_max_bytes: MEDIA_CAPS.documentMaxBytes,
       thumb_max_bytes: MEDIA_CAPS.thumbMaxBytes,
     },
     ...storageParity(env, config.ok && publicBaseConfigured),

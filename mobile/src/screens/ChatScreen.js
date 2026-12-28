@@ -40,6 +40,7 @@ import { useCountry } from "../CountryContext";
 import { createScreenQueue, queueStorageKey } from "../chatQueueWiring";
 import { guestGate, createPendingAction } from "../guestGate";
 import { resizeImageAsset } from "../mediaResize";
+import { uploadSignedUri } from "../signedUpload";
 import { pickerOptions, validateAsset } from "../mediaCompression";
 import PriceDisplay, { priceLabel } from "../components/PriceDisplay";
 import { thumbUrl } from "../imageUrl";
@@ -1156,16 +1157,16 @@ function ChatThread({
       const uploadUri = resized.ok && resized.main?.uri ? resized.main.uri : asset.uri;
       const isWebp = resized.ok && resized.main?.uri;
       setUploading(true);
-      const fd = new FormData();
-      fd.append("file", {
-        uri: uploadUri,
-        type: isWebp ? "image/webp" : "image/jpeg",
-        name: `chat_${Date.now()}.${isWebp ? "webp" : "jpg"}`
+      const out = await uploadSignedUri({
+        api, uri: uploadUri, kind: "image", scope: "chat",
+        mimeType: isWebp ? "image/webp" : "image/jpeg",
+        thumbUri: resized.ok && resized.thumb?.uri ? resized.thumb.uri : null,
+        thumbMimeType: "image/webp",
+        width: resized.ok && resized.main?.width ? resized.main.width : asset.width,
+        height: resized.ok && resized.main?.height ? resized.main.height : asset.height,
+        thumbWidth: resized.ok && resized.thumb?.width ? resized.thumb.width : null,
+        thumbHeight: resized.ok && resized.thumb?.height ? resized.thumb.height : null,
       });
-      fd.append("folder", "chat");
-      fd.append("resource_type", "image");
-      const { data: out } = await api.post("/media/upload", fd,
-        { timeout: 120000 });
       if (out.url) {
         const {
           data
@@ -1267,16 +1268,10 @@ function ChatThread({
         } catch (_) {}
         if (!uri) return;
         setUploading(true);
-        const fd = new FormData();
-        fd.append("file", {
-          uri,
-          type: "audio/m4a",
-          name: `voice_${Date.now()}.m4a`
+        const out = await uploadSignedUri({
+          api, uri, kind: "audio", scope: "chat",
+          mimeType: "audio/mp4", durationMs: duration_ms || null,
         });
-        fd.append("folder", "chat");
-        fd.append("resource_type", "video");
-        const { data: out } = await api.post("/media/upload", fd,
-          { timeout: 120000 });
         if (out.url) {
           const {
             data
