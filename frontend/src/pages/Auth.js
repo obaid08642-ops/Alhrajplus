@@ -3,6 +3,7 @@ import { trackEvent as rawTrackEvent } from "@/lib/analytics";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, Mail, Lock, User, Phone, Globe, MapPin, ArrowLeft, Gift, TriangleAlert } from "lucide-react";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
+import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import rawApi, { API_BASE, formatApiError as rawFormatApiError } from "@/lib/api";
 import { markOAuthPending as rawMarkOAuthPending, storeOAuthBinder as rawStoreOAuthBinder } from "@/lib/oauthPending";
@@ -49,7 +50,19 @@ function useAuth() { let raw = null; try { raw = rawUseAuth(); } catch (_) { raw
 function useI18n() { let raw = null; try { raw = rawUseI18n(); } catch (_) { raw = null; } const rawT = get(raw, "t"); return { lang: safeStr(get(raw, "lang"), 16), setLang: (l) => { try { const f = get(raw, "setLang"); if (LANGS.includes(l) && typeof f === "function") f.call(raw, l); } catch (_) {} }, available: get(raw, "available"), isAutoLanguage: get(raw, "isAutoLanguage") === true, t: (k) => { const key = safeStr(k, 64); try { const r = typeof rawT === "function" ? rawT.call(raw, key) : ""; return typeof r === "string" && r ? safeStr(r, 500) : key; } catch (_) { return key; } }, tr }; }
 function useSafeNavigate() { const raw = useNavigate(); return (to) => { const dest = safeInternalPath(to) || "/"; try { if (typeof raw === "function") raw(dest); } catch (_) {} }; }
 function useSafeSearchParams() { const raw = useSearchParams(); let params = null; try { params = Array.isArray(raw) ? raw[0] : null; } catch (_) { params = null; } const safeParams = { get: (k) => { if (!["returnTo", "ref", "token"].includes(k)) return null; try { const f = get(params, "get"); const v = typeof f === "function" ? f.call(params, k) : null; return typeof v === "string" ? safeStr(v, k === "token" ? 4096 : k === "ref" ? 64 : 2048) : null; } catch (_) { return null; } } }; return [safeParams, () => {}]; }
-function cleanProviders(raw) { const out = { google: true, apple: true, x: true, snapchat: true }; if (!isObj(raw)) return { google: false, apple: false, x: false, snapchat: false }; for (const k of Object.keys(out)) { try { const v = raw[k]; out[k] = v === true || v === 1 || (typeof v === "string" && ["true","yes","1"].includes(v.trim().toLowerCase())); } catch (_) { out[k] = true; } } return out; }
+function cleanProviders(raw) { const out = { google: false, apple: false, x: false, snapchat: false }; if (!isObj(raw)) return { google: false, apple: false, x: false, snapchat: false }; for (const k of Object.keys(out)) { try { const v = raw[k]; out[k] = v === true || v === 1 || (typeof v === "string" && ["true","yes","1"].includes(v.trim().toLowerCase())); } catch (_) { out[k] = false; } } return out; }
+const SUPPORTED_COUNTRIES = ["EG", "SA", "AE", "KW", "QA", "BH", "OM"];
+const COUNTRY_DIAL = { EG: "+20", SA: "+966", AE: "+971", KW: "+965", QA: "+974", BH: "+973", OM: "+968" };
+const COUNTRY_PHONE_LEN = { EG: 10, SA: 9, AE: 9, KW: 8, QA: 8, BH: 8, OM: 8 };
+// The active browsing country (URL prefix / stored choice / IP detect
+// via CountryContext) is the signup default — an Egypt-context visitor
+// must not be defaulted to Saudi Arabia. "" while detection is pending.
+function useContextCountry() {
+    let raw = null;
+    try { raw = rawUseCountry(); } catch (_) { raw = null; }
+    const code = safeStr(get(raw, "country"), 8).trim().toUpperCase();
+    return SUPPORTED_COUNTRIES.includes(code) ? code : "";
+}
 function cleanCountries(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 300)) { try { if (!isObj(it)) continue; const code = safeStr(get(it, "code"), 8).trim().toUpperCase(); if (!/^[A-Z]{2}$/.test(code) || seen.has(code)) continue; seen.add(code); const pc = safeStr(get(it, "phone_code"), 8).trim(); const cities = [], cseen = new Set(); const rawCities = get(it, "cities"); if (Array.isArray(rawCities)) for (const ct of rawCities.slice(0, 500)) { try { const nm = safeStr(isObj(ct) ? get(ct, "name_ar") : ct, 100).trim(); if (nm && !cseen.has(nm)) { cseen.add(nm); cities.push({ name_ar: nm }); } } catch (_) {} } out.push({ code, phone_code: /^\+\d{1,5}$/.test(pc) ? pc : "", phone_length: clampPhoneLen(get(it, "phone_length")), cities, flag: safeStr(get(it, "flag"), 16), name_ar: safeStr(get(it, "name_ar"), 100) }); } catch (_) {} } return out; }
 function cleanFormState(raw) { const f = isObj(raw) ? raw : {}; const cc = safeStr(get(f, "country_code"), 8).trim().toUpperCase(); return { name: safeStr(get(f, "name"), 100), email: safeStr(get(f, "email"), 254), password: typeof get(f, "password") === "string" ? get(f, "password").slice(0, 1024) : "", phone: safeStr(get(f, "phone"), 32).replace(/\D/g, "").slice(0, 15), country_code: /^[A-Z]{2}$/.test(cc) ? cc : "SA", city: safeStr(get(f, "city"), 100), referral_code: safeRefInput(get(f, "referral_code")) }; }
 function storedIdOk(v, key) { return typeof v === "string" && v.length <= 160 && new RegExp("^" + key + "_[A-Za-z0-9_-]{8,140}$").test(v); }
@@ -118,14 +131,18 @@ function LangButton() {
 function SocialLoginButtons() {
     // Fetch which OAuth providers are configured on the backend so we can hide buttons
     // that would otherwise show a misleading "غير مُعد على الخادم" error.
-    const [providers, setProviders] = useState({ google: true, apple: true, x: true, snapchat: true });
+    // Fail closed: no social button renders until /auth/providers
+    // confirms it is configured. Starting all-true showed Apple (and
+    // others) while disabled on the server, and a failed fetch left
+    // them shown forever.
+    const [providers, setProviders] = useState({ google: false, apple: false, x: false, snapchat: false });
     // D8: which OAuth provider is starting — all buttons disable meanwhile.
     const [oauthBusy, setOauthBusy] = useState("");
     const oauthRef = useRef(false);
     const safeProviders = cleanProviders(providers);
     const safeOauthBusy = hasOwn(OAUTH_PATHS, oauthBusy) ? oauthBusy : "";
     useEffect(() => {
-        api.get("/auth/providers").then((res) => setProviders(cleanProviders(get(res, "data")))).catch(() => {});
+        api.get("/auth/providers").then((res) => setProviders(cleanProviders(get(res, "data")))).catch(() => setProviders({ google: false, apple: false, x: false, snapchat: false }));
     }, []);
 
     // Direct OAuth — no third-party auth proxy.
@@ -176,6 +193,7 @@ function SocialLoginButtons() {
         tr("تعذر بدء تسجيل الدخول بـ Snapchat. تأكد من إعدادات Snap Developer Portal."));
     const startApple = () => startOAuth("apple", "/auth/apple/start",
         tr("Apple Sign In غير مُعد على الخادم. تواصل مع الدعم."), tr("تعذر بدء تسجيل الدخول بـ Apple"));
+    if (!safeProviders.google && !safeProviders.apple && !safeProviders.x && !safeProviders.snapchat) return null;
     return (
         <div className="space-y-2">
             <div className="flex items-center gap-2 my-3">
@@ -280,7 +298,9 @@ export function LoginPage() {
     const [otpMode, setOtpMode] = useState(true);
     const [otpSent, setOtpSent] = useState(false);
     const [otpCode, setOtpCode] = useState("");
-    const [otpCountry, setOtpCountry] = useState("EG");
+    const contextCountry = useContextCountry();
+    const [otpCountry, setOtpCountry] = useState("");
+    const otpCountryTouchedRef = useRef(false);
     const submitRef = useRef(false);
     const safeEmailInput = safeStr(email, 254);
     const safePassword = typeof password === "string" ? password : "";
@@ -305,7 +325,7 @@ export function LoginPage() {
     const safeOtpSent = otpSent === true;
     const safeOtpCode = safeCode(otpCode);
     const OTP_COUNTRIES = ["EG", "SA", "AE", "KW", "QA", "BH", "OM"];
-    const safeOtpCountry = OTP_COUNTRIES.includes(otpCountry) ? otpCountry : "EG";
+    const safeOtpCountry = OTP_COUNTRIES.includes(otpCountry) ? otpCountry : (contextCountry || "EG");
     const requestOtp = async (e) => {
         prevent(e);
         if (submitRef.current) return;
@@ -359,7 +379,7 @@ export function LoginPage() {
                     <button type="button" onClick={() => { safeClearMfa(); setMfaCode(""); }} className="w-full text-xs text-[var(--text-muted)] font-arabic-body">{tr("العودة إلى تسجيل الدخول")}</button>
                 </form> : <>{safeOtpMode ? <form onSubmit={safeOtpSent ? submitOtp : requestOtp} className="space-y-3" data-testid="email-otp-form">
                     <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="otp-email" />
-                    <select aria-label={tr("الدولة")} data-testid="otp-country" value={safeOtpCountry} onChange={(e) => setOtpCountry(eventValue(e))} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary)]">
+                    <select aria-label={tr("الدولة")} data-testid="otp-country" value={safeOtpCountry} onChange={(e) => { otpCountryTouchedRef.current = true; setOtpCountry(eventValue(e)); }} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary)]">
                         <option value="EG">{tr("مصر")}</option>
                         <option value="SA">{tr("السعودية")}</option>
                         <option value="AE">{tr("الإمارات")}</option>
@@ -400,9 +420,21 @@ export function RegisterPage() {
     const [searchParams] = useSafeSearchParams();
     const refFromUrl = safeRef(searchParams.get("ref"));
     const returnTo = sanitizeReturnTo(searchParams.get("returnTo")) || "/";
+    const contextCountry = useContextCountry();
     const [form, setForm] = useState({
-        name: "", email: "", password: "", phone: "", country_code: "SA", city: "", referral_code: refFromUrl,
+        name: "", email: "", password: "", phone: "", country_code: contextCountry || "SA", city: "", referral_code: refFromUrl,
     });
+    const countryTouchedRef = useRef(false);
+    // Detection/URL country may resolve after first paint: adopt it as
+    // the signup default until the user picks a country themselves.
+    useEffect(() => {
+        if (!contextCountry || countryTouchedRef.current) return;
+        setForm((prev) => {
+            const cur = cleanFormState(prev);
+            if (cur.country_code === contextCountry) return prev;
+            return { ...cur, country_code: contextCountry, city: "" };
+        });
+    }, [contextCountry]);
     const [confirmPw, setConfirmPw] = useState("");
     const [countries, setCountries] = useState([]);
     const [err, setErr] = useState("");
@@ -420,7 +452,7 @@ export function RegisterPage() {
     useEffect(() => {
         api.get("/meta/countries")
             .then((res) => { const data = get(res, "data"); setCountries(cleanCountries(Array.isArray(data) ? data : get(data, "items"))); })
-            .catch(() => { setCountries([]); setErr(tr("تعذر تحميل الدول، يمكنك المتابعة بالدولة الافتراضية السعودية")); });
+            .catch(() => { setCountries([]); setErr(tr("تعذر تحميل الدول")); });
     }, [tr]);
 
     useEffect(() => {
@@ -441,11 +473,12 @@ export function RegisterPage() {
     const safeConfirmPw = typeof confirmPw === "string" ? confirmPw.slice(0, 1024) : "";
     const safeErr = safeStr(err, 500);
     const safeBusy = busy === true;
-    const cur = safeCountries.find((c) => c.code === safeForm.country_code) || { code: "SA", phone_code: "+966", phone_length: 9, cities: [], flag: "", name_ar: "" };
+    const cur = safeCountries.find((c) => c.code === safeForm.country_code) || { code: safeForm.country_code, phone_code: COUNTRY_DIAL[safeForm.country_code] || "", phone_length: COUNTRY_PHONE_LEN[safeForm.country_code] || 9, cities: [], flag: "", name_ar: "" };
     const updForm = (patch) => setForm((prev) => ({ ...cleanFormState(prev), ...patch }));
 
     const phoneHint = (() => {
         const map = {
+            EG: "يبدأ بـ 1، 10 أرقام",
             SA: "يبدأ بـ 5، 9 أرقام",
             AE: "يبدأ بـ 50/52/54/55/56/58، 9 أرقام",
             KW: "يبدأ بـ 5/6/9، 8 أرقام",
@@ -470,7 +503,7 @@ export function RegisterPage() {
         submitRef.current = true;
         setBusy(true);
         try {
-            const countryCode = safeCountries.some((c) => c.code === safeForm.country_code) ? safeForm.country_code : "SA";
+            const countryCode = (safeCountries.some((c) => c.code === safeForm.country_code) || SUPPORTED_COUNTRIES.includes(safeForm.country_code)) ? safeForm.country_code : (contextCountry || "SA");
             const chosen = safeCountries.find((c) => c.code === countryCode);
             const cityNames = chosen && Array.isArray(chosen.cities) ? chosen.cities.map((ct) => ct.name_ar) : [];
             const submitForm = { name: safeStr(safeForm.name, 100).trim(), email: safeStr(safeForm.email, 254).trim(), password: pw, phone: safeForm.phone.replace(/\D/g, "").slice(0, 15), country_code: countryCode, city: cityNames.includes(safeStr(safeForm.city, 100).trim()) ? safeStr(safeForm.city, 100).trim() : "", referral_code: safeRef(safeForm.referral_code) };
@@ -505,8 +538,8 @@ export function RegisterPage() {
 
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <Globe className="w-4 h-4 text-[var(--text-muted)]" />
-                        <select aria-label={tr("الدولة")} data-testid="reg-country" name="country" autoComplete="country" value={safeForm.country_code} onChange={(e) => { const v = eventValue(e); if (safeCountries.some((c) => c.code === v)) updForm({ country_code: v, city: "", phone: "" }); }} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
-                            {safeCountries.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.name_ar} ({c.phone_code})</option>)}
+                        <select aria-label={tr("الدولة")} data-testid="reg-country" name="country" autoComplete="country" value={safeForm.country_code} onChange={(e) => { const v = eventValue(e); if (safeCountries.some((c) => c.code === v) || SUPPORTED_COUNTRIES.includes(v)) { countryTouchedRef.current = true; updForm({ country_code: v, city: "", phone: "" }); } }} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
+                            {safeCountries.length ? safeCountries.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.name_ar} ({c.phone_code})</option>) : <option value={safeForm.country_code}>{safeForm.country_code} ({cur.phone_code})</option>}
                         </select>
                     </div>
 

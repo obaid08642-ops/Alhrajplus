@@ -63,6 +63,7 @@ export default function HomePage() {
     const user = (() => { try { const r = rawUseAuth(); return isObj(r) ? r.user ?? null : null; } catch (_) { return null; } })();
     const country = (() => { try { const r = rawUseCountry(); return isObj(r) ? safeCountry(r.country) : ""; } catch (_) { return ""; } })();
     const [categories, setCategories] = useState([]);
+    const [catsLoading, setCatsLoading] = useState(true);
     const [listings, setListings] = useState([]);
     const [loading, setLoading] = useState(true);
     const [layout, setLayout] = useState(() => { try { const st = safeStorage(); return st && st.getItem("hp_layout") === "wide" ? "wide" : "grid"; } catch { return "grid"; } });
@@ -94,8 +95,23 @@ export default function HomePage() {
 
     useEffect(() => { try { const st = safeStorage(); if (st) st.setItem("hp_layout", layout === "wide" ? "wide" : "grid"); } catch { /* blocked storage: layout just does not persist */ } }, [layout]);
 
-    // Initial load — categories + page 1 of listings
+    // Initial load — categories and page 1 of listings load
+    // INDEPENDENTLY. Coupling them in one Promise.all meant a slow or
+    // failing categories request left "nearby" on skeletons (and a
+    // failing listings request discarded good categories), so both
+    // sections looked empty/broken together.
     useEffect(() => {
+        let cancelled = false;
+        setCatsLoading(true);
+        api.get("/meta/categories", { params: lang ? { lang, view: "summary" } : { view: "summary" } })
+            .then((cats) => { if (!cancelled) setCategories(cleanCategories(cats && cats.data)); })
+            .catch(() => { if (!cancelled) setCategories([]); })
+            .finally(() => { if (!cancelled) setCatsLoading(false); });
+        return () => { cancelled = true; };
+    }, [lang, reloadKey]);
+
+    useEffect(() => {
+        let cancelled = false;
         const load = async () => {
             setLoading(true);
             setLoadError(false);
@@ -105,13 +121,8 @@ export default function HomePage() {
             try {
                 const params = { limit: LISTINGS_PAGE_LIMIT, page: 1 };
                 if (country) params.country_code = country;
-                const [cats, lists] = await Promise.all([
-                    api.get("/meta/categories", { params: lang ? { lang, view: "summary" } : { view: "summary" } }),
-                    api.get("/listings", { params })
-                ]);
-                // Misconfigured/offline backends can return an HTML fallback or an error object.
-                // Never let malformed categories crash the entire application tree.
-                setCategories(cleanCategories(cats && cats.data));
+                const lists = await api.get("/listings", { params });
+                if (cancelled) return;
                 const first = safeListingPage(lists && lists.data);
                 const items = first.items;
                 setListings(items);
@@ -138,11 +149,12 @@ export default function HomePage() {
             } catch (e) {
                 // A failed first load is a user-visible state with retry —
                 // never a silent empty feed, and never data in the console.
-                setLoadError(true);
-            } finally { setLoading(false); }
+                if (!cancelled) setLoadError(true);
+            } finally { if (!cancelled) setLoading(false); }
         };
         load();
-    }, [country, lang, reloadKey]);
+        return () => { cancelled = true; };
+    }, [country, reloadKey]);
 
     // Infinite scroll — fetches the next 20 when the sentinel scrolls into view
     const loadMore = useCallback(async () => {
@@ -194,7 +206,7 @@ export default function HomePage() {
         <div className="space-y-5 sm:space-y-8 pb-6">
             <Hero t={t} />
             <QuickActions />
-            <CategoriesStrip categories={safeCategories} t={t} pickName={pickName} expanded={safeShowAllCats} onToggle={() => setShowAllCats(!safeShowAllCats)} />
+            <CategoriesStrip categories={safeCategories} loading={catsLoading === true} t={t} pickName={pickName} expanded={safeShowAllCats} onToggle={() => setShowAllCats(!safeShowAllCats)} />
             <StoryStrip />
             <TrendingSection />
             <RecommendedSection />
@@ -267,7 +279,7 @@ function Hero({ t }) {
     );
 }
 
-function CategoriesStrip({ categories, t, pickName, expanded, onToggle }) {
+function CategoriesStrip({ categories, loading, t, pickName, expanded, onToggle }) {
     const safeCats = cleanCategories(categories);
     const safeExpanded = expanded === true;
     const safeT = (v) => { try { const r = typeof t === "function" ? t(v) : ""; return typeof r === "string" ? safeStr(r, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } };
@@ -275,6 +287,17 @@ function CategoriesStrip({ categories, t, pickName, expanded, onToggle }) {
     const safeToggle = () => { try { if (typeof onToggle === "function") onToggle(); } catch (_) {} };
     const visibleCount = safeExpanded ? Math.min(safeCats.length, 200) : 7;
     const visible = safeCats.slice(0, visibleCount);
+    if (loading === true && safeCats.length === 0) {
+        return (
+            <section className="max-w-7xl mx-auto px-3 sm:px-6" aria-busy="true" data-testid="categories-loading">
+                <div className="h-6 w-32 rounded-lg bg-[var(--surface-elevated)] animate-pulse mb-3"></div>
+                <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-7 gap-2 sm:gap-3">
+                    {Array.from({ length: 7 }).map((_, i) => <div key={i} className="h-20 rounded-2xl bg-[var(--surface-elevated)] animate-pulse"></div>)}
+                </div>
+            </section>
+        );
+    }
+    if (safeCats.length === 0) return null;
     return (
         <section className="max-w-7xl mx-auto px-3 sm:px-6">
             <div className="flex items-center justify-between mb-3">
