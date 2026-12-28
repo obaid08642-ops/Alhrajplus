@@ -389,10 +389,33 @@ export function createIceResolver(deps = {}) {
     }
   }
 
-  return { resolve };
+  // Guard status for admin ops proof (2026-12-29): reports the
+  // egress verdict WITHOUT minting credentials, so an admin can
+  // verify live that the cap is wired (account var + analytics
+  // token present, usage readable, limit set) without a call.
+  async function guardStatus(env) {
+    const verdict = await checkUsage(env);
+    const keyId = isRecord(env) ? env.TURN_KEY_ID : undefined;
+    const apiToken = isRecord(env) ? env.TURN_KEY_API_TOKEN : undefined;
+    return {
+      guard_state: verdict.state,
+      usage_bytes: verdict.usage_bytes,
+      limit_bytes: verdict.limit_bytes,
+      dynamic_configured: validKeyId(keyId) && validApiToken(apiToken),
+      account_id_set: validAccountId(
+        isRecord(env) ? env.CLOUDFLARE_ACCOUNT_ID : undefined),
+      analytics_token_set: validApiToken(
+        isRecord(env) ? env.TURN_ANALYTICS_API_TOKEN : undefined),
+    };
+  }
+
+  return { resolve, guardStatus };
 }
 
 const defaultResolver = createIceResolver();
 export function resolveIceServers(env) {
   return defaultResolver.resolve(env);
+}
+export function turnGuardStatus(env) {
+  return defaultResolver.guardStatus(env);
 }
