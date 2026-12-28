@@ -47,6 +47,11 @@ ENVIRONMENT = "production"
 # secret; until then the guard stays honestly inactive.
 CLOUDFLARE_ACCOUNT_ID = "3f4e43b5254754dd5c3210b3e0624035"
 DEFAULT_COUNTRY = "EG"
+# D1 read-replica sessions for anonymous public GETs (layer 4,
+# docs/d1-read-replica-2026-12-29.md): stays "off" until the owner
+# enables read replication on the shaary D1 database, then set "on"
+# and redeploy. Code fails open to the primary either way.
+D1_READ_REPLICA = "off"
 # Apple Team ID supplied by owner 2026-12-26 (public identifier, also
 # published inside the AASA file; not a secret). Bundle id is
 # com.harajplus.app from mobile/app.json — if the final name/bundle
