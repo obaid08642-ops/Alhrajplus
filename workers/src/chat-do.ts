@@ -49,7 +49,7 @@ import {
   type EngineEvent,
   type EngineResult,
 } from './chat-engine.ts';
-import { pushChatMessage } from './phase6-notifications.ts';
+import { pushChatMessage, pushIncomingCall } from './phase6-notifications.ts';
 import { DO_QUEUE_MAX_PENDING, WS_MESSAGE_MAX_BYTES } from './scale-guard.mjs';
 
 interface SocketEntry { socket: WebSocket; userId: string }
@@ -754,9 +754,27 @@ export class ChatDO extends SerializedRoom {
         }
         const create = asCreate(body.create, ctx.actorId);
         if ('invalid' in create) return badOp('create_invalid');
-        return startCall(ctx, {
+        const result = await startCall(ctx, {
           kind, clientCallId, listingId,
         }, create.spec);
+        // Ring closed/backgrounded devices too, not only open sockets.
+        // Deduped retries (200) never re-ring.
+        try {
+          const call = result?.body?.call as
+            { id?: unknown; callee_id?: unknown } | undefined;
+          if (result?.status === 201 && call) {
+            const callId = cleanId(call.id);
+            const calleeId = cleanId(call.callee_id);
+            if (callId && calleeId) {
+              await pushIncomingCall(this.env, ctx.db, {
+                callId, conversationId: ctx.conversationId,
+                callerId: ctx.actorId, calleeId,
+                country: ctx.country, kind,
+              });
+            }
+          }
+        } catch { /* ringing push is best-effort; WS event already sent */ }
+        return result;
       }
       case 'call_respond': {
         const callId = cleanId(body.call_id);

@@ -939,20 +939,47 @@ async function handleSearchConversation(
   }
   const q = normalizeArabic(rawQ).trim();
   if (!q) return errorJson(400, 'query_required', 'query_required');
-  const results = rowsOf(await actor.db.prepare(
-    'SELECT * FROM messages WHERE conversation_id = ? AND country_code = ? ' +
-    'AND deleted_for_all_at IS NULL AND body <> \'\' ' +
-    'AND NOT EXISTS (SELECT 1 FROM message_hidden h ' +
-    'WHERE h.message_id = messages.id AND h.user_id = ?) ' +
-    'ORDER BY seq DESC LIMIT 200',
-  ).bind(conversationId, actor.user.country_code, actor.user.id).all(), 200);
-  const hits = results
-    .filter((r) => messageRowOk(r, actor.user.country_code) &&
-      r.conversation_id === conversationId)
-    .filter((r) => normalizeArabic(r.body as string).includes(q))
-    .slice(0, 50)
-    .map((r) => messageView(r as unknown as MessageRow));
-  return jsonNoStore({ conversation_id: conversationId, query: q, messages: hits });
+  // Batched scan: Arabic-normalized matching happens in JS, so a plain
+  // SQL LIKE would miss normalized variants. Scan newest-first in
+  // 200-row batches until 50 hits or a 4,000-row ceiling (was: only the
+  // newest 200 messages were searchable at all). truncated=true tells
+  // the client older history exists beyond the ceiling.
+  const hits: Record<string, unknown>[] = [];
+  let scanned = 0;
+  let truncated = false;
+  let beforeSeq: number | null = null;
+  for (let batch = 0; batch < 20 && hits.length < 50; batch += 1) {
+    const results = rowsOf(await actor.db.prepare(
+      'SELECT * FROM messages WHERE conversation_id = ? AND country_code = ? ' +
+      'AND deleted_for_all_at IS NULL AND body <> \'\' ' +
+      (beforeSeq === null ? '' : 'AND seq < ? ') +
+      'AND NOT EXISTS (SELECT 1 FROM message_hidden h ' +
+      'WHERE h.message_id = messages.id AND h.user_id = ?) ' +
+      'ORDER BY seq DESC LIMIT 200',
+    ).bind(...(beforeSeq === null
+      ? [conversationId, actor.user.country_code, actor.user.id]
+      : [conversationId, actor.user.country_code, beforeSeq, actor.user.id]),
+    ).all(), 200);
+    if (results.length === 0) break;
+    scanned += results.length;
+    for (const r of results) {
+      if (messageRowOk(r, actor.user.country_code) &&
+          r.conversation_id === conversationId &&
+          normalizeArabic(r.body as string).includes(q)) {
+        hits.push(messageView(r as unknown as MessageRow));
+        if (hits.length >= 50) break;
+      }
+    }
+    const last = results[results.length - 1];
+    beforeSeq = typeof last?.seq === 'number' && Number.isFinite(last.seq)
+      ? last.seq : null;
+    if (results.length < 200 || beforeSeq === null) break;
+    if (batch === 19 && hits.length < 50) truncated = true;
+  }
+  return jsonNoStore({
+    conversation_id: conversationId, query: q, messages: hits,
+    scanned, truncated,
+  });
 }
 
 async function handleGuardian(request: Request, env: Env): Promise<Response> {
