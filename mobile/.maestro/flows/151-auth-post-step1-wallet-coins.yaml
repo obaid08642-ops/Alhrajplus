@@ -52,10 +52,12 @@ appId: com.harajplus.app
     direction: DOWN
     centerElement: true
     timeout: 60000
+# Format chips are story/auction entries (PostScreen.js
+# post-format-chips); post-quick-jobs/services never existed.
 - assertVisible:
-    id: "post-quick-jobs"
+    id: "post-entry-story"
 - assertVisible:
-    id: "post-quick-services"
+    id: "post-entry-auction"
 - scrollUntilVisible:
     element:
       id: "post-stage1-continue"

@@ -885,7 +885,7 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
         !epochMs(r.sort_at)) ||
       !rejected || rejected.some((r) => !isRow(r) || !cleanId(r.id) ||
         !cleanText(r.title, 500) ||
-        !cleanNullableText(r.moderation_reason, 200) ||
+        !cleanNullableText(r.moderation_reason, 500) ||
         !cleanNullableEpoch(r.moderated_at))) {
     return internalError();
   }
