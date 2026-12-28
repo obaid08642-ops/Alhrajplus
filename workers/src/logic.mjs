@@ -205,6 +205,12 @@ function present(v) {
 export function normalizeTelegramBotUsername(value) {
   if (typeof value !== 'string') return null;
   const name = value.trim().replace(/^@/, '');
+  // Security/ops (2026-12-28 live audit): a planted value that looks
+  // like an env-var name (e.g. TELE_BOT_TOKENOTP_BOT, seen live in
+  // /api/auth/providers) is a mis-plant, not a bot username. Reject
+  // it so resolution falls back to getMe derivation from the token
+  // instead of linking users to a nonexistent t.me handle.
+  if (/token|secret|password|api_?key/i.test(name)) return null;
   return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(name) && /bot$/i.test(name)
     ? name
     : null;

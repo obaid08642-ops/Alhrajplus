@@ -22,6 +22,10 @@ test('normalize: with/without @, must end in bot, 5-32 chars', () => {
   assert.equal(normalizeTelegramBotUsername('Shaary-Bot'), null); // hyphen
   assert.equal(normalizeTelegramBotUsername(''), null);
   assert.equal(normalizeTelegramBotUsername(null), null);
+  // Mis-planted env-var-like values seen live 2026-12-28 are rejected
+  // so getMe derivation can supply the real username.
+  assert.equal(normalizeTelegramBotUsername('TELE_BOT_TOKENOTP_BOT'), null);
+  assert.equal(normalizeTelegramBotUsername('my_secret_bot'), null);
   assert.equal(normalizeTelegramBotUsername(42), null);
 });
 
