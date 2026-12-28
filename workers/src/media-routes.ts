@@ -790,7 +790,7 @@ async function readMedia(request: Request, env: Env, url: URL, id: string): Prom
   if (!row || row.id !== id) return internalError();
   return json(
     { media: mediaView(envRecord(env), row) }, 200,
-    { 'cache-control': 'public, max-age=60, stale-while-revalidate=300',
+    { 'cache-control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600',
       'x-country-code': resolved.country },
   );
 }
@@ -1269,7 +1269,7 @@ async function ogListing(request: Request, env: Env, url: URL, listingId: string
     status: 302,
     headers: {
       location: target,
-      'cache-control': 'public, max-age=300, stale-while-revalidate=600',
+      'cache-control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=600, stale-if-error=3600',
       'x-country-code': resolved.country,
     },
   });

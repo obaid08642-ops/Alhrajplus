@@ -83,6 +83,10 @@ import {
   ACCESS_COOKIE, REFRESH_COOKIE, clearSessionCookies, cookieAuthAllowed,
   cookieValue, isWebClient, sessionCookies,
 } from './auth-cookies.mjs';
+import {
+  cacheTagsFor, isPrivateCachePath, localInvalidationKeys,
+  normalizeCacheKey, purgeTagsForMutation,
+} from './public-cache.mjs';
 
 // Per-isolate flood guard (scale audit 2026-12-22): blunts one source
 // before it burns D1 reads/writes. NOT a global quota -- see
@@ -310,15 +314,68 @@ function withSecurityHeaders(request: Request, env: Env, res: Response): Respons
   if (url_isHttps(request)) {
     headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
   }
+  // CDN cache safety (2026-12-28): with Workers Cache enabled in front
+  // of this Worker, the response returned here is exactly what the
+  // shared edge cache may store. Three router-level guarantees make
+  // that safe for every route, present and future:
+  // 1. No Cache-Control from the route = no-store. Heuristic freshness
+  //    must never shared-cache (or browser-cache) an unmarked body,
+  //    which is how private GETs used to leave this router.
+  // 2. A credentialed request (Authorization, or the session cookies)
+  //    never produces a storable public response: RFC 9111 lets shared
+  //    caches store public/s-maxage answers to authorized requests, so
+  //    a personalized variant must be downgraded here, centrally.
+  // 3. Public answers always Vary on the request headers that can
+  //    change the variant (Origin for CORS, language/country headers),
+  //    even when this request did not send them, and carry Cache-Tag
+  //    for mutation purge. Anonymous variants may still be served to
+  //    credentialed readers of public endpoints (no leak: the stored
+  //    body was generated anonymously); Bearer clients bypass anyway.
+  if (!headers.get('cache-control')) headers.set('cache-control', 'no-store');
+  const cookieHeader = headerGet(request, 'cookie') ?? '';
+  const credentialed = headerGet(request, 'authorization') !== null
+    || cookieValue(cookieHeader, ACCESS_COOKIE) !== null
+    || cookieValue(cookieHeader, REFRESH_COOKIE) !== null;
+  let isPublic = false;
+  try {
+    isPublic = res.status === 200
+      && cacheableResponse(res.status, headers) === true;
+  } catch { isPublic = false; }
+  if (isPublic && credentialed) {
+    headers.set('cache-control', 'private, no-store');
+    headers.delete('cache-tag');
+    isPublic = false;
+  }
+  if (isPublic) {
+    try {
+      const url = new URL(request.url);
+      if (isPrivateCachePath(url.pathname)) {
+        headers.set('cache-control', 'private, no-store');
+        headers.delete('cache-tag');
+        isPublic = false;
+      } else if (!headers.get('cache-tag')) {
+        const tags = cacheTagsFor(url.pathname, explicitCountry(url));
+        if (tags.length > 0) headers.set('cache-tag', tags.join(','));
+      }
+    } catch { /* unparseable URL: keep route headers, store nothing new */ }
+  }
   // Route/cache/coalesced CORS headers were stripped in copyHeaders;
   // only a validated allowed Origin earns them back, for THIS request.
   const origin = allowedOrigin(request, env);
   if (origin) {
     headers.set('access-control-allow-origin', origin);
     headers.set('access-control-allow-credentials', 'true');
+  }
+  if (isPublic || origin) {
     const vary = (headers.get('vary') ?? '').split(',')
       .map((v) => v.trim()).filter((v) => v && v !== '*');
-    if (!vary.some((v) => v.toLowerCase() === 'origin')) vary.push('Origin');
+    const wanted = isPublic
+      ? ['Origin', 'X-Shaary-Language', 'X-Country-Code'] : ['Origin'];
+    for (const name of wanted) {
+      if (!vary.some((v) => v.toLowerCase() === name.toLowerCase())) {
+        vary.push(name);
+      }
+    }
     headers.set('vary', vary.join(', '));
   }
   return rewrapResponse(res, headers);
@@ -356,8 +413,13 @@ function explicitCountry(url: URL): string | null {
 function varyIsShareable(headers: Headers): boolean {
   const vary = headers.get('vary');
   if (!vary) return true;
+  // The Cache-API key already folds country (URL param) and language
+  // (param or folded header) in, and credentialed requests never reach
+  // it, so these Vary names are satisfied by construction here. The
+  // front Workers Cache honors the same Vary per variant.
   return vary.split(',').map((v) => v.trim().toLowerCase())
-    .every((v) => v === 'origin' || v === 'accept-encoding');
+    .every((v) => v === 'origin' || v === 'accept-encoding'
+      || v === 'x-shaary-language' || v === 'x-country-code');
 }
 function shareableResponse(res: Response): boolean {
   try {
@@ -450,12 +512,22 @@ async function handleRequestChecked(
     const countryIndependent = url0.pathname === '/api/meta/countries'
       || url0.pathname === '/api/locations/countries';
     cacheable = method === 'GET' && rawUrl.length <= 4096
+      && !isPrivateCachePath(url0.pathname)
       && (countryIndependent || country !== null)
       && (countryIndependent || countryHeader === null
         || countryHeader.trim().toUpperCase() === country)
       && headerGet(request, 'range') === null
       && cacheableRequest(method, request.headers) === true;
   } catch { cacheable = false; }
+  // Canonical key: param order/tracking params/country case must not
+  // fragment the cache, and a header-only language folds into the key.
+  // Ambiguous shapes (duplicate params, lang param vs header conflict)
+  // return null and are never shared.
+  const cacheKey = cacheable
+    ? normalizeCacheKey(rawUrl, headerGet(request, 'x-shaary-language'))
+    : null;
+  if (cacheKey === null) cacheable = false;
+  const cacheKeyRequest = cacheKey ? new Request(cacheKey) : null;
   let cache: Cache | undefined;
   if (cacheable) {
     try {
@@ -464,9 +536,9 @@ async function handleRequestChecked(
           && typeof candidate.put === 'function') cache = candidate;
     } catch { cache = undefined; }
   }
-  if (cache) {
+  if (cache && cacheKeyRequest) {
     try {
-      const hit: unknown = await cache.match(request);
+      const hit: unknown = await cache.match(cacheKeyRequest);
       if (hit instanceof Response && shareableResponse(hit)) {
         const headers = copyHeaders(hit.headers,
           new Set([...DROP_RESPONSE_HEADERS, 'set-cookie', 'x-cache']));
@@ -480,9 +552,9 @@ async function handleRequestChecked(
   const acceptLanguage = headerGet(request, 'accept-language') ?? '';
   const accept = headerGet(request, 'accept') ?? '';
   const acceptEncoding = headerGet(request, 'accept-encoding') ?? '';
-  const coalesceKey = cache && acceptLanguage.length <= 512
+  const coalesceKey = cache && cacheKey && acceptLanguage.length <= 512
     && accept.length <= 512 && acceptEncoding.length <= 256
-    ? `${rawUrl}\n${acceptLanguage}\n${accept}\n${acceptEncoding}` : null;
+    ? `${cacheKey}\n${acceptLanguage}\n${accept}\n${acceptEncoding}` : null;
   if (coalesceKey) {
     const pending = inflightPublic.get(coalesceKey);
     if (pending) {
@@ -537,12 +609,12 @@ async function handleRequestChecked(
   } else {
     res = await handleRequestRouted(request, env);
   }
-  if (cache && shareableResponse(res)) {
+  if (cache && cacheKeyRequest && shareableResponse(res)) {
     try {
       const storedHeaders = copyHeaders(res.headers,
         new Set([...DROP_RESPONSE_HEADERS, 'set-cookie', 'x-cache']));
       const stored = rewrapResponse(res.clone(), storedHeaders);
-      const put = cache.put(request, stored);
+      const put = cache.put(cacheKeyRequest, stored);
       if (ctx && typeof safeGet(ctx, 'waitUntil') === 'function') {
         ctx.waitUntil(Promise.resolve(put).catch(() => undefined));
       } else {
@@ -552,6 +624,70 @@ async function handleRequestChecked(
     const headers = copyHeaders(res.headers, DROP_RESPONSE_HEADERS);
     headers.set('x-cache', 'MISS');
     return withSecurityHeaders(request, env, rewrapResponse(res, headers));
+  }
+  // Mutation invalidation: a successful listing/taxonomy write purges
+  // its Cache-Tags from the front Workers Cache (global, by tag) and
+  // deletes the nameable detail variants from this datacenter's Cache
+  // API. Best-effort and off the response path; the short listings TTL
+  // bounds whatever a purge cannot name (list/search variants in other
+  // datacenters' Cache API, untagged public reads).
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS'
+      && res.status >= 200 && res.status < 300) {
+    try {
+      let known: { country: string | null; id: string | null } = {
+        country: explicitCountry(url0), id: null,
+      };
+      if (purgeTagsForMutation(method, url0.pathname, known).length > 0) {
+        try {
+          const declared = Number(res.headers.get('content-length'));
+          const text = Number.isFinite(declared) && declared > 65536
+            ? '' : await res.clone().text();
+          if (text.length > 0 && text.length <= 65536) {
+            const data: unknown = JSON.parse(text);
+            if (isRecord(data)) {
+              const cc = safeGet(data, 'country_code') ?? safeGet(data, 'country');
+              const id = safeGet(data, 'id');
+              known = {
+                country: typeof cc === 'string' && /^[A-Z]{2}$/.test(cc)
+                  ? cc : known.country,
+                id: typeof id === 'string' ? id : null,
+              };
+            }
+          }
+        } catch { /* body shape unknown: purge the wider tag set */ }
+        const tags = purgeTagsForMutation(method, url0.pathname, known);
+        const listingTag = tags.find((t) => t.startsWith('listing-'));
+        const jobs: Array<Promise<unknown>> = [];
+        const purge = safeGet(safeGet(ctx, 'cache'), 'purge');
+        if (typeof purge === 'function') {
+          jobs.push(Promise.resolve(
+            (purge as (o: { tags: string[] }) => unknown)
+              .call(safeGet(ctx, 'cache'), { tags }),
+          ).catch(() => undefined));
+        }
+        if (listingTag) {
+          try {
+            const candidate = (globalThis as { caches?: CacheStorage })
+              .caches?.default;
+            if (candidate && typeof candidate.delete === 'function') {
+              for (const key of localInvalidationKeys(
+                url0.origin, listingTag.slice('listing-'.length))) {
+                jobs.push(Promise.resolve(candidate.delete(key))
+                  .catch(() => undefined));
+              }
+            }
+          } catch { /* local delete is best-effort */ }
+        }
+        if (jobs.length > 0) {
+          const all = Promise.all(jobs).then(() => undefined);
+          if (ctx && typeof safeGet(ctx, 'waitUntil') === 'function') {
+            ctx.waitUntil(all);
+          } else {
+            await all;
+          }
+        }
+      }
+    } catch { /* invalidation must never fail the mutation response */ }
   }
   return res;
 }

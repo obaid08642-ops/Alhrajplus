@@ -1,0 +1,18 @@
+// Type declarations for src/public-cache.mjs (public-read CDN policy).
+export declare const CACHE_TIERS: Readonly<{
+  listings: string;
+  taxonomy: string;
+  meta: string;
+}>;
+export declare const SUPPORTED_COUNTRIES: readonly string[];
+export declare function normalizeCacheKey(
+  rawUrl: string, languageHeader?: string | null,
+): string | null;
+export declare function isPrivateCachePath(pathname: string): boolean;
+export declare function cacheTagsFor(pathname: string, country?: string | null): string[];
+export declare function purgeTagsForMutation(
+  method: string,
+  pathname: string,
+  known?: { country?: string | null; id?: string | null } | null,
+): string[];
+export declare function localInvalidationKeys(origin: string, listingId: string): string[];

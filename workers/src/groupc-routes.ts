@@ -181,7 +181,7 @@ function resolveRequestCountry(request: Request, url: URL, env: Env): CountryRes
 
 function publicCacheHeaders(country: string, explicit: boolean): Record<string, string> {
   return explicit
-    ? { 'cache-control': 'public, max-age=60, stale-while-revalidate=300', 'x-country-code': country }
+    ? { 'cache-control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600', 'x-country-code': country }
     : { 'cache-control': 'private, max-age=60', 'x-country-code': country };
 }
 
@@ -1689,7 +1689,7 @@ async function metaCatalog(
     { ...payload, country_code: resolved.country },
     200,
     resolved.explicit
-      ? { 'cache-control': 'public, max-age=300, stale-while-revalidate=600', 'x-country-code': resolved.country }
+      ? { 'cache-control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=600, stale-if-error=3600', 'x-country-code': resolved.country }
       : { 'cache-control': 'private, max-age=300', 'x-country-code': resolved.country },
   );
 }
@@ -1703,7 +1703,7 @@ function metaBrandModel(
   if (brand === 'invalid') return errorJson(400, 'param_too_long', 'param_too_long');
   if (!brand) return errorJson(400, 'brand_required', 'brand_required');
   const headers = resolved.explicit
-    ? { 'cache-control': 'public, max-age=300, stale-while-revalidate=600', 'x-country-code': resolved.country }
+    ? { 'cache-control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=600, stale-if-error=3600', 'x-country-code': resolved.country }
     : { 'cache-control': 'private, max-age=300', 'x-country-code': resolved.country };
   if (kind === 'car-models') {
     return json({ brand, models: carModels(brand), country_code: resolved.country }, 200, headers);
@@ -1730,7 +1730,7 @@ function metaLifecycle(request: Request, env: Env, url: URL): Response {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   return json(lifecycleBody(resolved.country), 200, {
-    'cache-control': resolved.explicit ? 'public, max-age=60' : 'private, max-age=60',
+    'cache-control': resolved.explicit ? 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600' : 'private, max-age=60',
     'x-country-code': resolved.country,
   });
 }
@@ -1739,7 +1739,11 @@ function metaLegacyMap(request: Request, env: Env, url: URL): Response {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
   return json(legacyMapPayload(), 200, {
-    'cache-control': 'public, max-age=300, stale-while-revalidate=600',
+    // Body is country-independent but x-country-code is not: public
+    // only when the country is explicit in the URL (cache-key law).
+    'cache-control': resolved.explicit
+      ? 'public, max-age=300, s-maxage=300, stale-while-revalidate=600, stale-if-error=3600'
+      : 'private, max-age=300',
     'x-country-code': resolved.country,
   });
 }
