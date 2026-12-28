@@ -156,3 +156,127 @@ test('turn: sanitize drops credential-less TURN, keeps STUN, rejects junk', () =
   assert.deepEqual(sanitizeIceServers(null), { iceServers: [], turn_configured: false });
   assert.deepEqual(sanitizeIceServers('x'), { iceServers: [], turn_configured: false });
 });
+
+// --- Monthly egress guard (995 GB default) -------------------------------
+const GUARD_ENV = {
+  ...ENV,
+  CLOUDFLARE_ACCOUNT_ID: 'acct123',
+  TURN_ANALYTICS_API_TOKEN: 'analytics-tok',
+};
+const usageBody = (egressBytes) => ({
+  data: { viewer: { accounts: [{
+    callsTurnUsageAdaptiveGroups: [{ sum: { egressBytes } }],
+  }] } },
+});
+// Routes GraphQL analytics vs credential minting by URL.
+const guardFetch = (calls, egressBytes, analyticsStatus = 200) =>
+  async (url, init) => {
+    calls.push({ url, init });
+    if (url.includes('/graphql')) {
+      return {
+        ok: analyticsStatus >= 200 && analyticsStatus < 300,
+        status: analyticsStatus,
+        text: async () => JSON.stringify(usageBody(egressBytes)),
+      };
+    }
+    return { ok: true, status: 201, text: async () => JSON.stringify(CF_BODY) };
+  };
+
+test('turn guard: under 995GB mints, reports usage, caches verdict', async () => {
+  const calls = [];
+  let t = Date.UTC(2026, 11, 15, 12);
+  const r = createIceResolver({
+    fetchImpl: guardFetch(calls, 500_000_000_000), now: () => t,
+  });
+  const out = await r.resolve(GUARD_ENV);
+  assert.equal(out.source, 'cloudflare');
+  assert.equal(out.turn_usage_bytes, 500_000_000_000);
+  assert.equal(out.turn_limit_bytes, 995_000_000_000);
+  const gql = calls.filter((c) => c.url.includes('/graphql'));
+  assert.equal(gql.length, 1);
+  assert.equal(gql[0].init.headers.Authorization, 'Bearer analytics-tok');
+  const q = JSON.parse(gql[0].init.body).query;
+  assert.ok(q.includes('callsTurnUsageAdaptiveGroups'));
+  assert.ok(q.includes('accountTag: "acct123"'));
+  assert.ok(q.includes('date_geq: "2026-12-01"'));
+  assert.ok(q.includes('date_leq: "2026-12-15"'));
+  // Analytics token never reaches the client payload.
+  assert.ok(!JSON.stringify(out).includes('analytics-tok'));
+  t += 60_000;
+  await r.resolve(GUARD_ENV);
+  assert.equal(calls.filter((c) => c.url.includes('/graphql')).length, 1);
+});
+
+test('turn guard: at/over 995GB stops TURN (no mint, no static), STUN-only', async () => {
+  const calls = [];
+  const r = createIceResolver({
+    fetchImpl: guardFetch(calls, 995_000_000_000),
+    now: () => Date.UTC(2026, 11, 20),
+  });
+  const out = await r.resolve({
+    ...GUARD_ENV,
+    TURN_ICE_SERVERS_JSON:
+      '[{"urls":"turn:turn.example.com:3478","username":"u","credential":"c"}]',
+  });
+  assert.equal(out.turn_configured, false);
+  assert.equal(out.source, 'stun_only');
+  assert.equal(out.note, 'turn_monthly_limit_reached');
+  assert.equal(out.error, 'turn_monthly_limit_reached');
+  assert.deepEqual(out.iceServers, [{ urls: 'stun:stun.cloudflare.com:3478' }]);
+  assert.equal(calls.filter((c) => c.url.includes('rtc.live')).length, 0);
+});
+
+test('turn guard: analytics failure fails closed to STUN-only', async () => {
+  const calls = [];
+  const r = createIceResolver({
+    fetchImpl: guardFetch(calls, 0, 500),
+    now: () => Date.UTC(2026, 11, 20),
+  });
+  const out = await r.resolve(GUARD_ENV);
+  assert.equal(out.turn_configured, false);
+  assert.equal(out.note, 'turn_usage_guard_unavailable');
+  assert.equal(calls.filter((c) => c.url.includes('rtc.live')).length, 0);
+});
+
+test('turn guard: inactive without analytics vars; limit override + cycle day', async () => {
+  const calls = [];
+  const r = createIceResolver({
+    fetchImpl: guardFetch(calls, 999_000_000_000),
+    now: () => Date.UTC(2026, 11, 5),
+  });
+  // No guard vars: no GraphQL call, no cap (documented owner step).
+  const out = await r.resolve(ENV);
+  assert.equal(out.source, 'cloudflare');
+  assert.equal(out.turn_usage_bytes, null);
+  assert.equal(calls.filter((c) => c.url.includes('/graphql')).length, 0);
+  // Cycle starting on the 10th: Dec 5 belongs to the Nov 10 window;
+  // a 850GB override would already be exceeded at 999GB.
+  const r2 = createIceResolver({
+    fetchImpl: guardFetch(calls, 999_000_000_000),
+    now: () => Date.UTC(2026, 11, 5),
+  });
+  const out2 = await r2.resolve({
+    ...GUARD_ENV,
+    TURN_MONTHLY_EGRESS_LIMIT_GB: '850',
+    TURN_BILLING_CYCLE_START_DAY: '10',
+  });
+  assert.equal(out2.note, 'turn_monthly_limit_reached');
+  assert.equal(out2.turn_limit_bytes, 850_000_000_000);
+  const q = JSON.parse(
+    calls.filter((c) => c.url.includes('/graphql')).at(-1).init.body,
+  ).query;
+  assert.ok(q.includes('date_geq: "2026-11-10"'));
+});
+
+test('turn guard: near limit shortens credential TTL to 600s', async () => {
+  const calls = [];
+  const r = createIceResolver({
+    fetchImpl: guardFetch(calls, 980_000_000_000),
+    now: () => Date.UTC(2026, 11, 20),
+  });
+  const out = await r.resolve(GUARD_ENV);
+  assert.equal(out.source, 'cloudflare');
+  assert.equal(out.ttl_seconds, 600);
+  const mint = calls.find((c) => c.url.includes('rtc.live'));
+  assert.deepEqual(JSON.parse(mint.init.body), { ttl: 600 });
+});

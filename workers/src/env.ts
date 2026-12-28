@@ -110,8 +110,17 @@ export interface Env {
   // short-lived (ttl 3600s) ICE credentials from the long-lived TURN
   // key; static credentials expire (<=48h) and silently rot.
   TURN_KEY_ID?: string; // Cloudflare Realtime TURN key id (uid)
-  TURN_KEY_API_TOKEN?: string; // secret (TURN key secret, server-only)
+  TURN_KEY_API_TOKEN?: string; // secret: TURN key secret shown once at
+  // creation (server-only; NOT a Cloudflare account API token)
   TURN_ICE_SERVERS_JSON?: string; // secret, legacy fallback only
+  // Monthly TURN egress guard (turn.mjs): active only when BOTH are
+  // planted; at 995 GB/cycle (default) TURN stops, STUN-only remains.
+  CLOUDFLARE_ACCOUNT_ID?: string; // plain var, account id (not secret)
+  TURN_ANALYTICS_API_TOKEN?: string; // secret: Cloudflare API token
+  // with Account Analytics Read only (reads TURN egressBytes)
+  TURN_MONTHLY_EGRESS_LIMIT_GB?: string; // plain var; default '995',
+  // '0' disables the guard (no cap, Cloudflare bills past 1,000 GB)
+  TURN_BILLING_CYCLE_START_DAY?: string; // plain var 1-28, default '1'
   // Phase 5 coins/trust/admin/ops.
   CRON_SECRET?: string; // secret
   AI_USAGE_PRICES_JSON?: string;
