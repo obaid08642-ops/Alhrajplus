@@ -37,6 +37,20 @@ export declare function createIceResolver(deps?: {
   now?: () => number;
 }): {
   resolve: (env: unknown) => Promise<IceResolution>;
+  guardStatus: (env: unknown) => Promise<TurnGuardStatus>;
 };
+
+export interface TurnGuardStatus {
+  guard_state: 'inactive' | 'ok' | 'exceeded' | 'unavailable';
+  usage_bytes: number | null;
+  limit_bytes: number | null;
+  dynamic_configured: boolean;
+  account_id_set: boolean;
+  analytics_token_set: boolean;
+}
+
+export declare function turnGuardStatus(
+  env: unknown,
+): Promise<TurnGuardStatus>;
 
 export declare function resolveIceServers(env: unknown): Promise<IceResolution>;

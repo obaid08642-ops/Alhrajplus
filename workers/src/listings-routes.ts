@@ -81,6 +81,7 @@ import {
   parseAiModerationResult,
 } from './ai-moderation.mjs';
 import { resolveAiProviderKey } from './ai-provider.mjs';
+import { autoApproveDecision } from './auto-approve.mjs';
 
 export interface UserRow {
   id: string;
@@ -2687,6 +2688,65 @@ export async function aiModerateListing(
   return out;
 }
 
+// Auto-approve (2026-12-29): activate a pending_review listing
+// immediately only when autoApproveDecision says every existing
+// signal is clean (env on + risk low + zero flags + AI pass ran
+// clean). Mirrors moderator approve side effects exactly
+// (published/expires/sort stamps, publish coins, IndexNow,
+// saved-search dispatch) so an auto-approved listing is
+// indistinguishable from a human-approved one, except the
+// auto_approved flag records how it activated. The UPDATE is
+// status-guarded: a concurrent moderator decision always wins.
+// Best-effort: any failure leaves the listing pending_review.
+export async function maybeAutoApprove(
+  env: Env, db: D1Database,
+  input: { id: string; country: string; sellerId: string;
+    status: string; riskLevel: string | null;
+    flagsJson: string | null;
+    ai: { status: string; score: number | null } },
+): Promise<boolean> {
+  try {
+    const flags = input.flagsJson === null
+      ? [] : sanitizeModerationFlags(input.flagsJson);
+    const decision = autoApproveDecision({
+      envValue: (env as unknown as Record<string, unknown>)
+        .LISTING_AUTO_APPROVE,
+      status: input.status,
+      riskLevel: input.riskLevel,
+      flags: flags ?? ['corrupt_flags'],
+      aiStatus: input.ai?.status,
+      aiScore: input.ai?.score,
+    });
+    if (!decision.approve) return false;
+    const now = Date.now();
+    const flagsJson = JSON.stringify(mergeModerationFlags(
+      input.flagsJson, ['auto_approved']));
+    const updated = await db.prepare(
+      "UPDATE listings SET status = 'active', " +
+      'moderation_reason = NULL, moderated_at = ?, ' +
+      'moderated_by = NULL, ' +
+      'published_at = COALESCE(published_at, ?), ' +
+      'expires_at = ?, sort_at = ?, ' +
+      'moderation_flags_json = ?, ' +
+      'version = version + 1, updated_at = ? ' +
+      "WHERE id = ? AND country_code = ? AND seller_id = ? " +
+      "AND status = 'pending_review' AND deleted_at IS NULL",
+    ).bind(now, now,
+      finiteNum(nextExpiryMs(now)) ?? now + 86400000, now,
+      flagsJson, now, input.id, input.country, input.sellerId)
+      .run();
+    if (changesOf(updated) <= 0) return false;
+    const row = await loadListing(db, input.id);
+    if (row) {
+      await publishCoinHook(env, db, input.sellerId,
+        input.country, input.id);
+      await indexNowHook(env, db, input.country, row);
+      await dispatchIfActive(env, db, row);
+    }
+    return true;
+  } catch { return false; }
+}
+
 async function createListing(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(request, env, 'publish', '/api/listings');
   if (!isActor(actor)) return actor.error;
@@ -2846,9 +2906,14 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       flagsJson: createDecision.flagsJson, priorFlagsJson: null,
     });
   }
-  await aiModerateListing(env, actor.db, {
+  const aiCreate = await aiModerateListing(env, actor.db, {
     country, listingId: id, title: value.title ?? '',
     description: value.description ?? '',
+  });
+  await maybeAutoApprove(env, actor.db, {
+    id, country, sellerId: actor.user.id, status,
+    riskLevel: riskFields.level,
+    flagsJson: createDecision.flagsJson, ai: aiCreate,
   });
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
@@ -3057,16 +3122,31 @@ async function editListing(
       priorFlagsJson,
     });
   }
-  await aiModerateListing(env, actor.db, {
+  const aiEdit = await aiModerateListing(env, actor.db, {
     country: existing.country_code, listingId: id, title,
     description,
   });
+  const autoApproved = !['rejected', 'hidden']
+    .includes(existing.status) && await maybeAutoApprove(
+    env, actor.db, {
+      id, country: existing.country_code,
+      sellerId: actor.user.id, status,
+      riskLevel: riskFields.level,
+      flagsJson: editDecision.flagsJson, ai: aiEdit,
+    });
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
-  if (status === 'active') {
+  if (autoApproved || status === 'active' ||
+      existing.status === 'active') {
+    // Became/stayed public, OR was public and this edit held it for
+    // re-moderation: either way the canonical URL changed visibility
+    // and IndexNow must recrawl it (stale-index removal).
     await indexNowHook(env, actor.db, existing.country_code, row);
+  }
+  if (status === 'active' && !autoApproved) {
     // Edit-reactivation / stayed-active with no stamp yet: the
     // stamp guard makes this a no-op once dispatched.
+    // (Auto-approve already dispatched inside maybeAutoApprove.)
     await dispatchIfActive(env, actor.db, row);
   }
   return jsonNoStore({ ...publicListing(row),
@@ -3197,9 +3277,9 @@ async function ownerAction(
     await dispatchIfActive(env, actor.db, row);
     return jsonNoStore({ ...publicListing(row), coins_awarded: coins.awarded });
   }
-  // Renew/resume back to active and sold/hidden removals also move the
+  // Renew/resume back to active and sold/paused removals also move the
   // sitemap; notify IndexNow so Bing/Yandex recrawl the canonical URL.
-  if (to === 'active' || action === 'mark-sold' || action === 'hide') {
+  if (to === 'active' || action === 'mark-sold' || action === 'pause') {
     await indexNowHook(env, actor.db, existing.country_code, row);
   }
   if (to === 'active') {
@@ -3286,6 +3366,9 @@ async function moderateListing(
     await dispatchIfActive(env, actor.db, updated);
     return jsonNoStore({ ...publicListing(updated), coins_awarded: coins.awarded });
   }
+  // Hide/reject removes (or keeps removed) a possibly-indexed URL:
+  // ping so Bing/Yandex recrawl and drop the stale listing page.
+  await indexNowHook(env, actor.db, row.country_code, updated);
   return jsonNoStore(publicListing(updated));
 }
 

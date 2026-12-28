@@ -47,6 +47,11 @@ ENVIRONMENT = "production"
 # secret; until then the guard stays honestly inactive.
 CLOUDFLARE_ACCOUNT_ID = "3f4e43b5254754dd5c3210b3e0624035"
 DEFAULT_COUNTRY = "EG"
+# Auto-approve (2026-12-29): clean low-risk + AI-clean listings
+# activate instantly instead of waiting for a moderator queue
+# that is unstaffed at launch. Any other value = manual review.
+# See src/auto-approve.mjs for the exact fail-closed conditions.
+LISTING_AUTO_APPROVE = "on"
 # D1 read-replica sessions for anonymous public GETs (layer 4,
 # docs/d1-read-replica-2026-12-29.md): stays "off" until the owner
 # enables read replication on the shaary D1 database, then set "on"
@@ -177,3 +182,59 @@ crons = ["* * * * *", "0 * * * *", "0 3 * * *"]
 # Observability on the free tier; keep logs sampled, no PII in log lines.
 [observability]
 enabled = true
+
+# ---------------------------------------------------------------------------
+# Staging environment (created live 2026-12-29, slice A): fully
+# separate D1/KV/R2/queues so seller proof, load tiers and restore
+# drills never touch production data. Deploy with:
+#   wrangler deploy --env staging
+# Secrets are per-script: plant staging-only SESSION_SIGNING_KEY /
+# CRON_SECRET / ADMIN_* on shaary-api-staging; NEVER copy production
+# provider secrets (Resend/social/TURN) into staging. Runbook:
+# docs/staging-backup-restore-2026-12-29.md
+[env.staging]
+name = "shaary-api-staging"
+workers_dev = true
+routes = []
+[env.staging.vars]
+ENVIRONMENT = "staging"
+DEFAULT_COUNTRY = "EG"
+LISTING_AUTO_APPROVE = "on"
+CLOUDFLARE_ACCOUNT_ID = "3f4e43b5254754dd5c3210b3e0624035"
+PUBLIC_SITE_URL = "https://shaary-api-staging.shaary.workers.dev"
+CORS_ORIGINS = "https://shaary-api-staging.shaary.workers.dev"
+R2_BUCKET = "shaary-media-staging"
+MEDIA_PRIMARY_PROVIDER = "r2"
+MEDIA_STORAGE_MODE = "r2"
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "shaary-staging"
+database_id = "d969fae0-cacf-4140-8ecb-27739e6492b3"
+migrations_dir = "migrations"
+[[env.staging.kv_namespaces]]
+binding = "CACHE"
+id = "9d358507666247c4ba7f975aff44750f"
+[[env.staging.queues.producers]]
+binding = "JOBS"
+queue = "shaary-jobs-staging"
+[[env.staging.queues.consumers]]
+queue = "shaary-jobs-staging"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 5
+dead_letter_queue = "shaary-jobs-staging-dlq"
+[[env.staging.r2_buckets]]
+binding = "MEDIA"
+bucket_name = "shaary-media-staging"
+[[env.staging.durable_objects.bindings]]
+name = "CHAT_DO"
+class_name = "ChatDO"
+[[env.staging.durable_objects.bindings]]
+name = "AUCTION_DO"
+class_name = "AuctionDO"
+[[env.staging.migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatDO"]
+[[env.staging.migrations]]
+tag = "v2"
+new_sqlite_classes = ["AuctionDO"]
