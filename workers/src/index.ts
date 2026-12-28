@@ -37,7 +37,7 @@
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
 import { classifyGuestGate } from './auth.mjs';
-import { handleOtpRequest, handleOtpVerify, authenticateRequest } from './auth-routes.ts';
+import { handleOtpRequest, handleOtpVerify, handleTelegramWebhook, authenticateRequest } from './auth-routes.ts';
 import { providerFlags, authRequiredBody, healthBody } from './logic.mjs';
 import { handlePhase1Request } from './phase1-routes.ts';
 import {
@@ -860,6 +860,11 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
       telegram_otp: safeGet(flags, 'telegram_otp') === true,
       password_optional: safeGet(flags, 'password_optional') === true,
     });
+  }
+
+  if (pathname === '/api/telegram/webhook') {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    return dispatchRequired(() => handleTelegramWebhook(request, env));
   }
 
   if (pathname === '/api/auth/otp/request' || pathname === '/api/auth/otp/verify') {

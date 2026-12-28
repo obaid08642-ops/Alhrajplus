@@ -57,7 +57,9 @@ export interface Env {
   EMAIL_OTP_FROM?: string;
   RESEND_API_KEY?: string;
   EMAIL_API_KEY?: string;
-  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_BOT_TOKEN?: string; // secret
+  TELEGRAM_BOT_USERNAME?: string; // public, no @ (bot-first OTP link)
+  TELEGRAM_WEBHOOK_SECRET?: string; // secret, setWebhook secret_token
   SESSION_SIGNING_KEY?: string;
   DEMAND_SIGNAL_SALT?: string; // secret; falls back to SESSION_SIGNING_KEY
   R2_ACCESS_KEY_ID?: string;

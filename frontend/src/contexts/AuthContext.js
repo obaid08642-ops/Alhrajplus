@@ -229,6 +229,46 @@ export function AuthProvider({ children }) {
         if (!isRecord(data)) throw new Error("invalid_auth_response");
         return applyAuthData(data, gen);
     }), []); // eslint-disable-line react-hooks/exhaustive-deps
+    // Email OTP is the primary sign-in while password auth is
+    // otp_only on the Worker (password routes answer 503). Request
+    // mints no session; verify returns the same session shape as
+    // login (including a possible MFA challenge) and auto-creates
+    // the account for a first-time email in the chosen country.
+    const requestEmailOtp = useCallback(async (email, country) => {
+        const cleanEmail = safeEmail(email);
+        if (!cleanEmail) throw new Error("invalid_email");
+        const cc = typeof country === "string" && /^[A-Z]{2}$/.test(country)
+            ? country : "EG";
+        const { data } = await api.post("/auth/otp/request", {
+            channel: "email", identifier: cleanEmail, country: cc,
+            purpose: "login",
+        });
+        if (!isRecord(data) || safeGet(data, "ok") !== true) {
+            throw new Error("invalid_otp_response");
+        }
+        return data;
+    }, []);
+    const verifyEmailOtp = useCallback((email, code, country) => runAuth(async (gen) => {
+        const cleanEmail = safeEmail(email);
+        const cleanCode = safeCode(code);
+        if (!cleanEmail || !cleanCode) throw new Error("invalid_otp_code");
+        const cc = typeof country === "string" && /^[A-Z]{2}$/.test(country)
+            ? country : "EG";
+        const { data } = await api.post("/auth/otp/verify", {
+            channel: "email", identifier: cleanEmail, code: cleanCode,
+            country: cc, purpose: "login", platform: "web",
+        });
+        if (!isRecord(data)) throw new Error("invalid_auth_response");
+        const mfaFlag = safeGet(data, "mfa_required");
+        if (mfaFlag === true || mfaFlag === 1 || mfaFlag === "true" || mfaFlag === "1") {
+            const id = safeChallengeId(safeGet(data, "challenge_id"));
+            if (id === null) throw new Error("invalid_mfa_challenge");
+            const challenge = { id, expiresIn: safeExpiresIn(safeGet(data, "expires_in")) };
+            if (gen === genRef.current && mountedRef.current) setChallenge(challenge);
+            return { mfaRequired: true, challenge };
+        }
+        return applyAuthData(data, gen);
+    }), []); // eslint-disable-line react-hooks/exhaustive-deps
     const register = useCallback((payload) => runAuth(async (gen) => {
         const isForm = typeof FormData !== "undefined" && payload instanceof FormData;
         const body = isForm ? payload : (sanitizeRecord(payload) || {});
@@ -281,9 +321,9 @@ export function AuthProvider({ children }) {
     // Memoized value: a fresh object every render re-renders every
     // consumer of the auth context on any provider render.
     const value = useMemo(() => ({
-        user, loading, login, register, logout, updateUser, refresh: fetchMe,
+        user, loading, login, register, requestEmailOtp, verifyEmailOtp, logout, updateUser, refresh: fetchMe,
         formatApiError, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge,
-    }), [user, loading, login, register, logout, updateUser, fetchMe,
+    }), [user, loading, login, register, requestEmailOtp, verifyEmailOtp, logout, updateUser, fetchMe,
         mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge]);
 
     return (
@@ -296,6 +336,7 @@ export function AuthProvider({ children }) {
 const AUTH_FALLBACK = {
     user: false, loading: false,
     login: async () => false, register: async () => false,
+    requestEmailOtp: async () => false, verifyEmailOtp: async () => false,
     logout: async () => {}, updateUser: () => {},
     refresh: async () => false, formatApiError,
     mfaChallenge: null, verifyMfa: async () => false,
@@ -308,7 +349,7 @@ export const useAuth = () => {
     const ctx = useContext(AuthCtx);
     try {
         if (!ctx || typeof ctx !== "object" || Array.isArray(ctx)) return AUTH_FALLBACK;
-        const fns = ["login", "register", "logout", "updateUser", "refresh",
+        const fns = ["login", "register", "requestEmailOtp", "verifyEmailOtp", "logout", "updateUser", "refresh",
             "verifyMfa", "startMfaChallenge", "clearMfaChallenge"];
         const userOk = ctx.user === false || ctx.user === null || isRecord(ctx.user);
         if (userOk && typeof ctx.loading === "boolean"
