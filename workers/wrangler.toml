@@ -38,6 +38,12 @@ CORS_ORIGINS = "https://shaary.net,https://www.shaary.net"
 # R2 media naming (bucket shaary-media live since 2026-12-27).
 R2_BUCKET = "shaary-media"
 R2_PUBLIC_BASE_URL = "https://media.shaary.net"
+# R2 is the primary media store; Cloudinary is transitional (legacy
+# objects only). Safe to preset before the R2 S3 presign secrets
+# (R2_ACCOUNT_ID/R2_ACCESS_KEY_ID/R2_SECRET_ACCESS_KEY) are planted:
+# storage/status honesty-gates the claim until presign is configured.
+MEDIA_PRIMARY_PROVIDER = "r2"
+MEDIA_STORAGE_MODE = "r2"
 # IndexNow key is owner-generated and set as a secret, never committed:
 #   wrangler secret put INDEXNOW_KEY
 # Until then publish events queue as 'unconfigured' and drain later.

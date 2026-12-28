@@ -19,6 +19,7 @@ import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
 import { createScreenQueue as rawCreateScreenQueue } from "@/lib/chatQueueWiring";
 import { guestGate as rawGuestGate, createPendingAction as rawCreatePendingAction } from "@/lib/guestGate";
 import { compressImageFile as rawCompressImageFile } from "@/lib/mediaCompression";
+import { uploadSignedFile } from "@/lib/signedUpload";
 import { playNotificationSound as rawPlayNotificationSound } from "@/lib/notificationSound";
 import "@/styles/chat.css";
 import { toast } from "sonner";
@@ -1130,11 +1131,11 @@ export default function ChatPage() {
                 if (!compressed || !compressed.file) { toast.error(tr("فشل الرفع")); return; }
                 uploadFile = compressed.file;
             }
-            const fd = new FormData();
-            fd.append("file", uploadFile);
-            fd.append("folder", "chat");
-            fd.append("resource_type", type === "voice" ? "video" : "image");
-            const { data: out } = await api.post("/media/upload", fd);
+            const out = await uploadSignedFile({
+                api, file: uploadFile,
+                kind: type === "voice" ? "audio" : "image",
+                scope: "chat",
+            });
             const url = safeUrl(isObj(out) ? out.url : "");
             if (url) {
                 if (type === "voice") send({ voice: url });

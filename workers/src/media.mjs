@@ -36,6 +36,12 @@ export const MEDIA_CAPS = Object.freeze({
   imageMaxBytes: 15 * 1024 * 1024,
   videoMaxBytes: 60 * 1024 * 1024,
   videoMaxDurationMs: 60_000,
+  // Chat voice notes (audio) and raw documents (CV pdf/doc/docx,
+  // listing 3D model .glb). Per-mime document caps live in
+  // DOCUMENT_MIME_CAPS; documentMaxBytes is the GLB ceiling.
+  audioMaxBytes: 20 * 1024 * 1024,
+  audioMaxDurationMs: 600_000,
+  documentMaxBytes: 80 * 1024 * 1024,
   thumbMaxBytes: 1024 * 1024, // ~400px thumb/poster from #303
   thumbMaxDim: 800,
   maxDim: 12_000,
@@ -58,8 +64,38 @@ export const VIDEO_MIME_EXT = Object.freeze({
   'video/webm': 'webm',
   'video/quicktime': 'mov',
 });
+// Audio: chat voice notes. Web MediaRecorder yields audio/webm
+// (extension 'weba' so ext->mime stays one-to-one against video
+// webm); mobile records m4a (audio/mp4). No generic octet-stream.
+export const AUDIO_MIME_EXT = Object.freeze({
+  'audio/mp4': 'm4a',
+  'audio/mpeg': 'mp3',
+  'audio/webm': 'weba',
+});
+// Documents: job CVs (10MB, the client cap) and listing 3D models
+// (80MB .glb). Scope is forced to 'listing' below -- the DB scope
+// CHECK has no 'document' value and a table rebuild is not needed
+// for a country-fenced, UUID-keyed object.
+export const DOCUMENT_MIME_EXT = Object.freeze({
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'model/gltf-binary': 'glb',
+});
+export const DOCUMENT_MIME_CAPS = Object.freeze({
+  'application/pdf': 10 * 1024 * 1024,
+  'application/msword': 10 * 1024 * 1024,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 10 * 1024 * 1024,
+  'model/gltf-binary': 80 * 1024 * 1024,
+});
+export const KIND_MIME_EXT = Object.freeze({
+  image: IMAGE_MIME_EXT,
+  video: VIDEO_MIME_EXT,
+  audio: AUDIO_MIME_EXT,
+  document: DOCUMENT_MIME_EXT,
+});
 export const MEDIA_SCOPES = Object.freeze(['listing', 'chat', 'avatar', 'story']);
-export const MEDIA_KINDS = Object.freeze(['image', 'video']);
+export const MEDIA_KINDS = Object.freeze(['image', 'video', 'audio', 'document']);
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const IDEMPOTENCY_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
@@ -77,9 +113,11 @@ function fail(code, field) {
 // Malformed-input hardening (2026-12-22): prototype keys ('constructor',
 // '__proto__') must never resolve through Object.prototype, extensions are
 // a closed allowlist, and throwing getters fail closed instead of 500s.
-const ALLOWED_EXTS = new Set([...Object.values(IMAGE_MIME_EXT), ...Object.values(VIDEO_MIME_EXT)]);
+const ALLOWED_EXTS = new Set(Object.values(KIND_MIME_EXT)
+  .flatMap((map) => Object.values(map)));
 const EXT_MIME = Object.freeze(Object.fromEntries(
-  [...Object.entries(IMAGE_MIME_EXT), ...Object.entries(VIDEO_MIME_EXT)].map(([m, e]) => [e, m])));
+  Object.values(KIND_MIME_EXT)
+    .flatMap((map) => Object.entries(map)).map(([m, e]) => [e, m])));
 function ownExt(map, mime) {
   return Object.prototype.hasOwnProperty.call(map, mime) ? map[mime] : undefined;
 }
@@ -136,13 +174,20 @@ function validateUploadIntentInner(body, country) {
     : typeof body.scope === 'string' ? body.scope.trim().toLowerCase() : '';
   if (!MEDIA_SCOPES.includes(scope)) return fail('scope_unsupported', 'scope');
   if (scope === 'avatar' && kind !== 'image') return fail('scope_kind_mismatch', 'scope');
+  // Voice notes live in chat; documents (CV / 3D model) attach to a
+  // listing context. Anything else is a client bug, fail closed.
+  if (kind === 'audio' && scope !== 'chat') return fail('scope_kind_mismatch', 'scope');
+  if (kind === 'document' && scope !== 'listing') return fail('scope_kind_mismatch', 'scope');
   const mime = typeof body.mime_type === 'string' ? body.mime_type.trim().toLowerCase() : '';
-  const ext = ownExt(kind === 'image' ? IMAGE_MIME_EXT : VIDEO_MIME_EXT, mime);
+  const ext = ownExt(KIND_MIME_EXT[kind], mime);
   if (!ext) return fail('type_unsupported', 'mime_type');
   const size = strictInt(body.size_bytes);
   if (size === null || size <= 0) return fail('size_invalid', 'size_bytes');
-  const cap = kind === 'image' ? MEDIA_CAPS.imageMaxBytes : MEDIA_CAPS.videoMaxBytes;
-  if (size > cap) return fail(kind === 'image' ? 'image_too_large' : 'video_too_large', 'size_bytes');
+  const cap = kind === 'image' ? MEDIA_CAPS.imageMaxBytes
+    : kind === 'video' ? MEDIA_CAPS.videoMaxBytes
+    : kind === 'audio' ? MEDIA_CAPS.audioMaxBytes
+    : DOCUMENT_MIME_CAPS[mime];
+  if (size > cap) return fail(`${kind}_too_large`, 'size_bytes');
   const width = body.width === undefined || body.width === null ? null : strictInt(body.width);
   const height = body.height === undefined || body.height === null ? null : strictInt(body.height);
   if ((body.width != null && (width === null || width <= 0 || width > MEDIA_CAPS.maxDim)) ||
@@ -154,8 +199,19 @@ function validateUploadIntentInner(body, country) {
     durationMs = strictInt(body.duration_ms);
     if (durationMs === null || durationMs <= 0) return fail('duration_invalid', 'duration_ms');
     if (durationMs > MEDIA_CAPS.videoMaxDurationMs) return fail('video_too_long', 'duration_ms');
+  } else if (kind === 'audio') {
+    // Optional: web voice notes do not track duration at upload.
+    if (body.duration_ms !== undefined && body.duration_ms !== null) {
+      durationMs = strictInt(body.duration_ms);
+      if (durationMs === null || durationMs <= 0) return fail('duration_invalid', 'duration_ms');
+      if (durationMs > MEDIA_CAPS.audioMaxDurationMs) return fail('audio_too_long', 'duration_ms');
+    }
   } else if (body.duration_ms !== undefined && body.duration_ms !== null) {
     return fail('duration_not_allowed', 'duration_ms');
+  }
+  if ((kind === 'audio' || kind === 'document')
+      && (width !== null || height !== null)) {
+    return fail('dimensions_not_allowed', 'width');
   }
   let listingId = null;
   if (body.listing_id !== undefined && body.listing_id !== null) {
@@ -176,6 +232,10 @@ function validateUploadIntentInner(body, country) {
   if (body.sort_order !== undefined && body.sort_order !== null) {
     sortOrder = strictInt(body.sort_order);
     if (sortOrder === null || sortOrder < 0 || sortOrder > 999) return fail('sort_order_invalid', 'sort_order');
+  }
+  if ((kind === 'audio' || kind === 'document')
+      && body.thumb !== undefined && body.thumb !== null) {
+    return fail('thumb_not_allowed', 'thumb');
   }
   const thumb = validateThumb(body.thumb, kind);
   if (!thumb.ok) return thumb;
@@ -384,7 +444,7 @@ export async function presignR2Put(config, key, options) {
   if (contentType !== EXT_MIME[parsedKey.ext]) {
     throw new Error('presignR2Put: content type does not match key extension');
   }
-  if (contentLength === null || contentLength <= 0 || contentLength > MEDIA_CAPS.videoMaxBytes) {
+  if (contentLength === null || contentLength <= 0 || contentLength > MEDIA_CAPS.documentMaxBytes) {
     throw new Error('presignR2Put: content length out of range');
   }
   const ttl = expiresSeconds === undefined ? MEDIA_CAPS.presignTtlSeconds : strictInt(expiresSeconds);

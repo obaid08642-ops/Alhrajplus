@@ -3,6 +3,8 @@ import useFocusTrap from "@/hooks/useFocusTrap";
 import { Camera, HandCoins, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatApiError } from "@/lib/api";
+import { uploadSignedFile } from "@/lib/signedUpload";
+import { compressImageFile } from "@/lib/mediaCompression";
 import { tr } from "@/contexts/I18nContext";
 import {
     VERIFICATION_LEVEL_LABELS, VERIFICATION_STATUS_LABELS,
@@ -172,11 +174,16 @@ function Modal({ title, onClose, children }) {
 }
 
 async function uploadPossessionPhoto(file) {
-    const fd = new FormData();
-    fd.append("file", file);
-    fd.append("folder", "listings");
-    fd.append("resource_type", "image");
-    const { data: out } = await api.post("/media/upload", fd);
+    // Re-encode like listing photos (EXIF stripped, signed mime
+    // guaranteed); an unreadable photo fails closed.
+    const compressed = await compressImageFile(file);
+    if (!compressed || !compressed.file) throw new Error("upload_failed");
+    const out = await uploadSignedFile({
+        api, file: compressed.file, kind: "image", scope: "listing",
+        thumbFile: compressed.thumbFile,
+        width: compressed.width, height: compressed.height,
+        dhash: compressed.dhash,
+    });
     const url = safeUrl(isRecord(out) ? out.url : "");
     if (!url) throw new Error("upload_failed");
     return url;
