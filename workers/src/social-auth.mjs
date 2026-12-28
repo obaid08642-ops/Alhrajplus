@@ -1201,7 +1201,8 @@ export async function handleSocialAuthStart(request, env = {}, provider, deps = 
   if (!result.ok) {
     return errorResponse(result.status, result.code, {
       provider: result.provider,
-      ...(result.missing ? { missing: result.missing } : {}),
+      // Security (2026-12-28 live audit): never list missing env var
+      // names in a public response; cfg.missing stays internal.
       ...(result.code === 'unsupported_country' ? { supported_countries: [...SUPPORTED_COUNTRIES] } : {}),
     });
   }
@@ -1279,7 +1280,7 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
   if (!p) return errorResponse(404, 'unknown_provider');
   const cfg = providerConfig(e, p);
   if (!cfg.configured) {
-    return errorResponse(503, 'provider_not_configured', { provider: p, missing: cfg.missing });
+    return errorResponse(503, 'provider_not_configured', { provider: p });
   }
   if (!validSigningKey(sget(e, 'SESSION_SIGNING_KEY'))) {
     return errorResponse(503, 'state_signing_not_configured', { provider: p });
@@ -1323,7 +1324,6 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
     return errorResponse(exchanged.status, exchanged.code, {
       provider: p,
       ...(exchanged.providerError ? { provider_error: exchanged.providerError } : {}),
-      ...(exchanged.missing ? { missing: exchanged.missing } : {}),
     });
   }
 

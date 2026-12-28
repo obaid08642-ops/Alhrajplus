@@ -155,7 +155,9 @@ test('start handler: unconfigured -> honest 503 provider_not_configured (all pro
     assert.equal(res.status, 503, p);
     const body = await res.json();
     assert.equal(body.code, 'provider_not_configured');
-    assert.ok(Array.isArray(body.missing) && body.missing.length > 0);
+    // Public responses must not list missing env var names (2026-12-28).
+    assert.equal(body.missing, undefined);
+    assert.ok(!/CLIENT_ID|CLIENT_SECRET|REDIRECT_URI|PRIVATE_KEY/.test(JSON.stringify(body)));
     assert.ok(!JSON.stringify(body).includes('secret-value'));
   }
 });
