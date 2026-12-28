@@ -3,6 +3,7 @@ import { MessageCircle, Mic, MicOff, Phone, PhoneOff, ShieldCheck, UserRound, Vo
 import { tr } from "@/contexts/I18nContext";
 import api from "@/lib/api";
 import VideoCallPanel from "@/components/VideoCallPanel";
+import { applyBitrateCap } from "@/lib/callQuality";
 
 const DEFAULT_ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
 
@@ -20,6 +21,7 @@ export function classifyCallQuality(lossPct, jitterMs, rttMs) {
     if ((loss !== null && loss >= 3) || (jitter !== null && jitter >= 40) || (rtt !== null && rtt >= 300)) return "fair";
     return "good";
 }
+
 
 // Malformed-payload guards: props, socket events, ICE/SDP payloads and
 // stats may be null, objects, duplicated, or oversized.
@@ -289,7 +291,11 @@ export default function VoiceCallModal(props) {
                         rtt = r.currentRoundTripTime * 1000;
                     }
                 });
-                if (!cancelled && (loss !== null || jitter !== null || rtt !== null)) setQuality(classifyCallQuality(loss, jitter, rtt));
+                if (!cancelled && (loss !== null || jitter !== null || rtt !== null)) {
+                    const q = classifyCallQuality(loss, jitter, rtt);
+                    setQuality(q);
+                    applyBitrateCap(pc, q);
+                }
             } catch (_) {}
         };
         sample();

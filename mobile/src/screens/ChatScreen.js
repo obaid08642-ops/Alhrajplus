@@ -56,6 +56,7 @@ import {
 
 // Audio player module for voice playback
 import { useAudioPlayer } from "expo-audio";
+import { nextVoiceRate } from "../callQuality";
 // --- watch-0457 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -1994,6 +1995,15 @@ function VoicePlayer({
   const t = tOf(recOf(useI18n()).t);
   const player = useAudioPlayer(url);
   const [playing, setPlaying] = useState(false);
+  const [rate, setRate] = useState(1);
+  const cycleRate = () => {
+    const next = nextVoiceRate(rate);
+    setRate(next);
+    try {
+      if (typeof player?.setPlaybackRate === "function") player.setPlaybackRate(next);
+      else if (player) player.playbackRate = next;
+    } catch (_) {}
+  };
   const [progress, setProgress] = useState(0); // 0..1 position
   const [elapsed, setElapsed] = useState(0);   // seconds played
   // Ensure playback-route audio mode (not record route) BEFORE every play.
@@ -2082,6 +2092,9 @@ function VoicePlayer({
             <Text style={[s.voiceTime, {
       color: isMine ? "rgba(255,255,255,0.85)" : safeColors.textMuted
     }]}>{label}</Text>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("سرعة تشغيل الرسالة الصوتية")} onPress={cycleRate} testID="voice-rate-btn" hitSlop={8}>
+                <Text style={[s.voiceTime, { fontWeight: "700", color: isMine ? "#fff" : safeColors.primaryDeep }]}>{rate === 1 ? "1x" : rate === 1.5 ? "1.5x" : "2x"}</Text>
+            </TouchableOpacity>
         </View>;
 }
 
