@@ -2443,7 +2443,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
       request.method === 'HEAD' ? null : ok ? configured : 'Not Found', {
         status: ok ? 200 : 404,
         headers: { 'content-type': 'text/plain; charset=utf-8',
-          'cache-control': ok ? 'public, max-age=3600' : 'no-store' },
+          'cache-control': ok ? 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400' : 'no-store' },
       });
   }
   if (path === '/api/seo/indexnow/key') {
@@ -2457,7 +2457,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (key.length >= 8 && url.searchParams.get('format') !== 'json') {
       return new Response(request.method === 'HEAD' ? null : key, {
         headers: { 'content-type': 'text/plain; charset=utf-8',
-          'cache-control': 'public, max-age=3600', 'x-country-code': c.country },
+          'cache-control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400', 'x-country-code': c.country },
       });
     }
     // Backend seo_indexnow_key_view parity: verification_url is the

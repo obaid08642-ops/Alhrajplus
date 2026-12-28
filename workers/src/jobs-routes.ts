@@ -545,7 +545,7 @@ async function employerProfile(
     .filter((job) => isJobOffer(job));
   return json(employerProfileBody({ user, profile: profile ?? null, jobs }), 200, {
     'cache-control': explicit
-      ? 'public, max-age=60, stale-while-revalidate=300' : 'private, max-age=60',
+      ? 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600' : 'private, max-age=60',
     'x-country-code': country,
   });
 }
@@ -608,7 +608,7 @@ async function entityPage(
     })),
   }, 200, {
     'cache-control': explicit
-      ? 'public, max-age=60, stale-while-revalidate=300' : 'private, max-age=60',
+      ? 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600' : 'private, max-age=60',
     'x-country-code': country,
   });
 }

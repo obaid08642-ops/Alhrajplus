@@ -1792,7 +1792,7 @@ async function barterListingsRoute(
   return json(
     { items, total: items.length, country_code: country }, 200,
     resolved.explicit
-      ? { 'cache-control': 'public, max-age=60, stale-while-revalidate=300', 'x-country-code': country }
+      ? { 'cache-control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600', 'x-country-code': country }
       : { 'cache-control': 'private, max-age=60', 'x-country-code': country },
   );
 }
@@ -2520,7 +2520,7 @@ async function getBundlePresetRoute(
     seller_id: sellerId, country_code: country, tiers,
     applicable_discount_pct: applicable,
   }, 200, resolved.explicit
-    ? { 'cache-control': 'public, max-age=60, stale-while-revalidate=300', 'x-country-code': country }
+    ? { 'cache-control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600', 'x-country-code': country }
     : { 'cache-control': 'private, max-age=60', 'x-country-code': country });
 }
 

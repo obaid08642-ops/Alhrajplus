@@ -10,6 +10,7 @@
 // account; publish/edit/delete/renew/reveal/mine require a session.
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
+import { CACHE_TIERS } from './public-cache.mjs';
 import { authenticateRequest } from './auth-routes.ts';
 import {
   authRequiredBody,
@@ -339,13 +340,17 @@ export function resolveRequestCountry(request: Request, url: URL, env: Env): Cou
 /** Public caching only when the country is explicit in the URL (part of the
  *  cache key). IP/default-resolved responses are private: a shared cache
  *  must never serve one country's page to another country. */
-export function publicCacheHeaders(country: string, explicit: boolean): Record<string, string> {
+export function publicCacheHeaders(
+  country: string,
+  explicit: boolean,
+  tier: 'listings' | 'taxonomy' = 'listings',
+): Record<string, string> {
   if (typeof country !== 'string' || !COUNTRY_RE.test(country)) {
     return { 'cache-control': 'private, max-age=60' };
   }
   return explicit
     ? {
-        'cache-control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600',
+        'cache-control': CACHE_TIERS[tier],
         'x-country-code': country,
       }
     : { 'cache-control': 'private, max-age=60', 'x-country-code': country };
@@ -3526,7 +3531,7 @@ async function metaCountries(env: Env): Promise<Response> {
     .map((r) => ({ code: r.code, name_ar: r.name_ar, name_en: r.name_en,
       currency_code: r.currency_code, phone_code: r.phone_code }));
   return json({ items }, 200, {
-    'cache-control': 'public, max-age=3600, stale-while-revalidate=86400',
+    'cache-control': CACHE_TIERS.taxonomy,
   });
 }
 
@@ -3574,7 +3579,7 @@ async function metaCategories(
   return json(
     { items, country },
     200,
-    publicCacheHeaders(country, explicit),
+    publicCacheHeaders(country, explicit, 'taxonomy'),
   );
 }
 
@@ -3665,7 +3670,7 @@ async function locationChildren(
   return json(
     { items, country, limit, next_cursor: nextCursor },
     200,
-    publicCacheHeaders(country, explicit),
+    publicCacheHeaders(country, explicit, 'taxonomy'),
   );
 }
 

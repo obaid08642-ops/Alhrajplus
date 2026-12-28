@@ -11,6 +11,24 @@ name = "shaary-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
+
+# Workers Cache (CDN layer for public reads, 2026-12-28): tiered edge
+# cache IN FRONT of the Worker with request collapsing. A HIT does not
+# run Worker code or touch D1 (it still counts as a Workers request).
+# Safety is in code, not here: the router defaults unmarked responses
+# to no-store, downgrades public answers to credentialed requests, and
+# only explicit-country anonymous public GETs carry public/s-maxage +
+# Cache-Tag (mutation purge via ctx.cache.purge). See
+# docs/cdn-cache-2026-12-28.md. cross_version_cache stays false (the
+# default): each deploy starts with a clean cache, so a bad deploy can
+# never serve the previous version's bodies.
+# DEPLOY NOTE: this block only takes effect when the upload carries it
+# (wrangler deploy, or the equivalent cache field in the script-upload
+# metadata). A bundle upload that omits it leaves the front cache OFF
+# and only the in-Worker Cache API layer active -- verify after deploy
+# with two anonymous requests to a public URL and cf-cache-status.
+[cache]
+enabled = true
 # Mobile + Pages /api proxy target (live custom domain).
 routes = [{ pattern = "api.shaary.net", custom_domain = true }]
 

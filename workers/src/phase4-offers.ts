@@ -2916,7 +2916,7 @@ async function dealsToday(
   }).sort((a, b) => b.discount_pct - a.discount_pct).slice(0, limit);
   const headers: Record<string, string> = resolved.source === 'explicit'
     && viewerId === null
-    ? { 'cache-control': 'public, max-age=60, stale-while-revalidate=300',
+    ? { 'cache-control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600',
         'x-country-code': country }
     : { 'cache-control': 'private, max-age=60', 'x-country-code': country };
   return json(deals, 200, headers);

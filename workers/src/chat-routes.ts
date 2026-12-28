@@ -1831,7 +1831,7 @@ async function handleAuctionsActive(
       })),
   }, 200, {
     'cache-control': resolved.explicit
-      ? 'public, max-age=15, stale-while-revalidate=60' : 'private, max-age=15',
+      ? 'public, max-age=15, s-maxage=15, stale-while-revalidate=60, stale-if-error=600' : 'private, max-age=15',
     'x-country-code': resolved.country,
   });
 }

@@ -3914,7 +3914,7 @@ async function metaRoute(request: Request, env: Env, url: URL, pathname: string)
           path: '/admin/monitoring/summary', method: 'GET', admin_only: true,
         },
       },
-    }, 200, { 'cache-control': 'public, max-age=300' });
+    }, 200, { 'cache-control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=600, stale-if-error=3600' });
   }
   const resolved: unknown = resolveRequestCountry(request, url, env);
   if (!isPlainObj(resolved)) return internalError();

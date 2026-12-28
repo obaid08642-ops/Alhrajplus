@@ -872,7 +872,7 @@ async function trendingRoute(
       ? { 'cache-control': 'private, no-cache', 'x-country-code': country }
       : {
           'cache-control': explicit
-            ? 'public, max-age=120, stale-while-revalidate=300'
+            ? 'public, max-age=120, s-maxage=120, stale-while-revalidate=300, stale-if-error=3600'
             : 'private, max-age=120',
           'x-country-code': country,
         },
