@@ -853,7 +853,7 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
 
   if (pathname === '/health' || pathname === '/api/health') {
     if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(['GET', 'HEAD']);
-    const health = jsonNoStore(healthBody());
+    const health = jsonNoStore(healthBody(new Date(), envString(env, 'BUILD_SHA', 64)));
     return method === 'HEAD'
       ? rewrapResponse(health, new Headers(health.headers), null) : health;
   }

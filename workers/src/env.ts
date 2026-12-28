@@ -36,6 +36,7 @@ export interface Env {
 
   // Plain vars.
   ENVIRONMENT?: string; // 'dev' | 'staging' | 'production'
+  BUILD_SHA?: string; // plain var planted at deploy: merged-main commit SHA, echoed sanitized by /health
   DEFAULT_COUNTRY?: string; // ISO alpha-2 fallback for guest browse
 
   // Secrets / provider config — all optional, see providerFlags().

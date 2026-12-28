@@ -27,3 +27,19 @@ explicit owner go-ahead.
    Pass = thresholds in the script (failed <1%, p95 <800ms, p99 <2s).
 4. Record result + Worker CPU/request metrics; fix bottlenecks
    (D1 ordering, cache) and re-run before any ad spend.
+
+## Seller proof + build identity (2026-12-29)
+
+- `/health` now reports `build`: the merged-main commit SHA planted
+  as plain var `BUILD_SHA` at deploy time (`unknown` when unplanted,
+  never fabricated). Deploy step must plant it; verify live with
+  `EXPECT_BUILD=<main-sha>` below. Merged is not live until this matches.
+- Seller end-to-end proof (login state -> publish -> mine -> detail ->
+  moderator reject -> seller sees rejection -> cleanup delete):
+  `BASE=https://<staging-host> node workers/scripts/seller-e2e.mjs --dry-run`
+  then with `SELLER_TOKEN`, `ADMIN_TOKEN`, `E2E_CATEGORY_ID`,
+  `E2E_CITY_ID` set. Production hosts are refused unless
+  `ALLOW_PROD_E2E=1` with owner go-ahead. Missing inputs report
+  SKIPPED (exit 2), never passed. Run this on staging before the
+  twice-peak load run, and once on production with a throwaway seller
+  before first real users.
