@@ -198,6 +198,36 @@ function present(v) {
   return typeof v === 'string' && v.slice(0, 16_384).replace(INVISIBLE, '').trim().length > 0;
 }
 
+// Telegram bot usernames are 5-32 chars, start with a letter, contain
+// only letters/digits/underscores, and always end in "bot" (any case).
+// The owner may plant TELEGRAM_BOT_USERNAME with or without a leading @;
+// returns the public username without "@", or null when malformed.
+export function normalizeTelegramBotUsername(value) {
+  if (typeof value !== 'string') return null;
+  const name = value.trim().replace(/^@/, '');
+  return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(name) && /bot$/i.test(name)
+    ? name
+    : null;
+}
+
+// Bot-first Telegram OTP is usable only when all three pieces exist: the
+// bot token (sendMessage), the webhook secret (the /start webhook that
+// tells the user their chat id, >= 16 chars, no whitespace/controls --
+// same rule handleTelegramWebhook enforces), and a known public bot
+// username (planted, or derived from getMe by telegram-username.mjs and
+// passed in as usernameOverride). A token alone must never read as ready.
+export function telegramOtpReady(env = {}, usernameOverride) {
+  const e = isRecord(env) ? env : {};
+  const get = (key) => ownValue(e, key);
+  const secret = get('TELEGRAM_WEBHOOK_SECRET');
+  const username = normalizeTelegramBotUsername(usernameOverride) ??
+    normalizeTelegramBotUsername(get('TELEGRAM_BOT_USERNAME'));
+  return present(get('TELEGRAM_BOT_TOKEN')) &&
+    typeof secret === 'string' && secret.length >= 16 &&
+    !/[\s\u0000-\u001f\u007f]/.test(secret) &&
+    username !== null;
+}
+
 export function providerFlags(env = {}) {
   const e = isRecord(env) ? env : {};
   const get = (key) => ownValue(e, key);
@@ -207,7 +237,11 @@ export function providerFlags(env = {}) {
     x: present(get('X_CLIENT_ID')) && present(get('X_CLIENT_SECRET')) && present(get('X_REDIRECT_URI')),
     snapchat: present(get('SNAPCHAT_CLIENT_ID')) && present(get('SNAPCHAT_CLIENT_SECRET')) && present(get('SNAPCHAT_REDIRECT_URI')),
     email_otp: present(get('EMAIL_OTP_FROM')) && (present(get('RESEND_API_KEY')) || present(get('EMAIL_API_KEY'))),
-    telegram_otp: present(get('TELEGRAM_BOT_TOKEN')),
+    // Sync/planted view only: index.ts may upgrade this after deriving
+    // the username from getMe when TELEGRAM_BOT_USERNAME is not planted.
+    telegram_otp: telegramOtpReady(e),
+    // Public (not a secret): clients link to https://t.me/<username>.
+    telegram_bot_username: normalizeTelegramBotUsername(get('TELEGRAM_BOT_USERNAME')),
     // Password is optional by product rule; flag only says the option exists.
     password_optional: true,
   };

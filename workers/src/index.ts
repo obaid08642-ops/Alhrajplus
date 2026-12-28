@@ -38,7 +38,11 @@ import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
 import { classifyGuestGate } from './auth.mjs';
 import { handleOtpRequest, handleOtpVerify, handleTelegramWebhook, authenticateRequest } from './auth-routes.ts';
-import { providerFlags, authRequiredBody, healthBody } from './logic.mjs';
+import {
+  providerFlags, telegramOtpReady, normalizeTelegramBotUsername,
+  authRequiredBody, healthBody,
+} from './logic.mjs';
+import { resolveTelegramBotUsername } from './telegram-username.mjs';
 import { handlePhase1Request } from './phase1-routes.ts';
 import {
   handleListingsRoute, sweepSavedSearchAlerts,
@@ -849,15 +853,26 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
     let flags: unknown;
     try { flags = providerFlags(env); } catch { return internalErrorResponse(); }
     if (!isRecord(flags)) return internalErrorResponse();
-    // Rebuilt from known boolean keys only: a garbage flags object can
-    // never smuggle extra fields (or secrets) into this public answer.
+    // TELEGRAM_BOT_USERNAME is optional for the owner: when it is not
+    // planted (or malformed), derive the public username from the
+    // planted bot token via getMe (cached per isolate). Only the public
+    // username is exposed; the token never leaves the Worker.
+    let telegramUsername = normalizeTelegramBotUsername(
+      safeGet(flags, 'telegram_bot_username'));
+    if (!telegramUsername) {
+      try { telegramUsername = await resolveTelegramBotUsername(env); }
+      catch { telegramUsername = null; }
+    }
+    // Rebuilt from known keys only: a garbage flags object can never
+    // smuggle extra fields (or secrets) into this public answer.
     return jsonNoStore({
       google: safeGet(flags, 'google') === true,
       apple: safeGet(flags, 'apple') === true,
       x: safeGet(flags, 'x') === true,
       snapchat: safeGet(flags, 'snapchat') === true,
       email_otp: safeGet(flags, 'email_otp') === true,
-      telegram_otp: safeGet(flags, 'telegram_otp') === true,
+      telegram_otp: telegramOtpReady(env, telegramUsername),
+      telegram_bot_username: telegramUsername,
       password_optional: safeGet(flags, 'password_optional') === true,
     });
   }

@@ -977,8 +977,10 @@ export async function handleRequestAccountDeletion(deps, auth, input, nowMs) {
 
 /**
  * GET /api/auth/providers: configured flags ONLY. Values are booleans
- * derived from presence of config (logic.mjs providerFlags); secret
- * values themselves never enter the response.
+ * derived from presence of config (logic.mjs providerFlags), plus the
+ * public telegram_bot_username; secret values themselves never enter
+ * the response. Sync/planted view: index.ts additionally derives the
+ * username from getMe when TELEGRAM_BOT_USERNAME is not planted.
  */
 const PROVIDER_ENV_KEYS = [
   'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI',
@@ -986,6 +988,7 @@ const PROVIDER_ENV_KEYS = [
   'APPLE_REDIRECT_URI', 'X_CLIENT_ID', 'X_CLIENT_SECRET', 'X_REDIRECT_URI',
   'SNAPCHAT_CLIENT_ID', 'SNAPCHAT_CLIENT_SECRET', 'SNAPCHAT_REDIRECT_URI',
   'EMAIL_OTP_FROM', 'RESEND_API_KEY', 'EMAIL_API_KEY', 'TELEGRAM_BOT_TOKEN',
+  'TELEGRAM_BOT_USERNAME', 'TELEGRAM_WEBHOOK_SECRET',
 ];
 export function handleProvidersStatus(env = {}) {
   // Read only the known flag keys through sget: a throwing getter in env

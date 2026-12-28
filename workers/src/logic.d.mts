@@ -35,7 +35,16 @@ export interface ProviderFlagsEnv {
   RESEND_API_KEY?: string;
   EMAIL_API_KEY?: string;
   TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_BOT_USERNAME?: string;
+  TELEGRAM_WEBHOOK_SECRET?: string;
 }
+export declare function normalizeTelegramBotUsername(
+  value: unknown,
+): string | null;
+export declare function telegramOtpReady(
+  env?: ProviderFlagsEnv,
+  usernameOverride?: unknown,
+): boolean;
 export declare function providerFlags(env?: ProviderFlagsEnv): {
   google: boolean;
   apple: boolean;
@@ -43,6 +52,7 @@ export declare function providerFlags(env?: ProviderFlagsEnv): {
   snapchat: boolean;
   email_otp: boolean;
   telegram_otp: boolean;
+  telegram_bot_username: string | null;
   password_optional: boolean;
 };
 export declare function errorBody(
