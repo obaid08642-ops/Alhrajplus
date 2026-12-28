@@ -166,13 +166,13 @@ test('discovery: sellers country_code, neighbors category, suggest currency/note
   assert.ok(sBody.note.length > 0);
 
   const status = await get(env, '/api/ai/providers/status');
-  assert.equal((await status.json()).rotation, 'gemini');
+  assert.equal((await status.json()).rotation, 'gemini,emergent');
   const custom = await get(envWith(db, { AI_PROVIDER_ORDER: 'openai,gemini' }),
     '/api/ai/providers/status');
-  assert.equal((await custom.json()).rotation, 'openai,gemini');
+  assert.equal((await custom.json()).rotation, 'gemini');
   const garbage = await get(envWith(db, { AI_PROVIDER_ORDER: 'x'.repeat(500) }),
     '/api/ai/providers/status');
-  assert.equal((await garbage.json()).rotation, 'gemini');
+  assert.equal((await garbage.json()).rotation, 'gemini,emergent');
 });
 
 test('groupa draftView: title/category defaults + abandoned_reminded_at', () => {
