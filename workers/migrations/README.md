@@ -40,3 +40,40 @@ database is an owner/Cloudflare fact, not provable from the repo.
 Confirm the applied set (`wrangler d1 migrations list`) before the
 first production apply; if none are applied yet, renumbering would
 still be safe — that is the only window where it is.
+
+## Update 2026-12-29 (slice S02): duplicate `0050`
+
+A third duplicate pair landed on main after the decision above:
+`0050_call_busy_per_user.sql` (#691) and
+`0050_retention_sweep_indexes.sql` (#692). Both are idempotent
+(`CREATE INDEX/TRIGGER IF NOT EXISTS`) and lexical order applies
+call-busy before retention, which is safe in either order. The live
+build later reached main, but that does not prove either file was
+applied to staging or production D1, and the applied set is not
+provable from this repo. Renumbering is therefore BLOCKED until the
+live record is read; do not rename either file on assumption.
+
+`tools/check_migration_numbers.py` freezes exactly the three known
+pairs (0002, 0027, 0050) by filename and fails CI on any other
+duplicate prefix, a third file on a frozen prefix, or a malformed
+name. The next free number is `0051`; claim it only after checking
+open PR file lists.
+
+### Live-record correction plan (owner/Cloudflare step)
+
+1. For staging and production separately, record the applied set
+   (`wrangler d1 migrations list <db> --env <env>`) and keep the
+   output with the deploy record. Never print or commit secrets.
+2. If neither `0050` file is applied in an environment, the safe
+   window still exists there: renumber
+   `0050_retention_sweep_indexes.sql` to `0051_...` in one PR,
+   update references/tests, remove `0050` from the guard's frozen
+   set in the same PR, rehearse the full lexical chain on a clean
+   D1/SQLite, then apply staging first and verify row counts.
+3. If either `0050` file is applied anywhere, both names are frozen
+   forever in every environment: never rename, renumber, or edit
+   them; fix forward with `0051` or later. Record which files are
+   applied per environment next to the deploy record so the pair is
+   understood, not rediscovered.
+4. Environments must not diverge in filenames: the renumber in
+   step 2 is allowed only if it is safe in *both* environments.

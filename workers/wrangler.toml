@@ -11,6 +11,12 @@ name = "shaary-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
+# Mobile + Pages /api proxy target (live custom domain). Top-level
+# keys must stay above every [table]: TOML assigns keys after a
+# table header to that table, so routes/account_id below [cache]
+# were silently cache.routes/cache.account_id and never applied.
+routes = [{ pattern = "api.shaary.net", custom_domain = true }]
+account_id = "3f4e43b5254754dd5c3210b3e0624035"
 
 # Workers Cache (CDN layer for public reads, 2026-12-28): tiered edge
 # cache IN FRONT of the Worker with request collapsing. A HIT does not
@@ -29,10 +35,6 @@ workers_dev = true
 # with two anonymous requests to a public URL and cf-cache-status.
 [cache]
 enabled = true
-# Mobile + Pages /api proxy target (live custom domain).
-routes = [{ pattern = "api.shaary.net", custom_domain = true }]
-
-account_id = "3f4e43b5254754dd5c3210b3e0624035"
 
 [vars]
 ENVIRONMENT = "production"
