@@ -38,6 +38,7 @@ import { useChatSocket } from "../useChatSocket";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import NativeVoiceCall from "../components/NativeVoiceCall";
+import { callStartErrorText } from "../calls/callStartError";
 import { useCountry } from "../CountryContext";
 import { createScreenQueue, queueStorageKey } from "../chatQueueWiring";
 import { guestGate, createPendingAction } from "../guestGate";
@@ -654,7 +655,6 @@ function ChatThread({
   const [outgoingCall, setOutgoingCall] = useState(null);
   const [activeCallSignal, setActiveCallSignal] = useState(null);
   const [nativeCallSignals, setNativeCallSignals] = useState([]);
-  const [systemMute, setSystemMute] = useState(null);
   const enqueueNativeCallSignal = useCallback((event) => {
     if (!event?.call_id || !event?.type) return;
     const key = `${event.type}:${event.call_id}:${JSON.stringify(event.data || {})}`;
@@ -992,11 +992,6 @@ function ChatThread({
         try { incomingRingtone.pause(); } catch (_) {}
         setIncomingCallAccepted(true);
         setVoiceCallVisible(true);
-      } else if (event.type === "mute") {
-        // System call-UI mute: NativeVoiceCall owns the audio track,
-        // so forward it there instead of dropping it (the track used
-        // to stay live while CallKit showed muted).
-        setSystemMute({ call_id: active.call_id, muted: event.muted === true, nonce: Date.now() });
       } else if (event.type === "end" || event.type === "reset") {
         const type = incomingCall && !voiceCallVisible ? "call_reject" : "call_hangup";
         wsSend({ type, to: incomingCall?.from || other.id, convo_id: convoId, call_id: active.call_id, data: {} });
@@ -1006,7 +1001,6 @@ function ChatThread({
         setOutgoingCall(null);
         setActiveCallSignal(null);
         setNativeCallSignals([]);
-        setSystemMute(null);
       }
     });
   }, [convoId, incomingCall, incomingRingtone, nativeCallLabels, other.id, outgoingCall, voiceCallVisible, wsSend]);
@@ -1565,7 +1559,7 @@ function ChatThread({
                       if (!realId) throw new Error("call_start_failed");
                       setOutgoingCall({ call_id: realId });
                       setVoiceCallVisible(true);
-                    } catch (_) { Alert.alert(t("خطأ"), t("تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
+                    } catch (err) { Alert.alert(t("خطأ"), t(callStartErrorText(err) || "تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
                     <Phone size={20} color="#fff" />
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة فيديو")} onPress={async () => { setCallVideo(true); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]);
@@ -1575,7 +1569,7 @@ function ChatThread({
                       if (!realId) throw new Error("call_start_failed");
                       setOutgoingCall({ call_id: realId });
                       setVoiceCallVisible(true);
-                    } catch (_) { Alert.alert(t("خطأ"), t("تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-video-call-btn">
+                    } catch (err) { Alert.alert(t("خطأ"), t(callStartErrorText(err) || "تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-video-call-btn">
                     <Video size={20} color="#fff" />
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("خيارات")} onPress={() => {
@@ -1925,7 +1919,7 @@ function ChatThread({
 
             {/* Forward contact picker */}
             {forwardSrc && <ForwardPicker src={forwardSrc} onClose={() => setForwardSrc(null)} currentUser={user} onForwarded={() => { setForwardSrc(null); }} />}
-            <NativeVoiceCall visible={voiceCallVisible} video={callVideo} role={incomingCall ? "receiver" : "caller"} to={incomingCall?.from || other.id} convoId={convoId} callId={incomingCall?.call_id || outgoingCall?.call_id} signalingEvents={nativeCallSignals} systemMute={systemMute} name={other.name} incomingAccepted={incomingCallAccepted} onAcceptIncoming={() => { try { incomingRingtone.pause(); } catch (_) {} setIncomingCallAccepted(true); }} onRejectIncoming={() => { const activeCall = incomingCall; if (activeCall?.call_id) wsSend({ type: "call_reject", to: activeCall.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); endNativeCall(activeCall?.call_id, "local"); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} onSignal={wsSend} onClose={({ signalAlreadySent = false } = {}) => { const activeCall = incomingCall || outgoingCall; if (activeCall?.call_id) endNativeCall(activeCall.call_id, signalAlreadySent ? "local" : "remote"); if (!signalAlreadySent && activeCall?.call_id) wsSend({ type: "call_hangup", to: incomingCall?.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setOutgoingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} />
+            <NativeVoiceCall visible={voiceCallVisible} video={callVideo} role={incomingCall ? "receiver" : "caller"} to={incomingCall?.from || other.id} convoId={convoId} callId={incomingCall?.call_id || outgoingCall?.call_id} signalingEvents={nativeCallSignals} name={other.name} incomingAccepted={incomingCallAccepted} onAcceptIncoming={() => { try { incomingRingtone.pause(); } catch (_) {} setIncomingCallAccepted(true); }} onRejectIncoming={() => { const activeCall = incomingCall; if (activeCall?.call_id) wsSend({ type: "call_reject", to: activeCall.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); endNativeCall(activeCall?.call_id, "local"); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} onSignal={wsSend} onClose={({ signalAlreadySent = false } = {}) => { const activeCall = incomingCall || outgoingCall; if (activeCall?.call_id) endNativeCall(activeCall.call_id, signalAlreadySent ? "local" : "remote"); if (!signalAlreadySent && activeCall?.call_id) wsSend({ type: "call_hangup", to: incomingCall?.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setOutgoingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} />
         </KeyboardAvoidingView>;
 }
 

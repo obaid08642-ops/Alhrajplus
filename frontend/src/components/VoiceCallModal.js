@@ -4,6 +4,7 @@ import { tr } from "@/contexts/I18nContext";
 import api from "@/lib/api";
 import VideoCallPanel from "@/components/VideoCallPanel";
 import { applyBitrateCap } from "@/lib/callQuality";
+import { callStartErrorText } from "@/lib/callStartError";
 
 const DEFAULT_ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
 
@@ -151,6 +152,7 @@ export default function VoiceCallModal(props) {
     const buildingRef = useRef(null);
     const generationRef = useRef(0);
     const startingRef = useRef(false);
+    const startErrorRef = useRef(null);
     const acceptingRef = useRef(false);
     const shareBusyRef = useRef(false);
     const speakerBusyRef = useRef(false);
@@ -421,10 +423,15 @@ export default function VoiceCallModal(props) {
             });
             realCallId = safeId(data?.call?.id);
             realConvoId = safeId(data?.call?.conversation_id) || convoId;
-        } catch (_) { /* handled below as failed start */ }
+        } catch (err) {
+            // Busy/unavailable get their exact copy below; anything
+            // else stays the generic failed-start message.
+            startErrorRef.current = callStartErrorText(err);
+        }
         if (!realCallId) {
             startingRef.current = false;
-            setError(tr("تعذر بدء المكالمة"));
+            setError(tr(startErrorRef.current || "تعذر بدء المكالمة"));
+            startErrorRef.current = null;
             setStatus("failed");
             return;
         }

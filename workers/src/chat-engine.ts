@@ -23,6 +23,7 @@ import { errorBody } from './logic.mjs';
 import type { Env } from './env.ts';
 import { mediaPublicUrl } from './media.mjs';
 import {
+  CALL_ACCEPTED_STALE_MS,
   CALL_RING_TIMEOUT_MS,
   TYPING_TTL_MS,
   advanceWatermark,
@@ -1510,6 +1511,23 @@ export async function sweepCall(
     if (!callOk(call) || !tsOk(now) || !dbShapeOk(db)) return safeCallRow(call);
     const timeout = intRange(CALL_RING_TIMEOUT_MS, 0, 3600_000)
       ? CALL_RING_TIMEOUT_MS : 45000;
+    if (call.state === 'accepted') {
+      // A crashed client never sends end: without this sweep the row
+      // stays accepted forever and the per-user busy guard below would
+      // lock both parties out of every future call.
+      const stale = intRange(CALL_ACCEPTED_STALE_MS, 0, 7 * 24 * 3600_000)
+        ? CALL_ACCEPTED_STALE_MS : 12 * 3600_000;
+      const since = tsOk(call.answered_at) ? call.answered_at : call.created_at;
+      if (now - since <= stale) return call;
+      await db.prepare(
+        "UPDATE calls SET state = 'ended', ended_at = ?, " +
+        "end_reason = 'stale_accepted' WHERE id = ? AND state = 'accepted'",
+      ).bind(now, call.id).run();
+      const updatedStale = await db.prepare('SELECT * FROM calls WHERE id = ?')
+        .bind(call.id).first<CallRow>();
+      return updatedStale && callOk(updatedStale) && updatedStale.id === call.id
+        ? updatedStale : call;
+    }
     if (call.state !== 'ringing' || now - call.created_at <= timeout) {
       return call;
     }
@@ -1535,6 +1553,59 @@ export async function sweepCall(
     .bind(call.id).first<CallRow>();
   return updated && callOk(updated) && updated.id === call.id
     ? updated : call;
+}
+
+/**
+ * Per-user busy guard: the first still-active (ringing within the ring
+ * timeout, or accepted within the stale bound) call involving any of
+ * `userIds` in this country, after sweeping timed-out ringing rows to
+ * missed and stale accepted rows to ended. Busy used to be checked
+ * only inside one conversation, so a call from another conversation
+ * rang on top of a live call. The DB trigger in migration 0050 is the
+ * atomic backstop for two starts racing in different conversation DOs;
+ * this check is what produces the clean 409 in the normal path.
+ */
+async function activeCallForUsers(
+  ctx: ChatCtx, userIds: string[], excludeCallId: string | null,
+): Promise<CallRow | null> {
+  const ids = [...new Set(userIds.filter((u) => cleanId(u) !== null))];
+  if (!ids.length) return null;
+  const marks = ids.map(() => '?').join(', ');
+  const raw: unknown = await ctx.db.prepare(
+    'SELECT * FROM calls WHERE country_code = ? ' +
+    "AND state IN ('ringing', 'accepted') " +
+    `AND (caller_id IN (${marks}) OR callee_id IN (${marks})) ` +
+    'ORDER BY created_at ASC LIMIT 20',
+  ).bind(ctx.country, ...ids, ...ids).all<CallRow>();
+  if (!isPlainObj(raw) || !Array.isArray(raw.results)) {
+    throw new Error('internal_error');
+  }
+  let selfBusy: CallRow | null = null;
+  let peerBusy: CallRow | null = null;
+  for (const row of raw.results as unknown[]) {
+    if (!callOk(row) || row.country_code !== ctx.country
+      || row.id === excludeCallId) continue;
+    if (!ids.includes(row.caller_id) && !ids.includes(row.callee_id)) continue;
+    const swept = await sweepCall(ctx.db, row, ctx.now, ctx.env);
+    if (swept.state !== 'ringing' && swept.state !== 'accepted') continue;
+    if (swept.caller_id === ctx.actorId || swept.callee_id === ctx.actorId) {
+      selfBusy ??= swept;
+    } else {
+      peerBusy ??= swept;
+    }
+  }
+  return selfBusy ?? peerBusy;
+}
+
+function busyResult(ctx: ChatCtx, active: CallRow): EngineResult {
+  // Self-busy may name the caller's own call so the client can resume
+  // it; peer-busy must never leak the peer's other call/conversation.
+  if (active.caller_id === ctx.actorId || active.callee_id === ctx.actorId) {
+    return err(409, 'call_self_busy', {
+      call_id: active.id, conversation_id: active.conversation_id,
+    });
+  }
+  return err(409, 'call_peer_busy');
 }
 
 async function startCallImpl(
@@ -1588,15 +1659,28 @@ async function startCallImpl(
       return err(409, 'call_already_ringing', { call_id: swept.id });
     }
   }
+  const busy = await activeCallForUsers(
+    ctx, [ctx.actorId, other.user_id], null);
+  if (busy) return busyResult(ctx, busy);
   const id = crypto.randomUUID();
-  await ctx.db.prepare(
-    'INSERT INTO calls (id, country_code, conversation_id, listing_id, caller_id, ' +
-    'callee_id, kind, state, client_call_id, created_at) ' +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, 'ringing', ?, ?)",
-  ).bind(
-    id, ctx.country, ctx.conversationId, input.listingId ?? loaded.convo.listing_id,
-    ctx.actorId, other.user_id, input.kind, input.clientCallId, ctx.now,
-  ).run();
+  try {
+    await ctx.db.prepare(
+      'INSERT INTO calls (id, country_code, conversation_id, listing_id, caller_id, ' +
+      'callee_id, kind, state, client_call_id, created_at) ' +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, 'ringing', ?, ?)",
+    ).bind(
+      id, ctx.country, ctx.conversationId, input.listingId ?? loaded.convo.listing_id,
+      ctx.actorId, other.user_id, input.kind, input.clientCallId, ctx.now,
+    ).run();
+  } catch (e) {
+    // Migration 0050 trigger aborted a racing insert (the peer or the
+    // caller entered a call in another conversation between the check
+    // above and this insert): answer the same clean busy 409.
+    const raced = await activeCallForUsers(
+      ctx, [ctx.actorId, other.user_id], null).catch(() => null);
+    if (raced) return busyResult(ctx, raced);
+    throw e;
+  }
   const row = await ctx.db.prepare('SELECT * FROM calls WHERE id = ?')
     .bind(id).first<CallRow>();
   if (!row || !callOk(row) || row.id !== id
@@ -1647,12 +1731,28 @@ async function respondCallImpl(
   if (!next) {
     return err(409, 'call_state_conflict', { state: call.state, action });
   }
+  if (next === 'accepted') {
+    // Accepting a second call while already talking elsewhere (legacy
+    // ringing rows, or a race the start guard could not see) is busy,
+    // never a silent double-accept. Reject/cancel/end stay available.
+    const busy = await activeCallForUsers(ctx, [ctx.actorId], call.id);
+    if (busy) return busyResult(ctx, busy);
+  }
   const answeredAt = next === 'accepted' ? ctx.now : call.answered_at;
   const endedAt = ['rejected', 'cancelled', 'ended', 'failed'].includes(next)
     ? ctx.now : call.ended_at;
-  await ctx.db.prepare(
-    'UPDATE calls SET state = ?, answered_at = ?, ended_at = ?, end_reason = ? WHERE id = ?',
-  ).bind(next, answeredAt, endedAt, action, callId).run();
+  try {
+    await ctx.db.prepare(
+      'UPDATE calls SET state = ?, answered_at = ?, ended_at = ?, end_reason = ? WHERE id = ?',
+    ).bind(next, answeredAt, endedAt, action, callId).run();
+  } catch (e) {
+    if (next === 'accepted') {
+      const raced = await activeCallForUsers(ctx, [ctx.actorId], call.id)
+        .catch(() => null);
+      if (raced) return busyResult(ctx, raced);
+    }
+    throw e;
+  }
   const updated = await ctx.db.prepare('SELECT * FROM calls WHERE id = ?')
     .bind(callId).first<CallRow>();
   if (!updated || !callOk(updated) || updated.id !== callId

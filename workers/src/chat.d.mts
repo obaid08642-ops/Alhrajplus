@@ -6,6 +6,7 @@ export declare const DELETE_FOR_ALL_WINDOW_MS: number;
 export declare const TYPING_TTL_MS: number;
 export declare const PRESENCE_ONLINE_WINDOW_MS: number;
 export declare const CALL_RING_TIMEOUT_MS: number;
+export declare const CALL_ACCEPTED_STALE_MS: number;
 export declare const SIGNAL_PAYLOAD_MAX: number;
 export declare const AUCTION_ANTI_SNIPE_MS: number;
 export declare const AUCTION_MAX_EXTENSIONS: number;
