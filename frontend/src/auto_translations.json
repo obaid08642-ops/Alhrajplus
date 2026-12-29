@@ -27011,5 +27011,33 @@
     "hi": "24 घंटे",
     "bn": "24 ঘণ্টা",
     "fr": "24 heures"
+  },
+  "هذا المستخدم في مكالمة أخرى الآن. حاول مرة أخرى بعد قليل.": {
+    "en": "This user is on another call right now. Try again in a little while.",
+    "ur": "یہ صارف اس وقت کسی اور کال پر ہے۔ کچھ دیر بعد دوبارہ کوشش کریں۔",
+    "hi": "यह उपयोगकर्ता अभी किसी अन्य कॉल पर है। थोड़ी देर बाद फिर प्रयास करें।",
+    "bn": "এই ব্যবহারকারী এখন অন্য একটি কলে আছেন। কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+    "fr": "Cet utilisateur est déjà en appel. Réessayez dans un moment."
+  },
+  "أنت في مكالمة أخرى الآن. أنهِها أولًا ثم حاول مرة أخرى.": {
+    "en": "You are on another call right now. End it first, then try again.",
+    "ur": "آپ اس وقت کسی اور کال پر ہیں۔ پہلے اسے ختم کریں، پھر دوبارہ کوشش کریں۔",
+    "hi": "आप अभी किसी अन्य कॉल पर हैं। पहले उसे समाप्त करें, फिर प्रयास करें।",
+    "bn": "আপনি এখন অন্য একটি কলে আছেন। আগে সেটি শেষ করুন, তারপর আবার চেষ্টা করুন।",
+    "fr": "Vous êtes déjà en appel. Terminez-le d'abord, puis réessayez."
+  },
+  "توجد مكالمة جارية بالفعل في هذه المحادثة.": {
+    "en": "A call is already in progress in this conversation.",
+    "ur": "اس گفتگو میں پہلے سے ایک کال جاری ہے۔",
+    "hi": "इस बातचीत में पहले से एक कॉल चल रही है।",
+    "bn": "এই কথোপকথনে ইতিমধ্যে একটি কল চলছে।",
+    "fr": "Un appel est déjà en cours dans cette conversation."
+  },
+  "لا يمكن بدء مكالمة مع هذا المستخدم الآن.": {
+    "en": "You cannot start a call with this user right now.",
+    "ur": "آپ اس وقت اس صارف کے ساتھ کال شروع نہیں کر سکتے۔",
+    "hi": "आप अभी इस उपयोगकर्ता के साथ कॉल शुरू नहीं कर सकते।",
+    "bn": "আপনি এখন এই ব্যবহারকারীর সঙ্গে কল শুরু করতে পারবেন না।",
+    "fr": "Vous ne pouvez pas appeler cet utilisateur pour le moment."
   }
 }

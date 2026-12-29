@@ -88,6 +88,10 @@ export const DELETE_FOR_ALL_WINDOW_MS = 60 * 60 * 1000;
 export const TYPING_TTL_MS = 4000;
 export const PRESENCE_ONLINE_WINDOW_MS = 60 * 1000;
 export const CALL_RING_TIMEOUT_MS = 45 * 1000;
+// An accepted call with no end after this long is a crashed/abandoned
+// client, not a conversation: it is swept to ended so it can never
+// lock either party out of calling forever (per-user busy guard).
+export const CALL_ACCEPTED_STALE_MS = 12 * 60 * 60 * 1000;
 export const SIGNAL_PAYLOAD_MAX = 65536;
 export const AUCTION_ANTI_SNIPE_MS = 120 * 1000;
 export const AUCTION_MAX_EXTENSIONS = 15;
