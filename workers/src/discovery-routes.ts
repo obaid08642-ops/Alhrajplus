@@ -588,6 +588,15 @@ function strictLimit(url: URL, fallback: number, max: number): number {
   return Math.min(n, max);
 }
 const verifiedAt = (v: unknown): boolean => cleanTs(v) && v > 0;
+function strictSkip(url: URL): number {
+  const raw = singleParam(url, 'skip', 'skip_invalid');
+  if (raw === null) return 0;
+  const folded = foldDigits(raw);
+  if (!/^[0-9]{1,10}$/.test(folded)) fail(400, 'skip_invalid');
+  const n = Number(folded);
+  if (!Number.isSafeInteger(n) || n < 0) fail(400, 'skip_invalid');
+  return Math.min(n, 100000);
+}
 
 // --- Seller profile legacy keys (matrix 2026-12-25) ----------------------
 // FastAPI GET /sellers/{id} also returns name/avatar_url/bio/city/
@@ -626,7 +635,13 @@ function cleanBusinessHours(raw: unknown): SellerRow | null {
   }
   if (!isRow(hours)) return null;
   const clean: SellerRow = {};
-  for (const [day, val] of Object.entries(hours).slice(0, 7)) {
+  for (const [day, val] of Object.entries(hours).slice(0, 9)) {
+    // Free-text hours note saved by Web ({text}) / Mobile ({note}).
+    if ((day === 'text' || day === 'note') &&
+        typeof val === 'string' && val.trim()) {
+      clean[day] = val.trim().slice(0, 200);
+      continue;
+    }
     if (!isRow(val)) continue;
     const entry: SellerRow = {};
     for (const k of ['open', 'close']) {
@@ -652,7 +667,7 @@ async function sellerLegacyKeys(
     } catch { return {}; }
   };
   const store = await one(
-    'SELECT store_name, store_description, store_logo, store_cover, ' +
+    'SELECT store_name, store_slug, store_description, store_logo, store_cover, ' +
     'business_hours_json FROM user_storefronts ' +
     'WHERE user_id = ? AND country_code = ?', [sellerId, country]);
   const rating = await one(
@@ -663,6 +678,10 @@ async function sellerLegacyKeys(
     'SELECT COUNT(*) AS sold_n FROM listings WHERE seller_id = ? ' +
     "AND country_code = ? AND status = 'sold' AND deleted_at IS NULL",
     [sellerId, country]);
+  const followers = await one(
+    'SELECT COUNT(*) AS follower_n FROM follows WHERE target_type = ? ' +
+    'AND target_id = ? AND country_code = ?',
+    ['seller', sellerId, country]);
   const reports = await one(
     'SELECT COUNT(*) AS report_n FROM reports WHERE target_id = ? ' +
     "AND country_code = ? AND target_type = 'user' " +
@@ -674,6 +693,7 @@ async function sellerLegacyKeys(
     ? Math.round(Math.min(5, num(rating.avg_stars)) * 10) / 10 : 0;
   const soldCount = Math.floor(num(sold.sold_n));
   const openReports = Math.floor(num(reports.report_n));
+  const followersCount = Math.floor(num(followers.follower_n));
 
   let verification: SellerRow;
   try {
@@ -755,6 +775,27 @@ async function sellerLegacyKeys(
     city: profileStr(profile.city, 100),
     created_at: new Date(seller.created_at as number).toISOString(),
     business_hours: hours,
+    // Public storefront contract (S03): saved store data must round-trip
+    // to Web/Mobile, never appear empty while rows exist.
+    store_name: profileStr(store.store_name, 100),
+    store_slug: profileStr(store.store_slug, 120),
+    store_description: (() => {
+      const d = profileStr(store.store_description, 1000);
+      return d ? maskContactInfo(d).slice(0, 1000) : null;
+    })(),
+    store_logo: (() => {
+      const u = profileStr(store.store_logo, 500);
+      return u && u.toLowerCase().startsWith('https://') ? u : null;
+    })(),
+    store_cover: (() => {
+      const u = profileStr(store.store_cover, 500);
+      return u && u.toLowerCase().startsWith('https://') ? u : null;
+    })(),
+    // Real aggregates; rating_avg is explicit null with no ratings,
+    // never a fabricated 0. Counts are real (0 is a true count).
+    rating_avg: ratingCount > 0 ? ratingAvg : null,
+    rating_count: ratingCount,
+    followers: followersCount,
     seller_trust: {
       tier, badge: tier !== 'new', score,
       earned: criteria.filter(([, p]) => p > 0).map(([k]) => k),
@@ -801,8 +842,6 @@ async function sellerProfile(request: Request, env: Env, url: URL, sellerId: str
     email_verified: verifiedAt(seller.email_verified_at),
     phone_verified: verifiedAt(seller.phone_verified_at),
     active_listings: activeListings,
-    // Ratings/followers land with slice A; honest nulls, never fake 0.
-    rating_avg: null, rating_count: null, followers: null,
     ...await sellerLegacyKeys(db, country, seller, activeListings),
   }, 200, publicCacheHeaders(country, explicit));
 }
@@ -812,6 +851,7 @@ async function sellerListings(request: Request, env: Env, url: URL, sellerId: st
   if ('error' in resolved) return resolved.error;
   const { country, explicit } = resolved;
   const limit = strictLimit(url, 20, 60);
+  const skip = strictSkip(url);
   const db = dbFor(env, country);
   if (!db) return dbNotConfigured();
   const seller = firstRow(await db.prepare(
@@ -830,11 +870,14 @@ async function sellerListings(request: Request, env: Env, url: URL, sellerId: st
   const result: unknown = await db.prepare(
     `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
     `WHERE ${PUBLIC_PREDICATE} AND l.seller_id = ? ` +
-    'ORDER BY l.sort_at DESC, l.id DESC LIMIT ?',
-  ).bind(country, now, sellerId, limit).all();
+    'ORDER BY l.sort_at DESC, l.id DESC LIMIT ? OFFSET ?',
+  ).bind(country, now, sellerId, limit, skip).all();
   const items = publicItems(result, country, limit);
   // Backend seller listings echo country_code; native country stays.
-  return json({ items, total, country, country_code: country }, 200,
+  return json({
+    items, total, country, country_code: country,
+    limit, skip, has_more: skip + items.length < total,
+  }, 200,
     publicCacheHeaders(country, explicit));
 }
 

@@ -280,6 +280,9 @@ test('seller profile/listings country-scoped, phone+email never public', async (
   const profile = await res.json();
   assert.equal(profile.active_listings, 1);
   assert.equal(profile.rating_avg, null);
+  assert.equal(profile.rating_count, 0);
+  assert.equal(profile.followers, 0);
+  assert.equal(profile.store_name, null);
   const raw = JSON.stringify(profile);
   assert.ok(!raw.includes('+201000000001') && !raw.includes('example.invalid'));
   // Foreign-country view is indistinguishable 404.

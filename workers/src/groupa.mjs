@@ -902,6 +902,13 @@ function validateStorefrontInputImpl(body) {
       let hoursOk = true;
       for (const [day, entry] of Object.entries(hours)) {
         if (UNSAFE_KEYS.has(day)) { hoursOk = false; continue; }
+        // Free-text hours note: Web sends {text}, Mobile sends {note}.
+        if ((day === 'text' || day === 'note') &&
+            typeof entry === 'string') {
+          const note = entry.trim().slice(0, 200);
+          if (note) cleaned[day] = note;
+          continue;
+        }
         if (!isPlainObject(entry)) { hoursOk = false; continue; }
         const cleanEntry = {};
         for (const key of ['open', 'close']) {

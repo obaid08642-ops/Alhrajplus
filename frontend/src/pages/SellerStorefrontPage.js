@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { BadgeCheck, MapPin, Star, Users, ArrowLeft, MessageCircle, Grid3X3 } from "lucide-react";
+import { BadgeCheck, MapPin, Star, Users, ArrowLeft, MessageCircle, Grid3X3, UserPlus, UserCheck } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
@@ -51,9 +51,12 @@ function cleanSeller(raw, seriousness) {
             bio: safeStr(raw.bio, 2000), store_description: safeStr(raw.store_description, 2000),
             store_cover: safeUrl(raw.store_cover), store_logo: safeUrl(raw.store_logo),
             avatar_url: safeUrl(raw.avatar_url), verified: raw.verified === true,
-            followers: Math.floor(safeNum(raw.followers)),
-            rating_avg: Math.min(5, safeNum(raw.rating_avg, 5)),
-            rating_count: Math.floor(safeNum(raw.rating_count)),
+            store_slug: safeStr(raw.store_slug, 120),
+            business_hours: isObj(raw.business_hours) ? raw.business_hours : null,
+            // Explicit null stays null (unknown), never a fake 0.
+            followers: raw.followers == null ? null : Math.floor(safeNum(raw.followers)),
+            rating_avg: raw.rating_avg == null ? null : Math.min(5, safeNum(raw.rating_avg, 5)),
+            rating_count: raw.rating_count == null ? null : Math.floor(safeNum(raw.rating_count)),
             seller_type: safeStr(raw.seller_type, 64),
             created_at: created && Number.isFinite(Date.parse(created)) ? created : null,
             seller_trust: trust ? { ...trust, badge: trust.badge === true } : null,
@@ -100,6 +103,8 @@ export default function SellerStorefrontPage() {
     const [loading, setLoading] = useState(true);
     // D8: a 404 (no such seller) is distinct from a load failure (retryable).
     const [loadError, setLoadError] = useState(null); // null | "not_found" | "error"
+    const [following, setFollowing] = useState(false);
+    const [followBusy, setFollowBusy] = useState(false);
     const sellerRef = useRef(null);
     const load = useCallback(() => {
         let active = true;
@@ -119,6 +124,26 @@ export default function SellerStorefrontPage() {
         return () => { active = false; };
     }, [sellerId]);
     useEffect(() => load(), [load]);
+    useEffect(() => {
+        let active = true;
+        if (!user || !sellerId || String(user.id) === String(sellerId)) { setFollowing(false); return undefined; }
+        api.get(`/sellers/${encodeURIComponent(safeStr(String(sellerId), 128))}/follow-status`)
+            .then(({ data }) => { if (active) setFollowing(data?.following === true); })
+            .catch(() => {});
+        return () => { active = false; };
+    }, [user, sellerId]);
+    const toggleFollow = async () => {
+        if (followBusy || !seller) return;
+        if (!user) { window.location.href = `/login?returnTo=${encodeURIComponent(window.location.pathname)}`; return; }
+        setFollowBusy(true);
+        try {
+            const { data } = await api.post(`/sellers/${encodeURIComponent(seller.id)}/follow`);
+            setFollowing(data?.following === true);
+            if (data?.followers != null) {
+                setSeller((prev) => prev ? { ...prev, followers: Math.floor(safeNum(data.followers)) } : prev);
+            }
+        } catch (_) {} finally { setFollowBusy(false); }
+    };
     // Task D: other ads must be reachable beyond the first page —
     // backend caps a page at 20, so page with skip until total.
     const loadMore = async () => {
@@ -177,8 +202,8 @@ export default function SellerStorefrontPage() {
                         <div className="w-24 h-24 rounded-3xl bg-[var(--surface)] border-4 border-[var(--surface)] shadow-lg overflow-hidden flex items-center justify-center text-3xl font-black text-[var(--primary)]">
                             {seller.store_logo || seller.avatar_url ? <img src={seller.store_logo || seller.avatar_url} alt={title || ""} width={96} height={96} decoding="async" className="w-full h-full object-cover" /> : (seller.name || "U")[0]}
                         </div>
-                        <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <span data-testid="seller-verified-badge" role="img" aria-label={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} title={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}><BadgeCheck className="w-5 h-5 text-emerald-600" /></span>}<TrustBadge trust={seller.seller_trust} /><SellerTypeBadge sellerType={seller.seller_type} /></h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers || 0} {tr("متابع")}</span>{seller.created_at && <span>{tr("عضو منذ")} {new Date(seller.created_at).getFullYear()}</span>}<span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />{seller.rating_avg || 0} ({seller.rating_count || 0})</span></div></div>
-                        <Link to={`/chat?to=${encodeURIComponent(seller.id || "")}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link><BlockToggleButton userId={seller.id} />
+                        <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <span data-testid="seller-verified-badge" role="img" aria-label={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} title={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}><BadgeCheck className="w-5 h-5 text-emerald-600" /></span>}<TrustBadge trust={seller.seller_trust} /><SellerTypeBadge sellerType={seller.seller_type} /></h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers ?? "—"} {tr("متابع")}</span>{seller.created_at && <span>{tr("عضو منذ")} {new Date(seller.created_at).getFullYear()}</span>}<span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />{seller.rating_avg ?? "—"} ({seller.rating_count ?? "—"})</span></div></div>
+                        <Link to={`/chat?to=${encodeURIComponent(seller.id || "")}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link>{(!user || String(user.id) !== String(seller.id)) && <button type="button" onClick={toggleFollow} disabled={followBusy} data-testid="seller-follow-toggle" aria-pressed={following} className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic font-bold text-sm disabled:opacity-50">{following ? <UserCheck className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}{following ? tr("متابَع") : tr("متابعة")}</button>}<BlockToggleButton userId={seller.id} />
                     </div>
                     {seller.seller_trust?.badge && <div className="mt-4"><TrustEarnedChips trust={seller.seller_trust} /></div>}
                     {seller.verification?.levels && (
@@ -200,10 +225,11 @@ export default function SellerStorefrontPage() {
                         </div>
                     )}
                     {(seller.store_description || seller.bio) && <p className="max-w-3xl mt-5 text-sm leading-7 text-[var(--text-muted)] font-arabic-body">{seller.store_description || seller.bio}</p>}
+                    {(seller.business_hours?.text || seller.business_hours?.note) && <p className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body" data-testid="seller-business-hours">{tr("ساعات العمل")}: {safeStr(seller.business_hours.text || seller.business_hours.note, 200)}</p>}
                 </div>
             </div>
             <BlockStatusBanner userId={seller.id} />
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StoreStat label={tr("الإعلانات النشطة")} value={total || items.length} icon={<Grid3X3 className="w-4 h-4" />} /><StoreStat label={tr("المتابعون")} value={seller.followers || 0} icon={<Users className="w-4 h-4" />} /><StoreStat label={tr("التقييم")} value={seller.rating_avg || 0} icon={<Star className="w-4 h-4" />} /><StoreStat label={tr("التوثيق")} value={seller.verified ? tr("موثّق") : tr("حساب عادي")} icon={<BadgeCheck className="w-4 h-4" />} /></div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StoreStat label={tr("الإعلانات النشطة")} value={total || items.length} icon={<Grid3X3 className="w-4 h-4" />} /><StoreStat label={tr("المتابعون")} value={seller.followers ?? "—"} icon={<Users className="w-4 h-4" />} /><StoreStat label={tr("التقييم")} value={seller.rating_avg ?? "—"} icon={<Star className="w-4 h-4" />} /><StoreStat label={tr("التوثيق")} value={seller.verified ? tr("موثّق") : tr("حساب عادي")} icon={<BadgeCheck className="w-4 h-4" />} /></div>
             <section data-testid="seller-ratings" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("التقييمات")}{ratingAgg.average !== null && <span className="text-sm font-latin"> {ratingAgg.average} ({ratingAgg.count})</span>}</h2>
                 {ratings.length === 0
