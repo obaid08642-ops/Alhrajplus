@@ -80,6 +80,11 @@
               "harajplus"
             ]
           }
+        ],
+        "UIBackgroundModes": [
+          "audio",
+          "voip",
+          "remote-notification"
         ]
       }
     },
@@ -97,7 +102,12 @@
         "RECORD_AUDIO",
         "USE_BIOMETRIC",
         "VIBRATE",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "MANAGE_OWN_CALLS",
+        "USE_FULL_SCREEN_INTENT",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_PHONE_CALL",
+        "FOREGROUND_SERVICE_MICROPHONE"
       ],
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",

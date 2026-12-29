@@ -131,8 +131,8 @@ function cleanPrivacy(raw) { if (!isObj(raw)) return null; return { last_seen: [
 function cleanGuardian(raw) { if (!isObj(raw)) return null; const text = safeStr(raw.text, 10000); if (!text) return null; const patterns = (Array.isArray(raw.patterns) ? raw.patterns : []).slice(0, 10).map((x) => isObj(x) ? { code: safeKey(x.code) || "pattern", warning_ar: safeStr(x.warning_ar, 500) } : null).filter(Boolean); let holdUntil = typeof raw.holdUntil === "number" && Number.isFinite(raw.holdUntil) ? raw.holdUntil : Date.now() + 10000; holdUntil = Math.min(Date.now() + 60000, Math.max(Date.now(), holdUntil)); return { text, patterns, holdUntil }; }
 function cleanBlocked(raw) { if (!isObj(raw)) return null; const verdict = isObj(raw.verdict) ? safeDeep(raw.verdict) : null; if (!verdict) return null; return { verdict, draft: safeStr(raw.draft, 10000) }; }
 function cleanThreadSearch(raw) { if (!isObj(raw)) return null; return { q: safeStr(raw.q, 200), results: Array.isArray(raw.results) ? cleanMessages(raw.results) : null }; }
-function useChatSocket() { let r = {}; try { const v = rawUseChatSocket(); if (isObj(v)) r = v; } catch (_) {}
-  const send = (msg) => { try { if (typeof r.send !== "function" || !isObj(msg)) return; const type = safeKey(msg.type); if (!["read","typing"].includes(type)) return; const out = { type }; if (safeConvoId(msg.convo_id)) out.convo_id = safeConvoId(msg.convo_id); if (safeId(msg.to)) out.to = safeId(msg.to); if ("is_typing" in msg) out.is_typing = msg.is_typing === true; if (msg.kind === "recording" || msg.kind === "typing") out.kind = msg.kind; r.send(out); } catch (_) {} };
+function useChatSocket(convoId) { let r = {}; try { const v = rawUseChatSocket(convoId); if (isObj(v)) r = v; } catch (_) {}
+  const send = (msg) => { try { if (typeof r.send !== "function" || !isObj(msg)) return; const type = safeKey(msg.type); if (!["read","typing","call_invite","call_offer","call_answer","call_ice","call_reject","call_hangup"].includes(type)) return; const out = { type }; if (safeConvoId(msg.convo_id)) out.convo_id = safeConvoId(msg.convo_id); if (safeId(msg.to)) out.to = safeId(msg.to); if ("is_typing" in msg) out.is_typing = msg.is_typing === true; if (msg.kind === "recording" || msg.kind === "typing") out.kind = msg.kind; if (typeof msg.call_id === "string") out.call_id = msg.call_id.slice(0,256); if (msg.data && typeof msg.data === "object") out.data = msg.data; r.send(out); } catch (_) {} };
   const subscribe = (event, handler) => { try { if (typeof r.subscribe !== "function" || typeof handler !== "function") return () => {}; const off = r.subscribe(safeKey(event), (ev) => { try { handler(isObj(ev) ? ev : {}); } catch (_) {} }); return typeof off === "function" ? off : () => {}; } catch (_) { return () => {}; } };
   let connected = false; try { connected = r.connected === true; } catch (_) {}
   return { send, connected, subscribe }; }
@@ -654,7 +654,7 @@ export default function ChatPage() {
     const peerTypingTimer = useRef(null);
 
     // Single WS connection
-    const { send: wsSend, connected, subscribe } = useChatSocket();
+    const { send: wsSend, connected, subscribe } = useChatSocket(activeConvoId);
 
     // Offline queue wiring (chatQueueWiring): country+user+convo scoped
     // localStorage outbox. Flush on open and on browser "online";

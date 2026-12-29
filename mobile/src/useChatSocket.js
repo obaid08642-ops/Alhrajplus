@@ -8,10 +8,10 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
-import { BACKEND_URL } from "./api";
+import api, { BACKEND_URL } from "./api";
 
 const TOKEN_KEY = "hp_access_token";
-import { enqueueSocketEvent, drainFreshSocketEvents } from "./socketQueue";
+import { enqueueSocketEvent, drainFreshSocketEvents, translateServerCallEvent, callSignalRestRequest } from "./socketQueue";
 
 async function readToken() {
     try {
@@ -29,7 +29,12 @@ async function readToken() {
     return AsyncStorage.getItem(TOKEN_KEY).catch(() => undefined);
 }
 
-export function useChatSocket() {
+export function useChatSocket(conversationId) {
+    // Workers ChatDO is per-conversation: no conversation_id = 400
+    // and a socket that never delivers. Thread callers pass it.
+    const convoId = typeof conversationId === "string"
+        && /^[A-Za-z0-9_-]{1,256}$/.test(conversationId)
+        ? conversationId : "";
     const wsRef = useRef(null);
     const handlersRef = useRef(new Map());
     const reconnect = useRef(0);
@@ -46,6 +51,8 @@ export function useChatSocket() {
         // handler set so subscribe/unsubscribe during dispatch is safe.
         if (!event || typeof event !== "object" || Array.isArray(event)) return;
         if (typeof event.type !== "string" || !event.type || event.type.length > 128) return;
+        const translated = translateServerCallEvent(event);
+        if (translated) event = translated;
         const set = handlersRef.current.get(event.type);
         if (set) [...set].forEach((h) => { try { h(event); } catch (_) {} });
     }, []);
@@ -54,7 +61,7 @@ export function useChatSocket() {
         // One in-flight attempt only: overlapping connect() calls used
         // to open parallel sockets whose stale onclose then marked the
         // live socket disconnected and scheduled spurious retries.
-        if (!aliveRef.current || connectingRef.current) return;
+        if (!aliveRef.current || connectingRef.current || !convoId) return;
         connectingRef.current = true;
         try {
         const token = await readToken();
@@ -67,7 +74,7 @@ export function useChatSocket() {
         if (typeof BACKEND_URL !== "string"
             || !/^https?:\/\//i.test(BACKEND_URL.trim())) return;
         const base = BACKEND_URL.trim().replace(/\/+$/, "");
-        const url = `${base.replace(/^http/i, "ws")}/api/ws/chat?token=${encodeURIComponent(token)}`;
+        const url = `${base.replace(/^http/i, "ws")}/api/ws/chat?conversation_id=${encodeURIComponent(convoId)}&token=${encodeURIComponent(token)}`;
         let ws;
         try { ws = new WebSocket(url); } catch (_) { scheduleRetry(); return; }
         wsRef.current = ws;
@@ -102,7 +109,7 @@ export function useChatSocket() {
         ws.onerror = () => { try { ws.close(); } catch (_) {} };
         } finally { connectingRef.current = false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [convoId]);
 
     const scheduleRetry = useCallback(() => {
         if (!aliveRef.current || retryTimer.current) return;
@@ -123,7 +130,32 @@ export function useChatSocket() {
         };
     }, [connect]);
 
+    const signalChainRef = useRef(Promise.resolve());
     const send = useCallback((obj) => {
+        // Call signalling over REST (persisted for push-opened
+        // callees); serialized so ICE order survives.
+        if (obj && typeof obj === "object"
+            && typeof obj.type === "string" && obj.type.startsWith("call_")) {
+            if (obj.type === "call_invite") return true;
+            const req = callSignalRestRequest(obj,
+                `sig-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
+            if (!req) return false;
+            signalChainRef.current = signalChainRef.current
+                .then(() => api.post(req.path, req.body))
+                .catch(() => {});
+            return true;
+        }
+        if (obj && typeof obj === "object" && obj.type === "typing") {
+            const ws = wsRef.current;
+            if (ws && ws.readyState === 1) {
+                try {
+                    ws.send(JSON.stringify({ op: "typing",
+                        typing: obj.is_typing !== false }));
+                    return true;
+                } catch (_) {}
+            }
+            return false;
+        }
         // Only bounded, serializable control objects may be sent or
         // queued: circular/BigInt/huge payloads used to poison the
         // outbound queue and fail every later flush.

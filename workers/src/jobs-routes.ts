@@ -71,6 +71,28 @@ const APP_STATUSES = ['submitted', 'viewed', 'shortlisted', 'rejected',
 const LEGACY_APP_STATUSES = ['reviewing', 'accepted', 'interview'];
 const EPOCH_MAX = 4102444800000; // 2100-01-01
 
+// Job applications were silent both ways (employer never learned of
+// an application; applicant never learned of a status change).
+// Route through Phase 6 notifyUser like offers; best-effort.
+async function notifyJobEvent(
+  env: Env, actor: Actor,
+  input: { userId: string; kind: string; listingId: string;
+    applicationId: string; dedupeKey: string },
+): Promise<void> {
+  try {
+    const { notifyUser } = await import('./phase6-notifications.ts');
+    await notifyUser(env, actor.db, {
+      userId: input.userId, country: actor.user.country_code,
+      kind: input.kind, category: 'transactional',
+      params: { listing_id: input.listingId,
+        application_id: input.applicationId,
+        from_user_id: actor.user.id },
+      deepLink: `/listing/${input.listingId}`,
+      dedupeKey: input.dedupeKey,
+    });
+  } catch { /* application write already landed */ }
+}
+
 function isRow(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
@@ -882,6 +904,11 @@ async function applyToJob(
       created.listing_id !== listingId ||
       created.applicant_id !== actor.user.id ||
       created.owner_id !== listing.seller_id) return internalError();
+  await notifyJobEvent(env, actor, {
+    userId: listing.seller_id, kind: 'job_application',
+    listingId, applicationId: id,
+    dedupeKey: `job-application:${id}:owner`,
+  });
   return jsonNoStore(publicApplication(created), 201);
 }
 
@@ -1180,8 +1207,11 @@ async function updateApplicationStatus(
     return errorJson(409, 'status_changed', 'status_changed');
   }
   if (claimedChanges !== 1) return internalError();
-  // Notification delivery is Phase 6; the status change itself is the
-  // durable record the applicant list reads (no silent employer).
+  await notifyJobEvent(env, actor, {
+    userId: app.applicant_id, kind: 'job_application_update',
+    listingId: app.listing_id, applicationId,
+    dedupeKey: `job-application:${applicationId}:${status}`,
+  });
   return jsonNoStore({ success: true, id: applicationId, status });
 }
 

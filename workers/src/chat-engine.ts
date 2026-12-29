@@ -1844,6 +1844,29 @@ async function recordBid(
       dedupeKey: `bid:${bidId}:outbid`, now: ctx.now,
     });
   }
+  // Seller side was silent: a new bid and especially a buy-now sale
+  // only reached an already-open auction room socket.
+  if (auction.seller_id && auction.seller_id !== ctx.actorId) {
+    await notifyChatEvent(ctx.env, ctx.db, {
+      userId: auction.seller_id, country: ctx.country,
+      kind: isBuyNow ? 'auction_sold' : 'auction_bid', category: 'offer',
+      params: { listing_id: ctx.listingId, auction_id: auction.id,
+        amount_minor: input.amountMinor, from_user_id: ctx.actorId },
+      deepLink: `/listing/${ctx.listingId}`,
+      dedupeKey: `bid:${bidId}:seller`, now: ctx.now,
+    });
+  }
+  if (isBuyNow) {
+    await notifyChatEvent(ctx.env, ctx.db, {
+      userId: ctx.actorId, country: ctx.country,
+      kind: 'auction_won', category: 'offer',
+      params: { listing_id: ctx.listingId, auction_id: auction.id,
+        amount_minor: input.amountMinor,
+        from_user_id: auction.seller_id },
+      deepLink: `/listing/${ctx.listingId}`,
+      dedupeKey: `auction:${auction.id}:ended:winner`, now: ctx.now,
+    });
+  }
   const updated = await loadAuction(ctx);
   if (!updated) return internalError();
   const view = auctionView(updated, ctx.now);

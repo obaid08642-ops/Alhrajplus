@@ -557,7 +557,10 @@ function ChatThread({
   const user = recOf(useAuth()).user || null;
   const nav = recOf(useNavigation());
   const insets = insetsOf(useSafeAreaInsets());
-  const socketRec = recOf(socket); const wsSend = fnOf(socketRec.send); const subscribe = fnOf(socketRec.subscribe); const connected = socketRec.connected === true;
+  // Per-conversation socket (Workers ChatDO rejects a global one);
+  // the parent list socket stays unconnected and polling covers it.
+  const threadSocket = useChatSocket(convoId);
+  const socketRec = recOf(threadSocket); const wsSend = fnOf(socketRec.send); const subscribe = fnOf(socketRec.subscribe); const connected = socketRec.connected === true;
   const [messages, setMessages] = useState([]);
   // Web parity: in-thread search + per-message translation.
   const [threadSearch, setThreadSearch] = useState({ q: "", results: null });
@@ -830,14 +833,21 @@ function ChatThread({
     let active = true;
     (async () => {
       try {
-        const { data } = await api.get(`/voice/calls/${encId(incomingCallId)}/signals`);
-        const session = data?.session || {};
-        if (!active || session.convo_id !== convoId || session.caller_id !== other.id || !Array.isArray(data?.signals) || !data.signals.length) return;
-        const recovered = { type: "call_invite", from: session.caller_id, convo_id: convoId, call_id: incomingCallId, data: { caller_name: incomingCallerName || other.name || "Shaary" } };
+        const [{ data }, { data: callData }] = await Promise.all([
+          api.get(`/voice/calls/${encId(incomingCallId)}/signals`),
+          api.get(`/voice/calls/${encId(incomingCallId)}`),
+        ]);
+        const callRow = recOf(callData).call || {};
+        if (!active || callRow.state !== "ringing" || callRow.caller_id !== other.id) return;
+        const recovered = { type: "call_invite", from: callRow.caller_id, convo_id: convoId, call_id: incomingCallId, data: { caller_name: incomingCallerName || other.name || "Shaary", video: callRow.kind === "video" } };
         setIncomingCallAccepted(false);
         setIncomingCall(recovered);
         setActiveCallSignal(recovered);
-        setNativeCallSignals(data.signals);
+        setNativeCallSignals((Array.isArray(data?.signals) ? data.signals : [])
+          .filter((sig) => sig && sig.from_user_id !== user?.id)
+          .map((sig) => ({ type: { offer: "call_offer", answer: "call_answer", ice: "call_ice", hangup: "call_hangup" }[sig.type] || sig.type,
+            from: sig.from_user_id, convo_id: convoId, call_id: incomingCallId,
+            data: recOf(sig.payload).data || recOf(sig.payload) })));
         if (isSystemCallId(incomingCallId)) {
           try {
             await showIncomingNativeCall({
@@ -1490,10 +1500,24 @@ function ChatThread({
                         {blocked ? t("هذا المستخدم محظور") : otherTyping ? (otherActivity === "recording" ? t("يسجل رسالة صوتية...") : t("يكتب الآن...")) : presenceText}
                     </Text>
                 </View>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة صوتية")} onPress={() => { setCallVideo(false); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); setOutgoingCall({ call_id: randomUUID() }); setVoiceCallVisible(true); }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة صوتية")} onPress={async () => { setCallVideo(false); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]);
+                    try {
+                      const { data } = await api.post("/voice/calls", { receiver_id: other.id, ...(listing?.id ? { listing_id: listing.id } : {}), kind: "audio", client_call_id: randomUUID() });
+                      const realId = recOf(data).call?.id;
+                      if (!realId) throw new Error("call_start_failed");
+                      setOutgoingCall({ call_id: realId });
+                      setVoiceCallVisible(true);
+                    } catch (_) { Alert.alert(t("خطأ"), t("تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
                     <Phone size={20} color="#fff" />
                 </TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة فيديو")} onPress={() => { setCallVideo(true); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); setOutgoingCall({ call_id: randomUUID() }); setVoiceCallVisible(true); }} style={s.headBtn} hitSlop={8} testID="chat-video-call-btn">
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة فيديو")} onPress={async () => { setCallVideo(true); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]);
+                    try {
+                      const { data } = await api.post("/voice/calls", { receiver_id: other.id, ...(listing?.id ? { listing_id: listing.id } : {}), kind: "video", client_call_id: randomUUID() });
+                      const realId = recOf(data).call?.id;
+                      if (!realId) throw new Error("call_start_failed");
+                      setOutgoingCall({ call_id: realId });
+                      setVoiceCallVisible(true);
+                    } catch (_) { Alert.alert(t("خطأ"), t("تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-video-call-btn">
                     <Video size={20} color="#fff" />
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("خيارات")} onPress={() => {
