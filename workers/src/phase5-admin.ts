@@ -966,20 +966,93 @@ async function liveInfra(ctx: Ctx, env: Env): Promise<Response> {
   });
 }
 
-async function monitoringSnapshot(db: D1Database, country: string, now: number, id?: string): Promise<Row> {
-  const metrics = await countryCounts(db, country, now);
-  const snapId = id ?? `mon:${country}:${Math.floor(now / 3_600_000)}`;
-  await db.prepare(
-    'INSERT OR IGNORE INTO monitoring_snapshots (id, country_code, ok, metrics_json, checked_at) VALUES (?, ?, 1, ?, ?)',
-  ).bind(snapId, country, JSON.stringify(metrics), now).run();
-  return { id: snapId, country, ok: true, checked_at: now, metrics };
+// Monitoring contract (2026-12-29): the web/mobile admin panels read
+// latest/history/metrics/indexnow/email_alerts_configured, but this
+// handler only returned {country, items} -- so both panels rendered
+// "pending" forever and claimed email alerts were unconfigured even
+// with MONITORING_ALERT_EMAIL planted. The response now carries the
+// panel contract derived from the real snapshots (items kept for
+// existing consumers), real IndexNow queue counts, and the booleans-
+// only alert-channel status. No latency is fabricated: Workers has
+// no measured p95 here, so metrics.latency_ms stays empty.
+async function indexnowCounts(db: D1Database, country: string): Promise<Row> {
+  try {
+    const [pending, failed] = await Promise.all([
+      count(db, "SELECT COUNT(*) n FROM indexnow_submissions WHERE country_code = ? AND status IN ('queued','unconfigured')", country),
+      count(db, "SELECT COUNT(*) n FROM indexnow_submissions WHERE country_code = ? AND status = 'failed'", country),
+    ]);
+    return { pending, failed };
+  } catch {
+    return { pending: 0, failed: 0 };
+  }
 }
 
-async function monitoring(ctx: Ctx, run: boolean): Promise<Response> {
+function monitoringChecks(metrics: Row, indexnow: Row, alert: Row): Row[] {
+  const num = (v: unknown): number =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : 0;
+  const emailOk = alert.email_configured === true;
+  const failed = num(indexnow.failed);
+  const pending = num(indexnow.pending);
+  return [
+    { name: 'database', ok: true, warning: false,
+      detail: `users: ${num(metrics.users)} · listings: ${num(metrics.listings)} · reports_open: ${num(metrics.reports_open)}` },
+    { name: 'indexnow', ok: failed === 0, warning: pending > 0,
+      detail: `pending: ${pending} · failed: ${failed}` },
+    { name: 'email_alerts', ok: true, warning: !emailOk,
+      detail: emailOk ? 'configured' : 'not_configured' },
+    { name: 'sentry_alerts', ok: true, warning: false,
+      detail: alert.sentry_configured === true ? 'configured' : 'not_configured' },
+  ];
+}
+
+function monitoringLatest(item: Row, indexnow: Row, alert: Row): Row {
+  const metrics = isPlainObj(item.metrics) ? item.metrics : {};
+  const stored = Array.isArray(metrics.checks)
+    ? metrics.checks.filter((c: unknown) => isPlainObj(c) &&
+        typeof c.name === 'string').slice(0, 20)
+    : [];
+  const checks = stored.length ? stored : monitoringChecks(metrics, indexnow, alert);
+  const failedCount = checks.filter((c: Row) => c.ok !== true).length;
+  const warningCount = checks.filter((c: Row) => c.ok === true && c.warning === true).length;
+  const checkedAt = typeof item.checked_at === 'number' ? item.checked_at : 0;
+  return {
+    id: item.id,
+    status: failedCount > 0 ? 'down' : warningCount > 0 ? 'degraded' : 'healthy',
+    checked_at: checkedAt ? new Date(checkedAt).toISOString() : null,
+    failed_count: failedCount,
+    warning_count: warningCount,
+    checks,
+  };
+}
+
+async function monitoringSnapshot(db: D1Database, country: string, now: number, id?: string, env?: Env): Promise<Row> {
+  const metrics = await countryCounts(db, country, now);
+  const indexnow = await indexnowCounts(db, country);
+  const alert = env ? monitoringAlertStatus(env)
+    : { email_configured: false, sentry_configured: false, configured: false };
+  const checks = monitoringChecks(metrics, indexnow, alert);
+  const ok = checks.every((c) => c.ok === true);
+  const full: Row = { ...metrics, indexnow, checks };
+  const snapId = id ?? `mon:${country}:${Math.floor(now / 3_600_000)}`;
+  await db.prepare(
+    'INSERT OR IGNORE INTO monitoring_snapshots (id, country_code, ok, metrics_json, checked_at) VALUES (?, ?, ?, ?, ?)',
+  ).bind(snapId, country, ok ? 1 : 0, JSON.stringify(full), now).run();
+  return { id: snapId, country, ok, checked_at: now, metrics: full };
+}
+
+async function monitoring(ctx: Ctx, env: Env, run: boolean): Promise<Response> {
+  const alert = monitoringAlertStatus(env);
+  const indexnow = await indexnowCounts(ctx.db, ctx.country);
   if (run) {
-    const snap = await monitoringSnapshot(ctx.db, ctx.country, Date.now(), crypto.randomUUID());
+    const snap = await monitoringSnapshot(ctx.db, ctx.country, Date.now(), crypto.randomUUID(), env);
     await audit(ctx, 'admin.monitoring.run', 'monitoring', String(snap.id), 'admin_monitoring_run');
-    return jsonNoStore(snap);
+    const latest = monitoringLatest(snap, indexnow, alert);
+    return jsonNoStore({
+      ...snap, latest, history: [latest],
+      metrics: { latency_ms: {}, errors_total: latest.failed_count },
+      indexnow, email_alerts_configured: alert.email_configured,
+      alert_channels: alert,
+    });
   }
   const { results } = await ctx.db.prepare(
     'SELECT id, country_code, ok, metrics_json, checked_at FROM monitoring_snapshots ' +
@@ -996,7 +1069,14 @@ async function monitoring(ctx: Ctx, run: boolean): Promise<Response> {
     items.push({ id: r.id, country: r.country_code, ok: r.ok === 1,
       checked_at: r.checked_at, metrics });
   }
-  return jsonNoStore({ country: ctx.country, items });
+  const history = items.slice(0, 10).map((item) => monitoringLatest(item, indexnow, alert));
+  const latest = history[0] ?? null;
+  return jsonNoStore({
+    country: ctx.country, items, latest, history,
+    metrics: { latency_ms: {}, errors_total: latest?.failed_count ?? 0 },
+    indexnow, email_alerts_configured: alert.email_configured,
+    alert_channels: alert,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -4493,8 +4573,8 @@ async function handlePhase5AdminRouteInner(
   if (get && p === 'country-overview') return countryOverview(request, env, url);
   if (get && p === 'live-infra') return liveInfra(ctx, env);
   if (get && p === 'finance/summary') return financeSummary(ctx);
-  if (get && p === 'monitoring') return monitoring(ctx, false);
-  if (method === 'POST' && p === 'monitoring/run') return monitoring(ctx, true);
+  if (get && p === 'monitoring') return monitoring(ctx, env, false);
+  if (method === 'POST' && p === 'monitoring/run') return monitoring(ctx, env, true);
   if (get && p.startsWith('analytics/')) {
     const kind = parts[1]!;
     if (['overview', 'breakdown', 'visitors'].includes(kind)) return analytics(ctx, url, kind);

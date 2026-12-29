@@ -39,8 +39,10 @@ export default function MonitoringPanel() {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [running, setRunning] = useState(false);
+    const [alertSending, setAlertSending] = useState(false);
+    const [alertResult, setAlertResult] = useState("");
     const [error, setError] = useState("");
-    const seqRef = useRef(0); const runningRef = useRef(false);
+    const seqRef = useRef(0); const runningRef = useRef(false); const alertRef = useRef(false);
     const load = useCallback(async () => {
         const seq = ++seqRef.current;
         setLoading(true);
@@ -56,6 +58,19 @@ export default function MonitoringPanel() {
         catch (e) { setError(safeDetail(e) || tr("تعذر تنفيذ الفحص")); }
         finally { runningRef.current = false; setRunning(false); }
     };
+    // Delivery proof: POST the real test-alert endpoint (admin-only,
+    // audit-logged server-side). Result is booleans/status only; the
+    // alert address and keys never reach the browser.
+    const sendTestAlert = async () => {
+        if (alertRef.current) return; alertRef.current = true;
+        setAlertSending(true); setAlertResult("");
+        try {
+            const { data: result } = await api.post("/admin/ops/monitoring-test-alert");
+            const status = result && typeof result === "object" ? result.status : "";
+            setAlertResult(status === "sent" ? tr("تم الإرسال") : status === "not_configured" ? tr("غير مهيأ") : tr("تعذر الإرسال"));
+        } catch (e) { setAlertResult(safeDetail(e) || tr("تعذر الإرسال")); }
+        finally { alertRef.current = false; setAlertSending(false); }
+    };
     if (loading && !data) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
     const latest = data?.latest && typeof data.latest === "object" && !Array.isArray(data.latest) ? data.latest : null;
     const statusStyles = { healthy: "bg-emerald-500/10 text-emerald-700", degraded: "bg-amber-500/10 text-amber-700", down: "bg-red-500/10 text-red-700" };
@@ -68,7 +83,7 @@ export default function MonitoringPanel() {
         <div className="bg-[var(--surface)] rounded-2xl p-5 border border-[var(--border)]">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div><h3 className="font-arabic font-black text-lg text-[var(--text)]">{tr("مراقبة المنصة والفهرسة")}</h3><p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{tr("API وMongo وRedis وrobots وsitemap وSchema صفحة الإعلان وتسليم IndexNow")}</p></div>
-                <div className="flex items-center gap-2"><span className={`px-3 py-1 rounded-full text-xs font-arabic font-bold ${statusStyles[latestStatus] || "bg-slate-500/10 text-slate-600"}`}>{statusLabel[latestStatus] || tr("بانتظار الفحص")}</span><button type="button" onClick={run} disabled={running} className="min-h-[48px] px-3 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">{running ? tr("جاري الفحص...") : tr("فحص الآن")}</button></div>
+                <div className="flex items-center gap-2"><span className={`px-3 py-1 rounded-full text-xs font-arabic font-bold ${statusStyles[latestStatus] || "bg-slate-500/10 text-slate-600"}`}>{statusLabel[latestStatus] || tr("بانتظار الفحص")}</span><button type="button" onClick={sendTestAlert} disabled={alertSending} data-testid="admin-monitoring-test-alert" className="min-h-[48px] px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] font-arabic font-bold text-sm disabled:opacity-50">{alertSending ? tr("جاري الإرسال...") : `${tr("إرسال")} ${tr("اختبار")}`}</button><button type="button" onClick={run} disabled={running} className="min-h-[48px] px-3 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">{running ? tr("جاري الفحص...") : tr("فحص الآن")}</button></div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 <FinanceCard label={tr("فحوص فاشلة")} value={latest?.failed_count} />
@@ -79,6 +94,7 @@ export default function MonitoringPanel() {
                 <FinanceCard label={tr("IndexNow فشل نهائيًا")} value={indexnow.failed} />
             </div>
             <p className="mt-4 text-xs text-[var(--text-muted)] font-arabic-body">{tr("آخر فحص:")} {formatWhen(latest?.checked_at)} · {data?.email_alerts_configured ? tr("تنبيه البريد مفعّل") : tr("تنبيه البريد يحتاج إعداد Resend والبريد الإداري")}</p>
+            {alertResult && <p className="mt-3 text-xs font-arabic text-[var(--text)]" data-testid="admin-monitoring-test-alert-result" role="status">{alertResult}</p>}
             {error && <p className="mt-3 text-xs text-red-600 font-arabic">{error}</p>}
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
