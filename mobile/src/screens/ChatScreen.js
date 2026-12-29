@@ -255,13 +255,14 @@ function renderLinkedText(text, isMine) {
     return part;
   });
 }
-function fmtDay(iso) {
+function fmtDay(iso, t) {
+  const tr = t || ((s) => s);
   if (!iso) return "";
   const d = new Date(iso);
   const today = new Date();
   const diff = (today - d) / 86400000;
-  if (diff < 1 && d.getDate() === today.getDate()) return "اليوم";
-  if (diff < 2) return "أمس";
+  if (diff < 1 && d.getDate() === today.getDate()) return tr("اليوم");
+  if (diff < 2) return tr("أمس");
   return dateTextOf(iso);
 }
 export default function ChatScreen() {
@@ -291,7 +292,7 @@ export default function ChatScreen() {
   const [activeOther, setActiveOther] = useState(() =>
     initialTo ? {
       id: initialTo,
-      name: initialSellerName || "مستخدم",
+      name: initialSellerName || t("مستخدم"),
       avatar: initialSellerAvatar,
     } : null
   );
@@ -355,7 +356,7 @@ export default function ChatScreen() {
         const index = current.findIndex(c => c.id === message.convo_id);
         const existing = index >= 0 ? current[index] : { id: message.convo_id, other_id: message.sender_id, other_name: message.sender?.name || t("مستخدم"), unread: 0 };
         const unread = message.sender_id !== user.id && message.convo_id !== activeConvoId ? (existing.unread || 0) + 1 : 0;
-        const updated = { ...existing, last_message: message.text || "[وسائط]", last_ts: message.ts || message.created_at, unread };
+        const updated = { ...existing, last_message: message.text || t("[وسائط]"), last_ts: message.ts || message.created_at, unread };
         const rest = index >= 0 ? current.filter((_, i) => i !== index) : current;
         return [updated, ...rest];
       });
@@ -1677,9 +1678,9 @@ function ChatThread({
                     const prev = messages[index - 1];
                     const prevTs = prev?.ts || prev?.created_at;
                     const itemTs = item.ts || item.created_at;
-                    const showDay = !prev || fmtDay(prevTs) !== fmtDay(itemTs);
+                    const showDay = !prev || fmtDay(prevTs, t) !== fmtDay(itemTs, t);
                     return <>
-                              {showDay && <View style={s.dayChip}><Text style={s.dayChipText}>{fmtDay(itemTs)}</Text></View>}
+                              {showDay && <View style={s.dayChip}><Text style={s.dayChipText}>{fmtDay(itemTs, t)}</Text></View>}
                               <MessageBubble m={item} myId={user.id} isPinned={pinnedMsgs.some(x => x.id === item.id)} isMine={item.sender_id === user.id} onImagePress={setLightbox} onLongPress={setLongPressMsg} onSwipeReply={setReplyTo} />
                           </>;
                   }} ListFooterComponent={otherTyping ? <TypingIndicator /> : null} onContentSizeChange={() => {
