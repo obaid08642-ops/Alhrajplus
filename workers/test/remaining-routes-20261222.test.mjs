@@ -56,7 +56,9 @@ function makeDb() {
     'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
     'l-eg-1', 'EG', 'seller-eg', 'cat-eg', 'city-eg', 'l-eg-1', 'سيارة للبيع', 'وصف كافٍ للإعلان هنا',
     normalizeArabic('سيارة للبيع'), normalizeArabic('وصف'), 10000000, 'EGP', 'active',
-    now, now, now + 3600000, now, now);
+    // sort_at 25h old: the scheduled renew below is due under the
+    // 24h renew gate (a fresh sort_at would be a completed no-op).
+    now - 25 * 3600000, now - 25 * 3600000, now + 3600000, now, now);
   ins('INSERT INTO contact_messages (id,country_code,user_id,name,email,email_hash,subject,category,message,status,created_at,updated_at) ' +
     'VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
     'cm-1', 'EG', null, 'زائر', 'v@eg.test', 'h1', 'استفسار', 'general', 'رسالة اختبار', 'open', now, now);

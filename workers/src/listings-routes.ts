@@ -32,6 +32,7 @@ import {
   moderatorTransition,
   nextExpiryMs,
   ownerTransition,
+  renewGate,
   carFileSummary,
   conditionBlock,
   confirmedAvailableAt,
@@ -3541,7 +3542,21 @@ async function ownerAction(
     await moderationFlagsForListing(actor.db, id));
   if (riskHeld) to = 'pending_review';
   const now = Date.now();
-  const renewing = !riskHeld &&
+  // One free bump per 24h (renewGate): an early renew of a live
+  // listing is an idempotent no-op success -- no sort_at restamp, no
+  // expiry extension, no renew_count, no IndexNow ping -- so web and
+  // mobile buttons keep working and bots gain nothing. Resume/renew
+  // from paused before the window restores visibility with the
+  // original sort_at/expiry instead of bumping.
+  const gate = renewGate(
+    { status: effectiveStatus, sort_at: existing.sort_at,
+      expires_at: existing.expires_at }, now);
+  if (action === 'renew' && !riskHeld &&
+      effectiveStatus === 'active' && !gate.due) {
+    return jsonNoStore({ ...publicListing(existing),
+      renewed: false, renew_due_at: gate.next_renew_at });
+  }
+  const renewing = !riskHeld && gate.due &&
     (action === 'renew' || action === 'resume');
   const acted = await actor.db
     .prepare(
@@ -3553,14 +3568,25 @@ async function ownerAction(
     .bind(
       to,
       renewing ? (finiteNum(nextExpiryMs(now)) ?? now + 86400000) : existing.expires_at,
-      action === 'renew' ? now : existing.renewed_at,
+      renewing && action === 'renew' ? now : existing.renewed_at,
       renewing ? now : existing.sort_at,
       action === 'mark-sold' ? now : null,
-      action === 'renew' ? 1 : 0,
+      renewing && action === 'renew' ? 1 : 0,
       now, id, actor.user.id, existing.status, existing.version,
     )
     .run();
   if (changesOf(acted) === 0) {
+    // A concurrent renew/resume that already landed inside this
+    // window is the same idempotent no-op, not a conflict.
+    if (action === 'renew' || action === 'resume') {
+      const fresh = await loadOwnedListing(actor, id);
+      if (!('error' in fresh) && fresh.status === 'active' &&
+          !renewGate(fresh, Date.now()).due) {
+        return jsonNoStore({ ...publicListing(fresh),
+          renewed: false,
+          renew_due_at: renewGate(fresh, Date.now()).next_renew_at });
+      }
+    }
     return errorJson(409, 'version_conflict', 'version_conflict');
   }
   const row = await loadListing(actor.db, id);
@@ -3581,6 +3607,12 @@ async function ownerAction(
     // Renew/resume of a never-dispatched listing alerts now;
     // already-stamped listings are a stamp-guard no-op.
     await dispatchIfActive(env, actor.db, row);
+  }
+  if (action === 'renew' || action === 'resume') {
+    return jsonNoStore({ ...publicListing(row),
+      renewed: renewing,
+      renew_due_at: riskHeld ? null
+        : renewing ? now + 86400000 : gate.next_renew_at });
   }
   return jsonNoStore(publicListing(row));
 }

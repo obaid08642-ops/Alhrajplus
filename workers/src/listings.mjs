@@ -369,6 +369,31 @@ export function nextExpiryMs(nowMs) {
   return (typeof nowMs === 'number' && Number.isFinite(nowMs))
     ? nowMs + LISTING_TTL_MS : NaN;
 }
+// Renew gate (2026-12-29): the model is free listings renewed every
+// 24h, featured distinction bought only with earned coins. Renew /
+// resume / scheduled-renew used to restamp sort_at on EVERY call, so
+// a bot renewing (or pause/resume cycling, or scheduling renews
+// minutes apart) kept a listing pinned at the top for free forever.
+// One bump per 24h window anchored at the last sort_at stamp
+// (publish / approve / renew all stamp it). An expired listing is
+// always due; a legacy row with no usable sort_at is due once and
+// gets stamped. A future sort_at fails closed (no bump) until the
+// expiry passes, which then makes it due.
+export function renewGate(row, nowMs) {
+  if (!row || typeof row !== 'object' ||
+      typeof nowMs !== 'number' || !Number.isFinite(nowMs)) {
+    return { due: false, next_renew_at: null };
+  }
+  if (safeGet(row, 'status') === 'expired' || isExpiredAt(row, nowMs)) {
+    return { due: true, next_renew_at: nowMs };
+  }
+  const sortAt = safeGet(row, 'sort_at');
+  if (typeof sortAt !== 'number' || !Number.isFinite(sortAt) || sortAt <= 0) {
+    return { due: true, next_renew_at: nowMs };
+  }
+  const next = sortAt + LISTING_TTL_MS;
+  return { due: nowMs >= next, next_renew_at: next };
+}
 export function isExpiredAt(row, nowMs) {
   if (!row || typeof row !== 'object') return true;
   const exp = safeGet(row, 'expires_at');
