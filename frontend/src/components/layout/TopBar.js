@@ -373,7 +373,7 @@ export default function TopBar() {
                             {langs.map((l) => (
                                 <button type="button" key={l} onClick={() => { if (typeof setLang === "function") setLang(l); setOpenMenu(null); }} data-testid={`lang-opt-${l}`}
                                     className={`w-full px-4 py-2 min-h-[48px] text-sm text-start hover:bg-[var(--primary)]/10 ${l === "auto" ? "text-[var(--text)]" : (lang === l ? "text-[var(--primary)] font-bold" : "text-[var(--text)]")}`}>
-                                    {l === "auto" && <span className="flex items-center gap-1.5"><Monitor className="w-4 h-4" /> تلقائي (لغة الجهاز)</span> /* i18n-data: language-menu label */}
+                                    {l === "auto" && <span className="flex items-center gap-1.5"><Monitor className="w-4 h-4" /> {tr("تلقائي (لغة الجهاز)")}</span>}
                                     {l === "ar" && "🇸🇦 العربية"}
                                     {l === "en" && "🇬🇧 English"}
                                     {l === "ur" && "🇵🇰 اردو"}
