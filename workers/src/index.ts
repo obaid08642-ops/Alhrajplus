@@ -1327,6 +1327,30 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
     ['DELETE FROM ad_events WHERE rowid IN (SELECT rowid FROM ad_events WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM referral_opens WHERE id IN (SELECT id FROM referral_opens WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ["DELETE FROM indexnow_submissions WHERE id IN (SELECT id FROM indexnow_submissions WHERE status = 'submitted' AND COALESCE(submitted_at, created_at) < ? LIMIT 1000)", [now - 90 * day]],
+    // Remaining append-only ledgers/caches (backend/db/security lane
+    // 2026-12-29): every reader is time-bounded, yet none had
+    // retention, so they grew forever. Windows are >=2x the longest
+    // reader lookback: contact reveals feed the 1h reveal cap and
+    // seller analytics (days clamp <=90) and are also a privacy
+    // ledger (who revealed whose phone), so 180d; share opens are a
+    // guest-insertable dedupe ledger with no reader (a replay after
+    // 180d only re-counts a long-dead share; the share link row
+    // itself is never aged out); seller events feed the same <=90d
+    // analytics; ai usage feeds the admin report (days <=90);
+    // translation cache rows otherwise stay stale forever (a miss
+    // after 180d simply re-translates, or honestly 501s with no
+    // provider, exactly like a never-cached text). Haggle events
+    // feed only the 7d counter cap and possession challenges only
+    // the 1d daily limit, so 90d is >12x their readers. Migration
+    // 0050 adds created_at indexes so each sweep is an index range,
+    // not a table scan (same pattern as idx_search_events_created).
+    ['DELETE FROM listing_contact_reveals WHERE id IN (SELECT id FROM listing_contact_reveals WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    ['DELETE FROM share_opens WHERE id IN (SELECT id FROM share_opens WHERE opened_at < ? LIMIT 1000)', [now - 180 * day]],
+    ['DELETE FROM seller_events WHERE id IN (SELECT id FROM seller_events WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    ['DELETE FROM ai_usage_events WHERE id IN (SELECT id FROM ai_usage_events WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    ['DELETE FROM translation_cache WHERE cache_key IN (SELECT cache_key FROM translation_cache WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    ['DELETE FROM haggle_events WHERE id IN (SELECT id FROM haggle_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
+    ['DELETE FROM possession_challenges WHERE id IN (SELECT id FROM possession_challenges WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
     // boost_rank expiry (migration 0031): time passing is not a write,
     // so the sweep clears elapsed boosts in bounded batches; browse
     // ordering stays a plain index scan between sweeps.
