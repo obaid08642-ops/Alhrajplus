@@ -131,6 +131,8 @@ function cleanPrivacy(raw) { if (!isObj(raw)) return null; return { last_seen: [
 function cleanGuardian(raw) { if (!isObj(raw)) return null; const text = safeStr(raw.text, 10000); if (!text) return null; const patterns = (Array.isArray(raw.patterns) ? raw.patterns : []).slice(0, 10).map((x) => isObj(x) ? { code: safeKey(x.code) || "pattern", warning_ar: safeStr(x.warning_ar, 500) } : null).filter(Boolean); let holdUntil = typeof raw.holdUntil === "number" && Number.isFinite(raw.holdUntil) ? raw.holdUntil : Date.now() + 10000; holdUntil = Math.min(Date.now() + 60000, Math.max(Date.now(), holdUntil)); return { text, patterns, holdUntil }; }
 function cleanBlocked(raw) { if (!isObj(raw)) return null; const verdict = isObj(raw.verdict) ? safeDeep(raw.verdict) : null; if (!verdict) return null; return { verdict, draft: safeStr(raw.draft, 10000) }; }
 function cleanThreadSearch(raw) { if (!isObj(raw)) return null; return { q: safeStr(raw.q, 200), results: Array.isArray(raw.results) ? cleanMessages(raw.results) : null }; }
+function cleanSearchCursor(raw) { if (!isObj(raw)) return null; const at = safeInt(raw.before_at, 4102444800000); const id = safeMsgId(raw.before_id); return at > 0 && id ? { before_at: at, before_id: id } : null; }
+function cleanGlobalSearch(raw) { if (!isObj(raw)) return null; return { q: safeStr(raw.q, 200), results: Array.isArray(raw.results) ? cleanMessages(raw.results).slice(0, 500) : null, nextCursor: cleanSearchCursor(raw.nextCursor) }; }
 function useChatSocket(convoId) { let r = {}; try { const v = rawUseChatSocket(convoId); if (isObj(v)) r = v; } catch (_) {}
   const send = (msg) => { try { if (typeof r.send !== "function" || !isObj(msg)) return; const type = safeKey(msg.type); if (!["read","typing","call_invite","call_offer","call_answer","call_ice","call_reject","call_hangup"].includes(type)) return; const out = { type }; if (safeConvoId(msg.convo_id)) out.convo_id = safeConvoId(msg.convo_id); if (safeId(msg.to)) out.to = safeId(msg.to); if ("is_typing" in msg) out.is_typing = msg.is_typing === true; if (msg.kind === "recording" || msg.kind === "typing") out.kind = msg.kind; if (typeof msg.call_id === "string") out.call_id = msg.call_id.slice(0,256); if (msg.data && typeof msg.data === "object") out.data = msg.data; r.send(out); } catch (_) {} };
   const subscribe = (event, handler) => { try { if (typeof r.subscribe !== "function" || typeof handler !== "function") return () => {}; const off = r.subscribe(safeKey(event), (ev) => { try { handler(isObj(ev) ? ev : {}); } catch (_) {} }); return typeof off === "function" ? off : () => {}; } catch (_) { return () => {}; } };
@@ -539,6 +541,8 @@ export default function ChatPage() {
     const [rawPrivacy, setPrivacy] = useState(null);
     const [showPrivacy, setShowPrivacy] = useState(false);
     const [rawThreadSearch, setThreadSearch] = useState(null); // {q, results}
+    const [rawGlobalSearch, setGlobalSearch] = useState(null); // {q, results, nextCursor}
+    const globalSearchSeqRef = useRef(0);
     const [rawForwardSrc, setForwardSrc] = useState(null); // message being forwarded (mobile parity)
     const forwardTo = async (other) => {
         const src = cleanMessage(rawForwardSrc);
@@ -585,6 +589,7 @@ export default function ChatPage() {
     const pinnedMsgs = cleanMessages(rawPinnedMsgs).slice(0, 5);
     const privacy = cleanPrivacy(rawPrivacy);
     const threadSearch = cleanThreadSearch(rawThreadSearch);
+    const globalSearch = cleanGlobalSearch(rawGlobalSearch);
     const forwardSrc = cleanMessage(rawForwardSrc);
     const presence = cleanPresence(rawPresence);
     const listingCtx = cleanListing(rawListingCtx);
@@ -1399,6 +1404,33 @@ export default function ChatPage() {
             setThreadSearch({ q: query, results: cleanMessages(isObj(data) ? data.messages : []) });
         } catch (_) { setThreadSearch({ q: query, results: [] }); }
     };
+    // Global search across every own conversation (GET /chat/search):
+    // the server only ever returns the caller's own, non-left,
+    // non-hidden, non-deleted messages; pages resume via next_cursor.
+    const runGlobalSearch = async (q, cursor = null) => {
+        const query = safeStr(q, 200);
+        const seq = ++globalSearchSeqRef.current;
+        if (!cursor) setGlobalSearch({ q: query, results: null, nextCursor: null });
+        if (query.trim().length < 2) { setGlobalSearch(null); return; }
+        try {
+            const params = { q: query.trim(), limit: 20 };
+            if (cursor) { params.before_at = cursor.before_at; params.before_id = cursor.before_id; }
+            const { data } = await api.get("/chat/search", { params });
+            if (globalSearchSeqRef.current !== seq) return; // stale reply
+            const page = cleanMessages(isObj(data) ? data.messages : []);
+            const nextCursor = cleanSearchCursor(isObj(data) ? data.next_cursor : null);
+            setGlobalSearch((prev) => {
+                const base = cursor ? cleanGlobalSearch(prev) : null;
+                const merged = base && Array.isArray(base.results)
+                    ? cleanMessages([...base.results, ...page]) : page;
+                return { q: query, results: merged, nextCursor };
+            });
+        } catch (_) {
+            if (globalSearchSeqRef.current === seq && !cursor) {
+                setGlobalSearch({ q: query, results: [], nextCursor: null });
+            }
+        }
+    };
 
     const translateMsg = async (m) => {
         const clean = cleanMessage(m);
@@ -1485,8 +1517,41 @@ export default function ChatPage() {
                                 ))}
                             </div>
                         )}
+                        <div className="mt-3 flex items-center gap-2 bg-[var(--surface-elevated)] rounded-full px-3">
+                            <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                            <input aria-label={tr("بحث في المحادثة")} value={globalSearch ? globalSearch.q : ""}
+                                onChange={(e) => runGlobalSearch(e.target.value)}
+                                placeholder={tr("بحث في المحادثة")}
+                                className="w-full bg-transparent py-2 text-sm outline-none" data-testid="chat-global-search-input" />
+                            {globalSearch && (
+                                <button type="button" onClick={() => { globalSearchSeqRef.current += 1; setGlobalSearch(null); }}
+                                    aria-label={tr("إلغاء")} data-testid="chat-global-search-clear"
+                                    className="text-[var(--text-muted)] shrink-0 min-h-11 min-w-11 flex items-center justify-center"><X className="w-4 h-4" /></button>
+                            )}
+                        </div>
                     </div>
-                    {starred !== null ? (
+                    {globalSearch && globalSearch.q.trim().length >= 2 ? (
+                        <div data-testid="chat-global-search-results">
+                            <div className="px-4 pt-3 text-xs font-bold text-[var(--text-muted)]">{tr("نتائج البحث")}</div>
+                            {globalSearch.results === null ? (
+                                <div className="p-8 text-center text-sm text-[var(--text-muted)] font-arabic-body">{tr("جاري التحميل...")}</div>
+                            ) : globalSearch.results.length === 0 ? (
+                                <div className="p-8 text-center text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا نتائج — جرّب كلمة أخرى")}</div>
+                            ) : globalSearch.results.map((m) => { const c = convos.find((x) => x.id === m.convo_id); const otherId = safeId(m.other_id); const otherName = safeStr(m.other_name, 200); const canOpen = !!(c || (m.convo_id && otherId)); return (
+                                <button key={m.id} type="button" data-testid={`global-search-msg-${m.id}`} disabled={!canOpen}
+                                    onClick={() => { if (c) { setActiveConvoId(c.id); setActiveOther(c.other); } else if (canOpen) { setActiveConvoId(m.convo_id); setActiveOther({ id: otherId, name: otherName || tr("محادثة"), avatar_url: "", verified: false }); } }}
+                                    className="w-full p-3 flex items-start gap-2 text-start border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] disabled:opacity-60">
+                                    <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0 mt-0.5" />
+                                    <span className="min-w-0"><span className="block text-sm text-[var(--text)] truncate">{m.text || tr("محادثة")}</span>
+                                    <span className="block text-xs text-[var(--text-muted)]">{(c && c.other ? c.other.name : otherName) || ""} {(m.ts || "").slice(0, 16).replace("T", " ")}</span></span>
+                                </button>); })}
+                            {globalSearch.nextCursor && (
+                                <button type="button" data-testid="chat-global-search-more"
+                                    onClick={() => runGlobalSearch(globalSearch.q, globalSearch.nextCursor)}
+                                    className="w-full p-3 text-sm font-bold text-[var(--primary)] min-h-11">{tr("عرض المزيد")}</button>
+                            )}
+                        </div>
+                    ) : starred !== null ? (
                         <div data-testid="chat-starred-list">
                             {starred.length === 0 ? <div className="p-8 text-center text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد بيانات بعد")}</div>
                             : starred.map((m) => { const c = convos.find((x) => x.id === m.convo_id); return (

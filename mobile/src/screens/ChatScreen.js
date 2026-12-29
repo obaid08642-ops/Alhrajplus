@@ -313,6 +313,34 @@ export default function ChatScreen() {
       setStarred(rowsOf(Array.isArray(data) ? data : recOf(data).items));
     } catch (_) { setStarred([]); }
   };
+  // Global search across every own conversation (GET /chat/search):
+  // server returns only the caller's own, non-left, non-hidden,
+  // non-deleted messages; pages resume via next_cursor.
+  const [globalSearch, setGlobalSearch] = useState(null); // {results, nextCursor}
+  const runGlobalSearch = async (q, cursor = null) => {
+    const query = textOf(q, 200).trim();
+    if (query.length < 2) { setGlobalSearch(null); return; }
+    try {
+      const params = { q: query, limit: 20 };
+      if (cursor) { params.before_at = cursor.before_at; params.before_id = cursor.before_id; }
+      const { data } = await api.get("/chat/search", { params });
+      const page = rowsOf(recOf(data).messages);
+      const nc = recOf(recOf(data).next_cursor);
+      const nextCursor = nc.before_at && idOf(nc.before_id)
+        ? { before_at: nc.before_at, before_id: idOf(nc.before_id) } : null;
+      setGlobalSearch(prev => ({
+        q: query,
+        results: cursor && prev ? rowsOf([...prev.results, ...page]) : page,
+        nextCursor,
+      }));
+    } catch (_) { if (!cursor) setGlobalSearch({ q: query, results: [], nextCursor: null }); }
+  };
+  useEffect(() => {
+    if (!user || search.trim().length < 2) { setGlobalSearch(null); return undefined; }
+    const timer = setTimeout(() => runGlobalSearch(search), 350);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, user]);
   const loadConvos = useCallback(async () => {
     if (!user) { setLoadingConvos(false); return; }
     try {
@@ -470,7 +498,7 @@ export default function ChatScreen() {
                     <TextInput value={search} onChangeText={(v) => setSearch(textOf(v, 2000))} placeholder={t("ابحث عن محادثة...")} placeholderTextColor={safeColors.textMuted} style={s.searchInput} maxLength={2000} />
                 </TouchableOpacity>
             </View>
-            {starred !== null ? <FlatList data={starred} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-starred-list" contentContainerStyle={{ paddingBottom: 130 }} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: safeColors.textMuted }}>{t("لا توجد بيانات بعد")}</Text>} renderItem={({ item: m }) => { const c = convos.find(x => x.id === m.convo_id); return <TouchableOpacity disabled={!c} testID={`starred-msg-${m.id}`} onPress={() => c && openThread({ id: c.other_id, name: c.other_name, avatar: c.other_avatar, verified: c.other_verified })} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: safeColors.border, opacity: c ? 1 : 0.6 }} accessibilityRole="button"><Star size={16} color="#F59E0B" fill="#F59E0B" /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: safeColors.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: safeColors.textMuted, fontSize: 11 }}>{c?.other_name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</Text></View></TouchableOpacity>; }} /> : loadingConvos ? <ActivityIndicator color={safeColors.primary} style={{
+            {globalSearch && search.trim().length >= 2 ? <FlatList data={globalSearch.results} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-global-search-results" contentContainerStyle={{ paddingBottom: 130 }} ListHeaderComponent={<Text style={{ padding: 14, fontWeight: "800", color: safeColors.textMuted, fontSize: 12 }}>{t("نتائج البحث")}</Text>} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: safeColors.textMuted }}>{t("لا نتائج")}</Text>} ListFooterComponent={globalSearch.nextCursor ? <TouchableOpacity testID="chat-global-search-more" onPress={() => runGlobalSearch(globalSearch.q, globalSearch.nextCursor)} style={{ padding: 14, minHeight: 44, alignItems: "center" }} accessibilityRole="button"><Text style={{ color: safeColors.primary, fontWeight: "800" }}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} renderItem={({ item: m }) => { const c = convos.find(x => x.id === (m.conversation_id || m.convo_id)); const otherId = c ? c.other_id : idOf(m.other_id); const otherName = c ? c.other_name : textOf(m.other_name, 120); return <TouchableOpacity disabled={!otherId} testID={`global-search-msg-${m.id}`} onPress={() => otherId && openThread({ id: otherId, name: otherName, avatar: c ? c.other_avatar : null, verified: c ? c.other_verified : false })} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: safeColors.border, opacity: otherId ? 1 : 0.6 }} accessibilityRole="button"><Search size={16} color={safeColors.textMuted} /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: safeColors.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: safeColors.textMuted, fontSize: 11 }}>{otherName || ""}</Text></View></TouchableOpacity>; }} /> : starred !== null ? <FlatList data={starred} keyExtractor={(m, i) => idOf(recOf(m).id) || `row-${i}`} {...FLAT_PERF} testID="chat-starred-list" contentContainerStyle={{ paddingBottom: 130 }} ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={{ padding: 24, textAlign: "center", color: safeColors.textMuted }}>{t("لا توجد بيانات بعد")}</Text>} renderItem={({ item: m }) => { const c = convos.find(x => x.id === m.convo_id); return <TouchableOpacity disabled={!c} testID={`starred-msg-${m.id}`} onPress={() => c && openThread({ id: c.other_id, name: c.other_name, avatar: c.other_avatar, verified: c.other_verified })} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: safeColors.border, opacity: c ? 1 : 0.6 }} accessibilityRole="button"><Star size={16} color="#F59E0B" fill="#F59E0B" /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: safeColors.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: safeColors.textMuted, fontSize: 11 }}>{c?.other_name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</Text></View></TouchableOpacity>; }} /> : loadingConvos ? <ActivityIndicator color={safeColors.primary} style={{
       marginTop: 30
     }} /> : filtered.length === 0 ? <View style={s.empty}>
                     <View style={s.emptyIcon}><Send size={32} color={safeColors.primary} /></View>
