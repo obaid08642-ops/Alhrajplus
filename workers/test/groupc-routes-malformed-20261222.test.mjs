@@ -122,17 +122,16 @@ test('country aliases: conflict/coercion/null/padding never silently move', asyn
   assert.equal(st.writes.length, 0);
 });
 
-test('actor row: mismatched id and garbage verified-at fail closed', async () => {
+test('actor row: mismatched id fails closed; showcase is 410 (S06)', async () => {
   const st = await makeState({ user: userRow({ id: 'user-2' }) });
   assert.equal((await call(st, '/api/seller/dashboard')).status, 401);
   const st2 = await makeState({
     user: userRow({ email_verified_at: 'yes', phone_verified_at: null }) });
-  on(st2, 'SELECT id, showcase_until',
-    { results: [{ id: 'lst-1', showcase_until: null }] });
   const r = await call(st2, '/api/seller/showcase', { method: 'POST',
     body: { listing_ids: ['lst-1'], idempotency_key: 'key-12345678' } });
-  assert.equal(r.status, 403);
-  assert.equal(r.body.code, 'coins_spend_locked');
+  assert.equal(r.status, 410);
+  assert.equal(r.body.code, 'feature_removed');
+  assert.equal(st2.writes.length, 0);
 });
 
 test('write results: meta.changes garbage is never a fake success', async () => {
@@ -148,38 +147,19 @@ test('write results: meta.changes garbage is never a fake success', async () => 
     { method: 'DELETE' })).status, 500);
 });
 
-test('showcase: another user idempotency row is not a duplicate success', async () => {
+test('showcase: 410 for every shape, no ledger writes (S06)', async () => {
   const st = await makeState();
-  const refHash = (await sha256Hex('lst-1')).slice(0, 32);
-  on(st, 'SELECT id, showcase_until',
-    { results: [{ id: 'lst-1', showcase_until: null }] });
-  on(st, 'FROM coins_ledger WHERE idempotency_key', (sql) =>
-    sql.includes('user_id = ?') ? null
-      : { id: 'led-1', user_id: 'user-2', country_code: 'EG',
-          ref_id: refHash, balance_after: 777 });
-  on(st, 'SUM(delta)', { balance: 1000 });
-  const r = await call(st, '/api/seller/showcase', { method: 'POST',
-    body: { listing_ids: ['lst-1'], idempotency_key: 'key-12345678' } });
-  assert.ok(!(r.body.duplicate === true && r.body.balance === 777));
-});
-
-test('showcase: garbage balance and unconfirmed batch fail closed', async () => {
-  const setup = async () => {
-    const st = await makeState();
-    on(st, 'SELECT id, showcase_until',
-      { results: [{ id: 'lst-1', showcase_until: null }] });
-    on(st, 'FROM coins_ledger WHERE idempotency_key', null);
-    return st;
-  };
-  const st = await setup();
-  on(st, 'SUM(delta)', { balance: '1000' });
-  assert.equal((await call(st, '/api/seller/showcase', { method: 'POST',
-    body: { listing_ids: ['lst-1'], idempotency_key: 'key-12345678' } })).status, 500);
-  const st2 = await setup();
-  on(st2, 'SUM(delta)', { balance: 1000 });
-  on(st2, '__BATCH__', [{ meta: { changes: 1 } }, { meta: { changes: 0 } }]);
-  assert.equal((await call(st2, '/api/seller/showcase', { method: 'POST',
-    body: { listing_ids: ['lst-1'], idempotency_key: 'key-12345678' } })).status, 500);
+  for (const body of [
+    { listing_ids: ['lst-1'], idempotency_key: 'key-12345678' },
+    { listing_ids: [], idempotency_key: '' },
+    {},
+  ]) {
+    const r = await call(st, '/api/seller/showcase',
+      { method: 'POST', body });
+    assert.equal(r.status, 410);
+    assert.equal(r.body.reason, 'no_payments_policy');
+  }
+  assert.equal(st.writes.length, 0);
 });
 
 test('garbage DB rows are contained (dashboard/trade-ins/locations)', async () => {

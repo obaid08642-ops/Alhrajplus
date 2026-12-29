@@ -24,7 +24,7 @@ let currentDb = null;
 // phase6 itself, enumerated from the notify() call sites.
 const EMITTED_KINDS = [
   'listing_offer', 'listing_offer_update', 'seller_offer',
-  'seller_offer_update', 'follower_offer', 'viewing', 'viewing_stake',
+  'seller_offer_update', 'follower_offer', 'viewing',
   'deal_confirmation', 'delivery_pin', 'delivery_confirmed',
   'blind_rating_submitted', 'blind_rating_revealed', 'deal_receipt',
   'inspection_checklist', 'buy_request_response', 'bundle_offer',
@@ -34,6 +34,10 @@ const EMITTED_KINDS = [
 ];
 
 test('every emitted kind has a specific template in all locales', () => {
+  // S06: economy kinds have no template and are never emitted.
+  for (const kind of ['coins_granted', 'viewing_stake']) {
+    assert.equal(BUILTIN_TEMPLATES[kind], undefined, kind);
+  }
   for (const kind of EMITTED_KINDS) {
     const tpl = BUILTIN_TEMPLATES[kind];
     assert.ok(tpl, `missing template for ${kind}`);

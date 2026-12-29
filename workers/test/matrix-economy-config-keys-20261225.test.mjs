@@ -1,9 +1,5 @@
-// Matrix parity 2026-12-25: GET /api/economy/config missed 22 of the
-// FastAPI ECONOMY_PUBLIC_KEYS (backend/coins_economy.py). Defaults must
-// equal ECONOMY_DEFAULTS exactly, per-country economy_config rows must
-// override them (int/bool/dict), malformed rows must fall back, and the
-// admin PUT whitelist must accept the same keys (earned-only: money
-// knobs still rejected). Real SQLite + every real migration.
+// S06: the economy config surface is removed — guest config and
+// admin economy PUT both answer 410; stored rows stay frozen.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -67,75 +63,37 @@ async function adminPut(db, body) {
   return { status: res.status, json: await res.json().catch(() => null) };
 }
 
-// The 22 keys the matrix found missing, with ECONOMY_DEFAULTS values.
-const EXPECTED = {
-  share_open_coins: 1, referral_enabled: true, share_rewards_enabled: true,
-  concurrent_featured_limit: 1,
-  level_concurrent_limits: { 1: 1, 2: 2, 3: 3, 4: 3 },
-  inventory_cap_pct: 20, scarcity_threshold_pct: 15, scarcity_markup_pct: 50,
-  coins_expiry_warning_days: 14, publish_daily_cap: 30, publish_hold_hours: 48,
-  publish_clawback_days: 7,
-  publish_milestones: { 5: 25, 10: 50, 25: 100, 50: 200, 100: 400, 250: 800 },
-  referral_milestones: { 5: 50, 10: 120, 25: 300, 50: 700 },
-  referral_monthly_cap: 200, share_daily_cap: 10,
-  publish_network_daily_cap: 90, share_network_daily_cap: 20,
-  share_visitor_daily_cap: 3, referral_network_monthly_cap: 200,
-  welcome_network_daily_cap: 300, level_discounts: { 3: 10, 4: 15 },
-};
-
-test('guest config carries all 22 keys at FastAPI defaults', async () => {
+test('guest economy config is an explicit 410', async () => {
   const db = makeDb();
   const { status, json } = await guestConfig(db);
-  assert.equal(status, 200);
-  for (const [k, v] of Object.entries(EXPECTED)) assert.deepEqual(json[k], v, k);
-  assert.equal(json.purchasable, false);
-  assert.equal(json.coins, 'earned_only_never_money');
+  assert.equal(status, 410);
+  assert.equal(json.code, 'feature_removed');
+  assert.equal(json.reason, 'no_payments_policy');
+  assert.equal(json.free, true);
 });
 
-test('economy_config rows override; malformed rows fall back to defaults', async () => {
+test('stored economy_config rows cannot resurrect the economy', async () => {
   const db = makeDb();
   const now = Date.now();
-  const ins = (k, v) => db.prepare(
+  db.prepare(
     'INSERT INTO economy_config (country_code,key,value_json,updated_by,updated_at) VALUES (?,?,?,?,?)',
-  ).run('EG', k, JSON.stringify(v), 'admin-eg', now);
-  ins('publish_daily_cap', 45);
-  ins('referral_enabled', false);
-  ins('level_discounts', { 2: 5, 3: 12 }); // merges over defaults
-  ins('publish_milestones', { 3: 15 }); // replaces wholesale
-  ins('share_daily_cap', 999999); // out of range -> default
-  ins('share_rewards_enabled', 'yes'); // not boolean -> default
-  ins('level_concurrent_limits', { 1: 0 }); // value below min -> default
-  ins('welcome_network_daily_cap', 12.5); // non-integer -> default
-  const { json } = await guestConfig(db);
-  assert.equal(json.publish_daily_cap, 45);
-  assert.equal(json.referral_enabled, false);
-  assert.deepEqual(json.level_discounts, { 2: 5, 3: 12, 4: 15 });
-  assert.deepEqual(json.publish_milestones, { 3: 15 });
-  assert.equal(json.share_daily_cap, 10);
-  assert.equal(json.share_rewards_enabled, true);
-  assert.deepEqual(json.level_concurrent_limits, EXPECTED.level_concurrent_limits);
-  assert.equal(json.welcome_network_daily_cap, 300);
+  ).run('EG', 'referral_enabled', 'true', 'admin-eg', now);
+  const { status } = await guestConfig(db);
+  assert.equal(status, 410);
+  // Frozen, not deleted.
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM economy_config').get().n, 1);
 });
 
-test('admin PUT accepts the new keys and config reflects them; bad input 400', async () => {
+test('admin economy PUT is 410 even for a real admin', async () => {
   const db = makeDb();
-  const ok = await adminPut(db, { config: {
-    coins_expiry_warning_days: 7, share_rewards_enabled: false,
-    referral_milestones: { 5: 60 }, level_concurrent_limits: { 1: 2 },
-  } });
-  assert.equal(ok.status, 200);
-  const { json } = await guestConfig(db);
-  assert.equal(json.coins_expiry_warning_days, 7);
-  assert.equal(json.share_rewards_enabled, false);
-  assert.deepEqual(json.referral_milestones, { 5: 60 });
-  assert.deepEqual(json.level_concurrent_limits, { 1: 2, 2: 2, 3: 3, 4: 3 });
-  for (const badBody of [
-    { config: { referral_enabled: 1 } },
-    { config: { level_discounts: { 3: 95 } } },
-    { config: { publish_milestones: { x: 5 } } },
-    { config: { inventory_cap_pct: 101 } },
+  for (const body of [
+    { config: { referral_enabled: true } },
     { config: { coin_price: 10 } },
+    {},
   ]) {
-    assert.equal((await adminPut(db, badBody)).status, 400, JSON.stringify(badBody));
+    const res = await adminPut(db, body);
+    assert.equal(res.status, 410, JSON.stringify(body));
+    assert.equal(res.json.code, 'feature_removed');
   }
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM economy_config').get().n, 0);
 });

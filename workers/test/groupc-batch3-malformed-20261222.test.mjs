@@ -244,7 +244,8 @@ test('carReportView: fields/records sanitized, sort, last service', () => {
 
 test('lifecycleBody: country validated, fresh object', () => {
   assert.equal(lifecycleBody('EG').country_code, 'EG');
-  assert.equal(lifecycleBody('EG').renew_coins, 0);
+  assert.equal(lifecycleBody('EG').renew_free, true);
+  assert.equal('renew_coins' in lifecycleBody('EG'), false);
   for (const junk of [null, undefined, 42, Symbol('c'), {}, ['EG'],
     'eg', 'EGY', 'E1', `EG${BIDI}`, 'x'.repeat(5000), '']) {
     assert.equal(lifecycleBody(junk).country_code, null,

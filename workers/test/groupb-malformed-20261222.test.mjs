@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  boostState, carFingerprint, computePricePosition, iso, majorFromMinor,
+  carFingerprint, computePricePosition, iso, majorFromMinor,
   mergeCarTimeline, movingLabel, newPossessionCode, odometerAnomalies,
   possessionPublicBlock, priceDropView, priceVoteAggregate, publicShare,
   qualityScore, reconfirmDue, tradeInDifference, validateCarTimelineInput,
@@ -94,11 +94,6 @@ test('share/boost/publicShare: ids, country, timestamps strict', () => {
     { client_share_id: 'share-1234', country_code: 'EG' }).ok, true);
   assert.equal(publicShare(null), null);
   assert.equal(publicShare({ created_at: '9999999999999' }).created_at, null);
-  assert.equal(boostState({ boosted_until: Infinity }, now).is_boosted, false);
-  assert.equal(boostState(
-    { boosted_until: String(now + DAY) }, now).is_boosted, false);
-  assert.equal(boostState({ boosted_until: now + DAY }, now).is_boosted, true);
-  assert.equal(boostState(getter({}, 'boosted_until'), now).is_boosted, false);
 });
 
 test('car timeline: real dates, sanitized merge, sane anomalies', () => {

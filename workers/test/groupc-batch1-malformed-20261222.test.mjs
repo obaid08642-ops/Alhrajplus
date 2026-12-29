@@ -1,13 +1,13 @@
 // Batch-1 malformed-input hardening for workers/src/groupc.mjs:
 // cleanText, validateAutoReply, renderAutoReply, parseBulkFeed,
-// validateBulkRow, bulkPreview, parseMultiLocations, validateShowcase,
+// validateBulkRow, bulkPreview, parseMultiLocations (showcase removed S06),
 // validateSchedule, dailySeries, qualityScore (+ the 8 limit constants).
 // Every case here was proven against the pre-patch main file first.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cleanText, validateAutoReply, renderAutoReply, parseBulkFeed,
-  validateBulkRow, bulkPreview, parseMultiLocations, validateShowcase,
+  validateBulkRow, bulkPreview, parseMultiLocations,
   validateSchedule, dailySeries, qualityScore,
 } from '../src/groupc.mjs';
 
@@ -179,21 +179,6 @@ test('parseMultiLocations: types, invisible, caps', () => {
   assert.deepEqual(parseMultiLocations([ZW, 'cairo']), { places: ['cairo'] });
   assert.equal(parseMultiLocations(Array(1001).fill('cairo')).error, 'too_many_locations');
   assert.equal(parseMultiLocations('x'.repeat(10001)).error, 'location_too_long');
-});
-
-test('validateShowcase: invisible ids/keys, raw cap, dedup', () => {
-  const ok = { listing_ids: ['a', 'b', 'a'], idempotency_key: 'key-12345' };
-  assert.deepEqual(validateShowcase(ok).value.listingIds, ['a', 'b']);
-  assert.equal(validateShowcase({ listing_ids: [ZW.repeat(3)], idempotency_key: 'key-12345' })
-    .error, 'listing_ids_invalid');
-  assert.equal(validateShowcase({ listing_ids: ['a b'], idempotency_key: 'key-12345' })
-    .error, 'listing_ids_invalid');
-  assert.equal(validateShowcase({ listing_ids: ['a'], idempotency_key: ZW.repeat(9) })
-    .error, 'idempotency_key_invalid');
-  assert.equal(validateShowcase({ listing_ids: Array(101).fill('a'), idempotency_key: 'key-12345' })
-    .error, 'too_many_listings');
-  assert.equal(validateShowcase(getter({}, 'listing_ids')).error, 'body_invalid');
-  assert.equal(validateShowcase(null).error, 'body_invalid');
 });
 
 test('validateSchedule: NaN now, calendar rollover, offset bounds', () => {

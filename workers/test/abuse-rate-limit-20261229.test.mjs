@@ -12,10 +12,11 @@ test('existing caps keep scope and limit', () => {
     { scope: 'public-write', limit: 60, windowMs: 60000 });
   assert.deepEqual(abuseRateLimitFor('GET', '/api/agent/search'),
     { scope: 'agent-search', limit: 120, windowMs: 60000 });
-  assert.deepEqual(abuseRateLimitFor('POST', '/api/coins/spend'),
-    { scope: 'coins-write', limit: 30, windowMs: 60000 });
-  assert.deepEqual(abuseRateLimitFor('POST', '/api/missions/m1/claim'),
-    { scope: 'coins-write', limit: 30, windowMs: 60000 });
+  // S06: economy writes are 410-gated, no coins-write bucket exists.
+  assert.equal(abuseRateLimitFor('POST', '/api/coins/spend'), null);
+  assert.equal(abuseRateLimitFor('POST', '/api/missions/m1/claim'), null);
+  assert.deepEqual(abuseRateLimitFor('POST', '/api/seo/indexnow/resubmit-all'),
+    { scope: 'indexnow-write', limit: 30, windowMs: 60000 });
 });
 
 test('AI and media-upload POSTs are capped', () => {

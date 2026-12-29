@@ -114,13 +114,18 @@ async function call(db, path, { method = 'GET', tok = null, body = null, headers
   });
 }
 
-test('meetup-stake dispute refund returns held coins once; replay 409', async () => {
+test('legacy stake dispute: burn refused, refund once, replay 409 (S06)', async () => {
   const db = makeDb();
   const tok = await token('admin-eg', 'admin');
   const userTok = await token('u-eg');
   assert.equal((await call(db, '/api/admin/meetup-stake-disputes/v-1', {
     method: 'PUT', tok: userTok, body: { decision: 'refund', reason: 'x' },
   })).status, 403);
+  // S06: burn is never an option again — refund is the only decision.
+  const burn = await call(db, '/api/admin/meetup-stake-disputes/v-1', {
+    method: 'PUT', tok, body: { decision: 'burn', reason: 'x' },
+  });
+  assert.equal(burn.status, 422);
   const res = await call(db, '/api/admin/meetup-stake-disputes/v-1', {
     method: 'PUT', tok, body: { decision: 'refund', reason: 'ثبت الحضور' },
   });

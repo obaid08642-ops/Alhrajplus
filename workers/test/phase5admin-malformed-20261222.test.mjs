@@ -107,10 +107,11 @@ test('body country mismatch never applies to staff scope', async () => {
   const db = makeDb();
   seedListing(db);
   const admin = await adminTok();
+  // S06: coin grant is 410 before any country/body handling.
   const grant = await call(db, '/api/admin/coins/grant', { method: 'POST', tok: admin,
     body: { user_id: 'u-eg', amount: 5, reason: 'bonus',
       idempotency_key: 'k-mismatch', country_code: 'SA' } });
-  assert.equal(grant.status, 400);
+  assert.equal(grant.status, 410);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM coins_ledger').get().n, 0);
   const ban = await call(db, '/api/admin/users/u-eg/ban', { method: 'POST', tok: admin,
     body: { reason: 'spam', country: 123 } });
@@ -122,11 +123,12 @@ test('body country mismatch never applies to staff scope', async () => {
   assert.equal(approve.status, 404);
   assert.equal(db.prepare("SELECT status FROM listings WHERE id='l-eg-1'").get().status,
     'pending_review');
-  // Matching body country still works.
+  // Even a perfectly-formed grant is 410; nothing is credited.
   const ok = await call(db, '/api/admin/coins/grant', { method: 'POST', tok: admin,
     body: { user_id: 'u-eg', amount: 5, reason: 'bonus',
       idempotency_key: 'k-ok', country_code: 'EG' } });
-  assert.equal(ok.status, 201);
+  assert.equal(ok.status, 410);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM coins_ledger').get().n, 0);
 });
 
 test('malformed path ids and paging fail closed', async () => {
@@ -148,7 +150,7 @@ test('malformed config rejects without partial writes', async () => {
     body: { config: { welcome_coins: 5,
       boost_products: [{ id: 'boost_x', kind: 'boost', cost: 10,
         duration_hours: 24, strength: 1, price: 99 }] } } });
-  assert.equal(economy.status, 400);
+  assert.equal(economy.status, 410);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM economy_config').get().n, 0);
   assert.equal((await call(db, '/api/admin/ai/config', { method: 'PUT', tok: admin,
     body: { config: 'evil' } })).status, 400);
@@ -157,24 +159,24 @@ test('malformed config rejects without partial writes', async () => {
   assert.equal((await call(db, '/api/admin/controls/site_banner', { method: 'PUT', tok: admin,
     body: { value: { text: 'hi', is_active: 'false' } } })).status, 400);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM admin_controls').get().n, 0);
-  // Valid config still applies.
+  // Economy config never applies again (S06); free config still does.
   assert.equal((await call(db, '/api/admin/economy/config', { method: 'PUT', tok: admin,
-    body: { config: { welcome_coins: 30, boost_products: [
-      { id: 'boost_24h', kind: 'boost', cost: 10, duration_hours: 24, strength: 1 }] } } })).status, 200);
+    body: { config: { welcome_coins: 30 } } })).status, 410);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM economy_config').get().n, 0);
   assert.equal((await call(db, '/api/admin/controls/site_banner', { method: 'PUT', tok: admin,
     body: { value: { text: 'مرحباً', is_active: true } } })).status, 200);
   const banner = await call(db, '/api/site/banner?country=EG');
   assert.equal(banner.json.banner.text, 'مرحباً');
 });
 
-test('malformed ads/bulk/demo actions do not apply', async () => {
+test('ads removed (410); malformed bulk/demo actions do not apply', async () => {
   const db = makeDb();
   seedListing(db, { id: 'l-demo', status: 'active', is_demo: 1 });
   const admin = await adminTok();
   assert.equal((await call(db, '/api/admin/ads', { method: 'POST', tok: admin,
-    body: { title: 'Ad', placement: 'home', image_url: '//evil.test/x.png' } })).status, 400);
+    body: { title: 'Ad', placement: 'home', image_url: '//evil.test/x.png' } })).status, 410);
   assert.equal((await call(db, '/api/admin/ads', { method: 'POST', tok: admin,
-    body: { title: 'Ad', placement: 'home', is_active: 'false' } })).status, 400);
+    body: { title: 'Ad', placement: 'home', is_active: 'false' } })).status, 410);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM ads').get().n, 0);
   assert.equal((await call(db, '/api/admin/listings/bulk-delete', { method: 'POST', tok: admin,
     body: { ids: ['', 'l-demo'], confirm: true, reason: 'cleanup' } })).status, 400);

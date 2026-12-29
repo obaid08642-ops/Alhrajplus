@@ -22,7 +22,7 @@ const NEW_KINDS = ['new_follower',
   'listing_comment', 'comment_reply', 'comment_rejected',
   'appeal_approved', 'appeal_rejected', 'report_resolved',
   'verification_approved', 'verification_rejected',
-  'coins_granted', 'account_unbanned',
+  'account_unbanned',
 ];
 
 test('every silent-event kind has a specific template in all locales', () => {
@@ -41,9 +41,8 @@ test('every silent-event kind has a specific template in all locales', () => {
         `${kind}/${loc} leaves a raw placeholder`);
     }
   }
-  assert.match(renderNotificationText(
-    'coins_granted', 'notifications.coins_granted.title',
-    { amount: 50 }, 'en').body, /50/);
+  // S06: no coin template exists; legacy rows render generic text.
+  assert.equal(BUILTIN_TEMPLATES.coins_granted, undefined);
 });
 
 function d1Shim(db) {

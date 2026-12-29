@@ -673,24 +673,25 @@ const browseIds = async (env, qs) => {
   return { body, ids: body.items.map((i) => i.id) };
 };
 
-test('sort parity: boosted first, then newest/oldest/price/popular', async () => {
+test('sort parity: relevance/recency only, legacy boost never first (S06)', async () => {
   const db = makeDb(); seedSortSet(db);
   const env = await envWith(db);
   let r = await browseIds(env, '');
-  assert.deepEqual(r.ids, ['s-d', 's-c', 's-b', 's-a']);
+  // s-d carries a legacy boosted_until but is the oldest: it ranks
+  // last by recency and no is_boosted badge field exists (S06).
+  assert.deepEqual(r.ids, ['s-c', 's-b', 's-a', 's-d']);
   assert.equal(r.body.sort, 'newest');
-  assert.equal(r.body.items[0].is_boosted, true);
-  assert.equal(r.body.items[1].is_boosted, false);
+  assert.ok(r.body.items.every((i) => !('is_boosted' in i)));
   assert.deepEqual((await browseIds(env, 'sort=oldest')).ids, ['s-d', 's-a', 's-b', 's-c']);
-  assert.deepEqual((await browseIds(env, 'sort=price_asc')).ids, ['s-d', 's-b', 's-c', 's-a']);
+  assert.deepEqual((await browseIds(env, 'sort=price_asc')).ids, ['s-b', 's-c', 's-a', 's-d']);
   assert.deepEqual((await browseIds(env, 'sort=price_desc')).ids, ['s-d', 's-a', 's-c', 's-b']);
-  assert.deepEqual((await browseIds(env, 'sort=popular')).ids, ['s-d', 's-b', 's-c', 's-a']);
+  assert.deepEqual((await browseIds(env, 'sort=popular')).ids, ['s-b', 's-c', 's-a', 's-d']);
   // unknown sort falls back to newest (legacy else-branch)
-  assert.deepEqual((await browseIds(env, 'sort=bogus')).ids, ['s-d', 's-c', 's-b', 's-a']);
+  assert.deepEqual((await browseIds(env, 'sort=bogus')).ids, ['s-c', 's-b', 's-a', 's-d']);
   // null price sorts last in both price directions
   seedListing(db, { id: 's-e', price_minor: null, sort_at: Date.now() });
   assert.deepEqual((await browseIds(env, 'sort=price_asc')).ids,
-    ['s-d', 's-b', 's-c', 's-a', 's-e']);
+    ['s-b', 's-c', 's-a', 's-d', 's-e']);
   assert.deepEqual((await browseIds(env, 'sort=price_desc')).ids,
     ['s-d', 's-a', 's-c', 's-b', 's-e']);
 });
@@ -699,9 +700,9 @@ test('sort nearest/farthest: distance order, no-coords last, 422 without lat/lng
   const db = makeDb(); seedSortSet(db);
   const env = await envWith(db);
   assert.deepEqual((await browseIds(env, 'sort=nearest&lat=30&lng=31')).ids,
-    ['s-d', 's-a', 's-b', 's-c']);
+    ['s-a', 's-b', 's-c', 's-d']);
   assert.deepEqual((await browseIds(env, 'sort=farthest&lat=30&lng=31')).ids,
-    ['s-d', 's-c', 's-b', 's-a']);
+    ['s-c', 's-b', 's-a', 's-d']);
   for (const qs of ['sort=nearest', 'sort=farthest&lat=30', 'sort=nearest&lat=999&lng=31',
                     'sort=nearest&lat=abc&lng=31']) {
     const res = await handleRequest(req(`/api/listings?country=EG&${qs}`), env);
@@ -714,20 +715,20 @@ test('page/skip parity: offset mode, page overrides skip, clamps, limit 20', asy
   const db = makeDb(); seedSortSet(db);
   seedListing(db, { id: 's-e', sort_at: Date.now() - 500 });
   const env = await envWith(db);
-  // newest order: s-d(boosted) s-e s-c s-b s-a
+  // newest order: s-e s-c s-b s-a s-d (legacy boost on s-d is inert)
   let r = await browseIds(env, 'limit=2&page=2');
-  assert.deepEqual(r.ids, ['s-c', 's-b']);
+  assert.deepEqual(r.ids, ['s-b', 's-a']);
   assert.equal(r.body.page, 2);
   assert.equal(r.body.skip, 2);
   assert.equal(r.body.next_cursor, null);
   r = await browseIds(env, 'limit=2&page=1&skip=4'); // page overrides skip
-  assert.deepEqual(r.ids, ['s-d', 's-e']);
+  assert.deepEqual(r.ids, ['s-e', 's-c']);
   assert.equal(r.body.skip, 0);
   r = await browseIds(env, 'limit=2&skip=4');
-  assert.deepEqual(r.ids, ['s-a']);
+  assert.deepEqual(r.ids, ['s-d']);
   assert.equal(r.body.page, 3);
   r = await browseIds(env, 'limit=2&skip=-5'); // clamped >= 0
-  assert.deepEqual(r.ids, ['s-d', 's-e']);
+  assert.deepEqual(r.ids, ['s-e', 's-c']);
   assert.equal(r.body.skip, 0);
   r = await browseIds(env, 'limit=999&page=1'); // legacy clamp 20 in parity mode
   assert.equal(r.body.limit, 20);
@@ -736,32 +737,32 @@ test('page/skip parity: offset mode, page overrides skip, clamps, limit 20', asy
   assert.equal(r.body.limit, 60);
   // sort applies in offset mode too
   r = await browseIds(env, 'sort=price_asc&limit=2&page=2');
-  assert.deepEqual(r.ids, ['s-c', 's-a']);
+  assert.deepEqual(r.ids, ['s-a', 's-d']);
 });
 
 test('cursor mode with sort: keyset pages complete, sort-bound signature', async () => {
   const db = makeDb(); seedSortSet(db);
   const env = await envWith(db);
   let r = await browseIds(env, 'sort=price_asc&limit=2');
-  assert.deepEqual(r.ids, ['s-d', 's-b']);
+  assert.deepEqual(r.ids, ['s-b', 's-c']);
   assert.ok(r.body.next_cursor);
   const cursor = r.body.next_cursor;
   r = await browseIds(env, `sort=price_asc&limit=2&cursor=${encodeURIComponent(cursor)}`);
-  assert.deepEqual(r.ids, ['s-c', 's-a']);
+  assert.deepEqual(r.ids, ['s-a', 's-d']);
   assert.equal(r.body.next_cursor, null);
   // replaying the price_asc cursor under another sort is a 400
   const bad = await handleRequest(
     req(`/api/listings?country=EG&sort=newest&limit=2&cursor=${encodeURIComponent(cursor)}`), env);
   assert.equal(bad.status, 400);
   assert.equal((await bad.json()).code, 'invalid_cursor');
-  // cursor crossing the boosted boundary (boost is part of the tuple)
+  // cursor pages by recency only; the legacy-boosted row is last.
   r = await browseIds(env, 'limit=1');
-  assert.deepEqual(r.ids, ['s-d']);
+  assert.deepEqual(r.ids, ['s-c']);
   r = await browseIds(env, `limit=2&cursor=${encodeURIComponent(r.body.next_cursor)}`);
-  assert.deepEqual(r.ids, ['s-c', 's-b']);
+  assert.deepEqual(r.ids, ['s-b', 's-a']);
   // nearest cursor binds lat/lng in the signature
   r = await browseIds(env, 'sort=nearest&lat=30&lng=31&limit=2');
-  assert.deepEqual(r.ids, ['s-d', 's-a']);
+  assert.deepEqual(r.ids, ['s-a', 's-b']);
   const moved = await handleRequest(req(
     `/api/listings?country=EG&sort=nearest&lat=31&lng=32&limit=2&cursor=${encodeURIComponent(r.body.next_cursor)}`), env);
   assert.equal(moved.status, 400);

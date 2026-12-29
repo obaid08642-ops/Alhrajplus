@@ -126,7 +126,7 @@ test('debug/db-check parity 11 keys + native kept', async () => {
   assert.equal(json.counts.users, 2);
   assert.equal(json.counts.messages, 0);
   assert.equal(json.counts.conversations, 0);
-  assert.equal(json.counts.ads, 0);
+  assert.equal('ads' in json.counts, false); // S06: no ads board
   assert.equal(json.counts.categories, 1);
   assert.equal(json.counts.cities, 1);
   assert.equal(json.counts.meta_categories, -1); // no D1 table

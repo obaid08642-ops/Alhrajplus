@@ -127,7 +127,7 @@ test('feature-flags rollout keys: meta + admin get/put, env override wins', asyn
   assert.equal(meta.json.version, '2026.08.19.1');
   assert.deepEqual(meta.json.flags, {
     image_search: true, voice_search: true, pwa_install: true,
-    premium_navigation: true, kyc_identity_verification: false,
+    premium_navigation: false, kyc_identity_verification: false,
   });
   assert.equal(meta.json.updated_at, null);
   assert.equal(meta.json.feature_flags.kyc, false);
@@ -167,7 +167,9 @@ test('client-contract backend payload + health/ready parity keys', async () => {
   assert.equal(contract.json.defaults.language, 'ar');
   assert.equal(contract.json.request_context.country_query, 'country_code');
   assert.equal(contract.json.capabilities.public_discovery.read_only, true);
-  assert.equal(contract.json.coins.earned_only, true);
+  assert.equal(contract.json.coins, false);
+  assert.equal(contract.json.payments, false);
+  assert.equal(contract.json.wallet, false);
   assert.equal(contract.json.classifieds.payments, false);
 
   const ready = await call(db, '/api/health/ready',

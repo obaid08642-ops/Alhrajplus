@@ -378,11 +378,15 @@ test('GET /me matches the legacy snapshot key set', async () => {
   for (const key of [
     'id', 'name', 'email', 'phone', 'phone_full', 'avatar_url', 'bio', 'city',
     'country_code', 'language', 'role', 'verified', 'email_verified', 'banned',
-    'coins_balance', 'coins_level', 'coins_device_hash', 'coins_network_hash',
-    'referral_code', 'referred_by', 'trust_score', 'admin_mfa_required',
+    'trust_score', 'admin_mfa_required',
     'mfa_session_verified', 'created_at',
   ]) {
     assert.ok(key in res.body, `missing legacy key ${key}`);
+  }
+  // S06: economy fields are gone from the snapshot.
+  for (const key of ['coins_balance', 'coins_level', 'referral_code',
+    'referred_by']) {
+    assert.equal(key in res.body, false, key);
   }
   assert.equal(res.body.name, 'Snap Buyer');
   assert.equal(res.body.country_code, 'SA');

@@ -1,4 +1,5 @@
-// Group C Phase 5 gaps: per-country coin balance + publish coin hook.
+// S06: legacy coin balances are frozen per-country audit data; the
+// balance surface is 410 and publishing awards nothing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -43,7 +44,7 @@ const ledger = (db, id, user, cc, delta, after, key) =>
   db.prepare('INSERT INTO coins_ledger (id,user_id,country_code,delta,balance_after,reason,ref_type,ref_id,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .run(id, user, cc, delta, after, 'welcome_bonus', 'test', id, key, Date.now());
 
-test('coin balance is per-country: EG ledger never funds SA account', async () => {
+test('legacy balance frozen: /api/coins/me is 410, rows untouched', async () => {
   const { db, env } = makeEnv();
   ledger(db, 'c1', 'u-EG', 'EG', 100, 100, 'k-eg-1');
   db.prepare("UPDATE users SET country_code='SA' WHERE id='u-EG'").run();
@@ -54,19 +55,23 @@ test('coin balance is per-country: EG ledger never funds SA account', async () =
     .run(sid, 'u-EG', await sha256Hex(tok), await sha256Hex(tok + ':r'), now, now, now + 86400000);
   const req = new Request('https://example.test/api/coins/me',
     { headers: { authorization: `Bearer ${tok}` } });
-  const me = await (await handlePhase5CoinsRoute(req, env, new URL(req.url))).json();
-  assert.equal(me.balance, 7);
-  assert.equal(me.country_code, 'SA');
+  const res = await handlePhase5CoinsRoute(req, env, new URL(req.url));
+  assert.equal(res.status, 410);
+  assert.equal((await res.json()).code, 'feature_removed');
+  // Frozen: neither country's legacy rows moved or vanished.
+  assert.equal(db.prepare(
+    "SELECT COALESCE(SUM(delta),0) AS b FROM coins_ledger WHERE country_code='EG'").get().b, 100);
+  assert.equal(db.prepare(
+    "SELECT COALESCE(SUM(delta),0) AS b FROM coins_ledger WHERE country_code='SA'").get().b, 7);
 });
 
-test('publish coin hook: once per listing, replay pays 0, country-scoped', async () => {
+test('publish hook awards nothing and writes no ledger row', async () => {
   const { db, env } = makeEnv();
-  const first = await awardPublishCoins(env.DB, env, { sellerId: 'u-EG', country: 'EG', listingId: 'l-EG' });
-  assert.ok(first.awarded > 0); assert.equal(first.reason, 'awarded');
-  const again = await awardPublishCoins(env.DB, env, { sellerId: 'u-EG', country: 'EG', listingId: 'l-EG' });
-  assert.equal(again.awarded, 0); assert.equal(again.replayed, true);
-  const rows = db.prepare("SELECT * FROM coins_ledger WHERE reason='publish_listing'").all();
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].country_code, 'EG');
-  assert.equal(rows[0].balance_after, first.awarded);
+  for (let i = 0; i < 2; i += 1) {
+    const out = await awardPublishCoins(env.DB, env,
+      { sellerId: 'u-EG', country: 'EG', listingId: 'l-EG' });
+    assert.deepEqual(out,
+      { awarded: 0, replayed: false, reason: 'feature_removed' });
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM coins_ledger').get().n, 0);
 });

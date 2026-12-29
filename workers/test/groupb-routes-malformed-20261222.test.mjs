@@ -159,12 +159,13 @@ test('strict query params: padded/empty/duplicate rejected', async () => {
     const res = await call(db, path, await authInit('GET', 'seller-eg'));
     assert.equal(res.status, 422, path);
   }
+  // S06: boost is gone entirely — 410 before any param validation.
   let res = await call(db, `${L}/boost/quote?product_id=p1&product_id=p2`,
     await authInit('GET', 'seller-eg'));
-  assert.equal(res.status, 422);
+  assert.equal(res.status, 410);
   res = await call(db, `${L}/boost`,
     await authInit('POST', 'seller-eg', { idempotency_key: '' }));
-  assert.equal(res.status, 422);
+  assert.equal(res.status, 410);
 });
 
 test('body cap is bytes; invalid bodies never default', async () => {

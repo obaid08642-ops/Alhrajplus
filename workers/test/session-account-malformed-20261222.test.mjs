@@ -122,12 +122,17 @@ test('presentSession/presentMe never throw and sanitize malformed rows', () => {
     { coins_balance: Infinity, coins_level: -5, trust_score: 1e9, linked_providers: 'google' },
   );
   assert.deepEqual(
-    [junk.avatar_url, junk.bio, junk.city, junk.coins_balance, junk.coins_level, junk.trust_score, junk.linked_providers],
-    [null, '', null, 0, 1, 100, []],
+    [junk.avatar_url, junk.bio, junk.city, junk.trust_score, junk.linked_providers],
+    [null, '', null, 100, []],
   );
+  // S06: no coin/referral fields in the user shape at all.
+  for (const k of ['coins_balance', 'coins_level', 'coins_device_hash',
+    'coins_network_hash', 'referral_code', 'referred_by']) {
+    assert.equal(k in junk, false, k);
+  }
   assert.equal(presentMe(user({ created_at: 1e20 })).created_at, null);
   assert.equal(presentMe(getter(user(), 'email')).email, null);
-  assert.equal(presentMe(user(), getter({}, 'coins_balance')).coins_balance, 0);
+  assert.equal('coins_balance' in presentMe(user(), getter({}, 'coins_balance')), false);
   const badCountry = presentMe(user({ country_code: 'XX', role: 'superadmin', locale: 42 }));
   assert.deepEqual([badCountry.country_code, badCountry.role, badCountry.language], [null, 'user', 'ar']);
 });

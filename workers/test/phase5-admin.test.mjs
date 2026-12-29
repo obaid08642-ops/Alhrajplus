@@ -146,9 +146,17 @@ test('owned meta returns null; unowned meta/banner/health serve honestly', async
   }
   const flags = await call(db, '/api/meta/feature-flags?country=EG');
   assert.equal(flags.json.feature_flags.kyc, false);
+  // S06: economy flags are forced off, premium nav does not exist.
+  for (const k of ['coins', 'referrals', 'meetup_stakes', 'ads']) {
+    assert.equal(flags.json.feature_flags[k], false, k);
+  }
   const contract = await call(db, '/api/meta/client-contract');
-  assert.equal(contract.json.coins.earned_only, true);
-  assert.equal(contract.json.coins.money_wallet, false);
+  assert.equal(contract.json.payments, false);
+  assert.equal(contract.json.coins, false);
+  assert.equal(contract.json.wallet, false);
+  assert.equal(contract.json.boost, false);
+  assert.equal(contract.json.affiliate, false);
+  assert.equal(contract.json.paid_banners, false);
   assert.equal((await call(db, '/api/meta/theme?country=EG')).json.configured, false);
   assert.equal((await call(db, '/api/site/banner?country=EG')).json.banner, null);
   const ready = await call(db, '/api/health/ready');
@@ -156,24 +164,21 @@ test('owned meta returns null; unowned meta/banner/health serve honestly', async
   assert.equal(ready.json.status, 'ready');
 });
 
-test('ads + banned-words CRUD, audited', async () => {
+test('ads removed (410); banned-words CRUD, audited', async () => {
   const db = makeDb();
   const admin = await adminTok();
-  const created = await call(db, '/api/admin/ads', {
-    method: 'POST', tok: admin,
-    body: { title: 'إعلان', placement: 'home', link_url: 'https://example.test/x' },
-  });
-  assert.equal(created.status, 201);
-  const aid = created.json.id;
-  assert.equal((await call(db, '/api/admin/ads', {
-    method: 'POST', tok: admin, body: { title: 'x', link_url: 'javascript:alert(1)' },
-  })).status, 400);
-  assert.equal((await call(db, `/api/admin/ads/${aid}`, {
-    method: 'PUT', tok: admin, body: { is_active: false },
-  })).status, 200);
-  assert.equal((await call(db, `/api/admin/ads/${aid}`, { method: 'DELETE', tok: admin })).status, 200);
-  assert.equal((await call(db, `/api/admin/ads/${aid}`, { method: 'DELETE', tok: admin })).status, 404);
-
+  // S06: no paid banners/ads admin at all.
+  for (const [method, path] of [
+    ['POST', '/api/admin/ads'], ['GET', '/api/admin/ads'],
+    ['PUT', '/api/admin/ads/ad-1'], ['DELETE', '/api/admin/ads/ad-1'],
+  ]) {
+    const res = await call(db, path, {
+      method, tok: admin,
+      body: method === 'GET' || method === 'DELETE' ? undefined
+        : { title: 'إعلان', placement: 'home' },
+    });
+    assert.equal(res.status, 410, `${method} ${path}`);
+  }
   assert.equal((await call(db, '/api/admin/banned-words', {
     method: 'POST', tok: admin, body: { word: 'ممنوع' },
   })).status, 201);
@@ -182,60 +187,48 @@ test('ads + banned-words CRUD, audited', async () => {
   assert.equal((await call(db, `/api/admin/banned-words/${encodeURIComponent('ممنوع')}`, {
     method: 'DELETE', tok: admin,
   })).status, 200);
-  const audits = db.prepare("SELECT COUNT(*) n FROM audit_log WHERE action LIKE 'admin.ads.%' OR action LIKE 'admin.banned_words.%'").get().n;
-  assert.ok(audits >= 4);
+  const audits = db.prepare("SELECT COUNT(*) n FROM audit_log WHERE action LIKE 'admin.banned_words.%'").get().n;
+  assert.ok(audits >= 2);
 });
 
-test('coins grant: reason + idempotency required, replay safe, conflict 409, cross-country 404', async () => {
+test('coins grant + finance removed: 410, ledger untouched (S06)', async () => {
   const db = makeDb();
   const admin = await adminTok();
-  assert.equal((await call(db, '/api/admin/coins/grant', {
-    method: 'POST', tok: admin, body: { user_id: 'u-eg', amount: 10, idempotency_key: 'k1' },
-  })).status, 400); // no reason
-  assert.equal((await call(db, '/api/admin/coins/grant', {
-    method: 'POST', tok: admin, body: { user_id: 'u-eg', amount: 10, reason: 'promo' },
-  })).status, 400); // no idempotency key
-  const grant = await call(db, '/api/admin/coins/grant', {
-    method: 'POST', tok: admin,
-    body: { user_id: 'u-eg', amount: 25, reason: 'community reward', idempotency_key: 'g1' },
-  });
-  assert.equal(grant.status, 201);
-  assert.equal(grant.json.balance_after, 25);
-  const replay = await call(db, '/api/admin/coins/grant', {
-    method: 'POST', tok: admin,
-    body: { user_id: 'u-eg', amount: 25, reason: 'community reward', idempotency_key: 'g1' },
-  });
-  assert.equal(replay.json.idempotent_replay, true);
-  assert.equal(db.prepare('SELECT COALESCE(SUM(delta),0) n FROM coins_ledger').get().n, 25);
-  assert.equal((await call(db, '/api/admin/coins/grant', {
-    method: 'POST', tok: admin,
-    body: { user_id: 'u-eg', amount: 99, reason: 'x', idempotency_key: 'g1' },
-  })).status, 409);
-  assert.equal((await call(db, '/api/admin/coins/grant', {
-    method: 'POST', tok: admin,
-    body: { user_id: 'u-sa', amount: 5, reason: 'x', idempotency_key: 'g2' },
-  })).status, 404);
-  const audit = db.prepare("SELECT details_json FROM audit_log WHERE action='admin.coins.grant'").get();
-  assert.match(audit.details_json, /community reward/);
+  for (const body of [
+    { user_id: 'u-eg', amount: 25, reason: 'community reward', idempotency_key: 'g1' },
+    { user_id: 'u-eg', amount: 10 },
+    {},
+  ]) {
+    const res = await call(db, '/api/admin/coins/grant',
+      { method: 'POST', tok: admin, body });
+    assert.equal(res.status, 410);
+    assert.equal(res.json.code, 'feature_removed');
+  }
+  assert.equal(db.prepare('SELECT COALESCE(SUM(delta),0) n FROM coins_ledger').get().n, 0);
   const finance = await call(db, '/api/admin/finance/summary', { tok: admin });
-  assert.equal(finance.json.coins_outstanding, 25);
-  assert.equal(finance.json.money, null);
+  assert.equal(finance.status, 410);
 });
 
-test('config: feature flags cannot enable KYC, economy rejects money keys, theme round-trips', async () => {
+test('config: flags cannot enable KYC/economy, economy 410, theme round-trips', async () => {
   const db = makeDb();
   const admin = await adminTok();
   const flags = await call(db, '/api/admin/feature-flags', {
-    method: 'PUT', tok: admin, body: { feature_flags: { kyc: true, auctions: false } },
+    method: 'PUT', tok: admin,
+    body: { feature_flags: { kyc: true, auctions: false, coins: true, ads: true } },
   });
   assert.equal(flags.json.feature_flags.kyc, false);
   assert.equal(flags.json.feature_flags.auctions, false);
+  assert.equal(flags.json.feature_flags.coins, false, 'economy flag forced off');
+  assert.equal(flags.json.feature_flags.ads, false, 'economy flag forced off');
   assert.equal((await call(db, '/api/admin/economy/config', {
     method: 'PUT', tok: admin, body: { config: { coin_price: 10 } },
-  })).status, 400);
+  })).status, 410);
   assert.equal((await call(db, '/api/admin/economy/config', {
     method: 'PUT', tok: admin, body: { config: { coins_expiry_days: 180 } },
-  })).status, 200);
+  })).status, 410);
+  assert.equal((await call(db, '/api/admin/controls/economy_config', {
+    method: 'PUT', tok: admin, body: { value: { coins_expiry_days: 1 } },
+  })).status, 410);
   assert.equal((await call(db, '/api/admin/controls/site_banner', {
     method: 'PUT', tok: admin, body: { value: { text: 'مرحباً', is_active: true } },
   })).status, 200);
@@ -391,7 +384,7 @@ test('data-integrity: dry-run default, confirm to apply, rollback restores', asy
   assert.equal(db.prepare("SELECT status FROM listings WHERE id='l-expired'").get().status, 'active');
 });
 
-test('cron endpoints fail closed; runPhase5Cron expires + coin expiry idempotent + snapshot', async () => {
+test('cron fail-closed; expires listings, clears legacy markers, never debits coins', async () => {
   const db = makeDb();
   const now = Date.now();
   seedListing(db, { id: 'l-old', expires_at: now - 1000, boosted_until: now - 1000 });
@@ -410,13 +403,15 @@ test('cron endpoints fail closed; runPhase5Cron expires + coin expiry idempotent
 
   const summary = await runPhase5Cron(envWith(db), now);
   assert.equal(summary.countries.EG.listings_expired, 1);
-  assert.equal(summary.countries.EG.boosts_cleared, 1);
-  assert.equal(summary.countries.EG.coins_expired, 1);
+  assert.equal(summary.countries.EG.legacy_boost_markers_cleared, 1);
+  assert.equal('coins_expired' in summary.countries.EG, false);
   assert.equal(summary.countries.EG.monitoring_snapshot, true);
-  assert.equal(db.prepare('SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE user_id=?').get('u-eg').n, 0);
+  // Legacy balance is frozen: a 400-day-old grant is NOT expired away.
+  assert.equal(db.prepare('SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE user_id=?').get('u-eg').n, 50);
   const again = await runPhase5Cron(envWith(db), now);
   assert.equal(again.countries.EG.listings_expired, 0);
-  assert.equal(again.countries.EG.coins_expired, 0);
+  assert.equal(again.countries.EG.legacy_boost_markers_cleared, 0);
+  assert.equal(db.prepare('SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE user_id=?').get('u-eg').n, 50);
   const mon = await call(db, '/api/cron/monitoring', {
     headers: { 'x-cron-secret': 's3cret' }, envExtra: { CRON_SECRET: 's3cret' },
   });
@@ -430,13 +425,17 @@ test('aggregates + metrics + debug (admin only, no PII in listings-raw)', async 
   const admin = await adminTok();
   for (const p of ['/api/admin/overview', '/api/admin/stats', '/api/admin/country-overview',
     '/api/admin/analytics/overview', '/api/admin/analytics/breakdown', '/api/admin/analytics/visitors',
-    '/api/admin/live-infra', '/api/admin/referrals', '/api/admin/referrals/config',
+    '/api/admin/live-infra',
     '/api/admin/reports/center', '/api/admin/reports/funnel', '/api/admin/reports/search',
     '/api/admin/reports/keyword-evidence', '/api/admin/reports/listing-quality',
     '/api/admin/listings/lifecycle', '/api/admin/listings/appeals',
     '/api/admin/seriousness-appeals', '/api/admin/meetup-stake-disputes', '/api/_metrics']) {
     const res = await call(db, p, { tok: admin });
     assert.equal(res.status, 200, p);
+  }
+  for (const p of ['/api/admin/referrals', '/api/admin/referrals/config',
+    '/api/admin/finance/summary', '/api/admin/ads']) {
+    assert.equal((await call(db, p, { tok: admin })).status, 410, p);
   }
   assert.equal((await call(db, '/api/admin/monitoring/run', { method: 'POST', tok: admin })).status, 200);
   assert.equal((await call(db, '/api/admin/monitoring', { tok: admin })).json.items.length, 1);
@@ -453,5 +452,5 @@ test('aggregates + metrics + debug (admin only, no PII in listings-raw)', async 
   // router tail, which answers 404 — returning a 404 here swallowed
   // Phase 6/7 admin routes (broken-routes audit 2026-12-22).
   assert.equal((await call(db, '/api/admin/unknown-thing', { tok: admin })).status, null);
-  assert.equal((await call(db, '/api/coins/me', { tok: admin })).status, null);
+  assert.equal((await call(db, '/api/coins/me', { tok: admin })).status, 410);
 });
