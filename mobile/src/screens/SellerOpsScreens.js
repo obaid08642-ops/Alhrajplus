@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import {
     Coins, Eye, Flag, Gauge, Heart, LayoutDashboard, MessageCircle,
-    RefreshCw, Tag,
+    MessagesSquare, RefreshCw, Star, Tag, Users,
 } from "lucide-react-native";
 import api, { formatApiError } from "../api";
 import { colors, shadow } from "../theme";
@@ -283,6 +283,16 @@ export function SellerDashboardScreen(props) {
     const reports = plainCopyOf(field(data, "reports_on_my_listings"));
     const lists = plainCopyOf(field(data, "action_lists"));
     const appeals = plainCopyOf(field(data, "appeals"));
+    const awaiting = plainCopyOf(field(data, "awaiting_reply"));
+    const rating = plainCopyOf(field(data, "rating"));
+    const ratingAverageRaw = field(rating, "average");
+    const ratingAverage = typeof ratingAverageRaw === "number"
+        && Number.isFinite(ratingAverageRaw)
+        && ratingAverageRaw >= 1 && ratingAverageRaw <= 5
+        ? Math.round(ratingAverageRaw * 10) / 10 : null;
+    const awaitingRows = rowsOf(field(lists, "awaiting_reply"))
+        .filter((r) => ["question", "comment"].includes(field(r, "kind"))
+            && idOf(field(r, "listing_id")));
     const expiringSoon = rowsOf(field(lists, "expiring_soon"));
     const rejected = rowsOf(field(lists, "rejected"));
     const qualityAverage = field(quality, "average") == null ? null
@@ -344,7 +354,46 @@ export function SellerDashboardScreen(props) {
                         <Stat icon={Flag} label={t("بلاغات على إعلاناتي")}
                             value={num(field(reports, "open"))}
                             sub={`${t("مفتوحة")} · ${t("تم اتخاذ إجراء")} ${num(field(reports, "action_taken"))} · ${t("لا مخالفة")} ${num(field(reports, "no_violation"))}`} />
+                        <Stat icon={MessagesSquare} label={t("ردود منتظرة")}
+                            value={num(field(awaiting, "total"))}
+                            sub={`${t("أسئلة بلا رد")} ${num(field(awaiting, "questions"))} · ${t("تعليقات بلا رد")} ${num(field(awaiting, "comments"))}`} />
+                        <Stat icon={Star} label={t("تقييمي")}
+                            value={ratingAverage != null ? `${ratingAverage}/5` : "—"}
+                            sub={countOf(field(rating, "count")) > 0
+                                ? `${num(field(rating, "count"))} ${t("تقييم")}`
+                                : t("لا تقييمات بعد")} />
+                        <Stat icon={Users} label={t("المتابعون")}
+                            value={num(field(data, "followers"))}
+                            sub={t("البيانات مرتبطة بالدولة المختارة")} />
                     </View>
+
+                    {awaitingRows.length > 0 && (
+                        <Section title={`${t("ردود منتظرة")} (${num(field(awaiting, "total"))})`}
+                            testID="dashboard-awaiting-reply">
+                            {awaitingRows.map((item, itemIndex) => {
+                                const listingId = idOf(field(item, "listing_id"));
+                                const body = textOf(field(item, "body"), 500).trim()
+                                    || textOf(field(item, "title"), 300).trim();
+                                return (
+                                <View key={`${field(item, "kind")}-${idOf(field(item, "id")) || itemIndex}`}
+                                    style={s.expiringRow}>
+                                    <Text style={s.linkText}>
+                                        {field(item, "kind") === "question"
+                                            ? t("أسئلة بلا رد") : t("تعليقات بلا رد")}
+                                    </Text>
+                                    <Text style={[s.itemTitle, { flex: 1 }]} numberOfLines={1}>
+                                        {body}
+                                    </Text>
+                                    <TouchableOpacity accessibilityRole="button"
+                                        accessibilityLabel={t("افتح الإعلان للرد")}
+                                        onPress={() => go("ListingDetail", { id: listingId })}>
+                                        <Text style={s.linkText}>{t("افتح الإعلان للرد")}</Text>
+                                    </TouchableOpacity>
+                                </View>
+                                );
+                            })}
+                        </Section>
+                    )}
 
                     {due.length > 0 && (
                         <Section title={`${t("تأكيد التوفر")} (${num(Math.max(dueTotal, due.length))})`}
@@ -432,7 +481,7 @@ export function SellerDashboardScreen(props) {
                         userId={userId || undefined} navigation={navigation} />
 
                     {due.length === 0 && expiringSoon.length === 0
-                        && rejected.length === 0 && (
+                        && rejected.length === 0 && awaitingRows.length === 0 && (
                         <View style={s.emptyBox}>
                             <Text style={s.emptyText}>
                                 {t("لا إجراءات مطلوبة الآن — إعلاناتك بحالة جيدة.")}

@@ -968,6 +968,79 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     return internalError();
   }
 
+  // Awaiting-reply queue (competitor gap 9 increment): unanswered
+  // visible questions + top-level visible comments from other users
+  // with no visible seller reply, on own non-deleted listings only.
+  // Country is pinned on every table; own/answered/hidden rows never
+  // count. Rating + followers complete the unified seller summary.
+  const awaitingWhereQ =
+    'FROM listing_questions q JOIN listings l ON l.id = q.listing_id ' +
+    'AND l.country_code = q.country_code ' +
+    "WHERE q.country_code = ? AND l.seller_id = ? AND l.deleted_at IS NULL " +
+    "AND q.status = 'visible' AND q.asker_id <> ? " +
+    "AND (q.answer IS NULL OR TRIM(q.answer) = '')";
+  const awaitingWhereC =
+    'FROM listing_comments c JOIN listings l ON l.id = c.listing_id ' +
+    'AND l.country_code = c.country_code ' +
+    "WHERE c.country_code = ? AND l.seller_id = ? AND l.deleted_at IS NULL " +
+    "AND c.status = 'visible' AND c.deleted_at IS NULL " +
+    'AND c.parent_id IS NULL AND c.author_id <> ? ' +
+    'AND NOT EXISTS (SELECT 1 FROM listing_comments r ' +
+    'WHERE r.parent_id = c.id AND r.country_code = c.country_code ' +
+    "AND r.author_id = ? AND r.status = 'visible' AND r.deleted_at IS NULL)";
+  const awaitingCounts = await actor.db.prepare(
+    'SELECT (SELECT COUNT(*) ' + awaitingWhereQ + ') AS questions, ' +
+    '(SELECT COUNT(*) ' + awaitingWhereC + ') AS comments',
+  ).bind(country, actor.user.id, actor.user.id,
+    country, actor.user.id, actor.user.id, actor.user.id)
+    .first<{ questions: number; comments: number }>();
+  if (!awaitingCounts || !isRow(awaitingCounts) ||
+      !cleanInt(awaitingCounts.questions, 0, 1000000000) ||
+      !cleanInt(awaitingCounts.comments, 0, 1000000000)) {
+    return internalError();
+  }
+  const awaitingRows = rowsOf<{
+    kind: string; id: string; listing_id: string; title: string;
+    body: string; created_at: number;
+  }>(await actor.db.prepare(
+    "SELECT 'question' AS kind, q.id AS id, q.listing_id AS listing_id, " +
+    'l.title AS title, q.question AS body, q.created_at AS created_at ' +
+    awaitingWhereQ +
+    ' UNION ALL ' +
+    "SELECT 'comment' AS kind, c.id AS id, c.listing_id AS listing_id, " +
+    'l.title AS title, c.body AS body, c.created_at AS created_at ' +
+    awaitingWhereC +
+    ' ORDER BY created_at ASC, id ASC LIMIT 5',
+  ).bind(country, actor.user.id, actor.user.id,
+    country, actor.user.id, actor.user.id, actor.user.id).all());
+  if (!awaitingRows || awaitingRows.some((r) => !isRow(r) ||
+      (r.kind !== 'question' && r.kind !== 'comment') ||
+      !cleanId(r.id) || !cleanId(r.listing_id) ||
+      !cleanText(r.title, 500) || !cleanText(r.body, 2000) ||
+      !epochMs(r.created_at))) {
+    return internalError();
+  }
+  const ratingRow = await actor.db.prepare(
+    'SELECT COUNT(*) AS n, AVG(stars) AS avg_stars FROM seller_ratings ' +
+    "WHERE country_code = ? AND seller_id = ? AND status = 'visible'",
+  ).bind(country, actor.user.id)
+    .first<{ n: number; avg_stars: number | null }>();
+  if (!ratingRow || !isRow(ratingRow) ||
+      !cleanInt(ratingRow.n, 0, 1000000000) ||
+      !(ratingRow.avg_stars === null ||
+        cleanNum(ratingRow.avg_stars, 1, 5)) ||
+      (ratingRow.n === 0) !== (ratingRow.avg_stars === null)) {
+    return internalError();
+  }
+  const followersRow = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM follows ' +
+    "WHERE country_code = ? AND target_type = 'seller' AND target_id = ?",
+  ).bind(country, actor.user.id).first<{ n: number }>();
+  if (!followersRow || !isRow(followersRow) ||
+      !cleanInt(followersRow.n, 0, 1000000000)) {
+    return internalError();
+  }
+
   return jsonNoStore({
     country_code: country,
     generated_at: new Date(now).toISOString(),
@@ -1015,6 +1088,17 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
       featured_active: num(agg?.featured_active),
       featured_limit: null,
     },
+    awaiting_reply: {
+      questions: awaitingCounts.questions,
+      comments: awaitingCounts.comments,
+      total: awaitingCounts.questions + awaitingCounts.comments,
+    },
+    rating: {
+      average: ratingRow.avg_stars === null ? null
+        : Math.round(ratingRow.avg_stars * 10) / 10,
+      count: ratingRow.n,
+    },
+    followers: followersRow.n,
     reports_on_my_listings: reports,
     appeals: { pending: appealsPending ?? 0, available: appealsPending !== null },
     action_lists: {
@@ -1027,6 +1111,11 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
         id: r.id, title: r.title,
         expires_at: r.expires_at === null ? null : new Date(r.expires_at).toISOString(),
         sort_at: r.sort_at,
+      })),
+      awaiting_reply: awaitingRows.map((r) => ({
+        kind: r.kind, id: r.id, listing_id: r.listing_id,
+        title: r.title, body: r.body,
+        created_at: new Date(r.created_at).toISOString(),
       })),
       rejected: rejected.map((r) => ({
         id: r.id, title: r.title,

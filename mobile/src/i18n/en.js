@@ -4,6 +4,13 @@
 // Arabic needs no dictionary (source text is the key).
 // Keep in sync with the canonical web table: python3 tools/i18n_mobile.py sync
 module.exports = {
+    "ردود منتظرة": "Awaiting your reply",
+    "أسئلة بلا رد": "Unanswered questions",
+    "تعليقات بلا رد": "Unanswered comments",
+    "تقييمي": "My rating",
+    "لا تقييمات بعد": "No ratings yet",
+    "افتح الإعلان للرد": "Open the listing to reply",
+    "المتابعون": "Followers",
     "اعترض على الحرق": "Dispute the burn",
     "سبب الاعتراض على حرق رهان الجدية": "Reason for disputing the stake burn",
     "تم إرسال الاعتراض": "Dispute sent",
