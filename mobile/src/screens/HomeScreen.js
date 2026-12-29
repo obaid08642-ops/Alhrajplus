@@ -256,7 +256,10 @@ export default function HomeScreen() {
     }} contentContainerStyle={{
       paddingBottom: 130
     }} ListHeaderComponent={Header} renderItem={renderItem} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} removeClippedSubviews ListEmptyComponent={loading ? <SkeletonListingGrid count={8} /> : <View style={styles.empty} testID="home-feed-empty">
-                        <Text style={styles.mutedCenter}>{t("لا توجد نتائج")}</Text>
+                        <Text style={styles.mutedCenter}>{t("لا توجد إعلانات هنا بعد — انشر إعلانك مجانًا وكن أول من يبيع")}</Text>
+                        <TouchableOpacity testID="home-empty-post-btn" accessibilityRole="button" accessibilityLabel={t("انشر إعلانك مجانًا")} onPress={() => { const navigate = field(nav, "navigate"); if (typeof navigate === "function") navigate("Post"); }} style={{ marginTop: 14, minHeight: 48, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, backgroundColor: safeColors.primary, alignItems: "center", justifyContent: "center" }}>
+                            <Text style={{ color: "#fff", fontWeight: "800" }}>{t("انشر إعلانك مجانًا")}</Text>
+                        </TouchableOpacity>
                     </View>} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchAll(true)} accessibilityLabel={t("تحديث")} tintColor={safeColors.primary} />} onEndReached={loadMore} onEndReachedThreshold={0.6} ListFooterComponent={loadingMore ? <ActivityIndicator color={safeColors.primary} style={{
       marginVertical: 16
     }} /> : !hasMore && safeListings.length > 0 ? <Text style={[styles.mutedCenter, {

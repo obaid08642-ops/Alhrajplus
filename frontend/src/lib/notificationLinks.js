@@ -124,10 +124,17 @@ export function notificationData(notification) {
   return data;
 }
 
+function recOfParams(notification) {
+  const params = readGuarded(notification, "params");
+  return isRecord(params) ? copyBounded(params, {}) : {};
+}
+
 export function notificationUrl(notification) {
   const data = notificationData(notification);
   const type = firstString(
     readGuarded(notification, "type"),
+    // Backend inbox rows carry kind, not type (notifView contract).
+    readGuarded(notification, "kind"),
     readGuarded(data, "type"),
     readGuarded(data, "notification_type"),
   ).toLowerCase();
@@ -138,15 +145,19 @@ export function notificationUrl(notification) {
     readGuarded(data, "route"), readGuarded(data, "url"),
     readGuarded(data, "deep_link"), readGuarded(data, "link"),
     readGuarded(notification, "url"),
+    // Backend inbox rows carry a top-level deep_link.
+    readGuarded(notification, "deep_link"),
   ]) {
     explicit = internalize(candidate);
     if (explicit) break;
   }
   if (explicit) return explicit;
 
+  const params = recOfParams(notification);
   const listingId = firstId(
     readGuarded(data, "listing_id"), readGuarded(data, "listingId"),
     readGuarded(data, "ad_id"), readGuarded(notification, "listing_id"),
+    readGuarded(params, "listing_id"),
   );
   const commentId = firstId(
     readGuarded(data, "comment_id"), readGuarded(data, "commentId"),
@@ -154,19 +165,20 @@ export function notificationUrl(notification) {
   );
   const conversationId = firstId(
     readGuarded(data, "conversation_id"), readGuarded(data, "convo_id"),
-    readGuarded(data, "conversationId"),
+    readGuarded(data, "conversationId"), readGuarded(params, "conversation_id"),
   );
   const senderId = firstId(
     readGuarded(data, "sender_id"), readGuarded(data, "senderId"),
     readGuarded(data, "from_user_id"), readGuarded(data, "caller_id"),
-    readGuarded(data, "user_id"),
+    readGuarded(data, "user_id"), readGuarded(params, "from_user_id"),
+    readGuarded(params, "caller_id"),
   );
   const query = firstQuery(
     readGuarded(data, "query"), readGuarded(data, "search_query"),
     readGuarded(data, "q"),
   );
 
-  if (["new_message", "message", "chat", "incoming_call", "voice_call"].includes(type)) {
+  if (["new_message", "chat_message", "message", "chat", "incoming_call", "voice_call"].includes(type)) {
     const params = new URLSearchParams();
     if (senderId) params.set("to", senderId);
     if (listingId) params.set("listing", listingId);
@@ -175,6 +187,8 @@ export function notificationUrl(notification) {
     return queryString ? `/chat?${queryString}` : "/chat";
   }
   if (["search_alert", "saved_search", "search"].includes(type)) {
+    // A saved-search hit names the exact listing that matched.
+    if (listingId) return `/listing/${encodeURIComponent(listingId)}`;
     return query ? `/search?q=${encodeURIComponent(query)}` : "/saved-searches";
   }
   if (type === "new_follower" || type === "follower") {

@@ -357,8 +357,10 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
                     {Array.from({ length: 8 }).map((_, i) => <div key={i} className={`${safeLayout === "wide" ? "h-28" : "aspect-[4/3]"} rounded-2xl bg-[var(--surface-elevated)] animate-pulse`}></div>)}
                 </div>
             ) : safeListings.length === 0 ? (
-                <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)]">
-                    <p className="text-[var(--text-muted)] font-arabic-body text-sm">{safeT("no_results")}</p>
+                <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)]" data-testid="home-empty">
+                    <p className="font-arabic font-black text-base text-[var(--text)] mb-1">{tr("السوق يبدأ بإعلانك")}</p>
+                    <p className="text-[var(--text-muted)] font-arabic-body text-sm mb-4">{tr("لا توجد إعلانات هنا بعد — انشر إعلانك مجانًا وكن أول من يبيع")}</p>
+                    <Link to="/post" data-testid="home-empty-post-btn" className="inline-flex items-center min-h-[48px] bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-6 py-2.5 font-bold text-sm hover:bg-[var(--primary-hover)] font-arabic">{tr("انشر إعلانك مجانًا")}</Link>
                 </div>
             ) : safeLayout === "wide" ? (
                 <div className="space-y-3">
