@@ -10,7 +10,7 @@
 // foreign-country entities are indistinguishable 404s. Seller phone
 // and email never appear in any payload here.
 import type { Env } from './env.ts';
-import { aiProviderStatus } from './ai-provider.mjs';
+import { aiProviderStatus, resolveAiProviderKey } from './ai-provider.mjs';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
 import {
@@ -28,6 +28,7 @@ import {
   aiDescriptionBody,
   aiPriceSuggestBody,
   aiValuationBody,
+  cleanAutofillResult,
   geoDetectBody,
   geoReverseBody,
   parseMapBounds,
@@ -263,7 +264,9 @@ function hasDuplicateTopLevelKeys(text: string): boolean {
   return false;
 }
 
-async function readBodyText(request: Request): Promise<string | null> {
+async function readBodyText(
+  request: Request, maxBytes: number = MAX_BODY_BYTES,
+): Promise<string | null> {
   const contentType = request.headers.get('content-type');
   const media = contentType?.split(';')[0]?.trim().toLowerCase();
   if (media !== 'application/json' && !(media ?? '').endsWith('+json')) return null;
@@ -279,7 +282,7 @@ async function readBodyText(request: Request): Promise<string | null> {
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > MAX_BODY_BYTES) {
+      if (total > maxBytes) {
         await reader.cancel().catch(() => undefined);
         return null;
       }
@@ -291,7 +294,7 @@ async function readBodyText(request: Request): Promise<string | null> {
     return new TextDecoder('utf-8', { fatal: true }).decode(buf);
   }
   const text = await request.text();
-  return new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES ? null : text;
+  return new TextEncoder().encode(text).byteLength > maxBytes ? null : text;
 }
 
 function parseBodyText(text: string): Record<string, unknown> | null {
@@ -314,10 +317,12 @@ async function readBody(request: Request): Promise<Record<string, unknown> | nul
 /** Optional body (join / AI helpers): absent/empty = {}, present but
  *  malformed = null. Never decided by the content-length header, which
  *  chunked bodies do not carry. */
-async function readBodyOptional(request: Request): Promise<Record<string, unknown> | null> {
+async function readBodyOptional(
+  request: Request, maxBytes: number = MAX_BODY_BYTES,
+): Promise<Record<string, unknown> | null> {
   try {
     if (!request.body) return {};
-    const text = await readBodyText(request);
+    const text = await readBodyText(request, maxBytes);
     if (text === null) return null;
     return text.trim() === '' ? {} : parseBodyText(text);
   } catch { return null; }
@@ -1411,12 +1416,299 @@ async function valuationBody(
   };
 }
 
+
+interface AiTarget {
+  category: CategoryRow | null;
+  subcategory: CategoryRow | null;
+  cityId: string | null;
+  cityEcho: string | null;
+}
+
+/** Resolve category/subcategory/city inputs (ids or legacy slugs) to
+ *  in-country rows. Shared by price suggestion and valuation so both
+ *  widen over identical scopes. Unknown legacy labels stay labels
+ *  (zero comparables), a subcategory outside its category is a 400. */
+async function resolveAiTarget(
+  db: D1Database | null, country: string,
+  value: Record<string, unknown>,
+): Promise<AiTarget | { error: Response }> {
+  const label = (key: string): string | null =>
+    typeof value[key] === 'string' && value[key] !== ''
+      ? value[key] as string : null;
+  let category: CategoryRow | null = null;
+  let subcategory: CategoryRow | null = null;
+  let cityId: string | null = label('city_id');
+  let cityEcho: string | null = label('city');
+  if (db) {
+    const categoryKey = label('category_id') ?? label('category');
+    if (categoryKey) {
+      category = await categoryRow(db, country,
+        label('category_id') ? 'id' : 'slug',
+        label('category_id') ? categoryKey : categoryKey.toLowerCase());
+    }
+    const subcategoryKey = label('subcategory_id') ?? label('subcategory');
+    if (subcategoryKey) {
+      subcategory = await categoryRow(db, country,
+        label('subcategory_id') ? 'id' : 'slug',
+        label('subcategory_id')
+          ? subcategoryKey : subcategoryKey.toLowerCase());
+    }
+    if (!category && subcategory?.parent_id) {
+      category = await categoryRow(db, country, 'id', subcategory.parent_id);
+    }
+    if (category?.parent_id && !subcategory) {
+      subcategory = category;
+      category = await categoryRow(db, country, 'id', category.parent_id);
+    }
+    if (subcategory && category && subcategory.parent_id !== category.id) {
+      return { error: errorJson(400, 'subcategory_invalid', 'subcategory_invalid') };
+    }
+    if (cityId) {
+      const row = firstRow(await db.prepare(
+        'SELECT id, slug, country_code FROM locations ' +
+        'WHERE id = ? AND country_code = ? AND is_active = 1',
+      ).bind(cityId, country).first());
+      if (row === undefined) return { error: internalError() };
+      if (row && typeof row.slug === 'string' && SLUG_RE.test(row.slug)) {
+        cityEcho = cityEcho ?? row.slug;
+      }
+    } else if (cityEcho) {
+      const row = firstRow(await db.prepare(
+        'SELECT id, slug, country_code FROM locations ' +
+        'WHERE country_code = ? AND is_active = 1 ' +
+        'AND (slug = ? OR name_ar = ?) LIMIT 1',
+      ).bind(country, cityEcho.toLowerCase(), cityEcho).first());
+      if (row === undefined) return { error: internalError() };
+      if (row && cleanId(row.id) && row.country_code === country) {
+        cityId = row.id;
+      }
+    }
+  }
+  return { category, subcategory, cityId, cityEcho };
+}
+
+const AUTOFILL_IMAGE_RE =
+  /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/;
+
+/** Listing autofill / description aid. With a usable Gemini key the
+ *  seller's photo (or typed title/text) becomes a validated draft
+ *  suggestion: category must exist in this country's taxonomy, text
+ *  is stripped/capped, and the price range comes from comparable
+ *  listings, never from the model. Without a key the answer is the
+ *  honest-null client shape. Provider failure is a 502 the clients
+ *  already surface; posting is never blocked by this aid. */
+async function aiAutofill(
+  env: Env, country: string, db: D1Database | null,
+  currency: string | null, body: Record<string, unknown>,
+  value: Record<string, unknown>,
+): Promise<Response> {
+  const base = aiDescriptionBody(country);
+  let image: { mime: string; data: string } | null = null;
+  if ('image_base64' in body && body.image_base64 !== null &&
+      body.image_base64 !== undefined) {
+    const raw = body.image_base64;
+    const match = typeof raw === 'string' && raw.length <= 5_600_000
+      ? AUTOFILL_IMAGE_RE.exec(raw) : null;
+    if (!match) {
+      return errorJson(400, 'image_base64_invalid', 'image_base64_invalid');
+    }
+    image = { mime: `image/${match[1]}`, data: match[2]! };
+  }
+  for (const key of ['category_key', 'subcategory_key']) {
+    if (key in body && body[key] !== null && body[key] !== undefined &&
+        (typeof body[key] !== 'string' ||
+         (body[key] as string).length > 128 ||
+         CONTROL_OR_BIDI_RE.test(body[key] as string))) {
+      return errorJson(400, `${key}_invalid`, `${key}_invalid`);
+    }
+  }
+  const resolvedKey = resolveAiProviderKey(env);
+  if (!resolvedKey) {
+    const status = aiProviderStatus(env);
+    return jsonNoStore({
+      ...base,
+      reason: status.emergent_proxy_key_present
+        ? 'emergent_proxy_key_unusable_on_workers'
+        : 'ai_provider_not_configured',
+    });
+  }
+  if (!db) return dbNotConfigured();
+  // In-country taxonomy for the prompt + validation. Bounded; slugs
+  // only leave the server as model context, names stay Arabic labels.
+  const catRows = rowsOf(await db.prepare(
+    'SELECT id, parent_id, slug, name_ar FROM categories ' +
+    'WHERE country_code = ? AND is_active = 1 ' +
+    'ORDER BY parent_id IS NOT NULL, sort_order, slug LIMIT 600',
+  ).bind(country).all(), 600);
+  interface TaxCat { id: string; slug: string; name: string;
+    children: { id: string; slug: string; name: string }[] }
+  const tops = new Map<string, TaxCat>();
+  for (const row of catRows) {
+    if (!cleanId(row.id) || typeof row.slug !== 'string' ||
+        !SLUG_RE.test(row.slug)) continue;
+    if (row.parent_id === null || row.parent_id === undefined) {
+      tops.set(row.id, {
+        id: row.id, slug: row.slug,
+        name: typeof row.name_ar === 'string' ? row.name_ar.slice(0, 80) : row.slug,
+        children: [],
+      });
+    }
+  }
+  for (const row of catRows) {
+    if (!cleanId(row.id) || typeof row.slug !== 'string' ||
+        !SLUG_RE.test(row.slug) || !cleanId(row.parent_id)) continue;
+    tops.get(row.parent_id)?.children.push({
+      id: row.id, slug: row.slug,
+      name: typeof row.name_ar === 'string' ? row.name_ar.slice(0, 80) : row.slug,
+    });
+  }
+  const taxonomy = [...tops.values()].slice(0, 60).map((c) => ({
+    slug: c.slug,
+    children: c.children.slice(0, 40).map((ch) => ch.slug),
+  }));
+  const hintCategory = typeof body.category_key === 'string'
+    ? body.category_key : null;
+  const hintSubcategory = typeof body.subcategory_key === 'string'
+    ? body.subcategory_key : null;
+  const typed = [value.title, value.text, value.description]
+    .filter((v): v is string => typeof v === 'string' && v.trim() !== '')
+    .join('\n').slice(0, 2000);
+  const prompt = [
+    'You draft a classified-ad listing for a direct buyer-seller',
+    'marketplace. Reply with ONE JSON object only, no markdown:',
+    '{"category_key": string|null, "subcategory_key": string|null,',
+    ' "title": string, "description": string, "confidence": number,',
+    ' "field_suggestions": [{"key": string, "value": string|number|boolean,',
+    ' "confidence": number}]}',
+    'Rules: category_key/subcategory_key MUST be copied exactly from',
+    'this taxonomy or null; never invent one. Title <= 90 chars,',
+    'description <= 600 chars, in Arabic unless the seller text is',
+    'clearly another language. Describe only what is visible/stated;',
+    'never invent brand, model, condition, price, phone, or defects.',
+    'No payment/shipping/guarantee promises. field_suggestions: at',
+    'most 8 obvious attributes (e.g. brand, condition, color, size).',
+    `Taxonomy (country ${country}): ${JSON.stringify(taxonomy)}`,
+    hintCategory ? `Seller-chosen category hint: ${hintCategory}` : '',
+    hintSubcategory ? `Seller-chosen subcategory hint: ${hintSubcategory}` : '',
+    typed ? `Seller text:\n${typed}` : '',
+    image ? 'Use the attached photo.' : 'No photo attached.',
+  ].filter(Boolean).join('\n');
+  const parts: Record<string, unknown>[] = [{ text: prompt }];
+  if (image) {
+    parts.push({ inline_data: { mime_type: image.mime, data: image.data } });
+  }
+  let answerText = '';
+  try {
+    const response = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/' +
+      'gemini-2.5-flash:generateContent',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-goog-api-key': resolvedKey.key,
+        },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            responseMimeType: 'application/json', temperature: 0.2,
+          },
+        }),
+        signal: AbortSignal.timeout(25_000),
+      },
+    );
+    if (!response.ok) {
+      return errorJson(502, 'ai_provider_error', 'ai_provider_error');
+    }
+    const payload: unknown = await response.json();
+    const candidates = isRow(payload) && Array.isArray(payload.candidates)
+      ? payload.candidates : [];
+    const first = candidates.length > 0 && isRow(candidates[0])
+      ? candidates[0] : null;
+    const answerParts = first && isRow(first.content) &&
+      Array.isArray(first.content.parts) ? first.content.parts : [];
+    answerText = answerParts.slice(0, 10)
+      .map((part) => isRow(part) && typeof part.text === 'string' &&
+        part.text.length <= 16000 ? part.text : '')
+      .join('');
+  } catch {
+    return errorJson(502, 'ai_provider_error', 'ai_provider_error');
+  }
+  let parsed: unknown = null;
+  try { parsed = JSON.parse(answerText); } catch { parsed = null; }
+  if (!isRow(parsed)) {
+    return errorJson(502, 'ai_provider_error', 'ai_provider_error');
+  }
+  const clean = cleanAutofillResult(parsed, taxonomy) as {
+    category_key: string | null; subcategory_key: string | null;
+    title: string | null; description: string | null;
+    confidence: number | null;
+    field_suggestions: { key: string; value: unknown;
+      confidence: number | null }[];
+  };
+  // Price range from comparable listings in the validated category,
+  // never from the model. No category / thin market = honest nulls.
+  let range: Record<string, unknown> = {
+    min: null, max: null, mid: null, confidence: null, sample_size: 0,
+  };
+  let priceConfidence: number | null = null;
+  const top = clean.category_key
+    ? [...tops.values()].find((c) => c.slug === clean.category_key)
+    : undefined;
+  const sub = top && clean.subcategory_key
+    ? top.children.find((ch) => ch.slug === clean.subcategory_key)
+    : undefined;
+  if (top) {
+    const valued = await valuationBody(db, country, currency, null, {
+      categoryId: top.id, subcategoryId: sub?.id ?? null,
+      cityId: null, cityPresent: false, excludeId: null,
+      subjectPrice: null,
+    });
+    const estimate = isRow(valued.estimate) ? valued.estimate : null;
+    if (estimate) {
+      priceConfidence = estimate.confidence === 'high' ? 0.9
+        : estimate.confidence === 'medium' ? 0.7 : 0.45;
+      range = {
+        min: estimate.p25, max: estimate.p75, mid: estimate.median,
+        confidence: priceConfidence,
+        sample_size: typeof valued.sample_size === 'number'
+          ? valued.sample_size : 0,
+      };
+    } else if (typeof valued.sample_size === 'number') {
+      range = { ...range, sample_size: valued.sample_size };
+    }
+  }
+  return jsonNoStore({
+    ...base,
+    configured: true, reason: null,
+    title: clean.title, description: clean.description,
+    category_id: top?.id ?? null, subcategory_id: sub?.id ?? null,
+    category_key: clean.category_key,
+    subcategory_key: clean.subcategory_key,
+    confidence: clean.confidence,
+    price_confidence: priceConfidence,
+    suggested_price_min: range.min, suggested_price_max: range.max,
+    sample_size: range.sample_size,
+    suggested_price_range: range,
+    field_suggestions: clean.field_suggestions,
+    attributes: clean.field_suggestions.length > 0
+      ? Object.fromEntries(clean.field_suggestions.map(
+          (f) => [f.key, f.value]))
+      : null,
+    price_suggestion: range.mid,
+  });
+}
+
 // --- Honest AI helpers -----------------------------------------------------
 async function aiHelper(
   request: Request, env: Env, url: URL, kind: 'price' | 'valuation' | 'description',
   listingId: string | null = null,
 ): Promise<Response> {
-  const body = await readBodyOptional(request);
+  // Autofill carries one compressed photo as a data URL (web/mobile
+  // compress before sending); the generic 64 KiB cap made every real
+  // photo a 400. Only this kind gets the larger, still bounded cap.
+  const body = await readBodyOptional(
+    request, kind === 'description' ? 6_000_000 : MAX_BODY_BYTES);
   if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
   // Raw-field strictness the shared validator does not cover: padded /
   // control-laden / null known fields and conflicting aliases are
@@ -1473,21 +1765,49 @@ async function aiHelper(
   }
   const currency = db ? await currencyFor(db, country) : null;
   if (kind === 'price') {
-    // Backend market_based_price_suggest keys: currency mirrors
-    // currency_code (country currency, never a sample row) and
-    // note is its no-samples explanation, which is the honest
-    // Workers state (no estimate is produced here; the native
-    // configured/reason keys say why). Note text is the backend
-    // string, unicode-escaped like other added copy.
+    // Market price suggestion from the same comparable-listings
+    // engine as valuation (deterministic statistics, not an LLM):
+    // widening in-country scopes, 8-sample honesty gate, per-seller
+    // cap. Below the gate the answer stays honest-null with the
+    // backend no-samples note; at/above it the seller gets the real
+    // median/range the web/mobile price hint renders. Confidence is
+    // numeric 0..1 because that is the client contract.
+    const target = await resolveAiTarget(db, country, valid.value);
+    if ('error' in target) return target.error;
+    const valued = await valuationBody(db, country, currency, null, {
+      categoryId: target.category && !target.category.parent_id
+        ? target.category.id : null,
+      subcategoryId: target.subcategory?.id ?? null,
+      cityId: target.cityId,
+      cityPresent: target.cityId !== null || target.cityEcho !== null,
+      excludeId: null,
+      subjectPrice: null,
+    });
+    const estimate = isRow(valued.estimate) ? valued.estimate : null;
+    const confidence = estimate?.confidence === 'high' ? 0.9
+      : estimate?.confidence === 'medium' ? 0.7
+      : estimate?.confidence === 'low' ? 0.45 : null;
     return jsonNoStore({
       ...aiPriceSuggestBody(country, currency),
+      configured: estimate !== null,
+      reason: estimate ? null : 'insufficient_samples',
+      suggested: estimate ? estimate.median : null,
+      p25: estimate ? estimate.p25 : null,
+      median: estimate ? estimate.median : null,
+      p75: estimate ? estimate.p75 : null,
+      sample_size: typeof valued.sample_size === 'number'
+        ? valued.sample_size : 0,
+      confidence,
+      method: estimate ? 'comparable_listings' : null,
+      scope: estimate ? estimate.scope : null,
       currency: currency ?? null,
-      note: '\u0644\u0627 \u062a\u0648\u062c\u062f '
-        + '\u0625\u0639\u0644\u0627\u0646\u0627\u062a '
-        + '\u0645\u0634\u0627\u0628\u0647\u0629 '
-        + '\u0643\u0627\u0641\u064a\u0629 '
-        + '\u0641\u064a \u0627\u0644\u0633\u0648\u0642 '
-        + '\u062d\u0627\u0644\u064a\u0627\u064b.',
+      note: estimate ? null
+        : '\u0644\u0627 \u062a\u0648\u062c\u062f '
+          + '\u0625\u0639\u0644\u0627\u0646\u0627\u062a '
+          + '\u0645\u0634\u0627\u0628\u0647\u0629 '
+          + '\u0643\u0627\u0641\u064a\u0629 '
+          + '\u0641\u064a \u0627\u0644\u0633\u0648\u0642 '
+          + '\u062d\u0627\u0644\u064a\u0627\u064b.',
     });
   }
   if (kind === 'valuation') {
@@ -1498,58 +1818,12 @@ async function aiHelper(
     // (backend 422s an unknown category; the Workers helper has
     // always accepted legacy labels, so that stays a deviation).
     const value = valid.value;
+    const target = await resolveAiTarget(db, country, value);
+    if ('error' in target) return target.error;
+    const { category, subcategory, cityId, cityEcho } = target;
     const label = (key: string): string | null =>
       typeof value[key] === 'string' && value[key] !== ''
         ? value[key] as string : null;
-    let category: CategoryRow | null = null;
-    let subcategory: CategoryRow | null = null;
-    let cityId: string | null = label('city_id');
-    let cityEcho: string | null = label('city');
-    if (db) {
-      const categoryKey = label('category_id') ?? label('category');
-      if (categoryKey) {
-        category = await categoryRow(db, country,
-          label('category_id') ? 'id' : 'slug',
-          label('category_id') ? categoryKey : categoryKey.toLowerCase());
-      }
-      const subcategoryKey = label('subcategory_id') ?? label('subcategory');
-      if (subcategoryKey) {
-        subcategory = await categoryRow(db, country,
-          label('subcategory_id') ? 'id' : 'slug',
-          label('subcategory_id')
-            ? subcategoryKey : subcategoryKey.toLowerCase());
-      }
-      if (!category && subcategory?.parent_id) {
-        category = await categoryRow(db, country, 'id', subcategory.parent_id);
-      }
-      if (category?.parent_id && !subcategory) {
-        subcategory = category;
-        category = await categoryRow(db, country, 'id', category.parent_id);
-      }
-      if (subcategory && category && subcategory.parent_id !== category.id) {
-        return errorJson(400, 'subcategory_invalid', 'subcategory_invalid');
-      }
-      if (cityId) {
-        const row = firstRow(await db.prepare(
-          'SELECT id, slug, country_code FROM locations ' +
-          'WHERE id = ? AND country_code = ? AND is_active = 1',
-        ).bind(cityId, country).first());
-        if (row === undefined) return internalError();
-        if (row && typeof row.slug === 'string' && SLUG_RE.test(row.slug)) {
-          cityEcho = cityEcho ?? row.slug;
-        }
-      } else if (cityEcho) {
-        const row = firstRow(await db.prepare(
-          'SELECT id, slug, country_code FROM locations ' +
-          'WHERE country_code = ? AND is_active = 1 ' +
-          'AND (slug = ? OR name_ar = ?) LIMIT 1',
-        ).bind(country, cityEcho.toLowerCase(), cityEcho).first());
-        if (row === undefined) return internalError();
-        if (row && cleanId(row.id) && row.country_code === country) {
-          cityId = row.id;
-        }
-      }
-    }
     const body = await valuationBody(db, country, currency, listingId, {
       categoryId: category && !category.parent_id ? category.id : null,
       subcategoryId: subcategory?.id ?? null,
@@ -1567,7 +1841,7 @@ async function aiHelper(
       city: cityEcho ?? cityId,
     });
   }
-  return jsonNoStore(aiDescriptionBody(country));
+  return aiAutofill(env, country, db, currency, body, valid.value);
 }
 
 async function listingValuation(request: Request, env: Env, url: URL, id: string): Promise<Response> {
@@ -1660,13 +1934,11 @@ async function routeDiscovery(
     // with the same 'gemini' default. A malformed env value
     // (control chars / oversized) falls back to the default
     // instead of being reflected.
-    // Truthful wiring (2026-12-28): configured reflects a usable
+    // Truthful wiring: configured reflects a usable
     // GEMINI_API_KEY / EMERGENT_LLM_KEY via ai-provider.mjs, the
-    // same resolver the moderation/assistant/translate call
-    // sites use. An sk-emergent- proxy key is reported present
-    // but unusable on Workers, never as configured. Price /
-    // valuation / description aids are market-data helpers, not
-    // LLM calls, so they stay false here regardless of the key.
+    // same resolver the moderation/assistant/translate/autofill
+    // call sites use. An sk-emergent- proxy key is reported
+    // present but unusable on Workers, never as configured.
     const ai = aiProviderStatus(env);
     return jsonNoStore({
       configured: ai.configured,
@@ -1679,7 +1951,12 @@ async function routeDiscovery(
       gemini_key_present: ai.gemini_key_present,
       emergent_key_present: ai.emergent_key_present,
       emergent_proxy_key_present: ai.emergent_proxy_key_present,
-      price_suggest: false, valuation: false, description_aid: false,
+      // Price suggestion + valuation are live comparable-listings
+      // statistics (no LLM, work with zero provider keys); the
+      // description/autofill aid is live exactly when a usable
+      // provider key is configured.
+      price_suggest: true, valuation: true,
+      description_aid: ai.configured,
     });
   }
   if (pathname === '/api/geo/detect-country') {
