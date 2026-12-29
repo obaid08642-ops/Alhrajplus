@@ -4766,9 +4766,9 @@
     "bn": "অবস্থা",
     "fr": "État"
   },
-  "شاري": {
-    "en": "Shaary",
-    "ur": "شاری",
+  "الحراج": {
+    "en": "Haraj",
+    "ur": "الحراج",
     "hi": "हरज",
     "bn": "হারাজ",
     "fr": "Le marché"
@@ -25604,8 +25604,182 @@
     "hi": "नया खाता",
     "bn": "নতুন অ্যাকাউন্ট",
     "fr": "Nouveau compte"
-  }
-,"يبدأ بـ 1، 10 أرقام":{"en": "Starts with 1, 10 digits", "ur": "1 سے شروع ہوتا ہے، 10 ہندسے", "hi": "1 से शुरू होता है, 10 अंक", "bn": "1 দিয়ে শুরু হয়, 10টি সংখ্যা", "fr": "Commence par 1, 10 chiffres"},"الحد الأدنى لتقييم البائع":{"en": "Minimum seller rating", "ur": "فروخت کنندہ کی کم از کم درجہ بندی", "hi": "विक्रेता की न्यूनतम रेटिंग", "bn": "বিক্রেতার সর্বনিম্ন রেটিং", "fr": "Note minimale du vendeur"},"أي تقييم":{"en": "Any rating", "ur": "کوئی بھی درجہ بندی", "hi": "कोई भी रेटिंग", "bn": "যেকোনো রেটিং", "fr": "Toute note"},"تقييم البائع":{"en": "Seller rating", "ur": "فروخت کنندہ کی درجہ بندی", "hi": "विक्रेता रेटिंग", "bn": "বিক্রেতার রেটিং", "fr": "Note du vendeur"},"ردود منتظرة":{"en": "Awaiting your reply", "fr": "Réponses en attente", "hi": "जवाब की प्रतीक्षा", "ur": "جواب کے منتظر", "bn": "উত্তরের অপেক্ষায়"},"أسئلة بلا رد":{"en": "Unanswered questions", "fr": "Questions sans réponse", "hi": "अनुत्तरित प्रश्न", "ur": "بے جواب سوالات", "bn": "উত্তরহীন প্রশ্ন"},"تعليقات بلا رد":{"en": "Unanswered comments", "fr": "Commentaires sans réponse", "hi": "अनुत्तरित टिप्पणियाँ", "ur": "بے جواب تبصرے", "bn": "উত্তরহীন মন্তব্য"},"تقييمي":{"en": "My rating", "fr": "Ma note", "hi": "मेरी रेटिंग", "ur": "میری درجہ بندی", "bn": "আমার রেটিং"},"لا تقييمات بعد":{"en": "No ratings yet", "fr": "Aucune note pour le moment", "hi": "अभी कोई रेटिंग नहीं", "ur": "ابھی کوئی درجہ بندی نہیں", "bn": "এখনো কোনো রেটিং নেই"},"افتح الإعلان للرد":{"en": "Open the listing to reply", "fr": "Ouvrez l'annonce pour répondre", "hi": "जवाब देने के लिए विज्ञापन खोलें", "ur": "جواب کے لیے اشتہار کھولیں", "bn": "উত্তর দিতে বিজ্ঞাপনটি খুলুন"},"تقييم":{"en": "Rating", "fr": "Évaluation", "hi": "रेटिंग", "ur": "درجہ بندی", "bn": "রেটিং"},
+  },
+  "ما اسمك؟": {
+    "en": "What is your name?",
+    "ur": "آپ کا نام کیا ہے؟",
+    "hi": "आपका नाम क्या है?",
+    "bn": "আপনার নাম কী?",
+    "fr": "Quel est votre nom ?"
+  },
+  "الاسم الكامل": {
+    "en": "Full name",
+    "ur": "پورا نام",
+    "hi": "पूरा नाम",
+    "bn": "পূর্ণ নাম",
+    "fr": "Nom complet"
+  },
+  "لاحقًا": {
+    "en": "Later",
+    "ur": "بعد میں",
+    "hi": "बाद में",
+    "bn": "পরে",
+    "fr": "Plus tard"
+  },
+  "مثال: محمد العتيبي": {
+    "en": "Example: Mohammed Alotaibi",
+    "ur": "مثال: محمد العتیبی",
+    "hi": "उदाहरण: मोहम्मद अलोतैबी",
+    "bn": "উদাহরণ: মোহাম্মদ আলোতাইবি",
+    "fr": "Exemple : Mohammed Alotaibi"
+  },
+  "سيظهر اسمك للبائعين والمشترين في المحادثات والمكالمات وإعلاناتك، وبدونه لن يعرف الطرف الآخر من يراسله.": {
+    "en": "Your name will be shown to sellers and buyers in chats, calls and your listings; without it the other side will not know who is messaging them.",
+    "ur": "آپ کا نام چیٹ، کالز اور آپ کے اشتہارات میں بیچنے والوں اور خریداروں کو نظر آئے گا؛ اس کے بغیر دوسری طرف کو معلوم نہیں ہوگا کہ کون پیغام بھیج رہا ہے۔",
+    "hi": "आपका नाम चैट, कॉल और आपके विज्ञापनों में विक्रेताओं और खरीदारों को दिखेगा; इसके बिना दूसरे पक्ष को पता नहीं चलेगा कि कौन संदेश भेज रहा है।",
+    "bn": "আপনার নাম চ্যাট, কল ও আপনার বিজ্ঞাপনে বিক্রেতা ও ক্রেতাদের কাছে দেখা যাবে; এটি ছাড়া অপর পক্ষ জানবে না কে বার্তা পাঠাচ্ছে।",
+    "fr": "Votre nom sera visible par les vendeurs et acheteurs dans les discussions, les appels et vos annonces ; sans lui, l'autre partie ne saura pas qui lui écrit."
+  },
+  "أدخل اسمك كما سيظهر للبائعين والمشترين": {
+    "en": "Enter your name as it will appear to sellers and buyers",
+    "ur": "اپنا نام درج کریں جیسا کہ بیچنے والوں اور خریداروں کو نظر آئے گا",
+    "hi": "अपना नाम दर्ज करें जैसा वह विक्रेताओं और खरीदारों को दिखेगा",
+    "bn": "বিক্রেতা ও ক্রেতাদের কাছে যেভাবে দেখা যাবে সেভাবে আপনার নাম লিখুন",
+    "fr": "Saisissez votre nom tel qu'il apparaîtra aux vendeurs et acheteurs"
+  },
+  "الاسم طويل جدًا (80 حرفًا كحد أقصى)": {
+    "en": "Name is too long (80 characters maximum)",
+    "ur": "نام بہت لمبا ہے (زیادہ سے زیادہ 80 حروف)",
+    "hi": "नाम बहुत लंबा है (अधिकतम 80 अक्षर)",
+    "bn": "নাম খুব লম্বা (সর্বোচ্চ ৮০ অক্ষর)",
+    "fr": "Nom trop long (80 caractères maximum)"
+  },
+  "الاسم يحتوي على أحرف غير مسموحة": {
+    "en": "Name contains characters that are not allowed",
+    "ur": "نام میں غیر مجاز حروف ہیں",
+    "hi": "नाम में ऐसे अक्षर हैं जिनकी अनुमति नहीं है",
+    "bn": "নামে অনুমোদিত নয় এমন অক্ষর আছে",
+    "fr": "Le nom contient des caractères non autorisés"
+  },
+  "تعذر حفظ الاسم، حاول مرة أخرى": {
+    "en": "Could not save your name, please try again",
+    "ur": "نام محفوظ نہیں ہو سکا، دوبارہ کوشش کریں",
+    "hi": "नाम सहेजा नहीं जा सका, कृपया फिर कोशिश करें",
+    "bn": "নাম সংরক্ষণ করা যায়নি, আবার চেষ্টা করুন",
+    "fr": "Impossible d'enregistrer votre nom, réessayez"
+  },
+  "مسودة": {
+    "en": "Draft",
+    "ur": "مسودہ",
+    "hi": "ड्राफ़्ट",
+    "bn": "খসড়া",
+    "fr": "Brouillon"
+  },
+  "متوقف مؤقتًا": {
+    "en": "Paused",
+    "ur": "عارضی طور پر رکا ہوا",
+    "hi": "रुका हुआ",
+    "bn": "সাময়িকভাবে বন্ধ",
+    "fr": "En pause"
+  },
+  "مخفي": {
+    "en": "Hidden",
+    "ur": "چھپا ہوا",
+    "hi": "छिपा हुआ",
+    "bn": "লুকানো",
+    "fr": "Masqué"
+  },
+  "مباع": {
+    "en": "Sold",
+    "ur": "فروخت ہو گیا",
+    "hi": "बिक गया",
+    "bn": "বিক্রি হয়ে গেছে",
+    "fr": "Vendu"
+  },
+  "حذف الإعلان": {
+    "en": "Delete listing",
+    "ur": "اشتہار حذف کریں",
+    "hi": "विज्ञापन हटाएँ",
+    "bn": "বিজ্ঞাপন মুছুন",
+    "fr": "Supprimer l'annonce"
+  },
+  "يبدأ بـ 1، 10 أرقام": {
+    "en": "Starts with 1, 10 digits",
+    "ur": "1 سے شروع ہوتا ہے، 10 ہندسے",
+    "hi": "1 से शुरू होता है, 10 अंक",
+    "bn": "1 দিয়ে শুরু হয়, 10টি সংখ্যা",
+    "fr": "Commence par 1, 10 chiffres"
+  },
+  "الحد الأدنى لتقييم البائع": {
+    "en": "Minimum seller rating",
+    "ur": "فروخت کنندہ کی کم از کم درجہ بندی",
+    "hi": "विक्रेता की न्यूनतम रेटिंग",
+    "bn": "বিক্রেতার সর্বনিম্ন রেটিং",
+    "fr": "Note minimale du vendeur"
+  },
+  "أي تقييم": {
+    "en": "Any rating",
+    "ur": "کوئی بھی درجہ بندی",
+    "hi": "कोई भी रेटिंग",
+    "bn": "যেকোনো রেটিং",
+    "fr": "Toute note"
+  },
+  "تقييم البائع": {
+    "en": "Seller rating",
+    "ur": "فروخت کنندہ کی درجہ بندی",
+    "hi": "विक्रेता रेटिंग",
+    "bn": "বিক্রেতার রেটিং",
+    "fr": "Note du vendeur"
+  },
+  "ردود منتظرة": {
+    "en": "Awaiting your reply",
+    "ur": "جواب کے منتظر",
+    "hi": "जवाब की प्रतीक्षा",
+    "bn": "উত্তরের অপেক্ষায়",
+    "fr": "Réponses en attente"
+  },
+  "أسئلة بلا رد": {
+    "en": "Unanswered questions",
+    "ur": "بے جواب سوالات",
+    "hi": "अनुत्तरित प्रश्न",
+    "bn": "উত্তরহীন প্রশ্ন",
+    "fr": "Questions sans réponse"
+  },
+  "تعليقات بلا رد": {
+    "en": "Unanswered comments",
+    "ur": "بے جواب تبصرے",
+    "hi": "अनुत्तरित टिप्पणियाँ",
+    "bn": "উত্তরহীন মন্তব্য",
+    "fr": "Commentaires sans réponse"
+  },
+  "تقييمي": {
+    "en": "My rating",
+    "ur": "میری درجہ بندی",
+    "hi": "मेरी रेटिंग",
+    "bn": "আমার রেটিং",
+    "fr": "Ma note"
+  },
+  "لا تقييمات بعد": {
+    "en": "No ratings yet",
+    "ur": "ابھی کوئی درجہ بندی نہیں",
+    "hi": "अभी कोई रेटिंग नहीं",
+    "bn": "এখনো কোনো রেটিং নেই",
+    "fr": "Aucune note pour le moment"
+  },
+  "افتح الإعلان للرد": {
+    "en": "Open the listing to reply",
+    "ur": "جواب کے لیے اشتہار کھولیں",
+    "hi": "जवाब देने के लिए विज्ञापन खोलें",
+    "bn": "উত্তর দিতে বিজ্ঞাপনটি খুলুন",
+    "fr": "Ouvrez l'annonce pour répondre"
+  },
+  "تقييم": {
+    "en": "Rating",
+    "ur": "درجہ بندی",
+    "hi": "रेटिंग",
+    "bn": "রেটিং",
+    "fr": "Évaluation"
+  },
   "إشعارات البريد الإلكتروني": {
     "en": "Email notifications",
     "ur": "ای میل اطلاعات",
@@ -25647,5 +25821,1104 @@
     "hi": "इन घंटों में डिवाइस सूचनाएँ स्थगित होकर बाद में आती हैं। आने वाली कॉल कभी स्थगित नहीं होतीं।",
     "bn": "এই সময়ে ডিভাইসের বিজ্ঞপ্তি পিছিয়ে পরে আসে। ইনকামিং কল কখনো পিছানো হয় না।",
     "fr": "Les notifications de l’appareil sont reportées pendant ces heures et arrivent ensuite. Les appels entrants ne sont jamais reportés."
+  },
+  "Coins الإحالة المؤهلة": {
+    "en": "Qualified referral Coins",
+    "ur": "اہل ریفرل Coins",
+    "hi": "योग्य रेफ़रल Coins",
+    "bn": "যোগ্য রেফারেল Coins",
+    "fr": "Coins de parrainage qualifié"
+  },
+  "Coins الترحيب": {
+    "en": "Welcome Coins",
+    "ur": "خوش آمدید Coins",
+    "hi": "स्वागत Coins",
+    "bn": "স্বাগত Coins",
+    "fr": "Coins de bienvenue"
+  },
+  "Coins فتح المشاركة": {
+    "en": "Share-open Coins",
+    "ur": "شیئر کھولنے کے Coins",
+    "hi": "शेयर खोलने के Coins",
+    "bn": "শেয়ার খোলার Coins",
+    "fr": "Coins d'ouverture de partage"
+  },
+  "Schema الإعلان": {
+    "en": "Listing schema",
+    "ur": "اشتہار اسکیما",
+    "hi": "विज्ञापन स्कीमा",
+    "bn": "বিজ্ঞাপনের স্কিমা",
+    "fr": "Schéma de l'annonce"
+  },
+  "آخر ظهور قبل": {
+    "en": "Last seen",
+    "ur": "آخری بار دیکھا گیا",
+    "hi": "आख़िरी बार देखा गया",
+    "bn": "শেষ দেখা গেছে",
+    "fr": "Vu il y a"
+  },
+  "أدخل أرقامًا صحيحة للحاسبة": {
+    "en": "Enter valid numbers for the calculator",
+    "ur": "کیلکولیٹر کے لیے درست اعداد درج کریں",
+    "hi": "कैलकुलेटर के लिए सही संख्याएँ दर्ज करें",
+    "bn": "ক্যালকুলেটরের জন্য সঠিক সংখ্যা লিখুন",
+    "fr": "Saisissez des nombres valides pour la calculatrice"
+  },
+  "أدخل اسم المجموعة": {
+    "en": "Enter a group name",
+    "ur": "گروپ کا نام درج کریں",
+    "hi": "समूह का नाम दर्ज करें",
+    "bn": "গ্রুপের নাম লিখুন",
+    "fr": "Saisissez un nom de groupe"
+  },
+  "أدخل اسمًا للبحث": {
+    "en": "Enter a name for the search",
+    "ur": "تلاش کے لیے نام درج کریں",
+    "hi": "खोज के लिए नाम दर्ज करें",
+    "bn": "অনুসন্ধানের জন্য নাম লিখুন",
+    "fr": "Saisissez un nom pour la recherche"
+  },
+  "أدخل بريداً إلكترونياً صحيحاً": {
+    "en": "Enter a valid email address",
+    "ur": "درست ای میل پتہ درج کریں",
+    "hi": "सही ईमेल पता दर्ज करें",
+    "bn": "সঠিক ইমেইল ঠিকানা লিখুন",
+    "fr": "Saisissez une adresse e-mail valide"
+  },
+  "أصلح مرادفات البحث": {
+    "en": "Fix search synonyms",
+    "ur": "تلاش کے مترادفات درست کریں",
+    "hi": "खोज पर्याय ठीक करें",
+    "bn": "অনুসন্ধানের প্রতিশব্দ ঠিক করুন",
+    "fr": "Corriger les synonymes de recherche"
+  },
+  "أفضل الأسعار تحت متوسط السوق — صفقات اليوم على شاري، بيع وشراء مباشر بدون وسيط": {
+    "en": "The best prices below the market average — today's deals on Shaary, direct buying and selling with no middleman",
+    "ur": "مارکیٹ اوسط سے کم بہترین قیمتیں — شاری پر آج کی ڈیلز، بغیر واسطے براہ راست خرید و فروخت",
+    "hi": "बाज़ार औसत से कम बेहतरीन कीमतें — Shaary पर आज के सौदे, बिना बिचौलिए सीधी खरीद-बिक्री",
+    "bn": "বাজারের গড়ের নিচে সেরা দাম — Shaary-তে আজকের ডিল, মধ্যস্থতাকারী ছাড়াই সরাসরি কেনাবেচা",
+    "fr": "Les meilleurs prix sous la moyenne du marché — les offres du jour sur Shaary, achat et vente directs sans intermédiaire"
+  },
+  "أقسام الإدارة": {
+    "en": "Admin sections",
+    "ur": "ایڈمن سیکشنز",
+    "hi": "एडमिन सेक्शन",
+    "bn": "অ্যাডমিন বিভাগ",
+    "fr": "Sections d'administration"
+  },
+  "أمس": {
+    "en": "Yesterday",
+    "ur": "کل",
+    "hi": "कल",
+    "bn": "গতকাল",
+    "fr": "Hier"
+  },
+  "أنشئ تذكرة وتابع حالتها": {
+    "en": "Create a ticket and track its status",
+    "ur": "ٹکٹ بنائیں اور اس کی حالت دیکھیں",
+    "hi": "टिकट बनाएँ और उसकी स्थिति देखें",
+    "bn": "টিকিট তৈরি করুন ও অবস্থা দেখুন",
+    "fr": "Créez un ticket et suivez son statut"
+  },
+  "أنشئ تذكرة وتابع حالتها مع فريق الدعم": {
+    "en": "Create a ticket and track it with the support team",
+    "ur": "ٹکٹ بنائیں اور سپورٹ ٹیم کے ساتھ اس کی حالت دیکھیں",
+    "hi": "टिकट बनाएँ और सहायता टीम के साथ उसकी स्थिति देखें",
+    "bn": "টিকিট তৈরি করুন ও সাপোর্ট টিমের সঙ্গে অবস্থা দেখুন",
+    "fr": "Créez un ticket et suivez-le avec l'équipe d'assistance"
+  },
+  "أُرسل الاعتراض للمراجعة": {
+    "en": "Objection sent for review",
+    "ur": "اعتراض جائزے کے لیے بھیج دیا گیا",
+    "hi": "आपत्ति समीक्षा के लिए भेजी गई",
+    "bn": "আপত্তি পর্যালোচনার জন্য পাঠানো হয়েছে",
+    "fr": "Objection envoyée pour examen"
+  },
+  "أُرسل تقييمك مخفيًا": {
+    "en": "Your rating was sent anonymously",
+    "ur": "آپ کی درجہ بندی گمنام طور پر بھیجی گئی",
+    "hi": "आपकी रेटिंग गुमनाम रूप से भेजी गई",
+    "bn": "আপনার রেটিং বেনামে পাঠানো হয়েছে",
+    "fr": "Votre évaluation a été envoyée anonymement"
+  },
+  "أُلغي العرض": {
+    "en": "Offer cancelled",
+    "ur": "پیشکش منسوخ ہو گئی",
+    "hi": "ऑफ़र रद्द हो गया",
+    "bn": "অফার বাতিল হয়েছে",
+    "fr": "Offre annulée"
+  },
+  "أُنشئ رمز التسليم — شاركه عند التسليم فقط": {
+    "en": "Delivery code created — share it only at handover",
+    "ur": "ڈیلیوری کوڈ بن گیا — صرف حوالگی کے وقت شیئر کریں",
+    "hi": "डिलीवरी कोड बन गया — केवल सौंपते समय साझा करें",
+    "bn": "ডেলিভারি কোড তৈরি হয়েছে — শুধু হস্তান্তরের সময় শেয়ার করুন",
+    "fr": "Code de livraison créé — partagez-le uniquement lors de la remise"
+  },
+  "إخفاء كلمة المرور": {
+    "en": "Hide password",
+    "ur": "پاس ورڈ چھپائیں",
+    "hi": "पासवर्ड छिपाएँ",
+    "bn": "পাসওয়ার্ড লুকান",
+    "fr": "Masquer le mot de passe"
+  },
+  "إدخال": {
+    "en": "Enter",
+    "ur": "درج کریں",
+    "hi": "दर्ज करें",
+    "bn": "লিখুন",
+    "fr": "Saisir"
+  },
+  "إرسال التذكرة": {
+    "en": "Send ticket",
+    "ur": "ٹکٹ بھیجیں",
+    "hi": "टिकट भेजें",
+    "bn": "টিকিট পাঠান",
+    "fr": "Envoyer le ticket"
+  },
+  "إرسال رمز الدخول إلى بريدي": {
+    "en": "Send sign-in code to my email",
+    "ur": "میرے ای میل پر سائن ان کوڈ بھیجیں",
+    "hi": "मेरे ईमेल पर साइन-इन कोड भेजें",
+    "bn": "আমার ইমেইলে সাইন-ইন কোড পাঠান",
+    "fr": "Envoyer le code de connexion à mon e-mail"
+  },
+  "إظهار كلمة المرور": {
+    "en": "Show password",
+    "ur": "پاس ورڈ دکھائیں",
+    "hi": "पासवर्ड दिखाएँ",
+    "bn": "পাসওয়ার্ড দেখান",
+    "fr": "Afficher le mot de passe"
+  },
+  "إعادة إرسال الرمز": {
+    "en": "Resend code",
+    "ur": "کوڈ دوبارہ بھیجیں",
+    "hi": "कोड फिर भेजें",
+    "bn": "কোড আবার পাঠান",
+    "fr": "Renvoyer le code"
+  },
+  "إعادة إظهار المساعد": {
+    "en": "Show the assistant again",
+    "ur": "معاون دوبارہ دکھائیں",
+    "hi": "सहायक फिर दिखाएँ",
+    "bn": "সহকারী আবার দেখান",
+    "fr": "Réafficher l'assistant"
+  },
+  "إعجاب": {
+    "en": "Like",
+    "ur": "پسند",
+    "hi": "पसंद",
+    "bn": "পছন্দ",
+    "fr": "J'aime"
+  },
+  "إعلانات الإدارة والعروض": {
+    "en": "Admin announcements and offers",
+    "ur": "ایڈمن اعلانات اور پیشکشیں",
+    "hi": "एडमिन घोषणाएँ और ऑफ़र",
+    "bn": "অ্যাডমিন ঘোষণা ও অফার",
+    "fr": "Annonces de l'administration et offres"
+  },
+  "إعلانات البائع على شاري — بيع وشراء مباشر بدون وسيط": {
+    "en": "The seller's listings on Shaary — direct buying and selling with no middleman",
+    "ur": "شاری پر بیچنے والے کے اشتہارات — بغیر واسطے براہ راست خرید و فروخت",
+    "hi": "Shaary पर विक्रेता के विज्ञापन — बिना बिचौलिए सीधी खरीद-बिक्री",
+    "bn": "Shaary-তে বিক্রেতার বিজ্ঞাপন — মধ্যস্থতাকারী ছাড়াই সরাসরি কেনাবেচা",
+    "fr": "Les annonces du vendeur sur Shaary — achat et vente directs sans intermédiaire"
+  },
+  "إعلانات بفيديو فقط": {
+    "en": "Listings with video only",
+    "ur": "صرف ویڈیو والے اشتہارات",
+    "hi": "केवल वीडियो वाले विज्ञापन",
+    "bn": "শুধু ভিডিওসহ বিজ্ঞাপন",
+    "fr": "Annonces avec vidéo uniquement"
+  },
+  "اختر إعلانًا أولاً": {
+    "en": "Choose a listing first",
+    "ur": "پہلے اشتہار منتخب کریں",
+    "hi": "पहले विज्ञापन चुनें",
+    "bn": "আগে একটি বিজ্ঞাপন বেছে নিন",
+    "fr": "Choisissez d'abord une annonce"
+  },
+  "ازرع عرضًا": {
+    "en": "Seed an offer",
+    "ur": "پیشکش بوئیں",
+    "hi": "ऑफ़र बोएँ",
+    "bn": "অফার বপন করুন",
+    "fr": "Semer une offre"
+  },
+  "اشتباه تزوير": {
+    "en": "Suspected forgery",
+    "ur": "جعلسازی کا شبہ",
+    "hi": "जालसाज़ी का संदेह",
+    "bn": "জালিয়াতির সন্দেহ",
+    "fr": "Soupçon de falsification"
+  },
+  "اطلب منتجًا أو خدمة في الدولة المختارة": {
+    "en": "Request a product or service in the selected country",
+    "ur": "منتخب ملک میں پروڈکٹ یا خدمت کی درخواست کریں",
+    "hi": "चयनित देश में उत्पाद या सेवा का अनुरोध करें",
+    "bn": "নির্বাচিত দেশে পণ্য বা সেবার অনুরোধ করুন",
+    "fr": "Demandez un produit ou un service dans le pays sélectionné"
+  },
+  "اطلب منتجًا أو خدمة من البائعين في الدولة المختارة": {
+    "en": "Request a product or service from sellers in the selected country",
+    "ur": "منتخب ملک کے بیچنے والوں سے پروڈکٹ یا خدمت کی درخواست کریں",
+    "hi": "चयनित देश के विक्रेताओं से उत्पाद या सेवा का अनुरोध करें",
+    "bn": "নির্বাচিত দেশের বিক্রেতাদের কাছে পণ্য বা সেবার অনুরোধ করুন",
+    "fr": "Demandez un produit ou un service aux vendeurs du pays sélectionné"
+  },
+  "افتح تيليجرام واضغط بدء…": {
+    "en": "Open Telegram and tap Start…",
+    "ur": "Telegram کھولیں اور Start دبائیں…",
+    "hi": "Telegram खोलें और Start दबाएँ…",
+    "bn": "Telegram খুলুন ও Start চাপুন…",
+    "fr": "Ouvrez Telegram et appuyez sur Démarrer…"
+  },
+  "الاسم لا يطابق الحساب": {
+    "en": "Name does not match the account",
+    "ur": "نام اکاؤنٹ سے میل نہیں کھاتا",
+    "hi": "नाम खाते से मेल नहीं खाता",
+    "bn": "নাম অ্যাকাউন্টের সঙ্গে মেলে না",
+    "fr": "Le nom ne correspond pas au compte"
+  },
+  "الحجوزات": {
+    "en": "Reservations",
+    "ur": "ریزرویشنز",
+    "hi": "आरक्षण",
+    "bn": "রিজার্ভেশন",
+    "fr": "Réservations"
+  },
+  "الحساب محظور حاليًا": {
+    "en": "Account currently banned",
+    "ur": "اکاؤنٹ فی الحال بند ہے",
+    "hi": "खाता अभी प्रतिबंधित है",
+    "bn": "অ্যাকাউন্ট বর্তমানে নিষিদ্ধ",
+    "fr": "Compte actuellement banni"
+  },
+  "الخدمة غير متاحة مؤقتًا. أعد المحاولة لاحقًا.": {
+    "en": "Service temporarily unavailable. Please try again later.",
+    "ur": "سروس عارضی طور پر دستیاب نہیں۔ بعد میں دوبارہ کوشش کریں۔",
+    "hi": "सेवा अस्थायी रूप से उपलब्ध नहीं है। बाद में फिर कोशिश करें।",
+    "bn": "সেবা সাময়িকভাবে অনুপলব্ধ। পরে আবার চেষ্টা করুন।",
+    "fr": "Service temporairement indisponible. Réessayez plus tard."
+  },
+  "الدخول برمز يصلك على البريد بدلاً من ذلك": {
+    "en": "Sign in with a code sent to your email instead",
+    "ur": "اس کے بجائے ای میل پر بھیجے گئے کوڈ سے سائن ان کریں",
+    "hi": "इसके बजाय ईमेल पर भेजे गए कोड से साइन इन करें",
+    "bn": "পরিবর্তে ইমেইলে পাঠানো কোড দিয়ে সাইন ইন করুন",
+    "fr": "Connectez-vous plutôt avec un code envoyé par e-mail"
+  },
+  "الدخول برمز يصلك على بريدك": {
+    "en": "Sign in with a code sent to your email",
+    "ur": "اپنے ای میل پر بھیجے گئے کوڈ سے سائن ان کریں",
+    "hi": "अपने ईमेल पर भेजे गए कोड से साइन इन करें",
+    "bn": "আপনার ইমেইলে পাঠানো কোড দিয়ে সাইন ইন করুন",
+    "fr": "Connectez-vous avec un code envoyé à votre e-mail"
+  },
+  "الدخول بكلمة المرور": {
+    "en": "Sign in with password",
+    "ur": "پاس ورڈ سے سائن ان کریں",
+    "hi": "पासवर्ड से साइन इन करें",
+    "bn": "পাসওয়ার্ড দিয়ে সাইন ইন করুন",
+    "fr": "Connectez-vous avec votre mot de passe"
+  },
+  "الدخول بكلمة المرور بدلاً من ذلك": {
+    "en": "Sign in with your password instead",
+    "ur": "اس کے بجائے پاس ورڈ سے سائن ان کریں",
+    "hi": "इसके बजाय पासवर्ड से साइन इन करें",
+    "bn": "পরিবর্তে পাসওয়ার্ড দিয়ে সাইন ইন করুন",
+    "fr": "Connectez-vous plutôt avec votre mot de passe"
+  },
+  "السوق يبدأ بإعلانك": {
+    "en": "The market starts with your listing",
+    "ur": "مارکیٹ آپ کے اشتہار سے شروع ہوتی ہے",
+    "hi": "बाज़ार आपके विज्ञापन से शुरू होता है",
+    "bn": "বাজার শুরু হয় আপনার বিজ্ঞাপন দিয়ে",
+    "fr": "Le marché commence avec votre annonce"
+  },
+  "الفيديو أكبر من 60 ميجابايت أو أطول من 60 ثانية": {
+    "en": "Video is larger than 60 MB or longer than 60 seconds",
+    "ur": "ویڈیو 60 MB سے بڑی یا 60 سیکنڈ سے لمبی ہے",
+    "hi": "वीडियो 60 MB से बड़ा या 60 सेकंड से लंबा है",
+    "bn": "ভিডিও 60 MB-এর বেশি বা 60 সেকেন্ডের বেশি লম্বা",
+    "fr": "La vidéo dépasse 60 Mo ou 60 secondes"
+  },
+  "المستند غير مقروء": {
+    "en": "Document is unreadable",
+    "ur": "دستاویز پڑھی نہیں جا سکتی",
+    "hi": "दस्तावेज़ पढ़ा नहीं जा सकता",
+    "bn": "নথি পড়া যায় না",
+    "fr": "Document illisible"
+  },
+  "المستند لا يطابق البيانات": {
+    "en": "Document does not match the details",
+    "ur": "دستاویز تفصیلات سے میل نہیں کھاتی",
+    "hi": "दस्तावेज़ विवरण से मेल नहीं खाता",
+    "bn": "নথি তথ্যের সঙ্গে মেলে না",
+    "fr": "Le document ne correspond pas aux informations"
+  },
+  "المستند منتهي الصلاحية": {
+    "en": "Document has expired",
+    "ur": "دستاویز کی میعاد ختم ہو گئی ہے",
+    "hi": "दस्तावेज़ की अवधि समाप्त हो गई है",
+    "bn": "নথির মেয়াদ শেষ হয়েছে",
+    "fr": "Document expiré"
+  },
+  "المقايضة": {
+    "en": "Barter",
+    "ur": "تبادلہ",
+    "hi": "वस्तु-विनिमय",
+    "bn": "বিনিময়",
+    "fr": "Troc"
+  },
+  "الوظائف المفتوحة لدى جهة التوظيف على شاري": {
+    "en": "Open jobs at this employer on Shaary",
+    "ur": "شاری پر اس آجر کی کھلی ملازمتیں",
+    "hi": "Shaary पर इस नियोक्ता की खुली नौकरियाँ",
+    "bn": "Shaary-তে এই নিয়োগকর্তার খোলা চাকরি",
+    "fr": "Offres d'emploi ouvertes chez cet employeur sur Shaary"
+  },
+  "اليوم": {
+    "en": "Today",
+    "ur": "آج",
+    "hi": "आज",
+    "bn": "আজ",
+    "fr": "Aujourd'hui"
+  },
+  "انتهت جلسة الدخول. سجل الدخول ثم أعد المحاولة.": {
+    "en": "Your session has expired. Sign in and try again.",
+    "ur": "آپ کا سیشن ختم ہو گیا ہے۔ سائن ان کر کے دوبارہ کوشش کریں۔",
+    "hi": "आपका सत्र समाप्त हो गया है। साइन इन करके फिर कोशिश करें।",
+    "bn": "আপনার সেশন শেষ হয়েছে। সাইন ইন করে আবার চেষ্টা করুন।",
+    "fr": "Votre session a expiré. Connectez-vous et réessayez."
+  },
+  "انتهت مهلة تسجيل الدخول بتيليجرام، حاول مرة أخرى": {
+    "en": "Telegram sign-in timed out, please try again",
+    "ur": "Telegram سائن ان کا وقت ختم ہو گیا، دوبارہ کوشش کریں",
+    "hi": "Telegram साइन-इन का समय समाप्त हो गया, फिर कोशिश करें",
+    "bn": "Telegram সাইন-ইনের সময় শেষ, আবার চেষ্টা করুন",
+    "fr": "La connexion Telegram a expiré, réessayez"
+  },
+  "انشر إعلانك مجانًا": {
+    "en": "Post your listing for free",
+    "ur": "اپنا اشتہار مفت شائع کریں",
+    "hi": "अपना विज्ञापन मुफ़्त में पोस्ट करें",
+    "bn": "বিনামূল্যে আপনার বিজ্ঞাপন প্রকাশ করুন",
+    "fr": "Publiez votre annonce gratuitement"
+  },
+  "انضم لي على شاري واحصل على مكافأة!": {
+    "en": "Join me on Shaary and get a reward!",
+    "ur": "شاری پر میرے ساتھ شامل ہوں اور انعام پائیں!",
+    "hi": "Shaary पर मेरे साथ जुड़ें और इनाम पाएँ!",
+    "bn": "Shaary-তে আমার সঙ্গে যোগ দিন ও পুরস্কার পান!",
+    "fr": "Rejoignez-moi sur Shaary et recevez une récompense !"
+  },
+  "بانتظار الحرق": {
+    "en": "Awaiting burn",
+    "ur": "جلنے کا انتظار",
+    "hi": "बर्न की प्रतीक्षा",
+    "bn": "বার্নের অপেক্ষায়",
+    "fr": "En attente de destruction"
+  },
+  "بحث في أقسام الإدارة": {
+    "en": "Search admin sections",
+    "ur": "ایڈمن سیکشنز میں تلاش کریں",
+    "hi": "एडमिन सेक्शन में खोजें",
+    "bn": "অ্যাডমিন বিভাগে অনুসন্ধান করুন",
+    "fr": "Rechercher dans les sections d'administration"
+  },
+  "بحث في الأقسام...": {
+    "en": "Search sections...",
+    "ur": "سیکشنز میں تلاش کریں...",
+    "hi": "सेक्शन में खोजें...",
+    "bn": "বিভাগে অনুসন্ধান করুন...",
+    "fr": "Rechercher des sections..."
+  },
+  "بدون كلمة مرور: يصلك رمز دخول على بريدك، والحساب الجديد يُنشأ تلقائياً عند أول دخول.": {
+    "en": "No password: a sign-in code is sent to your email, and a new account is created automatically on first sign-in.",
+    "ur": "پاس ورڈ کے بغیر: سائن ان کوڈ آپ کے ای میل پر بھیجا جاتا ہے، اور پہلے سائن ان پر نیا اکاؤنٹ خودکار طور پر بن جاتا ہے۔",
+    "hi": "पासवर्ड के बिना: साइन-इन कोड आपके ईमेल पर भेजा जाता है, और पहले साइन-इन पर नया खाता अपने आप बन जाता है।",
+    "bn": "পাসওয়ার্ড ছাড়া: সাইন-ইন কোড আপনার ইমেইলে পাঠানো হয়, আর প্রথম সাইন-ইনে নতুন অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে তৈরি হয়।",
+    "fr": "Sans mot de passe : un code de connexion est envoyé à votre e-mail, et un nouveau compte est créé automatiquement à la première connexion."
+  },
+  "بلاغات متعددة ضدّه — مراجعة بشرية": {
+    "en": "Multiple reports against them — human review",
+    "ur": "ان کے خلاف متعدد رپورٹس — انسانی جائزہ",
+    "hi": "उनके खिलाफ़ कई रिपोर्ट — मानव समीक्षा",
+    "bn": "তাঁর বিরুদ্ধে একাধিক রিপোর্ট — মানব পর্যালোচনা",
+    "fr": "Plusieurs signalements contre lui — examen humain"
+  },
+  "بيع، اشترِ، استأجر، وظّف": {
+    "en": "Sell, buy, rent, hire",
+    "ur": "بیچیں، خریدیں، کرایہ پر لیں، ملازم رکھیں",
+    "hi": "बेचें, खरीदें, किराये पर लें, नियुक्त करें",
+    "bn": "বিক্রি করুন, কিনুন, ভাড়া নিন, নিয়োগ দিন",
+    "fr": "Vendez, achetez, louez, recrutez"
+  },
+  "تأكد التسليم — قيّم الآن تقييمًا أعمى": {
+    "en": "Delivery confirmed — rate now with a blind rating",
+    "ur": "حوالگی کی تصدیق ہو گئی — اب اندھی درجہ بندی کریں",
+    "hi": "डिलीवरी की पुष्टि हो गई — अब ब्लाइंड रेटिंग दें",
+    "bn": "ডেলিভারি নিশ্চিত হয়েছে — এখন ব্লাইন্ড রেটিং দিন",
+    "fr": "Livraison confirmée — évaluez maintenant en aveugle"
+  },
+  "تأكيد البريد الإلكتروني": {
+    "en": "Email verification",
+    "ur": "ای میل کی تصدیق",
+    "hi": "ईमेल सत्यापन",
+    "bn": "ইমেইল যাচাই",
+    "fr": "Vérification de l'e-mail"
+  },
+  "تأكيد الرمز والدخول": {
+    "en": "Confirm code and sign in",
+    "ur": "کوڈ کی تصدیق کر کے سائن ان کریں",
+    "hi": "कोड की पुष्टि करके साइन इन करें",
+    "bn": "কোড নিশ্চিত করে সাইন ইন করুন",
+    "fr": "Confirmer le code et se connecter"
+  },
+  "تأكيدات الأسعار": {
+    "en": "Price confirmations",
+    "ur": "قیمت کی تصدیقات",
+    "hi": "कीमत की पुष्टियाँ",
+    "bn": "দামের নিশ্চয়তা",
+    "fr": "Confirmations de prix"
+  },
+  "تحديثات قائمة الاهتمام (مثل تخفيض الأسعار)": {
+    "en": "Watchlist updates (such as price drops)",
+    "ur": "واچ لسٹ اپڈیٹس (جیسے قیمت میں کمی)",
+    "hi": "वॉचलिस्ट अपडेट (जैसे कीमत में गिरावट)",
+    "bn": "ওয়াচলিস্ট আপডেট (যেমন দাম কমা)",
+    "fr": "Mises à jour de la liste de suivi (baisses de prix, etc.)"
+  },
+  "تحكمات الموقع وأعلام الميزات": {
+    "en": "Site controls and feature flags",
+    "ur": "سائٹ کنٹرولز اور فیچر فلیگز",
+    "hi": "साइट नियंत्रण और फ़ीचर फ़्लैग",
+    "bn": "সাইট নিয়ন্ত্রণ ও ফিচার ফ্ল্যাগ",
+    "fr": "Contrôles du site et indicateurs de fonctionnalités"
+  },
+  "تعذر الاتصال بالخدمة. تحقق من الإنترنت ثم أعد المحاولة.": {
+    "en": "Could not reach the service. Check your internet and try again.",
+    "ur": "سروس تک رسائی نہیں ہو سکی۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔",
+    "hi": "सेवा तक पहुँच नहीं हो सकी। इंटरनेट जाँचकर फिर कोशिश करें।",
+    "bn": "সেবায় পৌঁছানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।",
+    "fr": "Impossible de joindre le service. Vérifiez votre connexion et réessayez."
+  },
+  "تعذر بدء المكالمة": {
+    "en": "Could not start the call",
+    "ur": "کال شروع نہیں ہو سکی",
+    "hi": "कॉल शुरू नहीं हो सकी",
+    "bn": "কল শুরু করা যায়নি",
+    "fr": "Impossible de démarrer l'appel"
+  },
+  "تعذر بدء تسجيل الدخول بتيليجرام": {
+    "en": "Could not start Telegram sign-in",
+    "ur": "Telegram سائن ان شروع نہیں ہو سکا",
+    "hi": "Telegram साइन-इन शुरू नहीं हो सका",
+    "bn": "Telegram সাইন-ইন শুরু করা যায়নি",
+    "fr": "Impossible de démarrer la connexion Telegram"
+  },
+  "تعذر تحميل البيانات، اسحب للتحديث": {
+    "en": "Could not load data, pull to refresh",
+    "ur": "ڈیٹا لوڈ نہیں ہو سکا، ریفریش کے لیے کھینچیں",
+    "hi": "डेटा लोड नहीं हो सका, रीफ़्रेश के लिए खींचें",
+    "bn": "ডেটা লোড হয়নি, রিফ্রেশ করতে টানুন",
+    "fr": "Impossible de charger les données, tirez pour actualiser"
+  },
+  "تعليق على الصورة": {
+    "en": "Comment on the photo",
+    "ur": "تصویر پر تبصرہ",
+    "hi": "फ़ोटो पर टिप्पणी",
+    "bn": "ছবিতে মন্তব্য",
+    "fr": "Commentaire sur la photo"
+  },
+  "تقييم بالنجوم": {
+    "en": "Star rating",
+    "ur": "ستاروں کی درجہ بندی",
+    "hi": "स्टार रेटिंग",
+    "bn": "তারকা রেটিং",
+    "fr": "Évaluation par étoiles"
+  },
+  "تلقائي (لغة الجهاز)": {
+    "en": "Automatic (device language)",
+    "ur": "خودکار (ڈیوائس کی زبان)",
+    "hi": "स्वचालित (डिवाइस की भाषा)",
+    "bn": "স্বয়ংক্রিয় (ডিভাইসের ভাষা)",
+    "fr": "Automatique (langue de l'appareil)"
+  },
+  "تم إثبات التسليم — باب التقييم الأعمى مفتوح": {
+    "en": "Delivery proven — blind rating is open",
+    "ur": "حوالگی ثابت ہو گئی — اندھی درجہ بندی کھلی ہے",
+    "hi": "डिलीवरी सिद्ध हो गई — ब्लाइंड रेटिंग खुली है",
+    "bn": "ডেলিভারি প্রমাণিত — ব্লাইন্ড রেটিং খোলা",
+    "fr": "Livraison prouvée — l'évaluation en aveugle est ouverte"
+  },
+  "تم الحذف": {
+    "en": "Deleted",
+    "ur": "حذف ہو گیا",
+    "hi": "हटा दिया गया",
+    "bn": "মুছে ফেলা হয়েছে",
+    "fr": "Supprimé"
+  },
+  "تم الحضور": {
+    "en": "Attended",
+    "ur": "حاضری ہو گئی",
+    "hi": "उपस्थिति दर्ज हुई",
+    "bn": "উপস্থিতি হয়েছে",
+    "fr": "Présence confirmée"
+  },
+  "تم تغيير كلمة المرور بنجاح": {
+    "en": "Password changed successfully",
+    "ur": "پاس ورڈ کامیابی سے تبدیل ہو گیا",
+    "hi": "पासवर्ड सफलतापूर्वक बदल गया",
+    "bn": "পাসওয়ার্ড সফলভাবে পরিবর্তিত হয়েছে",
+    "fr": "Mot de passe modifié avec succès"
+  },
+  "تمت محاولات كثيرة. أعد المحاولة بعد قليل.": {
+    "en": "Too many attempts. Try again shortly.",
+    "ur": "بہت زیادہ کوششیں ہو گئیں۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+    "hi": "बहुत अधिक प्रयास हो गए। थोड़ी देर बाद फिर कोशिश करें।",
+    "bn": "অনেক বেশি চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+    "fr": "Trop de tentatives. Réessayez dans un instant."
+  },
+  "تمويه الخلفية": {
+    "en": "Background blur",
+    "ur": "پس منظر دھندلا کرنا",
+    "hi": "पृष्ठभूमि धुंधली करना",
+    "bn": "পটভূমি ঝাপসা করা",
+    "fr": "Flou d'arrière-plan"
+  },
+  "تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.": {
+    "en": "Safety note: Shaary is direct selling only — never pay a deposit or open payment links or QR codes sent by the seller, and meet the seller and inspect the item before any payment.",
+    "ur": "حفاظتی نوٹ: شاری صرف براہ راست فروخت ہے — کبھی پیشگی رقم نہ دیں اور بیچنے والے کے بھیجے گئے ادائیگی لنکس یا QR کوڈ نہ کھولیں، اور کسی بھی ادائیگی سے پہلے بیچنے والے سے ملیں اور چیز کا معائنہ کریں۔",
+    "hi": "सुरक्षा नोट: Shaary केवल सीधी बिक्री है — कभी अग्रिम राशि न दें और विक्रेता के भेजे भुगतान लिंक या QR कोड न खोलें, और किसी भी भुगतान से पहले विक्रेता से मिलकर वस्तु की जाँच करें।",
+    "bn": "নিরাপত্তা নোট: Shaary শুধু সরাসরি বিক্রি — কখনো অগ্রিম টাকা দেবেন না বা বিক্রেতার পাঠানো পেমেন্ট লিংক বা QR কোড খুলবেন না, আর যেকোনো পেমেন্টের আগে বিক্রেতার সঙ্গে দেখা করে জিনিসটি যাচাই করুন।",
+    "fr": "Note de sécurité : Shaary, c'est la vente directe uniquement — ne payez jamais d'acompte et n'ouvrez pas les liens de paiement ou codes QR envoyés par le vendeur ; rencontrez le vendeur et inspectez l'article avant tout paiement."
+  },
+  "تواصل مع فريق شاري للأعمال والإعلان وطلبات الشراكة والدعم": {
+    "en": "Contact the Shaary team for business, advertising, partnership requests and support",
+    "ur": "کاروبار، اشتہارات، شراکت کی درخواستوں اور سپورٹ کے لیے شاری ٹیم سے رابطہ کریں",
+    "hi": "व्यवसाय, विज्ञापन, साझेदारी अनुरोध और सहायता के लिए Shaary टीम से संपर्क करें",
+    "bn": "ব্যবসা, বিজ্ঞাপন, অংশীদারিত্বের অনুরোধ ও সাপোর্টের জন্য Shaary টিমের সঙ্গে যোগাযোগ করুন",
+    "fr": "Contactez l'équipe Shaary pour les affaires, la publicité, les demandes de partenariat et l'assistance"
+  },
+  "حالة البلاغ": {
+    "en": "Report status",
+    "ur": "رپورٹ کی حالت",
+    "hi": "रिपोर्ट की स्थिति",
+    "bn": "রিপোর্টের অবস্থা",
+    "fr": "Statut du signalement"
+  },
+  "حالة الجدولة": {
+    "en": "Scheduling status",
+    "ur": "شیڈولنگ کی حالت",
+    "hi": "शेड्यूलिंग की स्थिति",
+    "bn": "সময়সূচির অবস্থা",
+    "fr": "Statut de la planification"
+  },
+  "حالة الرهان": {
+    "en": "Stake status",
+    "ur": "ضمانت کی حالت",
+    "hi": "जमानत की स्थिति",
+    "bn": "জামানতের অবস্থা",
+    "fr": "Statut de la caution"
+  },
+  "حاول مجدداً": {
+    "en": "Try again",
+    "ur": "دوبارہ کوشش کریں",
+    "hi": "फिर कोशिश करें",
+    "bn": "আবার চেষ্টা করুন",
+    "fr": "Réessayez"
+  },
+  "حساب خامل (لا إعلانات ولا عروض)": {
+    "en": "Dormant account (no listings or offers)",
+    "ur": "غیر فعال اکاؤنٹ (کوئی اشتہار یا پیشکش نہیں)",
+    "hi": "निष्क्रिय खाता (कोई विज्ञापन या ऑफ़र नहीं)",
+    "bn": "নিষ্ক্রিয় অ্যাকাউন্ট (কোনো বিজ্ঞাপন বা অফার নেই)",
+    "fr": "Compte dormant (aucune annonce ni offre)"
+  },
+  "حظر/توثيق المستخدمين": {
+    "en": "Ban/verify users",
+    "ur": "صارفین کو بند/تصدیق کریں",
+    "hi": "उपयोगकर्ताओं को प्रतिबंधित/सत्यापित करें",
+    "bn": "ব্যবহারকারীদের নিষিদ্ধ/যাচাই করুন",
+    "fr": "Bannir/vérifier les utilisateurs"
+  },
+  "حمّل تطبيق شاري: تجربة أسرع، إشعارات فورية، ودردشة لحظية على جوالك": {
+    "en": "Download the Shaary app: a faster experience, instant notifications and real-time chat on your phone",
+    "ur": "شاری ایپ ڈاؤن لوڈ کریں: تیز تجربہ، فوری اطلاعات اور آپ کے فون پر فوری چیٹ",
+    "hi": "Shaary ऐप डाउनलोड करें: तेज़ अनुभव, तुरंत सूचनाएँ और आपके फ़ोन पर रीयल-टाइम चैट",
+    "bn": "Shaary অ্যাপ ডাউনলোড করুন: দ্রুত অভিজ্ঞতা, তাৎক্ষণিক বিজ্ঞপ্তি ও ফোনে রিয়েল-টাইম চ্যাট",
+    "fr": "Téléchargez l'application Shaary : une expérience plus rapide, des notifications instantanées et un chat en temps réel sur votre téléphone"
+  },
+  "حُفظ إعلان الرخصة مقنّعًا — بانتظار تحقق الإدارة": {
+    "en": "Licence listing saved masked — awaiting admin verification",
+    "ur": "لائسنس اشتہار چھپا کر محفوظ ہوا — ایڈمن تصدیق کا انتظار",
+    "hi": "लाइसेंस विज्ञापन छिपाकर सहेजा गया — एडमिन सत्यापन की प्रतीक्षा",
+    "bn": "লাইসেন্স বিজ্ঞাপন আড়াল করে সংরক্ষিত — অ্যাডমিন যাচাইয়ের অপেক্ষায়",
+    "fr": "Annonce de licence enregistrée masquée — en attente de vérification par l'administration"
+  },
+  "دقيقة": {
+    "en": "minute",
+    "ur": "منٹ",
+    "hi": "मिनट",
+    "bn": "মিনিট",
+    "fr": "minute"
+  },
+  "رابط الصورة غير صالح": {
+    "en": "Invalid image link",
+    "ur": "تصویر کا لنک درست نہیں",
+    "hi": "छवि लिंक अमान्य है",
+    "bn": "ছবির লিংক অবৈধ",
+    "fr": "Lien d'image invalide"
+  },
+  "رابط تأكيد غير صالح": {
+    "en": "Invalid confirmation link",
+    "ur": "تصدیقی لنک درست نہیں",
+    "hi": "पुष्टि लिंक अमान्य है",
+    "bn": "নিশ্চিতকরণ লিংক অবৈধ",
+    "fr": "Lien de confirmation invalide"
+  },
+  "رسائل المحادثة الجديدة": {
+    "en": "New chat messages",
+    "ur": "نئے چیٹ پیغامات",
+    "hi": "नए चैट संदेश",
+    "bn": "নতুন চ্যাট বার্তা",
+    "fr": "Nouveaux messages de chat"
+  },
+  "رمز التحقق المرسل إلى بريدك": {
+    "en": "Verification code sent to your email",
+    "ur": "آپ کے ای میل پر بھیجا گیا تصدیقی کوڈ",
+    "hi": "आपके ईमेल पर भेजा गया सत्यापन कोड",
+    "bn": "আপনার ইমেইলে পাঠানো যাচাই কোড",
+    "fr": "Code de vérification envoyé à votre e-mail"
+  },
+  "رُفض العرض": {
+    "en": "Offer rejected",
+    "ur": "پیشکش مسترد ہو گئی",
+    "hi": "ऑफ़र अस्वीकृत हो गया",
+    "bn": "অফার প্রত্যাখ্যাত হয়েছে",
+    "fr": "Offre rejetée"
+  },
+  "ساعات الهدوء إلى": {
+    "en": "Quiet hours to",
+    "ur": "خاموشی کے اوقات تا",
+    "hi": "शांत घंटे तक",
+    "bn": "নীরব সময় পর্যন্ত",
+    "fr": "Heures calmes jusqu'à"
+  },
+  "ساعات الهدوء من": {
+    "en": "Quiet hours from",
+    "ur": "خاموشی کے اوقات از",
+    "hi": "शांत घंटे से",
+    "bn": "নীরব সময় থেকে",
+    "fr": "Heures calmes à partir de"
+  },
+  "سجلات إجراءات الإدارة": {
+    "en": "Admin action logs",
+    "ur": "ایڈمن کارروائیوں کے لاگز",
+    "hi": "एडमिन कार्रवाइयों के लॉग",
+    "bn": "অ্যাডমিন কার্যক্রমের লগ",
+    "fr": "Journaux des actions d'administration"
+  },
+  "سرعة تشغيل الرسالة الصوتية": {
+    "en": "Voice message playback speed",
+    "ur": "صوتی پیغام چلانے کی رفتار",
+    "hi": "वॉयस संदेश चलाने की गति",
+    "bn": "ভয়েস বার্তা চালানোর গতি",
+    "fr": "Vitesse de lecture du message vocal"
+  },
+  "سياسة خصوصية شاري: ما نجمعه وكيف نستخدمه ونحميه": {
+    "en": "Shaary privacy policy: what we collect, how we use it and how we protect it",
+    "ur": "شاری پرائیویسی پالیسی: ہم کیا جمع کرتے ہیں، اسے کیسے استعمال اور محفوظ کرتے ہیں",
+    "hi": "Shaary गोपनीयता नीति: हम क्या एकत्र करते हैं, कैसे उपयोग और सुरक्षित करते हैं",
+    "bn": "Shaary গোপনীয়তা নীতি: আমরা কী সংগ্রহ করি, কীভাবে ব্যবহার ও সুরক্ষিত রাখি",
+    "fr": "Politique de confidentialité de Shaary : ce que nous collectons, comment nous l'utilisons et le protégeons"
+  },
+  "سياسة نقاط Coins على شاري: الكسب والإنفاق ومتى تُعاد النقاط": {
+    "en": "Shaary Coins policy: earning, spending and when points are refunded",
+    "ur": "شاری Coins پالیسی: کمانا، خرچ کرنا اور پوائنٹس کب واپس ہوتے ہیں",
+    "hi": "Shaary Coins नीति: कमाना, खर्च करना और अंक कब वापस होते हैं",
+    "bn": "Shaary Coins নীতি: অর্জন, খরচ ও পয়েন্ট কখন ফেরত হয়",
+    "fr": "Politique des Coins Shaary : gains, dépenses et remboursement des points"
+  },
+  "سُجّل الترخيص كمُعلن — بانتظار التحقق": {
+    "en": "Licence registered as advertised — awaiting verification",
+    "ur": "لائسنس اشتہار کے مطابق درج ہوا — تصدیق کا انتظار",
+    "hi": "लाइसेंस विज्ञापन के अनुसार दर्ज हुआ — सत्यापन की प्रतीक्षा",
+    "bn": "লাইসেন্স বিজ্ঞাপন অনুযায়ী নথিভুক্ত — যাচাইয়ের অপেক্ষায়",
+    "fr": "Licence enregistrée telle qu'annoncée — en attente de vérification"
+  },
+  "شاري - سوق رقمي للإعلانات المبوبة في السعودية، الإمارات، الكويت، قطر، البحرين، عُمان ومصر. سيارات، عقارات، إلكترونيات، وظائف وخدمات.": {
+    "en": "Shaary - a digital classifieds marketplace in Saudi Arabia, the UAE, Kuwait, Qatar, Bahrain, Oman and Egypt. Cars, real estate, electronics, jobs and services.",
+    "ur": "شاری - سعودی عرب، متحدہ عرب امارات، کویت، قطر، بحرین، عمان اور مصر میں ڈیجیٹل اشتہارات کی مارکیٹ۔ گاڑیاں، جائیداد، الیکٹرانکس، ملازمتیں اور خدمات۔",
+    "hi": "Shaary - सऊदी अरब, यूएई, कुवैत, क़तर, बहरीन, ओमान और मिस्र में डिजिटल क्लासीफ़ाइड बाज़ार। कारें, रियल एस्टेट, इलेक्ट्रॉनिक्स, नौकरियाँ और सेवाएँ।",
+    "bn": "Shaary - সৌদি আরব, সংযুক্ত আরব আমিরাত, কুয়েত, কাতার, বাহরাইন, ওমান ও মিশরে ডিজিটাল শ্রেণিবদ্ধ বিজ্ঞাপনের বাজার। গাড়ি, রিয়েল এস্টেট, ইলেকট্রনিক্স, চাকরি ও সেবা।",
+    "fr": "Shaary - un marché numérique de petites annonces en Arabie saoudite, aux Émirats arabes unis, au Koweït, au Qatar, à Bahreïn, à Oman et en Égypte. Voitures, immobilier, électronique, emplois et services."
+  },
+  "شروط استخدام منصة شاري للإعلانات المبوبة المباشرة بين البائع والمشتري": {
+    "en": "Terms of use for the Shaary direct classifieds platform between seller and buyer",
+    "ur": "بیچنے والے اور خریدار کے درمیان شاری براہ راست اشتہارات پلیٹ فارم کے استعمال کی شرائط",
+    "hi": "विक्रेता और खरीदार के बीच Shaary सीधे क्लासीफ़ाइड प्लेटफ़ॉर्म के उपयोग की शर्तें",
+    "bn": "বিক্রেতা ও ক্রেতার মধ্যে Shaary সরাসরি শ্রেণিবদ্ধ বিজ্ঞাপন প্ল্যাটফর্ম ব্যবহারের শর্তাবলি",
+    "fr": "Conditions d'utilisation de la plateforme de petites annonces directes Shaary entre vendeur et acheteur"
+  },
+  "طلبات الإيجار": {
+    "en": "Rental requests",
+    "ur": "کرایے کی درخواستیں",
+    "hi": "किराये के अनुरोध",
+    "bn": "ভাড়ার অনুরোধ",
+    "fr": "Demandes de location"
+  },
+  "عروض الحزم": {
+    "en": "Bundle offers",
+    "ur": "بنڈل پیشکشیں",
+    "hi": "बंडल ऑफ़र",
+    "bn": "বান্ডল অফার",
+    "fr": "Offres groupées"
+  },
+  "عن شاري: منصة إعلانات مبوبة مباشرة بين البائع والمشتري بدون وسيط": {
+    "en": "About Shaary: a direct classifieds platform between seller and buyer with no middleman",
+    "ur": "شاری کے بارے میں: بیچنے والے اور خریدار کے درمیان بغیر واسطے براہ راست اشتہارات پلیٹ فارم",
+    "hi": "Shaary के बारे में: विक्रेता और खरीदार के बीच बिना बिचौलिए सीधा क्लासीफ़ाइड प्लेटफ़ॉर्म",
+    "bn": "Shaary সম্পর্কে: বিক্রেতা ও ক্রেতার মধ্যে মধ্যস্থতাকারী ছাড়াই সরাসরি শ্রেণিবদ্ধ বিজ্ঞাপন প্ল্যাটফর্ম",
+    "fr": "À propos de Shaary : une plateforme de petites annonces directes entre vendeur et acheteur, sans intermédiaire"
+  },
+  "غير متصل": {
+    "en": "Offline",
+    "ur": "آف لائن",
+    "hi": "ऑफ़लाइन",
+    "bn": "অফলাইন",
+    "fr": "Hors ligne"
+  },
+  "غير مُعد على الخادم": {
+    "en": "Not configured on the server",
+    "ur": "سرور پر ترتیب نہیں دی گئی",
+    "hi": "सर्वर पर कॉन्फ़िगर नहीं है",
+    "bn": "সার্ভারে কনফিগার করা নেই",
+    "fr": "Non configuré sur le serveur"
+  },
+  "فتح المساعد الذكي": {
+    "en": "Open the AI assistant",
+    "ur": "AI معاون کھولیں",
+    "hi": "AI सहायक खोलें",
+    "bn": "AI সহকারী খুলুন",
+    "fr": "Ouvrir l'assistant IA"
+  },
+  "قُبل العرض — اتفقا على التسليم والدفع خارج المنصة": {
+    "en": "Offer accepted — arrange handover and payment outside the platform",
+    "ur": "پیشکش قبول ہو گئی — حوالگی اور ادائیگی پلیٹ فارم سے باہر طے کریں",
+    "hi": "ऑफ़र स्वीकार हो गया — सौंपना और भुगतान प्लेटफ़ॉर्म के बाहर तय करें",
+    "bn": "অফার গৃহীত হয়েছে — হস্তান্তর ও পেমেন্ট প্ল্যাটফর্মের বাইরে ঠিক করুন",
+    "fr": "Offre acceptée — convenez de la remise et du paiement hors de la plateforme"
+  },
+  "قُبل العرض — الدفع خارج المنصة": {
+    "en": "Offer accepted — payment outside the platform",
+    "ur": "پیشکش قبول ہو گئی — ادائیگی پلیٹ فارم سے باہر",
+    "hi": "ऑफ़र स्वीकार हो गया — भुगतान प्लेटफ़ॉर्म के बाहर",
+    "bn": "অফার গৃহীত হয়েছে — পেমেন্ট প্ল্যাটফর্মের বাইরে",
+    "fr": "Offre acceptée — paiement hors de la plateforme"
+  },
+  "كود الإحالة:": {
+    "en": "Referral code:",
+    "ur": "ریفرل کوڈ:",
+    "hi": "रेफ़रल कोड:",
+    "bn": "রেফারেল কোড:",
+    "fr": "Code de parrainage :"
+  },
+  "لا توجد إعلانات في هذه المنطقة": {
+    "en": "No listings in this area",
+    "ur": "اس علاقے میں کوئی اشتہار نہیں",
+    "hi": "इस क्षेत्र में कोई विज्ञापन नहीं",
+    "bn": "এই এলাকায় কোনো বিজ্ঞাপন নেই",
+    "fr": "Aucune annonce dans cette zone"
+  },
+  "لا توجد إعلانات هنا بعد — انشر إعلانك مجانًا وكن أول من يبيع": {
+    "en": "No listings here yet — post yours for free and be the first to sell",
+    "ur": "یہاں ابھی کوئی اشتہار نہیں — اپنا اشتہار مفت شائع کریں اور پہلے بیچنے والے بنیں",
+    "hi": "यहाँ अभी कोई विज्ञापन नहीं — अपना मुफ़्त में पोस्ट करें और पहले विक्रेता बनें",
+    "bn": "এখানে এখনো কোনো বিজ্ঞাপন নেই — বিনামূল্যে আপনারটি প্রকাশ করুন ও প্রথম বিক্রেতা হোন",
+    "fr": "Aucune annonce ici pour le moment — publiez la vôtre gratuitement et soyez le premier à vendre"
+  },
+  "لا يوجد اتصال بالإنترنت — ستُستأنف المزامنة عند عودة الاتصال": {
+    "en": "No internet connection — syncing will resume when you are back online",
+    "ur": "انٹرنیٹ کنکشن نہیں — کنکشن واپس آنے پر ہم آہنگی دوبارہ شروع ہو گی",
+    "hi": "इंटरनेट कनेक्शन नहीं है — कनेक्शन वापस आने पर सिंक फिर शुरू होगा",
+    "bn": "ইন্টারনেট সংযোগ নেই — সংযোগ ফিরলে সিঙ্ক আবার শুরু হবে",
+    "fr": "Pas de connexion Internet — la synchronisation reprendra au retour de la connexion"
+  },
+  "للتقبيل / تنازل": {
+    "en": "For takeover / transfer",
+    "ur": "حوالگی / منتقلی کے لیے",
+    "hi": "हस्तांतरण / ट्रांसफ़र के लिए",
+    "bn": "হস্তান্তর / স্থানান্তরের জন্য",
+    "fr": "À reprendre / à céder"
+  },
+  "لوحة الإدارة كاملة (كل الأقسام)": {
+    "en": "Full admin panel (all sections)",
+    "ur": "مکمل ایڈمن پینل (تمام سیکشنز)",
+    "hi": "पूरा एडमिन पैनल (सभी सेक्शन)",
+    "bn": "সম্পূর্ণ অ্যাডমিন প্যানেল (সব বিভাগ)",
+    "fr": "Panneau d'administration complet (toutes les sections)"
+  },
+  "ليس لديك صلاحية لإتمام هذه العملية.": {
+    "en": "You do not have permission to complete this action.",
+    "ur": "آپ کو یہ عمل مکمل کرنے کی اجازت نہیں ہے۔",
+    "hi": "आपको यह कार्रवाई पूरी करने की अनुमति नहीं है।",
+    "bn": "এই কাজটি সম্পন্ন করার অনুমতি আপনার নেই।",
+    "fr": "Vous n'avez pas l'autorisation d'effectuer cette action."
+  },
+  "متابعة بتيليجرام بضغطة واحدة": {
+    "en": "Continue with Telegram in one tap",
+    "ur": "ایک ٹیپ میں Telegram کے ساتھ جاری رکھیں",
+    "hi": "एक टैप में Telegram से जारी रखें",
+    "bn": "এক ট্যাপে Telegram দিয়ে চালিয়ে যান",
+    "fr": "Continuer avec Telegram en un toucher"
+  },
+  "متاح هنا": {
+    "en": "Available here",
+    "ur": "یہاں دستیاب ہے",
+    "hi": "यहाँ उपलब्ध है",
+    "bn": "এখানে উপলব্ধ",
+    "fr": "Disponible ici"
+  },
+  "متصفحك لا يدعم Push API — جرّب Chrome/Edge/Firefox": {
+    "en": "Your browser does not support the Push API — try Chrome/Edge/Firefox",
+    "ur": "آپ کا براؤزر Push API کی حمایت نہیں کرتا — Chrome/Edge/Firefox آزمائیں",
+    "hi": "आपका ब्राउज़र Push API का समर्थन नहीं करता — Chrome/Edge/Firefox आज़माएँ",
+    "bn": "আপনার ব্রাউজার Push API সমর্থন করে না — Chrome/Edge/Firefox চেষ্টা করুন",
+    "fr": "Votre navigateur ne prend pas en charge l'API Push — essayez Chrome/Edge/Firefox"
+  },
+  "متصفحك لا يدعم Service Workers": {
+    "en": "Your browser does not support Service Workers",
+    "ur": "آپ کا براؤزر Service Workers کی حمایت نہیں کرتا",
+    "hi": "आपका ब्राउज़र Service Workers का समर्थन नहीं करता",
+    "bn": "আপনার ব্রাউজার Service Workers সমর্থন করে না",
+    "fr": "Votre navigateur ne prend pas en charge les Service Workers"
+  },
+  "متصفحك لا يدعم نظام الإشعارات": {
+    "en": "Your browser does not support notifications",
+    "ur": "آپ کا براؤزر اطلاعات کی حمایت نہیں کرتا",
+    "hi": "आपका ब्राउज़र सूचनाओं का समर्थन नहीं करता",
+    "bn": "আপনার ব্রাউজার বিজ্ঞপ্তি সমর্থন করে না",
+    "fr": "Votre navigateur ne prend pas en charge les notifications"
+  },
+  "محروق": {
+    "en": "Burned",
+    "ur": "جلا دیا گیا",
+    "hi": "जला दिया गया",
+    "bn": "পুড়িয়ে ফেলা হয়েছে",
+    "fr": "Détruit"
+  },
+  "مدعوين": {
+    "en": "invitees",
+    "ur": "مدعو افراد",
+    "hi": "आमंत्रित",
+    "bn": "আমন্ত্রিত",
+    "fr": "invités"
+  },
+  "مركز سلامة شاري: تجنّب الاحتيال عند البيع والشراء المباشر": {
+    "en": "Shaary Safety Centre: avoid fraud when buying and selling directly",
+    "ur": "شاری حفاظتی مرکز: براہ راست خرید و فروخت میں دھوکے سے بچیں",
+    "hi": "Shaary सुरक्षा केंद्र: सीधी खरीद-बिक्री में धोखाधड़ी से बचें",
+    "bn": "Shaary নিরাপত্তা কেন্দ্র: সরাসরি কেনাবেচায় প্রতারণা এড়িয়ে চলুন",
+    "fr": "Centre de sécurité Shaary : évitez la fraude lors des achats et ventes directs"
+  },
+  "مزادات حية على شاري: سيارات وعقارات ومقتنيات، ومزايدة فورية بين البائع والمشتري مباشرة": {
+    "en": "Live auctions on Shaary: cars, real estate and collectibles, with instant bidding directly between seller and buyer",
+    "ur": "شاری پر لائیو نیلامیاں: گاڑیاں، جائیداد اور قیمتی اشیاء، بیچنے والے اور خریدار کے درمیان براہ راست فوری بولی",
+    "hi": "Shaary पर लाइव नीलामी: कारें, रियल एस्टेट और संग्रहणीय वस्तुएँ, विक्रेता और खरीदार के बीच सीधी तत्काल बोली",
+    "bn": "Shaary-তে লাইভ নিলাম: গাড়ি, রিয়েল এস্টেট ও সংগ্রহযোগ্য জিনিস, বিক্রেতা ও ক্রেতার মধ্যে সরাসরি তাৎক্ষণিক বিড",
+    "fr": "Enchères en direct sur Shaary : voitures, immobilier et objets de collection, avec des enchères instantanées directement entre vendeur et acheteur"
+  },
+  "مسترد": {
+    "en": "Refunded",
+    "ur": "واپس کر دیا گیا",
+    "hi": "वापस कर दिया गया",
+    "bn": "ফেরত দেওয়া হয়েছে",
+    "fr": "Remboursé"
+  },
+  "مستند مستخدم في حساب آخر": {
+    "en": "Document used on another account",
+    "ur": "دستاویز کسی اور اکاؤنٹ میں استعمال ہوئی ہے",
+    "hi": "दस्तावेज़ किसी अन्य खाते में उपयोग हुआ है",
+    "bn": "নথি অন্য অ্যাকাউন্টে ব্যবহৃত হয়েছে",
+    "fr": "Document utilisé sur un autre compte"
+  },
+  "مستوى توثيق": {
+    "en": "Verification level",
+    "ur": "تصدیق کی سطح",
+    "hi": "सत्यापन स्तर",
+    "bn": "যাচাইয়ের স্তর",
+    "fr": "Niveau de vérification"
+  },
+  "مشاركة الشاشة وتمويه الخلفية يحتاجان وحدة أصلية غير مثبتة بعد": {
+    "en": "Screen sharing and background blur need a native module that is not installed yet",
+    "ur": "اسکرین شیئرنگ اور پس منظر دھندلا کرنے کے لیے مقامی ماڈیول درکار ہے جو ابھی نصب نہیں",
+    "hi": "स्क्रीन शेयरिंग और पृष्ठभूमि धुंधली करने के लिए नेटिव मॉड्यूल चाहिए जो अभी स्थापित नहीं है",
+    "bn": "স্ক্রিন শেয়ারিং ও পটভূমি ঝাপসা করতে নেটিভ মডিউল লাগবে যা এখনো ইনস্টল হয়নি",
+    "fr": "Le partage d'écran et le flou d'arrière-plan nécessitent un module natif pas encore installé"
+  },
+  "منح/إزالة صلاحية أدمن": {
+    "en": "Grant/remove admin permission",
+    "ur": "ایڈمن اجازت دیں/ہٹائیں",
+    "hi": "एडमिन अनुमति दें/हटाएँ",
+    "bn": "অ্যাডমিন অনুমতি দিন/সরান",
+    "fr": "Accorder/retirer les droits d'administrateur"
+  },
+  "موافقة / رفض إعلاناتك": {
+    "en": "Approval / rejection of your listings",
+    "ur": "آپ کے اشتہارات کی منظوری / مستردی",
+    "hi": "आपके विज्ञापनों की स्वीकृति / अस्वीकृति",
+    "bn": "আপনার বিজ্ঞাপনের অনুমোদন / প্রত্যাখ্যান",
+    "fr": "Approbation / refus de vos annonces"
+  },
+  "موقوفة مؤقتًا": {
+    "en": "Temporarily paused",
+    "ur": "عارضی طور پر روکی گئی",
+    "hi": "अस्थायी रूप से रोकी गई",
+    "bn": "সাময়িকভাবে বন্ধ",
+    "fr": "Mise en pause temporaire"
+  },
+  "مُفرج عنه": {
+    "en": "Released",
+    "ur": "جاری کر دیا گیا",
+    "hi": "जारी कर दिया गया",
+    "bn": "মুক্ত করা হয়েছে",
+    "fr": "Libéré"
+  },
+  "نشر إعلان والتواصل المباشر": {
+    "en": "Posting listings and direct contact",
+    "ur": "اشتہار شائع کرنا اور براہ راست رابطہ",
+    "hi": "विज्ञापन पोस्ट करना और सीधा संपर्क",
+    "bn": "বিজ্ঞাপন প্রকাশ ও সরাসরি যোগাযোগ",
+    "fr": "Publication d'annonces et contact direct"
+  },
+  "نشر طلب الشراء": {
+    "en": "Post a purchase request",
+    "ur": "خریداری کی درخواست شائع کریں",
+    "hi": "खरीद अनुरोध पोस्ट करें",
+    "bn": "ক্রয়ের অনুরোধ প্রকাশ করুন",
+    "fr": "Publier une demande d'achat"
+  },
+  "نشط بإعلانات كثيرة دون توثيق": {
+    "en": "Active with many listings, unverified",
+    "ur": "بہت سے اشتہارات کے ساتھ فعال، غیر تصدیق شدہ",
+    "hi": "कई विज्ञापनों के साथ सक्रिय, असत्यापित",
+    "bn": "অনেক বিজ্ঞাপনসহ সক্রিয়, যাচাই হয়নি",
+    "fr": "Actif avec de nombreuses annonces, non vérifié"
+  },
+  "نشطون غير محظورين": {
+    "en": "Active, not banned",
+    "ur": "فعال، بند نہیں",
+    "hi": "सक्रिय, प्रतिबंधित नहीं",
+    "bn": "সক্রিয়, নিষিদ্ধ নয়",
+    "fr": "Actifs, non bannis"
+  },
+  "نمِّ العرض": {
+    "en": "Grow the offer",
+    "ur": "پیشکش بڑھائیں",
+    "hi": "ऑफ़र बढ़ाएँ",
+    "bn": "অফার বাড়ান",
+    "fr": "Développer l'offre"
+  },
+  "هذه العملية تتطلب تفويض دفع من الخدمة.": {
+    "en": "This action requires payment authorisation from the service.",
+    "ur": "اس عمل کے لیے سروس سے ادائیگی کی اجازت درکار ہے۔",
+    "hi": "इस कार्रवाई के लिए सेवा से भुगतान प्राधिकरण चाहिए।",
+    "bn": "এই কাজের জন্য সেবা থেকে পেমেন্ট অনুমোদন লাগবে।",
+    "fr": "Cette action nécessite une autorisation de paiement du service."
+  },
+  "هذه معلومات عامة للمساعدة على اتخاذ قرار أأمن، وليست استشارة قانونية؛ الإجراءات والرسوم تختلف حسب الدولة والجهة المختصة، والمرجع الملزم هو القنوات الرسمية في بلدك.": {
+    "en": "This is general information to help you make a safer decision, not legal advice; procedures and fees vary by country and authority, and the binding reference is the official channels in your country.",
+    "ur": "یہ محفوظ فیصلہ کرنے میں مدد کے لیے عمومی معلومات ہے، قانونی مشورہ نہیں؛ طریقہ کار اور فیس ملک اور متعلقہ ادارے کے مطابق مختلف ہوتے ہیں، اور پابند حوالہ آپ کے ملک کے سرکاری ذرائع ہیں۔",
+    "hi": "यह सुरक्षित निर्णय लेने में मदद के लिए सामान्य जानकारी है, कानूनी सलाह नहीं; प्रक्रियाएँ और शुल्क देश और प्राधिकरण के अनुसार अलग होते हैं, और बाध्यकारी संदर्भ आपके देश के आधिकारिक माध्यम हैं।",
+    "bn": "এটি নিরাপদ সিদ্ধান্ত নিতে সাহায্য করার জন্য সাধারণ তথ্য, আইনি পরামর্শ নয়; পদ্ধতি ও ফি দেশ ও কর্তৃপক্ষ অনুযায়ী আলাদা হয়, আর বাধ্যতামূলক সূত্র হলো আপনার দেশের সরকারি মাধ্যম।",
+    "fr": "Ce sont des informations générales pour vous aider à prendre une décision plus sûre, pas un avis juridique ; les procédures et les frais varient selon le pays et l'autorité, et la référence contraignante reste les canaux officiels de votre pays."
+  },
+  "وصل اعتراضك وسيُراجع": {
+    "en": "Your objection was received and will be reviewed",
+    "ur": "آپ کا اعتراض موصول ہو گیا ہے اور اس کا جائزہ لیا جائے گا",
+    "hi": "आपकी आपत्ति मिल गई है और उसकी समीक्षा होगी",
+    "bn": "আপনার আপত্তি পৌঁছেছে ও পর্যালোচনা করা হবে",
+    "fr": "Votre objection a été reçue et sera examinée"
+  },
+  "ويب فقط حاليًا": {
+    "en": "Web only for now",
+    "ur": "فی الحال صرف ویب",
+    "hi": "अभी केवल वेब",
+    "bn": "আপাতত শুধু ওয়েব",
+    "fr": "Web uniquement pour le moment"
+  },
+  "يتطلب اتصال HTTPS آمن": {
+    "en": "Requires a secure HTTPS connection",
+    "ur": "محفوظ HTTPS کنکشن درکار ہے",
+    "hi": "सुरक्षित HTTPS कनेक्शन चाहिए",
+    "bn": "নিরাপদ HTTPS সংযোগ লাগবে",
+    "fr": "Nécessite une connexion HTTPS sécurisée"
+  },
+  "يوجد بلاغ ضدّه": {
+    "en": "There is a report against them",
+    "ur": "ان کے خلاف رپورٹ موجود ہے",
+    "hi": "उनके खिलाफ़ रिपोर्ट है",
+    "bn": "তাঁর বিরুদ্ধে রিপোর্ট আছে",
+    "fr": "Il existe un signalement contre lui"
+  },
+  "📍 موقعي": {
+    "en": "📍 My location",
+    "ur": "📍 میرا مقام",
+    "hi": "📍 मेरा स्थान",
+    "bn": "📍 আমার অবস্থান",
+    "fr": "📍 Ma position"
+  },
+  "قارن أسعار الطيران من محركات بحث عالمية في ضغطة واحدة عبر شاري": {
+    "en": "Compare flight prices from global search engines in one tap via Shaary",
+    "ur": "شاری کے ذریعے ایک ٹیپ میں عالمی سرچ انجنوں سے پروازوں کی قیمتیں موازنہ کریں",
+    "hi": "Shaary से एक टैप में वैश्विक सर्च इंजनों से उड़ान कीमतों की तुलना करें",
+    "bn": "Shaary দিয়ে এক ট্যাপে বিশ্বব্যাপী সার্চ ইঞ্জিন থেকে ফ্লাইটের দাম তুলনা করুন",
+    "fr": "Comparez les prix des vols des moteurs de recherche mondiaux en un toucher via Shaary"
+  },
+  "تقليل عدد المسافرين": {
+    "en": "Decrease number of travellers",
+    "ur": "مسافروں کی تعداد کم کریں",
+    "hi": "यात्रियों की संख्या घटाएँ",
+    "bn": "যাত্রীর সংখ্যা কমান",
+    "fr": "Réduire le nombre de voyageurs"
+  },
+  "زيادة عدد المسافرين": {
+    "en": "Increase number of travellers",
+    "ur": "مسافروں کی تعداد بڑھائیں",
+    "hi": "यात्रियों की संख्या बढ़ाएँ",
+    "bn": "যাত্রীর সংখ্যা বাড়ান",
+    "fr": "Augmenter le nombre de voyageurs"
+  },
+  "دبي": {
+    "en": "Dubai",
+    "ur": "دبئی",
+    "hi": "दुबई",
+    "bn": "দুবাই",
+    "fr": "Dubaï"
+  },
+  "طوكيو": {
+    "en": "Tokyo",
+    "ur": "ٹوکیو",
+    "hi": "टोक्यो",
+    "bn": "টোকিও",
+    "fr": "Tokyo"
+  },
+  "لندن": {
+    "en": "London",
+    "ur": "لندن",
+    "hi": "लंदन",
+    "bn": "লন্ডন",
+    "fr": "Londres"
+  },
+  "نيويورك": {
+    "en": "New York",
+    "ur": "نیویارک",
+    "hi": "न्यूयॉर्क",
+    "bn": "নিউ ইয়র্ক",
+    "fr": "New York"
   }
 }
