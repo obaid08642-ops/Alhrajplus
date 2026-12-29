@@ -420,6 +420,19 @@ function rewriteShell(html, meta) {
 
 export { proxyPath, seoMetaFor, rewriteShell };
 
+// Cache honesty per route class: indexable public shells may be
+// shared-cached (revalidated every time, so a new deploy wins at
+// once); noindex/auth/admin shells and true 404s must never be
+// labelled "public" -- a shared cache storing /login or /admin
+// shells (or a 404) under a public directive is exactly the
+// misleading header this replaces. private+no-cache still lets the
+// browser keep a copy it must revalidate before reuse.
+function shellCacheControl(meta) {
+  return meta.status === 200 && !meta.robots.startsWith("noindex")
+    ? "public, max-age=0, must-revalidate"
+    : "private, no-cache";
+}
+
 export async function onRequest(context) {
   const url = new URL(context.request.url);
   const target = proxyPath(url.pathname);
@@ -460,7 +473,10 @@ export async function onRequest(context) {
   }
   if (context.request.method === "HEAD") {
     const headers = new Headers(response.headers);
-    headers.set("cache-control", "public, max-age=0, must-revalidate");
+    headers.set("cache-control", shellCacheControl(meta));
+    // HTML shells are not a CORS resource; Pages' default
+    // Access-Control-Allow-Origin: * on them is misleading.
+    headers.delete("access-control-allow-origin");
     if (meta.robots.startsWith("noindex")) {
       headers.set("x-robots-tag", "noindex, follow");
     }
@@ -484,7 +500,9 @@ export async function onRequest(context) {
   headers.delete("etag");
   // Rewritten per URL: never let a shared cache serve one route's head
   // for another, and revalidate so a new deploy's shell wins at once.
-  headers.set("cache-control", "public, max-age=0, must-revalidate");
+  // Noindex/404 shells are private (see shellCacheControl).
+  headers.set("cache-control", shellCacheControl(meta));
+  headers.delete("access-control-allow-origin");
   if (meta.robots.startsWith("noindex")) {
     headers.set("x-robots-tag", "noindex, follow");
   }

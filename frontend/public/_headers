@@ -14,9 +14,19 @@
 # Arbitrary admin-entered iframe ad hosts stay blocked by design.
 # Live break-test 2026-12-29: Cloudflare Web Analytics injects its
 # beacon script from static.cloudflareinsights.com at the edge (not in
-# the HTML source), so enforcement silently blocked it. Its data POST
-# is already covered by connect-src https:.
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://us.i.posthog.com https://us-assets.i.posthog.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: wss:; frame-src 'self' https://www.google.com https://www.trip.com https://trip.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'
+# the HTML source), so enforcement silently blocked it; its data POST
+# goes to cloudflareinsights.com, allowed in connect-src below.
+# img/media/connect are host allowlists, not bare https:/wss: (any-host
+# made CSP near-useless against exfiltration/tracking pixels). Hosts
+# inventoried from the code: media.shaary.net (R2 media) +
+# res.cloudinary.com (legacy media) + *.tile.openstreetmap.org (Leaflet
+# tiles) + social avatar CDNs (Google/X/Snapchat) + GA pixel hosts;
+# connect adds api.shaary.net (HTTP+WS chat/auctions),
+# *.r2.cloudflarestorage.com (presigned direct upload PUT),
+# PostHog, GA and the Cloudflare beacon. Admin-entered ad/banner
+# images on arbitrary hosts are blocked by design, same as iframe ads:
+# host them on media.shaary.net / Cloudinary.
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://us.i.posthog.com https://us-assets.i.posthog.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://media.shaary.net https://res.cloudinary.com https://*.tile.openstreetmap.org https://lh3.googleusercontent.com https://pbs.twimg.com https://*.sc-cdn.net https://www.googletagmanager.com https://www.google-analytics.com; media-src 'self' blob: https://media.shaary.net https://res.cloudinary.com; connect-src 'self' https://api.shaary.net wss://api.shaary.net https://*.r2.cloudflarestorage.com https://us.i.posthog.com https://us-assets.i.posthog.com https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com https://cloudflareinsights.com https://static.cloudflareinsights.com; frame-src 'self' https://www.google.com https://www.trip.com https://trip.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'
 
 # CRA hashed assets are content-addressed: cache forever (mirrors vercel.json).
 /static/*

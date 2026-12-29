@@ -38,6 +38,9 @@ async function get(path, { method = "GET", ua = "Googlebot" } = {}) {
         headers: {
           "content-type": "text/html; charset=utf-8",
           "x-content-type-options": "nosniff",
+          // Pages default observed live on HTML shells; middleware
+          // must strip it (shells are not a CORS resource).
+          "access-control-allow-origin": "*",
           etag: '"shell"',
         },
       }),
@@ -179,4 +182,40 @@ test("classifier agrees with App.js route inventory spot checks", () => {
   assert.equal(seoMetaFor("/flights").status, 200);
   assert.equal(seoMetaFor("/qa/deals").canonicalPath, "/qa/deals");
   assert.equal(seoMetaFor("/auth/snapchat/callback").status, 200);
+});
+
+test("noindex/admin/404 shells are private-cache, indexable stay public, no ACAO *", async () => {
+  for (const p of ["/login", "/admin", "/chat", "/no-such-page"]) {
+    const { res } = await get(p);
+    assert.equal(res.headers.get("cache-control"), "private, no-cache", p);
+    assert.equal(res.headers.get("access-control-allow-origin"), null, p);
+  }
+  const head404 = await get("/nope", { method: "HEAD" });
+  assert.equal(head404.res.headers.get("cache-control"), "private, no-cache");
+  const home = await get("/");
+  assert.equal(home.res.headers.get("cache-control"),
+    "public, max-age=0, must-revalidate");
+  assert.equal(home.res.headers.get("access-control-allow-origin"), null);
+});
+
+test("CSP is a host allowlist, not bare https:/wss:", async () => {
+  const headers = readFileSync(
+    join(here, "..", "public", "_headers"), "utf8");
+  const csp = /Content-Security-Policy:\s*(.+)/.exec(headers)?.[1] ?? "";
+  assert.ok(csp, "CSP present");
+  for (const directive of ["img-src", "media-src", "connect-src"]) {
+    const value = new RegExp(`${directive} ([^;]+)`).exec(csp)?.[1] ?? "";
+    assert.ok(value, directive);
+    assert.ok(!/(^|\s)(https:|wss:|ws:)(\s|$)/.test(value),
+      `${directive} must not allow any host: ${value}`);
+  }
+  // Hosts the app actually uses stay allowed.
+  for (const host of ["https://media.shaary.net", "https://res.cloudinary.com",
+                      "https://*.tile.openstreetmap.org",
+                      "https://api.shaary.net", "wss://api.shaary.net",
+                      "https://*.r2.cloudflarestorage.com",
+                      "https://cloudflareinsights.com",
+                      "https://static.cloudflareinsights.com"]) {
+    assert.ok(csp.includes(host), host);
+  }
 });
