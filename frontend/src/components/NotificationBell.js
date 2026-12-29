@@ -112,9 +112,9 @@ const safeRows = (list) => {
         if (!isRecord(n)) continue;
         const id = safeId(n.id);
         if (!id || seen.has(id)) continue;
-        // Legacy economy notifications have no live surface; hide them.
+        // Legacy stake notifications have no live surface; hide them. Coins/referral notifications route to /coins.
         const kind = typeof n.type === "string" ? n.type : (typeof n.kind === "string" ? n.kind : "");
-        if (kind === "coins_granted" || kind === "viewing_stake") continue;
+        if (kind === "viewing_stake") continue;
         seen.add(id);
         rows.push({
             ...n,

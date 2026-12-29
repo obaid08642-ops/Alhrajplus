@@ -27,7 +27,8 @@ const safeCountry=(v)=>{const s=typeof v==="string"?v.trim().toUpperCase():"";re
 const safeDate=(v)=>{if(typeof v==="number"&&Number.isFinite(v)){const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():"";}const s=safeText(v,64).trim();return s&&Number.isFinite(Date.parse(s))?s:"";};
 // safe-helpers-end
 
-const ECONOMY_FLAG_RE=/coin|wallet|boost|showcase|stake|wager|affiliate|referral|share_reward|meetup|\bads\b|payment|premium|subscription/i;
+// Earned-only coins/referral flags are live features; payment-economy flags stay hidden.
+const ECONOMY_FLAG_RE=/wallet|showcase|stake|wager|affiliate|share_reward|meetup|\bads\b|payment|premium|subscription/i;
 const normFlagsMap=(v)=>{if(!isObj(v))return{};const out={};for(const[k,val]of Object.entries(v).slice(0,200)){const name=safeText(k,80).trim();if(/^[A-Za-z0-9_.-]+$/.test(name)&&name!=="__proto__"&&!ECONOMY_FLAG_RE.test(name))out[name]=safeBool(val);}return out;};
 const normFeatureFlags=(data)=>({flags:normFlagsMap(data?.flags),updated_at:safeDate(data?.updated_at)||null});
 const normLiveInfra=(d)=>isObj(d)?{streaming:d.streaming==="configured"?"configured":"not_configured",state:safeText(d.state,80)}:null;
