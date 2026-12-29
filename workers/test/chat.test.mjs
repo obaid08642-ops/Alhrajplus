@@ -146,6 +146,9 @@ function makeDb() {
     '0009_phase2_groupa.sql', '0010_phase2_groupb.sql',
     '0011_phase2_groupc.sql', '0012_gap_review.sql', '0026_locations_completeness.sql', '0013_phase3_media.sql',
     '0014_phase4_chat_auctions_calls.sql',
+    // Unified missed_call/auction_outbid push path (2026-12-29)
+    // needs the Phase 6 notification columns/tables.
+    '0021_phase6_notifications.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }

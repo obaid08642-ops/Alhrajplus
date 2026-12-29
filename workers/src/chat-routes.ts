@@ -2267,7 +2267,7 @@ async function handleMaskedCall(
 }
 
 async function loadMyCall(
-  actor: Actor, callId: string,
+  actor: Actor, callId: string, env?: Env,
 ): Promise<CallRow | null> {
   if (!cleanId(callId)) return null;
   const row = firstRow(await actor.db.prepare(
@@ -2279,7 +2279,7 @@ async function loadMyCall(
     return null;
   }
   const swept: unknown = await sweepCall(
-    actor.db, row as unknown as CallRow, Date.now());
+    actor.db, row as unknown as CallRow, Date.now(), env);
   if (!isRow(swept) || swept.id !== callId ||
       !callRowOk(swept, actor.user.country_code)) fail(500, 'internal_error');
   return swept as unknown as CallRow;
@@ -2304,7 +2304,7 @@ async function handleVoice(
     const swept: CallRow[] = [];
     for (const call of results) {
       const out: unknown = await sweepCall(
-        actor.db, call as unknown as CallRow, now);
+        actor.db, call as unknown as CallRow, now, env);
       if (!isRow(out) || out.id !== call.id ||
           !callRowOk(out, actor.user.country_code)) fail(500, 'internal_error');
       swept.push(out as unknown as CallRow);
@@ -2323,7 +2323,7 @@ async function handleVoice(
     return startCallForTarget(env, actor, body);
   }
   if (!callId) return methodNotAllowed(['GET', 'POST']);
-  const call = await loadMyCall(actor, callId);
+  const call = await loadMyCall(actor, callId, env);
   if (!call) return notFound('call');
   if (action === null && method === 'GET') {
     return jsonNoStore({ call: callView(call, actor.user.id) });
