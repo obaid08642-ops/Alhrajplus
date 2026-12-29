@@ -310,6 +310,33 @@ async function audit(
   ).run();
 }
 
+// Silent-decision hook (2026-12-29): every admin decision that
+// changes what a user sees/owns must reach that user through the
+// unified Phase 6 path (inbox + phone/web push, prefs/mutes
+// honored), like listingDecide already does. Best-effort: a
+// notification failure never fails the decision after its write.
+async function notifyDecision(
+  ctx: Ctx,
+  input: { userId: unknown; kind: string; params?: Row;
+    deepLink: string; dedupeKey: string },
+): Promise<void> {
+  try {
+    if (cleanId(input.userId) === null) return;
+    const { notifyUser } = await import('./phase6-notifications.ts');
+    await notifyUser(ctx.env, ctx.db, {
+      userId: input.userId as string, country: ctx.country,
+      kind: input.kind, category: 'transactional',
+      params: input.params ?? {}, deepLink: input.deepLink,
+      dedupeKey: input.dedupeKey,
+    });
+  } catch (err) {
+    console.error(JSON.stringify({
+      event: 'notify.admin_decision_failed', country: ctx.country,
+      kind: input.kind,
+      error: String((err as Error)?.message ?? err).slice(0, 200) }));
+  }
+}
+
 async function count(db: D1Database, sql: string, ...binds: unknown[]): Promise<number> {
   const row: unknown = await db.prepare(sql).bind(...binds).first();
   if (row === null || row === undefined) return 0;
@@ -1694,6 +1721,10 @@ async function coinsGrant(ctx: Ctx, request: Request, url: URL): Promise<Respons
   ).bind(id).first();
   if (!ledgerSane(row) || row.id !== id) return internalError();
   await audit(ctx, 'admin.coins.grant', 'user', userId, reason, { amount, ledger_id: id });
+  await notifyDecision(ctx, {
+    userId, kind: 'coins_granted', params: { amount },
+    deepLink: '/profile', dedupeKey: `coins_grant:${id}`,
+  });
   return jsonNoStore({ ...ledgerView(row), idempotent_replay: false }, 201);
 }
 
@@ -1814,6 +1845,12 @@ async function userBan(ctx: Ctx, request: Request, url: URL, uid: string, ban: b
   }
   await audit(ctx, ban ? 'admin.users.ban' : 'admin.users.unban', 'user', uid,
     reason ?? 'admin.users.unban');
+  if (!ban) {
+    await notifyDecision(ctx, {
+      userId: uid, kind: 'account_unbanned', deepLink: '/profile',
+      dedupeKey: `account_unbanned:${uid}:${now}`,
+    });
+  }
   return jsonNoStore({
     id: uid, status: ban ? 'banned' : 'active', updated: 1,
     ...(ban ? {} : { already_unbanned: false }),
@@ -1833,6 +1870,11 @@ async function verificationPut(
   const reason = str(body.reason, 500);
   const user = await loadScopedUser(ctx, uid);
   if (!user) return notFoundRow('user_not_found');
+  const priorReview: unknown = await ctx.db.prepare(
+    'SELECT status FROM verification_reviews WHERE user_id = ? AND kind = ?',
+  ).bind(uid, kind).first().catch(() => null);
+  const priorStatus = isPlainObj(priorReview) &&
+    typeof priorReview.status === 'string' ? priorReview.status : null;
   const kycOn = envFlag(env, 'KYC_ENABLED');
   const badgeVisible = status === 'approved' && kycOn ? 1 : 0;
   const now = Date.now();
@@ -1848,6 +1890,17 @@ async function verificationPut(
     .bind(badgeVisible ? now : null, now, uid, ctx.country).run();
   await audit(ctx, `admin.users.${kind}_verification`, 'user', uid,
     reason ?? `admin.users.${kind}_verification`, { status, badge_visible: badgeVisible === 1 });
+  if ((status === 'approved' || status === 'rejected') &&
+      priorStatus !== status) {
+    await notifyDecision(ctx, {
+      userId: uid,
+      kind: status === 'approved'
+        ? 'verification_approved' : 'verification_rejected',
+      params: { verification_kind: kind },
+      deepLink: '/profile',
+      dedupeKey: `verification:${uid}:${kind}:${status}:${now}`,
+    });
+  }
   return jsonNoStore({
     user_id: uid, kind, status, badge_visible: badgeVisible === 1, kyc_enabled: kycOn,
   });
@@ -2590,7 +2643,7 @@ async function listingsBulkDelete(ctx: Ctx, request: Request, url: URL): Promise
     typeof countRow.n === 'number' && Number.isFinite(countRow.n)
     ? Math.max(0, Math.trunc(countRow.n)) : 0;
   const found = await ctx.db.prepare(
-    `SELECT id, slug, status, published_at FROM listings WHERE ${where} ` +
+    `SELECT id, slug, status, published_at, seller_id, title, version FROM listings WHERE ${where} ` +
     'ORDER BY created_at ASC, id ASC LIMIT 500',
   ).bind(...binds).all<Row>();
   const pageRows = safeRows(found?.results)
@@ -2606,6 +2659,7 @@ async function listingsBulkDelete(ctx: Ctx, request: Request, url: URL): Promise
   const now = Date.now();
   let deleted = 0;
   const deletedPublic: Row[] = [];
+  const deletedRows: Row[] = [];
   for (const row of pageRows) {
     const res = await ctx.db.prepare(
       "UPDATE listings SET status = 'deleted', deleted_at = ?, " +
@@ -2615,10 +2669,29 @@ async function listingsBulkDelete(ctx: Ctx, request: Request, url: URL): Promise
     ).bind(now, now, row.id, ctx.country, ctx.actor.user.id).run();
     if (changesOf(res) > 0) {
       deleted += changesOf(res);
+      deletedRows.push(row);
       if (wasPublicListing(row)) deletedPublic.push(row);
     }
   }
   await indexNowBulkHook(ctx.env, ctx.db, ctx.country, deletedPublic);
+  // Bulk removal was silent: sellers lost listings with no signal
+  // (single delete already notifies listing_removed). Same kind +
+  // dedupe shape as listingDecide, drained in parallel chunks so
+  // a 500-row bulk never serializes 500 push fetches.
+  for (let i = 0; i < deletedRows.length; i += 25) {
+    await Promise.all(deletedRows.slice(i, i + 25).map((row) => {
+      const lid = row.id as string;
+      const title = typeof row.title === 'string' && row.title.trim()
+        ? row.title.trim().slice(0, 120) : lid;
+      return notifyDecision(ctx, {
+        userId: row.seller_id, kind: 'listing_removed',
+        params: { listing_id: lid, title, decision: 'delete' },
+        deepLink: '/my-listings',
+        dedupeKey: `admin_decision:${lid}:delete:` +
+          `${typeof row.version === 'number' ? row.version : now}`,
+      });
+    }));
+  }
   await audit(ctx, 'admin.listings.bulk_delete', 'listing', null,
     str(body.reason, 500) ?? 'admin.listings.bulk_delete',
     { requested: ids.length, matched, deleted,
@@ -2668,11 +2741,14 @@ async function questionsRoute(ctx: Ctx, request: Request, url: URL, qid: string 
   const countryError = bodyCountryError(ctx, url, body);
   if (countryError) return countryError;
   const row: unknown = await ctx.db.prepare(
-    'SELECT id, country_code, asker_id FROM listing_questions WHERE id = ?',
+    'SELECT q.id, q.country_code, q.asker_id, q.listing_id, ' +
+    'q.moderation_state, l.seller_id FROM listing_questions q ' +
+    'JOIN listings l ON l.id = q.listing_id WHERE q.id = ?',
   ).bind(qid).first();
   if (!isPlainObj(row) || row.id !== qid ||
       row.country_code !== ctx.country ||
-      cleanId(row.asker_id) === null) return notFoundRow('question_not_found');
+      cleanId(row.asker_id) === null ||
+      cleanId(row.listing_id) === null) return notFoundRow('question_not_found');
   const approve = decision === 'approve';
   const now = Date.now();
   await ctx.db.prepare(
@@ -2682,6 +2758,25 @@ async function questionsRoute(ctx: Ctx, request: Request, url: URL, qid: string 
     ctx.actor.user.id, now, str(body.reason, 500), now, qid, ctx.country).run();
   await audit(ctx, `admin.listing_questions.${decision}`, 'listing_question', qid,
     str(body.reason, 500) ?? `admin.listing_questions.${decision}`);
+  // Approving releases the question to the seller (who was never
+  // told it exists); rejecting must reach the asker. Transition
+  // guard: re-approving an approved question stays silent.
+  if (approve && row.moderation_state !== 'approved') {
+    await notifyDecision(ctx, {
+      userId: row.seller_id, kind: 'listing_question',
+      params: { listing_id: row.listing_id, question_id: qid,
+        from_user_id: row.asker_id },
+      deepLink: `/listing/${row.listing_id as string}`,
+      dedupeKey: `listing_question:${qid}`,
+    });
+  } else if (!approve && row.moderation_state !== 'rejected') {
+    await notifyDecision(ctx, {
+      userId: row.asker_id, kind: 'question_rejected',
+      params: { listing_id: row.listing_id, question_id: qid },
+      deepLink: `/listing/${row.listing_id as string}`,
+      dedupeKey: `question_moderation:${qid}:rejected:${now}`,
+    });
+  }
   return jsonNoStore({ id: qid, moderation_state: approve ? 'approved' : 'rejected' });
 }
 
@@ -2700,7 +2795,7 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
       status = body.status;
     }
     const row: unknown = await ctx.db.prepare(
-      'SELECT id, country_code, status FROM reports WHERE id = ?',
+      'SELECT id, country_code, status, reporter_id, target_type, target_id FROM reports WHERE id = ?',
     ).bind(rid).first();
     if (!isPlainObj(row) || row.id !== rid ||
         row.country_code !== ctx.country ||
@@ -2721,6 +2816,16 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
     ).bind(status, resolved ? ctx.actor.user.id : null, resolved ? now : null, rid, ctx.country).run();
     await audit(ctx, `admin.reports.${action}`, 'report', rid,
       str(body.reason, 500) ?? `admin.reports.${action}`, { from: row.status, to: status });
+    if (resolved && changesOf(res) > 0) {
+      await notifyDecision(ctx, {
+        userId: row.reporter_id, kind: 'report_resolved',
+        params: { report_id: rid, status },
+        deepLink: row.target_type === 'listing' &&
+          cleanId(row.target_id) !== null
+          ? `/listing/${row.target_id as string}` : '/notifications',
+        dedupeKey: `report_resolved:${rid}:${now}`,
+      });
+    }
     return jsonNoStore({
       id: rid, status, updated: changesOf(res), already_closed: false,
     });
@@ -3169,6 +3274,14 @@ async function appealDecide(
     ).bind(now, appeal.user_id, ctx.country).run();
   }
   await audit(ctx, `admin.${kind}_appeals.decide`, 'admin_appeal', appealId, reason, { status });
+  await notifyDecision(ctx, {
+    userId: appeal.user_id,
+    kind: status === 'approved' ? 'appeal_approved' : 'appeal_rejected',
+    params: { appeal_id: appealId, appeal_kind: kind,
+      ...(appeal.listing_id ? { listing_id: appeal.listing_id } : {}) },
+    deepLink: appeal.listing_id ? '/my-listings' : '/profile',
+    dedupeKey: `appeal_decision:${appealId}:${status}`,
+  });
   return jsonNoStore({ id: appealId, kind, status });
 }
 

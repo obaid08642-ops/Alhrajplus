@@ -1,8 +1,10 @@
 const LISTING_TYPES = new Set([
   "listing_approved", "listing_rejected", "price_drop", "listing_offer",
   "listing_offer_update", "auction", "auction_outbid", "comment",
-  "comment_reply", "listing_expired", "listing_sold", "new_listing",
-  "moderation_flagged", "ai_moderation_flagged",
+  "comment_reply", "listing_expired", "listing_expiring", "listing_sold",
+  "new_listing", "moderation_flagged", "ai_moderation_flagged",
+  "seller_offer_update", "listing_question", "question_answered",
+  "question_rejected", "listing_comment", "comment_rejected",
 ]);
 
 import { SITE_URL, OWN_HOSTS } from "./siteConfig";
@@ -178,7 +180,7 @@ export function notificationUrl(notification) {
     readGuarded(data, "q"),
   );
 
-  if (["new_message", "chat_message", "message", "chat", "incoming_call", "voice_call"].includes(type)) {
+  if (["new_message", "chat_message", "message", "chat", "incoming_call", "voice_call", "missed_call"].includes(type)) {
     const params = new URLSearchParams();
     if (senderId) params.set("to", senderId);
     if (listingId) params.set("listing", listingId);
@@ -196,7 +198,7 @@ export function notificationUrl(notification) {
   }
   if (type === "auction" && listingId) return `/auctions?openBidFor=${encodeURIComponent(listingId)}`;
   if (LISTING_TYPES.has(type) && listingId) {
-    const isComment = type === "comment" || type === "comment_reply";
+    const isComment = ["comment", "comment_reply", "listing_comment"].includes(type);
     const commentQuery = isComment && commentId ? `?focus=comments&comment=${encodeURIComponent(commentId)}` : "";
     return `/listing/${encodeURIComponent(listingId)}${commentQuery}${isComment ? "#comments" : ""}`;
   }
@@ -204,10 +206,20 @@ export function notificationUrl(notification) {
        "seriousness_appeal", "licence"].includes(type)) {
     return "/trust";
   }
-  if (["bundle_offer", "reservation", "rental_request",
-       "vacation"].includes(type)) {
+  if (["bundle_offer", "bundle_update", "reservation",
+       "reservation_update", "rental_request", "rental_update",
+       "vacation", "viewing", "viewing_stake", "delivery_pin",
+       "delivery_confirmed", "blind_rating_submitted",
+       "blind_rating_revealed", "deal_receipt",
+       "inspection_checklist", "buy_request_response"].includes(type)) {
     return "/adjacent";
   }
+  if (["appeal_approved", "appeal_rejected",
+       "verification_approved", "verification_rejected",
+       "coins_granted", "account_unbanned"].includes(type)) {
+    return "/profile";
+  }
+  if (type === "listing_removed") return "/my-listings";
   if (type === "admin_broadcast" && explicit) return explicit;
   return "/notifications";
 }
