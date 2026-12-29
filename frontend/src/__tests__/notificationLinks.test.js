@@ -8,6 +8,14 @@ describe("notificationUrl", () => {
     [{ type: "search_alert", data: { query: "iphone" } }, "/search?q=iphone"],
     [{ type: "story", data: { url: "/reels" } }, "/reels"],
     [{ type: "listing_approved", data: { payload: { url: "https://shaary.net/listing/l3" } } }, "/listing/l3"],
+    [{ kind: "missed_call", params: { conversation_id: "c1" } }, "/chat?convo=c1"],
+    [{ kind: "listing_question", params: { listing_id: "l4" } }, "/listing/l4"],
+    [{ kind: "listing_comment", params: { listing_id: "l5" } }, "/listing/l5#comments"],
+    [{ kind: "listing_removed", params: { listing_id: "l6" } }, "/my-listings"],
+    [{ kind: "appeal_approved" }, "/profile"],
+    [{ kind: "coins_granted" }, "/profile"],
+    [{ kind: "bundle_update" }, "/adjacent"],
+    [{ kind: "rental_update" }, "/adjacent"],
   ])("maps %o to %s", (notification, expected) => {
     expect(notificationUrl(notification)).toBe(expected);
   });

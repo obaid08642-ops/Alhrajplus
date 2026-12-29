@@ -76,6 +76,31 @@ function metaChanges(result: unknown): number | null {
   if (!isRow(result) || !isRow(result.meta)) return null;
   return cleanInt(result.meta.changes, 0, 1000000000) ? result.meta.changes : null;
 }
+// Silent-engagement hook (2026-12-29): a question/comment/answer
+// used to land with no signal to the other party — the seller only
+// saw a question by reopening the listing, the asker never learned
+// the seller answered. Route through Phase 6 notifyUser (inbox +
+// push, prefs/mutes honored; from_user_id/listing_id params make
+// user/listing mutes work). Best-effort, never fails the write,
+// never notifies the actor about their own action.
+async function notifyEngagement(
+  env: Env, actor: Actor,
+  input: { userId: unknown; kind: string; listingId: string;
+    dedupeKey: string; extra?: Record<string, unknown> },
+): Promise<void> {
+  try {
+    if (!cleanId(input.userId) || input.userId === actor.user.id) return;
+    const { notifyUser } = await import('./phase6-notifications.ts');
+    await notifyUser(env, actor.db, {
+      userId: input.userId, country: actor.user.country_code,
+      kind: input.kind, category: 'transactional',
+      params: { listing_id: input.listingId,
+        from_user_id: actor.user.id, ...(input.extra ?? {}) },
+      deepLink: `/listing/${input.listingId}`,
+      dedupeKey: input.dedupeKey,
+    });
+  } catch { /* best-effort; main write already landed */ }
+}
 function internalError(): Response {
   return errorJson(500, 'internal_error', 'internal_error');
 }
@@ -754,17 +779,19 @@ async function createComment(
     if (!row || row.listing_id !== listingId) return internalError();
     return jsonNoStore({ ...publicComment(row), deduped: true });
   }
+  let parentAuthorId: string | null = null;
   if (value.parent_id !== null) {
     const parent = await actor.db
       .prepare(
-        'SELECT id FROM listing_comments WHERE id = ? AND listing_id = ? AND country_code = ? ' +
+        'SELECT id, author_id FROM listing_comments WHERE id = ? AND listing_id = ? AND country_code = ? ' +
           "AND status = 'visible' AND moderation_state = 'approved' AND deleted_at IS NULL",
       )
       .bind(value.parent_id, listingId, actor.user.country_code)
-      .first<{ id: string }>();
+      .first<{ id: string; author_id: string }>();
     if (!parent || !isRow(parent) || parent.id !== value.parent_id) {
       return errorJson(400, 'parent_invalid', 'parent_invalid');
     }
+    parentAuthorId = cleanId(parent.author_id) ? parent.author_id : null;
   }
   const now = Date.now();
   const id = crypto.randomUUID();
@@ -789,6 +816,17 @@ async function createComment(
   }
   const row = await loadComment(actor.db, id, actor.user.country_code);
   if (!row || row.listing_id !== listingId) return internalError();
+  // Pending-moderation comments notify nobody yet; the moderator
+  // approve path below sends the same notice on release.
+  if (value.moderation_state === 'approved') {
+    const isReply = value.parent_id !== null && parentAuthorId !== null;
+    await notifyEngagement(env, actor, {
+      userId: isReply ? parentAuthorId : listing.seller_id,
+      kind: isReply ? 'comment_reply' : 'listing_comment',
+      listingId, dedupeKey: `listing_comment:${id}`,
+      extra: { comment_id: id },
+    });
+  }
   return jsonNoStore(publicComment(row), 201);
 }
 
@@ -859,6 +897,34 @@ async function moderateComment(
     .bind(actor.user.id, now, reason, now, commentId, actor.user.country_code)
     .run();
   if (metaChanges(moderated) !== 1) return internalError();
+  if (decision === 'approve' && row.moderation_state === 'pending') {
+    let recipient: unknown = row.seller_id;
+    let kind = 'listing_comment';
+    if (row.parent_id) {
+      const parent = await actor.db.prepare(
+        'SELECT author_id FROM listing_comments WHERE id = ? AND country_code = ?',
+      ).bind(row.parent_id, actor.user.country_code)
+        .first<{ author_id: string }>().catch(() => null);
+      if (parent && cleanId(parent.author_id)) {
+        recipient = parent.author_id; kind = 'comment_reply';
+      }
+    }
+    // from_user_id must be the comment author (mute target), not
+    // the moderator releasing it.
+    await notifyEngagement(env,
+      { ...actor, user: { ...actor.user, id: row.author_id } }, {
+        userId: recipient, kind, listingId: row.listing_id,
+        dedupeKey: `listing_comment:${commentId}`,
+        extra: { comment_id: commentId },
+      });
+  } else if (decision === 'reject' && row.moderation_state !== 'rejected') {
+    await notifyEngagement(env, actor, {
+      userId: row.author_id, kind: 'comment_rejected',
+      listingId: row.listing_id,
+      dedupeKey: `comment_moderation:${commentId}:rejected:${now}`,
+      extra: { comment_id: commentId },
+    });
+  }
   const updated = await loadComment(actor.db, commentId, actor.user.country_code);
   if (!updated) return internalError();
   return jsonNoStore(publicComment(updated));
@@ -1031,6 +1097,13 @@ async function createQuestion(
   }
   const row = await loadQuestion(actor.db, id, actor.user.country_code);
   if (!row || row.listing_id !== listingId) return internalError();
+  if (value.moderation_state === 'approved') {
+    await notifyEngagement(env, actor, {
+      userId: listing.seller_id, kind: 'listing_question',
+      listingId, dedupeKey: `listing_question:${id}`,
+      extra: { question_id: id },
+    });
+  }
   return jsonNoStore(publicQuestion(row), 201);
 }
 
@@ -1069,6 +1142,14 @@ async function questionAction(
       .bind(value.answer, now, now, questionId, actor.user.country_code)
       .run();
     if (metaChanges(answered) !== 1) return internalError();
+    if (!row.answer) {
+      await notifyEngagement(env, actor, {
+        userId: row.asker_id, kind: 'question_answered',
+        listingId: row.listing_id,
+        dedupeKey: `question_answered:${questionId}`,
+        extra: { question_id: questionId },
+      });
+    }
   } else if (action === 'hide' || action === 'unhide') {
     if (!isSeller && !isMod) return errorJson(404, 'question_not_found', 'question_not_found');
     const toggled = await actor.db
@@ -1110,6 +1191,23 @@ async function questionAction(
       .bind(actor.user.id, now, now, questionId, actor.user.country_code)
       .run();
     if (metaChanges(moderated) !== 1) return internalError();
+    if (decision === 'approve' && row.moderation_state !== 'approved') {
+      await notifyEngagement(env,
+        { ...actor, user: { ...actor.user, id: row.asker_id } }, {
+          userId: row.seller_id, kind: 'listing_question',
+          listingId: row.listing_id,
+          dedupeKey: `listing_question:${questionId}`,
+          extra: { question_id: questionId },
+        });
+    } else if (decision === 'reject' &&
+        row.moderation_state !== 'rejected') {
+      await notifyEngagement(env, actor, {
+        userId: row.asker_id, kind: 'question_rejected',
+        listingId: row.listing_id,
+        dedupeKey: `question_moderation:${questionId}:rejected:${now}`,
+        extra: { question_id: questionId },
+      });
+    }
   }
   const updated = await loadQuestion(actor.db, questionId, actor.user.country_code);
   if (!updated) return internalError();
