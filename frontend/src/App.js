@@ -288,6 +288,9 @@ function AppRouter() {
                 <Route key={`${cc}-login`} path={`/${cc}/login`} element={<><NoIndexSEO /><LoginPage /></>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-post`} path={`/${cc}/post`} element={<><NoIndexSEO /><Layout><PostListing /></Layout></>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
                 <Route key={`${cc}-listing`} path={`/${cc}/listing/:id`} element={<Layout><ListingDetail /></Layout>} />
             ))}
             {COUNTRY_ROUTE_CODES.map((cc) => (

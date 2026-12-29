@@ -219,3 +219,40 @@ test("CSP is a host allowlist, not bare https:/wss:", async () => {
     assert.ok(csp.includes(host), host);
   }
 });
+
+test("country-prefixed /{cc}/post is 200 noindex, canonical /post", async () => {
+  for (const cc of ["eg", "sa", "ae", "kw", "qa", "bh", "om"]) {
+    const { res, body } = await get(`/${cc}/post`);
+    assert.equal(res.status, 200, cc);
+    assert.equal(meta(body, "robots"), "noindex, follow", cc);
+    assert.equal(canonical(body), "https://www.shaary.net/post", cc);
+    assert.equal(res.headers.get("x-robots-tag"), "noindex, follow", cc);
+  }
+});
+
+test("fabricated seller/company ids are true 404, real ones stay 200", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url) => {
+      proxiedTo = String(url);
+      return new Response("not found", { status: 404 });
+    };
+    for (const p of ["/seller/does-not-exist", "/company/does-not-exist"]) {
+      const { res, body } = await get(p);
+      assert.equal(res.status, 404, p);
+      assert.equal(meta(body, "robots"), "noindex, follow", p);
+      assert.equal(canonical(body), null, p);
+      assert.ok(body.includes('id="root"'), `${p} shell body for SPA 404 page`);
+    }
+    // API failure must fail open: a real seller page never 404s
+    // because the existence check itself broke.
+    globalThis.fetch = async () => { throw new Error("network down"); };
+    const real = await get("/seller/abc123");
+    assert.equal(real.res.status, 200);
+    assert.equal(canonical(real.body), "https://www.shaary.net/seller/abc123");
+    globalThis.fetch = async () => new Response("boom", { status: 503 });
+    assert.equal((await get("/company/xyz-9")).res.status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

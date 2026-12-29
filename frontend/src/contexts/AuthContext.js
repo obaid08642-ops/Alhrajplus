@@ -269,6 +269,60 @@ export function AuthProvider({ children }) {
         }
         return applyAuthData(data, gen);
     }), []); // eslint-disable-line react-hooks/exhaustive-deps
+    // Telegram one-tap (owner seamless rule): mint a nonce, hand the
+    // t.me deep link to the caller to open, then poll until the bot
+    // Start press approves it — no code is typed anywhere. The
+    // completion response is the exact OTP-verify session shape
+    // (including a possible MFA challenge), applied identically.
+    const loginWithTelegram = useCallback((country, onBotUrl) => runAuth(async (gen) => {
+        const cc = typeof country === "string" && /^[A-Z]{2}$/.test(country)
+            ? country : "EG";
+        const { data } = await api.post("/auth/telegram/start", { country: cc });
+        const nonce = safeGet(data, "nonce");
+        const botUrl = safeGet(data, "bot_url");
+        let parsedBot = null;
+        try { parsedBot = new URL(botUrl); } catch (_) { parsedBot = null; }
+        if (!isRecord(data) || typeof nonce !== "string"
+            || !/^[A-Za-z0-9_-]{32,64}$/.test(nonce)
+            || !parsedBot || parsedBot.protocol !== "https:"
+            || parsedBot.hostname !== "t.me" || parsedBot.username
+            || parsedBot.password) {
+            throw new Error("invalid_telegram_response");
+        }
+        if (typeof onBotUrl === "function") onBotUrl(botUrl);
+        const ttlMs = safeExpiresIn(safeGet(data, "expires_in_seconds")) * 1000;
+        const deadline = Date.now() + ttlMs;
+        for (;;) {
+            if (gen !== genRef.current) throw new Error("telegram_cancelled");
+            await new Promise((resolve) => { setTimeout(resolve, 2500); });
+            let statusData = null;
+            try {
+                const res = await api.post("/auth/telegram/status",
+                    { nonce, platform: "web" });
+                statusData = safeGet(res, "data");
+            } catch (e) {
+                const code = safeGet(safeGet(e, "response"), "status");
+                if (code === 400 || code === 403 || code === 409
+                    || code === 410) throw e;
+                if (Date.now() >= deadline) throw new Error("telegram_expired");
+                continue; // transient poll failure: keep waiting
+            }
+            if (!isRecord(statusData)) throw new Error("invalid_telegram_response");
+            if (safeGet(statusData, "status") === "pending") {
+                if (Date.now() >= deadline) throw new Error("telegram_expired");
+                continue;
+            }
+            const mfaFlag = safeGet(statusData, "mfa_required");
+            if (mfaFlag === true || mfaFlag === 1 || mfaFlag === "true" || mfaFlag === "1") {
+                const id = safeChallengeId(safeGet(statusData, "challenge_id"));
+                if (id === null) throw new Error("invalid_mfa_challenge");
+                const challenge = { id, expiresIn: safeExpiresIn(safeGet(statusData, "expires_in")) };
+                if (gen === genRef.current && mountedRef.current) setChallenge(challenge);
+                return { mfaRequired: true, challenge };
+            }
+            return applyAuthData(statusData, gen);
+        }
+    }), []); // eslint-disable-line react-hooks/exhaustive-deps
     const register = useCallback((payload) => runAuth(async (gen) => {
         const isForm = typeof FormData !== "undefined" && payload instanceof FormData;
         const body = isForm ? payload : (sanitizeRecord(payload) || {});
@@ -321,9 +375,9 @@ export function AuthProvider({ children }) {
     // Memoized value: a fresh object every render re-renders every
     // consumer of the auth context on any provider render.
     const value = useMemo(() => ({
-        user, loading, login, register, requestEmailOtp, verifyEmailOtp, logout, updateUser, refresh: fetchMe,
+        user, loading, login, register, requestEmailOtp, verifyEmailOtp, loginWithTelegram, logout, updateUser, refresh: fetchMe,
         formatApiError, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge,
-    }), [user, loading, login, register, requestEmailOtp, verifyEmailOtp, logout, updateUser, fetchMe,
+    }), [user, loading, login, register, requestEmailOtp, verifyEmailOtp, loginWithTelegram, logout, updateUser, fetchMe,
         mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge]);
 
     return (
@@ -337,6 +391,7 @@ const AUTH_FALLBACK = {
     user: false, loading: false,
     login: async () => false, register: async () => false,
     requestEmailOtp: async () => false, verifyEmailOtp: async () => false,
+    loginWithTelegram: async () => false,
     logout: async () => {}, updateUser: () => {},
     refresh: async () => false, formatApiError,
     mfaChallenge: null, verifyMfa: async () => false,
@@ -349,7 +404,7 @@ export const useAuth = () => {
     const ctx = useContext(AuthCtx);
     try {
         if (!ctx || typeof ctx !== "object" || Array.isArray(ctx)) return AUTH_FALLBACK;
-        const fns = ["login", "register", "requestEmailOtp", "verifyEmailOtp", "logout", "updateUser", "refresh",
+        const fns = ["login", "register", "requestEmailOtp", "verifyEmailOtp", "loginWithTelegram", "logout", "updateUser", "refresh",
             "verifyMfa", "startMfaChallenge", "clearMfaChallenge"];
         const userOk = ctx.user === false || ctx.user === null || isRecord(ctx.user);
         if (userOk && typeof ctx.loading === "boolean"

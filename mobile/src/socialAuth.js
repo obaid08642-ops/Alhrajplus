@@ -3,6 +3,7 @@ import * as Linking from "expo-linking";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { Platform } from "react-native";
 import api, { saveToken, BACKEND_URL } from "./api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { tr } from "./I18nContext";
 import { markOAuthPending, consumeOAuthPending } from "./oauthPending";
 
@@ -174,6 +175,78 @@ export async function signInWithApple() {
         return { access_token: access, refresh_token: refresh };
     }
     return runOAuth("apple");
+}
+
+// Telegram one-tap (owner seamless rule, web parity): mint a nonce,
+// open the bot deep link, poll until the Start press approves —
+// no code typed anywhere. Returns the same shape as the OAuth
+// helpers ({access_token, refresh_token} or an MFA challenge).
+export async function signInWithTelegram() {
+    if (oauthInFlight) {
+        if (oauthInFlight.provider === "telegram") return oauthInFlight.promise;
+        throw new Error(tr("تم إلغاء تسجيل الدخول"));
+    }
+    const promise = signInWithTelegramImpl().finally(() => {
+        if (oauthInFlight && oauthInFlight.promise === promise) oauthInFlight = null;
+    });
+    oauthInFlight = { provider: "telegram", promise };
+    return promise;
+}
+async function signInWithTelegramImpl() {
+    let country = "";
+    try {
+        const stored = await AsyncStorage.getItem("hp_country");
+        if (typeof stored === "string" && /^[A-Z]{2}$/.test(stored)) country = stored;
+    } catch (_) { country = ""; }
+    const { data } = await api.post("/auth/telegram/start",
+        country ? { country } : {});
+    const nonce = data?.nonce;
+    const botUrl = data?.bot_url;
+    let parsedBot = null;
+    try { parsedBot = new URL(botUrl); } catch (_) { parsedBot = null; }
+    if (typeof nonce !== "string" || !/^[A-Za-z0-9_-]{32,64}$/.test(nonce)
+        || !parsedBot || parsedBot.protocol !== "https:"
+        || parsedBot.hostname !== "t.me" || parsedBot.username
+        || parsedBot.password) {
+        throw new Error(tr("تعذر بدء تسجيل الدخول بتيليجرام"));
+    }
+    await Linking.openURL(botUrl);
+    const ttlSeconds = typeof data?.expires_in_seconds === "number"
+        && data.expires_in_seconds > 0
+        ? Math.min(600, Math.max(30, data.expires_in_seconds)) : 300;
+    const deadline = Date.now() + ttlSeconds * 1000;
+    const platform = Platform.OS === "ios" ? "ios" : "android";
+    for (;;) {
+        await new Promise((resolve) => { setTimeout(resolve, 2500); });
+        let statusData = null;
+        try {
+            const res = await api.post("/auth/telegram/status",
+                { nonce, platform });
+            statusData = res?.data;
+        } catch (e) {
+            const code = e?.response?.status;
+            if (code === 400 || code === 403 || code === 409 || code === 410) throw e;
+            if (Date.now() >= deadline) throw new Error(tr("انتهت مهلة تسجيل الدخول بتيليجرام، حاول مرة أخرى"));
+            continue; // transient poll failure: keep waiting
+        }
+        if (!statusData || typeof statusData !== "object") {
+            throw new Error(tr("تعذر بدء تسجيل الدخول بتيليجرام"));
+        }
+        if (statusData.status === "pending") {
+            if (Date.now() >= deadline) throw new Error(tr("انتهت مهلة تسجيل الدخول بتيليجرام، حاول مرة أخرى"));
+            continue;
+        }
+        if (statusData.mfa_required && validShortId(statusData.challenge_id)) {
+            return { mfa_required: true, challenge_id: statusData.challenge_id };
+        }
+        const access = statusData.access_token || statusData.token;
+        const refresh = statusData.refresh_token || null;
+        if (!validToken(access) || (refresh !== null && !validToken(refresh))) {
+            throw new Error(tr("لم نتلق رمز الوصول"));
+        }
+        await saveToken(access, refresh);
+        return { access_token: access, refresh_token: refresh };
+    }
 }
 
 // Convenience: fetch /auth/me after OAuth so callers can update their context.

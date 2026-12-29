@@ -6,7 +6,7 @@ import { useAuth } from "../AuthContext";
 import { theme, shadow } from "../theme";
 import { useThemeMode } from "../ThemeContext";
 import api, { formatApiError } from "../api";
-import { signInWithGoogle, signInWithApple, signInWithX, signInWithSnapchat } from "../socialAuth";
+import { signInWithGoogle, signInWithApple, signInWithX, signInWithSnapchat, signInWithTelegram } from "../socialAuth";
 import { isBiometricAvailable, isBiometricEnabled, enableBiometric, tryBiometricLogin } from "../biometric";
 import { useI18n } from "../I18nContext";
 import { validatePhone, phoneExampleFor } from "../phoneValidator";
@@ -252,7 +252,7 @@ function SocialButtons(props) {
   const [busy, setBusy] = useState(null);
   const busyRef = useRef(false);
   const aliveRef = useRef(true);
-  const [providers, setProviders] = useState({ google: true, apple: true, x: true, snapchat: true });
+  const [providers, setProviders] = useState({ google: true, apple: true, x: true, snapchat: true, telegram: false });
   useEffect(() => {
     aliveRef.current = true;
     let request = null;
@@ -266,6 +266,7 @@ function SocialButtons(props) {
           apple: field(data, "apple") !== false,
           x: field(data, "x") !== false,
           snapchat: field(data, "snapchat") !== false,
+          telegram: field(data, "telegram_otp") === true,
         });
       }).catch(() => {});
     }
@@ -273,7 +274,7 @@ function SocialButtons(props) {
   }, []);
   const run = (provider, fn) => async () => {
     if (busyRef.current) return; // double-tap social guard
-    if (!["google", "apple", "x", "snapchat"].includes(provider) || typeof fn !== "function") return;
+    if (!["google", "apple", "x", "snapchat", "telegram"].includes(provider) || typeof fn !== "function") return;
     busyRef.current = true;
     setBusy(provider);
     try {
@@ -298,9 +299,9 @@ function SocialButtons(props) {
   };
   const isAndroid = platformOSOf() === "android";
   const socialBtn = (provider, label, btnStyle, textStyle, iconText, iconStyle, testID, hidden) => (
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!busy, busy: busy === provider }} onPress={run(provider, provider === "google" ? signInWithGoogle : provider === "apple" ? signInWithApple : provider === "x" ? signInWithX : signInWithSnapchat)} disabled={!!busy || hidden} style={[btnStyle, busy && styles.btnDisabled, hidden && { display: "none" }]} testID={testID}>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!busy, busy: busy === provider }} onPress={run(provider, provider === "google" ? signInWithGoogle : provider === "apple" ? signInWithApple : provider === "x" ? signInWithX : provider === "telegram" ? signInWithTelegram : signInWithSnapchat)} disabled={!!busy || hidden} style={[btnStyle, busy && styles.btnDisabled, hidden && { display: "none" }]} testID={testID}>
       {!!iconText && <Text style={iconStyle}>{iconText}</Text>}
-      <Text style={textStyle}>{busy === provider ? "..." : label}</Text>
+      <Text style={textStyle}>{busy === provider && provider !== "telegram" ? "..." : label}</Text>
     </TouchableOpacity>
   );
   return <View style={{ gap: 8 }}>
@@ -310,6 +311,7 @@ function SocialButtons(props) {
                 {providers.x !== false && socialBtn("x", "X", styles.xBtn, styles.xText, "", styles.xText, "mobile-x-btn", false)}
                 {providers.snapchat !== false && socialBtn("snapchat", "Snapchat", styles.snapBtn, styles.snapText, "", styles.snapText, "mobile-snap-btn", false)}
             </View>
+            {providers.telegram === true && socialBtn("telegram", busy === "telegram" ? t("افتح تيليجرام واضغط بدء…") : t("متابعة بتيليجرام بضغطة واحدة"), styles.telegramBtn, styles.telegramText, "", styles.telegramText, "mobile-telegram-btn", false)}
         </View>;
 }
 export function LoginScreen(props) {
@@ -975,6 +977,17 @@ const styles = StyleSheet.create({
   snapText: {
     color: "#000",
     fontWeight: "900",
+    fontSize: 14
+  },
+  telegramBtn: {
+    backgroundColor: "#229ED9",
+    paddingVertical: 12,
+    borderRadius: safeThemeRadius.md,
+    alignItems: "center"
+  },
+  telegramText: {
+    color: "#fff",
+    fontWeight: "800",
     fontSize: 14
   }
 });
