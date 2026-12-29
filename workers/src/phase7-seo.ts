@@ -1955,7 +1955,16 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     const ids = envStr(env.IOS_UNIVERSAL_LINK_APP_IDS).split(',').map((s) => s.trim())
       .filter((s) => /^[A-Za-z0-9][A-Za-z0-9.-]{2,127}$/.test(s)).slice(0, 10);
-    return json({ applinks: { apps: [], details: ids.map((appID) => ({ appID, paths: ['NOT /city/*/market/*', 'NOT /city/*/model/*', 'NOT /city/*/jobs/*', 'NOT /*/city/*/market/*', 'NOT /*/city/*/model/*', 'NOT /*/city/*/jobs/*', '/listing/*', '/*/listing/*', '/category/*', '/*/category/*', '/city/*', '/*/city/*', '/seller/*', '/*/seller/*', '/company/*', '/*/company/*', '/deals', '/*/deals', '/auctions', '/*/auctions', '/reels', '/*/reels'] })) },
+    // Public-section parity with Android (mobile/app.config.
+    // deeplinks.js SECTIONS + EXACT_SECTIONS): every path claimed
+    // there is claimed here, bare and country-prefixed where the
+    // web canonical has it. The old NOT exclusions for
+    // /city/*/market|model|jobs/* are gone: mobile/src/deepLink.js
+    // parses those intent routes to MarketReport/CategoryListings
+    // (and Android's /city/ prefix always claimed them), so iOS
+    // was the only platform bouncing them to the browser.
+    // Account/auth pages stay unclaimed on both platforms.
+    return json({ applinks: { apps: [], details: ids.map((appID) => ({ appID, paths: ['/listing/*', '/*/listing/*', '/category/*', '/*/category/*', '/city/*', '/*/city/*', '/seller/*', '/*/seller/*', '/company/*', '/*/company/*', '/model/*', '/*/model/*', '/jobs/*', '/*/jobs/*', '/market/*', '/*/market/*', '/deals', '/*/deals', '/auctions', '/reels', '/guides', '/guides/*', '/search', '/map', '/compare', '/trust', '/trust-transparency', '/terms', '/privacy', '/refunds', '/about', '/contact', '/safety', '/verify-email'] })) },
       configured: ids.length > 0 }, 200, publicCacheHeaders(c.country, c.explicit));
   }
   if (path === '/.well-known/assetlinks.json') {

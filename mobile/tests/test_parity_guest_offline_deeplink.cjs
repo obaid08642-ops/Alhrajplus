@@ -44,7 +44,10 @@ const deeplinks = require(path.join(root, "app.config.deeplinks.js"));
 const filters = deeplinks.intentFilters({});
 const prefixes = filters.flatMap((f) => (f.data || []).map((d) => d.pathPrefix));
 for (const p of ["/deals", "/eg/deals", "/auctions", "/guides", "/search",
-  "/verify-email", "/eg/listing/", "/listing/"]) {
+  "/verify-email", "/eg/listing/", "/listing/",
+  // Market-report links (bare + country) open the app, matching the
+  // iOS AASA public set; deepLink.js parses them to MarketReport.
+  "/market/", "/eg/market/", "/model/", "/eg/model/", "/jobs/", "/sa/jobs/"]) {
   assert.ok(prefixes.includes(p), "missing intent prefix " + p);
 }
 // Account/auth pages are not claimed as App Links.

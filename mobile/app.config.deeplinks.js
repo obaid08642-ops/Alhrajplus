@@ -8,7 +8,13 @@
 // (/{cc}/listing/) matching the web canonical, not only /listing/.
 
 const COUNTRIES = ["sa", "ae", "kw", "qa", "bh", "om", "eg"];
-const SECTIONS = ["listing", "category", "city", "seller", "company", "model", "jobs"];
+// "market" joins model/jobs: mobile/src/deepLink.js parses
+// market/city/{city}/{category}, market/{category}/{brand}/{model}
+// and {cc}/market/... to MarketReport, but Android never claimed
+// those prefixes, so shared market-report links opened the browser
+// instead of the app (iOS AASA in workers/src/phase7-seo.ts claims
+// the same public set -- keep the two lists in sync).
+const SECTIONS = ["listing", "category", "city", "seller", "company", "model", "jobs", "market"];
 // Exact public pages the app linking config owns (mobile/App.js).
 // app.json claimed these, but app.config.js overrides intentFilters
 // with this module, so they silently stopped opening the app on
