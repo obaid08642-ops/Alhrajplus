@@ -159,6 +159,9 @@ test('issueSession rejects malformed deps/user/now and sanitizes TTL/labels', as
   assert.equal(typeof r.session.id, 'string');
   assert.equal(r.session.device_label, 'Evil');
   assert.equal(r.session.ip_hash, null);
+  // Issuance response must never carry stored token hashes to clients.
+  assert.equal('token_hash' in r.session, false);
+  assert.equal('refresh_hash' in r.session, false);
 });
 
 test('authenticate fails closed on malformed now/expiry/key', async () => {
