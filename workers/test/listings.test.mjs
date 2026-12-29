@@ -783,3 +783,39 @@ test('search expansion wiring: DB synonym row widens browse, foreign row does no
   r = await browseIds(env, `q=${q}`);
   assert.deepEqual(r.ids, ['syn-1']);
 });
+
+test('mine exposes appeal_status + rejection fields for AppealBlock (web/mobile)', async () => {
+  const db = makeDb();
+  // listing_appeals lives in 0019; this suite's base DB stops at 0011,
+  // which also proves mine degrades to appeal_status=null without it.
+  seedListing(db, { id: 'eg-rej', title: 'إعلان مرفوض', status: 'rejected' });
+  seedListing(db, { id: 'eg-act', title: 'إعلان نشط' });
+  const now = Date.now();
+  db.prepare("UPDATE listings SET moderation_reason = 'duplicate_listing', moderated_at = ? WHERE id = 'eg-rej'")
+    .run(now - 1000);
+  const env = await envWith(db);
+  let res = await handleRequest(req('/api/listings/me/mine', {
+    headers: await auth('u-eg', 'EG'),
+  }), env);
+  let body = await res.json();
+  let rej = body.items.find((i) => i.id === 'eg-rej');
+  assert.equal(rej.appeal_status, null);
+  assert.equal(rej.rejection_reason_code, 'duplicate_listing');
+  assert.equal(rej.rejection_reason_note, null);
+  assert.ok(rej.rejected_at);
+  const act = body.items.find((i) => i.id === 'eg-act');
+  assert.equal(act.appeal_status, null);
+  assert.equal(act.rejection_reason_code, null);
+  assert.equal(act.rejected_at, null);
+  // With 0019 applied + a rejected appeal, latest status wins.
+  db.exec(readFileSync(new URL('../migrations/0019_phase5_trust.sql', import.meta.url), 'utf8'));
+  db.prepare('INSERT INTO listing_appeals (id,country_code,listing_id,user_id,reason,status,decided_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run('ap-1', 'EG', 'eg-rej', 'u-eg', 'شرح الاستئناف', 'rejected', now, now - 500, now);
+  res = await handleRequest(req('/api/listings/me/mine', {
+    headers: await auth('u-eg', 'EG'),
+  }), env);
+  body = await res.json();
+  rej = body.items.find((i) => i.id === 'eg-rej');
+  assert.equal(rej.appeal_status, 'rejected');
+  assert.ok(rej.appeal_decided_at);
+});

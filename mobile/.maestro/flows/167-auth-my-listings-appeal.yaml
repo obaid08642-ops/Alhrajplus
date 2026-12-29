@@ -1,0 +1,37 @@
+appId: com.harajplus.app
+---
+# My-listings rejection appeal (auth, STAGING disposable seller only):
+# seed: seller owns one REJECTED listing (admin reject w/ reason) with no
+# appeal yet. AppealBlockMobile (OtherScreens MyListings) must show
+# appeal-open-<id>; submit >=10 chars -> appeal-status-<id> pending text
+# (backend POST /api/listings/{id}/appeal, mine now returns appeal_status).
+# Listing id is seed-specific, so selectors use text + regex id pattern
+# via optional asserts; do not invent fixed ids. Env: E2E_EMAIL/
+# E2E_PASSWORD via subflows/login.yaml. Real write: staging only.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: shaary://my-listings
+- waitForAnimationToEnd
+- assertVisible:
+    id: "my-listings-screen"
+- scrollUntilVisible:
+    element:
+      text: ".*استئناف قرار الرفض.*"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    text: ".*استئناف قرار الرفض.*"
+- waitForAnimationToEnd
+- tapOn:
+    text: ".*اشرح لماذا يجب إعادة مراجعة إعلانك.*"
+    optional: true
+- inputText: "هذا الإعلان سليم وأطلب إعادة مراجعته من فضلكم"
+- hideKeyboard
+- tapOn:
+    text: ".*إرسال الاستئناف.*"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: ".*الاستئناف قيد المراجعة.*"
+    timeout: 30000
+- takeScreenshot: my-listings-appeal-pending

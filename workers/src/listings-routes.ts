@@ -3517,16 +3517,58 @@ async function myListings(request: Request, env: Env, url: URL): Promise<Respons
     .filter((row) => listingRowSane(row) && row.country_code === country);
   const page = scoped.slice(0, limit);
   const last = page[page.length - 1];
+  // Latest listing appeal per row (web/mobile AppealBlock contract:
+  // appeal_status pending/approved/rejected). Optional table in old
+  // DBs: absent table degrades to null, never breaks my-listings.
+  const appealByListing = new Map<string, { status: string; decided_at: number | null }>();
+  if (page.length > 0) {
+    try {
+      const marks = page.map(() => '?').join(',');
+      const { results: appealRows } = await actor.db.prepare(
+        'SELECT listing_id, status, decided_at, created_at FROM listing_appeals ' +
+        `WHERE user_id = ? AND country_code = ? AND listing_id IN (${marks}) ` +
+        'ORDER BY created_at DESC, id DESC',
+      ).bind(actor.user.id, country, ...page.map((r) => r.id))
+        .all<{ listing_id: string; status: string; decided_at: number | null }>();
+      for (const a of appealRows ?? []) {
+        if (a && typeof a.listing_id === 'string' &&
+            ['pending', 'approved', 'rejected'].includes(a.status) &&
+            !appealByListing.has(a.listing_id)) {
+          appealByListing.set(a.listing_id, {
+            status: a.status,
+            decided_at: typeof a.decided_at === 'number' ? a.decided_at : null,
+          });
+        }
+      }
+    } catch { /* listing_appeals not migrated yet */ }
+  }
+  const REJECTION_CODES = new Set([
+    'prohibited_content', 'stolen_or_counterfeit', 'fraud_suspected',
+    'misleading_info', 'duplicate_listing', 'wrong_category',
+    'missing_required_info', 'contact_info_in_listing',
+    'price_manipulation', 'license_missing', 'spam', 'other',
+  ]);
   return jsonNoStore({
     items: page.flatMap((row) => {
       try {
+        const reason = typeof row.moderation_reason === 'string'
+          && row.moderation_reason.length <= 500
+          ? row.moderation_reason : null;
+        const appeal = appealByListing.get(row.id) ?? null;
+        const rejected = row.status === 'rejected' || row.status === 'hidden';
         return [{
           ...(publicListing(row) as unknown as Record<string, unknown>),
-          moderation_reason: typeof row.moderation_reason === 'string'
-            && row.moderation_reason.length <= 500
-            ? row.moderation_reason : null,
+          moderation_reason: reason,
           moderated_at: isoOrNull(
             typeof row.moderated_at === 'number' ? row.moderated_at : null),
+          rejection_reason_code: rejected && reason !== null &&
+            REJECTION_CODES.has(reason) ? reason : null,
+          rejection_reason_note: rejected && reason !== null &&
+            !REJECTION_CODES.has(reason) ? reason : null,
+          rejected_at: rejected ? isoOrNull(
+            typeof row.moderated_at === 'number' ? row.moderated_at : null) : null,
+          appeal_status: appeal?.status ?? null,
+          appeal_decided_at: isoOrNull(appeal?.decided_at ?? null),
         }];
       } catch { return []; }
     }),

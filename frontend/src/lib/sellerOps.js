@@ -64,7 +64,8 @@ export const APPEAL_DENY_CODES = Object.keys(APPEAL_DENY_LABELS);
 export const APPEAL_STATUS_LABELS = {
     pending: "الاستئناف قيد المراجعة", // i18n-data: tr() key
     approved: "قُبل الاستئناف — الإعلان قيد إعادة المراجعة", // i18n-data: tr() key
-    denied: "رُفض الاستئناف", // i18n-data: tr() key
+    denied: "رُفض الاستئناف",
+    rejected: "رُفض الاستئناف", // backend listing_appeals status (0019); same i18n key as denied // i18n-data: tr() key
     superseded: "استئناف تجاوزه قرار أحدث", // i18n-data: tr() key
 };
 
