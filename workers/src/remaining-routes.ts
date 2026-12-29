@@ -730,6 +730,7 @@ async function cronScheduledRenews(request: Request, env: Env): Promise<Response
       "WHERE country_code = ? AND status = 'scheduled' AND run_at <= ? " +
       'ORDER BY run_at ASC LIMIT 200',
     ).bind(country, now).all<Row>().catch(() => null);
+    const renewedRows: Array<{ id: string; slug?: unknown }> = [];
     for (const job of rowsOf(res)) {
       due += 1;
       const jobId = cleanId(job.id);
@@ -738,7 +739,7 @@ async function cronScheduledRenews(request: Request, env: Env): Promise<Response
       if (!jobId || !listingId || !userId) { failed += 1; continue; }
       try {
         const listing: unknown = await db.prepare(
-          'SELECT id, status FROM listings WHERE id = ? AND seller_id = ? ' +
+          'SELECT id, slug, status FROM listings WHERE id = ? AND seller_id = ? ' +
           'AND country_code = ? AND deleted_at IS NULL',
         ).bind(listingId, userId, country).first<Row>();
         const status = isRow(listing) ? listing.status : null;
@@ -762,6 +763,10 @@ async function cronScheduledRenews(request: Request, env: Env): Promise<Response
           "WHERE id = ? AND status = 'scheduled'",
         ).bind(now, jobId).run();
         done += 1;
+        if (status !== 'active') {
+          renewedRows.push({ id: listingId,
+            slug: isRow(listing) ? listing.slug : null });
+        }
       } catch {
         failed += 1;
         await db.prepare(
@@ -769,6 +774,15 @@ async function cronScheduledRenews(request: Request, env: Env): Promise<Response
           "WHERE id = ? AND status = 'scheduled'",
         ).bind('renew_failed', now, jobId).run().catch(() => null);
       }
+    }
+    // Scheduled renew returned listings to public view: one
+    // IndexNow bulk ping per country (fail-open).
+    if (renewedRows.length) {
+      try {
+        const { submitListingsIndexNowBulk } =
+          await import('./phase7-seo.ts');
+        await submitListingsIndexNowBulk(env, db, country, renewedRows);
+      } catch { /* queued rows/drain remain the fallback */ }
     }
   }
   return jsonNoStore({ due, done, failed, ran_at: now });

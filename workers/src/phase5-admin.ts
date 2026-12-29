@@ -31,6 +31,28 @@ const OWNED_META = new Set([
 ]);
 
 const DAY = 86_400_000;
+
+// IndexNow bulk hook for admin mass visibility transitions (bulk
+// delete, demo delete, integrity expire/restore): ping canonical
+// URLs so Bing/Yandex recrawl removals/returns. Fail-open: never
+// fails the admin operation itself.
+async function indexNowBulkHook(
+  env: Env, db: D1Database, country: string,
+  rows: Array<{ slug?: unknown; id?: unknown }>,
+): Promise<void> {
+  if (!rows.length) return;
+  try {
+    const { submitListingsIndexNowBulk } = await import('./phase7-seo.ts');
+    await submitListingsIndexNowBulk(env, db, country, rows);
+  } catch { /* queued rows/drain remain the fallback */ }
+}
+// A listing was public (worth a removal ping) if it ever published or
+// sits in a once-public status; draft/pending/rejected never indexed.
+function wasPublicListing(row: Row): boolean {
+  return (typeof row.published_at === 'number' && row.published_at > 0) ||
+    ['active', 'paused', 'sold', 'expired', 'hidden']
+      .includes(String(row.status));
+}
 type Row = Record<string, unknown>;
 
 interface Ctx {
@@ -2537,13 +2559,13 @@ async function listingsBulkDelete(ctx: Ctx, request: Request, url: URL): Promise
     typeof countRow.n === 'number' && Number.isFinite(countRow.n)
     ? Math.max(0, Math.trunc(countRow.n)) : 0;
   const found = await ctx.db.prepare(
-    `SELECT id FROM listings WHERE ${where} ` +
+    `SELECT id, slug, status, published_at FROM listings WHERE ${where} ` +
     'ORDER BY created_at ASC, id ASC LIMIT 500',
-  ).bind(...binds).all<{ id: string }>();
-  const pageIds = safeRows(found?.results)
-    .map((row) => row.id)
-    .filter((id): id is string => typeof id === 'string' &&
-      cleanId(id) !== null);
+  ).bind(...binds).all<Row>();
+  const pageRows = safeRows(found?.results)
+    .filter((row) => typeof row.id === 'string' &&
+      cleanId(row.id) !== null);
+  const pageIds = pageRows.map((row) => row.id as string);
   if (dryRun) {
     return jsonNoStore({
       dry_run: true, matched, ids: pageIds,
@@ -2552,15 +2574,20 @@ async function listingsBulkDelete(ctx: Ctx, request: Request, url: URL): Promise
   }
   const now = Date.now();
   let deleted = 0;
-  for (const id of pageIds) {
+  const deletedPublic: Row[] = [];
+  for (const row of pageRows) {
     const res = await ctx.db.prepare(
       "UPDATE listings SET status = 'deleted', deleted_at = ?, " +
       'version = version + 1, updated_at = ? ' +
       'WHERE id = ? AND country_code = ? AND deleted_at IS NULL ' +
       'AND seller_id <> ?',
-    ).bind(now, now, id, ctx.country, ctx.actor.user.id).run();
-    deleted += changesOf(res);
+    ).bind(now, now, row.id, ctx.country, ctx.actor.user.id).run();
+    if (changesOf(res) > 0) {
+      deleted += changesOf(res);
+      if (wasPublicListing(row)) deletedPublic.push(row);
+    }
   }
+  await indexNowBulkHook(ctx.env, ctx.db, ctx.country, deletedPublic);
   await audit(ctx, 'admin.listings.bulk_delete', 'listing', null,
     str(body.reason, 500) ?? 'admin.listings.bulk_delete',
     { requested: ids.length, matched, deleted,
@@ -2581,11 +2608,18 @@ async function demoListingsDelete(ctx: Ctx, request: Request, url: URL): Promise
   const confirm = url.searchParams.get('confirm') === 'true' || body.confirm === true;
   if (!confirm) return bad('confirm_required');
   const now = Date.now();
+  const demoPublic = safeRows((await ctx.db.prepare(
+    'SELECT id, slug FROM listings WHERE country_code = ? ' +
+    "AND is_demo = 1 AND deleted_at IS NULL AND status = 'active' LIMIT 500",
+  ).bind(ctx.country).all<Row>())?.results);
   const res = await ctx.db.prepare(
     "UPDATE listings SET status = 'deleted', deleted_at = ?, version = version + 1, updated_at = ? " +
     'WHERE country_code = ? AND is_demo = 1 AND deleted_at IS NULL',
   ).bind(now, now, ctx.country).run();
   const deleted = changesOf(res);
+  if (deleted > 0) {
+    await indexNowBulkHook(ctx.env, ctx.db, ctx.country, demoPublic);
+  }
   await audit(ctx, 'admin.demo_listings.delete', 'listing', null,
     str(body.reason, 500) ?? 'admin.demo_listings.delete', { deleted });
   return jsonNoStore({ deleted, country: ctx.country });
@@ -3311,6 +3345,7 @@ async function integrityRoute(ctx: Ctx, request: Request, url: URL, kind: 'fix' 
     if (!isPlainObj(prev)) return internalError();
     rollbackOf = runId;
     let restored = 0;
+    const restoredRows: Array<{ id: unknown }> = [];
     const expiredIds = Array.isArray(prev.expired_ids) ? prev.expired_ids : [];
     for (const id of expiredIds.slice(0, 500)) {
       if (cleanId(id) === null) continue;
@@ -3318,23 +3353,30 @@ async function integrityRoute(ctx: Ctx, request: Request, url: URL, kind: 'fix' 
         "UPDATE listings SET status = 'active', version = version + 1, updated_at = ? " +
         "WHERE id = ? AND country_code = ? AND status = 'expired'",
       ).bind(now, id, ctx.country).run();
-      restored += changesOf(res);
+      if (changesOf(res) > 0) {
+        restored += changesOf(res);
+        restoredRows.push({ id });
+      }
     }
     applied.restored_listings = restored;
+    await indexNowBulkHook(ctx.env, ctx.db, ctx.country, restoredRows);
   } else if (!dryRun) {
     // Safe, reversible fixes only. Nothing is deleted here.
     const { results: expired } = await ctx.db.prepare(
-      "SELECT id FROM listings WHERE country_code = ? AND status = 'active' AND expires_at IS NOT NULL AND expires_at <= ? LIMIT 500",
+      "SELECT id, slug FROM listings WHERE country_code = ? AND status = 'active' AND expires_at IS NOT NULL AND expires_at <= ? LIMIT 500",
     ).bind(ctx.country, now).all<Row>();
-    const expiredIds = safeRows(expired)
-      .map((r) => r.id as string)
-      .filter((id) => cleanId(id) !== null);
-    for (const id of expiredIds) {
-      await ctx.db.prepare(
+    const expiredRows = safeRows(expired)
+      .filter((r) => cleanId(r.id) !== null);
+    const expiredIds = expiredRows.map((r) => r.id as string);
+    const flippedRows: Row[] = [];
+    for (const row of expiredRows) {
+      const res = await ctx.db.prepare(
         "UPDATE listings SET status = 'expired', version = version + 1, updated_at = ? WHERE id = ? AND country_code = ? AND status = 'active'",
-      ).bind(now, id, ctx.country).run();
+      ).bind(now, row.id, ctx.country).run();
+      if (changesOf(res) > 0) flippedRows.push(row);
     }
     applied.expired_ids = expiredIds;
+    await indexNowBulkHook(ctx.env, ctx.db, ctx.country, flippedRows);
     const boostRes = await ctx.db.prepare(
       'UPDATE listings SET boosted_until = NULL, updated_at = ? WHERE country_code = ? AND boosted_until IS NOT NULL AND boosted_until <= ?',
     ).bind(now, ctx.country, now).run();
