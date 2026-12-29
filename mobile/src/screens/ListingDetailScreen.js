@@ -858,6 +858,9 @@ export default function ListingDetailScreen({
                         <Phone size={14} color={palette.primary} />
                         <Text style={styles.moreBtnText}>{numberShown && _normalizedPhone ? _normalizedPhone : t("إظهار الرقم")}</Text>
                     </TouchableOpacity>}
+                {!isOwner && numberShown && _normalizedPhone && <View testID="mobile-payment-safety-warning" style={{ borderWidth: 1, borderColor: "#f59e0b", backgroundColor: "#fffbeb", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, marginTop: 8 }}>
+                        <Text style={{ color: "#92400e", fontSize: 12, lineHeight: 18, fontWeight: "700" }}>{t("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</Text>
+                    </View>}
                 {moreOpen && <View style={styles.moreRow}>
                         <TouchableOpacity onPress={shareAd} style={styles.moreBtn} testID="mobile-share-btn" accessibilityRole="button">
                             <Share2 size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("مشاركة الإعلان")}</Text>

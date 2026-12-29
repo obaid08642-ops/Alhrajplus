@@ -710,6 +710,9 @@ export default function ListingDetail() {
                                 <Eye className="w-3.5 h-3.5" /> {tr("إظهار رقم الجوال")}
                             </button>
                         )}
+                        {showPhone === true && phone && !isOwner && (
+                            <p data-testid={variant === "desktop" ? "payment-safety-warning" : "payment-safety-warning-mobile"} role="note" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] leading-5 font-bold font-arabic text-amber-900">{tr("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</p>
+                        )}
                         <button type="button" data-testid={variant === "desktop" ? "whatsapp-link" : "whatsapp-link-mobile"} onClick={whatsappSeller} disabled={revealBusy === true} className="w-full bg-[#25D366] text-white rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic hover:opacity-90 disabled:opacity-60">
                             <MessageCircle className="w-4 h-4" /> {t("whatsapp")}
                         </button>

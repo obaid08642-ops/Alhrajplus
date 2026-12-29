@@ -678,6 +678,114 @@ async function browseListings(
   }
   const q = url.searchParams.get('q') ?? '';
   if (q.length > 200) return errorJson(400, 'q_too_long', 'q_too_long');
+  // Legacy client filter contract (web SearchAndMap + mobile
+  // SearchScreen have always sent these; browse silently ignored
+  // every one, so category/trust/photo filters returned the whole
+  // country). All are country-fenced below and folded into the
+  // cursor signature. Unknown category/subcategory/location slugs
+  // match nothing (exact empty), never the unfiltered country.
+  const boolParam = (name: string): boolean | 'invalid' => {
+    const raw = url.searchParams.get(name);
+    if (raw === null || raw === '' || raw === 'false' || raw === '0') return false;
+    if (raw === 'true' || raw === '1') return true;
+    return 'invalid';
+  };
+  const verifiedOnly = boolParam('verified_only');
+  const hasRealPrice = boolParam('has_real_price');
+  const photoOnly = boolParam('photo_only');
+  const hasVideo = boolParam('has_video');
+  const minTrustRaw = url.searchParams.get('min_trust') ?? '';
+  const sellerTypeRaw = url.searchParams.get('seller_type') ?? '';
+  const daysRaw = url.searchParams.get('days');
+  const days = daysRaw === null || daysRaw === '' ? null
+    : parseNonNegativeInt(daysRaw);
+  const minRatingRaw = url.searchParams.get('min_rating');
+  const minRating = minRatingRaw === null || minRatingRaw === '' ? null
+    : Number(minRatingRaw);
+  if (verifiedOnly === 'invalid' || hasRealPrice === 'invalid' ||
+      photoOnly === 'invalid' || hasVideo === 'invalid' ||
+      (minTrustRaw !== '' && !['contact_verified', 'established', 'trusted']
+        .includes(minTrustRaw)) ||
+      (sellerTypeRaw !== '' && !['individual', 'trader']
+        .includes(sellerTypeRaw)) ||
+      (daysRaw !== null && daysRaw !== '' &&
+        (days === null || days < 1 || days > 365)) ||
+      (minRating !== null &&
+        (!Number.isFinite(minRating) || minRating < 1 || minRating > 5))) {
+    return errorJson(400, 'filter_invalid', 'filter_invalid');
+  }
+  const slugParam = (name: string): string | null | 'invalid' => {
+    const raw = url.searchParams.get(name);
+    if (raw === null || raw === '') return null;
+    return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(raw) ? raw : 'invalid';
+  };
+  const categorySlug = slugParam('category');
+  const subcategorySlug = slugParam('subcategory');
+  const locationRaw = url.searchParams.get('location_id');
+  const locationId = locationRaw ? cleanId(locationRaw) : null;
+  if (categorySlug === 'invalid' || subcategorySlug === 'invalid' ||
+      (locationRaw && locationId === null)) {
+    return errorJson(400, 'filter_invalid', 'filter_invalid');
+  }
+  // cf[key]=a,b and cf[key][min|max]=n over attrs_json (flat custom
+  // fields). Keys are regex-fenced before interpolation; every value
+  // is bound. Bounded count/length so a filter flood cannot turn
+  // browse into an unbounded json_extract scan.
+  const cfFilters: { key: string; values?: string[]; min?: number; max?: number }[] = [];
+  {
+    const byKey = new Map<string, { key: string; values?: string[]; min?: number; max?: number }>();
+    let seen = 0;
+    for (const [rawKey, rawValue] of url.searchParams.entries()) {
+      const m = /^cf\[([a-z0-9_]{1,64})\](?:\[(min|max)\])?$/.exec(rawKey);
+      if (!m) continue;
+      if (++seen > 24 || rawValue.length > 500) {
+        return errorJson(400, 'filter_invalid', 'filter_invalid');
+      }
+      const entry = byKey.get(m[1]!) ?? { key: m[1]! };
+      if (m[2]) {
+        const n = Number(rawValue);
+        if (!Number.isFinite(n)) {
+          return errorJson(400, 'filter_invalid', 'filter_invalid');
+        }
+        entry[m[2] as 'min' | 'max'] = n;
+      } else {
+        const values = rawValue.split(',').map((v) => v.trim())
+          .filter((v) => v !== '' && v.length <= 100).slice(0, 20);
+        if (!values.length) {
+          return errorJson(400, 'filter_invalid', 'filter_invalid');
+        }
+        entry.values = values;
+      }
+      byKey.set(m[1]!, entry);
+    }
+    cfFilters.push(...byKey.values());
+  }
+  const resolveSlug = async (slug: string | null): Promise<string | null> => {
+    if (slug === null) return null;
+    try {
+      const row = await db.prepare(
+        'SELECT id FROM categories WHERE country_code = ? AND slug = ? LIMIT 1',
+      ).bind(country, slug).first<{ id: string }>();
+      return row && cleanId(row.id) !== null ? row.id : '';
+    } catch { return ''; }
+  };
+  const legacyCategoryId = await resolveSlug(categorySlug);
+  const legacySubcategoryId = await resolveSlug(subcategorySlug);
+  let locationOk = true;
+  if (locationId !== null) {
+    try {
+      const row = await db.prepare(
+        'SELECT id FROM locations WHERE id = ? AND country_code = ? LIMIT 1',
+      ).bind(locationId, country).first<{ id: string }>();
+      locationOk = !!row;
+    } catch { locationOk = false; }
+  }
+  const trustSig = [
+    verifiedOnly === true, hasRealPrice === true, photoOnly === true,
+    hasVideo === true, minTrustRaw, sellerTypeRaw, days, minRating,
+    legacyCategoryId, legacySubcategoryId, locationId,
+    cfFilters.map((f) => [f.key, f.values ?? null, f.min ?? null, f.max ?? null]),
+  ];
   const ftsRaw: unknown = q.trim() === '' ? null
     : expandedFtsQuery(q, { country, synonyms: await loadSynonymMap(db, country) });
   if (ftsRaw !== null && (typeof ftsRaw !== 'string' || ftsRaw.length > 8192)) {
@@ -707,7 +815,7 @@ async function browseListings(
     cleanId(viewer.user.id) !== null ? viewer.user.id : null;
   const sigRaw: unknown = filterSignature([
     categoryId, cityId, districtId, regionId, minPrice, maxPrice, normalizeArabic(q), hideForViewer,
-    sort, lat, lng,
+    sort, lat, lng, JSON.stringify(trustSig),
   ]);
   if (typeof sigRaw !== 'string' || sigRaw.length > 128) return internalError();
   const sig = sigRaw;
@@ -807,6 +915,100 @@ async function browseListings(
   if (regionId) { sql += ' AND l.region_id = ?'; binds.push(regionId); }
   if (minPrice !== null) { sql += ' AND l.price_minor >= ?'; binds.push(minPrice); }
   if (maxPrice !== null) { sql += ' AND l.price_minor <= ?'; binds.push(maxPrice); }
+  // Legacy client filters (see parsing above). '' = slug/location
+  // resolved to nothing in THIS country: match nothing, honestly.
+  if (legacyCategoryId !== null) {
+    if (legacyCategoryId === '') sql += ' AND 1 = 0';
+    else { sql += ' AND l.category_id = ?'; binds.push(legacyCategoryId); }
+  }
+  if (legacySubcategoryId !== null) {
+    if (legacySubcategoryId === '') sql += ' AND 1 = 0';
+    else { sql += ' AND l.category_id = ?'; binds.push(legacySubcategoryId); }
+  }
+  if (locationId !== null) {
+    if (!locationOk) sql += ' AND 1 = 0';
+    else {
+      sql += ' AND (l.city_id = ? OR l.district_id = ? OR l.region_id = ?)';
+      binds.push(locationId, locationId, locationId);
+    }
+  }
+  if (days !== null) {
+    sql += ' AND l.sort_at >= ?';
+    binds.push(now - days * 86_400_000);
+  }
+  if (verifiedOnly === true) {
+    sql += ' AND (u.identity_verified_at IS NOT NULL' +
+      ' OR u.licence_verified_at IS NOT NULL)';
+  }
+  // min_trust mirrors the honest badge tiers: contact = phone OTP,
+  // established = phone+email verified and account >= 90 days,
+  // trusted = identity/licence verified by admin review.
+  if (minTrustRaw === 'contact_verified') {
+    sql += ' AND u.phone_verified_at IS NOT NULL';
+  } else if (minTrustRaw === 'established') {
+    sql += ' AND u.phone_verified_at IS NOT NULL' +
+      ' AND u.email_verified_at IS NOT NULL AND u.created_at <= ?';
+    binds.push(now - 90 * 86_400_000);
+  } else if (minTrustRaw === 'trusted') {
+    sql += ' AND (u.identity_verified_at IS NOT NULL' +
+      ' OR u.licence_verified_at IS NOT NULL)';
+  }
+  if (hasRealPrice === true) {
+    sql += " AND l.price_minor > 0 AND l.price_type IN ('fixed', 'negotiable')";
+  }
+  if (photoOnly === true) {
+    sql += ' AND EXISTS (SELECT 1 FROM media_assets ma' +
+      ' WHERE ma.listing_id = l.id AND ma.country_code = ?' +
+      " AND ma.kind = 'image' AND ma.status = 'ready'" +
+      ' AND ma.deleted_at IS NULL)';
+    binds.push(country);
+  }
+  if (hasVideo === true) {
+    sql += ' AND EXISTS (SELECT 1 FROM media_assets ma' +
+      ' WHERE ma.listing_id = l.id AND ma.country_code = ?' +
+      " AND ma.kind = 'video' AND ma.status = 'ready'" +
+      ' AND ma.deleted_at IS NULL)';
+    binds.push(country);
+  }
+  if (minRating !== null) {
+    sql += ' AND EXISTS (SELECT 1 FROM seller_ratings sr' +
+      ' WHERE sr.seller_id = l.seller_id AND sr.country_code = ?' +
+      " AND sr.status = 'visible' GROUP BY sr.seller_id" +
+      ' HAVING AVG(sr.stars) >= ?)';
+    binds.push(country, minRating);
+  }
+  if (sellerTypeRaw !== '') {
+    // Declared-trader basis only (attrs + account profile), the same
+    // signals detail classification starts from; storefront/volume
+    // basis is not SQL-expressible here and stays a documented gap.
+    const traderExpr =
+      "(LOWER(COALESCE(json_extract(l.attrs_json, '$.seller_type'), ''))" +
+      " IN ('dealer','trader','business','store','showroom','company')" +
+      " OR LOWER(COALESCE(json_extract(l.attrs_json, '$.listed_by'), ''))" +
+      " IN ('agent','developer')" +
+      " OR COALESCE(json_extract(l.attrs_json, '$.company_name'), '') <> ''" +
+      " OR LOWER(COALESCE(json_extract(u.profile_json, '$.account_type'), ''))" +
+      " IN ('dealer','trader','business','store','showroom','company')" +
+      " OR LOWER(COALESCE(json_extract(u.profile_json, '$.seller_type'), ''))" +
+      " IN ('dealer','trader','business','store','showroom','company'))";
+    sql += sellerTypeRaw === 'trader'
+      ? ` AND ${traderExpr}` : ` AND NOT ${traderExpr}`;
+  }
+  for (const f of cfFilters) {
+    const expr = `json_extract(l.attrs_json, '$.${f.key}')`;
+    if (f.values) {
+      sql += ` AND CAST(${expr} AS TEXT) IN (${f.values.map(() => '?').join(',')})`;
+      binds.push(...f.values);
+    }
+    if (f.min !== undefined) {
+      sql += ` AND CAST(${expr} AS REAL) >= ?`;
+      binds.push(f.min);
+    }
+    if (f.max !== undefined) {
+      sql += ` AND CAST(${expr} AS REAL) <= ?`;
+      binds.push(f.max);
+    }
+  }
   if (cursor !== null) {
     // Keyset predicate over the full ordering tuple. Each fragment is
     // emitted with fresh binds in textual order.
