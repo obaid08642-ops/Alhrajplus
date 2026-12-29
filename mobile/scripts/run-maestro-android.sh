@@ -355,10 +355,25 @@ if [ -z "$E2E_PHONE_LISTING_ID" ]; then
 else
   echo "Flow 156 phone listing: $E2E_PHONE_LISTING_ID"
 fi
-if [ "${SUITE:-guest}" = "full" ] && [ -n "${E2E_EMAIL:-}" ]; then
+# SUITE=full is fail-closed (mirrors run-maestro-ios.sh): missing
+# staging env is an error, never a silent guest-suite fallback, and
+# every var the auth flows interpolate is passed through.
+if [ "${SUITE:-guest}" = "full" ]; then
+  missing=""
+  for v in E2E_EMAIL E2E_PASSWORD E2E_SELLER_ID E2E_SEED_MSG_TEXT; do
+    eval "val=\${$v:-}"
+    [ -z "$val" ] && missing="$missing $v"
+  done
+  if [ -n "$missing" ]; then
+    echo "::error title=Maestro full suite prerequisites::SUITE=full but missing staging env:$missing (disposable staging account/peer only; see mobile/.maestro/README.md)"
+    exit 1
+  fi
+fi
+if [ "${SUITE:-guest}" = "full" ]; then
   maestro test --debug-output maestro-output \
-    -e E2E_EMAIL="$E2E_EMAIL" -e E2E_PASSWORD="${E2E_PASSWORD:-}" \
-    -e E2E_LISTING_ID="${E2E_LISTING_ID:-}" -e E2E_PHONE_LISTING_ID="$E2E_PHONE_LISTING_ID" -e E2E_SELLER_ID="${E2E_SELLER_ID:-}" \
+    -e E2E_EMAIL="$E2E_EMAIL" -e E2E_PASSWORD="$E2E_PASSWORD" \
+    -e E2E_LISTING_ID="${E2E_LISTING_ID:-}" -e E2E_PHONE_LISTING_ID="$E2E_PHONE_LISTING_ID" -e E2E_SELLER_ID="$E2E_SELLER_ID" \
+    -e E2E_SEED_MSG_TEXT="$E2E_SEED_MSG_TEXT" \
     mobile/.maestro/flows 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 else

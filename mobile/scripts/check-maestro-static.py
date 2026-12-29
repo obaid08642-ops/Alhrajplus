@@ -143,6 +143,15 @@ def known(i):
         return True
     return any(i.endswith("-" + s) and i[: -len(s) - 1] in static for s in suffixes)
 
+def negative_only_ids(t):
+    # Ids asserted ONLY via assertNotVisible (e.g. flow 150 proving
+    # admin rows are absent on mobile -- admin is web-only) must NOT
+    # exist in source; requiring them would force dead testIDs back
+    # in. Exempt an id only when every occurrence is negative.
+    neg = re.findall(r'assertNotVisible:\s*\n\s*id:\s*["\']([\w\-]+)["\']', t)
+    all_ids = re.findall(r'id:\s*["\']([\w\-]+)["\']', t)
+    return {i for i in set(neg) if all_ids.count(i) == neg.count(i)}
+
 def guest_list(script):
     t = open(os.path.join(ROOT, script)).read()
     # GUEST_FLOWS entries only; subflows/preflight-home.yaml is separate
@@ -161,8 +170,9 @@ for name in android:
     t = open(p).read()
     if "appId: com.harajplus.app" not in t:
         fail.append(f"{name}: appId is not com.harajplus.app")
+    neg_only = negative_only_ids(t)
     for i in sorted(set(re.findall(r'id:\s*["\']([\w\-]+)["\']', t))):
-        if not known(i):
+        if i not in neg_only and not known(i):
             fail.append(f"{name}: testID {i} not found in mobile source")
     lines = t.splitlines()
     for n, ln in enumerate(lines):
@@ -180,8 +190,9 @@ for p in sorted(glob.glob(os.path.join(ROOT, "mobile/.maestro/flows/*.yaml"))):
         auth.append(os.path.basename(p))
         if "appId: com.harajplus.app" not in t:
             fail.append(f"{os.path.basename(p)}: appId is not com.harajplus.app")
+        neg_only = negative_only_ids(t)
         for i in sorted(set(re.findall(r'id:\s*["\']([\w\-]+)["\']', t))):
-            if not known(i):
+            if i not in neg_only and not known(i):
                 fail.append(f"{os.path.basename(p)}: testID {i} not found in mobile source")
 # Login subflow cold-start contract: launchApp clearState + home wait
 # must precede openLink (flow 04 / run 49416215425 deep-link loss).

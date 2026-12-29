@@ -9,6 +9,12 @@ function validBackendUrl(raw) {
         const u = new URL(String(raw || "").trim());
         const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
         if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) return null;
+        // Retired pre-Shaary backend (Render). The e2e-mobile workflow
+        // still falls back to it when E2E_BACKEND_URL is unset, which
+        // silently pointed CI builds at the old database while the
+        // phone-listing resolver queried api.shaary.net -- reject it
+        // here so every candidate falls through to api.shaary.net.
+        if (u.hostname === "onrender.com" || u.hostname.endsWith(".onrender.com")) return null;
         return u.origin + u.pathname.replace(/\/+$/, "");
     } catch (_) { return null; }
 }

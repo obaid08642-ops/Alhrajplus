@@ -255,7 +255,7 @@ export default function HomeScreen() {
       marginBottom: CARD_GAP
     }} contentContainerStyle={{
       paddingBottom: 130
-    }} ListHeaderComponent={Header} renderItem={renderItem} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} removeClippedSubviews ListEmptyComponent={loading ? <SkeletonListingGrid count={8} /> : <View style={styles.empty}>
+    }} ListHeaderComponent={Header} renderItem={renderItem} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} removeClippedSubviews ListEmptyComponent={loading ? <SkeletonListingGrid count={8} /> : <View style={styles.empty} testID="home-feed-empty">
                         <Text style={styles.mutedCenter}>{t("لا توجد نتائج")}</Text>
                     </View>} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchAll(true)} accessibilityLabel={t("تحديث")} tintColor={safeColors.primary} />} onEndReached={loadMore} onEndReachedThreshold={0.6} ListFooterComponent={loadingMore ? <ActivityIndicator color={safeColors.primary} style={{
       marginVertical: 16
