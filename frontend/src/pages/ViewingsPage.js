@@ -124,8 +124,11 @@ export default function ViewingsPage() {
     const seqRef = useRef(0);
 
     useEffect(() => {
-        if (!loading && !user) nav("/login");
-    }, [loading, user, nav]);
+        if (!loading && !user) {
+            const target = focusId ? `/viewings/${encodeURIComponent(String(focusId).slice(0, 128))}` : "/viewings";
+            nav(`/login?returnTo=${encodeURIComponent(target)}`);
+        }
+    }, [loading, user, nav, focusId]);
 
     const load = useCallback(() => {
         if (!user) return;

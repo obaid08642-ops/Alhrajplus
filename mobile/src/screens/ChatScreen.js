@@ -438,7 +438,7 @@ export default function ChatScreen() {
                 </View>
                 <Text style={s.guestTitle}>{t("الرسائل")}</Text>
                 <Text style={s.guestSub}>{t("سجّل دخولك للتواصل مع البائعين والمشترين")}</Text>
-                <TouchableOpacity onPress={() => { const gate = guestGate("contact", user, { listingId: initialListing }); if (gate.requiresAuth) { const pending = createPendingAction("contact", { listingId: initialListing }); if (pending) AsyncStorage.setItem("hp_pending_guest_action", JSON.stringify(pending)).catch(() => {}); } goNav(nav, "Login"); }} style={s.guestBtn} testID="chat-guest-login-btn" accessibilityRole="button">
+                <TouchableOpacity onPress={() => { const gate = guestGate("contact", user, { listingId: initialListing }); if (gate.requiresAuth) { const pending = createPendingAction("contact", { listingId: initialListing }); if (pending) AsyncStorage.setItem("hp_pending_guest_action", JSON.stringify(pending)).catch(() => {}); } goNav(nav, "Login", { returnTo: "Chat" }); }} style={s.guestBtn} testID="chat-guest-login-btn" accessibilityRole="button">
                     <Text style={s.guestBtnText}>{t("تسجيل الدخول")}</Text>
                 </TouchableOpacity>
             </View>;

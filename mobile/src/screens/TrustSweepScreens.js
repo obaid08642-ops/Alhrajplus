@@ -103,7 +103,7 @@ export function TrustSweepScreen(props) {
         const now = Date.now();
         if (now - navRef.current < 800) return;
         navRef.current = now;
-        try { if (typeof navigation.navigate === "function") navigation.navigate("Login"); } catch {}
+        try { if (typeof navigation.navigate === "function") navigation.navigate("Login", { returnTo: "Trust" }); } catch {}
     };
     const [tab, setTab] = useState(
         TABS.some(([k]) => k === recOf(route.params).tab)

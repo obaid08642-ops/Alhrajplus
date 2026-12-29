@@ -169,8 +169,20 @@ async function resumeOrHome(navigation, user, routeParams) {
   let route = null;
   try { route = await pendingResumeInFlight; } finally { pendingResumeInFlight = null; }
   const safeRouteParams = plainCopyOf(routeParams);
-  if (textOf(field(safeRouteParams, "returnTo"), 80) === "Post") {
-    route = { name: "Post", params: paramsOf(field(safeRouteParams, "returnParams")) };
+  // Explicit returnTo wins over the stashed pending action. Only
+  // allowlisted account screens may be resumed (never auth/admin or
+  // an arbitrary route name from params); params stay a plain copy.
+  const RETURN_TO_SCREENS = ["Post", "Offers", "Trust", "TrustTransparency",
+    "BuyRequests", "Support", "Favorites", "Watchlist", "MyListings",
+    "SellerDashboard", "MyReports", "Viewings", "Adjacent", "SellerTools",
+    "HiddenListings", "VerifySeller", "Wallet", "Notifications",
+    "SavedSearches", "Following", "PriceAlerts", "MyApplications",
+    "MyCars", "ListingDetail", "Chat", "Settings", "Main",
+    "PhoneVerification", "MfaSecurity", "NotifSettings", "Sessions",
+    "CallHistory", "StorefrontSettings", "SellerProfile"];
+  const returnToName = textOf(field(safeRouteParams, "returnTo"), 80);
+  if (RETURN_TO_SCREENS.includes(returnToName)) {
+    route = { name: returnToName, params: paramsOf(field(safeRouteParams, "returnParams")) };
   }
   if (route && routeNameOf(route.name)) {
     try {

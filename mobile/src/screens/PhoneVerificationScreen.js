@@ -45,7 +45,7 @@ export default function PhoneVerificationScreen() {
   const errorClean = str(error, 300);
   const last4Clean = str(last4, 4).replace(/\D/g, "").slice(0, 4);
   const heading = useMemo(() => verified ? t("رقم الهاتف موثّق") : t("توثيق رقم الهاتف"), [verified, t]);
-  const guestLogin = () => { tryCall(() => { const navFn = safeGet(nav, "navigate"); if (typeof navFn === "function") navFn.call(nav, "Login"); }, undefined); };
+  const guestLogin = () => { tryCall(() => { const navFn = safeGet(nav, "navigate"); if (typeof navFn === "function") navFn.call(nav, "Login", { returnTo: "PhoneVerification" }); }, undefined); };
   const onPhoneChange = (v) => setPhone(str(v, 32));
   const onCodeChange = (v) => setCode(str(v, 10).replace(/\D/g, "").slice(0, 10));
   const changeNumber = () => { setStage("entry"); setCode(""); setError(""); };

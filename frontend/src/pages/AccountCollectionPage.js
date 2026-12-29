@@ -4,6 +4,7 @@ import { Bookmark, Heart, List, RefreshCw, Search, Tag, Users, BellRing, Trash2,
 import api from "@/lib/api";
 import { useI18n } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
+import { useAuth } from "@/contexts/AuthContext";
 import ListingCard from "@/components/listings/ListingCard";
 import { MuteButton } from "@/components/listings/HideMuteButtons";
 import TrustBadge, { TRUST_TIER_LABELS, TRUST_CRITERION_LABELS } from "@/components/listings/TrustBadge";
@@ -85,6 +86,7 @@ export default function AccountCollectionPage() {
   const { t: rawT } = useI18n();
   const t = useCallback((v) => { try { const r = rawT(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } }, [rawT]);
   const { country: rawCountry } = useCountry();
+  const { user, loading: authLoading } = useAuth();
   const country = safeCountry(rawCountry);
   const location = useLocation();
   const pathname = safeStr(location?.pathname, 200);
@@ -102,6 +104,7 @@ export default function AccountCollectionPage() {
 
   const endpoint = useMemo(() => ({ favorites: "/favorites", watches: "/watches", mine: "/listings/me/mine", offers: "/offers/mine", following: "/following", saved: "/search/saved", hidden: "/hidden-listings" }[config.key]), [config.key]);
   const load = useCallback(async () => {
+    if (authLoading || !user) { setBusy(false); return; }
     setBusy(true); setError(""); setRunResult(null);
     try {
       const res = await api.get(endpoint, { params: { country_code: country } });
@@ -130,7 +133,7 @@ export default function AccountCollectionPage() {
       else setRows(rowsOf(data, config.key));
     } catch (err) { setRows([]); setFollowing({ categories: [], sellers: [] }); setError(safeErrDetail(err, t("تعذر تحميل البيانات"))); }
     finally { setBusy(false); }
-  }, [endpoint, country, config.key, t]);
+  }, [endpoint, country, config.key, t, user, authLoading]);
   useEffect(() => { load(); }, [load]);
 
   const perform = async (id, task, after) => {
@@ -172,6 +175,8 @@ export default function AccountCollectionPage() {
   const empty = <div className="py-20 text-center rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)]"><Search className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" /><p className="font-arabic font-bold text-[var(--text)]">{t("لا توجد بيانات بعد")}</p><Link to="/" className="inline-flex mt-4 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">{t("استكشف الإعلانات")}</Link></div>;
   const Action = ({ id, onClick, children, danger = false }) => <button disabled={actionBusy === id} onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50 ${danger ? "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300" : "bg-[var(--primary)]/10 text-[var(--primary)]"}`}>{children}</button>;
 
+  if (authLoading) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-20 text-center text-[var(--text-muted)] font-arabic-body" role="status" aria-live="polite">{t("جاري التحميل...")}</main>;
+  if (!user) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-20 text-center" data-testid="collection-guest"><div className="mx-auto w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary)] flex items-center justify-center mb-4"><Icon className="w-5 h-5" /></div><h1 className="font-arabic font-black text-xl text-[var(--text)]">{t(config.title)}</h1><p className="text-sm text-[var(--text-muted)] font-arabic-body mt-2 mb-5">{t("سجّل دخولك لإدارة إعلاناتك ومحفظتك")}</p><Link to={`/login?returnTo=${encodeURIComponent(pathname && pathname.startsWith("/") && !pathname.startsWith("//") ? pathname : "/favorites")}`} data-testid="collection-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{t("تسجيل الدخول")}</Link></main>;
   return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-5 pb-28">
     <div className="flex items-center justify-between gap-3 mb-5"><div className="flex items-center gap-3 min-w-0"><div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary)] flex items-center justify-center shrink-0"><Icon className="w-5 h-5" /></div><div className="min-w-0"><h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] truncate">{t(config.title)}</h1><p className="text-xs text-[var(--text-muted)] font-arabic-body">{t("البيانات مرتبطة بالدولة المختارة")}: {country}</p></div></div><button onClick={load} disabled={busy} className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] disabled:opacity-50" aria-label={t("تحديث")}><RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} /></button></div>
     {error && <div className="mb-4 rounded-2xl border border-red-300/50 bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-300 p-4 text-sm font-arabic-body flex justify-between gap-3"><span>{error}</span><button onClick={load} className="underline font-bold shrink-0">{t("إعادة المحاولة")}</button></div>}

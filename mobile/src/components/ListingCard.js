@@ -191,7 +191,7 @@ function ListingCard(props) {
     if (aliveRef.current) setFavBusy(true);
     try {
       if (!user) {
-        try { const navigate = field(nav, "navigate"); if (typeof navigate === "function") navigate("Login"); } catch (_) {}
+        try { const navigate = field(nav, "navigate"); if (typeof navigate === "function") navigate("Login", { returnTo: "ListingDetail", returnParams: { id: listingId } }); } catch (_) {}
         return;
       }
       if (!listingId) return;

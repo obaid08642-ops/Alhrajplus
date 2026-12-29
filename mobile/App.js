@@ -39,6 +39,7 @@ import FloatingTabBar from "./src/components/FloatingTabBar";
 import AIAssistantFab from "./src/components/AIAssistantFab";
 import { AuthProvider, useAuth } from "./src/AuthContext";
 import NameOnboardingGate from "./src/components/NameOnboardingGate";
+import OfflineBanner from "./src/components/OfflineBanner";
 import ErrorBoundary from "./src/ErrorBoundary";
 import { I18nProvider } from "./src/I18nContext";
 import { CountryProvider } from "./src/CountryContext";
@@ -449,7 +450,17 @@ export default function App() {
                         <ThemeModeProvider>
                             <AuthProvider>
                                 <CountryProvider>
-                                    <Navigation />
+                                    {/* Global offline signal: the banner
+                                        existed but was only mounted inside
+                                        the unregistered admin summary
+                                        screen, so normal users never saw
+                                        it. Renders null while online. */}
+                                    <View style={{ flex: 1 }}>
+                                        <OfflineBanner />
+                                        <View style={{ flex: 1 }}>
+                                            <Navigation />
+                                        </View>
+                                    </View>
                                     <NameOnboardingGate />
                                     <ThemedStatusBar />
                                 </CountryProvider>

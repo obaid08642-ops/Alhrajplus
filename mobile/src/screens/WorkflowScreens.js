@@ -83,7 +83,7 @@ function WorkflowScreen(props) {
   const loginText = t("تسجيل الدخول");
   const retryText = t("إعادة المحاولة");
   const navigate = (route, params) => { const now = Date.now(); if (now - navRef.current < 800) return; navRef.current = now; tryCall(() => { const navFn = safeGet(navigation, "navigate"); if (typeof navFn !== "function") return; const r = params === undefined ? navFn.call(navigation, route) : navFn.call(navigation, route, params); const c = safeGet(r, "catch"); if (typeof c === "function") c.call(r, () => {}); }, undefined); };
-  const guestLogin = () => navigate("Login");
+  const guestLogin = () => navigate("Login", { returnTo: buy ? "BuyRequests" : "Support" });
   const openTicket = (item) => { const clean = cleanRow(item); if (!clean || clean.id === "") return; navigate("SupportTicketDetail", { ticketId: clean.id }); };
   const keyOf = (x, i) => { const clean = cleanRow(x); return clean && clean.id !== "" ? String(clean.id) : "row-" + (typeof i === "number" ? i : 0); };
   const set = (key, value) => { if (!FORM_KEYS.includes(key)) return; setForm((x) => ({ ...cleanForm(x, buy), [key]: str(value, key === "description" || key === "message" ? 2000 : 300) })); };

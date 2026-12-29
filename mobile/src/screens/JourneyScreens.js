@@ -203,10 +203,11 @@ function GuestGate(props) {
   const nav = useNavigation();
   const navTo = useNavToOf(nav, ["Login"]);
   const testID = textOf(field(plainCopyOf(props), "testID"), 64) || "guest";
+  const returnTo = textOf(field(plainCopyOf(props), "returnTo"), 64);
   return (
     <View style={[s.center, { backgroundColor: field(palette, "bg") }]} testID={testID}>
       <Text style={[s.stateText, { color: field(palette, "textMuted") }]}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity onPress={() => navTo("Login")} style={s.primaryBtn} testID={`${testID}-login-btn`}
+      <TouchableOpacity onPress={() => navTo("Login", returnTo ? { returnTo } : undefined)} style={s.primaryBtn} testID={`${testID}-login-btn`}
         accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")}>
         <Text style={s.primaryBtnText}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
@@ -267,7 +268,7 @@ export function PriceAlertsScreen(props) {
     return field(res, "data");
   }, [idOf(field(user, "id"))]);
 
-  if (!user) return <GuestGate testID="price-alerts-guest" />;
+  if (!user) return <GuestGate testID="price-alerts-guest" returnTo="PriceAlerts" />;
 
   const remove = (item) => { // double-tap delete guard
     const listingId = idOf(field(item, "listing_id"));
@@ -348,7 +349,7 @@ export function SessionsScreen(props) {
     return field(field(res, "data"), "sessions");
   }, [idOf(field(user, "id"))]);
 
-  if (!user) return <GuestGate testID="sessions-guest" />;
+  if (!user) return <GuestGate testID="sessions-guest" returnTo="Sessions" />;
 
   const finishLogout = async () => {
     try { if (typeof logout === "function") await logout(); } catch (_) { /* still navigate */ }
@@ -488,7 +489,7 @@ export function SupportTicketDetailScreen(props) {
   }, [ticketId, t, user]);
   useEffect(() => { load(); }, [load]);
 
-  if (!user) return <GuestGate testID="support-detail-guest" />;
+  if (!user) return <GuestGate testID="support-detail-guest" returnTo="Support" />;
 
   const statusLabel = (status) => ({
     open: t("مفتوحة"), pending_user: t("بانتظار ردك"), closed: t("مغلقة"), resolved: t("مغلقة"),
@@ -643,7 +644,7 @@ export function CallHistoryScreen(props) {
     return field(res, "data");
   }, [idOf(field(user, "id"))]);
 
-  if (!user) return <GuestGate testID="call-history-guest" />;
+  if (!user) return <GuestGate testID="call-history-guest" returnTo="CallHistory" />;
 
   const statusLabel = (call, outgoing) => {
     switch (textOf(field(call, "status"), 64)) {
@@ -771,7 +772,7 @@ export function StorefrontSettingsScreen(props) {
   }, [user, t]);
   useEffect(() => { load(); }, [load]);
 
-  if (!user) return <GuestGate testID="storefront-guest" />;
+  if (!user) return <GuestGate testID="storefront-guest" returnTo="StorefrontSettings" />;
 
   const save = async () => { // double-tap save guard
     if (saveBusyRef.current) return;

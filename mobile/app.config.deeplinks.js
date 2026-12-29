@@ -9,6 +9,18 @@
 
 const COUNTRIES = ["sa", "ae", "kw", "qa", "bh", "om", "eg"];
 const SECTIONS = ["listing", "category", "city", "seller", "company", "model", "jobs"];
+// Exact public pages the app linking config owns (mobile/App.js).
+// app.json claimed these, but app.config.js overrides intentFilters
+// with this module, so they silently stopped opening the app on
+// Android. pathPrefix "/deals" also matches "/deals/..." (and any
+// 404 lookalike, which lands on the app home tab). Country-prefixed
+// forms are claimed only where the web canonical has them (deals).
+const EXACT_SECTIONS = [
+  "deals", "auctions", "reels", "guides", "search", "map", "compare",
+  "trust", "trust-transparency", "terms", "privacy", "refunds", "about",
+  "contact", "safety", "verify-email",
+];
+const COUNTRY_EXACT_SECTIONS = ["deals"];
 
 // Pre-rename hosts stay claimed so old shared https links still open
 // the app (mobile/src/siteConfig.js OWN_HOSTS recognises them too).
@@ -50,10 +62,18 @@ function intentFilters(env) {
           data.push({ scheme: "https", host, pathPrefix: `/${cc}/${section}/` });
         }
       }
+      for (const section of EXACT_SECTIONS) {
+        data.push({ scheme: "https", host, pathPrefix: `/${section}` });
+      }
+      for (const section of COUNTRY_EXACT_SECTIONS) {
+        for (const cc of COUNTRIES) {
+          data.push({ scheme: "https", host, pathPrefix: `/${cc}/${section}` });
+        }
+      }
     }
     filters.push({ action: "VIEW", autoVerify: true, category: ["BROWSABLE", "DEFAULT"], data });
   }
   return filters;
 }
 
-module.exports = { hostsFromEnv, associatedDomains, intentFilters, COUNTRIES, SECTIONS, LEGACY_HOSTS, DEFAULT_HOSTS };
+module.exports = { hostsFromEnv, associatedDomains, intentFilters, COUNTRIES, SECTIONS, EXACT_SECTIONS, COUNTRY_EXACT_SECTIONS, LEGACY_HOSTS, DEFAULT_HOSTS };

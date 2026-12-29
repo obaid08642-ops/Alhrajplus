@@ -399,7 +399,7 @@ export default function ListingDetailScreen({
   };
   const toggleFav = async () => {
     if (!tapGuard("listing-fav")) return; // double-tap guard
-    if (!user) { goNav(navigation, "Login"); return; }
+    if (!user) { goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } }); return; }
     const previous = fav;
     setFav(!previous);
     try {
@@ -414,7 +414,7 @@ export default function ListingDetailScreen({
   };
   const submitComment = async () => {
     if (commentBusy || !tapGuard("listing-comment")) return; // double-tap guard
-    if (!user) { goNav(navigation, "Login"); return; }
+    if (!user) { goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } }); return; }
     const text = commentText.trim();
     if (!text) return;
     setCommentBusy(true); setCommentError("");
@@ -500,7 +500,7 @@ export default function ListingDetailScreen({
   };
   const toggleFollowSeller = async () => {
     if (!user) {
-      goNav(navigation, "Login");
+      goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } });
       return;
     }
     const sellerId = listing?.seller?.id;
@@ -613,7 +613,7 @@ export default function ListingDetailScreen({
     if (!gate.requiresAuth) return false;
     const pending = createPendingAction(action, { listingId: listing?.id || id });
     if (pending) AsyncStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending)).catch(() => {});
-    goNav(navigation, "Login");
+    goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } });
     return true;
   };
   const revealNumber = async () => {
@@ -866,7 +866,7 @@ export default function ListingDetailScreen({
                         <TouchableOpacity onPress={shareAd} style={styles.moreBtn} testID="mobile-share-btn" accessibilityRole="button">
                             <Share2 size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("مشاركة الإعلان")}</Text>
                         </TouchableOpacity>
-                        {!isOwner && canOfferOrAlert(listing) && modeOf(listing) === "standard" && !isReserved(listing) && <TouchableOpacity onPress={() => user ? setOfferOpen(true) : goNav(navigation, "Login")} style={styles.moreBtn} testID="mobile-make-offer" accessibilityRole="button">
+                        {!isOwner && canOfferOrAlert(listing) && modeOf(listing) === "standard" && !isReserved(listing) && <TouchableOpacity onPress={() => user ? setOfferOpen(true) : goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } })} style={styles.moreBtn} testID="mobile-make-offer" accessibilityRole="button">
                                 <Tag size={14} color={palette.primary} />
                                 <Text style={styles.moreBtnText}>{t("قدم عرض سعر")}</Text>
                             </TouchableOpacity>}
@@ -881,14 +881,14 @@ export default function ListingDetailScreen({
                         {!isOwner && <HideListingButtonMobile listing={listing} variant="detail" />}
                         {!isOwner && <MuteButtonMobile scope="listing" targetId={listing.id} label={t("كتم إشعارات هذا الإعلان")} unlabel={t("إلغاء كتم إشعارات هذا الإعلان")} />}
                         {!isOwner && listing.seller?.id && <MuteButtonMobile scope="seller" targetId={listing.seller.id} label={t("كتم إشعارات هذا البائع")} unlabel={t("إلغاء كتم إشعارات هذا البائع")} />}
-                        {!isOwner && !isJobListing(listing) && <TouchableOpacity onPress={() => user ? setShowViewing(true) : goNav(navigation, "Login")} style={styles.moreBtn} testID="mobile-propose-viewing-btn" accessibilityRole="button">
+                        {!isOwner && !isJobListing(listing) && <TouchableOpacity onPress={() => user ? setShowViewing(true) : goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } })} style={styles.moreBtn} testID="mobile-propose-viewing-btn" accessibilityRole="button">
                                 <CalendarClock size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("اقترح موعد معاينة")}</Text>
                             </TouchableOpacity>}
                         <SafetyNoticeMobile testID="mobile-detail-safety-notice" />
                         <TouchableOpacity onPress={() => goNav(navigation, "StaticPage", { slug: "safety" })} style={styles.moreBtn} testID="mobile-detail-safety-link" accessibilityRole="button">
                                 <ShieldAlert size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("مركز السلامة")}</Text>
                             </TouchableOpacity>
-                        {!isOwner && <TouchableOpacity onPress={() => user ? reportListing() : goNav(navigation, "Login")} style={styles.moreBtn} testID="mobile-report-btn" accessibilityRole="button">
+                        {!isOwner && <TouchableOpacity onPress={() => user ? reportListing() : goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } })} style={styles.moreBtn} testID="mobile-report-btn" accessibilityRole="button">
                                 <Flag size={14} color="#DC2626" /><Text style={[styles.moreBtnText, { color: "#DC2626" }]}>{t("الإبلاغ")}</Text>
                             </TouchableOpacity>}
                     </View>}
@@ -896,7 +896,7 @@ export default function ListingDetailScreen({
                     listing={listing}
                     user={user}
                     isOwner={isOwner}
-                    onLogin={() => goNav(navigation, "Login")}
+                    onLogin={() => goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } })}
                     onLayout={(e) => { auctionPanelY.current = e.nativeEvent.layout.y; }}
                 />}
                 {!!listing.description?.trim() && <>
@@ -907,7 +907,7 @@ export default function ListingDetailScreen({
                     listing={listing}
                     category={catDef}
                     navigation={navigation}
-                    onApply={() => { if (!user) { goNav(navigation, "Login"); return; } setShowApply(true); }}
+                    onApply={() => { if (!user) { goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } }); return; } setShowApply(true); }}
                 />}
                 {!!listing.car_file && <CarFileTrustBlockMobile carFile={listing.car_file} />}
                 <ConditionBlockMobile block={listing.condition_block} countryCode={listing.country_code} specRows={specRows} />
@@ -1051,7 +1051,7 @@ export default function ListingDetailScreen({
             )}
             {isJobListing(listing) && !isSeekerListing(listing) ? (
               <TouchableOpacity
-                onPress={() => { if (!user) { goNav(navigation, "Login"); return; } setShowApply(true); }}
+                onPress={() => { if (!user) { goNav(navigation, "Login", { returnTo: "ListingDetail", returnParams: { id } }); return; } setShowApply(true); }}
                 style={[styles.stickyBtnContact, { flex: 1 }]}
                 testID="listing-sticky-apply-btn"
                 activeOpacity={0.88} accessibilityRole="button">

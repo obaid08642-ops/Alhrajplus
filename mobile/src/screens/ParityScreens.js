@@ -169,7 +169,7 @@ export function HiddenListingsScreen(props) {
     };
     if (!user) return (<View testID="hidden-listings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
       <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity testID="hidden-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => { const now = Date.now(); if (now - loginRef.current < 600) return; loginRef.current = now; navigateOf(navigation, "Login"); }} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <TouchableOpacity testID="hidden-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => { const now = Date.now(); if (now - loginRef.current < 600) return; loginRef.current = now; navigateOf(navigation, "Login", { returnTo: "HiddenListings" }); }} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
         <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>);
