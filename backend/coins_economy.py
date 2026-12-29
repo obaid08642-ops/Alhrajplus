@@ -1,4 +1,13 @@
-"""Coins economy core rules (Slices A+B) — pure logic, no DB access.
+"""RETIRED (S06, owner policy 2026-12-29): no payments/coins/boosts.
+
+This module is frozen legacy logic kept only so historical data
+and old imports keep parsing; nothing in server.py may award,
+spend, price or rank with it any more (see backend/no_payments.py
+and the _coin_mutation choke point). Referral/share rewards are
+forced off in normalize_economy_config whatever a stored admin
+config says. Do not wire new callers to this module.
+
+Coins economy core rules (Slices A+B) — pure logic, no DB access.
 
 Owner model (COINS-ECONOMY-AR.md): listings are free and unlimited,
 renew/republish every 24h is free, and Coins are EARNED ONLY — there
@@ -57,8 +66,8 @@ ECONOMY_DEFAULTS = {
     "referral_coins": 20,
     "referral_invitee_coins": 20,
     "share_open_coins": 1,
-    "referral_enabled": True,
-    "share_rewards_enabled": True,
+    "referral_enabled": False,
+    "share_rewards_enabled": False,
     # Concurrent featured listings by level (design section 5).
     "concurrent_featured_limit": 1,
     "level_concurrent_limits": {"1": 1, "2": 2, "3": 3, "4": 3},
@@ -259,9 +268,10 @@ def normalize_economy_config(stored, welcome_default: int) -> dict:
     for key, (lo, hi) in _INT_BOUNDS.items():
         if key in stored:
             cfg[key] = _clamp_int(stored.get(key), cfg[key], lo, hi)
-    for key in ("referral_enabled", "share_rewards_enabled"):
-        if isinstance(stored.get(key), bool):
-            cfg[key] = stored[key]
+    # S06: referral/share rewards are removed; a stored admin
+    # config cannot re-enable them.
+    cfg["referral_enabled"] = False
+    cfg["share_rewards_enabled"] = False
     cfg["level_concurrent_limits"] = normalize_level_limits(
         stored.get("level_concurrent_limits"),
         cfg["concurrent_featured_limit"])

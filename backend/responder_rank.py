@@ -60,12 +60,12 @@ def rank_listings(items, medians):
             median = None
         else:
             median = clean_median(raw, MIN_SAMPLES)
-        boosted = 0 if item.get("is_boosted") is True else 1
+        # S06: legacy boost markers never affect ordering.
         # Newest first inside equal speed: invert ISO text order by
         # sorting on the negated timestamp string via tuple trick --
         # created_at ISO strings compare chronologically, so use a
         # descending wrapper through sorted(reverse) on a pre-sort.
-        return (boosted, 0 if median is not None else 1,
+        return (0 if median is not None else 1,
                 median if median is not None else float("inf"))
 
     rows = [i for i in (items or []) if isinstance(i, dict)]
