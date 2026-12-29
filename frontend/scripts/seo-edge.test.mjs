@@ -218,6 +218,12 @@ test("CSP is a host allowlist, not bare https:/wss:", async () => {
                       "https://static.cloudflareinsights.com"]) {
     assert.ok(csp.includes(host), host);
   }
+  // frame-src is exactly the hosts code actually frames (Trip.com
+  // search box + admin iframe ads). www.google.com was removed
+  // 2026-12-29: Maps are links, nothing frames Google.
+  const frameSrc = /frame-src ([^;]+)/.exec(csp)?.[1] ?? "";
+  assert.equal(frameSrc,
+    "'self' https://www.trip.com https://trip.com");
 });
 
 test("country-prefixed /{cc}/post is 200 noindex, canonical /post", async () => {

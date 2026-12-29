@@ -215,9 +215,19 @@ async function sendEmail(cfg, subject, text, fetchImpl) {
         text,
       }),
     });
-    return Boolean(res && res.ok);
+    if (!res || !res.ok) return { ok: false, id: null };
+    // Provider message id (not a secret): lets an admin verify the
+    // exact send in the Resend dashboard -- 'sent' alone only proves
+    // the API accepted it. Reflect only a strict id shape.
+    let id = null;
+    try {
+      const body = await res.json();
+      if (typeof body?.id === 'string' &&
+          /^[A-Za-z0-9_-]{1,128}$/.test(body.id)) id = body.id;
+    } catch { /* accepted without a readable id */ }
+    return { ok: true, id };
   } catch {
-    return false;
+    return { ok: false, id: null };
   }
 }
 
@@ -261,9 +271,11 @@ async function sendSentry(cfg, summary, issues, now, fetchImpl) {
         body: envelope,
       },
     );
-    return Boolean(res && res.ok);
+    return res && res.ok
+      ? { ok: true, id: eventId }
+      : { ok: false, id: null };
   } catch {
-    return false;
+    return { ok: false, id: null };
   }
 }
 
@@ -306,13 +318,16 @@ export async function dispatchMonitoringAlert(env, summary, deps = {}) {
       }
       if (!active) return { ...base, status: 'healthy' };
       let emailed = false;
+      let emailId = null;
       if (cfg.emailConfigured) {
-        emailed = await sendEmail(
+        const sent = await sendEmail(
           cfg,
           '[Shaary] monitoring recovered: cron tick healthy',
           alertText(env, summary, [], now, true),
           fetchImpl,
         );
+        emailed = sent.ok;
+        emailId = sent.id;
       }
       try {
         await kv.delete(ACTIVE_KEY);
@@ -321,6 +336,7 @@ export async function dispatchMonitoringAlert(env, summary, deps = {}) {
         ...base,
         status: emailed ? 'recovery_sent' : 'recovery_cleared',
         channels: { email: emailed, sentry: false },
+        provider_ids: { email: emailId, sentry: null },
       };
     }
 
@@ -347,7 +363,7 @@ export async function dispatchMonitoringAlert(env, summary, deps = {}) {
       if (seen) return { ...base, status: 'suppressed_cooldown' };
     }
 
-    const [emailed, sentried] = await Promise.all([
+    const [emailResult, sentryResult] = await Promise.all([
       cfg.emailConfigured
         ? sendEmail(
             cfg,
@@ -355,11 +371,13 @@ export async function dispatchMonitoringAlert(env, summary, deps = {}) {
             alertText(env, summary, issues, now, false),
             fetchImpl,
           )
-        : Promise.resolve(false),
+        : Promise.resolve({ ok: false, id: null }),
       cfg.sentryConfigured
         ? sendSentry(cfg, summary, issues, now, fetchImpl)
-        : Promise.resolve(false),
+        : Promise.resolve({ ok: false, id: null }),
     ]);
+    const emailed = emailResult.ok;
+    const sentried = sentryResult.ok;
     const delivered = emailed || sentried;
     if (delivered && kv) {
       try {
@@ -375,6 +393,7 @@ export async function dispatchMonitoringAlert(env, summary, deps = {}) {
       ...base,
       status: delivered ? 'sent' : 'send_failed',
       channels: { email: emailed, sentry: sentried },
+      provider_ids: { email: emailResult.id, sentry: sentryResult.id },
     };
   } catch {
     return { ...base, status: 'send_failed' };
@@ -402,13 +421,16 @@ export async function sendMonitoringTestAlert(env, deps = {}) {
   const fetchImpl = typeof deps.fetchImpl === 'function'
     ? deps.fetchImpl
     : globalThis.fetch;
-  const base = { channels: { email: false, sentry: false } };
+  const base = {
+    channels: { email: false, sentry: false },
+    provider_ids: { email: null, sentry: null },
+  };
   try {
     const cfg = monitoringAlertConfig(env);
     if (!cfg.configured) return { ...base, status: 'not_configured' };
     const summary = { cron: 'manual-test', dbs: 0 };
     const issues = ['manual_test_alert'];
-    const [emailed, sentried] = await Promise.all([
+    const [emailResult, sentryResult] = await Promise.all([
       cfg.emailConfigured
         ? sendEmail(
             cfg,
@@ -419,14 +441,17 @@ export async function sendMonitoringTestAlert(env, deps = {}) {
               `build: ${sanitizeBuildSha(envStr(env, 'BUILD_SHA'))}`,
             fetchImpl,
           )
-        : Promise.resolve(false),
+        : Promise.resolve({ ok: false, id: null }),
       cfg.sentryConfigured
         ? sendSentry(cfg, summary, issues, now, fetchImpl)
-        : Promise.resolve(false),
+        : Promise.resolve({ ok: false, id: null }),
     ]);
     return {
-      status: emailed || sentried ? 'sent' : 'send_failed',
-      channels: { email: emailed, sentry: sentried },
+      status: emailResult.ok || sentryResult.ok ? 'sent' : 'send_failed',
+      channels: { email: emailResult.ok, sentry: sentryResult.ok },
+      // Provider ids let the admin verify this exact send in the
+      // Resend/Sentry dashboard; never the address, key or DSN.
+      provider_ids: { email: emailResult.id, sentry: sentryResult.id },
     };
   } catch {
     return { ...base, status: 'send_failed' };
