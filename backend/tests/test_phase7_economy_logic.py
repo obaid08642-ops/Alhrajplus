@@ -132,16 +132,17 @@ class BoostListings(Collection):
 class Users(Collection):
     async def update_one(self, query, update, upsert=False):
         for row in self.rows:
-            if row.get("id") == query.get("id") and ("coins_balance" not in query or row.get("coins_balance", 0) >= query["coins_balance"].get("$gte", 0)):
+            if row.get("id") == query.get("id") and ("coins_era_balance" not in query or row.get("coins_era_balance", 0) >= query["coins_era_balance"].get("$gte", 0)):
                 row.update(update.get("$set", {}))
-                row["coins_balance"] = row.get("coins_balance", 0) + update.get("$inc", {}).get("coins_balance", 0)
+                for _k in ("coins_balance", "coins_era_balance"):
+                    row[_k] = row.get(_k, 0) + update.get("$inc", {}).get(_k, 0)
                 return Result()
         return Result(0, False)
 
 
 class Db:
     def __init__(self):
-        self.users = Users([{"id": "sharer", "coins_balance": 300, "country_code": "SA", "email_verified": True, "referral_code": "REF123"}, {"id": "viewer", "coins_balance": 0, "country_code": "SA"}])
+        self.users = Users([{"id": "sharer", "coins_balance": 300, "coins_era_balance": 300, "country_code": "SA", "email_verified": True, "referral_code": "REF123"}, {"id": "viewer", "coins_balance": 0, "country_code": "SA"}])
         self.listing_shares = Collection([{"id": "share-1", "listing_id": "listing-1", "sharer_id": "sharer", "country_code": "SA"}])
         self.share_opens = Collection()
         self.share_reward_caps = Collection()  # round-5 daily cap
@@ -203,9 +204,11 @@ def test_admin_economy_config_updates_runtime_products(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         asyncio.run(server.update_economy_config(body, {"id": "admin", "role": "admin"}))
     assert exc.value.status_code == 410
-    # Stored legacy config cannot re-enable referral/share rewards.
+    # Referral earn is owner-fixed on at 20; share stays off and a
+    # stored config cannot reprice the invite.
     cfg = asyncio.run(server._economy_config())
-    assert cfg["referral_enabled"] is False
+    assert cfg["referral_enabled"] is True
+    assert cfg["referral_coins"] == 20
     assert cfg["share_rewards_enabled"] is False
 
 
@@ -220,7 +223,8 @@ def test_email_verification_alone_does_not_qualify_referral(monkeypatch):
 
     result = asyncio.run(server.verify_email("verify-token", object()))
     assert result["success"] is True
-    # S06: verification mints no welcome coins and pays no referral.
+    # Verification mints no welcome coins; referral pays only on
+    # full qualification (approved listing + 7d), not yet here.
     assert db.users.rows[0]["coins_balance"] == 300
     assert db.referral_events.rows[0]["status"] == "pending"
     assert db.users.rows[2]["coins_balance"] == 0
@@ -233,16 +237,19 @@ def test_email_verification_alone_does_not_qualify_referral(monkeypatch):
 def test_listing_share_and_boost_use_runtime_product(monkeypatch):
     db = Db(); monkeypatch.setattr(server, "db", db)
 
-    # Sharing itself stays free and working.
     share = asyncio.run(server.create_listing_share("listing-1", server.ListingShareIn(client_share_id="client-share-123", channel="native"), {"id": "sharer", "country_code": "SA"}))
     assert share["share"]["sharer_id"] == "sharer"
     assert "?share=" in share["url"]
     duplicate = asyncio.run(server.create_listing_share("listing-1", server.ListingShareIn(client_share_id="client-share-123", channel="native"), {"id": "sharer", "country_code": "SA"}))
     assert duplicate["duplicate"] is True
 
-    # Boost is removed whatever product a legacy config carries.
-    with pytest.raises(HTTPException) as exc:
-        asyncio.run(server.boost_listing("listing-boost", {"id": "sharer", "role": "user", "country_code": "SA"}, {"product_id": "priority_2h", "idempotency_key": "boost-test-123"}))
-    assert exc.value.status_code == 410
-    assert db.users.rows[0]["coins_balance"] == 300
-    assert not db.listings.rows[1].get("is_boosted")
+    # Stored legacy config cannot reprice/resurrect products: the
+    # Workers-contract packages are pinned (feature_24h 30/24h).
+    db.economy_config.rows[0]["economy_version"] = 2
+    db.economy_config.rows[0]["boost_products"] = [{"id": "priority_2h", "cost": 77, "duration_hours": 2, "strength": 3}]
+    response = asyncio.run(server.boost_listing("listing-boost", {"id": "sharer", "role": "user", "country_code": "SA"}, {"product_id": "feature_24h", "idempotency_key": "boost-test-123"}))
+    assert response["charged_coins"] == 30
+    assert response["product_id"] == "feature_24h"
+    assert db.users.rows[0]["coins_balance"] == 270
+    assert db.users.rows[0]["coins_era_balance"] == 270
+    assert db.listings.rows[1]["boost_strength"] == 2

@@ -482,18 +482,19 @@ def test_support_ticket_detail_replies_and_blank(monkeypatch):
 
 
 # ------------------------------------------------------- coins and flags
-# S06: economy surface removed — explicit 410, data frozen.
-# S06: economy surface removed — explicit 410, data frozen.
 def test_coins_ledger_pagination_and_points_only(monkeypatch):
     rows = [{"id": f"t{i}", "user_id": "u1", "type": "grant", "amount": 5,
              "created_at": f"2026-01-{i + 1:02d}"} for i in range(5)]
+    rows.append({"id": "tx", "user_id": "other", "amount": 9,
+                 "created_at": "2026-02-01"})
     monkeypatch.setattr(server, "db", _DB(coins_ledger=rows))
-    for coro in (server.coins_ledger(2, 0, dict(USER)),
-                 server.coins_me(dict(USER)),
-                 server.wallet_me(dict(USER))):
-        with pytest.raises(HTTPException) as e:
-            run(coro)
-        assert e.value.status_code == 410
+    page1 = run(server.coins_ledger(2, 0, dict(USER)))
+    page2 = run(server.coins_ledger(2, 2, dict(USER)))
+    assert [r["id"] for r in page1] == ["t4", "t3"]
+    assert [r["id"] for r in page2] == ["t2", "t1"]
+    with pytest.raises(HTTPException) as e:  # cash wallet stays retired
+        run(server.wallet_me(dict(USER)))
+    assert e.value.status_code == 410
 
 
 def test_feature_flags_admin_write_and_env_override(monkeypatch):
@@ -553,8 +554,6 @@ def test_media_cleanup_scan_folder_and_delete_in_use(monkeypatch):
 
 
 # ---------------------------------------------- referral / voice / blocks
-# S06: economy surface removed — explicit 410, data frozen.
-# S06: economy surface removed — explicit 410, data frozen.
 def test_referral_leaderboard_country_scoped(monkeypatch):
     monkeypatch.setattr(server, "db", _DB(users=[], referral_events=[]))
     for cc in ("SA", "EG"):

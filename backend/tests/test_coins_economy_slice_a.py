@@ -1,10 +1,13 @@
-"""Slice A coins economy: feature ladder, guardrails, expiry, cap.
+"""Slice A coins economy: Workers-contract packages.
 
-Owner model: free unlimited listings, renew/republish 24h free, no
-purchase/payment anywhere; Coins earned only, spent on featuring
-1h=15 / 2h=25 / 24h=100 with concurrent-by-level limit, section x
-city inventory cap 20%, disclosed scarcity +50% above 15%, 180-day
-expiry with 14-day warning, monthly earn cap 600 infrastructure.
+Owner model (2026-12-30): free unlimited listings, renew/republish
+24h free, no purchase/payment/wallet anywhere; coins earned ONLY
+by qualified referral invites (inviter 20, invitee 0, no
+milestones), spent only on the owner's own listings at the exact
+Workers prices boost_24h 10/24h, feature_1h 15/1h, feature_24h
+30/24h — no discount, scarcity markup or inventory cap — with a
+flat concurrent limit of 3. Referral-era lots expire after 180d;
+pre-epoch legacy balances are frozen (coins_era_balance).
 """
 import asyncio
 import os
@@ -42,6 +45,7 @@ async def _user(db, uid="seller", balance=1000, **extra):
     # listing itself) required before spending.
     await db.users.insert_one({"id": uid, "country_code": "SA",
                                "coins_balance": balance,
+                               "coins_era_balance": balance,
                                "email_verified": True, **extra})
     return {"id": uid, "country_code": "SA", "role": "user"}
 
@@ -66,14 +70,14 @@ def _code(exc):
 # ------------------------------------------------------------ products
 def test_feature_ladder_replaces_boost_products(db):
     cfg = run(server._economy_config())
-    assert [(p["id"], p["cost"], p["duration_hours"])
-            for p in cfg["boost_products"]] == [
-        ("feature_1h", 15, 1), ("feature_2h", 25, 2),
-        ("feature_24h", 100, 24)]
+    assert [(p["id"], p["kind"], p["cost"], p["duration_hours"],
+             p["strength"]) for p in cfg["boost_products"]] == [
+        ("boost_24h", "boost", 10, 24, 1),
+        ("feature_1h", "feature", 15, 1, 1),
+        ("feature_24h", "feature", 30, 24, 2)]
     assert eco.resolve_product(cfg, "boost_72h") is None
     assert eco.resolve_product(cfg, "boost_7d") is None
-    # Legacy 24h id aliases to the same price/duration for old clients.
-    assert eco.resolve_product(cfg, "boost_24h")["id"] == "feature_24h"
+    assert eco.resolve_product(cfg, "feature_2h") is None
 
 
 def test_stored_legacy_ladder_cannot_resurrect(db):
@@ -86,13 +90,13 @@ def test_stored_legacy_ladder_cannot_resurrect(db):
                 {"id": "boost_7d", "cost": 500, "duration_hours": 168}]})
         cfg = await server._economy_config()
         assert [p["id"] for p in cfg["boost_products"]] == [
-            "feature_1h", "feature_2h", "feature_24h"]
-        assert cfg["referral_coins"] == 31  # other settings survive
+            "boost_24h", "feature_1h", "feature_24h"]
+        assert [p["cost"] for p in cfg["boost_products"]] == [10, 15, 30]
+        # Referral amount is owner-fixed: stored 31 cannot reprice it.
+        assert cfg["referral_coins"] == 20
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_admin_config_tunable_and_duration_locked(db, monkeypatch):
     async def no_log(*_a, **_k):
         return None
@@ -105,57 +109,71 @@ def test_admin_config_tunable_and_duration_locked(db, monkeypatch):
         run(server.update_economy_config(
             body, {"id": "admin", "role": "admin"}))
     assert exc.value.status_code == 410
-    # Nothing was written; stored config cannot re-enable rewards.
+    # Nothing was written. Referral earn is owner-fixed on at the
+    # fixed amount; share earning can never be re-enabled.
     assert run(db.economy_config.find_one({"id": "default"})) is None
     cfg = eco.normalize_economy_config(
-        {"referral_enabled": True, "share_rewards_enabled": True}, 30)
-    assert cfg["referral_enabled"] is False
+        {"referral_enabled": False, "share_rewards_enabled": True,
+         "referral_coins": 999}, 30)
+    assert cfg["referral_enabled"] is True
+    assert cfg["referral_coins"] == 20
     assert cfg["share_rewards_enabled"] is False
 
 
 # ------------------------------------------------------------- feature
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_feature_charges_new_prices_and_no_refeature(db):
     async def go():
-        user = await _user(db, balance=1000)
+        user = await _user(db)
         await _listing(db, "l1")
-        for coro in (server.boost_listing("l1", user, {}),
-                     server.boost_quote("l1", user=user),
-                     server.unboost_listing("l1", user)):
-            with pytest.raises(HTTPException) as exc:
-                await coro
-            assert exc.value.status_code == 410
+        out = await server.boost_listing(
+            "l1", user=user,
+            body={"product_id": "feature_1h", "idempotency_key": "k1"})
+        assert out["charged_coins"] == 15
+        assert out["quote"]["final_cost"] == 15
         doc = await db.users.find_one({"id": "seller"})
-        assert doc["coins_balance"] == 1000  # frozen, never charged
-        listing = await db.listings.find_one({"id": "l1"})
-        assert not listing.get("is_boosted")
-        assert await db.coins_ledger.count_documents({}) == 0
+        assert doc["coins_balance"] == 985
+        # No re-feature / extension before expiry (new key).
+        with pytest.raises(HTTPException) as exc:
+            await server.boost_listing(
+                "l1", user=user,
+                body={"product_id": "feature_24h",
+                      "idempotency_key": "k2"})
+        assert exc.value.status_code == 409
+        assert _code(exc) == "already_featured"
+        # Replay of the original key is a duplicate, never a recharge.
+        replay = await server.boost_listing(
+            "l1", user=user,
+            body={"product_id": "feature_1h", "idempotency_key": "k1"})
+        assert replay["duplicate"] is True
+        assert replay["charged_coins"] == 0
+        # Removed products do not resolve.
+        await _listing(db, "l2")
+        with pytest.raises(HTTPException) as exc:
+            await server.boost_listing(
+                "l2", user=user,
+                body={"product_id": "boost_7d", "idempotency_key": "k3"})
+        assert exc.value.status_code == 422
     run(go())
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
-def test_concurrent_limit_by_level(db):
+def test_concurrent_limit_flat_3(db):
     async def go():
-        user = await _user(db, balance=1000)
-        # Legacy boosted markers (any level/elapsed or not) are
-        # cleared by the sweep and never rank/badge again.
+        user = await _user(db)
+        for i in range(4):
+            await _listing(db, f"l{i}", city=f"City{i}")
         for i in range(3):
-            await _listing(db, f"old{i}", is_boosted=True,
-                           boost_until=(NOW + timedelta(hours=5)
-                                        ).isoformat(),
-                           showcase_until=(NOW + timedelta(days=2)
-                                           ).isoformat())
-        cleared = await server._process_boost_expiry(NOW.isoformat())
-        assert cleared == 3
-        rows = await db.listings.find({}).to_list(length=10)
-        assert all(not r.get("is_boosted") for r in rows)
-        assert all("boost_until" not in r for r in rows)
-        assert all("showcase_until" not in r for r in rows)
-        with pytest.raises(HTTPException) as exc:
-            await server.boost_listing("old0", user, {})
-        assert exc.value.status_code == 410
+            out = await server.boost_listing(
+                f"l{i}", user=user,
+                body={"product_id": "boost_24h",
+                      "idempotency_key": f"c{i}"})
+            assert out["charged_coins"] == 10
+            assert out["quote"]["concurrent_limit"] == 3
+        with pytest.raises(HTTPException) as exc:  # 4th concurrent
+            await server.boost_listing(
+                "l3", user=user,
+                body={"product_id": "boost_24h",
+                      "idempotency_key": "c3"})
+        assert _code(exc) == "concurrent_featured_limit"
     run(go())
 
 
@@ -170,77 +188,79 @@ async def _pool(db, total, featured, uid_prefix="other"):
         await _listing(db, f"pool-{i}", uid=f"{uid_prefix}-{i}", **extra)
 
 
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
-def test_inventory_cap_blocks_at_20pct(db):
+def test_no_inventory_cap_or_scarcity_markup(db):
     async def go():
-        user = await _user(db, balance=1000)
-        await _listing(db, "l1")
-        with pytest.raises(HTTPException) as exc:
-            await server.boost_listing("l1", user, {})
-        assert exc.value.status_code == 410
-        assert (await db.users.find_one(
-            {"id": "seller"}))["coins_balance"] == 1000
-    run(go())
-
-
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
-def test_scarcity_price_disclosed_before_charge(db):
-    async def go():
-        user = await _user(db, balance=1000)
-        await _listing(db, "l1")
-        # No quote, no charge: pricing surface is gone entirely.
-        with pytest.raises(HTTPException) as exc:
-            await server.boost_quote("l1", user=user)
-        assert exc.value.status_code == 410
-        with pytest.raises(HTTPException) as exc:
-            await server.boost_listing(
-                "l1", user, {"expected_cost": 1})
-        assert exc.value.status_code == 410
-        assert (await db.users.find_one(
-            {"id": "seller"}))["coins_balance"] == 1000
+        user = await _user(db)
+        await _pool(db, total=10, featured=9)  # 90% featured pool
+        await _listing(db, "mine")
+        quote = await server.boost_quote(
+            "mine", product_id="feature_24h", user=user)
+        q = quote["quote"]
+        # Workers contract: exact package price, no markup/cap.
+        assert q["scarcity_applied"] is False
+        assert q["cap_reached"] is False
+        assert q["base_cost"] == 30 and q["final_cost"] == 30
+        out = await server.boost_listing(
+            "mine", user=user,
+            body={"product_id": "feature_24h",
+                  "idempotency_key": "cap1"})
+        assert out["charged_coins"] == 30
+        doc = await db.users.find_one({"id": "seller"})
+        assert doc["coins_era_balance"] == 970
     run(go())
 
 
 def test_quote_pure_math():
-    cfg = eco.normalize_economy_config(None, 0)
-    assert eco.inventory_allowed(3, cfg) == 1      # tiny pool: 1 slot
-    assert eco.inventory_allowed(10, cfg) == 2     # 20%
-    assert eco.inventory_allowed(100, cfg) == 20
-    q = eco.feature_quote(15, 100, 15, cfg)        # exactly 15%: no markup
+    # Pure math still supports the legacy guardrail parameters when
+    # a cfg carries them; the normalized contract cfg pins them off.
+    legacy = {"inventory_cap_pct": 20, "scarcity_threshold_pct": 15,
+              "scarcity_markup_pct": 50}
+    assert eco.inventory_allowed(3, legacy) == 1  # tiny pool: 1 slot
+    assert eco.inventory_allowed(10, legacy) == 2     # 20%
+    assert eco.inventory_allowed(100, legacy) == 20
+    q = eco.feature_quote(15, 100, 15, legacy)  # exactly 15%: no markup
     assert q["scarcity_applied"] is False and q["final_cost"] == 15
-    q = eco.feature_quote(15, 100, 16, cfg)        # +50% ceil
+    q = eco.feature_quote(15, 100, 16, legacy)        # +50% ceil
     assert q["scarcity_applied"] is True and q["final_cost"] == 23
-    assert eco.concurrent_limit(cfg, 1) == 1
+    cfg = eco.normalize_economy_config(None, 0)
+    assert cfg["inventory_cap_pct"] == 100
+    assert cfg["scarcity_markup_pct"] == 0
+    assert cfg["level_discounts"] == {}
+    q = eco.feature_quote(30, 100, 99, cfg)
+    assert q["final_cost"] == 30 and q["cap_reached"] is False
+    assert eco.concurrent_limit(cfg, 1) == 3
     assert eco.concurrent_limit(cfg, 4) == 3
-    assert eco.concurrent_limit(cfg, None) == 1
+    assert eco.concurrent_limit(cfg, None) == 3
 
 
 # ---------------------------------------------------- expiry + warning
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_earned_lots_expire_180d_fifo_and_warn(db, monkeypatch):
     async def go():
         await _user(db, balance=50)
         await db.coins_ledger.insert_one({
             "id": "lot1", "user_id": "seller", "amount": 50,
-            "purpose": "publish_reward",
+            "purpose": "qualified_referral",
             "created_at": (NOW - timedelta(days=200)).isoformat(),
-            "metadata": {"expires_at":
+            "metadata": {"referral_era": True, "expires_at":
                          (NOW - timedelta(days=1)).isoformat()}})
         out = await server._process_coins_expiry(NOW)
-        assert out == {"warned": 0, "expired_coins": 0}
-        # Frozen: no expiry debit, ledger row kept for audit.
-        assert (await db.users.find_one(
-            {"id": "seller"}))["coins_balance"] == 50
-        assert await db.coins_ledger.count_documents({}) == 1
+        assert out["expired_coins"] == 50
+        doc = await db.users.find_one({"id": "seller"})
+        assert doc["coins_era_balance"] == 0
+        assert doc["coins_balance"] == 0
+        # Idempotent per lot.
+        out = await server._process_coins_expiry(NOW)
+        assert out["expired_coins"] == 0
     run(go())
 
 
 def test_grandfathered_lots_never_expire(db):
     async def go():
-        await _user(db, balance=50)
+        # Legacy balance (no era field) + legacy lot: frozen forever,
+        # never expired, never spendable.
+        await db.users.insert_one({
+            "id": "seller", "country_code": "SA",
+            "coins_balance": 50, "email_verified": True})
         await db.coins_ledger.insert_one({
             "id": "old-1", "user_id": "seller", "type": "earn",
             "amount": 50, "purpose": "referral", "metadata": {},
@@ -249,12 +269,11 @@ def test_grandfathered_lots_never_expire(db):
         assert out == {"warned": 0, "expired_coins": 0}
         doc = await db.users.find_one({"id": "seller"})
         assert doc["coins_balance"] == 50
+        assert await server._coins_balance("seller") == 0
     run(go())
 
 
 # ------------------------------------------------------ monthly cap
-# S06 (2026-12-29): economy removed — assertions inverted to
-# 410/frozen-balance contract; legacy data is never deleted.
 def test_monthly_earn_cap_600_infrastructure(db):
     async def go():
         await _user(db, balance=10)
@@ -263,7 +282,8 @@ def test_monthly_earn_cap_600_infrastructure(db):
         assert out["awarded"] == 0
         assert out["feature_removed"] is True
         for amount, purpose in ((5, "publish_reward"),
-                                (-5, "boost"), (-5, "coins_expired")):
+                                (-5, "boost"),
+                                (5, "qualified_referral_invitee")):
             with pytest.raises(HTTPException) as exc:
                 await server._coin_mutation(
                     "seller", amount, "earn", purpose, None,
@@ -294,10 +314,11 @@ def test_no_purchase_surfaces(db):
                                  idempotency_key="topup-123"),
             {"id": "admin", "role": "admin"}))
     assert exc.value.status_code == 410
-    # S06: economy config surface itself is 410 now.
-    with pytest.raises(HTTPException) as exc:
-        run(server.economy_config())
-    assert exc.value.status_code == 410
+    # Economy config exposes only fixed referral amounts/packages.
+    cfg = run(server.economy_config())
+    assert cfg["referral_coins"] == 20
+    assert "welcome_coins" not in cfg
+    assert "share_open_coins" not in cfg
 
 
 def test_nonfinite_economy_numbers_do_not_crash():
@@ -310,7 +331,7 @@ def test_nonfinite_economy_numbers_do_not_crash():
     cfg = eco.normalize_economy_config(
         {"welcome_coins": inf, "economy_version": inf}, 30)
     assert cfg["welcome_coins"] == 30
-    assert eco.concurrent_limit(cfg, inf) == 1
+    assert eco.concurrent_limit(cfg, inf) == 3
     assert eco.level_discount_pct(cfg, inf) == 0
     assert eco.milestones_due({"5": inf}, 10) == []
     assert eco.is_earn_entry({"amount": inf, "purpose": "publish_reward"}) is False
@@ -332,25 +353,25 @@ def test_quote_and_inventory_nonfinite_or_huge_do_not_crash():
         assert q["featured_share_pct"] == 0.0
         assert q["cap_reached"] is False
     # Huge ints stay exact (integer math, no float overflow):
-    # 10% featured share, no scarcity markup, 20% inventory cap.
+    # 10% featured share, no scarcity markup, 100% inventory cap.
     q = eco.feature_quote(15, 10 ** 400, 10 ** 399, cfg)
     assert q["featured_share_pct"] == 10.0
     assert q["scarcity_applied"] is False and q["final_cost"] == 15
-    assert q["inventory_allowed"] == 2 * 10 ** 399
-    assert eco.inventory_allowed(10 ** 400, cfg) == 2 * 10 ** 399
-    # Huge base cost with scarcity + discount: exact integer ceil.
+    assert q["inventory_allowed"] == 10 ** 400
+    assert eco.inventory_allowed(10 ** 400, cfg) == 10 ** 400
+    # Huge base cost with discount: exact integer ceil, no markup.
     q = eco.feature_quote(10 ** 400, 100, 50, cfg, discount_pct=10)
     assert q["discounted_cost"] == 9 * 10 ** 399
-    assert q["final_cost"] == 135 * 10 ** 398
+    assert q["final_cost"] == 9 * 10 ** 399
     # Malformed featured >> total cannot overflow the share either.
     q = eco.feature_quote(15, 1, 10 ** 400, cfg)
     assert q["featured_share_pct"] == 10000.0
     assert q["cap_reached"] is True
     # Ordinary values unchanged, incl. numeric strings and floats.
-    assert eco.inventory_allowed("100", cfg) == 20
-    assert eco.inventory_allowed(10.9, cfg) == 2
+    assert eco.inventory_allowed("100", cfg) == 100
+    assert eco.inventory_allowed(10.9, cfg) == 10
     q = eco.feature_quote(15, 100, 16, cfg)
-    assert q["final_cost"] == 23 and q["featured_share_pct"] == 16.0
+    assert q["final_cost"] == 15 and q["featured_share_pct"] == 16.0
 
 
 def test_bool_and_fractional_economy_config_do_not_mint_products():
@@ -368,8 +389,9 @@ def test_bool_and_fractional_economy_config_do_not_mint_products():
               "strength": bad}]) is None
     assert eco.normalize_products(
         [{"id": "feature_1h", "cost": 15, "duration_hours": 1,
-          "strength": 1}]) == [{"id": "feature_1h", "cost": 15,
-                                "duration_hours": 1, "strength": 1}]
+          "strength": 1}]) == [{"id": "feature_1h", "kind": "feature",
+                                "cost": 15, "duration_hours": 1,
+                                "strength": 1}]
     # Same bool/fractional law for milestone coins, and malformed
     # stored config containers fail closed instead of crashing.
     assert eco.milestones_due({True: True}, True) == []

@@ -1,10 +1,9 @@
-// S06 guard: Shaary web has NO payments economy — no wallet, coins,
-// boost/showcase, stake/wager, affiliate or paid banners/flight links,
-// and no payment CTA. Legacy deep links heal to live screens instead
-// of dead ends. Safety copy that warns about payment scams and
-// negated "no payments" statements are allowed; economy surfaces are
-// not. Translation dictionaries are excluded (dead keys are pruned
-// separately); every other web source file is scanned.
+// S06 guard (owner amendment): Shaary web has NO payments — no wallet,
+// purchase/top-up of coins, stake/wager, affiliate, missions or paid
+// banners/flight links. Coins exist ONLY as referral-earned rewards
+// spent on upgrading the owner's own listing (CoinsPage,
+// EarnedCoinsUpgradeDialog, /coins + /referral APIs); admin review is
+// read-only with no grant. Legacy /wallet links heal to /coins.
 import fs from "fs";
 import path from "path";
 
@@ -32,19 +31,29 @@ const LEGACY_GUARDS = new Set([
   "components/NotificationBell.js",
   "components/admin/OpsPanels.js",
 ]);
+// The only surfaces allowed to name the coins/referral APIs.
+const EARNED_COINS_FILES = new Set([
+  "lib/earnedCoins.js",
+  "pages/CoinsPage.js",
+  "components/EarnedCoinsUpgradeDialog.js",
+  "components/admin/CoinsReferralsPanel.js",
+  "pages/Auth.js",
+]);
 
 const BANNED = [
-  /\/coins\b/, /\/wallet\b/, /\/boost\b/, /\/showcase\b/, /\/stake\b/,
-  /\/economy\//, /\/referral\b/, /\/missions\b/, /\/admin\/ads\b/,
+  /WalletPage/, /FlightsPage/, /AdSlot/, /FinancePanel/, /AdsPanel/,
+  /\/showcase\b/, /\/stake\b/, /\/missions\b/, /\/admin\/ads\b/,
   /api\.get\("\/ads"/, /trip\.com/i, /affiliate/i, /wager/i,
-  /is_boosted/, /boost_products/, /coins_granted/, /viewing_stake/,
-  /FeatureBoostDialog/, /WalletPage/, /FlightsPage/, /AdSlot/,
-  /EconomyPanel/, /FinancePanel/, /AdsPanel/, /ReferralsPanel/,
-  /coinsEconomy/, /محفظتي/, /رهان الجدية/, /مهام جودة بالكوينز/, // i18n-data: banned-surface patterns, not visible copy
+  /viewing_stake/, /coins\/purchase/, /coins\/topup/, /coins\/buy/,
+  /paywall/i, /محفظتي/, /رهان الجدية/, /مهام جودة بالكوينز/, // i18n-data: banned-surface patterns, not visible copy
+];
+const COINS_ONLY = [
+  /\/coins\//, /\/referral\//, /\/economy\//, /is_boosted/,
+  /boost_products/, /coins_granted/,
 ];
 
-describe("S06 no-payments exposure (web)", () => {
-  test("economy surface files are deleted", () => {
+describe("S06 no-payments exposure (web, earned-only coins)", () => {
+  test("payment surface files stay deleted; earned-coins files exist", () => {
     for (const rel of [
       "pages/WalletPage.js", "pages/FlightsPage.js",
       "components/FeatureBoostDialog.js", "lib/coinsEconomy.js",
@@ -56,9 +65,12 @@ describe("S06 no-payments exposure (web)", () => {
     ]) {
       expect(fs.existsSync(path.join(SRC, rel))).toBe(false);
     }
+    for (const rel of EARNED_COINS_FILES) {
+      expect(fs.existsSync(path.join(SRC, rel))).toBe(true);
+    }
   });
 
-  test("no economy endpoints, links or components in web source", () => {
+  test("no payment endpoints, links or components in web source", () => {
     const hits = [];
     for (const file of walk(SRC)) {
       const rel = path.relative(SRC, file);
@@ -67,28 +79,55 @@ describe("S06 no-payments exposure (web)", () => {
       for (const re of BANNED) {
         if (re.test(text)) hits.push(`${rel} matches ${re}`);
       }
+      if (!EARNED_COINS_FILES.has(rel)) {
+        for (const re of COINS_ONLY) {
+          if (re.test(text)) hits.push(`${rel} matches ${re}`);
+        }
+      }
     }
     expect(hits).toEqual([]);
   });
 
-  test("legacy routes redirect to live screens, never dead-end", () => {
+  test("earned-coins surfaces never buy, top up or grant", () => {
+    for (const rel of EARNED_COINS_FILES) {
+      const text = fs.readFileSync(path.join(SRC, rel), "utf8");
+      expect(text).not.toMatch(/api\.(post|put|patch)\([^)]*(purchase|topup|buy|grant|claim)/i);
+      expect(text).not.toMatch(/\/wallet/);
+    }
+    const admin = fs.readFileSync(
+      path.join(SRC, "components/admin/CoinsReferralsPanel.js"), "utf8");
+    // Admin review only: the single mutating request is the
+    // approve/reject review (reason required, no coin grant, no
+    // balance/config edit).
+    const posts = admin.match(/api\.post\([^)]*\)/gs) || [];
+    expect(posts).toHaveLength(1);
+    expect(admin).toContain("/admin/referrals/${encodeURIComponent(row.id)}/review");
+    expect(admin).toContain('review(r, "approve")');
+    expect(admin).toContain('review(r, "reject")');
+    expect(admin).not.toMatch(/api\.(put|patch|delete)\(/);
+    expect(admin).not.toMatch(/coins_balance|\/grant|api\.post\([^)]*coins/i);
+  });
+
+  test("coins route exists; legacy wallet/referral heal to it", () => {
     const app = fs.readFileSync(path.join(SRC, "App.js"), "utf8");
+    expect(app).toContain('<Route path="/coins"');
     expect(app).toContain(
-      '<Route path="/wallet" element={<Navigate to="/profile" replace />} />');
+      '<Route path="/wallet" element={<Navigate to="/coins" replace />} />');
     expect(app).toContain(
-      '<Route path="/flights" element={<Navigate to="/" replace />} />');
+      '<Route path="/referral" element={<Navigate to="/coins" replace />} />');
     const mw = fs.readFileSync(
       path.join(FRONTEND, "functions/_middleware.js"), "utf8");
     expect(mw).toContain('pathname === "/wallet"');
+    expect(mw).toContain('redirect: "/coins"');
     expect(mw).toContain('pathname === "/flights"');
-    expect(mw).not.toContain("Coins");
   });
 
-  test("admin has no economy/finance/ads/referral tabs", () => {
+  test("admin has read-only coins/referrals review, no finance/ads tabs", () => {
     const admin = fs.readFileSync(path.join(SRC, "pages/AdminPage.js"), "utf8");
     for (const key of ["referrals", "economy", "finance", "ads"]) {
       expect(admin).not.toContain(`"${key}"`);
     }
+    expect(admin).toContain('"coins_referrals"');
   });
 
   test("support form has no payment category", () => {
@@ -97,13 +136,18 @@ describe("S06 no-payments exposure (web)", () => {
     expect(wf).toContain('["general", "account", "listing", "report"]');
   });
 
-  test("free fair exposure is labelled where boost used to be", () => {
+  test("owner upgrade + transparent featured badge are wired", () => {
     const detail = fs.readFileSync(
       path.join(SRC, "pages/ListingDetail.js"), "utf8");
-    expect(detail).toContain('data-testid="free-fair-exposure"');
+    expect(detail).toContain('data-testid="upgrade-listing-detail-btn"');
+    expect(detail).toContain('data-testid="listing-featured-badge"');
     const profile = fs.readFileSync(
       path.join(SRC, "pages/ProfilePage.js"), "utf8");
-    expect(profile).toContain("free-fair-exposure-");
+    expect(profile).toContain("upgrade-listing-");
+    expect(profile).toContain('data-testid="menu-coins"');
+    const card = fs.readFileSync(
+      path.join(SRC, "components/listings/ListingCard.js"), "utf8");
+    expect(card).toContain("featured-badge-");
   });
 
   test("CSP frames no external host", () => {

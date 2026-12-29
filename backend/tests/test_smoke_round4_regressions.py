@@ -39,24 +39,38 @@ def test_admin_coins_grant_route_registered():
     assert "/api/admin/coins/grant" in paths
 
 
-# S06: economy surface removed — explicit 410, data frozen.
 def test_boost_replayed_idempotency_key_never_recharges(mock_db):
     async def run():
         await mock_db.users.insert_one(
             {"id": "seller", "country_code": "SA", "coins_balance": 300,
-             "email_verified": True})
+             "coins_era_balance": 300,
+             "email_verified": True})  # Slice B spend gate
         await mock_db.listings.insert_one(
             {"id": "l1", "user_id": "seller", "country_code": "SA",
              "status": "active", "is_boosted": False})
         user = {"id": "seller", "country_code": "SA", "role": "user"}
         body = {"product_id": "boost_24h", "idempotency_key": "k-boost-1"}
-        for _ in range(2):
-            with pytest.raises(HTTPException) as exc:
-                await server.boost_listing("l1", user=user, body=body)
-            assert exc.value.status_code == 410
+        first = await server.boost_listing("l1", user=user, body=body)
+        assert first["charged_coins"] == 10  # boost_24h Workers price
+        await server.unboost_listing("l1", user=user)
+        replay = await server.boost_listing("l1", user=user, body=body)
+        assert replay["charged_coins"] == 0
+        assert replay["duplicate"] is True
         doc = await mock_db.users.find_one({"id": "seller"})
-        assert doc["coins_balance"] == 300  # never charged
-        assert await mock_db.coins_ledger.count_documents({}) == 0
+        assert doc["coins_balance"] == 290
+        assert doc["coins_era_balance"] == 290
+        rows = await mock_db.coins_ledger.find(
+            {"purpose": "listing_boost"}).to_list(length=10)
+        assert len(rows) == 1
+        # Same key aimed at another listing is a conflict, not a charge.
+        await mock_db.listings.insert_one(
+            {"id": "l2", "user_id": "seller", "country_code": "SA",
+             "status": "active", "is_boosted": False})
+        with pytest.raises(HTTPException) as exc:
+            await server.boost_listing("l2", user=user, body=body)
+        assert exc.value.status_code == 409
+        doc = await mock_db.users.find_one({"id": "seller"})
+        assert doc["coins_balance"] == 290
     asyncio.run(run())
 
 

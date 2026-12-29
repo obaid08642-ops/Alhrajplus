@@ -69,10 +69,11 @@ def test_owner_listing_card_hides_internal_document_fields_and_exposes_display_l
     assert "user_id" not in payload
 
 
-def test_detail_promotion_controls_removed_and_boost_endpoint_tombstoned():
-    # S06 no-payments contract: paid promotion is gone from both
-    # clients and the backend boost routes answer 410 before any
-    # coin deduction can run.
+def test_detail_paid_promotion_removed_earned_boost_backend_only():
+    # S06 amended (owner 2026-12-30): paid promotion is gone; the
+    # backend boost routes spend earned referral coins on the
+    # owner's own listing only. Client boost UI is restored by the
+    # frontend/mobile slices, not asserted here.
     import re
 
     root = Path(__file__).resolve().parents[2]
@@ -82,25 +83,21 @@ def test_detail_promotion_controls_removed_and_boost_endpoint_tombstoned():
     profile = (root / "frontend" / "src" / "pages" / "ProfilePage.js").read_text(encoding="utf-8")
     mobile_my_listings = (root / "mobile" / "src" / "screens" / "OtherScreens.js").read_text(encoding="utf-8")
 
-    assert 'data-testid="boost-listing-detail-btn"' not in web
-    assert not (root / "frontend" / "src" / "components"
-                / "FeatureBoostDialog.js").exists()
-    assert "/boost`" not in web and "/boost\"" not in web
-    assert 'testID="owner-boost-btn"' not in mobile
-    assert not (root / "mobile" / "src" / "featureBoost.js").exists()
-    assert "/boost`" not in mobile and "/boost\"" not in mobile
-    # Every boost route (quote/post/delete) is a 410 tombstone whose
-    # raise precedes any coins_balance deduction in the handler.
+    # No paid-promotion copy on either client detail surface.
+    for src in (web, mobile):
+        assert "wallet" not in src.lower()
+        assert "topup" not in src.lower()
+    # Boost quote/post/delete exist for earned-coins spend; the
+    # post handler is owner-only and debits atomically ($gte).
     routes = list(re.finditer(
         r'@api\.(?:get|post|delete)\("/listings/\{listing_id\}/boost'
         r'(?:/quote)?"\)', server))
     assert len(routes) == 3
-    for route in routes:
-        handler = server[route.end():route.end() + 4000]
-        tombstone = handler.index(
-            'raise HTTPException(410, "feature_removed")')
-        deduction = handler.find('"coins_balance": {"$gte": cost}')
-        assert deduction == -1 or tombstone < deduction
+    post = server[routes[1].end():routes[1].end() + 12000]
+    assert 'item["user_id"] != user["id"]' in post
+    # Era-guarded atomic debit: frozen legacy balance never spends.
+    assert '"coins_era_balance": {"$gte": cost}' in post
+    assert 'raise HTTPException(410, "feature_removed")' not in post
     assert "_OWNER_LISTING_CARD_PROJECTION" in server
     assert 'data-testid={`my-listing-meta-${l.id}`}' in profile
     assert 'testID={`my-listing-meta-${item.id}`}' in mobile_my_listings

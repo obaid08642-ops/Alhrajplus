@@ -278,8 +278,11 @@ def test_breakdown_path_strips_query_before_grouping(fake_db):
 # -------------------------------------------------------------- referrals
 # S06: economy surface removed — explicit 410, data frozen.
 def test_referrals_invalid_status_and_projection(fake_db):
-    raises(410, server.admin_referrals(status="bogus"))
-    raises(410, server.admin_referrals(status="rewarded"))
+    # Workers contract: admin referral/review queue is live again
+    # (read + approve/reject only, no grant); config stays 410.
+    raises(422, server.admin_referrals(status="bogus"))
+    raises(422, server.admin_referrals(review_status="bogus"))
+    assert run(server.admin_referrals(status="rewarded")) == []
 
 
 # S06: economy surface removed — explicit 410, data frozen.

@@ -55,6 +55,7 @@ const DealsPage = lazy(() => import("@/pages/DealsPage"));
 const AIAssistantWidget = lazy(() => import("@/components/AIAssistantWidget"));
 const VerifyEmailPage = lazy(() => import("@/pages/VerifyEmailPage"));
 const NotificationsPage = lazy(() => import("@/pages/NotificationsPage"));
+const CoinsPage = lazy(() => import("@/pages/CoinsPage"));
 const AuthCallback = lazy(() => import("@/components/AuthCallback"));
 const XAuthCallback = lazy(() => import("@/pages/XAuthCallback"));
 const SnapAuthCallback = lazy(() => import("@/pages/SnapAuthCallback"));
@@ -351,7 +352,9 @@ function AppRouter() {
             <Route path="/flights" element={<Navigate to="/" replace />} />
             <Route path="/deals" element={<Layout><DealsPage /></Layout>} />
             <Route path="/compare" element={<Layout><ComparePage /></Layout>} />
-            <Route path="/wallet" element={<Navigate to="/profile" replace />} />
+            <Route path="/coins" element={<><NoIndexSEO /><Layout><CoinsPage /></Layout></>} />
+            <Route path="/referral" element={<Navigate to="/coins" replace />} />
+            <Route path="/wallet" element={<Navigate to="/coins" replace />} />
             <Route path="/settings" element={<><NoIndexSEO /><Layout><SettingsPage /></Layout></>} />
             <Route path="/terms" element={<Layout><TermsPage /></Layout>} />
             <Route path="/privacy" element={<Layout><PrivacyPage /></Layout>} />
