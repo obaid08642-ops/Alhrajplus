@@ -1165,7 +1165,7 @@ export default function ChatPage() {
     }, [activeConvoId, activeOther, wsSend]);
 
     const onInputChange = (e) => {
-        const value = safeStr(e && e.target ? e.target.value : "", 10000);
+        const value = safeStr(e && e.target ? e.target.value : "", 4000);
         setInput(value);
         try {
             e.target.style.height = "auto";
@@ -1818,7 +1818,7 @@ export default function ChatPage() {
                                 )}
                                 <textarea
                                     aria-label={tr("اكتب رسالتك")} ref={inputRef} data-testid="chat-input"
-                                    value={safeInput}
+                                    value={safeInput} maxLength={4000}
                                     onChange={onInputChange}
                                     onKeyDown={(e) => {
                                         if (e.key === "Enter" && !e.shiftKey) {

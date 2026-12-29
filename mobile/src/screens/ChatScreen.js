@@ -1824,7 +1824,7 @@ function ChatThread({
             }]
           }} />
                 </TouchableOpacity>
-                <TextInput value={input} onChangeText={handleInputChange} placeholder={t("رسالة...")} placeholderTextColor={safeColors.textMuted} style={s.composerInput} multiline maxLength={2000} onBlur={() => sendTyping(false)} />
+                <TextInput value={input} onChangeText={handleInputChange} placeholder={t("رسالة...")} placeholderTextColor={safeColors.textMuted} style={s.composerInput} multiline maxLength={4000} onBlur={() => sendTyping(false)} />
                 {input.trim() ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} onPress={() => sendText()} style={s.sendBtn} testID="chat-send-btn">
                         <Send size={18} color="#fff" />
                     </TouchableOpacity> : <TouchableOpacity accessibilityRole="button" accessibilityLabel={recording ? t("إيقاف التسجيل") : t("تسجيل صوتي")} onPress={toggleRecording} style={[s.sendBtn, recording && {
