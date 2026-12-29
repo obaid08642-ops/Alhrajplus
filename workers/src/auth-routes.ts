@@ -15,6 +15,7 @@
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson } from './http.ts';
 import { mfaGateResponse } from './mfa-gate.ts';
+import { resolveTelegramBotIdentity, normalizeTelegramBotUsername } from './telegram-username.mjs';
 import {
   OTP_CHANNELS,
   OTP_TTL_MS,
@@ -45,6 +46,7 @@ interface OtpBody {
   country_code?: unknown;
   purpose?: unknown;
   platform?: unknown;
+  nonce?: unknown;
 }
 
 interface ChallengeDbRow {
@@ -571,7 +573,6 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
   }
   if (!dbOk(env.DB) || !signingKeyOk(env.SESSION_SIGNING_KEY)) return notConfigured(channel);
   const db = env.DB;
-  const signingKey = env.SESSION_SIGNING_KEY;
   const nowMs = Date.now();
 
   const rawRow: unknown = await db
@@ -643,6 +644,36 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
     });
   }
 
+  return completeIdentityLogin({
+    request, env, channel, destination, country,
+    platform: body.platform === 'web' || body.platform === 'android' ||
+        body.platform === 'ios' ? body.platform : null,
+    consume: async () => {
+      const consumed = await db
+        .prepare('UPDATE otp_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL')
+        .bind(nowMs, row.id)
+        .run();
+      const changes = metaChanges(consumed);
+      return changes === null ? 'error' : changes === 1 ? 'ok' : 'lost';
+    },
+  });
+}
+
+// Shared identity-login completion (OTP verify + Telegram one-tap):
+// lookup/blocked/unverified guards, country seed check BEFORE the
+// single-use consume, account creation, identity link, MFA gate and
+// session issuance. Extracted verbatim from OTP verify (Lane A audit
+// 2026-12-29) so both flows enforce identical invariants.
+async function completeIdentityLogin(args: {
+  request: Request; env: Env; channel: OtpChannel; destination: string;
+  country: string; platform: string | null;
+  consume: () => Promise<'ok' | 'lost' | 'error'>;
+}): Promise<Response> {
+  const { request, env, channel, destination, country, consume } = args;
+  const platformArg = args.platform;
+  const db = env.DB as D1Database;
+  const signingKey = env.SESSION_SIGNING_KEY as string;
+  const nowMs = Date.now();
   const lookup = await findUserForIdentity(db, channel, destination);
   if (lookup.kind === 'malformed') return internalError();
   if (lookup.kind === 'blocked') {
@@ -664,14 +695,11 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
     }
   }
 
-  // Atomic single-use consume: a concurrent verify of the same code loses.
-  const consumed = await db
-    .prepare('UPDATE otp_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL')
-    .bind(nowMs, row.id)
-    .run();
-  const consumedChanges = metaChanges(consumed);
-  if (consumedChanges === null) return internalError();
-  if (consumedChanges !== 1) return errorJson(400, 'invalid_code', 'invalid_code');
+  // Atomic single-use consume (caller-supplied: OTP challenge row or
+  // Telegram one-tap nonce): a concurrent completion loses.
+  const consumeVerdict = await consume();
+  if (consumeVerdict === 'error') return internalError();
+  if (consumeVerdict !== 'ok') return errorJson(400, 'invalid_code', 'invalid_code');
 
   if (!user) {
     const newUser: UserDbRow = {
@@ -793,10 +821,7 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
     signingKey,
     { nowMs, ttlSeconds: SESSION_REFRESH_TTL_SECONDS },
   );
-  const platform =
-    body.platform === 'web' || body.platform === 'android' || body.platform === 'ios'
-      ? body.platform
-      : null;
+  const platform = platformArg;
   const sessionInserted = metaChanges(await db
     .prepare(
       `INSERT INTO sessions
@@ -839,6 +864,7 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
   });
 }
 
+
 // Telegram bot-first OTP bootstrap: the user opens the bot and presses
 // Start; Telegram POSTs the update here and the bot replies with the
 // numeric chat id the client then sends as the OTP identifier. Without
@@ -847,6 +873,143 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
 // token and the webhook secret (set via setWebhook secret_token, echoed
 // by Telegram in x-telegram-bot-api-secret-token) must be configured
 // and match; anything else is refused and nothing is sent.
+
+// Telegram one-tap sign-in (owner rule: site -> bot -> Start once ->
+// auto sign-in, NO code typing). POST /api/auth/telegram/start mints a
+// single-use nonce (only its SHA-256 is stored, 5-minute expiry) and
+// returns the t.me deep link carrying it as the /start parameter; the
+// webhook below approves the nonce with the sender's chat id; the
+// client polls POST /api/auth/telegram/status with the nonce and, once
+// approved, the nonce is consumed atomically and the exact same
+// identity-login completion as OTP verify issues the session. The
+// nonce is a bearer secret: it is IP-bound when Cloudflare supplies
+// the client IP on both calls, and a consumed/expired/unknown nonce
+// is one generic answer.
+const TELEGRAM_LOGIN_TTL_MS = 5 * 60 * 1000;
+const TELEGRAM_NONCE_RE = /^[A-Za-z0-9_-]{32,64}$/;
+
+function telegramNonce(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export async function handleTelegramLoginStart(
+  request: Request, env: Env,
+): Promise<Response> {
+  try {
+    const body = await readBody(request);
+    if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
+    const country = resolveCountry(body, env, request);
+    if (country === null) return errorJson(400, 'country_unsupported', 'country_unsupported');
+    if (!dbOk(env.DB) || !providerConfigured('telegram', env) ||
+        !signingKeyOk(env.SESSION_SIGNING_KEY)) {
+      return notConfigured('telegram');
+    }
+    const identity = await resolveTelegramBotIdentity(env).catch(() => null);
+    const username = normalizeTelegramBotUsername(
+      isRow(identity) ? identity.username : null);
+    if (!username || !isRow(identity) || identity.verified !== true) {
+      return notConfigured('telegram');
+    }
+    const nowMs = Date.now();
+    const hashedIp = await ipHash(request, env);
+    if (hashedIp) {
+      const recent: unknown = await env.DB.prepare(
+        'SELECT COUNT(*) AS n FROM telegram_login_nonces WHERE ip_hash = ? AND created_at > ?',
+      ).bind(hashedIp, nowMs - 3600000).first();
+      if (!isRow(recent) || !cleanInt(recent.n, 0, 1000000)) return internalError();
+      if (recent.n >= 20) {
+        return json({ detail: 'rate_limited', code: 'rate_limited', retry_after_seconds: 3600 },
+          429, { 'cache-control': 'no-store', 'retry-after': '3600' });
+      }
+    }
+    const nonce = telegramNonce();
+    const inserted = metaChanges(await env.DB.prepare(
+      'INSERT INTO telegram_login_nonces ' +
+      '(id, nonce_hash, country_code, chat_id, status, ip_hash, expires_at, approved_at, consumed_at, created_at) ' +
+      "VALUES (?, ?, ?, NULL, 'pending', ?, ?, NULL, NULL, ?)",
+    ).bind(crypto.randomUUID(), await sha256Hex(nonce), country, hashedIp,
+      nowMs + TELEGRAM_LOGIN_TTL_MS, nowMs).run());
+    if (inserted !== 1) return internalError();
+    return jsonNoStore({
+      ok: true,
+      nonce,
+      bot_url: 'https://t.me/' + username + '?start=' + nonce,
+      telegram_bot_username: username,
+      expires_in_seconds: Math.round(TELEGRAM_LOGIN_TTL_MS / 1000),
+    });
+  } catch {
+    return internalError();
+  }
+}
+
+export async function handleTelegramLoginStatus(
+  request: Request, env: Env,
+): Promise<Response> {
+  try {
+    const body = await readBody(request);
+    if (!body || typeof body.nonce !== 'string' ||
+        !TELEGRAM_NONCE_RE.test(body.nonce)) {
+      return errorJson(400, 'invalid_nonce', 'invalid_nonce');
+    }
+    if (body.platform !== undefined && body.platform !== 'web' &&
+        body.platform !== 'android' && body.platform !== 'ios') {
+      return errorJson(400, 'invalid_platform', 'invalid_platform');
+    }
+    if (!dbOk(env.DB) || !signingKeyOk(env.SESSION_SIGNING_KEY)) {
+      return notConfigured('telegram');
+    }
+    const db = env.DB;
+    const nowMs = Date.now();
+    const row: unknown = await db.prepare(
+      'SELECT id, country_code, chat_id, status, ip_hash, expires_at ' +
+      'FROM telegram_login_nonces WHERE nonce_hash = ?',
+    ).bind(await sha256Hex(body.nonce)).first();
+    const sane = isRow(row) && cleanId(row.id) &&
+      parseSupportedCountry(row.country_code) === row.country_code &&
+      (row.status === 'pending' || row.status === 'approved') &&
+      cleanInt(row.expires_at, 1, nowMs + TELEGRAM_LOGIN_TTL_MS + 60000) &&
+      (row.chat_id === null ||
+        (typeof row.chat_id === 'string' && /^-?\d{1,20}$/.test(row.chat_id))) &&
+      (row.ip_hash === null ||
+        (typeof row.ip_hash === 'string' && row.ip_hash.length <= 128));
+    if (!sane) return errorJson(400, 'invalid_nonce', 'invalid_nonce');
+    const nonceRow = row as Record<string, unknown>;
+    if ((nonceRow.expires_at as number) <= nowMs) {
+      return errorJson(410, 'nonce_expired', 'nonce_expired');
+    }
+    const hashedIp = await ipHash(request, env);
+    if (typeof nonceRow.ip_hash === 'string' && hashedIp &&
+        nonceRow.ip_hash !== hashedIp) {
+      return errorJson(400, 'invalid_nonce', 'invalid_nonce');
+    }
+    if (nonceRow.status !== 'approved' || typeof nonceRow.chat_id !== 'string') {
+      return jsonNoStore({ ok: true, status: 'pending' });
+    }
+    const destination = cleanDestination('telegram', nonceRow.chat_id);
+    if (!destination) return errorJson(400, 'invalid_nonce', 'invalid_nonce');
+    return completeIdentityLogin({
+      request, env, channel: 'telegram', destination,
+      country: nonceRow.country_code as string,
+      platform: body.platform === 'web' || body.platform === 'android' ||
+          body.platform === 'ios' ? body.platform : null,
+      consume: async () => {
+        const consumed = await db.prepare(
+          "UPDATE telegram_login_nonces SET status = 'consumed', consumed_at = ? " +
+          "WHERE id = ? AND status = 'approved' AND expires_at > ?",
+        ).bind(Date.now(), nonceRow.id, Date.now()).run();
+        const changes = metaChanges(consumed);
+        return changes === null ? 'error' : changes === 1 ? 'ok' : 'lost';
+      },
+    });
+  } catch {
+    return internalError();
+  }
+}
+
 export async function handleTelegramWebhook(
   request: Request, env: Env,
 ): Promise<Response> {
@@ -873,13 +1036,28 @@ export async function handleTelegramWebhook(
       Number.isSafeInteger(chat.id) && chat.id !== 0 ? String(chat.id) : null;
     const text = message && typeof message.text === 'string'
       ? message.text.trim() : '';
-    // Always 200 for an authenticated update Telegram should not retry;
-    // only /start (or any first message) earns the chat-id reply.
+    // One-tap approval: /start <nonce> from the site deep link binds
+    // this chat to the pending login nonce; the polling client then
+    // completes sign-in with no code typed anywhere.
+    const startParam = text.startsWith('/start ')
+      ? text.slice('/start '.length).trim() : '';
+    let approved = false;
+    if (chatId && TELEGRAM_NONCE_RE.test(startParam) && dbOk(env.DB)) {
+      try {
+        const updated = metaChanges(await env.DB.prepare(
+          "UPDATE telegram_login_nonces SET status = 'approved', chat_id = ?, approved_at = ? " +
+          "WHERE nonce_hash = ? AND status = 'pending' AND expires_at > ?",
+        ).bind(chatId, Date.now(), await sha256Hex(startParam), Date.now()).run());
+        approved = updated === 1;
+      } catch { approved = false; }
+    }
+    // Always 200 for an authenticated update Telegram should not retry.
     if (chatId && (text === '/start' || text.startsWith('/start ') || text === '')) {
-      const reply =
-        'Shaary sign-in: your Telegram chat id is ' + chatId +
-        '. Enter it on the Shaary sign-in screen to receive your code. ' +
-        'Never share sign-in codes with anyone.';
+      const reply = approved
+        ? 'Shaary: sign-in approved. Return to Shaary to continue.'
+        : 'Shaary sign-in: open Shaary and tap the Telegram sign-in ' +
+          'button, then press Start here. Never share sign-in codes ' +
+          'with anyone.';
       try {
         await fetch(
           'https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage',
