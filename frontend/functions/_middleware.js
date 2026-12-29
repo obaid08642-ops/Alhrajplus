@@ -494,7 +494,56 @@ export async function onRequest(context) {
     if (context.request.method !== "GET" && context.request.method !== "HEAD") {
       init.body = context.request.body;
     }
-    return fetch(upstream, init);
+    const upstreamRes = await fetch(upstream, init);
+    // Dead public deep link (deleted/expired listing, category, city...):
+    // the Worker answers a JSON 404, which a browser renders as raw
+    // {"detail":"not_found"} text -- a shared dead link must land on the
+    // SPA 404 page instead, with the true 404 status kept. Only for
+    // page-like proxied sections and HTML navigations; API clients and
+    // JSON callers keep the Worker's JSON error untouched.
+    const parts = url.pathname.split("/").filter(Boolean);
+    const cc = COUNTRIES.has(parts[0]) ? parts[0] : null;
+    const section = cc ? parts[1] : parts[0];
+    const isPageDeepLink = COUNTRY_SECTIONS.has(section) &&
+      parts.length >= (cc ? 3 : 2);
+    const accept = context.request.headers.get("accept") || "";
+    if (upstreamRes.status !== 404 || !isPageDeepLink ||
+        (context.request.method !== "GET" &&
+         context.request.method !== "HEAD") ||
+        !accept.includes("text/html") ||
+        (upstreamRes.headers.get("content-type") || "")
+          .includes("text/html")) {
+      return upstreamRes;
+    }
+    const shellRes = await context.next();
+    const shellType = shellRes.headers.get("content-type") || "";
+    if (shellRes.status !== 200 || !shellType.includes("text/html")) {
+      return upstreamRes;
+    }
+    const meta = {
+      status: 404,
+      title: `الصفحة غير موجودة | ${BRAND}`,
+      description: HOME_DESCRIPTION,
+      canonicalPath: null,
+      robots: NOINDEX_ROBOTS,
+      locale: cc ? `ar_${cc.toUpperCase()}` : "ar_SA",
+      alternates: [],
+    };
+    const shellHeaders = new Headers(shellRes.headers);
+    shellHeaders.delete("content-length");
+    shellHeaders.delete("etag");
+    shellHeaders.set("cache-control", shellCacheControl(meta));
+    shellHeaders.delete("access-control-allow-origin");
+    shellHeaders.set("x-robots-tag", "noindex, follow");
+    if (context.request.method === "HEAD") {
+      return new Response(null, { status: 404, headers: shellHeaders });
+    }
+    const html = await shellRes.text();
+    if (!html.includes('id="root"')) return upstreamRes;
+    return new Response(rewriteShell(html, meta), {
+      status: 404,
+      headers: shellHeaders,
+    });
   }
 
   if (context.request.method !== "GET" && context.request.method !== "HEAD") {
