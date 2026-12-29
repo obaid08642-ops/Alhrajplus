@@ -114,8 +114,8 @@ describe("seller ops (batch 3 slice B)", () => {
 
 describe("seller dashboard awaiting-reply slice i18n", () => {
     const KEYS = [
-        "ردود منتظرة", "أسئلة بلا رد", "تعليقات بلا رد", "تقييمي",
-        "لا تقييمات بعد", "افتح الإعلان للرد", "المتابعون", "تقييم",
+        "ردود منتظرة", "أسئلة بلا رد", "تعليقات بلا رد", "تقييمي", // i18n-data: dictionary keys under test
+        "لا تقييمات بعد", "افتح الإعلان للرد", "المتابعون", "تقييم", // i18n-data: dictionary keys under test
     ];
     test("every dashboard key is translated in all 5 non-Arabic languages", () => {
         for (const key of KEYS) {
