@@ -9,6 +9,8 @@ import L from "@/lib/leafletIcons";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import ListingTypeBadge from "@/components/ListingTypeBadge";
+import { featuredState, fill as coinsFill } from "@/lib/earnedCoins";
+const EarnedCoinsUpgradeDialog = lazy(() => import("@/components/EarnedCoinsUpgradeDialog"));
 import ListingCard from "@/components/listings/ListingCard";
 import TrustBadge, { TrustEarnedChips } from "@/components/listings/TrustBadge";
 import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
@@ -183,6 +185,7 @@ export default function ListingDetail() {
     const [reportBusy, setReportBusy] = useState(false);
     const [reportMessage, setReportMessage] = useState("");
     const [showViewing, setShowViewing] = useState(false);
+    const [showUpgrade, setShowUpgrade] = useState(false);
     const listing = cleanListing(rawListing);
     const similar = cleanListings(rawSimilar);
     const neighbors = cleanNeighbors(rawNeighbors);
@@ -743,6 +746,14 @@ export default function ListingDetail() {
                     <button data-testid="republish-btn" onClick={handleRepublish} className="bg-[var(--success)] hover:opacity-90 text-white rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         <RefreshCw className="w-3 h-3" /> {tr("تجديد النشر")}
                     </button>
+                    {listing.status === "active" && (
+                        <button data-testid="upgrade-listing-detail-btn" onClick={() => setShowUpgrade(true)} className="bg-amber-500 hover:bg-amber-400 text-white rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
+                            <Sparkles className="w-3 h-3" /> {featuredState(listing).featured ? tr("إعلان مميز بالعملات المكتسبة") : tr("ترقية الإعلان بالعملات المكتسبة")}
+                        </button>
+                    )}
+                    {featuredState(listing).featured && featuredState(listing).until && (
+                        <span data-testid="listing-featured-until" className="bg-amber-500/15 text-amber-700 dark:text-amber-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic">{coinsFill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleString(lang === "ar" ? "ar-SA" : "en-US", { dateStyle: "medium", timeStyle: "short" }) })}</span>
+                    )}
                     <span data-testid="free-fair-exposure" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Sparkles className="w-3 h-3" />{tr("ظهور مجاني عادل — الترتيب بالصلة والحداثة")}</span>
                     <button data-testid="pause-resume-btn" onClick={handlePauseToggle} className={`${listing.status === "paused" ? "bg-emerald-500 text-white" : "bg-amber-500/15 text-amber-700 hover:bg-amber-500/25"} rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1`}>
                         {listing.status === "paused" ? <><Play className="w-3 h-3" /> {tr("استئناف")}</> : <><Pause className="w-3 h-3" /> {tr("إيقاف مؤقت")}</>}
@@ -771,6 +782,15 @@ export default function ListingDetail() {
                         toast.success(tr("تم إرسال اقتراح المعاينة"));
                         nav("/viewings");
                     }} />
+            )}
+            {!isOwner && featuredState(listing).featured && (
+                <div className="mb-4"><span data-testid="listing-featured-badge" title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 bg-amber-500/15 text-amber-700 dark:text-amber-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic"><Sparkles className="w-3 h-3" />{featuredState(listing).until ? coinsFill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}</span></div>
+            )}
+            {showUpgrade && (
+                <Suspense fallback={null}>
+                    <EarnedCoinsUpgradeDialog listing={listing} onClose={() => setShowUpgrade(false)}
+                        onDone={(result) => setListing((cur) => { const c = cleanListing(cur); return c ? { ...c, is_featured: true, featured_until: result.featuredUntil || c.featured_until } : cur; })} />
+                </Suspense>
             )}
             {statusBanner && !isOwner && (
                 <div data-testid="listing-status-banner" className="mb-4 rounded-2xl border border-amber-300/60 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-4 py-3 font-arabic font-bold text-sm text-center">{statusBanner}</div>

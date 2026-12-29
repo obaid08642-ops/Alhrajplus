@@ -30,9 +30,10 @@ describe("notificationUrl", () => {
       .toBe("/post?category=cars&q=corolla");
     expect(notificationUrl({ type: "moderation_flagged", deep_link: "/admin/listings/lst-1" }))
       .toBe("/admin?tab=moderation");
-    // S06: removed economy surfaces heal to live screens.
+    // S06 amendment: legacy wallet links heal to earned-coins page.
     expect(notificationUrl({ type: "coins_granted", deep_link: "/wallet" }))
-      .toBe("/profile");
+      .toBe("/coins");
+    expect(notificationUrl({ type: "referral_reward" })).toBe("/coins");
     expect(notificationUrl({ type: "admin_broadcast", deep_link: "/flights" }))
       .toBe("/");
   });
