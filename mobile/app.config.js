@@ -44,7 +44,12 @@ module.exports = ({ config }) => ({
   extra: {
     ...(base.expo.extra || {}),
     ...(config?.extra || {}),
-    backendUrl: process.env.EXPO_PUBLIC_BACKEND_URL || base.expo.extra.backendUrl,
+    // Same retired-Render guard as mobile/src/api.js: a stale
+    // EXPO_PUBLIC_BACKEND_URL must not bake the old backend into
+    // extra.backendUrl; api.js then falls through to api.shaary.net.
+    backendUrl: /\.onrender\.com(?::\d+)?(?:\/|$)/.test(process.env.EXPO_PUBLIC_BACKEND_URL || "")
+      ? base.expo.extra.backendUrl
+      : process.env.EXPO_PUBLIC_BACKEND_URL || base.expo.extra.backendUrl,
     appStoreUrl: process.env.EXPO_PUBLIC_APPSTORE_URL || "",
     playStoreUrl: process.env.EXPO_PUBLIC_PLAYSTORE_URL || "",
     appGalleryUrl: process.env.EXPO_PUBLIC_APPGALLERY_URL || "",
