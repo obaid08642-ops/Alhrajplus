@@ -21,13 +21,13 @@ describe("chat global search web wiring", () => {
 
   test("all copy keys are translated in every locale", () => {
     const keys = [
-      "بحث في المحادثة",
-      "نتائج البحث",
-      "لا نتائج — جرّب كلمة أخرى",
-      "عرض المزيد",
-      "إلغاء",
-      "جاري التحميل...",
-      "محادثة",
+      "بحث في المحادثة", // i18n-data: tr() key, translated in all locales
+      "نتائج البحث", // i18n-data: tr() key, translated in all locales
+      "لا نتائج — جرّب كلمة أخرى", // i18n-data: tr() key, translated in all locales
+      "عرض المزيد", // i18n-data: tr() key, translated in all locales
+      "إلغاء", // i18n-data: tr() key, translated in all locales
+      "جاري التحميل...", // i18n-data: tr() key, translated in all locales
+      "محادثة", // i18n-data: tr() key, translated in all locales
     ];
     for (const key of keys) {
       expect(src).toContain(`tr("${key}")`);
