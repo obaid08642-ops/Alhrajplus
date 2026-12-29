@@ -4766,13 +4766,6 @@
     "bn": "অবস্থা",
     "fr": "État"
   },
-  "شاري": {
-    "en": "Shaary",
-    "ur": "شاری",
-    "hi": "हरज",
-    "bn": "হারাজ",
-    "fr": "Le marché"
-  },
   "الدمام": {
     "en": "Dammam",
     "ur": "دمام",
@@ -25604,8 +25597,84 @@
     "hi": "नया खाता",
     "bn": "নতুন অ্যাকাউন্ট",
     "fr": "Nouveau compte"
-  }
-,"يبدأ بـ 1، 10 أرقام":{"en": "Starts with 1, 10 digits", "ur": "1 سے شروع ہوتا ہے، 10 ہندسے", "hi": "1 से शुरू होता है, 10 अंक", "bn": "1 দিয়ে শুরু হয়, 10টি সংখ্যা", "fr": "Commence par 1, 10 chiffres"},"الحد الأدنى لتقييم البائع":{"en": "Minimum seller rating", "ur": "فروخت کنندہ کی کم از کم درجہ بندی", "hi": "विक्रेता की न्यूनतम रेटिंग", "bn": "বিক্রেতার সর্বনিম্ন রেটিং", "fr": "Note minimale du vendeur"},"أي تقييم":{"en": "Any rating", "ur": "کوئی بھی درجہ بندی", "hi": "कोई भी रेटिंग", "bn": "যেকোনো রেটিং", "fr": "Toute note"},"تقييم البائع":{"en": "Seller rating", "ur": "فروخت کنندہ کی درجہ بندی", "hi": "विक्रेता रेटिंग", "bn": "বিক্রেতার রেটিং", "fr": "Note du vendeur"},"ردود منتظرة":{"en": "Awaiting your reply", "fr": "Réponses en attente", "hi": "जवाब की प्रतीक्षा", "ur": "جواب کے منتظر", "bn": "উত্তরের অপেক্ষায়"},"أسئلة بلا رد":{"en": "Unanswered questions", "fr": "Questions sans réponse", "hi": "अनुत्तरित प्रश्न", "ur": "بے جواب سوالات", "bn": "উত্তরহীন প্রশ্ন"},"تعليقات بلا رد":{"en": "Unanswered comments", "fr": "Commentaires sans réponse", "hi": "अनुत्तरित टिप्पणियाँ", "ur": "بے جواب تبصرے", "bn": "উত্তরহীন মন্তব্য"},"تقييمي":{"en": "My rating", "fr": "Ma note", "hi": "मेरी रेटिंग", "ur": "میری درجہ بندی", "bn": "আমার রেটিং"},"لا تقييمات بعد":{"en": "No ratings yet", "fr": "Aucune note pour le moment", "hi": "अभी कोई रेटिंग नहीं", "ur": "ابھی کوئی درجہ بندی نہیں", "bn": "এখনো কোনো রেটিং নেই"},"افتح الإعلان للرد":{"en": "Open the listing to reply", "fr": "Ouvrez l'annonce pour répondre", "hi": "जवाब देने के लिए विज्ञापन खोलें", "ur": "جواب کے لیے اشتہار کھولیں", "bn": "উত্তর দিতে বিজ্ঞাপনটি খুলুন"},"تقييم":{"en": "Rating", "fr": "Évaluation", "hi": "रेटिंग", "ur": "درجہ بندی", "bn": "রেটিং"},
+  },
+  "يبدأ بـ 1، 10 أرقام": {
+    "en": "Starts with 1, 10 digits",
+    "ur": "1 سے شروع ہوتا ہے، 10 ہندسے",
+    "hi": "1 से शुरू होता है, 10 अंक",
+    "bn": "1 দিয়ে শুরু হয়, 10টি সংখ্যা",
+    "fr": "Commence par 1, 10 chiffres"
+  },
+  "الحد الأدنى لتقييم البائع": {
+    "en": "Minimum seller rating",
+    "ur": "فروخت کنندہ کی کم از کم درجہ بندی",
+    "hi": "विक्रेता की न्यूनतम रेटिंग",
+    "bn": "বিক্রেতার সর্বনিম্ন রেটিং",
+    "fr": "Note minimale du vendeur"
+  },
+  "أي تقييم": {
+    "en": "Any rating",
+    "ur": "کوئی بھی درجہ بندی",
+    "hi": "कोई भी रेटिंग",
+    "bn": "যেকোনো রেটিং",
+    "fr": "Toute note"
+  },
+  "تقييم البائع": {
+    "en": "Seller rating",
+    "ur": "فروخت کنندہ کی درجہ بندی",
+    "hi": "विक्रेता रेटिंग",
+    "bn": "বিক্রেতার রেটিং",
+    "fr": "Note du vendeur"
+  },
+  "ردود منتظرة": {
+    "en": "Awaiting your reply",
+    "ur": "جواب کے منتظر",
+    "hi": "जवाब की प्रतीक्षा",
+    "bn": "উত্তরের অপেক্ষায়",
+    "fr": "Réponses en attente"
+  },
+  "أسئلة بلا رد": {
+    "en": "Unanswered questions",
+    "ur": "بے جواب سوالات",
+    "hi": "अनुत्तरित प्रश्न",
+    "bn": "উত্তরহীন প্রশ্ন",
+    "fr": "Questions sans réponse"
+  },
+  "تعليقات بلا رد": {
+    "en": "Unanswered comments",
+    "ur": "بے جواب تبصرے",
+    "hi": "अनुत्तरित टिप्पणियाँ",
+    "bn": "উত্তরহীন মন্তব্য",
+    "fr": "Commentaires sans réponse"
+  },
+  "تقييمي": {
+    "en": "My rating",
+    "ur": "میری درجہ بندی",
+    "hi": "मेरी रेटिंग",
+    "bn": "আমার রেটিং",
+    "fr": "Ma note"
+  },
+  "لا تقييمات بعد": {
+    "en": "No ratings yet",
+    "ur": "ابھی کوئی درجہ بندی نہیں",
+    "hi": "अभी कोई रेटिंग नहीं",
+    "bn": "এখনো কোনো রেটিং নেই",
+    "fr": "Aucune note pour le moment"
+  },
+  "افتح الإعلان للرد": {
+    "en": "Open the listing to reply",
+    "ur": "جواب کے لیے اشتہار کھولیں",
+    "hi": "जवाब देने के लिए विज्ञापन खोलें",
+    "bn": "উত্তর দিতে বিজ্ঞাপনটি খুলুন",
+    "fr": "Ouvrez l'annonce pour répondre"
+  },
+  "تقييم": {
+    "en": "Rating",
+    "ur": "درجہ بندی",
+    "hi": "रेटिंग",
+    "bn": "রেটিং",
+    "fr": "Évaluation"
+  },
   "إشعارات البريد الإلكتروني": {
     "en": "Email notifications",
     "ur": "ای میل اطلاعات",
@@ -26389,5 +26458,558 @@
     "hi": "विज्ञापन हटाएँ",
     "bn": "বিজ্ঞাপন মুছুন",
     "fr": "Supprimer l'annonce"
+  },
+  "الحراج": {
+    "en": "Haraj",
+    "ur": "الحراج",
+    "hi": "हरज",
+    "bn": "হারাজ",
+    "fr": "Le marché"
+  },
+  "أدخل اسمك كما سيظهر للبائعين والمشترين": {
+    "en": "Enter your name as it will appear to sellers and buyers",
+    "ur": "اپنا نام درج کریں جیسا کہ بیچنے والوں اور خریداروں کو نظر آئے گا",
+    "hi": "अपना नाम दर्ज करें जैसा वह विक्रेताओं और खरीदारों को दिखेगा",
+    "bn": "বিক্রেতা ও ক্রেতাদের কাছে যেভাবে দেখা যাবে সেভাবে আপনার নাম লিখুন",
+    "fr": "Saisissez votre nom tel qu'il apparaîtra aux vendeurs et acheteurs"
+  },
+  "الاسم طويل جدًا (80 حرفًا كحد أقصى)": {
+    "en": "Name is too long (80 characters maximum)",
+    "ur": "نام بہت لمبا ہے (زیادہ سے زیادہ 80 حروف)",
+    "hi": "नाम बहुत लंबा है (अधिकतम 80 अक्षर)",
+    "bn": "নাম খুব লম্বা (সর্বোচ্চ ৮০ অক্ষর)",
+    "fr": "Nom trop long (80 caractères maximum)"
+  },
+  "الاسم يحتوي على أحرف غير مسموحة": {
+    "en": "Name contains characters that are not allowed",
+    "ur": "نام میں غیر مجاز حروف ہیں",
+    "hi": "नाम में ऐसे अक्षर हैं जिनकी अनुमति नहीं है",
+    "bn": "নামে অনুমোদিত নয় এমন অক্ষর আছে",
+    "fr": "Le nom contient des caractères non autorisés"
+  },
+  "مسودة": {
+    "en": "Draft",
+    "ur": "مسودہ",
+    "hi": "ड्राफ़्ट",
+    "bn": "খসড়া",
+    "fr": "Brouillon"
+  },
+  "متوقف مؤقتًا": {
+    "en": "Paused",
+    "ur": "عارضی طور پر رکا ہوا",
+    "hi": "रुका हुआ",
+    "bn": "সাময়িকভাবে বন্ধ",
+    "fr": "En pause"
+  },
+  "مخفي": {
+    "en": "Hidden",
+    "ur": "چھپا ہوا",
+    "hi": "छिपा हुआ",
+    "bn": "লুকানো",
+    "fr": "Masqué"
+  },
+  "Coins الإحالة المؤهلة": {
+    "en": "Qualified referral Coins",
+    "ur": "اہل ریفرل Coins",
+    "hi": "योग्य रेफ़रल Coins",
+    "bn": "যোগ্য রেফারেল Coins",
+    "fr": "Coins de parrainage qualifié"
+  },
+  "Coins الترحيب": {
+    "en": "Welcome Coins",
+    "ur": "خوش آمدید Coins",
+    "hi": "स्वागत Coins",
+    "bn": "স্বাগত Coins",
+    "fr": "Coins de bienvenue"
+  },
+  "Coins فتح المشاركة": {
+    "en": "Share-open Coins",
+    "ur": "شیئر کھولنے کے Coins",
+    "hi": "शेयर खोलने के Coins",
+    "bn": "শেয়ার খোলার Coins",
+    "fr": "Coins d'ouverture de partage"
+  },
+  "Schema الإعلان": {
+    "en": "Listing schema",
+    "ur": "اشتہار اسکیما",
+    "hi": "विज्ञापन स्कीमा",
+    "bn": "বিজ্ঞাপনের স্কিমা",
+    "fr": "Schéma de l'annonce"
+  },
+  "آخر ظهور قبل": {
+    "en": "Last seen",
+    "ur": "آخری بار دیکھا گیا",
+    "hi": "आख़िरी बार देखा गया",
+    "bn": "শেষ দেখা গেছে",
+    "fr": "Vu il y a"
+  },
+  "أصلح مرادفات البحث": {
+    "en": "Fix search synonyms",
+    "ur": "تلاش کے مترادفات درست کریں",
+    "hi": "खोज पर्याय ठीक करें",
+    "bn": "অনুসন্ধানের প্রতিশব্দ ঠিক করুন",
+    "fr": "Corriger les synonymes de recherche"
+  },
+  "أمس": {
+    "en": "Yesterday",
+    "ur": "کل",
+    "hi": "कल",
+    "bn": "গতকাল",
+    "fr": "Hier"
+  },
+  "أنشئ تذكرة وتابع حالتها": {
+    "en": "Create a ticket and track its status",
+    "ur": "ٹکٹ بنائیں اور اس کی حالت دیکھیں",
+    "hi": "टिकट बनाएँ और उसकी स्थिति देखें",
+    "bn": "টিকিট তৈরি করুন ও অবস্থা দেখুন",
+    "fr": "Créez un ticket et suivez son statut"
+  },
+  "أنشئ تذكرة وتابع حالتها مع فريق الدعم": {
+    "en": "Create a ticket and track it with the support team",
+    "ur": "ٹکٹ بنائیں اور سپورٹ ٹیم کے ساتھ اس کی حالت دیکھیں",
+    "hi": "टिकट बनाएँ और सहायता टीम के साथ उसकी स्थिति देखें",
+    "bn": "টিকিট তৈরি করুন ও সাপোর্ট টিমের সঙ্গে অবস্থা দেখুন",
+    "fr": "Créez un ticket et suivez-le avec l'équipe d'assistance"
+  },
+  "أُرسل الاعتراض للمراجعة": {
+    "en": "Objection sent for review",
+    "ur": "اعتراض جائزے کے لیے بھیج دیا گیا",
+    "hi": "आपत्ति समीक्षा के लिए भेजी गई",
+    "bn": "আপত্তি পর্যালোচনার জন্য পাঠানো হয়েছে",
+    "fr": "Objection envoyée pour examen"
+  },
+  "أُرسل تقييمك مخفيًا": {
+    "en": "Your rating was sent anonymously",
+    "ur": "آپ کی درجہ بندی گمنام طور پر بھیجی گئی",
+    "hi": "आपकी रेटिंग गुमनाम रूप से भेजी गई",
+    "bn": "আপনার রেটিং বেনামে পাঠানো হয়েছে",
+    "fr": "Votre évaluation a été envoyée anonymement"
+  },
+  "أُلغي العرض": {
+    "en": "Offer cancelled",
+    "ur": "پیشکش منسوخ ہو گئی",
+    "hi": "ऑफ़र रद्द हो गया",
+    "bn": "অফার বাতিল হয়েছে",
+    "fr": "Offre annulée"
+  },
+  "أُنشئ رمز التسليم — شاركه عند التسليم فقط": {
+    "en": "Delivery code created — share it only at handover",
+    "ur": "ڈیلیوری کوڈ بن گیا — صرف حوالگی کے وقت شیئر کریں",
+    "hi": "डिलीवरी कोड बन गया — केवल सौंपते समय साझा करें",
+    "bn": "ডেলিভারি কোড তৈরি হয়েছে — শুধু হস্তান্তরের সময় শেয়ার করুন",
+    "fr": "Code de livraison créé — partagez-le uniquement lors de la remise"
+  },
+  "إخفاء كلمة المرور": {
+    "en": "Hide password",
+    "ur": "پاس ورڈ چھپائیں",
+    "hi": "पासवर्ड छिपाएँ",
+    "bn": "পাসওয়ার্ড লুকান",
+    "fr": "Masquer le mot de passe"
+  },
+  "إرسال التذكرة": {
+    "en": "Send ticket",
+    "ur": "ٹکٹ بھیجیں",
+    "hi": "टिकट भेजें",
+    "bn": "টিকিট পাঠান",
+    "fr": "Envoyer le ticket"
+  },
+  "إظهار كلمة المرور": {
+    "en": "Show password",
+    "ur": "پاس ورڈ دکھائیں",
+    "hi": "पासवर्ड दिखाएँ",
+    "bn": "পাসওয়ার্ড দেখান",
+    "fr": "Afficher le mot de passe"
+  },
+  "إعادة إظهار المساعد": {
+    "en": "Show the assistant again",
+    "ur": "معاون دوبارہ دکھائیں",
+    "hi": "सहायक फिर दिखाएँ",
+    "bn": "সহকারী আবার দেখান",
+    "fr": "Réafficher l'assistant"
+  },
+  "إعلانات الإدارة والعروض": {
+    "en": "Admin announcements and offers",
+    "ur": "ایڈمن اعلانات اور پیشکشیں",
+    "hi": "एडमिन घोषणाएँ और ऑफ़र",
+    "bn": "অ্যাডমিন ঘোষণা ও অফার",
+    "fr": "Annonces de l'administration et offres"
+  },
+  "ازرع عرضًا": {
+    "en": "Seed an offer",
+    "ur": "پیشکش بوئیں",
+    "hi": "ऑफ़र बोएँ",
+    "bn": "অফার বপন করুন",
+    "fr": "Semer une offre"
+  },
+  "اشتباه تزوير": {
+    "en": "Suspected forgery",
+    "ur": "جعلسازی کا شبہ",
+    "hi": "जालसाज़ी का संदेह",
+    "bn": "জালিয়াতির সন্দেহ",
+    "fr": "Soupçon de falsification"
+  },
+  "اطلب منتجًا أو خدمة في الدولة المختارة": {
+    "en": "Request a product or service in the selected country",
+    "ur": "منتخب ملک میں پروڈکٹ یا خدمت کی درخواست کریں",
+    "hi": "चयनित देश में उत्पाद या सेवा का अनुरोध करें",
+    "bn": "নির্বাচিত দেশে পণ্য বা সেবার অনুরোধ করুন",
+    "fr": "Demandez un produit ou un service dans le pays sélectionné"
+  },
+  "اطلب منتجًا أو خدمة من البائعين في الدولة المختارة": {
+    "en": "Request a product or service from sellers in the selected country",
+    "ur": "منتخب ملک کے بیچنے والوں سے پروڈکٹ یا خدمت کی درخواست کریں",
+    "hi": "चयनित देश के विक्रेताओं से उत्पाद या सेवा का अनुरोध करें",
+    "bn": "নির্বাচিত দেশের বিক্রেতাদের কাছে পণ্য বা সেবার অনুরোধ করুন",
+    "fr": "Demandez un produit ou un service aux vendeurs du pays sélectionné"
+  },
+  "الاسم لا يطابق الحساب": {
+    "en": "Name does not match the account",
+    "ur": "نام اکاؤنٹ سے میل نہیں کھاتا",
+    "hi": "नाम खाते से मेल नहीं खाता",
+    "bn": "নাম অ্যাকাউন্টের সঙ্গে মেলে না",
+    "fr": "Le nom ne correspond pas au compte"
+  },
+  "الحجوزات": {
+    "en": "Reservations",
+    "ur": "ریزرویشنز",
+    "hi": "आरक्षण",
+    "bn": "রিজার্ভেশন",
+    "fr": "Réservations"
+  },
+  "الحساب محظور حاليًا": {
+    "en": "Account currently banned",
+    "ur": "اکاؤنٹ فی الحال بند ہے",
+    "hi": "खाता अभी प्रतिबंधित है",
+    "bn": "অ্যাকাউন্ট বর্তমানে নিষিদ্ধ",
+    "fr": "Compte actuellement banni"
+  },
+  "المستند غير مقروء": {
+    "en": "Document is unreadable",
+    "ur": "دستاویز پڑھی نہیں جا سکتی",
+    "hi": "दस्तावेज़ पढ़ा नहीं जा सकता",
+    "bn": "নথি পড়া যায় না",
+    "fr": "Document illisible"
+  },
+  "المستند لا يطابق البيانات": {
+    "en": "Document does not match the details",
+    "ur": "دستاویز تفصیلات سے میل نہیں کھاتی",
+    "hi": "दस्तावेज़ विवरण से मेल नहीं खाता",
+    "bn": "নথি তথ্যের সঙ্গে মেলে না",
+    "fr": "Le document ne correspond pas aux informations"
+  },
+  "المستند منتهي الصلاحية": {
+    "en": "Document has expired",
+    "ur": "دستاویز کی میعاد ختم ہو گئی ہے",
+    "hi": "दस्तावेज़ की अवधि समाप्त हो गई है",
+    "bn": "নথির মেয়াদ শেষ হয়েছে",
+    "fr": "Document expiré"
+  },
+  "المقايضة": {
+    "en": "Barter",
+    "ur": "تبادلہ",
+    "hi": "वस्तु-विनिमय",
+    "bn": "বিনিময়",
+    "fr": "Troc"
+  },
+  "اليوم": {
+    "en": "Today",
+    "ur": "آج",
+    "hi": "आज",
+    "bn": "আজ",
+    "fr": "Aujourd'hui"
+  },
+  "بلاغات متعددة ضدّه — مراجعة بشرية": {
+    "en": "Multiple reports against them — human review",
+    "ur": "ان کے خلاف متعدد رپورٹس — انسانی جائزہ",
+    "hi": "उनके खिलाफ़ कई रिपोर्ट — मानव समीक्षा",
+    "bn": "তাঁর বিরুদ্ধে একাধিক রিপোর্ট — মানব পর্যালোচনা",
+    "fr": "Plusieurs signalements contre lui — examen humain"
+  },
+  "تأكد التسليم — قيّم الآن تقييمًا أعمى": {
+    "en": "Delivery confirmed — rate now with a blind rating",
+    "ur": "حوالگی کی تصدیق ہو گئی — اب اندھی درجہ بندی کریں",
+    "hi": "डिलीवरी की पुष्टि हो गई — अब ब्लाइंड रेटिंग दें",
+    "bn": "ডেলিভারি নিশ্চিত হয়েছে — এখন ব্লাইন্ড রেটিং দিন",
+    "fr": "Livraison confirmée — évaluez maintenant en aveugle"
+  },
+  "تأكيدات الأسعار": {
+    "en": "Price confirmations",
+    "ur": "قیمت کی تصدیقات",
+    "hi": "कीमत की पुष्टियाँ",
+    "bn": "দামের নিশ্চয়তা",
+    "fr": "Confirmations de prix"
+  },
+  "تحديثات قائمة الاهتمام (مثل تخفيض الأسعار)": {
+    "en": "Watchlist updates (such as price drops)",
+    "ur": "واچ لسٹ اپڈیٹس (جیسے قیمت میں کمی)",
+    "hi": "वॉचलिस्ट अपडेट (जैसे कीमत में गिरावट)",
+    "bn": "ওয়াচলিস্ট আপডেট (যেমন দাম কমা)",
+    "fr": "Mises à jour de la liste de suivi (baisses de prix, etc.)"
+  },
+  "تحكمات الموقع وأعلام الميزات": {
+    "en": "Site controls and feature flags",
+    "ur": "سائٹ کنٹرولز اور فیچر فلیگز",
+    "hi": "साइट नियंत्रण और फ़ीचर फ़्लैग",
+    "bn": "সাইট নিয়ন্ত্রণ ও ফিচার ফ্ল্যাগ",
+    "fr": "Contrôles du site et indicateurs de fonctionnalités"
+  },
+  "تم إثبات التسليم — باب التقييم الأعمى مفتوح": {
+    "en": "Delivery proven — blind rating is open",
+    "ur": "حوالگی ثابت ہو گئی — اندھی درجہ بندی کھلی ہے",
+    "hi": "डिलीवरी सिद्ध हो गई — ब्लाइंड रेटिंग खुली है",
+    "bn": "ডেলিভারি প্রমাণিত — ব্লাইন্ড রেটিং খোলা",
+    "fr": "Livraison prouvée — l'évaluation en aveugle est ouverte"
+  },
+  "تم الحذف": {
+    "en": "Deleted",
+    "ur": "حذف ہو گیا",
+    "hi": "हटा दिया गया",
+    "bn": "মুছে ফেলা হয়েছে",
+    "fr": "Supprimé"
+  },
+  "حساب خامل (لا إعلانات ولا عروض)": {
+    "en": "Dormant account (no listings or offers)",
+    "ur": "غیر فعال اکاؤنٹ (کوئی اشتہار یا پیشکش نہیں)",
+    "hi": "निष्क्रिय खाता (कोई विज्ञापन या ऑफ़र नहीं)",
+    "bn": "নিষ্ক্রিয় অ্যাকাউন্ট (কোনো বিজ্ঞাপন বা অফার নেই)",
+    "fr": "Compte dormant (aucune annonce ni offre)"
+  },
+  "حظر/توثيق المستخدمين": {
+    "en": "Ban/verify users",
+    "ur": "صارفین کو بند/تصدیق کریں",
+    "hi": "उपयोगकर्ताओं को प्रतिबंधित/सत्यापित करें",
+    "bn": "ব্যবহারকারীদের নিষিদ্ধ/যাচাই করুন",
+    "fr": "Bannir/vérifier les utilisateurs"
+  },
+  "دقيقة": {
+    "en": "minute",
+    "ur": "منٹ",
+    "hi": "मिनट",
+    "bn": "মিনিট",
+    "fr": "minute"
+  },
+  "رسائل المحادثة الجديدة": {
+    "en": "New chat messages",
+    "ur": "نئے چیٹ پیغامات",
+    "hi": "नए चैट संदेश",
+    "bn": "নতুন চ্যাট বার্তা",
+    "fr": "Nouveaux messages de chat"
+  },
+  "رُفض العرض": {
+    "en": "Offer rejected",
+    "ur": "پیشکش مسترد ہو گئی",
+    "hi": "ऑफ़र अस्वीकृत हो गया",
+    "bn": "অফার প্রত্যাখ্যাত হয়েছে",
+    "fr": "Offre rejetée"
+  },
+  "سجلات إجراءات الإدارة": {
+    "en": "Admin action logs",
+    "ur": "ایڈمن کارروائیوں کے لاگز",
+    "hi": "एडमिन कार्रवाइयों के लॉग",
+    "bn": "অ্যাডমিন কার্যক্রমের লগ",
+    "fr": "Journaux des actions d'administration"
+  },
+  "سُجّل الترخيص كمُعلن — بانتظار التحقق": {
+    "en": "Licence registered as advertised — awaiting verification",
+    "ur": "لائسنس اشتہار کے مطابق درج ہوا — تصدیق کا انتظار",
+    "hi": "लाइसेंस विज्ञापन के अनुसार दर्ज हुआ — सत्यापन की प्रतीक्षा",
+    "bn": "লাইসেন্স বিজ্ঞাপন অনুযায়ী নথিভুক্ত — যাচাইয়ের অপেক্ষায়",
+    "fr": "Licence enregistrée telle qu'annoncée — en attente de vérification"
+  },
+  "طلبات الإيجار": {
+    "en": "Rental requests",
+    "ur": "کرایے کی درخواستیں",
+    "hi": "किराये के अनुरोध",
+    "bn": "ভাড়ার অনুরোধ",
+    "fr": "Demandes de location"
+  },
+  "عروض الحزم": {
+    "en": "Bundle offers",
+    "ur": "بنڈل پیشکشیں",
+    "hi": "बंडल ऑफ़र",
+    "bn": "বান্ডল অফার",
+    "fr": "Offres groupées"
+  },
+  "غير متصل": {
+    "en": "Offline",
+    "ur": "آف لائن",
+    "hi": "ऑफ़लाइन",
+    "bn": "অফলাইন",
+    "fr": "Hors ligne"
+  },
+  "غير مُعد على الخادم": {
+    "en": "Not configured on the server",
+    "ur": "سرور پر ترتیب نہیں دی گئی",
+    "hi": "सर्वर पर कॉन्फ़िगर नहीं है",
+    "bn": "সার্ভারে কনফিগার করা নেই",
+    "fr": "Non configuré sur le serveur"
+  },
+  "قُبل العرض — اتفقا على التسليم والدفع خارج المنصة": {
+    "en": "Offer accepted — arrange handover and payment outside the platform",
+    "ur": "پیشکش قبول ہو گئی — حوالگی اور ادائیگی پلیٹ فارم سے باہر طے کریں",
+    "hi": "ऑफ़र स्वीकार हो गया — सौंपना और भुगतान प्लेटफ़ॉर्म के बाहर तय करें",
+    "bn": "অফার গৃহীত হয়েছে — হস্তান্তর ও পেমেন্ট প্ল্যাটফর্মের বাইরে ঠিক করুন",
+    "fr": "Offre acceptée — convenez de la remise et du paiement hors de la plateforme"
+  },
+  "قُبل العرض — الدفع خارج المنصة": {
+    "en": "Offer accepted — payment outside the platform",
+    "ur": "پیشکش قبول ہو گئی — ادائیگی پلیٹ فارم سے باہر",
+    "hi": "ऑफ़र स्वीकार हो गया — भुगतान प्लेटफ़ॉर्म के बाहर",
+    "bn": "অফার গৃহীত হয়েছে — পেমেন্ট প্ল্যাটফর্মের বাইরে",
+    "fr": "Offre acceptée — paiement hors de la plateforme"
+  },
+  "للتقبيل / تنازل": {
+    "en": "For takeover / transfer",
+    "ur": "حوالگی / منتقلی کے لیے",
+    "hi": "हस्तांतरण / ट्रांसफ़र के लिए",
+    "bn": "হস্তান্তর / স্থানান্তরের জন্য",
+    "fr": "À reprendre / à céder"
+  },
+  "لوحة الإدارة كاملة (كل الأقسام)": {
+    "en": "Full admin panel (all sections)",
+    "ur": "مکمل ایڈمن پینل (تمام سیکشنز)",
+    "hi": "पूरा एडमिन पैनल (सभी सेक्शन)",
+    "bn": "সম্পূর্ণ অ্যাডমিন প্যানেল (সব বিভাগ)",
+    "fr": "Panneau d'administration complet (toutes les sections)"
+  },
+  "متصفحك لا يدعم Push API — جرّب Chrome/Edge/Firefox": {
+    "en": "Your browser does not support the Push API — try Chrome/Edge/Firefox",
+    "ur": "آپ کا براؤزر Push API کی حمایت نہیں کرتا — Chrome/Edge/Firefox آزمائیں",
+    "hi": "आपका ब्राउज़र Push API का समर्थन नहीं करता — Chrome/Edge/Firefox आज़माएँ",
+    "bn": "আপনার ব্রাউজার Push API সমর্থন করে না — Chrome/Edge/Firefox চেষ্টা করুন",
+    "fr": "Votre navigateur ne prend pas en charge l'API Push — essayez Chrome/Edge/Firefox"
+  },
+  "متصفحك لا يدعم Service Workers": {
+    "en": "Your browser does not support Service Workers",
+    "ur": "آپ کا براؤزر Service Workers کی حمایت نہیں کرتا",
+    "hi": "आपका ब्राउज़र Service Workers का समर्थन नहीं करता",
+    "bn": "আপনার ব্রাউজার Service Workers সমর্থন করে না",
+    "fr": "Votre navigateur ne prend pas en charge les Service Workers"
+  },
+  "متصفحك لا يدعم نظام الإشعارات": {
+    "en": "Your browser does not support notifications",
+    "ur": "آپ کا براؤزر اطلاعات کی حمایت نہیں کرتا",
+    "hi": "आपका ब्राउज़र सूचनाओं का समर्थन नहीं करता",
+    "bn": "আপনার ব্রাউজার বিজ্ঞপ্তি সমর্থন করে না",
+    "fr": "Votre navigateur ne prend pas en charge les notifications"
+  },
+  "مستند مستخدم في حساب آخر": {
+    "en": "Document used on another account",
+    "ur": "دستاویز کسی اور اکاؤنٹ میں استعمال ہوئی ہے",
+    "hi": "दस्तावेज़ किसी अन्य खाते में उपयोग हुआ है",
+    "bn": "নথি অন্য অ্যাকাউন্টে ব্যবহৃত হয়েছে",
+    "fr": "Document utilisé sur un autre compte"
+  },
+  "منح/إزالة صلاحية أدمن": {
+    "en": "Grant/remove admin permission",
+    "ur": "ایڈمن اجازت دیں/ہٹائیں",
+    "hi": "एडमिन अनुमति दें/हटाएँ",
+    "bn": "অ্যাডমিন অনুমতি দিন/সরান",
+    "fr": "Accorder/retirer les droits d'administrateur"
+  },
+  "موافقة / رفض إعلاناتك": {
+    "en": "Approval / rejection of your listings",
+    "ur": "آپ کے اشتہارات کی منظوری / مستردی",
+    "hi": "आपके विज्ञापनों की स्वीकृति / अस्वीकृति",
+    "bn": "আপনার বিজ্ঞাপনের অনুমোদন / প্রত্যাখ্যান",
+    "fr": "Approbation / refus de vos annonces"
+  },
+  "نشر إعلان والتواصل المباشر": {
+    "en": "Posting listings and direct contact",
+    "ur": "اشتہار شائع کرنا اور براہ راست رابطہ",
+    "hi": "विज्ञापन पोस्ट करना और सीधा संपर्क",
+    "bn": "বিজ্ঞাপন প্রকাশ ও সরাসরি যোগাযোগ",
+    "fr": "Publication d'annonces et contact direct"
+  },
+  "نشر طلب الشراء": {
+    "en": "Post a purchase request",
+    "ur": "خریداری کی درخواست شائع کریں",
+    "hi": "खरीद अनुरोध पोस्ट करें",
+    "bn": "ক্রয়ের অনুরোধ প্রকাশ করুন",
+    "fr": "Publier une demande d'achat"
+  },
+  "نشط بإعلانات كثيرة دون توثيق": {
+    "en": "Active with many listings, unverified",
+    "ur": "بہت سے اشتہارات کے ساتھ فعال، غیر تصدیق شدہ",
+    "hi": "कई विज्ञापनों के साथ सक्रिय, असत्यापित",
+    "bn": "অনেক বিজ্ঞাপনসহ সক্রিয়, যাচাই হয়নি",
+    "fr": "Actif avec de nombreuses annonces, non vérifié"
+  },
+  "نشطون غير محظورين": {
+    "en": "Active, not banned",
+    "ur": "فعال، بند نہیں",
+    "hi": "सक्रिय, प्रतिबंधित नहीं",
+    "bn": "সক্রিয়, নিষিদ্ধ নয়",
+    "fr": "Actifs, non bannis"
+  },
+  "نمِّ العرض": {
+    "en": "Grow the offer",
+    "ur": "پیشکش بڑھائیں",
+    "hi": "ऑफ़र बढ़ाएँ",
+    "bn": "অফার বাড়ান",
+    "fr": "Développer l'offre"
+  },
+  "هذه معلومات عامة للمساعدة على اتخاذ قرار أأمن، وليست استشارة قانونية؛ الإجراءات والرسوم تختلف حسب الدولة والجهة المختصة، والمرجع الملزم هو القنوات الرسمية في بلدك.": {
+    "en": "This is general information to help you make a safer decision, not legal advice; procedures and fees vary by country and authority, and the binding reference is the official channels in your country.",
+    "ur": "یہ محفوظ فیصلہ کرنے میں مدد کے لیے عمومی معلومات ہے، قانونی مشورہ نہیں؛ طریقہ کار اور فیس ملک اور متعلقہ ادارے کے مطابق مختلف ہوتے ہیں، اور پابند حوالہ آپ کے ملک کے سرکاری ذرائع ہیں۔",
+    "hi": "यह सुरक्षित निर्णय लेने में मदद के लिए सामान्य जानकारी है, कानूनी सलाह नहीं; प्रक्रियाएँ और शुल्क देश और प्राधिकरण के अनुसार अलग होते हैं, और बाध्यकारी संदर्भ आपके देश के आधिकारिक माध्यम हैं।",
+    "bn": "এটি নিরাপদ সিদ্ধান্ত নিতে সাহায্য করার জন্য সাধারণ তথ্য, আইনি পরামর্শ নয়; পদ্ধতি ও ফি দেশ ও কর্তৃপক্ষ অনুযায়ী আলাদা হয়, আর বাধ্যতামূলক সূত্র হলো আপনার দেশের সরকারি মাধ্যম।",
+    "fr": "Ce sont des informations générales pour vous aider à prendre une décision plus sûre, pas un avis juridique ; les procédures et les frais varient selon le pays et l'autorité, et la référence contraignante reste les canaux officiels de votre pays."
+  },
+  "وصل اعتراضك وسيُراجع": {
+    "en": "Your objection was received and will be reviewed",
+    "ur": "آپ کا اعتراض موصول ہو گیا ہے اور اس کا جائزہ لیا جائے گا",
+    "hi": "आपकी आपत्ति मिल गई है और उसकी समीक्षा होगी",
+    "bn": "আপনার আপত্তি পৌঁছেছে ও পর্যালোচনা করা হবে",
+    "fr": "Votre objection a été reçue et sera examinée"
+  },
+  "يتطلب اتصال HTTPS آمن": {
+    "en": "Requires a secure HTTPS connection",
+    "ur": "محفوظ HTTPS کنکشن درکار ہے",
+    "hi": "सुरक्षित HTTPS कनेक्शन चाहिए",
+    "bn": "নিরাপদ HTTPS সংযোগ লাগবে",
+    "fr": "Nécessite une connexion HTTPS sécurisée"
+  },
+  "يوجد بلاغ ضدّه": {
+    "en": "There is a report against them",
+    "ur": "ان کے خلاف رپورٹ موجود ہے",
+    "hi": "उनके खिलाफ़ रिपोर्ट है",
+    "bn": "তাঁর বিরুদ্ধে রিপোর্ট আছে",
+    "fr": "Il existe un signalement contre lui"
+  },
+  "📍 موقعي": {
+    "en": "📍 My location",
+    "ur": "📍 میرا مقام",
+    "hi": "📍 मेरा स्थान",
+    "bn": "📍 আমার অবস্থান",
+    "fr": "📍 Ma position"
+  },
+  "دبي": {
+    "en": "Dubai",
+    "ur": "دبئی",
+    "hi": "दुबई",
+    "bn": "দুবাই",
+    "fr": "Dubaï"
+  },
+  "طوكيو": {
+    "en": "Tokyo",
+    "ur": "ٹوکیو",
+    "hi": "टोक्यो",
+    "bn": "টোকিও",
+    "fr": "Tokyo"
+  },
+  "لندن": {
+    "en": "London",
+    "ur": "لندن",
+    "hi": "लंदन",
+    "bn": "লন্ডন",
+    "fr": "Londres"
+  },
+  "نيويورك": {
+    "en": "New York",
+    "ur": "نیویارک",
+    "hi": "न्यूयॉर्क",
+    "bn": "নিউ ইয়র্ক",
+    "fr": "New York"
   }
 }
