@@ -161,6 +161,23 @@ export function routeFromUrl(rawUrl) {
         safeNavigate(url, "SellerProfile", { sellerId });
         return true;
     }
+    // Legacy backend deep link /chat/<convoId> (every chat-message
+    // and missed-call push before the contract fix): open that
+    // exact thread instead of falling through to an unmapped
+    // shaary://chat/<id> that navigated nowhere.
+    m = url.match(/^\/chat\/([^/?#]+)(?:\?([^#]+))?$/);
+    if (m) {
+        const convo = cleanId(m[1]);
+        const params = new URLSearchParams(m[2] || "");
+        const callId = cleanId(params.get("call_id"));
+        if (!convo) return false;
+        safeNavigate(url, "Chat", { convo, ...(callId ? { call_id: callId } : {}), fromNotification: true });
+        return true;
+    }
+    // Legacy seller-demand CTA /sell?... -> the real Post screen.
+    if (url === "/sell" || url.startsWith("/sell?")) {
+        safeNavigate(url, "Post"); return true;
+    }
     // Chat
     m = url.match(/^\/chat(?:\?([^#]+))?$/);
     if (m) {
@@ -238,6 +255,11 @@ export function routeFromUrl(rawUrl) {
         ["/my-reports", "MyReports"], ["/calls", "CallHistory"],
         ["/support", "Support"], ["/settings/notifications", "NotifSettings"],
         ["/following", "Following"], ["/categories", "Categories"],
+        ["/my-cars", "MyCars"], ["/my-applications", "MyApplications"],
+        ["/watchlist", "Watchlist"], ["/hidden-listings", "HiddenListings"],
+        ["/verify-seller", "VerifySeller"], ["/buy-requests", "BuyRequests"],
+        ["/seller-tools", "SellerTools"], ["/viewings", "Viewings"],
+        ["/trust-transparency", "TrustTransparency"],
     ];
     for (const [prefix, screen, params] of explicitRoutes) {
         if (url === prefix || url.startsWith(`${prefix}?`) || url.startsWith(`${prefix}/`)) {

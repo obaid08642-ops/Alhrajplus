@@ -2,7 +2,7 @@
 // notification. Backend law: create route to review pings
 // role=admin (limit 10) with template/ntype
 // moderation_flagged, params title[:50] + flags summary
-// (first 3), url /admin/listings/{id}, extra listing_id +
+// (first 3), url /admin?tab=moderation, extra listing_id +
 // flags (server.py 14062-14078); edit pings only when the
 // flag set changed (27236-27252); template copy verbatim
 // notification_i18n.py 346-353 (6 locales); type is
@@ -199,7 +199,7 @@ test('edit deriving high pings same-country admins once', async () => {
     assert.equal(row.kind, 'moderation_flagged');
     assert.equal(row.title_key, 'notifications.moderation_flagged.title');
     assert.equal(row.body_key, 'notifications.moderation_flagged.body');
-    assert.equal(row.deep_link, '/admin/listings/lst-subj');
+    assert.equal(row.deep_link, '/admin?tab=moderation');
     assert.equal(row.category, 'system');
     assert.equal(row.priority, 'high');
     const params = JSON.parse(row.params_json);
@@ -220,7 +220,7 @@ test('edit deriving high pings same-country admins once', async () => {
   const item = inbox.json.items.find(
     (i) => i.kind === 'moderation_flagged');
   assert.ok(item, JSON.stringify(inbox.json));
-  assert.equal(item.deep_link, '/admin/listings/lst-subj');
+  assert.equal(item.deep_link, '/admin?tab=moderation');
   const sellerInbox = await call(db, '/api/notifications',
     { tok: await token('u-a') });
   assert.equal(sellerInbox.json.items.filter(

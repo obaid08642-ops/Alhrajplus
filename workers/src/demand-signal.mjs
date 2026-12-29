@@ -151,7 +151,7 @@ export function sellerDemandDigest(signals, countryCode,
       key: s.key, category: s.category, city: s.city, term: s.term,
       distinct_searchers: s.distinct_searchers, searches: s.searches,
       strength: s.strength,
-      cta_path: '/sell?category=' + encodeURIComponent(s.category) +
+      cta_path: '/post?category=' + encodeURIComponent(s.category) +
         '&city=' + encodeURIComponent(s.city || '') +
         '&q=' + encodeURIComponent(s.term),
     });

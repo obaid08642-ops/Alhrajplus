@@ -2741,7 +2741,7 @@ export async function moderationFlagsForListing(
 // routed to review with a changed risk_high flag set, ping
 // same-country active admins (role=admin, limit 10) with
 // kind/template moderation_flagged, params title[:50] +
-// flags summary (first 3), deep link /admin/listings/{id}.
+// flags summary (first 3), deep link /admin?tab=moderation.
 // Category system (cap-exempt) + priority high = backend
 // critical lane; a marketing cap or a mute must never
 // silence it. Dynamic phase6 import (phase6 imports
@@ -2796,7 +2796,7 @@ export async function notifyAdminsModerationFlagged(
         kind: 'moderation_flagged',
         category: 'system',
         priority: 'high',
-        deepLink: `/admin/listings/${input.listingId}`,
+        deepLink: '/admin?tab=moderation',
         params: {
           title: typeof input.title === 'string'
             ? input.title.slice(0, 50) : '',
@@ -2831,7 +2831,7 @@ export async function notifyAdminsModerationFlagged(
 // stays draft; deleted/rejected/sold/expired untouched),
 // and pings same-country active admins (limit 10) with
 // kind/template ai_moderation_flagged, params score% +
-// first 3 categories, deep link /admin/listings/{id}.
+// first 3 categories, deep link /admin?tab=moderation.
 // Awaited like backend create; 8s provider timeout bounds
 // the added latency and only applies when a key is set.
 export async function aiModerateListing(
@@ -2943,7 +2943,7 @@ export async function aiModerateListing(
         kind: 'ai_moderation_flagged',
         category: 'system',
         priority: 'high',
-        deepLink: `/admin/listings/${input.listingId}`,
+        deepLink: '/admin?tab=moderation',
         params: {
           score: Math.trunc(parsed.score * 100),
           categories: parsed.categories.slice(0, 3).join(', '),

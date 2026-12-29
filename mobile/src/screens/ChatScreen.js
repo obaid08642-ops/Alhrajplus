@@ -275,6 +275,7 @@ export default function ChatScreen() {
   const chatSocket = useChatSocket();
   const insets = insetsOf(useSafeAreaInsets());
   const initialTo = idOf(recOf(recOf(route).params).to);
+  const initialConvo = idOf(recOf(recOf(route).params).convo);
   const initialListingRec = recOf(recOf(recOf(route).params).listing); const initialListing = idOf(initialListingRec.id) ? initialListingRec : null;
   const initialIncomingCallId = idOf(recOf(recOf(route).params).call_id);
   const initialIncomingCallerName = textOf(recOf(recOf(route).params).caller_name, 120);
@@ -348,12 +349,22 @@ export default function ChatScreen() {
         data
       } = await api.get("/chat/conversations", { params: showArchived ? { archived: 1 } : {} });
       const list = Array.isArray(data) ? data : (Array.isArray(data?.conversations) ? data.conversations : (Array.isArray(data?.items) ? data.items : []));
-      setConvos(rowsOf(list));
+      const rows = rowsOf(list);
+      setConvos(rows);
+      // Notification deep link carries only the conversation id
+      // (no peer id): open that exact thread once the list lands.
+      if (initialConvo && !initialTo) {
+        const found = rows.find(c => c && c.id === initialConvo);
+        if (found && found.other_id) {
+          setActiveOther({ id: found.other_id, name: found.other_name || t("مستخدم"), avatar: found.other_avatar || null });
+          setActiveConvoId(initialConvo);
+        }
+      }
     } catch (_) {} finally {
       setLoadingConvos(false);
       setRefreshing(false);
     }
-  }, [user, showArchived]);
+  }, [user, showArchived, initialConvo, initialTo, t]);
   const toggleConvoState = async (convo, patch) => {
     try {
       const { data } = await api.put(`/chat/conversations/${encId(convo.id)}/state`, patch);

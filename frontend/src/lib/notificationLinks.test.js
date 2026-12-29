@@ -20,6 +20,18 @@ describe("notificationUrl", () => {
       .toBe("/chat?to=user-2&convo=user-1_user-2");
   });
 
+
+  test("heals legacy dead deep links to real routes", () => {
+    expect(notificationUrl({ type: "new_message", deep_link: "/chat/user-1_user-2" }))
+      .toBe("/chat?convo=user-1_user-2");
+    expect(notificationUrl({ type: "incoming_call", deep_link: "/chat/user-1_user-2?call_id=c1" }))
+      .toBe("/chat?convo=user-1_user-2&call_id=c1");
+    expect(notificationUrl({ type: "seller_demand", deep_link: "/sell?category=cars&q=corolla" }))
+      .toBe("/post?category=cars&q=corolla");
+    expect(notificationUrl({ type: "moderation_flagged", deep_link: "/admin/listings/lst-1" }))
+      .toBe("/admin?tab=moderation");
+  });
+
   test("routes an incoming call to its exact conversation", () => {
     expect(notificationUrl({ type: "incoming_call", data: { caller_id: "user-2", convo_id: "user-1_user-2" } }))
       .toBe("/chat?to=user-2&convo=user-1_user-2");
