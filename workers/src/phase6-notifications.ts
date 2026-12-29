@@ -375,10 +375,26 @@ export function legacyPushPrefs(categories: Row): Row {
   }
   return out;
 }
+// Legacy stored deep links pointed at routes that never existed
+// (/chat/<convoId>, /sell?..., /admin/listings/<id>): the web SPA
+// has no such routes (true 404 at the edge) and mobile routing
+// matches none of them, so every chat-message / missed-call /
+// seller-demand / moderation notification tap was a dead page.
+// Normalize on read so already-stored inbox rows heal too.
+function normalizeDeepLink(v: string): string {
+  const chat = /^\/chat\/([^/?#]+)(\?[^#]*)?$/.exec(v);
+  if (chat) {
+    const rest = chat[2] ? '&' + chat[2].slice(1) : '';
+    return `/chat?convo=${chat[1]}${rest}`;
+  }
+  if (v === '/sell' || v.startsWith('/sell?')) return '/post' + v.slice(5);
+  if (/^\/admin\/listings\/[^/?#]+$/.test(v)) return '/admin?tab=moderation';
+  return v;
+}
 function validDeepLink(v: unknown): string | null {
   if (typeof v !== 'string' || v.length === 0 || v.length > 500) return null;
   if (/[\s\\]/.test(v) || BAD_CHARS.test(v)) return null;
-  if (v.startsWith('/') && !v.startsWith('//')) return v;
+  if (v.startsWith('/') && !v.startsWith('//')) return normalizeDeepLink(v);
   try {
     const u = new URL(v);
     return u.protocol === 'https:' && !u.username && !u.password ? v : null;
@@ -977,7 +993,7 @@ export async function sweepMissedCalls(
         params: { call_id: callId, caller_id: callerId,
           from_user_id: callerId,
           kind: row.kind === 'video' ? 'video' : 'audio' },
-        deepLink: `/chat/${conversationId}`,
+        deepLink: `/chat?convo=${conversationId}`,
         dedupeKey: `call:${callId}:missed`,
       });
       if (r.status === 'sent') counts.notified += 1;
@@ -1303,7 +1319,7 @@ export async function pushChatMessage(
       }
       const r = await pushToUser(env, db, userId, country, nId, {
         userId, country, kind: 'chat_message', category: 'chat',
-        deepLink: validDeepLink(row.deep_link) ?? `/chat/${conversationId}`,
+        deepLink: validDeepLink(row.deep_link) ?? `/chat?convo=${conversationId}`,
         params: { conversation_id: conversationId, from_user_id: fromUserId, message_id: messageId },
       });
       deferred += r.deferred;
@@ -1342,7 +1358,7 @@ export async function pushIncomingCall(
     return await pushToUser(env, db, calleeId, input.country, null, {
       userId: calleeId, country: input.country, kind: 'incoming_call',
       category: 'call', priority: 'high',
-      deepLink: `/chat/${conversationId}?call_id=${callId}`,
+      deepLink: `/chat?convo=${conversationId}&call_id=${callId}`,
       params: { call_id: callId, conversation_id: conversationId,
         caller_id: callerId, kind: input.kind === 'video' ? 'video' : 'audio' },
     }, { bypassQuiet: true });

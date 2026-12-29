@@ -950,7 +950,7 @@ async function sendMessageImpl(
         crypto.randomUUID(), pt.user_id, ctx.country, 'chat_message',
         'notifications.chat_message.title', 'notifications.chat_message.body',
         JSON.stringify({ conversation_id: ctx.conversationId, from_user_id: ctx.actorId, message_id: id }),
-        `/chat/${ctx.conversationId}`, `chat-msg:${id}:${pt.user_id}`, ctx.now,
+        `/chat?convo=${ctx.conversationId}`, `chat-msg:${id}:${pt.user_id}`, ctx.now,
       )),
   ]);
   const row = await ctx.db.prepare('SELECT * FROM messages WHERE id = ?')
@@ -1527,7 +1527,7 @@ export async function sweepCall(
       kind: 'missed_call', category: 'call',
       params: { call_id: call.id, caller_id: call.caller_id,
         from_user_id: call.caller_id, kind: call.kind },
-      deepLink: `/chat/${call.conversation_id}`,
+      deepLink: `/chat?convo=${call.conversation_id}`,
       dedupeKey: `call:${call.id}:missed`, now,
     });
   }

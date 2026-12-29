@@ -122,7 +122,7 @@ test('missed call sweep pushes callee once (inbox + Expo + delivery)', async () 
     assert.equal(rows.length, 1);
     assert.equal(rows[0].user_id, 'seller-eg');
     assert.equal(rows[0].category, 'call');
-    assert.equal(rows[0].deep_link, '/chat/conv-eg-1');
+    assert.equal(rows[0].deep_link, '/chat?convo=conv-eg-1');
     assert.ok(sent.some((s) => s.url.includes('exp.host')
       && String(s.body).includes('token-seller-eg')));
     assert.ok(deliveryRows(db, rows[0].id).length >= 2);

@@ -225,6 +225,17 @@ function countryAlternates(suffix) {
 // canonicalization. Unknown paths are a true 404 with no canonical.
 function seoMetaFor(pathname) {
   if (pathname === "/index.html") return { redirect: "/" };
+  // Legacy notification deep links named routes the SPA never had
+  // (/chat/<convoId> from every chat/missed-call push, /sell from
+  // seller-demand, /admin/listings/<id> from moderation pings):
+  // direct loads (web-push tap) hit the true-404 branch. Redirect
+  // to the real screens; query strings are preserved by onRequest.
+  const legacyChat = /^\/chat\/([^/]+)$/.exec(pathname);
+  if (legacyChat) return { redirect: `/chat?convo=${legacyChat[1]}` };
+  if (pathname === "/sell") return { redirect: "/post" };
+  if (/^\/admin\/listings\/[^/]+$/.test(pathname)) {
+    return { redirect: "/admin?tab=moderation" };
+  }
   // Trailing slash on a known route canonicalizes to the slash-less
   // form the sitemaps and PageSEO canonicals already use.
   const bare = pathname.length > 1 && pathname.endsWith("/")
@@ -504,8 +515,11 @@ export async function onRequest(context) {
     };
   }
   if (meta.redirect) {
+    const sep = meta.redirect.includes("?")
+      ? (url.search ? "&" + url.search.slice(1) : "")
+      : url.search;
     return Response.redirect(
-      new URL(meta.redirect + url.search, url.origin).toString(),
+      new URL(meta.redirect + sep, url.origin).toString(),
       301,
     );
   }

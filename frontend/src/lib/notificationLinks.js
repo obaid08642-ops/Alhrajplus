@@ -154,7 +154,17 @@ export function notificationUrl(notification) {
     explicit = internalize(candidate);
     if (explicit) break;
   }
-  if (explicit) return explicit;
+  if (explicit) {
+    // Legacy backend deep links (/chat/<convoId>, /sell?..,
+    // /admin/listings/<id>) name routes the SPA never had; heal
+    // them here so stored inbox rows and old push payloads land
+    // on the real screens instead of the 404 page.
+    const chat = /^\/chat\/([^/?#]+)(\?[^#]*)?$/.exec(explicit);
+    if (chat) return `/chat?convo=${chat[1]}${chat[2] ? `&${chat[2].slice(1)}` : ""}`;
+    if (explicit === "/sell" || explicit.startsWith("/sell?")) return `/post${explicit.slice(5)}`;
+    if (/^\/admin\/listings\/[^/?#]+$/.test(explicit)) return "/admin?tab=moderation";
+    return explicit;
+  }
 
   const params = recOfParams(notification);
   const listingId = firstId(

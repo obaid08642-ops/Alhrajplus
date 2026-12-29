@@ -472,6 +472,7 @@ export default function ChatPage() {
     const { t, lang, tr } = useI18n();
     const [searchParams] = useSearchParams();
     const initialTo = safeId(searchParams.get("to"));
+    const initialConvo = safeConvoId(searchParams.get("convo"));
     const initialListing = safeId(searchParams.get("listing")) || safeId(searchParams.get("listing_id"));
 
     const [rawConvos, setConvos] = useState([]);
@@ -794,6 +795,15 @@ export default function ChatPage() {
                 const { data } = await api.get("/chat/conversations", { params: showArchived === true ? { archived: 1 } : {} });
                 const list = cleanConvos(Array.isArray(data) ? data : (isObj(data) && Array.isArray(data.conversations) ? data.conversations : itemsOf(data)));
                 setConvos(list);
+                if (initialConvo && !initialTo) {
+                    // Notification deep link /chat?convo=<id>: open
+                    // that exact thread (the list carries its peer).
+                    const found = list.find((c) => c.id === initialConvo);
+                    if (found) {
+                        setActiveConvoId(initialConvo);
+                        if (found.other) setActiveOther(found.other);
+                    }
+                }
                 if (initialTo && user.id && initialTo !== user.id) {
                     const cid = safeConvoId([user.id, initialTo].sort().join("_"));
                     if (cid) {
@@ -810,7 +820,7 @@ export default function ChatPage() {
         // Redis fan-out or when a browser/network blocks WebSocket upgrades.
         const timer = setInterval(() => { if (!connected) loadConversations(); }, 8000);
         return () => clearInterval(timer);
-    }, [user, initialTo, tr, connected, showArchived]);
+    }, [user, initialTo, initialConvo, tr, connected, showArchived]);
 
     // ----------- Load messages once when convo opens -----------
     const [loadingOlder, setLoadingOlder] = useState(false);
