@@ -24,11 +24,13 @@ globalThis.fetch = async (url) => {
   return new Response("upstream", { status: 200 });
 };
 
-async function get(path, { method = "GET", ua = "Googlebot" } = {}) {
+async function get(path, { method = "GET", ua = "Googlebot", accept } = {}) {
   proxiedTo = null;
   const request = new Request(`https://www.shaary.net${path}`, {
     method,
-    headers: { "user-agent": ua },
+    headers: accept
+      ? { "user-agent": ua, accept }
+      : { "user-agent": ua },
   });
   const context = {
     request,
@@ -258,6 +260,50 @@ test("fabricated seller/company ids are true 404, real ones stay 200", async () 
     assert.equal(canonical(real.body), "https://www.shaary.net/seller/abc123");
     globalThis.fetch = async () => new Response("boom", { status: 503 });
     assert.equal((await get("/company/xyz-9")).res.status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("dead proxied deep link: HTML navigation gets SPA 404 shell, JSON caller keeps JSON", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url) => {
+      proxiedTo = String(url);
+      return new Response(
+        JSON.stringify({ detail: "not_found", code: "not_found" }),
+        { status: 404, headers: { "content-type": "application/json" } },
+      );
+    };
+    // Browser opening a shared dead listing/category link: true 404
+    // status, but the SPA shell body (its 404 page), never raw JSON.
+    for (const p of ["/eg/listing/dead-1", "/listing/dead-1",
+                     "/sa/category/nope"]) {
+      const { res, body } = await get(p, {
+        accept: "text/html,application/xhtml+xml",
+      });
+      assert.equal(res.status, 404, p);
+      assert.ok(body.includes('id="root"'), `${p} shell body`);
+      assert.equal(title(body), "الصفحة غير موجودة | شاري", p);
+      assert.equal(meta(body, "robots"), "noindex, follow", p);
+      assert.equal(canonical(body), null, p);
+      assert.equal(res.headers.get("cache-control"), "private, no-cache", p);
+      assert.equal(res.headers.get("x-robots-tag"), "noindex, follow", p);
+    }
+    const head = await get("/eg/listing/dead-1", {
+      method: "HEAD", accept: "text/html",
+    });
+    assert.equal(head.res.status, 404);
+    // Non-HTML callers keep the Worker's JSON error byte-for-byte.
+    const json = await get("/eg/listing/dead-1", {
+      accept: "application/json",
+    });
+    assert.equal(json.res.status, 404);
+    assert.equal(JSON.parse(json.body).code, "not_found");
+    // API paths are never shell-rewritten, even for HTML Accept.
+    const api = await get("/api/listings/dead-1", { accept: "text/html" });
+    assert.equal(api.res.status, 404);
+    assert.equal(JSON.parse(api.body).code, "not_found");
   } finally {
     globalThis.fetch = originalFetch;
   }
