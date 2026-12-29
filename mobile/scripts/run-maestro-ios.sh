@@ -185,6 +185,33 @@ annotate_failure() {
   summary=$(grep -aiE 'Flows Failed|FAILED|Assertion|Element|not found|timed out|Timeout' "$console_file" 2>/dev/null | tail -n 4 | tr '\n' ' ' | cut -c1-900)
   [ -z "$summary" ] && summary=$(tail -n 8 "$console_file" 2>/dev/null | tr '\n' ' ' | cut -c1-900)
   echo "::error title=Maestro $context failed (exit $fail_status)::failed_flows=$failed_count | $summary" | sed 's/%/%25/g'
+  # Parity with the Android runner (#639): annotations alone leave
+  # failures unnamed for anyone without Actions-log access (the
+  # GitHub read tools expose neither logs nor check annotations).
+  # Write the same evidence as a plain file and append it to the
+  # job summary directly from here: GITHUB_STEP_SUMMARY is a plain
+  # file path in the job environment, so no workflow edit or extra
+  # permission is needed for the run page to name the failed flows
+  # once the owner enables the (currently manual/skipped) iOS job.
+  # The PR-comment step remains owner-apply. No assertion is
+  # changed -- this only surfaces which flow(s) already failed.
+  {
+    echo "## Maestro iOS $context failed (exit $fail_status)"
+    echo ""
+    echo "- failed_flows=$failed_count"
+    echo "- summary: $summary"
+    echo ""
+    echo '```'
+    if [ -s maestro-output/failed-flows.txt ]; then
+      cat maestro-output/failed-flows.txt
+    else
+      echo "(no [Failed] lines in console; see maestro-output artifact)"
+    fi
+    echo '```'
+  } > maestro-output/failure-summary.md 2>/dev/null || true
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -s maestro-output/failure-summary.md ]; then
+    cat maestro-output/failure-summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+  fi
   if [ -s maestro-output/failed-flows.txt ]; then
     rm -f maestro-output/failed-chunk-*
     split -l 3 maestro-output/failed-flows.txt maestro-output/failed-chunk- 2>/dev/null || cp maestro-output/failed-flows.txt maestro-output/failed-chunk-aa
