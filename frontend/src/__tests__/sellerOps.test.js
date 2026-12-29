@@ -111,3 +111,22 @@ describe("seller ops (batch 3 slice B)", () => {
         }
     });
 });
+
+describe("seller dashboard awaiting-reply slice i18n", () => {
+    const KEYS = [
+        "ردود منتظرة", "أسئلة بلا رد", "تعليقات بلا رد", "تقييمي", // i18n-data: dictionary keys under test
+        "لا تقييمات بعد", "افتح الإعلان للرد", "المتابعون", "تقييم", // i18n-data: dictionary keys under test
+    ];
+    test("every dashboard key is translated in all 5 non-Arabic languages", () => {
+        for (const key of KEYS) {
+            const entry = translations[key];
+            expect(entry).toBeTruthy();
+            for (const lang of ["en", "fr", "hi", "ur", "bn"]) {
+                expect(typeof entry[lang]).toBe("string");
+                expect(entry[lang].length).toBeGreaterThan(0);
+                const split = require(`../i18n/auto_${lang}.json`);
+                expect(split[key]).toBe(entry[lang]);
+            }
+        }
+    });
+});

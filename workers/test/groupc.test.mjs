@@ -708,3 +708,62 @@ test('index wiring: group C reachable, DELETE answer passes engagement', async (
   res = await handleRequest(req('/api/seller/dashboard'), envWith(db));
   assert.equal(res.status, 401);
 });
+
+test('dashboard awaiting-reply + rating + followers: own country only', async () => {
+  const db = makeDb();
+  seedListing(db);
+  seedListing(db, {
+    id: 'lst-sa-1', country_code: 'SA', seller_id: 'seller-sa',
+    category_id: 'cat-sa-cars', city_id: 'city-riyadh', currency_code: 'SAR',
+  });
+  const now = Date.now();
+  const ins = (sql, ...v) => db.prepare(sql).run(...v);
+  // Questions: 1 unanswered (counts), 1 answered, 1 own, 1 hidden,
+  // 1 on the SA listing (foreign country, must not leak).
+  const q = (id, listing, cc, asker, answer, status, at) => ins(
+    'INSERT INTO listing_questions (id,listing_id,country_code,asker_id,question,answer,answered_at,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+    id, listing, cc, asker, `سؤال ${id}`, answer, answer ? at : null, status, at, at);
+  q('q-open', 'lst-eg-1', 'EG', 'buyer-eg', null, 'visible', now - 3000);
+  q('q-answered', 'lst-eg-1', 'EG', 'buyer-eg', 'نعم متاح', 'visible', now - 2000);
+  q('q-own', 'lst-eg-1', 'EG', 'seller-eg', null, 'visible', now - 2000);
+  q('q-hidden', 'lst-eg-1', 'EG', 'buyer-eg', null, 'hidden', now - 2000);
+  q('q-sa', 'lst-sa-1', 'SA', 'buyer-sa', null, 'visible', now - 2000);
+  // Comments: 1 awaiting (counts), 1 with seller reply, 1 own.
+  const c = (id, parent, author, at) => ins(
+    'INSERT INTO listing_comments (id,listing_id,country_code,author_id,parent_id,body,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    id, 'lst-eg-1', 'EG', author, parent, `تعليق ${id}`, 'visible', at, at);
+  c('c-open', null, 'buyer-eg', now - 1000);
+  c('c-replied', null, 'buyer-eg2', now - 900);
+  c('c-reply', 'c-replied', 'seller-eg', now - 800);
+  c('c-own', null, 'seller-eg', now - 700);
+  // Ratings: two visible (5+3)/2=4.0, one hidden excluded.
+  const r = (id, buyer, stars, status) => ins(
+    'INSERT INTO seller_ratings (id,country_code,seller_id,buyer_id,listing_id,stars,body,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+    id, 'EG', 'seller-eg', buyer, 'lst-eg-1', stars, '', status, now, now);
+  r('r1', 'buyer-eg', 5, 'visible');
+  r('r2', 'buyer-eg2', 3, 'visible');
+  // Followers: two EG seller follows; a category follow must not count.
+  ins("INSERT INTO follows (follower_id,target_type,target_id,country_code,created_at) VALUES ('buyer-eg','seller','seller-eg','EG',?)", now);
+  ins("INSERT INTO follows (follower_id,target_type,target_id,country_code,created_at) VALUES ('buyer-eg2','seller','seller-eg','EG',?)", now);
+  ins("INSERT INTO follows (follower_id,target_type,target_id,country_code,created_at) VALUES ('buyer-eg','category','cat-eg-cars','EG',?)", now);
+
+  const headers = await auth('seller-eg', 'EG');
+  const res = await call(db, '/api/seller/dashboard', { headers });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body.awaiting_reply, { questions: 1, comments: 1, total: 2 });
+  assert.deepEqual(body.rating, { average: 4, count: 2 });
+  assert.equal(body.followers, 2);
+  // Oldest first: the open question precedes the open comment.
+  assert.deepEqual(
+    body.action_lists.awaiting_reply.map((x) => [x.kind, x.id, x.listing_id]),
+    [['question', 'q-open', 'lst-eg-1'], ['comment', 'c-open', 'lst-eg-1']],
+  );
+  // Empty seller: honest zeros + null average, never fabricated.
+  const headers2 = await auth('buyer-eg', 'EG');
+  const body2 = await (await call(db, '/api/seller/dashboard', { headers: headers2 })).json();
+  assert.deepEqual(body2.awaiting_reply, { questions: 0, comments: 0, total: 0 });
+  assert.deepEqual(body2.rating, { average: null, count: 0 });
+  assert.equal(body2.followers, 0);
+  assert.deepEqual(body2.action_lists.awaiting_reply, []);
+});

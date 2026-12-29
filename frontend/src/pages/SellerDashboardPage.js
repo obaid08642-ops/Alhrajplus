@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
     Coins, Eye, Flag, Gauge, Heart, LayoutDashboard, MessageCircle,
-    RefreshCw, Tag,
+    MessagesSquare, RefreshCw, Star, Tag, Users,
 } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -148,8 +148,29 @@ const cleanDashboard = (d) => {
         reports_on_my_listings: countFields(field(d, "reports_on_my_listings"),
             ["open", "action_taken", "no_violation"]),
         appeals: countFields(field(d, "appeals"), ["pending"]),
+        awaiting_reply: countFields(field(d, "awaiting_reply"),
+            ["questions", "comments", "total"]),
+        rating: (() => { const r = field(d, "rating");
+            const a = field(r, "average");
+            const n = typeof a === "string" && /^\d(\.\d{1,2})?$/.test(a.trim())
+                ? Number(a.trim()) : a;
+            return { average: typeof n === "number" && Number.isFinite(n)
+                        && n >= 1 && n <= 5 ? Math.round(n * 10) / 10 : null,
+                     count: strictCount(field(r, "count")) }; })(),
+        followers: strictCount(field(d, "followers")),
         action_lists: {
             expiring_soon: cleanRows(field(listsRaw, "expiring_soon"), cleanListingRow, 50),
+            awaiting_reply: cleanRows(field(listsRaw, "awaiting_reply"), (r) => {
+                if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+                const id = safeId(field(r, "id"));
+                const listingId = safeId(field(r, "listing_id"));
+                const kind = field(r, "kind");
+                if (id == null || listingId == null
+                    || (kind !== "question" && kind !== "comment")) return null;
+                return { id, listing_id: listingId, kind,
+                    title: cleanText(field(r, "title"), 300),
+                    body: cleanText(field(r, "body"), 500) };
+            }, 50),
             rejected: cleanRows(field(listsRaw, "rejected"), cleanListingRow, 50) } };
 };
 
@@ -202,6 +223,8 @@ export default function SellerDashboardPage() {
     const chats = data?.chats || {};
     const coins = data?.coins || {};
     const reports = data?.reports_on_my_listings || {};
+    const awaiting = data?.awaiting_reply || {};
+    const rating = data?.rating || {};
     const lists = data?.action_lists || {};
     const buckets = ["active", "pending", "paused", "sold", "expired", "rejected", "other"]
         .filter((b) => Number(listings[b] || 0) > 0 || b === "active");
@@ -258,7 +281,34 @@ export default function SellerDashboardPage() {
                             to="/wallet" />
                         <Stat icon={Flag} label={tr("بلاغات على إعلاناتي")} value={num(reports.open)}
                             sub={`${tr("مفتوحة")} · ${tr("تم اتخاذ إجراء")} ${num(reports.action_taken)} · ${tr("لا مخالفة")} ${num(reports.no_violation)}`} />
+                        <Stat icon={MessagesSquare} label={tr("ردود منتظرة")} value={num(awaiting.total)}
+                            sub={`${tr("أسئلة بلا رد")} ${num(awaiting.questions)} · ${tr("تعليقات بلا رد")} ${num(awaiting.comments)}`} />
+                        <Stat icon={Star} label={tr("تقييمي")}
+                            value={rating.average != null ? `${rating.average}/5` : "—"}
+                            sub={rating.count ? `${num(rating.count)} ${tr("تقييم")}` : tr("لا تقييمات بعد")} />
+                        <Stat icon={Users} label={tr("المتابعون")} value={num(data.followers)}
+                            sub={tr("البيانات مرتبطة بالدولة المختارة")} />
                     </div>
+
+                    {(lists.awaiting_reply || []).length > 0 && (
+                        <Section title={`${tr("ردود منتظرة")} (${num(awaiting.total)})`} testId="dashboard-awaiting-reply">
+                            <ul className="space-y-2">
+                                {lists.awaiting_reply.map((item) => (
+                                    <li key={`${item.kind}-${item.id}`} className="flex flex-wrap items-center gap-2 text-sm">
+                                        <span className="text-[11px] font-arabic font-bold px-2 py-0.5 rounded-full bg-[var(--primary)]/12 text-[var(--primary)] shrink-0">
+                                            {item.kind === "question" ? tr("أسئلة بلا رد") : tr("تعليقات بلا رد")}
+                                        </span>
+                                        <span className="font-arabic-body text-[var(--text)] truncate flex-1 min-w-0">
+                                            {item.body || item.title}
+                                        </span>
+                                        <Link to={`/listing/${encodeURIComponent(item.listing_id)}`} className="text-xs font-arabic font-bold text-[var(--primary)] hover:underline shrink-0">
+                                            {tr("افتح الإعلان للرد")}
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Section>
+                    )}
 
                     {due.length > 0 && (
                         <Section title={`${tr("تأكيد التوفر")} (${num(Math.max(dueTotal, due.length))})`} testId="dashboard-reconfirm">
@@ -313,7 +363,8 @@ export default function SellerDashboardPage() {
                     <SellerFeaturePanels country={cc} userId={safeId(field(user, "id"))} />
 
                     {due.length === 0 && !(lists.expiring_soon || []).length
-                        && !(lists.rejected || []).length && (
+                        && !(lists.rejected || []).length
+                        && !(lists.awaiting_reply || []).length && (
                         <div className="rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)] p-8 text-center">
                             <p className="font-arabic font-bold text-[var(--text)]">{tr("لا إجراءات مطلوبة الآن — إعلاناتك بحالة جيدة.")}</p>
                             <Link to="/post" className="inline-flex mt-4 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
