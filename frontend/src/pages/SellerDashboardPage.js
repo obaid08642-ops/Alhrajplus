@@ -189,7 +189,7 @@ export default function SellerDashboardPage() {
     const cc = safeCountry(country);
 
     useEffect(() => {
-        if (!loading && !user) nav("/login");
+        if (!loading && !user) nav(`/login?returnTo=${encodeURIComponent("/seller-dashboard")}`);
     }, [loading, user, nav]);
 
     const load = useCallback(async () => {
