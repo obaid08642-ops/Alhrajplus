@@ -81,6 +81,7 @@ import {
   parseAiModerationResult,
 } from './ai-moderation.mjs';
 import { resolveAiProviderKey } from './ai-provider.mjs';
+import { notifyPriceDrop, priceDropPct } from './price-drop-sweep.mjs';
 import { autoApproveDecision } from './auto-approve.mjs';
 
 export interface UserRow {
@@ -3419,6 +3420,29 @@ async function editListing(
     // stamp guard makes this a no-op once dispatched.
     // (Auto-approve already dispatched inside maybeAutoApprove.)
     await dispatchIfActive(env, actor.db, row);
+  }
+  // Manual price drop (2026-12-29 lane B): favoriters who asked for
+  // price alerts were never told -- the template/pref/digest existed
+  // with no producer. Only a real >=1% drop on a listing that ends
+  // this edit public, same priced type before and after; dedupe per
+  // recipient+listing+new price makes raise/drop gaming silent.
+  if (row.status === 'active' &&
+      (existing.price_type === 'fixed' ||
+        existing.price_type === 'negotiable') &&
+      (priceType === 'fixed' || priceType === 'negotiable') &&
+      typeof existing.price_minor === 'number' &&
+      typeof priceMinor === 'number' &&
+      priceDropPct(existing.price_minor, priceMinor) > 0) {
+    try {
+      const { notifyUser } = await import('./phase6-notifications.ts');
+      await notifyPriceDrop(actor.db,
+        (i) => notifyUser(env, actor.db, i), {
+          listingId: id, sellerId: actor.user.id,
+          country: existing.country_code, title,
+          oldMinor: existing.price_minor, newMinor: priceMinor,
+          currency: existing.currency_code,
+        });
+    } catch { /* best-effort: the edit itself already landed */ }
   }
   return jsonNoStore({ ...publicListing(row),
     risk_summary: riskSummaryForPublish(
