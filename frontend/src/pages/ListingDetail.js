@@ -16,6 +16,7 @@ import AuctionPanel from "@/components/listings/AuctionPanel";
 import PriceAlertButton from "@/components/listings/PriceAlertButton";
 import { HideListingButton, MuteButton } from "@/components/listings/HideMuteButtons";
 import PublicReplies from "@/components/listings/PublicReplies";
+import SellerRatings from "@/components/listings/SellerRatings";
 import ConditionBlock from "@/components/listings/ConditionBlock";
 import DecisionNumbers from "@/components/listings/DecisionNumbers";
 import ValuationPanel from "@/components/listings/ValuationPanel";
@@ -1041,6 +1042,8 @@ export default function ListingDetail() {
 
                     {/* Public Replies (moderated Q&A) before comments */}
                     <PublicReplies listing={listing} />
+                    {/* Seller ratings (backend needs this listing context) */}
+                    <SellerRatings listing={listing} />
                     {/* Public comments */}
                     <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
                         <div className="flex items-center justify-between mb-4"><h2 className="font-arabic font-bold text-lg text-[var(--text)]">{tr("التعليقات")}</h2><span className="text-xs text-[var(--text-muted)] font-latin">{comments.length}</span></div>

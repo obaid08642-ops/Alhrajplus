@@ -10,6 +10,7 @@ import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
+import { normRatingsPage, ratingPayload } from "../sellerRatings";
 import { thumbUrl } from "../imageUrl";
 import {
   SERIOUSNESS_LEVEL_LABELS, VERIFICATION_LEVEL_LABELS,
@@ -36,7 +37,6 @@ const safeLabel=(labels,key)=>str(tryCall(()=>labelOf(labels,str(key,64)),""),20
 const safeThumb=(url)=>str(tryCall(()=>thumbUrl(str(url,2000),300),""),2000);
 const cleanSeller=(raw)=>{const o=asObj(raw);if(!o)return null;const ver=asObj(safeGet(o,"verification"))||{};const levelsRaw=safeGet(ver,"levels");const levels=[];if(Array.isArray(levelsRaw))for(let i=0;i<levelsRaw.length&&levels.length<20;i++){let r;try{r=levelsRaw[i];}catch(_){continue;}const ro=asObj(r);if(ro)levels.push({key:str(safeGet(ro,"key"),64),status:str(safeGet(ro,"status"),64),number_masked:str(safeGet(ro,"number_masked"),64)});}const ser=asObj(safeGet(o,"seriousness"))||{};const created=str(safeGet(o,"created_at"),64);const yr=created?tryCall(()=>new Date(created).getFullYear(),NaN):NaN;return{name:str(safeGet(o,"name"),200),store_name:str(safeGet(o,"store_name"),200),store_logo:str(safeGet(o,"store_logo"),2000),avatar_url:str(safeGet(o,"avatar_url"),2000),verified:safeGet(o,"verified")===true,store_description:str(safeGet(o,"store_description"),2000),bio:str(safeGet(o,"bio"),2000),store_slug:str(safeGet(o,"store_slug"),120),city:str(safeGet(o,"city"),120),created_at:created,created_year:Number.isFinite(yr)&&yr>=1970&&yr<=2100?yr:null,rating_avg:clampNum(safeGet(o,"rating_avg"),0,5,0),rating_count:clampNum(safeGet(o,"rating_count"),0,1000000000,0),followers:clampNum(safeGet(o,"followers"),0,1000000000,0),verification:{levels},seriousness:{available:safeGet(ser,"available")===true,score:clampNum(safeGet(ser,"score"),0,100,0),level:str(safeGet(ser,"level"),64)}};};
 const cleanListings=(v)=>{if(!Array.isArray(v))return[];const out=[];const seen=new Set();for(let i=0;i<v.length&&out.length<100;i++){let raw;try{raw=v[i];}catch(_){continue;}const o=asObj(raw);if(!o)continue;const id=idVal(safeGet(o,"id"));if(id===null||seen.has(String(id)))continue;seen.add(String(id));const copy=tryCall(()=>({...o}),{id});out.push({...copy,id,title:str(safeGet(o,"title"),300)});}return out;};
-const cleanRatings=(v)=>{if(!Array.isArray(v))return[];const out=[];for(let i=0;i<v.length&&out.length<100;i++){let raw;try{raw=v[i];}catch(_){continue;}const o=asObj(raw);if(!o)continue;const id=idVal(safeGet(o,"id"));const author=asObj(safeGet(o,"author"))||{};out.push({id:id===null?`row-${i}`:id,author:{name:str(safeGet(author,"name"),200)},stars:Math.round(clampNum(safeGet(o,"stars"),0,5,0)),comment:str(safeGet(o,"comment"),2000)});}return out;};
 export default function SellerProfileScreen(props) {
   const route=asObj(safeGet(asObj(props),"route"));
   const navigation=asObj(safeGet(asObj(props),"navigation"));
@@ -50,6 +50,8 @@ export default function SellerProfileScreen(props) {
   const [listingsRaw,setListings]=useState([]);
   const [listingTotalRaw,setListingTotal]=useState(0);
   const [ratingsRaw,setRatings]=useState([]);
+  const [ratingAggRaw,setRatingAgg]=useState(null);
+  const [rateListingRaw,setRateListing]=useState(null);
   const [loadingRaw,setLoading]=useState(true);
   const [followingRaw,setFollowing]=useState(false);
   const [loadingMoreRaw,setLoadingMore]=useState(false);
@@ -66,7 +68,9 @@ export default function SellerProfileScreen(props) {
   const seller=cleanSeller(sellerRaw);
   const listings=cleanListings(listingsRaw);
   const listingTotal=Math.round(clampNum(listingTotalRaw,0,1000000000,0));
-  const ratings=cleanRatings(ratingsRaw);
+  const ratings=Array.isArray(ratingsRaw)?ratingsRaw:[];
+  const ratingAgg=asObj(ratingAggRaw)||{count:0,average:null};
+  const rateListingId=idVal(rateListingRaw)??(listings[0]?listings[0].id:null);
   const loading=loadingRaw===true;
   const following=followingRaw===true;
   const loadingMore=loadingMoreRaw===true;
@@ -118,7 +122,7 @@ export default function SellerProfileScreen(props) {
       setListings(cleanListings(safeGet(data,"items")));
       setListingTotal(Math.round(clampNum(safeGet(data,"total"),0,1000000000,0)));
     }
-    if(rRes.status==="fulfilled")setRatings(cleanRatings(safeGet(rRes.value,"data")));
+    if(rRes.status==="fulfilled"){const rp=normRatingsPage(safeGet(rRes.value,"data"));setRatings(rp.items);setRatingAgg(rp.aggregate);}
     if(userId!==null){
       try{const fs=await callApi(()=>api.get(`/sellers/${sellerId}/follow-status`));if(seq===loadSeqRef.current)setFollowing(safeGet(safeGet(fs,"data"),"following")===true);}catch(_){}
       try{const bs=await callApi(()=>api.get(`/blocks/${sellerId}/status`));if(seq===loadSeqRef.current)setBlocked(safeGet(safeGet(bs,"data"),"blocked")===true);}catch(_){}
@@ -155,7 +159,7 @@ export default function SellerProfileScreen(props) {
     if(ratingRef.current||sellerId===null)return false;
     ratingRef.current=true;
     try{
-      await callApi(()=>api.post(`/sellers/${sellerId}/ratings`,{stars,comment}));
+      const payload=ratingPayload({listingId:rateListingId,stars,body:comment});if(!payload)throw new Error("rating_listing_required");await callApi(()=>api.post(`/sellers/${sellerId}/ratings`,payload));
     }catch(e){
       ratingRef.current=false;
       safeAlert(t("خطأ"),detailText(e,t("حدث خطأ. حاول مرة أخرى.")));
@@ -163,7 +167,7 @@ export default function SellerProfileScreen(props) {
     }
     setShowRate(false);
     safeAlert(t("شكراً لك!"));
-    try{const r=await callApi(()=>api.get(`/sellers/${sellerId}/ratings`,{params:{limit:20}}));setRatings(cleanRatings(safeGet(r,"data")));}catch(_){}
+    try{const r=await callApi(()=>api.get(`/sellers/${sellerId}/ratings`,{params:{limit:20}}));const rp=normRatingsPage(safeGet(r,"data"));setRatings(rp.items);setRatingAgg(rp.aggregate);}catch(_){}
     try{const latest=await callApi(()=>api.get(`/sellers/${sellerId}`));const clean=cleanSeller(safeGet(latest,"data"));if(clean)setSeller(clean);}catch(_){}
     ratingRef.current=false;
     return true;
@@ -231,9 +235,9 @@ export default function SellerProfileScreen(props) {
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={followText} accessibilityState={{selected:following}} onPress={toggleFollow} style={[s.actionBtn, following && s.actionBtnActive]} testID="mobile-follow-btn">
                             <Text style={[s.actionText, following && s.actionTextActive]}>{followText}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={rateText} onPress={openRate} style={[s.actionBtn, { flexDirection: "row", alignItems: "center", gap: 5 }]} testID="mobile-rate-btn">
+                        {listings.length>0&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={rateText} onPress={openRate} style={[s.actionBtn, { flexDirection: "row", alignItems: "center", gap: 5 }]} testID="mobile-rate-btn">
                             <Star size={15} color={themeColors.text} /><Text style={s.actionText}>{rateText}</Text>
-                        </TouchableOpacity>
+                        </TouchableOpacity>}
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مراسلة البائع")} onPress={chatSeller} style={[s.actionBtn, {
           backgroundColor: themeColors.primary
         }]} testID="mobile-chat-seller-btn">
@@ -278,16 +282,17 @@ export default function SellerProfileScreen(props) {
                     </View>} ListEmptyComponent={<Text style={s.muted}>{t("لا توجد بيانات")}</Text>} />
             {listings.length < listingTotal && <TouchableOpacity accessibilityRole="button" accessibilityLabel={moreText} accessibilityState={{disabled:loadingMore,busy:loadingMore}} onPress={loadMoreListings} disabled={loadingMore} testID="seller-listings-more" style={[s.actionBtn, { alignSelf: "center", marginTop: 8 }]}><Text style={s.actionText}>{loadingMore ? loadingMoreText : moreText}</Text></TouchableOpacity>}
 
-            <Text style={s.sectionTitle}>{t("التقييمات")}</Text>
+            <Text style={s.sectionTitle}>{t("التقييمات")}{ratingAgg.average!==null&&ratingAgg.average!==undefined?` ${ratingAgg.average} (${ratingAgg.count||0})`:""}</Text>
             {ratings.length === 0 ? <Text style={s.muted}>{t("لا توجد تقييمات بعد")}</Text> : ratings.map(r => <View key={r.id} style={s.ratingItem}>
-                        <Text style={s.ratingAuthor}>{r.author?.name}  {"★".repeat(r.stars)}</Text>
-                        {r.comment ? <Text style={s.ratingComment}>{r.comment}</Text> : null}
+                        <Text style={s.ratingAuthor}>{r.buyer?.display_name || t("مستخدم")}  {"★".repeat(r.stars)}</Text>
+                        {r.body ? <Text style={s.ratingComment}>{r.body}</Text> : null}
                     </View>)}
 
             <Modal visible={showRate} transparent animationType="fade" onRequestClose={closeRate}>
                 <KeyboardAvoidingView behavior={platformOS === "ios" ? "padding" : undefined} style={s.modalBg}>
                     <View style={s.modalCard}>
                         <Text style={s.modalTitle}>{t("قيّم البائع")}</Text>
+                        {listings.slice(0,5).map(it=><TouchableOpacity key={String(it.id)} accessibilityRole="button" accessibilityState={{selected:String(rateListingId)===String(it.id)}} onPress={()=>setRateListing(it.id)} testID={`mobile-rating-listing-${it.id}`} style={{minHeight:48,justifyContent:"center",paddingHorizontal:12,borderRadius:12,marginBottom:6,backgroundColor:String(rateListingId)===String(it.id)?themeColors.primary:themeColors.surfaceElevated}}><Text numberOfLines={1} style={{color:String(rateListingId)===String(it.id)?themeColors.primaryFg:themeColors.text,fontWeight:"800"}}>{it.title||String(it.id)}</Text></TouchableOpacity>)}
                         <View style={s.starsRow}>
                             {[1, 2, 3, 4, 5].map(n => <TouchableOpacity accessibilityRole="button" accessibilityLabel={String(n)} accessibilityState={{selected:n===stars}} key={n} onPress={() => onStarsChange(n)}>
                                     <Text style={[s.star, n <= stars && s.starActive]}>★</Text>
