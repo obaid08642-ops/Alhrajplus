@@ -123,6 +123,12 @@ export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>>
   // i18n-data: verbatim backend notification_i18n.py
   // ai_moderation_flagged (6 locales, {score}/{categories}).
   ai_moderation_flagged: { ar: ["🤖 AI رصد إعلاناً مشتبهاً", "درجة الخطر {score}% — {categories}"], en: ["🤖 AI flagged a suspicious listing", "Risk score {score}% — {categories}"], ur: ["🤖 AI نے مشتبہ اشتہار پکڑا", "خطرے کا اسکور {score}% — {categories}"], hi: ["🤖 AI ने संदिग्ध विज्ञापन पकड़ा", "जोखिम स्कोर {score}% — {categories}"], bn: ["🤖 AI সন্দেহজনক বিজ্ঞাপন ধরেছে", "ঝুঁকির স্কোর {score}% — {categories}"], fr: ["🤖 L'IA a signalé une annonce suspecte", "Score de risque {score} % — {categories}"] },
+  // i18n-data: 6-lang notification template table (listing expiry +
+  // car-document expiry; {title}/{car}/{document}/{days} params).
+  listing_expiring: { ar: ['إعلانك يقترب من الانتهاء', 'إعلان «{title}» سينتهي خلال ساعات — جدّده مجانًا ليبقى ظاهرًا للمشترين'], en: ['Your listing is about to expire', '“{title}” expires within hours — renew it free to stay visible to buyers'], ur: ['آپ کا اشتہار ختم ہونے والا ہے', '«{title}» چند گھنٹوں میں ختم ہو جائے گا — خریداروں کے لیے نظر آتے رہنے کے لیے مفت تجدید کریں'], hi: ['आपका विज्ञापन समाप्त होने वाला है', '“{title}” कुछ घंटों में समाप्त होगा — खरीदारों को दिखते रहने के लिए मुफ़्त नवीनीकरण करें'], bn: ['আপনার বিজ্ঞাপন শেষ হতে চলেছে', '«{title}» কয়েক ঘণ্টার মধ্যে শেষ হবে — ক্রেতাদের কাছে দৃশ্যমান থাকতে বিনামূল্যে নবায়ন করুন'], fr: ['Votre annonce va expirer', '« {title} » expire dans quelques heures — renouvelez-la gratuitement pour rester visible'] },
+  listing_expired: { ar: ['انتهى إعلانك', 'انتهت مدة إعلان «{title}» وأصبح مخفيًا — جدّده مجانًا ليظهر من جديد'], en: ['Your listing expired', '“{title}” has expired and is hidden — renew it free to show it again'], ur: ['آپ کا اشتہار ختم ہو گیا', '«{title}» کی مدت ختم ہو گئی اور وہ چھپ گیا ہے — دوبارہ دکھانے کے لیے مفت تجدید کریں'], hi: ['आपका विज्ञापन समाप्त हो गया', '“{title}” समाप्त होकर छिप गया है — फिर दिखाने के लिए मुफ़्त नवीनीकरण करें'], bn: ['আপনার বিজ্ঞাপন শেষ হয়েছে', '«{title}» শেষ হয়ে লুকিয়ে গেছে — আবার দেখাতে বিনামূল্যে নবায়ন করুন'], fr: ['Votre annonce a expiré', '« {title} » a expiré et est masquée — renouvelez-la gratuitement pour la réafficher'] },
+  car_document_expiring: { ar: ['وثيقة سيارة تقترب من الانتهاء', 'وثيقة {document} لسيارتك {car} تنتهي خلال {days} يوم'], en: ['Car document expiring soon', 'The {document} for your {car} expires in {days} days'], ur: ['گاڑی کی دستاویز ختم ہونے والی ہے', 'آپ کی {car} کی {document} {days} دن میں ختم ہو جائے گی'], hi: ['कार दस्तावेज़ समाप्त होने वाला है', 'आपकी {car} का {document} {days} दिनों में समाप्त होगा'], bn: ['গাড়ির নথি শেষ হতে চলেছে', 'আপনার {car}-এর {document} {days} দিনে শেষ হবে'], fr: ['Document auto bientôt expiré', 'Le document {document} de votre {car} expire dans {days} jours'] },
+  car_document_expired: { ar: ['انتهت وثيقة سيارة', 'انتهت وثيقة {document} لسيارتك {car}'], en: ['Car document expired', 'The {document} for your {car} has expired'], ur: ['گاڑی کی دستاویز ختم ہو گئی', 'آپ کی {car} کی {document} ختم ہو گئی ہے'], hi: ['कार दस्तावेज़ समाप्त हो गया', 'आपकी {car} का {document} समाप्त हो गया है'], bn: ['গাড়ির নথি শেষ হয়েছে', 'আপনার {car}-এর {document} শেষ হয়েছে'], fr: ['Document auto expiré', 'Le document {document} de votre {car} a expiré'] },
   broadcast: { ar: ['إعلان من المنصة', '{body}'], en: ['Platform announcement', '{body}'], ur: ['پلیٹ فارم کا اعلان', '{body}'], hi: ['प्लेटफ़ॉर्म घोषणा', '{body}'], bn: ['প্ল্যাটফর্ম ঘোষণা', '{body}'], fr: ['Annonce de la plateforme', '{body}'] },
 };
 
@@ -367,6 +373,36 @@ export function renderTemplateText(text: string, params: Row): string {
     return '';
   });
 }
+// i18n-data: generic notification fallback, 6 locales
+const GENERIC_NOTIF: Record<string, [string, string]> = {
+  ar: ['إشعار جديد', 'لديك إشعار جديد'], en: ['New notification', 'You have a new notification'],
+  ur: ['نیا نوٹیفکیشن', 'آپ کے پاس نیا نوٹیفکیشن ہے'], hi: ['नई सूचना', 'आपके पास नई सूचना है'],
+  bn: ['নতুন বিজ্ঞপ্তি', 'আপনার নতুন বিজ্ঞপ্তি আছে'], fr: ['Nouvelle notification', 'Vous avez une nouvelle notification'],
+};
+/** Rendered title/body for one notification row/input. Template key is
+ *  derived from title_key (notifications.<key>.title) with kind as the
+ *  fallback, so car_document_expiry rows (template car_document_*)
+ *  and plain kinds both resolve. Unknown kinds get a generic localized
+ *  text — clients must never render a blank title or a raw kind token. */
+export function renderNotificationText(
+  kind: unknown, titleKey: unknown, params: unknown, locale: unknown,
+): { title: string; body: string } {
+  const loc = typeof locale === 'string' &&
+    (LOCALES as readonly string[]).includes(locale) ? locale : 'ar';
+  const fromKey = typeof titleKey === 'string'
+    ? titleKey.replace(/^notifications\./, '').replace(/\.(title|body)$/, '') : '';
+  const key = Object.prototype.hasOwnProperty.call(BUILTIN_TEMPLATES, fromKey)
+    ? fromKey
+    : (typeof kind === 'string' &&
+        Object.prototype.hasOwnProperty.call(BUILTIN_TEMPLATES, kind) ? kind : '');
+  const tpl = (key ? BUILTIN_TEMPLATES[key]?.[loc] ?? BUILTIN_TEMPLATES[key]?.ar : undefined)
+    ?? GENERIC_NOTIF[loc] ?? GENERIC_NOTIF.ar!;
+  const safeParams = isPlainObject(params) ? params : {};
+  return {
+    title: renderTemplateText(tpl[0], safeParams).slice(0, 200),
+    body: renderTemplateText(tpl[1], safeParams).slice(0, 500),
+  };
+}
 async function audit(db: D1Database, country: string, actorId: string, action: string, targetId: string | null, details: Row = {}): Promise<void> {
   try {
     await db.prepare('INSERT INTO audit_log (id, country_code, actor_id, actor_kind, action, target_type, target_id, details_json, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
@@ -605,6 +641,72 @@ export async function encryptWebPushPayload(
   } catch { return null; }
 }
 
+// Listing expiry notifications (24h free-listing model): the seller
+// is warned once while renewal can still keep the listing live, and
+// once after it expires. Before this sweep the cron flipped listings
+// to 'expired' silently — the first sellers would lose visibility
+// with no signal to renew. dedupe_key is per listing+expiry cycle, so
+// a renewed listing warns again next cycle and hourly reruns never
+// duplicate. The LEFT JOIN excludes already-notified rows so the
+// bounded batch always advances; expired lookback is 7 days so a
+// backlog drains across hourly runs without notifying ancient rows.
+export const LISTING_EXPIRY_WARN_MS = 3 * 60 * 60 * 1000;
+export async function sweepListingExpiryNotifications(
+  env: Env, db: D1Database, now: number = Date.now(),
+): Promise<{ expiring_sent: number; expired_sent: number;
+  duplicates: number; skipped: number }> {
+  const counts = { expiring_sent: 0, expired_sent: 0, duplicates: 0, skipped: 0 };
+  if (!validDb(db) || !Number.isSafeInteger(now) || now <= 0) return counts;
+  const jobs: Array<{ kind: string; sql: string; binds: unknown[] }> = [
+    { kind: 'listing_expiring',
+      sql: "SELECT l.id, l.seller_id, l.country_code, l.title, l.expires_at " +
+        "FROM listings l LEFT JOIN notifications n " +
+        "ON n.dedupe_key = 'listing_expiring:' || l.id || ':' || l.expires_at " +
+        "WHERE l.status = 'active' AND l.deleted_at IS NULL " +
+        "AND l.expires_at IS NOT NULL AND l.expires_at > ? AND l.expires_at <= ? " +
+        "AND n.id IS NULL ORDER BY l.expires_at ASC LIMIT 500",
+      binds: [now, now + LISTING_EXPIRY_WARN_MS] },
+    { kind: 'listing_expired',
+      sql: "SELECT l.id, l.seller_id, l.country_code, l.title, l.expires_at " +
+        "FROM listings l LEFT JOIN notifications n " +
+        "ON n.dedupe_key = 'listing_expired:' || l.id || ':' || l.expires_at " +
+        "WHERE l.status = 'expired' AND l.deleted_at IS NULL " +
+        "AND l.expires_at IS NOT NULL AND l.expires_at > ? AND l.expires_at <= ? " +
+        "AND n.id IS NULL ORDER BY l.expires_at ASC LIMIT 500",
+      binds: [now - 7 * DAY, now] },
+  ];
+  for (const job of jobs) {
+    let rows: Row[] = [];
+    try {
+      const res: unknown = await db.prepare(job.sql).bind(...job.binds).all<Row>();
+      rows = isPlainObject(res) && Array.isArray(res.results)
+        ? res.results.filter(isPlainObject).slice(0, 500) : [];
+    } catch { counts.skipped += 1; continue; }
+    for (const row of rows) {
+      const listingId = cleanId(row.id);
+      const sellerId = cleanId(row.seller_id);
+      const expiresAt = safeInt(row.expires_at);
+      if (!listingId || !sellerId || expiresAt === null ||
+          !safeSupported(row.country_code)) { counts.skipped += 1; continue; }
+      const title = typeof row.title === 'string'
+        ? stripInvisible(row.title).trim().slice(0, 80) : '';
+      const result = await notifyUser(env, db, {
+        userId: sellerId, country: row.country_code as string,
+        kind: job.kind, category: 'transactional',
+        params: { listing_id: listingId, title, expires_at: expiresAt },
+        deepLink: '/my-listings',
+        dedupeKey: `${job.kind}:${listingId}:${expiresAt}`,
+      }).catch(() => null);
+      if (result?.status === 'sent') {
+        if (job.kind === 'listing_expiring') counts.expiring_sent += 1;
+        else counts.expired_sent += 1;
+      } else if (result?.status === 'duplicate') counts.duplicates += 1;
+      else counts.skipped += 1;
+    }
+  }
+  return counts;
+}
+
 export async function pushToUser(
   env: Env, db: D1Database, userId: string, country: string, nId: string | null,
   input?: NotifyInput, opts: { bypassQuiet?: boolean; now?: number } = {},
@@ -624,11 +726,23 @@ export async function pushToUser(
       : [];
   } catch { return zero; }
   let sent = 0; let failed = 0; let unconfigured = 0;
+  // Rendered push text from the built-in templates in the user's
+  // locale — never the raw kind token ('listing_expired') as body.
+  let pushTitle = 'Shaary';
+  let pushBody = cleanToken(input?.kind, 64) ?? 'notification';
+  let pushPrefs: Row | null = null;
+  if (subs.length > 0 && input) {
+    try { pushPrefs = await getPrefs(db, userId); } catch { pushPrefs = null; }
+    const rendered = renderNotificationText(input.kind, input.titleKey,
+      input.params ?? {}, pushPrefs?.locale);
+    pushTitle = rendered.title || pushTitle;
+    pushBody = rendered.body || pushBody;
+  }
   // Quiet hours defer push transport (inbox already landed); the cron
   // flush re-sends after the window. 'high' priority (calls) bypasses.
   if (subs.length > 0 && !opts.bypassQuiet && input?.priority !== 'high') {
     try {
-      const prefs = await getPrefs(db, userId);
+      const prefs = pushPrefs ?? await getPrefs(db, userId);
       if (isQuietHours(prefs, country, safeNow(opts.now))) {
         await recordDelivery(db, nId, userId, country, 'push', 'deferred_quiet', 'quiet_hours');
         return { sent: 0, failed: 0, unconfigured: 0, deferred: 1 };
@@ -667,8 +781,8 @@ export async function pushToUser(
             if (isPlainObject(parsed)) keys = parsed;
           } catch { keys = {}; }
           const encrypted = await encryptWebPushPayload(JSON.stringify({
-            title: 'Shaary',
-            body: cleanToken(input?.kind, 64) ?? 'notification',
+            title: pushTitle,
+            body: pushBody,
             url: validDeepLink(input?.deepLink) || '/',
             data: { notification_id: nId, type: cleanToken(input?.kind, 64) ?? 'notification',
               url: validDeepLink(input?.deepLink) || '/',
@@ -711,7 +825,7 @@ export async function pushToUser(
               ...(typeof env.EXPO_ACCESS_TOKEN === 'string' && env.EXPO_ACCESS_TOKEN.length <= 500
                 ? { authorization: `Bearer ${env.EXPO_ACCESS_TOKEN}` } : {}),
             },
-            body: JSON.stringify({ to: token, title: 'Shaary', body: cleanToken(input?.kind, 64) ?? 'notification',
+            body: JSON.stringify({ to: token, title: pushTitle, body: pushBody,
               priority: input?.priority === 'high' ? 'high' : 'default',
               ...(input?.priority === 'high' ? { channelId: 'shaary_calls', ttl: 45, sound: 'default' } : {}),
               data: { notification_id: nId, deep_link: validDeepLink(input?.deepLink),
@@ -1286,7 +1400,7 @@ function cronAuthorized(request: Request, env: Env): Response | null {
   }
   return diff === 0 ? null : errorJson(401, 'cron_unauthorized', 'cron_unauthorized');
 }
-function notifView(r: Row, userId: string, country: string): Row | null {
+function notifView(r: Row, userId: string, country: string, locale: string = 'ar'): Row | null {
   if (!isPlainObject(r) || !cleanId(r.id) || r.user_id !== userId ||
     r.country_code !== country || !cleanToken(r.kind, 64) ||
     !cleanToken(r.title_key, 200) || !cleanToken(r.body_key, 200) ||
@@ -1295,13 +1409,25 @@ function notifView(r: Row, userId: string, country: string): Row | null {
     return null;
   }
   const category = normalizeCategory(r.category);
+  // Client contract (web NotificationBell/NotificationsPage + mobile
+  // MoreScreens): type/title/body/data/url rendered server-side from
+  // the built-in templates in the user's locale. kind/title_key/
+  // body_key/params stay for existing consumers. Without these fields
+  // every inbox row rendered blank with a fallback link.
+  const params = parseJson(r.params_json);
+  const rendered = renderNotificationText(r.kind, r.title_key, params, locale);
+  const deepLink = r.deep_link == null ? null : validDeepLink(r.deep_link);
+  const type = r.kind === 'chat_message' ? 'new_message' : r.kind;
   return {
-    id: r.id, kind: r.kind,
+    id: r.id, kind: r.kind, type,
+    title: rendered.title, body: rendered.body,
+    url: deepLink,
+    data: { ...(isPlainObject(params) ? params : {}), type,
+      ...(deepLink ? { deep_link: deepLink } : {}) },
     category: (category && category !== 'system') ? category
       : (r.kind === 'chat_message' ? 'chat' : (category ?? 'system')),
     title_key: r.title_key, body_key: r.body_key,
-    params: parseJson(r.params_json),
-    deep_link: r.deep_link == null ? null : validDeepLink(r.deep_link),
+    params, deep_link: deepLink,
     read: r.read_at !== null && r.read_at !== undefined,
     read_at: r.read_at ?? null,
     created_at: r.created_at, country_code: r.country_code,
@@ -1465,8 +1591,12 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
       const rows: unknown = await db.prepare(
         `SELECT * FROM notifications WHERE user_id = ? AND country_code = ? ${unreadOnly ? 'AND read_at IS NULL' : ''} ORDER BY created_at DESC, id DESC LIMIT ?`,
       ).bind(user.id, country, limit).all<Row>();
+      const prefs = await getPrefs(db, user.id).catch(() => null);
+      const locale = prefs &&
+        (LOCALES as readonly string[]).includes(prefs.locale as string)
+        ? prefs.locale as string : 'ar';
       const items = isPlainObject(rows) && Array.isArray(rows.results)
-        ? rows.results.map((r) => notifView(r as Row, user.id, country))
+        ? rows.results.map((r) => notifView(r as Row, user.id, country, locale))
           .filter((x): x is Row => x !== null).slice(0, limit)
         : [];
       return jsonNoStore({ items, notifications: items, count: items.length });
