@@ -730,3 +730,142 @@ test('router: matches contract routes, ignores others, 405 on wrong method', asy
   );
   assert.equal(wrong.status, 405);
 });
+
+// ---------------------------------------------------------------------------
+// 2026-12-29 X-button contract: XHR start JSON, binder callback,
+// browser-navigation callback redirect to the web origin.
+// ---------------------------------------------------------------------------
+
+test('start: XHR/JSON request returns auth_url+state+browser_binder for every provider', async () => {
+  for (const provider of SOCIAL_PROVIDERS) {
+    const res = await handleSocialAuthRequest(
+      new Request(`https://api.example.com/api/auth/${provider}/start?country=EG`, {
+        headers: { accept: 'application/json, text/plain, */*', 'sec-fetch-mode': 'cors' },
+      }),
+      fullEnv, { nowMs: NOW },
+    );
+    assert.equal(res.status, 200, provider);
+    const body = await res.json();
+    assert.equal(body.provider, provider);
+    assert.equal(typeof body.auth_url, 'string', provider);
+    assert.equal(body.authorization_url, body.auth_url, provider);
+    assert.equal(typeof body.state, 'string', provider);
+    assert.ok(body.state.length > 20, provider);
+    assert.equal(typeof body.browser_binder, 'string', provider);
+    assert.ok(body.browser_binder.length >= 32, provider);
+    assert.ok(!body.auth_url.includes(body.browser_binder), provider);
+    assert.ok((res.headers.get('set-cookie') ?? '').includes('oauth_state=' + body.state), provider);
+    const authUrl = new URL(body.auth_url);
+    assert.equal(authUrl.searchParams.get('state'), body.state, provider);
+  }
+});
+
+test('start: browser navigation and browser_redirect=1 keep the 302', async () => {
+  const nav = await handleSocialAuthRequest(
+    new Request('https://api.example.com/api/auth/x/start?country=EG', {
+      headers: { accept: 'text/html,application/xhtml+xml', 'sec-fetch-mode': 'navigate' },
+    }),
+    fullEnv, { nowMs: NOW },
+  );
+  assert.equal(nav.status, 302);
+  assert.ok(nav.headers.get('location').includes('x.com/i/oauth2/authorize'));
+  const forced = await handleSocialAuthRequest(
+    new Request('https://api.example.com/api/auth/google/start?browser_redirect=1&country=SA', {
+      headers: { accept: 'application/json' },
+    }),
+    fullEnv, { nowMs: NOW },
+  );
+  assert.equal(forced.status, 302);
+  assert.ok(forced.headers.get('location').includes('accounts.google.com'));
+});
+
+test('callback x: presented browser_binder completes without cookie, top-level tokens', async () => {
+  const start = await handleSocialAuthRequest(
+    new Request('https://api.example.com/api/auth/x/start?country=EG', {
+      headers: { accept: 'application/json' },
+    }),
+    fullEnv, { nowMs: NOW },
+  );
+  const started = await start.json();
+  const deps = {
+    nowMs: NOW,
+    fetchImpl: fakeFetch({ tokenBody: { access_token: 'provider-at' } }),
+    findIdentityUser: async () => ({ id: 'x-u', country_code: 'EG', status: 'active' }),
+    findUserByEmail: async () => null,
+    issueSession: async () => ({
+      session: { id: 's1', token_hash: 'must-not-leak' },
+      access_token: 'web-at', refresh_token: 'web-rt', token_type: 'Bearer', expires_in: 900,
+    }),
+  };
+  const res = await handleSocialAuthRequest(
+    new Request('https://api.example.com/api/auth/x/callback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ code: 'c1', state: started.state, browser_binder: started.browser_binder }),
+    }),
+    fullEnv, deps,
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.access_token, 'web-at');
+  assert.equal(body.refresh_token, 'web-rt');
+  assert.equal(body.session.access_token, 'web-at');
+  assert.ok(!JSON.stringify(body).includes('must-not-leak'));
+  assert.ok(!JSON.stringify(body).includes('provider-at'));
+
+  const forged = await handleSocialAuthRequest(
+    new Request('https://api.example.com/api/auth/x/callback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ code: 'c1', state: started.state, browser_binder: 'forged-binder-value' }),
+    }),
+    fullEnv, deps,
+  );
+  assert.equal(forged.status, 400);
+  assert.equal((await forged.json()).code, 'invalid_state');
+});
+
+test('callback: browser navigation redirects to web /auth/callback fragment, errors as code', async () => {
+  const env = { ...fullEnv, PUBLIC_SITE_URL: 'https://www.example.com' };
+  const start = await handleSocialAuthRequest(
+    new Request('https://api.example.com/api/auth/x/start?country=EG', {
+      headers: { accept: 'application/json' },
+    }),
+    env, { nowMs: NOW },
+  );
+  const started = await start.json();
+  const deps = {
+    nowMs: NOW,
+    fetchImpl: fakeFetch({ tokenBody: { access_token: 'provider-at' } }),
+    findIdentityUser: async () => ({ id: 'x-u', country_code: 'EG', status: 'active' }),
+    findUserByEmail: async () => null,
+    issueSession: async () => ({ access_token: 'web-at', refresh_token: 'web-rt' }),
+  };
+  const res = await handleSocialAuthRequest(
+    new Request(
+      `https://api.example.com/api/auth/x/callback?code=c1&state=${encodeURIComponent(started.state)}`,
+      { headers: { cookie: 'oauth_state=' + started.state, accept: 'text/html', 'sec-fetch-mode': 'navigate' } },
+    ),
+    env, deps,
+  );
+  assert.equal(res.status, 302);
+  const loc = new URL(res.headers.get('location'));
+  assert.equal(loc.origin + loc.pathname, 'https://www.example.com/auth/callback');
+  const frag = new URLSearchParams(loc.hash.slice(1));
+  assert.equal(frag.get('access_token'), 'web-at');
+  assert.equal(frag.get('refresh_token'), 'web-rt');
+  assert.equal(frag.get('login'), 'x');
+  assert.ok(!loc.search.includes('web-at'));
+
+  const err = await handleSocialAuthRequest(
+    new Request('https://api.example.com/api/auth/x/callback?code=c&state=forged.state', {
+      headers: { accept: 'text/html', 'sec-fetch-mode': 'navigate' },
+    }),
+    env, deps,
+  );
+  assert.equal(err.status, 302);
+  const errLoc = new URL(err.headers.get('location'));
+  assert.equal(errLoc.origin + errLoc.pathname, 'https://www.example.com/auth/callback');
+  assert.equal(errLoc.searchParams.get('error'), 'invalid_state');
+  assert.equal(errLoc.hash, '');
+});

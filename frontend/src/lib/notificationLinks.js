@@ -101,7 +101,8 @@ function internalize(url) {
   // Any other control character or backslash is likewise not a route.
   const value = url.replace(/[\t\n\r]/g, "").trim();
   if (!value || /[\\\u0000-\u001f\u007f]/.test(value)) return "";
-  if (value.startsWith("/")) return value;
+  // Protocol-relative "//host" (and "///host") is external, not a path.
+  if (value.startsWith("/")) return value.startsWith("//") ? "" : value;
   try {
     const origin = readGuarded(globalThis, "location")?.origin;
     const safeOrigin = typeof origin === "string" && origin.length <= MAX_URL_CHARS ? origin : "";

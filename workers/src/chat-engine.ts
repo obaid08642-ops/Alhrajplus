@@ -20,6 +20,7 @@
 // the two parties; no payment, escrow, shipping or guarantee is
 // added or implied.
 import { errorBody } from './logic.mjs';
+import { mediaPublicUrl } from './media.mjs';
 import {
   CALL_RING_TIMEOUT_MS,
   TYPING_TTL_MS,
@@ -56,6 +57,9 @@ export interface ChatCtx {
   conversationId: string;
   now: number;
   allowedHosts: string[];
+  // Public R2 base (media.shaary.net) used to render chat media URLs
+  // in message views; null/absent = url:null, never fabricated.
+  mediaBaseUrl?: string | null;
 }
 export interface AuctionCtx {
   db: D1Database;
@@ -420,10 +424,18 @@ function auctionOk(r: unknown): r is AuctionRow {
     && seqOk(r.last_room_seq) && tsOk(r.created_at) && tsOk(r.updated_at);
 }
 
+export interface ChatMediaView {
+  id: string; kind: string; url: string | null;
+  thumb_url: string | null; mime_type: string | null;
+  size_bytes: number | null; duration_ms: number | null;
+  width: number | null; height: number | null;
+}
+
 export function messageView(
   row: MessageRow,
   reactions: { user_id: string; emoji: string }[] = [],
   status: string | null = null,
+  media: ChatMediaView | null = null,
 ): Record<string, unknown> {
   const r: Record<string, unknown> = isPlainObj(row) ? row : {};
   const deleted = tsOk(r.deleted_for_all_at);
@@ -439,6 +451,10 @@ export function messageView(
       ? r.kind : 'text',
     text: deleted ? '' : cleanText(r.body).slice(0, 4000),
     media_id: deleted ? null : optIdOrNull(r.media_id),
+    // Ready chat-scope media descriptor (url/thumb/mime/size) so the
+    // recipient can render image/video/audio/document bubbles; the
+    // media row itself stays owner-read-only via /api/media/{id}.
+    media: deleted ? null : media,
     reply_to_id: optIdOrNull(r.reply_to_id),
     forwarded_from_id: optIdOrNull(r.forwarded_from_id),
     payload: deleted ? {} : payloadJsonSafe(r.payload_json),
@@ -450,6 +466,58 @@ export function messageView(
       || status === 'seen' ? status : null,
     created_at: tsOrNull(r.created_at) ?? 0,
   };
+}
+
+const CHAT_MEDIA_KINDS = new Set(['image', 'video', 'audio', 'document']);
+
+/**
+ * Batch-load ready chat-scope media descriptors for message views.
+ * Country-fenced and scope-fenced: a listing/avatar/story row or a
+ * foreign-country row never yields a descriptor here, and a missing
+ * public base yields url:null instead of a fabricated URL.
+ */
+export async function chatMediaViews(
+  db: D1Database,
+  country: string,
+  mediaIds: (string | null | undefined)[],
+  mediaBaseUrl: string | null | undefined,
+): Promise<Map<string, ChatMediaView>> {
+  const out = new Map<string, ChatMediaView>();
+  const ids = [...new Set(mediaIds.filter(
+    (v): v is string => typeof v === 'string' && cleanId(v) !== null,
+  ))].slice(0, 200);
+  if (!ids.length || !COUNTRY_RE.test(country)) return out;
+  const placeholders = ids.map(() => '?').join(',');
+  const raw: unknown = await db.prepare(
+    'SELECT id, kind, scope, status, mime_type, size_bytes, width, ' +
+    'height, duration_ms, r2_key, thumb_r2_key FROM media_assets ' +
+    `WHERE id IN (${placeholders}) AND country_code = ? ` +
+    "AND scope = 'chat' AND status = 'ready' AND deleted_at IS NULL",
+  ).bind(...ids, country).all();
+  if (!isPlainObj(raw) || !Array.isArray(raw.results)) return out;
+  const env = { R2_PUBLIC_BASE_URL: mediaBaseUrl ?? '' };
+  for (const r of (raw.results as unknown[]).slice(0, 200)) {
+    if (!isPlainObj(r) || typeof r.id !== 'string' || !ids.includes(r.id)
+      || typeof r.kind !== 'string' || !CHAT_MEDIA_KINDS.has(r.kind)
+      || r.scope !== 'chat' || r.status !== 'ready') continue;
+    const num = (v: unknown): number | null =>
+      typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null;
+    out.set(r.id, {
+      id: r.id,
+      kind: r.kind,
+      url: typeof r.r2_key === 'string'
+        ? mediaPublicUrl(env, r.r2_key, country) : null,
+      thumb_url: typeof r.thumb_r2_key === 'string'
+        ? mediaPublicUrl(env, r.thumb_r2_key, country) : null,
+      mime_type: boundedStr(r.mime_type, 128) && r.mime_type
+        ? r.mime_type : null,
+      size_bytes: num(r.size_bytes),
+      duration_ms: num(r.duration_ms),
+      width: num(r.width),
+      height: num(r.height),
+    });
+  }
+  return out;
 }
 
 export function callView(row: CallRow, viewerId: string): Record<string, unknown> {
@@ -686,7 +754,13 @@ async function sendMessageImpl(
       && existing.body === send.text
       && existing.media_id === send.media_id;
     if (!same) return err(409, 'client_msg_id_conflict');
-    return ok({ message: messageView(existing), deduped: true });
+    const dedupeMedia = await chatMediaViews(
+      ctx.db, ctx.country, [existing.media_id], ctx.mediaBaseUrl);
+    return ok({
+      message: messageView(existing, [], null,
+        existing.media_id ? dedupeMedia.get(existing.media_id) ?? null : null),
+      deduped: true,
+    });
   }
 
   if (other && await blockedBetween(ctx.db, ctx.country, ctx.actorId, other.user_id)) {
@@ -840,7 +914,10 @@ async function sendMessageImpl(
     || row.conversation_id !== ctx.conversationId
     || row.country_code !== ctx.country
     || row.sender_id !== ctx.actorId) return internalError();
-  const view = messageView(row, [], 'sent');
+  const sentMedia = await chatMediaViews(
+    ctx.db, ctx.country, [row.media_id], ctx.mediaBaseUrl);
+  const view = messageView(row, [], 'sent',
+    row.media_id ? sentMedia.get(row.media_id) ?? null : null);
   return ok({ message: view, deduped: false }, [
     { to: 'all', event: { type: 'message', message: view } },
   ], 201);
@@ -939,6 +1016,8 @@ async function syncMessagesImpl(
     ? { from: planRaw.from, to: planRaw.to,
       hasMore: planRaw.hasMore, missing: planRaw.missing }
     : { from: floor, to: floor, hasMore: false, missing: 0 };
+  const syncMedia = await chatMediaViews(
+    ctx.db, ctx.country, rows.map((r) => r.media_id), ctx.mediaBaseUrl);
   return ok({
     conversation_id: ctx.conversationId,
     country_code: ctx.country,
@@ -951,6 +1030,7 @@ async function syncMessagesImpl(
           return s === 'seen' || s === 'delivered' ? s : 'sent';
         })()
         : null,
+      r.media_id ? syncMedia.get(r.media_id) ?? null : null,
     )),
     last_seq: loaded.convo.last_seq,
     my_delivered_seq: me.last_delivered_seq,

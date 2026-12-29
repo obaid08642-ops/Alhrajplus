@@ -165,7 +165,9 @@ export function selectionFromPath(pathNodes) {
     // A real path has at most 4 nodes: cap the scan so a huge malformed
     // payload cannot force an unbounded walk on the client.
     for (const node of pathNodes.slice(0, 100)) {
-        const level = isNode(node) ? field(node, "level") : undefined;
+        // Own level only: an inherited prototype level is not a real node.
+        const level = isNode(node) && Object.prototype.hasOwnProperty.call(node, "level")
+            ? field(node, "level") : undefined;
         if (isNode(node) && LOCATION_LEVELS.includes(level)) {
             selection[level] = node;
         }

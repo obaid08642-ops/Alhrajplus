@@ -19,6 +19,8 @@ import { CHAT_BG_SVG } from "../components/chatBgSvg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
+import { VideoView, useVideoPlayer } from "expo-video";
 import * as Location from "expo-location";
 import { randomUUID } from "expo-crypto";
 // expo-audio v1.1+ removed the top-level `AudioModule`/`AudioRecorder`
@@ -28,7 +30,7 @@ import { randomUUID } from "expo-crypto";
 import AudioModuleDefault from "expo-audio/build/AudioModule";
 import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from "expo-audio";
 const AudioRecorder = AudioModuleDefault?.AudioRecorder;
-import { Send, Camera, MapPin, Mic, Search, ChevronLeft, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, Video, MoreVertical, X, Play, Pause, Reply, Forward, Copy, Trash2, Flag, Star, Pencil, Pin, BellOff, Archive } from "lucide-react-native";
+import { Send, Camera, MapPin, Mic, Search, ChevronLeft, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, Video, MoreVertical, X, Play, Pause, Reply, Forward, Copy, Trash2, Flag, Star, Pencil, Pin, BellOff, Archive, FileText } from "lucide-react-native";
 import api from "../api";
 import { SITE_URL } from "../siteConfig";
 import { useAuth } from "../AuthContext";
@@ -85,6 +87,43 @@ const rowsOf = (v, key = "id") => { // non-array/null-row/duplicate/missing-id s
   }
   return out;
 };
+// Server message shape -> bubble shape: kind + media descriptor
+// (image/video/audio/document url), payload location/reply quote,
+// epoch created_at, conversation_id, client_msg_id, status.
+// Legacy fields (image/voice/location/ts) pass through unchanged.
+const normalizeMsg = (raw) => {
+  const m = recOf(raw);
+  if (!idOf(m.id)) return null;
+  const media = recOf(m.media);
+  const mediaKind = ["image", "video", "audio", "document"].includes(media.kind) ? media.kind : "";
+  const mediaUrl = mediaKind ? urlOf(media.url) : "";
+  const payload = recOf(m.payload);
+  const quote = recOf(payload.reply_quote);
+  const epochIso = typeof m.created_at === "number" && m.created_at > 0
+    ? new Date(m.created_at).toISOString() : "";
+  return {
+    ...m,
+    convo_id: idOf(m.convo_id) || idOf(m.conversation_id),
+    kind: ["text", "image", "video", "audio", "document", "location", "system"].includes(m.kind) ? m.kind : "text",
+    media: mediaUrl ? { ...media, kind: mediaKind, url: mediaUrl } : null,
+    media_id: idOf(m.media_id) || idOf(media.id) || null,
+    image: urlOf(m.image) || (mediaKind === "image" ? mediaUrl : null),
+    voice: urlOf(m.voice) || (mediaKind === "audio" ? mediaUrl : null),
+    video: urlOf(m.video) || (mediaKind === "video" ? mediaUrl : null),
+    document: urlOf(m.document) || (mediaKind === "document" ? mediaUrl : null),
+    voice_duration_ms: m.voice_duration_ms || (mediaKind === "audio" ? media.duration_ms : null) || null,
+    location: m.location || (m.kind === "location" && payload.lat != null ? payload : null),
+    reply_to: m.reply_to || (idOf(quote.id) ? quote : null),
+    client_message_id: textOf(m.client_message_id, 128) || textOf(m.client_msg_id, 128),
+    ts: m.ts || epochIso || m.created_at,
+    created_at: epochIso || m.created_at,
+    deleted: m.deleted === true || m.deleted_for_all === true,
+    delivered: m.delivered === true || m.status === "delivered" || m.status === "seen",
+    read: m.read === true || m.status === "seen",
+  };
+};
+const normalizeMsgs = (list) => rowsOf(arrOf(list).map(normalizeMsg).filter(Boolean));
+const sentMsgOf = (data) => normalizeMsg(recOf(data).message || data);
 const stringsOf = (v, cap = 128) => { // deduped capped string list
   const seen = new Set(); const out = [];
   for (const x of arrOf(v)) { const s = textOf(x, cap).trim();
@@ -310,7 +349,7 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!user) return undefined;
     const off = chatSocket.subscribe("message", event => {
-      const message = event?.data || event?.message;
+      const message = normalizeMsg(event?.message || event?.data);
       if (!message?.convo_id) return;
       setConvos(current => {
         const index = current.findIndex(c => c.id === message.convo_id);
@@ -596,7 +635,7 @@ function ChatThread({
     if (!convoId) { setPinnedMsgs([]); return undefined; }
     let cancelled = false;
     api.get(`/chat/conversations/${encId(convoId)}/pinned`)
-      .then(({ data }) => { if (!cancelled) setPinnedMsgs(Array.isArray(data?.messages) ? data.messages : []); })
+      .then(({ data }) => { if (!cancelled) setPinnedMsgs(normalizeMsgs(data?.messages)); })
       .catch(() => { if (!cancelled) setPinnedMsgs([]); });
     return () => { cancelled = true; };
   }, [convoId]);
@@ -647,8 +686,9 @@ function ChatThread({
         ...payload,
         reply_to: payload.reply_to ? { id: payload.reply_to } : null,
       });
-      setMessages(prev => prev.map(m => m.client_message_id === payload.client_message_id
-        ? { ...data, pending: false, queued: false, failed: false } : m));
+      const sent = sentMsgOf(data);
+      if (sent) setMessages(prev => prev.map(m => m.client_message_id === payload.client_message_id
+        ? { ...sent, pending: false, queued: false, failed: false } : m));
       return true;
     },
   }), [country, user?.country_code, user?.id, convoId]);
@@ -692,7 +732,8 @@ function ChatThread({
           reply_to: item.reply_to || null,
           client_message_id: item.client_message_id,
         });
-        setMessages(prev => prev.map(m => m.id === item.client_message_id ? { ...data, pending: false, failed: false } : m));
+        const sent = sentMsgOf(data);
+        if (sent) setMessages(prev => prev.map(m => m.id === item.client_message_id ? { ...sent, pending: false, failed: false } : m));
       } catch (_) { remaining.push(item); }
     }
     try { await AsyncStorage.setItem(outboxKey, JSON.stringify(remaining)); } catch (_) {}
@@ -711,7 +752,7 @@ function ChatThread({
         data
       } = await api.get(`/chat/messages/${encId(convoId)}`);
       const list = Array.isArray(data) ? data : (Array.isArray(data?.messages) ? data.messages : (Array.isArray(data?.items) ? data.items : []));
-      setMessages(rowsOf(list));
+      setMessages(normalizeMsgs(list));
       // Mark conversation as read
       wsSend({
         type: "read",
@@ -907,7 +948,7 @@ function ChatThread({
     const unsubMsg = subscribe("message", ev => {
       // Backend sends { type: "message", data: message }. Accept the legacy
       // `message` shape too so older mobile builds can reconnect safely.
-      const m = ev?.data || ev?.message;
+      const m = normalizeMsg(ev?.message || ev?.data);
       if (!m || m.convo_id !== convoId) return;
       setMessages(prev => {
         const existingIndex = prev.findIndex(x =>
@@ -1018,9 +1059,12 @@ function ChatThread({
         const { data } = await api.post("/chat/send", {
           receiver_id: other.id,
           listing_id: listing.id,
+          client_message_id: `${user.id}_intro_${listing.id}`,
+          kind: "text",
           text,
         });
-        setMessages(m => [...m, data]);
+        const sent = sentMsgOf(data);
+        if (sent) setMessages(m => [...m, sent]);
       } catch (_) {}
     })();
   }, [listing, loading, messages, user.id, other.id, t]);
@@ -1106,7 +1150,8 @@ function ChatThread({
         reply_to: optimistic.reply_to,
         client_message_id: tempId,
       });
-      setMessages(m => m.map(msg => msg.id === tempId ? { ...data, pending: false } : msg));
+      const sent = sentMsgOf(data);
+      setMessages(m => m.map(msg => msg.id === tempId ? (sent ? { ...sent, pending: false } : { ...msg, pending: false, failed: true }) : msg));
       setChatBlocked(null);
     } catch (e) {
       const blocked = parseChatBlocked(e);
@@ -1145,6 +1190,79 @@ function ChatThread({
       Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
     }
   };
+  // Chat video/document: caps mirror workers/src/media.mjs
+  // (video 60 MiB + 60 s mp4/webm/mov; document pdf/doc/docx 10 MiB).
+  // The server re-validates at upload intent, fail-closed.
+  const sendChatMedia = async (kind, asset, mimeType, durationMs) => {
+    setUploading(true);
+    try {
+      const out = await uploadSignedUri({
+        api, uri: asset.uri, kind, scope: "chat", mimeType,
+        durationMs: durationMs || null,
+        width: asset.width || null, height: asset.height || null,
+      });
+      if (!out.url || !out.media?.id) throw new Error("upload_failed");
+      const { data } = await api.post("/chat/send", {
+        receiver_id: other.id,
+        listing_id: listing?.id || null,
+        client_message_id: `${user.id}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+        kind,
+        media_id: out.media.id,
+        text: "",
+      });
+      const sent = sentMsgOf(data);
+      if (sent) setMessages(m => [...m, sent]);
+    } finally {
+      setUploading(false);
+    }
+  };
+  const sendVideo = async () => {
+    setShowActions(false);
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) { Alert.alert(t("إذن"), t("نحتاج صلاحية الوسائط")); return; }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Videos,
+        ...pickerOptions("video"),
+        allowsMultipleSelection: false,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      if (!validateAsset(asset, "video").ok) {
+        Alert.alert(t("خطأ"), t("فشل الرفع"));
+        return;
+      }
+      const mime = ["video/mp4", "video/webm", "video/quicktime"].includes(asset.mimeType)
+        ? asset.mimeType : "video/mp4";
+      await sendChatMedia("video", asset, mime,
+        asset.duration ? Math.round(asset.duration) : null);
+    } catch (_) {
+      Alert.alert(t("خطأ"), t("فشل الرفع"));
+    }
+  };
+  const sendDocument = async () => {
+    setShowActions(false);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["application/pdf", "application/msword",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const mime = ["application/pdf", "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
+        .includes(asset.mimeType) ? asset.mimeType : null;
+      if (!mime || (asset.size && asset.size > 10 * 1024 * 1024)) {
+        Alert.alert(t("خطأ"), t("فشل الرفع"));
+        return;
+      }
+      await sendChatMedia("document", asset, mime, null);
+    } catch (_) {
+      Alert.alert(t("خطأ"), t("فشل الرفع"));
+    }
+  };
   const confirmSendImage = async () => {
     const asset = pendingImage;
     if (!asset) return;
@@ -1168,16 +1286,19 @@ function ChatThread({
         thumbWidth: resized.ok && resized.thumb?.width ? resized.thumb.width : null,
         thumbHeight: resized.ok && resized.thumb?.height ? resized.thumb.height : null,
       });
-      if (out.url) {
+      if (out.url && out.media?.id) {
         const {
           data
         } = await api.post("/chat/send", {
           receiver_id: other.id,
           listing_id: listing?.id || null,
-          image: out.url,
-          text: imageCaption.trim() || null
+          client_message_id: `${user.id}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+          kind: "image",
+          media_id: out.media.id,
+          text: imageCaption.trim() || ""
         });
-        setMessages(m => [...m, data]);
+        const sent = sentMsgOf(data);
+        if (sent) setMessages(m => [...m, sent]);
       }
     } catch (_) {
       Alert.alert(t("خطأ"), t("تعذر إرسال الصورة"));
@@ -1229,10 +1350,13 @@ function ChatThread({
         } = await api.post("/chat/send", {
           receiver_id: other.id,
           listing_id: listing?.id || null,
+          client_message_id: `${user.id}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+          kind: "location",
           location: coords,
-          text: null
+          text: ""
         });
-        setMessages(m => [...m, data]);
+        const sent = sentMsgOf(data);
+        if (sent) setMessages(m => [...m, sent]);
       }
     } catch (_) {
       Alert.alert(t("خطأ"), t("تعذر إرسال الموقع"));
@@ -1273,17 +1397,20 @@ function ChatThread({
           api, uri, kind: "audio", scope: "chat",
           mimeType: "audio/mp4", durationMs: duration_ms || null,
         });
-        if (out.url) {
+        if (out.url && out.media?.id) {
           const {
             data
           } = await api.post("/chat/send", {
             receiver_id: other.id,
             listing_id: listing?.id || null,
-            voice: out.url,
+            client_message_id: `${user.id}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+            kind: "audio",
+            media_id: out.media.id,
             voice_duration_ms: duration_ms,
-            text: null
+            text: ""
           });
-          setMessages(m => [...m, data]);
+          const sent = sentMsgOf(data);
+          if (sent) setMessages(m => [...m, sent]);
         }
         setUploading(false);
       } else {
@@ -1502,7 +1629,7 @@ function ChatThread({
                 {pinnedMsgs.map(pm => (
                   <TouchableOpacity key={pm.id} testID={`pinned-jump-${pm.id}`} style={{ minHeight: 44, justifyContent: "center" }}
                     onPress={() => { const idx = messages.findIndex(m => m.id === pm.id); if (idx >= 0) listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 }); }} accessibilityRole="button">
-                    <Text numberOfLines={1} style={{ color: safeColors.text, fontSize: 14 }}>{pm.text || (pm.image ? t("صورة") : pm.voice ? t("رسالة صوتية") : t("رسالة"))}</Text>
+                    <Text numberOfLines={1} style={{ color: safeColors.text, fontSize: 14 }}>{pm.text || (pm.image ? t("صورة") : pm.voice ? t("رسالة صوتية") : pm.video ? t("فيديو") : pm.document ? t("مستند") : t("رسالة"))}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -1541,11 +1668,23 @@ function ChatThread({
 
             {/* Action sheet */}
             {showActions && <View style={s.actionSheet}>
-                    <TouchableOpacity onPress={sendImage} style={s.actionBtn} accessibilityRole="button">
+                    <TouchableOpacity onPress={sendImage} style={s.actionBtn} accessibilityRole="button" testID="chat-image-btn" accessibilityLabel={t("صورة")}>
                         <View style={[s.actionIcon, {
           backgroundColor: "#10B981"
         }]}><ImageIcon size={20} color="#fff" /></View>
                         <Text style={s.actionLabel}>{t("صورة")}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={sendVideo} style={s.actionBtn} accessibilityRole="button" testID="chat-video-btn" accessibilityLabel={t("فيديو")}>
+                        <View style={[s.actionIcon, {
+          backgroundColor: "#7C3AED"
+        }]}><Video size={20} color="#fff" /></View>
+                        <Text style={s.actionLabel}>{t("فيديو")}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={sendDocument} style={s.actionBtn} accessibilityRole="button" testID="chat-document-btn" accessibilityLabel={t("مستند")}>
+                        <View style={[s.actionIcon, {
+          backgroundColor: "#2563EB"
+        }]}><FileText size={20} color="#fff" /></View>
+                        <Text style={s.actionLabel}>{t("مستند")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={sendLocation} style={s.actionBtn} accessibilityRole="button">
                         <View style={[s.actionIcon, {
@@ -1602,7 +1741,7 @@ function ChatThread({
                 <View style={[s.composer, {
         paddingBottom: 0
       }]}>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرفاق")} onPress={() => setShowActions(v => !v)} style={s.composerIconBtn} hitSlop={8}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرفاق")} onPress={() => setShowActions(v => !v)} style={s.composerIconBtn} hitSlop={8} testID="chat-attach-btn">
                     <Plus size={22} color={safeColors.textMuted} style={{
             transform: [{
               rotate: showActions ? "45deg" : "0deg"
@@ -1725,11 +1864,10 @@ function ForwardPicker({ src, onClose, currentUser, onForwarded }) {
         try {
             await api.post("/chat/send", {
                 receiver_id: other.id,
-                text: src.text || null,
-                image: src.image || null,
-                voice: src.voice || null,
-                voice_duration_ms: src.voice_duration_ms || null,
-                forwarded_from: { name: src.sender_name || "", message_id: src.id }
+                client_message_id: `fwd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+                kind: "text",
+                text: src.text || "",
+                forwarded_from_id: src.id
             });
             onForwarded();
             Alert.alert(t("تمت إعادة التوجيه"));
@@ -1752,6 +1890,16 @@ function ForwardPicker({ src, onClose, currentUser, onForwarded }) {
             </View>
         </TouchableOpacity>
     </Modal>;
+}
+
+// Inline chat video (expo-video, native controls; tap to play).
+function ChatVideoPlayer({ url, testID }) {
+  const player = useVideoPlayer(url || null, (p) => { p.loop = false; });
+  if (!url) return null;
+  return <VideoView player={player} testID={testID}
+    style={{ width: 240, height: 180, borderRadius: 12 }}
+    contentFit="cover" nativeControls allowsFullscreen
+    allowsPictureInPicture={false} />;
 }
 
 // =============== Message Bubble ===============
@@ -1851,11 +1999,15 @@ function MessageBubble({
   const legacyLocation = text.startsWith("📍 ");
   const isImage = !!m.image || legacyImage;
   const isVoice = !!m.voice || legacyVoice;
+  const isVideo = !!m.video;
+  const isDocument = !!m.document;
   const isLocation = !!m.location || legacyLocation;
   // Build the URL (or coords) for whichever media this message carries.
   let url = null;
   if (m.image) url = m.image;
   else if (m.voice) url = m.voice;
+  else if (m.video) url = m.video;
+  else if (m.document) url = m.document;
   else if (liveCoords && liveCoords.lat != null && liveCoords.lng != null)
     url = `https://maps.google.com/?q=${liveCoords.lat},${liveCoords.lng}`;
   else if (m.location && (m.location.lat != null) && (m.location.lng != null))
@@ -1866,7 +2018,7 @@ function MessageBubble({
   // Hide the raw URL when the message has a media field (web→mobile would
   // otherwise dump the bare Cloudinary link below the player).  Plain text
   // messages still render through the normal `text` path below.
-  const showText = !isImage && !isVoice && !isLocation && text.length > 0;
+  const showText = !isImage && !isVoice && !isVideo && !isDocument && !isLocation && text.length > 0;
   // Strict null-guard per owner mandate — never destructure or access reply_to
   // sub-properties unless explicitly validated. Prevents the runtime crash
   // "Property 'replyTo' doesn't exist" reported on the previous build.
@@ -1918,7 +2070,7 @@ function MessageBubble({
                             <Text style={[s.replyText, isMine && {
             color: "rgba(255,255,255,0.85)"
           }]} numberOfLines={1}>
-                                {(replyTo.text || "").startsWith("📷") ? t("📷 صورة") : (replyTo.text || "").startsWith("🎙️") ? t("🎙️ رسالة صوتية") : (replyTo.text || "").startsWith("📍") ? t("📍 موقع") : replyTo.text || ""}
+                                {replyTo.kind === "video" ? t("فيديو") : replyTo.kind === "document" ? t("مستند") : (replyTo.text || "").startsWith("📷") ? t("📷 صورة") : (replyTo.text || "").startsWith("🎙️") ? t("🎙️ رسالة صوتية") : (replyTo.text || "").startsWith("📍") ? t("📍 موقع") : replyTo.text || ""}
                             </Text>
                         </View>
                     </View>}
@@ -1926,7 +2078,10 @@ function MessageBubble({
                         <Image source={{
           uri: thumbUrl(url, 660)
         }} style={s.bubbleImg} resizeMode="cover" />
-                    </TouchableOpacity> : isVoice && url ? <VoicePlayer url={url} isMine={isMine} duration_ms={m.voice_duration_ms} /> : isLocation && url ? (() => {
+                    </TouchableOpacity> : isVoice && url ? <VoicePlayer url={url} isMine={isMine} duration_ms={m.voice_duration_ms} /> : isVideo && url ? <ChatVideoPlayer url={url} testID={`video-${m.id}`} /> : isDocument && url ? <TouchableOpacity onPress={() => safeOpen(Linking, url).catch(() => {})} style={s.locationBubble} testID={`document-${m.id}`} accessibilityRole="button" accessibilityLabel={t("مستند")}>
+                        <FileText size={16} color={isMine ? "#fff" : safeColors.primary} />
+                        <Text style={[s.bubbleText, isMine && { color: "#fff" }]}>{t("مستند")}{m.media?.size_bytes ? ` · ${(m.media.size_bytes / 1048576).toFixed(1)} MB` : ""}</Text>
+                    </TouchableOpacity> : isLocation && url ? (() => {
                         const expiresAt = m.location?.expires_at ? new Date(m.location.expires_at) : null;
                         const expired = shareStopped || (expiresAt && !Number.isNaN(expiresAt.getTime()) && expiresAt.getTime() <= Date.now());
                         return <View>

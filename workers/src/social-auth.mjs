@@ -1186,6 +1186,61 @@ function requestParts(request) {
   return { url, method, getHeader };
 }
 
+// Browser binder (2026-12-29 X-button fix): the web frontend starts X
+// (and may start any provider) with an XHR, stores {state, binder} in
+// sessionStorage, then navigates to the provider. The binder is an
+// HMAC of provider+state under a key derived from the session signing
+// key, so the callback can verify a presented binder without any
+// server-side storage. It is the XHR-flow equivalent of the
+// oauth_state cookie: an attacker who starts a flow learns the binder
+// for THEIR state but cannot plant it in a victim tab's
+// sessionStorage, so their code+state+binder cannot log a victim in.
+async function browserBinderFor(signingKey, provider, state) {
+  if (!validSigningKey(signingKey) || !isSocialProvider(provider) ||
+      typeof state !== 'string' || state.length === 0 || state.length > 8192) {
+    return null;
+  }
+  const keyRaw = await sha256(
+    encoder.encode('shaary:oauth-browser-binder:v1:' + signingKey),
+  );
+  const key = await crypto.subtle.importKey(
+    'raw', keyRaw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign(
+    'HMAC', key, encoder.encode(provider + '.' + state),
+  ));
+  return bytesToB64Url(sig);
+}
+
+// Start response shape: a top-level browser navigation wants the 302
+// (Google/Snapchat/Apple buttons navigate with browser_redirect=1 so
+// the state cookie is first-party on this host). An XHR/fetch start
+// (the X button) cannot follow a cross-origin 302 to the provider and
+// needs JSON {auth_url, state, browser_binder} instead -- answering
+// 302 there was the live X-button bug. Detection, in order:
+// browser_redirect=1 forces 302; format=json forces JSON; otherwise
+// XHR/fetch headers (X-Requested-With, Sec-Fetch-Mode other than
+// navigate, or an Accept that asks for JSON without HTML) mean JSON.
+function wantsJsonStart(parts) {
+  const q = parts.url.searchParams;
+  if (q.get('browser_redirect') === '1') return false;
+  if (q.get('format') === 'json') return true;
+  const xrw = (parts.getHeader('x-requested-with') ?? '').toLowerCase();
+  if (xrw === 'xmlhttprequest') return true;
+  const fetchMode = (parts.getHeader('sec-fetch-mode') ?? '').toLowerCase();
+  if (fetchMode && fetchMode !== 'navigate') return true;
+  const accept = (parts.getHeader('accept') ?? '').toLowerCase();
+  return accept.includes('application/json') && !accept.includes('text/html');
+}
+
+function isBrowserNavigation(parts) {
+  const fetchMode = (parts.getHeader('sec-fetch-mode') ?? '').toLowerCase();
+  if (fetchMode === 'navigate') return true;
+  if (fetchMode) return false;
+  const accept = (parts.getHeader('accept') ?? '').toLowerCase();
+  return accept.includes('text/html');
+}
+
 export async function handleSocialAuthStart(request, env = {}, provider, deps = {}) {
   const parts = requestParts(request);
   if (!parts) return errorResponse(400, 'invalid_request');
@@ -1213,10 +1268,21 @@ export async function handleSocialAuthStart(request, env = {}, provider, deps = 
   const stateCookie =
     'oauth_state=' + result.state +
     '; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=600';
-  if (parts.url.searchParams.get('format') === 'json') {
+  if (wantsJsonStart(parts)) {
+    const binder = await browserBinderFor(
+      sget(argObj(env), 'SESSION_SIGNING_KEY'), result.provider, result.state,
+    );
+    if (!binder) return errorResponse(503, 'state_signing_not_configured', {
+      provider: result.provider,
+    });
     return jsonResponse({
       provider: result.provider,
+      // auth_url/state/browser_binder are the exact fields the web
+      // frontend consumes; authorization_url kept for older clients.
+      auth_url: result.url,
       authorization_url: result.url,
+      state: result.state,
+      browser_binder: binder,
       expires_at: result.expiresAtMs,
     }, 200, { 'set-cookie': stateCookie });
   }
@@ -1292,8 +1358,24 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
     ? [...cookieHeader.matchAll(/(?:^|;\s*)oauth_state=([^;]*)/g)]
     : [];
   const cookieState = cookieMatches.length === 1 ? tokenText(cookieMatches[0][1], 8192) : null;
-  if (!cookieState || !params.get('state') ||
-      !timingSafeEqualBytes(encoder.encode(cookieState), encoder.encode(params.get('state')))) {
+  const presentedState = params.get('state');
+  const cookieOk = Boolean(cookieState && presentedState &&
+    timingSafeEqualBytes(encoder.encode(cookieState), encoder.encode(presentedState)));
+  // XHR-started flows (X button) present the browser_binder the start
+  // response issued to that tab instead of relying on the cookie,
+  // which may not survive every cross-host hop. Either proof binds
+  // the state to the browser that started the flow; neither present
+  // or mismatched fails closed exactly as before.
+  let binderOk = false;
+  const presentedBinder = tokenText(params.get('browser_binder'), 512);
+  if (!cookieOk && presentedBinder && presentedState) {
+    const expectedBinder = await browserBinderFor(
+      sget(e, 'SESSION_SIGNING_KEY'), p, presentedState,
+    );
+    binderOk = Boolean(expectedBinder &&
+      timingSafeEqualBytes(encoder.encode(expectedBinder), encoder.encode(presentedBinder)));
+  }
+  if (!cookieOk && !binderOk) {
     return errorResponse(400, 'invalid_state', { provider: p, reason: 'state_cookie_mismatch' });
   }
   if (params.has('error')) {
@@ -1457,6 +1539,26 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
       return errorResponse(403, 'account_not_active', { provider: p });
     }
   }
+  // Frontend callback pages (X/Snapchat POST completion) read
+  // top-level access_token/refresh_token or mfa_required/challenge_id;
+  // nested-only session was another contract mismatch. Mirror the
+  // bounded scalar fields at top level, keep `session` for existing
+  // clients, but never echo the raw session row (token hashes).
+  const sessionObj = isObj(session) ? session : null;
+  const publicSession = sessionObj ? { ...sessionObj } : null;
+  if (publicSession) delete publicSession.session;
+  const topLevel = {};
+  if (sessionObj) {
+    for (const name of ['access_token', 'refresh_token', 'token_type', 'challenge_id']) {
+      const v = tokenText(sget(sessionObj, name), 8192);
+      if (v) topLevel[name] = v;
+    }
+    const expiresIn = sget(sessionObj, 'expires_in');
+    if (typeof expiresIn === 'number' && Number.isFinite(expiresIn) && expiresIn >= 0) {
+      topLevel.expires_in = expiresIn;
+    }
+    if (sget(sessionObj, 'mfa_required') === true) topLevel.mfa_required = true;
+  }
   return jsonResponse({
     ok: true,
     provider: p,
@@ -1473,7 +1575,8 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
       avatar: profile.avatar,
     },
     return_to: stateResult.payload.returnTo,
-    ...(session ? { session } : {}),
+    ...topLevel,
+    ...(publicSession ? { session: publicSession } : {}),
   });
 }
 
@@ -1496,5 +1599,54 @@ export async function handleSocialAuthRequest(request, env = {}, deps = {}) {
   if (parts.method !== 'GET' && parts.method !== 'POST') {
     return errorResponse(405, 'method_not_allowed');
   }
-  return handleSocialAuthCallback(request, env, provider, deps);
+  const res = await handleSocialAuthCallback(request, env, provider, deps);
+  // A provider redirect lands here as a top-level browser navigation
+  // (Google/Snapchat/X GET, Apple form_post). Answering JSON would
+  // strand the user on an api-host JSON page, tokens in plain sight,
+  // never signed in on the web origin. Send the browser to the web
+  // /auth/callback instead: tokens/MFA challenge in the fragment
+  // (never sent to a server, consumed only for a flow that tab
+  // started -- see frontend AuthCallback), errors as a bounded code.
+  // XHR/API callers (no HTML Accept) keep the JSON contract above.
+  if (!isBrowserNavigation(parts)) return res;
+  const siteRaw = validHttpsUrl(sget(argObj(env), 'PUBLIC_SITE_URL'), {
+    allowLocalHttp: true, noFragment: true,
+  });
+  if (!siteRaw) return res; // no configured web origin: do not guess one
+  let body = null;
+  try {
+    body = await res.clone().json();
+  } catch {
+    body = null;
+  }
+  if (!isObj(body)) return res;
+  const target = new URL('/auth/callback', siteRaw);
+  const clearCookie =
+    'oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=0';
+  const accessToken = tokenText(sget(body, 'access_token'), 8192);
+  const refreshToken = tokenText(sget(body, 'refresh_token'), 8192);
+  const challengeId = tokenText(sget(body, 'challenge_id'), 512);
+  if (res.status === 200 && sget(body, 'mfa_required') === true && challengeId) {
+    target.hash = new URLSearchParams({
+      mfa_required: '1', challenge_id: challengeId, login: provider,
+    }).toString();
+  } else if (res.status === 200 && accessToken) {
+    const frag = { access_token: accessToken, login: provider };
+    if (refreshToken) frag.refresh_token = refreshToken;
+    target.hash = new URLSearchParams(frag).toString();
+  } else {
+    const code = tokenText(sget(body, 'code'), 80) ??
+      tokenText(sget(sget(body, 'session'), 'code'), 80) ??
+      'social_login_failed';
+    target.searchParams.set('error', code);
+    target.searchParams.set('login', provider);
+  }
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: target.toString(),
+      'cache-control': 'no-store',
+      'set-cookie': clearCookie,
+    },
+  });
 }

@@ -2,7 +2,7 @@ import { adminMfaEnrollmentRequired, canAccessAdmin } from "../lib/accessControl
 
 describe("canAccessAdmin", () => {
     test("allows only the server-provided admin role", () => {
-        expect(canAccessAdmin({ role: "admin", email: "anything@example.com" })).toBe(true);
+        expect(canAccessAdmin({ role: "admin", email: "anything@example.com", admin_mfa_required: false })).toBe(true);
     });
 
     test("does not trust an email address or a non-admin role", () => {

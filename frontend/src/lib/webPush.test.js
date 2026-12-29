@@ -33,7 +33,7 @@ describe("webPush malformed values", () => {
   });
 
   test("null rejection still returns a string reason", async () => {
-    api.get.mockResolvedValue({ data: { public_key: "AQID" } });
+    api.get.mockResolvedValue({ data: { public_key: "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" } });
     await expect(subscribeWebPush()).resolves.toEqual({ ok: false, reason: "error" });
     api.post.mockRejectedValue(null);
     await expect(sendTestPush()).resolves.toEqual({ ok: false, reason: "error" });
