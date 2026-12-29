@@ -1,11 +1,12 @@
 # Load test readiness (staging only)
 
-Status 2026-12-28: script ready, staging target does NOT exist yet.
-The Cloudflare account has one Worker (`shaary-api`, production).
-There is no staging Worker/D1, so the twice-peak run cannot start
-until staging is created. Do not point the script at production:
-it now refuses production hosts unless `ALLOW_PROD=1` is set with
-explicit owner go-ahead.
+Status 2026-12-29: staging is live. It runs as its own Worker
+(`shaary-api-staging`) with a separate database, cache, storage
+and queues — no production secrets, no shared data. The scripts
+are ready; the twice-peak run still waits on Workers Paid plus
+seeded staging data (see checklist). Never load-test production:
+the script refuses production hosts unless `ALLOW_PROD=1` is set
+with explicit owner go-ahead.
 
 ## Why production is blocked
 - Workers Free cap is 100k dynamic requests/day account-wide.
@@ -18,11 +19,14 @@ explicit owner go-ahead.
 - `PROFILE=smoke` (10 VU, 2 min) is safe for staging validation.
 
 ## Staging checklist (before ads)
-1. Create staging Worker (e.g. `shaary-api-staging`) from the same
-   main bundle, bound to a staging D1 copy seeded like production
-   (categories/locations/synonyms; listings can be synthetic).
+1. Staging exists (live since 2026-12-29, separate DB/cache/
+   storage/queues). Before a run, update it to current main and
+   confirm the `/health` build SHA, then seed it with synthetic
+   listings at realistic market volume — an empty staging measures
+   an empty shell, not a market.
 2. Smoke: `k6 run -e BASE=https://<staging-host> -e PROFILE=smoke workers/loadtest/k6-twice-peak.js`
-3. Twice-peak only after Workers Paid is active:
+3. Twice-peak only after Workers Paid is active and staging is
+   seeded (never against production):
    `k6 run -e BASE=https://<staging-host> workers/loadtest/k6-twice-peak.js`
    Pass = thresholds in the script (failed <1%, p95 <800ms, p99 <2s).
 4. Record result + Worker CPU/request metrics; fix bottlenecks
