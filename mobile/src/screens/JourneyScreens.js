@@ -755,7 +755,7 @@ export function StorefrontSettingsScreen(props) {
         store_description: textOf(field(data, "store_description"), 1000) || textOf(field(user, "store_description"), 1000),
         store_logo: textOf(field(data, "store_logo"), 500) || textOf(field(user, "store_logo"), 500),
         store_cover: textOf(field(data, "store_cover"), 500) || textOf(field(user, "store_cover"), 500),
-        hours_note: textOf(field(hours, "note"), 200),
+        hours_note: textOf(field(hours, "note"), 200) || textOf(field(hours, "text"), 200),
       });
     } catch (e) {
       if (!aliveRef.current) return;

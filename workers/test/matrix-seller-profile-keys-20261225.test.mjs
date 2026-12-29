@@ -114,7 +114,11 @@ test('seller profile carries the 12 legacy keys with real values', async () => {
   // Workers-native keys survive untouched.
   assert.equal(r.json.display_name, 'Seller EG');
   assert.equal(r.json.active_listings, 1);
-  assert.equal(r.json.rating_avg, null);
+  assert.equal(r.json.rating_avg, 5);
+  assert.equal(r.json.rating_count, 3);
+  assert.equal(r.json.followers, 0);
+  assert.equal(r.json.store_name, 'Seller Store');
+  assert.equal(r.json.store_description, 'used cars');
 });
 
 test('bare seller: honest nulls, individual, new trust, unverified', async () => {
@@ -132,6 +136,11 @@ test('bare seller: honest nulls, individual, new trust, unverified', async () =>
   assert.equal(r.json.verification.tier, 'none');
   assert.equal(r.json.seller_trust.tier, 'new');
   assert.equal(r.json.seller_trust.rating_count, 0);
+  assert.equal(r.json.rating_avg, null);
+  assert.equal(r.json.rating_count, 0);
+  assert.equal(r.json.followers, 0);
+  assert.equal(r.json.store_name, null);
+  assert.equal(r.json.store_slug, null);
 });
 
 test('foreign-country seller stays indistinguishable 404', async () => {

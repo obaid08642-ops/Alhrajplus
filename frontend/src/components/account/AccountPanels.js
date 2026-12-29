@@ -93,7 +93,7 @@ const normCalls=(data)=>{
 const normStorefront=(data)=>{
     if(!isRecord(data))return null;
     const hours=isRecord(data.business_hours)
-        ? safeText(data.business_hours.text,200)
+        ? safeText(data.business_hours.text || data.business_hours.note,200)
         : safeText(data.business_hours,200);
     return {store_name:safeText(data.store_name,100),
         store_description:safeText(data.store_description,1000),
