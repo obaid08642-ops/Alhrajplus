@@ -48,7 +48,7 @@ import { authenticateRequest } from './auth-routes.ts';
 import {
   authRequiredBody, dbForCountry, isSupportedCountry, SUPPORTED_COUNTRIES,
 } from './logic.mjs';
-import { nextExpiryMs } from './listings.mjs';
+import { hasRiskHoldFlag, nextExpiryMs, renewGate } from './listings.mjs';
 
 type Row = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -721,6 +721,8 @@ async function cronScheduledRenews(request: Request, env: Env): Promise<Response
   let due = 0;
   let done = 0;
   let failed = 0;
+  let skippedNotDue = 0;
+  let skippedRiskHeld = 0;
   for (const country of SUPPORTED_COUNTRIES) {
     let db: D1Database | null | undefined = null;
     try { db = dbForCountry(env, country); } catch { db = null; }
@@ -739,7 +741,8 @@ async function cronScheduledRenews(request: Request, env: Env): Promise<Response
       if (!jobId || !listingId || !userId) { failed += 1; continue; }
       try {
         const listing: unknown = await db.prepare(
-          'SELECT id, slug, status FROM listings WHERE id = ? AND seller_id = ? ' +
+          'SELECT id, slug, status, sort_at, expires_at FROM listings ' +
+          'WHERE id = ? AND seller_id = ? ' +
           'AND country_code = ? AND deleted_at IS NULL',
         ).bind(listingId, userId, country).first<Row>();
         const status = isRow(listing) ? listing.status : null;
@@ -751,10 +754,40 @@ async function cronScheduledRenews(request: Request, env: Env): Promise<Response
           failed += 1;
           continue;
         }
+        // Same gates as the owner renew action (2026-12-29): a
+        // risk-held listing must never be reactivated by schedule,
+        // and one free bump per 24h -- scheduling renews minutes
+        // apart (or after a manual renew) is a completed no-op,
+        // never a sort_at restamp. Flags read is optional-column
+        // safe (pre-0042 DBs have no flag store).
+        const flagsRow: unknown = await db.prepare(
+          'SELECT moderation_flags_json FROM listings WHERE id = ? ' +
+          'AND country_code = ? AND deleted_at IS NULL',
+        ).bind(listingId, country).first<Row>().catch(() => null);
+        const riskHeld = hasRiskHoldFlag(
+          isRow(flagsRow) && typeof flagsRow.moderation_flags_json === 'string'
+            ? flagsRow.moderation_flags_json : null);
+        const gate = renewGate({
+          status: status as string,
+          sort_at: isRow(listing) && typeof listing.sort_at === 'number'
+            ? listing.sort_at : null,
+          expires_at: isRow(listing) && typeof listing.expires_at === 'number'
+            ? listing.expires_at : null,
+        }, now);
+        if (riskHeld || !gate.due) {
+          await db.prepare(
+            "UPDATE scheduled_renews SET status = 'done', error = ?, done_at = ? " +
+            "WHERE id = ? AND status = 'scheduled'",
+          ).bind(riskHeld ? 'risk_held' : 'renew_not_due', now, jobId).run();
+          if (riskHeld) skippedRiskHeld += 1; else skippedNotDue += 1;
+          done += 1;
+          continue;
+        }
         // Free 24h renew, same transition as the owner renew action.
         const renewed: unknown = await db.prepare(
           "UPDATE listings SET status = 'active', expires_at = ?, renewed_at = ?, " +
-          'sort_at = ?, version = version + 1, updated_at = ? ' +
+          'sort_at = ?, renew_count = renew_count + 1, ' +
+          'version = version + 1, updated_at = ? ' +
           'WHERE id = ? AND seller_id = ? AND country_code = ? AND deleted_at IS NULL',
         ).bind(nextExpiryMs(now), now, now, now, listingId, userId, country).run();
         if (changesOf(renewed) !== 1) throw new Error('renew_no_change');
@@ -785,7 +818,9 @@ async function cronScheduledRenews(request: Request, env: Env): Promise<Response
       } catch { /* queued rows/drain remain the fallback */ }
     }
   }
-  return jsonNoStore({ due, done, failed, ran_at: now });
+  return jsonNoStore({ due, done, failed,
+    skipped_not_due: skippedNotDue, skipped_risk_held: skippedRiskHeld,
+    ran_at: now });
 }
 
 // ---------------------------------------------------------------------------

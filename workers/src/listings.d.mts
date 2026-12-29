@@ -59,6 +59,10 @@ export declare function moderatorTransition(status: string, decision: string): s
 export declare function isEditableStatus(status: string): boolean;
 export declare function statusAfterEdit(status: string, changedFields: string[]): string;
 export declare function nextExpiryMs(nowMs: number): number;
+export declare function renewGate(
+  row: { status?: string; sort_at?: number | null; expires_at?: number | null },
+  nowMs: number,
+): { due: boolean; next_renew_at: number | null };
 export declare function isExpiredAt(
   row: { expires_at?: number | null },
   nowMs: number,
