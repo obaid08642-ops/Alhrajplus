@@ -1413,7 +1413,11 @@ async function locationsAdmin(
     if (!isSupportedCountry(cc)) {
       return err(422, 'unsupported_country', 'unsupported country');
     }
-    const q = url.searchParams.get('q')?.trim() ?? '';
+    const qRaw = url.searchParams.get('q')?.trim() ?? '';
+    // Bounded search text: an unbounded q makes the LIKE scan (and the
+    // bind) arbitrarily large for a 120-char name column.
+    if (qRaw.length > 120) return err(422, 'q_too_long', 'q_too_long');
+    const q = qRaw;
     const level = url.searchParams.get('level')?.trim() ?? '';
     const parentId = url.searchParams.get('parent_id')?.trim() ?? '';
     const needsParent = url.searchParams.get('needs_parent') === 'true';
@@ -1428,14 +1432,24 @@ async function locationsAdmin(
     else if (!q && !level && !needsParent) where.push('parent_id IS NULL');
     if (level) {
       const levels = level.split(',').map((s) => s.trim()).filter(Boolean);
+      // Only real levels, bounded count: garbage levels previously
+      // minted an unbounded IN (...) bind list that matched nothing.
+      if (levels.length > 4 || levels.some((l) => !(l in LEVEL_ORDER))) {
+        return err(422, 'invalid_level', 'invalid_level');
+      }
       where.push(`level IN (${levels.map(() => '?').join(',')})`);
       binds.push(...levels);
     }
     if (needsParent) where.push('needs_parent = 1');
     if (!includeInactive) where.push('is_active = 1');
     if (q) {
-      where.push('(name_ar LIKE ? OR name_en LIKE ? OR slug LIKE ?)');
-      binds.push(`%${q}%`, `%${q}%`, `%${q}%`);
+      // Escape LIKE wildcards: q='%'/'_' must search literally, not
+      // match every node (and defeat the name scan's selectivity).
+      const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      where.push(
+        "(name_ar LIKE ? ESCAPE '\\' OR name_en LIKE ? ESCAPE '\\' " +
+        "OR slug LIKE ? ESCAPE '\\')");
+      binds.push(like, like, like);
     }
     const db = dbFor(cc);
     const totalRow: unknown = await db.prepare(
@@ -1445,14 +1459,33 @@ async function locationsAdmin(
       `SELECT * FROM locations WHERE ${where.join(' AND ')} ` +
       'ORDER BY level ASC, sort_order ASC, name_ar ASC LIMIT ?',
     ).bind(...binds, limit).all();
+    const rows = (res.results ?? []).filter(isRow);
+    // Children counts in ONE grouped query (was N+1: limit=2000 meant
+    // 2,001 sequential D1 queries for one admin page load).
+    const childCounts = new Map<string, number>();
+    const ids = rows.map((r) => r.id)
+      .filter((v): v is string => typeof v === 'string' && v.length > 0);
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      const marks = chunk.map(() => '?').join(',');
+      const counted: unknown = await db.prepare(
+        'SELECT parent_id, COUNT(*) AS n FROM locations ' +
+        `WHERE country_code = ? AND parent_id IN (${marks}) ` +
+        'GROUP BY parent_id',
+      ).bind(cc, ...chunk).all();
+      const countedRows = isRow(counted) && Array.isArray(counted.results)
+        ? counted.results.filter(isRow) : [];
+      for (const c of countedRows) {
+        if (typeof c.parent_id === 'string' && typeof c.n === 'number') {
+          childCounts.set(c.parent_id, c.n);
+        }
+      }
+    }
     const items: Row[] = [];
-    for (const r of (res.results ?? []).filter(isRow)) {
+    for (const r of rows) {
       const item = publicNode(r);
-      const children: unknown = await db.prepare(
-        'SELECT COUNT(*) AS n FROM locations WHERE parent_id = ? AND country_code = ?',
-      ).bind(r.id, cc).first();
-      item.children_count = isRow(children) && typeof children.n === 'number'
-        ? children.n : 0;
+      item.children_count = typeof r.id === 'string'
+        ? childCounts.get(r.id) ?? 0 : 0;
       item.path_names_ar = [item.name_ar];
       item.path_names_en = [item.name_en ?? item.name_ar];
       items.push(item);
