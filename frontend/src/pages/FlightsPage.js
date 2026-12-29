@@ -170,7 +170,7 @@ function AirportPicker({ label, value, onChange, testid }) {
                 onClick={() => setOpen((o) => !o)}
                 className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body text-start flex items-center justify-between gap-2"
             >
-                <span className="truncate">{selected ? `${selected.ar} (${selected.code})` : "اختر المطار"}</span>
+                <span className="truncate">{selected ? `${tr(selected.ar)} (${selected.code})` : tr("اختر المطار")}</span>
                 <span className="text-[var(--text-muted)] text-xs">{selected ? tr(selected.country) : ""}</span>
             </button>
             {open && (
