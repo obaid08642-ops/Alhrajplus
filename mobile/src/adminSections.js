@@ -39,6 +39,7 @@ export const ADMIN_SECTIONS = Object.freeze([
   { key: "support", label: "تذاكر الدعم", route: "Support" }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
   { key: "ai", label: "مزودو الذكاء الاصطناعي", webOnly: true }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
   { key: "ops", label: "أعلام الميزات وتنظيف الوسائط", webOnly: true }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
+  { key: "coins_referrals", label: "مراجعة الإحالات والعملات المكتسبة", webOnly: true }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
 ]);
 
 // The array was frozen but its rows were not: one caller mutating a
