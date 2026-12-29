@@ -138,6 +138,7 @@ export default function NativeVoiceCall({
   incomingAccepted = false,
   onAcceptIncoming,
   onRejectIncoming,
+  systemMute = null,
 }) {
   const t = tOf(recOf(useI18n()).t);
   visible = visible === true; video = video === true;
@@ -149,6 +150,12 @@ export default function NativeVoiceCall({
   onSignal = fnOf(onSignal); onClose = fnOf(onClose);
   onAcceptIncoming = fnOf(onAcceptIncoming);
   onRejectIncoming = fnOf(onRejectIncoming);
+  // System call-UI mute (CallKit / ConnectionService) forwarded by
+  // ChatScreen: { call_id, muted, nonce }. Anything else is ignored.
+  systemMute = systemMute && typeof systemMute === "object" && !Array.isArray(systemMute)
+    ? { call_id: idOf(systemMute.call_id), muted: systemMute.muted === true,
+        nonce: Number.isFinite(systemMute.nonce) ? systemMute.nonce : 0 }
+    : null;
   const acceptOnce = () => { if (tapGuard("voice-accept")) onAcceptIncoming(); };
   const rejectOnce = () => { if (tapGuard("voice-reject")) onRejectIncoming(); };
   const peerRef = useRef(null);
@@ -160,6 +167,7 @@ export default function NativeVoiceCall({
   const [peerReady, setPeerReady] = useState(false);
   const [state, setState] = useState("idle");
   const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(false);
   const [speakerEnabled, setSpeakerEnabled] = useState(true);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [relayConfigured, setRelayConfigured] = useState(null);
@@ -372,6 +380,7 @@ export default function NativeVoiceCall({
     if (!visible || !callId || isIncomingPending || startedCallIdRef.current === callId) return undefined;
     startedCallIdRef.current = callId;
     endedRef.current = false;
+    mutedRef.current = false;
     setMuted(false);
     setCameraOn(true);
     setPeerMuted(false);
@@ -438,6 +447,9 @@ export default function NativeVoiceCall({
           return;
         }
         streamRef.current = stream;
+        // A system-UI mute that landed before media was ready must
+        // still silence the track we are about to send.
+        arrOf(stream?.getAudioTracks?.()).forEach(track => { track.enabled = !mutedRef.current; });
         if (video && stream.toURL) setLocalStreamUrl(stream.toURL());
         arrOf(stream?.getTracks?.()).slice(0, 8).forEach(track => peer.addTrack(track, stream));
 
@@ -504,11 +516,27 @@ export default function NativeVoiceCall({
     return () => { cancelled = true; clearInterval(timer); };
   }, [state]);
 
+  // System call-UI mute button: apply to the real audio track, mirror
+  // in-app state, and tell the peer — it used to be dropped, so the
+  // track stayed live while the system UI showed muted. The ref guard
+  // also absorbs the echo of our own setNativeCallMuted (iOS), so the
+  // peer never gets a duplicate call_mute for one tap.
+  useEffect(() => {
+    if (!visible || !callId || !systemMute || systemMute.call_id !== callId) return;
+    const nextMuted = systemMute.muted;
+    streamRef.current?.getAudioTracks?.().forEach(track => { track.enabled = !nextMuted; });
+    if (mutedRef.current === nextMuted) { setMuted(nextMuted); return; }
+    mutedRef.current = nextMuted;
+    setMuted(nextMuted);
+    emit("call_mute", { muted: nextMuted });
+  }, [callId, emit, systemMute?.call_id, systemMute?.muted, systemMute?.nonce, visible]);
+
   const toggleMute = () => {
     if (!tapGuard("voice-mute", 400)) return; // double-tap guard
     const nextMuted = !muted;
     streamRef.current?.getAudioTracks?.().forEach(track => { track.enabled = !nextMuted; });
     setNativeCallMuted(callId, nextMuted);
+    mutedRef.current = nextMuted;
     setMuted(nextMuted);
     emit("call_mute", { muted: nextMuted });
   };
