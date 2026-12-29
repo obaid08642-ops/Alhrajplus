@@ -169,7 +169,75 @@ export function aiDescriptionBody(country) {
     configured: false, reason: AI_REASON, country_code: country,
     title: null, description: null, category_id: null, subcategory_id: null,
     attributes: null, price_suggestion: null,
+    // Client contract keys (web PostListing / mobile PostScreen
+    // cleanAiReview): present as honest nulls when no provider runs,
+    // filled only from a validated provider answer.
+    category_key: null, subcategory_key: null, confidence: null,
+    price_confidence: null, suggested_price_min: null,
+    suggested_price_max: null, sample_size: 0,
+    suggested_price_range: {
+      min: null, max: null, mid: null, confidence: null, sample_size: 0,
+    },
+    field_suggestions: [],
   };
+}
+
+const AUTOFILL_CONTROL_RE =
+  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
+function autofillText(value, max) {
+  if (typeof value !== 'string') return null;
+  const clean = value.replace(AUTOFILL_CONTROL_RE, ' ')
+    .replace(/[ \t]{2,}/g, ' ').trim();
+  return clean === '' ? null : clean.slice(0, max);
+}
+function autofillConfidence(value) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(1, Math.max(0, value)) : null;
+}
+
+/** Strictly clean a provider autofill answer. `categories` is the
+ *  in-country taxonomy [{slug, children:[slug]}]; a category or
+ *  subcategory the model invents (or one from another country, whose
+ *  slugs simply are not in this list) becomes null, never a guess the
+ *  seller did not make. Text is control/bidi-stripped and capped;
+ *  field suggestions keep only slug-shaped keys with scalar values. */
+export function cleanAutofillResult(raw, categories) {
+  const out = {
+    category_key: null, subcategory_key: null, title: null,
+    description: null, confidence: null, field_suggestions: [],
+  };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  const cats = Array.isArray(categories) ? categories : [];
+  const cat = cats.find((c) => c && c.slug === raw.category_key);
+  if (cat) {
+    out.category_key = cat.slug;
+    const children = Array.isArray(cat.children) ? cat.children : [];
+    if (children.includes(raw.subcategory_key)) {
+      out.subcategory_key = raw.subcategory_key;
+    }
+  }
+  out.title = autofillText(raw.title, 120);
+  out.description = autofillText(raw.description, 2000);
+  out.confidence = autofillConfidence(raw.confidence);
+  const sugg = Array.isArray(raw.field_suggestions)
+    ? raw.field_suggestions.slice(0, 20) : [];
+  for (const item of sugg) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    if (typeof item.key !== 'string' ||
+        !/^[a-z][a-z0-9_]{0,63}$/.test(item.key) ||
+        item.key === 'vin' || item.key === 'imei') continue;
+    let value = null;
+    if (typeof item.value === 'string') value = autofillText(item.value, 200);
+    else if (typeof item.value === 'number' && Number.isFinite(item.value)) {
+      value = item.value;
+    } else if (typeof item.value === 'boolean') value = item.value;
+    if (value === null) continue;
+    out.field_suggestions.push({
+      key: item.key, value,
+      confidence: autofillConfidence(item.confidence),
+    });
+  }
+  return out;
 }
 
 /** Bounded AI-helper input: country/category/city ids and free text are

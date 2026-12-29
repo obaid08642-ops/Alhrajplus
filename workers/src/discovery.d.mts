@@ -17,6 +17,7 @@ export function sharePack(input: { siteUrl: string; listing: ShareListing }): Re
 export function aiPriceSuggestBody(country: string, currencyCode: string | null): Record<string, unknown>;
 export function aiValuationBody(country: string, currencyCode: string | null, listingId?: string | null): Record<string, unknown>;
 export function aiDescriptionBody(country: string): Record<string, unknown>;
+export function cleanAutofillResult(raw: unknown, categories: { slug: string; children: string[] }[]): Record<string, unknown>;
 export function validateAiInput(body: unknown): { value: Record<string, unknown> } | { error: string };
 export function geoDetectBody(cfCountry: unknown): Record<string, unknown>;
 export function parseReverseParams(params: URLSearchParams): { lat: number; lng: number; lang: string } | { error: string };
