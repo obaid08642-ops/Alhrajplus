@@ -16,6 +16,7 @@ export declare function encodeCursor(input: {
   key: number;
   id: string;
   sort?: number;
+  boost?: number;
 }): string;
 export interface ListingCursor {
   v: 1;
@@ -25,6 +26,7 @@ export interface ListingCursor {
   key: number;
   id: string;
   sort?: number;
+  boost?: number;
 }
 export declare function decodeCursor(
   raw: unknown,
@@ -95,6 +97,9 @@ export interface ListingDbRow {
   contact_hidden: number;
   show_phone: number;
   seller_has_phone?: number;
+  boosted_until?: number | null;
+  boost_kind?: string | null;
+  boost_strength?: number | null;
   category_slug?: string | null;
   subcategory_slug?: string | null;
   city_name?: string | null;
@@ -148,6 +153,12 @@ export interface PublicListing {
   created_at: number;
   updated_at: number;
   version: number;
+  is_boosted?: boolean;
+  boost_kind?: string | null;
+  boosted_until?: string | null;
+  boost_badge?: {
+    kind: string; label_key: string; earned_only: boolean; until: string;
+  } | null;
   availability_confirmed_at?: string | null;
   confirmed_available_at?: string | null;
   user_id: string;
