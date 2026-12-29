@@ -130,6 +130,51 @@ export function clientKey(request: Request): string {
   return trimmed.length <= 45 && IP_RE.test(trimmed) ? trimmed : 'no-ip';
 }
 
+export interface AbuseRateLimit { scope: string; limit: number; windowMs: number }
+
+/**
+ * Central abuse-cap table for the router (2026-12-29 perf/security
+ * audit). Pure and total: garbage method/pathname returns null (the
+ * router's own 404/405 handling decides), never a minted bucket.
+ * Existing scopes/limits are unchanged; the audit added the two
+ * authenticated-but-costly surfaces that had no burst cap at all:
+ * AI calls (each POST can spend provider quota) and media-upload
+ * intent/signature minting (each POST can create R2/Cloudinary
+ * upload capability). Caps are per-isolate per-IP bursts only --
+ * see the file header for the honest scope; durable D1 quotas and
+ * WAF rules remain the global layer.
+ */
+export function abuseRateLimitFor(
+  method: unknown, pathname: unknown,
+): AbuseRateLimit | null {
+  if (typeof method !== 'string' || typeof pathname !== 'string'
+      || pathname.length === 0 || pathname.length > 2048) return null;
+  const m = method.toUpperCase();
+  if (m === 'POST' && (
+    pathname === '/api/mcp' || pathname === '/api/listings/discovery-preview'
+    || /^\/api\/shares\/[^/]+\/open$/.test(pathname)
+  )) return { scope: 'public-write', limit: 60, windowMs: 60_000 };
+  if (m === 'GET' && (pathname === '/api/agent/search'
+      || pathname === '/api/discovery/listings')) {
+    return { scope: 'agent-search', limit: 120, windowMs: 60_000 };
+  }
+  if (m === 'POST' && (
+    pathname.startsWith('/api/coins/') || pathname.startsWith('/api/wallet/')
+    || /^\/api\/missions\/[^/]+\/claim$/.test(pathname)
+    || pathname === '/api/seo/indexnow/resubmit-all'
+  )) return { scope: 'coins-write', limit: 30, windowMs: 60_000 };
+  if (m === 'POST' && pathname.startsWith('/api/ai/')) {
+    return { scope: 'ai-write', limit: 30, windowMs: 60_000 };
+  }
+  if (m === 'POST' && (
+    pathname === '/api/media/upload/intent'
+    || pathname === '/api/media/upload'
+    || pathname === '/api/media/upload/complete'
+    || pathname === '/api/cloudinary/signature'
+  )) return { scope: 'media-upload', limit: 60, windowMs: 60_000 };
+  return null;
+}
+
 export function rateLimitResponse(
   request: Request, scope: string, limit: number, windowMs: number,
 ): Response | null {

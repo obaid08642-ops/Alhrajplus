@@ -1,0 +1,52 @@
+// Abuse-cap table (2026-12-29 perf/security audit): existing scopes
+// unchanged, AI + media-upload POST surfaces capped, everything else
+// (reads, auth with its own D1 cooldowns, admin) untouched.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { abuseRateLimitFor } from '../src/rate-limit.ts';
+
+test('existing caps keep scope and limit', () => {
+  assert.deepEqual(abuseRateLimitFor('POST', '/api/mcp'),
+    { scope: 'public-write', limit: 60, windowMs: 60000 });
+  assert.deepEqual(abuseRateLimitFor('POST', '/api/shares/abc/open'),
+    { scope: 'public-write', limit: 60, windowMs: 60000 });
+  assert.deepEqual(abuseRateLimitFor('GET', '/api/agent/search'),
+    { scope: 'agent-search', limit: 120, windowMs: 60000 });
+  assert.deepEqual(abuseRateLimitFor('POST', '/api/coins/spend'),
+    { scope: 'coins-write', limit: 30, windowMs: 60000 });
+  assert.deepEqual(abuseRateLimitFor('POST', '/api/missions/m1/claim'),
+    { scope: 'coins-write', limit: 30, windowMs: 60000 });
+});
+
+test('AI and media-upload POSTs are capped', () => {
+  for (const p of ['/api/ai/assistant', '/api/ai/transcribe',
+    '/api/ai/translate', '/api/ai/image-search', '/api/ai/suggest-category']) {
+    assert.deepEqual(abuseRateLimitFor('POST', p),
+      { scope: 'ai-write', limit: 30, windowMs: 60000 }, p);
+  }
+  for (const p of ['/api/media/upload/intent', '/api/media/upload',
+    '/api/media/upload/complete', '/api/cloudinary/signature']) {
+    assert.deepEqual(abuseRateLimitFor('POST', p),
+      { scope: 'media-upload', limit: 60, windowMs: 60000 }, p);
+  }
+});
+
+test('reads, auth, admin and garbage are not capped here', () => {
+  for (const [m, p] of [
+    ['GET', '/api/ai/assistant/history'],
+    ['GET', '/api/listings'],
+    ['POST', '/api/auth/otp/request'],
+    ['POST', '/api/auth/telegram/start'],
+    ['POST', '/api/admin/media-cleanup/scan'],
+    ['POST', '/api/listings'],
+    ['GET', '/api/media/storage/status'],
+    ['DELETE', '/api/ai/assistant'],
+    [null, '/api/ai/assistant'],
+    ['POST', null],
+    ['POST', ''],
+    ['POST', `/${'x'.repeat(3000)}`],
+    [42, {}],
+  ]) {
+    assert.equal(abuseRateLimitFor(m, p), null, `${m} ${p}`);
+  }
+});

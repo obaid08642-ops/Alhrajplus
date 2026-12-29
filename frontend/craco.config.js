@@ -38,6 +38,17 @@ let webpackConfig = {
     },
     configure: (webpackConfig) => {
 
+      // Production source maps were shipped to Pages and served
+      // publicly with immutable caching (2026-12-29 audit: 104 .map
+      // files, ~14.3MB of a ~24.6MB build -- 58% of every deploy --
+      // including full original source). Disable them in production
+      // builds only; the dev server keeps its maps. Tradeoff: prod
+      // stack traces stay minified, which is the standard public-site
+      // posture; reproduce issues on staging/dev instead.
+      if (!isDevServer) {
+        webpackConfig.devtool = false;
+      }
+
       // Add ignored patterns to reduce watched directories
         webpackConfig.watchOptions = {
           ...webpackConfig.watchOptions,

@@ -77,7 +77,7 @@ import { runPriceDropDigest } from './price-drop-digest.mjs';
 import { handlePhase7Route, runPhase7Cron, submitListingsIndexNowBulk } from './phase7-seo.ts';
 import { handleQueueBatch } from './queue-consumer.ts';
 import { handleGapRoute } from './gap-routes.ts';
-import { rateLimitResponse } from './rate-limit.ts';
+import { abuseRateLimitFor, rateLimitResponse } from './rate-limit.ts';
 import {
   TokenBucketLimiter, bodyTooLarge, cacheableRequest, cacheableResponse,
   corsAllowHeaders, rateClass, rateLimitFor,
@@ -1083,23 +1083,10 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
 
   // Abuse-prone surfaces: per-isolate burst caps (see rate-limit.ts for
   // the honest scope). Durable caps in D1 remain the real quota.
-  if (method === 'POST' && (
-    pathname === '/api/mcp' || pathname === '/api/listings/discovery-preview' ||
-    /^\/api\/shares\/[^/]+\/open$/.test(pathname)
-  )) {
-    const limited = safeRateLimit(request, 'public-write', 60, 60_000);
-    if (limited) return limited;
-  }
-  if (method === 'GET' && (pathname === '/api/agent/search' || pathname === '/api/discovery/listings')) {
-    const limited = safeRateLimit(request, 'agent-search', 120, 60_000);
-    if (limited) return limited;
-  }
-  if (method === 'POST' && (
-    pathname.startsWith('/api/coins/') || pathname.startsWith('/api/wallet/') ||
-    /^\/api\/missions\/[^/]+\/claim$/.test(pathname) ||
-    pathname === '/api/seo/indexnow/resubmit-all'
-  )) {
-    const limited = safeRateLimit(request, 'coins-write', 30, 60_000);
+  const abuseCap = abuseRateLimitFor(method, pathname);
+  if (abuseCap) {
+    const limited = safeRateLimit(
+      request, abuseCap.scope, abuseCap.limit, abuseCap.windowMs);
     if (limited) return limited;
   }
 
