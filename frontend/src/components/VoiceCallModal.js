@@ -126,6 +126,8 @@ export default function VoiceCallModal(props) {
     const [speakerEnabled, setSpeakerEnabled] = useState(true);
     const [quality, setQuality] = useState(null);
     const [cameraOn, setCameraOn] = useState(true);
+    const [peerMuted, setPeerMuted] = useState(false);
+    const [peerCameraOn, setPeerCameraOn] = useState(true);
     const [facing, setFacing] = useState("user");
     const [sharing, setSharing] = useState(false);
     const [blurPreview, setBlurPreview] = useState(false);
@@ -213,6 +215,8 @@ export default function VoiceCallModal(props) {
         setCall(null);
         setStatus("idle");
         setCameraOn(true);
+        setPeerMuted(false);
+        setPeerCameraOn(true);
         setIceResponse(null);
         setMuted(false);
         setError("");
@@ -482,7 +486,8 @@ export default function VoiceCallModal(props) {
                 setStatus("incoming");
                 setMinimized(false);
                 onActiveChange?.(true);
-            } else if (event.type === "call_offer") {
+            } else if (event.type === "call_offer"
+                || event.type === "call_renegotiate") {
                 const sdp = normSdp(event.data);
                 if (!sdp || sdp.type !== "offer") return;
                 if (pcRef.current && activeId === eventCallId) {
@@ -518,6 +523,14 @@ export default function VoiceCallModal(props) {
                     .then(() => {
                         if (pcRef.current === pc) setStatus("connected");
                     }).catch(() => {});
+            } else if (event.type === "call_mute"
+                && eventCallId === activeId) {
+                setPeerMuted(isRecord(event.data)
+                    && event.data.muted === true);
+            } else if (event.type === "call_video_toggle"
+                && eventCallId === activeId) {
+                setPeerCameraOn(!(isRecord(event.data)
+                    && event.data.camera_on === false));
             } else if (event.type === "call_reject"
                 && eventCallId === activeId) {
                 setError(tr("تم رفض المكالمة"));
@@ -547,7 +560,10 @@ export default function VoiceCallModal(props) {
                         afterSeq = Math.max(afterSeq, sig.seq);
                     }
                     const typeMap = { offer: "call_offer", answer: "call_answer",
-                        ice: "call_ice", hangup: "call_hangup" };
+                        ice: "call_ice", hangup: "call_hangup",
+                        mute: "call_mute",
+                        video_toggle: "call_video_toggle",
+                        renegotiate: "call_renegotiate" };
                     if (typeMap[sig?.type] && sig.from_user_id !== user.id) {
                         acceptEvent({ type: typeMap[sig.type],
                             from: sig.from_user_id, call_id: activeId,
@@ -568,7 +584,7 @@ export default function VoiceCallModal(props) {
             } catch (_) { /* next tick retries */ }
             polling = false;
         }, 1000);
-        const offs = ["call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup"]
+        const offs = ["call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup", "call_mute", "call_video_toggle", "call_renegotiate"]
             .map((type) => {
                 try { return socket.subscribe(type, acceptEvent); }
                 catch (_) { return null; }
@@ -622,6 +638,12 @@ export default function VoiceCallModal(props) {
         const next = !muted;
         tracks.forEach((track) => { track.enabled = !next; });
         setMuted(next);
+        const active = callRef.current;
+        if (active?.call_id && active?.peer_id) {
+            sendSignal(socket, { type: "call_mute", to: active.peer_id,
+                convo_id: active.convo_id, call_id: active.call_id,
+                data: { muted: next } });
+        }
     };
 
     const toggleCamera = () => {
@@ -630,6 +652,12 @@ export default function VoiceCallModal(props) {
         const next = !cameraOn;
         tracks.forEach((track) => { track.enabled = next; });
         setCameraOn(next);
+        const active = callRef.current;
+        if (active?.call_id && active?.peer_id) {
+            sendSignal(socket, { type: "call_video_toggle",
+                to: active.peer_id, convo_id: active.convo_id,
+                call_id: active.call_id, data: { camera_on: next } });
+        }
     };
 
     const switchCamera = async () => {
@@ -735,6 +763,10 @@ export default function VoiceCallModal(props) {
                     onToggleBlur={() => setBlurPreview((v) => !v)}
                     onMinimize={() => setMinimized(true)}
                 />
+                {(peerMuted || !peerCameraOn) && <div className="absolute top-4 inset-x-0 z-10 flex items-center justify-center gap-2 pointer-events-none">
+                    {peerMuted && <span data-testid="peer-muted" className="inline-flex items-center gap-2 rounded-full bg-black/55 px-3 py-1.5 text-xs text-white"><MicOff className="w-3.5 h-3.5" />{tr("كتم الميكروفون")}</span>}
+                    {!peerCameraOn && <span data-testid="peer-camera-off" className="inline-flex items-center gap-2 rounded-full bg-black/55 px-3 py-1.5 text-xs text-white">{tr("إيقاف الكاميرا")}</span>}
+                </div>}
                 {error && <p className="text-xs text-red-200 mt-4">{error}</p>}
             </div>
         );
@@ -766,6 +798,7 @@ export default function VoiceCallModal(props) {
                 <p className="text-sm text-slate-300 mt-2">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</p>
                 {(status === "connected" || status === "reconnecting") && <div className="mt-4 flex items-center justify-center gap-2">
                     <span className="inline-flex items-center gap-2 rounded-full border border-[#2edca2]/35 bg-[#2edca2]/10 px-3 py-1.5 text-xs text-[#8cf0c6]"><span className="h-2 w-2 rounded-full bg-[#35e39e]" />{tr("اتصال محمي")}</span>
+                    {peerMuted && <span data-testid="peer-muted" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-slate-200"><MicOff className="w-3.5 h-3.5" />{tr("كتم الميكروفون")}</span>}
                     {quality && <span data-testid="call-quality" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${quality === "poor" ? "border-red-400/40 bg-red-500/10 text-red-200" : quality === "fair" ? "border-amber-400/40 bg-amber-500/10 text-amber-200" : "border-white/15 bg-white/5 text-slate-200"}`}>
                         <span className={`h-2 w-2 rounded-full ${quality === "poor" ? "bg-red-400" : quality === "fair" ? "bg-amber-400" : "bg-[#35e39e]"}`} />
                         {quality === "poor" ? tr("جودة الاتصال ضعيفة") : quality === "fair" ? tr("جودة الاتصال متوسطة") : tr("جودة الاتصال جيدة")}

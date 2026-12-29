@@ -202,7 +202,8 @@ export function serializeSocketEvent(event) {
 // can pin the contract.
 const SIGNAL_TYPE_MAP = {
     offer: "call_offer", answer: "call_answer", ice: "call_ice",
-    hangup: "call_hangup",
+    hangup: "call_hangup", mute: "call_mute",
+    video_toggle: "call_video_toggle", renegotiate: "call_renegotiate",
 };
 function cleanCallId(value) {
     return typeof value === "string" && value.length >= 1
@@ -255,7 +256,9 @@ export function callSignalRestRequest(event, clientSignalId) {
     const callId = cleanCallId(event.call_id);
     if (!callId) return null;
     const signalTypes = { call_offer: "offer", call_answer: "answer",
-        call_ice: "ice" };
+        call_ice: "ice", call_mute: "mute",
+        call_video_toggle: "video_toggle",
+        call_renegotiate: "renegotiate" };
     if (signalTypes[event.type]) {
         if (!cleanCallId(clientSignalId)) return null;
         const data = event.data && typeof event.data === "object"

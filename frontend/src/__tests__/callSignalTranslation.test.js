@@ -79,3 +79,39 @@ describe("callSignalRestRequest", () => {
     )).toBeNull();
   });
 });
+
+describe("mute/video/renegotiate signals (backend SIGNAL_TYPES parity)", () => {
+  test("inbound mute/video_toggle/renegotiate map to legacy events", () => {
+    expect(translateServerCallEvent({
+      type: "call_signal", call_id: "call-1", from_user_id: "u1",
+      signal_type: "mute", payload: { data: { muted: true } },
+    })).toMatchObject({ type: "call_mute", data: { muted: true } });
+    expect(translateServerCallEvent({
+      type: "call_signal", call_id: "call-1", from_user_id: "u1",
+      signal_type: "video_toggle", payload: { data: { camera_on: false } },
+    })).toMatchObject({ type: "call_video_toggle",
+      data: { camera_on: false } });
+    expect(translateServerCallEvent({
+      type: "call_signal", call_id: "call-1", from_user_id: "u1",
+      signal_type: "renegotiate",
+      payload: { data: { type: "offer", sdp: "v=0" } },
+    })).toMatchObject({ type: "call_renegotiate",
+      data: { type: "offer", sdp: "v=0" } });
+  });
+
+  test("outbound mute/video_toggle/renegotiate become REST signals", () => {
+    expect(callSignalRestRequest(
+      { type: "call_mute", call_id: "call-1", data: { muted: true } },
+      "sig-2",
+    ).body).toEqual({ type: "mute", client_signal_id: "sig-2",
+      payload: { data: { muted: true } } });
+    expect(callSignalRestRequest(
+      { type: "call_video_toggle", call_id: "call-1",
+        data: { camera_on: false } }, "sig-3",
+    ).body.type).toBe("video_toggle");
+    expect(callSignalRestRequest(
+      { type: "call_renegotiate", call_id: "call-1",
+        data: { type: "offer", sdp: "v=0" } }, "sig-4",
+    ).body.type).toBe("renegotiate");
+  });
+});
