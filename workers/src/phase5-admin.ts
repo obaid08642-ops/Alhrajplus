@@ -2446,6 +2446,36 @@ async function listingDecide(ctx: Ctx, request: Request, url: URL, lid: string, 
   }
   await audit(ctx, `admin.listings.${decision}`, 'listing', lid,
     reason ?? `admin.listings.${decision}`, { from_status: row.status });
+  // The seller must hear the decision: before this hook an approved
+  // listing went live silently and a rejected/removed one vanished
+  // with no signal except a my-listings status card the seller may
+  // never open. notifyUser gives inbox + push with prefs/mutes
+  // honored; dedupe per listing+decision+pre-decision version makes
+  // a retried request notify once, while a later real decision
+  // (new version) notifies again. A repeat delete of an already
+  // deleted row is not a new decision and stays silent.
+  if (!(decision === 'delete' && row.status === 'deleted')) {
+    try {
+      const { notifyUser } = await import('./phase6-notifications.ts');
+      const title = typeof row.title === 'string' && row.title.trim()
+        ? row.title.trim().slice(0, 120) : lid;
+      await notifyUser(ctx.env, ctx.db, {
+        userId: row.seller_id as string,
+        country: ctx.country,
+        kind: decision === 'approve' ? 'listing_approved'
+          : decision === 'reject' ? 'listing_rejected' : 'listing_removed',
+        category: 'transactional',
+        params: { listing_id: lid, title, decision },
+        deepLink: decision === 'approve' ? `/listing/${lid}` : '/my-listings',
+        dedupeKey: `admin_decision:${lid}:${decision}:` +
+          `${typeof row.version === 'number' ? row.version : now}`,
+      });
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'notify.admin_decision_failed',
+        country: ctx.country, listing_id: lid,
+        error: String((err as Error)?.message ?? err).slice(0, 200) }));
+    }
+  }
   // Every admin decision changes public visibility (approve makes it
   // public -- the main activation path, since owner publish lands in
   // pending_review; reject/delete remove it). Ping IndexNow with the
