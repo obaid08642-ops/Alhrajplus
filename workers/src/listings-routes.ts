@@ -689,8 +689,10 @@ async function browseListings(
   if (q.trim() !== '' && fts === null) {
     return json(
       {
-        items: [], country, country_code: country, limit, total: null, next_cursor: null,
-        page: offsetMode ? page : 1, total_approx: true, fuzzy: false,
+        // The query expanded to nothing searchable, so the match set
+        // is provably empty: exact 0, not an unknown/null total.
+        items: [], country, country_code: country, limit, total: 0, next_cursor: null,
+        page: offsetMode ? page : 1, total_approx: false, fuzzy: false,
         sort, ...pagingFields, source: 'd1',
       },
       200, headers,
@@ -848,6 +850,16 @@ async function browseListings(
     .filter((row) => listingRowSane(row) && row.country_code === country);
   let pageRows = scoped.slice(0, limit);
   let poolTotal: number | null = null;
+  // Exact total without a COUNT(*) when it is provable from this page:
+  // first page (no cursor, skip 0) and the limit+1 probe came back
+  // with at most `limit` rows, so the whole match set was fetched and
+  // scoped.length IS the total (empty market => explicit 0, not null).
+  // Any deeper page or a full probe keeps total null/approx: counting
+  // there would cost a scan per browse at scale.
+  if (!fastest && cursor === null && skip === 0 &&
+      safeRows(results).length <= limit) {
+    poolTotal = scoped.length;
+  }
   if (fastest) {
     const medians = await sellerResponseMedians(
       db, country, scoped.map((row) => row.seller_id));
@@ -882,12 +894,12 @@ async function browseListings(
       country,
       country_code: country,
       limit,
-      // Pool size for fastest_response (backend parity); count
-      // skipped under cursor/offset paging otherwise (scale).
+      // Exact when provable (fastest_response pool, or an exhausted
+      // first page -- see poolTotal above); otherwise count skipped
+      // under cursor/offset paging (scale).
       total: poolTotal,
-      // total is exact only when poolTotal is counted; null total =
-      // approximate/unknown, and FTS expansion here is never the
-      // legacy fuzzy fallback, so fuzzy stays honestly false.
+      // null total = approximate/unknown, and FTS expansion here is
+      // never the legacy fuzzy fallback, so fuzzy stays honestly false.
       total_approx: poolTotal === null,
       fuzzy: false,
       page: offsetMode ? page : 1,
