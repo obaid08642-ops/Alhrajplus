@@ -37,7 +37,7 @@
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
 import { classifyGuestGate } from './auth.mjs';
-import { handleOtpRequest, handleOtpVerify, handleTelegramWebhook, authenticateRequest } from './auth-routes.ts';
+import { handleOtpRequest, handleOtpVerify, handleTelegramWebhook, handleTelegramLoginStart, handleTelegramLoginStatus, authenticateRequest } from './auth-routes.ts';
 import {
   providerFlags, telegramOtpReady, normalizeTelegramBotUsername,
   authRequiredBody, healthBody,
@@ -1040,6 +1040,14 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
     return dispatchRequired(() => handleTelegramWebhook(request, env));
   }
 
+  if (pathname === '/api/auth/telegram/start' ||
+      pathname === '/api/auth/telegram/status') {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    return dispatchRequired(() => pathname.endsWith('/start')
+      ? handleTelegramLoginStart(request, env)
+      : handleTelegramLoginStatus(request, env));
+  }
+
   if (pathname === '/api/auth/otp/request' || pathname === '/api/auth/otp/verify') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     return dispatchRequired(() => pathname.endsWith('/request')
@@ -1294,6 +1302,16 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
     ['DELETE FROM otp_challenges WHERE id IN (SELECT id FROM otp_challenges WHERE expires_at < ? LIMIT 500)', [now - day]],
     ['DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?) LIMIT 500)', [now, now - 30 * day]],
     ['DELETE FROM mfa_challenges WHERE jti_hash IN (SELECT jti_hash FROM mfa_challenges WHERE expires_at < ? LIMIT 500)', [now]],
+    // Auth-token / push retention (Lane A audit 2026-12-29): consumed
+    // or expired reset/verify tokens, revoked push subscriptions and
+    // old delivery rows otherwise accumulate forever. Windows keep
+    // 30d of token forensics, 90d of revoked-device history and 180d
+    // of delivery history (chat-push dedupe only ever reads recent
+    // rows); live tokens/subscriptions are never touched.
+    ['DELETE FROM auth_tokens WHERE id IN (SELECT id FROM auth_tokens WHERE expires_at < ? OR (consumed_at IS NOT NULL AND consumed_at < ?) LIMIT 500)', [now - 30 * day, now - 30 * day]],
+    ['DELETE FROM push_subscriptions WHERE id IN (SELECT id FROM push_subscriptions WHERE revoked_at IS NOT NULL AND revoked_at < ? LIMIT 500)', [now - 90 * day]],
+    ['DELETE FROM notification_deliveries WHERE id IN (SELECT id FROM notification_deliveries WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    ['DELETE FROM telegram_login_nonces WHERE id IN (SELECT id FROM telegram_login_nonces WHERE expires_at < ? LIMIT 500)', [now - day]],
     ['DELETE FROM native_token_replays WHERE token_hash IN (SELECT token_hash FROM native_token_replays WHERE expires_at < ? LIMIT 500)', [now]],
     ['DELETE FROM apple_native_replays WHERE token_hash IN (SELECT token_hash FROM apple_native_replays WHERE expires_at < ? LIMIT 500)', [now]],
     ['DELETE FROM listing_counter_events WHERE id IN (SELECT id FROM listing_counter_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],

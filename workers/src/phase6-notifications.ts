@@ -847,6 +847,12 @@ export async function pushToUser(
         const token = sub.endpoint;
         if (typeof token !== 'string' || !EXPO_TOKEN.test(token)) {
           failed += 1;
+          // A stored token that can never parse is dead weight: revoke
+          // it like a disallowed web endpoint so every later push does
+          // not re-fail against it forever.
+          try {
+            await db.prepare('UPDATE push_subscriptions SET revoked_at = ? WHERE id = ?').bind(Date.now(), sub.id).run();
+          } catch { /* revoke is best-effort */ }
           await recordDelivery(db, nId, userId, country, 'expo_push', 'failed', 'expo', 'token_invalid');
           continue;
         }
@@ -868,8 +874,37 @@ export async function pushToUser(
                 caller_id: cleanId(input?.params?.caller_id),
                 call_kind: input?.params?.kind === 'video' ? 'video' : input?.params?.kind === 'audio' ? 'audio' : null } }),
           });
-          if (res.ok) { sent += 1; await recordDelivery(db, nId, userId, country, 'expo_push', 'sent', 'expo'); }
-          else { failed += 1; await recordDelivery(db, nId, userId, country, 'expo_push', 'failed', 'expo', `http_${res.status}`); }
+          // Expo answers HTTP 200 with a per-message ticket: a dead
+          // token is ticket status 'error' + details.error
+          // 'DeviceNotRegistered', NOT an HTTP failure. Reading only
+          // res.ok recorded dead tokens as 'sent' forever and never
+          // revoked them (the web-push 404/410 path already revokes).
+          let ticketError: string | null = null;
+          if (res.ok) {
+            try {
+              const payload: unknown = await res.json();
+              const ticket: unknown = isPlainObject(payload) && Array.isArray(payload.data)
+                ? payload.data[0] : null;
+              if (isPlainObject(ticket) && ticket.status === 'error') {
+                const details: unknown = ticket.details;
+                const code: unknown = isPlainObject(details) ? details.error : null;
+                ticketError = typeof code === 'string' && /^[A-Za-z]{1,64}$/.test(code)
+                  ? code : 'ticket_error';
+              }
+            } catch { /* unparseable ticket body: HTTP verdict stands */ }
+          }
+          if (res.ok && ticketError === null) { sent += 1; await recordDelivery(db, nId, userId, country, 'expo_push', 'sent', 'expo'); }
+          else {
+            failed += 1;
+            if (ticketError === 'DeviceNotRegistered') {
+              try {
+                await db.prepare('UPDATE push_subscriptions SET revoked_at = ? WHERE id = ?').bind(Date.now(), sub.id).run();
+              } catch { /* revoke is best-effort */ }
+            }
+            await recordDelivery(db, nId, userId, country, 'expo_push', 'failed', 'expo',
+              ticketError === 'DeviceNotRegistered' ? 'device_not_registered'
+                : ticketError !== null ? `expo_${ticketError}` : `http_${res.status}`);
+          }
         } catch (e) {
           failed += 1;
           await recordDelivery(db, nId, userId, country, 'expo_push', 'failed', 'expo', e instanceof Error ? e.message : 'fetch_failed');
