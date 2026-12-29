@@ -2759,4 +2759,8 @@ module.exports = {
     "موقوف": "Suspendu",
     "30 يومًا": "30 jours",
     "90 يومًا": "90 jours",
+    "اختبار": "Test",
+    "تعذر الإرسال": "Échec de l'envoi",
+    "غير مهيأ": "Non configuré",
+    "جاري الإرسال...": "Envoi en cours...",
 };

@@ -85,10 +85,13 @@ export default function AdminMonitoringPanel() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [running, setRunning] = useState(false);
+  const [alertSending, setAlertSending] = useState(false);
+  const [alertResult, setAlertResult] = useState("");
   const [error, setError] = useState("");
   const aliveRef = useRef(true);
   const loadSeqRef = useRef(0);
   const runRef = useRef(false);
+  const alertRef = useRef(false);
 
   const load = useCallback(async ({ silent = false } = {}) => {
     const seq = loadSeqRef.current + 1;
@@ -149,6 +152,24 @@ export default function AdminMonitoringPanel() {
     } catch (_) { release(); }
   }, [load, t]);
 
+  // Delivery proof parity with web: POST the real admin test-alert
+  // endpoint; result is status/booleans only, never the address/key.
+  const sendTestAlert = useCallback(async () => {
+    if (alertRef.current) return;
+    alertRef.current = true;
+    if (aliveRef.current) { setAlertSending(true); setAlertResult(""); }
+    try {
+      const response = await api.post("/admin/ops/monitoring-test-alert");
+      const status = field(field(response, "data"), "status");
+      if (aliveRef.current) setAlertResult(status === "sent" ? t("تم الإرسال") : status === "not_configured" ? t("غير مهيأ") : t("تعذر الإرسال"));
+    } catch (err) {
+      if (aliveRef.current) setAlertResult(errorTextOf(err, t("تعذر الإرسال")));
+    } finally {
+      alertRef.current = false;
+      if (aliveRef.current) setAlertSending(false);
+    }
+  }, [t]);
+
   const latestRaw = field(data, "latest");
   const latest = latestRaw && typeof latestRaw === "object" && !Array.isArray(latestRaw) ? latestRaw : null;
   const latestStatus = typeof field(latest, "status") === "string" ? field(latest, "status") : "pending";
@@ -179,6 +200,10 @@ export default function AdminMonitoringPanel() {
 
     <View style={styles.metaRow}><Globe2 size={15} color={colorOf("textMuted", "#64748B")} /><Text style={styles.metaText}>{t("آخر فحص:")} {formatWhen(field(latest, "checked_at"), t("لم يُنفذ فحص بعد"))}</Text></View>
     <View style={styles.metaRow}><Mail size={15} color={colorOf("textMuted", "#64748B")} /><Text style={styles.metaText}>{field(data, "email_alerts_configured") === true ? t("تنبيه البريد مفعّل") : t("تنبيه البريد يحتاج إعداد Resend والبريد الإداري")}</Text></View>
+    <View style={styles.actionRow}>
+      <TouchableOpacity onPress={sendTestAlert} style={styles.secondaryButton} disabled={alertSending} accessibilityRole="button" accessibilityState={{ disabled: alertSending, busy: alertSending }} accessibilityLabel={t("إرسال") + " " + t("اختبار")} testID="admin-monitoring-test-alert"><Mail size={16} color={colorOf("primary", "#0F766E")} /><Text style={styles.secondaryText}>{alertSending ? t("جاري الإرسال...") : t("إرسال") + " " + t("اختبار")}</Text></TouchableOpacity>
+    </View>
+    {alertResult ? <Text style={styles.metaText} testID="admin-monitoring-test-alert-result">{alertResult}</Text> : null}
     {error ? <Text style={styles.error}>{error}</Text> : null}
 
     <Text style={styles.sectionTitle}>{t("فحوص الحالة")}</Text>
