@@ -194,3 +194,52 @@ test('cursor from one filter set is rejected under another', async () => {
   assert.equal(page2.status, 200);
   assert.equal(page2.json.items.length, 1);
 });
+
+test('seller_type mirrors full detail basis: storefront, volume, licence', async () => {
+  const db = makeDb();
+  const user = (id, profile = '{}') => db.prepare(
+    'INSERT INTO users (id,country_code,display_name,email,phone_e164,role,profile_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+  ).run(id, 'EG', id, `${id}@eg.test`, `+2010${String([...id].reduce((a,c)=>a+c.charCodeAt(0),0)).padStart(7,'0')}`, 'user', profile, NOW, NOW);
+  // Configured storefront (name + description), no declared type.
+  user('u-store');
+  db.prepare(
+    'INSERT INTO user_storefronts (user_id,country_code,store_name,store_slug,store_description,business_hours_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+  ).run('u-store', 'EG', 'متجر النور', 'noor', 'بيع وشراء', '{}', NOW, NOW);
+  seed(db, 'l-store', { seller: 'u-store' });
+  // Name-only storefront is NOT configured: stays individual.
+  user('u-nameonly');
+  db.prepare(
+    'INSERT INTO user_storefronts (user_id,country_code,store_name,store_slug,store_description,business_hours_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+  ).run('u-nameonly', 'EG', 'اسم بس', 'nameonly', '', '{"sat":{"open":""}}', NOW, NOW);
+  seed(db, 'l-nameonly', { seller: 'u-nameonly' });
+  // Business-hours-only configured storefront counts.
+  user('u-hours');
+  db.prepare(
+    'INSERT INTO user_storefronts (user_id,country_code,store_name,store_slug,store_description,business_hours_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+  ).run('u-hours', 'EG', 'محل الساعات', 'hours', '', '{"sat":{"open":"09:00"}}', NOW, NOW);
+  seed(db, 'l-hours', { seller: 'u-hours' });
+  // Active volume >= 10 (detail threshold), nothing declared.
+  user('u-volume');
+  for (let i = 0; i < 10; i++) seed(db, `l-vol-${i}`, { seller: 'u-volume' });
+  // Declared licence and Arabic declared value and profile type key.
+  seed(db, 'l-licence', { attrs: { agent_license: 'LIC-1' } });
+  seed(db, 'l-arabic', { attrs: { seller_type: 'تاجر' } });
+  user('u-profiletype', '{"type":"showroom"}');
+  seed(db, 'l-profiletype', { seller: 'u-profiletype' });
+  // Seeker with a company name is a job seeker, not a trader.
+  seed(db, 'l-seeker', { attrs: { post_type: 'seeker', company_name: 'شركة' } });
+  seed(db, 'l-plain2');
+  const trader = await browse(db, '/api/listings?country=EG&seller_type=trader&limit=50');
+  const traderIds = ids(trader.json);
+  for (const id of ['l-store', 'l-hours', 'l-licence', 'l-arabic',
+    'l-profiletype', 'l-vol-0', 'l-vol-9']) {
+    assert.ok(traderIds.includes(id), `trader includes ${id}`);
+  }
+  for (const id of ['l-nameonly', 'l-seeker', 'l-plain2']) {
+    assert.ok(!traderIds.includes(id), `trader excludes ${id}`);
+  }
+  const individual = await browse(
+    db, '/api/listings?country=EG&seller_type=individual&limit=50');
+  assert.deepEqual(ids(individual.json),
+    ['l-nameonly', 'l-plain2', 'l-seeker']);
+});

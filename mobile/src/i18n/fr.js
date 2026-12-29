@@ -2444,4 +2444,7 @@ module.exports = {
     "مخفي": "Masqué",
     "مباع": "Vendu",
     "حذف الإعلان": "Supprimer l'annonce",
+    "الحد الأدنى لتقييم البائع": "Note minimale du vendeur",
+    "أي تقييم": "Toute note",
+    "تقييم البائع": "Note du vendeur",
 };

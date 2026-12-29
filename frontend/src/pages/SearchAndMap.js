@@ -139,6 +139,9 @@ export function SearchPage() {
     const [hasRealPrice, setHasRealPrice] = useState(searchParams.get("has_real_price") === "true");
     const [photoOnly, setPhotoOnly] = useState(searchParams.get("photo_only") === "true");
     const [hasVideo, setHasVideo] = useState(searchParams.get("has_video") === "true");
+    // Backend min_rating (avg visible seller stars, 1..5) shipped
+    // with the trust filters but had no UI on either client.
+    const [minRating, setMinRating] = useState(["3","3.5","4","4.5"].includes(searchParams.get("min_rating")) ? searchParams.get("min_rating") : "");
     const [userLoc, setUserLoc] = useState(null);
     const [recentSearches, setRecentSearches] = useState([]);
     const recentKey = `hp_recent_searches_${safeCountry(country) || "XX"}`;
@@ -153,6 +156,7 @@ export function SearchPage() {
     const safeSubcategoryKey = safeKey(subcategoryKey);
     const safeSellerType = ["individual","trader"].includes(sellerType) ? sellerType : "";
     const safeMinTrust = ["contact_verified","established","trusted"].includes(minTrust) ? minTrust : "";
+    const safeMinRating = ["3","3.5","4","4.5"].includes(minRating) ? minRating : "";
     const safeCfFilters = safeCfObject(cfFilters);
     const safeLocationFilter = cleanSelection(locationFilter);
     const safeRecentSearches = cleanRecent(recentSearches);
@@ -180,7 +184,8 @@ export function SearchPage() {
         setDays(""); setMinPrice(""); setMaxPrice(""); setCategoryKey("");
         setSubcategoryKey(""); setCfFilters({}); setSellerType("");
         setVerifiedOnly(false); setMinTrust(""); setHasRealPrice(false);
-        setPhotoOnly(false); setLocationFilter({});
+        setPhotoOnly(false); setHasVideo(false); setMinRating("");
+        setLocationFilter({});
     };
 
     // Preselect from ?location_id= (canonical) or legacy ?city= name.
@@ -246,6 +251,7 @@ export function SearchPage() {
                 if (hasRealPrice === true) params.has_real_price = true;
                 if (photoOnly === true) params.photo_only = true;
                 if (hasVideo === true) params.has_video = true;
+                if (safeMinRating) params.min_rating = safeMinRating;
                 // Canonical location filter by ID; the server expands to
                 // descendants and dual-reads legacy name-only listings.
                 const leaf = selectionLeaf(safeLocationFilter);
@@ -282,7 +288,7 @@ export function SearchPage() {
             } catch (_) { /* ignore — search aborted or transient network */ } finally { setLoading(false); }
         }, 300);
         return () => { clearTimeout(timer); ctrl.abort(); };
-    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters, sellerType, verifiedOnly, minTrust, hasRealPrice, photoOnly, hasVideo]);
+    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters, sellerType, verifiedOnly, minTrust, hasRealPrice, photoOnly, hasVideo, minRating]);
 
     const loadMoreResults = async () => {
         if (safeLoading || safeLoadingMore || !safeHasMore || loadMoreInflightRef.current) return;
@@ -300,6 +306,7 @@ export function SearchPage() {
         if (rawBase.has_real_price === true) base.has_real_price = true;
         if (rawBase.photo_only === true) base.photo_only = true;
         if (rawBase.has_video === true) base.has_video = true;
+        if (["3","3.5","4","4.5"].includes(String(rawBase.min_rating))) base.min_rating = String(rawBase.min_rating);
         if (safeId(rawBase.location_id)) base.location_id = safeId(rawBase.location_id);
         if (safeLat(rawBase.lat) != null && safeLng(rawBase.lng) != null) { base.lat = safeLat(rawBase.lat); base.lng = safeLng(rawBase.lng); }
         for (const k of Object.keys(rawBase)) { if (k.startsWith("cf_") && safeKey(k)) { const v = rawBase[k]; if (typeof v === "string" && safeStr(v, 200)) base[k] = safeStr(v, 200); else if (typeof v === "number" && Number.isFinite(v)) base[k] = v; else if (typeof v === "boolean") base[k] = v; } }
@@ -499,6 +506,16 @@ export function SearchPage() {
                                         <option value="trusted">{tr("بائع موثوق")}</option>
                                     </select>
                                 </label>
+                                <label className="text-[11px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
+                                    <span className="block">{tr("الحد الأدنى لتقييم البائع")}</span>
+                                    <select data-testid="filter-min-rating" value={safeMinRating} onChange={(e) => setMinRating(["3","3.5","4","4.5"].includes(e.target.value) ? e.target.value : "")} className="w-full bg-[var(--surface)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-arabic">
+                                        <option value="">{tr("أي تقييم")}</option>
+                                        <option value="3">3+</option>
+                                        <option value="3.5">3.5+</option>
+                                        <option value="4">4+</option>
+                                        <option value="4.5">4.5+</option>
+                                    </select>
+                                </label>
                             </div>
                             <div className="flex flex-wrap gap-2">
                                 {[
@@ -571,7 +588,7 @@ export function SearchPage() {
                     <p className="text-[var(--text-muted)] font-arabic-body">{t("no_results")}</p>
                     <p className="mt-2 text-sm text-[var(--text-muted)] font-arabic-body">{tr("جرّب توسيع البحث أو فعّل تنبيهًا ليصلك جديد الإعلانات المطابقة")}</p>
                     <div className="mt-5 flex flex-wrap justify-center gap-2">
-                        {zeroResultRecovery({ query: safeQ, filters: { days: safeDaysValue, minPrice: safeMinPrice, maxPrice: safeMaxPrice, categoryKey: safeCategoryKey, subcategoryKey: safeSubcategoryKey, sellerType: safeSellerType, verifiedOnly: verifiedOnly === true, minTrust: safeMinTrust, hasRealPrice: hasRealPrice === true, photoOnly: photoOnly === true, locationFilter: safeLocationFilter, cfFilters: safeCfFilters } }).map((action) => {
+                        {zeroResultRecovery({ query: safeQ, filters: { days: safeDaysValue, minPrice: safeMinPrice, maxPrice: safeMaxPrice, categoryKey: safeCategoryKey, subcategoryKey: safeSubcategoryKey, sellerType: safeSellerType, verifiedOnly: verifiedOnly === true, minTrust: safeMinTrust, hasRealPrice: hasRealPrice === true, photoOnly: photoOnly === true, hasVideo: hasVideo === true, minRating: safeMinRating, locationFilter: safeLocationFilter, cfFilters: safeCfFilters } }).map((action) => {
                             const cls = "min-h-11 inline-flex items-center px-4 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-sm font-arabic font-bold text-[var(--text)] hover:bg-[var(--primary)]/15";
                             if (action.id === "clear_filters") return <button key={action.id} type="button" data-testid="recovery-clear-filters" onClick={clearAllFilters} className={cls}>{tr("مسح كل الفلاتر")}</button>;
                             if (action.id === "broaden") return <button key={action.id} type="button" data-testid="recovery-broaden" onClick={() => { setQ(action.query); setSearchParams({ q: action.query }); }} className={cls}>{tr("وسّع البحث")}: {action.query}</button>;

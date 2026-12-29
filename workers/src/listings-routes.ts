@@ -978,21 +978,46 @@ async function browseListings(
     binds.push(country, minRating);
   }
   if (sellerTypeRaw !== '') {
-    // Declared-trader basis only (attrs + account profile), the same
-    // signals detail classification starts from; storefront/volume
-    // basis is not SQL-expressible here and stays a documented gap.
+    // Full sellerTypeBasis mirror (listings.mjs, the detail-page
+    // classification): declared + declared_licence + account +
+    // configured storefront + active-volume >= 10. Filter and badge
+    // must never disagree about who is a trader. Binds in textual
+    // order: storefront country, volume country, volume now.
+    const declaredValues =
+      "('dealer','trader','business','store','showroom','company'," +
+      "'\u0645\u0639\u0631\u0636','\u062a\u0627\u062c\u0631')";
+    const attr = (key: string) =>
+      `LOWER(TRIM(COALESCE(json_extract(l.attrs_json, '$.${key}'), '')))`;
+    const profile = (key: string) =>
+      `LOWER(TRIM(COALESCE(json_extract(u.profile_json, '$.${key}'), '')))`;
     const traderExpr =
-      "(LOWER(COALESCE(json_extract(l.attrs_json, '$.seller_type'), ''))" +
-      " IN ('dealer','trader','business','store','showroom','company')" +
-      " OR LOWER(COALESCE(json_extract(l.attrs_json, '$.listed_by'), ''))" +
-      " IN ('agent','developer')" +
-      " OR COALESCE(json_extract(l.attrs_json, '$.company_name'), '') <> ''" +
-      " OR LOWER(COALESCE(json_extract(u.profile_json, '$.account_type'), ''))" +
-      " IN ('dealer','trader','business','store','showroom','company')" +
-      " OR LOWER(COALESCE(json_extract(u.profile_json, '$.seller_type'), ''))" +
-      " IN ('dealer','trader','business','store','showroom','company'))";
+      `(${attr('seller_type')} IN ${declaredValues}` +
+      ` OR ${attr('listed_by')} IN ('agent','developer')` +
+      ` OR (${attr('post_type')} <> 'seeker' AND (` +
+      `${attr('employer_type')} IN` +
+      " ('company','recruitment_agency','government','startup')" +
+      ` OR ${attr('company_name')} <> ''))` +
+      ` OR ${attr('agent_license')} <> ''` +
+      ` OR ${attr('trakheesi_permit')} <> ''` +
+      ` OR ${profile('account_type')} IN ${declaredValues}` +
+      ` OR ${profile('seller_type')} IN ${declaredValues}` +
+      ` OR ${profile('type')} IN ${declaredValues}` +
+      ' OR EXISTS (SELECT 1 FROM user_storefronts us' +
+      ' WHERE us.user_id = l.seller_id AND us.country_code = ?' +
+      " AND TRIM(us.store_name) <> '' AND (" +
+      " TRIM(us.store_description) <> ''" +
+      " OR TRIM(COALESCE(us.store_logo, '')) <> ''" +
+      " OR TRIM(COALESCE(us.store_cover, '')) <> ''" +
+      ' OR EXISTS (SELECT 1 FROM json_tree(us.business_hours_json) jt' +
+      " WHERE jt.type IN ('text','integer','real')" +
+      " AND TRIM(CAST(jt.value AS TEXT)) NOT IN ('', '0'))))" +
+      ' OR (SELECT COUNT(*) FROM listings lv' +
+      ' WHERE lv.seller_id = l.seller_id AND lv.country_code = ?' +
+      " AND lv.status = 'active' AND lv.deleted_at IS NULL" +
+      ' AND (lv.expires_at IS NULL OR lv.expires_at > ?)) >= 10)';
     sql += sellerTypeRaw === 'trader'
       ? ` AND ${traderExpr}` : ` AND NOT ${traderExpr}`;
+    binds.push(country, country, now);
   }
   for (const f of cfFilters) {
     const expr = `json_extract(l.attrs_json, '$.${f.key}')`;
