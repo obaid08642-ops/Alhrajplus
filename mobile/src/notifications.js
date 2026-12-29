@@ -259,6 +259,12 @@ export function routeFromUrl(rawUrl) {
 
 const _handledResponses = new Map();
 function handleNotificationResponse(response) {
+    // Opening the app from a notification clears the iOS badge;
+    // nothing else ever reset it, so the count only grew.
+    try {
+        const bp = Notifications.setBadgeCountAsync?.(0);
+        if (bp && typeof bp.catch === "function") bp.catch(() => {});
+    } catch (_) { /* badge unsupported: routing still works */ }
     try {
         const request = safeField(safeField(response, "notification"), "request");
         const data = safeField(safeField(request, "content"), "data") || {};
@@ -327,6 +333,30 @@ function attachListenersOnce() {
             }
         } catch (_) { /* banner remains the fallback */ }
     });
+    // Push-token rotation: APNs/FCM can rotate the device token
+    // while the app lives; without this the backend keeps pushing
+    // to the dead token until the next cold launch re-registers.
+    // Only re-bind when a previous registration exists (a signed-in
+    // session registered this device) so a rotation during/after
+    // logout never re-binds the device to a signed-out account;
+    // the next login's registerForNotifications covers that case.
+    try {
+        Notifications.addPushTokenListener?.(async (tokenResp) => {
+            try {
+                const rotated = tokenResp?.data;
+                if (!validPushToken(rotated)) return;
+                const gen = pushGeneration;
+                const current = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
+                if (!current || current === rotated) return;
+                if (gen !== pushGeneration) return; // logout raced us
+                await AsyncStorage.setItem(PUSH_TOKEN_KEY, rotated);
+                await api.post("/push/register", {
+                    expo_token: rotated,
+                    platform: Platform.OS,
+                });
+            } catch (_) { /* next launch re-registers */ }
+        });
+    } catch (_) { /* older runtime: launch registration still works */ }
     _listenersAttached = true;
     // Cold start — app opened from a notification
     try {
