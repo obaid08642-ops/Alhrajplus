@@ -229,7 +229,12 @@
                 api_host: "https://us.i.posthog.com",
                 person_profiles: "identified_only", // or 'always' to create profiles for anonymous users as well,
                 session_recording: {
-                    recordCrossOriginIframes: true,
+                    // Never record cross-origin iframes (admin ad
+                    // embeds) and always mask typed input (chat,
+                    // auth, OTP) in replays — explicit, not left
+                    // to a vendor default that can change.
+                    recordCrossOriginIframes: false,
+                    maskAllInputs: true,
                     capturePerformance: false,
                 },
             });
