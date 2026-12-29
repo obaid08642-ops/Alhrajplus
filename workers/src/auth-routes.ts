@@ -238,6 +238,43 @@ async function ipHash(request: Request, env: Env): Promise<string | null> {
   return sha256Hex('ip:' + (env.SESSION_SIGNING_KEY ?? '') + ':' + ip);
 }
 
+// Telegram nonce binding uses the network prefix, not the exact address:
+// carrier CGNAT pools and IPv6 temporary addresses rotate the host part
+// between the start tap and the status poll on the same device/network,
+// and exact-IP binding turned that into a terminal invalid_nonce
+// (reproduced live 2026-12-29: start 200, immediate status 400 on every
+// attempt from a rotating-egress network). IPv6 /64 + IPv4 /24 keeps a
+// leaked nonce unclaimable from a different network while surviving
+// host-part rotation. OTP/session ip_hash stays exact-address above.
+function ipPrefix(ip: string): string {
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/.exec(ip);
+  if (v4 && v4.slice(1).every((o) => Number(o) <= 255)) {
+    return `v4:${v4[1]}.${v4[2]}.${v4[3]}.0/24`;
+  }
+  if (ip.includes(':')) {
+    const [head, tail] = ip.toLowerCase().split('::');
+    const headParts = head ? head.split(':') : [];
+    const tailParts = tail ? tail.split(':') : [];
+    if (headParts.length + tailParts.length <= 8 &&
+        [...headParts, ...tailParts].every((g) => /^[0-9a-f]{1,4}$/.test(g))) {
+      const groups = [...headParts,
+        ...Array(8 - headParts.length - tailParts.length).fill('0'),
+        ...tailParts].map((g) => parseInt(g, 16).toString(16));
+      return `v6:${groups.slice(0, 4).join(':')}::/64`;
+    }
+  }
+  return `raw:${ip}`;
+}
+
+async function telegramIpHash(
+  request: Request, env: Env,
+): Promise<string | null> {
+  const ip = request.headers.get('cf-connecting-ip') ?? undefined;
+  if (!ip) return null;
+  return sha256Hex(
+    'tg-ip:' + (env.SESSION_SIGNING_KEY ?? '') + ':' + ipPrefix(ip));
+}
+
 function providerConfigured(channel: OtpChannel, env: Env): boolean {
   // Config values are interpolated into an Authorization header / a URL
   // path; whitespace, control characters or path/query separators in them
@@ -915,7 +952,7 @@ export async function handleTelegramLoginStart(
       return notConfigured('telegram');
     }
     const nowMs = Date.now();
-    const hashedIp = await ipHash(request, env);
+    const hashedIp = await telegramIpHash(request, env);
     if (hashedIp) {
       const recent: unknown = await env.DB.prepare(
         'SELECT COUNT(*) AS n FROM telegram_login_nonces WHERE ip_hash = ? AND created_at > ?',
@@ -981,7 +1018,7 @@ export async function handleTelegramLoginStatus(
     if ((nonceRow.expires_at as number) <= nowMs) {
       return errorJson(410, 'nonce_expired', 'nonce_expired');
     }
-    const hashedIp = await ipHash(request, env);
+    const hashedIp = await telegramIpHash(request, env);
     if (typeof nonceRow.ip_hash === 'string' && hashedIp &&
         nonceRow.ip_hash !== hashedIp) {
       return errorJson(400, 'invalid_nonce', 'invalid_nonce');

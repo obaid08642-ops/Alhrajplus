@@ -137,6 +137,39 @@ test('telegram one-tap: start -> webhook approve -> status issues session once',
   } finally { restore(); }
 });
 
+test('telegram nonce survives host-part IP rotation, not a new network', async () => {
+  const restore = stubTelegramFetch();
+  try {
+    const db = makeDb();
+    const env = envFor(db);
+    // IPv4: same /24, different host (CGNAT pool rotation) still polls.
+    const started = await (await handleTelegramLoginStart(
+      post('/api/auth/telegram/start', { country: 'EG' },
+        { 'cf-connecting-ip': '203.0.113.7' }), env)).json();
+    const rotated = await handleTelegramLoginStatus(
+      post('/api/auth/telegram/status', { nonce: started.nonce },
+        { 'cf-connecting-ip': '203.0.113.200' }), env);
+    assert.equal(rotated.status, 200);
+    assert.deepEqual(await rotated.json(), { ok: true, status: 'pending' });
+    const otherNet = await handleTelegramLoginStatus(
+      post('/api/auth/telegram/status', { nonce: started.nonce },
+        { 'cf-connecting-ip': '203.0.114.7' }), env);
+    assert.equal(otherNet.status, 400);
+    // IPv6: same /64, rotated temporary address still polls.
+    const started6 = await (await handleTelegramLoginStart(
+      post('/api/auth/telegram/start', { country: 'EG' },
+        { 'cf-connecting-ip': '2001:db8:1:2:aaaa::1' }), env)).json();
+    const rotated6 = await handleTelegramLoginStatus(
+      post('/api/auth/telegram/status', { nonce: started6.nonce },
+        { 'cf-connecting-ip': '2001:db8:1:2:bbbb::99' }), env);
+    assert.equal(rotated6.status, 200);
+    const otherNet6 = await handleTelegramLoginStatus(
+      post('/api/auth/telegram/status', { nonce: started6.nonce },
+        { 'cf-connecting-ip': '2001:db8:1:3:aaaa::1' }), env);
+    assert.equal(otherNet6.status, 400);
+  } finally { restore(); }
+});
+
 test('telegram webhook without secret approves nothing', async () => {
   const restore = stubTelegramFetch();
   try {
