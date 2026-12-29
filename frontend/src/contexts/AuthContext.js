@@ -279,11 +279,19 @@ export function AuthProvider({ children }) {
             ? country : "EG";
         const { data } = await api.post("/auth/telegram/start", { country: cc });
         const nonce = safeGet(data, "nonce");
+        // Poll token: the split secret that binds this browser to the
+        // flow (the nonce itself travels through Telegram). Held in
+        // memory for this loop only, never persisted; the server also
+        // sets it as an HttpOnly cookie, so a missing field still polls.
+        const pollToken = safeGet(data, "poll_token");
         const botUrl = safeGet(data, "bot_url");
         let parsedBot = null;
         try { parsedBot = new URL(botUrl); } catch (_) { parsedBot = null; }
         if (!isRecord(data) || typeof nonce !== "string"
             || !/^[A-Za-z0-9_-]{32,64}$/.test(nonce)
+            || (pollToken !== undefined
+                && (typeof pollToken !== "string"
+                    || !/^[A-Za-z0-9_-]{32,64}$/.test(pollToken)))
             || !parsedBot || parsedBot.protocol !== "https:"
             || parsedBot.hostname !== "t.me" || parsedBot.username
             || parsedBot.password) {
@@ -298,7 +306,9 @@ export function AuthProvider({ children }) {
             let statusData = null;
             try {
                 const res = await api.post("/auth/telegram/status",
-                    { nonce, platform: "web" });
+                    pollToken
+                        ? { nonce, poll_token: pollToken, platform: "web" }
+                        : { nonce, platform: "web" });
                 statusData = safeGet(res, "data");
             } catch (e) {
                 const code = safeGet(safeGet(e, "response"), "status");

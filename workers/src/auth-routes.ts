@@ -16,6 +16,7 @@ import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson } from './http.ts';
 import { mfaGateResponse } from './mfa-gate.ts';
 import { resolveTelegramBotIdentity, normalizeTelegramBotUsername } from './telegram-username.mjs';
+import { cookieValue, sameSiteHosts } from './auth-cookies.mjs';
 import {
   OTP_CHANNELS,
   OTP_TTL_MS,
@@ -47,6 +48,7 @@ interface OtpBody {
   purpose?: unknown;
   platform?: unknown;
   nonce?: unknown;
+  poll_token?: unknown;
 }
 
 interface ChallengeDbRow {
@@ -238,14 +240,15 @@ async function ipHash(request: Request, env: Env): Promise<string | null> {
   return sha256Hex('ip:' + (env.SESSION_SIGNING_KEY ?? '') + ':' + ip);
 }
 
-// Telegram nonce binding uses the network prefix, not the exact address:
-// carrier CGNAT pools and IPv6 temporary addresses rotate the host part
-// between the start tap and the status poll on the same device/network,
-// and exact-IP binding turned that into a terminal invalid_nonce
-// (reproduced live 2026-12-29: start 200, immediate status 400 on every
-// attempt from a rotating-egress network). IPv6 /64 + IPv4 /24 keeps a
-// leaked nonce unclaimable from a different network while surviving
-// host-part rotation. OTP/session ip_hash stays exact-address above.
+// Telegram start rate-limiting buckets by network prefix, not the exact
+// address (carrier CGNAT pools and IPv6 temporary addresses rotate the
+// host part). The prefix is ONLY an abuse bucket: it must never bind the
+// nonce. Prefix binding (the #655 fix for exact-IP binding) still failed
+// live 2026-12-29 from a rotating-egress network whose successive
+// requests left from different prefixes entirely (start 200, immediate
+// status 400 invalid_nonce 6/6), while a stable-IP user was unaffected.
+// Nonce claim binding is the poll token below, not the network.
+// OTP/session ip_hash stays exact-address above.
 function ipPrefix(ip: string): string {
   const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/.exec(ip);
   if (v4 && v4.slice(1).every((o) => Number(o) <= 255)) {
@@ -916,14 +919,81 @@ async function completeIdentityLogin(args: {
 // single-use nonce (only its SHA-256 is stored, 5-minute expiry) and
 // returns the t.me deep link carrying it as the /start parameter; the
 // webhook below approves the nonce with the sender's chat id; the
-// client polls POST /api/auth/telegram/status with the nonce and, once
-// approved, the nonce is consumed atomically and the exact same
-// identity-login completion as OTP verify issues the session. The
-// nonce is a bearer secret: it is IP-bound when Cloudflare supplies
-// the client IP on both calls, and a consumed/expired/unknown nonce
-// is one generic answer.
+// client polls POST /api/auth/telegram/status and, once approved, the
+// nonce is consumed atomically and the exact same identity-login
+// completion as OTP verify issues the session.
+//
+// Split-secret binding (2026-12-29, replaces IP/prefix binding): the
+// nonce alone is NOT claimable, because it travels through Telegram
+// (deep link, /start chat history) where the initiating client cannot
+// keep it private. Start therefore also issues a poll token --
+// HMAC-SHA256(signing key, domain-separated nonce hash), unforgeable
+// from the nonce alone -- returned only to the initiating client, in
+// the JSON body (native/checker clients) and as an HttpOnly cookie
+// scoped to this path (browsers; also keeps pre-fix web bundles, which
+// send cookies via withCredentials but no poll_token, working). Status
+// requires the poll token (body or cookie, constant-time compare) and
+// never consults the client IP, so CGNAT/VPN/rotating egress between
+// start and poll cannot break sign-in. A consumed/expired/unknown
+// nonce or a missing/wrong poll token is one generic invalid_nonce.
+// No schema change: the token is derived, nothing new is stored.
 const TELEGRAM_LOGIN_TTL_MS = 5 * 60 * 1000;
 const TELEGRAM_NONCE_RE = /^[A-Za-z0-9_-]{32,64}$/;
+const TELEGRAM_POLL_COOKIE = 'hp_tg_poll';
+
+async function telegramPollToken(
+  nonceHash: string, signingKey: string,
+): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(signingKey),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign(
+    'HMAC', key,
+    new TextEncoder().encode('shaary:telegram-poll:v1:' + nonceHash)));
+  let bin = '';
+  for (const b of sig) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+// Poll proof presented by the status caller: explicit body token, else
+// the HttpOnly cookie start set. Exactly-one-cookie parsing is
+// cookieValue's (duplicates are a planting signal, never first-wins).
+function presentedPollToken(request: Request, body: OtpBody): string | null {
+  if (typeof body.poll_token === 'string' &&
+      TELEGRAM_NONCE_RE.test(body.poll_token)) {
+    return body.poll_token;
+  }
+  if (body.poll_token !== undefined) return null; // malformed, no fallback
+  return cookieValue(request.headers.get('cookie'), TELEGRAM_POLL_COOKIE);
+}
+
+function telegramPollCookie(request: Request, pollToken: string): string {
+  let secure = false;
+  let crossSite = false;
+  try {
+    const url = new URL(request.url);
+    secure = url.protocol === 'https:';
+    const origin = request.headers.get('origin');
+    crossSite = !!origin &&
+      !sameSiteHosts(new URL(origin).hostname.toLowerCase(),
+        url.hostname.toLowerCase());
+  } catch { /* keep Lax, non-secure dev defaults */ }
+  // SameSite=None only honoured with Secure (mirrors auth-cookies.mjs).
+  const sameSite = crossSite && secure ? 'None' : 'Lax';
+  return TELEGRAM_POLL_COOKIE + '=' + pollToken +
+    '; Path=/api/auth/telegram; Max-Age=' +
+    Math.round(TELEGRAM_LOGIN_TTL_MS / 1000) +
+    '; HttpOnly; SameSite=' + sameSite + (secure ? '; Secure' : '');
+}
 
 function telegramNonce(): string {
   const bytes = new Uint8Array(32);
@@ -964,19 +1034,31 @@ export async function handleTelegramLoginStart(
       }
     }
     const nonce = telegramNonce();
+    const nonceHash = await sha256Hex(nonce);
     const inserted = metaChanges(await env.DB.prepare(
       'INSERT INTO telegram_login_nonces ' +
       '(id, nonce_hash, country_code, chat_id, status, ip_hash, expires_at, approved_at, consumed_at, created_at) ' +
       "VALUES (?, ?, ?, NULL, 'pending', ?, ?, NULL, NULL, ?)",
-    ).bind(crypto.randomUUID(), await sha256Hex(nonce), country, hashedIp,
+    ).bind(crypto.randomUUID(), nonceHash, country, hashedIp,
       nowMs + TELEGRAM_LOGIN_TTL_MS, nowMs).run());
     if (inserted !== 1) return internalError();
-    return jsonNoStore({
+    const pollToken = await telegramPollToken(
+      nonceHash, env.SESSION_SIGNING_KEY as string);
+    // Manual Response: the json helpers rightly refuse caller set-cookie.
+    return new Response(JSON.stringify({
       ok: true,
       nonce,
+      poll_token: pollToken,
       bot_url: 'https://t.me/' + username + '?start=' + nonce,
       telegram_bot_username: username,
       expires_in_seconds: Math.round(TELEGRAM_LOGIN_TTL_MS / 1000),
+    }), {
+      status: 200,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+        'set-cookie': telegramPollCookie(request, pollToken),
+      },
     });
   } catch {
     return internalError();
@@ -1001,27 +1083,32 @@ export async function handleTelegramLoginStatus(
     }
     const db = env.DB;
     const nowMs = Date.now();
+    const nonceHash = await sha256Hex(body.nonce);
     const row: unknown = await db.prepare(
-      'SELECT id, country_code, chat_id, status, ip_hash, expires_at ' +
+      'SELECT id, country_code, chat_id, status, expires_at ' +
       'FROM telegram_login_nonces WHERE nonce_hash = ?',
-    ).bind(await sha256Hex(body.nonce)).first();
+    ).bind(nonceHash).first();
     const sane = isRow(row) && cleanId(row.id) &&
       parseSupportedCountry(row.country_code) === row.country_code &&
       (row.status === 'pending' || row.status === 'approved') &&
       cleanInt(row.expires_at, 1, nowMs + TELEGRAM_LOGIN_TTL_MS + 60000) &&
       (row.chat_id === null ||
-        (typeof row.chat_id === 'string' && /^-?\d{1,20}$/.test(row.chat_id))) &&
-      (row.ip_hash === null ||
-        (typeof row.ip_hash === 'string' && row.ip_hash.length <= 128));
+        (typeof row.chat_id === 'string' && /^-?\d{1,20}$/.test(row.chat_id)));
     if (!sane) return errorJson(400, 'invalid_nonce', 'invalid_nonce');
     const nonceRow = row as Record<string, unknown>;
+    // Claim binding: only the client that started this flow holds the
+    // poll token. Checked before expiry/status so a nonce-only holder
+    // (e.g. someone who saw the Telegram /start message) learns nothing
+    // and can claim nothing, from any network. The client IP is never
+    // consulted here -- rotating egress must not break the poll.
+    const presented = presentedPollToken(request, body);
+    const expected = await telegramPollToken(
+      nonceHash, env.SESSION_SIGNING_KEY as string);
+    if (!presented || !constantTimeEqual(presented, expected)) {
+      return errorJson(400, 'invalid_nonce', 'invalid_nonce');
+    }
     if ((nonceRow.expires_at as number) <= nowMs) {
       return errorJson(410, 'nonce_expired', 'nonce_expired');
-    }
-    const hashedIp = await telegramIpHash(request, env);
-    if (typeof nonceRow.ip_hash === 'string' && hashedIp &&
-        nonceRow.ip_hash !== hashedIp) {
-      return errorJson(400, 'invalid_nonce', 'invalid_nonce');
     }
     if (nonceRow.status !== 'approved' || typeof nonceRow.chat_id !== 'string') {
       return jsonNoStore({ ok: true, status: 'pending' });
