@@ -56,8 +56,7 @@ const normUserDetails=(d)=>{
         },
         stats:{
             listings_total:safeNum(st.listings_total),offers_sent:safeNum(st.offers_sent),
-            offers_received:safeNum(st.offers_received),referrals_qualified:safeNum(st.referrals_qualified),
-            referrals_count:safeNum(st.referrals_count),referral_points:safeNum(st.referral_points),
+            offers_received:safeNum(st.offers_received),
             sessions_total:safeNum(st.sessions_total),reports_against:safeNum(st.reports_against),
             last_message_at:safeDate(st.last_message_at),
         },
@@ -417,8 +416,6 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                             <Stat label={tr("الإعلانات")} value={data.stats?.listings_total || 0} />
                             <Stat label={tr("العروض المرسلة/المستلمة")} value={`${data.stats?.offers_sent || 0}/${data.stats?.offers_received || 0}`} />
-                            <Stat label={tr("الإحالات المؤهلة")} value={`${data.stats?.referrals_qualified || 0}/${data.stats?.referrals_count || 0}`} />
-                            <Stat label={tr("نقاط الإحالة")} value={data.stats?.referral_points || 0} />
                             <Stat label={tr("الجلسات")} value={data.stats?.sessions_total || 0} />
                             <Stat label={tr("بلاغات ضدّه")} value={data.stats?.reports_against || 0} />
                             <Stat label={tr("آخر رسالة")} value={(data.stats?.last_message_at || "—").slice(0, 10)} />

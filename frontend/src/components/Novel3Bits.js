@@ -9,7 +9,7 @@ import MyListingPicker from "@/components/MyListingPicker";
 // possession renewal, smart season, chat guardian (10s hold),
 // no-fee jobs, agreement summary, waitlist, dialect learning,
 // intent inbox, car timeline, deal stories, unit groups,
-// quality missions, follower offers, why-we-warn, translation.
+// follower offers, why-we-warn, translation.
 // No payments/escrow/shipping anywhere — meet in public.
 
 const btn = "px-3 py-1.5 rounded-full text-xs font-arabic font-bold border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] min-h-[48px] disabled:opacity-50";
@@ -58,23 +58,6 @@ function normRenewals(data) {
         if (!id || seen.has(id)) continue;
         seen.add(id);
         out.push({ listing_id: id, title: safeText(r.title, 200) });
-        if (out.length >= 50) break;
-    }
-    return out;
-}
-function normMissions(data) {
-    const seen = new Set(); const out = [];
-    for (const m of rowsOf(data)) {
-        if (!isRecord(m)) continue;
-        const key = safeText(m.key, 64);
-        if (!/^[A-Za-z0-9_-]{1,64}$/.test(key) || seen.has(key)) continue;
-        seen.add(key);
-        const int = (v) => Math.floor(safeNum(v, 0, 10000) ?? 0);
-        out.push({ key, label_ar: safeText(m.label_ar, 200),
-            coins: safeNum(m.coins, 0, 1000000) ?? 0,
-            done_this_week: int(m.done_this_week),
-            weekly_cap: int(m.weekly_cap),
-            available: m.available === true });
         if (out.length >= 50) break;
     }
     return out;
@@ -135,7 +118,6 @@ export function Novel3Hub({ user, countryCode }) {
     const [listingId, setListingId] = useState("");
     const [out, setOut] = useState(null);
     const [season, setSeason] = useState(null);
-    const [missions, setMissions] = useState([]);
     const [renewals, setRenewals] = useState([]);
     const [guardText, setGuardText] = useState("");
     const [guard, setGuard] = useState(null);
@@ -148,7 +130,6 @@ export function Novel3Hub({ user, countryCode }) {
     const [hours, setHours] = useState("24");
     const [km, setKm] = useState("");
     const [dealId, setDealId] = useState("");
-    const [evidence, setEvidence] = useState("");
     const [waitId, setWaitId] = useState("");
 
     const loadSeq = useRef(0);
@@ -156,14 +137,11 @@ export function Novel3Hub({ user, countryCode }) {
     const guardRef = useRef(false);
     const load = useCallback(() => {
         const seq = ++loadSeq.current;
-        setSeason(null); setMissions([]); setRenewals([]);
+        setSeason(null); setRenewals([]);
         if (!isRecord(user)) return;
         const fresh = () => loadSeq.current === seq;
         api.get("/market/season")
             .then(({ data }) => { if (fresh()) setSeason(normSeason(data)); })
-            .catch(() => {});
-        api.get("/missions")
-            .then(({ data }) => { if (fresh()) setMissions(normMissions(data)); })
             .catch(() => {});
         api.get("/users/me/possession-renewals")
             .then(({ data }) => { if (fresh()) setRenewals(normRenewals(data)); })
@@ -496,26 +474,6 @@ export function Novel3Hub({ user, countryCode }) {
                         {tr("نشر قصة الصفقة")}
                     </button>
                 </div>
-            </section>
-
-            <section className={card}>
-                <h3 className={titleCls}>{tr("مهام جودة بالكوينز")}</h3>
-                <input aria-label={tr("معرّف الدليل")} className={field}
-                    value={evidence} onChange={(e) => setEvidence(clip(e.target.value, 128))}
-                    placeholder={tr("معرّف الدليل")} />
-                {missions.map((m) => (
-                    <p key={m.key} className="text-sm text-[var(--text)]">
-                        {tr(m.label_ar)} · {m.coins} ·{" "}
-                        {m.done_this_week}/{m.weekly_cap}{" "}
-                        <button type="button" className={btn}
-                            disabled={!evidence.trim() || !m.available}
-                            onClick={() => show("mission-claim", () => api.post(
-                                `/missions/${encodeURIComponent(m.key)}/claim`,
-                                { evidence_ref: evidence.trim() }))}>
-                            {tr("مطالبة بالكوينز")}
-                        </button>
-                    </p>
-                ))}
             </section>
         </div>
     );

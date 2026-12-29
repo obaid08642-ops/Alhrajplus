@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Coins, Flag, ImageOff, Mail, RefreshCw, Trash2, ScanSearch } from "lucide-react";
+import { Flag, ImageOff, Mail, RefreshCw, Trash2, ScanSearch } from "lucide-react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { toast } from "sonner";
@@ -27,7 +27,8 @@ const safeCountry=(v)=>{const s=typeof v==="string"?v.trim().toUpperCase():"";re
 const safeDate=(v)=>{if(typeof v==="number"&&Number.isFinite(v)){const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():"";}const s=safeText(v,64).trim();return s&&Number.isFinite(Date.parse(s))?s:"";};
 // safe-helpers-end
 
-const normFlagsMap=(v)=>{if(!isObj(v))return{};const out={};for(const[k,val]of Object.entries(v).slice(0,200)){const name=safeText(k,80).trim();if(/^[A-Za-z0-9_.-]+$/.test(name)&&name!=="__proto__")out[name]=safeBool(val);}return out;};
+const ECONOMY_FLAG_RE=/coin|wallet|boost|showcase|stake|wager|affiliate|referral|share_reward|meetup|\bads\b|payment|premium|subscription/i;
+const normFlagsMap=(v)=>{if(!isObj(v))return{};const out={};for(const[k,val]of Object.entries(v).slice(0,200)){const name=safeText(k,80).trim();if(/^[A-Za-z0-9_.-]+$/.test(name)&&name!=="__proto__"&&!ECONOMY_FLAG_RE.test(name))out[name]=safeBool(val);}return out;};
 const normFeatureFlags=(data)=>({flags:normFlagsMap(data?.flags),updated_at:safeDate(data?.updated_at)||null});
 const normLiveInfra=(d)=>isObj(d)?{streaming:d.streaming==="configured"?"configured":"not_configured",state:safeText(d.state,80)}:null;
 const normScan=(d)=>{
@@ -48,12 +49,6 @@ const normCleanupLog=(data)=>(Array.isArray(data?.items)?data.items:[]).filter(i
     id:safeText(row.id,128),at:safeDate(row.at),listing_id:safeText(row.listing_id,128),
     summary:isObj(row.summary)?Object.fromEntries(Object.entries(row.summary).slice(0,20).map(([k,v])=>[safeText(k,80),safeText(v,120)]).filter(([k])=>k)):null,
 }));
-const safeGrant=(g)=>{
-    const userId=safeText(g?.user_id,128).trim();
-    const amount=clampInt(g?.amount,0,1000000,0);
-    const purpose=safeText(g?.purpose,80).trim()||"admin_grant";
-    return{user_id:userId,amount,purpose,valid:!!userId&&amount>=1};
-};
 
 
 export function FeatureFlagsPanel() {
@@ -230,37 +225,12 @@ export function MediaCleanupPanel() {
     );
 }
 
-// D3: admin tools with no prior UI — coins grant (POST /admin/coins/grant),
-// demo-listings purge (DELETE /admin/demo-listings), digest test
+// Admin tools: demo-listings purge (DELETE /admin/demo-listings),
+// digest test
 // (POST /admin/digest/test).
 export function AdminToolsPanel() {
-    const [grant, setGrant] = useState({ user_id: "", amount: "", purpose: "admin_grant" });
     const [busy, setBusy] = useState("");
-    // One idempotency key per grant attempt: a retry after a timeout reuses
-    // it (no double mint); success rotates it for the next grant.
-    const grantKey = useRef(null);
-    const input = "w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 min-h-[48px] text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body";
     const busyRef = useRef(new Set());
-
-    const submitGrant = async (e) => {
-        e.preventDefault();
-        const safe = safeGrant(grant);
-        if (!safe.valid || busyRef.current.has("grant")) return;
-        busyRef.current.add("grant");
-        if (!grantKey.current) grantKey.current = `admin-grant-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-        setBusy("grant");
-        try {
-            const { data } = await api.post("/admin/coins/grant", {
-                user_id: safe.user_id, amount: safe.amount,
-                purpose: safe.purpose,
-                idempotency_key: grantKey.current,
-            });
-            grantKey.current = null;
-            toast.success(`${tr("تم منح النقاط بنجاح")} · ${tr("النقاط")}: ${safeNum(data?.balance)}`);
-            setGrant({ user_id: "", amount: "", purpose: "admin_grant" });
-        } catch (err) { toast.error(errText(err, tr("تعذر منح النقاط"))); }
-        finally { busyRef.current.delete("grant"); setBusy(""); }
-    };
 
     const deleteDemo = async () => {
         if (busyRef.current.has("demo")) return;
@@ -289,21 +259,9 @@ export function AdminToolsPanel() {
     return (
         <div className={`${card} mt-4`} data-testid="admin-tools-panel">
             <div className="flex items-center gap-2 mb-3">
-                <Coins className="w-5 h-5 text-[var(--primary)]" />
+                <Flag className="w-5 h-5 text-[var(--primary)]" />
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("أدوات الإدارة")}</h2>
             </div>
-            <form onSubmit={submitGrant} className="grid sm:grid-cols-4 gap-2" data-testid="admin-coins-grant-form">
-                <input aria-label={tr("معرف المستخدم")} required value={grant.user_id} onChange={(e) => setGrant({ ...grant, user_id: e.target.value.slice(0, 128) })} maxLength={128}
-                    placeholder={tr("معرف المستخدم")} data-testid="admin-coins-user-id" className={input} dir="ltr" />
-                <input aria-label={tr("عدد النقاط")} required type="number" min="1" max="1000000" step="1" value={grant.amount}
-                    onChange={(e) => setGrant({ ...grant, amount: e.target.value.slice(0, 7) })}
-                    placeholder={tr("عدد النقاط")} data-testid="admin-coins-amount" className={input} />
-                <input aria-label={tr("الغرض")} value={grant.purpose} maxLength={80} onChange={(e) => setGrant({ ...grant, purpose: e.target.value.slice(0, 80) })}
-                    placeholder={tr("الغرض")} data-testid="admin-coins-purpose" className={input} />
-                <button type="submit" disabled={busy === "grant"} className={`${btn} justify-center`} data-testid="admin-coins-grant-submit">
-                    <Coins className="w-3.5 h-3.5" /> {busy === "grant" ? tr("جاري التحميل...") : tr("منح النقاط")}
-                </button>
-            </form>
             <div className="flex flex-wrap gap-2 mt-4">
                 <button type="button" disabled={busy === "digest"} onClick={testDigest} className={ghost} data-testid="admin-digest-test">
                     <Mail className="w-3.5 h-3.5" /> {busy === "digest" ? tr("جاري التحميل...") : tr("إرسال ملخص يومي تجريبي")}

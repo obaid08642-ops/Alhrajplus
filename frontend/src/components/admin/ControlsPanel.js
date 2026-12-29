@@ -32,7 +32,7 @@ const normCountries=(v)=>{const o=isObj(v)?v:{};return{disabled:csvList((Array.i
 const BANNER_LEVELS=["info","warning","success","danger","error"];
 const normBanner=(v)=>{const o=isObj(v)?v:{};return{enabled:o.enabled===true,text_ar:safeText(o.text_ar,300),text_en:safeText(o.text_en,300),url:safeUrl(o.url),level:BANNER_LEVELS.includes(o.level)?o.level:"info"};};
 const normModeration=(v)=>{const o=isObj(v)?v:{};return{require_review_new_sellers:o.require_review_new_sellers===true,require_phone_verified:o.require_phone_verified!==false,min_trust_score:clampInt(o.min_trust_score,0,100,60)};};
-const normLifecycle=(v)=>{const o=isObj(v)?v:{};const m=isObj(o.masked_numbers)?o.masked_numbers:{};return{renew_coins:0,reminder_days:clampInt(o.reminder_days,0,30,3),default_lifetime_days:clampInt(o.default_lifetime_days,1,365,45),masked_numbers:{enabled:m.enabled===true,provider:safeText(m.provider,64).trim(),countries:normCountries({disabled:m.countries}).disabled}};};
+const normLifecycle=(v)=>{const o=isObj(v)?v:{};const m=isObj(o.masked_numbers)?o.masked_numbers:{};return{reminder_days:clampInt(o.reminder_days,0,30,3),default_lifetime_days:clampInt(o.default_lifetime_days,1,365,45),masked_numbers:{enabled:m.enabled===true,provider:safeText(m.provider,64).trim(),countries:normCountries({disabled:m.countries}).disabled}};};
 const normControl=(key,v)=>key==="catalog"?normCatalog(v):key==="countries"?normCountries(v):key==="banner"?normBanner(v):key==="moderation"?normModeration(v):key==="lifecycle"?normLifecycle(v):null;
 const csv=(arr)=>Array.isArray(arr)?arr.filter((x)=>typeof x==="string").join(", "):"";
 const parseCsv=(v)=>csvList(safeText(v,8000).split(","),100);
@@ -42,7 +42,7 @@ export default function ControlsPanel() {
     const [countries, setCountries] = useState({ disabled: [] });
     const [banner, setBanner] = useState({ enabled: false, text_ar: "", text_en: "", url: "", level: "info" });
     const [moderation, setModeration] = useState({ require_review_new_sellers: false, require_phone_verified: true, min_trust_score: 60 });
-    const [lifecycle, setLifecycle] = useState({ renew_coins: 0, reminder_days: 3, default_lifetime_days: 45, masked_numbers: { enabled: false, provider: "", countries: [] } });
+    const [lifecycle, setLifecycle] = useState({ reminder_days: 3, default_lifetime_days: 45, masked_numbers: { enabled: false, provider: "", countries: [] } });
     const [saved, setSaved] = useState("");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(true);
@@ -163,7 +163,7 @@ export default function ControlsPanel() {
                 <label className="block text-xs text-[var(--text-muted)]">{tr("مزود الرقم المقنّع")}
                     <input dir="ltr" className={inputCls} value={lifecycle.masked_numbers.provider} maxLength={64} onChange={(e) => setLifecycle({ ...lifecycle, masked_numbers: { ...lifecycle.masked_numbers, provider: e.target.value.slice(0, 64) } })} placeholder="provider-name" />
                 </label>
-                <button type="button" disabled={!!busyKeys.lifecycle} onClick={() => save("lifecycle", { ...lifecycle, renew_coins: 0 })} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 min-h-12 text-xs font-bold disabled:opacity-50">{tr("حفظ التحكمات")}</button>
+                <button type="button" disabled={!!busyKeys.lifecycle} onClick={() => save("lifecycle", lifecycle)} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 min-h-12 text-xs font-bold disabled:opacity-50">{tr("حفظ التحكمات")}</button>
             </section>
         </div>
     );

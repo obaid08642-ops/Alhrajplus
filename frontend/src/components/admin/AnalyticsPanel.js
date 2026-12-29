@@ -11,7 +11,7 @@ const safeEvents=(v)=>{if(!Array.isArray(v))return[];const seen=new Set();const 
 const safeTop=(v)=>{if(!Array.isArray(v))return[];const seen=new Set();const out=[];for(const r of v.slice(0,200)){if(!isRec(r))continue;const key=safeText(r.key,200).trim();if(!key||seen.has(key))continue;seen.add(key);out.push({key,count:safeCount(r.count)});if(out.length>=20)break;}return out;};
 const safeListings=(v)=>{if(!Array.isArray(v))return[];const seen=new Set();const out=[];for(const r of v.slice(0,200)){if(!isRec(r))continue;const id=safeText(r.id,128).trim();const title=safeText(r.title,300);const key=id||title;if(!key||seen.has(key))continue;seen.add(key);out.push({id,title,views:safeCount(r.views)});if(out.length>=20)break;}return out;};
 const pct=(v)=>{const n=Number(v);return Number.isFinite(n)?Math.min(100,Math.max(0,n)):0;};
-function FinanceCard({ label, value }) { return <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]"><div className="text-xs text-[var(--text-muted)] font-arabic-body">{safeText(label,200)}</div><div className="font-latin font-black text-xl text-[var(--text)] mt-1">{safeCount(value).toLocaleString()}</div></div>; }
+function StatCard({ label, value }) { return <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]"><div className="text-xs text-[var(--text-muted)] font-arabic-body">{safeText(label,200)}</div><div className="font-latin font-black text-xl text-[var(--text)] mt-1">{safeCount(value).toLocaleString()}</div></div>; }
 
 export default function AnalyticsPanel({ country } = {}) {
     const [report, setReport] = useState(null);
@@ -41,14 +41,8 @@ export default function AnalyticsPanel({ country } = {}) {
         ["chat_started", tr("بدء المحادثات")],
         ["listing_created", tr("إنشاء إعلان")],
         ["listing_published", tr("نشر إعلان")],
-        ["referral_link_open", tr("فتح رابط الإحالة")],
-        ["referral_qualified", tr("إحالات مؤهلة")],
         ["share_created", tr("روابط مشاركة منشأة")],
         ["share_opened", tr("مشاركات مفتوحة")],
-        ["share_qualified", tr("مشاركات مؤهلة")],
-        ["boost_purchased", tr("عمليات ترويج")],
-        ["coins_earned", tr("Coins مكتسبة")],
-        ["coins_spent", tr("Coins مصروفة")],
     ];
     const maxEvent = Math.max(1, ...eventCounts.map((x) => x.count));
     const eventCount = (key) => safeCount(funnel[key] ?? eventCounts.find((row) => row.event === key)?.count ?? 0);
@@ -64,13 +58,12 @@ export default function AnalyticsPanel({ country } = {}) {
                 </select>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <FinanceCard label={tr("الأحداث")} value={report.events_total} />
-                <FinanceCard label={tr("الزوار الفريدون")} value={report.unique_visitors} />
-                <FinanceCard label={tr("الجلسات")} value={report.unique_sessions} />
-                <FinanceCard label={tr("الإعلانات المنشورة")} value={funnel.listing_published || 0} />
+                <StatCard label={tr("الأحداث")} value={report.events_total} />
+                <StatCard label={tr("الزوار الفريدون")} value={report.unique_visitors} />
+                <StatCard label={tr("الجلسات")} value={report.unique_sessions} />
+                <StatCard label={tr("الإعلانات المنشورة")} value={funnel.listing_published || 0} />
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><FinanceCard label={tr("فتح الإحالات")} value={eventCount("referral_link_open")} /><FinanceCard label={tr("إحالات مؤهلة")} value={eventCount("referral_qualified")} /><FinanceCard label={tr("مشاركات مؤهلة")} value={eventCount("share_qualified")} /><FinanceCard label={tr("عمليات الترويج")} value={eventCount("boost_purchased")} /></div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><FinanceCard label={tr("روابط مشاركة")} value={eventCount("share_created")} /><FinanceCard label={tr("مشاركات مفتوحة")} value={eventCount("share_opened")} /><FinanceCard label={tr("Coins مكتسبة")} value={eventCount("coins_earned")} /><FinanceCard label={tr("Coins مصروفة")} value={eventCount("coins_spent")} /></div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StatCard label={tr("روابط مشاركة")} value={eventCount("share_created")} /><StatCard label={tr("مشاركات مفتوحة")} value={eventCount("share_opened")} /></div>
             <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]">
                 <h3 className="font-arabic font-bold text-sm mb-3">{tr("مسار التحويل")}</h3>
                 <div className="space-y-2">

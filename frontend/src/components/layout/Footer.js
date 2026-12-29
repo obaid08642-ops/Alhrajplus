@@ -37,7 +37,7 @@ const COLUMNS = [
             ["/about", "عن التطبيق"], // i18n-data: tr() key
             ["/safety", "مركز السلامة"], // i18n-data: tr() key
             ["/guides", "أدلة الشراء"], // i18n-data: tr() key
-            ["/contact", "تواصل معنا / الإعلان"], // i18n-data: tr() key
+            ["/contact", "تواصل معنا"], // i18n-data: tr() key
             ["/download", "حمّل التطبيق"], // i18n-data: tr() key
         ],
     },
@@ -46,7 +46,7 @@ const COLUMNS = [
         links: [
             ["/terms", "الشروط والأحكام"], // i18n-data: tr() key
             ["/privacy", "سياسة الخصوصية"], // i18n-data: tr() key
-            ["/refunds", "سياسة الاسترداد ونقاط Coins"], // i18n-data: tr() key
+            ["/refunds", "سياسة المجانية وعدم الدفع"], // i18n-data: tr() key
         ],
     },
 ];

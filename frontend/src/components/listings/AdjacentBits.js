@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import useFocusTrap from "@/hooks/useFocusTrap";
 import { Link } from "react-router-dom";
 import {
-    ArrowLeftRight, CalendarClock, Camera, HandCoins,
+    ArrowLeftRight, CalendarClock, Camera, Handshake,
     Lock, Package, Palmtree, Pin, Radio, ShieldCheck, Timer,
     Users,
 } from "lucide-react";
@@ -179,7 +179,7 @@ export function AdjacentDetailBlocks({ listing }) {
                 </Block>
             )}
             {sold && (
-                <Block icon={<HandCoins className="w-4 h-4 text-emerald-600" />}
+                <Block icon={<Handshake className="w-4 h-4 text-emerald-600" />}
                     title={tr("سعر بيع مؤكد من الطرفين")}>
                     <p className="text-sm text-[var(--text-muted)]">
                         <b className="text-[var(--text)]">
@@ -508,7 +508,7 @@ export function DealConfirmAction({ listing, user, isOwner, onLogin }) {
             <button type="button" data-testid="deal-confirm-btn"
                 onClick={() => (user ? setOpen(true) : onLogin?.())}
                 className="w-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic min-h-12">
-                <HandCoins className="w-4 h-4" />
+                <Handshake className="w-4 h-4" />
                 {tr("تأكيد سعر البيع النهائي")}
             </button>
             {open && (

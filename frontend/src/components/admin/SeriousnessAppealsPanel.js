@@ -34,10 +34,7 @@ const safeDate=(v)=>{if(typeof v==="number"&&Number.isFinite(v)){const d=new Dat
 const APPEAL_STATUSES=["pending","accepted","rejected"];
 const normAppeal=(a)=>{if(!isObj(a)||!safeId(a.id))return null;return{id:safeId(a.id),status:APPEAL_STATUSES.includes(a.status)?a.status:"",country_code:safeCountry(a.country_code),created_at:safeDate(a.created_at),user_id:safeText(a.user_id,128),event_key:safeText(a.event_key,128),reason:safeText(a.reason,1000),decision_note:safeText(a.decision_note,1000)};};
 const normAppeals=(d)=>({items:(Array.isArray(d?.items)?d.items:[]).map(normAppeal).filter(Boolean).slice(0,100),total:clampInt(d?.total,0,1000000000,0)});
-const normStake=(row)=>{if(!isObj(row)||!safeId(row.viewing_id))return null;return{viewing_id:safeId(row.viewing_id),listing_title:safeText(row.listing_title,200),listing_id:safeText(row.listing_id,128),tier:safeNum(row.tier),country_code:safeCountry(row.country_code),dispute:{reason:safeText(isObj(row.dispute)?row.dispute.reason:"",1000)}};};
-const normStakes=(d)=>(Array.isArray(d?.items)?d.items:[]).map(normStake).filter(Boolean).slice(0,100);
 const safeQueueParams=(status,country,page)=>{const params={status:STATUSES.some(([v])=>v===status)?status:"pending",limit:PAGE_SIZE,offset:clampInt(page,0,1000000,0)*PAGE_SIZE};const cc=safeCountry(country);if(cc)params.country_code=cc;return params;};
-const safeStakeParams=(country)=>{const params={limit:PAGE_SIZE,offset:0};const cc=safeCountry(country);if(cc)params.country_code=cc;return params;};
 
 function DecisionForm({ appeal, onDone }) {
     const [note, setNote] = useState("");
@@ -77,78 +74,6 @@ function DecisionForm({ appeal, onDone }) {
                 {tr("رفض الاعتراض")}
             </button>
             {error && <p className="w-full text-xs font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}
-        </div>
-    );
-}
-
-function StakeDisputesSection({ country = "ALL" }) {
-    const [items, setItems] = useState([]);
-    const [busy, setBusy] = useState("");
-    const [error, setError] = useState("");
-    const loadSeq = useRef(0); const busyRef = useRef(new Set());
-    const reload = useCallback(async () => {
-        const seq = ++loadSeq.current;
-        try {
-            const { data } = await api.get("/admin/meetup-stake-disputes", { params: safeStakeParams(country) });
-            if (seq === loadSeq.current) setItems(normStakes(data));
-        } catch { if (seq === loadSeq.current) setItems([]); }
-    }, [country]);
-    useEffect(() => { reload(); }, [reload]);
-    const decide = async (row, decision) => {
-        if (!["refund", "burn"].includes(decision) || !safeId(row?.viewing_id) || busyRef.current.has(row.viewing_id)) return;
-        busyRef.current.add(row.viewing_id);
-        setBusy(row.viewing_id); setError("");
-        try {
-            await api.put(
-                `/admin/meetup-stake-disputes/${encodeURIComponent(row.viewing_id)}`,
-                { decision });
-            reload();
-        } catch (e) {
-            // Inline error like DecisionForm above; browser-dialog alert was the
-            // only browser-dialog error left on web (blocks the page,
-            // unstyled, not announced consistently).
-            setError(errText(e, tr("تعذر تنفيذ الإجراء")));
-        } finally { busyRef.current.delete(row.viewing_id); setBusy(""); }
-    };
-    return (
-        <div className="space-y-2 pt-4" data-testid="admin-stake-disputes">
-            <h3 className="font-arabic font-black text-sm text-[var(--text)]">
-                {tr("اعتراضات رهان الجدية")} ({items.length})
-            </h3>
-            {error && <p className="text-xs font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}
-            {items.length === 0 ? (
-                <div className="bg-[var(--surface)] rounded-2xl p-6 text-center border border-[var(--border)] text-[var(--text-muted)] font-arabic-body">
-                    {tr("لا توجد اعتراضات")}
-                </div>
-            ) : items.map((row) => (
-                <div key={row.viewing_id}
-                    data-testid={`stake-dispute-${row.viewing_id}`}
-                    className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 space-y-2">
-                    <div className="text-sm font-arabic-body text-[var(--text)]">
-                        <b>{row.listing_title || row.listing_id}</b>
-                        {" · "}{row.tier} Coins
-                        {row.country_code ? ` · ${row.country_code}` : ""}
-                    </div>
-                    <div className="text-sm font-arabic-body text-[var(--text)]">
-                        <b>{tr("سبب الاعتراض")}:</b>{" "}
-                        {row.dispute?.reason || "—"}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        <button type="button"
-                            disabled={busy === row.viewing_id}
-                            onClick={() => decide(row, "refund")}
-                            className="rounded-full bg-[var(--success)] text-white px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
-                            {tr("استرداد الرهان")}
-                        </button>
-                        <button type="button"
-                            disabled={busy === row.viewing_id}
-                            onClick={() => decide(row, "burn")}
-                            className="rounded-full bg-[var(--danger)] text-white px-3 py-1.5 min-h-[48px] text-xs font-arabic font-bold disabled:opacity-50">
-                            {tr("حرق الرهان لصالح صندوق المجتمع")}
-                        </button>
-                    </div>
-                </div>
-            ))}
         </div>
     );
 }
@@ -242,7 +167,6 @@ export default function SeriousnessAppealsPanel({ country = "ALL" }) {
             ))}
             <Pagination page={page} total={total} pageSize={PAGE_SIZE}
                 onPage={(p) => setPage(clampInt(p, 0, 1000000, 0))} testId="seriousness-pagination" />
-            <StakeDisputesSection country={country} />
         </div>
     );
 }

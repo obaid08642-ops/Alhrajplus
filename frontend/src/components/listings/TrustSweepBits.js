@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import useFocusTrap from "@/hooks/useFocusTrap";
-import { Camera, HandCoins, ShieldCheck } from "lucide-react";
+import { Camera, Handshake, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatApiError } from "@/lib/api";
 import { uploadSignedFile } from "@/lib/signedUpload";
@@ -104,7 +104,7 @@ export function TrustDetailBlocks({ listing }) {
             {minOffer && (
                 <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
                     <h3 className="flex items-center gap-2 font-black text-sm text-[var(--text)] mb-2">
-                        <HandCoins className="w-4 h-4 text-[var(--primary)]" />
+                        <Handshake className="w-4 h-4 text-[var(--primary)]" />
                         {tr("الحد الأدنى للعروض")}
                     </h3>
                     <p className="text-sm text-[var(--text-muted)]">
@@ -354,7 +354,7 @@ export function OfferToInterestedAction({ listing }) {
         <>
             <button type="button" onClick={() => setOpen(true)}
                 className="bg-[var(--primary)]/10 hover:bg-[var(--primary)]/20 text-[var(--primary)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1 min-h-[48px]">
-                <HandCoins className="w-3 h-3" />
+                <Handshake className="w-3 h-3" />
                 {tr("عرض خاص للمهتمين")}
             </button>
             {open && (

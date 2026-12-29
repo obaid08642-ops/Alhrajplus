@@ -16,7 +16,7 @@ const safeDate=(v)=>{if(typeof v==="number"&&Number.isFinite(v)){const d=new Dat
 // safe-helpers-end
 
 const safeCurrency=(v)=>{const s=typeof v==="string"?v.trim().toUpperCase():"";return /^[A-Z]{3}$/.test(s)?s:"";};
-const normKpis=(k)=>({users:safeNum(k?.users),new_users_24h:safeNum(k?.new_users_24h),active_listings:safeNum(k?.active_listings),pending_moderation:safeNum(k?.pending_moderation),open_reports:safeNum(k?.open_reports),total_views:safeNum(k?.total_views),coins_issued_7d:safeNum(k?.coins_issued_7d),coins_spent_7d:safeNum(k?.coins_spent_7d)});
+const normKpis=(k)=>({users:safeNum(k?.users),new_users_24h:safeNum(k?.new_users_24h),active_listings:safeNum(k?.active_listings),pending_moderation:safeNum(k?.pending_moderation),open_reports:safeNum(k?.open_reports),total_views:safeNum(k?.total_views)});
 const normDaily=(v)=>(Array.isArray(v)?v:[]).filter(isObj).slice(0,31).map((d)=>({date:safeText(d.date,32),users:safeNum(d.users),listings:safeNum(d.listings)}));
 const normPending=(v)=>(Array.isArray(v)?v:[]).map((l)=>isObj(l)&&safeId(l.id)?{id:safeId(l.id),title:safeText(l.title,200),category:safeText(l.category,80),country_code:safeCountry(l.country_code)}:null).filter(Boolean).slice(0,50);
 const normReportQueue=(v)=>(Array.isArray(v)?v:[]).map((r)=>isObj(r)&&safeId(r.id)?{id:safeId(r.id),reason:safeText(r.reason,300),type:safeText(r.type,80),listing_id:safeText(r.listing_id,128)}:null).filter(Boolean).slice(0,50);
@@ -63,8 +63,6 @@ export default function OverviewPanel({ country = "ALL", onOpenReports }) {
         { label: tr("بانتظار المراجعة"), value: k.pending_moderation, danger: true },
         { label: tr("بلاغات مفتوحة"), value: k.open_reports, danger: true },
         { label: tr("إجمالي المشاهدات"), value: k.total_views || 0 },
-        { label: tr("نقاط مصدرة (7 أيام)"), value: k.coins_issued_7d || 0 },
-        { label: tr("نقاط منفقة (7 أيام)"), value: k.coins_spent_7d || 0 },
     ];
     const daily = data.daily_7d || [];
     const maxBar = Math.max(1, ...daily.map((d) => Math.max(d.users || 0, d.listings || 0)));
