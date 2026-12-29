@@ -1659,6 +1659,12 @@ async function referralOpen(
     if (!visitorId) return err(422, 'visitor_id_required');
     visitorHash = await sha256Hex(`visitor:${visitorId}`);
   }
+  // Self-referral is rejected BEFORE recording the open: the old order
+  // inserted a referral_opens row and only then answered 422, so a
+  // refused self-open still inflated the referrer's open stats.
+  if (actor && profile.user_id === actor.user.id) {
+    return err(422, 'self_referral_not_allowed');
+  }
   const openRes = await countryDb.prepare(
     'INSERT OR IGNORE INTO referral_opens (id, country_code, code, ' +
     'referrer_id, visitor_hash, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -1670,9 +1676,6 @@ async function referralOpen(
 
   if (!actor) {
     return jsonNoStore({ ok: true, recorded, country_code: country });
-  }
-  if (profile.user_id === actor.user.id) {
-    return err(422, 'self_referral_not_allowed');
   }
   const existing = await actor.db.prepare(
     'SELECT id, referrer_id, status, country_code FROM referral_events ' +

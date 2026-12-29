@@ -172,6 +172,24 @@ export function abuseRateLimitFor(
     || pathname === '/api/media/upload/complete'
     || pathname === '/api/cloudinary/signature'
   )) return { scope: 'media-upload', limit: 60, windowMs: 60_000 };
+  // Guest-writable ledger surfaces (2026-12-29 lane B audit): each POST
+  // inserts D1 rows (analytics batch of up to 20, ad impression/click
+  // counters, referral opens, guest search events) with no account and
+  // no durable per-user cap, so the generic write bucket (120/min)
+  // allowed ~2,400 analytics rows/min/IP/isolate and unbounded ad
+  // counter inflation. Burst caps only; honest clients batch/send far
+  // below these rates, and cron retention bounds the tables.
+  if (m === 'POST' && pathname === '/api/analytics/events') {
+    return { scope: 'analytics-write', limit: 30, windowMs: 60_000 };
+  }
+  if (m === 'POST' && (
+    /^\/api\/ads\/[^/]+\/(impression|click)$/.test(pathname)
+    || pathname === '/api/search/event'
+    || pathname === '/api/search/log'
+  )) return { scope: 'public-write', limit: 60, windowMs: 60_000 };
+  if (m === 'POST' && pathname === '/api/referral/open') {
+    return { scope: 'referral-open', limit: 30, windowMs: 60_000 };
+  }
   return null;
 }
 

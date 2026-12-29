@@ -1308,6 +1308,23 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
     // rows 30 days (10x the 3-day cooldown).
     ['DELETE FROM demand_events WHERE id IN (SELECT id FROM demand_events WHERE created_at < ? LIMIT 1000)', [now - 14 * day]],
     ['DELETE FROM demand_signal_sent WHERE (user_id, signal_key) IN (SELECT user_id, signal_key FROM demand_signal_sent WHERE created_at < ? LIMIT 1000)', [now - 30 * day]],
+    // Guest-write ledger retention (lane B audit 2026-12-29): these
+    // tables are insertable without an account (analytics batch, ad
+    // impression/click, referral opens) or by auth attempts
+    // (auth_rate_events) and had NO retention, so they grew forever
+    // and every admin aggregate scanned more history. Windows are
+    // >=2x the longest reader lookback: admin analytics/funnel clamp
+    // days to 90, auth rate windows are <=1h (metrics read 1h), ad /
+    // referral dedupe replay after 180d only re-counts a long-expired
+    // campaign/open. IndexNow: only submitted rows age out (90d);
+    // queued/failed/unconfigured stay for the drain. Visitor events
+    // mirror analytics (admin lookback <=90d).
+    ['DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    ['DELETE FROM phase5_visitor_events WHERE id IN (SELECT id FROM phase5_visitor_events WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    ['DELETE FROM auth_rate_events WHERE id IN (SELECT id FROM auth_rate_events WHERE created_at < ? LIMIT 1000)', [now - 7 * day]],
+    ['DELETE FROM ad_events WHERE rowid IN (SELECT rowid FROM ad_events WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    ['DELETE FROM referral_opens WHERE id IN (SELECT id FROM referral_opens WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    ["DELETE FROM indexnow_submissions WHERE id IN (SELECT id FROM indexnow_submissions WHERE status = 'submitted' AND COALESCE(submitted_at, created_at) < ? LIMIT 1000)", [now - 90 * day]],
     // boost_rank expiry (migration 0031): time passing is not a write,
     // so the sweep clears elapsed boosts in bounded batches; browse
     // ordering stays a plain index scan between sweeps.
