@@ -309,7 +309,12 @@ export async function issueSession(deps, args) {
     throw new Error('provider_not_configured');
   }
   await store.createSession(built.row);
-  return { session: built.row, ...tokenBody(built, deps) };
+  // The stored row carries token/refresh/ip hashes; presentSession's
+  // invariant is that hashes never leave the store, so the issuance
+  // response (register/login/OTP/social all spread this body) must
+  // not hand them to the client either. Shape otherwise unchanged.
+  const { token_hash, refresh_hash, ip_hash, ...publicRow } = built.row;
+  return { session: { ...publicRow, ip_hash: null }, ...tokenBody(built, deps) };
 }
 
 /**
