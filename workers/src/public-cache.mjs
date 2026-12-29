@@ -92,6 +92,8 @@ export function normalizeCacheKey(rawUrl, languageHeader) {
 // Paths that must never enter a shared cache even if a route bug marks
 // the response public. Belt over the response-header gate, not a
 // substitute for it: public browse/detail/search/meta stay cacheable.
+// (/api/coins, /api/wallet, /api/missions are removed S06 surfaces kept
+// here defensively so their 410s are never shared-cached either.)
 const PRIVATE_PATH_PREFIXES = Object.freeze([
   '/api/auth/', '/api/admin/', '/api/users/me', '/api/coins',
   '/api/wallet', '/api/chat', '/api/notifications', '/api/missions',

@@ -6,8 +6,8 @@
 // GET /api/sellers/{id}/response-time).
 // Honesty rules: a seller ranks only with >= MIN_SAMPLES samples;
 // unmeasured sellers sort AFTER every measured seller (absence of
-// evidence is not speed); boosted listings keep the first position
-// every other sort gives them; newest (sort_at, then id) breaks ties.
+// evidence is not speed); newest (sort_at, then id) breaks ties.
+// S06: no boost/coin priority — response speed and recency only.
 export const FASTEST_RESPONSE_SORT = 'fastest_response';
 export const RESPONDER_MIN_SAMPLES = 3;
 // Bounded candidate pool, same bound as the backend sort: medians are
@@ -25,7 +25,7 @@ export function cleanMedian(value, samples) {
   return value;
 }
 
-// rows: listing rows with seller_id / is_boosted / sort_at / id.
+// rows: listing rows with seller_id / sort_at / id.
 // medians: Map seller_id -> { median_minutes, samples } (or null).
 // Returns a new array; inputs are not mutated.
 export function rankFastestResponse(rows, medians) {
@@ -42,9 +42,6 @@ export function rankFastestResponse(rows, medians) {
   };
   const decorated = list.map((row) => ({ row, median: medianOf(row) }));
   decorated.sort((a, b) => {
-    const boostA = a.row.is_boosted === 1 || a.row.is_boosted === true ? 0 : 1;
-    const boostB = b.row.is_boosted === 1 || b.row.is_boosted === true ? 0 : 1;
-    if (boostA !== boostB) return boostA - boostB;
     const knownA = a.median === null ? 1 : 0;
     const knownB = b.median === null ? 1 : 0;
     if (knownA !== knownB) return knownA - knownB;

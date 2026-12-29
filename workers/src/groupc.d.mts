@@ -3,9 +3,6 @@ export declare const AUTO_REPLY_MAX: number;
 export declare const BULK_MAX_ROWS: number;
 export declare const BULK_MAX_TEXT: number;
 export declare const MAX_SEARCH_LOCATIONS: number;
-export declare const SHOWCASE_MAX_LISTINGS: number;
-export declare const SHOWCASE_DAYS: number;
-export declare const SHOWCASE_COIN_COST: number;
 export declare const LOCATE_MAX_KM: number;
 
 export declare function cleanText(value: unknown, limit: number): string;
@@ -51,9 +48,6 @@ export declare function parseMultiLocations(
   raw: unknown,
 ): { places: string[] } | { error: string };
 
-export declare function validateShowcase(body: unknown): {
-  value: { listingIds: string[]; idempotencyKey: string };
-} | { error: string };
 export declare function validateSchedule(
   runAt: unknown,
   nowMs?: number,

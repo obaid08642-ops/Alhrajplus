@@ -1,12 +1,11 @@
-// Phase 4 remainder group A: offers/haggle (9), viewings (13 incl.
-// safety-tips + stake-config), deals/receipts/stories (14 incl.
-// public deals/today) = 36 routes. Direct classifieds only:
-// accepted offers, viewings, deal confirmations and receipts record
-// an offline agreement between the two parties -- no payment, escrow,
-// shipping or money wallet. The viewing stake holds earned coins
-// only (fixed tiers 5/10/20, refund on check-in/cancel, burn to the
-// community pool after a no-show dispute window; never to the
-// counterparty).
+// Phase 4 remainder group A: offers/haggle, viewings (free check-in),
+// deals/receipts/stories. Direct classifieds only: accepted offers,
+// viewings, deal confirmations and receipts record an offline
+// agreement between the two parties -- no payment, escrow, shipping,
+// money wallet or coins. S06 removed the meetup stake: stake routes
+// answer 410, and any legacy held/pending/disputed/burned stake is
+// refunded to its owner (idempotently, never burned) the next time
+// the viewing is read or acted on. Legacy rows are kept, not deleted.
 //
 // Isolation contract (same as chat/Phase 2): the ACCOUNT country is
 // authoritative on every route here (35 need an account (guests get 401
@@ -38,6 +37,7 @@ import {
   resolveCountry,
 } from './logic.mjs';
 import { maskContact } from './groupa.mjs';
+import { economyGate } from './no-payments.ts';
 
 interface UserRow {
   id: string; country_code: string; display_name: string;
@@ -55,6 +55,7 @@ type Body = Record<string, unknown>;
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
+// Legacy stake amounts only, for validating/refunding old rows.
 const STAKE_TIERS = [5, 10, 20];
 const err = (status: number, code: string, extra: Body = {}): Response =>
   errorJson(status, code, code, extra);
@@ -1320,38 +1321,6 @@ async function stakesOf(actor: Actor, viewingId: string): Promise<StakeRow[]> {
     stakeRowSane(row) && row.viewing_id === viewingId &&
     row.country_code === actor.country);
 }
-function stakeView(row: ViewingRow, stakes: StakeRow[], viewerId: string): Body | null {
-  if (row.stake_tier === null) return null;
-  const role = row.seller_id === viewerId ? 'seller' : 'buyer';
-  const other = role === 'buyer' ? 'seller' : 'buyer';
-  const party = (name: string): Body => {
-    const stake = stakes.find((s) => s.role === name &&
-      s.user_id === (name === 'buyer' ? row.buyer_id : row.seller_id));
-    const checkedInAt = name === 'buyer' ? row.buyer_checked_in_at : row.seller_checked_in_at;
-    if (!stake) return { staked: false, checked_in: checkedInAt !== null };
-    return {
-      staked: true, amount: stake.amount, status: stake.status,
-      checked_in: stake.checkin_at !== null || checkedInAt !== null,
-      checkin_at: stake.checkin_at ?? checkedInAt,
-      mutual_confirmed: stake.mutual_confirmed === 1,
-    };
-  };
-  const disputeRaw = parseJsonObj(row.stake_dispute_json);
-  const dispute = (disputeRaw.by === row.buyer_id ||
-      disputeRaw.by === row.seller_id) &&
-      boundedStr(disputeRaw.status, 32)
-    ? disputeRaw : null;
-  return {
-    tier: row.stake_tier, status: row.stake_status,
-    mine: party(role), theirs: party(other),
-    dispute_until: row.stake_dispute_until,
-    dispute_status: dispute?.status ?? null,
-    my_dispute: dispute?.by === viewerId,
-    tiers: STAKE_TIERS, checkin_grace_minutes: 60,
-    dispute_window_hours: 48, burn_destination: 'community_pool',
-    coins: 'earned_only_never_money',
-  };
-}
 async function viewingView(actor: Actor, row: ViewingRow): Promise<Body> {
   return {
     id: row.id, listing_id: row.listing_id, listing_title: row.listing_title,
@@ -1364,7 +1333,13 @@ async function viewingView(actor: Actor, row: ViewingRow): Promise<Body> {
     place_name: row.place_name, note: row.note, status: row.status,
     history: historyOf(row),
     no_show_reported_by: noShowSafe(row),
-    stake: stakeView(row, await stakesOf(actor, row.id), actor.user.id),
+    // S06: no stake surface. Legacy stakes are refunded by
+    // settleStakes before this view is built; check-in is free.
+    stake: null,
+    checkin: {
+      buyer_checked_in_at: row.buyer_checked_in_at,
+      seller_checked_in_at: row.seller_checked_in_at,
+    },
     created_at: row.created_at, updated_at: row.updated_at,
     safety: { safety_url: '/safety', tip_codes: SAFETY_TIP_CODES },
   };
@@ -1392,7 +1367,8 @@ async function coinBalance(actor: Actor, userId: string): Promise<number> {
   return isPlainObj(row) && intRange(row.balance, 0, 1e9)
     ? row.balance : 0;
 }
-/** Idempotent earned-coin move; returns false if the key already ran. */
+/** Idempotent legacy-stake REFUND only (S06): delta must be positive;
+ *  returns false if the refund key already ran. No debit path exists. */
 async function coinMove(actor: Actor, userId: string, delta: number,
   reason: string, viewingId: string, key: string): Promise<boolean> {
   const existing = await actor.db.prepare(
@@ -1404,8 +1380,8 @@ async function coinMove(actor: Actor, userId: string, delta: number,
     }
     return false;
   }
+  if (delta <= 0) throw new Error('refund_only');
   const balance = await coinBalance(actor, userId);
-  if (balance + delta < 0) throw new Error('coins_insufficient');
   await actor.db.prepare(
     'INSERT INTO coins_ledger (id, user_id, country_code, delta, balance_after, ' +
     'reason, ref_type, ref_id, idempotency_key, created_at) ' +
@@ -1431,128 +1407,34 @@ async function refundStake(actor: Actor, row: ViewingRow, stake: StakeRow): Prom
     'WHERE viewing_id = ? AND role = ?',
   ).bind(Date.now(), row.id, stake.role).run();
 }
-async function burnStake(actor: Actor, row: ViewingRow, stake: StakeRow): Promise<void> {
-  if (stake.status === 'burned') return;
-  const now = Date.now();
-  const key = `meetup_stake_burn:${row.id}:${stake.user_id}`;
-  const already = await actor.db.prepare(
-    'SELECT id FROM coins_community_pool_ledger WHERE idempotency_key = ?',
-  ).bind(key).first<{ id: string }>();
-  if (!already) {
-    await actor.db.batch([
-      actor.db.prepare(
-        'INSERT INTO coins_community_pool_ledger (id, country_code, viewing_id, ' +
-        'user_id, amount, idempotency_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      ).bind(crypto.randomUUID(), actor.country, row.id, stake.user_id,
-        stake.amount, key, now),
-      actor.db.prepare(
-        'INSERT INTO coins_community_pool (country_code, burned_total, created_at, ' +
-        'updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(country_code) DO UPDATE SET ' +
-        'burned_total = burned_total + excluded.burned_total, ' +
-        'updated_at = excluded.updated_at',
-      ).bind(actor.country, stake.amount, now, now),
-    ]);
-  }
-  const other = stake.role === 'buyer' ? row.seller_id : row.buyer_id;
-  const noShow = noShowSafe(row);
-  if (!noShow.includes(other)) noShow.push(other);
-  await actor.db.batch([
-    actor.db.prepare(
-      "UPDATE viewing_stakes SET status = 'burned', settled_at = ? " +
-      'WHERE viewing_id = ? AND role = ?',
-    ).bind(now, row.id, stake.role),
-    actor.db.prepare(
-      'UPDATE viewing_appointments SET no_show_json = ?, updated_at = ? WHERE id = ?',
-    ).bind(JSON.stringify(noShow), now, row.id),
-  ]);
-}
-/** Lazy stake settlement (legacy sweep semantics, run on read/action). */
+/** S06 legacy stake settlement: refund EVERY non-refunded legacy
+ *  stake (held/checked-in/placing/pending-burn/disputed, and even
+ *  already-burned, restoring the owner) exactly once via the
+ *  idempotent refund key. Nothing is ever burned or forfeited, and
+ *  no new stake can be placed (routes are 410). Runs lazily on
+ *  viewing read/action; rows are kept for audit. */
 async function settleStakes(actor: Actor, row: ViewingRow): Promise<ViewingRow> {
-  if (row.stake_tier === null || row.stake_status === 'settled') return row;
-  const now = Date.now();
-  let stakes = await stakesOf(actor, row.id);
-  if (row.stake_status === 'pending_settlement' || row.stake_status === 'disputed') {
-    if (row.stake_dispute_until !== null && now >= row.stake_dispute_until) {
-      for (const stake of stakes) {
-        if (stake.status === 'pending_burn') await burnStake(actor, row, stake);
-      }
-      stakes = await stakesOf(actor, row.id);
-      const remaining = stakes.some((s) =>
-        ['held', 'checked_in', 'pending_burn', 'disputed', 'placing'].includes(s.status));
-      if (!remaining) {
-        await actor.db.prepare(
-          "UPDATE viewing_appointments SET stake_status = 'settled', updated_at = ? " +
-          'WHERE id = ?',
-        ).bind(now, row.id).run();
-      }
-    }
-    const fresh = await actor.db.prepare(
-      'SELECT * FROM viewing_appointments WHERE id = ?',
-    ).bind(row.id).first<ViewingRow>();
-    return fresh && viewingRowSane(fresh) && fresh.id === row.id &&
-      fresh.country_code === actor.country &&
-      fresh.buyer_id === row.buyer_id && fresh.seller_id === row.seller_id
-      ? fresh : row;
-  }
-  const graceEnd = row.proposed_at + 60 * 60_000;
-  const checked = new Set<string>();
-  if (row.buyer_checked_in_at !== null) checked.add('buyer');
-  if (row.seller_checked_in_at !== null) checked.add('seller');
-  for (const s of stakes) if (s.checkin_at !== null) checked.add(s.role);
-  const held = stakes.filter((s) => s.status === 'held' || s.status === 'checked_in');
-  if (now < graceEnd) {
-    // Both checked in early: refund immediately (undisputable).
-    if (held.length > 0 && checked.size === 2
-      && held.every((s) => checked.has(s.role))) {
-      for (const stake of held) await refundStake(actor, row, stake);
-      await actor.db.prepare(
-        "UPDATE viewing_appointments SET stake_status = 'settled', updated_at = ? " +
-        'WHERE id = ?',
-      ).bind(now, row.id).run();
-      const fresh = await actor.db.prepare(
-      'SELECT * FROM viewing_appointments WHERE id = ?',
-    ).bind(row.id).first<ViewingRow>();
-    return fresh && viewingRowSane(fresh) && fresh.id === row.id &&
-      fresh.country_code === actor.country &&
-      fresh.buyer_id === row.buyer_id && fresh.seller_id === row.seller_id
-      ? fresh : row;
-    }
-    return row;
-  }
-  if (held.length === 0) return row;
-  const bothStaked = stakes.length === 2;
-  let pendingBurn = false;
-  for (const stake of held) {
-    const other = stake.role === 'buyer' ? 'seller' : 'buyer';
-    if (checked.has(stake.role) || (!checked.has(other) && !bothStaked)) {
-      await refundStake(actor, row, stake);
-    } else {
-      pendingBurn = true;
-      await actor.db.prepare(
-        "UPDATE viewing_stakes SET status = 'pending_burn' " +
-        'WHERE viewing_id = ? AND role = ?',
-      ).bind(row.id, stake.role).run();
-    }
-  }
+  if (row.stake_tier === null) return row;
+  const stakes = await stakesOf(actor, row.id);
+  const open = stakes.filter((stake) => stake.status !== 'refunded');
+  if (open.length === 0 && row.stake_status === 'settled') return row;
+  for (const stake of open) await refundStake(actor, row, stake);
   await actor.db.prepare(
-    'UPDATE viewing_appointments SET stake_status = ?, stake_dispute_until = ?, ' +
-    'updated_at = ? WHERE id = ?',
-  ).bind(pendingBurn ? 'pending_settlement' : 'settled',
-    pendingBurn ? graceEnd + 48 * HOUR : row.stake_dispute_until, now, row.id).run();
+    "UPDATE viewing_appointments SET stake_status = 'settled', updated_at = ? " +
+    'WHERE id = ?',
+  ).bind(Date.now(), row.id).run();
   const fresh = await actor.db.prepare(
-      'SELECT * FROM viewing_appointments WHERE id = ?',
-    ).bind(row.id).first<ViewingRow>();
-    return fresh && viewingRowSane(fresh) && fresh.id === row.id &&
-      fresh.country_code === actor.country &&
-      fresh.buyer_id === row.buyer_id && fresh.seller_id === row.seller_id
-      ? fresh : row;
+    'SELECT * FROM viewing_appointments WHERE id = ?',
+  ).bind(row.id).first<ViewingRow>();
+  return fresh && viewingRowSane(fresh) && fresh.id === row.id &&
+    fresh.country_code === actor.country &&
+    fresh.buyer_id === row.buyer_id && fresh.seller_id === row.seller_id
+    ? fresh : { ...row, stake_status: 'settled' };
 }
 async function refundAllStakes(actor: Actor, row: ViewingRow): Promise<void> {
-  if (row.stake_tier === null || row.stake_status === 'settled') return;
+  if (row.stake_tier === null) return;
   for (const stake of await stakesOf(actor, row.id)) {
-    if (['held', 'checked_in', 'placing'].includes(stake.status)) {
-      await refundStake(actor, row, stake);
-    }
+    if (stake.status !== 'refunded') await refundStake(actor, row, stake);
   }
   await actor.db.prepare(
     "UPDATE viewing_appointments SET stake_status = 'settled', updated_at = ? WHERE id = ?",
@@ -1774,104 +1656,15 @@ async function reportNoShow(actor: Actor, viewingId: string, body: Body): Promis
   return jsonNoStore(view);
 }
 
-async function stakeOnViewing(actor: Actor, viewingId: string, body: Body): Promise<Response> {
-  const tier = body.tier;
-  if (typeof tier !== 'number' || !STAKE_TIERS.includes(tier)) {
-    return invalid('stake_tier_invalid');
-  }
-  const row = await loadViewing(actor, viewingId);
-  if (!row) return notFound('viewing');
-  const now = Date.now();
-  if (row.status !== 'accepted') return err(409, 'stake_requires_accepted_viewing');
-  if (now >= row.proposed_at) return err(409, 'stake_after_appointment_time');
-  const role = row.seller_id === actor.user.id ? 'seller' : 'buyer';
-  const stakes = await stakesOf(actor, viewingId);
-  if (stakes.some((s) => s.role === role)) return err(409, 'stake_already_placed');
-  if (row.stake_tier !== null && row.stake_tier !== tier) {
-    return invalid('stake_tier_must_match_counterparty');
-  }
-  if (actor.user.email_verified_at === null && actor.user.phone_verified_at === null) {
-    return err(403, 'stake_requires_verified_account');
-  }
-  const concurrent = await actor.db.prepare(
-    'SELECT COUNT(*) AS n FROM viewing_stakes WHERE country_code = ? AND user_id = ? ' +
-    "AND status IN ('held', 'checked_in', 'placing')",
-  ).bind(actor.country, actor.user.id).first<{ n: number }>();
-  if (countOf(concurrent) >= 5) return err(429, 'stake_concurrent_cap');
-  const pair = await actor.db.prepare(
-    'SELECT COUNT(*) AS n FROM viewing_appointments WHERE buyer_id = ? ' +
-    'AND seller_id = ? AND stake_tier IS NOT NULL AND created_at >= ? AND id <> ?',
-  ).bind(row.buyer_id, row.seller_id, now - 30 * DAY, viewingId)
-    .first<{ n: number }>();
-  if (countOf(pair) >= 3) return err(429, 'stake_pair_cap');
-  if ((await coinBalance(actor, actor.user.id)) < tier) {
-    return err(422, 'coins_insufficient');
-  }
-  const code = randomCode(6);
-  const codeHash = await sha256Hex(`stake-checkin:${viewingId}:${actor.user.id}:${code}`);
-  try {
-    await actor.db.prepare(
-      'INSERT INTO viewing_stakes (viewing_id, role, country_code, user_id, amount, ' +
-      "status, code_hash, placed_at) VALUES (?, ?, ?, ?, ?, 'placing', ?, ?)",
-    ).bind(viewingId, role, actor.country, actor.user.id, tier, codeHash, now).run();
-  } catch { return err(409, 'stake_already_placed'); }
-  try {
-    await coinMove(actor, actor.user.id, -tier, 'meetup_stake_hold', viewingId,
-      `meetup_stake_hold:${viewingId}:${actor.user.id}`);
-  } catch {
-    await actor.db.prepare(
-      'DELETE FROM viewing_stakes WHERE viewing_id = ? AND role = ? AND status = \'placing\'',
-    ).bind(viewingId, role).run();
-    return err(422, 'coins_insufficient');
-  }
-  await actor.db.batch([
-    actor.db.prepare(
-      "UPDATE viewing_stakes SET status = 'held' WHERE viewing_id = ? AND role = ?",
-    ).bind(viewingId, role),
-    actor.db.prepare(
-      "UPDATE viewing_appointments SET stake_tier = ?, stake_status = 'open', " +
-      'updated_at = ? WHERE id = ?',
-    ).bind(tier, now, viewingId),
-  ]);
-  const fresh = mustRow(await actor.db.prepare(
-      'SELECT * FROM viewing_appointments WHERE id = ?',
-    ).bind(viewingId).first<ViewingRow>(), true);
-    if (!viewingRowSane(fresh) || fresh.id !== viewingId ||
-        fresh.country_code !== actor.country) throw new Error('internal_error');
-  const other = role === 'buyer' ? row.seller_id : row.buyer_id;
-  await notify(actor, other, 'viewing_stake', `/viewings/${viewingId}`,
-    `viewing:${viewingId}:stake:${actor.user.id}`,
-    { viewing_id: viewingId, amount: tier });
-  const view = await viewingView(actor, fresh);
-  const stake = (isPlainObj(view.stake) ? view.stake : {}) as Body;
-  view.stake = stake;
-  stake.my_checkin_code = code; // shown once, to its owner only
-  stake.balance = await coinBalance(actor, actor.user.id);
-  return jsonNoStore(view);
-}
-
-async function regenerateStakeCode(actor: Actor, viewingId: string): Promise<Response> {
-  const row = await loadViewing(actor, viewingId);
-  if (!row) return notFound('viewing');
-  const role = row.seller_id === actor.user.id ? 'seller' : 'buyer';
-  const stake = (await stakesOf(actor, viewingId)).find((s) => s.role === role);
-  if (!stake || !['held', 'checked_in'].includes(stake.status)) {
-    return err(409, 'stake_not_held');
-  }
-  const code = randomCode(6);
-  await actor.db.prepare(
-    'UPDATE viewing_stakes SET code_hash = ? WHERE viewing_id = ? AND role = ?',
-  ).bind(await sha256Hex(`stake-checkin:${viewingId}:${actor.user.id}:${code}`),
-    viewingId, role).run();
-  return jsonNoStore({ my_checkin_code: code });
-}
-
 async function checkInViewing(actor: Actor, viewingId: string, body: Body): Promise<Response> {
-  const code = str(body.code);
-  if (code.length > 12 || CTRL_RE.test(code)) return invalid('code_invalid');
+  // S06: check-in is a free attendance stamp for each party — no
+  // stake, code or balance is involved. A legacy code field is
+  // refused explicitly instead of being silently honoured.
+  if (body.code !== undefined && body.code !== null && body.code !== '') {
+    return invalid('checkin_code_not_supported');
+  }
   const row = await loadViewing(actor, viewingId);
   if (!row) return notFound('viewing');
-  if (row.stake_tier === null) return err(409, 'stake_none');
   if (!['accepted', 'completed'].includes(row.status)) {
     return err(409, 'checkin_viewing_not_accepted');
   }
@@ -1879,81 +1672,17 @@ async function checkInViewing(actor: Actor, viewingId: string, body: Body): Prom
   if (now < row.proposed_at - 30 * 60_000) return err(409, 'checkin_not_open_yet');
   if (now > row.proposed_at + 60 * 60_000) return err(409, 'checkin_window_closed');
   const role = row.seller_id === actor.user.id ? 'seller' : 'buyer';
-  const other = role === 'buyer' ? 'seller' : 'buyer';
-  const stakes = await stakesOf(actor, viewingId);
-  if (code) {
-    const otherStake = stakes.find((s) => s.role === other);
-    if (row.stake_code_attempts >= 5) return err(429, 'checkin_code_locked');
-    const expected = otherStake?.code_hash ?? '';
-    const otherId = other === 'buyer' ? row.buyer_id : row.seller_id;
-    const actual = await sha256Hex(`stake-checkin:${viewingId}:${otherId}:${code}`);
-    if (!expected || !timingSafeEqual(expected, actual)) {
-      await actor.db.prepare(
-        'UPDATE viewing_appointments SET stake_code_attempts = stake_code_attempts + 1 ' +
-        'WHERE id = ?',
-      ).bind(viewingId).run();
-      return invalid('checkin_code_invalid');
-    }
-  }
   const myCol = role === 'buyer' ? 'buyer_checked_in_at' : 'seller_checked_in_at';
-  const otherCol = other === 'buyer' ? 'buyer_checked_in_at' : 'seller_checked_in_at';
   await actor.db.prepare(
-    `UPDATE viewing_appointments SET ${myCol} = ?` +
-    (code ? `, ${otherCol} = ?` : '') + ', updated_at = ? WHERE id = ?',
-  ).bind(...(code ? [now, now, now, viewingId] : [now, now, viewingId])).run();
-  await actor.db.prepare(
-    'UPDATE viewing_stakes SET checkin_at = COALESCE(checkin_at, ?), ' +
-    "status = CASE WHEN status = 'held' THEN 'checked_in' ELSE status END, " +
-    'mutual_confirmed = CASE WHEN ? THEN 1 ELSE mutual_confirmed END ' +
-    'WHERE viewing_id = ? AND role = ?',
-  ).bind(now, code ? 1 : 0, viewingId, role).run();
-  if (code) {
-    await actor.db.prepare(
-      'UPDATE viewing_stakes SET checkin_at = COALESCE(checkin_at, ?), ' +
-      "status = CASE WHEN status = 'held' THEN 'checked_in' ELSE status END, " +
-      'mutual_confirmed = 1 WHERE viewing_id = ? AND role = ?',
-    ).bind(now, viewingId, other).run();
-  }
+    `UPDATE viewing_appointments SET ${myCol} = COALESCE(${myCol}, ?), ` +
+    'updated_at = ? WHERE id = ?',
+  ).bind(now, now, viewingId).run();
   const fresh = mustRow(await actor.db.prepare(
       'SELECT * FROM viewing_appointments WHERE id = ?',
     ).bind(viewingId).first<ViewingRow>(), true);
     if (!viewingRowSane(fresh) || fresh.id !== viewingId ||
         fresh.country_code !== actor.country) throw new Error('internal_error');
   return jsonNoStore(await viewingView(actor, await settleStakes(actor, fresh)));
-}
-
-async function disputeStake(actor: Actor, viewingId: string, body: Body): Promise<Response> {
-  const reason = cleanText(body.reason);
-  if (reason.length < 3 || reason.length > 500) return invalid('reason_invalid');
-  const row = await loadViewing(actor, viewingId, true);
-  if (!row) return notFound('viewing');
-  const settled = await settleStakes(actor, row);
-  const role = settled.seller_id === actor.user.id ? 'seller' : 'buyer';
-  const stake = (await stakesOf(actor, viewingId)).find((s) => s.role === role);
-  const now = Date.now();
-  if (!stake || stake.status !== 'pending_burn'
-    || settled.stake_dispute_until === null || now > settled.stake_dispute_until) {
-    return err(409, 'stake_dispute_not_open');
-  }
-  const dispute = {
-    by: actor.user.id, role, reason: maskSafe(reason),
-    status: 'pending', at: now,
-  };
-  const claim = await actor.db.prepare(
-    "UPDATE viewing_stakes SET status = 'disputed' WHERE viewing_id = ? " +
-    "AND role = ? AND status = 'pending_burn'",
-  ).bind(viewingId, role).run();
-  if (changesOf(claim) === 0) return err(409, 'stake_dispute_not_open');
-  await actor.db.prepare(
-    "UPDATE viewing_appointments SET stake_status = 'disputed', " +
-    'stake_dispute_json = ?, updated_at = ? WHERE id = ?',
-  ).bind(JSON.stringify(dispute), now, viewingId).run();
-  const fresh = mustRow(await actor.db.prepare(
-      'SELECT * FROM viewing_appointments WHERE id = ?',
-    ).bind(viewingId).first<ViewingRow>(), true);
-    if (!viewingRowSane(fresh) || fresh.id !== viewingId ||
-        fresh.country_code !== actor.country) throw new Error('internal_error');
-  return jsonNoStore(await viewingView(actor, fresh));
 }
 
 // --- deals / receipts / stories ---------------------------------------------
@@ -2759,7 +2488,7 @@ async function listStories(actor: Actor, url: URL): Promise<Response> {
 }
 
 
-// --- safety-tips / stake-config / deals-today (legacy parity) --------------
+// --- safety-tips / deals-today (legacy parity) ---------------------------
 // Legacy: GET /viewings/safety-tips + /viewings/stake-config require an
 // account and the account country (_require_active_country); payloads
 // from trust_core.safety_tips_payload / novel_features stake constants
@@ -2794,24 +2523,6 @@ function safetyTips(actor: Actor): Response {
     },
     legal_ar: SAFETY_LEGAL_AR,
     legal_en: SAFETY_LEGAL_EN,
-  });
-}
-
-async function stakeConfig(actor: Actor): Promise<Response> {
-  const pool = await actor.db.prepare(
-    'SELECT burned_total FROM coins_community_pool WHERE country_code = ?',
-  ).bind(actor.country).first<{ burned_total: number }>();
-  return jsonNoStore({
-    tiers: STAKE_TIERS,
-    checkin_early_minutes: 30,
-    checkin_grace_minutes: 60,
-    dispute_window_hours: 48,
-    burn_destination: 'community_pool',
-    community_pool_burned_total: isPlainObj(pool) &&
-      intRange(pool.burned_total, 0, 1e12) ? pool.burned_total : 0,
-    country_code: actor.country,
-    balance: await coinBalance(actor, actor.user.id),
-    coins: 'earned_only_never_money',
   });
 }
 
@@ -2961,7 +2672,7 @@ async function dealsToday(
   return json(deals, 200, headers);
 }
 
-// --- dispatch (36 routes: 35 actor + public deals/today) ---------------------------------------------------
+// --- dispatch (32 routes: 31 actor + public deals/today; S06 removed stake routes) ---------------------------------------------------
 type Handler = (actor: Actor, params: string[], body: Body, url: URL) =>
   Promise<Response>;
 interface Route { method: string; pattern: RegExp; handler: Handler }
@@ -2986,17 +2697,15 @@ const ROUTES: Route[] = [
     handler: (a, p, b) => offerToInterested(a, decodeURIComponent(p[0] ?? ''), b) },
   { method: 'POST', pattern: new RegExp(`^/api/listings/${id}/follower-offer$`),
     handler: (a, p, b) => followerOffer(a, decodeURIComponent(p[0] ?? ''), b) },
-  // viewings (13)
+  // viewings (free check-in; stake routes removed S06 -> 410)
   { method: 'POST', pattern: /^\/api\/viewings$/,
     handler: (a, _p, b) => proposeViewing(a, b) },
   { method: 'GET', pattern: /^\/api\/viewings\/mine$/,
     handler: (a, _p, _b, url) => myViewings(a, url) },
   { method: 'GET', pattern: /^\/api\/viewings\/safety-tips$/,
     handler: (a) => Promise.resolve(safetyTips(a)) },
-  { method: 'GET', pattern: /^\/api\/viewings\/stake-config$/,
-    handler: (a) => stakeConfig(a) },
   { method: 'GET',
-    pattern: /^\/api\/viewings\/(?!(?:mine|safety-tips|stake-config)$)([^/]+)$/,
+    pattern: /^\/api\/viewings\/(?!(?:mine|safety-tips)$)([^/]+)$/,
     handler: async (a, p) => {
       const row = await loadViewing(a, decodeURIComponent(p[0] ?? ''));
       return row ? jsonNoStore(await viewingView(a, await settleStakes(a, row)))
@@ -3015,14 +2724,8 @@ const ROUTES: Route[] = [
     handler: (a, p) => transitionViewing(a, decodeURIComponent(p[0] ?? ''), 'complete') },
   { method: 'POST', pattern: new RegExp(`^/api/viewings/${id}/report-no-show$`),
     handler: (a, p, b) => reportNoShow(a, decodeURIComponent(p[0] ?? ''), b) },
-  { method: 'POST', pattern: new RegExp(`^/api/viewings/${id}/stake$`),
-    handler: (a, p, b) => stakeOnViewing(a, decodeURIComponent(p[0] ?? ''), b) },
-  { method: 'POST', pattern: new RegExp(`^/api/viewings/${id}/stake/code$`),
-    handler: (a, p) => regenerateStakeCode(a, decodeURIComponent(p[0] ?? '')) },
   { method: 'POST', pattern: new RegExp(`^/api/viewings/${id}/check-in$`),
     handler: (a, p, b) => checkInViewing(a, decodeURIComponent(p[0] ?? ''), b) },
-  { method: 'POST', pattern: new RegExp(`^/api/viewings/${id}/stake/dispute$`),
-    handler: (a, p, b) => disputeStake(a, decodeURIComponent(p[0] ?? ''), b) },
   // deals / receipts / stories (13 actor + deals/today below)
   { method: 'POST', pattern: new RegExp(`^/api/listings/${id}/deal-confirmation$`),
     handler: (a, p, b) => createDealConfirmation(a, decodeURIComponent(p[0] ?? ''), b) },
@@ -3064,16 +2767,12 @@ export const PHASE4_OFFERS_ROUTES = [
   'POST /api/viewings',
   'GET /api/viewings/mine',
   'GET /api/viewings/safety-tips',
-  'GET /api/viewings/stake-config',
   'GET /api/viewings/{viewing_id}',
   'POST /api/viewings/{viewing_id}/respond',
   'POST /api/viewings/{viewing_id}/cancel',
   'POST /api/viewings/{viewing_id}/complete',
   'POST /api/viewings/{viewing_id}/report-no-show',
-  'POST /api/viewings/{viewing_id}/stake',
-  'POST /api/viewings/{viewing_id}/stake/code',
   'POST /api/viewings/{viewing_id}/check-in',
-  'POST /api/viewings/{viewing_id}/stake/dispute',
   'POST /api/listings/{listing_id}/deal-confirmation',
   'GET /api/deal-confirmations/mine',
   'POST /api/deal-confirmations/{deal_id}/respond',
@@ -3091,11 +2790,13 @@ export const PHASE4_OFFERS_ROUTES = [
 ] as const;
 export const PHASE4_OFFERS_ROUTE_COUNT = PHASE4_OFFERS_ROUTES.length;
 
-/** Returns null when the path is not one of this group's 36 routes. */
+/** Returns null when the path is not one of this group's 32 routes. */
 export async function handlePhase4OffersRoute(
   request: Request, env: Env, url: URL,
 ): Promise<Response | null> {
   try {
+    const gated = economyGate(url.pathname);
+    if (gated) return gated;
     const method = request.method.toUpperCase();
     if (url.pathname === '/api/deals/today') {
       if (method !== 'GET') return methodNotAllowed(['GET']);
