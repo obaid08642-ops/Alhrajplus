@@ -1976,6 +1976,16 @@ async function runSavedSearch(
       'AND listings_fts.country_code = ? AND listings_fts MATCH ?';
     binds.push(country, fts);
   }
+  // Running a saved search honours hide/block like browse does; it
+  // previously returned hidden and blocked-seller listings verbatim.
+  sql +=
+    ' AND NOT EXISTS (SELECT 1 FROM hidden_listings h ' +
+    'WHERE h.user_id = ? AND h.listing_id = l.id AND h.country_code = ?) ' +
+    'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = ? ' +
+    'AND ((b.blocker_id = ? AND b.blocked_id = l.seller_id) ' +
+    'OR (b.blocker_id = l.seller_id AND b.blocked_id = ?)))';
+  binds.push(actor.user.id, country, country, actor.user.id,
+    actor.user.id);
   if (saved.category_id) { sql += ' AND l.category_id = ?'; binds.push(saved.category_id); }
   if (saved.city_id) { sql += ' AND l.city_id = ?'; binds.push(saved.city_id); }
   if (saved.min_price_minor !== null) { sql += ' AND l.price_minor >= ?'; binds.push(saved.min_price_minor); }
