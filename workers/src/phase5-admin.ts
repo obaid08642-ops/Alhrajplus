@@ -21,6 +21,7 @@ import { handleRemainingRoute } from './remaining-routes.ts';
 import { scoreGaps } from './market-gap.mjs';
 import { turnGuardStatus } from './turn.mjs';
 import { monitoringAlertStatus, sendMonitoringTestAlert } from './monitoring-alerts.mjs';
+import { eraseAccount, listPendingErasures } from './account-erasure.mjs';
 
 // Already owned: listings-routes (countries, categories), groupc-routes
 // (car-models, car-trims, phone-models, phone-variants, lifecycle,
@@ -1904,6 +1905,61 @@ async function verificationPut(
   return jsonNoStore({
     user_id: uid, kind, status, badge_visible: badgeVisible === 1, kyc_enabled: kycOn,
   });
+}
+
+// Account hard-delete finalization (2026-12-29 lane B): the deletion
+// request only soft-deletes; this queue + erase endpoint are the
+// admin-review half the clients promise ("within 48 hours"). The
+// queue returns no name/email/phone -- finalizing needs only the id
+// and the request age. Erase is admin-only (never moderator, never
+// bulk, never self), requires explicit confirm + reason, and is
+// country-isolated: another country's user is a plain 404. The
+// erasure module writes its own audit_log row inside the same
+// transaction, so no separate audit() call here.
+async function deletionQueue(ctx: Ctx): Promise<Response> {
+  if (ctx.role !== 'admin') return errorJson(403, 'admin_required', 'admin_required');
+  try {
+    const items = await listPendingErasures(ctx.db, ctx.country, Date.now());
+    return jsonNoStore({ items, country: ctx.country, total: items.length });
+  } catch {
+    return errorJson(503, 'erasure_not_ready', 'erasure_not_ready');
+  }
+}
+
+async function userErase(
+  ctx: Ctx, env: Env, request: Request, url: URL, uid: string,
+): Promise<Response> {
+  if (ctx.role !== 'admin') return errorJson(403, 'admin_required', 'admin_required');
+  const body = await readBody(request);
+  if (!body) return bad('body_invalid');
+  const countryError = bodyCountryError(ctx, url, body);
+  if (countryError) return countryError;
+  if (body.confirm !== true) return bad('confirmation_required');
+  const reason = str(body.reason, 500);
+  if (!reason) return bad('reason_required');
+  if (uid === ctx.actor.user.id) return bad('cannot_erase_self');
+  const result = await eraseAccount(ctx.db, env.MEDIA ?? null, {
+    userId: uid, country: ctx.country, nowMs: Date.now(), force: true,
+    actorId: ctx.actor.user.id, actorKind: 'admin',
+  });
+  if (result.ok) {
+    return jsonNoStore({
+      id: uid, erased: true, media_keys: result.media_keys ?? 0,
+      deleted_rows: result.deleted_rows ?? 0,
+      scrubbed_rows: result.scrubbed_rows ?? 0,
+    });
+  }
+  switch (result.code) {
+    case 'not_found': return notFoundRow('user_not_found');
+    case 'already_erased':
+      return jsonNoStore({ id: uid, erased: true, already_erased: true });
+    case 'not_deleted': return errorJson(409, 'not_deleted', 'not_deleted');
+    case 'media_bucket_missing':
+    case 'media_delete_failed':
+    case 'erasure_not_ready':
+      return errorJson(503, result.code, result.code);
+    default: return bad(result.code ?? 'erase_failed');
+  }
 }
 
 async function teamRoute(ctx: Ctx, request: Request, url: URL, uid: string | null, grantByEmail: boolean): Promise<Response> {
@@ -4574,6 +4630,11 @@ async function handlePhase5AdminRouteInner(
     return teamRoute(ctx, request, url, safeDecode(teamRole[1]!) ?? '', false);
   }
   if (get && p === 'users') return usersList(ctx, url);
+  if (get && p === 'users/deletion-queue') return deletionQueue(ctx);
+  const userEraseMatch = p.match(/^users\/([^/]+)\/erase$/);
+  if (method === 'POST' && userEraseMatch) {
+    return userErase(ctx, env, request, url, safeDecode(userEraseMatch[1]!) ?? '');
+  }
   const userAction = p.match(/^users\/([^/]+)\/(ban|unban)$/);
   if (method === 'POST' && userAction) {
     return userBan(ctx, request, url, safeDecode(userAction[1]!) ?? '', userAction[2] === 'ban');

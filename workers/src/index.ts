@@ -75,6 +75,7 @@ import {
 } from './demand-signal.mjs';
 import { runPriceDropDigest } from './price-drop-digest.mjs';
 import { runPriceDropSweep } from './price-drop-sweep.mjs';
+import { runAccountErasureSweep } from './account-erasure.mjs';
 import { handlePhase7Route, runPhase7Cron, submitListingsIndexNowBulk } from './phase7-seo.ts';
 import { handleQueueBatch } from './queue-consumer.ts';
 import { handleGapRoute } from './gap-routes.ts';
@@ -1466,6 +1467,8 @@ export interface ScheduledSummary {
   // a log-safe status token only (healthy/sent/not_configured/...),
   // never an address, DSN or secret.
   monitoring_alert: string;
+  // Account hard-delete sweep totals for this tick (counts only).
+  erasures: { due: number; erased: number; failed: number };
 }
 
 export async function handleScheduled(
@@ -1479,6 +1482,7 @@ export async function handleScheduled(
     minute_tick: cron === '* * * * *', dbs: 0, errors: [],
     phase5_errors: [], phase6_errors: [], phase7: null,
     monitoring_alert: 'not_evaluated',
+    erasures: { due: 0, erased: 0, failed: 0 },
   };
   if (typeof cron !== 'string' || !KNOWN_CRONS.has(cron)) {
     summary.errors.push('unknown_cron');
@@ -1545,6 +1549,26 @@ export async function handleScheduled(
         }
       } catch {
         logCron({ event: 'cron.price_drop_sweep_failed' });
+      }
+      // Account hard-delete finalization (2026-12-29 lane B):
+      // erase soft-deleted accounts whose 48h admin-review window
+      // has passed. Hourly/daily only, bounded 20 per DB inside
+      // the sweep; pre-0049 D1 reports erasure_not_ready and the
+      // tick continues. Media bytes are deleted before the DB
+      // batch inside eraseAccount (fail-closed without MEDIA).
+      try {
+        const bucket = safeGet(safe, 'MEDIA');
+        const swept = await runAccountErasureSweep(
+          db, bucket && typeof bucket === 'object' ? bucket : null, now);
+        summary.erasures.due += swept.due;
+        summary.erasures.erased += swept.erased;
+        summary.erasures.failed += swept.failed;
+        if (swept.due || swept.error) {
+          logCron({ event: 'cron.account_erasure_sweep', ...swept });
+        }
+      } catch {
+        summary.erasures.failed += 1;
+        logCron({ event: 'cron.account_erasure_sweep_failed' });
       }
       // Price-drop digest (migration 0033): hourly only, per DB.
       // runPriceDropDigest is fail-soft internally; this guard keeps

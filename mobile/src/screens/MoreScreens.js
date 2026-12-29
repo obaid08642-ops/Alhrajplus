@@ -334,11 +334,15 @@ export function SettingsScreen({
   const themeCtx = recOf(useThemeMode()); const palette = paletteOf(themeCtx.palette); const isDark = !!themeCtx.isDark; const themeMode = ["system","light","dark"].includes(themeCtx.themeMode) ? themeCtx.themeMode : "system"; const toggleDark = fnOf(themeCtx.toggle); const setThemeMode = fnOf(themeCtx.setThemeMode);
   const [langOpen, setLangOpen] = useState(false);
   const [countryOpen, setCountryOpen] = useState(false);
-  const user = recOf(useAuth()).user || null;
+  const authCtx = recOf(useAuth());
+  const user = authCtx.user || null;
+  const logout = fnOf(authCtx.logout);
   const [deleteBusy, setDeleteBusy] = useState(false);
   // In-app account deletion (store requirement): confirm, then file
-  // the same reviewed deletion request the web settings page files.
-  // The backend does not erase immediately; admin review follows.
+  // the same deletion request the web settings page files. The
+  // backend soft-deletes and revokes every session immediately;
+  // final erasure follows within the 48h admin-review window, so
+  // the local session must be cleared on success.
   const requestAccountDeletion = () => {
     Alert.alert(t("طلب حذف الحساب"), t("سيتم إرسال طلب حذف حسابك لمراجعته من الإدارة، ولن يُحذف فوراً. هل أنت متأكد؟"), [{
       text: t("إلغاء"),
@@ -350,7 +354,11 @@ export function SettingsScreen({
         if (deleteBusy) return;
         setDeleteBusy(true);
         try {
-          await api.post("/auth/request-account-deletion");
+          // Backend contract requires explicit { confirm: true }
+          // (400 confirmation_required otherwise); the destructive
+          // confirm above is that confirmation.
+          await api.post("/auth/request-account-deletion", { confirm: true });
+          await logout();
           Alert.alert(t("طلب حذف الحساب"), t("تم استلام طلب حذف الحساب. سيتم مراجعته من قبل الإدارة خلال 48 ساعة."));
         } catch (_) {
           Alert.alert(t("طلب حذف الحساب"), t("تعذر إرسال الطلب"));
