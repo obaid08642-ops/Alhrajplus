@@ -1,0 +1,27 @@
+appId: com.harajplus.app
+---
+# Chat media attach sheet (auth, STAGING disposable peer): open a thread,
+# tap attach, and assert image/video/document pickers are offered.
+# Picking an actual file needs the OS picker + a seeded media file on
+# the device, so this flow stops at the sheet (no upload, no write).
+# testIDs verified: chat-attach-btn, chat-image-btn, chat-video-btn,
+# chat-document-btn (ChatScreen.js).
+# Env: E2E_EMAIL/E2E_PASSWORD/E2E_SELLER_ID.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: shaary://chat-thread/${E2E_SELLER_ID}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "chat-attach-btn"
+    timeout: 60000
+- tapOn:
+    id: "chat-attach-btn"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "chat-image-btn"
+- assertVisible:
+    id: "chat-video-btn"
+- assertVisible:
+    id: "chat-document-btn"
+- takeScreenshot: chat-media-attach-sheet

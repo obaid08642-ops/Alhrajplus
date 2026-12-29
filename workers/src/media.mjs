@@ -72,10 +72,8 @@ export const AUDIO_MIME_EXT = Object.freeze({
   'audio/mpeg': 'mp3',
   'audio/webm': 'weba',
 });
-// Documents: job CVs (10MB, the client cap) and listing 3D models
-// (80MB .glb). Scope is forced to 'listing' below -- the DB scope
-// CHECK has no 'document' value and a table rebuild is not needed
-// for a country-fenced, UUID-keyed object.
+// Documents: job CVs and chat documents (10MB, the client cap) and
+// listing 3D models (80MB .glb, listing scope only).
 export const DOCUMENT_MIME_EXT = Object.freeze({
   'application/pdf': 'pdf',
   'application/msword': 'doc',
@@ -174,11 +172,18 @@ function validateUploadIntentInner(body, country) {
     : typeof body.scope === 'string' ? body.scope.trim().toLowerCase() : '';
   if (!MEDIA_SCOPES.includes(scope)) return fail('scope_unsupported', 'scope');
   if (scope === 'avatar' && kind !== 'image') return fail('scope_kind_mismatch', 'scope');
-  // Voice notes live in chat; documents (CV / 3D model) attach to a
-  // listing context. Anything else is a client bug, fail closed.
+  // Voice notes live in chat; documents attach to a listing context
+  // (CV / 3D model) or a chat thread (pdf/doc/docx only, capped at
+  // 10 MiB by DOCUMENT_MIME_CAPS; the 80 MiB GLB model stays
+  // listing-only). Anything else is a client bug, fail closed.
   if (kind === 'audio' && scope !== 'chat') return fail('scope_kind_mismatch', 'scope');
-  if (kind === 'document' && scope !== 'listing') return fail('scope_kind_mismatch', 'scope');
+  if (kind === 'document' && scope !== 'listing' && scope !== 'chat') {
+    return fail('scope_kind_mismatch', 'scope');
+  }
   const mime = typeof body.mime_type === 'string' ? body.mime_type.trim().toLowerCase() : '';
+  if (kind === 'document' && scope === 'chat' && mime === 'model/gltf-binary') {
+    return fail('scope_kind_mismatch', 'scope');
+  }
   const ext = ownExt(KIND_MIME_EXT[kind], mime);
   if (!ext) return fail('type_unsupported', 'mime_type');
   const size = strictInt(body.size_bytes);

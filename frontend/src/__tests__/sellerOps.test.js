@@ -31,7 +31,9 @@ describe("seller ops (batch 3 slice B)", () => {
         expect(gradeForScore(50)).toBe("fair");
         expect(gradeForScore(49)).toBe("weak");
         expect(gradeForScore(null)).toBeNull();
-        expect(gradeForScore("90")).toBeNull();
+        expect(gradeForScore("90")).toBe("excellent"); // bounded plain-decimal strings coerce by design
+        expect(gradeForScore("0x5a")).toBeNull();
+        expect(gradeForScore("90x")).toBeNull();
     });
 
     test("appeal offered once per rejection only", () => {

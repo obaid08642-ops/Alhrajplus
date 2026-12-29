@@ -68,7 +68,7 @@ test('document intents pass with per-mime caps (CV 10MB, GLB 80MB)', () => {
 test('audio/document misuse fails closed', () => {
   const bad = [
     [{ kind: 'audio', scope: 'listing', mime_type: 'audio/mp4', size_bytes: 10 }, 'scope_kind_mismatch'],
-    [{ kind: 'document', scope: 'chat', mime_type: 'application/pdf', size_bytes: 10 }, 'scope_kind_mismatch'],
+    [{ kind: 'document', scope: 'chat', mime_type: 'model/gltf-binary', size_bytes: 10 }, 'scope_kind_mismatch'],
     [{ kind: 'audio', scope: 'chat', mime_type: 'audio/ogg', size_bytes: 10 }, 'type_unsupported'],
     [{ kind: 'document', scope: 'listing', mime_type: 'application/octet-stream', size_bytes: 10 }, 'type_unsupported'],
     [{ kind: 'document', scope: 'listing', mime_type: 'text/html', size_bytes: 10 }, 'type_unsupported'],

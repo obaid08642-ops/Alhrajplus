@@ -35,9 +35,11 @@ import {
   validateSignal,
 } from './chat.mjs';
 import { resolveIceServers } from './turn.mjs';
+import { publicBaseUrl } from './media.mjs';
 import {
   auctionView,
   callView,
+  chatMediaViews,
   messageView,
   sweepAuction,
   sweepCall,
@@ -72,6 +74,20 @@ const COUNTRY_RE = /^[A-Za-z]{2}$/;
 const ROLES = ['user', 'moderator', 'admin'];
 const MESSAGE_KINDS = ['text', 'image', 'video', 'audio', 'document', 'location', 'system'];
 const CALL_STATES = ['ringing', 'accepted', 'rejected', 'missed', 'cancelled', 'ended', 'failed'];
+
+// Message views with ready chat-media descriptors (recipient render).
+async function messageViewsWithMedia(
+  actor: Actor, env: Env, rows: Record<string, unknown>[],
+): Promise<Record<string, unknown>[]> {
+  const media = await chatMediaViews(
+    actor.db, actor.user.country_code,
+    rows.map((r) => typeof r.media_id === 'string' ? r.media_id : null),
+    publicBaseUrl(env as unknown as Record<string, unknown>));
+  return rows.map((r) => messageView(
+    r as unknown as MessageRow, [], null,
+    typeof r.media_id === 'string'
+      ? media.get(r.media_id) ?? null : null));
+}
 const AUCTION_STATUSES = ['scheduled', 'live', 'ended', 'sold', 'cancelled'];
 const MAX_TS = 4102444800000; // 2100-01-01
 const MAX_SEQ = 1000000000000;
@@ -1545,7 +1561,7 @@ async function handlePinnedMessages(
   return jsonNoStore({
     conversation_id: conversationId,
     pinned_message_ids: valid.map((r) => r.id),
-    messages: valid.map((r) => messageView(r as unknown as MessageRow)),
+    messages: await messageViewsWithMedia(actor, env, valid),
   });
 }
 
@@ -1558,9 +1574,8 @@ async function handleStarred(request: Request, env: Env): Promise<Response> {
     'AND m.deleted_for_all_at IS NULL ORDER BY s.created_at DESC LIMIT 100',
   ).bind(actor.user.id, actor.user.country_code, actor.user.country_code).all(), 100);
   return jsonNoStore({
-    messages: results
-      .filter((r) => messageRowOk(r, actor.user.country_code))
-      .map((r) => messageView(r as unknown as MessageRow)),
+    messages: await messageViewsWithMedia(actor, env, results
+      .filter((r) => messageRowOk(r, actor.user.country_code))),
   });
 }
 

@@ -50,6 +50,7 @@ export function normalizeAdminSearch(v) {
     .replace(/ة/g, "ه") // i18n-data: label key, translated at render via tr()
     .replace(/ؤ/g, "و") // i18n-data: label key, translated at render via tr()
     .replace(/ئ/g, "ي") // i18n-data: label key, translated at render via tr()
+    .replace(/(^|\s)ال(?=\S{2,})/g, "$1") // i18n-data: definite-article strip so tab search matches with/without it
     .toLowerCase()
     .trim()
     .slice(0, 120);

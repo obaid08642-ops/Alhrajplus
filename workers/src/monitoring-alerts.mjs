@@ -380,3 +380,55 @@ export async function dispatchMonitoringAlert(env, summary, deps = {}) {
     return { ...base, status: 'send_failed' };
   }
 }
+
+/** Booleans-only configuration view for the admin ops endpoint. */
+export function monitoringAlertStatus(env) {
+  const cfg = monitoringAlertConfig(env);
+  return {
+    email_configured: cfg.emailConfigured,
+    sentry_configured: cfg.sentryConfigured,
+    configured: cfg.configured,
+  };
+}
+
+/**
+ * Manual delivery proof: send one clearly-labelled test alert through
+ * the exact channels a real cron failure would use, bypassing the
+ * cooldown dedupe (an admin explicitly asked). Never throws; the
+ * result carries booleans only -- no address, key or DSN.
+ */
+export async function sendMonitoringTestAlert(env, deps = {}) {
+  const now = Number.isFinite(deps.now) ? deps.now : Date.now();
+  const fetchImpl = typeof deps.fetchImpl === 'function'
+    ? deps.fetchImpl
+    : globalThis.fetch;
+  const base = { channels: { email: false, sentry: false } };
+  try {
+    const cfg = monitoringAlertConfig(env);
+    if (!cfg.configured) return { ...base, status: 'not_configured' };
+    const summary = { cron: 'manual-test', dbs: 0 };
+    const issues = ['manual_test_alert'];
+    const [emailed, sentried] = await Promise.all([
+      cfg.emailConfigured
+        ? sendEmail(
+            cfg,
+            '[Shaary] monitoring TEST alert (manual delivery proof)',
+            'Shaary monitoring: this is a manual TEST alert sent by an ' +
+              'admin to prove the alert channel delivers. No failure ' +
+              `occurred.\n\ntime: ${new Date(now).toISOString()}\n` +
+              `build: ${sanitizeBuildSha(envStr(env, 'BUILD_SHA'))}`,
+            fetchImpl,
+          )
+        : Promise.resolve(false),
+      cfg.sentryConfigured
+        ? sendSentry(cfg, summary, issues, now, fetchImpl)
+        : Promise.resolve(false),
+    ]);
+    return {
+      status: emailed || sentried ? 'sent' : 'send_failed',
+      channels: { email: emailed, sentry: sentried },
+    };
+  } catch {
+    return { ...base, status: 'send_failed' };
+  }
+}

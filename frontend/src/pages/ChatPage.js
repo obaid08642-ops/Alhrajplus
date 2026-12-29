@@ -4,7 +4,7 @@ import api from "@/lib/api";
 import {
     Send, ChevronRight, MessageCircle, Image as ImageIcon, Mic, X, Square,
     MapPin, Languages, Check, CheckCheck, ChevronDown, Radio, Reply, Phone, Trash2, CalendarClock,
-    Pin, Archive, BellOff, Star, Pencil, Search, Shield, Forward, Video,
+    Pin, Archive, BellOff, Star, Pencil, Search, Shield, Forward, Video, FileText,
 } from "lucide-react";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
@@ -83,30 +83,38 @@ function safeMsgId(v) { try { const s = typeof v === "number" && Number.isFinite
 function safeConvoId(v) { try { const s = typeof v === "string" ? v : ""; return /^[A-Za-z0-9_-]{1,128}$/.test(s) && s !== "__proto__" && s !== "constructor" ? s : null; } catch (_) { return null; } }
 function cleanLocation(raw) { if (!isObj(raw)) return null; const lat = safeLat(raw.lat), lng = safeLng(raw.lng); if (lat == null || lng == null) return null; return { lat, lng, live_share_id: safeId(raw.live_share_id), expires_at: safeDateTime(raw.expires_at) }; }
 function cleanReactions(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 20)) { const key = safeStr(k, 16); if (!key || key === "__proto__") continue; const users = Array.isArray(raw[k]) ? raw[k].slice(0, 100).map(safeId).filter(Boolean) : []; out[key] = [...new Set(users)]; } } catch (_) {} return out; }
-function cleanReply(raw) { if (!isObj(raw)) return null; const id = safeMsgId(raw.id); return { id, text: safeStr(raw.text, 2000), image: safeUrl(raw.image), voice: safeUrl(raw.voice), location: cleanLocation(raw.location), sender_name: safeStr(raw.sender_name, 200), sender_id: safeId(raw.sender_id) }; }
+function cleanReply(raw) { if (!isObj(raw)) return null; const id = safeMsgId(raw.id); return { id, text: safeStr(raw.text, 2000), image: safeUrl(raw.image), voice: safeUrl(raw.voice), video: safeUrl(raw.video), document: safeUrl(raw.document), kind: ["text","image","video","audio","document","location"].includes(raw.kind) ? raw.kind : "", location: cleanLocation(raw.location), sender_name: safeStr(raw.sender_name, 200), sender_id: safeId(raw.sender_id) }; }
+function epochIso(v) { try { const n = typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null; if (!n) return null; const d = new Date(n); return Number.isNaN(d.getTime()) ? null : d.toISOString(); } catch (_) { return null; } }
+function cleanChatMedia(raw) { if (!isObj(raw)) return null; const kind = ["image","video","audio","document"].includes(raw.kind) ? raw.kind : ""; const url = safeUrl(raw.url); if (!kind || !url) return null; return { id: safeId(raw.id), kind, url, thumb_url: safeUrl(raw.thumb_url) || null, mime_type: safeStr(raw.mime_type, 128), size_bytes: safeInt(raw.size_bytes, 1073741824) || null, duration_ms: safeInt(raw.duration_ms, 3600000) || null }; }
 function cleanMessage(raw) { if (!isObj(raw)) return null; const id = safeMsgId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id;
   try { out.sender_id = safeId(raw.sender_id); } catch (_) { out.sender_id = null; }
   try { out.receiver_id = safeId(raw.receiver_id); } catch (_) { out.receiver_id = null; }
-  try { out.convo_id = safeConvoId(raw.convo_id); } catch (_) { out.convo_id = null; }
+  try { out.convo_id = safeConvoId(raw.convo_id) || safeConvoId(raw.conversation_id); } catch (_) { out.convo_id = null; }
   try { out.listing_id = safeId(raw.listing_id) || safeId(isObj(raw.listing) ? raw.listing.id : null); } catch (_) { out.listing_id = null; }
   try { out.text = typeof raw.text === "string" ? safeStr(raw.text, 10000) : null; } catch (_) { out.text = null; }
-  try { out.image = safeUrl(raw.image) || null; } catch (_) { out.image = null; }
-  try { out.voice = safeUrl(raw.voice) || null; } catch (_) { out.voice = null; }
-  try { out.location = cleanLocation(raw.location); } catch (_) { out.location = null; }
-  try { out.reply_to = cleanReply(raw.reply_to); } catch (_) { out.reply_to = null; }
+  try { out.kind = ["text","image","video","audio","document","location","system"].includes(raw.kind) ? raw.kind : "text"; } catch (_) { out.kind = "text"; }
+  try { out.media = cleanChatMedia(raw.media); } catch (_) { out.media = null; }
+  try { out.media_id = safeId(raw.media_id) || (out.media ? out.media.id : null); } catch (_) { out.media_id = null; }
+  try { out.image = safeUrl(raw.image) || (out.media && out.media.kind === "image" ? out.media.url : null); } catch (_) { out.image = null; }
+  try { out.voice = safeUrl(raw.voice) || (out.media && out.media.kind === "audio" ? out.media.url : null); } catch (_) { out.voice = null; }
+  try { out.video = safeUrl(raw.video) || (out.media && out.media.kind === "video" ? out.media.url : null); } catch (_) { out.video = null; }
+  try { out.document = safeUrl(raw.document) || (out.media && out.media.kind === "document" ? out.media.url : null); } catch (_) { out.document = null; }
+  try { out.location = cleanLocation(raw.location) || (out.kind === "location" && isObj(raw.payload) ? cleanLocation(raw.payload) : null); } catch (_) { out.location = null; }
+  try { out.reply_to = cleanReply(raw.reply_to) || (isObj(raw.payload) && isObj(raw.payload.reply_quote) ? cleanReply(raw.payload.reply_quote) : null); } catch (_) { out.reply_to = null; }
   try { out.forwarded_from = isObj(raw.forwarded_from) ? { name: safeStr(raw.forwarded_from.name, 200), message_id: safeMsgId(raw.forwarded_from.message_id) } : null; } catch (_) { out.forwarded_from = null; }
   try { out.reactions = cleanReactions(raw.reactions); } catch (_) { out.reactions = {}; }
   try { out.starred_by = Array.isArray(raw.starred_by) ? [...new Set(raw.starred_by.slice(0, 100).map(safeId).filter(Boolean))] : []; } catch (_) { out.starred_by = []; }
-  try { out.ts = safeDateTime(raw.ts) || safeDateTime(raw.created_at); } catch (_) { out.ts = null; }
-  try { out.created_at = safeDateTime(raw.created_at) || out.ts; } catch (_) { out.created_at = out.ts; }
+  try { out.ts = safeDateTime(raw.ts) || safeDateTime(raw.created_at) || epochIso(raw.created_at); } catch (_) { out.ts = null; }
+  try { out.created_at = safeDateTime(raw.created_at) || epochIso(raw.created_at) || out.ts; } catch (_) { out.created_at = out.ts; }
   try { out.read_at = safeDateTime(raw.read_at); } catch (_) { out.read_at = null; }
-  try { out.edited_at = safeDateTime(raw.edited_at); } catch (_) { out.edited_at = null; }
+  try { out.edited_at = safeDateTime(raw.edited_at) || epochIso(raw.edited_at); } catch (_) { out.edited_at = null; }
   try { out.deleted_at = safeDateTime(raw.deleted_at); } catch (_) { out.deleted_at = null; }
   for (const k of ["pending","failed","queued","deleted","delivered","read"]) { try { out[k] = raw[k] === true; } catch (_) { out[k] = false; } }
+  try { if (raw.deleted_for_all === true) out.deleted = true; if (raw.status === "delivered" || raw.status === "seen") out.delivered = true; if (raw.status === "seen") out.read = true; } catch (_) {}
   try { out.system_type = safeKey(raw.system_type); } catch (_) { out.system_type = ""; }
   try { out.call = isObj(raw.call) ? { id: safeMsgId(raw.call.id), status: ["missed","rejected","connected","ended","ringing"].includes(raw.call.status) ? raw.call.status : "", duration_seconds: safeInt(raw.call.duration_seconds, 86400) } : null; } catch (_) { out.call = null; }
-  try { out.client_message_id = safeStr(raw.client_message_id, 128); } catch (_) { out.client_message_id = ""; }
-  try { out.voice_duration_ms = safeInt(raw.voice_duration_ms, 3600000) || null; } catch (_) { out.voice_duration_ms = null; }
+  try { out.client_message_id = safeStr(raw.client_message_id, 128) || safeStr(raw.client_msg_id, 128); } catch (_) { out.client_message_id = ""; }
+  try { out.voice_duration_ms = safeInt(raw.voice_duration_ms, 3600000) || (out.media && out.media.kind === "audio" ? out.media.duration_ms : null) || null; } catch (_) { out.voice_duration_ms = null; }
   return out; }
 function cleanMessages(raw) { return cleanList(raw, cleanMessage, 1000); }
 function cleanOther(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; return { id, name: safeStr(raw.name, 200), avatar_url: safeUrl(raw.avatar_url), verified: raw.verified === true }; }
@@ -355,7 +363,9 @@ const Bubble = (props) => {
                     <div className="font-bold text-xs">{m.reply_to.sender_name || (mine ? tr("أنت") : tr("الطرف الآخر"))}</div>
                     <div className="line-clamp-2">{
                         m.reply_to.image || /^📷\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5" /> {tr("صورة")}</span>
-                        : m.reply_to.voice || /^🎙️\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><Mic className="w-3.5 h-3.5" /> {tr("رسالة صوتية")}</span>
+                        : m.reply_to.voice || m.reply_to.kind === "audio" || /^🎙️\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><Mic className="w-3.5 h-3.5" /> {tr("رسالة صوتية")}</span>
+                        : m.reply_to.video || m.reply_to.kind === "video" ? <span className="flex items-center gap-1"><Video className="w-3.5 h-3.5" /> {tr("فيديو")}</span>
+                        : m.reply_to.document || m.reply_to.kind === "document" ? <span className="flex items-center gap-1"><FileText className="w-3.5 h-3.5" /> {tr("مستند")}</span>
                         : m.reply_to.location || /^📍\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {tr("الموقع")}</span>
                         : m.reply_to.text || ""
                     }</div>
@@ -366,6 +376,13 @@ const Bubble = (props) => {
             ) : (<>
             {m.image && <img src={m.image} alt="" loading="lazy" decoding="async" role="button" tabIndex={0} aria-label={tr("صورة")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => onImageClick && onImageClick(m.image)} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />}
             {m.voice && <VoiceNoteAudio src={m.voice} testId={`voice-${m.id}`} />}
+            {m.video && <video controls preload="metadata" src={m.video} poster={m.media && m.media.thumb_url ? m.media.thumb_url : undefined} className="rounded-lg max-w-full max-h-72" data-testid={`video-${m.id}`} aria-label={tr("فيديو")} />}
+            {m.document && (
+                <a href={m.document} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 underline" data-testid={`document-${m.id}`}>
+                    <FileText className="w-5 h-5 shrink-0" />
+                    <span>{tr("مستند")}{m.media && m.media.size_bytes ? ` · ${(m.media.size_bytes / 1048576).toFixed(1)} MB` : ""}</span>
+                </a>
+            )}
             {m.location && !liveShare && (
                 <a href={`https://www.google.com/maps/search/?api=1&query=${m.location.lat},${m.location.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 underline">
                     <MapPin className="w-4 h-4" /> {tr("عرض الموقع")}
@@ -530,11 +547,10 @@ export default function ChatPage() {
         try {
             await api.post("/chat/send", {
                 receiver_id: target.id,
-                text: src.text || null,
-                image: src.image || null,
-                voice: src.voice || null,
-                voice_duration_ms: src.voice_duration_ms || null,
-                forwarded_from: { message_id: src.id },
+                client_message_id: `${user.id}_fwd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+                kind: "text",
+                text: src.text || "",
+                forwarded_from_id: src.id,
             });
             setForwardSrc(null);
             toast.success(tr("تمت إعادة التوجيه"));
@@ -620,6 +636,8 @@ export default function ChatPage() {
         api.post("/chat/send", {
             receiver_id: activeOther.id,
             listing_id: initialListing,
+            client_message_id: `${user.id}_intro_${initialListing}`,
+            kind: "text",
             text,
         }).catch(() => { /* WS broadcast or next reload will reconcile */ });
     }, [user, activeConvoId, activeOther?.id, initialListing, listingCtx, messages, tr]);
@@ -664,7 +682,7 @@ export default function ChatPage() {
                     client_message_id: clientId || undefined,
                     reply_to: safeMsgId(payload.reply_to) ? { id: safeMsgId(payload.reply_to) } : null,
                 });
-                const sent = cleanMessage(data);
+                const sent = cleanMessage(isObj(data) && isObj(data.message) ? data.message : data);
                 if (sent) setMessages((m) => cleanMessages(m).map((x) => x.client_message_id === clientId
                     ? { ...sent, pending: false, queued: false, failed: false } : x));
                 return true;
@@ -862,7 +880,7 @@ export default function ChatPage() {
         const offs = [];
 
         offs.push(subscribe("message", (ev) => {
-            const m = cleanMessage(ev.data);
+            const m = cleanMessage(isObj(ev.message) ? ev.message : ev.data);
             if (!m || !m.convo_id) return;
             // Belongs to current convo?
             if (m.convo_id === activeConvoId) {
@@ -944,7 +962,7 @@ export default function ChatPage() {
             const mid = safeMsgId(ev.message_id);
             if (!mid) return;
             setMessages((prev) => cleanMessages(prev).map((m) => m.id === mid ? {
-                ...m, deleted: true, deleted_at: safeDateTime(ev.deleted_at), text: null, image: null, voice: null, location: null, reply_to: null, reactions: {}, pending: false,
+                ...m, deleted: true, deleted_at: safeDateTime(ev.deleted_at), text: null, image: null, voice: null, video: null, document: null, media: null, location: null, reply_to: null, reactions: {}, pending: false,
             } : m));
         }));
 
@@ -961,8 +979,9 @@ export default function ChatPage() {
         const text = safeStr(extra.text !== undefined && extra.text !== null ? extra.text : safeInput, 10000).trim();
         const extraImage = safeUrl(extra.image) || null;
         const extraVoice = safeUrl(extra.voice) || null;
+        const extraMedia = cleanChatMedia(extra.media);
         const extraLocation = cleanLocation(extra.location);
-        if (editing && !extraImage && !extraVoice && !extraLocation) {
+        if (editing && !extraImage && !extraVoice && !extraMedia && !extraLocation) {
             if (!text || editing.deleted || String(editing.id).startsWith("tmp_")) return;
             if (!claimAction(`edit:${editing.id}`)) return;
             const target = editing;
@@ -981,15 +1000,15 @@ export default function ChatPage() {
             } finally { releaseAction(`edit:${target.id}`); }
             return;
         }
-        if (!text && !extraImage && !extraVoice && !extraLocation) return;
-        const sendKey = `send:${activeOther.id}:${text}:${extraImage || ""}:${extraVoice || ""}:${extraLocation ? `${extraLocation.lat},${extraLocation.lng}` : ""}`;
+        if (!text && !extraImage && !extraVoice && !extraMedia && !extraLocation) return;
+        const sendKey = `send:${activeOther.id}:${text}:${extraImage || ""}:${extraVoice || ""}:${extraMedia ? extraMedia.id || extraMedia.url : ""}:${extraLocation ? `${extraLocation.lat},${extraLocation.lng}` : ""}`;
         if (!claimAction(sendKey)) return;
         try {
-        return await sendClaimed({ text, extraImage, extraVoice, extraLocation, guardianAck: extra.guardianAck === true });
+        return await sendClaimed({ text, extraImage, extraVoice, extraMedia, extraLocation, guardianAck: extra.guardianAck === true });
         } finally { releaseAction(sendKey); }
     };
-    const sendClaimed = async ({ text, extraImage, extraVoice, extraLocation, guardianAck }) => {
-        const extra = { image: extraImage, voice: extraVoice, location: extraLocation, guardianAck };
+    const sendClaimed = async ({ text, extraImage, extraVoice, extraMedia, extraLocation, guardianAck }) => {
+        const extra = { image: extraImage, voice: extraVoice, media: extraMedia || null, location: extraLocation, guardianAck };
         // Novel3 guardian: pre-send scam-pattern hold (10s). The
         // message is NOT sent until the user reports or confirms
         // "I understand, continue" after the hold; server chat law
@@ -1006,11 +1025,13 @@ export default function ChatPage() {
                 }
             } catch (_) { /* guardian is advisory; never trap send */ }
         }
-        if (!extra.image && !extra.voice && !extra.location) setInput("");
+        if (!extra.image && !extra.voice && !extra.media && !extra.location) setInput("");
         if (inputRef.current) inputRef.current.style.height = "auto";
 
         const replySnapshot = replyTo && !replyTo.deleted ? {
             id: replyTo.id, text: replyTo.text, image: replyTo.image,
+            voice: replyTo.voice, video: replyTo.video, document: replyTo.document,
+            kind: replyTo.kind,
             sender_name: replyTo.sender_id === user.id ? tr("أنت") : (activeOther.name || tr("الطرف الآخر")),
         } : null;
         setReplyTo(null);
@@ -1020,6 +1041,10 @@ export default function ChatPage() {
         const optimistic = cleanMessage({
             id: tmpId, client_message_id: clientMessageId, sender_id: user.id, receiver_id: activeOther.id,
             text: text || null, image: extra.image || null, voice: extra.voice || null,
+            video: extra.media && extra.media.kind === "video" ? extra.media.url : null,
+            document: extra.media && extra.media.kind === "document" ? extra.media.url : null,
+            kind: extra.media ? extra.media.kind : extra.location ? "location" : "text",
+            media: extra.media || null, media_id: extra.media ? extra.media.id : null,
             location: extra.location || null, reply_to: replySnapshot,
             ts: new Date().toISOString(), pending: true,
         });
@@ -1028,7 +1053,7 @@ export default function ChatPage() {
         setTimeout(() => scrollToBottom(true), 20);
         setTimeout(() => inputRef.current?.focus(), 30);
 
-        if (text && !extra.image && !extra.voice && !extra.location
+        if (text && !extra.image && !extra.voice && !extra.media && !extra.location
             && typeof navigator !== "undefined" && !navigator.onLine
             && screenQueueRef.current) {
             const item = await screenQueueRef.current.queue.enqueue({
@@ -1046,13 +1071,13 @@ export default function ChatPage() {
                 receiver_id: activeOther.id,
                 listing_id: initialListing || null,
                 client_message_id: clientMessageId,
-                text: text || null,
-                image: extra.image || null,
-                voice: extra.voice || null,
+                kind: extra.media ? extra.media.kind : extra.location ? "location" : "text",
+                text: text || "",
+                media_id: extra.media ? extra.media.id : null,
                 location: extra.location || null,
-                reply_to: replySnapshot,
+                reply_to: replySnapshot ? { id: replySnapshot.id } : null,
             });
-            const sent = cleanMessage(msg);
+            const sent = cleanMessage(isObj(msg) && isObj(msg.message) ? msg.message : msg);
             if (sent) {
                 setMessages((m) => cleanMessages(cleanMessages(m).map((x) => x.id === tmpId ? sent : x)));
                 if (sent.convo_id) setActiveConvoId(sent.convo_id);
@@ -1068,7 +1093,7 @@ export default function ChatPage() {
                 setMessages((m) => cleanMessages(m).filter((x) => x.id !== tmpId));
                 setInput(text);
                 setChatBlocked({ verdict: blocked, draft: text });
-            } else if (text && !extra.image && !extra.voice && !extra.location && screenQueueRef.current) {
+            } else if (text && !extra.image && !extra.voice && !extra.media && !extra.location && screenQueueRef.current) {
                 // Offline/transient failure: persist in the country-scoped
                 // outbox with the SAME client_message_id (idempotent retry).
                 const item = await screenQueueRef.current.queue.enqueue({
@@ -1097,14 +1122,14 @@ export default function ChatPage() {
             const { data } = await api.post("/chat/send", {
                 receiver_id: clean.receiver_id || activeOther.id,
                 listing_id: clean.listing_id || null,
-                text: clean.text || null,
-                image: clean.image || null,
-                voice: clean.voice || null,
+                kind: clean.media ? clean.media.kind : clean.location ? "location" : "text",
+                text: clean.text || "",
+                media_id: clean.media ? clean.media.id : null,
                 location: clean.location || null,
-                reply_to: clean.reply_to || null,
+                reply_to: clean.reply_to ? { id: clean.reply_to.id } : null,
                 client_message_id: clientMessageId,
             });
-            const sent = cleanMessage(data);
+            const sent = cleanMessage(isObj(data) && isObj(data.message) ? data.message : data);
             setMessages((items) => cleanMessages(items).map((item) => item.id === clean.id ? (sent ? { ...sent, pending: false, failed: false } : { ...item, pending: false, failed: true }) : item));
         } catch (e) {
             const blocked = parseChatBlocked(e);
@@ -1138,11 +1163,32 @@ export default function ChatPage() {
         typingDebounce.current = setTimeout(() => notifyTyping(false), 2000);
     };
 
-    // ----------- Media (image/voice/location) -----------
+    // ----------- Media (image/voice/video/document/location) -----------
+    // Caps mirror workers/src/media.mjs MEDIA_CAPS exactly; the server
+    // re-validates kind/mime/size/duration at upload intent, so a
+    // client bypass still fails closed there.
+    const CHAT_MEDIA_CAPS = {
+        image: { kind: "image", maxBytes: 15 * 1024 * 1024, mimes: ["image/jpeg", "image/png", "image/webp"] },
+        voice: { kind: "audio", maxBytes: 20 * 1024 * 1024, mimes: ["audio/mp4", "audio/mpeg", "audio/webm"] },
+        video: { kind: "video", maxBytes: 60 * 1024 * 1024, mimes: ["video/mp4", "video/webm", "video/quicktime"] },
+        document: { kind: "document", maxBytes: 10 * 1024 * 1024, mimes: ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"] },
+    };
+    const probeVideoDurationMs = (file) => new Promise((resolve) => {
+        try {
+            const url = URL.createObjectURL(file);
+            const el = document.createElement("video");
+            el.preload = "metadata";
+            el.onloadedmetadata = () => { const d = el.duration; URL.revokeObjectURL(url); resolve(Number.isFinite(d) && d > 0 ? Math.round(d * 1000) : null); };
+            el.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+            el.src = url;
+        } catch (_) { resolve(null); }
+    });
     const uploadAndSend = async (file, type) => {
-        if (!file || !["image","voice"].includes(type) || peerBlocked === true) return;
-        if (type === "image" && (typeof file.type !== "string" || !file.type.startsWith("image/"))) { toast.error(tr("فشل الرفع")); return; }
-        if (!(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0 && file.size <= 60 * 1024 * 1024)) { toast.error(tr("فشل الرفع")); return; }
+        const cap = CHAT_MEDIA_CAPS[type];
+        if (!file || !cap || peerBlocked === true) return;
+        const mime = typeof file.type === "string" ? file.type.split(";")[0].trim().toLowerCase() : "";
+        if (!cap.mimes.includes(mime === "image/jpg" ? "image/jpeg" : mime)) { toast.error(tr("فشل الرفع")); return; }
+        if (!(typeof file.size === "number" && Number.isFinite(file.size) && file.size > 0 && file.size <= cap.maxBytes)) { toast.error(tr("فشل الرفع")); return; }
         if (!claimAction(`upload:${type}:${file.name || ""}:${file.size}`)) return;
         try {
             // Media compression wiring: images are re-encoded (1600px
@@ -1154,16 +1200,22 @@ export default function ChatPage() {
                 if (!compressed || !compressed.file) { toast.error(tr("فشل الرفع")); return; }
                 uploadFile = compressed.file;
             }
+            let durationMs = null;
+            if (type === "video") {
+                durationMs = await probeVideoDurationMs(file);
+                if (!durationMs || durationMs > 60000) { toast.error(tr("فشل الرفع")); return; }
+            }
             const out = await uploadSignedFile({
                 api, file: uploadFile,
-                kind: type === "voice" ? "audio" : "image",
+                kind: cap.kind,
                 scope: "chat",
+                durationMs: durationMs || undefined,
             });
-            const url = safeUrl(isObj(out) ? out.url : "");
-            if (url) {
-                if (type === "voice") send({ voice: url });
-                else send({ image: url });
-            } else toast.error(tr("فشل الرفع"));
+            const media = cleanChatMedia(isObj(out) && isObj(out.media)
+                ? { ...out.media, url: out.url, thumb_url: out.thumb_url }
+                : null);
+            if (media && media.id) send({ media });
+            else toast.error(tr("فشل الرفع"));
         } catch (_) { toast.error(tr("فشل الرفع")); }
         finally { releaseAction(`upload:${type}:${file.name || ""}:${file.size}`); }
     };
@@ -1560,7 +1612,7 @@ export default function ChatPage() {
                                         <button key={pm.id} type="button" data-testid={`pinned-jump-${pm.id}`}
                                             onClick={() => { try { const el = document.querySelector(`[data-testid="msg-${pm.id}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {} }}
                                             className="block w-full text-start text-sm truncate hover:underline">
-                                            {pm.text || (pm.image ? tr("صورة") : pm.voice ? tr("رسالة صوتية") : tr("رسالة"))}
+                                            {pm.text || (pm.image ? tr("صورة") : pm.voice ? tr("رسالة صوتية") : pm.video ? tr("فيديو") : pm.document ? tr("مستند") : tr("رسالة"))}
                                         </button>
                                     ))}
                                 </div>
@@ -1610,7 +1662,7 @@ export default function ChatPage() {
                                             if (!clean || String(clean.id).startsWith("tmp_") || !claimAction(`delete-msg:${clean.id}`)) return;
                                             try {
                                                 await api.delete(`/chat/messages/${clean.id}`);
-                                                setMessages(prev => cleanMessages(prev).map(x => x.id === clean.id ? { ...x, deleted: true, deleted_at: new Date().toISOString(), text: null, image: null, voice: null, location: null, reply_to: null, reactions: {} } : x));
+                                                setMessages(prev => cleanMessages(prev).map(x => x.id === clean.id ? { ...x, deleted: true, deleted_at: new Date().toISOString(), text: null, image: null, voice: null, video: null, document: null, media: null, location: null, reply_to: null, reactions: {} } : x));
                                             } catch (_) {}
                                             finally { releaseAction(`delete-msg:${clean.id}`); }
                                         }}
@@ -1662,7 +1714,7 @@ export default function ChatPage() {
                                     <Reply className="w-4 h-4 text-[var(--primary)] shrink-0" />
                                     <div className="flex-1 min-w-0">
                                         <div className="font-bold text-[var(--text)] truncate">{replyTo.sender_id === user.id ? tr("أنت") : activeOther.name}</div>
-                                        <div className="text-[var(--text-muted)] truncate">{replyTo.text || (replyTo.image ? tr("صورة") : tr("رسالة صوتية"))}</div>
+                                        <div className="text-[var(--text-muted)] truncate">{replyTo.text || (replyTo.image ? tr("صورة") : replyTo.video ? tr("فيديو") : replyTo.document ? tr("مستند") : tr("رسالة صوتية"))}</div>
                                     </div>
                                     <button onClick={() => setReplyTo(null)} className="w-6 h-6 rounded-full hover:bg-[var(--surface)] flex items-center justify-center" aria-label="إلغاء"><X className="w-3.5 h-3.5" /></button>
                                 </div>
@@ -1670,9 +1722,17 @@ export default function ChatPage() {
 
                             {/* Input bar — flex-0 inside shell so it ALWAYS sits at the bottom */}
                             <div className="hp-chat-input-bar">
-                                <label data-testid="chat-image-btn" className="cursor-pointer w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
+                                <label data-testid="chat-image-btn" aria-label={tr("صورة")} className="cursor-pointer w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
                                     <ImageIcon className="w-4 h-4" />
-                                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e && e.target && e.target.files ? e.target.files[0] : null; if (f) uploadAndSend(f, "image"); }} />
+                                    <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { const f = e && e.target && e.target.files ? e.target.files[0] : null; e.target.value = ""; if (f) uploadAndSend(f, "image"); }} />
+                                </label>
+                                <label data-testid="chat-video-btn" aria-label={tr("فيديو")} className="cursor-pointer w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
+                                    <Video className="w-4 h-4" />
+                                    <input type="file" accept="video/mp4,video/webm,video/quicktime" className="hidden" onChange={(e) => { const f = e && e.target && e.target.files ? e.target.files[0] : null; e.target.value = ""; if (f) uploadAndSend(f, "video"); }} />
+                                </label>
+                                <label data-testid="chat-document-btn" aria-label={tr("مستند")} className="cursor-pointer w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0">
+                                    <FileText className="w-4 h-4" />
+                                    <input type="file" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,.doc,.docx" className="hidden" onChange={(e) => { const f = e && e.target && e.target.files ? e.target.files[0] : null; e.target.value = ""; if (f) uploadAndSend(f, "document"); }} />
                                 </label>
                                 <button data-testid="chat-location-btn" onClick={sendLocation} disabled={peerBlocked === true} aria-label={tr("عرض الموقع")} className="w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0 disabled:opacity-40"><MapPin className="w-4 h-4" /></button>
                                 <button data-testid="chat-live-location-btn" onClick={sendLiveLocation} disabled={peerBlocked === true} aria-label={tr("شارك موقعي الحي")} title={tr("شارك موقعي الحي")} className="w-9 h-9 rounded-full bg-red-500/10 hover:bg-red-500/20 text-red-500 flex items-center justify-center shrink-0 disabled:opacity-40"><Radio className="w-4 h-4" /></button>

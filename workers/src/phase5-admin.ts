@@ -20,6 +20,7 @@ import { dbForCountry, isSupportedCountry, normalizeArabic, SUPPORTED_COUNTRIES 
 import { handleRemainingRoute } from './remaining-routes.ts';
 import { scoreGaps } from './market-gap.mjs';
 import { turnGuardStatus } from './turn.mjs';
+import { monitoringAlertStatus, sendMonitoringTestAlert } from './monitoring-alerts.mjs';
 
 // Already owned: listings-routes (countries, categories), groupc-routes
 // (car-models, car-trims, phone-models, phone-variants, lifecycle,
@@ -4242,6 +4243,21 @@ async function handlePhase5AdminRouteInner(
     // never credentials (guardStatus does not mint).
     const status = await turnGuardStatus(env);
     return jsonNoStore({ country_code: ctx.country, ...status });
+  }
+  if (pathname === '/api/admin/ops/monitoring-status') {
+    if (method !== 'GET') return methodNotAllowed(['GET']);
+    // Admin-only alert-channel proof: configured booleans only,
+    // never the alert address, key or DSN.
+    return jsonNoStore({ country_code: ctx.country, ...monitoringAlertStatus(env) });
+  }
+  if (pathname === '/api/admin/ops/monitoring-test-alert') {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    // Manual delivery proof through the real alert channels; the
+    // result is booleans only and the send is audit-logged.
+    const result = await sendMonitoringTestAlert(env);
+    await audit(ctx, 'admin.monitoring.test_alert', 'monitoring', null,
+      'admin_monitoring_test_alert', { status: result.status });
+    return jsonNoStore({ country_code: ctx.country, ...result });
   }
   const debug = pathname.match(/^\/api\/debug\/(db-check|listings-raw)$/);
   if (debug) {

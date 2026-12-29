@@ -31,3 +31,15 @@ export declare function dispatchMonitoringAlert(
   fingerprint: string;
   channels: { email: boolean; sentry: boolean };
 }>;
+export declare function monitoringAlertStatus(env: unknown): {
+  email_configured: boolean;
+  sentry_configured: boolean;
+  configured: boolean;
+};
+export declare function sendMonitoringTestAlert(
+  env: unknown,
+  deps?: { now?: number; fetchImpl?: typeof fetch },
+): Promise<{
+  status: string;
+  channels: { email: boolean; sentry: boolean };
+}>;

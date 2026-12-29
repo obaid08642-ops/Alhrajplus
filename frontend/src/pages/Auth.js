@@ -136,6 +136,12 @@ function SocialLoginButtons() {
     // others) while disabled on the server, and a failed fetch left
     // them shown forever.
     const [providers, setProviders] = useState({ google: false, apple: false, x: false, snapchat: false });
+    // A first-time social login creates the account in a home country;
+    // without an explicit country the backend fails closed with
+    // country_required. Send the detected/selected country (same
+    // default as the register form) on every provider start.
+    const contextCountry = useContextCountry();
+    const startCountry = SUPPORTED_COUNTRIES.includes(contextCountry) ? contextCountry : "SA";
     // D8: which OAuth provider is starting — all buttons disable meanwhile.
     const [oauthBusy, setOauthBusy] = useState("");
     const oauthRef = useRef(false);
@@ -167,11 +173,11 @@ function SocialLoginButtons() {
             const base = safeApiBase(API_BASE);
             if (!base) { fail(); return; }
             markOAuthPending(provider);
-            try { window.location.href = base + path + "?browser_redirect=1"; } catch (_) { fail(); }
+            try { window.location.href = base + path + "?browser_redirect=1&country=" + startCountry; } catch (_) { fail(); }
             return;
         }
         try {
-            const res = await api.get(path);
+            const res = await api.get(path, { params: { country: startCountry } });
             const data = get(res, "data");
             const authUrlRaw = safeUrl(get(data, "auth_url")); const authUrl = (() => { try { const h = new URL(authUrlRaw).hostname.toLowerCase(); return (h === "twitter.com" || h === "x.com" || h.endsWith(".twitter.com") || h.endsWith(".x.com")) ? authUrlRaw : ""; } catch (_) { return ""; } })();
             const state = safeStr(get(data, "state"), 512);

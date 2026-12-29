@@ -51,6 +51,7 @@ import {
 } from './chat-engine.ts';
 import { pushChatMessage, pushIncomingCall } from './phase6-notifications.ts';
 import { DO_QUEUE_MAX_PENDING, WS_MESSAGE_MAX_BYTES } from './scale-guard.mjs';
+import { publicBaseUrl } from './media.mjs';
 
 interface SocketEntry { socket: WebSocket; userId: string }
 
@@ -495,6 +496,8 @@ export class ChatDO extends SerializedRoom {
     const ctx: ChatCtx = {
       db, country: base.country, actorId: base.actorId, conversationId,
       now: Date.now(), allowedHosts: base.allowedHosts,
+      mediaBaseUrl: publicBaseUrl(
+        this.env as unknown as Record<string, unknown>),
     };
 
     if (url.pathname === '/__ws') {
@@ -906,6 +909,8 @@ export class ChatDO extends SerializedRoom {
       db, country: meta.country, actorId,
       conversationId: meta.conversationId, now: Date.now(),
       allowedHosts: meta.allowedHosts,
+      mediaBaseUrl: publicBaseUrl(
+        this.env as unknown as Record<string, unknown>),
     };
     const opBody = parsed;
     let result: EngineResult;

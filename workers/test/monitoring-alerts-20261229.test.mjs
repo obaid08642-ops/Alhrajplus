@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {
   dispatchMonitoringAlert, evaluateCronIssues, fingerprintIssues,
   monitoringAlertConfig, parseSentryDsn,
+  monitoringAlertStatus, sendMonitoringTestAlert,
 } from '../src/monitoring-alerts.mjs';
 import { handleScheduled } from '../src/index.ts';
 
@@ -172,4 +173,26 @@ test('handleScheduled wires monitoring_alert into the tick summary', async () =>
   const unknown = await handleScheduled({}, '*/5 * * * *');
   assert.ok(unknown.errors.includes('unknown_cron'));
   assert.equal(unknown.monitoring_alert, 'not_configured');
+});
+
+test('manual test alert proves delivery through the real channels', async () => {
+  assert.deepEqual(monitoringAlertStatus(ENV),
+    { email_configured: true, sentry_configured: false, configured: true });
+  assert.deepEqual(monitoringAlertStatus({}),
+    { email_configured: false, sentry_configured: false, configured: false });
+  const calls = [];
+  const sent = await sendMonitoringTestAlert(ENV,
+    { now: NOW, fetchImpl: fakeFetch(calls) });
+  assert.equal(sent.status, 'sent');
+  assert.deepEqual(sent.channels, { email: true, sentry: false });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].init.body, /TEST alert/);
+  // Result never reflects the address or the key.
+  assert.ok(!JSON.stringify(sent).includes('ops@example.com'));
+  assert.ok(!JSON.stringify(sent).includes(ENV.RESEND_API_KEY));
+  const none = await sendMonitoringTestAlert({}, { now: NOW, fetchImpl: fakeFetch([]) });
+  assert.equal(none.status, 'not_configured');
+  const failed = await sendMonitoringTestAlert(ENV,
+    { now: NOW, fetchImpl: fakeFetch([], false) });
+  assert.equal(failed.status, 'send_failed');
 });
