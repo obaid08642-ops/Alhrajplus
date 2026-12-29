@@ -15,7 +15,6 @@ import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
 import { SafetyTipsMobile } from "../components/TrustBitsMobile";
-import { StakePanelMobile } from "../components/NovelBitsMobile";
 import { VIEWING_STATUS_LABELS, labelOf } from "../trust";
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
@@ -379,7 +378,6 @@ export function ViewingsScreen(props) {
                                 </>
                             )}
                         </View>
-                        <StakePanelMobile viewing={v} onChanged={load} />
                     </View>
                 );
             })}

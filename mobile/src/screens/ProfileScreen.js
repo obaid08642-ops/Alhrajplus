@@ -1,16 +1,14 @@
 // ProfileScreen — rebuilt to match web ProfilePage visual polish.
 // Shows: header card (avatar + name + verified + stats), quick actions grid, full menu list.
 import { useEffect, useState, useCallback, useRef } from "react";
-import { SITE_URL } from "../siteConfig";
 import { useI18n } from "../I18nContext";
-import { fill } from "../coinsEconomy";
-import { View, Text, ScrollView, TouchableOpacity, Image, StyleSheet, ActivityIndicator, StatusBar, Alert, Share } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, Image, StyleSheet, ActivityIndicator, StatusBar, Alert } from "react-native";
 import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { Platform, Linking } from "react-native";
-import { User, Heart, ListIcon, LogOut, Settings, Info, FileText, Mail, Shield, ChevronLeft, Wallet, Coins, Sparkles, Bell, Bookmark, Users as UsersIcon, Award, Copy, MapPin, Gavel, Plane, Flame, Tag, Download, Apple, Smartphone, LayoutDashboard, Flag, CalendarClock, BookOpen } from "lucide-react-native";
+import { User, Heart, ListIcon, LogOut, Settings, Info, FileText, Mail, Shield, ChevronLeft, Sparkles, Bell, Bookmark, Users as UsersIcon, Award, MapPin, Gavel, Flame, Tag, Download, Apple, Smartphone, LayoutDashboard, Flag, CalendarClock, BookOpen } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
 import api, { formatApiError } from "../api";
 import { useThemeMode } from "../ThemeContext";
@@ -104,12 +102,6 @@ function dateTextOf(v) {
   if (!Number.isFinite(parsed.getTime())) return ""; // invalid date: no display
   try { return parsed.toLocaleDateString(); } catch (_) { return ""; }
 }
-function fillOf(template, values) {
-  try {
-    const r = typeof fill === "function" ? fill(template, recordOf(values)) : template;
-    return textOf(r, 500) || template;
-  } catch (_) { return template; }
-}
 function thumbOf(uri) {
   const text = textOf(uri, 2000).trim();
   if (!text) return "";
@@ -147,7 +139,6 @@ export default function ProfileScreen() {
   const loadSeqRef = useRef(0);
   const phoneRef = useRef(false);
   const verifyRef = useRef(false);
-  const shareRef = useRef(false);
   const logoutRef = useRef(false);
   useEffect(() => () => { aliveRef.current = false; }, []);
   const go = (routeName, params) => {
@@ -157,8 +148,6 @@ export default function ProfileScreen() {
     navigateOf(nav, routeName, params);
   };
   const [stats, setStats] = useState(null);
-  const [referral, setReferral] = useState(null);
-  const [coins, setCoins] = useState(null);
   const [verification, setVerification] = useState(null);
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [verifyBusy, setVerifyBusy] = useState(false);
@@ -175,14 +164,11 @@ export default function ProfileScreen() {
       } catch (_) { return Promise.resolve({ data: null }); }
     };
     try {
-      const [st, r, c, v] = await Promise.all([
-        get("/auth/me/stats"), get("/referral/me"),
-        get("/coins/me"), get("/users/me/verification"),
+      const [st, v] = await Promise.all([
+        get("/auth/me/stats"), get("/users/me/verification"),
       ]);
       if (!current()) return; // stale/unmounted: no setState
       setStats(recordOrNull(field(st, "data")));
-      setReferral(recordOrNull(field(r, "data")));
-      setCoins(recordOrNull(field(c, "data")));
       setVerification(recordOrNull(field(v, "data")));
     } catch (_) {}
   }, [hasUser]);
@@ -202,7 +188,7 @@ export default function ProfileScreen() {
                         <User size={36} color="#fff" />
                     </View>
                     <Text style={s.guestTitle}>{t("مرحباً بك في شاري")}</Text>
-                    <Text style={s.guestSub}>{t("سجّل دخولك لإدارة إعلاناتك ومحفظتك")}</Text>
+                    <Text style={s.guestSub}>{t("سجّل دخولك لإدارة إعلاناتك ومفضلتك")}</Text>
                     <View style={{
           flexDirection: "row",
           gap: 10,
@@ -218,19 +204,6 @@ export default function ProfileScreen() {
                 </View>
             </View>;
   }
-  const copyReferral = async () => {
-    if (shareRef.current) return; // double-tap share guard
-    const code = textOf(field(referral, "code"), 100).trim();
-    if (!code) return; // empty code: no share
-    const base = httpsUrlOf(SITE_URL);
-    const url = base ? `${base}/register?ref=${encodeURIComponent(code)}` : "";
-    shareRef.current = true;
-    try {
-      await Share.share({
-        message: `${t("كود الإحالة:")} ${code}\n${t("انضم لي على شاري واحصل على مكافأة!")}${url ? `\n${url}` : ""}`
-      });
-    } catch (_) {} finally { shareRef.current = false; }
-  };
   const togglePhoneVisibility = async () => {
     if (!user || phoneRef.current) return; // double-tap phone guard
     phoneRef.current = true;
@@ -290,11 +263,8 @@ export default function ProfileScreen() {
   const avatarUri = thumbOf(field(user, "avatar"));
   const ratingCount = countOf(field(stats, "rating_count"));
   const ratingAvg = Math.min(5, Math.max(0, finiteOf(field(stats, "rating_avg"), 0)));
-  const coinsLevel = Math.min(4, Math.max(1, Math.floor(finiteOf(field(coins, "level"), 1)) || 1));
-  const pendingCoins = countOf(field(coins, "pending_coins"));
   const verificationTier = textOf(field(verification, "tier"), 30);
   const identityExpiry = dateTextOf(field(verification, "identity_expires_at"));
-  const referralCode = textOf(field(referral, "code"), 100).trim();
   const versionText = textOf(field(plainCopyOf(field(Constants, "expoConfig")), "version"), 30)
     || textOf(field(plainCopyOf(field(Constants, "manifest")), "version"), 30) || "1.0.0";
   return <ScrollView style={{
@@ -353,19 +323,11 @@ export default function ProfileScreen() {
                 </View>
             </View>
 
-            {/* Wallet quick balance */}
-
-            {coins && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("Coins")} onPress={() => go("Wallet")} style={[s.coinsCard, shadowCard]} testID="profile-coins-card">
-                    <View style={s.coinsIcon}><Coins size={22} color="#B7791F" /></View>
-                    <View style={{ flex: 1 }}><Text style={s.coinsLabel}>{t("Coins")}</Text><Text style={s.coinsSub}>{fillOf(t("المستوى {level} من 4"), { level: coinsLevel })}{pendingCoins > 0 ? ` · ${fillOf(t("Coins قيد الانتظار: {n}"), { n: numberTextOf(pendingCoins) })}` : ""}</Text></View>
-                    <Text style={s.coinsAmount}>{numberTextOf(field(coins, "balance"))}</Text>
-                </TouchableOpacity>}
-
-            {verification && <View style={[s.coinsCard, shadowCard]} testID="profile-verification-card">
-                    <View style={s.coinsIcon}><Shield size={22} color={safeColors.primary} /></View>
+            {verification && <View style={[s.infoCard, shadowCard]} testID="profile-verification-card">
+                    <View style={s.infoIcon}><Shield size={22} color={safeColors.primary} /></View>
                     <View style={{ flex: 1 }}>
-                        <Text style={s.coinsLabel}>{t("مستوى التوثيق")}</Text>
-                        <Text style={s.coinsSub}>
+                        <Text style={s.infoLabel}>{t("مستوى التوثيق")}</Text>
+                        <Text style={s.infoSub}>
                             {verificationTier === "identity" ? t("هوية موثّقة") : verificationTier === "contact" ? t("جوال موثّق") : t("غير موثّق")}
                             {field(verification, "identity_expired") === true ? ` · ${t("انتهى توثيق الهوية")}` : identityExpiry ? ` · ${t("توثيق الهوية سارٍ حتى")} ${identityExpiry}` : ""}
                         </Text>
@@ -381,36 +343,10 @@ export default function ProfileScreen() {
                 <QuickTile icon={Sparkles} label={t("المساعد")} tint={safeColors.primary} tintBg="rgba(137,207,240,0.18)" onPress={() => go("AIAssistant")} />
                 <QuickTile icon={Gavel} label={t("المزادات")} tint="#F59E0B" tintBg="#FEF3C7" onPress={() => go("Auctions")} />
                 <QuickTile icon={Tag} label={t("العروض")} tint="#0EA5E9" tintBg="#E0F2FE" onPress={() => go("Offers")} />
-                <QuickTile icon={Plane} label={t("الطيران")} tint="#0EA5E9" tintBg="#E0F2FE" onPress={() => go("Flights")} />
                 <QuickTile icon={Flame} label={t("الصفقات")} tint="#EF4444" tintBg="#FEE2E2" onPress={() => go("Deals")} />
                 <QuickTile icon={MapPin} label={t("الخريطة")} tint="#10B981" tintBg="#D1FAE5" onPress={() => go("Map")} />
                 <QuickTile icon={Bookmark} label={t("محفوظات")} tint="#8B5CF6" tintBg="#EDE9FE" onPress={() => go("SavedSearches")} />
             </View>
-
-            {/* Referral card */}
-            {!!referralCode && <View style={[s.refCard, shadowCard]}>
-                    <View style={s.refIcon}><UsersIcon size={20} color={safeColors.accent} /></View>
-                    <View style={{
-        flex: 1
-      }}>
-                        <Text style={s.refTitle}>{t("برنامج الإحالة")}</Text>
-                        <Text style={s.refSub}>{t("دعوة الأصدقاء = مكافآت لك")}</Text>
-                        <View style={s.refCodeRow}>
-                            <Text style={s.refCode}>{referralCode}</Text>
-                            <Text style={s.refInvited}>{numberTextOf(field(referral, "invited_count"))} {t("مدعوين")}</Text>
-                        </View>
-                    </View>
-                    <View style={{ gap: 8 }}>
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مشاركة")} onPress={copyReferral} style={s.refShareBtn} testID="profile-copy-referral">
-                        <Copy size={14} color={safeColors.secondary} />
-                        <Text style={s.refShareText}>{t("مشاركة")}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("لوحة صدارة الإحالات")} onPress={() => go("ReferralLeaderboard")} style={s.refShareBtn} testID="profile-referral-leaderboard">
-                        <Award size={14} color={safeColors.secondary} />
-                        <Text style={s.refShareText}>{t("لوحة صدارة الإحالات")}</Text>
-                    </TouchableOpacity>
-                    </View>
-                </View>}
 
             {/* Menu list */}
             <View style={[s.menuCard, shadowCard]}>
@@ -436,7 +372,6 @@ export default function ProfileScreen() {
                 <MenuRow icon={Shield} label={t("جلسات تسجيل الدخول")} onPress={() => go("Sessions")} testID="profile-sessions" />
                 <MenuRow icon={Shield} label={t("التحقق بخطوتين")} onPress={() => go("MfaSecurity")} testID="profile-mfa" />
                 <MenuRow icon={Smartphone} label={t("سجل المكالمات الصوتية")} onPress={() => go("CallHistory")} testID="profile-call-history" />
-                <MenuRow icon={Award} label={t("لوحة صدارة الإحالات")} onPress={() => go("ReferralLeaderboard")} testID="profile-leaderboard" />
                 <MenuRow icon={Settings} label={t("إعدادات واجهة المتجر")} onPress={() => go("StorefrontSettings")} testID="profile-storefront" />
                 <MenuRow icon={Mail} label={t("الدعم والمساعدة")} onPress={() => go("Support")} testID="profile-support" />
                 {field(user, "email_verified") !== true && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال بريد التحقق")} accessibilityState={{ disabled: verifyBusy, busy: verifyBusy }} onPress={resendVerification} activeOpacity={0.65} disabled={verifyBusy} style={[s.menuRow, s.menuRowBorder]} testID="profile-resend-verification">
@@ -464,9 +399,6 @@ export default function ProfileScreen() {
                 <MenuRow icon={Shield} label={t("سياسة الخصوصية")} onPress={() => go("StaticPage", {
         slug: "privacy"
       })} />
-                <MenuRow icon={Coins} label={t("سياسة الاسترداد ونقاط Coins")} onPress={() => go("StaticPage", {
-        slug: "refunds"
-      })} testID="profile-refunds" />
                 <MenuRow icon={Mail} label={t("تواصل معنا")} onPress={() => go("StaticPage", {
         slug: "contact"
       })} />
@@ -739,8 +671,8 @@ const s = StyleSheet.create({
     height: 24,
     backgroundColor: "rgba(255,255,255,0.2)"
   },
-  // Wallet card
-  coinsCard: {
+  // Verification info card
+  infoCard: {
     marginHorizontal: 16,
     marginTop: 10,
     borderRadius: 18,
@@ -751,7 +683,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#F6D365"
   },
-  coinsIcon: {
+  infoIcon: {
     width: 42,
     height: 42,
     borderRadius: 14,
@@ -760,43 +692,8 @@ const s = StyleSheet.create({
     justifyContent: "center",
     marginEnd: 10
   },
-  coinsLabel: { fontSize: 15, fontWeight: "900", color: "#7C4A03" },
-  coinsSub: { fontSize: 11, color: "#9A6B24", marginTop: 2 },
-  coinsAmount: { fontSize: 21, fontWeight: "900", color: "#B7791F" },
-  walletCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginHorizontal: 12,
-    marginTop: -14,
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    overflow: "hidden"
-  },
-  walletIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.2)",
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  walletLabel: {
-    color: "rgba(255,255,255,0.85)",
-    fontSize: 11,
-    fontWeight: "700"
-  },
-  walletAmount: {
-    color: "#fff",
-    fontSize: 22,
-    fontWeight: "900",
-    marginTop: 2
-  },
-  walletCurrency: {
-    fontSize: 11,
-    fontWeight: "700"
-  },
+  infoLabel: { fontSize: 15, fontWeight: "900", color: "#7C4A03" },
+  infoSub: { fontSize: 11, color: "#9A6B24", marginTop: 2 },
   // Quick grid
   quickGrid: {
     flexDirection: "row",
@@ -822,70 +719,6 @@ const s = StyleSheet.create({
     fontSize: 11,
     fontWeight: "800",
     color: safeColors.text
-  },
-  // Referral
-  refCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: safeColors.surface,
-    borderRadius: 18,
-    padding: 14,
-    marginHorizontal: 12,
-    marginTop: 14,
-    borderWidth: 1,
-    borderColor: safeColors.border
-  },
-  refIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: "rgba(255,209,102,0.18)",
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  refTitle: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: safeColors.text
-  },
-  refSub: {
-    fontSize: 10.5,
-    color: safeColors.textMuted,
-    marginTop: 1
-  },
-  refCodeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 6
-  },
-  refCode: {
-    fontSize: 12,
-    fontWeight: "900",
-    color: safeColors.primary,
-    backgroundColor: "rgba(137,207,240,0.1)",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8
-  },
-  refInvited: {
-    fontSize: 10,
-    color: safeColors.textMuted
-  },
-  refShareBtn: {
-    backgroundColor: safeColors.accent,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4
-  },
-  refShareText: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: safeColors.secondary
   },
   // Menu
   menuCard: {

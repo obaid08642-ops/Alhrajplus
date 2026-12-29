@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Share, FlatList, useWindowDimensions, Modal, TextInput, PanResponder, KeyboardAvoidingView, Platform } from "react-native";
-import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, Rocket, MoreHorizontal, Tag, Box, CalendarClock, ShieldAlert, BadgeCheck } from "lucide-react-native";
+import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, MoreHorizontal, Tag, Box, CalendarClock, ShieldAlert, BadgeCheck } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import api from "../api";
@@ -8,7 +8,6 @@ import { SITE_URL } from "../siteConfig";
 import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
-import { promptFeatureBoost } from "../featureBoost";
 import { checkFavorite, setFavoriteCached } from "../listingFlags";
 import { thumbUrl } from "../imageUrl";
 import { useThemeMode } from "../ThemeContext";
@@ -43,7 +42,7 @@ import {
 import { buildQuickFacts, formatQuickFactValue, resolveDetailCategoryKey, DETAIL_QUICK_FACT_LIMIT } from "../listingDetailFacts";
 import { CarFileTrustBlockMobile } from "./MyCarsScreen";
 import { JobDetailSectionsMobile, ApplyModalMobile, isJobListing, isSeekerListing } from "../components/JobSectionsMobile";
-import { trackEvent, getAnalyticsIds } from "../analytics";
+import { trackEvent } from "../analytics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { guestGate, createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
 import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
@@ -184,7 +183,6 @@ export default function ListingDetailScreen({
   const [commentBusy, setCommentBusy] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
   const [commentError, setCommentError] = useState("");
-  const [boostProducts, setBoostProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [sellerResponseTime, setSellerResponseTime] = useState(null);
   const [loadError, setLoadError] = useState(false);
@@ -246,30 +244,7 @@ export default function ListingDetailScreen({
     return () => { active = false; };
   }, [listing?.id, listing?.country_code, lang]);
 
-  useEffect(() => {
-    if (!user || !listing?.id || user.id !== listing.user_id) return;
-    let active = true;
-    api.get("/economy/config").then(({ data }) => {
-      if (active) setBoostProducts(rowsOf(recOf(data).boost_products));
-    }).catch(() => { if (active) setBoostProducts([]); });
-    return () => { active = false; };
-  }, [listing?.id, listing?.user_id, user?.id]);
 
-  // Share landing (deep link ?share=<id>): qualify the share-open so
-  // the sharer earns the configured Coins reward. The endpoint is
-  // idempotent per visitor; the ref dedupes re-renders.
-  const shareOpenedRef = useRef(null);
-  useEffect(() => {
-    const shareId = recOf(recOf(route).params)?.share || recOf(recOf(route).params)?.share_id;
-    if (!shareId || shareOpenedRef.current === shareId) return;
-    shareOpenedRef.current = shareId;
-    (async () => {
-      try {
-        const ids = await getAnalyticsIds();
-        await api.post(`/shares/${encId(shareId)}/open`, { ...ids, platform: "mobile" });
-      } catch (_) {}
-    })();
-  }, [recOf(recOf(route).params)?.share, recOf(recOf(route).params)?.share_id]);
 
   useEffect(() => {
     if (recOf(recOf(route).params)?.focus !== "questions" || questionsY == null || !listing) return;
@@ -382,14 +357,7 @@ export default function ListingDetailScreen({
       // installed (App Links/Universal Links), web listing otherwise.
       // A bare /listing/ link resolves country by IP and 404s abroad.
       const shareCc = String(listing.country_code || "").toLowerCase();
-      let url = `${SITE_URL}/${shareCc ? `${shareCc}/` : ""}listing/${listing.slug || listing.id}`;
-      if (user) {
-        try {
-          const clientShareId = `rn_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-          const { data } = await api.post(`/listings/${encId(listing.id)}/shares`, { client_share_id: clientShareId, channel: "native" });
-          if (data?.url) url = new URL(data.url, SITE_URL).toString();
-        } catch (_) { /* Share remains available without reward attribution. */ }
-      }
+      const url = `${SITE_URL}/${shareCc ? `${shareCc}/` : ""}listing/${listing.slug || listing.id}`;
       await Share.share({
         title: listing.title,
         message: `${listing.title}\n${priceLabel(listing, t)}\n${url}`,
@@ -480,11 +448,6 @@ export default function ListingDetailScreen({
         }
       }
     }]);
-  };
-  const promoteListing = () => {
-    promptFeatureBoost({ t, listingId: listing.id, products: boostProducts, onDone: (data) => {
-      setListing(current => current ? { ...current, is_boosted: !!data?.is_boosted, boost_until: data?.boost_until || current.boost_until, boost_product_id: data?.product_id || current.boost_product_id } : current);
-    } });
   };
   const togglePauseResume = async () => {
     try {
@@ -730,9 +693,6 @@ export default function ListingDetailScreen({
       }]} testID="owner-republish-btn" accessibilityRole="button">
                         <Text style={styles.smallBtnText}>{t("تجديد")}</Text>
                     </TouchableOpacity>
-                    {!listing.is_boosted ? <TouchableOpacity onPress={promoteListing} style={[styles.smallBtn, { backgroundColor: "#F59E0B" }]} testID="owner-boost-btn" accessibilityRole="button">
-                        <Rocket size={13} color="#fff" /><Text style={styles.smallBtnText}>{t("رَوِّج")}</Text>
-                    </TouchableOpacity> : <View style={[styles.smallBtn, { backgroundColor: "#D97706" }]} testID="owner-boosted-status"><Rocket size={13} color="#fff" /><Text style={styles.smallBtnText}>{t("مُروَّج")}</Text></View>}
                     {!isJobListing(listing) && <TouchableOpacity onPress={markSold} style={[styles.smallBtn, {
         backgroundColor: palette.accent
       }]} testID="owner-sold-btn" accessibilityRole="button">

@@ -2,7 +2,7 @@
  * Phase 4 slice 4W-mobile — account/marketplace journeys that previously had
  * backend endpoints but no mobile surface:
  *   price alerts list/delete, auth sessions, support ticket detail/replies,
- *   referral leaderboard, voice-call history, seller storefront settings.
+ *   voice-call history, seller storefront settings.
  * Every screen has honest loading / error (with retry) / empty states and
  * never fabricates rows. Shapes are taken from backend/server.py.
  */
@@ -13,8 +13,8 @@ import {
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import {
-  Bell, Coins, Headset, LogOut, Phone, PhoneIncoming,
-  PhoneMissed, PhoneOutgoing, ShieldCheck, Store, Trash2, Trophy,
+  Bell, Headset, LogOut, Phone, PhoneIncoming,
+  PhoneMissed, PhoneOutgoing, ShieldCheck, Store, Trash2,
 } from "lucide-react-native";
 import api, { formatApiError } from "../api";
 import { useAuth } from "../AuthContext";
@@ -587,47 +587,7 @@ export function SupportTicketDetailScreen(props) {
 }
 
 // ---------------------------------------------------------------------------
-// 7a. Referral leaderboard — GET /referral/leaderboard
-//     [{name, city, verified, invites}] (public, top 10)
-// ---------------------------------------------------------------------------
-export function ReferralLeaderboardScreen() {
-  const { t, lang } = useI18nOf();
-  const palette = usePaletteOf();
-  const { rows, loading, error, load } = useListLoader(async () => {
-    const res = await api.get("/referral/leaderboard");
-    return field(res, "data");
-  }, []);
-  return (
-    <View style={[s.root, { backgroundColor: field(palette, "bg") }]} testID="referral-leaderboard-screen">
-      <View style={s.headRow}><Trophy size={21} color={field(safeColors, "accent")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("لوحة صدارة الإحالات")}</Text></View>
-      <FlatList
-        data={rows}
-        keyExtractor={(x, i) => `${textOf(field(x, "name"), 80) || "user"}-${i}`}
-        {...FLAT_PERF}
-        contentContainerStyle={s.content}
-        refreshing={loading}
-        onRefresh={load}
-        ListEmptyComponent={<StateBlock loading={loading} error={error} empty={!loading && !error} emptyText={t("لا توجد إحالات بعد")} onRetry={load} testID="referral-leaderboard" />}
-        renderItem={({ item, index }) => {
-          const rank = countOf(index) + 1;
-          return (
-          <View style={[s.card, { backgroundColor: field(palette, "surface"), borderColor: field(palette, "border") }]} testID={`leaderboard-${countOf(index)}`}>
-            <Text style={[s.rank, { color: rank <= 3 ? field(safeColors, "accent") : field(palette, "textMuted") }]}>{rank}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={[s.cardTitle, { color: field(palette, "text") }]} numberOfLines={1}>{textOf(field(item, "name"), 120) || t("مستخدم")}{field(item, "verified") === true ? ` · ${t("موثّق")}` : ""}</Text>
-              {!!textOf(field(item, "city"), 120) && <Text style={[s.cardSub, { color: field(palette, "textMuted") }]}>{textOf(field(item, "city"), 120)}</Text>}
-            </View>
-            <Text style={[s.cardTitle, { color: field(safeColors, "primary") }]}>{moneyTextOf(field(item, "invites"), lang)} {t("دعوات")}</Text>
-          </View>
-          );
-        }}
-      />
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// 7b. Voice-call history — GET /voice/calls?limit=50
+// 7. Voice-call history — GET /voice/calls?limit=50
 //     [{id, caller_id, callee_id, status, created_at, accepted_at, ended_at}]
 //     The endpoint returns ids only (no names), so rows show direction +
 //     status + time and open the chat thread with the other participant.
@@ -852,10 +812,6 @@ export function StorefrontSettingsScreen(props) {
               accessibilityRole="button" accessibilityLabel={t("معاينة متجري")}>
               <Text style={[s.linkText, { color: field(safeColors, "primary") }]}>{t("معاينة متجري")}</Text>
             </TouchableOpacity>
-            <View style={s.pointsNote}>
-              <Coins size={15} color="#B7791F" />
-              <Text style={[s.cardSub, { color: field(palette, "textMuted"), flex: 1 }]}>{t("نقاط فقط — لا يمكن تحويل Coins إلى نقد أو سحبها.")}</Text>
-            </View>
           </>
         )}
       </ScrollView>
@@ -915,5 +871,4 @@ const s = StyleSheet.create({
   saveBtn: { marginTop: 20, paddingVertical: 14, borderRadius: 16 },
   linkBtn: { alignItems: "center", paddingVertical: 14 },
   linkText: { fontWeight: "800", fontSize: 13 },
-  pointsNote: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 4 },
 });

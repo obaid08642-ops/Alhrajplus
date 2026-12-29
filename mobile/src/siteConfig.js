@@ -2,7 +2,7 @@
 // The origin lives in app.json -> expo.extra.siteUrl (rewritten by
 // tools/sync_site_domain.py when the owner picks the domain) and can
 // be overridden per-build with EXPO_PUBLIC_SITE_URL. Share links,
-// referral links, report links and deep-link prefixes derive from
+// report links and deep-link prefixes derive from
 // SITE_URL; nothing else in mobile hardcodes a domain. Unset ->
 // canonical shaary.net fallback.
 import Constants from "expo-constants";

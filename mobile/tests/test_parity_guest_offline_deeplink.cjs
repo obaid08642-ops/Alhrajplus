@@ -64,7 +64,7 @@ assert.ok(app.includes("<OfflineBanner />"));
 const auth = read("src/screens/AuthScreens.js");
 assert.ok(auth.includes("RETURN_TO_SCREENS"));
 for (const name of ['"Offers"', '"Trust"', '"BuyRequests"', '"Favorites"',
-  '"SellerDashboard"', '"Notifications"', '"ListingDetail"', '"Wallet"']) {
+  '"SellerDashboard"', '"Notifications"', '"ListingDetail"']) {
   assert.ok(auth.includes(name), "allowlist missing " + name);
 }
 // Auth/admin screens are never resumable.

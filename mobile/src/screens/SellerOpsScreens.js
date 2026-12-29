@@ -11,7 +11,7 @@ import {
     ActivityIndicator, RefreshControl,
 } from "react-native";
 import {
-    Coins, Eye, Flag, Gauge, Heart, LayoutDashboard, MessageCircle,
+    Eye, Flag, Gauge, Heart, LayoutDashboard, MessageCircle,
     MessagesSquare, RefreshCw, Star, Tag, Users,
 } from "lucide-react-native";
 import api, { formatApiError } from "../api";
@@ -279,7 +279,6 @@ export function SellerDashboardScreen(props) {
     const quality = plainCopyOf(field(listings, "quality"));
     const offers = plainCopyOf(field(data, "offers"));
     const chats = plainCopyOf(field(data, "chats"));
-    const coins = plainCopyOf(field(data, "coins"));
     const reports = plainCopyOf(field(data, "reports_on_my_listings"));
     const lists = plainCopyOf(field(data, "action_lists"));
     const appeals = plainCopyOf(field(data, "appeals"));
@@ -347,10 +346,6 @@ export function SellerDashboardScreen(props) {
                             value={num(field(chats, "unread"))}
                             sub={`${t("رسائل غير مقروءة")} · ${num(field(chats, "conversations"))} ${t("محادثة")}`}
                             onPress={() => go("ChatTab")} />
-                        <Stat icon={Coins} label={t("النقاط")}
-                            value={num(field(coins, "balance"))}
-                            sub={`${t("المستوى")} ${num(field(coins, "level"))} · ${t("مُروَّج الآن")} ${num(field(coins, "featured_active"))}/${num(field(coins, "featured_limit"))}`}
-                            onPress={() => go("Wallet")} />
                         <Stat icon={Flag} label={t("بلاغات على إعلاناتي")}
                             value={num(field(reports, "open"))}
                             sub={`${t("مفتوحة")} · ${t("تم اتخاذ إجراء")} ${num(field(reports, "action_taken"))} · ${t("لا مخالفة")} ${num(field(reports, "no_violation"))}`} />

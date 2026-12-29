@@ -4,7 +4,7 @@ import { View, Text, ScrollView, TouchableOpacity, FlatList, Image, StyleSheet, 
 import { LinearGradient } from "expo-linear-gradient";
 import { useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Plus, Sparkles, ChevronDown, Search as SearchIcon, Flame, Gavel, Film, Plane, MapPin, MapPinned, Bot, Globe, Moon, Sun, Camera } from "lucide-react-native";
+import { Plus, Sparkles, ChevronDown, Search as SearchIcon, Flame, Gavel, Film, MapPin, MapPinned, Bot, Globe, Moon, Sun, Camera } from "lucide-react-native";
 import { Modal, Alert } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import api from "../api";
@@ -528,12 +528,6 @@ function QuickActions(props) {
     color: "#EC4899",
     label: t("قصص"),
     bg: ["#FCE7F3", "#FDF2F8"]
-  }, {
-    to: "Flights",
-    Icon: Plane,
-    color: "#0EA5E9",
-    label: t("طيران"),
-    bg: ["#DBEAFE", "#F0F9FF"]
   }, {
     to: "Map",
     Icon: MapPin,

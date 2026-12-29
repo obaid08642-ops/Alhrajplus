@@ -3,7 +3,7 @@
 //   GET    /api/listings/reconfirm-due
 //   GET    /api/listings/trending
 //   POST   /api/listings/{id}/shares
-//   POST|DELETE /api/listings/{id}/boost, GET .../boost/quote
+//   (S06: /api/listings/{id}/boost* removed — explicit 410)
 //   PUT|GET /api/listings/{id}/car-timeline
 //   POST   /api/listings/{id}/confirm-availability
 //   PUT|GET|DELETE /api/listings/{id}/moving-mode
@@ -24,8 +24,7 @@
 // carries country_code = ?. Guest calls to auth routes answer 401
 // auth_required (sign-in sheet + return to action).
 //
-// Honest boundaries: boost purchase/quote pricing is Phase 5 coins
-// (501, state + ordering only here); translation without a configured
+// Honest boundaries: translation without a configured
 // provider is 501; OCR-required possession without an OCR provider is
 // 501. Scores/aggregates come only from real inputs behind their
 // honesty gates. Direct classifieds only: reserve/trade-in record
@@ -38,6 +37,7 @@ import {
   requireActor, resolveRequestCountry, type Actor,
 } from './listings-routes.ts';
 import { dbForCountry, isSupportedCountry } from './logic.mjs';
+import { economyGate } from './no-payments.ts';
 import { maskContactInfo } from './jobs.mjs';
 import { publicListing, type ListingDbRow } from './listings.mjs';
 import {
@@ -45,7 +45,7 @@ import {
   POSSESSION_DAILY_LIMIT, POSSESSION_MAX_ATTEMPTS, RECONFIRM_AFTER_DAYS,
   RECONFIRM_GRACE_DAYS, RESERVE_OPEN_CAP, TRANSLATE_LANGS,
   VOTE_MAX_PER_SELLER_DAY, VOTE_MAX_PER_USER_DAY, VOTE_VALUES,
-  boostState, carFingerprint, computePricePosition, iso, majorFromMinor,
+  carFingerprint, computePricePosition, iso, majorFromMinor,
   movingLabel, newPossessionCode, odometerAnomalies,
   possessionPublicBlock, priceDropView, priceVoteAggregate, publicShare,
   qualityScore, reconfirmDue, tradeInDifference, validateCarTimelineInput,
@@ -269,7 +269,6 @@ async function requiredBody(
 }
 
 interface GroupBListingRow extends ListingDbRow {
-  boosted_until: number | null;
   availability_confirmed_at: number | null;
   reconfirm_prompted_at: number | null;
   category_slug: string;
@@ -283,7 +282,7 @@ const COLUMNS =
   'l.condition, l.status, l.attrs_json, l.lat, l.lng, l.view_count, ' +
   'l.favorite_count, l.comment_count, l.click_count, l.contact_hidden, ' +
   'l.show_phone, l.sort_at, l.published_at, l.renewed_at, l.expires_at, ' +
-  'l.created_at, l.updated_at, l.deleted_at, l.version, l.boosted_until, ' +
+  'l.created_at, l.updated_at, l.deleted_at, l.version, ' +
   'l.availability_confirmed_at, l.reconfirm_prompted_at, ' +
   '(u.phone_e164 IS NOT NULL) AS seller_has_phone, ' +
   'c.slug AS category_slug, c.parent_id AS category_parent_id';
@@ -464,7 +463,6 @@ function cleanListingRow(
     created_at: createdAt, updated_at: updatedAt,
     deleted_at: timeOrNull(raw.deleted_at),
     version: intIn(raw.version, 0, 1000000000) ?? 0,
-    boosted_until: timeOrNull(raw.boosted_until),
     availability_confirmed_at: timeOrNull(raw.availability_confirmed_at),
     reconfirm_prompted_at: timeOrNull(raw.reconfirm_prompted_at),
     seller_has_phone: flagOf(raw.seller_has_phone),
@@ -971,88 +969,6 @@ async function createShareRoute(
     share: publicShare(share),
     url: `/listing/${id}?share=${share.id}`,
   });
-}
-
-// --- Boost (state/ordering only; purchase is Phase 5 coins) -----------------
-
-async function boostQuoteRoute(
-  request: Request, env: Env, url: URL, id: string,
-): Promise<Response> {
-  const actor = await actorFor(
-    request, env, 'publish', `/api/listings/${id}/boost/quote`, url);
-  if ('error' in actor) return actor.error;
-  const productIds = url.searchParams.getAll('product_id');
-  if (productIds.length > 1 ||
-      (productIds.length === 1 && !cleanId(productIds[0], 64))) {
-    return validationError(['product_id']);
-  }
-  const row = await loadOwnListing(actor, id);
-  if (!row) return listingNotFound();
-  const state = boostState(row, Date.now());
-  return jsonNoStore({
-    ok: true,
-    // No invented price: the coins economy (products, scarcity,
-    // concurrent limits) lands in Phase 5.
-    quote: null,
-    purchase: {
-      available: false, phase: 5,
-      reason: 'boost_purchase_coins_not_migrated',
-    },
-    already_featured: state.already_featured,
-    is_boosted: state.is_boosted,
-    boost_until: state.boost_until,
-  });
-}
-
-async function boostRoute(
-  request: Request, env: Env, url: URL, id: string,
-): Promise<Response> {
-  const actor = await actorFor(
-    request, env, 'publish', `/api/listings/${id}/boost`, url);
-  if ('error' in actor) return actor.error;
-  const rawBody = await bodyOf(request);
-  if (rawBody === 'invalid') return validationError(['body_object']);
-  const body = rawBody ?? {};
-  const countryError = checkCountryValues(actor, bodyCountryValues(body));
-  if (countryError) return countryError;
-  if (body.product_id !== undefined && !cleanId(body.product_id, 64)) {
-    return validationError(['product_id']);
-  }
-  if (body.idempotency_key !== undefined &&
-      !cleanId(body.idempotency_key, 160)) {
-    return validationError(['idempotency_key']);
-  }
-  const row = await loadOwnListing(actor, id);
-  if (!row) return listingNotFound();
-  const now = Date.now();
-  const state = boostState(row, now);
-  if (state.already_featured) {
-    return errorJson(409, 'already_featured', 'already_featured',
-      { boost_until: state.boost_until });
-  }
-  if (!isPublic(row, now)) {
-    return errorJson(409, 'boost_requires_active_listing',
-      'boost_requires_active_listing');
-  }
-  // Ordering/state only in Phase 2: granting a boost without the coins
-  // charge would be a free paid product. Honest phase gate.
-  return notImplemented(5, 'boost_purchase_coins');
-}
-
-async function unboostRoute(
-  request: Request, env: Env, url: URL, id: string,
-): Promise<Response> {
-  const actor = await actorFor(
-    request, env, 'publish', `/api/listings/${id}/boost`, url);
-  if ('error' in actor) return actor.error;
-  const row = await loadOwnListing(actor, id);
-  if (!row) return listingNotFound();
-  const result: unknown = await actor.db.prepare(
-    'UPDATE listings SET boosted_until = NULL, updated_at = ? ' +
-    'WHERE id = ? AND country_code = ? AND seller_id = ?',
-  ).bind(Date.now(), id, actor.user.country_code, actor.user.id).run();
-  if (changesOf(result) < 0) return internalError();
-  return jsonNoStore({ ok: true, is_boosted: false, boost_until: null });
 }
 
 // --- Car timeline -----------------------------------------------------------
@@ -2256,6 +2172,8 @@ async function dispatchGroupBRoute(
     ? request.method.toUpperCase() : '';
   const method = rawMethod === 'HEAD' ? 'GET' : rawMethod;
 
+  const gated = economyGate(pathname);
+  if (gated) return gated;
   if (pathname === '/api/listings/quality-score') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     return qualityScoreRoute(request, env, url);
@@ -2270,7 +2188,7 @@ async function dispatchGroupBRoute(
   }
 
   const sub = pathname.match(
-    /^\/api\/listings\/([^/]+)\/(shares|boost\/quote|boost|car-timeline|confirm-availability|moving-mode|possession-challenge\/complete|possession-challenge|price-drop-schedule\/pause|price-drop-schedule\/resume|price-drop-schedule|price-position|price-vote\/mine|price-vote|reconfirm|reserve-request|trade-in|translate)$/,
+    /^\/api\/listings\/([^/]+)\/(shares|car-timeline|confirm-availability|moving-mode|possession-challenge\/complete|possession-challenge|price-drop-schedule\/pause|price-drop-schedule\/resume|price-drop-schedule|price-position|price-vote\/mine|price-vote|reconfirm|reserve-request|trade-in|translate)$/,
   );
   if (!sub) return null;
   const decoded = safeDecode(sub[1]!);
@@ -2281,13 +2199,6 @@ async function dispatchGroupBRoute(
     case 'shares':
       if (method !== 'POST') return methodNotAllowed(['POST']);
       return createShareRoute(request, env, url, id);
-    case 'boost/quote':
-      if (method !== 'GET') return methodNotAllowed(['GET']);
-      return boostQuoteRoute(request, env, url, id);
-    case 'boost':
-      if (method === 'POST') return boostRoute(request, env, url, id);
-      if (method === 'DELETE') return unboostRoute(request, env, url, id);
-      return methodNotAllowed(['POST', 'DELETE']);
     case 'car-timeline':
       if (method === 'PUT') return carTimelinePutRoute(request, env, url, id);
       if (method === 'GET') return carTimelineGetRoute(request, env, url, id);
