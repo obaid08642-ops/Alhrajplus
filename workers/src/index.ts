@@ -68,6 +68,7 @@ import { handlePhase5TrustRoute } from './phase5-trust.ts';
 import { handlePhase5AdminRoute, runPhase5Cron } from './phase5-admin.ts';
 import {
   handlePhase6Route, notifyUser, runPhase6Cron,
+  sweepListingExpiryNotifications,
 } from './phase6-notifications.ts';
 import {
   DEMAND_WINDOW_DAYS, aggregateDemandSignals, sellerDemandDigest,
@@ -1539,6 +1540,17 @@ export async function handleScheduled(
         }
       } catch {
         logCron({ event: 'cron.car_document_sweep_failed' });
+      }
+      // Listing expiry warn/expired seller notifications: hourly,
+      // bounded 500+500 per DB inside the sweep, deduped per cycle.
+      try {
+        const expirySwept = await sweepListingExpiryNotifications(
+          envWithDb(safe, db), db, now);
+        if (expirySwept.expiring_sent || expirySwept.expired_sent) {
+          logCron({ event: 'cron.listing_expiry_sweep', ...expirySwept });
+        }
+      } catch {
+        logCron({ event: 'cron.listing_expiry_sweep_failed' });
       }
       try {
         const phase5: unknown = await runPhase5Cron(envWithDb(safe, db), now);
