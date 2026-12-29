@@ -117,9 +117,31 @@ export class TokenBucketLimiter {
 // (handlers already cap at 64-128KiB; this is the outer wall so an
 // oversized body is refused before routing/auth/D1). Multipart audio
 // transcription is the one legitimately large body (25MiB handler cap).
+// Exact-path JSON allowances (2026-12-29 audit): these four handlers
+// deliberately cap their streamed JSON body ABOVE the generic 256KiB
+// wall -- bulk-import carries a dealer CSV (web sends up to 500,000
+// chars), image-search and listing-autofill carry a base64 photo --
+// so the generic wall 413'd every real payload before the handler's
+// own cap ever ran. The wall now matches each handler cap exactly
+// (groupc-routes readBody 2_100_000 / 12_200_000, discovery-routes
+// aiHelper description 6_000_000); no other path inherits a larger
+// ceiling, and trailing-slash/case variants stay on the generic wall.
+const LARGE_JSON_BODY_LIMITS = new Map([
+  ['/api/seller/bulk-import/preview', 2_100_000],
+  ['/api/seller/bulk-import/commit', 2_100_000],
+  ['/api/ai/image-search', 12_200_000],
+  ['/api/ai/listing-autofill', 6_000_000],
+]);
+
 export function bodyLimitBytes(pathname, contentType) {
   const ct = (typeof contentType === 'string' ? contentType : '')
     .split(';', 1)[0].trim().toLowerCase();
+  // Handlers JSON-parse regardless of the declared content type, so
+  // the exact-path allowance is not content-type gated either; the
+  // handler's streamed cap is the same number, never a larger one.
+  if (typeof pathname === 'string' && LARGE_JSON_BODY_LIMITS.has(pathname)) {
+    return LARGE_JSON_BODY_LIMITS.get(pathname);
+  }
   // The 26MiB wall is for audio transcription ONLY; multipart anywhere
   // else (media upload refuses it, callbacks are small forms) keeps the
   // generic ceiling instead of inheriting the largest one.
