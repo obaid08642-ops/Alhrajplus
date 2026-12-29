@@ -233,8 +233,14 @@ annotate_failure() {
   # 2026-12-25: annotations alone left 14 consecutive Android failures
   # (#525-#544) unnamed for anyone without Actions-log access (the
   # GitHub read tools expose neither logs nor check annotations).
-  # Write the same evidence as a plain file; the workflow posts it as
-  # a PR comment + job summary, which ARE readable. No assertion is
+  # Write the same evidence as a plain file and append it to the job
+  # summary directly from here: GITHUB_STEP_SUMMARY is a plain file
+  # path in the job environment, so no workflow edit or extra
+  # permission is needed for the run page to name the failed flows
+  # (verified 2026-12-29: #634/#635 failed with 7 error annotations
+  # whose text no read tool exposes, and zero PR comments because
+  # the owner-apply summary step is still not in the workflow).
+  # The PR-comment step remains owner-apply. No assertion is
   # changed -- this only surfaces which flow(s) already failed.
   {
     echo "## Maestro Android $context failed (exit $fail_status)"
@@ -253,6 +259,9 @@ annotate_failure() {
     fi
     echo '```'
   } > maestro-output/failure-summary.md 2>/dev/null || true
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -s maestro-output/failure-summary.md ]; then
+    cat maestro-output/failure-summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+  fi
   if [ -s maestro-output/failed-flows.txt ]; then
     rm -f maestro-output/failed-chunk-*
     split -l 3 maestro-output/failed-flows.txt maestro-output/failed-chunk- 2>/dev/null || cp maestro-output/failed-flows.txt maestro-output/failed-chunk-aa
@@ -385,5 +394,14 @@ else
 fi
 if [ "$status" -ne 0 ]; then
   annotate_failure "$status" maestro-output/maestro-console.txt "flows"
+elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  # Name a green run on the run page too, so "no summary" can never
+  # be mistaken for "suite did not run" (same no-workflow-edit path).
+  {
+    echo "## Maestro Android flows passed (exit 0)"
+    echo ""
+    echo "- suite=${SUITE:-guest}"
+    echo "- guest_flows=${#GUEST_FLOWS[@]}"
+  } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 fi
 exit "$status"
