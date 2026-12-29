@@ -424,7 +424,7 @@ async function notifSettings(
   if (!isActor(actor)) return actor.error;
   const { db, user, country } = actor;
   const row: unknown = await db.prepare(
-    'SELECT categories_json, channels_json FROM notification_preferences WHERE user_id = ? AND country_code = ?',
+    'SELECT categories_json, channels_json, quiet_start, quiet_end FROM notification_preferences WHERE user_id = ? AND country_code = ?',
   ).bind(user.id, country).first();
   const parseMap = (v: unknown): Row => {
     if (typeof v !== 'string') return {};
@@ -445,6 +445,12 @@ async function notifSettings(
     for (const key of PREF_KEYS) out[key] = stored[key] !== false;
     // Email channel is opt-in only: default off, unlike category prefs.
     out.email_notifications = channels.email === true;
+    // Quiet hours were backend-only (push/preferences): the mobile
+    // settings screen had no way to read or set them.
+    const quiet = (v: unknown): number | null =>
+      typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23 ? v : null;
+    out.quiet_start = isRow(row) ? quiet(row.quiet_start) : null;
+    out.quiet_end = isRow(row) ? quiet(row.quiet_end) : null;
     return jsonNoStore(out);
   }
   const body = await readBody(request);
@@ -462,18 +468,35 @@ async function notifSettings(
     }
     emailUpdate = body.email_notifications;
   }
-  if (Object.keys(update).length === 0 && emailUpdate === undefined) {
+  const quietVal = (v: unknown): number | null | undefined | 'invalid' =>
+    v === undefined ? undefined
+      : v === null ? null
+      : (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23
+        ? v : 'invalid');
+  const quietStart = quietVal(body.quiet_start);
+  const quietEnd = quietVal(body.quiet_end);
+  if (quietStart === 'invalid' || quietEnd === 'invalid') {
+    return err(422, 'quiet_hours_invalid');
+  }
+  if (Object.keys(update).length === 0 && emailUpdate === undefined &&
+      quietStart === undefined && quietEnd === undefined) {
     return jsonNoStore({ ok: true });
   }
   const merged = { ...stored, ...update };
   const mergedChannels = emailUpdate === undefined
     ? channels : { ...channels, email: emailUpdate };
+  const storedQuiet = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23 ? v : null;
+  const quietStartFinal = quietStart === undefined
+    ? (isRow(row) ? storedQuiet(row.quiet_start) : null) : quietStart;
+  const quietEndFinal = quietEnd === undefined
+    ? (isRow(row) ? storedQuiet(row.quiet_end) : null) : quietEnd;
   await db.prepare(
     'INSERT INTO notification_preferences (user_id, country_code, categories_json, channels_json, digest_enabled, quiet_start, quiet_end, locale, updated_at) ' +
-    'VALUES (?,?,?,?,1,NULL,NULL,?,?) ON CONFLICT(user_id) DO UPDATE SET ' +
-    'categories_json = excluded.categories_json, channels_json = excluded.channels_json, updated_at = excluded.updated_at',
+    'VALUES (?,?,?,?,1,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET ' +
+    'categories_json = excluded.categories_json, channels_json = excluded.channels_json, quiet_start = excluded.quiet_start, quiet_end = excluded.quiet_end, updated_at = excluded.updated_at',
   ).bind(user.id, country, JSON.stringify(merged),
-    JSON.stringify(mergedChannels),
+    JSON.stringify(mergedChannels), quietStartFinal, quietEndFinal,
     typeof user.locale === 'string' && LANGUAGES.includes(user.locale)
       ? user.locale : 'ar', Date.now()).run();
   return jsonNoStore({

@@ -1104,6 +1104,38 @@ export function NotifSettingsScreen({ navigation }) {
     }
     });
   };
+  const saveQuiet = async (key, next) => {
+    if (!["quiet_start", "quiet_end"].includes(key)) return;
+    return onceAsync(`notif-${key}`, async () => {
+      const prev = prefs[key];
+      setPrefs(p => ({ ...recOf(p), [key]: next }));
+      try {
+        await api.put("/users/me/notifications/settings", { [key]: next });
+      } catch (_) {
+        setPrefs(p => ({ ...recOf(p), [key]: prev }));
+      }
+    });
+  };
+  const quietRow = (key, label) => {
+    const raw = prefs[key];
+    const value = Number.isInteger(raw) && raw >= 0 && raw <= 23 ? raw : null;
+    const step = (delta) => {
+      if (value === null) return saveQuiet(key, delta > 0 ? 23 : 7);
+      const next = value + delta;
+      return saveQuiet(key, next < 0 || next > 23 ? null : next);
+    };
+    return <View key={key} style={s.switchRow}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${label} -`} onPress={() => step(-1)} testID={`notif-${key}-minus`} style={{ padding: 10 }}><Text style={{ fontSize: 18, fontWeight: "900", color: palette.text }}>{"−"}</Text></TouchableOpacity>
+        <Text testID={`notif-${key}-value`} style={{ minWidth: 52, textAlign: "center", fontWeight: "800", color: palette.text }}>{value === null ? t("بدون") : `${String(value).padStart(2, "0")}:00`}</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${label} +`} onPress={() => step(1)} testID={`notif-${key}-plus`} style={{ padding: 10 }}><Text style={{ fontSize: 18, fontWeight: "900", color: palette.text }}>{"+"}</Text></TouchableOpacity>
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Moon size={18} color={palette.text} />
+        <Text style={s.switchLabel}>{label}</Text>
+      </View>
+    </View>;
+  };
   const ROWS = [["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["comments", MessageSquare, t("التعليقات والردود")], ["listing_questions", HelpCircle, t("أسئلة وأجوبة")], ["broadcasts", Megaphone, t("الإعلانات العامة")], ["deals", Sparkles, t("صفقات اليوم والمزادات")], ["jobs", FileText, t("تحديثات الوظائف")], ["email_notifications", Mail, t("إشعارات البريد الإلكتروني")]];
   if (!user) return (<View testID="notif-settings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
@@ -1151,6 +1183,9 @@ export function NotifSettingsScreen({ navigation }) {
                             <Text style={s.switchLabel}>{label}</Text>
                         </View>
                     </View>)}
+                {quietRow("quiet_start", t("ساعات الهدوء من"))}
+                {quietRow("quiet_end", t("ساعات الهدوء إلى"))}
             </View>
+            <Text style={{ padding: 16, fontSize: 12, color: palette.textMuted || palette.text, textAlign: "right" }}>{t("تتأجل إشعارات الجهاز في هذه الساعات وتصل بعدها. المكالمات الواردة لا تتأجل.")}</Text>
         </ScrollView>;
 }

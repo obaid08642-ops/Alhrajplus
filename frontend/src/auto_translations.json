@@ -25626,5 +25626,26 @@
     "hi": "खोज सहेजें",
     "bn": "অনুসন্ধান সংরক্ষণ করুন",
     "fr": "Enregistrer la recherche"
+  },
+  "ساعات الهدوء": {
+    "en": "Quiet hours",
+    "ur": "خاموشی کے اوقات",
+    "hi": "शांत घंटे",
+    "bn": "নীরব সময়",
+    "fr": "Heures de silence"
+  },
+  "بدون": {
+    "en": "Off",
+    "ur": "بند",
+    "hi": "बंद",
+    "bn": "বন্ধ",
+    "fr": "Désactivé"
+  },
+  "تتأجل إشعارات الجهاز في هذه الساعات وتصل بعدها. المكالمات الواردة لا تتأجل.": {
+    "en": "Device notifications are deferred during these hours and arrive afterwards. Incoming calls are never deferred.",
+    "ur": "ان اوقات میں ڈیوائس اطلاعات مؤخر ہو کر بعد میں آتی ہیں۔ آنے والی کالیں کبھی مؤخر نہیں ہوتیں۔",
+    "hi": "इन घंटों में डिवाइस सूचनाएँ स्थगित होकर बाद में आती हैं। आने वाली कॉल कभी स्थगित नहीं होतीं।",
+    "bn": "এই সময়ে ডিভাইসের বিজ্ঞপ্তি পিছিয়ে পরে আসে। ইনকামিং কল কখনো পিছানো হয় না।",
+    "fr": "Les notifications de l’appareil sont reportées pendant ces heures et arrivent ensuite. Les appels entrants ne sont jamais reportés."
   }
 }

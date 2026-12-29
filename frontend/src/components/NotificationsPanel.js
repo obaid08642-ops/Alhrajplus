@@ -86,6 +86,7 @@ export default function NotificationsPanel() {
     const [busy, setBusy] = useState(false);
     const [prefs, setPrefs] = useState(null);
     const [emailOn, setEmailOn] = useState(false);
+    const [quiet, setQuiet] = useState({ start: null, end: null });
     const [msg, setMsg] = useState("");
     const [prefsState, setPrefsState] = useState("loading"); // loading | ready | error
     const busyRef = useRef(false);
@@ -127,6 +128,8 @@ export default function NotificationsPanel() {
                     // Email channel is opt-in only (default off).
                     setEmailOn(res?.data?.email_notifications === true
                         || res?.data?.channels?.email === true);
+                    const qh = (v) => (Number.isInteger(v) && v >= 0 && v <= 23 ? v : null);
+                    setQuiet({ start: qh(res?.data?.quiet_start), end: qh(res?.data?.quiet_end) });
                 }
                 else setPrefsState("error");
             })
@@ -228,6 +231,41 @@ export default function NotificationsPanel() {
         }
     };
 
+    // Quiet hours defer push transport only (inbox still lands, calls
+    // bypass). Backend contract: quiet_start/quiet_end are whole hours
+    // 0-23 or null; start === end means off server-side.
+    const saveQuiet = async (next) => {
+        const prev = quiet;
+        setQuiet(next);
+        try {
+            await api.put("/push/preferences", {
+                quiet_start: next.start, quiet_end: next.end,
+            });
+        } catch (_) {
+            if (mountedRef.current) {
+                setQuiet(prev);
+                setMsg(tr("تعذر حفظ التفضيل — حاول مجدداً"));
+            }
+        }
+    };
+    const hourOptions = (testid, value, onChange, label) => (
+        <label className="flex items-center gap-2 text-xs font-arabic-body text-[var(--text-muted)]">
+            {label}
+            <select
+                data-testid={testid}
+                aria-label={label}
+                value={value === null ? "" : String(value)}
+                onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+                className="min-h-12 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-2 text-sm text-[var(--text)]"
+            >
+                <option value="">{tr("بدون")}</option>
+                {Array.from({ length: 24 }, (_, h) => (
+                    <option key={h} value={String(h)}>{`${String(h).padStart(2, "0")}:00`}</option>
+                ))}
+            </select>
+        </label>
+    );
+
     return (
         <div data-testid="notifications-panel" className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 mb-3">
             <div className="flex items-center gap-2 mb-3">
@@ -317,6 +355,14 @@ export default function NotificationsPanel() {
                         </button>
                     </div>
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body px-2.5">{tr("تصل إلى بريدك الموثّق فقط، للعروض وحالة إعلاناتك والبحث المحفوظ.")}</div>
+                    <div data-testid="pref-quiet-hours" className="flex min-h-12 flex-wrap items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-[var(--surface-elevated)]">
+                        <span className="font-arabic-body text-sm text-[var(--text)]">{tr("ساعات الهدوء")}</span>
+                        <span className="flex flex-wrap items-center gap-3">
+                            {hourOptions("quiet-start", quiet.start, (v) => saveQuiet({ ...quiet, start: v }), tr("من"))}
+                            {hourOptions("quiet-end", quiet.end, (v) => saveQuiet({ ...quiet, end: v }), tr("إلى"))}
+                        </span>
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)] font-arabic-body px-2.5">{tr("تتأجل إشعارات الجهاز في هذه الساعات وتصل بعدها. المكالمات الواردة لا تتأجل.")}</div>
                 </div>
             )}
         </div>
