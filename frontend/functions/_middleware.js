@@ -1,4 +1,5 @@
-// Cloudflare Pages Function: same-origin proxy to the Shaary Worker.
+// Cloudflare Pages Function: same-origin proxy to the Shaary Worker,
+// plus an SEO edge rewrite for SPA shell responses.
 //
 // Why this exists: frontend config.js BACKEND_URL="" makes the SPA call
 // same-origin /api, and SEO/app-link documents must live on
@@ -8,12 +9,33 @@
 // https://api.shaary.net and lets everything else fall through to the
 // static SPA (context.next()).
 //
+// SEO edge rewrite (2026-12-29): the SPA shell is identical for every
+// route, so first byte for /eg, /sa, /terms, /login ... carried the
+// HOME title/canonical/og (react-helmet only fixes it after JS runs),
+// and unknown paths returned 200 + index + home canonical (soft-404).
+// For shell responses this middleware now rewrites title / description
+// / canonical / og / twitter / robots per route at the edge, adds
+// hreflang alternates for the country homes and deals pages, marks
+// private/auth/search routes noindex in the first byte, and returns a
+// true 404 (shell body, so the SPA still renders its 404 page and any
+// #access_token auth-return hash is still captured client-side) for
+// paths that match no SPA route. Dynamic public deep links that are
+// not Worker-proxied (/seller/:id, /company/:id) get a self canonical;
+// listing/category/city/model/jobs/answer/market/guides/compare are
+// already proxied to the Worker above and are untouched here.
+// Titles/descriptions mirror src/components/SEO.js PageSEO output and
+// the page components; country names mirror CountryContext. No GA /
+// verification values are invented here — those placeholders stay
+// fail-closed in index.html until the owner provisions real values.
+//
 // Deploy requirement: the Pages project root directory must be
 // `frontend` (build output `build`) so this functions/ directory is
 // picked up. If the root is the repo root, move this file to
 // /functions/_middleware.js instead — do not keep both.
 
 const API_ORIGIN = "https://api.shaary.net";
+const SITE_ORIGIN = "https://www.shaary.net";
+const BRAND = "شاري";
 
 const PROXY_PREFIXES = [
   "/api/",
@@ -53,6 +75,116 @@ const COUNTRY_SECTIONS = new Set([
   "answer", "guides", "compare",
 ]);
 
+// Country display names mirror src/contexts/CountryContext.js (name_ar).
+const COUNTRY_NAMES_AR = {
+  sa: "السعودية",
+  ae: "الإمارات",
+  kw: "الكويت",
+  qa: "قطر",
+  bh: "البحرين",
+  om: "عُمان",
+  eg: "مصر",
+};
+const COUNTRY_CODES = ["sa", "ae", "kw", "qa", "bh", "om", "eg"];
+
+const HOME_TITLE = "شاري | بيع، اشترِ، استأجر، وظّف";
+const HOME_DESCRIPTION =
+  "شاري - سوق رقمي للإعلانات المبوبة في السعودية، الإمارات، الكويت، قطر، البحرين، عُمان ومصر. سيارات، عقارات، إلكترونيات، وظائف وخدمات.";
+const INDEX_ROBOTS = "index, follow, max-image-preview:large, max-snippet:-1";
+const NOINDEX_ROBOTS = "noindex, follow";
+
+// Indexable static SPA routes (no NoIndexSEO in src/App.js). Title and
+// description mirror each page's PageSEO props; PageSEO appends
+// " | شاري" to the page title, mirrored here.
+const STATIC_INDEXABLE = {
+  "/download": {
+    title: "حمّل التطبيق",
+    description: "حمّل تطبيق شاري: تجربة أسرع، إشعارات فورية، ودردشة لحظية على جوالك",
+  },
+  "/terms": {
+    title: "الشروط والأحكام",
+    description: "شروط استخدام منصة شاري للإعلانات المبوبة المباشرة بين البائع والمشتري",
+  },
+  "/privacy": {
+    title: "سياسة الخصوصية",
+    description: "سياسة خصوصية شاري: ما نجمعه وكيف نستخدمه ونحميه",
+  },
+  "/refunds": {
+    title: "سياسة الاسترداد ونقاط Coins",
+    description: "سياسة نقاط Coins على شاري: الكسب والإنفاق ومتى تُعاد النقاط",
+  },
+  "/safety": {
+    title: "مركز السلامة",
+    description: "مركز سلامة شاري: تجنّب الاحتيال عند البيع والشراء المباشر",
+  },
+  "/about": {
+    title: "عن شاري",
+    description: "عن شاري: منصة إعلانات مبوبة مباشرة بين البائع والمشتري بدون وسيط",
+  },
+  "/contact": {
+    title: "تواصل معنا",
+    description: "تواصل مع فريق شاري للأعمال والإعلان وطلبات الشراكة والدعم",
+  },
+  "/auctions": {
+    title: "المزادات الحية",
+    description: "مزادات حية على شاري: سيارات وعقارات ومقتنيات، ومزايدة فورية بين البائع والمشتري مباشرة",
+  },
+  "/flights": {
+    title: "احجز رحلتك",
+    description: "قارن أسعار الطيران من محركات بحث عالمية في ضغطة واحدة عبر شاري",
+  },
+  "/deals": {
+    title: "صفقات اليوم الذهبية",
+    description: "أفضل الأسعار تحت متوسط السوق — صفقات اليوم على شاري، بيع وشراء مباشر بدون وسيط",
+  },
+};
+
+// SPA routes wrapped in NoIndexSEO in src/App.js (auth, account,
+// search, admin, private surfaces). First byte must say noindex with a
+// self canonical instead of inheriting the indexable home shell.
+const NOINDEX_TITLES = {
+  "/login": "تسجيل الدخول",
+  "/register": "إنشاء حساب",
+  "/forgot-password": "استعادة كلمة المرور",
+  "/reset-password": "تعيين كلمة مرور جديدة",
+  "/verify-email": "تأكيد البريد الإلكتروني",
+  "/auth/callback": "تسجيل الدخول",
+  "/auth/google/callback": "تسجيل الدخول",
+  "/auth/x/callback": "تسجيل الدخول",
+  "/auth/snapchat/callback": "تسجيل الدخول",
+  "/my-applications": "طلباتي",
+  "/my-cars": "سياراتي",
+  "/post": "انشر إعلانك",
+  "/chat": "المحادثات",
+  "/profile": "حسابي",
+  "/favorites": "المفضلة",
+  "/watchlist": "قائمة المتابعة",
+  "/price-alerts": "تنبيهات الأسعار",
+  "/my-listings": "إعلاناتي",
+  "/seller-dashboard": "لوحة البائع",
+  "/my-reports": "بلاغاتي",
+  "/viewings": "المعاينات",
+  "/adjacent": "إعلانات قريبة",
+  "/seller-tools": "أدوات البائع",
+  "/trust": "الثقة والأمان",
+  "/trust-transparency": "الثقة والشفافية",
+  "/offers": "العروض",
+  "/following": "المتابَعون",
+  "/saved-searches": "عمليات بحث محفوظة",
+  "/hidden-listings": "إعلانات مخفية",
+  "/buy-requests": "طلبات الشراء",
+  "/verify-seller": "توثيق البائع",
+  "/support": "الدعم",
+  "/notifications": "الإشعارات",
+  "/search": "البحث",
+  "/map": "الخريطة",
+  "/admin": "الإدارة",
+  "/admin/appeals": "الطعون",
+  "/reels": "ريلز",
+  "/wallet": "المحفظة",
+  "/settings": "الإعدادات",
+};
+
 // Returns the Worker path to proxy to, or null to serve the SPA.
 function proxyPath(pathname) {
   if (PROXY_EXACT.has(pathname)) return pathname;
@@ -76,26 +208,288 @@ function proxyPath(pathname) {
   return null;
 }
 
-export { proxyPath };
+function countryAlternates(suffix) {
+  // Mirrors HomePage/DealsPage PageSEO alternates: ar-{CC} per country
+  // home (or deals page) plus x-default for the unprefixed form.
+  const alternates = COUNTRY_CODES.map((cc) => ({
+    lang: `ar-${cc.toUpperCase()}`,
+    path: `/${cc}${suffix}`,
+  }));
+  alternates.push({ lang: "x-default", path: suffix || "/" });
+  return alternates;
+}
+
+// Classify an SPA pathname (already known not to be Worker-proxied).
+// Returns { status, title, description, canonicalPath|null, robots,
+// locale, alternates } or { redirect } for trailing-slash / shell-file
+// canonicalization. Unknown paths are a true 404 with no canonical.
+function seoMetaFor(pathname) {
+  if (pathname === "/index.html") return { redirect: "/" };
+  // Trailing slash on a known route canonicalizes to the slash-less
+  // form the sitemaps and PageSEO canonicals already use.
+  const bare = pathname.length > 1 && pathname.endsWith("/")
+    ? pathname.slice(0, -1)
+    : pathname;
+  const meta = seoMetaBare(bare);
+  if (meta && bare !== pathname && meta.status === 200) {
+    return { redirect: bare };
+  }
+  return meta;
+}
+
+function seoMetaBare(pathname) {
+  if (pathname === "/") {
+    return {
+      status: 200,
+      title: HOME_TITLE,
+      description: HOME_DESCRIPTION,
+      canonicalPath: "/",
+      robots: INDEX_ROBOTS,
+      locale: "ar_SA",
+      alternates: countryAlternates(""),
+    };
+  }
+
+  const parts = pathname.split("/").filter(Boolean);
+
+  // Country home /{cc} and country deals /{cc}/deals.
+  if (parts.length === 1 && COUNTRIES.has(parts[0])) {
+    const cc = parts[0];
+    const name = COUNTRY_NAMES_AR[cc];
+    return {
+      status: 200,
+      title: `إعلانات مبوبة في ${name} | ${BRAND}`,
+      description: `شاري - سوق رقمي للإعلانات المبوبة في ${name}. سيارات، عقارات، إلكترونيات، وظائف وخدمات.`,
+      canonicalPath: `/${cc}`,
+      robots: INDEX_ROBOTS,
+      locale: `ar_${cc.toUpperCase()}`,
+      alternates: countryAlternates(""),
+    };
+  }
+  if (parts.length === 2 && COUNTRIES.has(parts[0]) && parts[1] === "deals") {
+    const cc = parts[0];
+    const name = COUNTRY_NAMES_AR[cc];
+    return {
+      status: 200,
+      title: `صفقات اليوم الذهبية في ${name} | ${BRAND}`,
+      description: `أفضل الأسعار تحت متوسط السوق — صفقات اليوم على شاري في ${name}، بيع وشراء مباشر بدون وسيط`,
+      canonicalPath: `/${cc}/deals`,
+      robots: INDEX_ROBOTS,
+      locale: `ar_${cc.toUpperCase()}`,
+      alternates: countryAlternates("/deals"),
+    };
+  }
+  // Country-prefixed auth (/{cc}/login, /{cc}/register): noindex,
+  // canonical is the unprefixed auth page (same screen, one URL).
+  if (parts.length === 2 && COUNTRIES.has(parts[0]) &&
+      (parts[1] === "login" || parts[1] === "register")) {
+    return {
+      status: 200,
+      title: `${NOINDEX_TITLES[`/${parts[1]}`]} | ${BRAND}`,
+      description: HOME_DESCRIPTION,
+      canonicalPath: `/${parts[1]}`,
+      robots: NOINDEX_ROBOTS,
+      locale: `ar_${parts[0].toUpperCase()}`,
+      alternates: [],
+    };
+  }
+
+  const staticPage = STATIC_INDEXABLE[pathname];
+  if (staticPage) {
+    return {
+      status: 200,
+      title: `${staticPage.title} | ${BRAND}`,
+      description: staticPage.description,
+      canonicalPath: pathname,
+      robots: INDEX_ROBOTS,
+      locale: "ar_SA",
+      alternates: pathname === "/deals" ? countryAlternates("/deals") : [],
+    };
+  }
+
+  if (Object.hasOwn(NOINDEX_TITLES, pathname)) {
+    return {
+      status: 200,
+      title: `${NOINDEX_TITLES[pathname]} | ${BRAND}`,
+      description: HOME_DESCRIPTION,
+      canonicalPath: pathname,
+      robots: NOINDEX_ROBOTS,
+      locale: "ar_SA",
+      alternates: [],
+    };
+  }
+
+  // Private dynamic routes (NoIndexSEO in App.js).
+  if (/^\/(?:car-report|viewings)\/[^/]+$/.test(pathname)) {
+    return {
+      status: 200,
+      title: `${pathname.startsWith("/car-report/") ? "تقرير السيارة" : "المعاينة"} | ${BRAND}`,
+      description: HOME_DESCRIPTION,
+      canonicalPath: pathname,
+      robots: NOINDEX_ROBOTS,
+      locale: "ar_SA",
+      alternates: [],
+    };
+  }
+
+  // Public dynamic deep links served by the SPA (not Worker-proxied):
+  // existence is decided client-side/API, but first byte must not claim
+  // the home canonical. Self canonical; helmet refines title/robots.
+  if (/^\/(?:seller|company)\/[^/]+$/.test(pathname)) {
+    return {
+      status: 200,
+      title: HOME_TITLE,
+      description: HOME_DESCRIPTION,
+      canonicalPath: pathname,
+      robots: INDEX_ROBOTS,
+      locale: "ar_SA",
+      alternates: [],
+    };
+  }
+
+  // No SPA route matches: true 404, noindex, no canonical/og:url.
+  return {
+    status: 404,
+    title: `الصفحة غير موجودة | ${BRAND}`,
+    description: HOME_DESCRIPTION,
+    canonicalPath: null,
+    robots: NOINDEX_ROBOTS,
+    locale: "ar_SA",
+    alternates: [],
+  };
+}
+
+function escapeAttr(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function setMeta(html, attr, key, content) {
+  const pattern = new RegExp(
+    `<meta\\s+${attr}="${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\s+content="[^"]*"\\s*/?>`,
+  );
+  const tag = `<meta ${attr}="${key}" content="${escapeAttr(content)}" />`;
+  if (pattern.test(html)) return html.replace(pattern, tag);
+  return html.replace(/<\/head>/i, `${tag}</head>`);
+}
+
+// Rewrite the SPA shell head for one route. Pure string transform over
+// our own shell (authored + CRA-minified forms both match); exported
+// for the Node harness in scripts/seo-edge.test.mjs.
+function rewriteShell(html, meta) {
+  const canonicalUrl = meta.canonicalPath === null
+    ? null
+    : SITE_ORIGIN + meta.canonicalPath;
+  let out = html.replace(
+    /<title>[^<]*<\/title>/i,
+    `<title>${escapeAttr(meta.title)}</title>`,
+  );
+  out = setMeta(out, "name", "title", meta.title);
+  out = setMeta(out, "name", "description", meta.description);
+  out = setMeta(out, "name", "robots", meta.robots);
+  out = setMeta(out, "name", "googlebot", meta.robots);
+  out = setMeta(out, "property", "og:title", meta.title);
+  out = setMeta(out, "property", "og:description", meta.description);
+  out = setMeta(out, "property", "og:locale", meta.locale);
+  out = setMeta(out, "name", "twitter:title", meta.title);
+  out = setMeta(out, "name", "twitter:description", meta.description);
+
+  const canonicalPattern = /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/;
+  if (canonicalUrl === null) {
+    out = out.replace(canonicalPattern, "");
+    out = out.replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, "");
+    out = out.replace(/<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/, "");
+  } else {
+    out = setMeta(out, "property", "og:url", canonicalUrl);
+    out = setMeta(out, "name", "twitter:url", canonicalUrl);
+    const alternates = (meta.alternates || [])
+      .map((alt) =>
+        `<link rel="alternate" hreflang="${alt.lang}" href="${SITE_ORIGIN}${alt.path}" />`)
+      .join("");
+    const canonicalTag =
+      `<link rel="canonical" href="${escapeAttr(canonicalUrl)}" />${alternates}`;
+    out = canonicalPattern.test(out)
+      ? out.replace(canonicalPattern, canonicalTag)
+      : out.replace(/<\/head>/i, `${canonicalTag}</head>`);
+  }
+  return out;
+}
+
+export { proxyPath, seoMetaFor, rewriteShell };
 
 export async function onRequest(context) {
   const url = new URL(context.request.url);
   const target = proxyPath(url.pathname);
-  if (!target) return context.next();
+  if (target) {
+    const upstream = new URL(target + url.search, API_ORIGIN);
+    const headers = new Headers(context.request.headers);
+    headers.delete("host");
+    headers.set("x-forwarded-host", url.host);
+    headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
 
-  const upstream = new URL(target + url.search, API_ORIGIN);
-  const headers = new Headers(context.request.headers);
-  headers.delete("host");
-  headers.set("x-forwarded-host", url.host);
-  headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
-
-  const init = {
-    method: context.request.method,
-    headers,
-    redirect: "manual",
-  };
-  if (context.request.method !== "GET" && context.request.method !== "HEAD") {
-    init.body = context.request.body;
+    const init = {
+      method: context.request.method,
+      headers,
+      redirect: "manual",
+    };
+    if (context.request.method !== "GET" && context.request.method !== "HEAD") {
+      init.body = context.request.body;
+    }
+    return fetch(upstream, init);
   }
-  return fetch(upstream, init);
+
+  if (context.request.method !== "GET" && context.request.method !== "HEAD") {
+    return context.next();
+  }
+
+  const meta = seoMetaFor(url.pathname);
+  if (meta.redirect) {
+    return Response.redirect(
+      new URL(meta.redirect + url.search, url.origin).toString(),
+      301,
+    );
+  }
+
+  const response = await context.next();
+  const contentType = response.headers.get("content-type") || "";
+  if (response.status !== 200 || !contentType.includes("text/html")) {
+    return response;
+  }
+  if (context.request.method === "HEAD") {
+    const headers = new Headers(response.headers);
+    headers.set("cache-control", "public, max-age=0, must-revalidate");
+    if (meta.robots.startsWith("noindex")) {
+      headers.set("x-robots-tag", "noindex, follow");
+    }
+    return new Response(null, { status: meta.status, headers });
+  }
+
+  const html = await response.text();
+  // Only the SPA shell is rewritten. A real static HTML file (e.g.
+  // /voice-call.html) has no #root mount and passes through untouched;
+  // a missing asset that fell back to the shell is classified above
+  // (unknown path -> 404) instead of soft-200 HTML.
+  if (!html.includes('id="root"')) {
+    return new Response(html, {
+      status: response.status,
+      headers: response.headers,
+    });
+  }
+
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  headers.delete("etag");
+  // Rewritten per URL: never let a shared cache serve one route's head
+  // for another, and revalidate so a new deploy's shell wins at once.
+  headers.set("cache-control", "public, max-age=0, must-revalidate");
+  if (meta.robots.startsWith("noindex")) {
+    headers.set("x-robots-tag", "noindex, follow");
+  }
+  return new Response(rewriteShell(html, meta), {
+    status: meta.status,
+    headers,
+  });
 }
