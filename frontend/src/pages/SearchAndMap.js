@@ -138,6 +138,7 @@ export function SearchPage() {
     const [minTrust, setMinTrust] = useState(["contact_verified","established","trusted"].includes(searchParams.get("min_trust")) ? searchParams.get("min_trust") : "");
     const [hasRealPrice, setHasRealPrice] = useState(searchParams.get("has_real_price") === "true");
     const [photoOnly, setPhotoOnly] = useState(searchParams.get("photo_only") === "true");
+    const [hasVideo, setHasVideo] = useState(searchParams.get("has_video") === "true");
     const [userLoc, setUserLoc] = useState(null);
     const [recentSearches, setRecentSearches] = useState([]);
     const recentKey = `hp_recent_searches_${safeCountry(country) || "XX"}`;
@@ -244,6 +245,7 @@ export function SearchPage() {
                 if (safeMinTrust) params.min_trust = safeMinTrust;
                 if (hasRealPrice === true) params.has_real_price = true;
                 if (photoOnly === true) params.photo_only = true;
+                if (hasVideo === true) params.has_video = true;
                 // Canonical location filter by ID; the server expands to
                 // descendants and dual-reads legacy name-only listings.
                 const leaf = selectionLeaf(safeLocationFilter);
@@ -280,7 +282,7 @@ export function SearchPage() {
             } catch (_) { /* ignore — search aborted or transient network */ } finally { setLoading(false); }
         }, 300);
         return () => { clearTimeout(timer); ctrl.abort(); };
-    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters, sellerType, verifiedOnly, minTrust, hasRealPrice, photoOnly]);
+    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters, sellerType, verifiedOnly, minTrust, hasRealPrice, photoOnly, hasVideo]);
 
     const loadMoreResults = async () => {
         if (safeLoading || safeLoadingMore || !safeHasMore || loadMoreInflightRef.current) return;
@@ -297,6 +299,7 @@ export function SearchPage() {
         if (["contact_verified","established","trusted"].includes(rawBase.min_trust)) base.min_trust = rawBase.min_trust;
         if (rawBase.has_real_price === true) base.has_real_price = true;
         if (rawBase.photo_only === true) base.photo_only = true;
+        if (rawBase.has_video === true) base.has_video = true;
         if (safeId(rawBase.location_id)) base.location_id = safeId(rawBase.location_id);
         if (safeLat(rawBase.lat) != null && safeLng(rawBase.lng) != null) { base.lat = safeLat(rawBase.lat); base.lng = safeLng(rawBase.lng); }
         for (const k of Object.keys(rawBase)) { if (k.startsWith("cf_") && safeKey(k)) { const v = rawBase[k]; if (typeof v === "string" && safeStr(v, 200)) base[k] = safeStr(v, 200); else if (typeof v === "number" && Number.isFinite(v)) base[k] = v; else if (typeof v === "boolean") base[k] = v; } }
@@ -502,6 +505,7 @@ export function SearchPage() {
                                     ["verified-only", verifiedOnly === true, setVerifiedOnly, tr("حساب موثّق فقط")],
                                     ["photo-only", photoOnly === true, setPhotoOnly, tr("إعلانات بصور فقط")],
                                     ["real-price", hasRealPrice === true, setHasRealPrice, tr("بأسعار حقيقية فقط")],
+                                    ["has-video", hasVideo === true, setHasVideo, tr("إعلانات بفيديو فقط")],
                                 ].map(([key, value, setter, label]) => (
                                     <button key={key} type="button" data-testid={`filter-${key}`} aria-pressed={value} onClick={() => setter(!value)} className={`px-3 py-1.5 rounded-full border text-xs font-bold font-arabic ${value ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
                                         {label}
