@@ -2453,4 +2453,7 @@ module.exports = {
     "مخفي": "Hidden",
     "مباع": "Sold",
     "حذف الإعلان": "Delete listing",
+    "الحد الأدنى لتقييم البائع": "Minimum seller rating",
+    "أي تقييم": "Any rating",
+    "تقييم البائع": "Seller rating",
 };

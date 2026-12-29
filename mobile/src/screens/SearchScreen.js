@@ -204,7 +204,8 @@ export default function SearchScreen({
     minTrust: "",
     hasRealPrice: false,
     photoOnly: false,
-    hasVideo: false
+    hasVideo: false,
+    minRating: ""
   });
   const debounceRef = useRef(null);
   const suggSeqRef = useRef(0);
@@ -340,6 +341,7 @@ export default function SearchScreen({
     if (filters.hasRealPrice) p.has_real_price = true;
     if (filters.photoOnly) p.photo_only = true;
     if (filters.hasVideo) p.has_video = true;
+    if (["3","3.5","4","4.5"].includes(filters.minRating)) p.min_rating = filters.minRating;
     return p;
   }, [q, filters]);
   const runSearch = useCallback(async term => {
@@ -451,11 +453,11 @@ export default function SearchScreen({
 
   // Re-search when filters change (skip query field updates — keypress is handled below)
   useEffect(() => {
-    if (filters.category || filters.locationId || filters.city || filters.priceMin || filters.priceMax || cfActiveCount(filters.cf) || filters.sort !== "newest" || filters.sellerType || filters.verifiedOnly || filters.minTrust || filters.hasRealPrice || filters.photoOnly || filters.hasVideo) {
+    if (filters.category || filters.locationId || filters.city || filters.priceMin || filters.priceMax || cfActiveCount(filters.cf) || filters.sort !== "newest" || filters.sellerType || filters.verifiedOnly || filters.minTrust || filters.hasRealPrice || filters.photoOnly || filters.hasVideo || filters.minRating) {
       runSearch();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.category, filters.subcategory, filters.locationId, filters.city, filters.priceMin, filters.priceMax, JSON.stringify(filters.cf), filters.sort, filters.sellerType, filters.verifiedOnly, filters.minTrust, filters.hasRealPrice, filters.photoOnly, filters.hasVideo]);
+  }, [filters.category, filters.subcategory, filters.locationId, filters.city, filters.priceMin, filters.priceMax, JSON.stringify(filters.cf), filters.sort, filters.sellerType, filters.verifiedOnly, filters.minTrust, filters.hasRealPrice, filters.photoOnly, filters.hasVideo, filters.minRating]);
   const activeFiltersCount = useMemo(() => {
     let n = 0;
     if (filters.category) n++;
@@ -469,6 +471,7 @@ export default function SearchScreen({
     if (filters.hasRealPrice) n++;
     if (filters.photoOnly) n++;
     if (filters.hasVideo) n++;
+    if (["3","3.5","4","4.5"].includes(filters.minRating)) n++;
     return n;
   }, [filters]);
   const clearFilters = () => setFilters({
@@ -487,7 +490,8 @@ export default function SearchScreen({
     minTrust: "",
     hasRealPrice: false,
     photoOnly: false,
-    hasVideo: false
+    hasVideo: false,
+    minRating: ""
   });
   const saveSearch = () => onceAsync("save-search", async () => { // double-tap act guard
     if (!q.trim()) {
@@ -588,6 +592,7 @@ export default function SearchScreen({
                     {filters.hasRealPrice && <Chip label={t("بأسعار حقيقية فقط")} onClose={() => setFilters({ ...filters, hasRealPrice: false })} />}
                     {filters.photoOnly && <Chip label={t("إعلانات بصور فقط")} onClose={() => setFilters({ ...filters, photoOnly: false })} />}
                     {filters.hasVideo && <Chip label={t("إعلانات بفيديو فقط")} onClose={() => setFilters({ ...filters, hasVideo: false })} />}
+                    {["3","3.5","4","4.5"].includes(filters.minRating) ? <Chip label={`${t("تقييم البائع")} ${filters.minRating}+`} onClose={() => setFilters({ ...filters, minRating: "" })} /> : null}
                     <TouchableOpacity onPress={clearFilters} style={s.clearAllBtn}><Text style={s.clearAllText}>{t("مسح الكل")}</Text></TouchableOpacity>
                 </ScrollView>}
 
@@ -770,6 +775,12 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                                     <Text style={[s.tagText, (local.minTrust || "") === opt.key && s.tagTextActive]}>{opt.label}</Text>
                                 </TouchableOpacity>)}
                         </View>
+                        <Text style={s.sectionLabel}>{t("الحد الأدنى لتقييم البائع")}</Text>
+                        <View style={s.tagsRow}>
+                            {[{ key: "", label: t("أي تقييم") }, { key: "3", label: "3+" }, { key: "3.5", label: "3.5+" }, { key: "4", label: "4+" }, { key: "4.5", label: "4.5+" }].map(opt => <TouchableOpacity key={opt.key || "any"} testID={`filter-min-rating-${opt.key || "any"}`} accessibilityRole="button" accessibilityState={{ selected: (local.minRating || "") === opt.key }} onPress={() => setLocal({ ...local, minRating: opt.key })} style={[s.tag, (local.minRating || "") === opt.key && s.tagActive]}>
+                                    <Text style={[s.tagText, (local.minRating || "") === opt.key && s.tagTextActive]}>{opt.label}</Text>
+                                </TouchableOpacity>)}
+                        </View>
                         <View style={[s.tagsRow, { marginTop: 8 }]}>
                             {[{ key: "verifiedOnly", label: t("حساب موثّق فقط") }, { key: "photoOnly", label: t("إعلانات بصور فقط") }, { key: "hasRealPrice", label: t("بأسعار حقيقية فقط") }, { key: "hasVideo", label: t("إعلانات بفيديو فقط") }].map(opt => <TouchableOpacity key={opt.key} testID={`filter-${opt.key}`} onPress={() => setLocal({ ...local, [opt.key]: !local[opt.key] })} style={[s.tag, local[opt.key] && s.tagActive]}>
                                     <Text style={[s.tagText, local[opt.key] && s.tagTextActive]}>{opt.label}</Text>
@@ -852,7 +863,8 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
               minTrust: "",
               hasRealPrice: false,
               photoOnly: false,
-              hasVideo: false
+              hasVideo: false,
+              minRating: ""
             });
           }} style={s.clearBtn} testID="filters-clear-btn">
                             <Text style={s.clearText}>{t("مسح")}</Text>
