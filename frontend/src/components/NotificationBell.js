@@ -48,7 +48,6 @@ const TYPE_ICONS = {
     seller_offer_update: { Icon: Tag, color: "text-emerald-500" },
     follower_offer: { Icon: Tag, color: "text-pink-500" },
     viewing: { Icon: Bell, color: "text-indigo-500" },
-    viewing_stake: { Icon: CheckCircle2, color: "text-emerald-500" },
     delivery_pin: { Icon: CheckCircle2, color: "text-emerald-500" },
     delivery_confirmed: { Icon: CheckCircle2, color: "text-emerald-500" },
     blind_rating_submitted: { Icon: Tag, color: "text-amber-500" },
@@ -69,7 +68,6 @@ const TYPE_ICONS = {
     report_resolved: { Icon: CheckCircle2, color: "text-indigo-500" },
     verification_approved: { Icon: CheckCircle2, color: "text-emerald-500" },
     verification_rejected: { Icon: XCircle, color: "text-red-500" },
-    coins_granted: { Icon: Tag, color: "text-amber-500" },
     account_unbanned: { Icon: CheckCircle2, color: "text-emerald-500" },
     auction_outbid: { Icon: Hammer, color: "text-purple-500" },
     auction_won: { Icon: Hammer, color: "text-purple-500" },
@@ -114,6 +112,9 @@ const safeRows = (list) => {
         if (!isRecord(n)) continue;
         const id = safeId(n.id);
         if (!id || seen.has(id)) continue;
+        // Legacy economy notifications have no live surface; hide them.
+        const kind = typeof n.type === "string" ? n.type : (typeof n.kind === "string" ? n.kind : "");
+        if (kind === "coins_granted" || kind === "viewing_stake") continue;
         seen.add(id);
         rows.push({
             ...n,
