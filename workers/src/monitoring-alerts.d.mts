@@ -30,6 +30,7 @@ export declare function dispatchMonitoringAlert(
   issues: string[];
   fingerprint: string;
   channels: { email: boolean; sentry: boolean };
+  provider_ids?: { email: string | null; sentry: string | null };
 }>;
 export declare function monitoringAlertStatus(env: unknown): {
   email_configured: boolean;

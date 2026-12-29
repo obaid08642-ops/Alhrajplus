@@ -43,7 +43,10 @@ function fakeKv() {
 function fakeFetch(calls, ok = true) {
   return async (url, init) => {
     calls.push({ url, init });
-    return { ok, status: ok ? 200 : 500 };
+    return {
+      ok, status: ok ? 200 : 500,
+      json: async () => ({ id: 'msg_test_123' }),
+    };
   };
 }
 
@@ -185,6 +188,8 @@ test('manual test alert proves delivery through the real channels', async () => 
     { now: NOW, fetchImpl: fakeFetch(calls) });
   assert.equal(sent.status, 'sent');
   assert.deepEqual(sent.channels, { email: true, sentry: false });
+  // Provider message id is the verifiable delivery proof handle.
+  assert.deepEqual(sent.provider_ids, { email: 'msg_test_123', sentry: null });
   assert.equal(calls.length, 1);
   assert.match(calls[0].init.body, /TEST alert/);
   // Result never reflects the address or the key.
@@ -195,4 +200,14 @@ test('manual test alert proves delivery through the real channels', async () => 
   const failed = await sendMonitoringTestAlert(ENV,
     { now: NOW, fetchImpl: fakeFetch([], false) });
   assert.equal(failed.status, 'send_failed');
+  assert.deepEqual(failed.provider_ids, { email: null, sentry: null });
+  // A malformed provider id is never reflected.
+  const weird = await sendMonitoringTestAlert(ENV, {
+    now: NOW,
+    fetchImpl: async () => ({
+      ok: true, status: 200,
+      json: async () => ({ id: 'x'.repeat(500) + ' ops@example.com' }),
+    }),
+  });
+  assert.equal(weird.provider_ids.email, null);
 });
