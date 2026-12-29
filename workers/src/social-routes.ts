@@ -30,6 +30,7 @@
 // Guests may read recommended/stories/followers; follow, story
 // create/delete and comment edit need a session (401 auth_required).
 import type { Env } from './env.ts';
+import { notifyUser } from './phase6-notifications.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { clampLimit, dbForCountry, filterCountryRows, normalizeArabic, tokenize } from './logic.mjs';
 import { publicListing, validateListingInput, type ListingDbRow } from './listings.mjs';
@@ -281,6 +282,22 @@ async function followSeller(
         .bind(actor.user.id, sellerId, country)
         .first<{ x: number }>();
       if (!raced) return errorJson(429, 'follow_limit', 'follow_limit');
+    }
+    // New follower notifies the seller once (inbox + web/Expo push,
+    // prefs/mute/quiet-hours inside notifyUser). Only on a real row
+    // creation: re-follow after unfollow is deduped per day so
+    // follow/unfollow toggling cannot spam the seller. Best-effort:
+    // a notification failure never fails the follow itself.
+    if (changesOf(inserted) > 0) {
+      try {
+        await notifyUser(env, actor.db, {
+          userId: sellerId, country, kind: 'new_follower',
+          category: 'social',
+          params: { from_user_id: actor.user.id },
+          deepLink: `/seller/${actor.user.id}`,
+          dedupeKey: `new_follower:${actor.user.id}:${sellerId}:${Math.floor(Date.now() / 86_400_000)}`,
+        });
+      } catch { /* follow already landed */ }
     }
   }
   return jsonNoStore({
