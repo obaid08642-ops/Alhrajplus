@@ -282,6 +282,7 @@ const TRANSLATIONS = {
         camera: "کیمرا", gallery: "گیلری",
         zoom_in: "زوم ان", zoom_out: "زوم آؤٹ", close: "بند",
         premium_locked: "پوسٹ کرنا اور تجدید ہمیشہ مفت ہے — Coins صرف کمائے جاتے ہیں، خریدے نہیں جاتے",
+        Coins: "سکے", "تستخدم Coins لترويج إعلاناتك": "اپنی فہرستوں کو فروغ دینے کے لیے Coins استعمال کریں", "آخر حركة": "حالیہ سرگرمی",
     },
     hi: {
         site_name: "हराज प्लस", tagline: "खरीदें और बेचें",
@@ -319,6 +320,7 @@ const TRANSLATIONS = {
         camera: "कैमरा", gallery: "गैलरी",
         zoom_in: "ज़ूम इन", zoom_out: "ज़ूम आउट", close: "बंद",
         premium_locked: "पोस्ट करना और रिन्यू करना हमेशा मुफ़्त है — Coins केवल कमाए जाते हैं, खरीदे नहीं जाते",
+        Coins: "सिक्के", "تستخدم Coins لترويج إعلاناتك": "अपने विज्ञापनों को बढ़ावा देने के लिए Coins का उपयोग करें", "آخر حركة": "हाल की गतिविधि",
     },
     bn: {
         site_name: "শারি", tagline: "কিনুন ও বিক্রি করুন",
@@ -356,6 +358,7 @@ const TRANSLATIONS = {
         camera: "ক্যামেরা", gallery: "গ্যালারি",
         zoom_in: "জুম ইন", zoom_out: "জুম আউট", close: "বন্ধ",
         premium_locked: "পোস্ট ও রিনিউ সবসময় ফ্রি — Coins শুধু অর্জন করা যায়, কেনা যায় না",
+        Coins: "কয়েন", "تستخدم Coins لترويج إعلاناتك": "আপনার বিজ্ঞাপন প্রচার করতে Coins ব্যবহার করুন", "آخر حركة": "সাম্প্রতিক কার্যকলাপ",
     },
     fr: {
         site_name: "Shaary", tagline: "Acheter et Vendre",
@@ -393,6 +396,7 @@ const TRANSLATIONS = {
         camera: "Caméra", gallery: "Galerie",
         zoom_in: "Zoom +", zoom_out: "Zoom -", close: "Fermer",
         premium_locked: "Publier et renouveler sont toujours gratuits — les Coins se gagnent, ils ne s'achètent pas",
+        Coins: "Pièces", "تستخدم Coins لترويج إعلاناتك": "Utilisez les Coins pour booster vos annonces", "آخر حركة": "Dernière activité",
     },
 };
 
