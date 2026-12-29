@@ -8,11 +8,11 @@
 // block.
 const COPY = {
   call_peer_busy:
-    "هذا المستخدم في مكالمة أخرى الآن. حاول مرة أخرى بعد قليل.",
+    "هذا المستخدم في مكالمة أخرى الآن. حاول مرة أخرى بعد قليل.", // i18n-data: Arabic source key, caller translates via tr()/t(), all locales carry it
   call_self_busy:
-    "أنت في مكالمة أخرى الآن. أنهِها أولًا ثم حاول مرة أخرى.",
-  call_already_ringing: "توجد مكالمة جارية بالفعل في هذه المحادثة.",
-  messaging_unavailable: "لا يمكن بدء مكالمة مع هذا المستخدم الآن.",
+    "أنت في مكالمة أخرى الآن. أنهِها أولًا ثم حاول مرة أخرى.", // i18n-data: Arabic source key, caller translates via tr()/t(), all locales carry it
+  call_already_ringing: "توجد مكالمة جارية بالفعل في هذه المحادثة.", // i18n-data: Arabic source key, caller translates via tr()/t(), all locales carry it
+  messaging_unavailable: "لا يمكن بدء مكالمة مع هذا المستخدم الآن.", // i18n-data: Arabic source key, caller translates via tr()/t(), all locales carry it
 };
 
 export function callStartErrorCode(err) {

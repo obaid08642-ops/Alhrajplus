@@ -10,10 +10,10 @@ describe("callStartError", () => {
     )).toBe("call_self_busy");
     expect(callStartErrorText(
       { response: { data: { code: "call_already_ringing" } } },
-    )).toContain("مكالمة جارية");
+    )).toContain("مكالمة جارية"); // i18n-data: test fixture
     expect(callStartErrorText(
       { response: { data: { code: "messaging_unavailable" } } },
-    )).toContain("لا يمكن بدء مكالمة");
+    )).toContain("لا يمكن بدء مكالمة"); // i18n-data: test fixture
   });
 
   test("unknown/malformed errors keep the generic message (null)", () => {
