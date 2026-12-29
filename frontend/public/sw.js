@@ -41,9 +41,16 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
     event.notification.close();
     let url = (event.notification.data && event.notification.data.url) || "/";
-    // Only same-origin paths or https links may open — never
-    // javascript:/data:/protocol-relative payloads.
-    if (!/^\/(?![/\\])/.test(url) && !/^https:\/\//i.test(url)) url = "/";
+    // Only same-origin destinations may open — a push payload must
+    // never turn a Shaary notification into a phishing-shaped link
+    // to an arbitrary https host (javascript:/data:/protocol-
+    // relative payloads are likewise refused). Absolute URLs on
+    // our own hosts normalize to their path.
+    if (typeof url !== "string") url = "/";
+    else if (/^https:\/\/(www\.)?shaary\.net(?=[/?#]|$)/i.test(url)) {
+        try { const u = new URL(url); url = u.pathname + u.search + u.hash; }
+        catch (_) { url = "/"; }
+    } else if (!/^\/(?![/\\])/.test(url)) url = "/";
     event.waitUntil((async () => {
         const allClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
         // If a tab is already open on our origin, focus it and navigate.

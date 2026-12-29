@@ -828,17 +828,39 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
   const pageNo = Number(pageRaw);
   if (pageNo > 100000) return notFoundPage();
   if (kind === 'static') {
-    const cats = rowsOf(await c.db.prepare('SELECT slug, updated_at FROM categories WHERE country_code = ? AND is_active = 1 ORDER BY sort_order LIMIT 5000')
-      .bind(c.country).all<Row>());
-    const cities = rowsOf(await c.db.prepare("SELECT slug, updated_at FROM locations WHERE country_code = ? AND is_active = 1 AND level = 'adm2' ORDER BY sort_order LIMIT 5000")
-      .bind(c.country).all<Row>());
+    // Sitemaps must list only canonical, indexable URLs. Category and
+    // city pages are noindex below MIN_SAMPLE active listings
+    // (htmlListingList), so submitting every category/city row made
+    // ~2.4k submitted URLs across the 7 countries "submitted URL
+    // marked noindex" while the market is empty and burned crawl
+    // budget on thin pages. Publish exactly the indexable set: the
+    // same active-listing count and threshold the pages themselves
+    // use, with lastmod = newest active listing in the group.
+    const cats = rowsOf(await c.db.prepare(
+      'SELECT c.slug AS slug, MAX(l.updated_at) AS updated_at ' +
+      'FROM categories c JOIN listings l ON l.category_id = c.id ' +
+      'AND l.country_code = c.country_code ' +
+      `WHERE c.country_code = ? AND c.is_active = 1 AND ${ACTIVE} ` +
+      'GROUP BY c.id, c.slug, c.sort_order HAVING COUNT(*) >= ? ' +
+      'ORDER BY c.sort_order LIMIT 5000',
+    ).bind(c.country, Date.now(), MIN_SAMPLE).all<Row>());
+    const cities = rowsOf(await c.db.prepare(
+      'SELECT loc.slug AS slug, MAX(l.updated_at) AS updated_at ' +
+      'FROM locations loc JOIN listings l ON l.city_id = loc.id ' +
+      'AND l.country_code = loc.country_code ' +
+      `WHERE loc.country_code = ? AND loc.is_active = 1 AND loc.level = 'adm2' AND ${ACTIVE} ` +
+      'GROUP BY loc.id, loc.slug, loc.sort_order HAVING COUNT(*) >= ? ' +
+      'ORDER BY loc.sort_order LIMIT 5000',
+    ).bind(c.country, Date.now(), MIN_SAMPLE).all<Row>());
     const guides = rowsOf(await c.db.prepare('SELECT slug, updated_at FROM seo_guides WHERE country_code = ? LIMIT 1000')
       .bind(c.country).all<Row>().catch(() => ({ results: [] as Row[] })));
     const slugUrls = (rows: Row[], prefix: string) => rows
       .filter((r) => slugOk(String(r.slug ?? '')))
       .map((r) => ({ loc: canon(c, `${prefix}/${encodeURIComponent(String(r.slug))}`), lastmod: safeDate(r.updated_at) }));
     const urls = [
-      { loc: canon(c, '/'), lastmod: null },
+      // Canonical country home is /{cc} (no trailing slash); /{cc}/
+      // 301-redirects there, and sitemap locs must not redirect.
+      { loc: canon(c, ''), lastmod: null },
       ...slugUrls(cats, '/category'), ...slugUrls(cities, '/city'), ...slugUrls(guides, '/guides'),
     ];
     return textResponse(request, c, urlset(urls), 'application/xml; charset=utf-8');
