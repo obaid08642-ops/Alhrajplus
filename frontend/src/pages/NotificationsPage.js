@@ -23,7 +23,7 @@ const safeId = (v) => {
     const id = v.trim();
     return id && id.length <= 128 && !/[\s\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(id) ? id : null;
 };
-const KNOWN_TYPES = new Set(["new_message", "listing_offer", "listing_offer_update", "listing_approved", "listing_rejected", "price_drop", "auction", "comment", "comment_reply", "admin_broadcast"]);
+const KNOWN_TYPES = new Set(["new_message", "listing_offer", "listing_offer_update", "listing_approved", "listing_rejected", "price_drop", "auction", "comment", "comment_reply", "admin_broadcast", "saved_search", "search_alert", "seller_offer", "follower_offer", "listing_expired", "listing_sold", "new_listing", "auction_outbid", "moderation_flagged", "ai_moderation_flagged", "car_document_expiry", "seller_demand", "price_drop_digest", "new_follower", "deal_confirmation", "deal_rating", "incoming_call", "digest", "broadcast", "test"]);
 const sanitizeItems = (raw) => {
     if (!Array.isArray(raw)) return [];
     const out = []; const seen = new Set();
@@ -52,7 +52,7 @@ const safeDateLabel = (v, locale) => { try { const d = new Date(v); return !v ||
 const safeDest = (n) => { try { const u = notificationUrl(n); return typeof u === "string" && u.length <= 2048 && u.startsWith("/") && !u.startsWith("//") && !/[\\\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(u) ? u : "/notifications"; } catch (_) { return "/notifications"; } };
 const explicitFailure = (res) => { const d = getField(res, "data"); return d === false || getField(d, "success") === false || getField(d, "ok") === false; };
 
-const ICONS = { new_message: MessageCircle, listing_offer: Tag, listing_offer_update: CheckCircle2, listing_approved: CheckCircle2, listing_rejected: XCircle, price_drop: Tag, auction: Hammer, comment: MessageCircle, comment_reply: MessageCircle, admin_broadcast: Megaphone };
+const ICONS = { new_message: MessageCircle, incoming_call: MessageCircle, listing_offer: Tag, seller_offer: Tag, follower_offer: Tag, listing_offer_update: CheckCircle2, listing_approved: CheckCircle2, listing_sold: CheckCircle2, deal_confirmation: CheckCircle2, listing_rejected: XCircle, listing_expired: XCircle, price_drop: Tag, price_drop_digest: Tag, deal_rating: Tag, auction: Hammer, auction_outbid: Hammer, comment: MessageCircle, comment_reply: MessageCircle, admin_broadcast: Megaphone, broadcast: Megaphone, digest: Megaphone, test: Megaphone, moderation_flagged: Megaphone, ai_moderation_flagged: Megaphone, saved_search: Bell, search_alert: Bell, seller_demand: Bell, car_document_expiry: Bell, new_listing: Bell, new_follower: Bell };
 
 export default function NotificationsPage() {
     const { user } = useAuth();
