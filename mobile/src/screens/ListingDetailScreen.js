@@ -750,7 +750,7 @@ export default function ListingDetailScreen({
           onPress: async () => {
             try {
               await api.delete(`/listings/${encId(id)}`);
-              Alert.alert("تم الحذف");
+              Alert.alert(t("تم الحذف"));
               navigation.goBack();
             } catch (e) {
               Alert.alert(t("خطأ"), t("تعذر الحذف"));

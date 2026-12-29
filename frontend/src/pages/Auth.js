@@ -548,7 +548,7 @@ export function RegisterPage() {
         if (pw.length < 8) { setErr(tr("كلمة المرور يجب أن تكون 8 أحرف على الأقل")); return; }
         if (pw !== confirm) { setErr(tr("كلمتا المرور غير متطابقتين")); return; }
         const s = passwordStrength(pw);
-        if (s.label === "ضعيفة جداً") { setErr("كلمة المرور ضعيفة جداً. استخدم أحرف كبيرة وصغيرة وأرقام."); return; }
+        if (s.label === "ضعيفة جداً") { setErr(tr("كلمة المرور ضعيفة جداً. استخدم أحرف كبيرة وصغيرة وأرقام.")); return; }
         if (submitRef.current) return;
         submitRef.current = true;
         setBusy(true);
@@ -718,7 +718,7 @@ function PasswordFieldWithStrength(props) {
                     <div className="flex-1 h-1 bg-[var(--surface-elevated)] rounded-full overflow-hidden">
                         <div className={`${s.color} ${s.width} h-full transition-all`}></div>
                     </div>
-                    <span className="text-[10px] font-arabic-body text-[var(--text-muted)]">{s.label}</span>
+                    <span className="text-[10px] font-arabic-body text-[var(--text-muted)]">{tr(s.label)}</span>
                 </div>
             )}
         </div>
@@ -750,7 +750,7 @@ export function ResetPasswordPage() {
         if (password !== confirmPw) { setErr(tr("كلمتا المرور غير متطابقتين")); return; }
         const s = passwordStrength(password);
         if (s.label === "ضعيفة جداً" || s.label === "ضعيفة") {
-            setErr("كلمة المرور ضعيفة. استخدم أحرف كبيرة وصغيرة وأرقام ورموز.");
+            setErr(tr("كلمة المرور ضعيفة. استخدم أحرف كبيرة وصغيرة وأرقام ورموز."));
             return;
         }
         if (submitRef.current) return;
