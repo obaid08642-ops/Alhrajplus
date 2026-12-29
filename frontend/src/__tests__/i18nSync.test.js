@@ -61,15 +61,15 @@ describe("formerly hardcoded labels go through tr()", () => {
   const read = (rel) => fs.readFileSync(path.join(SRC, rel), "utf8");
   test("admin option labels", () => {
     const lifecycle = read("components/admin/ListingLifecyclePanel.js");
-    for (const label of ["أقدم من شهر", "أقدم من شهرين", "أقدم من 6 أشهر", "أقدم من سنة", "أقدم من 5 سنوات", "كل الحالات", "نشط", "مباع", "موقوف"]) {
+    for (const label of ["أقدم من شهر", "أقدم من شهرين", "أقدم من 6 أشهر", "أقدم من سنة", "أقدم من 5 سنوات", "كل الحالات", "نشط", "مباع", "موقوف"]) { // i18n-data: dictionary keys / language autonyms under test, not UI copy
       expect(lifecycle).toContain(`{tr("${label}")}`);
     }
     const referrals = read("components/admin/ReferralsPanel.js");
-    for (const label of ["كل الحالات", "معلق", "مؤهل", "مكافأ", "مرفوض"]) {
+    for (const label of ["كل الحالات", "معلق", "مؤهل", "مكافأ", "مرفوض"]) { // i18n-data: dictionary keys / language autonyms under test, not UI copy
       expect(referrals).toContain(`{tr("${label}")}`);
     }
     const visitors = read("components/admin/VisitorsPanel.js");
-    for (const label of ["24 ساعة", "7 أيام", "30 يومًا", "90 يومًا", "كل الأجهزة", "جوال", "جهاز لوحي", "كمبيوتر"]) {
+    for (const label of ["24 ساعة", "7 أيام", "30 يومًا", "90 يومًا", "كل الأجهزة", "جوال", "جهاز لوحي", "كمبيوتر"]) { // i18n-data: dictionary keys / language autonyms under test, not UI copy
       expect(visitors).toContain(`{tr("${label}")}`);
     }
     expect(visitors).not.toContain(">Mobile<");
@@ -77,8 +77,8 @@ describe("formerly hardcoded labels go through tr()", () => {
   test("topbar automatic language row (autonyms stay native)", () => {
     const topbar = read("components/layout/TopBar.js");
     expect(topbar).toContain('{tr("تلقائي (لغة الجهاز)")}');
-    expect(topbar).toContain("العربية");
-    expect(topbar).toContain("اردو");
+    expect(topbar).toContain("العربية"); // i18n-data: dictionary keys / language autonyms under test, not UI copy
+    expect(topbar).toContain("اردو"); // i18n-data: dictionary keys / language autonyms under test, not UI copy
   });
   test("seller dashboard guest login keeps returnTo", () => {
     const src = read("pages/SellerDashboardPage.js");
