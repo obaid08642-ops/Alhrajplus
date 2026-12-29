@@ -11,14 +11,14 @@ describe("adminCrm healthy behaviour preserved", () => {
     expect(safeCountryScope("eg")).toBe("EG");
     expect(safeCountryScope("XX")).toBe("ALL");
     expect(normalizeAdminSearch("الإعلانات")).toBe(normalizeAdminSearch("اعلانات")); // i18n-data: Arabic search/tab fixtures, not UI copy
-    const tabs = [{ key: "users", label: "المستخدمون" }, { key: "ads", label: "الإعلانات" }]; // i18n-data: Arabic search/tab fixtures, not UI copy
-    expect(filterAdminTabs(tabs, "اعلانات").map((x) => x.key)).toEqual(["ads"]); // i18n-data: Arabic search/tab fixtures, not UI copy
+    const tabs = [{ key: "users", label: "المستخدمون" }, { key: "listings", label: "الإعلانات" }]; // i18n-data: Arabic search/tab fixtures, not UI copy
+    expect(filterAdminTabs(tabs, "اعلانات").map((x) => x.key)).toEqual(["listings"]); // i18n-data: Arabic search/tab fixtures, not UI copy
     expect(filterAdminTabs(tabs, "")).toHaveLength(2);
   });
   test("favorites/recents/segments/bulk/csv/compare", () => {
-    expect(toggleFavorite(["users"], "ads")).toEqual(["ads", "users"]);
-    expect(toggleFavorite(["ads", "users"], "ads")).toEqual(["users"]);
-    expect(pushRecent(["users"], "ads")).toEqual(["ads", "users"]);
+    expect(toggleFavorite(["users"], "listings")).toEqual(["listings", "users"]);
+    expect(toggleFavorite(["listings", "users"], "listings")).toEqual(["users"]);
+    expect(pushRecent(["users"], "listings")).toEqual(["listings", "users"]);
     const users = [
       { id: "1", verified: true }, { id: "2", verified: false },
       { id: "3", banned: true },
@@ -49,7 +49,7 @@ describe("adminCrm malformed inputs fail closed, never throw", () => {
     expect(filterAdminTabs([{ key: "x", get label() { throw new Error("x"); } }], "x")).toEqual([]);
   });
   test("bounded lists and storage", () => {
-    expect(toggleFavorite([], "ads", -1)).toEqual(["ads"]);
+    expect(toggleFavorite([], "listings", -1)).toEqual(["listings"]);
     expect(toggleFavorite([], "BAD KEY!")).toEqual([]);
     expect(pushRecent([], "x".repeat(5000))).toEqual([]);
     const store = { v: "x".repeat(100000), getItem() { return this.v; }, setItem(k, v) { this.v = v; } };

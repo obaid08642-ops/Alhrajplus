@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams as rawUseParams, useSearchParams as rawUseSearchParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import ListingCard from "@/components/listings/ListingCard";
-import AdSlot from "@/components/listings/AdSlot";
 import { Filter, ChevronLeft } from "lucide-react";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
@@ -472,9 +471,6 @@ export default function CategoryPage() {
                 tr("موديلات شائعة"), safeLandingState.siblings.models)}
             {!isFiltered && safeLandingState && siblingSection(
                 tr("قطاعات وظائف أخرى"), safeLandingState.siblings.sectors)}
-            <div className="mt-6">
-                <AdSlot placement="home_middle" />
-            </div>
         </div>
         </>
     );

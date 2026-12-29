@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useParams as rawUseParams, Link, useNavigate as rawUseNavigate, useLocation as rawUseLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { telLink as rawTelLink, whatsappLink as rawWhatsappLink, normalizePhone as rawNormalizePhone } from "@/lib/phone";
-import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, BadgeCheck, Rocket, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Tag, Box, Gavel, Reply, Send, Compass, Play, Pause, CalendarClock } from "lucide-react";
+import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, BadgeCheck, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Tag, Box, Gavel, Reply, Send, Compass, Play, Pause, CalendarClock } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "@/lib/leafletIcons";
@@ -34,7 +34,6 @@ import { modeOf as rawModeOf, isReserved as rawIsReserved } from "@/lib/adjacent
 import {
     OfferToInterestedAction, PossessionAction, TrustDetailBlocks,
 } from "@/components/listings/TrustSweepBits";
-import AdSlot from "@/components/listings/AdSlot";
 import { PriceDropLabel, PriceDropPanel } from "@/components/NovelBits";
 import ImageViewer from "@/components/ImageViewer";
 import Model3DViewer from "@/components/Model3DViewer";
@@ -48,7 +47,6 @@ import {
 // Grouped spec sections sit below the description: lazy-load the
 // renderer so the gallery/title/price/quick-facts path stays lean.
 const ListingSpecs = lazy(() => import("@/components/ListingSpecs"));
-const FeatureBoostDialog = lazy(() => import("@/components/FeatureBoostDialog"));
 import CarFileTrustBlock from "@/components/CarFileTrustBlock";
 import PriceDisplay, { resolvePriceDisplay as rawResolvePriceDisplay, priceActionsAllowed as rawPriceActionsAllowed } from "@/components/listings/PriceDisplay";
 import { JobDetailSections, ApplyModal, isJobListing as rawIsJobListing, isSeekerListing as rawIsSeekerListing } from "@/components/jobs/JobSections";
@@ -89,7 +87,7 @@ function safeDays(v) { const s = typeof v === "number" ? String(v) : typeof v ==
 function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
 function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 20)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 10) break; } } return out; }
 function cleanSeller(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.id = safeId(raw.id); } catch (_) { out.id = null; } try { out.name = safeStr(raw.name, 200); } catch (_) { out.name = ""; } try { out.avatar_url = safeUrl(raw.avatar_url); } catch (_) { out.avatar_url = ""; } try { out.verified = raw.verified === true; } catch (_) { out.verified = false; } try { out.has_phone = raw.has_phone === true; } catch (_) { out.has_phone = false; } try { out.phone_reveal_available = raw.phone_reveal_available === true; } catch (_) { out.phone_reveal_available = false; } try { out.phone_full = safePhone(raw.phone_full); } catch (_) { out.phone_full = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } return out; }
-function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_boosted = raw.is_boosted === true; } catch (_) { out.is_boosted = false; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
+function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
 function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
 function itemsOf(data) { try { if (Array.isArray(data)) return data; if (isObj(data) && Array.isArray(data.items)) return data.items; return []; } catch (_) { return []; } }
 function cleanSubcategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.name = safeStr(raw.name, 200); } catch (_) {} try { out.name_ar = safeStr(raw.name_ar, 200); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 200); } catch (_) {} return out; }
@@ -132,7 +130,6 @@ function stashPendingAction(storage, action, ctx) { const act = GUEST_ACTIONS.in
 function cleanComment(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.user_id = safeId(raw.user_id) || safeId(isObj(raw.author) ? raw.author.id : null); } catch (_) { out.user_id = null; } try { out.parent_id = safeId(raw.parent_id); } catch (_) { out.parent_id = null; } try { out.text = safeStr(raw.text, 2000); } catch (_) { out.text = ""; } try { out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { out.client_comment_id = safeStr(raw.client_comment_id, 128); } catch (_) { out.client_comment_id = ""; } try { const a = isObj(raw.author) ? raw.author : {}; out.author = { id: safeId(a.id), name: safeStr(a.name, 200), verified: a.verified === true }; } catch (_) { out.author = { id: null, name: "", verified: false }; } return out; }
 function cleanComments(raw) { return cleanList(raw, cleanComment, 500); }
 function cleanNeighbors(raw) { if (!isObj(raw)) return null; const one = (v) => { const l = cleanListing(v); return l ? { id: l.id, slug: l.slug } : null; }; try { return { previous: one(raw.previous), next: one(raw.next) }; } catch (_) { return null; } }
-function cleanBoostProduct(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id) || safeKey(raw.key); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; return out; }
 
 function buildLocationIcon() {
     return L.divIcon({
@@ -185,8 +182,6 @@ export default function ListingDetail() {
     const [reportReason, setReportReason] = useState("fraud");
     const [reportBusy, setReportBusy] = useState(false);
     const [reportMessage, setReportMessage] = useState("");
-    const [rawBoostProducts, setBoostProducts] = useState([]);
-    const [boostOpen, setBoostOpen] = useState(false);
     const [showViewing, setShowViewing] = useState(false);
     const listing = cleanListing(rawListing);
     const similar = cleanListings(rawSimilar);
@@ -195,7 +190,6 @@ export default function ListingDetail() {
     const sellerTrust = isObj(rawSellerTrust) ? safeDeep(rawSellerTrust) : null;
     const sellerResponseTime = isObj(rawSellerResponseTime) ? safeDeep(rawSellerResponseTime) : null;
     const comments = cleanComments(rawComments);
-    const boostProducts = cleanList(rawBoostProducts, cleanBoostProduct, 50);
     const safeIdParam = safeId(id);
     const actionBusyRef = useRef(new Set());
     const claimAction = (key) => { if (actionBusyRef.current.has(key)) return false; actionBusyRef.current.add(key); return true; };
@@ -292,32 +286,7 @@ export default function ListingDetail() {
         return () => { cancelled = true; };
     }, [id, user, lang, tr, location.state, nav]);
 
-    useEffect(() => {
-        if (!currentUserId || !listingId || currentUserId !== listingOwnerId) return;
-        let active = true;
-        api.get("/economy/config").then(({ data }) => {
-            if (!active) return;
-            setBoostProducts(cleanList(isObj(data) ? data.boost_products : [], cleanBoostProduct, 50));
-        }).catch(() => { if (active) setBoostProducts([]); });
-        return () => { active = false; };
-    }, [currentUserId, listingId, listingOwnerId]);
 
-    // Share landing: qualify the share-open so the sharer earns the
-    // configured Coins reward (POST /shares/{id}/open is idempotent
-    // per visitor; sessionStorage dedupe avoids repeat calls on
-    // re-render/back-navigation within the tab).
-    useEffect(() => {
-        const shareId = safeId(new URLSearchParams(location.search).get("share"));
-        if (!shareId) return;
-        const key = `hp_share_open_${shareId}`;
-        try {
-            if (typeof sessionStorage !== "undefined") {
-                if (sessionStorage.getItem(key)) return;
-                sessionStorage.setItem(key, "1");
-            }
-        } catch (_) {}
-        api.post(`/shares/${shareId}/open`, { ...getAnalyticsIds(), platform: "web" }).catch(() => {});
-    }, [location.search]);
 
     useEffect(() => {
         const commentId = safeId(new URLSearchParams(location.search).get("comment"));
@@ -551,13 +520,6 @@ export default function ListingDetail() {
         if (isOwner) nav(`/post?edit=${listing.id}`);
     };
 
-    // Feature flow: quote dialog discloses the final price (incl. any
-    // scarcity markup) and confirms with expected_cost before charging.
-    const handleBoostDone = (data) => {
-        setListing((current) => { const cur = cleanListing(current); return cur ? { ...cur, is_boosted: isObj(data) && data.is_boosted === true, boost_until: safeDateTime(isObj(data) ? data.boost_until : null) || cur.boost_until || null, boost_product_id: safeId(isObj(data) ? data.product_id : null) || cur.boost_product_id || null } : current; });
-        toast.success(tr("تم ترويج الإعلان بنجاح"));
-    };
-
     const handlePauseToggle = async () => {
         if (!isOwner || !claimAction("pause")) return;
         const isPaused = listing.status === "paused";
@@ -781,9 +743,7 @@ export default function ListingDetail() {
                     <button data-testid="republish-btn" onClick={handleRepublish} className="bg-[var(--success)] hover:opacity-90 text-white rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         <RefreshCw className="w-3 h-3" /> {tr("تجديد النشر")}
                     </button>
-                    {!listing.is_boosted && <button data-testid="boost-listing-detail-btn" onClick={() => setBoostOpen(true)} className="bg-amber-500 hover:bg-amber-400 text-white rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Rocket className="w-3 h-3" />{tr("رَوِّج")}</button>}
-                    {boostOpen && <Suspense fallback={null}><FeatureBoostDialog listingId={listing.id} products={boostProducts} onClose={() => setBoostOpen(false)} onDone={handleBoostDone} /></Suspense>}
-                    {listing.is_boosted && <span data-testid="listing-boosted-status" className="bg-amber-500/15 text-amber-700 dark:text-amber-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Rocket className="w-3 h-3" />{tr("مُروَّج")}</span>}
+                    <span data-testid="free-fair-exposure" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Sparkles className="w-3 h-3" />{tr("ظهور مجاني عادل — الترتيب بالصلة والحداثة")}</span>
                     <button data-testid="pause-resume-btn" onClick={handlePauseToggle} className={`${listing.status === "paused" ? "bg-emerald-500 text-white" : "bg-amber-500/15 text-amber-700 hover:bg-amber-500/25"} rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1`}>
                         {listing.status === "paused" ? <><Play className="w-3 h-3" /> {tr("استئناف")}</> : <><Pause className="w-3 h-3" /> {tr("إيقاف مؤقت")}</>}
                     </button>
@@ -1038,7 +998,6 @@ export default function ListingDetail() {
                             </div>
                         </div>
                     )}
-                    <AdSlot placement="listing_bottom" />
 
                     {/* Public Replies (moderated Q&A) before comments */}
                     <PublicReplies listing={listing} />

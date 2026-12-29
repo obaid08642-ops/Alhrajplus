@@ -4,7 +4,7 @@ const ControlsPanel = lazy(() => import("@/components/admin/ControlsPanel"));
 import { useNavigate as rawUseNavigate, Link, useLocation as rawUseLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
-import { Shield, Users, FileText, Flag, Palette, Image as ImageIcon, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, DollarSign, Search as SearchIcon, Monitor, Gift, RefreshCw, Download, ShoppingBag, LifeBuoy, Menu, LayoutDashboard, ArrowUpRight, HelpCircle, Star, Clock, Command } from "lucide-react";
+import { Shield, Users, FileText, Flag, Palette, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, Search as SearchIcon, Monitor, RefreshCw, Download, ShoppingBag, LifeBuoy, Menu, LayoutDashboard, ArrowUpRight, HelpCircle, Star, Clock, Command } from "lucide-react";
 import { tr as rawTr } from "@/contexts/I18nContext";
 import { canAccessAdmin as rawCanAccessAdmin } from "@/lib/accessControl";
 const AnalyticsPanel = lazy(() => import("@/components/admin/AnalyticsPanel"));
@@ -16,18 +16,14 @@ const FraudPanel = lazy(() => import("@/components/admin/FraudPanel"));
 const OverviewPanel = lazy(() => import("@/components/admin/OverviewPanel"));
 const TeamPanel = lazy(() => import("@/components/admin/TeamPanel"));
 const ReportsCenterPanel = lazy(() => import("@/components/admin/ReportsCenterPanel"));
-const AdsPanel = lazy(() => import("@/components/admin/AdsPanel"));
 const LocationsPanel = lazy(() => import("@/components/admin/LocationsPanel"));
 const AIProvidersPanel = lazy(() => import("@/components/admin/AIProvidersPanel"));
 const AdminBuyRequestsPanel = lazy(() => import("@/components/admin/AdminBuyRequestsPanel"));
 const AdminSupportPanel = lazy(() => import("@/components/admin/AdminSupportPanel"));
 const AdminQuestionsPanel = lazy(() => import("@/components/admin/AdminQuestionsPanel"));
 const VisitorsPanel = lazy(() => import("@/components/admin/VisitorsPanel"));
-const ReferralsPanel = lazy(() => import("@/components/admin/ReferralsPanel"));
 const LogsPanel = lazy(() => import("@/components/admin/LogsPanel"));
 const ThemePanel = lazy(() => import("@/components/admin/ThemePanel"));
-const EconomyPanel = lazy(() => import("@/components/admin/EconomyPanel"));
-const FinancePanel = lazy(() => import("@/components/admin/FinancePanel"));
 const MonitoringPanel = lazy(() => import("@/components/admin/MonitoringPanel"));
 const SEOPanel = lazy(() => import("@/components/admin/SEOPanel"));
 const StatsPanel = lazy(() => import("@/components/admin/StatsPanel"));
@@ -48,7 +44,7 @@ const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\
 function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
 function isObj(v) { try { return !!v && typeof v === "object" && !Array.isArray(v); } catch (_) { return false; } }
 function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : safeStr(v, 2000); } catch (_) { return safeStr(v, 2000); } }
-const ADMIN_TAB_KEYS = ["overview","stats","analytics","visitors","referrals","economy","moderation","appeals","licences","kyc","seriousness","questions","banned_words","listings","lifecycle","data_integrity","users","team","controls","reports","insights","reports_center","finance","seo","monitoring","notifications","fraud","ads","geo","logs","theme","buy_requests","support","ai","ops"];
+const ADMIN_TAB_KEYS = ["overview","stats","analytics","visitors","moderation","appeals","licences","kyc","seriousness","questions","banned_words","listings","lifecycle","data_integrity","users","team","controls","reports","insights","reports_center","seo","monitoring","notifications","fraud","geo","logs","theme","buy_requests","support","ai","ops"];
 const ADMIN_COUNTRY_CODES = ["ALL","SA","AE","KW","QA","BH","OM","EG"];
 function safeTabKey(v) { try { return typeof v === "string" && ADMIN_TAB_KEYS.includes(v) ? v : ""; } catch (_) { return ""; } }
 function safeAdminCountryScope(v) { try { const r = rawSafeCountryScope(v); if (typeof r === "string" && ADMIN_COUNTRY_CODES.includes(r)) return r; } catch (_) {} try { const s = typeof v === "string" ? v.trim().toUpperCase() : ""; return ADMIN_COUNTRY_CODES.includes(s) ? s : "ALL"; } catch (_) { return "ALL"; } }
@@ -63,8 +59,6 @@ function safeAuth() { try { const r = rawUseAuth(); if (!isObj(r)) return { user
 function safeLocation() { try { const r = rawUseLocation(); if (!isObj(r)) return { search: "", pathname: "" }; let search = "", pathname = ""; try { search = safeStr(r.search, 500); } catch (_) {} try { pathname = safeStr(r.pathname, 200); } catch (_) {} return { search, pathname }; } catch (_) { return { search: "", pathname: "" }; } }
 function safeUserLabel(user) { try { if (!isObj(user)) return ""; return safeStr(user.name, 200) || safeStr(user.email, 200); } catch (_) { return ""; } }
 function safeStorage() { try { return typeof localStorage !== "undefined" ? localStorage : null; } catch (_) { return null; } }
-
-const ECONOMY_DEFAULTS = { welcome_coins: 30, referral_coins: 20, share_open_coins: 1, referral_enabled: true, share_rewards_enabled: true, boost_products: [] };
 
 export default function AdminPage() {
     const { user, loading } = safeAuth();
@@ -135,8 +129,6 @@ export default function AdminPage() {
         { key: "stats", label: tr("الإحصائيات"), icon: BarChart3 },
         { key: "analytics", label: tr("تحليلات CRM"), icon: BarChart3 },
         { key: "visitors", label: tr("الزوار المباشرون"), icon: Monitor },
-        { key: "referrals", label: tr("الإحالات والنمو"), icon: Gift },
-        { key: "economy", label: tr("الاقتصاد والترويج"), icon: DollarSign },
         { key: "moderation", label: tr("مراجعة الإعلانات"), icon: Shield },
         { key: "appeals", label: tr("استئنافات الرفض"), icon: Shield },
         { key: "licences", label: tr("مراجعة توثيق التراخيص"), icon: Shield },
@@ -153,12 +145,10 @@ export default function AdminPage() {
         { key: "reports", label: tr("البلاغات"), icon: Flag },
         { key: "insights", label: tr("تقارير السوق"), icon: BarChart3 },
         { key: "reports_center", label: tr("مركز التقارير"), icon: BarChart3 },
-        { key: "finance", label: tr("المالية"), icon: DollarSign },
         { key: "seo", label: tr("SEO"), icon: SearchIcon },
         { key: "monitoring", label: tr("المراقبة والتنبيهات"), icon: Monitor },
         { key: "notifications", label: tr("الإشعارات"), icon: Bell },
         { key: "fraud", label: tr("كشف الاحتيال"), icon: Shield },
-        { key: "ads", label: tr("الإعلانات"), icon: ImageIcon },
         { key: "geo", label: tr("المدن والأحياء"), icon: SearchIcon },
         { key: "logs", label: tr("سجلات الأدمن"), icon: Shield },
         { key: "theme", label: tr("الهوية البصرية"), icon: Palette },
@@ -173,8 +163,8 @@ export default function AdminPage() {
     const groups = [
         { title: tr("الرئيسية"), keys: ["overview", "stats", "analytics", "visitors"] },
         { title: tr("الإدارة والمحتوى"), keys: ["moderation", "appeals", "licences", "kyc", "seriousness", "questions", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
-        { title: tr("النمو والتقارير"), keys: ["referrals", "economy", "finance", "insights", "reports_center"] },
-        { title: tr("النظام والتحكم"), keys: ["controls", "ops", "banned_words", "notifications", "fraud", "ads", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
+        { title: tr("النمو والتقارير"), keys: ["insights", "reports_center"] },
+        { title: tr("النظام والتحكم"), keys: ["controls", "ops", "banned_words", "notifications", "fraud", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
     ];
     const byKey = Object.fromEntries(tabs.map((t) => [t.key, t]));
     const ADMIN_COUNTRIES = [
@@ -281,8 +271,6 @@ export default function AdminPage() {
                 {safeTab === "stats" && <StatsPanel />}
                 {safeTab === "analytics" && <AnalyticsPanel country={safeAdminCountry} />}
                 {safeTab === "visitors" && <VisitorsPanel />}
-                {safeTab === "referrals" && <ReferralsPanel />}
-                {safeTab === "economy" && <EconomyPanel />}
                 {safeTab === "moderation" && <ModerationPanel />}
                 {safeTab === "appeals" && <AppealsPanel country={safeAdminCountry} />}
                 {safeTab === "licences" && <LicenceReviewPanel country={safeAdminCountry} />}
@@ -299,12 +287,10 @@ export default function AdminPage() {
                 {safeTab === "reports" && <ReportsPanel country={safeAdminCountry} />}
                 {safeTab === "insights" && <InsightsPanel country={safeAdminCountry} />}
                 {safeTab === "reports_center" && <ReportsCenterPanel country={safeAdminCountry} />}
-                {safeTab === "finance" && <FinancePanel />}
                 {safeTab === "seo" && <SEOPanel />}
                 {safeTab === "monitoring" && <MonitoringPanel />}
                 {safeTab === "notifications" && <AdminNotificationsPanel />}
                 {safeTab === "fraud" && <FraudPanel country={safeAdminCountry} />}
-                {safeTab === "ads" && <AdsPanel />}
                 {safeTab === "geo" && <LocationsPanel country={safeAdminCountry} />}
                 {safeTab === "logs" && <LogsPanel />}
                 {safeTab === "theme" && <ThemePanel />}

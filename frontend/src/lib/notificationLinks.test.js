@@ -30,6 +30,11 @@ describe("notificationUrl", () => {
       .toBe("/post?category=cars&q=corolla");
     expect(notificationUrl({ type: "moderation_flagged", deep_link: "/admin/listings/lst-1" }))
       .toBe("/admin?tab=moderation");
+    // S06: removed economy surfaces heal to live screens.
+    expect(notificationUrl({ type: "coins_granted", deep_link: "/wallet" }))
+      .toBe("/profile");
+    expect(notificationUrl({ type: "admin_broadcast", deep_link: "/flights" }))
+      .toBe("/");
   });
 
   test("routes an incoming call to its exact conversation", () => {

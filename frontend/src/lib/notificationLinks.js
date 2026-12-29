@@ -163,6 +163,9 @@ export function notificationUrl(notification) {
     if (chat) return `/chat?convo=${chat[1]}${chat[2] ? `&${chat[2].slice(1)}` : ""}`;
     if (explicit === "/sell" || explicit.startsWith("/sell?")) return `/post${explicit.slice(5)}`;
     if (/^\/admin\/listings\/[^/?#]+$/.test(explicit)) return "/admin?tab=moderation";
+    // Removed economy surfaces: legacy deep links heal to live screens.
+    if (explicit === "/wallet" || explicit.startsWith("/wallet?")) return "/profile";
+    if (explicit === "/flights" || explicit.startsWith("/flights?")) return "/";
     return explicit;
   }
 
@@ -219,7 +222,7 @@ export function notificationUrl(notification) {
   }
   if (["bundle_offer", "bundle_update", "reservation",
        "reservation_update", "rental_request", "rental_update",
-       "vacation", "viewing", "viewing_stake", "delivery_pin",
+       "vacation", "viewing", "delivery_pin",
        "delivery_confirmed", "blind_rating_submitted",
        "blind_rating_revealed", "deal_receipt",
        "inspection_checklist", "buy_request_response"].includes(type)) {
@@ -227,7 +230,7 @@ export function notificationUrl(notification) {
   }
   if (["appeal_approved", "appeal_rejected",
        "verification_approved", "verification_rejected",
-       "coins_granted", "account_unbanned"].includes(type)) {
+       "account_unbanned"].includes(type)) {
     return "/profile";
   }
   if (type === "listing_removed") return "/my-listings";
