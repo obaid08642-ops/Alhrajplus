@@ -407,7 +407,7 @@ function AirportPickerModal(props) {
           const item = plainCopyOf(field(arg, "item"));
           const code = airportCodeOf(field(item, "code"));
           const ar = textOf(field(item, "ar"), 100);
-          return <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${ar} (${code})`} accessibilityState={{ selected: code === current }} onPress={() => {
+          return <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t(ar)} (${code})`} accessibilityState={{ selected: code === current }} onPress={() => {
           if (!code) return; // missing-id: no pick
           const now = Date.now();
           if (now - pickRef.current < 600) return; // double-tap pick guard
@@ -419,7 +419,7 @@ function AirportPickerModal(props) {
                                 <View style={{
             flex: 1
           }}>
-                                    <Text style={pStyles.rowAr}>{ar} <Text style={pStyles.rowCode}>({code})</Text></Text>
+                                    <Text style={pStyles.rowAr}>{t(ar)} <Text style={pStyles.rowCode}>({code})</Text></Text>
                                     <Text style={pStyles.rowCountry}>{t(textOf(field(item, "country"), 100))}</Text>
                                 </View>
                             </TouchableOpacity>;
@@ -608,14 +608,14 @@ export default function FlightsScreen() {
                     <View>
                         <View style={styles.fieldLabel}><MapPin size={11} color={safeColors.text} /><Text style={styles.fieldLabelText}>{t("من")}</Text></View>
                         <TouchableOpacity testID="flights-from" accessibilityRole="button" accessibilityLabel={t("من")} onPress={() => setPickerFor("from")} style={styles.fieldBtn}>
-                            <Text style={styles.fieldValue}>{textOf(field(fromAirport, "ar"), 100)} ({safeFrom})</Text>
+                            <Text style={styles.fieldValue}>{t(textOf(field(fromAirport, "ar"), 100))} ({safeFrom})</Text>
                             <Text style={styles.fieldHint}>{fromAirport ? t(textOf(field(fromAirport, "country"), 100)) : ""}</Text>
                         </TouchableOpacity>
                     </View>
                     <View>
                         <View style={styles.fieldLabel}><MapPin size={11} color={safeColors.text} /><Text style={styles.fieldLabelText}>{t("إلى")}</Text></View>
                         <TouchableOpacity testID="flights-to" accessibilityRole="button" accessibilityLabel={t("إلى")} onPress={() => setPickerFor("to")} style={styles.fieldBtn}>
-                            <Text style={styles.fieldValue}>{textOf(field(toAirport, "ar"), 100)} ({safeTo})</Text>
+                            <Text style={styles.fieldValue}>{t(textOf(field(toAirport, "ar"), 100))} ({safeTo})</Text>
                             <Text style={styles.fieldHint}>{toAirport ? t(textOf(field(toAirport, "country"), 100)) : ""}</Text>
                         </TouchableOpacity>
                     </View>
