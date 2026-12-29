@@ -1000,9 +1000,15 @@ async function handleSearchConversation(
 
 // Global chat search (2026-12-29): same normalized matching and
 // ceilings as per-conversation search, across every conversation
-// the actor participates in (country-isolated, hidden/deleted
-// excluded). Bounded: newest-first batches of 200, 50 hits max,
-// 4,000 scanned max, truncated=true when older history remains.
+// the actor still participates in (country-isolated, left/hidden/
+// deleted excluded; mute only silences notifications, so muted
+// conversations stay searchable like per-conversation search).
+// Bounded pagination: limit 1..50 hits (default 50), newest-first
+// batches of 200, 4,000 scanned max per page. next_cursor
+// ({before_at, before_id}) resumes strictly older than the last
+// examined row, so pages never repeat or skip examined rows;
+// truncated=true exactly when next_cursor is present. The GET
+// read rate class in index.ts plus the scan ceiling bound abuse.
 async function handleSearchAllConversations(
   request: Request, env: Env, url: URL,
 ): Promise<Response> {
@@ -1018,23 +1024,51 @@ async function handleSearchAllConversations(
   }
   const q = normalizeArabic(rawQ).trim();
   if (!q) return errorJson(400, 'query_required', 'query_required');
+  const limit = intQuery(url, 'limit', 50, 1, 50, 'limit_invalid', true);
+  const rawBeforeAt = singleParam(url, 'before_at', 'cursor_invalid');
+  const rawBeforeId = singleParam(url, 'before_id', 'cursor_invalid');
+  if ((rawBeforeAt === null) !== (rawBeforeId === null)) {
+    return errorJson(400, 'cursor_invalid', 'cursor_invalid');
+  }
+  let beforeAt: number | null = null;
+  let beforeId: string | null = null;
+  if (rawBeforeAt !== null && rawBeforeId !== null) {
+    if (!/^[0-9]{1,13}$/.test(foldDigits(rawBeforeAt)) ||
+        !cleanId(rawBeforeId)) {
+      return errorJson(400, 'cursor_invalid', 'cursor_invalid');
+    }
+    beforeAt = Number(foldDigits(rawBeforeAt));
+    beforeId = rawBeforeId;
+    if (!Number.isSafeInteger(beforeAt) || beforeAt < 0) {
+      return errorJson(400, 'cursor_invalid', 'cursor_invalid');
+    }
+  }
   const hits: Record<string, unknown>[] = [];
   let scanned = 0;
   let truncated = false;
-  let beforeAt: number | null = null;
-  let beforeId: string | null = null;
-  for (let batch = 0; batch < 20 && hits.length < 50; batch += 1) {
+  let lastAt: number | null = null;
+  let lastId: string | null = null;
+  for (let batch = 0; batch < 20 && hits.length < limit; batch += 1) {
     const cursor = beforeAt === null ? '' :
       'AND (messages.created_at < ? OR ' +
       '(messages.created_at = ? AND messages.id < ?)) ';
-    const binds: unknown[] = [actor.user.id,
-      actor.user.country_code, actor.user.id];
+    const binds: unknown[] = [actor.user.id, actor.user.id,
+      actor.user.id, actor.user.country_code, actor.user.id];
     if (beforeAt !== null) binds.push(beforeAt, beforeAt, beforeId);
     const results = rowsOf(await actor.db.prepare(
-      'SELECT messages.* FROM messages ' +
+      'SELECT messages.*, ' +
+      '(SELECT o.user_id FROM conversation_participants o ' +
+      'WHERE o.conversation_id = messages.conversation_id ' +
+      'AND o.user_id <> ? ORDER BY o.joined_at ASC LIMIT 1) ' +
+      'AS other_id, ' +
+      '(SELECT u.display_name FROM conversation_participants o ' +
+      'JOIN users u ON u.id = o.user_id ' +
+      'WHERE o.conversation_id = messages.conversation_id ' +
+      'AND o.user_id <> ? ORDER BY o.joined_at ASC LIMIT 1) ' +
+      'AS other_name FROM messages ' +
       'JOIN conversation_participants cp ' +
       'ON cp.conversation_id = messages.conversation_id ' +
-      'AND cp.user_id = ? ' +
+      'AND cp.user_id = ? AND cp.left_at IS NULL ' +
       'WHERE messages.country_code = ? ' +
       'AND messages.deleted_for_all_at IS NULL ' +
       "AND messages.body <> '' " +
@@ -1045,24 +1079,42 @@ async function handleSearchAllConversations(
       'LIMIT 200',
     ).bind(...binds).all(), 200);
     if (results.length === 0) break;
-    scanned += results.length;
+    let examined = 0;
     for (const r of results) {
+      examined += 1;
+      scanned += 1;
+      if (typeof r.created_at === 'number' &&
+          Number.isFinite(r.created_at) && typeof r.id === 'string') {
+        lastAt = r.created_at;
+        lastId = r.id;
+      }
       if (messageRowOk(r, actor.user.country_code) &&
           normalizeArabic(r.body as string).includes(q)) {
-        hits.push(messageView(r as unknown as MessageRow));
-        if (hits.length >= 50) break;
+        hits.push({
+          ...messageView(r as unknown as MessageRow),
+          other_id: cleanIdOrNull(r.other_id) ? r.other_id : null,
+          other_name: cleanTextOrNull(r.other_name, 500)
+            ? r.other_name : null,
+        });
+        if (hits.length >= limit) break;
       }
     }
-    const last = results[results.length - 1];
-    beforeAt = typeof last?.created_at === 'number' &&
-      Number.isFinite(last.created_at) ? last.created_at : null;
-    beforeId = typeof last?.id === 'string' ? last.id : null;
+    beforeAt = lastAt;
+    beforeId = lastId;
+    if (hits.length >= limit) {
+      // More may exist when rows were left unexamined in this batch
+      // or the batch was full; the cursor resumes after lastAt.
+      truncated = examined < results.length || results.length >= 200;
+      break;
+    }
     if (results.length < 200 || beforeAt === null ||
         beforeId === null) break;
-    if (batch === 19 && hits.length < 50) truncated = true;
+    if (batch === 19) truncated = true;
   }
   return jsonNoStore({ query: q, messages: hits, scanned,
-    truncated });
+    truncated,
+    next_cursor: truncated && lastAt !== null && lastId !== null
+      ? { before_at: lastAt, before_id: lastId } : null });
 }
 
 async function handleGuardian(request: Request, env: Env): Promise<Response> {
