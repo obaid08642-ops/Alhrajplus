@@ -900,10 +900,17 @@ async function browseListings(
     binds.push(country, now, country, fts);
   }
   if (hideForViewer !== null) {
+    // Hidden listings AND blocked sellers (either direction) leave
+    // browse/search, matching trending/recommended; browse previously
+    // honoured only hidden, so a blocked seller kept surfacing here.
     sql +=
       ' AND NOT EXISTS (SELECT 1 FROM hidden_listings h ' +
-      'WHERE h.user_id = ? AND h.listing_id = l.id AND h.country_code = ?)';
-    binds.push(hideForViewer, country);
+      'WHERE h.user_id = ? AND h.listing_id = l.id AND h.country_code = ?) ' +
+      'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = ? ' +
+      'AND ((b.blocker_id = ? AND b.blocked_id = l.seller_id) ' +
+      'OR (b.blocker_id = l.seller_id AND b.blocked_id = ?)))';
+    binds.push(hideForViewer, country, country, hideForViewer,
+      hideForViewer);
   }
   if (categoryId) { sql += ' AND l.category_id = ?'; binds.push(categoryId); }
   // city_id is the adm2 city on every listing (district listings carry
@@ -2366,6 +2373,15 @@ export async function dispatchSavedSearchAlerts(
       'WHERE s.country_code = ? AND s.user_id <> ? ' +
       'AND u.country_code = s.country_code ' +
       "AND u.status = 'active' AND u.deleted_at IS NULL " +
+      // Never alert about a listing the user hid ("not interested")
+      // or from a seller in a block relationship either direction.
+      'AND NOT EXISTS (SELECT 1 FROM hidden_listings h ' +
+      'WHERE h.user_id = s.user_id AND h.listing_id = ? ' +
+      'AND h.country_code = s.country_code) ' +
+      'AND NOT EXISTS (SELECT 1 FROM blocks b ' +
+      'WHERE b.country_code = s.country_code ' +
+      'AND ((b.blocker_id = s.user_id AND b.blocked_id = ?) ' +
+      'OR (b.blocker_id = ? AND b.blocked_id = s.user_id))) ' +
       (alertsColumn
         ? 'AND (s.alerts_enabled IS NULL OR s.alerts_enabled <> 0) '
         : '') +
@@ -2375,6 +2391,7 @@ export async function dispatchSavedSearchAlerts(
     try {
       found = await db.prepare(candidateSql(true, true))
         .bind(listing.country_code, listing.seller_id,
+          listing.id, listing.seller_id, listing.seller_id,
           listing.category_id).all<Record<string, unknown>>();
     } catch {
       try {
@@ -2382,12 +2399,14 @@ export async function dispatchSavedSearchAlerts(
         // search carries a custom filter to match.
         found = await db.prepare(candidateSql(true, false))
           .bind(listing.country_code, listing.seller_id,
+            listing.id, listing.seller_id, listing.seller_id,
             listing.category_id).all<Record<string, unknown>>();
       } catch {
         // Pre-0038 D1: no opt-out store exists, every saved
         // search counts as on (backend legacy rule).
         found = await db.prepare(candidateSql(false, false))
           .bind(listing.country_code, listing.seller_id,
+            listing.id, listing.seller_id, listing.seller_id,
             listing.category_id).all<Record<string, unknown>>();
       }
     }
@@ -3881,19 +3900,42 @@ async function similarListings(
     return listingNotFound();
   }
   const limit = safeLimit(clampLimit(url.searchParams.get('limit'), 12, 24), 12, 24);
+  // Similar must honour the same hide/block exclusions as browse;
+  // it previously resurfaced hidden and blocked-seller listings, and
+  // the personalised answer must never enter the shared cache.
+  const viewer = await optionalActor(request, env);
+  const hideForViewer =
+    viewer !== null && viewer.user.country_code === country &&
+    cleanId(viewer.user.id) !== null ? viewer.user.id : null;
+  const binds: unknown[] = [country, now, base.category_id, id];
+  let exclusion = '';
+  if (hideForViewer !== null) {
+    exclusion =
+      ' AND NOT EXISTS (SELECT 1 FROM hidden_listings h ' +
+      'WHERE h.user_id = ? AND h.listing_id = l.id AND h.country_code = ?) ' +
+      'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = ? ' +
+      'AND ((b.blocker_id = ? AND b.blocked_id = l.seller_id) ' +
+      'OR (b.blocker_id = l.seller_id AND b.blocked_id = ?)))';
+    binds.push(hideForViewer, country, country, hideForViewer,
+      hideForViewer);
+  }
+  binds.push(limit);
   const { results } = await db
     .prepare(
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
-        `WHERE ${PUBLIC_PREDICATE} AND l.category_id = ? AND l.id != ? ` +
-        'ORDER BY l.sort_at DESC, l.id DESC LIMIT ?',
+        `WHERE ${PUBLIC_PREDICATE} AND l.category_id = ? AND l.id != ?` +
+        `${exclusion} ORDER BY l.sort_at DESC, l.id DESC LIMIT ?`,
     )
-    .bind(country, now, base.category_id, id, limit)
+    .bind(...binds)
     .all<ListingJoinRow>();
   const rows = filterCountryRows<ListingJoinRow>(
     safeRows(results), country);
   await stampDemoFlags(db, rows, country);
   const items = publicRows(rows, country);
-  return json({ items, country, limit }, 200, publicCacheHeaders(country, explicit));
+  return json({ items, country, limit }, 200,
+    hideForViewer !== null
+      ? { 'cache-control': 'private, no-store', 'x-country-code': country }
+      : publicCacheHeaders(country, explicit));
 }
 
 async function metaCountries(env: Env): Promise<Response> {

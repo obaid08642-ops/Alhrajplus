@@ -519,7 +519,21 @@ function prefAllows(prefs: Row | null, category: string, channel: string): boole
 }
 async function isMuted(db: D1Database, userId: string, kind: string, params: Row): Promise<boolean> {
   const targets: Array<[string, string]> = [['kind', kind]];
-  for (const [scope, key] of [['user', 'from_user_id'], ['conversation', 'conversation_id'], ['listing', 'listing_id'], ['category', 'category_id']] as const) {
+  // Every scope the web/mobile UI can set must be checked here, or the
+  // mute button silently does nothing: 'seller' (listing detail) and
+  // 'search' (saved searches) were accepted by the mutes API and shown
+  // as muted in both clients but never consulted (2026-12-29 lane B).
+  // The actor travels under several param names by family (chat/offer
+  // from_user_id, trade sender_id, call caller_id, seller_id), so the
+  // seller/user scopes check all of them.
+  for (const [scope, key] of [
+    ['user', 'from_user_id'], ['user', 'sender_id'],
+    ['user', 'caller_id'], ['user', 'seller_id'],
+    ['seller', 'from_user_id'], ['seller', 'sender_id'],
+    ['seller', 'caller_id'], ['seller', 'seller_id'],
+    ['conversation', 'conversation_id'], ['listing', 'listing_id'],
+    ['category', 'category_id'], ['search', 'saved_search_id'],
+  ] as const) {
     const v = cleanId(params[key], 200);
     if (v) targets.push([scope, v]);
   }
@@ -1978,7 +1992,15 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
       if (!scope || !target) return bad('mute_invalid');
       await db.prepare('INSERT OR IGNORE INTO notification_mutes (user_id, country_code, scope, target_id, created_at) VALUES (?,?,?,?,?)')
         .bind(user.id, country, scope, target, Date.now()).run();
-      return jsonNoStore({ ok: true, scope, target_id: target });
+      // Read back: INSERT OR IGNORE once silently swallowed every
+      // seller/search mute (pre-0048 CHECK) while this returned ok.
+      const stored: unknown = await db.prepare('SELECT scope, target_id FROM notification_mutes WHERE user_id = ? AND country_code = ? AND scope = ? AND target_id = ?')
+        .bind(user.id, country, scope, target).first<Row>();
+      if (!isPlainObject(stored) || stored.scope !== scope ||
+          stored.target_id !== target) {
+        return errorJson(500, 'mute_store_failed', 'mute_store_failed');
+      }
+      return jsonNoStore({ ok: true, muted: true, scope, target_id: target });
     }
     if (isMuteItem) {
       const scope = parts[2]!; const target = parts[3]!;
