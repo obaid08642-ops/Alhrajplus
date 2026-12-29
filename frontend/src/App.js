@@ -51,9 +51,7 @@ const MapPage = lazy(() => SearchAndMapModule().then((m) => ({ default: m.MapPag
 const AdminPage = lazy(() => import("@/pages/AdminPage"));
 const ReelsPage = lazy(() => import("@/pages/ReelsPage"));
 const AuctionsPage = lazy(() => import("@/pages/AuctionsPage"));
-const FlightsPage = lazy(() => import("@/pages/FlightsPage"));
 const DealsPage = lazy(() => import("@/pages/DealsPage"));
-const WalletPage = lazy(() => import("@/pages/WalletPage"));
 const AIAssistantWidget = lazy(() => import("@/components/AIAssistantWidget"));
 const VerifyEmailPage = lazy(() => import("@/pages/VerifyEmailPage"));
 const NotificationsPage = lazy(() => import("@/pages/NotificationsPage"));
@@ -350,10 +348,10 @@ function AppRouter() {
             <Route path="/admin/appeals" element={<><NoIndexSEO /><AdminRoute><AdminPage /></AdminRoute></>} />
             <Route path="/reels" element={<><NoIndexSEO /><Layout hideNav><ReelsPage /></Layout></>} />
             <Route path="/auctions" element={<Layout><AuctionsPage /></Layout>} />
-            <Route path="/flights" element={<Layout><FlightsPage /></Layout>} />
+            <Route path="/flights" element={<Navigate to="/" replace />} />
             <Route path="/deals" element={<Layout><DealsPage /></Layout>} />
             <Route path="/compare" element={<Layout><ComparePage /></Layout>} />
-            <Route path="/wallet" element={<><NoIndexSEO /><Layout><WalletPage /></Layout></>} />
+            <Route path="/wallet" element={<Navigate to="/profile" replace />} />
             <Route path="/settings" element={<><NoIndexSEO /><Layout><SettingsPage /></Layout></>} />
             <Route path="/terms" element={<Layout><TermsPage /></Layout>} />
             <Route path="/privacy" element={<Layout><PrivacyPage /></Layout>} />

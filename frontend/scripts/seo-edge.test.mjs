@@ -95,7 +95,7 @@ test("country deals + unprefixed deals", async () => {
 
 test("static indexable pages get own head", async () => {
   for (const p of ["/terms", "/privacy", "/refunds", "/about", "/contact",
-                   "/safety", "/download", "/auctions", "/flights"]) {
+                   "/safety", "/download", "/auctions"]) {
     const { res, body } = await get(p);
     assert.equal(res.status, 200, p);
     assert.equal(canonical(body), `https://www.shaary.net${p}`, p);
@@ -109,7 +109,7 @@ test("static indexable pages get own head", async () => {
 test("auth/private/search routes are noindex first byte, self canonical", async () => {
   for (const p of ["/login", "/register", "/post", "/search", "/admin",
                    "/auth/callback", "/auth/google/callback", "/profile",
-                   "/chat", "/wallet", "/settings", "/viewings/abc123",
+                   "/chat", "/settings", "/viewings/abc123",
                    "/car-report/xyz"]) {
     const { res, body } = await get(p);
     assert.equal(res.status, 200, p);
@@ -181,7 +181,8 @@ test("HEAD unknown is 404, HEAD country is 200", async () => {
 
 test("classifier agrees with App.js route inventory spot checks", () => {
   assert.equal(seoMetaFor("/reels").robots, "noindex, follow");
-  assert.equal(seoMetaFor("/flights").status, 200);
+  assert.equal(seoMetaFor("/flights").redirect, "/");
+  assert.equal(seoMetaFor("/wallet").redirect, "/profile");
   assert.equal(seoMetaFor("/qa/deals").canonicalPath, "/qa/deals");
   assert.equal(seoMetaFor("/auth/snapchat/callback").status, 200);
 });
@@ -220,12 +221,12 @@ test("CSP is a host allowlist, not bare https:/wss:", async () => {
                       "https://static.cloudflareinsights.com"]) {
     assert.ok(csp.includes(host), host);
   }
-  // frame-src is exactly the hosts code actually frames (Trip.com
-  // search box + admin iframe ads). www.google.com was removed
-  // 2026-12-29: Maps are links, nothing frames Google.
+  // frame-src is exactly the hosts code actually frames: none
+  // external (S06 removed the affiliate search box + iframe ads;
+  // Maps are links, nothing frames Google).
   const frameSrc = /frame-src ([^;]+)/.exec(csp)?.[1] ?? "";
   assert.equal(frameSrc,
-    "'self' https://www.trip.com https://trip.com");
+    "'self'");
 });
 
 test("country-prefixed /{cc}/post is 200 noindex, canonical /post", async () => {

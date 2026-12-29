@@ -13,7 +13,8 @@ describe("notificationUrl", () => {
     [{ kind: "listing_comment", params: { listing_id: "l5" } }, "/listing/l5#comments"],
     [{ kind: "listing_removed", params: { listing_id: "l6" } }, "/my-listings"],
     [{ kind: "appeal_approved" }, "/profile"],
-    [{ kind: "coins_granted" }, "/profile"],
+    [{ kind: "coins_granted" }, "/notifications"],
+    [{ kind: "viewing_stake" }, "/notifications"],
     [{ kind: "bundle_update" }, "/adjacent"],
     [{ kind: "rental_update" }, "/adjacent"],
   ])("maps %o to %s", (notification, expected) => {

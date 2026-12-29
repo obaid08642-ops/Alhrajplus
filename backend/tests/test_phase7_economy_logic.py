@@ -163,6 +163,8 @@ class Db:
         self.auth_sessions = Collection()
 
 
+# S06 (2026-12-29): economy removed — assertions inverted to
+# 410/frozen-balance contract; legacy data is never deleted.
 def test_share_open_rewards_once_and_blocks_self(monkeypatch):
     db = Db(); monkeypatch.setattr(server, "db", db)
 
@@ -171,11 +173,11 @@ def test_share_open_rewards_once_and_blocks_self(monkeypatch):
 
     body = server.ShareOpenIn(visitor_id="visitor-123", session_id="session-123", platform="web")
     result = asyncio.run(server.qualify_listing_share_open("share-1", body, object()))
-    assert result["qualified"] is True
-    assert db.users.rows[0]["coins_balance"] == 302
-    again = asyncio.run(server.qualify_listing_share_open("share-1", body, object()))
-    assert again["qualified"] is False
-    assert db.users.rows[0]["coins_balance"] == 302
+    # S06: share opens are tracked free, never rewarded.
+    assert result["qualified"] is False
+    assert result["reason"] == "feature_removed"
+    assert result["reward"] == 0
+    assert db.users.rows[0]["coins_balance"] == 300
 
     async def self_user(_request): return {"id": "sharer"}
     monkeypatch.setattr(server, "_get_user_from_cookie", self_user)
@@ -183,27 +185,32 @@ def test_share_open_rewards_once_and_blocks_self(monkeypatch):
     assert self_open["reason"] == "self_open"
 
 
+# S06 (2026-12-29): economy removed — assertions inverted to
+# 410/frozen-balance contract; legacy data is never deleted.
 def test_coin_mutation_rejects_insufficient_balance(monkeypatch):
     db = Db(); db.users.rows[0]["coins_balance"] = 0; monkeypatch.setattr(server, "db", db)
+    # S06: every non-refund mutation is 410, whatever the balance.
     with pytest.raises(HTTPException) as exc:
         asyncio.run(server._coin_mutation("sharer", -1, "spend", "boost", "listing-1", "spend-1"))
-    assert exc.value.status_code == 402
+    assert exc.value.status_code == 410
 
 
+# S06 (2026-12-29): economy removed — assertions inverted to
+# 410/frozen-balance contract; legacy data is never deleted.
 def test_admin_economy_config_updates_runtime_products(monkeypatch):
     db = Db(); monkeypatch.setattr(server, "db", db)
-
-    async def no_log(*_args, **_kwargs):
-        return None
-    monkeypatch.setattr(server, "_admin_log", no_log)
-
     body = server.EconomyConfigIn(welcome_coins=17, referral_coins=31, share_open_coins=4, referral_enabled=True, share_rewards_enabled=True, boost_products=[{"id": "priority_2h", "cost": 77, "duration_hours": 2, "strength": 3}])
-    result = asyncio.run(server.update_economy_config(body, {"id": "admin", "role": "admin"}))
-    assert result["welcome_coins"] == 17
-    assert result["boost_products"] == [{"id": "priority_2h", "cost": 77, "duration_hours": 2, "strength": 3}]
-    assert asyncio.run(server._economy_config())["share_open_coins"] == 4
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(server.update_economy_config(body, {"id": "admin", "role": "admin"}))
+    assert exc.value.status_code == 410
+    # Stored legacy config cannot re-enable referral/share rewards.
+    cfg = asyncio.run(server._economy_config())
+    assert cfg["referral_enabled"] is False
+    assert cfg["share_rewards_enabled"] is False
 
 
+# S06 (2026-12-29): economy removed — assertions inverted to
+# 410/frozen-balance contract; legacy data is never deleted.
 def test_email_verification_alone_does_not_qualify_referral(monkeypatch):
     db = Db(); monkeypatch.setattr(server, "db", db)
     db.users.rows[0]["referral_code"] = "REF123"
@@ -213,29 +220,29 @@ def test_email_verification_alone_does_not_qualify_referral(monkeypatch):
 
     result = asyncio.run(server.verify_email("verify-token", object()))
     assert result["success"] is True
-    # Slice B: qualified invite also needs an approved listing and
-    # a 7-day-old account, so the inviter is not paid yet; the
-    # invitee receives the one-time welcome 30 on verification.
+    # S06: verification mints no welcome coins and pays no referral.
     assert db.users.rows[0]["coins_balance"] == 300
     assert db.referral_events.rows[0]["status"] == "pending"
-    assert db.users.rows[2]["coins_balance"] == 30
+    assert db.users.rows[2]["coins_balance"] == 0
     assert db.users.rows[2]["email_verified"] is True
     assert db.email_verify_tokens.rows == []
 
 
+# S06 (2026-12-29): economy removed — assertions inverted to
+# 410/frozen-balance contract; legacy data is never deleted.
 def test_listing_share_and_boost_use_runtime_product(monkeypatch):
     db = Db(); monkeypatch.setattr(server, "db", db)
 
+    # Sharing itself stays free and working.
     share = asyncio.run(server.create_listing_share("listing-1", server.ListingShareIn(client_share_id="client-share-123", channel="native"), {"id": "sharer", "country_code": "SA"}))
     assert share["share"]["sharer_id"] == "sharer"
     assert "?share=" in share["url"]
     duplicate = asyncio.run(server.create_listing_share("listing-1", server.ListingShareIn(client_share_id="client-share-123", channel="native"), {"id": "sharer", "country_code": "SA"}))
     assert duplicate["duplicate"] is True
 
-    db.economy_config.rows[0]["economy_version"] = 2
-    db.economy_config.rows[0]["boost_products"] = [{"id": "priority_2h", "cost": 77, "duration_hours": 2, "strength": 3}]
-    response = asyncio.run(server.boost_listing("listing-boost", {"id": "sharer", "role": "user", "country_code": "SA"}, {"product_id": "priority_2h", "idempotency_key": "boost-test-123"}))
-    assert response["charged_coins"] == 77
-    assert response["product_id"] == "priority_2h"
-    assert db.users.rows[0]["coins_balance"] == 223
-    assert db.listings.rows[1]["boost_strength"] == 3
+    # Boost is removed whatever product a legacy config carries.
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(server.boost_listing("listing-boost", {"id": "sharer", "role": "user", "country_code": "SA"}, {"product_id": "priority_2h", "idempotency_key": "boost-test-123"}))
+    assert exc.value.status_code == 410
+    assert db.users.rows[0]["coins_balance"] == 300
+    assert not db.listings.rows[1].get("is_boosted")

@@ -184,46 +184,28 @@ def _ads_coll():
     ])
 
 
+# S06: economy surface removed — explicit 410, data frozen.
 def test_ads_country_isolation_and_whitelist(monkeypatch):
     ads = _ads_coll()
-    # Emulate Mongo matching for the country $or + active.
-    orig_find = ads.find
-
-    def find(query=None, projection=None):
-        ads.queries.append(query)
-        ccs = {c["country_code"] for c in query["$or"]}
-        rows = [r for r in ads.rows if r["active"]
-                and r.get("country_code") in ccs]
-        return _Cursor(rows)
-    ads.find = find
     client = _client(monkeypatch, ads=ads)
-    r = client.get("/api/ads")  # absent -> default market, not all
-    assert {a["id"] for a in r.json()} == {"ad-sa", "ad-global"}
-    assert all("clicks" not in a and "impressions" not in a
-               for a in r.json())
-    r = client.get("/api/ads", params={"country_code": "eg"})
-    assert {a["id"] for a in r.json()} == {"ad-eg", "ad-global"}
-    r = client.get("/api/ads", params={"country_code": "XX"})
-    assert r.status_code == 400
+    for params in (None, {"country_code": "eg"},
+                   {"country_code": "XX"}):
+        r = client.get("/api/ads", params=params)
+        assert r.status_code == 410
+        assert r.json()["code"] == "feature_removed"
 
 
+# S06: economy surface removed — explicit 410, data frozen.
 def test_ad_click_fraud_dedupe_and_active_only(monkeypatch):
     ads = _ads_coll()
     client = _client(monkeypatch, ads=ads)
-    r1 = client.post("/api/ads/ad-sa/click")
-    r2 = client.post("/api/ads/ad-sa/click")
-    assert r1.json() == {"ok": True, "counted": True}
-    assert r2.json() == {"ok": True, "counted": False}  # same IP window
-    assert len(ads.updates) == 1
-    assert ads.updates[0][0] == {"id": "ad-sa", "active": True}
-    # Inactive / nonexistent: no count, no existence oracle.
-    r3 = client.post("/api/ads/ad-off/click")
-    r4 = client.post("/api/ads/nope/click")
-    assert r3.json()["counted"] is False
-    assert r4.json()["counted"] is False
+    for path in ("/api/ads/ad-sa/click", "/api/ads/ad-sa/impression",
+                 "/api/ads/ad-off/click", "/api/ads/nope/click"):
+        r = client.post(path)
+        assert r.status_code == 410, path
+    assert ads.updates == []  # no counters ever move
 
 
-# ---- discovery / agent --------------------------------------------------
 def test_discovery_strict_country_lang_category_cursor(monkeypatch):
     listings = _Coll([_listing()])
     client = _client(monkeypatch, listings=listings)

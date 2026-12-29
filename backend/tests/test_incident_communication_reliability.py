@@ -13,7 +13,7 @@ def read(relative_path: str) -> str:
 def test_websocket_uses_the_same_runtime_resolved_api_origin_as_http():
     source = read("frontend/src/lib/useChatSocket.js")
 
-    assert 'import { API_BASE, tokenStore } from "@/lib/api";' in source
+    assert 'import api, { API_BASE, tokenStore } from "@/lib/api";' in source
     assert "function websocketOriginFromApiBase()" in source
     assert "const absoluteApiBase = /^https?:\\/\\//i.test(API_BASE)" in source
     assert "${websocketOriginFromApiBase()}/api/ws/chat" in source

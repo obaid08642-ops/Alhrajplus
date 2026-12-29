@@ -143,11 +143,13 @@ def test_metrics_payload_shape():
         assert needle not in blob
 
 
+# S06: the no-payments gate is outermost (410 before auth/rate
+# limits); perf/correlation runs next so every other rejection
+# from inner middleware is still counted + correlated.
 def test_perf_middleware_is_outermost():
-    # Last added runs first: rejections from inner middleware
-    # (rate limit / concurrency / role) must be counted + correlated.
     names = [m.cls.__name__ for m in server.app.user_middleware]
-    assert names[0] == "_PerfMiddleware", names
+    assert names[0] == "_NoPaymentsGateMiddleware", names
+    assert names[1] == "_PerfMiddleware", names
 
 
 def test_nonfinite_status_and_uptime_never_crash():

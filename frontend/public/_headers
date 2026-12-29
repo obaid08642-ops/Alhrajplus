@@ -9,13 +9,12 @@
   Permissions-Policy: camera=(self), microphone=(self), geolocation=(self), payment=(), usb=()
 # Enforced 2026-12-29 after static break-test inventory: PostHog
 # loads its bundle from us-assets.i.posthog.com (api_host is
-# us.i.posthog.com) and admin iframe ads default to Trip.com --
-# both were missing and would have broken under enforcement.
-# Arbitrary admin-entered iframe ad hosts stay blocked by design.
-# frame-src decision 2026-12-29: https://www.google.com removed --
-# no code frames it (Maps are plain links, no reCAPTCHA embed; the
-# only iframes are the Trip.com search box and admin iframe ads,
-# both Trip.com). An unused frame allowance is pure attack surface.
+# us.i.posthog.com), which was missing and would have broken under
+# enforcement.
+# frame-src decision 2026-12-30: 'self' only -- no code frames any
+# external host (Maps are plain links, no reCAPTCHA embed, and the
+# former affiliate search-box/iframe ads are removed). An unused
+# frame allowance is pure attack surface.
 # Live break-test 2026-12-29: Cloudflare Web Analytics injects its
 # beacon script from static.cloudflareinsights.com at the edge (not in
 # the HTML source), so enforcement silently blocked it; its data POST
@@ -27,10 +26,8 @@
 # tiles) + social avatar CDNs (Google/X/Snapchat) + GA pixel hosts;
 # connect adds api.shaary.net (HTTP+WS chat/auctions),
 # *.r2.cloudflarestorage.com (presigned direct upload PUT),
-# PostHog, GA and the Cloudflare beacon. Admin-entered ad/banner
-# images on arbitrary hosts are blocked by design, same as iframe ads:
-# host them on media.shaary.net / Cloudinary.
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://us.i.posthog.com https://us-assets.i.posthog.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://media.shaary.net https://res.cloudinary.com https://*.tile.openstreetmap.org https://lh3.googleusercontent.com https://pbs.twimg.com https://*.sc-cdn.net https://www.googletagmanager.com https://www.google-analytics.com; media-src 'self' blob: https://media.shaary.net https://res.cloudinary.com; connect-src 'self' https://api.shaary.net wss://api.shaary.net https://*.r2.cloudflarestorage.com https://us.i.posthog.com https://us-assets.i.posthog.com https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com https://cloudflareinsights.com https://static.cloudflareinsights.com; frame-src 'self' https://www.trip.com https://trip.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'
+# PostHog, GA and the Cloudflare beacon.
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://us.i.posthog.com https://us-assets.i.posthog.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://media.shaary.net https://res.cloudinary.com https://*.tile.openstreetmap.org https://lh3.googleusercontent.com https://pbs.twimg.com https://*.sc-cdn.net https://www.googletagmanager.com https://www.google-analytics.com; media-src 'self' blob: https://media.shaary.net https://res.cloudinary.com; connect-src 'self' https://api.shaary.net wss://api.shaary.net https://*.r2.cloudflarestorage.com https://us.i.posthog.com https://us-assets.i.posthog.com https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com https://cloudflareinsights.com https://static.cloudflareinsights.com; frame-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'
 
 # CRA hashed assets are content-addressed: cache forever (mirrors vercel.json).
 /static/*

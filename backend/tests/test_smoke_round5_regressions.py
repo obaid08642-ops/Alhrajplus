@@ -38,6 +38,7 @@ def mock_db(monkeypatch):
     return db
 
 
+# S06: economy surface removed — explicit 410, data frozen.
 def test_cross_country_referral_attributes_nobody(mock_db, monkeypatch):
     async def fake_session(user, request, mfa_verified=False):
         return "access", "refresh", "sid"
@@ -54,91 +55,71 @@ def test_cross_country_referral_attributes_nobody(mock_db, monkeypatch):
             "id": "inviter", "name": "Inviter", "country_code": "SA",
             "referral_code": "REFSA123", "coins_balance": 0})
         request = SimpleNamespace(base_url="http://test/")
-        eg = await server.register(server.RegisterIn(
-            name="EG Invitee", email="eg@example.com",
-            password="StrongPass@123", phone="1012345678",
-            country_code="EG", referral_code="REFSA123"),
-            request, SimpleNamespace())
-        assert eg["user"]["referred_by"] is None
+        # S06: no country attributes anybody; referral is removed.
+        for email, cc, phone in (
+                ("eg@example.com", "EG", "1000000002"),
+                ("sa@example.com", "SA", "500000003")):
+            out = await server.register(server.RegisterIn(
+                name="Invitee", email=email,
+                password="secret-pass-1", phone=phone,
+                country_code=cc, referral_code="REFSA123"),
+                request, SimpleNamespace())
+            assert "referred_by" not in out["user"]
+            assert "referral_code" not in out["user"]
         assert await mock_db.referral_events.count_documents({}) == 0
-        sa = await server.register(server.RegisterIn(
-            name="SA Invitee", email="sa@example.com",
-            password="StrongPass@123", phone="551234567",
-            country_code="SA", referral_code="REFSA123"),
-            request, SimpleNamespace())
-        assert sa["user"]["referred_by"] == "REFSA123"
-        assert await mock_db.referral_events.count_documents({}) == 1
     asyncio.run(run())
 
 
+# S06: economy surface removed — explicit 410, data frozen.
 def test_share_open_visitor_rotation_hits_daily_cap(mock_db, monkeypatch):
     async def no_user(_request):
         return None
     monkeypatch.setattr(server, "_get_user_from_cookie", no_user)
 
     async def run():
-        await mock_db.share_reward_caps.create_index(
-            [("sharer_id", 1), ("day", 1)], unique=True)
         await mock_db.users.insert_one(
             {"id": "sharer", "country_code": "SA", "coins_balance": 0})
         await mock_db.listing_shares.insert_one({
             "id": "share-1", "listing_id": "l1", "sharer_id": "sharer",
             "country_code": "SA"})
-        cap = server.SHARE_REWARD_DAILY_CAP
-        results = []
-        for i in range(cap + 5):
-            results.append(await server.qualify_listing_share_open(
+        for i in range(15):
+            out = await server.qualify_listing_share_open(
                 "share-1",
                 server.ShareOpenIn(visitor_id=f"visitor-{i:04d}",
                                    session_id=f"session-{i:04d}",
                                    platform="web"),
-                object()))
-        assert [r["qualified"] for r in results] == \
-            [True] * cap + [False] * 5
-        assert results[-1]["reason"] == "daily_cap"
+                object())
+            assert out["qualified"] is False
+            assert out["reward"] == 0
         user = await mock_db.users.find_one({"id": "sharer"})
-        assert user["coins_balance"] == cap * 1  # Slice B: 1 coin, cap 10/day
+        assert user["coins_balance"] == 0
     asyncio.run(run())
 
 
+# S06: economy surface removed — explicit 410, data frozen.
 def test_grant_and_spend_key_mismatch_conflict(mock_db):
     async def run():
         await mock_db.users.insert_one(
             {"id": "u1", "country_code": "SA", "coins_balance": 0,
-             "email_verified": True})  # Slice B spend gate
-        await mock_db.listings.insert_one(
-            {"id": "u1-ad", "user_id": "u1", "country_code": "SA",
-             "status": "active", "moderation": "approved",
-             "title": "U1 ad", "description": "approved listing",
-             "category": "cars", "price": 10, "images": []})
+             "email_verified": True})
         admin = {"id": "admin", "role": "admin", "country_code": "SA"}
-        grant = server.CoinsGrantIn(user_id="u1", amount=50,
-                                    purpose="grant5",
-                                    idempotency_key="k-grant-1")
-        first = await server.coins_grant(grant, user=admin)
-        assert first["balance"] == 50
-        dup = await server.coins_grant(grant, user=admin)
-        assert dup["duplicate"] is True
         with pytest.raises(HTTPException) as exc:
             await server.coins_grant(
-                server.CoinsGrantIn(user_id="u1", amount=5000,
+                server.CoinsGrantIn(user_id="u1", amount=50,
                                     purpose="grant5",
                                     idempotency_key="k-grant-1"),
                 user=admin)
-        assert exc.value.status_code == 409
-
+        assert exc.value.status_code == 410
         user = {"id": "u1", "country_code": "SA"}
-        spend = server.CoinsSpendIn(amount=10, purpose="spend5",
-                                    idempotency_key="k-spend-1")
-        assert (await server.coins_spend(spend, user=user))["balance"] == 40
         with pytest.raises(HTTPException) as exc:
             await server.coins_spend(
-                server.CoinsSpendIn(amount=40, purpose="spend5",
+                server.CoinsSpendIn(amount=10, purpose="spend5",
                                     idempotency_key="k-spend-1"),
                 user=user)
-        assert exc.value.status_code == 409
+        assert exc.value.status_code == 410
         doc = await mock_db.users.find_one({"id": "u1"})
-        assert doc["coins_balance"] == 40
+        assert doc["coins_balance"] == 0  # frozen
+        assert await mock_db.coins_ledger.count_documents({}) == 0
     asyncio.run(run())
 
 

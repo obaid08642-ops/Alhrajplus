@@ -91,8 +91,9 @@ def run(coro):
 def test_overview_payload(db):
     out = run(server.admin_overview())
     assert out["kpis"]["users"] == 3
-    assert out["kpis"]["coins_issued_7d"] == 40
-    assert out["kpis"]["coins_spent_7d"] == 15
+    # S06: no coins economy KPI on the admin overview.
+    assert "coins_issued_7d" not in out["kpis"]
+    assert "coins_spent_7d" not in out["kpis"]
     assert out["queues"]["pending_listings"][0]["id"] == "L1"
     assert out["queues"]["open_reports"][0]["id"] == "R1"
     assert out["recent_actions"][0]["action"] == "listing_approve"

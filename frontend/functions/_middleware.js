@@ -110,8 +110,8 @@ const STATIC_INDEXABLE = {
     description: "سياسة خصوصية شاري: ما نجمعه وكيف نستخدمه ونحميه",
   },
   "/refunds": {
-    title: "سياسة الاسترداد ونقاط Coins",
-    description: "سياسة نقاط Coins على شاري: الكسب والإنفاق ومتى تُعاد النقاط",
+    title: "سياسة المجانية وعدم الدفع",
+    description: "سياسة المجانية وعدم الدفع على شاري: كل الميزات مجانية والظهور عادل",
   },
   "/safety": {
     title: "مركز السلامة",
@@ -123,15 +123,11 @@ const STATIC_INDEXABLE = {
   },
   "/contact": {
     title: "تواصل معنا",
-    description: "تواصل مع فريق شاري للأعمال والإعلان وطلبات الشراكة والدعم",
+    description: "تواصل مع فريق شاري للدعم والاستفسارات",
   },
   "/auctions": {
     title: "المزادات الحية",
     description: "مزادات حية على شاري: سيارات وعقارات ومقتنيات، ومزايدة فورية بين البائع والمشتري مباشرة",
-  },
-  "/flights": {
-    title: "احجز رحلتك",
-    description: "قارن أسعار الطيران من محركات بحث عالمية في ضغطة واحدة عبر شاري",
   },
   "/deals": {
     title: "صفقات اليوم الذهبية",
@@ -181,7 +177,6 @@ const NOINDEX_TITLES = {
   "/admin": "الإدارة",
   "/admin/appeals": "الطعون",
   "/reels": "ريلز",
-  "/wallet": "المحفظة",
   "/settings": "الإعدادات",
 };
 
@@ -233,6 +228,9 @@ function seoMetaFor(pathname) {
   const legacyChat = /^\/chat\/([^/]+)$/.exec(pathname);
   if (legacyChat) return { redirect: `/chat?convo=${legacyChat[1]}` };
   if (pathname === "/sell") return { redirect: "/post" };
+  // Removed economy surfaces heal to live screens (SPA mirrors this).
+  if (pathname === "/wallet") return { redirect: "/profile" };
+  if (pathname === "/flights") return { redirect: "/" };
   if (/^\/admin\/listings\/[^/]+$/.test(pathname)) {
     return { redirect: "/admin?tab=moderation" };
   }
