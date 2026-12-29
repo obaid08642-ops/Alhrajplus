@@ -1716,7 +1716,7 @@ export default function ChatPage() {
                                         <div className="font-bold text-[var(--text)] truncate">{replyTo.sender_id === user.id ? tr("أنت") : activeOther.name}</div>
                                         <div className="text-[var(--text-muted)] truncate">{replyTo.text || (replyTo.image ? tr("صورة") : replyTo.video ? tr("فيديو") : replyTo.document ? tr("مستند") : tr("رسالة صوتية"))}</div>
                                     </div>
-                                    <button onClick={() => setReplyTo(null)} className="w-6 h-6 rounded-full hover:bg-[var(--surface)] flex items-center justify-center" aria-label="إلغاء"><X className="w-3.5 h-3.5" /></button>
+                                    <button onClick={() => setReplyTo(null)} className="w-6 h-6 rounded-full hover:bg-[var(--surface)] flex items-center justify-center" aria-label={tr("إلغاء")}><X className="w-3.5 h-3.5" /></button>
                                 </div>
                             )}
 

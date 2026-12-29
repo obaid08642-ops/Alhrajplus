@@ -773,13 +773,13 @@ export default function ListingDetail() {
             {isOwner && (
                 <div data-testid="owner-actions" className="bg-gradient-to-r from-[var(--primary)]/10 to-[var(--accent)]/10 border border-[var(--primary)]/30 rounded-2xl p-3 mb-4 flex flex-wrap gap-2 items-center">
                     <span className="text-xs font-arabic font-bold text-[var(--text)] me-auto flex items-center gap-1">
-                        <Sparkles className="w-3.5 h-3.5 text-[var(--primary)]" /> هذا إعلانك — تحكم به
+                        <Sparkles className="w-3.5 h-3.5 text-[var(--primary)]" /> {tr("هذا إعلانك — تحكم به")}
                     </span>
                     <button data-testid="edit-listing-btn" onClick={handleEdit} className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
-                        <Edit3 className="w-3 h-3" /> تعديل
+                        <Edit3 className="w-3 h-3" /> {tr("تعديل")}
                     </button>
                     <button data-testid="republish-btn" onClick={handleRepublish} className="bg-[var(--success)] hover:opacity-90 text-white rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
-                        <RefreshCw className="w-3 h-3" /> تجديد النشر
+                        <RefreshCw className="w-3 h-3" /> {tr("تجديد النشر")}
                     </button>
                     {!listing.is_boosted && <button data-testid="boost-listing-detail-btn" onClick={() => setBoostOpen(true)} className="bg-amber-500 hover:bg-amber-400 text-white rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Rocket className="w-3 h-3" />{tr("رَوِّج")}</button>}
                     {boostOpen && <Suspense fallback={null}><FeatureBoostDialog listingId={listing.id} products={boostProducts} onClose={() => setBoostOpen(false)} onDone={handleBoostDone} /></Suspense>}
@@ -789,13 +789,13 @@ export default function ListingDetail() {
                     </button>
                     {!isJobListing(listing) && (
                     <button data-testid="mark-sold-btn" onClick={handleMarkSold} className="bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" /> تم البيع
+                        <CheckCircle2 className="w-3 h-3" /> {tr("تم البيع")}
                     </button>
                     )}
                     <PossessionAction listing={listing} />
                     <OfferToInterestedAction listing={listing} />
                     <button data-testid="delete-listing-btn" onClick={handleDelete} className="bg-red-500/10 hover:bg-red-500/20 text-red-600 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
-                        <Trash2 className="w-3 h-3" /> حذف
+                        <Trash2 className="w-3 h-3" /> {tr("حذف")}
                     </button>
                 </div>
             )}
@@ -837,7 +837,7 @@ export default function ListingDetail() {
                             </div>
                             {images.length > 0 && (
                                 <button data-testid="open-viewer-btn" onClick={(e) => { e.stopPropagation(); setShowViewer(true); }} className="absolute top-3 end-3 bg-black/60 text-white px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur hover:bg-black/80">
-                                    <Maximize2 className="w-3 h-3" /> عرض كامل
+                                    <Maximize2 className="w-3 h-3" /> {tr("عرض كامل")}
                                 </button>
                             )}
                             {/* Show the real 3D viewer only when the listing has a GLB/GLTF URL. */}
