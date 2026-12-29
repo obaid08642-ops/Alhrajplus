@@ -3,6 +3,8 @@ import * as Linking from "expo-linking";
 import api, { saveToken, clearToken, syncProfileLanguage, hasStoredSession } from "./api";
 import { currentLang } from "./I18nContext";
 import { unregisterForNotifications } from "./notifications";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
 import { consumeOAuthPending } from "./oauthPending";
 
 const AuthCtx = createContext(null);
@@ -196,6 +198,52 @@ export function AuthProvider(props) {
         });
         return applyAuthResponse(response);
     });
+    // Email OTP (web parity, lane D audit): mobile had password +
+    // social + Telegram only, while password routes answer 503
+    // otp_only on the Worker — so an email-only user had no mobile
+    // sign-in at all. Same contract as web: request mints no session,
+    // verify returns the login session shape (incl. MFA challenge)
+    // and auto-creates a first-time account in the stored country.
+    // No SMS anywhere; Telegram one-tap stays the primary path.
+    const otpCountry = async () => {
+        try {
+            const stored = await AsyncStorage.getItem("hp_country");
+            return typeof stored === "string" && /^[A-Z]{2}$/.test(stored)
+                ? stored : undefined;
+        } catch (_) { return undefined; }
+    };
+    const cleanOtpEmail = (email) => {
+        const v = safeStr(email, 254).trim().toLowerCase();
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : "";
+    };
+    const requestEmailOtp = (email) => guard("requestEmailOtp", async () => {
+        const identifier = cleanOtpEmail(email);
+        if (!identifier) throw new Error("invalid_email");
+        const country = await otpCountry();
+        const response = await api.post("/auth/otp/request", {
+            channel: "email", identifier, purpose: "login",
+            ...(country ? { country } : {}),
+        });
+        const data = cleanRecord(safeGet(response, "data"));
+        if (!data || safeGet(data, "ok") !== true) {
+            throw new Error("invalid_otp_response");
+        }
+        return data;
+    });
+    const verifyEmailOtp = (email, code) => guard("verifyEmailOtp", async () => {
+        const identifier = cleanOtpEmail(email);
+        const cleanCode = safeStr(code, 12).replace(/\D/g, "");
+        if (!identifier || cleanCode.length < 4) {
+            throw new Error("invalid_otp_code");
+        }
+        const country = await otpCountry();
+        const response = await api.post("/auth/otp/verify", {
+            channel: "email", identifier, code: cleanCode, purpose: "login",
+            platform: Platform.OS === "ios" ? "ios" : "android",
+            ...(country ? { country } : {}),
+        });
+        return applyAuthResponse(response);
+    });
     const register = (payload) => guard("register", async () => {
         const response = await api.post("/auth/register", cleanRecord(payload) || {});
         return applyAuthResponse(response);
@@ -213,7 +261,7 @@ export function AuthProvider(props) {
     });
 
     return (
-        <AuthCtx.Provider value={{ user, loading, login, register, logout, refresh: fetchMe, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge: () => safeSet(setMfaChallenge, null) }}>
+        <AuthCtx.Provider value={{ user, loading, login, register, requestEmailOtp, verifyEmailOtp, logout, refresh: fetchMe, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge: () => safeSet(setMfaChallenge, null) }}>
             {children}
         </AuthCtx.Provider>
     );
@@ -232,6 +280,8 @@ export const useAuth = () => {
         loading: safeGet(ctx, "loading") === true,
         login: fn("login"),
         register: fn("register"),
+        requestEmailOtp: fn("requestEmailOtp"),
+        verifyEmailOtp: fn("verifyEmailOtp"),
         logout: fn("logout"),
         refresh: fn("refresh"),
         mfaChallenge: challenge && safeStr(challenge.id, 128)

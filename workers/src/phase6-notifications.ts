@@ -509,10 +509,65 @@ async function getPrefs(db: D1Database, userId: string): Promise<Row | null> {
   const row: unknown = await db.prepare('SELECT * FROM notification_preferences WHERE user_id = ?').bind(userId).first<Row>();
   return isPlainObject(row) && row.user_id === userId ? row : null;
 }
-function prefAllows(prefs: Row | null, category: string, channel: string): boolean {
+// Canonical user toggles (messages/listing_status/...) are stored in
+// categories_json, but delivery families use internal categories
+// (chat/transactional/offer/...) and kinds. Without this mapping every
+// switch in the web/mobile settings UI was a no-op: cats['chat'] is
+// never set by a 'messages' toggle, cats['broadcast'] never by
+// 'broadcasts', and so on (lane D audit 2026-12-29). Kind wins over
+// category; safety/transactional kinds with no toggle (moderation,
+// verification, deal/delivery, incoming/missed call) stay exempt so a
+// messages toggle can never silence a ringing call or a fraud flag.
+const KIND_PREF_KEYS: Record<string, string> = {
+  chat_message: 'messages',
+  listing_approved: 'listing_status', listing_rejected: 'listing_status',
+  listing_removed: 'listing_status', listing_expiring: 'listing_status',
+  listing_expired: 'listing_status', appeal_approved: 'listing_status',
+  appeal_rejected: 'listing_status',
+  auction_outbid: 'deals', auction_won: 'deals', auction_ended: 'deals',
+  auction_sold: 'deals', auction_bid: 'deals', follower_offer: 'deals',
+  bundle_offer: 'deals', bundle_update: 'deals',
+  price_drop: 'price_alerts', price_drop_digest: 'price_alerts',
+  saved_search: 'category_alerts', seller_demand: 'category_alerts',
+  listing_comment: 'comments', comment_reply: 'comments',
+  comment_rejected: 'comments',
+  listing_question: 'listing_questions',
+  question_answered: 'listing_questions',
+  question_rejected: 'listing_questions',
+  job_application: 'jobs', job_application_update: 'jobs',
+  broadcast: 'broadcasts',
+};
+const CATEGORY_PREF_KEYS: Record<string, string> = {
+  chat: 'messages', broadcast: 'broadcasts', marketing: 'broadcasts',
+  promo: 'broadcasts', saved_search: 'category_alerts',
+};
+export function notificationPrefKey(kind: unknown, category: unknown): string | null {
+  if (typeof kind === 'string' &&
+      Object.prototype.hasOwnProperty.call(KIND_PREF_KEYS, kind)) {
+    return KIND_PREF_KEYS[kind]!;
+  }
+  if (typeof category === 'string' &&
+      Object.prototype.hasOwnProperty.call(CATEGORY_PREF_KEYS, category)) {
+    return CATEGORY_PREF_KEYS[category]!;
+  }
+  // A caller already using a canonical key keeps working verbatim.
+  if (typeof category === 'string' &&
+      (CANONICAL_NOTIFICATION_PREFS as readonly string[]).includes(category)) {
+    return category;
+  }
+  return null;
+}
+function prefAllows(prefs: Row | null, category: string, channel: string, kind?: string): boolean {
   if (!prefs) return true;
   const cats = boolMapFromJson(prefs.categories_json);
   if (cats[category] === false) return false;
+  const prefKey = notificationPrefKey(kind, category);
+  if (prefKey && cats[prefKey] === false) return false;
+  // Split-out fallbacks mirror legacyPushPrefs: a stored comments=false
+  // from before listing_questions existed still silences questions.
+  const fallback = prefKey ? PREF_FALLBACKS[prefKey] : undefined;
+  if (prefKey && cats[prefKey] === undefined && fallback &&
+      cats[fallback] === false) return false;
   const chans = boolMapFromJson(prefs.channels_json);
   if (chans[channel] === false) return false;
   return true;
@@ -681,7 +736,7 @@ export async function notifyUser(env: Env, db: D1Database, input: NotifyInput): 
     if (user.country_code !== country) return { status: 'skipped_pref', id: null }; // isolation: never cross-country
     const params = sanitizeParams(input.params ?? {});
     const prefs = await getPrefs(db, userId);
-    if (!prefAllows(prefs, category, 'inbox')) {
+    if (!prefAllows(prefs, category, 'inbox', kind)) {
       await recordDelivery(db, null, userId, country, 'inbox', 'skipped_pref');
       return { status: 'skipped_pref', id: null };
     }
@@ -703,15 +758,19 @@ export async function notifyUser(env: Env, db: D1Database, input: NotifyInput): 
       deepLink, dedupeKey, category, priority, now).run();
     if (changesOf(res) === 0) return { status: 'duplicate', id: null };
     await recordDelivery(db, id, userId, country, 'inbox', 'sent', 'inbox');
-    if (input.push !== false && prefAllows(prefs, category, 'push')) {
+    if (input.push !== false && prefAllows(prefs, category, 'push', kind)) {
       try {
         await pushToUser(env, db, userId, country, id,
           { userId, country, kind, category, titleKey, bodyKey, params, deepLink, dedupeKey, priority });
       } catch { /* push transport is best-effort; inbox already landed */ }
     }
     try {
-      await emailNotifyUser(env, db, user, prefs, id, country, kind,
-        category, titleKey, params, deepLink, now);
+      // Email opt-in is necessary, not sufficient: the family toggle
+      // (e.g. listing_status off) must silence email too.
+      if (prefAllows(prefs, category, 'email', kind)) {
+        await emailNotifyUser(env, db, user, prefs, id, country, kind,
+          category, titleKey, params, deepLink, now);
+      }
     } catch { /* email transport is best-effort; inbox already landed */ }
     return { status: 'sent', id };
   } catch {
@@ -1024,6 +1083,24 @@ export async function pushToUser(
       }
     } catch { /* prefs failure must not block or crash push */ }
   }
+  // iOS badge = real unread inbox count. The app only ever cleared
+  // the badge on tap (#662); no push ever set it, so a closed app
+  // showed no count. Best-effort: a failed count omits the field
+  // rather than guessing. Calls (high priority, no inbox row) keep
+  // the current badge untouched by omitting it too.
+  let badgeCount: number | null = null;
+  if (input?.priority !== 'high' &&
+      subs.some((sub) => sub.platform === 'android' || sub.platform === 'ios')) {
+    try {
+      const row: unknown = await db.prepare(
+        'SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND country_code = ? AND read_at IS NULL',
+      ).bind(userId, country).first<Row>();
+      const n = isPlainObject(row) ? safeInt(row.n) : null;
+      if (typeof n === 'number' && Number.isFinite(n) && n >= 0) {
+        badgeCount = Math.min(999, Math.floor(n));
+      }
+    } catch { badgeCount = null; }
+  }
   for (const sub of subs) {
     try {
       const platform = sub.platform;
@@ -1116,6 +1193,7 @@ export async function pushToUser(
               ...(input?.priority === 'high'
                 ? { channelId: 'shaary_calls', ttl: 45, sound: 'default' }
                 : { channelId: 'default', sound: 'default' }),
+              ...(badgeCount !== null ? { badge: badgeCount } : {}),
               data: { notification_id: nId, deep_link: validDeepLink(input?.deepLink),
                 type: cleanToken(input?.kind, 64) ?? 'notification',
                 call_id: cleanId(input?.params?.call_id),
@@ -1211,7 +1289,7 @@ export async function pushChatMessage(
       ).bind(nId).first<Row>();
       if (isPlainObject(prior) && prior.x === 1) { skipped += 1; continue; }
       const prefs = await getPrefs(db, userId);
-      if (!prefAllows(prefs, 'chat', 'push')) {
+      if (!prefAllows(prefs, 'chat', 'push', 'chat_message')) {
         await recordDelivery(db, nId, userId, country, 'push', 'skipped_pref');
         skipped += 1; continue;
       }
@@ -1303,7 +1381,7 @@ export async function flushDeferredPushes(
       const category = validN && typeof validN.category === 'string' && validN.category !== 'system'
         ? (normalizeCategory(validN.category) ?? 'system')
         : (validN?.kind === 'chat_message' ? 'chat' : 'system');
-      if (!validN || !prefAllows(prefs, category, 'push')
+      if (!validN || !prefAllows(prefs, category, 'push', validN.kind as string)
         || await isMuted(db, userId, validN.kind as string, parseJson(validN.params_json))) {
         await db.prepare("UPDATE notification_deliveries SET status = 'skipped_pref', attempts = attempts + 1 WHERE id = ?")
           .bind(d.id).run();

@@ -252,7 +252,7 @@ function SocialButtons(props) {
   const [busy, setBusy] = useState(null);
   const busyRef = useRef(false);
   const aliveRef = useRef(true);
-  const [providers, setProviders] = useState({ google: true, apple: true, x: true, snapchat: true, telegram: false });
+  const [providers, setProviders] = useState({ google: false, apple: false, x: false, snapchat: false, telegram: false });
   useEffect(() => {
     aliveRef.current = true;
     let request = null;
@@ -262,10 +262,10 @@ function SocialButtons(props) {
         if (!aliveRef.current) return;
         const data = plainCopyOf(field(response, "data"));
         setProviders({
-          google: field(data, "google") !== false,
-          apple: field(data, "apple") !== false,
-          x: field(data, "x") !== false,
-          snapchat: field(data, "snapchat") !== false,
+          google: field(data, "google") === true,
+          apple: field(data, "apple") === true,
+          x: field(data, "x") === true,
+          snapchat: field(data, "snapchat") === true,
           telegram: field(data, "telegram_otp") === true,
         });
       }).catch(() => {});
@@ -305,11 +305,11 @@ function SocialButtons(props) {
     </TouchableOpacity>
   );
   return <View style={{ gap: 8 }}>
-            {providers.google !== false && socialBtn("google", t("متابعة بحساب Google"), styles.googleBtn, styles.googleText, "G", styles.googleIcon, "mobile-google-btn", false)}
-            {providers.apple !== false && socialBtn("apple", t("متابعة بحساب Apple"), styles.appleBtn, styles.appleText, "", styles.appleIcon, "mobile-apple-btn", isAndroid)}
+            {providers.google === true && socialBtn("google", t("متابعة بحساب Google"), styles.googleBtn, styles.googleText, "G", styles.googleIcon, "mobile-google-btn", false)}
+            {providers.apple === true && socialBtn("apple", t("متابعة بحساب Apple"), styles.appleBtn, styles.appleText, "", styles.appleIcon, "mobile-apple-btn", isAndroid)}
             <View style={{ flexDirection: "row", gap: 8 }}>
-                {providers.x !== false && socialBtn("x", "X", styles.xBtn, styles.xText, "", styles.xText, "mobile-x-btn", false)}
-                {providers.snapchat !== false && socialBtn("snapchat", "Snapchat", styles.snapBtn, styles.snapText, "", styles.snapText, "mobile-snap-btn", false)}
+                {providers.x === true && socialBtn("x", "X", styles.xBtn, styles.xText, "", styles.xText, "mobile-x-btn", false)}
+                {providers.snapchat === true && socialBtn("snapchat", "Snapchat", styles.snapBtn, styles.snapText, "", styles.snapText, "mobile-snap-btn", false)}
             </View>
             {providers.telegram === true && socialBtn("telegram", busy === "telegram" ? t("افتح تيليجرام واضغط بدء…") : t("متابعة بتيليجرام بضغطة واحدة"), styles.telegramBtn, styles.telegramText, "", styles.telegramText, "mobile-telegram-btn", false)}
         </View>;
@@ -328,6 +328,8 @@ export function LoginScreen(props) {
   const user = safeUserOf(field(auth, "user"));
   const userId = idOf(field(user, "id"));
   const login = field(auth, "login");
+  const requestEmailOtp = field(auth, "requestEmailOtp");
+  const verifyEmailOtp = field(auth, "verifyEmailOtp");
   const refresh = field(auth, "refresh");
   const mfaChallenge = field(auth, "mfaChallenge");
   const verifyMfa = field(auth, "verifyMfa");
@@ -337,6 +339,9 @@ export function LoginScreen(props) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [mfaCode, setMfaCode] = useState("");
+  const [otpMode, setOtpMode] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioEnabled, setBioEnabled] = useState(false);
   const [bioLabel, setBioLabel] = useState(t("البصمة"));
@@ -430,6 +435,29 @@ export function LoginScreen(props) {
       if (aliveRef.current) setBusy(false);
     }
   };
+  const submitOtp = async () => {
+    if (busyRef.current) return; // double-tap otp guard
+    const safeEmail = textOf(email, 254).trim();
+    if (!safeEmail) { setErr(t("حدث خطأ. حاول مرة أخرى.")); return; }
+    busyRef.current = true;
+    setErr("");
+    setBusy(true);
+    try {
+      if (!otpSent) {
+        await asyncCallOf(requestEmailOtp, safeEmail);
+        if (aliveRef.current) setOtpSent(true);
+      } else {
+        const result = plainCopyOf(await asyncCallOf(verifyEmailOtp, safeEmail, textOf(otpCode, 12)));
+        if (field(result, "mfaRequired") === true) return;
+        await resumeOrHome(navigation, result, routeParams);
+      }
+    } catch (e) {
+      if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
+    } finally {
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
+    }
+  };
   const submitMfa = async () => {
     if (busyRef.current) return; // double-tap mfa guard
     const code = textOf(mfaCode, 64).trim();
@@ -500,6 +528,10 @@ export function LoginScreen(props) {
                     </> : <><TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={safeThemeColors.textMuted} value={email} maxLength={254} onChangeText={(v) => setEmail(textOf(v, 254))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} testID="mobile-login-email" />
                     <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={safeThemeColors.textMuted} value={password} maxLength={256} onChangeText={(v) => setPassword(textOf(v, 256))} secureTextEntry autoComplete="current-password" textContentType="password" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="mobile-login-password" />
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("تسجيل الدخول")}</Text></TouchableOpacity>
+                    {otpMode ? <>{otpSent && <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={safeThemeColors.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode(textOf(v, 12).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="mobile-otp-code" />}
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")} accessibilityState={{ disabled: busy, busy }} onPress={submitOtp} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-otp-submit"><Text style={styles.btnText}>{busy ? "..." : otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")}</Text></TouchableOpacity>
+                    {otpSent && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} onPress={() => { setOtpSent(false); setOtpCode(""); }} style={styles.linkWrap} testID="mobile-otp-resend"><Text style={styles.linkText}>{t("إعادة إرسال الرمز")}</Text></TouchableOpacity>}</> : null}
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")} onPress={() => { setOtpMode(!otpMode); setOtpSent(false); setOtpCode(""); setErr(""); }} style={styles.linkWrap} testID="mobile-otp-toggle"><Text style={styles.linkText}>{otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")}</Text></TouchableOpacity>
                     {bioEnabled && bioAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t("الدخول بـ")}${bioLabel}`} accessibilityState={{ disabled: busy, busy }} onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={20} color={safeThemeColors.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
 
                     {askEnable && <View style={styles.enableBioBox}>
