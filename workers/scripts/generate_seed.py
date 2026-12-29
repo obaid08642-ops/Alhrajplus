@@ -44,6 +44,18 @@ import sys
 import unicodedata
 
 SUPPORTED = ("SA", "AE", "KW", "QA", "BH", "OM", "EG")
+# Country rows (S05): mirror of backend/seed_data.py COUNTRIES and
+# workers/seeds/countries.sql. A pack must be loadable into a clean D1
+# on its own, so its country row travels with it (FK target first).
+COUNTRY_ROWS = {
+    "SA": ("السعودية", "Saudi Arabia", "SAR", "+966", 0),
+    "AE": ("الإمارات", "UAE", "AED", "+971", 1),
+    "KW": ("الكويت", "Kuwait", "KWD", "+965", 2),
+    "QA": ("قطر", "Qatar", "QAR", "+974", 3),
+    "BH": ("البحرين", "Bahrain", "BHD", "+973", 4),
+    "OM": ("عُمان", "Oman", "OMR", "+968", 5),
+    "EG": ("مصر", "Egypt", "EGP", "+20", 6),
+}
 LEVELS = {"adm1", "adm2", "adm3", "city", "district"}
 # Real-seed exception (counted 2026-12-22, count-locations.py): 1174 EG
 # nodes carry legacy governorate-head ids (lux-/shr-/mat-/...) instead
@@ -76,22 +88,43 @@ def normalize_arabic(text):
 
 
 def field_schema(field, country, taxonomy):
+    """Full client field contract (S05). The posting clients render from
+    this verbatim: type/field_type, labels in every language,
+    label/label_ar/label_en, options_detail stable keys + localized
+    labels, options/options_ar Arabic strings index-aligned,
+    subcategories scoping, visible_when, prominence/group/order,
+    min/max, placeholder, catalog, variants. Dropping any of these
+    silently breaks the form, so nothing is dropped."""
+    labels = field.get("labels") or {}
+    label_ar = taxonomy.ar_label(field, country)
     out = {
         "key": field["key"], "type": field.get("type"),
+        "field_type": field.get("type"),
         "required": bool(field.get("required")),
         "filterable": bool(field.get("filterable")),
-        "label_ar": taxonomy.ar_label(field, country),
-        "label_en": (field.get("labels") or {}).get("en"),
+        "label": label_ar, "label_ar": label_ar,
+        "label_en": labels.get("en"), "labels": dict(labels),
     }
     if field.get("options"):
-        out["options"] = [{
+        visible = [o for o in field["options"]
+                   if taxonomy.node_visible_in_country(o, country)]
+        out["options_detail"] = [{
             "key": o["key"],
+            "label": taxonomy.ar_label(o, country),
             "label_ar": taxonomy.ar_label(o, country),
             "label_en": (o.get("labels") or {}).get("en"),
-        } for o in field["options"]
-            if taxonomy.node_visible_in_country(o, country)]
-    if field.get("catalog"):
-        out["catalog"] = field["catalog"]
+            "labels": dict(o.get("labels") or {}),
+        } for o in visible]
+        out["options"] = [taxonomy.ar_label(o, country) for o in visible]
+        out["options_ar"] = list(out["options"])
+    for key in ("catalog", "subcategories", "visible_when", "min", "max",
+                "placeholder", "prominence", "group", "order"):
+        if field.get(key) is not None:
+            out[key] = field[key]
+    if field.get("variants"):
+        out["variants"] = [field_schema(v, country, taxonomy)
+                           for v in field["variants"]
+                           if taxonomy.node_visible_in_country(v, country)]
     return out
 
 
@@ -110,7 +143,8 @@ def build_categories(country, taxonomy):
             "is_active": 1,
             "attrs_schema": {"fields": [
                 field_schema(f, country, taxonomy) for f in cat.get("fields", [])
-                if taxonomy.node_visible_in_country(f, country)]},
+                if taxonomy.node_visible_in_country(f, country)],
+                "search_synonyms_ar": list(cat.get("search_synonyms_ar") or [])},
         })
         collect_synonyms(synonyms, cat, country, taxonomy)
         for i, sub in enumerate(cat.get("subcategories", [])):
@@ -127,7 +161,9 @@ def build_categories(country, taxonomy):
                 "name_en": (sub.get("labels") or {}).get("en"),
                 "icon": sub.get("icon"), "sort_order": i, "is_active": 1,
                 "attrs_schema": {"fields": [
-                    field_schema(f, country, taxonomy) for f in fields]},
+                    field_schema(f, country, taxonomy) for f in fields],
+                    "search_synonyms_ar": list(
+                        sub.get("search_synonyms_ar") or [])},
             })
             collect_synonyms(synonyms, sub, country, taxonomy)
     return rows, [{"term": t, "expansions": sorted(e)}
@@ -275,6 +311,13 @@ def validate_pack(pack):
         errors.append("schema_version_must_be_1")
     if pack.get("country") not in SUPPORTED:
         errors.append("country_unsupported")
+    row = pack.get("country_row")
+    if pack.get("country") in COUNTRY_ROWS:
+        want = COUNTRY_ROWS[pack["country"]]
+        if not isinstance(row, dict) or row.get("code") != pack["country"] \
+                or row.get("currency_code") != want[2] \
+                or row.get("phone_code") != want[3]:
+            errors.append("country_row_mismatch")
     for kind in ("categories", "locations"):
         rows = pack.get(kind)
         if not isinstance(rows, list):
@@ -384,6 +427,17 @@ def sql_str(value):
 def pack_to_sql(pack, now_ms):
     cc = pack["country"]
     lines = [f"-- seed pack {cc} schema v1 (generate_seed.py)"]
+    name_ar, name_en, currency, phone, sort_order = COUNTRY_ROWS[cc]
+    lines.append(
+        "INSERT INTO countries (code, name_ar, name_en, currency_code,"
+        " phone_code, is_active, sort_order, created_at, updated_at) VALUES ("
+        + ", ".join(sql_str(v) for v in (
+            cc, name_ar, name_en, currency, phone, 1, sort_order,
+            now_ms, now_ms))
+        + ") ON CONFLICT(code) DO UPDATE SET name_ar=excluded.name_ar,"
+          " name_en=excluded.name_en, currency_code=excluded.currency_code,"
+          " phone_code=excluded.phone_code, is_active=excluded.is_active,"
+          " sort_order=excluded.sort_order;")
     # Parents before children: sort by depth via repeated passes.
     def depth_sorted(rows):
         by_id = {r["id"]: r for r in rows}
@@ -504,8 +558,12 @@ def main(argv=None):
     packs = {}
     for country in SUPPORTED:
         categories, synonyms = build_categories(country, taxonomy)
+        _n_ar, _n_en, _cur, _ph, _so = COUNTRY_ROWS[country]
         packs[country] = {
             "schema_version": 1, "country": country,
+            "country_row": {"code": country, "name_ar": _n_ar,
+                            "name_en": _n_en, "currency_code": _cur,
+                            "phone_code": _ph, "sort_order": _so},
             "generated_from": {
                 "taxonomy": "backend/taxonomy.py",
                 "locations": f"backend/locations_data/{country}*.json (final seed; overlay already applied at build time)",

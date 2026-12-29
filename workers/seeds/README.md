@@ -1,7 +1,22 @@
 # Seed packs (categories / locations / synonyms)
 
-Per-country import format v1, generated from the legacy repo data —
-never hand-edited, never invented:
+Per-country import format v1, generated from the committed repo data
+(`backend/taxonomy.py` + `backend/locations_data/`) — never hand-edited,
+never invented. A clean D1 initializes from the repo alone (S05):
+
+    # 1. migrations (wrangler d1 migrations apply <DB>)
+    # 2. countries (committed, idempotent):
+    wrangler d1 execute <DB> --file workers/seeds/countries.sql
+    # 3. per-country packs (each also carries its country row, so a
+    #    single pack loads standalone; upserts are idempotent):
+    python3 workers/scripts/generate_seed.py \
+      --backend backend --out /tmp/seed-sql --format sql --now-ms <epoch-ms>
+    wrangler d1 execute <DB> --file /tmp/seed-sql/EG.sql   # per country
+
+Verified by `workers/test/posting-categories-cities-seed-s05.test.mjs`:
+all migrations + countries + EG/SA packs on an empty DB, re-applied,
+then meta/countries, the category tree, city search and publishing
+in both countries.
 
     python3 workers/scripts/generate_seed.py \
       --backend <legacy-repo>/backend --out workers/seeds/generated
@@ -49,9 +64,9 @@ never hand-edited, never invented:
   (`... ON CONFLICT(id) DO UPDATE SET ... WHERE locations.country_code = excluded.country_code`,
   same for categories): a pack can never overwrite another country's
   row. Merged/former links are stamped in a second UPDATE pass so FK
-  order cannot abort the load. Generated packs/SQL are deploy
-  artifacts, loaded with `wrangler d1 execute` after migrations; they
-  are not committed.
+  order cannot abort the load. Generated packs/SQL are reproducible deploy artifacts (source data and
+generator are committed), loaded with `wrangler d1 execute` after
+migrations and `countries.sql`; they are not committed.
 - Synonyms are per-country dialect variant groups from the taxonomy,
   normalized with the same Arabic folding as search.
 
