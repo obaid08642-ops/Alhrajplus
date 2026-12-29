@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Maestro Android guest/full flows (guest = 149 flows listed in
+# Maestro Android guest/full flows (guest = 150 flows listed in
 # GUEST_FLOWS below, no secrets; 03 opens the first home card so it
 # needs >=1 live listing in the feed, 11/14 need E2E_SELLER_ID, the
 # rest need login), run INSIDE the emulator step.
