@@ -565,16 +565,31 @@ const timingSafeEqual = (a: string, b: string): boolean => {
   return diff === 0;
 };
 
+// Unified Phase 6 path: inbox + phone/web push with preferences,
+// mutes, quiet hours and delivery logging. Before this, offers /
+// viewings / deals wrote the inbox row directly, so a seller never
+// got a push for a buyer offer (or a viewing/deal update) unless
+// they happened to open the app. Category 'offer' is cap-exempt
+// (direct-party transactional); follower_offer is a seller promo
+// blast, so it rides the capped 'promo' category like other
+// marketing. from_user_id lets a recipient mute the sender.
+// Best-effort: the offer/deal row itself is the record, and a
+// notification failure must never fail the main write (the old
+// direct insert could throw after the write and 500 the request).
+// Dynamic import: phase6 imports listings-routes (cycle guard,
+// same pattern as phase5-admin / groupa).
 async function notify(actor: Actor, userId: string, kind: string,
   deepLink: string, dedupeKey: string, params: Body): Promise<void> {
   if (cleanId(userId) === null) return;
-  await actor.db.prepare(
-    'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
-    'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
-    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  ).bind(crypto.randomUUID(), userId, actor.country, kind,
-    `notifications.${kind}.title`, `notifications.${kind}.body`,
-    JSON.stringify(params), deepLink, dedupeKey, Date.now()).run();
+  try {
+    const { notifyUser } = await import('./phase6-notifications.ts');
+    await notifyUser(actor.env, actor.db, {
+      userId, country: actor.country, kind,
+      category: kind === 'follower_offer' ? 'promo' : 'offer',
+      params: { ...params, from_user_id: actor.user.id },
+      deepLink, dedupeKey,
+    });
+  } catch { /* inbox/push is best-effort; main write already landed */ }
 }
 async function blockedBetween(actor: Actor, a: string, b: string): Promise<boolean> {
   const row = await actor.db.prepare(
@@ -1165,6 +1180,7 @@ async function offerToInterested(actor: Actor, listingId: string, body: Body): P
   if (recipients.length === 0) return err(409, 'no_interested_users');
   const expiresAt = now + expiresHours * HOUR;
   let sent = 0;
+  const pendingNotes: Array<Promise<void>> = [];
   for (const buyerId of recipients) {
     const id = crypto.randomUUID();
     try {
@@ -1181,8 +1197,15 @@ async function offerToInterested(actor: Actor, listingId: string, body: Body): P
         expiresAt, now, now).run();
     } catch { continue; } // one pending seller offer per buyer already open
     sent++;
-    await notify(actor, buyerId, 'seller_offer', `/listing/${listingId}`,
-      `seller_offer:${id}`, { listing_id: listingId, offer_id: id, amount_minor: finalMinor });
+    // Push transport per recipient is a network fetch; awaiting 200
+    // of them serially would stall the seller's request. Collect and
+    // drain in bounded parallel chunks below (notify never throws).
+    pendingNotes.push(notify(actor, buyerId, 'seller_offer',
+      `/listing/${listingId}`, `seller_offer:${id}`,
+      { listing_id: listingId, offer_id: id, amount_minor: finalMinor }));
+  }
+  for (let i = 0; i < pendingNotes.length; i += 25) {
+    await Promise.all(pendingNotes.slice(i, i + 25));
   }
   if (sent === 0) return err(409, 'no_interested_users');
   return jsonNoStore({
@@ -1242,14 +1265,18 @@ async function followerOffer(actor: Actor, listingId: string, body: Body): Promi
   ).bind(actor.user.id, actor.country).all<{ id: string }>();
   const blocked = await blockedIds(actor);
   let sent = 0;
+  const pendingNotes: Array<Promise<void>> = [];
   for (const follower of safeResults<{ id: string }>(followers, 200)) {
     if (!isPlainObj(follower) || cleanId(follower.id) === null ||
         blocked.has(follower.id)) continue;
     if (!(await counterpartyOk(actor, follower.id))) continue;
-    await notify(actor, follower.id, 'follower_offer', `/listing/${listingId}`,
-      `follower_offer:${id}:${follower.id}`,
-      { listing_id: listingId, discount_pct: pct, expires_at: expiresAt });
+    pendingNotes.push(notify(actor, follower.id, 'follower_offer',
+      `/listing/${listingId}`, `follower_offer:${id}:${follower.id}`,
+      { listing_id: listingId, discount_pct: pct, expires_at: expiresAt }));
     sent++;
+  }
+  for (let i = 0; i < pendingNotes.length; i += 25) {
+    await Promise.all(pendingNotes.slice(i, i + 25));
   }
   return jsonNoStore({
     offer: {
