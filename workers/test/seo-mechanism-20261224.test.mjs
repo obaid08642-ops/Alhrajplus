@@ -153,7 +153,10 @@ test('assetlinks/AASA config-driven, empty when unconfigured', async () => {
   const aasa2 = await (await call(env2, '/.well-known/apple-app-site-association')).json();
   assert.ok(aasa2.applinks.details[0].paths.includes('/*/listing/*'));
   assert.ok(aasa2.applinks.details[0].paths.includes('/*/seller/*'));
-  assert.ok(aasa2.applinks.details[0].paths.includes('NOT /*/city/*/market/*'));
+  // City market/model/jobs intent routes are claimed now: the
+  // mobile parser handles them and Android always claimed /city/.
+  assert.ok(!aasa2.applinks.details[0].paths.some((x) => x.startsWith('NOT ')));
+  assert.ok(aasa2.applinks.details[0].paths.includes('/*/market/*'));
   // Package defaults to the app.json package (backend parity); only
   // the Play fingerprint is owner-supplied.
   const env3 = { ...env, ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS: fp };
