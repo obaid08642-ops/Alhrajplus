@@ -279,7 +279,9 @@ export function NotificationsScreen({
     switch (type) {
       case "message":
       case "chat": return { Icon: MessageCircle, tint: safeColors.primary };
-      case "price_alert": return { Icon: Bell, tint: "#F59E0B" };
+      case "price_alert":
+      case "price_drop":
+      case "price_drop_digest": return { Icon: Bell, tint: "#F59E0B" };
       case "listing": return { Icon: FileText, tint: safeColors.success };
       case "promo":
       case "broadcast": return { Icon: Megaphone, tint: safeColors.accent };

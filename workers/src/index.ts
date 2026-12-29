@@ -74,6 +74,7 @@ import {
   DEMAND_WINDOW_DAYS, aggregateDemandSignals, sellerDemandDigest,
 } from './demand-signal.mjs';
 import { runPriceDropDigest } from './price-drop-digest.mjs';
+import { runPriceDropSweep } from './price-drop-sweep.mjs';
 import { handlePhase7Route, runPhase7Cron, submitListingsIndexNowBulk } from './phase7-seo.ts';
 import { handleQueueBatch } from './queue-consumer.ts';
 import { handleGapRoute } from './gap-routes.ts';
@@ -1531,6 +1532,19 @@ export async function handleScheduled(
         await runDemandSweep(envWithDb(safe, db), db, now);
       } catch {
         logCron({ event: 'cron.demand_failed' });
+      }
+      // Scheduled price drops (2026-12-29 lane B): execute due
+      // seller schedules + notify favoriters BEFORE the digest, so
+      // a repricing wave is summarised in the same tick. Hourly,
+      // bounded 200 schedules per DB inside the sweep.
+      try {
+        const dropped = await runPriceDropSweep(
+          db, (i) => notifyUser(envWithDb(safe, db), db, i), now);
+        if (dropped.due) {
+          logCron({ event: 'cron.price_drop_sweep', ...dropped });
+        }
+      } catch {
+        logCron({ event: 'cron.price_drop_sweep_failed' });
       }
       // Price-drop digest (migration 0033): hourly only, per DB.
       // runPriceDropDigest is fail-soft internally; this guard keeps
