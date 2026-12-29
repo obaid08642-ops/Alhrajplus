@@ -9,8 +9,8 @@ import bn from "../i18n/auto_bn.json";
 // panel strings must exist in every locale dictionary (web table +
 // flat per-language files), never falling back to Arabic silently.
 const KEYS = [
-  "إشعارات البريد الإلكتروني",
-  "تصل إلى بريدك الموثّق فقط، للعروض وحالة إعلاناتك والبحث المحفوظ.",
+  "إشعارات البريد الإلكتروني", // i18n-data: Arabic source key looked up in locale dictionaries
+  "تصل إلى بريدك الموثّق فقط، للعروض وحالة إعلاناتك والبحث المحفوظ.", // i18n-data: Arabic source key looked up in locale dictionaries
 ];
 
 describe("email notification i18n", () => {
