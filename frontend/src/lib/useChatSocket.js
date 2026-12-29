@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { API_BASE, tokenStore } from "@/lib/api";
+import api, { API_BASE, tokenStore } from "@/lib/api";
 import {
+    callSignalRestRequest,
     enqueueReplayable,
     isSocketEvent,
     serializeSocketEvent,
+    translateServerCallEvent,
 } from "./chatSocketQueue";
 
 function websocketOriginFromApiBase() {
@@ -26,7 +28,13 @@ function websocketOriginFromApiBase() {
  *     subscribe(type, handler),     // returns unsubscribe()
  *   }
  */
-export function useChatSocket() {
+export function useChatSocket(conversationId) {
+    // Workers ChatDO is per-conversation: a socket without
+    // conversation_id is rejected (400) and never delivers. Thread
+    // callers pass it; global consumers (bell) use polling + push.
+    const convoId = typeof conversationId === "string"
+        && /^[A-Za-z0-9_-]{1,256}$/.test(conversationId)
+        ? conversationId : "";
     const { user } = useAuth();
     const wsRef = useRef(null);
     const handlersRef = useRef(new Map()); // type → Set<handler>
@@ -41,6 +49,8 @@ export function useChatSocket() {
 
     const dispatch = useCallback((event) => {
         if (!isSocketEvent(event)) return;
+        const translated = translateServerCallEvent(event);
+        if (translated) event = translated;
         const set = handlersRef.current.get(event.type);
         if (set) set.forEach((h) => { try { h(event); } catch (_) {} });
         const wildcard = handlersRef.current.get("*");
@@ -59,7 +69,7 @@ export function useChatSocket() {
     }, []);
 
     const connect = useCallback(() => {
-        if (!activeRef.current || !userId) return;
+        if (!activeRef.current || !userId || !convoId) return;
         const existing = wsRef.current;
         if (existing && (existing.readyState === WebSocket.CONNECTING
             || existing.readyState === WebSocket.OPEN)) return;
@@ -71,8 +81,8 @@ export function useChatSocket() {
 
         // Derive the WebSocket origin from API_BASE. This keeps runtime
         // config.js overrides from splitting HTTP and real-time traffic.
-        const url = `${websocketOriginFromApiBase()}/api/ws/chat` +
-            (token ? `?token=${encodeURIComponent(token)}` : "");
+        const url = `${websocketOriginFromApiBase()}/api/ws/chat?conversation_id=${encodeURIComponent(convoId)}` +
+            (token ? `&token=${encodeURIComponent(token)}` : "");
         let ws;
         try {
             ws = new WebSocket(url);
@@ -119,7 +129,7 @@ export function useChatSocket() {
         ws.onerror = () => {
             try { ws.close(); } catch (_) {}
         };
-    }, [userId, dispatch, scheduleReconnect]);
+    }, [userId, convoId, dispatch, scheduleReconnect]);
 
     connectRef.current = connect;
 
@@ -147,7 +157,33 @@ export function useChatSocket() {
         };
     }, [userId, connect]);
 
+    const signalChainRef = useRef(Promise.resolve());
     const send = useCallback((obj) => {
+        // Call signalling rides REST (persisted for push-opened
+        // callees; DO socket only accepts {op} frames), serialized
+        // through a chain so ICE order is preserved.
+        if (obj && typeof obj === "object"
+            && typeof obj.type === "string" && obj.type.startsWith("call_")) {
+            if (obj.type === "call_invite") return true; // POST /voice/calls rang them
+            const req = callSignalRestRequest(obj,
+                `sig-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
+            if (!req) return false;
+            signalChainRef.current = signalChainRef.current
+                .then(() => api.post(req.path, req.body))
+                .catch(() => {});
+            return true;
+        }
+        if (obj && typeof obj === "object" && obj.type === "typing") {
+            const ws = wsRef.current;
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                try {
+                    ws.send(JSON.stringify({ op: "typing",
+                        typing: obj.is_typing !== false }));
+                    return true;
+                } catch (_) {}
+            }
+            return false;
+        }
         const payload = serializeSocketEvent(obj);
         if (payload === null) return false;
         const ws = wsRef.current;

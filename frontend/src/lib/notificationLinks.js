@@ -1,10 +1,11 @@
 const LISTING_TYPES = new Set([
   "listing_approved", "listing_rejected", "price_drop", "listing_offer",
-  "listing_offer_update", "auction", "auction_outbid", "comment",
+  "listing_offer_update", "auction", "auction_outbid", "auction_won",
+  "auction_ended", "auction_sold", "auction_bid", "comment",
   "comment_reply", "listing_expired", "listing_expiring", "listing_sold",
   "new_listing", "moderation_flagged", "ai_moderation_flagged",
   "seller_offer_update", "listing_question", "question_answered",
-  "question_rejected", "listing_comment", "comment_rejected",
+  "question_rejected", "listing_comment", "comment_rejected", "job_application", "job_application_update",
 ]);
 
 import { SITE_URL, OWN_HOSTS } from "./siteConfig";

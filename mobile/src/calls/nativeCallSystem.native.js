@@ -41,7 +41,7 @@ function callKeepOptions(labels = {}) {
   return {
   ios: {
     appName: textOf(fieldOf(source, "appName"), "Shaary"),
-    supportsVideo: false,
+    supportsVideo: true,
     maximumCallGroups: "1",
     maximumCallsPerCallGroup: "1",
     includesCallsInRecents: true,

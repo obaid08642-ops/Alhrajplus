@@ -304,6 +304,51 @@ export default function NativeVoiceCall({
     return () => { cancelled = true; };
   }, [callId, consumeSignal, peerReady, signalingEvents, visible]);
 
+  // REST signal poll (1s): WS is the fast path, but a socket-down or
+  // push-opened call must still receive offer/answer/ICE and learn
+  // about reject/hangup/missed from the persisted call row.
+  useEffect(() => {
+    if (!visible || !callId) return undefined;
+    let afterSeq = 0;
+    let polling = false;
+    const timer = setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        const { data } = await api.get(
+          `/voice/calls/${encId(callId)}/signals`,
+          { params: { after_seq: afterSeq } });
+        for (const sig of arrOf(recOf(data).signals)) {
+          if (Number.isSafeInteger(sig?.seq)) {
+            afterSeq = Math.max(afterSeq, sig.seq);
+          }
+          const mapped = { offer: "call_offer", answer: "call_answer",
+            ice: "call_ice", hangup: "call_hangup" }[sig?.type];
+          if (mapped && sig.from_user_id && sig.from_user_id !== to) {
+            // Own signals echo back in the persisted log; skip by
+            // checking the peer id is the sender.
+            continue;
+          }
+          if (mapped) {
+            await consumeSignal({ type: mapped, call_id: callId,
+              from: sig.from_user_id,
+              data: recOf(sig.payload).data || recOf(sig.payload) });
+          }
+        }
+        const { data: stateData } = await api.get(
+          `/voice/calls/${encId(callId)}`);
+        const state = recOf(stateData).call?.state;
+        if (state === "rejected"
+            || (["cancelled", "ended", "failed", "missed"].includes(state)
+              && role === "receiver")) {
+          closeLocal(false);
+        }
+      } catch (_) { /* next tick retries */ }
+      polling = false;
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [visible, callId, consumeSignal, closeLocal, role, to]);
+
   useEffect(() => {
     if (!visible || !callId || isIncomingPending || startedCallIdRef.current === callId) return undefined;
     startedCallIdRef.current = callId;

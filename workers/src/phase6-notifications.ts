@@ -156,6 +156,14 @@ export const BUILTIN_TEMPLATES: Record<string, Record<string, [string, string]>>
   rental_update: { ar: ['تحديث على طلب الإيجار', 'تغيّرت حالة طلب الإيجار — افتحه لمعرفة التفاصيل'], en: ['Rental request update', 'The rental request status changed — open it for details'], ur: ['کرائے کی درخواست میں تبدیلی', 'کرائے کی درخواست کی حالت بدل گئی — تفصیلات کے لیے کھولیں'], hi: ['किराया अनुरोध अपडेट', 'किराया अनुरोध की स्थिति बदली — विवरण के लिए खोलें'], bn: ['ভাড়ার অনুরোধে পরিবর্তন', 'ভাড়ার অনুরোধের অবস্থা বদলেছে — বিবরণের জন্য খুলুন'], fr: ['Mise à jour de la demande de location', 'Le statut de la demande de location a changé — ouvrez-la pour les détails'] },
   reservation_update: { ar: ['تحديث على الحجز', 'تغيّرت حالة حجز الإعلان — افتحه لمعرفة التفاصيل'], en: ['Reservation update', 'The listing reservation status changed — open it for details'], ur: ['ریزرویشن میں تبدیلی', 'اشتہار کی ریزرویشن کی حالت بدل گئی — تفصیلات کے لیے کھولیں'], hi: ['आरक्षण अपडेट', 'विज्ञापन आरक्षण की स्थिति बदली — विवरण के लिए खोलें'], bn: ['সংরক্ষণে পরিবর্তন', 'বিজ্ঞাপন সংরক্ষণের অবস্থা বদলেছে — বিবরণের জন্য খুলুন'], fr: ['Mise à jour de la réservation', 'Le statut de la réservation de l’annonce a changé — ouvrez-la pour les détails'] },
   auction_outbid: { ar: ['تم تجاوز مزايدتك', 'زايد شخص آخر بسعر أعلى منك — افتح الإعلان إذا أردت المزايدة مجددًا'], en: ['You were outbid', 'Someone bid higher than you — open the listing if you want to bid again'], ur: ['آپ کی بولی سے آگے نکل گئے', 'کسی نے آپ سے زیادہ بولی لگائی — دوبارہ بولی کے لیے اشتہار کھولیں'], hi: ['आपकी बोली पीछे रह गई', 'किसी ने आपसे ऊंची बोली लगाई — फिर बोली के लिए विज्ञापन खोलें'], bn: ['আপনার বিড ছাড়িয়ে গেছে', 'কেউ আপনার চেয়ে বেশি বিড করেছেন — আবার বিড করতে বিজ্ঞাপন খুলুন'], fr: ['Vous avez été surenchéri', 'Quelqu’un a enchéri plus haut que vous — ouvrez l’annonce pour enchérir à nouveau'] },
+  // i18n-data: 6-lang auction-end templates (winner/seller/buy-now).
+  auction_won: { ar: ['فزت بالمزاد', 'انتهى المزاد وأنت صاحب أعلى مزايدة — تواصل مع البائع مباشرة لإتمام الصفقة'], en: ['You won the auction', 'The auction ended with your bid highest — contact the seller directly to complete the deal'], ur: ['آپ نیلامی جیت گئے', 'نیلامی ختم ہو گئی اور آپ کی بولی سب سے زیادہ ہے — سودا مکمل کرنے کے لیے بیچنے والے سے براہ راست رابطہ کریں'], hi: ['आप नीलामी जीत गए', 'नीलामी समाप्त हुई और आपकी बोली सबसे ऊंची है — सौदा पूरा करने के लिए विक्रेता से सीधे संपर्क करें'], bn: ['আপনি নিলাম জিতেছেন', 'নিলাম শেষ হয়েছে এবং আপনার বিড সর্বোচ্চ — চুক্তি সম্পন্ন করতে বিক্রেতার সাথে সরাসরি যোগাযোগ করুন'], fr: ['Vous avez gagné l’enchère', 'L’enchère est terminée avec votre offre la plus haute — contactez directement le vendeur pour conclure'] },
+  auction_ended: { ar: ['انتهى مزاد إعلانك', 'انتهت مدة مزاد إعلانك — افتح الإعلان لمراجعة أعلى مزايدة والتواصل مع صاحبها مباشرة'], en: ['Your auction ended', 'Your listing auction has ended — open it to review the highest bid and contact the bidder directly'], ur: ['آپ کی نیلامی ختم ہو گئی', 'آپ کے اشتہار کی نیلامی ختم ہو گئی — سب سے زیادہ بولی دیکھنے اور بولی دہندہ سے براہ راست رابطے کے لیے کھولیں'], hi: ['आपकी नीलामी समाप्त हुई', 'आपके विज्ञापन की नीलामी समाप्त हुई — सबसे ऊंची बोली देखने और बोलीदाता से सीधे संपर्क के लिए खोलें'], bn: ['আপনার নিলাম শেষ হয়েছে', 'আপনার বিজ্ঞাপনের নিলাম শেষ হয়েছে — সর্বোচ্চ বিড দেখতে ও বিডদাতার সাথে সরাসরি যোগাযোগ করতে খুলুন'], fr: ['Votre enchère est terminée', 'L’enchère de votre annonce est terminée — ouvrez-la pour voir la plus haute offre et contacter directement l’enchérisseur'] },
+  auction_sold: { ar: ['تم بيع إعلانك بسعر الشراء الفوري', 'اشترى مشترٍ إعلانك بسعر الشراء الفوري — تواصل معه مباشرة لإتمام الصفقة'], en: ['Your listing sold at buy-now price', 'A buyer took your listing at the buy-now price — contact them directly to complete the deal'], ur: ['آپ کا اشتہار فوری خرید قیمت پر بک گیا', 'خریدار نے آپ کا اشتہار فوری قیمت پر لیا — سودا مکمل کرنے کے لیے براہ راست رابطہ کریں'], hi: ['आपका विज्ञापन खरीद-मूल्य पर बिका', 'एक खरीदार ने आपका विज्ञापन खरीद-मूल्य पर लिया — सौदा पूरा करने के लिए सीधे संपर्क करें'], bn: ['আপনার বিজ্ঞাপন তাৎক্ষণিক দামে বিক্রি হয়েছে', 'একজন ক্রেতা তাৎক্ষণিক দামে আপনার বিজ্ঞাপন নিয়েছেন — চুক্তি সম্পন্ন করতে সরাসরি যোগাযোগ করুন'], fr: ['Votre annonce vendue au prix d’achat immédiat', 'Un acheteur a pris votre annonce au prix d’achat immédiat — contactez-le directement pour conclure'] },
+  auction_bid: { ar: ['مزايدة جديدة على إعلانك', 'وصلت مزايدة جديدة على مزاد إعلانك — افتح الإعلان لمتابعة السعر'], en: ['New bid on your listing', 'A new bid landed on your listing auction — open it to follow the price'], ur: ['آپ کے اشتہار پر نئی بولی', 'آپ کی نیلامی پر نئی بولی آئی — قیمت دیکھنے کے لیے کھولیں'], hi: ['आपके विज्ञापन पर नई बोली', 'आपकी नीलामी पर नई बोली आई — मूल्य देखने के लिए खोलें'], bn: ['আপনার বিজ্ঞাপনে নতুন বিড', 'আপনার নিলামে নতুন বিড এসেছে — দাম দেখতে খুলুন'], fr: ['Nouvelle enchère sur votre annonce', 'Une nouvelle enchère est arrivée sur votre annonce — ouvrez-la pour suivre le prix'] },
+  // i18n-data: 6-lang job application templates.
+  job_application: { ar: ['طلب توظيف جديد', 'وصلك طلب توظيف على إعلان الوظيفة — افتحه لمراجعة المتقدم'], en: ['New job application', 'You received an application for your job listing — open it to review the applicant'], ur: ['ملازمت کی نئی درخواست', 'آپ کی ملازمت کے اشتہار پر درخواست موصول ہوئی — امیدوار دیکھنے کے لیے کھولیں'], hi: ['नया नौकरी आवेदन', 'आपके नौकरी विज्ञापन पर आवेदन मिला — आवेदक देखने के लिए खोलें'], bn: ['নতুন চাকরির আবেদন', 'আপনার চাকরির বিজ্ঞাপনে আবেদন এসেছে — আবেদনকারী দেখতে খুলুন'], fr: ['Nouvelle candidature', 'Vous avez reçu une candidature pour votre offre — ouvrez-la pour voir le candidat'] },
+  job_application_update: { ar: ['تحديث على طلب التوظيف', 'تغيّرت حالة طلب التوظيف الذي قدمته — افتح طلباتك لمعرفة التفاصيل'], en: ['Job application update', 'The status of your job application changed — open your applications for details'], ur: ['ملازمت درخواست میں تبدیلی', 'آپ کی درخواست کی حالت بدل گئی — تفصیلات کے لیے اپنی درخواستیں کھولیں'], hi: ['नौकरी आवेदन अपडेट', 'आपके आवेदन की स्थिति बदली — विवरण के लिए अपने आवेदन खोलें'], bn: ['চাকরির আবেদনে পরিবর্তন', 'আপনার আবেদনের অবস্থা বদলেছে — বিবরণের জন্য আপনার আবেদন খুলুন'], fr: ['Mise à jour de candidature', 'Le statut de votre candidature a changé — ouvrez vos candidatures pour les détails'] },
   test: { ar: ['إشعار تجريبي', 'هذا إشعار تجريبي للتأكد أن الإشعارات تصلك'], en: ['Test notification', 'This is a test notification to confirm notifications reach you'], ur: ['آزمائشی نوٹیفکیشن', 'یہ آزمائشی نوٹیفکیشن ہے تاکہ تصدیق ہو کہ نوٹیفکیشن آپ تک پہنچتے ہیں'], hi: ['परीक्षण सूचना', 'यह परीक्षण सूचना है ताकि पुष्टि हो कि सूचनाएं आप तक पहुंचती हैं'], bn: ['পরীক্ষামূলক বিজ্ঞপ্তি', 'এটি পরীক্ষামূলক বিজ্ঞপ্তি যাতে নিশ্চিত হয় বিজ্ঞপ্তি আপনার কাছে পৌঁছায়'], fr: ['Notification de test', 'Ceci est une notification de test pour confirmer leur réception'] },
   // i18n-data: 6-lang admin-decision templates ({title} always
   // passed by the phase5-admin hook; reason lives on my-listings).
@@ -753,6 +761,114 @@ export async function sweepListingExpiryNotifications(
       } else if (result?.status === 'duplicate') counts.duplicates += 1;
       else counts.skipped += 1;
     }
+  }
+  return counts;
+}
+
+
+// Ringing-call + ended-auction cron sweeps. Before these, missed_call
+// and auction end were LAZY only: the notification appeared when
+// someone later touched the call/auction row, so a callee whose app
+// stayed closed (the exact missed-call case) and an auction winner
+// who never reopened the listing were never notified. Bounded per
+// invocation; the state flip is guarded (changes===1) and notifyUser
+// dedupe_keys make racing lazy sweeps idempotent.
+export const CALL_RING_TIMEOUT_MS = 45_000;
+export async function sweepMissedCalls(
+  env: Env, db: D1Database, now: number = Date.now(),
+): Promise<{ missed: number; notified: number }> {
+  const counts = { missed: 0, notified: 0 };
+  if (!validDb(db) || !Number.isSafeInteger(now) || now <= 0) return counts;
+  let rows: Row[] = [];
+  try {
+    const res: unknown = await db.prepare(
+      "SELECT * FROM calls WHERE state = 'ringing' AND created_at <= ? " +
+      'ORDER BY created_at ASC LIMIT 100',
+    ).bind(now - CALL_RING_TIMEOUT_MS).all<Row>();
+    rows = isPlainObject(res) && Array.isArray(res.results)
+      ? res.results.filter(isPlainObject).slice(0, 100) : [];
+  } catch { return counts; }
+  for (const row of rows) {
+    const callId = cleanId(row.id); const calleeId = cleanId(row.callee_id);
+    const callerId = cleanId(row.caller_id);
+    const conversationId = cleanId(row.conversation_id);
+    if (!callId || !calleeId || !callerId || !conversationId
+        || !safeSupported(row.country_code)) continue;
+    try {
+      const flip: unknown = await db.prepare(
+        "UPDATE calls SET state = 'missed', ended_at = ?, " +
+        "end_reason = 'ring_timeout' WHERE id = ? AND state = 'ringing'",
+      ).bind(now, callId).run();
+      if (changesOf(flip) !== 1) continue;
+      counts.missed += 1;
+      const r = await notifyUser(env, db, {
+        userId: calleeId, country: row.country_code as string,
+        kind: 'missed_call', category: 'call',
+        params: { call_id: callId, caller_id: callerId,
+          from_user_id: callerId,
+          kind: row.kind === 'video' ? 'video' : 'audio' },
+        deepLink: `/chat/${conversationId}`,
+        dedupeKey: `call:${callId}:missed`,
+      });
+      if (r.status === 'sent') counts.notified += 1;
+    } catch { /* one bad row never blocks the rest */ }
+  }
+  return counts;
+}
+
+export async function sweepEndedAuctions(
+  env: Env, db: D1Database, now: number = Date.now(),
+): Promise<{ ended: number; notified: number }> {
+  const counts = { ended: 0, notified: 0 };
+  if (!validDb(db) || !Number.isSafeInteger(now) || now <= 0) return counts;
+  let rows: Row[] = [];
+  try {
+    const res: unknown = await db.prepare(
+      "SELECT * FROM auctions WHERE status = 'live' AND ends_at <= ? " +
+      'ORDER BY ends_at ASC LIMIT 100',
+    ).bind(now).all<Row>();
+    rows = isPlainObject(res) && Array.isArray(res.results)
+      ? res.results.filter(isPlainObject).slice(0, 100) : [];
+  } catch { return counts; }
+  for (const row of rows) {
+    const auctionId = cleanId(row.id); const listingId = cleanId(row.listing_id);
+    const sellerId = cleanId(row.seller_id);
+    if (!auctionId || !listingId || !sellerId
+        || !safeSupported(row.country_code)) continue;
+    try {
+      const flip: unknown = await db.prepare(
+        "UPDATE auctions SET status = 'ended', updated_at = ? " +
+        "WHERE id = ? AND status = 'live'",
+      ).bind(now, auctionId).run();
+      if (changesOf(flip) !== 1) continue;
+      counts.ended += 1;
+      const country = row.country_code as string;
+      const winnerId = cleanId(row.current_winner_id);
+      const price = safeInt(row.current_price_minor);
+      const reserve = safeInt(row.reserve_price_minor);
+      const reserveMet = reserve === null
+        || (price !== null && price >= reserve);
+      const seller = await notifyUser(env, db, {
+        userId: sellerId, country, kind: 'auction_ended',
+        category: 'offer',
+        params: { listing_id: listingId, auction_id: auctionId,
+          amount_minor: price ?? 0 },
+        deepLink: `/listing/${listingId}`,
+        dedupeKey: `auction:${auctionId}:ended:seller`,
+      });
+      if (seller.status === 'sent') counts.notified += 1;
+      if (winnerId && winnerId !== sellerId && reserveMet) {
+        const winner = await notifyUser(env, db, {
+          userId: winnerId, country, kind: 'auction_won',
+          category: 'offer',
+          params: { listing_id: listingId, auction_id: auctionId,
+            amount_minor: price ?? 0, from_user_id: sellerId },
+          deepLink: `/listing/${listingId}`,
+          dedupeKey: `auction:${auctionId}:ended:winner`,
+        });
+        if (winner.status === 'sent') counts.notified += 1;
+      }
+    } catch { /* one bad row never blocks the rest */ }
   }
   return counts;
 }
@@ -1454,6 +1570,10 @@ export async function runPhase6Cron(
     }
     // One chunk budget per invocation across all jobs on this DB, then a
     // bounded quiet-deferred push flush.
+    // Missed calls + ended auctions: minute tick makes the missed_call
+    // push land ~1 minute after the 45s ring window, not on next touch.
+    try { await sweepMissedCalls(env, db, now); } catch { /* contained */ }
+    try { await sweepEndedAuctions(env, db, now); } catch { /* contained */ }
     try { await processBroadcastJobs(env, db, now); } catch { /* contained */ }
     try { await flushDeferredPushes(env, db, now); } catch { /* contained */ }
     // Daily digest: enqueue once per country per local day (job dedupe

@@ -6,6 +6,7 @@ import Constants from "expo-constants";
 import api from "./api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { colors } from "./theme";
+import { showIncomingNativeCall } from "./calls/nativeCallSystem";
 
 const PUSH_TOKEN_KEY = "hp_expo_push_token";
 
@@ -299,6 +300,32 @@ function attachListenersOnce() {
     // Fired the moment a notification arrives — let UI badges refresh live.
     Notifications.addNotificationReceivedListener((notif) => {
         _emitReceived(notif);
+        // Incoming-call push while JS is alive (foreground/background):
+        // raise the native CallKit/ConnectionService UI, not just a
+        // banner. A killed app still needs VoIP PushKit (iOS) /
+        // FCM data + full-screen intent (Android) — owner credentials.
+        try {
+            const data = safeField(safeField(safeField(notif, "request"),
+                "content"), "data") || {};
+            if (payloadField(data, "type") === "incoming_call") {
+                const callId = scalarText(payloadField(data, "call_id"), 256);
+                if (callId && !/\s/.test(callId)) {
+                    showIncomingNativeCall({
+                        callId,
+                        callerName: cleanText(scalarText(
+                            payloadField(data, "caller_name"), 128), 128)
+                            || "Shaary",
+                        handle: "Shaary",
+                        payload: {
+                            to: scalarText(payloadField(data, "caller_id"), 256),
+                            convo_id: scalarText(payloadField(data,
+                                "conversation_id"), 256),
+                            call_id: callId,
+                        },
+                    }).catch(() => {});
+                }
+            }
+        } catch (_) { /* banner remains the fallback */ }
     });
     _listenersAttached = true;
     // Cold start — app opened from a notification
@@ -351,6 +378,21 @@ export function registerForNotifications() {
                 lightColor: colors.brandSky,
                 sound: "default",
                 bypassDnd: false,
+                lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+                enableLights: true,
+                enableVibrate: true,
+            });
+            // Backend sends high-priority call pushes on channelId
+            // "shaary_calls"; Android silently drops a notification
+            // whose channel was never created, so a closed-app call
+            // would never ring. MAX importance + public lockscreen.
+            await Notifications.setNotificationChannelAsync("shaary_calls", {
+                name: "Voice calls",
+                importance: Notifications.AndroidImportance.MAX,
+                vibrationPattern: [0, 500, 250, 500],
+                lightColor: colors.brandSky,
+                sound: "default",
+                bypassDnd: true,
                 lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
                 enableLights: true,
                 enableVibrate: true,

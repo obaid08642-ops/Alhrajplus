@@ -192,3 +192,84 @@ export function serializeSocketEvent(event) {
         return null;
     }
 }
+
+// --- Backend call-event translation -------------------------------------
+// The Workers backend emits call_incoming / call_signal / call_state
+// (chat-engine) and accepts signals over REST; the web/mobile call UI
+// speaks the legacy call_invite / call_offer / ... vocabulary. Before
+// this translation neither side understood the other, so no call ever
+// rang or connected through the real backend. Pure + bounded so jest
+// can pin the contract.
+const SIGNAL_TYPE_MAP = {
+    offer: "call_offer", answer: "call_answer", ice: "call_ice",
+    hangup: "call_hangup",
+};
+function cleanCallId(value) {
+    return typeof value === "string" && value.length >= 1
+        && value.length <= 256 && !/[\s\u0000-\u001f\u007f]/.test(value)
+        ? value : "";
+}
+export function translateServerCallEvent(event) {
+    if (!event || typeof event !== "object" || Array.isArray(event)) return null;
+    if (event.type === "call_incoming") {
+        const call = event.call && typeof event.call === "object" ? event.call : {};
+        const callId = cleanCallId(call.id);
+        const from = cleanCallId(call.caller_id);
+        if (!callId || !from) return null;
+        return { type: "call_invite", from, call_id: callId,
+            convo_id: cleanCallId(call.conversation_id),
+            data: { caller_name: "", video: call.kind === "video" } };
+    }
+    if (event.type === "call_signal") {
+        const mapped = SIGNAL_TYPE_MAP[event.signal_type];
+        const callId = cleanCallId(event.call_id);
+        const from = cleanCallId(event.from_user_id);
+        if (!mapped || !callId || !from) return null;
+        const payload = event.payload && typeof event.payload === "object"
+            ? event.payload : {};
+        return { type: mapped, from, call_id: callId,
+            convo_id: cleanCallId(event.conversation_id),
+            data: payload.data && typeof payload.data === "object"
+                ? payload.data : payload };
+    }
+    if (event.type === "call_state") {
+        const call = event.call && typeof event.call === "object" ? event.call : {};
+        const callId = cleanCallId(call.id);
+        if (!callId) return null;
+        const base = { from: cleanCallId(call.caller_id), call_id: callId,
+            convo_id: cleanCallId(call.conversation_id), data: {} };
+        if (call.state === "rejected") return { ...base, type: "call_reject" };
+        if (["cancelled", "ended", "failed", "missed"].includes(call.state)) {
+            return { ...base, type: "call_hangup" };
+        }
+        return null; // accepted/ringing need no legacy event
+    }
+    return null;
+}
+// Legacy outbound call event -> REST descriptor for the Workers API,
+// or null when it must not leave the client (call_invite: the call is
+// created by POST /voice/calls before the UI opens, which is also
+// what rings the callee's closed devices via push).
+export function callSignalRestRequest(event, clientSignalId) {
+    if (!event || typeof event !== "object" || Array.isArray(event)) return null;
+    const callId = cleanCallId(event.call_id);
+    if (!callId) return null;
+    const signalTypes = { call_offer: "offer", call_answer: "answer",
+        call_ice: "ice" };
+    if (signalTypes[event.type]) {
+        if (!cleanCallId(clientSignalId)) return null;
+        const data = event.data && typeof event.data === "object"
+            ? event.data : {};
+        return { method: "post", path: `/voice/calls/${callId}/signal`,
+            body: { type: signalTypes[event.type],
+                client_signal_id: clientSignalId, payload: { data } } };
+    }
+    if (event.type === "call_reject") {
+        return { method: "post", path: `/voice/calls/${callId}/respond`,
+            body: { action: "reject" } };
+    }
+    if (event.type === "call_hangup") {
+        return { method: "post", path: `/voice/calls/${callId}/end`, body: {} };
+    }
+    return null;
+}

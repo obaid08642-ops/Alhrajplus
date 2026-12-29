@@ -98,3 +98,73 @@ export function drainFreshSocketEvents(queue, now = Date.now()) {
   }
   return deduped.reverse().slice(-SOCKET_QUEUE_MAX);
 }
+
+// --- Backend call-event translation (mirror of web chatSocketQueue) ---
+// Workers emits call_incoming / call_signal / call_state and accepts
+// signals over REST; the call UI speaks legacy call_invite /
+// call_offer / ... Before this, neither side understood the other.
+const SIGNAL_TYPE_MAP = {
+  offer: "call_offer", answer: "call_answer", ice: "call_ice",
+  hangup: "call_hangup",
+};
+const cleanCallId = (value) => (
+  typeof value === "string" && value.length >= 1 && value.length <= 256
+    && !/[\s\u0000-\u001f\u007f]/.test(value) ? value : ""
+);
+export function translateServerCallEvent(event) {
+  if (!isRecord(event)) return null;
+  if (event.type === "call_incoming") {
+    const call = isRecord(event.call) ? event.call : {};
+    const callId = cleanCallId(call.id);
+    const from = cleanCallId(call.caller_id);
+    if (!callId || !from) return null;
+    return { type: "call_invite", from, call_id: callId,
+      convo_id: cleanCallId(call.conversation_id),
+      data: { caller_name: "", video: call.kind === "video" } };
+  }
+  if (event.type === "call_signal") {
+    const mapped = SIGNAL_TYPE_MAP[event.signal_type];
+    const callId = cleanCallId(event.call_id);
+    const from = cleanCallId(event.from_user_id);
+    if (!mapped || !callId || !from) return null;
+    const payload = isRecord(event.payload) ? event.payload : {};
+    return { type: mapped, from, call_id: callId,
+      convo_id: cleanCallId(event.conversation_id),
+      data: isRecord(payload.data) ? payload.data : payload };
+  }
+  if (event.type === "call_state") {
+    const call = isRecord(event.call) ? event.call : {};
+    const callId = cleanCallId(call.id);
+    if (!callId) return null;
+    const base = { from: cleanCallId(call.caller_id), call_id: callId,
+      convo_id: cleanCallId(call.conversation_id), data: {} };
+    if (call.state === "rejected") return { ...base, type: "call_reject" };
+    if (["cancelled", "ended", "failed", "missed"].includes(call.state)) {
+      return { ...base, type: "call_hangup" };
+    }
+    return null;
+  }
+  return null;
+}
+export function callSignalRestRequest(event, clientSignalId) {
+  if (!isRecord(event)) return null;
+  const callId = cleanCallId(event.call_id);
+  if (!callId) return null;
+  const signalTypes = { call_offer: "offer", call_answer: "answer",
+    call_ice: "ice" };
+  if (signalTypes[event.type]) {
+    if (!cleanCallId(clientSignalId)) return null;
+    const data = isRecord(event.data) ? event.data : {};
+    return { method: "post", path: `/voice/calls/${callId}/signal`,
+      body: { type: signalTypes[event.type],
+        client_signal_id: clientSignalId, payload: { data } } };
+  }
+  if (event.type === "call_reject") {
+    return { method: "post", path: `/voice/calls/${callId}/respond`,
+      body: { action: "reject" } };
+  }
+  if (event.type === "call_hangup") {
+    return { method: "post", path: `/voice/calls/${callId}/end`, body: {} };
+  }
+  return null;
+}

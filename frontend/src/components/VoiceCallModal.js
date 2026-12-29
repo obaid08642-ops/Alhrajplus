@@ -404,7 +404,27 @@ export default function VoiceCallModal(props) {
         if (startingRef.current || callRef.current) return;
         if (!other.id || !convoId || !user.id) return;
         startingRef.current = true;
-        const callInfo = { call_id: makeCallId(), convo_id: convoId, peer_id: other.id, peer_name: other.name, video };
+        // Create the real backend call first: this is what rings the
+        // callee (WS + closed-device push) and mints the call id all
+        // signals must reference. A locally invented id never rang.
+        let realCallId = "";
+        let realConvoId = convoId;
+        try {
+            const { data } = await api.post("/voice/calls", {
+                receiver_id: other.id,
+                kind: video ? "video" : "audio",
+                client_call_id: makeCallId(),
+            });
+            realCallId = safeId(data?.call?.id);
+            realConvoId = safeId(data?.call?.conversation_id) || convoId;
+        } catch (_) { /* handled below as failed start */ }
+        if (!realCallId) {
+            startingRef.current = false;
+            setError(tr("تعذر بدء المكالمة"));
+            setStatus("failed");
+            return;
+        }
+        const callInfo = { call_id: realCallId, convo_id: realConvoId, peer_id: other.id, peer_name: other.name, video };
         roleRef.current = "caller";
         callRef.current = callInfo;
         setCall(callInfo);
@@ -509,13 +529,52 @@ export default function VoiceCallModal(props) {
                 cleanup(false);
             }
         };
+        // REST signal poll: covers a callee/caller whose socket is
+        // down or who opened from a push notification. WS remains
+        // the fast path; acceptEvent dedupes by call state.
+        let afterSeq = 0;
+        let polling = false;
+        const pollTimer = setInterval(async () => {
+            const activeId = callRef.current?.call_id || "";
+            if (!activeId || polling) return;
+            polling = true;
+            try {
+                const { data } = await api.get(
+                    `/voice/calls/${activeId}/signals`,
+                    { params: { after_seq: afterSeq } });
+                for (const sig of Array.isArray(data?.signals) ? data.signals : []) {
+                    if (Number.isSafeInteger(sig?.seq)) {
+                        afterSeq = Math.max(afterSeq, sig.seq);
+                    }
+                    const typeMap = { offer: "call_offer", answer: "call_answer",
+                        ice: "call_ice", hangup: "call_hangup" };
+                    if (typeMap[sig?.type] && sig.from_user_id !== user.id) {
+                        acceptEvent({ type: typeMap[sig.type],
+                            from: sig.from_user_id, call_id: activeId,
+                            convo_id: convoId,
+                            data: sig.payload?.data ?? sig.payload ?? {} });
+                    }
+                }
+                const { data: stateData } = await api.get(`/voice/calls/${activeId}`);
+                const state = stateData?.call?.state;
+                if (state === "rejected") {
+                    acceptEvent({ type: "call_reject", from: other.id,
+                        call_id: activeId, convo_id: convoId, data: {} });
+                } else if (["cancelled", "ended", "failed", "missed"].includes(state)
+                    && roleRef.current === "receiver") {
+                    acceptEvent({ type: "call_hangup", from: other.id,
+                        call_id: activeId, convo_id: convoId, data: {} });
+                }
+            } catch (_) { /* next tick retries */ }
+            polling = false;
+        }, 1000);
         const offs = ["call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup"]
             .map((type) => {
                 try { return socket.subscribe(type, acceptEvent); }
                 catch (_) { return null; }
             })
             .filter((off) => typeof off === "function");
-        return () => offs.forEach((off) => { try { off(); } catch (_) {} });
+        return () => { clearInterval(pollTimer); offs.forEach((off) => { try { off(); } catch (_) {} }); };
     }, [call?.call_id, call?.video, cleanup, convoId, onActiveChange,
         other.name, socket, user.id]);
 
