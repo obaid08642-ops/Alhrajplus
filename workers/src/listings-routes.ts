@@ -84,6 +84,52 @@ import {
 import { resolveAiProviderKey } from './ai-provider.mjs';
 import { notifyPriceDrop, priceDropPct } from './price-drop-sweep.mjs';
 import { autoApproveDecision } from './auto-approve.mjs';
+import {
+  parseAuctionTerms, type AuctionTerms,
+} from './auction-terms.mjs';
+import {
+  auctionView, sweepAuction, type AuctionRow,
+} from './chat-engine.ts';
+
+/**
+ * Prepared auction-row insert for publish batches (S04): listing and
+ * auction land in ONE D1 batch, so an auction listing can never exist
+ * without its auction row (or vice versa). Status starts scheduled;
+ * sweepAuction activates it when the listing is approved/active.
+ */
+export function auctionInsertStatement(
+  db: D1Database,
+  input: { listingId: string; country: string; sellerId: string;
+    currencyCode: string; terms: AuctionTerms; now: number },
+): D1PreparedStatement {
+  return db.prepare(
+    'INSERT INTO auctions (id, listing_id, country_code, seller_id, ' +
+    'start_price_minor, min_increment_minor, buy_now_price_minor, ' +
+    'reserve_price_minor, currency_code, status, starts_at, ends_at, ' +
+    "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, " +
+    "'scheduled', ?, ?, ?, ?)",
+  ).bind(
+    crypto.randomUUID(), input.listingId, input.country, input.sellerId,
+    input.terms.start_price_minor, input.terms.min_increment_minor,
+    input.terms.buy_now_price_minor, input.terms.reserve_price_minor,
+    input.currencyCode, input.terms.starts_at, input.terms.ends_at,
+    input.now, input.now,
+  );
+}
+
+/** Current auction_state for a listing, or null (detail/publish). */
+export async function auctionStateForListing(
+  db: D1Database, listingId: string, country: string, now: number,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const row = await db.prepare(
+      'SELECT * FROM auctions WHERE listing_id = ? AND country_code = ?',
+    ).bind(listingId, country).first<AuctionRow>();
+    if (!row || row.listing_id !== listingId) return null;
+    const swept = await sweepAuction(db, row, now);
+    return auctionView(swept, now);
+  } catch { return null; }
+}
 
 export interface UserRow {
   id: string;
@@ -1195,8 +1241,17 @@ async function listingDetail(
         : row.id !== idOrSlug && row.slug !== idOrSlug)) {
     return listingNotFound();
   }
+  // Auction state rides the detail payload (S04): panels read
+  // listing.auction_state instead of guessing from custom_fields.
+  const auctionState = await auctionStateForListing(db, row.id, country, now);
+  const auctionArchived = auctionState !== null
+    && ['ended', 'sold', 'cancelled'].includes(
+      auctionState.status as string)
+    && ['sold', 'expired'].includes(row.status);
   const publiclyVisible =
-    row.status === 'active' && (row.expires_at === null || row.expires_at > now) &&
+    ((row.status === 'active'
+      && (row.expires_at === null || row.expires_at > now))
+      || auctionArchived) &&
     row.seller_status === 'active' && (row.seller_deleted_at ?? null) === null;
   let preview = false;
   if (!publiclyVisible) {
@@ -1377,6 +1432,11 @@ async function listingDetail(
       images,
       videos,
       image_count: images.length,
+      ...(auctionState ? {
+        auction_state: auctionState,
+        is_auction: true,
+        listing_format: 'auction',
+      } : {}),
       seller: {
         id: row.seller_id,
         display_name: typeof row.seller_name === 'string'
@@ -3072,6 +3132,15 @@ async function createListing(request: Request, env: Env): Promise<Response> {
     body, isPlainObj(value.attrs) ? value.attrs : {}, {}, false);
   if (identifiers.error) return identifiers.error;
   const now = Date.now();
+  // S04: an auction payload must carry valid terms and lands with
+  // its auction row in the same batch; malformed terms are a 400,
+  // never a silent fixed-price listing.
+  const auctionParsed = parseAuctionTerms(
+    body, identifiers.attrs, now, value.price_minor ?? null);
+  if (auctionParsed && 'error' in auctionParsed) {
+    return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
+  }
+  const auctionTerms = auctionParsed?.terms ?? null;
   const percentileJson = await computePricePercentileJson(actor.db, {
     country, categoryId: value.category_id!, cityId: value.city_id!,
     priceMinor: value.price_minor ?? null,
@@ -3114,7 +3183,7 @@ async function createListing(request: Request, env: Env): Promise<Response> {
     existingFlagsJson: null, riskFields,
   });
   const status = createDecision.status;
-  await actor.db
+  const insertListingStmt = actor.db
     .prepare(
       'INSERT INTO listings (id, country_code, seller_id, category_id, city_id, ' +
         'region_id, district_id, slug, ' +
@@ -3132,8 +3201,10 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       taxonomy.regionId, taxonomy.districtId, slug,
       value.title, value.description ?? '',
       normalizeArabic(value.title!), normalizeArabic(value.description ?? ''),
-      value.price_minor ?? null, countryRow.currency_code,
-      value.price_type ?? 'fixed', value.condition ?? null, status,
+      value.price_minor ?? auctionTerms?.start_price_minor ?? null,
+      countryRow.currency_code,
+      auctionTerms ? 'auction' : (value.price_type ?? 'fixed'),
+      value.condition ?? null, status,
       JSON.stringify(identifiers.attrs), value.lat ?? null, value.lng ?? null,
       value.contact_hidden ?? 0, value.show_phone ?? 1, now, now, now,
       value.client_id ?? null, now, percentileJson,
@@ -3142,8 +3213,13 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       duplicateSignal, riskSignalsJson,
       riskFields.score, riskFields.level, riskFields.reasonsJson,
       riskFields.computedAt, createDecision.flagsJson,
-    )
-    .run()
+    );
+  await (auctionTerms
+    ? actor.db.batch([insertListingStmt, auctionInsertStatement(
+        actor.db, { listingId: id, country, sellerId: actor.user.id,
+          currencyCode: countryRow.currency_code, terms: auctionTerms,
+          now })])
+    : insertListingStmt.run())
     .catch(async (err: unknown) => {
       // Concurrent retry lost the unique race: replay the winner.
       if (!value.client_id || !/unique|constraint/i.test(String((err as Error)?.message ?? err))) throw err;
@@ -3191,6 +3267,11 @@ async function createListing(request: Request, env: Env): Promise<Response> {
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
   return jsonNoStore({ ...publicListing(row),
+    ...(auctionTerms ? {
+      auction_state: await auctionStateForListing(
+        actor.db, id, country, Date.now()),
+      is_auction: true, listing_format: 'auction',
+    } : {}),
     risk_summary: riskSummaryForPublish(
       riskFields, riskSignalsJson) }, 201);
 }

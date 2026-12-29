@@ -27,7 +27,7 @@ import {
     ViewingProposeDialog,
 } from "@/components/listings/TrustBits";
 import {
-    AdjacentDetailBlocks, BundleAction, DealConfirmAction,
+    AdjacentDetailBlocks, AuctionRoomPanel, BundleAction, DealConfirmAction,
     RentalAction, ReserveAction,
 } from "@/components/listings/AdjacentBits";
 import { modeOf as rawModeOf, isReserved as rawIsReserved } from "@/lib/adjacent";

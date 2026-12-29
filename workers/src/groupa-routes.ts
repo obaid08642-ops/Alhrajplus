@@ -32,8 +32,11 @@ import {
   storeListingUrlHashesForPublish,
   storedIdentifiersForPublish,
   requireActor,
+  auctionInsertStatement,
+  auctionStateForListing,
   type Actor,
 } from './listings-routes.ts';
+import { parseAuctionTerms } from './auction-terms.mjs';
 import { publicBaseUrl } from './media.mjs';
 import {
   filterCountryRows,
@@ -1365,6 +1368,21 @@ async function publishDraft(
       'draft_publish_invalid', { errors: ['value_invalid'] }),
       'value_invalid');
   }
+  // S04: auction terms parse once here; the auction row lands in the
+  // same batch as the listing insert/update below. Malformed terms
+  // fail the publish instead of silently downgrading to fixed price.
+  const auctionParsed = parseAuctionTerms(
+    { ...payload, auction: body.auction ?? payload.auction },
+    attrs, now, priceMinor);
+  if (auctionParsed && 'error' in auctionParsed) {
+    return fail(errorJson(422, 'auction_terms_invalid',
+      'auction_terms_invalid'), 'auction_terms_invalid');
+  }
+  const auctionTerms = auctionParsed?.terms ?? null;
+  if (auctionTerms) {
+    attrs.is_auction = true;
+    attrs.listing_format = 'auction';
+  }
   // Taxonomy must belong to this country (composite FK also enforces).
   if (value.category_id) {
     const category = await actor.db.prepare(
@@ -1541,7 +1559,8 @@ async function publishDraft(
       value.price_minor !== undefined ? value.price_minor : existing.price_minor,
       value.price_minor !== undefined ? value.price_minor : existing.price_minor,
       now,
-      value.price_type ?? existing.price_type,
+      auctionTerms ? 'auction'
+        : (value.price_type ?? existing.price_type),
       value.condition !== undefined ? value.condition : existing.condition,
       JSON.stringify({ ...existingAttrs, ...attrs }),
       value.lat !== undefined ? value.lat : existing.lat,
@@ -1565,6 +1584,32 @@ async function publishDraft(
     if (changesOf(updated) === 0) {
       return fail(errorJson(409, 'version_conflict', 'version_conflict'),
         'version_conflict');
+    }
+    if (auctionTerms) {
+      const existingAuction = await actor.db.prepare(
+        'SELECT id, bid_count, status FROM auctions ' +
+        'WHERE listing_id = ? AND country_code = ?',
+      ).bind(existing.id, country).first<{
+        id: string; bid_count: number; status: string }>();
+      if (!existingAuction) {
+        await auctionInsertStatement(actor.db, {
+          listingId: existing.id, country, sellerId: actor.user.id,
+          currencyCode: existing.currency_code, terms: auctionTerms, now,
+        }).run();
+      } else if (existingAuction.bid_count === 0
+          && ['live', 'scheduled'].includes(existingAuction.status)) {
+        await actor.db.prepare(
+          'UPDATE auctions SET start_price_minor = ?, ' +
+          'min_increment_minor = ?, buy_now_price_minor = ?, ' +
+          'reserve_price_minor = ?, starts_at = ?, ends_at = ?, ' +
+          'updated_at = ? WHERE id = ? AND country_code = ? ' +
+          'AND bid_count = 0',
+        ).bind(auctionTerms.start_price_minor,
+          auctionTerms.min_increment_minor,
+          auctionTerms.buy_now_price_minor,
+          auctionTerms.reserve_price_minor, auctionTerms.starts_at,
+          auctionTerms.ends_at, now, existingAuction.id, country).run();
+      }
     }
     // 0043 replace from payload.images (absent keeps set).
     await storeListingUrlHashesForPublish(
@@ -1629,7 +1674,7 @@ async function publishDraft(
     });
     const slugTokens = (tokens as string[]).slice(0, 8).join('-').slice(0, 60);
     const slug = (slugTokens ? `${slugTokens}-` : '') + listingId.slice(0, 8);
-    const insertedListing = await actor.db.prepare(
+    const insertListingStmt = actor.db.prepare(
       'INSERT INTO listings (id, country_code, seller_id, category_id, ' +
       'city_id, region_id, district_id, slug, title, description, ' +
       'title_norm, desc_norm, ' +
@@ -1647,8 +1692,10 @@ async function publishDraft(
       regionId, value.district_id ?? null,
       slug, value.title, value.description ?? '',
       titleNorm, descNorm,
-      value.price_minor ?? null, countryRow.currency_code,
-      value.price_type ?? 'fixed', value.condition ?? null,
+      value.price_minor ?? auctionTerms?.start_price_minor ?? null,
+      countryRow.currency_code,
+      auctionTerms ? 'auction' : (value.price_type ?? 'fixed'),
+      value.condition ?? null,
       JSON.stringify(attrs), value.lat ?? null, value.lng ?? null,
       value.contact_hidden ?? 0, value.show_phone ?? 1, now, now, now,
       now,
@@ -1660,7 +1707,14 @@ async function publishDraft(
       createRiskFields.score, createRiskFields.level,
       createRiskFields.reasonsJson, createRiskFields.computedAt,
       createDecision.flagsJson,
-    ).run();
+    );
+    const insertedListing = auctionTerms
+      ? (await actor.db.batch([insertListingStmt,
+          auctionInsertStatement(actor.db, {
+            listingId, country, sellerId: actor.user.id,
+            currencyCode: countryRow.currency_code,
+            terms: auctionTerms, now })]))[0]
+      : await insertListingStmt.run();
     if (changesOf(insertedListing) === 0) {
       return fail(internalError(), 'listing_insert_failed');
     }
@@ -1688,6 +1742,11 @@ async function publishDraft(
     ok: true, already_published: false, listing_id: listingId,
     listing: isPlainObj(publicView)
       ? { ...publicView,
+          ...(auctionTerms ? {
+            auction_state: await auctionStateForListing(
+              actor.db, listingId, country, Date.now()),
+            is_auction: true, listing_format: 'auction',
+          } : {}),
           risk_summary: riskSummaryForPublish(
             publishRiskFields, publishRiskSignalsJson) }
       : null,

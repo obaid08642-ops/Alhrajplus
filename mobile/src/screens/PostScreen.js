@@ -141,6 +141,38 @@ function snapshotForm(form) {
   return { ...form, custom_fields: cf };
 }
 
+// Auction publish contract: explicit `auction` object in integer minor
+// units (form major values x 100) with the chosen duration resolved to
+// an ends_at epoch-ms. Computed at publish time only — the draft keeps
+// storing the raw form/custom_fields exactly as before.
+const auctionMinorOf = (v) => {
+  const text = typeof v === "number" ? String(v) : textOf(v, 30).trim();
+  if (!/^\d+(\.\d+)?$/.test(text)) return null;
+  const minor = Math.round(Number(text) * 100);
+  return Number.isSafeInteger(minor) && minor > 0 ? minor : null;
+};
+function auctionPublishPayload(form, now = Date.now()) {
+  const cf = recOf(form?.custom_fields);
+  const isAuction = form?.format === "auction" || cf.is_auction
+    || form?.category === "auctions";
+  if (!isAuction) return null;
+  const durationDays = { "1_day": 1, "3_days": 3, "5_days": 5, "7_days": 7 }[
+    textOf(cf.auction_duration, 32)];
+  let endsAt = null;
+  if (cf.auction_duration === "custom_date" || (!durationDays && cf.end_date)) {
+    const end = new Date(textOf(cf.end_date, 64).replace(" ", "T"));
+    if (Number.isFinite(end.getTime())) endsAt = end.getTime();
+  }
+  if (endsAt == null) endsAt = now + (durationDays || 7) * 86400e3;
+  return {
+    start_price_minor: auctionMinorOf(form.price || cf.starting_price || cf.starting_bid),
+    min_increment_minor: auctionMinorOf(cf.min_increment || cf.bid_increment),
+    buy_now_price_minor: auctionMinorOf(cf.buy_now_price),
+    reserve_price_minor: auctionMinorOf(cf.reserve_price),
+    ends_at: endsAt,
+  };
+}
+
 export default function PostScreen({
   navigation,
   route
@@ -1108,8 +1140,10 @@ export default function PostScreen({
       })).catch(() => {});
       const idKind = identifierKindFor(form.category);
       const idValue = identifierValue.trim();
+      const auctionPayload = auctionPublishPayload(form);
       const { data } = await api.post(`/users/me/listing-drafts/${encId(draftId)}/publish`, {
         idempotency_key: publishKeyRef.current,
+        ...(auctionPayload ? { auction: auctionPayload } : {}),
         ...(form.defects_declaration
           ? { defects_declaration: form.defects_declaration } : {}),
         // Publish-time only; explicit null clears on edit.

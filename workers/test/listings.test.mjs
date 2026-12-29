@@ -189,10 +189,12 @@ test('FTS query builder quotes everything (no operator injection)', () => {
   assert.equal(searchFtsQuery('!!!', 'EG'), null);
 });
 
-test('validation rejects auction/price-less/oversized attrs; protected fields unread', () => {
+test('validation accepts auction type (terms checked at route); protected fields unread', () => {
+  // S04: price_type 'auction' is a real publish type now; the route
+  // validates auction terms and creates the auction row atomically.
   assert.equal(validateListingInput({
     title: 'عنوان صالح', category_id: 'c', city_id: 'x', price_type: 'auction', price_minor: 1,
-  }).ok, false);
+  }).ok, true);
   assert.ok(validateListingInput({
     title: 'عنوان صالح', category_id: 'c', city_id: 'x', price_type: 'fixed',
   }).errors.includes('price_required'));

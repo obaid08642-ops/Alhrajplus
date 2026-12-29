@@ -25,21 +25,42 @@ function safePrimitives(raw, maxStr = 1000) { const out = {}; try { if (!isObj(r
 
 function tr(v) { try { const r = rawTr(v); return typeof r === "string" ? safeStr(r, 2000) : v; } catch (_) { return v; } }
 function formatApiError(v) { try { const r = rawFormatApiError(v); return typeof r === "string" ? safeStr(r, 500) : ""; } catch (_) { return ""; } }
-function cleanBid(raw) { try { if (!isObj(raw)) return null; const id = safeId(raw.id); return { id: id || "", amount: safeNum(raw.amount), bidder_name: safeStr(raw.bidder_name, 200), verified: raw.verified === true }; } catch (_) { return null; } }
-function cleanBidList(raw) { const out = [], seen = new Set(); const arr = Array.isArray(raw) ? raw : (isObj(raw) && Array.isArray(raw.items) ? raw.items : []); for (const b of arr.slice(0, 200)) { const c = cleanBid(b); if (c && c.id && !seen.has(c.id)) { seen.add(c.id); out.push(c); } } return out; }
-function cleanAuction(raw) { try { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null;
+// New server contract prices in minor units (*_minor, x100); the UI
+// works in major units. amount (major) wins when present, else
+// amount_minor / 100. Bids carry no bidder_id — only a masked name.
+function minorMajor(v) { const n = safeNum(v, 1e17); return n > 0 ? n / 100 : 0; }
+function endsAtIso(raw, state) { for (const src of [raw, state]) { if (!isObj(src)) continue; const iso = safeDateTime(src.auction_end_at); if (iso) return iso; const ms = typeof src.ends_at === "number" && Number.isFinite(src.ends_at) ? src.ends_at : 0; if (ms > 946684800000 && ms < 4102444800000) return new Date(ms).toISOString(); } return ""; }
+function cleanBid(raw) { try { if (!isObj(raw)) return null; const seq = Math.floor(safeNum(raw.seq, 1e12)); const id = safeId(raw.id) || (seq > 0 ? `seq-${seq}` : ""); return { id, seq: seq || undefined, amount: safeNum(raw.amount) || minorMajor(raw.amount_minor), amount_minor: Math.floor(safeNum(raw.amount_minor, 1e17)) || undefined, bidder_name: safeStr(raw.bidder_name, 200), verified: raw.verified === true, kind: safeStr(raw.kind, 32), created_at: safeDateTime(raw.created_at) || undefined }; } catch (_) { return null; } }
+function cleanBidList(raw) { const out = [], seen = new Set(); const arr = Array.isArray(raw) ? raw : (isObj(raw) && Array.isArray(raw.bids) ? raw.bids : (isObj(raw) && Array.isArray(raw.items) ? raw.items : [])); for (const b of arr.slice(0, 200)) { const c = cleanBid(b); if (c && c.id && !seen.has(c.id)) { seen.add(c.id); out.push(c); } } return out; }
+function cleanAuction(raw) { try { if (!isObj(raw)) return null; const id = safeId(raw.id) || safeId(raw.listing_id); if (!id) return null;
   const cf = isObj(raw.custom_fields) ? raw.custom_fields : {}, am = isObj(raw.auction_meta) ? raw.auction_meta : {};
+  const state = isObj(raw.auction_state) ? raw.auction_state : {};
   const images = []; const seenImg = new Set();
   for (const im of (Array.isArray(raw.images) ? raw.images : []).slice(0, 20)) { const u = safeUrl(im); if (u && !seenImg.has(u)) { seenImg.add(u); images.push(u); } }
-  const inc = safeNum(cf.bid_increment) || safeNum(cf.min_increment) || safeNum(am.min_increment) || safeNum(am.bid_increment) || safeNum(raw.bid_increment) || safeNum(raw.min_increment);
-  return { id, title: safeStr(raw.title, 500), city: safeStr(raw.city, 200), price: safeNum(raw.price),
-    bid_count: Math.floor(safeNum(raw.bid_count, 1e9)), images,
-    top_bid: isObj(raw.top_bid) ? cleanBid(raw.top_bid) : null,
-    auction_end_at: safeDateTime(raw.auction_end_at),
-    custom_fields: { end_time: safeDateTime(cf.end_time), bid_increment: inc || undefined },
+  const bidCount = Math.floor(safeNum(raw.bid_count, 1e9)) || Math.floor(safeNum(state.bid_count, 1e9));
+  const startMajor = minorMajor(raw.start_price_minor) || minorMajor(state.start_price_minor) || safeNum(state.starting_bid) || safeNum(cf.starting_bid);
+  const currentMajor = minorMajor(raw.current_price_minor) || minorMajor(state.current_price_minor) || safeNum(state.current_bid) || safeNum(raw.price);
+  const inc = minorMajor(raw.min_increment_minor) || minorMajor(state.min_increment_minor) || safeNum(state.min_increment) || safeNum(cf.bid_increment) || safeNum(cf.min_increment) || safeNum(am.min_increment) || safeNum(am.bid_increment) || safeNum(raw.bid_increment) || safeNum(raw.min_increment);
+  const buyNowMajor = minorMajor(raw.buy_now_price_minor) || minorMajor(state.buy_now_price_minor) || safeNum(state.buy_now_price);
+  const topBid = (isObj(raw.top_bid) ? cleanBid(raw.top_bid) : null)
+    || (bidCount > 0 && currentMajor > 0 ? { id: "", amount: currentMajor, bidder_name: "", verified: false, kind: "" } : null);
+  const currencyCode = safeStr(raw.currency_code, 10) || safeStr(state.currency_code, 10) || safeStr(raw.currency, 10);
+  const endIso = endsAtIso(raw, state) || safeDateTime(cf.end_time);
+  return { id, listing_id: id, auction_id: safeId(raw.auction_id) || undefined,
+    title: safeStr(raw.title, 500), city: safeStr(raw.city, 200),
+    // price is the starting price (major); current/top rides in top_bid.
+    price: startMajor || currentMajor,
+    current_price_minor: Math.floor(safeNum(raw.current_price_minor, 1e17)) || Math.floor(safeNum(state.current_price_minor, 1e17)) || (currentMajor > 0 ? Math.round(currentMajor * 100) : undefined),
+    start_price_minor: Math.floor(safeNum(raw.start_price_minor, 1e17)) || Math.floor(safeNum(state.start_price_minor, 1e17)) || (startMajor > 0 ? Math.round(startMajor * 100) : undefined),
+    min_increment_minor: Math.floor(safeNum(raw.min_increment_minor, 1e17)) || Math.floor(safeNum(state.min_increment_minor, 1e17)) || (inc > 0 ? Math.round(inc * 100) : undefined),
+    buy_now_price_minor: Math.floor(safeNum(raw.buy_now_price_minor, 1e17)) || Math.floor(safeNum(state.buy_now_price_minor, 1e17)) || (buyNowMajor > 0 ? Math.round(buyNowMajor * 100) : undefined),
+    bid_count: bidCount, images, top_bid: topBid,
+    status: safeStr(raw.status, 32) || safeStr(state.status, 32),
+    auction_end_at: endIso,
+    custom_fields: { end_time: endIso || safeDateTime(cf.end_time), bid_increment: inc || undefined },
     auction_meta: { min_increment: inc || undefined },
     bid_increment: inc || undefined, country_code: safeCountry(raw.country_code),
-    currency: safeStr(raw.currency, 10) };
+    currency: currencyCode, currency_code: currencyCode || undefined };
 } catch (_) { return null; } }
 function cleanAuctionList(raw) { const out = [], seen = new Set(); const arr = Array.isArray(raw) ? raw : (isObj(raw) && Array.isArray(raw.items) ? raw.items : null); if (!arr) return null; for (const it of arr.slice(0, 100)) { const c = cleanAuction(it); if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); } } return out; }
 function safeImage(v, opts) { try { const u = safeUrl(v); return u ? safeUrl(optimizeImage(u, opts)) : ""; } catch (_) { return ""; } }
@@ -225,7 +246,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
     const liveConnected = live.connected === true;
     const liveLastEventAt = safeStr(typeof live.lastEventAt === "string" ? live.lastEventAt : (typeof live.lastEventAt === "number" && Number.isFinite(live.lastEventAt) ? String(live.lastEventAt) : ""), 64);
     // Owner-defined min increment (saved as `custom_fields.bid_increment` in the post form).
-    const minIncrement = safeNum(listing.custom_fields?.bid_increment) || 1;
+    const minIncrement = minorMajor(listing.min_increment_minor) || safeNum(listing.custom_fields?.bid_increment) || 1;
     const currentAmount = safeNum(top?.amount) || listing.price;
     const minRequired = currentAmount + minIncrement;
 
@@ -265,7 +286,12 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
         }
         setErr(""); submittingRef.current = true; setBusy(true);
         try {
-            await api.post(`/auctions/${listing.id}/bid`, { amount: val });
+            // Unique per attempt: a retry after an error is a new
+            // attempt with a fresh id (server dedupes on this id).
+            const clientBidId = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+                ? crypto.randomUUID()
+                : `bid_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+            await api.post(`/auctions/${listing.id}/bid`, { amount_minor: Math.round(val * 100), client_bid_id: clientBidId });
             onPlaced();
         } catch (e) {
             let detail = null; try { detail = e?.response?.data?.detail; } catch (_) { detail = null; }

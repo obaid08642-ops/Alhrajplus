@@ -48,6 +48,50 @@ function itemsOf(data) {
   const direct = rowsOf(data);
   return direct.length || Array.isArray(data) ? direct : rowsOf(field(data, "items"));
 }
+// GET /auctions/{listingId}/bids -> { auction, bids: [...] } (legacy: bare array).
+function bidsOf(data) {
+  if (Array.isArray(data)) return rowsOf(data);
+  const rows = rowsOf(field(data, "bids"));
+  return rows.length ? rows : itemsOf(data);
+}
+function auctionStateOf(data) {
+  const auction = field(data, "auction");
+  if (auction && typeof auction === "object" && !Array.isArray(auction)) return plainCopyOf(auction);
+  const nested = field(data, "auction_state");
+  return nested && typeof nested === "object" && !Array.isArray(nested) ? plainCopyOf(nested) : {};
+}
+// New contract: integer minor units (*_minor = major x 100), major aliases kept.
+function majorOfMinor(v) {
+  const n = typeof v === "number" ? v
+    : (typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN);
+  return Number.isSafeInteger(n) && n >= 0 && n <= 1e14 ? n / 100 : null;
+}
+function majorOf(...vals) {
+  for (const v of vals) {
+    const n = typeof v === "number" || (typeof v === "string" && v.trim()) ? Number(v) : NaN;
+    if (Number.isFinite(n) && n >= 0 && n <= 1e12) return n;
+  }
+  return null;
+}
+let clientBidSeq = 0;
+function clientBidIdOf() {
+  clientBidSeq = (clientBidSeq + 1) % 1e9;
+  return `bid-${Date.now().toString(36)}-${clientBidSeq.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+function listingIdOf(listing) {
+  return idOf(field(listing, "listing_id")) || idOf(field(listing, "id"));
+}
+function endValueOf(listing) {
+  const state = auctionStateOf(listing);
+  const customFields = plainCopyOf(field(listing, "custom_fields"));
+  for (const v of [field(state, "auction_end_at"), field(state, "ends_at"),
+    field(listing, "auction_end_at"), field(listing, "ends_at"),
+    field(customFields, "end_time")]) {
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) return v;
+    if (typeof v === "string" && v.trim()) return v.trim().slice(0, 100);
+  }
+  return "";
+}
 function finiteOf(v, fallback = 0) {
   try {
     const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
@@ -133,7 +177,8 @@ export default function AuctionsScreen(props) {
   // bid sheet automatically. Useful for deep-links from the listing CTA.
   useEffect(() => {
     if (!openBidFor || !items.length) return;
-    const match = items.find(it => idOf(field(it, "id")) === openBidFor);
+    const match = items.find(it => listingIdOf(it) === openBidFor
+      || idOf(field(it, "id")) === openBidFor);
     if (match) setActive(match);
   }, [openBidFor, items]);
   return <ScrollView testID="auctions-screen" style={{
@@ -190,7 +235,7 @@ export default function AuctionsScreen(props) {
     }} /> : loadError ? <View style={styles.empty}><WifiOff size={40} color={safePalette.danger || safeColors.danger} /><Text accessibilityLiveRegion="polite" style={styles.emptyText}>{loadError}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} accessibilityState={{ disabled: loading, busy: loading }} disabled={loading} onPress={load} style={styles.createBtn}><Text style={styles.createBtnText}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : items.length === 0 ? <View style={styles.empty}>
                     <Gavel size={40} color={safeColors.textMuted} />
                     <Text style={styles.emptyText}>{t("لا توجد مزادات نشطة الآن")}</Text>
-                </View> : items.map((l, index) => <AuctionCard key={idOf(field(l, "id")) || `auction-${index}`} listing={l} onBid={() => { if (idOf(field(l, "id"))) setActive(l); }} />)}
+                </View> : items.map((l, index) => <AuctionCard key={listingIdOf(l) || idOf(field(l, "auction_id")) || `auction-${index}`} listing={l} onBid={() => { if (listingIdOf(l)) setActive(l); }} />)}
 
             {active && <BidModal user={user} listing={active} onClose={() => setActive(null)} onPlaced={() => {
       setActive(null);
@@ -206,16 +251,30 @@ function AuctionCard(props) {
   const openRef = useRef(0);
   const bidRef = useRef(0);
   const top = plainCopyOf(field(listing, "top_bid"));
-  const hasTop = !!idOf(field(top, "id")) || finiteOf(field(top, "amount"), 0) > 0;
-  const currentPrice = Math.max(0, finiteOf(field(top, "amount"), 0) || finiteOf(field(listing, "price"), 0));
-  const listingId = idOf(field(listing, "id"));
+  const state = auctionStateOf(listing);
+  const bidCount = Math.max(0, Math.floor(finiteOf(
+    field(listing, "bid_count") ?? field(state, "bid_count"), 0)));
+  const startPrice = majorOfMinor(field(listing, "start_price_minor"))
+    ?? majorOfMinor(field(state, "start_price_minor"))
+    ?? majorOf(field(state, "starting_bid")) ?? 0;
+  const rawCurrent = majorOfMinor(field(listing, "current_price_minor"))
+    ?? majorOfMinor(field(state, "current_price_minor"))
+    ?? majorOf(field(state, "current_bid"),
+      majorOfMinor(field(top, "amount_minor")), field(top, "amount"),
+      field(listing, "price"));
+  // current_price_minor equals the start price before any bid.
+  const hasTop = bidCount > 0 || !!idOf(field(top, "id"))
+    || (rawCurrent != null && startPrice > 0 && rawCurrent > startPrice);
+  const currentPrice = Math.max(0, hasTop && rawCurrent != null ? rawCurrent
+    : startPrice > 0 ? startPrice : rawCurrent ?? 0);
+  const listingId = listingIdOf(listing);
   const rawImages = field(listing, "images");
   const imageUri = thumbOf(Array.isArray(rawImages) ? rawImages[0] : "");
   const title = textOf(field(listing, "title"), 300);
   const city = textOf(field(listing, "city"), 200);
-  const currency = textOf(field(listing, "currency"), 50) || t("ر.س");
-  const bidCount = Math.max(0, Math.floor(finiteOf(field(listing, "bid_count"), 0)));
-  const customFields = plainCopyOf(field(listing, "custom_fields"));
+  const currency = textOf(field(listing, "currency_code"), 50)
+    || textOf(field(state, "currency_code"), 50)
+    || textOf(field(listing, "currency"), 50) || t("ر.س");
   return <View style={[styles.card, shadowCard]}>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={title || t("المزادات الحية")} accessibilityState={{ disabled: !listingId }} disabled={!listingId} onPress={() => { const now = Date.now(); if (now - openRef.current < 600 || !listingId) return; openRef.current = now; navigateOf(nav, "ListingDetail", { id: listingId }); }} activeOpacity={0.9}>
                 <View style={styles.cardImgBox}>
@@ -243,7 +302,7 @@ function AuctionCard(props) {
     }}>
                 <Text style={styles.cardTitle} numberOfLines={1}>{title}</Text>
                 <Text style={styles.cardCity} numberOfLines={1}>{city}</Text>
-                <AuctionCountdown iso={textOf(field(listing, "auction_end_at"), 100) || textOf(field(customFields, "end_time"), 100)} />
+                <AuctionCountdown iso={endValueOf(listing)} />
                 <View style={styles.cardFoot}>
                     <View>
                         <Text style={styles.cardLabel}>{hasTop ? t("أعلى مزايدة") : t("السعر الابتدائي")}</Text>
@@ -258,10 +317,15 @@ function AuctionCard(props) {
         </View>;
 }
 function AuctionCountdown(props) {
-  const iso = textOf(field(props, "iso"), 100).trim();
+  const rawIso = field(props, "iso");
+  // ends_at is epoch ms (number); auction_end_at is ISO (string).
+  const iso = typeof rawIso === "number" && Number.isFinite(rawIso) && rawIso > 0
+    ? rawIso : textOf(rawIso, 100).trim();
   const t = useSafeT();
   const remainingOf = () => {
-    const end = iso ? new Date(iso).getTime() : NaN;
+    const end = typeof iso === "number" ? iso
+      : /^\d{12,}$/.test(iso) ? Number(iso)
+      : iso ? new Date(iso).getTime() : NaN;
     return Number.isFinite(end) ? Math.max(0, Math.min(end - Date.now(), 86400000 * 3650)) : 0;
   };
   const [remaining, setRemaining] = useState(remainingOf);
@@ -288,7 +352,7 @@ function BidModal(props) {
   const onPlacedRaw = field(props, "onPlaced");
   const onClose = () => { try { if (typeof onCloseRaw === "function") onCloseRaw(); } catch (_) {} };
   const onPlaced = () => { try { if (typeof onPlacedRaw === "function") onPlacedRaw(); } catch (_) {} };
-  const listingId = idOf(field(listing, "id"));
+  const listingId = listingIdOf(listing);
   const t = useSafeT();
   const insets = plainCopyOf(safeHookValue(useSafeAreaInsets));
   const nav = safeHookValue(useNavigation);
@@ -297,6 +361,7 @@ function BidModal(props) {
   const closeRef = useRef(0);
   useEffect(() => () => { aliveRef.current = false; }, []);
   const [bids, setBids] = useState([]);
+  const [auctionState, setAuctionState] = useState(() => auctionStateOf(listing));
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -306,28 +371,52 @@ function BidModal(props) {
     const loadBids = () => {
       const mine = ++seq;
       api.get(`/auctions/${encodeURIComponent(listingId)}/bids`).then((response) => {
-        if (alive && mine === seq) setBids(itemsOf(field(response, "data")));
+        if (!alive || mine !== seq) return;
+        const data = field(response, "data");
+        setBids(bidsOf(data));
+        const nextState = auctionStateOf(data);
+        if (Object.keys(nextState).length) setAuctionState(nextState);
       }).catch(() => {});
     };
     loadBids();
     const timer = setInterval(loadBids, 4000);
     return () => { alive = false; clearInterval(timer); };
   }, [listingId]);
-  const top = plainCopyOf(bids[0]);
-  const hasTop = bids.length > 0;
-  // Owner-defined min increment per bid (saved as `custom_fields.bid_increment`).
+  // Highest first: by server sequence when present, else server order.
+  const sortedBids = bids.some((b) => Number.isSafeInteger(field(b, "seq")))
+    ? [...bids].sort((a, b) => finiteOf(field(b, "seq"), -1) - finiteOf(field(a, "seq"), -1))
+    : bids;
+  const top = plainCopyOf(sortedBids[0]);
+  const state = plainCopyOf(auctionState);
+  const bidCount = Math.max(sortedBids.length, Math.max(0, Math.floor(finiteOf(
+    field(state, "bid_count") ?? field(listing, "bid_count"), 0))));
+  const hasTop = bidCount > 0;
+  // Min increment: canonical minor field first, then major aliases,
+  // then the legacy custom_fields/auction_meta locations.
   const customFields = plainCopyOf(field(listing, "custom_fields"));
   const auctionMeta = plainCopyOf(field(listing, "auction_meta"));
-  const rawIncrement = finiteOf(field(customFields, "bid_increment"), 0)
-    || finiteOf(field(customFields, "min_increment"), 0)
-    || finiteOf(field(auctionMeta, "min_increment"), 0)
-    || finiteOf(field(auctionMeta, "bid_increment"), 0)
-    || finiteOf(field(listing, "bid_increment"), 0)
-    || finiteOf(field(listing, "min_increment"), 0);
+  const rawIncrement = majorOfMinor(field(state, "min_increment_minor"))
+    ?? majorOfMinor(field(listing, "min_increment_minor"))
+    ?? majorOf(field(state, "min_increment"), field(listing, "min_increment"),
+      field(customFields, "min_increment"), field(customFields, "bid_increment"),
+      field(auctionMeta, "min_increment"), field(auctionMeta, "bid_increment"),
+      field(listing, "bid_increment")) ?? 0;
   const minIncrement = rawIncrement > 0 ? Math.min(rawIncrement, 1000000000) : 1;
-  const currentAmount = Math.max(0, finiteOf(field(top, "amount"), 0) || finiteOf(field(listing, "price"), 0));
+  const startAmount = majorOfMinor(field(state, "start_price_minor"))
+    ?? majorOfMinor(field(listing, "start_price_minor"))
+    ?? majorOf(field(state, "starting_bid")) ?? 0;
+  const rawCurrent = majorOfMinor(field(state, "current_price_minor"))
+    ?? majorOfMinor(field(listing, "current_price_minor"))
+    ?? majorOf(field(state, "current_bid"),
+      majorOfMinor(field(top, "amount_minor")), field(top, "amount"),
+      field(listing, "price"));
+  // current_price_minor equals the start price before any bid.
+  const currentAmount = Math.max(0, hasTop && rawCurrent != null ? rawCurrent
+    : startAmount > 0 ? startAmount : rawCurrent ?? 0);
   const title = textOf(field(listing, "title"), 300);
-  const currency = textOf(field(listing, "currency"), 50) || t("ر.س");
+  const currency = textOf(field(listing, "currency_code"), 50)
+    || textOf(field(state, "currency_code"), 50)
+    || textOf(field(listing, "currency"), 50) || t("ر.س");
   const minRequired = currentAmount + minIncrement;
   const submit = async () => {
     if (busyRef.current) return; // double-tap submit guard
@@ -337,15 +426,21 @@ function BidModal(props) {
       navigateOf(nav, "Login");
       return;
     }
-    const val = finiteOf(textOf(amount, 30).trim(), NaN);
-    if (!Number.isFinite(val) || val < minRequired || val > 1000000000000) {
+    const amountText = textOf(amount, 30).trim();
+    const val = /^\d+(\.\d+)?$/.test(amountText) ? Number(amountText) : NaN;
+    const amountMinor = Number.isFinite(val) ? Math.round(val * 100) : NaN;
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0
+      || val > 1000000000000 || amountMinor < Math.round(minRequired * 100)) {
       Alert.alert(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${numberTextOf(minRequired)} (${t("زيادة لا تقل عن")} ${numberTextOf(minIncrement)})`);
       return;
     }
     busyRef.current = true;
     if (aliveRef.current) setBusy(true);
     try {
-      await api.post(`/auctions/${encodeURIComponent(listingId)}/bid`, { amount: val });
+      await api.post(`/auctions/${encodeURIComponent(listingId)}/bid`, {
+        amount_minor: amountMinor,
+        client_bid_id: clientBidIdOf(),
+      });
       onPlaced();
     } catch (e) {
       Alert.alert(t("تنبيه"), errorTextOf(e, t("تعذر إيداع المزايدة")));
@@ -375,7 +470,7 @@ function BidModal(props) {
           padding: 14,
           gap: 12
         }}>
-                        <AuctionCountdown iso={textOf(field(listing, "auction_end_at"), 100) || textOf(field(customFields, "end_time"), 100)} />
+                        <AuctionCountdown iso={endValueOf({ ...listing, auction_state: state })} />
                     <View style={styles.topBidBox}>
                             <View>
                                 <Text style={styles.cardLabel}>{hasTop ? t("أعلى مزايدة") : t("السعر الابتدائي")}</Text>
@@ -385,7 +480,7 @@ function BidModal(props) {
               alignItems: "flex-end"
             }}>
                                 <Text style={styles.cardLabel}>{t("عدد المزايدات")}</Text>
-                                <Text style={styles.modalBidsCount}>{numberTextOf(bids.length)}</Text>
+                                <Text style={styles.modalBidsCount}>{numberTextOf(bidCount)}</Text>
                             </View>
                         </View>
                         <Text style={styles.label}>{t("مبلغ المزايدة")} <Text style={styles.muted}>({t("الحد الأدنى")}: {numberTextOf(minRequired)})</Text></Text>
@@ -395,21 +490,21 @@ function BidModal(props) {
           }]}>
                             {busy ? <ActivityIndicator color="#fff" /> : <><Gavel size={14} color="#fff" /><Text style={styles.submitBtnText}>{t("أكد المزايدة")}</Text></>}
                         </TouchableOpacity>
-                        {bids.length > 0 && <View style={{
+                        {sortedBids.length > 0 && <View style={{
             marginTop: 6
           }}>
                                 <Text style={styles.label}>{t("تاريخ المزايدات")}</Text>
-                                <FlatList data={bids} keyExtractor={(b, index) => idOf(field(b, "id")) || `bid-${index}`} style={{
+                                <FlatList data={sortedBids} keyExtractor={(b, index) => idOf(field(b, "id")) || (Number.isSafeInteger(field(b, "seq")) ? `seq-${field(b, "seq")}` : `bid-${index}`)} style={{
               maxHeight: 180,
               marginTop: 6
             }} renderItem={({
               item,
               index
             }) => <View style={[styles.bidRow, index === 0 && styles.bidRowTop]}>
-                                            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={styles.bidName}>{textOf(field(plainCopyOf(item), "bidder_name"), 200)}</Text>{!!field(plainCopyOf(item), "verified") && <BadgeCheck size={14} color={safeColors.primary} />}{index === 0 && <Text style={{
+                                            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={styles.bidName}>{textOf(field(plainCopyOf(item), "bidder_name"), 200) || t("مستخدم")}</Text>{!!field(plainCopyOf(item), "verified") && <BadgeCheck size={14} color={safeColors.primary} />}{index === 0 && <Text style={{
                   color: safeColors.primary, fontWeight: "800"
                 }}>{t("(الأعلى)")}</Text>}</View>
-                                            <Text style={styles.bidAmount}>{numberTextOf(field(plainCopyOf(item), "amount"))}</Text>
+                                            <Text style={styles.bidAmount}>{numberTextOf(majorOfMinor(field(plainCopyOf(item), "amount_minor")) ?? field(plainCopyOf(item), "amount"))}</Text>
                                         </View>} />
                             </View>}
                     </View>
