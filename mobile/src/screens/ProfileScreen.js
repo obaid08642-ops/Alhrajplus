@@ -350,6 +350,7 @@ export default function ProfileScreen() {
 
             {/* Menu list */}
             <View style={[s.menuCard, shadowCard]}>
+                <MenuRow icon={Sparkles} label={t("العملات المكتسبة والدعوات")} onPress={() => go("Coins")} testID="menu-coins" />
                 <MenuRow icon={LayoutDashboard} label={t("لوحة البائع")} onPress={() => go("SellerDashboard")} testID="menu-seller-dashboard" />
                 <MenuRow icon={Flag} label={t("بلاغاتي")} onPress={() => go("MyReports")} testID="menu-my-reports" />
                 <MenuRow icon={CalendarClock} label={t("مواعيد المعاينة")} onPress={() => go("Viewings")} testID="menu-viewings" />

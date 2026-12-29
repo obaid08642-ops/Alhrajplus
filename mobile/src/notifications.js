@@ -249,6 +249,7 @@ export function routeFromUrl(rawUrl) {
     // cold-start tap never depends on the linking fallback.
     const explicitRoutes = [
         ["/my-listings", "MyListings"], ["/profile", "Main", { screen: "ProfileTab" }],
+        ["/coins", "Coins"], ["/referral", "Coins"], ["/wallet", "Coins"],
         ["/adjacent", "Adjacent"], ["/trust", "Trust"],
         ["/favorites", "Favorites"],
         ["/price-alerts", "PriceAlerts"], ["/seller-dashboard", "SellerDashboard"],

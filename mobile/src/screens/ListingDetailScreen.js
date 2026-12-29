@@ -9,6 +9,8 @@ import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import { checkFavorite, setFavoriteCached } from "../listingFlags";
+import { featuredState, fill as coinsFill } from "../earnedCoins";
+import EarnedCoinsUpgradeModal from "../components/EarnedCoinsUpgradeModal";
 import { thumbUrl } from "../imageUrl";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard, { relativeTime } from "../components/ListingCard";
@@ -126,7 +128,7 @@ const goNav = (navigation, route, params) => { // route whitelist + double-tap n
   try { navigation?.navigate?.(route, params); } catch {}
 };
 
-const NAV_ROUTES = ["Main", "Login", "Chat", "Post", "StaticPage", "SellerProfile", "Viewings"];
+const NAV_ROUTES = ["Main", "Login", "Chat", "Post", "StaticPage", "SellerProfile", "Viewings", "Coins"];
 const safeRadius = { sm: 6, md: 10, lg: 14, xl: 20, full: 999, ...recOf(recOf(theme).radius) };
 
 export default function ListingDetailScreen({
@@ -155,6 +157,7 @@ export default function ListingDetailScreen({
   useFocusEffect(_hideTabBarOnFocus);
 
   const [listing, setListing] = useState(null);
+  const [showUpgrade, setShowUpgrade] = useState(false);
   const [similar, setSimilar] = useState([]);
   const [neighbors, setNeighbors] = useState(null);
   const [badge, setBadge] = useState(null);
@@ -700,6 +703,9 @@ export default function ListingDetailScreen({
           color: palette.secondary
         }]}>{t("تم البيع")}</Text>
                     </TouchableOpacity>}
+                    {listing.status === "active" && <TouchableOpacity onPress={() => setShowUpgrade(true)} style={[styles.smallBtn, { backgroundColor: "#F59E0B" }]} testID="owner-upgrade-btn" accessibilityRole="button" accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")}>
+                        <Text style={styles.smallBtnText}>{featuredState(listing).featured ? t("إعلان مميز بالعملات المكتسبة") : t("ترقية الإعلان بالعملات المكتسبة")}</Text>
+                    </TouchableOpacity>}
                     <TouchableOpacity onPress={() => {
         Alert.alert(t("تأكيد الحذف"), t("هل تريد حذف هذا الإعلان نهائياً؟"), [{
           text: t("إلغاء"),
@@ -745,6 +751,10 @@ export default function ListingDetailScreen({
                         <MapPin size={13} color={palette.textMuted} />
                         <Text style={styles.metaText}>{[place, publishedRel].filter(Boolean).join(" · ")}</Text>
                     </View>}
+                {featuredState(listing).featured && <View testID="listing-featured-badge" style={{ alignSelf: "flex-start", backgroundColor: "rgba(245,158,11,0.18)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginBottom: 8 }}><Text style={{ color: "#B45309", fontSize: 11, fontWeight: "900" }}>{featuredState(listing).until ? coinsFill(t("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleString() }) : t("إعلان مميز بالعملات المكتسبة")}</Text></View>}
+                <EarnedCoinsUpgradeModal listing={listing} visible={showUpgrade} onClose={() => setShowUpgrade(false)}
+                    onOpenCoins={() => { setShowUpgrade(false); goNav(navigation, "Coins"); }}
+                    onDone={(result) => setListing((cur) => cur ? { ...cur, is_featured: true, featured_until: result.featuredUntil || cur.featured_until } : cur)} />
                 <View style={styles.priceRow}>
                     <PriceDisplay listing={listing} size="detail" />
                     <PriceDropLabelMobile listing={listing} />

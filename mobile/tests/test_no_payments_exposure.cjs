@@ -1,10 +1,9 @@
-// S06 guard: Shaary mobile has NO payment economy surfaces.
-// No wallet/coins/boost/showcase/stake/wager/affiliate/paid-banner/
-// payment-CTA screen, route, deep link, notification target, card,
-// menu row or copy may reappear in mobile source, i18n dictionaries,
-// Maestro flows or store listing. Listing prices/currencies and
-// "payment stays off-platform" safety copy are not payment surfaces
-// and stay allowed.
+// S06 guard (owner amendment): Shaary mobile has NO payment surfaces —
+// no wallet, coin purchase/top-up, showcase/stake/wager/affiliate/
+// missions/paid-banner/payment-CTA. Coins exist ONLY as referral-earned
+// rewards (CoinsScreen, EarnedCoinsUpgradeModal, /coins + /referral
+// APIs) spent on upgrading the owner's own listing. Legacy /wallet
+// notification links heal to the Coins screen.
 const fs = require("fs");
 const path = require("path");
 
@@ -27,38 +26,65 @@ const files = [
   ...walk(path.join(ROOT, ".maestro")).filter((f) => /\.(yaml|md)$/.test(f)),
 ];
 
+// Payment surfaces banned everywhere (i18n dictionaries excluded from
+// the Arabic-copy patterns: negated "no wallet" copy is required).
 const BANNED = [
-  /\bwallet\b/i, /\bcoins?\b/i, /كوينز/, /محفظة|محفظتي|محفظتك/,
-  /\bboost(?:ed|ing)?\b/i, /is_boosted/, /ترويج|مُروَّج|رَوِّج/,
   /\bshowcase\b/i, /\bstake\b/i, /\bwager\b/i, /رهان/,
   /\baffiliate\b/i, /Allianceid/, /skyscanner/i, /trip\.com/i,
-  /\btopup\b/i, /top-up/i, /\bcheckout\b/i, /paywall/i,
-  /\/coins\//, /\/economy\//, /\/missions\b/, /\/referral\//,
-  /referral_code/, /profile-coins/, /owner-boost/, /register-referral/,
-  /سياسة الاسترداد ونقاط/, /لوحة صدارة الإحالات/, /برنامج الإحالة/,
-  /حجز الطيران/, /"Flights"/, /"Wallet"/, /"Refunds"/,
-  /shaary:\/\/(wallet|flights|referral)/,
+  /\btopup\b/i, /top-up/i, /paywall/i,
+  /\/coins\/(purchase|topup|buy)\b/, /\/missions\b/,
+  /حجز الطيران/, /"Flights"/, /"Wallet"/,
+  /shaary:\/\/(wallet|flights)/,
+  /WalletScreen/, /FlightsScreen/, /featureBoost/, /coinsEconomy/,
 ];
-// Permission APIs contain the substring "coins" (permissiONs) — not a surface.
-const ALLOW = /PermissionsAsync|useCameraPermissions|additionalPermissions|local checkout/;
+// Coins/referral API names may only live in the earned-coins surfaces
+// (plus notification/deep-link healers and the register invite flow).
+const EARNED_COINS_FILES = new Set([
+  "src/earnedCoins.js",
+  "src/screens/CoinsScreen.js",
+  "src/components/EarnedCoinsUpgradeModal.js",
+  "src/screens/AuthScreens.js",
+  "src/notifications.js",
+  "src/deepLink.js",
+  "App.js",
+]);
+const COINS_ONLY = [/\/coins\//, /\/referral\//, /\/economy\//];
 
 let failed = 0;
 for (const file of files) {
   const rel = path.relative(ROOT, file);
+  const isDict = rel.startsWith(path.join("src", "i18n"));
   const lines = fs.readFileSync(file, "utf8").split("\n");
   lines.forEach((line, i) => {
-    if (ALLOW.test(line)) return;
+    // Negated safety copy ("no buying, no top-up, no cash wallet") is
+    // the required earned-only disclosure, not a payment surface.
+    if (/no (buying|buy|purchase|top-up|cash wallet)/i.test(line)) return;
     for (const re of BANNED) {
       if (re.test(line)) {
         console.error(`FAIL ${rel}:${i + 1} matches ${re}: ${line.trim().slice(0, 160)}`);
         failed++;
-        break;
+        return;
       }
+    }
+    if (!isDict && !EARNED_COINS_FILES.has(rel)) {
+      for (const re of COINS_ONLY) {
+        if (re.test(line)) {
+          console.error(`FAIL ${rel}:${i + 1} coins API outside earned-coins surface ${re}: ${line.trim().slice(0, 160)}`);
+          failed++;
+          return;
+        }
+      }
+    }
+    // No purchase/grant call from any earned-coins surface.
+    if (EARNED_COINS_FILES.has(rel)
+        && /api\.(post|put|patch)\([^)]*(purchase|topup|buy|grant|claim)/i.test(line)) {
+      console.error(`FAIL ${rel}:${i + 1} buy/grant call: ${line.trim().slice(0, 160)}`);
+      failed++;
     }
   });
 }
 
-// Deleted surfaces must stay deleted.
+// Deleted payment surfaces stay deleted; earned-coins surfaces exist.
 for (const gone of [
   "src/screens/WalletScreen.js", "src/screens/FlightsScreen.js",
   "src/featureBoost.js", "src/coinsEconomy.js",
@@ -68,6 +94,15 @@ for (const gone of [
     failed++;
   }
 }
+for (const present of [
+  "src/screens/CoinsScreen.js", "src/earnedCoins.js",
+  "src/components/EarnedCoinsUpgradeModal.js",
+]) {
+  if (!fs.existsSync(path.join(ROOT, present))) {
+    console.error(`FAIL earned-coins surface missing: ${present}`);
+    failed++;
+  }
+}
 
 if (failed) process.exit(1);
-console.log(`PASS S06 no-payments exposure guard: ${files.length} mobile files clean`);
+console.log(`PASS S06 no-payments guard (earned-only coins): ${files.length} mobile files clean`);

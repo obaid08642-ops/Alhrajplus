@@ -403,15 +403,15 @@ export function bearerToken(authorizationHeader) {
 const AUTH_GATE_RULES = [
   // Sign-in management + personal data (before public auth endpoints below).
   ['*', /^\/api\/auth\/(me|sessions|mfa|logout|request-account-deletion|phone-verification)\b/, 'personal'],
-  ['*', /^\/api\/(users\/me|favorites|hidden-listings|following|notifications|reports|blocks|watches|price-alerts|push|collections\/mine|seller|deal-confirmations|deal-ratings|deal-receipts|inspections|rental-requests|reservations)\b/, 'personal'],
+  ['*', /^\/api\/(users\/me|favorites|hidden-listings|following|notifications|coins|referral\/me|reports|blocks|watches|price-alerts|push|collections\/mine|seller|deal-confirmations|deal-ratings|deal-receipts|inspections|rental-requests|reservations)\b/, 'personal'],
   ['*', /^\/api\/admin\b/, 'personal'],
   // Publish / manage own listings.
   ['POST', /^\/api\/listings\/?$/, 'publish'],
   ['PUT', /^\/api\/listings\/[^/]+\/?$/, 'publish'],
   ['DELETE', /^\/api\/listings\/[^/]+\/?$/, 'publish'],
-  ['POST', /^\/api\/listings\/[^/]+\/(renew|republish|pause|resume|mark-sold|confirm-availability|possession-challenge|price-drop-schedule|screening-questions|car-timeline|moving-mode|trade-in|follower-offer|offer-to-interested|haggle-rule|deal-confirmation|deal-receipt|applications|quality-score|risk-preview|suggest-price)\b/, 'publish'],
+  ['POST', /^\/api\/listings\/[^/]+\/(renew|republish|pause|resume|mark-sold|boost|confirm-availability|possession-challenge|price-drop-schedule|screening-questions|car-timeline|moving-mode|trade-in|follower-offer|offer-to-interested|haggle-rule|deal-confirmation|deal-receipt|applications|quality-score|risk-preview|suggest-price)\b/, 'publish'],
   ['PUT', /^\/api\/listings\/[^/]+\/(price-drop-schedule|screening-questions|car-timeline|moving-mode|haggle-rule)\b/, 'publish'],
-  ['DELETE', /^\/api\/listings\/[^/]+\/(possession-challenge|price-drop-schedule|moving-mode|haggle-rule)\b/, 'publish'],
+  ['DELETE', /^\/api\/listings\/[^/]+\/(boost|possession-challenge|price-drop-schedule|moving-mode|haggle-rule)\b/, 'publish'],
   ['POST', /^\/api\/listings\/(quality-score|risk-preview|suggest-price)\/?$/, 'publish'],
   ['*', /^\/api\/listings\/me\b/, 'personal'],
   ['POST', /^\/api\/ai\/listing-autofill\b/, 'publish'],
@@ -469,6 +469,8 @@ const PUBLIC_GATE_RULES = [
   ['GET', /^\/api\/sellers\/[^/]+(\/(listings|ratings|response-time|seriousness|follow-status|bundle-preset))?\/?$/, null],
   ['GET', /^\/api\/auctions\/(active|[^/]+\/(state|bids|room))\/?$/, null],
   ['GET', /^\/api\/viewings\/safety-tips\/?$/, null],
+  ['GET', /^\/api\/economy\/config\/?$/, null],
+  ['POST', /^\/api\/referral\/open\/?$/, null],
   ['POST', /^\/api\/(valuation|tools\/finance-calculator)\/?$/, null],
   ['GET', /^\/api\/ai\/(providers\/status|price-badge\/[^/]+)\/?$/, null],
 ];
