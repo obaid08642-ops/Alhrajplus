@@ -96,7 +96,7 @@ export default function MyReportsPage() {
     const [error, setError] = useState("");
 
     useEffect(() => {
-        if (!loading && !user) nav("/login");
+        if (!loading && !user) nav(`/login?returnTo=${encodeURIComponent("/my-reports")}`);
     }, [loading, user, nav]);
 
     const seqRef = useRef(0);

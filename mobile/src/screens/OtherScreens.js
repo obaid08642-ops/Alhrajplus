@@ -33,7 +33,7 @@ function safeIdOf(v) {
   return typeof v === "string" && v.trim() && v.length <= 128 && !/[\s\u0000-\u001f\u007f]/.test(v.trim()) ? v.trim() : null;
 }
 function safeTextOf(v, max = 120) { return typeof v === "string" ? v.slice(0, max) : ""; }
-function goLogin(navigation) { try { navigation?.navigate?.("Login"); } catch (_) {} }
+function goLogin(navigation, returnTo) { try { navigation?.navigate?.("Login", returnTo ? { returnTo } : undefined); } catch (_) {} }
 function LoadingBlock() {
   return <View style={styles.center}><ActivityIndicator color={theme.colors.primary} size="large" /></View>;
 }
@@ -84,7 +84,7 @@ export function FavoritesScreen({ navigation }) {
   }) => <ListingCard listing={item} />, []);
   if (!user) return (<View testID="favorites-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="favorites-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation)} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+    <TouchableOpacity testID="favorites-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "Favorites")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
       <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View>);
@@ -128,7 +128,7 @@ export function WatchlistScreen({ navigation }) {
   };
   if (!user) return (<View testID="watchlist-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="watchlist-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation)} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+    <TouchableOpacity testID="watchlist-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "Watchlist")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
       <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View>);
@@ -246,7 +246,7 @@ export function MyListingsScreen({
         </View>, [toggleBoost, reconfirmDue, load, listingAction, busyId, palette, t]);
   if (!user) return (<View testID="my-listings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="my-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation)} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+    <TouchableOpacity testID="my-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "MyListings")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
       <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View>);

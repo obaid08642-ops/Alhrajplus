@@ -185,6 +185,7 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/164-guest-deeplink-aliases.yaml
   mobile/.maestro/flows/165-guest-auth-fields.yaml
   mobile/.maestro/flows/166-guest-tabbar-search.yaml
+  mobile/.maestro/flows/169-guest-country-deeplink-offers-login.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
   mobile/.maestro/flows/154-country-switch-eg-sa-residue.yaml
   mobile/.maestro/flows/156-guest-reveal-number-gate.yaml

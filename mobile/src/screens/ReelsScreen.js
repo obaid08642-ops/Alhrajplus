@@ -413,7 +413,7 @@ function ReelItem(props) {
 
   const onLike = async () => {
     if (likeRef.current) return; // double-tap favourite race guard
-    if (!user) { navigateOf(nav, "Login"); return; }
+    if (!user) { navigateOf(nav, "Login", { returnTo: "ListingDetail", returnParams: { id: itemId } }); return; }
     if (!itemId) return;
     likeRef.current = true;
     if (aliveItemRef.current) setLikeBusy(true);
@@ -505,7 +505,7 @@ function ReelItem(props) {
                                 const now = Date.now();
                                 if (now - openRef.current < 600) return;
                                 openRef.current = now;
-                                if (!user) { navigateOf(nav, "Login"); return; }
+                                if (!user) { navigateOf(nav, "Login", { returnTo: "ListingDetail", returnParams: { id: itemId } }); return; }
                                 if (!sellerId || !itemId) return;
                                 navigateOf(nav, "Chat", {
                                     to: sellerId,

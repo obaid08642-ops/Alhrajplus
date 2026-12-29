@@ -166,7 +166,7 @@ export default function OffersScreen() {
     } catch (_) {}
   };
   const navOnce = (fn) => { const now = Date.now(); if (now - navRef.current < 800) return; navRef.current = now; fn(); };
-  const guestLogin = () => navOnce(() => navigate("Login"));
+  const guestLogin = () => navOnce(() => navigate("Login", { returnTo: "Offers" }));
   const openListing = (offer) => {
     const clean = cleanOffer(offer);
     if (clean && clean.listing_id !== "") navOnce(() => navigate("ListingDetail", { id: clean.listing_id }));

@@ -126,7 +126,7 @@ export default function WalletPage() {
             <div className="max-w-md mx-auto px-4 py-10 text-center">
                 <Wallet className="w-12 h-12 mx-auto mb-3 text-[var(--text-muted)]" />
                 <p className="font-arabic-body text-[var(--text-muted)] mb-4">{tr("سجّل دخولك لعرض محفظتك")}</p>
-                <Link to="/login" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("تسجيل الدخول")}</Link>
+                <Link to={`/login?returnTo=${encodeURIComponent("/wallet")}`} data-testid="wallet-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("تسجيل الدخول")}</Link>
             </div>
         );
     }

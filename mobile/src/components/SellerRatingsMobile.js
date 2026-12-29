@@ -226,7 +226,7 @@ export default function SellerRatingsMobile(props) {
                 <TouchableOpacity
                     onPress={() => {
                         try { navigation && navigation.navigate
-                            && navigation.navigate("Login"); } catch (_) {}
+                            && navigation.navigate("Login", { returnTo: "ListingDetail", returnParams: { id: listingId } }); } catch (_) {}
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={t("سجل الدخول لكتابة تعليق")}

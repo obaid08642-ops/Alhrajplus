@@ -1,0 +1,32 @@
+appId: com.harajplus.app
+---
+# Guest parity: country-prefixed web paths open real screens in the
+# app (/{cc}/deals was previously unroutable), the country root opens
+# home, and the offers guest gate still lands on Login (now carrying
+# returnTo=Offers so sign-in resumes on Offers). Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: shaary://eg/deals
+- waitForAnimationToEnd
+- takeScreenshot: guest-country-deals-deeplink-169
+- openLink: shaary://eg
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: shaary://offers
+- extendedWaitUntil:
+    visible:
+      id: "offers-guest"
+    timeout: 60000
+- tapOn:
+    id: "offers-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- takeScreenshot: guest-offers-login-return-169

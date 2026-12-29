@@ -271,7 +271,7 @@ export function SellerDashboardScreen(props) {
 
     if (!loading && !user) return (<View testID="seller-dashboard-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: safePalette.bg }}>
       <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="seller-dashboard-guest-login-btn" onPress={() => go("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="seller-dashboard-guest-login-btn" onPress={() => go("Login", { returnTo: "SellerDashboard" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
         <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>);
@@ -556,7 +556,7 @@ export function MyReportsScreen(props) {
 
     if (!loading && !user) return (<View testID="my-reports-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: safePalette.bg }}>
       <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="my-reports-guest-login-btn" onPress={() => go("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="my-reports-guest-login-btn" onPress={() => go("Login", { returnTo: "MyReports" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
         <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>);

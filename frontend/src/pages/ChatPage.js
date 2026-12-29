@@ -1448,7 +1448,7 @@ export default function ChatPage() {
         return (
         <div className="p-10 text-center font-arabic" data-testid="chat-guest">
             <p className="mb-4">{tr("يجب تسجيل الدخول لاستخدام الرسائل")}</p>
-            {gate.requiresAuth && <Link to="/login" onClick={stashPending} data-testid="chat-guest-login-btn" className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-bold">{t("login")}</Link>}
+            {gate.requiresAuth && <Link to={`/login?returnTo=${encodeURIComponent(gate.returnTo && gate.returnTo !== "/login" ? gate.returnTo : "/chat")}`} onClick={stashPending} data-testid="chat-guest-login-btn" className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-bold">{t("login")}</Link>}
         </div>
         );
     }

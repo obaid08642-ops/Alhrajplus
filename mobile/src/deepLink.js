@@ -27,6 +27,28 @@
 // https URL is the canonical web listing page (web fallback).
 export const SUPPORTED_COUNTRIES = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"];
 
+// First path segments the app's linking config (mobile/App.js) owns.
+// A supported {cc} prefix may precede any of them (web canonical
+// /{cc}/deals, /{cc}/post, /{cc}/login, /{cc}/register, ...): the
+// prefix is stripped for React Navigation and carried as the country
+// param, with the same conflict/unsupported rejection as listing
+// links. Before this list only listing|category|city|seller|company
+// survived a country prefix; /eg/deals etc. opened nothing.
+export const DEEP_LINK_SECTIONS = [
+  "listing", "category", "city", "verify-email", "market", "model", "jobs",
+  "seller", "company", "deals", "post", "login", "register",
+  "forgot-password", "reset-password", "search", "map", "wallet",
+  "notifications", "auctions", "flights", "reels", "chat", "chat-thread",
+  "profile", "categories", "guides", "compare", "trust",
+  "trust-transparency", "terms", "privacy", "refunds", "about", "contact",
+  "safety", "favorites", "watchlist", "my-listings", "seller-dashboard",
+  "my-reports", "viewings", "adjacent", "seller-tools", "hidden-listings",
+  "verify-seller", "offers", "buy-requests", "support", "my-cars",
+  "my-applications", "car-report", "market-report", "settings",
+  "price-alerts", "saved-searches", "following", "phone-verification",
+  "referral", "calls", "ai", "page",
+];
+
 const REF_RE = /^[^\s/?#<>"'`:\\]{1,128}$/;
 const refOk = (v) => REF_RE.test(v) && !v.includes("..");
 
@@ -52,7 +74,7 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
 
   let country = null;
   if (segments.length >= 2 && /^[a-z]{2}$/i.test(segments[0]) &&
-      ["listing", "category", "city", "verify-email", "market", "model", "jobs"].includes(segments[1])) {
+      DEEP_LINK_SECTIONS.includes(segments[1])) {
     const cc = segments[0].toUpperCase();
     if (!SUPPORTED_COUNTRIES.includes(cc)) return { ok: false, reason: "country_unsupported" };
     country = cc;
@@ -149,17 +171,27 @@ export function listingDeepLinks(siteUrl, country, slugOrId) {
 }
 
 // Country-prefixed paths for screens parseDeepLink does not own
-// (seller/:id, company/:id — claimed by the Android intent filters):
-// strip the {cc} segment so React Navigation's default matcher sees
-// the bare screen path, and carry the country as a param. Merged
-// from the deleted deepLinkRoutes.js (batch29), extended beyond its
-// listing|category|city set; listing/category/city still go through
-// parseDeepLink above, which rejects country conflicts.
-const CC_SEGMENT = /^(sa|ae|kw|qa|bh|om|eg)\/(seller|company)\//i;
+// (seller/:id, deals, post, login, ...): strip the {cc} segment so
+// React Navigation's default matcher sees the bare screen path, and
+// carry the country as a param. parseDeepLink above still runs first
+// and rejects unsupported/conflicting countries for every section in
+// DEEP_LINK_SECTIONS, so stripping here can never silently open a
+// link under a different country than the one it names.
+const CC_ONLY = /^(sa|ae|kw|qa|bh|om|eg)\/?$/i;
 export function stripCountryPrefix(rawPath) {
   if (typeof rawPath !== "string") return { path: rawPath, country: null };
   const clean = rawPath.replace(/^\/+/, "");
-  const m = clean.match(CC_SEGMENT);
-  if (!m) return { path: clean, country: null };
-  return { path: clean.slice(m[1].length + 1), country: m[1].toUpperCase() };
+  // Country home (/{cc} or /{cc}/): the web canonical country root
+  // opens the app home tab under that country.
+  const only = clean.match(CC_ONLY);
+  if (only) return { path: "", country: only[1].toUpperCase() };
+  const slash = clean.indexOf("/");
+  if (slash <= 0) return { path: clean, country: null };
+  const cc = clean.slice(0, slash).toUpperCase();
+  const rest = clean.slice(slash + 1);
+  const section = rest.split(/[/?#]/)[0].toLowerCase();
+  if (!SUPPORTED_COUNTRIES.includes(cc) || !DEEP_LINK_SECTIONS.includes(section)) {
+    return { path: clean, country: null };
+  }
+  return { path: rest, country: cc };
 }

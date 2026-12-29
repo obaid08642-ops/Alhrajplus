@@ -89,7 +89,7 @@ export default function SellerProfileScreen(props) {
   const cancelText=t("إلغاء");
   const optionsText=t("خيارات");
   const sendText=t("إرسال");
-  const goLogin=()=>safeNav(navigation,"Login");
+  const goLogin=()=>safeNav(navigation,"Login",{ returnTo: "SellerProfile", returnParams: { sellerId } });
   const openRate=()=>{if(!user){goLogin();return;}setShowRate(true);};
   const closeRate=()=>setShowRate(false);
   const onCommentChange=(v)=>setComment(str(v,2000));

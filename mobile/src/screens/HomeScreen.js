@@ -627,7 +627,7 @@ function CTASection(props) {
           const now = Date.now();
           if (now - navRef.current < 600) return; // double-tap nav guard
           navRef.current = now;
-          navigateOf(nav, "Login");
+          navigateOf(nav, "Register");
         }} style={styles.ctaBtn}>
                     <Text style={styles.ctaBtnText}>{t("إنشاء حساب")}</Text>
                 </TouchableOpacity>

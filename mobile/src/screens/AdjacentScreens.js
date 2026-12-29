@@ -481,7 +481,7 @@ export function AdjacentScreen(props) {
                     <View style={s.actionsRow}>
                         <TouchableOpacity testID="adjacent-guest-login-btn"
                             accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")}
-                            onPress={() => navTo("Login")}
+                            onPress={() => navTo("Login", { returnTo: "Adjacent" })}
                             style={s.primaryBtn}>
                             <Text style={s.primaryBtnText}>{t("تسجيل الدخول")}</Text>
                         </TouchableOpacity>

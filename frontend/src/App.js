@@ -24,6 +24,7 @@ const SmartAppBanner = lazy(() => import("@/components/SmartAppBanner"));
 // desktop: neither belongs in the entry chunk. Footer is additionally
 // desktop-gated in Layout so phones never fetch its chunk at all.
 const SiteBanner = lazy(() => import("@/components/SiteBanner"));
+const OfflineBanner = lazy(() => import("@/components/OfflineBanner"));
 const Footer = lazy(() => import("@/components/layout/Footer"));
 // Name onboarding: renders null unless a logged-in user has no display
 // name (email-OTP/social signup), so lazy keeps it off the entry chunk.
@@ -206,6 +207,7 @@ function Layout({ children, hideNav = false }) {
                 className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[100] focus:bg-[var(--primary)] focus:text-[var(--primary-fg)] focus:px-4 focus:py-2 focus:rounded-xl focus:font-bold">
                 {tr("تخطَّ إلى المحتوى")}
             </a>
+            <Suspense fallback={null}><OfflineBanner /></Suspense>
             {!hideNav && (
                 <Suspense fallback={null}><SiteBanner /></Suspense>
             )}

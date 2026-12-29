@@ -105,7 +105,7 @@ export function MyCarsScreen(props) {
     const deleteFileText=t("حذف الملف");
     const createText=t("إنشاء الملف");
     const recordPlaceholder=t("عنوان السجل (مثال: تغيير زيت)");
-    const guestLogin=()=>safeNav(navigation,"Login");
+    const guestLogin=()=>safeNav(navigation,"Login",{ returnTo: "MyCars" });
     const onFormChange=(key,v)=>{if(!["brand","model","year","mileage_km","plate"].includes(key))return;setForm({...form,[key]:str(v,key==="brand"||key==="model"?120:key==="plate"?32:16)});};
     const onRecordTitleChange=(carId,v)=>{const id=idVal(carId);if(id===null)return;setRecordTitle({...recordTitle,[String(id)]:str(v,300)});};
     const onDocExpiryChange=(carId,key,v)=>{const id=idVal(carId);if(id===null||!Object.keys(DOC_LABELS).includes(key))return;setDocExpiry({...docExpiry,[`${id}:${key}`]:str(v,32)});};

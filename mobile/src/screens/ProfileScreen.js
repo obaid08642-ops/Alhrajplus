@@ -208,7 +208,7 @@ export default function ProfileScreen() {
           gap: 10,
           marginTop: 16
         }}>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => go("Login")} style={s.guestPrimaryBtn} testID="profile-guest-login-btn">
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => go("Login", { returnTo: "Main" })} style={s.guestPrimaryBtn} testID="profile-guest-login-btn">
                             <Text style={s.guestPrimaryText}>{t("تسجيل الدخول")}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حساب جديد")} onPress={() => go("Register")} style={s.guestSecondaryBtn} testID="profile-guest-register-btn">
