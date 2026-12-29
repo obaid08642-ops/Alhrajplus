@@ -546,6 +546,94 @@ async function recordDelivery(db: D1Database, nId: string | null, userId: string
   } catch { /* delivery log is best-effort; never fail the notification */ }
 }
 
+// Opt-in email channel (2026-12-29): email/Telegram were login-only,
+// so with APNs/FCM credentials deferred by the owner a closed app had
+// no reachable channel at all. Email is OFF unless the user explicitly
+// sets channels.email=true (prefAllows defaults on, so it must never
+// gate this), only to a verified address, only for decision-grade
+// categories (never chat/call/digest/marketing), capped per day, and
+// every outcome lands in notification_deliveries like push.
+export const EMAIL_NOTIFICATION_CATEGORIES = new Set([
+  'transactional', 'offer', 'system', 'saved_search',
+]);
+export const EMAIL_NOTIFICATION_DAILY_CAP = 10;
+export function emailChannelOptedIn(prefs: Row | null): boolean {
+  if (!prefs) return false;
+  return boolMapFromJson(prefs.channels_json).email === true;
+}
+const EMAIL_FOOTER: Record<string, string> = {
+  ar: 'تصلك هذه الرسالة لأنك فعّلت إشعارات البريد في شاري. يمكنك إيقافها من إعدادات الإشعارات.',
+  en: 'You receive this because you enabled email notifications on Shaary. Turn them off in notification settings.',
+  ur: 'یہ پیغام اس لیے ملا کہ آپ نے شاری پر ای میل اطلاعات فعال کی ہیں۔ اطلاعاتی ترتیبات سے بند کریں۔',
+  hi: 'यह संदेश इसलिए मिला क्योंकि आपने Shaary पर ईमेल सूचनाएँ चालू की हैं। सूचना सेटिंग्स से बंद करें।',
+  bn: 'Shaary-তে ইমেইল বিজ্ঞপ্তি চালু থাকায় এই বার্তা পেয়েছেন। বিজ্ঞপ্তি সেটিংস থেকে বন্ধ করুন।',
+  fr: 'Vous recevez ceci car les notifications par e-mail sont activées sur Shaary. Désactivez-les dans les réglages.',
+};
+async function emailNotifyUser(
+  env: Env, db: D1Database, user: Row, prefs: Row | null,
+  nId: string, country: string, kind: string, category: string,
+  titleKey: string, params: Row,
+  deepLink: string | null, now: number,
+): Promise<void> {
+  const userId = user.id as string;
+  if (!EMAIL_NOTIFICATION_CATEGORIES.has(category)) return;
+  if (!emailChannelOptedIn(prefs)) return;
+  const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+  const verified = typeof user.email_verified_at === 'number'
+    && Number.isFinite(user.email_verified_at) && user.email_verified_at > 0;
+  if (!verified || email.length > 254
+      || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || BAD_CHARS.test(email)) {
+    await recordDelivery(db, nId, userId, country, 'email', 'skipped_pref', 'resend', 'email_unverified');
+    return;
+  }
+  const key = typeof env?.RESEND_API_KEY === 'string' && env.RESEND_API_KEY
+    && !/[\s\u0000-\u001f\u007f]/.test(env.RESEND_API_KEY) ? env.RESEND_API_KEY
+    : typeof env?.EMAIL_API_KEY === 'string' && env.EMAIL_API_KEY
+      && !/[\s\u0000-\u001f\u007f]/.test(env.EMAIL_API_KEY) ? env.EMAIL_API_KEY : '';
+  const from = typeof env?.EMAIL_OTP_FROM === 'string'
+    && !/[\u0000-\u001f\u007f]/.test(env.EMAIL_OTP_FROM) ? env.EMAIL_OTP_FROM : '';
+  if (!key || !from) {
+    await recordDelivery(db, nId, userId, country, 'email', 'unconfigured', 'resend');
+    return;
+  }
+  try {
+    const sent: unknown = await db.prepare(
+      "SELECT COUNT(*) AS n FROM notification_deliveries WHERE user_id = ? AND channel = 'email' AND status = 'sent' AND created_at >= ?",
+    ).bind(userId, now - DAY).first<Row>();
+    if (countLimit(sent) >= EMAIL_NOTIFICATION_DAILY_CAP) {
+      await recordDelivery(db, nId, userId, country, 'email', 'skipped_cap', 'resend');
+      return;
+    }
+  } catch { /* cap read failure must not mail unbounded: fail closed */
+    await recordDelivery(db, nId, userId, country, 'email', 'failed', 'resend', 'cap_read_failed');
+    return;
+  }
+  const locale = prefs && (LOCALES as readonly string[]).includes(prefs.locale as string)
+    ? prefs.locale as string : 'ar';
+  const rendered = renderNotificationText(kind, titleKey, params, locale);
+  const link = deepLink && deepLink.startsWith('/') && !deepLink.startsWith('//')
+    ? `https://www.shaary.net${deepLink}` : null;
+  const text = [rendered.body, link ?? '', EMAIL_FOOTER[locale] ?? EMAIL_FOOTER.ar]
+    .filter(Boolean).join('\n\n');
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        from, to: [email],
+        subject: (rendered.title || 'Shaary').slice(0, 200),
+        text: text.slice(0, 4000),
+      }),
+    });
+    if (res.ok) await recordDelivery(db, nId, userId, country, 'email', 'sent', 'resend');
+    else await recordDelivery(db, nId, userId, country, 'email', 'failed', 'resend', `http_${res.status}`);
+  } catch (e) {
+    await recordDelivery(db, nId, userId, country, 'email', 'failed', 'resend',
+      e instanceof Error ? e.message : 'fetch_failed');
+  }
+}
+
 export interface NotifyInput {
   userId: string; country: string; kind: string; category?: string;
   titleKey?: string; bodyKey?: string; params?: Row; deepLink?: string | null;
@@ -572,7 +660,7 @@ export async function notifyUser(env: Env, db: D1Database, input: NotifyInput): 
     const priority = input.priority === 'high' ? 'high' : 'normal';
     const deepLink = input.deepLink == null ? null : validDeepLink(input.deepLink);
     const now = Date.now();
-    const user: unknown = await db.prepare('SELECT id, country_code, status, deleted_at FROM users WHERE id = ?').bind(userId).first<Row>();
+    const user: unknown = await db.prepare('SELECT id, country_code, status, deleted_at, email, email_verified_at FROM users WHERE id = ?').bind(userId).first<Row>();
     if (!isPlainObject(user) || user.id !== userId || user.deleted_at !== null || user.status !== 'active') {
       return { status: 'skipped_pref', id: null };
     }
@@ -607,6 +695,10 @@ export async function notifyUser(env: Env, db: D1Database, input: NotifyInput): 
           { userId, country, kind, category, titleKey, bodyKey, params, deepLink, dedupeKey, priority });
       } catch { /* push transport is best-effort; inbox already landed */ }
     }
+    try {
+      await emailNotifyUser(env, db, user, prefs, id, country, kind,
+        category, titleKey, params, deepLink, now);
+    } catch { /* email transport is best-effort; inbox already landed */ }
     return { status: 'sent', id };
   } catch {
     return { status: 'skipped_pref', id: null };
@@ -1920,6 +2012,9 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
           ...legacyPushPrefs(categoriesMap),
           categories: categoriesMap,
           channels: prefs ? boolMapFromJson(prefs.channels_json) : {},
+          email_notifications: emailChannelOptedIn(prefs),
+          email_configured: Boolean(env.EMAIL_OTP_FROM
+            && (env.RESEND_API_KEY || env.EMAIL_API_KEY)),
           digest_enabled: prefs ? prefs.digest_enabled !== 0 : true,
           quiet_start: prefs ? quiet(prefs.quiet_start) : null,
           quiet_end: prefs ? quiet(prefs.quiet_end) : null,
@@ -1952,20 +2047,24 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
         if (typeof v !== 'boolean') return bad('preferences_invalid');
         flat[key] = v;
       }
-      const hasFlat = Object.keys(flat).length > 0;
-      const stored = hasFlat ? await getPrefs(db, user.id) : null;
+      // Partial PUTs merge over the stored row: a channels-only update
+      // (the email toggle) must not wipe categories/locale/quiet, and
+      // vice versa. Clearing a key is explicit false, never omission.
+      const stored = await getPrefs(db, user.id);
       const categoriesFinal: Row = {
-        ...(body!.categories === undefined && stored
-          ? boolMapFromJson(stored.categories_json) : categories),
+        ...(stored ? boolMapFromJson(stored.categories_json) : {}),
+        ...categories,
         ...flat,
       };
-      const channelsFinal: Row = body!.channels === undefined && stored
-        ? boolMapFromJson(stored.channels_json) : channels;
+      const channelsFinal: Row = {
+        ...(stored ? boolMapFromJson(stored.channels_json) : {}),
+        ...channels,
+      };
       const storedLocale = stored &&
         (LOCALES as readonly string[]).includes(stored.locale as string)
         ? stored.locale as string : 'ar';
       const locale = body!.locale === undefined
-        ? (hasFlat ? storedLocale : 'ar')
+        ? storedLocale
         : (typeof body!.locale === 'string' &&
           (LOCALES as readonly string[]).includes(body!.locale) ? body!.locale : null);
       if (!locale) return bad('locale_invalid');
@@ -1973,13 +2072,13 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
         v === undefined || v === null ? null : (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23 ? v : 'invalid');
       const storedQuiet = (v: unknown): number | null =>
         typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23 ? v : null;
-      const qs = body!.quiet_start === undefined && hasFlat
+      const qs = body!.quiet_start === undefined
         ? storedQuiet(stored?.quiet_start) : quiet(body!.quiet_start);
-      const qe = body!.quiet_end === undefined && hasFlat
+      const qe = body!.quiet_end === undefined
         ? storedQuiet(stored?.quiet_end) : quiet(body!.quiet_end);
       if (qs === 'invalid' || qe === 'invalid') return bad('quiet_hours_invalid');
       const digest = body!.digest_enabled === undefined
-        ? (hasFlat && stored ? (stored.digest_enabled !== 0 ? 1 : 0) : 1)
+        ? (stored ? (stored.digest_enabled !== 0 ? 1 : 0) : 1)
         : (typeof body!.digest_enabled === 'boolean' ? (body!.digest_enabled ? 1 : 0) : -1);
       if (digest < 0) return bad('preferences_invalid');
       // Mobile device token registration rides preferences (no legacy route).

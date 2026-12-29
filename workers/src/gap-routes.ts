@@ -424,18 +424,27 @@ async function notifSettings(
   if (!isActor(actor)) return actor.error;
   const { db, user, country } = actor;
   const row: unknown = await db.prepare(
-    'SELECT categories_json FROM notification_preferences WHERE user_id = ? AND country_code = ?',
+    'SELECT categories_json, channels_json FROM notification_preferences WHERE user_id = ? AND country_code = ?',
   ).bind(user.id, country).first();
-  let stored: Row = {};
-  if (isRow(row) && typeof row.categories_json === 'string') {
+  const parseMap = (v: unknown): Row => {
+    if (typeof v !== 'string') return {};
     try {
-      const parsed: unknown = JSON.parse(row.categories_json);
-      if (isRow(parsed)) stored = parsed;
-    } catch { stored = {}; }
-  }
+      const parsed: unknown = JSON.parse(v);
+      if (!isRow(parsed)) return {};
+      const out: Row = {};
+      for (const [k, val] of Object.entries(parsed)) {
+        if (/^[a-z0-9_-]{1,50}$/.test(k) && typeof val === 'boolean') out[k] = val;
+      }
+      return out;
+    } catch { return {}; }
+  };
+  const stored: Row = isRow(row) ? parseMap(row.categories_json) : {};
+  const channels: Row = isRow(row) ? parseMap(row.channels_json) : {};
   if (request.method === 'GET') {
     const out: Row = {};
     for (const key of PREF_KEYS) out[key] = stored[key] !== false;
+    // Email channel is opt-in only: default off, unlike category prefs.
+    out.email_notifications = channels.email === true;
     return jsonNoStore(out);
   }
   const body = await readBody(request);
@@ -446,16 +455,32 @@ async function notifSettings(
     if (typeof body[key] !== 'boolean') return err(422, 'invalid_preference');
     update[key] = body[key];
   }
-  if (Object.keys(update).length === 0) return jsonNoStore({ ok: true });
+  let emailUpdate: boolean | undefined;
+  if (body.email_notifications !== undefined && body.email_notifications !== null) {
+    if (typeof body.email_notifications !== 'boolean') {
+      return err(422, 'invalid_preference');
+    }
+    emailUpdate = body.email_notifications;
+  }
+  if (Object.keys(update).length === 0 && emailUpdate === undefined) {
+    return jsonNoStore({ ok: true });
+  }
   const merged = { ...stored, ...update };
+  const mergedChannels = emailUpdate === undefined
+    ? channels : { ...channels, email: emailUpdate };
   await db.prepare(
     'INSERT INTO notification_preferences (user_id, country_code, categories_json, channels_json, digest_enabled, quiet_start, quiet_end, locale, updated_at) ' +
     'VALUES (?,?,?,?,1,NULL,NULL,?,?) ON CONFLICT(user_id) DO UPDATE SET ' +
-    'categories_json = excluded.categories_json, updated_at = excluded.updated_at',
-  ).bind(user.id, country, JSON.stringify(merged), '{}',
+    'categories_json = excluded.categories_json, channels_json = excluded.channels_json, updated_at = excluded.updated_at',
+  ).bind(user.id, country, JSON.stringify(merged),
+    JSON.stringify(mergedChannels),
     typeof user.locale === 'string' && LANGUAGES.includes(user.locale)
       ? user.locale : 'ar', Date.now()).run();
-  return jsonNoStore({ ok: true, prefs: update });
+  return jsonNoStore({
+    ok: true,
+    prefs: emailUpdate === undefined
+      ? update : { ...update, email_notifications: emailUpdate },
+  });
 }
 
 // --- Price alerts + watches --------------------------------------------------
