@@ -12,7 +12,11 @@
 # us.i.posthog.com) and admin iframe ads default to Trip.com --
 # both were missing and would have broken under enforcement.
 # Arbitrary admin-entered iframe ad hosts stay blocked by design.
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://us.i.posthog.com https://us-assets.i.posthog.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: wss:; frame-src 'self' https://www.google.com https://www.trip.com https://trip.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'
+# Live break-test 2026-12-29: Cloudflare Web Analytics injects its
+# beacon script from static.cloudflareinsights.com at the edge (not in
+# the HTML source), so enforcement silently blocked it. Its data POST
+# is already covered by connect-src https:.
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://us.i.posthog.com https://us-assets.i.posthog.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: wss:; frame-src 'self' https://www.google.com https://www.trip.com https://trip.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'
 
 # CRA hashed assets are content-addressed: cache forever (mirrors vercel.json).
 /static/*
