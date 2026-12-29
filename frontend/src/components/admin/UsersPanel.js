@@ -91,6 +91,8 @@ export default function UsersPanel({ country = "ALL" }) {
     const [bulkMsg, setBulkMsg] = useState("");
     const [views, setViews] = useState(() => { try { return sanitizeSavedViews(JSON.parse(localStorage.getItem("hp_admin_user_views") || "[]")); } catch { return []; } });
     const [loading, setLoading] = useState(false);
+    const [deletionQueue, setDeletionQueue] = useState([]);
+    const [eraseMsg, setEraseMsg] = useState("");
     const [activeUserId, setActiveUserId] = useState(null);
 
     const [busyId, setBusyId] = useState("");
@@ -122,7 +124,39 @@ export default function UsersPanel({ country = "ALL" }) {
         catch (_) { /* swallow */ }
         finally { busyRef.current.delete(id); setBusyId(""); }
     };
-    useEffect(() => { reload(); }, [reload]);
+    // Account hard-delete queue (2026-12-29): soft-deleted accounts
+    // awaiting final erasure. The API returns no name/email/phone --
+    // id, country and request age only. Erase is per-account,
+    // confirmed, admin-only server-side, and irreversible; accounts
+    // also erase automatically after the 48h review window.
+    const loadDeletionQueue = useCallback(async () => {
+        try {
+            const { data } = await api.get("/admin/users/deletion-queue");
+            const rows = Array.isArray(data?.items) ? data.items : [];
+            setDeletionQueue(rows.map((r) => isObj(r) && safeId(r.id) ? {
+                id: safeId(r.id), country_code: safeCountry(r.country_code),
+                deleted_at: safeNum(r.deleted_at, 0, 9007199254740991),
+                eligible: r.eligible === true,
+            } : null).filter(Boolean).slice(0, 100));
+        } catch (_) { setDeletionQueue([]); }
+    }, []);
+    const eraseAccount = async (row) => {
+        const id = safeId(row?.id);
+        if (!id || busyRef.current.has(id)) return;
+        let ok = false;
+        try { ok = await confirmDialog(`${tr("طلب حذف الحساب")} — ${id}`); } catch { return; }
+        if (!ok) return;
+        busyRef.current.add(id);
+        setBusyId(id);
+        try {
+            await api.post(`/admin/users/${encodeURIComponent(id)}/erase`,
+                { confirm: true, reason: "admin_finalized_account_deletion" });
+            setEraseMsg(tr("تم الحذف"));
+            await loadDeletionQueue();
+        } catch (_) { setEraseMsg(tr("تعذر إرسال الطلب")); }
+        finally { busyRef.current.delete(id); setBusyId(""); }
+    };
+    useEffect(() => { reload(); loadDeletionQueue(); }, [reload, loadDeletionQueue]);
     const submitSearch = (e) => { e.preventDefault(); reload(); };
     const visible = applyUserSegment(users, segment);
     const counts = segmentCounts(users);
@@ -201,6 +235,24 @@ export default function UsersPanel({ country = "ALL" }) {
                 </div>
             )}
             {bulkMsg && <div role="status" className="text-xs font-arabic-body text-[var(--text-muted)]">{bulkMsg}</div>}
+            <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-3 space-y-2" data-testid="deletion-queue">
+                <h3 className="font-arabic font-black text-sm text-[var(--text)]">{tr("طلب حذف الحساب")} <span className="font-latin">({deletionQueue.length})</span></h3>
+                {eraseMsg && <div role="status" className="text-xs font-arabic-body text-[var(--text-muted)]">{eraseMsg}</div>}
+                {deletionQueue.length === 0 ? (
+                    <div className="text-xs font-arabic-body text-[var(--text-muted)]">{tr("لا توجد نتائج")}</div>
+                ) : deletionQueue.map((row) => (
+                    <div key={row.id} className="flex flex-wrap items-center gap-2 border-t border-[var(--border)]/50 pt-2">
+                        <span className="font-mono text-xs text-[var(--text)]" dir="ltr">{row.id}</span>
+                        <span className="text-xs text-[var(--text-muted)]">{row.country_code}</span>
+                        <span className="text-xs text-[var(--text-muted)] font-latin">{row.deleted_at ? new Date(row.deleted_at).toISOString().slice(0, 16).replace("T", " ") : "—"}</span>
+                        <button type="button" disabled={busyId === row.id} data-testid={`user-erase-${row.id}`}
+                            onClick={() => eraseAccount(row)}
+                            className="ms-auto bg-red-500/15 text-red-500 px-3 py-1 min-h-[48px] rounded-full text-xs font-arabic font-bold disabled:opacity-50">
+                            {tr("حذف")}
+                        </button>
+                    </div>
+                ))}
+            </section>
             {loading ? <div className="p-6 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div> : (
                 <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-x-auto">
                     <table className="w-full text-sm font-arabic-body">

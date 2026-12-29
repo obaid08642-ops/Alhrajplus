@@ -116,8 +116,15 @@ export function SettingsPage() {
         if (deleteRef.current) return;
         deleteRef.current = true;
         try {
-            await api.post("/auth/request-account-deletion");
+            // Backend contract requires explicit { confirm: true }
+            // (400 confirmation_required otherwise -- the confirm
+            // dialog above is that confirmation). The account is
+            // soft-deleted and every session revoked server-side
+            // immediately; final erasure follows within the 48h
+            // admin-review window. Clear the local session too.
+            await api.post("/auth/request-account-deletion", { confirm: true });
             toast.success(tr("تم استلام طلب حذف الحساب. سيتم مراجعته من قبل الإدارة خلال 48 ساعة."));
+            await logout();
         } catch (_) { toast.error(tr("تعذر إرسال الطلب")); } finally { deleteRef.current = false; }
     };
 
