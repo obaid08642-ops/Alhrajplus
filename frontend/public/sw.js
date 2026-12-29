@@ -69,3 +69,101 @@ self.addEventListener("notificationclick", (event) => {
         await self.clients.openWindow(url);
     })());
 });
+
+/* Offline shell + repeat-visit speed (2026-12-29 lane D).
+ * Before this the worker was push-only: a repeat visit still paid
+ * full network for every hashed asset the browser had evicted, and
+ * losing connectivity mid-session meant the browser error page on
+ * any reload/navigation even though the app shell is static.
+ * Rules (deliberately narrow so nothing private or stale can pin):
+ *  - /static/* is content-hashed + immutable: cache-first.
+ *  - Root brand assets (icons/logo/og/manifest): stale-while-
+ *    revalidate, so an owner identity swap still propagates.
+ *  - Navigations: network-first (a new deploy always wins online);
+ *    only a public 200 HTML shell is remembered, and it is served
+ *    solely when the network fails. Private/auth/admin paths are
+ *    never stored. The SPA re-reads the URL on boot, so one shell
+ *    honestly serves every public route offline; data calls still
+ *    fail soft in-app behind the offline banner.
+ *  - Everything else (API is cross-origin anyway) passes through
+ *    untouched: no respondWith, no caching of data responses. */
+const SHELL_CACHE = "shaary-shell-v1";
+const SHELL_KEY = "/__offline-shell__";
+const PRIVATE_PREFIXES = [
+    "/admin", "/login", "/register", "/profile", "/chat", "/wallet",
+    "/post", "/settings", "/notifications", "/favorites", "/my-",
+    "/seller-dashboard", "/seller-tools", "/auth", "/verify",
+    "/forgot-password", "/reset-password", "/offers", "/following",
+    "/watchlist", "/hidden-listings", "/saved-searches",
+    "/buy-requests", "/viewings", "/price-alerts", "/adjacent",
+    "/support", "/compare",
+];
+function stripCountry(pathname) {
+    return pathname.replace(/^\/(sa|ae|kw|qa|bh|om|eg)(?=\/|$)/, "") || "/";
+}
+function isPrivatePath(pathname) {
+    const p = stripCountry(pathname);
+    return PRIVATE_PREFIXES.some((pre) => p === pre || p.startsWith(pre + "/") || (pre.endsWith("-") && p.startsWith(pre)));
+}
+self.addEventListener("activate", (event) => {
+    event.waitUntil((async () => {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k.startsWith("shaary-") && k !== SHELL_CACHE)
+            .map((k) => caches.delete(k)));
+    })());
+});
+self.addEventListener("fetch", (event) => {
+    const req = event.request;
+    if (!req || req.method !== "GET") return;
+    let url;
+    try { url = new URL(req.url); } catch (_) { return; }
+    if (url.origin !== self.location.origin) return;
+
+    if (url.pathname.startsWith("/static/")) {
+        event.respondWith((async () => {
+            const cache = await caches.open(SHELL_CACHE);
+            const hit = await cache.match(req);
+            if (hit) return hit;
+            const res = await fetch(req);
+            if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+            return res;
+        })());
+        return;
+    }
+
+    if (/^\/(favicon|apple-touch-icon|logo-|og-image|manifest\.)/.test(url.pathname)) {
+        event.respondWith((async () => {
+            const cache = await caches.open(SHELL_CACHE);
+            const hit = await cache.match(req);
+            const network = fetch(req).then((res) => {
+                if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+                return res;
+            }).catch(() => null);
+            return hit || (await network) || Response.error();
+        })());
+        return;
+    }
+
+    if (req.mode === "navigate") {
+        event.respondWith((async () => {
+            try {
+                const res = await fetch(req);
+                const type = (res && res.headers && res.headers.get("content-type")) || "";
+                if (res && res.ok && type.includes("text/html") && !isPrivatePath(url.pathname)) {
+                    const cache = await caches.open(SHELL_CACHE);
+                    cache.put(SHELL_KEY, res.clone()).catch(() => {});
+                }
+                return res;
+            } catch (_) {
+                const cache = await caches.open(SHELL_CACHE);
+                const shell = await cache.match(SHELL_KEY);
+                if (shell) return shell;
+                return new Response(
+                    "<!doctype html><html lang=\"ar\" dir=\"rtl\"><meta charset=\"utf-8\">" +
+                    "<title>شاري</title><body style=\"font-family:sans-serif;text-align:center;padding:3rem 1rem\">" +
+                    "<h1>لا يوجد اتصال</h1><p>تحقق من الإنترنت ثم أعد المحاولة.</p></body></html>",
+                    { status: 503, headers: { "content-type": "text/html; charset=utf-8" } });
+            }
+        })());
+    }
+});

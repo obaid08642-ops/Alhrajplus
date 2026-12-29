@@ -209,7 +209,7 @@ function SocialLoginButtons() {
         oauthRef.current = true;
         setOauthBusy("telegram");
         let tab = null;
-        try { tab = window.open("", "_blank"); } catch (_) { tab = null; }
+        try { tab = window.open("", "_blank"); if (tab) tab.opener = null; } catch (_) { tab = null; }
         try {
             const result = await loginWithTelegram(startCountry, (botUrl) => {
                 const safe = safeUrl(botUrl);
@@ -217,7 +217,7 @@ function SocialLoginButtons() {
                 try { host = new URL(safe).hostname.toLowerCase(); } catch (_) { host = ""; }
                 if (host !== "t.me") return;
                 if (tab) { try { tab.location.href = safe; } catch (_) {} }
-                else { try { window.open(safe, "_blank"); } catch (_) {} }
+                else { try { window.open(safe, "_blank", "noopener,noreferrer"); } catch (_) {} }
             });
             if (get(result, "mfaRequired") === true) { nav("/login"); return; }
             const returnTo = sanitizeReturnTo(searchParams.get("returnTo")) || "/";
