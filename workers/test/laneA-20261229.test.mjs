@@ -91,35 +91,58 @@ test('telegram one-tap: start -> webhook approve -> status issues session once',
       post('/api/auth/telegram/start', { country: 'EG' },
         { 'cf-connecting-ip': '203.0.113.7' }), env);
     assert.equal(start.status, 200);
+    // Poll token is also bound as an HttpOnly cookie scoped to the flow.
+    const setCookie = start.headers.get('set-cookie') || '';
+    assert.match(setCookie, /^hp_tg_poll=[A-Za-z0-9_-]{32,64}; /);
+    assert.match(setCookie, /Path=\/api\/auth\/telegram/);
+    assert.match(setCookie, /HttpOnly/);
+    assert.match(setCookie, /Max-Age=300/);
     const started = await start.json();
     assert.match(started.bot_url,
       /^https:\/\/t\.me\/TELE_BOT_TOKENOTP_BOT\?start=[A-Za-z0-9_-]{32,64}$/);
     assert.equal(started.nonce.length >= 32, true);
-    // Only the hash is stored.
+    assert.match(started.poll_token, /^[A-Za-z0-9_-]{32,64}$/);
+    assert.notEqual(started.poll_token, started.nonce);
+    assert.equal(setCookie.includes('hp_tg_poll=' + started.poll_token), true);
+    // Only the hash is stored; neither secret is in the row or the link.
     const stored = db.prepare(
       'SELECT nonce_hash, status FROM telegram_login_nonces').get();
     assert.notEqual(stored.nonce_hash, started.nonce);
     assert.equal(stored.status, 'pending');
+    assert.equal(started.bot_url.includes(started.poll_token), false);
 
-    // Polling before approval: pending, no session.
+    // Polling before approval from a DIFFERENT network prefix (rotating
+    // egress, the live 2026-12-29 defect): pending, no session, no 400.
     const pending = await handleTelegramLoginStatus(
-      post('/api/auth/telegram/status', { nonce: started.nonce },
-        { 'cf-connecting-ip': '203.0.113.7' }), env);
+      post('/api/auth/telegram/status',
+        { nonce: started.nonce, poll_token: started.poll_token },
+        { 'cf-connecting-ip': '198.51.100.9' }), env);
+    assert.equal(pending.status, 200);
     assert.deepEqual(await pending.json(), { ok: true, status: 'pending' });
 
-    // Wrong IP cannot claim the nonce even after approval.
     const hook = await handleTelegramWebhook(post('/api/telegram/webhook', {
       message: { chat: { id: 555001 }, text: '/start ' + started.nonce },
     }, { 'x-telegram-bot-api-secret-token': 'webhook-secret-at-least-16' }), env);
     assert.equal(hook.status, 200);
-    const wrongIp = await handleTelegramLoginStatus(
-      post('/api/auth/telegram/status', { nonce: started.nonce },
-        { 'cf-connecting-ip': '198.51.100.9' }), env);
-    assert.equal(wrongIp.status, 400);
 
-    const done = await handleTelegramLoginStatus(
+    // The nonce alone (all Telegram ever sees) cannot claim, even from
+    // the exact start IP; neither can a wrong poll token.
+    const nonceOnly = await handleTelegramLoginStatus(
       post('/api/auth/telegram/status', { nonce: started.nonce },
         { 'cf-connecting-ip': '203.0.113.7' }), env);
+    assert.equal(nonceOnly.status, 400);
+    const wrongPoll = await handleTelegramLoginStatus(
+      post('/api/auth/telegram/status',
+        { nonce: started.nonce, poll_token: 'A'.repeat(43) },
+        { 'cf-connecting-ip': '203.0.113.7' }), env);
+    assert.equal(wrongPoll.status, 400);
+
+    // Cookie-only poll (pre-fix web bundle: withCredentials, no body
+    // token) from yet another network completes sign-in.
+    const done = await handleTelegramLoginStatus(
+      post('/api/auth/telegram/status', { nonce: started.nonce },
+        { 'cf-connecting-ip': '192.0.2.55',
+          cookie: 'hp_tg_poll=' + started.poll_token }), env);
     assert.equal(done.status, 200);
     const session = await done.json();
     assert.equal(session.user.country_code, 'EG');
@@ -128,45 +151,61 @@ test('telegram one-tap: start -> webhook approve -> status issues session once',
       "SELECT COUNT(*) n FROM identities WHERE provider='telegram_otp' AND provider_subject='555001'",
     ).get().n, 1);
 
-    // Single-use: replaying the nonce never mints a second session.
+    // Single-use: replaying nonce + poll token never mints a 2nd session.
     const replay = await handleTelegramLoginStatus(
-      post('/api/auth/telegram/status', { nonce: started.nonce },
+      post('/api/auth/telegram/status',
+        { nonce: started.nonce, poll_token: started.poll_token },
         { 'cf-connecting-ip': '203.0.113.7' }), env);
     assert.equal(replay.status, 400);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM sessions').get().n, 1);
   } finally { restore(); }
 });
 
-test('telegram nonce survives host-part IP rotation, not a new network', async () => {
+test('telegram poll token binds the client, never the IP/prefix', async () => {
   const restore = stubTelegramFetch();
   try {
     const db = makeDb();
     const env = envFor(db);
-    // IPv4: same /24, different host (CGNAT pool rotation) still polls.
+    // Start on one IPv4 prefix, poll from unrelated IPv4 AND IPv6
+    // networks: both pending (egress rotation is not a rejection).
     const started = await (await handleTelegramLoginStart(
       post('/api/auth/telegram/start', { country: 'EG' },
         { 'cf-connecting-ip': '203.0.113.7' }), env)).json();
-    const rotated = await handleTelegramLoginStatus(
+    for (const ip of ['203.0.114.7', '198.51.100.200',
+      '2001:db8:9:9:aaaa::1']) {
+      const res = await handleTelegramLoginStatus(
+        post('/api/auth/telegram/status',
+          { nonce: started.nonce, poll_token: started.poll_token },
+          { 'cf-connecting-ip': ip }), env);
+      assert.equal(res.status, 200, ip);
+      assert.deepEqual(await res.json(), { ok: true, status: 'pending' });
+    }
+    // No poll proof at all: rejected from the start IP itself, and a
+    // malformed body token does not fall back to a valid cookie.
+    const bare = await handleTelegramLoginStatus(
       post('/api/auth/telegram/status', { nonce: started.nonce },
-        { 'cf-connecting-ip': '203.0.113.200' }), env);
-    assert.equal(rotated.status, 200);
-    assert.deepEqual(await rotated.json(), { ok: true, status: 'pending' });
-    const otherNet = await handleTelegramLoginStatus(
-      post('/api/auth/telegram/status', { nonce: started.nonce },
-        { 'cf-connecting-ip': '203.0.114.7' }), env);
-    assert.equal(otherNet.status, 400);
-    // IPv6: same /64, rotated temporary address still polls.
-    const started6 = await (await handleTelegramLoginStart(
+        { 'cf-connecting-ip': '203.0.113.7' }), env);
+    assert.equal(bare.status, 400);
+    const malformed = await handleTelegramLoginStatus(
+      post('/api/auth/telegram/status',
+        { nonce: started.nonce, poll_token: 42 },
+        { cookie: 'hp_tg_poll=' + started.poll_token }), env);
+    assert.equal(malformed.status, 400);
+    // Another flow's poll token does not claim this nonce.
+    const other = await (await handleTelegramLoginStart(
       post('/api/auth/telegram/start', { country: 'EG' },
-        { 'cf-connecting-ip': '2001:db8:1:2:aaaa::1' }), env)).json();
-    const rotated6 = await handleTelegramLoginStatus(
-      post('/api/auth/telegram/status', { nonce: started6.nonce },
-        { 'cf-connecting-ip': '2001:db8:1:2:bbbb::99' }), env);
-    assert.equal(rotated6.status, 200);
-    const otherNet6 = await handleTelegramLoginStatus(
-      post('/api/auth/telegram/status', { nonce: started6.nonce },
-        { 'cf-connecting-ip': '2001:db8:1:3:aaaa::1' }), env);
-    assert.equal(otherNet6.status, 400);
+        { 'cf-connecting-ip': '203.0.113.8' }), env)).json();
+    const crossed = await handleTelegramLoginStatus(
+      post('/api/auth/telegram/status',
+        { nonce: started.nonce, poll_token: other.poll_token },
+        { 'cf-connecting-ip': '203.0.113.7' }), env);
+    assert.equal(crossed.status, 400);
+    // Duplicate poll cookies are a planting signal, never first-wins.
+    const dup = await handleTelegramLoginStatus(
+      post('/api/auth/telegram/status', { nonce: started.nonce },
+        { cookie: 'hp_tg_poll=' + started.poll_token +
+          '; hp_tg_poll=' + started.poll_token }), env);
+    assert.equal(dup.status, 400);
   } finally { restore(); }
 });
 
