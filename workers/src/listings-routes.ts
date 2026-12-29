@@ -4022,6 +4022,43 @@ async function metaCountries(env: Env): Promise<Response> {
   });
 }
 
+// Category tree contract (S05): clients (web PostListing cleanCategory,
+// mobile PostScreen, TaxonomyFields*) consume a TREE: root items with
+// key (=slug), name/name_ar/name_en, fields[] from attrs_schema_json and
+// subcategories[] with their own key/fields. Flat id/parent_id/slug are
+// kept on every node for existing flat consumers. One contract only.
+function categoryNode(
+  r: Record<string, unknown>,
+  lang: string,
+): Record<string, unknown> {
+  let schema: Record<string, unknown> = {};
+  if (typeof r.attrs_schema_json === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(r.attrs_schema_json);
+      if (isPlainObj(parsed)) schema = parsed;
+    } catch { schema = {}; }
+  }
+  const fields = Array.isArray(schema.fields)
+    ? schema.fields.filter((f) => isPlainObj(f) &&
+        typeof f.key === 'string' && f.key.length <= 128).slice(0, 200)
+    : [];
+  const nameAr = typeof r.name_ar === 'string' ? r.name_ar : '';
+  const nameEn = typeof r.name_en === 'string' ? r.name_en : null;
+  return {
+    id: r.id, country_code: r.country_code,
+    parent_id: r.parent_id ?? null, slug: r.slug, key: r.slug,
+    name: lang === 'en' && nameEn ? nameEn : nameAr,
+    name_ar: nameAr, name_en: nameEn,
+    icon: r.icon ?? null, sort_order: r.sort_order ?? null,
+    fields,
+    search_synonyms_ar: Array.isArray(schema.search_synonyms_ar)
+      ? schema.search_synonyms_ar.filter(
+          (x) => typeof x === 'string').slice(0, 50)
+      : [],
+    subcategories: [] as Record<string, unknown>[],
+  };
+}
+
 async function metaCategories(
   request: Request,
   env: Env,
@@ -4037,17 +4074,15 @@ async function metaCategories(
   if (parentRaw && parentId === null) {
     return errorJson(400, 'filter_invalid', 'filter_invalid');
   }
-  const binds: unknown[] = [country];
-  let sql =
-    'SELECT id, country_code, parent_id, slug, name_ar, name_en, icon, sort_order ' +
-    'FROM categories WHERE country_code = ? AND is_active = 1';
-  if (parentId !== null && parentId !== '') {
-    sql += ' AND parent_id = ?';
-    binds.push(parentId);
-  }
-  sql += ' ORDER BY parent_id ASC, sort_order ASC, slug ASC LIMIT 500';
-  const { results } = await db.prepare(sql).bind(...binds).all<Record<string, unknown>>();
-  const items = safeRows<Record<string, unknown>>(
+  const langRaw = url.searchParams.get('lang') ?? 'ar';
+  const lang = /^[a-z]{2}(-[A-Za-z]{2})?$/.test(langRaw) ? langRaw.slice(0, 2) : 'ar';
+  const { results } = await db.prepare(
+    'SELECT id, country_code, parent_id, slug, name_ar, name_en, icon, ' +
+    'sort_order, attrs_schema_json FROM categories ' +
+    'WHERE country_code = ? AND is_active = 1 ' +
+    'ORDER BY parent_id ASC, sort_order ASC, slug ASC LIMIT 2000',
+  ).bind(country).all<Record<string, unknown>>();
+  const rows = safeRows<Record<string, unknown>>(
     filterCountryRows(safeRows(results) as { country_code?: unknown }[], country))
     .filter((r) => isPlainObj(r) && cleanId(r.id) !== null &&
       (r.parent_id === null || r.parent_id === undefined ||
@@ -4058,11 +4093,30 @@ async function metaCategories(
         (typeof r.name_en === 'string' && r.name_en.length <= 200)) &&
       (r.icon === null || r.icon === undefined ||
         (typeof r.icon === 'string' && r.icon.length <= 128)) &&
-      optFinite(r.sort_order))
-    .slice(0, 500)
-    .map((r) => ({ id: r.id, country_code: r.country_code,
-      parent_id: r.parent_id ?? null, slug: r.slug, name_ar: r.name_ar,
-      name_en: r.name_en ?? null, icon: r.icon ?? null, sort_order: r.sort_order ?? null }));
+      optFinite(r.sort_order));
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const r of rows) byId.set(String(r.id), categoryNode(r, lang));
+  const roots: Record<string, unknown>[] = [];
+  for (const r of rows) {
+    const node = byId.get(String(r.id))!;
+    const parent = r.parent_id != null ? byId.get(String(r.parent_id)) : undefined;
+    if (parent) {
+      (parent.subcategories as Record<string, unknown>[]).push(node);
+    } else if (r.parent_id == null) {
+      roots.push(node);
+    }
+    // Orphan child (parent inactive/missing): never promoted to root.
+  }
+  let items = roots;
+  if (parentId !== null && parentId !== '') {
+    const parent = byId.get(parentId);
+    if (!parent) {
+      return errorJson(400, 'parent_not_in_country', 'parent_not_in_country', {
+        country,
+      });
+    }
+    items = parent.subcategories as Record<string, unknown>[];
+  }
   return json(
     { items, country },
     200,
@@ -4102,7 +4156,27 @@ async function locationChildren(
     }
   }
   const limit = clampLimit(url.searchParams.get('limit'), 200, 500);
-  const sig = filterSignature(['location-children', hasParent ? parentId : '']);
+  // City-first search contract (S05): q + level (comma list) + lang.
+  // level filters node level anywhere in the country (or under parent_id
+  // when given); q matches Arabic-normalized name/short/aliases and
+  // English name. Invalid level/lang is a 400, never silently ignored.
+  const levelRaw = url.searchParams.get('level');
+  const levels = levelRaw === null ? null
+    : [...new Set(levelRaw.split(',').map((x) => x.trim()).filter(Boolean))];
+  const VALID_LEVELS = new Set(['adm1', 'adm2', 'adm3', 'city', 'district']);
+  if (levels !== null && (levels.length === 0 || levels.length > 5 ||
+      levels.some((l) => !VALID_LEVELS.has(l)))) {
+    return errorJson(400, 'filter_invalid', 'filter_invalid');
+  }
+  const langRaw = url.searchParams.get('lang');
+  if (langRaw !== null && !/^[a-z]{2}(-[A-Za-z]{2})?$/.test(langRaw)) {
+    return errorJson(400, 'filter_invalid', 'filter_invalid');
+  }
+  const qRaw = url.searchParams.get('q');
+  const q = qRaw === null ? '' : qRaw.trim().slice(0, 200);
+  const searching = q.length > 0 || levels !== null;
+  const sig = filterSignature(['location-children', hasParent ? parentId : '',
+    levels ? levels.join(',') : '', normalizeArabic(q)]);
   const cursorRaw = url.searchParams.get('cursor');
   const cursor = cursorRaw === null
     ? null
@@ -4112,13 +4186,18 @@ async function locationChildren(
   }
   const binds: unknown[] = [country];
   let sql =
-    'SELECT id, country_code, parent_id, level, slug, name_ar, name_en, lat, lng, sort_order ' +
+    'SELECT id, country_code, parent_id, level, slug, name_ar, name_en, ' +
+    'name_short_ar, name_short_en, aliases_json, lat, lng, sort_order ' +
     'FROM locations WHERE country_code = ? AND is_active = 1';
   if (hasParent) {
     sql += ' AND parent_id = ?';
     binds.push(parentId);
-  } else {
+  } else if (!searching) {
     sql += ' AND parent_id IS NULL';
+  }
+  if (levels !== null) {
+    sql += ` AND level IN (${levels.map(() => '?').join(',')})`;
+    binds.push(...levels);
   }
   if (cursor !== null) {
     // Keyset over (sort_order, id): no silent 500-row truncation.
@@ -4126,7 +4205,10 @@ async function locationChildren(
     binds.push(cursor.key, cursor.key, cursor.id);
   }
   sql += ' ORDER BY sort_order ASC, id ASC LIMIT ?';
-  binds.push(limit + 1);
+  // q ranking happens in JS over normalized names/aliases, so a search
+  // reads the level-scoped country set (bounded) instead of limit+1 rows
+  // that could truncate matches before ranking.
+  binds.push(q.length > 0 ? 20000 : limit + 1);
   const { results } = await db.prepare(sql).bind(...binds).all<Record<string, unknown>>();
   const scoped = safeRows<Record<string, unknown>>(
     filterCountryRows(safeRows(results) as { country_code?: unknown }[], country))
@@ -4142,10 +4224,50 @@ async function locationChildren(
     .map((r) => ({ id: r.id, country_code: r.country_code,
       parent_id: r.parent_id ?? null, level: r.level, slug: r.slug,
       name_ar: r.name_ar, name_en: r.name_en ?? null, lat: r.lat ?? null,
-      lng: r.lng ?? null, sort_order: r.sort_order ?? null }));
-  const items = scoped.slice(0, limit);
+      lng: r.lng ?? null, sort_order: r.sort_order ?? null,
+      name_short_ar: r.name_short_ar ?? null,
+      name_short_en: r.name_short_en ?? null,
+      aliases_json: r.aliases_json ?? null }));
+  let matched = scoped;
+  if (q.length > 0) {
+    const nq = normalizeArabic(q);
+    const scored: { row: (typeof scoped)[number]; score: number }[] = [];
+    for (const row of scoped) {
+      const names = [row.name_ar, row.name_en, row.name_short_ar,
+        row.name_short_en].filter((x) => typeof x === 'string') as string[];
+      let aliases: string[] = [];
+      if (typeof row.aliases_json === 'string') {
+        try {
+          const parsed: unknown = JSON.parse(row.aliases_json);
+          if (Array.isArray(parsed)) {
+            aliases = parsed.filter((x) => typeof x === 'string') as string[];
+          }
+        } catch { aliases = []; }
+      }
+      let score = -1;
+      for (const name of [...names, ...aliases]) {
+        const nn = normalizeArabic(name);
+        if (nn === nq) score = Math.max(score, 3);
+        else if (nn.startsWith(nq)) score = Math.max(score, 2);
+        else if (nn.includes(nq)) score = Math.max(score, 1);
+      }
+      if (score >= 0) scored.push({ row, score });
+    }
+    scored.sort((a, b) => b.score - a.score ||
+      (Number(a.row.sort_order ?? 0) - Number(b.row.sort_order ?? 0)) ||
+      String(a.row.id).localeCompare(String(b.row.id)));
+    matched = scored.map((x) => x.row);
+  }
+  // Strip search-only columns from the public shape by building the
+  // response rows explicitly (no delete on required properties).
+  const items = matched.slice(0, limit).map((row) => ({
+    id: row.id, country_code: row.country_code,
+    parent_id: row.parent_id, level: row.level, slug: row.slug,
+    name_ar: row.name_ar, name_en: row.name_en, lat: row.lat,
+    lng: row.lng, sort_order: row.sort_order,
+  }));
   const last = items[items.length - 1];
-  const nextCursor = scoped.length > limit && last
+  const nextCursor = matched.length > limit && last
     ? encodeCursor({
         kind: 'location-children',
         country,
