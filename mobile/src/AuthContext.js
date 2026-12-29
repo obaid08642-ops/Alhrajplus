@@ -4,6 +4,7 @@ import api, { saveToken, clearToken, syncProfileLanguage, hasStoredSession } fro
 import { currentLang } from "./I18nContext";
 import { unregisterForNotifications } from "./notifications";
 import { consumeOAuthPending } from "./oauthPending";
+import { runTelegramOneTap } from "./telegramLogin";
 
 const AuthCtx = createContext(null);
 
@@ -196,6 +197,25 @@ export function AuthProvider(props) {
         });
         return applyAuthResponse(response);
     });
+    // Telegram one-tap (owner seamless rule, web parity): start ->
+    // bot deep link -> press Start once -> poll -> same session/MFA
+    // shape as password login. hooks: { openUrl, onBotUrl,
+    // isCancelled, platform } from the auth screen.
+    const loginWithTelegram = (country, hooks) => guard("loginWithTelegram", async () => {
+        const h = hooks && typeof hooks === "object" ? hooks : {};
+        const data = await runTelegramOneTap({
+            post: async (path, body) => {
+                const response = await api.post(path, body);
+                return safeGet(response, "data");
+            },
+            country: typeof country === "string" ? country : "EG",
+            platform: safeGet(h, "platform") === "ios" ? "ios" : "android",
+            openUrl: safeGet(h, "openUrl"),
+            onBotUrl: safeGet(h, "onBotUrl"),
+            isCancelled: safeGet(h, "isCancelled"),
+        });
+        return applyAuthResponse({ data });
+    });
     const register = (payload) => guard("register", async () => {
         const response = await api.post("/auth/register", cleanRecord(payload) || {});
         return applyAuthResponse(response);
@@ -213,7 +233,7 @@ export function AuthProvider(props) {
     });
 
     return (
-        <AuthCtx.Provider value={{ user, loading, login, register, logout, refresh: fetchMe, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge: () => safeSet(setMfaChallenge, null) }}>
+        <AuthCtx.Provider value={{ user, loading, login, register, loginWithTelegram, logout, refresh: fetchMe, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge: () => safeSet(setMfaChallenge, null) }}>
             {children}
         </AuthCtx.Provider>
     );
@@ -238,6 +258,7 @@ export const useAuth = () => {
             ? { id: safeStr(challenge.id, 128), expiresIn: clampExpires(challenge.expiresIn) }
             : null,
         verifyMfa: fn("verifyMfa"),
+        loginWithTelegram: fn("loginWithTelegram"),
         startMfaChallenge: typeof safeGet(ctx, "startMfaChallenge") === "function" ? safeGet(ctx, "startMfaChallenge") : () => {},
         clearMfaChallenge: typeof safeGet(ctx, "clearMfaChallenge") === "function" ? safeGet(ctx, "clearMfaChallenge") : () => {},
     };

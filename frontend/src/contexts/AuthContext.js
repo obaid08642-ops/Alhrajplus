@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useCal
 import api, { formatApiError, tokenStore } from "@/lib/api";
 import { unsubscribeWebPush } from "@/lib/webPush";
 import { syncProfileLanguage } from "@/contexts/I18nContext";
+import { runTelegramOneTap } from "@/lib/telegramLogin";
 
 const isRecord = (v) => {
     try { return !!v && typeof v === "object" && !Array.isArray(v); }
@@ -269,6 +270,40 @@ export function AuthProvider({ children }) {
         }
         return applyAuthData(data, gen);
     }), []); // eslint-disable-line react-hooks/exhaustive-deps
+    // Telegram one-tap (owner seamless rule): start -> bot deep link
+    // -> press Start once -> poll status -> same session/MFA shape as
+    // email OTP verify. hooks: { openUrl, onBotUrl, isCancelled } so
+    // the page owns window.open + the waiting/cancel UI; the nonce
+    // itself never leaves lib/telegramLogin.
+    const loginWithTelegram = useCallback((country, hooks) => runAuth(async (gen) => {
+        const cc = typeof country === "string" && /^[A-Z]{2}$/.test(country)
+            ? country : "EG";
+        const h = isRecord(hooks) ? hooks : {};
+        const data = await runTelegramOneTap({
+            post: async (path, body) => {
+                const res = await api.post(path, body);
+                return safeGet(res, "data");
+            },
+            country: cc, platform: "web",
+            openUrl: safeGet(h, "openUrl"),
+            onBotUrl: safeGet(h, "onBotUrl"),
+            isCancelled: safeGet(h, "isCancelled"),
+            isVisible: () => {
+                try { return document.visibilityState !== "hidden"; }
+                catch (_) { return true; }
+            },
+        });
+        if (!isRecord(data)) throw new Error("invalid_auth_response");
+        const mfaFlag = safeGet(data, "mfa_required");
+        if (mfaFlag === true || mfaFlag === 1 || mfaFlag === "true" || mfaFlag === "1") {
+            const id = safeChallengeId(safeGet(data, "challenge_id"));
+            if (id === null) throw new Error("invalid_mfa_challenge");
+            const challenge = { id, expiresIn: safeExpiresIn(safeGet(data, "expires_in")) };
+            if (gen === genRef.current && mountedRef.current) setChallenge(challenge);
+            return { mfaRequired: true, challenge };
+        }
+        return applyAuthData(data, gen);
+    }), []); // eslint-disable-line react-hooks/exhaustive-deps
     const register = useCallback((payload) => runAuth(async (gen) => {
         const isForm = typeof FormData !== "undefined" && payload instanceof FormData;
         const body = isForm ? payload : (sanitizeRecord(payload) || {});
@@ -321,9 +356,9 @@ export function AuthProvider({ children }) {
     // Memoized value: a fresh object every render re-renders every
     // consumer of the auth context on any provider render.
     const value = useMemo(() => ({
-        user, loading, login, register, requestEmailOtp, verifyEmailOtp, logout, updateUser, refresh: fetchMe,
+        user, loading, login, register, requestEmailOtp, verifyEmailOtp, loginWithTelegram, logout, updateUser, refresh: fetchMe,
         formatApiError, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge,
-    }), [user, loading, login, register, requestEmailOtp, verifyEmailOtp, logout, updateUser, fetchMe,
+    }), [user, loading, login, register, requestEmailOtp, verifyEmailOtp, loginWithTelegram, logout, updateUser, fetchMe,
         mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge]);
 
     return (
@@ -337,6 +372,7 @@ const AUTH_FALLBACK = {
     user: false, loading: false,
     login: async () => false, register: async () => false,
     requestEmailOtp: async () => false, verifyEmailOtp: async () => false,
+    loginWithTelegram: async () => false,
     logout: async () => {}, updateUser: () => {},
     refresh: async () => false, formatApiError,
     mfaChallenge: null, verifyMfa: async () => false,
@@ -349,7 +385,7 @@ export const useAuth = () => {
     const ctx = useContext(AuthCtx);
     try {
         if (!ctx || typeof ctx !== "object" || Array.isArray(ctx)) return AUTH_FALLBACK;
-        const fns = ["login", "register", "requestEmailOtp", "verifyEmailOtp", "logout", "updateUser", "refresh",
+        const fns = ["login", "register", "requestEmailOtp", "verifyEmailOtp", "loginWithTelegram", "logout", "updateUser", "refresh",
             "verifyMfa", "startMfaChallenge", "clearMfaChallenge"];
         const userOk = ctx.user === false || ctx.user === null || isRecord(ctx.user);
         if (userOk && typeof ctx.loading === "boolean"

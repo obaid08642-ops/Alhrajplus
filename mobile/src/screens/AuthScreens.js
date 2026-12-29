@@ -14,6 +14,8 @@ import { toLatinDigits } from "../latinDigits";
 import { trackEvent } from "../analytics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { PENDING_ACTION_KEY, parsePendingAction, pendingActionRoute, isAuthenticated } from "../guestGate";
+import * as Linking from "expo-linking";
+import { useCountry } from "../CountryContext";
 
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
@@ -252,7 +254,18 @@ function SocialButtons(props) {
   const [busy, setBusy] = useState(null);
   const busyRef = useRef(false);
   const aliveRef = useRef(true);
-  const [providers, setProviders] = useState({ google: true, apple: true, x: true, snapchat: true });
+  const loginWithTelegram = field(auth, "loginWithTelegram");
+  const countryCtx = plainCopyOf(safeHookValue(useCountry));
+  const startCountry = ["EG", "SA", "AE", "KW", "QA", "BH", "OM"]
+    .includes(textOf(field(countryCtx, "country"), 8).toUpperCase())
+    ? textOf(field(countryCtx, "country"), 8).toUpperCase() : "EG";
+  const [tgWaiting, setTgWaiting] = useState(false);
+  const [tgBotUrl, setTgBotUrl] = useState("");
+  const tgCancelRef = useRef(false);
+  // Telegram is fail-closed (unlike the legacy social defaults):
+  // the button appears only when /auth/providers confirms
+  // telegram_otp === true.
+  const [providers, setProviders] = useState({ google: true, apple: true, x: true, snapchat: true, telegram: false });
   useEffect(() => {
     aliveRef.current = true;
     let request = null;
@@ -266,6 +279,7 @@ function SocialButtons(props) {
           apple: field(data, "apple") !== false,
           x: field(data, "x") !== false,
           snapchat: field(data, "snapchat") !== false,
+          telegram: field(data, "telegram_otp") === true,
         });
       }).catch(() => {});
     }
@@ -296,6 +310,48 @@ function SocialButtons(props) {
       if (aliveRef.current) setBusy(null);
     }
   };
+  // Telegram one-tap (web parity): opens the bot, user presses
+  // Start once, polling completes sign-in here. No code typed.
+  const startTelegram = async () => {
+    if (busyRef.current || typeof loginWithTelegram !== "function") return;
+    busyRef.current = true;
+    tgCancelRef.current = false;
+    setBusy("telegram");
+    setTgWaiting(true);
+    setTgBotUrl("");
+    try {
+      const result = plainCopyOf(await loginWithTelegram(startCountry, {
+        platform: platformOSOf() === "ios" ? "ios" : "android",
+        openUrl: async (url) => { try { await Linking.openURL(url); } catch (_) {} },
+        onBotUrl: (url) => { if (aliveRef.current) setTgBotUrl(textOf(url, 512)); },
+        isCancelled: () => tgCancelRef.current,
+      }));
+      const challenge = plainCopyOf(field(result, "challenge"));
+      const challengeId = idOf(field(challenge, "id"));
+      if (field(result, "mfaRequired") === true && challengeId) {
+        try { callOf(startMfaChallenge, challengeId); } catch (_) {}
+        return;
+      }
+      let fresh = null;
+      try { fresh = safeUserOf(await asyncCallOf(onSuccess)); } catch (_) { fresh = null; }
+      await resumeOrHome(navigation,
+        fresh && idOf(field(fresh, "id")) ? fresh
+          : (idOf(field(result, "id")) ? result : null));
+    } catch (e) {
+      const code = textOf(field(e, "code"), 64);
+      if (aliveRef.current && code !== "cancelled") {
+        alertOf(t("خطأ"), code === "expired"
+          ? t("انتهت مهلة الدخول عبر Telegram — حاول مرة أخرى")
+          : code === "not_configured"
+            ? t("الدخول عبر Telegram غير مُعد على الخادم حالياً")
+            : t("تعذر إكمال الدخول عبر Telegram — حاول مرة أخرى"));
+      }
+    } finally {
+      busyRef.current = false;
+      if (aliveRef.current) { setBusy(null); setTgWaiting(false); setTgBotUrl(""); }
+    }
+  };
+  const cancelTelegram = () => { tgCancelRef.current = true; setTgWaiting(false); };
   const isAndroid = platformOSOf() === "android";
   const socialBtn = (provider, label, btnStyle, textStyle, iconText, iconStyle, testID, hidden) => (
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!busy, busy: busy === provider }} onPress={run(provider, provider === "google" ? signInWithGoogle : provider === "apple" ? signInWithApple : provider === "x" ? signInWithX : signInWithSnapchat)} disabled={!!busy || hidden} style={[btnStyle, busy && styles.btnDisabled, hidden && { display: "none" }]} testID={testID}>
@@ -310,6 +366,24 @@ function SocialButtons(props) {
                 {providers.x !== false && socialBtn("x", "X", styles.xBtn, styles.xText, "", styles.xText, "mobile-x-btn", false)}
                 {providers.snapchat !== false && socialBtn("snapchat", "Snapchat", styles.snapBtn, styles.snapText, "", styles.snapText, "mobile-snap-btn", false)}
             </View>
+            {providers.telegram === true && !tgWaiting && (
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("متابعة عبر Telegram — بدون رمز")} accessibilityState={{ disabled: !!busy, busy: busy === "telegram" }} onPress={startTelegram} disabled={!!busy} style={[styles.telegramBtn, busy && styles.btnDisabled]} testID="mobile-telegram-btn">
+                <Text style={styles.telegramText}>{busy === "telegram" ? "..." : t("متابعة عبر Telegram — بدون رمز")}</Text>
+              </TouchableOpacity>
+            )}
+            {tgWaiting && (
+              <View style={styles.telegramWaiting} testID="mobile-telegram-waiting">
+                <Text style={styles.telegramWaitingText}>{t("افتح Telegram واضغط Start مرة واحدة، وسيتم دخولك تلقائياً هنا — بدون أي رمز.")}</Text>
+                {!!tgBotUrl && (
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("فتح بوت Telegram")} onPress={() => { Linking.openURL(tgBotUrl).catch(() => {}); }} testID="mobile-telegram-bot-link">
+                    <Text style={styles.telegramLink}>{t("فتح بوت Telegram")}</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء")} onPress={cancelTelegram} testID="mobile-telegram-cancel-btn">
+                  <Text style={styles.telegramCancel}>{t("إلغاء")}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
         </View>;
 }
 export function LoginScreen(props) {
@@ -976,5 +1050,39 @@ const styles = StyleSheet.create({
     color: "#000",
     fontWeight: "900",
     fontSize: 14
+  },
+  telegramBtn: {
+    backgroundColor: "#229ED9",
+    paddingVertical: 12,
+    borderRadius: safeThemeRadius.md,
+    alignItems: "center"
+  },
+  telegramText: {
+    color: "#fff",
+    fontWeight: "900",
+    fontSize: 14
+  },
+  telegramWaiting: {
+    backgroundColor: "rgba(34,158,217,0.10)",
+    borderWidth: 1,
+    borderColor: "rgba(34,158,217,0.35)",
+    borderRadius: safeThemeRadius.md,
+    padding: 12,
+    gap: 8,
+    alignItems: "center"
+  },
+  telegramWaitingText: {
+    color: safeThemeColors.text,
+    fontSize: 12,
+    textAlign: "center"
+  },
+  telegramLink: {
+    color: "#229ED9",
+    fontWeight: "900",
+    fontSize: 14
+  },
+  telegramCancel: {
+    color: safeThemeColors.textMuted,
+    fontSize: 12
   }
 });
