@@ -65,7 +65,10 @@ const MIN_END_MS = 946684800000; // 2000-01-01
 const MAX_END_MS = 4102444800000; // 2100-01-01
 const safeEndAt = (v) => {
     if (typeof v === "number") {
-        return Number.isFinite(v) && v >= MIN_END_MS && v <= MAX_END_MS ? v : null;
+        // New contract sends ends_at as epoch ms; normalize to ISO so
+        // every consumer (countdowns, safeDateTime cleaners) sees one form.
+        return Number.isFinite(v) && v >= MIN_END_MS && v <= MAX_END_MS
+            ? new Date(v).toISOString() : null;
     }
     if (typeof v !== "string" || v.length < 1 || v.length > 64) return null;
     // ISO calendar dates only, validated as real calendar days:
@@ -123,14 +126,22 @@ function sanitizeBidValue(v, depth) {
     }
     return null;
 }
+// New server contract prices in minor units (*_minor, x100); the UI
+// works in major units, so convert at this boundary only.
+const minorToMajor = (v) => {
+    const n = safeMoney(v);
+    return n === null ? null : n / 100;
+};
 const safeTopBid = (v) => {
     const money = safeMoney(v);
     if (money !== null) return Object.freeze({ amount: money });
     if (!isRecord(v)) return null;
-    const amount = safeMoney(safeGet(v, "amount"));
+    const amount = safeMoney(safeGet(v, "amount"))
+        ?? minorToMajor(safeGet(v, "amount_minor"));
     if (amount === null) return null;
     const clean = sanitizeBidValue(v, 0);
-    return Object.freeze({ ...clean, amount });
+    const seq = safeSeq(safeGet(v, "seq"));
+    return Object.freeze({ ...clean, amount, ...(seq !== null ? { seq } : {}) });
 };
 // Only bounded JSON text records with a known type are events; null /
 // array / Blob / huge frames are dropped instead of crashing onmessage.
@@ -141,7 +152,7 @@ const parseAuctionMessage = (data) => {
     if (!isRecord(msg)) return null;
     const type = safeGet(msg, "type");
     return type === "snapshot" || type === "bid" || type === "ended"
-        || type === "heartbeat" ? msg : null;
+        || type === "auction_sold" || type === "heartbeat" ? msg : null;
 };
 
 /**
@@ -221,8 +232,97 @@ export function useAuctionLive(listingId, countryCode) {
             setConnected(false);
             try { ws.close(); } catch (_) { /* ignore */ }
         };
+        // New contract nests state under `auction` with *_minor prices
+        // and ends_at (ms); legacy events are flat with major prices.
+        // Read nested first, flat as fallback, convert minor -> major.
+        const auctionOf = (msg) => {
+            const a = safeGet(msg, "auction");
+            return isRecord(a) ? a : null;
+        };
+        const pickMoney = (sources, majorKeys, minorKeys) => {
+            for (const s of sources) {
+                if (!isRecord(s)) continue;
+                for (const k of majorKeys) {
+                    const n = safeMoney(safeGet(s, k));
+                    if (n !== null) return n;
+                }
+                for (const k of minorKeys) {
+                    const n = minorToMajor(safeGet(s, k));
+                    if (n !== null) return n;
+                }
+            }
+            return null;
+        };
+        const pickCount = (msg) => {
+            for (const s of [auctionOf(msg), msg]) {
+                if (!isRecord(s)) continue;
+                const n = safeCount(safeGet(s, "bid_count"));
+                if (n !== null) return n;
+            }
+            return null;
+        };
+        const pickStatus = (msg) => {
+            for (const s of [auctionOf(msg), msg]) {
+                if (!isRecord(s)) continue;
+                const st = safeStatus(safeGet(s, "status"));
+                if (st) return st;
+            }
+            return null;
+        };
+        const applyTerms = (msg, authoritative, extendOnly = false) => {
+            const sources = [auctionOf(msg), msg];
+            const starting = pickMoney(sources,
+                ["starting_price", "starting_bid"], ["start_price_minor"]);
+            if (starting !== null || authoritative) setStartingPrice(starting);
+            const buy = pickMoney(sources,
+                ["buy_now", "buy_now_price"], ["buy_now_price_minor"]);
+            if (buy !== null || authoritative) setBuyNow(buy);
+            const inc = pickMoney(sources,
+                ["min_increment"], ["min_increment_minor"]);
+            if (inc !== null || authoritative) setMinIncrement(inc);
+            let cur = null;
+            for (const s of sources) {
+                if (!isRecord(s)) continue;
+                cur = safeCurrency(safeGet(s, "currency"))
+                    || safeCurrency(safeGet(s, "currency_code"));
+                if (cur) break;
+            }
+            if (cur !== null || authoritative) setCurrency(cur);
+            let end = null;
+            for (const s of sources) {
+                if (!isRecord(s)) continue;
+                end = safeEndAt(safeGet(s, "auction_end_at"))
+                    ?? safeEndAt(safeGet(s, "ends_at"))
+                    ?? safeEndAt(safeGet(s, "extended_to"));
+                if (end !== null) break;
+            }
+            if (end !== null) {
+                if (extendOnly) {
+                    // An extension may only move the end later; a
+                    // stale/poisoned earlier value is ignored.
+                    setAuctionEndAt((prev) => (
+                        endAtMs(end) >= endAtMs(prev)
+                        || !Number.isFinite(endAtMs(prev)) ? end : prev));
+                } else setAuctionEndAt(end);
+            } else if (authoritative) setAuctionEndAt(null);
+        };
+        // Top bid from the bid record, else synthesized from the
+        // auction's current price when bids exist.
+        const topBidOf = (msg) => {
+            const bid = safeTopBid(safeGet(msg, "bid")
+                ?? safeGet(msg, "top_bid") ?? safeGet(msg, "top"));
+            if (bid) return bid;
+            const count = pickCount(msg);
+            if (!count) return null;
+            const current = pickMoney([auctionOf(msg), msg],
+                ["current_bid", "current_price"], ["current_price_minor"]);
+            return current !== null && current > 0
+                ? Object.freeze({ amount: current }) : null;
+        };
         const applyCommon = (msg, authoritative) => {
-            const reserve = safeGet(msg, "reserve_met");
+            const a = auctionOf(msg);
+            const reserve = safeGet(msg, "reserve_met")
+                ?? (a ? safeGet(a, "reserve_met") : undefined);
             if (typeof reserve === "boolean") setReserveMet(reserve);
             else if (authoritative) setReserveMet(null);
             setLastEventAt(Date.now());
@@ -276,7 +376,10 @@ export function useAuctionLive(listingId, countryCode) {
                     const msg = parseAuctionMessage(safeGet(e, "data"));
                     if (!msg) return;
                     const type = safeGet(msg, "type");
-                    const seq = safeSeq(safeGet(msg, "seq"));
+                    // New contract: seq rides on the bid record.
+                    const bidRaw = safeGet(msg, "bid");
+                    const seq = safeSeq(safeGet(msg, "seq"))
+                        ?? safeSeq(isRecord(bidRaw) ? safeGet(bidRaw, "seq") : null);
                     if (type === "snapshot") {
                         // A replayed older snapshot on the same socket
                         // must not regress newer bid state; an equal-seq
@@ -293,47 +396,45 @@ export function useAuctionLive(listingId, countryCode) {
                         // or corrupts clear instead of leaving stale
                         // buy-now / increment / currency / reserve terms
                         // from an earlier snapshot on screen.
-                        setTopBid(safeTopBid(safeGet(msg, "top_bid") ?? safeGet(msg, "top")));
-                        setBidCount(safeCount(safeGet(msg, "bid_count")) ?? 0);
-                        const snapEnded = safeGet(msg, "ended") === true;
-                        setStatus(safeStatus(safeGet(msg, "status"))
-                            || (snapEnded ? "ended" : null));
-                        setStartingPrice(safeMoney(safeGet(msg, "starting_price")));
-                        setAuctionEndAt(safeEndAt(safeGet(msg, "auction_end_at")));
-                        setBuyNow(safeMoney(safeGet(msg, "buy_now")));
-                        setMinIncrement(safeMoney(safeGet(msg, "min_increment")));
-                        setCurrency(safeCurrency(safeGet(msg, "currency")));
+                        setTopBid(topBidOf(msg));
+                        setBidCount(pickCount(msg) ?? 0);
+                        const snapStatus = pickStatus(msg);
+                        const a = auctionOf(msg);
+                        const snapEnded = safeGet(msg, "ended") === true
+                            || (a !== null && safeGet(a, "ended") === true)
+                            || ["ended", "sold", "cancelled"].includes(snapStatus);
+                        setStatus(snapStatus || (snapEnded ? "ended" : null));
+                        applyTerms(msg, true);
                         applyCommon(msg, true);
                         if (snapEnded) {
                             setEnded(true);
                             terminate(ws);
                         }
                     } else if (seq !== null && seq <= lastSeqRef.current
-                        && (type === "bid" || type === "ended")) {
+                        && (type === "bid" || type === "ended"
+                            || type === "auction_sold")) {
                         return; // stale/replayed event — never regress
                     } else if (type === "bid") {
                         if (seq !== null) lastSeqRef.current = seq;
-                        const bid = safeTopBid(safeGet(msg, "bid"));
+                        const bid = topBidOf(msg);
                         if (bid) setTopBid(bid);
-                        const count = safeCount(safeGet(msg, "bid_count"));
+                        const count = pickCount(msg);
                         if (count !== null) setBidCount(count);
-                        const extended = safeEndAt(safeGet(msg, "extended_to"));
-                        if (extended !== null) {
-                            // An extension may only move the end later;
-                            // a stale/poisoned earlier value is ignored.
-                            setAuctionEndAt((prev) => (
-                                endAtMs(extended) >= endAtMs(prev)
-                                || !Number.isFinite(endAtMs(prev))
-                                    ? extended : prev));
-                        }
+                        const st = pickStatus(msg);
+                        if (st) setStatus(st);
+                        // End may only move later on a bid (anti-snipe
+                        // extension via auction.ends_at / extended_to).
+                        applyTerms(msg, false, true);
                         applyCommon(msg);
-                    } else if (type === "ended") {
+                    } else if (type === "ended" || type === "auction_sold") {
                         if (seq !== null) lastSeqRef.current = seq;
-                        const bid = safeTopBid(safeGet(msg, "bid") ?? safeGet(msg, "top"));
+                        const bid = topBidOf(msg);
                         if (bid) setTopBid(bid);
-                        const count = safeCount(safeGet(msg, "bid_count"));
+                        const count = pickCount(msg);
                         if (count !== null) setBidCount(count);
-                        setStatus(safeStatus(safeGet(msg, "status")) || "ended");
+                        applyTerms(msg, false);
+                        setStatus(pickStatus(msg)
+                            || (type === "auction_sold" ? "sold" : "ended"));
                         setEnded(true);
                         applyCommon(msg);
                         terminate(ws);

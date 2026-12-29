@@ -203,7 +203,7 @@ export function filterSignature(parts) {
 // them from the account/database and rejects client mismatches separately,
 // so nothing in this value object can spoof them.
 // ---------------------------------------------------------------------------
-const PRICE_TYPES = ['fixed', 'negotiable', 'free', 'on_request'];
+const PRICE_TYPES = ['fixed', 'negotiable', 'free', 'on_request', 'auction'];
 const CONDITIONS = ['new', 'used', 'refurbished'];
 
 function isPlainObject(v) {
@@ -258,8 +258,7 @@ export function validateListingInput(rawBody, opts) {
   }
   if (has('price_type') || !partial) {
     const priceType = body.price_type === undefined ? 'fixed' : body.price_type;
-    if (priceType === 'auction') errors.push('price_type_auction_phase4');
-    else if (!PRICE_TYPES.includes(priceType)) errors.push('price_type_invalid');
+    if (!PRICE_TYPES.includes(priceType)) errors.push('price_type_invalid');
     else value.price_type = priceType;
   }
   if (has('price_minor') || !partial) {

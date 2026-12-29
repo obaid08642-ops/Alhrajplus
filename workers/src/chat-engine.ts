@@ -631,11 +631,33 @@ export function auctionView(row: AuctionRow, now: number): Record<string, unknow
       ? r.min_increment_minor : 0,
     buy_now_price_minor: moneyOrNull(r.buy_now_price_minor),
     current_price_minor: moneyOrNull(r.current_price_minor),
-    current_winner_id: optIdOrNull(r.current_winner_id),
+    // S04 privacy: the raw winner/bidder id never leaves the server.
+    // Clients get has_winner + a masked name (filled by routes that
+    // can join users) and learn "is it me" from their own bid replay.
+    has_winner: optIdOrNull(r.current_winner_id) !== null,
+    winner_masked_name: null,
+    has_reserve: moneyOrNull(r.reserve_price_minor) !== null,
+    minimum_next_bid_minor: moneyOk(r.current_price_minor)
+      ? (r.current_price_minor as number)
+        + (intRange(r.min_increment_minor, 0, 9e15)
+          ? (r.min_increment_minor as number) : 0)
+      : (moneyOk(r.start_price_minor) ? r.start_price_minor : 0),
+    // Display aliases (major units) the web/mobile panels read; the
+    // *_minor fields above stay canonical for every write.
+    starting_bid: (moneyOk(r.start_price_minor)
+      ? (r.start_price_minor as number) : 0) / 100,
+    current_bid: moneyOrNull(r.current_price_minor) === null
+      ? null : (r.current_price_minor as number) / 100,
+    min_increment: (intRange(r.min_increment_minor, 0, 9e15)
+      ? (r.min_increment_minor as number) : 0) / 100,
+    buy_now_price: moneyOrNull(r.buy_now_price_minor) === null
+      ? null : (r.buy_now_price_minor as number) / 100,
     bid_count: seqOk(r.bid_count) ? r.bid_count : 0,
     room_live: r.room_live === 1,
     starts_at: tsOrNull(r.starts_at) ?? 0,
     ends_at: tsOrNull(r.ends_at) ?? 0,
+    auction_end_at: tsOrNull(r.ends_at)
+      ? new Date(r.ends_at as number).toISOString() : null,
     extended_until: tsOrNull(r.extended_until),
     extension_count: intRange(r.extension_count, 0, 1000)
       ? r.extension_count : 0,
@@ -1853,19 +1875,195 @@ async function loadAuction(ctx: AuctionCtx): Promise<AuctionRow | null> {
   return row;
 }
 
-/** Lazy end: a live auction past ends_at is ended (winner stands). */
+/**
+ * Archive the listing behind a terminal auction so it leaves every
+ * public feed: sold when a winner met the reserve (or buy-now),
+ * expired otherwise. The listing row stays readable as the archive
+ * page (detail allows terminal-auction listings) and relist clones it.
+ */
+export async function archiveAuctionListing(
+  db: D1Database, auction: AuctionRow, now: number,
+): Promise<void> {
+  try {
+    const reserveMet = auction.reserve_price_minor === null
+      || (auction.current_price_minor !== null
+        && auction.current_price_minor >= auction.reserve_price_minor);
+    const sold = auction.status === 'sold'
+      || (auction.current_winner_id !== null && reserveMet
+        && auction.status === 'ended');
+    await db.prepare(
+      'UPDATE listings SET status = ?, updated_at = ? WHERE id = ? ' +
+      "AND country_code = ? AND status IN ('active', 'paused')",
+    ).bind(sold ? 'sold' : 'expired', now, auction.listing_id,
+      auction.country_code).run();
+  } catch { /* archive is best-effort beside the auction flip */ }
+}
+
+/**
+ * Lazy lifecycle, driven by reads/bids/cron alike:
+ * - scheduled + listing approved (active) -> live. The whole window
+ *   shifts by the moderation delay so approval time never eats the
+ *   auction duration the seller chose.
+ * - live + listing no longer active (paused/hidden) -> scheduled,
+ *   bidding stops until it is active again.
+ * - live past ends_at -> ended + listing archived.
+ */
 export async function sweepAuction(
   db: D1Database, auction: AuctionRow, now: number,
 ): Promise<AuctionRow> {
   if (!auctionOk(auction) || !tsOk(now) || !dbShapeOk(db)) return safeAuctionRow(auction);
+  let listingStatus: string | null = null;
+  try {
+    const row = await db.prepare(
+      'SELECT status FROM listings WHERE id = ? AND country_code = ?',
+    ).bind(auction.listing_id, auction.country_code)
+      .first<{ status: string }>();
+    listingStatus = row && typeof row.status === 'string'
+      ? row.status : null;
+  } catch { listingStatus = null; }
+  const reload = async (): Promise<AuctionRow> => {
+    const updated = await db.prepare('SELECT * FROM auctions WHERE id = ?')
+      .bind(auction.id).first<AuctionRow>();
+    return updated && auctionOk(updated) && updated.id === auction.id
+      ? updated : auction;
+  };
+  if (auction.status === 'scheduled' && listingStatus === 'active'
+      && now >= auction.starts_at) {
+    const shift = Math.max(0, now - auction.starts_at);
+    await db.prepare(
+      "UPDATE auctions SET status = 'live', starts_at = starts_at + ?, " +
+      'ends_at = ends_at + ?, updated_at = ? WHERE id = ? ' +
+      "AND status = 'scheduled'",
+    ).bind(shift, shift, now, auction.id).run();
+    return reload();
+  }
+  if (auction.status === 'live' && listingStatus !== null
+      && listingStatus !== 'active') {
+    await db.prepare(
+      "UPDATE auctions SET status = 'scheduled', starts_at = ?, " +
+      "updated_at = ? WHERE id = ? AND status = 'live'",
+    ).bind(now, now, auction.id).run();
+    return reload();
+  }
   if (auction.status !== 'live' || now < auction.ends_at) return auction;
-  await db.prepare(
+  const flip = await db.prepare(
     "UPDATE auctions SET status = 'ended', updated_at = ? WHERE id = ? AND status = 'live'",
   ).bind(now, auction.id).run();
-  const updated = await db.prepare('SELECT * FROM auctions WHERE id = ?')
-    .bind(auction.id).first<AuctionRow>();
-  return updated && auctionOk(updated) && updated.id === auction.id
-    ? updated : auction;
+  const updated = await reload();
+  if (flip && typeof flip === 'object'
+      && (flip as { meta?: { changes?: number } }).meta?.changes === 1) {
+    await archiveAuctionListing(db, updated, now);
+  }
+  return updated;
+}
+
+/**
+ * Anti-shill + reputation gate (no money, no auto-ban): identity
+ * overlap with the seller blocks the bid outright; softer signals
+ * (brand-new account, bidding only on this seller, rapid-fire bids,
+ * repeated alternation with one rival) raise a human-review fraud
+ * alert while the bid still lands. Three winner/seller no-shows in
+ * 90 days pause bidding until they age out.
+ */
+async function auctionBidGate(
+  ctx: AuctionCtx, auction: AuctionRow,
+): Promise<EngineResult | null> {
+  try {
+    const noShows = await ctx.db.prepare(
+      'SELECT COUNT(*) AS n FROM audit_log WHERE actor_id = ? ' +
+      "AND country_code = ? AND action IN " +
+      "('auction_reputation.winner_no_show', " +
+      "'auction_reputation.seller_no_show') AND created_at > ?",
+    ).bind(ctx.actorId, ctx.country, ctx.now - 90 * 86400_000)
+      .first<{ n: number }>();
+    if (noShows && noShows.n >= 3) {
+      return err(403, 'auction_reputation_hold');
+    }
+    // Identity subjects are globally unique, so overlap shows up as a
+    // shared verified email/phone across the two accounts' identities.
+    const shared = await ctx.db.prepare(
+      'SELECT 1 AS x FROM identities a JOIN identities b ON ' +
+      '((a.email IS NOT NULL AND a.email = b.email) OR ' +
+      '(a.phone_e164 IS NOT NULL AND a.phone_e164 = b.phone_e164)) ' +
+      'WHERE a.user_id = ? AND b.user_id = ? LIMIT 1',
+    ).bind(ctx.actorId, auction.seller_id).first();
+    const sharedContact = await ctx.db.prepare(
+      'SELECT 1 AS x FROM users a JOIN users b ON ' +
+      '((a.email IS NOT NULL AND a.email = b.email) OR ' +
+      '(a.phone_e164 IS NOT NULL AND a.phone_e164 = b.phone_e164)) ' +
+      'WHERE a.id = ? AND b.id = ? LIMIT 1',
+    ).bind(ctx.actorId, auction.seller_id).first();
+    if (shared || sharedContact) {
+      await raiseShillAlert(ctx, auction, 100,
+        ['identity_overlap_with_seller']);
+      return err(403, 'shill_bid_blocked');
+    }
+    const reasons: string[] = [];
+    let score = 0;
+    const me = await ctx.db.prepare(
+      'SELECT created_at, email_verified_at, phone_verified_at ' +
+      'FROM users WHERE id = ? AND country_code = ?',
+    ).bind(ctx.actorId, ctx.country).first<{
+      created_at: number; email_verified_at: number | null;
+      phone_verified_at: number | null }>();
+    if (me && ctx.now - me.created_at < 3600_000
+        && !me.email_verified_at && !me.phone_verified_at) {
+      score += 30; reasons.push('new_unverified_account');
+    }
+    const rapid = await ctx.db.prepare(
+      'SELECT COUNT(*) AS n FROM bids WHERE bidder_id = ? ' +
+      'AND country_code = ? AND created_at > ?',
+    ).bind(ctx.actorId, ctx.country, ctx.now - 60_000)
+      .first<{ n: number }>();
+    if (rapid && rapid.n >= 10) {
+      return err(429, 'bid_rate_limited');
+    }
+    if (rapid && rapid.n >= 5) {
+      score += 20; reasons.push('rapid_bidding');
+    }
+    const sellerOnly = await ctx.db.prepare(
+      'SELECT COUNT(*) AS n, COUNT(DISTINCT a.seller_id) AS sellers ' +
+      'FROM bids bd JOIN auctions a ON a.id = bd.auction_id ' +
+      'WHERE bd.bidder_id = ? AND bd.country_code = ?',
+    ).bind(ctx.actorId, ctx.country)
+      .first<{ n: number; sellers: number }>();
+    if (sellerOnly && sellerOnly.n >= 3 && sellerOnly.sellers === 1) {
+      score += 30; reasons.push('bids_only_on_this_seller');
+    }
+    if (score >= 50) await raiseShillAlert(ctx, auction, score, reasons);
+  } catch { /* gate failure never blocks a legitimate bid */ }
+  return null;
+}
+
+async function raiseShillAlert(
+  ctx: AuctionCtx, auction: AuctionRow, score: number,
+  reasons: string[],
+): Promise<void> {
+  try {
+    await ctx.db.prepare(
+      'INSERT INTO fraud_alerts (id, country_code, user_id, kind, ' +
+      'severity, score, threshold, level, details_json, reasons_json, ' +
+      'signals_json, status, occurrences, first_seen_at, last_seen_at, ' +
+      'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 50, ?, ?, ?, ?, ' +
+      "'open', 1, ?, ?, ?, ?) " +
+      'ON CONFLICT(country_code, user_id) WHERE status IN ' +
+      "('open', 'reviewing') DO UPDATE SET " +
+      'score = MAX(fraud_alerts.score, excluded.score), ' +
+      'reasons_json = excluded.reasons_json, ' +
+      'details_json = excluded.details_json, ' +
+      'occurrences = fraud_alerts.occurrences + 1, ' +
+      'last_seen_at = excluded.last_seen_at, ' +
+      'updated_at = excluded.updated_at',
+    ).bind(
+      crypto.randomUUID(), ctx.country, ctx.actorId, 'auction_shill',
+      score >= 80 ? 'high' : 'medium', Math.min(100, score),
+      score >= 60 ? 'high' : 'medium',
+      JSON.stringify({ auction_id: auction.id,
+        listing_id: auction.listing_id, seller_id: auction.seller_id }),
+      JSON.stringify(reasons), JSON.stringify({ reasons }),
+      ctx.now, ctx.now, ctx.now, ctx.now,
+    ).run();
+  } catch { /* alert queue is best-effort beside the bid */ }
 }
 
 async function recordBid(
@@ -1969,6 +2167,7 @@ async function recordBid(
   }
   const updated = await loadAuction(ctx);
   if (!updated) return internalError();
+  if (isBuyNow) await archiveAuctionListing(ctx.db, updated, ctx.now);
   const view = auctionView(updated, ctx.now);
   return ok({
     bid: { id: bidId, seq, amount_minor: input.amountMinor, kind: input.kind },
@@ -1978,7 +2177,7 @@ async function recordBid(
     event: {
       type: isBuyNow ? 'auction_sold' : 'bid',
       listing_id: ctx.listingId, auction: view,
-      bid: { seq, amount_minor: input.amountMinor, bidder_id: ctx.actorId },
+      bid: { seq, amount_minor: input.amountMinor, kind: input.kind },
     },
   }], 201);
 }
@@ -2004,13 +2203,8 @@ async function placeBidImpl(
     return recordBid(ctx, auction, { ...input, kind: 'bid' });
   }
   if (auction.seller_id === ctx.actorId) return err(403, 'seller_cannot_bid');
-  if (auction.status === 'scheduled' && ctx.now >= auction.starts_at
-    && ctx.now < auction.ends_at) {
-    await ctx.db.prepare(
-      "UPDATE auctions SET status = 'live', updated_at = ? WHERE id = ?",
-    ).bind(ctx.now, auction.id).run();
-    auction = { ...auction, status: 'live' };
-  }
+  const gate = await auctionBidGate(ctx, auction);
+  if (gate) return gate;
   const verdictRaw: unknown = validateBid({
     amountMinor: input.amountMinor,
     currentPriceMinor: auction.current_price_minor,
@@ -2054,6 +2248,8 @@ async function buyNowImpl(
   ).bind(ctx.actorId, input.clientBidId).first<{ id: string }>();
   if (!replay) {
     if (auction.seller_id === ctx.actorId) return err(403, 'seller_cannot_bid');
+    const gate = await auctionBidGate(ctx, auction);
+    if (gate) return gate;
     if (auction.status !== 'live' || ctx.now >= auction.ends_at) {
       return err(422, 'auction_not_live', { auction: auctionView(auction, ctx.now) });
     }

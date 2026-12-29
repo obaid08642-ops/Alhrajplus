@@ -35,7 +35,10 @@ import {
   validateSignal,
 } from './chat.mjs';
 import { resolveIceServers } from './turn.mjs';
-import { publicBaseUrl } from './media.mjs';
+import { mediaPublicUrl, publicBaseUrl } from './media.mjs';
+import {
+  maskedBidderName, parseAuctionTerms,
+} from './auction-terms.mjs';
 import {
   auctionView,
   callView,
@@ -1942,32 +1945,93 @@ async function handleAuctionsActive(
   const now = Date.now();
   const limit = intQuery(url, 'limit', 50, 1, 100, 'limit_invalid', true);
   const results = rowsOf(await db.prepare(
-    'SELECT a.*, l.title AS listing_title, l.slug AS listing_slug ' +
+    'SELECT a.*, l.title AS listing_title, l.slug AS listing_slug, ' +
+    'l.price_minor AS listing_price_minor, city.name_ar AS city_name, ' +
+    '(SELECT m.r2_key FROM media_assets m WHERE m.listing_id = l.id ' +
+    "AND m.country_code = l.country_code AND m.kind = 'image' " +
+    "AND m.status = 'ready' AND m.deleted_at IS NULL " +
+    'ORDER BY m.sort_order ASC, m.created_at ASC LIMIT 1) AS image_key ' +
     'FROM auctions a JOIN listings l ON l.id = a.listing_id ' +
     'AND l.country_code = a.country_code ' +
+    'LEFT JOIN locations city ON city.id = l.city_id ' +
+    'AND city.country_code = l.country_code ' +
     "WHERE a.country_code = ? AND a.status IN ('live', 'scheduled') " +
-    'AND a.ends_at > ? AND l.deleted_at IS NULL ' +
+    "AND a.ends_at > ? AND l.deleted_at IS NULL AND l.status = 'active' " +
     'ORDER BY a.ends_at ASC LIMIT ?',
   ).bind(resolved.country, now, limit).all(), limit);
+  const items = results
+    .filter((r) => auctionRowOk(r, resolved.country) &&
+      cleanTextOrNull(r.listing_title, 500))
+    .map((r) => {
+      const state = auctionView(r as unknown as AuctionRow, now);
+      const imageUrl = typeof r.image_key === 'string'
+        ? mediaPublicUrl(env as unknown as Record<string, unknown>,
+          r.image_key, resolved.country)
+        : null;
+      const currentMinor = typeof state.current_price_minor === 'number'
+        ? state.current_price_minor
+        : (state.start_price_minor as number);
+      return {
+        // Card contract: id is the LISTING id (detail/bid routes key
+        // on it); the auction row id rides as auction_id.
+        listing_id: r.listing_id,
+        auction_id: r.id,
+        title: r.listing_title,
+        slug: typeof r.listing_slug === 'string' ? r.listing_slug : null,
+        city: typeof r.city_name === 'string' ? r.city_name : null,
+        images: imageUrl ? [imageUrl] : [],
+        price: currentMinor / 100,
+        currency_code: state.currency_code,
+        currency: state.currency_code,
+        country_code: resolved.country,
+        bid_count: state.bid_count,
+        status: state.status,
+        ends_at: state.ends_at,
+        auction_end_at: state.auction_end_at,
+        auction_state: state,
+        ...state,
+        id: r.listing_id,
+      };
+    });
   return json({
     country_code: resolved.country,
-    auctions: results
-      .filter((r) => auctionRowOk(r, resolved.country) &&
-        cleanTextOrNull(r.listing_title, 500) &&
-        (r.listing_slug === null ||
-          (typeof r.listing_slug === 'string' &&
-           /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(r.listing_slug) &&
-           !r.listing_slug.includes('..'))))
-      .map((r) => ({
-        ...auctionView(r as unknown as AuctionRow, now),
-        listing_title: r.listing_title,
-        listing_slug: r.listing_slug,
-      })),
+    items,
+    auctions: items,
   }, 200, {
     'cache-control': resolved.explicit
       ? 'public, max-age=15, s-maxage=15, stale-while-revalidate=60, stale-if-error=600' : 'private, max-age=15',
     'x-country-code': resolved.country,
   });
+}
+
+/** auctionView + masked winner name + seller reputation counts. */
+async function auctionStateView(
+  db: D1Database, auction: AuctionRow, now: number,
+): Promise<Record<string, unknown>> {
+  const view = auctionView(auction, now);
+  try {
+    if (auction.current_winner_id) {
+      const winner = firstRow(await db.prepare(
+        'SELECT display_name FROM users WHERE id = ? AND country_code = ?',
+      ).bind(auction.current_winner_id, auction.country_code).first());
+      view.winner_masked_name = maskedBidderName(
+        winner?.display_name ?? null);
+    }
+    const rep = rowsOf(await db.prepare(
+      'SELECT action, COUNT(*) AS n FROM audit_log WHERE actor_id = ? ' +
+      "AND country_code = ? AND action LIKE 'auction_reputation.%' " +
+      'GROUP BY action',
+    ).bind(auction.seller_id, auction.country_code).all(), 10);
+    const count = (action: string): number => {
+      const row = rep.find((r) => r.action === action);
+      return row && cleanInt(row.n, 0, 1000000) ? row.n : 0;
+    };
+    view.seller_reputation = {
+      completed: count('auction_reputation.completed'),
+      no_show: count('auction_reputation.seller_no_show'),
+    };
+  } catch { /* view stays canonical without enrichment */ }
+  return view;
 }
 
 async function handleAuctionRead(
@@ -1978,24 +2042,34 @@ async function handleAuctionRead(
   const { auction, db, country } = found;
   const now = Date.now();
   if (what === 'state') {
-    return jsonNoStore({ auction: auctionView(auction, now) });
+    return jsonNoStore({ auction: await auctionStateView(db, auction, now) });
   }
   if (what === 'bids') {
     const results = rowsOf(await db.prepare(
-      'SELECT id, auction_id, bidder_id, seq, amount_minor, kind, created_at, country_code FROM bids ' +
-      'WHERE auction_id = ? AND country_code = ? ORDER BY seq DESC LIMIT 100',
+      'SELECT b.id, b.auction_id, b.seq, b.amount_minor, b.kind, ' +
+      'b.created_at, b.country_code, u.display_name AS bidder_name, ' +
+      'u.phone_verified_at, u.email_verified_at FROM bids b ' +
+      'JOIN users u ON u.id = b.bidder_id ' +
+      'WHERE b.auction_id = ? AND b.country_code = ? ' +
+      'ORDER BY b.seq DESC LIMIT 100',
     ).bind(auction.id, country).all(), 100);
     return jsonNoStore({
       listing_id: listingId, country_code: country,
-      auction: auctionView(auction, now),
+      auction: await auctionStateView(db, auction, now),
       bids: results
         .filter((r) => cleanId(r.id) && r.auction_id === auction.id &&
-          r.country_code === country && cleanId(r.bidder_id) && cleanSeq(r.seq) &&
+          r.country_code === country && cleanSeq(r.seq) &&
           cleanInt(r.amount_minor, 0, MAX_MONEY) &&
           (r.kind === 'bid' || r.kind === 'buy_now') && cleanTs(r.created_at))
         .map((r) => ({
-          id: r.id, bidder_id: r.bidder_id, seq: r.seq,
-          amount_minor: r.amount_minor, kind: r.kind, created_at: r.created_at,
+          id: r.id, seq: r.seq,
+          amount_minor: r.amount_minor,
+          amount: (r.amount_minor as number) / 100,
+          // Masked label only: the raw bidder id never leaves.
+          bidder_name: maskedBidderName(r.bidder_name),
+          verified: cleanTs(r.phone_verified_at)
+            || cleanTs(r.email_verified_at),
+          kind: r.kind, created_at: r.created_at,
         })),
     });
   }
@@ -2054,10 +2128,10 @@ async function handleCreateAuction(
   if (listing.seller_id !== actor.user.id) {
     return errorJson(403, 'not_listing_seller', 'not_listing_seller');
   }
-  // Only a live listing can be auctioned: draft/paused/sold/expired/
-  // hidden/rejected (or past expires_at) must not open bidding, or a
-  // sold item collects bids and the room outlives the ad.
-  if (listing.status !== 'active' ||
+  // Active listings go live; pending_review listings get a scheduled
+  // auction that sweepAuction activates on approval (window shifts,
+  // so moderation never eats the duration). Anything else is refused.
+  if (!['active', 'pending_review'].includes(listing.status as string) ||
       (listing.expires_at !== null &&
        (listing.expires_at as number) <= Date.now())) {
     return errorJson(409, 'listing_not_active', 'listing_not_active');
@@ -2072,41 +2146,15 @@ async function handleCreateAuction(
       auction: auctionView(existing as unknown as AuctionRow, Date.now()),
     });
   }
-  const start = body.start_price_minor;
-  const increment = body.min_increment_minor ?? 100;
-  const buyNowPrice = body.buy_now_price_minor ?? null;
-  const reserve = body.reserve_price_minor ?? null;
   const now = Date.now();
-  // Present-but-malformed schedule fields are invalid, never silently
-  // replaced with defaults.
-  if (('starts_at' in body && !cleanTs(body.starts_at)) ||
-      ('ends_at' in body && !cleanTs(body.ends_at))) {
+  const parsed = parseAuctionTerms(
+    { ...body, auction: body }, {}, now, null);
+  if (!parsed || 'error' in parsed) {
     return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
   }
-  const startsAt = typeof body.starts_at === 'number' ? body.starts_at : now;
-  const endsAt = typeof body.ends_at === 'number' ? body.ends_at : now + 3 * 86400_000;
-  // Bounded schedule: integer ms, start within [now-5m, now+30d],
-  // duration at most 30d. Unbounded ends_at (year 9999 / float /
-  // NaN-adjacent values) would pin a room + DO state forever.
-  const MAX_AUCTION_MS = 30 * 86400_000;
-  const scheduleOk = Number.isSafeInteger(startsAt) && Number.isSafeInteger(endsAt) &&
-    startsAt >= now - 5 * 60_000 && startsAt <= now + MAX_AUCTION_MS &&
-    endsAt - startsAt <= MAX_AUCTION_MS;
-  const moneyOk = (v: unknown, allowZero: boolean): boolean =>
-    cleanInt(v, allowZero ? 0 : 1, MAX_MONEY);
-  if (!moneyOk(start, true) || !moneyOk(increment, false) ||
-      (buyNowPrice !== null && !moneyOk(buyNowPrice, false)) ||
-      (reserve !== null && !moneyOk(reserve, true)) ||
-      !scheduleOk || !(endsAt > startsAt) || endsAt <= now) {
-    return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
-  }
-  if (buyNowPrice !== null && (buyNowPrice as number) <= (start as number)) {
-    return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
-  }
-  if (buyNowPrice !== null && reserve !== null &&
-      (reserve as number) > (buyNowPrice as number)) {
-    return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
-  }
+  const { start_price_minor: start, min_increment_minor: increment,
+    buy_now_price_minor: buyNowPrice, reserve_price_minor: reserve,
+    starts_at: startsAt, ends_at: endsAt } = parsed.terms;
   const id = crypto.randomUUID();
   const batchResult: unknown = await actor.db.batch([
     actor.db.prepare(
@@ -2117,7 +2165,7 @@ async function handleCreateAuction(
     ).bind(
       id, listingId, actor.user.country_code, actor.user.id, start, increment,
       buyNowPrice, reserve, listing.currency_code,
-      startsAt <= now ? 'live' : 'scheduled', startsAt, endsAt, now, now,
+      listing.status === 'active' && startsAt <= now ? 'live' : 'scheduled', startsAt, endsAt, now, now,
     ),
     actor.db.prepare(
       "UPDATE listings SET price_type = 'auction', updated_at = ? WHERE id = ? AND country_code = ?",
@@ -2137,6 +2185,252 @@ async function handleCreateAuction(
   }
   return jsonNoStore(
     { auction: auctionView(row as unknown as AuctionRow, now) }, 201);
+}
+
+// --- Auction lifecycle: cancel / relist / report / outcome -------------------
+// Cancel is seller-only and only before the first bid (after bids the
+// auction must run or be reported; cancelling under bidders is the
+// classic shill exit). Relist clones the archived listing + media
+// links into a fresh pending_review listing with its own auction row
+// in one batch, so the archived auction and its bid history stay
+// intact. Report lands in the shared moderation queue. Outcome
+// records completed/no-show reputation in audit_log (no money).
+async function handleAuctionLifecycle(
+  request: Request, env: Env, listingId: string, action: string,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'bids', '/api/auctions');
+  if (!isActor(actor)) return actor.error;
+  if (!cleanId(listingId)) return notFound('auction');
+  const body = await readBodyOptional(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const guard = countrySwitchError(actor, body);
+  if (guard) return guard;
+  const country = actor.user.country_code;
+  const now = Date.now();
+  const found = firstRow(await actor.db.prepare(
+    'SELECT * FROM auctions WHERE listing_id = ? AND country_code = ?',
+  ).bind(listingId, country).first());
+  if (!found || !auctionRowOk(found, country)
+      || found.listing_id !== listingId) return notFound('auction');
+  const auction = await sweepAuction(
+    actor.db, found as unknown as AuctionRow, now);
+  const isSeller = auction.seller_id === actor.user.id;
+
+  if (action === 'cancel') {
+    if (!isSeller) return errorJson(403, 'not_listing_seller', 'not_listing_seller');
+    if (!['live', 'scheduled'].includes(auction.status)) {
+      return errorJson(409, 'auction_not_cancellable', 'auction_not_cancellable',
+        { auction: auctionView(auction, now) });
+    }
+    if (auction.bid_count > 0) {
+      return errorJson(409, 'auction_has_bids', 'auction_has_bids',
+        { auction: auctionView(auction, now) });
+    }
+    const batch: unknown = await actor.db.batch([
+      actor.db.prepare(
+        "UPDATE auctions SET status = 'cancelled', updated_at = ? " +
+        "WHERE id = ? AND country_code = ? AND bid_count = 0 " +
+        "AND status IN ('live', 'scheduled')",
+      ).bind(now, auction.id, country),
+      actor.db.prepare(
+        "UPDATE listings SET status = 'expired', price_type = 'fixed', " +
+        'updated_at = ? WHERE id = ? AND country_code = ? ' +
+        "AND status IN ('active', 'paused', 'pending_review')",
+      ).bind(now, listingId, country),
+    ]);
+    if (!Array.isArray(batch)) fail(500, 'internal_error');
+    expectChanges(batch[0], [1]);
+    const row = firstRow(await actor.db.prepare(
+      'SELECT * FROM auctions WHERE id = ? AND country_code = ?',
+    ).bind(auction.id, country).first());
+    return jsonNoStore({
+      auction: auctionView(row as unknown as AuctionRow, now),
+    });
+  }
+
+  if (action === 'report') {
+    if (isSeller) return errorJson(403, 'cannot_report_own', 'cannot_report_own');
+    const reason = typeof body.reason === 'string' ? body.reason : 'other';
+    if (!['spam', 'scam', 'prohibited_item', 'wrong_category',
+      'offensive', 'duplicate', 'other'].includes(reason)) {
+      return errorJson(400, 'reason_invalid', 'reason_invalid');
+    }
+    const details = typeof body.details === 'string'
+      ? body.details.slice(0, 2000) : '';
+    const targetType = body.target === 'bidder' && auction.current_winner_id
+      ? 'user' : 'listing';
+    const targetId = targetType === 'user'
+      ? auction.current_winner_id as string : listingId;
+    await actor.db.prepare(
+      'INSERT INTO reports (id, country_code, reporter_id, target_type, ' +
+      'target_id, reason, details, status, created_at) ' +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?) " +
+      'ON CONFLICT(reporter_id, target_type, target_id) DO UPDATE SET ' +
+      'reason = excluded.reason, details = excluded.details, ' +
+      "status = 'open'",
+    ).bind(crypto.randomUUID(), country, actor.user.id, targetType,
+      targetId, reason,
+      `[auction:${auction.id}] ${details}`.slice(0, 2000), now).run();
+    return jsonNoStore({ ok: true, reported: true }, 201);
+  }
+
+  if (action === 'outcome') {
+    const outcome = body.outcome;
+    if (!['completed', 'winner_no_show', 'seller_no_show']
+      .includes(outcome as string)) {
+      return errorJson(400, 'outcome_invalid', 'outcome_invalid');
+    }
+    const reserveMet = auction.reserve_price_minor === null
+      || (auction.current_price_minor !== null
+        && auction.current_price_minor >= auction.reserve_price_minor);
+    const winnerId = auction.current_winner_id;
+    if (!winnerId || !reserveMet
+        || !['ended', 'sold'].includes(auction.status)) {
+      return errorJson(409, 'auction_no_winner', 'auction_no_winner');
+    }
+    const isWinner = winnerId === actor.user.id;
+    if (!isSeller && !isWinner) {
+      return errorJson(403, 'not_auction_party', 'not_auction_party');
+    }
+    // The accused party is recorded, never the reporter: a seller
+    // reports winner_no_show against the winner and vice versa;
+    // completed credits both parties once each.
+    const subjects: { userId: string; action: string }[] =
+      outcome === 'completed'
+        ? [{ userId: auction.seller_id, action: 'auction_reputation.completed' },
+           { userId: winnerId, action: 'auction_reputation.completed' }]
+        : outcome === 'winner_no_show'
+          ? (isSeller
+            ? [{ userId: winnerId, action: 'auction_reputation.winner_no_show' }]
+            : [])
+          : (isWinner
+            ? [{ userId: auction.seller_id, action: 'auction_reputation.seller_no_show' }]
+            : []);
+    if (!subjects.length) {
+      return errorJson(403, 'outcome_not_yours', 'outcome_not_yours');
+    }
+    for (const subject of subjects) {
+      const existing = firstRow(await actor.db.prepare(
+        'SELECT id FROM audit_log WHERE actor_id = ? AND country_code = ? ' +
+        'AND action = ? AND target_type = ? AND target_id = ?',
+      ).bind(subject.userId, country, subject.action, 'auction',
+        auction.id).first());
+      if (existing) continue;
+      await actor.db.prepare(
+        'INSERT INTO audit_log (id, country_code, actor_id, actor_kind, ' +
+        'action, target_type, target_id, details_json, created_at) ' +
+        "VALUES (?, ?, ?, 'system', ?, 'auction', ?, ?, ?)",
+      ).bind(crypto.randomUUID(), country, subject.userId, subject.action,
+        auction.id,
+        JSON.stringify({ listing_id: listingId,
+          reported_by: actor.user.id }), now).run();
+    }
+    return jsonNoStore({ ok: true, outcome });
+  }
+
+  // relist
+  if (!isSeller) return errorJson(403, 'not_listing_seller', 'not_listing_seller');
+  if (!['ended', 'sold', 'cancelled'].includes(auction.status)) {
+    return errorJson(409, 'auction_still_live', 'auction_still_live',
+      { auction: auctionView(auction, now) });
+  }
+  const listing = firstRow(await actor.db.prepare(
+    'SELECT * FROM listings WHERE id = ? AND country_code = ? ' +
+    'AND deleted_at IS NULL',
+  ).bind(listingId, country).first());
+  if (!listing || listing.seller_id !== actor.user.id) {
+    return notFound('listing');
+  }
+  const parsed = parseAuctionTerms(
+    { auction: body }, {}, now, auction.start_price_minor);
+  if (!parsed || 'error' in parsed) {
+    return errorJson(400, 'auction_terms_invalid', 'auction_terms_invalid');
+  }
+  const terms = parsed.terms;
+  const newListingId = crypto.randomUUID();
+  const newAuctionId = crypto.randomUUID();
+  const slugBase = typeof listing.slug === 'string' && listing.slug
+    ? listing.slug.slice(0, 80) : newListingId.slice(0, 8);
+  const statements = [
+    actor.db.prepare(
+      'INSERT INTO listings (id, country_code, seller_id, category_id, ' +
+      'city_id, region_id, district_id, slug, title, description, ' +
+      'title_norm, desc_norm, price_minor, currency_code, price_type, ' +
+      'condition, status, attrs_json, lat, lng, contact_hidden, ' +
+      'show_phone, sort_at, created_at, updated_at, price_updated_at) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' +
+      "'pending_review', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(
+      newListingId, country, actor.user.id, listing.category_id,
+      listing.city_id, listing.region_id ?? null,
+      listing.district_id ?? null,
+      `${slugBase}-r${newListingId.slice(0, 6)}`,
+      listing.title, listing.description ?? '',
+      listing.title_norm ?? '', listing.desc_norm ?? '',
+      terms.start_price_minor, listing.currency_code, 'auction',
+      listing.condition ?? null, listing.attrs_json ?? '{}',
+      listing.lat ?? null, listing.lng ?? null,
+      listing.contact_hidden ?? 0, listing.show_phone ?? 1,
+      now, now, now, now,
+    ),
+    actor.db.prepare(
+      'INSERT INTO auctions (id, listing_id, country_code, seller_id, ' +
+      'start_price_minor, min_increment_minor, buy_now_price_minor, ' +
+      'reserve_price_minor, currency_code, status, starts_at, ends_at, ' +
+      "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, " +
+      "'scheduled', ?, ?, ?, ?)",
+    ).bind(
+      newAuctionId, newListingId, country, actor.user.id,
+      terms.start_price_minor, terms.min_increment_minor,
+      terms.buy_now_price_minor, terms.reserve_price_minor,
+      listing.currency_code, terms.starts_at, terms.ends_at, now, now,
+    ),
+  ];
+  // Media rows cannot clone (r2_key is UNIQUE and the archive keeps
+  // its photos); carry the public image URLs in attrs so the relisted
+  // ad renders them until the seller re-uploads.
+  const media = rowsOf(await actor.db.prepare(
+    'SELECT r2_key FROM media_assets WHERE listing_id = ? ' +
+    "AND country_code = ? AND kind = 'image' AND status = 'ready' " +
+    'AND deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC ' +
+    'LIMIT 20',
+  ).bind(listingId, country).all(), 20);
+  const imageUrls = media
+    .map((m) => typeof m.r2_key === 'string'
+      ? mediaPublicUrl(env as unknown as Record<string, unknown>,
+        m.r2_key, country)
+      : null)
+    .filter((u): u is string => typeof u === 'string' && !!u);
+  if (imageUrls.length) {
+    let attrs: Record<string, unknown> = {};
+    try {
+      const parsedAttrs: unknown = JSON.parse(
+        typeof listing.attrs_json === 'string' ? listing.attrs_json : '{}');
+      if (parsedAttrs && typeof parsedAttrs === 'object'
+          && !Array.isArray(parsedAttrs)) {
+        attrs = parsedAttrs as Record<string, unknown>;
+      }
+    } catch { attrs = {}; }
+    attrs.images = imageUrls;
+    attrs.relisted_from_listing_id = listingId;
+    statements.push(actor.db.prepare(
+      'UPDATE listings SET attrs_json = ? WHERE id = ? AND country_code = ?',
+    ).bind(JSON.stringify(attrs), newListingId, country));
+  }
+  const batch: unknown = await actor.db.batch(statements);
+  if (!Array.isArray(batch) || batch.length !== statements.length) {
+    fail(500, 'internal_error');
+  }
+  expectChanges(batch[0], [1]);
+  expectChanges(batch[1], [1]);
+  const row = firstRow(await actor.db.prepare(
+    'SELECT * FROM auctions WHERE id = ? AND country_code = ?',
+  ).bind(newAuctionId, country).first());
+  return jsonNoStore({
+    listing_id: newListingId,
+    relisted_from_listing_id: listingId,
+    auction: auctionView(row as unknown as AuctionRow, now),
+  }, 201);
 }
 
 async function handleAuctionAction(
@@ -2669,6 +2963,12 @@ async function handlePhase4RouteInner(
     if (parts.length === 4 && ['bid', 'buy-now'].includes(parts[3] as string)) {
       return method === 'POST'
         ? handleAuctionAction(request, env, parts[2] as string, parts[3] as string)
+        : methodNotAllowed(['POST']);
+    }
+    if (parts.length === 4
+      && ['cancel', 'relist', 'report', 'outcome'].includes(parts[3] as string)) {
+      return method === 'POST'
+        ? handleAuctionLifecycle(request, env, parts[2] as string, parts[3] as string)
         : methodNotAllowed(['POST']);
     }
     if (parts.length === 5 && parts[3] === 'room'

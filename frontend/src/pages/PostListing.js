@@ -167,6 +167,39 @@ function droppedFieldLabels(dropped, cats, pickLabel) { try { const r = rawDropp
 function generatedDescription(lines) { try { const clean = Array.isArray(lines) ? lines.slice(0, 50).map((x) => safeStr(x, 1000)).filter(Boolean) : []; const r = rawGeneratedDescription(clean); return typeof r === "string" ? safeStr(r, 20000) : clean.join("\n"); } catch (_) { return Array.isArray(lines) ? lines.map((x) => safeStr(x, 1000)).filter(Boolean).join("\n") : ""; } }
 function isMeaningfulDraft(form) { try { return rawIsMeaningfulDraft(cleanForm(form)) === true; } catch (_) { const f = cleanForm(form); return Boolean(f.category || f.title || f.description || f.images.length); } }
 function makeClientId(prefix) { try { const r = rawMakeClientId(safeKey(prefix) || "web"); const s = safeStr(r, 128); if (s && /^[A-Za-z0-9_-]+$/.test(s)) return s; } catch (_) {} return `web_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`; }
+// Explicit auction terms for the publish body (new server contract):
+// major form values -> *_minor (x100), duration/end_date -> ends_at
+// (epoch ms, computed at publish time). The draft payload is left
+// untouched — custom_fields still carries the form values for restore,
+// and the server may also derive terms from it.
+function buildAuctionTerms(form) { try {
+    if (!isObj(form)) return null;
+    const cf = isObj(form.custom_fields) ? form.custom_fields : {};
+    const isAuction = cf.is_auction === true || form.category === "auctions"
+        || form.listing_format === "auction";
+    if (!isAuction) return null;
+    const minor = (v) => { const t = strictPrice(v); return t ? Math.round(Number(t) * 100) : 0; };
+    const start = minor(form.price) || minor(cf.starting_bid);
+    if (!(start > 0)) return null;
+    const terms = { start_price_minor: start };
+    const inc = minor(cf.min_increment) || minor(cf.bid_increment);
+    if (inc > 0) terms.min_increment_minor = inc;
+    const buyNow = minor(cf.buy_now_price);
+    if (buyNow > 0) terms.buy_now_price_minor = buyNow;
+    const reserve = minor(cf.reserve_price);
+    if (reserve > 0) terms.reserve_price_minor = reserve;
+    let endsAt = 0;
+    if (cf.auction_duration === "custom_date" || (!cf.auction_duration && cf.end_date)) {
+        const iso = safeDateTime(cf.end_date);
+        endsAt = iso ? new Date(iso).getTime() : 0;
+    }
+    if (!(endsAt > Date.now())) {
+        const days = { "3_days": 3, "5_days": 5, "7_days": 7 }[cf.auction_duration] || 7;
+        endsAt = Date.now() + days * 24 * 3600 * 1000;
+    }
+    terms.ends_at = endsAt;
+    return terms;
+} catch (_) { return null; } }
 function preserveCompatibleFields(args) { const a = isObj(args) ? args : {}; try { const r = rawPreserveCompatibleFields({ categories: cleanCategories(a.categories), categoryKey: safeKey(a.categoryKey), subcategoryKey: safeKey(a.subcategoryKey), customFields: cleanCfForm(a.customFields) }); return { fields: cleanCfForm(isObj(r) ? r.fields : {}), dropped: Array.isArray(r && r.dropped) ? r.dropped.map(safeKey).filter(Boolean) : [] }; } catch (_) { return { fields: {}, dropped: [] }; } }
 function priceModeOf(form) { try { const r = rawPriceModeOf(cleanForm(form)); return ["fixed","negotiable","free","on_request"].includes(r) ? r : "fixed"; } catch (_) { return "fixed"; } }
 function sellerTypeDefault(user) { try { const r = rawSellerTypeDefault(cleanUser(user)); return safeKey(r) || "individual"; } catch (_) { return "individual"; } }
@@ -1230,8 +1263,10 @@ export default function PostListing() {
             if (!meta || !meta.id) throw new Error(tr("تعذر حفظ المسودة"));
             const idKind = identifierKindFor(form.category);
             const idValue = identifierValue.trim();
+            const auctionTerms = buildAuctionTerms(form);
             const { data } = await api.post(`/users/me/listing-drafts/${meta.id}/publish`, {
                 idempotency_key: publishKeyRef.current,
+                ...(auctionTerms ? { auction: auctionTerms } : {}),
                 ...(form.defects_declaration
                     ? { defects_declaration: form.defects_declaration } : {}),
                 // Publish-time only; explicit null clears a declared

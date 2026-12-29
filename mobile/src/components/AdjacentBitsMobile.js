@@ -802,7 +802,13 @@ export function AuctionRoomPanelMobile(props) {
     const user = safeGet(p, "user");
     const isOwner = safeGet(p, "isOwner") === true;
     const navigation = safeGet(p, "navigation");
-    const listingId = idOf(safeGet(listing, "id"));
+    // Active-list rows carry listing_id alongside id; never call the
+    // room endpoints without a real listing id (idOf defaults to "0").
+    // listingId is pre-encoded for direct use in the room paths below.
+    const rawListingId = strOf(safeGet(listing, "listing_id"), 128).trim()
+        || strOf(safeGet(listing, "id"), 128).trim();
+    const listingId = rawListingId && rawListingId !== "0"
+        ? encodeURIComponent(rawListingId) : "";
     const [room, setRoom] = useState(null);
     const [messages, setMessages] = useState([]);
     const [draft, setDraft] = useState("");
@@ -827,7 +833,8 @@ export function AuctionRoomPanelMobile(props) {
                 text: strOf(safeGet(r, "text"), 300) };
         });
     const load = useCallback(() => {
-        reqOf("get", `/auctions/${encodeURIComponent(listingId)}/room`).then((res) => {
+        if (!listingId) return;
+        reqOf("get", `/auctions/${listingId}/room`).then((res) => {
             if (!aliveRef.current) return;
             const data = recOf(safeGet(res, "data"));
             safeSet(setRoom, recOf(safeGet(data, "room")));
@@ -837,13 +844,14 @@ export function AuctionRoomPanelMobile(props) {
     }, [listingId]);
     useEffect(() => {
         aliveRef.current = true;
+        if (!listingId) return () => { aliveRef.current = false; };
         load();
         const poll = callOf(setInterval, load, 15000);
         let beat = null;
         if (user) {
             const ping = () => {
                 reqOf("post",
-                    `/auctions/${encodeURIComponent(listingId)}/room/presence`, {})
+                    `/auctions/${listingId}/room/presence`, {})
                     .catch(() => {});
             };
             ping();
@@ -856,12 +864,13 @@ export function AuctionRoomPanelMobile(props) {
         };
     }, [load, user, listingId]);
     const send = async () => {
+        if (!listingId) return;
         if (!user) { navOf(navigation, "navigate", "Login"); return; }
         if (!cleanDraft.trim() || busyRef.current) return;
         busyRef.current = true;
         safeSet(setBusy, true);
         try {
-            await reqOf("post", `/auctions/${encodeURIComponent(listingId)}/room/messages`, {
+            await reqOf("post", `/auctions/${listingId}/room/messages`, {
                 text: cleanDraft.trim().slice(0, 300),
             });
             safeSet(setDraft, "");
@@ -871,11 +880,11 @@ export function AuctionRoomPanelMobile(props) {
         } finally { busyRef.current = false; safeSet(setBusy, false); }
     };
     const live = async (body) => {
-        if (busyRef.current) return;
+        if (!listingId || busyRef.current) return;
         busyRef.current = true;
         safeSet(setBusy, true);
         try {
-            await reqOf("post", `/auctions/${encodeURIComponent(listingId)}/room/live`,
+            await reqOf("post", `/auctions/${listingId}/room/live`,
                 recOf(body));
             load();
         } catch (e) {

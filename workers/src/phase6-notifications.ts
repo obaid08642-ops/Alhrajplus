@@ -1028,6 +1028,19 @@ export async function sweepEndedAuctions(
       ).bind(now, auctionId).run();
       if (changesOf(flip) !== 1) continue;
       counts.ended += 1;
+      // Archive: winner+reserve met -> sold, otherwise expired, so
+      // the listing leaves public feeds with the auction (S04).
+      try {
+        const price0 = safeInt(row.current_price_minor);
+        const reserve0 = safeInt(row.reserve_price_minor);
+        const sold = cleanId(row.current_winner_id) !== null
+          && (reserve0 === null || (price0 !== null && price0 >= reserve0));
+        await db.prepare(
+          'UPDATE listings SET status = ?, updated_at = ? WHERE id = ? ' +
+          "AND country_code = ? AND status IN ('active', 'paused')",
+        ).bind(sold ? 'sold' : 'expired', now, listingId,
+          row.country_code).run();
+      } catch { /* archive best-effort beside the flip */ }
       const country = row.country_code as string;
       const winnerId = cleanId(row.current_winner_id);
       const price = safeInt(row.current_price_minor);

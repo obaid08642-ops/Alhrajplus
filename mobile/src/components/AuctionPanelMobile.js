@@ -1,8 +1,8 @@
 // Auction inside the listing detail screen (Phase 4 slice 4D-4):
 // current bid, countdown, bid history, reserve-met indicator (reserve
 // price itself never leaves the server), buy-now, inline bidding.
-// Mirrors web AuctionPanel logic; mobile polls /auctions/{id}/state +
-// bids every 4s while active (existing AuctionsScreen pattern).
+// Mirrors web AuctionPanel logic; mobile polls /auctions/{id}/bids
+// ({auction, bids}) every 4s while active (existing AuctionsScreen pattern).
 import { useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, TextInput, StyleSheet, Alert } from "react-native";
 import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, BadgeCheck } from "lucide-react-native";
@@ -55,6 +55,27 @@ export function moneyOf(v) {
   return n != null && Number.isFinite(n) && n >= 0 && n <= MAX_MONEY ? n : null;
 }
 
+// New server contract: money travels as integer minor units
+// (*_minor = major x 100) with major aliases kept for compatibility.
+export function minorOf(v) {
+  let n = null;
+  if (typeof v === "number") n = v;
+  else if (typeof v === "string" && v.trim().length <= 20 && /^\d+$/.test(v.trim())) n = Number(v.trim());
+  return n != null && Number.isSafeInteger(n) && n >= 0 && n <= MAX_MONEY * 100 ? n : null;
+}
+
+export function majorOfMinor(v) {
+  const minor = minorOf(v);
+  return minor == null ? null : minor / 100;
+}
+
+let clientBidSeq = 0;
+export function clientBidIdOf(prefix = "bid") {
+  clientBidSeq = (clientBidSeq + 1) % 1e9;
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `${prefix}-${Date.now().toString(36)}-${clientBidSeq.toString(36)}-${rand}`;
+}
+
 export function auctionCurrencyOf(v) {
   return typeof v === "string" && v.trim() && v.trim().length <= 12
     && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : "ر.س"; // i18n-data: source key rendered via tr()/t() or test fixture
@@ -66,28 +87,48 @@ export function auctionBidsOf(bids) {
   const rows = [];
   for (const b of bids) {
     if (!isRecord(b)) continue;
-    const amount = moneyOf(b.amount);
+    // amount is major; amount_minor is the canonical minor value.
+    const amount = majorOfMinor(b.amount_minor) ?? moneyOf(b.amount);
     if (amount == null) continue;
     const id = plainAuctionIdOf(b.id);
-    const base = id || "row";
+    const seq = minorOf(b.seq);
+    const base = id || (seq != null ? `seq-${seq}` : "row");
     const occ = seen.get(base) || 0;
     seen.set(base, occ + 1);
     rows.push({
       key: `${base}-${occ}`,
       id,
+      seq,
       name: typeof b.bidder_name === "string" && b.bidder_name.trim()
         ? b.bidder_name.trim().slice(0, 80) : null,
       amount,
       verified: b.verified === true,
       kind: b.kind === "buy_now" ? "buy_now" : null,
+      createdAt: typeof b.created_at === "string" ? b.created_at.slice(0, 64) : null,
     });
+  }
+  // Highest first: by server sequence when present, else keep server order.
+  if (rows.some((r) => r.seq != null)) {
+    rows.sort((a, b) => (b.seq ?? -1) - (a.seq ?? -1));
   }
   return rows;
 }
 
+// GET /auctions/{listingId}/bids -> { auction, bids: [...] } (legacy: bare array).
+export function auctionBidsPayloadOf(data) {
+  if (Array.isArray(data)) return { auction: null, bids: data.slice(0, 500) };
+  if (!isRecord(data)) return { auction: null, bids: [] };
+  const auction = isRecord(data.auction) ? plainCopyOf(data.auction)
+    : isRecord(data.auction_state) ? plainCopyOf(data.auction_state) : null;
+  return { auction, bids: Array.isArray(data.bids) ? data.bids.slice(0, 500) : [] };
+}
+
 export function auctionEndMsOf(v) {
   let ms = null;
-  if (typeof v === "number" && Number.isFinite(v)) ms = v;
+  if (typeof v === "number" && Number.isFinite(v)) {
+    // Contract ends_at is epoch ms; tolerate epoch seconds from aliases.
+    ms = v > 1e9 && v < 1e11 ? v * 1000 : v;
+  } else if (typeof v === "string" && /^\d{12,}$/.test(v.trim())) ms = Number(v.trim());
   else if (typeof v === "string" && v.trim()) ms = new Date(v).getTime();
   if (ms == null || !Number.isFinite(ms)) return null;
   // Reject absurd horizons (year 9999 etc.) instead of rendering huge day counts.
@@ -109,34 +150,69 @@ export function bidCountOf(v, fallback) {
   return n != null && Number.isSafeInteger(n) && n >= 0 && n <= 1e9 ? n : safeFallback;
 }
 
+const ENDED_STATUSES = ["ended", "cancelled", "canceled", "closed", "sold", "completed"];
+
 export function resolveAuctionView(listingProp, stateProp, bidsProp, nowRaw = Date.now()) {
   const now = Number.isFinite(nowRaw) ? nowRaw : Date.now();
   const listing = isRecord(listingProp) ? listingProp : {};
   const state = isRecord(stateProp) ? stateProp : {};
+  // Detail payloads nest the same state under listing.auction_state;
+  // active-list rows carry the *_minor fields at the top level.
+  const nested = isRecord(listing.auction_state) ? listing.auction_state : {};
   const bidRows = auctionBidsOf(bidsProp);
-  const starting = moneyOf(state.starting_bid) ?? moneyOf(listing.price) ?? 0;
-  const topAmount = moneyOf(state.current_bid) ?? (bidRows[0]?.amount ?? 0);
-  const minRaw = moneyOf(state.min_increment);
+  const pick = (...vals) => vals.find((v) => v != null) ?? null;
+  const starting = pick(
+    majorOfMinor(state.start_price_minor), majorOfMinor(nested.start_price_minor),
+    majorOfMinor(listing.start_price_minor),
+    moneyOf(state.starting_bid), moneyOf(nested.starting_bid),
+    moneyOf(listing.price)) ?? 0;
+  const bidCount = bidCountOf(
+    pick(state.bid_count, nested.bid_count, listing.bid_count), bidRows.length);
+  const rawCurrent = pick(
+    majorOfMinor(state.current_price_minor), majorOfMinor(nested.current_price_minor),
+    majorOfMinor(listing.current_price_minor),
+    moneyOf(state.current_bid), moneyOf(nested.current_bid));
+  // current_price_minor equals the start price before any bid; only a
+  // real bid (count/rows, or a price above start) makes it the top bid.
+  const topAmount = rawCurrent != null
+    && (bidCount > 0 || bidRows.length > 0 || rawCurrent > starting)
+    ? rawCurrent : (bidRows[0]?.amount ?? 0);
+  const minRaw = pick(
+    majorOfMinor(state.min_increment_minor), majorOfMinor(nested.min_increment_minor),
+    majorOfMinor(listing.min_increment_minor),
+    moneyOf(state.min_increment), moneyOf(nested.min_increment));
   const minIncrement = minRaw != null && minRaw > 0 ? minRaw : 1;
   const custom = isRecord(listing.custom_fields) ? listing.custom_fields : {};
-  const endAt = [state.auction_end_at, listing.auction_end_at, custom.end_time]
+  const endAt = [state.auction_end_at, state.ends_at,
+    nested.auction_end_at, nested.ends_at,
+    listing.auction_end_at, listing.ends_at, custom.end_time]
     .find((v) => auctionEndMsOf(v) != null) ?? null;
   const endMs = auctionEndMsOf(endAt);
+  const status = [state.status, nested.status, listing.status]
+    .find((v) => typeof v === "string" && v.trim())?.trim().toLowerCase() ?? null;
+  const cancelled = status === "cancelled" || status === "canceled";
   return {
-    listingId: plainAuctionIdOf(listing.id),
-    currency: auctionCurrencyOf(listing.currency),
+    listingId: plainAuctionIdOf(listing.id) ?? plainAuctionIdOf(listing.listing_id),
+    currency: auctionCurrencyOf(pick(
+      listing.currency_code, state.currency_code, nested.currency_code, listing.currency)),
     starting,
     topAmount,
     current: topAmount || starting,
-    bidCount: bidCountOf(state.bid_count, bidRows.length),
+    bidCount,
     minIncrement,
     minRequired: Math.min(MAX_MONEY, (topAmount || starting) + minIncrement),
-    buyNow: moneyOf(state.buy_now_price) ?? 0,
+    buyNow: pick(
+      majorOfMinor(state.buy_now_price_minor), majorOfMinor(nested.buy_now_price_minor),
+      majorOfMinor(listing.buy_now_price_minor),
+      moneyOf(state.buy_now_price), moneyOf(nested.buy_now_price)) ?? 0,
     endAt,
-    ended: state.ended === true || listing.status === "ended"
+    status,
+    cancelled,
+    ended: state.ended === true || nested.ended === true
+      || ENDED_STATUSES.includes(status)
       || (endMs != null && endMs <= now),
-    hasReserve: state.has_reserve === true,
-    reserveMet: state.reserve_met === true,
+    hasReserve: state.has_reserve === true || nested.has_reserve === true,
+    reserveMet: state.reserve_met === true || nested.reserve_met === true,
     bidRows,
   };
 }
@@ -189,30 +265,42 @@ export default function AuctionPanelMobile(props) {
     minIncrement, minRequired, buyNow, endAt, ended, bidRows } = view;
   const fmt = (n) => formatAuctionMoney(n, lang);
 
+  // One poll of the bids endpoint carries both the auction state
+  // ({auction}) and the masked bid history ({bids}) in the new contract.
+  const refresh = () => {
+    if (!listingId) return Promise.resolve();
+    const seq = ++pollSeqRef.current; // sequence race guard: stale poll never overwrites newer
+    return api.get(`/auctions/${encodeURIComponent(listingId)}/bids`)
+      .then((res) => {
+        if (!aliveRef.current || pollSeqRef.current !== seq) return;
+        const { auction, bids: rows } = auctionBidsPayloadOf(field(res, "data"));
+        if (auction) setState(auction);
+        setBids(rows);
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
-    let alive = true;
-    if (!listingId) return () => { alive = false; };
-    const load = () => {
-      const seq = ++pollSeqRef.current; // sequence race guard: stale poll never overwrites newer
-      api.get(`/auctions/${encodeURIComponent(listingId)}/state`)
-        .then((res) => {
-          const data = field(res, "data");
-          if (alive && pollSeqRef.current === seq && isRecord(data)) setState(plainCopyOf(data));
-        })
-        .catch(() => {});
-      api.get(`/auctions/${encodeURIComponent(listingId)}/bids`)
-        .then((res) => {
-          const data = field(res, "data");
-          if (alive && pollSeqRef.current === seq) setBids(Array.isArray(data) ? data.slice(0, 500) : []);
-        })
-        .catch(() => {});
-    };
-    load();
-    if (ended) return () => { alive = false; };
-    const timer = setInterval(load, 4000);
-    return () => { alive = false; clearInterval(timer); };
+    if (!listingId) return undefined;
+    refresh();
+    if (ended) return undefined;
+    const timer = setInterval(refresh, 4000);
+    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listingId, ended]);
+
+  // Mutation responses may carry the fresh state as {auction} /
+  // {auction_state} / a bare state object; apply it when present.
+  const applyResponseState = (res) => {
+    const data = field(res, "data");
+    if (!isRecord(data)) return;
+    const next = isRecord(field(data, "auction")) ? field(data, "auction")
+      : isRecord(field(data, "auction_state")) ? field(data, "auction_state")
+      : (field(data, "current_price_minor") != null
+        || field(data, "current_bid") != null
+        || typeof field(data, "status") === "string") ? data : null;
+    if (next) setState(plainCopyOf(next));
+  };
 
   const submitBid = async () => { // double-tap bid guard
     if (busyRef.current) return;
@@ -223,16 +311,24 @@ export default function AuctionPanelMobile(props) {
       Alert.alert(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${fmt(minRequired)} (${t("زيادة لا تقل عن")} ${fmt(minIncrement)})`);
       return;
     }
+    const amountMinor = Math.round(val * 100);
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0
+      || amountMinor < Math.round(minRequired * 100)) {
+      Alert.alert(t("تنبيه"), `${t("الحد الأدنى للمزايدة")}: ${fmt(minRequired)} (${t("زيادة لا تقل عن")} ${fmt(minIncrement)})`);
+      return;
+    }
     busyRef.current = true;
     setBusy(true); setNotice("");
     try {
-      await api.post(`/auctions/${encodeURIComponent(listingId)}/bid`, { amount: val });
+      const res = await api.post(`/auctions/${encodeURIComponent(listingId)}/bid`, {
+        amount_minor: amountMinor,
+        client_bid_id: clientBidIdOf("bid"),
+      });
       if (!aliveRef.current) return;
       setAmount("");
       setNotice(t("تم إيداع مزايدتك — أنت الأعلى الآن"));
-      const res = await api.get(`/auctions/${encodeURIComponent(listingId)}/state`);
-      const data = field(res, "data");
-      if (aliveRef.current && isRecord(data)) setState(plainCopyOf(data));
+      applyResponseState(res);
+      refresh();
     } catch (e) {
       if (aliveRef.current) Alert.alert(t("تنبيه"), auctionErrorDetailOf(e, t("تعذر إيداع المزايدة")));
     } finally {
@@ -257,10 +353,15 @@ export default function AuctionPanelMobile(props) {
             busyRef.current = true;
             setBusy(true); setNotice("");
             try {
-              await api.post(`/auctions/${encodeURIComponent(listingId)}/buy-now`);
+              const res = await api.post(
+                `/auctions/${encodeURIComponent(listingId)}/buy-now`,
+                { client_bid_id: clientBidIdOf("buy-now") });
               if (!aliveRef.current) return;
-              setState((prev) => ({ ...plainCopyOf(prev), ended: true, current_bid: buyNow }));
+              setState((prev) => ({ ...plainCopyOf(prev), ended: true,
+                current_bid: buyNow, current_price_minor: Math.round(buyNow * 100) }));
+              applyResponseState(res);
               setNotice(t("مبروك! اشتريت بسعر الشراء الفوري — تواصل مع البائع لإتمام البيع مباشرة"));
+              refresh();
             } catch (e) {
               if (aliveRef.current) Alert.alert(t("تنبيه"), auctionErrorDetailOf(e, t("تعذر الشراء الفوري")));
             } finally {
@@ -271,6 +372,74 @@ export default function AuctionPanelMobile(props) {
         },
       ]);
   };
+
+  // Owner: cancel only before the first bid; relist once ended.
+  // Non-owner: report. All free, no payment anywhere.
+  const runAction = async (path, body, doneNotice, failNotice, optimistic) => {
+    if (busyRef.current || !listingId) return;
+    busyRef.current = true;
+    setBusy(true); setNotice("");
+    try {
+      const res = await api.post(`/auctions/${encodeURIComponent(listingId)}/${path}`, body);
+      if (!aliveRef.current) return;
+      if (optimistic) setState((prev) => ({ ...plainCopyOf(prev), ...optimistic }));
+      applyResponseState(res);
+      setNotice(doneNotice);
+      refresh();
+    } catch (e) {
+      if (aliveRef.current) Alert.alert(t("تنبيه"), auctionErrorDetailOf(e, failNotice));
+    } finally {
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
+    }
+  };
+
+  const submitCancel = () => {
+    if (busyRef.current || !isOwner || ended || bidCount > 0 || bidRows.length > 0) return;
+    Alert.alert(t("إلغاء المزاد"), t("سيتم إلغاء هذا المزاد. متابعة؟"), [
+      { text: t("إلغاء"), style: "cancel" },
+      { text: t("إلغاء المزاد"), style: "destructive",
+        onPress: () => runAction("cancel", {}, t("تم إلغاء المزاد"),
+          t("تعذر إلغاء المزاد"), { ended: true, status: "cancelled" }) },
+    ]);
+  };
+
+  const submitRelist = () => {
+    if (busyRef.current || !isOwner || !ended) return;
+    Alert.alert(t("إعادة إدراج المزاد"), t("سيتم إعادة إدراج هذا المزاد. متابعة؟"), [
+      { text: t("إلغاء"), style: "cancel" },
+      { text: t("إعادة إدراج المزاد"),
+        onPress: () => runAction("relist", {}, t("تمت إعادة إدراج المزاد"),
+          t("تعذر إعادة إدراج المزاد"), null) },
+    ]);
+  };
+
+  const submitReport = () => {
+    if (busyRef.current || isOwner) return;
+    if (!user) { callOf(onLogin); return; }
+    const send = (reason) => runAction("report", { reason, details: "" },
+      t("تم استلام بلاغك"), t("تعذر إرسال البلاغ"), null);
+    Alert.alert(t("الإبلاغ عن الإعلان"), t("اختر سبب الإبلاغ"), [
+      { text: t("احتيال"), onPress: () => send("fraud") },
+      { text: t("محتوى غير لائق"), onPress: () => send("inappropriate") },
+      { text: t("مكرر"), onPress: () => send("duplicate") },
+      { text: t("أخرى"), onPress: () => send("other") },
+      { text: t("إلغاء"), style: "cancel" },
+    ]);
+  };
+
+  const reportBtn = !isOwner ? (
+    <TouchableOpacity
+      onPress={submitReport}
+      accessibilityRole="button" accessibilityLabel={t("إبلاغ")}
+      accessibilityState={{ disabled: busy, busy }}
+      disabled={busy}
+      style={[styles.secondaryBtn, busy && { opacity: 0.5 }]}
+      testID="auction-report"
+    >
+      <Text style={styles.secondaryBtnText}>{t("إبلاغ")}</Text>
+    </TouchableOpacity>
+  ) : null;
 
   return (
     <View style={styles.panel} testID="auction-panel" onLayout={typeof onLayout === "function" ? onLayout : undefined}>
@@ -311,16 +480,44 @@ export default function AuctionPanelMobile(props) {
       )}
 
       {ended ? (
-        <View style={styles.endedBox} testID="auction-ended">
-          <Text style={styles.endedText}>
-            {t("انتهى المزاد")}
-            {topAmount > 0 ? ` — ${t("أعلى مزايدة")} ${fmt(topAmount)} ${t(currency)}` : ""}
-          </Text>
-        </View>
+        <>
+          <View style={styles.endedBox} testID="auction-ended">
+            <Text style={styles.endedText}>
+              {view.cancelled ? t("تم إلغاء المزاد") : t("انتهى المزاد")}
+              {topAmount > 0 ? ` — ${t("أعلى مزايدة")} ${fmt(topAmount)} ${t(currency)}` : ""}
+            </Text>
+          </View>
+          {isOwner ? (
+            <TouchableOpacity
+              onPress={submitRelist}
+              accessibilityRole="button" accessibilityLabel={t("إعادة إدراج المزاد")}
+              accessibilityState={{ disabled: busy, busy }}
+              disabled={busy}
+              style={[styles.secondaryBtn, busy && { opacity: 0.5 }]}
+              testID="auction-relist"
+            >
+              <Text style={styles.secondaryBtnText}>{t("إعادة إدراج المزاد")}</Text>
+            </TouchableOpacity>
+          ) : reportBtn}
+        </>
       ) : isOwner ? (
-        <Text style={[styles.muted, { textAlign: "center" }]}>
-          {t("هذا مزادك — تابع المزايدات هنا مباشرة")}
-        </Text>
+        <>
+          <Text style={[styles.muted, { textAlign: "center" }]}>
+            {t("هذا مزادك — تابع المزايدات هنا مباشرة")}
+          </Text>
+          {bidCount === 0 && bidRows.length === 0 && (
+            <TouchableOpacity
+              onPress={submitCancel}
+              accessibilityRole="button" accessibilityLabel={t("إلغاء المزاد")}
+              accessibilityState={{ disabled: busy, busy }}
+              disabled={busy}
+              style={[styles.secondaryBtn, busy && { opacity: 0.5 }]}
+              testID="auction-cancel"
+            >
+              <Text style={[styles.secondaryBtnText, { color: "#DC2626" }]}>{t("إلغاء المزاد")}</Text>
+            </TouchableOpacity>
+          )}
+        </>
       ) : (
         <>
           <Text style={styles.label}>
@@ -363,6 +560,7 @@ export default function AuctionPanelMobile(props) {
               <Text style={styles.bidBtnText}>{t("اشتر الآن")} — {fmt(buyNow)} {t(currency)}</Text>
             </TouchableOpacity>
           )}
+          {reportBtn}
         </>
       )}
       {!!textOf(notice, 300) && <Text style={styles.notice} testID="auction-notice" accessibilityLiveRegion="polite">{textOf(notice, 300)}</Text>}
@@ -483,6 +681,16 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   bidBtnText: { color: "#fff", fontSize: 13, fontWeight: "900" },
+  secondaryBtn: {
+    borderWidth: 1,
+    borderColor: field(safeColors, "border"),
+    borderRadius: 12,
+    paddingVertical: 10,
+    marginTop: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  secondaryBtnText: { color: field(safeColors, "text"), fontSize: 13, fontWeight: "900" },
   notice: { fontSize: 12, fontWeight: "800", color: "#059669", marginTop: 8 },
   bidHistoryRow: {
     flexDirection: "row",

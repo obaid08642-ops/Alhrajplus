@@ -1,10 +1,31 @@
 import { currencyLabelFor } from "../../lib/currency";
 import { useEffect, useState } from "react";
-import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, Wifi, WifiOff, BadgeCheck } from "lucide-react";
+import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, Wifi, WifiOff, BadgeCheck, Flag, Ban, RotateCcw } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import { useAuctionLive } from "@/hooks/useAuctionLive";
-import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import { confirmDialog } from "@/lib/appDialog";
+
+// New server contract prices in minor units (*_minor, x100) with major
+// aliases (starting_bid/current_bid/min_increment/buy_now_price); the UI
+// works in major units. Alias wins, else minor / 100.
+const majorOf = (alias, minor) => {
+    const a = Number(alias);
+    if (Number.isFinite(a) && a > 0) return a;
+    const m = Number(minor);
+    return Number.isFinite(m) && m > 0 ? m / 100 : 0;
+};
+// Unique per attempt: a retry after an error is a new attempt with a
+// fresh id (the server dedupes bids/buy-now on this id).
+const newClientBidId = () => (typeof crypto !== "undefined"
+    && typeof crypto.randomUUID === "function")
+    ? crypto.randomUUID()
+    : `bid_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+const cleanBidRow = (b) => (b && typeof b === "object" ? {
+    id: b.id, seq: b.seq, kind: b.kind, verified: b.verified === true,
+    bidder_name: typeof b.bidder_name === "string" ? b.bidder_name : "",
+    amount: majorOf(b.amount, b.amount_minor),
+} : null);
 
 /**
  * Auction inside the listing detail page (Phase 4 slice 4D-4): current
@@ -24,21 +45,31 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
     const [err, setErr] = useState("");
     const [notice, setNotice] = useState("");
     const [endedLocal, setEndedLocal] = useState(false);
+    const [cancelledLocal, setCancelledLocal] = useState(false);
+    const [relistedEndAt, setRelistedEndAt] = useState(null);
+    const [showReport, setShowReport] = useState(false);
+    const [reportReason, setReportReason] = useState("other");
+    const [reportDetails, setReportDetails] = useState("");
 
     const currency = currencyLabelFor(listing);
-    const starting = Number(state.starting_bid ?? listing.price ?? 0) || 0;
-    const topAmount = Number(
-        live.topBid?.amount ?? bids[0]?.amount ?? state.current_bid ?? 0) || 0;
+    const starting = majorOf(state.starting_bid, state.start_price_minor)
+        || Number(listing.price) || 0;
+    const stateCurrent = majorOf(state.current_bid, state.current_price_minor);
+    const topAmount = Number(live.topBid?.amount) || Number(bids[0]?.amount)
+        || ((state.bid_count || bids.length) > 0 ? stateCurrent : 0) || 0;
     const current = topAmount || starting;
     const bidCount = live.bidCount || state.bid_count || bids.length;
-    const minIncrement = Number(state.min_increment) || 1;
+    const minIncrement = majorOf(state.min_increment, state.min_increment_minor) || 1;
     const minRequired = current + minIncrement;
-    const buyNow = Number(state.buy_now_price) || 0;
-    const endAt = live.auctionEndAt || state.auction_end_at
+    const buyNow = majorOf(state.buy_now_price, state.buy_now_price_minor);
+    const endAt = relistedEndAt || live.auctionEndAt || state.auction_end_at
+        || (Number(state.ends_at) > 0 ? new Date(Number(state.ends_at)).toISOString() : null)
         || listing.auction_end_at || listing.custom_fields?.end_time;
-    const ended = endedLocal || state.ended || live.status === "ended"
+    const ended = !relistedEndAt && (endedLocal || cancelledLocal || state.ended
+        || live.ended || live.status === "ended" || live.status === "sold"
+        || ["ended", "sold", "cancelled"].includes(state.status)
         || listing.status === "ended"
-        || (endAt && new Date(endAt).getTime() <= Date.now());
+        || (endAt && new Date(endAt).getTime() <= Date.now()));
     const reserveMet = state.has_reserve
         ? (live.reserveMet ?? state.reserve_met ?? false)
         : null;
@@ -47,7 +78,12 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
     useEffect(() => {
         let cancelled = false;
         api.get(`/auctions/${listing.id}/bids`)
-            .then(({ data }) => { if (!cancelled) setBids(Array.isArray(data) ? data : []); })
+            .then(({ data }) => {
+                if (cancelled) return;
+                const rows = Array.isArray(data) ? data
+                    : (Array.isArray(data?.bids) ? data.bids : []);
+                setBids(rows.map(cleanBidRow).filter(Boolean));
+            })
             .catch(() => { if (!cancelled) setBids([]); });
         return () => { cancelled = true; };
     }, [listing.id, live.lastEventAt]);
@@ -62,7 +98,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
         }
         setErr(""); setNotice(""); setBusy(true);
         try {
-            await api.post(`/auctions/${listing.id}/bid`, { amount: val });
+            await api.post(`/auctions/${listing.id}/bid`, { amount_minor: Math.round(val * 100), client_bid_id: newClientBidId() });
             setAmount("");
             setNotice(tr("تم إيداع مزايدتك — أنت الأعلى الآن"));
         } catch (e2) {
@@ -72,14 +108,66 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
 
     const submitBuyNow = async () => {
         if (!user) { onLogin?.(); return; }
-        if (!await confirmDialog(`${tr("شراء فوري بسعر")} ${fmt(buyNow)} ${currency}؟ ${tr("سيُنهي هذا المزاد فورًا وتتفق مع البائع على الدفع مباشرة.")}`)) return;
+        if (!await confirmDialog(`${tr("شراء فوري بسعر")} ${fmt(buyNow)} ${currency}؟ ${tr("متابعة؟")}`)) return;
         setErr(""); setNotice(""); setBusy(true);
         try {
-            await api.post(`/auctions/${listing.id}/buy-now`);
+            await api.post(`/auctions/${listing.id}/buy-now`, { client_bid_id: newClientBidId() });
             setEndedLocal(true);
             setNotice(tr("مبروك! اشتريت بسعر الشراء الفوري — تواصل مع البائع لإتمام البيع مباشرة"));
         } catch (e2) {
             setErr(formatApiError(e2.response?.data?.detail) || tr("تعذر الشراء الفوري"));
+        } finally { setBusy(false); }
+    };
+
+    // Owner-only, before the first bid (server enforces too).
+    const submitCancel = async () => {
+        if (!await confirmDialog(`${tr("إلغاء")} ${tr("المزاد")}؟ ${tr("متابعة؟")}`)) return;
+        setErr(""); setNotice(""); setBusy(true);
+        try {
+            await api.post(`/auctions/${listing.id}/cancel`);
+            setCancelledLocal(true);
+            setNotice(`${tr("تم")} ${tr("إلغاء")} ${tr("المزاد")}`);
+        } catch (e2) {
+            setErr(formatApiError(e2.response?.data?.detail) || tr("حدث خطأ"));
+        } finally { setBusy(false); }
+    };
+
+    // Owner-only, after the auction ended/cancelled: same terms by
+    // default, fresh 7-day window (server may apply its own defaults).
+    const submitRelist = async () => {
+        if (!await confirmDialog(tr("سيتم إعادة نشر الإعلان في أعلى القائمة. متابعة؟"))) return;
+        const endsAt = Date.now() + 7 * 24 * 3600 * 1000;
+        const terms = {
+            start_price_minor: Math.round(starting * 100),
+            min_increment_minor: Math.round(minIncrement * 100),
+            ...(buyNow > 0 ? { buy_now_price_minor: Math.round(buyNow * 100) } : {}),
+            ends_at: endsAt,
+        };
+        setErr(""); setNotice(""); setBusy(true);
+        try {
+            await api.post(`/auctions/${listing.id}/relist`, { auction: terms, ...terms });
+            setCancelledLocal(false);
+            setEndedLocal(false);
+            setRelistedEndAt(new Date(endsAt).toISOString());
+            setNotice(tr("تم التجديد"));
+        } catch (e2) {
+            setErr(formatApiError(e2.response?.data?.detail) || tr("تعذر التجديد"));
+        } finally { setBusy(false); }
+    };
+
+    const submitReport = async () => {
+        if (!user) { onLogin?.(); return; }
+        const reason = ["scam", "spam", "other"].includes(reportReason)
+            ? reportReason : "other";
+        setErr(""); setNotice(""); setBusy(true);
+        try {
+            await api.post(`/auctions/${listing.id}/report`,
+                { reason, details: reportDetails.trim().slice(0, 1000) });
+            setShowReport(false);
+            setReportDetails("");
+            setNotice(tr("تم استلام بلاغك"));
+        } catch (e2) {
+            setErr(formatApiError(e2.response?.data?.detail) || tr("تعذر إرسال البلاغ"));
         } finally { setBusy(false); }
     };
 
@@ -125,14 +213,29 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
             )}
 
             {ended ? (
-                <div data-testid="auction-ended" className="rounded-2xl bg-slate-700/10 border border-slate-400/30 px-4 py-3 text-center font-arabic font-black text-[var(--text)]">
-                    {tr("انتهى المزاد")}
-                    {topAmount > 0 && <span className="font-arabic-body font-bold text-[var(--text-muted)]"> — {tr("أعلى مزايدة")} {fmt(topAmount)} {currency}</span>}
-                </div>
+                <>
+                    <div data-testid="auction-ended" className="rounded-2xl bg-slate-700/10 border border-slate-400/30 px-4 py-3 text-center font-arabic font-black text-[var(--text)]">
+                        {cancelledLocal || state.status === "cancelled" ? `${tr("إلغاء")} ${tr("المزاد")}` : tr("انتهى المزاد")}
+                        {topAmount > 0 && <span className="font-arabic-body font-bold text-[var(--text-muted)]"> — {tr("أعلى مزايدة")} {fmt(topAmount)} {currency}</span>}
+                    </div>
+                    {isOwner && (cancelledLocal || state.status === "cancelled"
+                        || bidCount === 0 || (state.has_reserve && !reserveMet)) && (
+                        <button data-testid="auction-relist" onClick={submitRelist} disabled={busy} className="w-full mt-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                            <RotateCcw className="w-4 h-4" /> {busy ? tr("جاري التحميل...") : tr("تجديد الإعلان")}
+                        </button>
+                    )}
+                </>
             ) : isOwner ? (
-                <div className="text-xs font-arabic-body text-[var(--text-muted)] text-center py-1">
-                    {tr("هذا مزادك — تابع المزايدات هنا مباشرة")}
-                </div>
+                <>
+                    <div className="text-xs font-arabic-body text-[var(--text-muted)] text-center py-1">
+                        {tr("هذا مزادك — تابع المزايدات هنا مباشرة")}
+                    </div>
+                    {bidCount === 0 && (
+                        <button data-testid="auction-cancel" onClick={submitCancel} disabled={busy} className="w-full mt-1 border border-red-500/40 text-red-600 py-2.5 rounded-xl font-arabic font-black text-sm disabled:opacity-50 flex items-center justify-center gap-2">
+                            <Ban className="w-4 h-4" /> {busy ? tr("جاري التحميل...") : `${tr("إلغاء")} ${tr("المزاد")}`}
+                        </button>
+                    )}
+                </>
             ) : (
                 <>
                     <form onSubmit={submitBid} className="space-y-2">
@@ -152,6 +255,28 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                         </button>
                     )}
                 </>
+            )}
+            {!isOwner && (
+                <div className="mt-3">
+                    <button type="button" data-testid="auction-report-toggle" onClick={() => (user ? setShowReport((v) => !v) : onLogin?.())} className="text-xs font-arabic font-bold text-[var(--text-muted)] inline-flex items-center gap-1">
+                        <Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن الإعلان")}
+                    </button>
+                    {showReport && (
+                        <div className="mt-2 space-y-2 rounded-2xl bg-[var(--surface-elevated)] p-3">
+                            <div className="flex flex-wrap gap-1.5">
+                                {[["scam", tr("احتيال")], ["spam", tr("إزعاج / سبام")], ["other", tr("أخرى")]].map(([key, label]) => (
+                                    <button key={key} type="button" data-testid={`auction-report-reason-${key}`} aria-pressed={reportReason === key} onClick={() => setReportReason(key)} className={`px-3 py-1.5 rounded-full text-xs font-arabic font-bold border ${reportReason === key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "border-[var(--border)] text-[var(--text)]"}`}>
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                            <textarea aria-label={tr("تفاصيل")} data-testid="auction-report-details" value={reportDetails} onChange={(e) => setReportDetails(e.target.value.slice(0, 1000))} placeholder={`${tr("تفاصيل")} (${tr("اختياري")})`} rows={2} className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]" />
+                            <button type="button" data-testid="auction-report-submit" onClick={submitReport} disabled={busy} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-2.5 rounded-xl font-arabic font-black text-sm disabled:opacity-50">
+                                {busy ? tr("جاري الإرسال...") : tr("إرسال البلاغ")}
+                            </button>
+                        </div>
+                    )}
+                </div>
             )}
             {err && <div data-testid="auction-error" className="text-xs text-red-600 font-arabic-body mt-2">{err}</div>}
             {notice && <div data-testid="auction-notice" className="text-xs text-emerald-600 font-arabic font-bold mt-2">{notice}</div>}

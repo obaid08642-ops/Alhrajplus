@@ -885,7 +885,11 @@ test('auctions: create, guest state, serialized concurrent bids, dedupe, buy-now
   assert.equal(state.body.auction.current_price_minor, 160000);
   assert.equal(state.body.auction.reserve_met, true);
 
-  const winnerHeaders = state.body.auction.current_winner_id === 'buyer-eg' ? buyer : buyer2;
+  // S04 privacy: raw winner id never leaves the server; the 160000
+  // bid (index 5, odd) was buyer2 by construction.
+  assert.equal(state.body.auction.current_winner_id, undefined);
+  assert.equal(state.body.auction.has_winner, true);
+  const winnerHeaders = buyer2;
   const replay = await bodyOf(await call(env, '/api/auctions/lst-eg-1/bid',
     jsonInit(winnerHeaders, {
       amount_minor: 160000, client_bid_id: 'cb-conc-0005',
@@ -896,7 +900,8 @@ test('auctions: create, guest state, serialized concurrent bids, dedupe, buy-now
     jsonInit(buyer2, { client_bid_id: 'cb-buy-00001' })));
   assert.equal(buyNow.status, 201);
   assert.equal(buyNow.body.auction.status, 'sold');
-  assert.equal(buyNow.body.auction.current_winner_id, 'buyer-eg2');
+  assert.equal(buyNow.body.auction.current_winner_id, undefined);
+  assert.equal(buyNow.body.auction.has_winner, true);
   const afterSold = await bodyOf(await call(env, '/api/auctions/lst-eg-1/bid',
     jsonInit(buyer, { amount_minor: 600000, client_bid_id: 'cb-bid-00009' })));
   assert.equal(afterSold.status, 422);
