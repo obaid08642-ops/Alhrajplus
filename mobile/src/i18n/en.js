@@ -2463,4 +2463,6 @@ module.exports = {
     "الحد الأدنى لتقييم البائع": "Minimum seller rating",
     "أي تقييم": "Any rating",
     "تقييم البائع": "Seller rating",
+    "إشعارات البريد الإلكتروني": "Email notifications",
+    "تصل إلى بريدك الموثّق فقط، للعروض وحالة إعلاناتك والبحث المحفوظ.": "Sent only to your verified email, for offers, your listing status and saved searches.",
 };
