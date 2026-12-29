@@ -95,7 +95,7 @@ test("offline with no cached shell returns honest Arabic 503, not a blank", asyn
     const { handlers } = loadWorker(async () => { throw new Error("offline"); });
     const res = await dispatchFetch(handlers, nav("https://www.shaary.net/eg"));
     expect(res.status).toBe(503);
-    expect(await res.text()).toContain("لا يوجد اتصال");
+    expect(await res.text()).toContain("لا يوجد اتصال"); // i18n-data: assertion on the Arabic offline fallback copy in sw.js, not UI copy
 });
 
 test("cross-origin and non-GET requests are left untouched", async () => {
