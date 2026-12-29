@@ -15,6 +15,7 @@ import {
     SERIOUSNESS_LEVEL_LABELS, VERIFICATION_LEVEL_LABELS,
     VERIFICATION_STATUS_LABELS, labelOf,
 } from "@/lib/trustSweep";
+import { normRatingsPage, ratingPayload } from "@/lib/sellerRatings";
 
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -81,27 +82,13 @@ function cleanItems(raw) {
     }
     return out;
 }
-function cleanRatings(raw) {
-    const out = [], seen = new Set();
-    if (!Array.isArray(raw)) return out;
-    for (const r of raw.slice(0, 200)) {
-        try {
-            if (!isObj(r)) continue;
-            const id = safeId(r.id);
-            if (!id || seen.has(id)) continue;
-            seen.add(id);
-            out.push({ id, stars: Math.max(1, Math.min(5, Math.round(safeNum(r.stars, 5)) || 1)),
-                comment: safeStr(r.comment, 1000),
-                author: { name: safeStr(isObj(r.author) ? r.author.name : "", 200) } });
-        } catch (_) {}
-    }
-    return out;
-}
 
 export default function SellerStorefrontPage() {
     const { sellerId } = useParams();
     const { user } = useAuth();
     const [ratings, setRatings] = useState([]);
+    const [ratingAgg, setRatingAgg] = useState({ count: 0, average: null });
+    const [rateListingId, setRateListingId] = useState("");
     const [stars, setStars] = useState(5);
     const [comment, setComment] = useState("");
     const [rateBusy, setRateBusy] = useState(false);
@@ -123,7 +110,7 @@ export default function SellerStorefrontPage() {
                      api.get(`/sellers/${encId}/seriousness`).catch(() => null),
                      api.get(`/sellers/${encId}/ratings`, { params: { limit: 20 } }).catch(() => null)])
             .then(([s, l, ser, r]) => { if (active) {
-                setRatings(cleanRatings(r?.data));
+                const rp = normRatingsPage(r?.data); setRatings(rp.items); setRatingAgg(rp.aggregate);
                 setSeller(cleanSeller(s?.data, ser?.data));
                 setItems(cleanItems(l?.data?.items));
                 setTotal(Math.floor(safeNum(l?.data?.total))); } })
@@ -153,12 +140,14 @@ export default function SellerStorefrontPage() {
         const encId = encodeURIComponent(safeStr(String(sellerId ?? ""), 128));
         setRateBusy(true); setRateMsg("");
         try {
-            await api.post(`/sellers/${encId}/ratings`, {
+            const payload = ratingPayload({ listingId: rateListingId || items[0]?.id,
                 stars: Math.max(1, Math.min(5, Math.round(safeNum(stars, 5)) || 1)),
-                comment: safeStr(comment, 500) });
+                body: safeStr(comment, 1000) });
+            if (!payload) { setRateMsg(tr("تعذر تنفيذ الإجراء")); return; }
+            await api.post(`/sellers/${encId}/ratings`, payload);
             setRateMsg(tr("شكراً لك!")); setComment("");
             const r = await api.get(`/sellers/${encId}/ratings`, { params: { limit: 20 } });
-            setRatings(cleanRatings(r?.data));
+            const rp2 = normRatingsPage(r?.data); setRatings(rp2.items); setRatingAgg(rp2.aggregate);
             const s = await api.get(`/sellers/${encId}`);
             setSeller((prev) => prev ? { ...prev, rating_avg: Math.min(5, safeNum(s?.data?.rating_avg, 5)), rating_count: Math.floor(safeNum(s?.data?.rating_count)) } : prev);
         } catch (e) {
@@ -216,17 +205,22 @@ export default function SellerStorefrontPage() {
             <BlockStatusBanner userId={seller.id} />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StoreStat label={tr("الإعلانات النشطة")} value={total || items.length} icon={<Grid3X3 className="w-4 h-4" />} /><StoreStat label={tr("المتابعون")} value={seller.followers || 0} icon={<Users className="w-4 h-4" />} /><StoreStat label={tr("التقييم")} value={seller.rating_avg || 0} icon={<Star className="w-4 h-4" />} /><StoreStat label={tr("التوثيق")} value={seller.verified ? tr("موثّق") : tr("حساب عادي")} icon={<BadgeCheck className="w-4 h-4" />} /></div>
             <section data-testid="seller-ratings" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
-                <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("التقييمات")}</h2>
+                <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("التقييمات")}{ratingAgg.average !== null && <span className="text-sm font-latin"> {ratingAgg.average} ({ratingAgg.count})</span>}</h2>
                 {ratings.length === 0
                     ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تقييمات بعد")}</p>
                     : ratings.map((r) => (
                         <div key={r.id} className="border-b border-[var(--border)] pb-2">
-                            <p className="font-arabic font-bold text-sm text-[var(--text)]">{r.author?.name} <span className="text-amber-500" aria-label={`${r.stars}/5`}>{"★".repeat(r.stars)}</span></p>
-                            {r.comment && <p className="text-sm text-[var(--text-muted)] font-arabic-body">{r.comment}</p>}
+                            <p className="font-arabic font-bold text-sm text-[var(--text)]">{r.buyer?.display_name || tr("مستخدم")} <span className="text-amber-500" aria-label={`${r.stars}/5`}>{"★".repeat(r.stars)}</span></p>
+                            {r.body && <p className="text-sm text-[var(--text-muted)] font-arabic-body">{r.body}</p>}
                         </div>))}
-                {!!user && user.id !== seller.id && (
+                {!!user && user.id !== seller.id && items.length > 0 && (
                     <div className="space-y-2">
                         <p className="font-arabic font-bold text-sm text-[var(--text)]">{tr("قيّم البائع")}</p>
+                        <select value={rateListingId || items[0]?.id || ""} onChange={(e) => setRateListingId(e.target.value)}
+                            aria-label={tr("قيّم البائع")} data-testid="rating-listing-picker"
+                            className="w-full min-h-[48px] rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-sm font-arabic-body text-[var(--text)]">
+                            {items.map((it) => <option key={it.id} value={it.id}>{it.title || it.id}</option>)}
+                        </select>
                         <div className="flex gap-1" role="radiogroup" aria-label={tr("قيّم البائع")}>
                             {[1, 2, 3, 4, 5].map((n) => (
                                 <button key={n} type="button" role="radio" aria-checked={stars === n}
