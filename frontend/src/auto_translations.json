@@ -26185,5 +26185,313 @@
     "hi": "कानून का उल्लंघन करने वाली कोई भी चीज़, चोरी का या नकली सामान, या वह चीज़ जिसकी बिक्री आपके देश में निषिद्ध हो, पोस्ट करना मना है। धोखाधड़ी, किसी और की पहचान धारण करना, अन्य उपयोगकर्ताओं से दुर्व्यवहार, स्पैम, अनुमति के बिना दूसरों का व्यक्तिगत डेटा प्रकाशित करना, प्लेटफ़ॉर्म प्रणालियों को चकमा देना भी मना है।",
     "bn": "আইন লঙ্ঘনকারী কিছু, চোরাই বা নকল পণ্য, অথবা আপনার দেশে যার বিক্রি নিষিদ্ধ তা প্রকাশ করা নিষেধ। প্রতারণা, অন্যের পরিচয় ধারণ, অন্য ব্যবহারকারীদের হয়রানি, স্প্যাম, অনুমতি ছাড়া অন্যের ব্যক্তিগত তথ্য প্রকাশ, প্ল্যাটফর্মের ব্যবস্থা ফাঁকি দেওয়াও নিষেধ।",
     "fr": "Il est interdit de publier tout ce qui enfreint la loi, des biens volés ou contrefaits, ou tout ce dont la vente est interdite dans votre pays. La fraude, l'usurpation d'identité, le harcèlement d'autres utilisateurs, le spam, la publication de données personnelles d'autrui sans autorisation, le contournement des systèmes de la plateforme sont également interdits."
+  },
+  "العملات المكتسبة والدعوات": {
+    "en": "Earned coins & invites",
+    "ur": "کمائی ہوئی کوائنز اور دعوتیں",
+    "hi": "अर्जित कॉइन और आमंत्रण",
+    "bn": "অর্জিত কয়েন ও আমন্ত্রণ",
+    "fr": "Pièces gagnées et invitations"
+  },
+  "عملات مكتسبة فقط بالإحالة والدعوة — لا شراء ولا شحن ولا محفظة نقدية.": {
+    "en": "Coins are earned only by referral and inviting others — no buying, no top-up, no cash wallet.",
+    "ur": "کوائنز صرف ریفرل اور دعوت سے کمائی جاتی ہیں — نہ خرید، نہ ٹاپ اپ، نہ نقد والیٹ۔",
+    "hi": "कॉइन केवल रेफरल और दूसरों को आमंत्रित करके अर्जित होते हैं — कोई खरीद, टॉप-अप या नकद वॉलेट नहीं।",
+    "bn": "কয়েন শুধুমাত্র রেফারেল ও অন্যদের আমন্ত্রণ জানিয়ে অর্জিত হয় — কেনা, টপ-আপ বা নগদ ওয়ালেট নেই।",
+    "fr": "Les pièces se gagnent uniquement par parrainage et invitation — aucun achat, aucune recharge, aucun portefeuille en espèces."
+  },
+  "رصيد العملات المكتسبة": {
+    "en": "Earned coins balance",
+    "ur": "کمائی ہوئی کوائنز کا بیلنس",
+    "hi": "अर्जित कॉइन बैलेंस",
+    "bn": "অর্জিত কয়েনের ব্যালেন্স",
+    "fr": "Solde de pièces gagnées"
+  },
+  "سجل العملات المكتسبة": {
+    "en": "Earned coins history",
+    "ur": "کمائی ہوئی کوائنز کی تاریخ",
+    "hi": "अर्जित कॉइन इतिहास",
+    "bn": "অর্জিত কয়েনের ইতিহাস",
+    "fr": "Historique des pièces gagnées"
+  },
+  "لا توجد حركات بعد": {
+    "en": "No transactions yet",
+    "ur": "ابھی کوئی لین دین نہیں",
+    "hi": "अभी कोई लेन-देन नहीं",
+    "bn": "এখনো কোনো লেনদেন নেই",
+    "fr": "Aucune transaction pour le moment"
+  },
+  "رابط الدعوة": {
+    "en": "Invite link",
+    "ur": "دعوت کا لنک",
+    "hi": "आमंत्रण लिंक",
+    "bn": "আমন্ত্রণ লিঙ্ক",
+    "fr": "Lien d'invitation"
+  },
+  "كود الدعوة": {
+    "en": "Invite code",
+    "ur": "دعوت کوڈ",
+    "hi": "आमंत्रण कोड",
+    "bn": "আমন্ত্রণ কোড",
+    "fr": "Code d'invitation"
+  },
+  "نسخ رابط الدعوة": {
+    "en": "Copy invite link",
+    "ur": "دعوت کا لنک کاپی کریں",
+    "hi": "आमंत्रण लिंक कॉपी करें",
+    "bn": "আমন্ত্রণ লিঙ্ক কপি করুন",
+    "fr": "Copier le lien d'invitation"
+  },
+  "مشاركة رابط الدعوة": {
+    "en": "Share invite link",
+    "ur": "دعوت کا لنک شیئر کریں",
+    "hi": "आमंत्रण लिंक साझा करें",
+    "bn": "আমন্ত্রণ লিঙ্ক শেয়ার করুন",
+    "fr": "Partager le lien d'invitation"
+  },
+  "تم نسخ رابط الدعوة": {
+    "en": "Invite link copied",
+    "ur": "دعوت کا لنک کاپی ہو گیا",
+    "hi": "आमंत्रण लिंक कॉपी हो गया",
+    "bn": "আমন্ত্রণ লিঙ্ক কপি হয়েছে",
+    "fr": "Lien d'invitation copié"
+  },
+  "تعذر نسخ رابط الدعوة": {
+    "en": "Could not copy the invite link",
+    "ur": "دعوت کا لنک کاپی نہیں ہو سکا",
+    "hi": "आमंत्रण लिंक कॉपी नहीं हो सका",
+    "bn": "আমন্ত্রণ লিঙ্ক কপি করা যায়নি",
+    "fr": "Impossible de copier le lien d'invitation"
+  },
+  "عدد الإحالات": {
+    "en": "Referrals",
+    "ur": "ریفرلز کی تعداد",
+    "hi": "रेफरल की संख्या",
+    "bn": "রেফারেলের সংখ্যা",
+    "fr": "Nombre de parrainages"
+  },
+  "إحالات مؤهلة": {
+    "en": "Qualified referrals",
+    "ur": "اہل ریفرلز",
+    "hi": "योग्य रेफरल",
+    "bn": "যোগ্য রেফারেল",
+    "fr": "Parrainages qualifiés"
+  },
+  "مكافأة الدعوة المؤهلة: {n} عملة لك": {
+    "en": "Qualified invite reward: {n} coins for you",
+    "ur": "اہل دعوت کا انعام: آپ کے لیے {n} کوائنز",
+    "hi": "योग्य आमंत्रण पुरस्कार: आपके लिए {n} कॉइन",
+    "bn": "যোগ্য আমন্ত্রণের পুরস্কার: আপনার জন্য {n} কয়েন",
+    "fr": "Récompense d'invitation qualifiée : {n} pièces pour vous"
+  },
+  "ومكافأة صديقك: {n} عملة": {
+    "en": "and your friend gets {n} coins",
+    "ur": "اور آپ کے دوست کو {n} کوائنز",
+    "hi": "और आपके मित्र को {n} कॉइन",
+    "bn": "এবং আপনার বন্ধু পাবেন {n} কয়েন",
+    "fr": "et votre ami reçoit {n} pièces"
+  },
+  "تعذر تحميل بيانات العملات والدعوات. حاول مرة أخرى.": {
+    "en": "Could not load coins and invites data. Try again.",
+    "ur": "کوائنز اور دعوتوں کا ڈیٹا لوڈ نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
+    "hi": "कॉइन और आमंत्रण डेटा लोड नहीं हो सका। फिर कोशिश करें।",
+    "bn": "কয়েন ও আমন্ত্রণের ডেটা লোড করা যায়নি। আবার চেষ্টা করুন।",
+    "fr": "Impossible de charger les données des pièces et invitations. Réessayez."
+  },
+  "ترقية الإعلان بالعملات المكتسبة": {
+    "en": "Upgrade listing with earned coins",
+    "ur": "کمائی ہوئی کوائنز سے اشتہار اپ گریڈ کریں",
+    "hi": "अर्जित कॉइन से लिस्टिंग अपग्रेड करें",
+    "bn": "অর্জিত কয়েন দিয়ে লিস্টিং আপগ্রেড করুন",
+    "fr": "Améliorer l'annonce avec des pièces gagnées"
+  },
+  "اختر باقة التمييز": {
+    "en": "Choose a featuring package",
+    "ur": "فیچرنگ پیکج منتخب کریں",
+    "hi": "फ़ीचरिंग पैकेज चुनें",
+    "bn": "ফিচারিং প্যাকেজ বেছে নিন",
+    "fr": "Choisir un forfait de mise en avant"
+  },
+  "تكلفة الباقة: {n} عملة": {
+    "en": "Package cost: {n} coins",
+    "ur": "پیکج کی لاگت: {n} کوائنز",
+    "hi": "पैकेज लागत: {n} कॉइन",
+    "bn": "প্যাকেজের খরচ: {n} কয়েন",
+    "fr": "Coût du forfait : {n} pièces"
+  },
+  "رصيدك قبل الترقية: {n} عملة": {
+    "en": "Your balance before: {n} coins",
+    "ur": "اپ گریڈ سے پہلے آپ کا بیلنس: {n} کوائنز",
+    "hi": "अपग्रेड से पहले आपका बैलेंस: {n} कॉइन",
+    "bn": "আপগ্রেডের আগে আপনার ব্যালেন্স: {n} কয়েন",
+    "fr": "Votre solde avant : {n} pièces"
+  },
+  "رصيدك بعد الترقية: {n} عملة": {
+    "en": "Your balance after: {n} coins",
+    "ur": "اپ گریڈ کے بعد آپ کا بیلنس: {n} کوائنز",
+    "hi": "अपग्रेड के बाद आपका बैलेंस: {n} कॉइन",
+    "bn": "আপগ্রেডের পরে আপনার ব্যালেন্স: {n} কয়েন",
+    "fr": "Votre solde après : {n} pièces"
+  },
+  "ينتهي التمييز في {date}": {
+    "en": "Featuring ends on {date}",
+    "ur": "فیچرنگ {date} کو ختم ہوتی ہے",
+    "hi": "फ़ीचरिंग {date} को समाप्त होती है",
+    "bn": "ফিচারিং শেষ হবে {date}",
+    "fr": "La mise en avant se termine le {date}"
+  },
+  "أكّد الترقية": {
+    "en": "Confirm upgrade",
+    "ur": "اپ گریڈ کی تصدیق کریں",
+    "hi": "अपग्रेड की पुष्टि करें",
+    "bn": "আপগ্রেড নিশ্চিত করুন",
+    "fr": "Confirmer l'amélioration"
+  },
+  "رصيدك غير كافٍ لهذه الباقة. ادعُ أصدقاءك لكسب المزيد.": {
+    "en": "Your balance is not enough for this package. Invite friends to earn more.",
+    "ur": "اس پیکج کے لیے آپ کا بیلنس کافی نہیں۔ مزید کمانے کے لیے دوستوں کو دعوت دیں۔",
+    "hi": "इस पैकेज के लिए आपका बैलेंस पर्याप्त नहीं है। अधिक अर्जित करने के लिए मित्रों को आमंत्रित करें।",
+    "bn": "এই প্যাকেজের জন্য আপনার ব্যালেন্স যথেষ্ট নয়। আরও অর্জন করতে বন্ধুদের আমন্ত্রণ জানান।",
+    "fr": "Votre solde est insuffisant pour ce forfait. Invitez des amis pour en gagner davantage."
+  },
+  "تمت ترقية إعلانك بالعملات المكتسبة": {
+    "en": "Your listing was upgraded with earned coins",
+    "ur": "آپ کا اشتہار کمائی ہوئی کوائنز سے اپ گریڈ ہو گیا",
+    "hi": "आपकी लिस्टिंग अर्जित कॉइन से अपग्रेड हो गई",
+    "bn": "আপনার লিস্টিং অর্জিত কয়েন দিয়ে আপগ্রেড হয়েছে",
+    "fr": "Votre annonce a été améliorée avec des pièces gagnées"
+  },
+  "تعذر إتمام الترقية. لم يُخصم شيء — حاول مرة أخرى.": {
+    "en": "Could not complete the upgrade. Nothing was charged — try again.",
+    "ur": "اپ گریڈ مکمل نہیں ہو سکا۔ کچھ نہیں کٹا — دوبارہ کوشش کریں۔",
+    "hi": "अपग्रेड पूरा नहीं हो सका। कुछ नहीं कटा — फिर कोशिश करें।",
+    "bn": "আপগ্রেড সম্পূর্ণ করা যায়নি। কিছু কাটা হয়নি — আবার চেষ্টা করুন।",
+    "fr": "Impossible de terminer l'amélioration. Rien n'a été débité — réessayez."
+  },
+  "إعلان مميز بالعملات المكتسبة": {
+    "en": "Featured with earned coins",
+    "ur": "کمائی ہوئی کوائنز سے فیچرڈ",
+    "hi": "अर्जित कॉइन से फ़ीचर्ड",
+    "bn": "অর্জিত কয়েন দিয়ে ফিচার্ড",
+    "fr": "Mis en avant avec des pièces gagnées"
+  },
+  "مميز حتى {date}": {
+    "en": "Featured until {date}",
+    "ur": "{date} تک فیچرڈ",
+    "hi": "{date} तक फ़ीचर्ड",
+    "bn": "{date} পর্যন্ত ফিচার্ড",
+    "fr": "Mis en avant jusqu'au {date}"
+  },
+  "الإعلان مميز حالياً حتى {date}": {
+    "en": "This listing is currently featured until {date}",
+    "ur": "یہ اشتہار اس وقت {date} تک فیچرڈ ہے",
+    "hi": "यह लिस्टिंग वर्तमान में {date} तक फ़ीचर्ड है",
+    "bn": "এই লিস্টিংটি বর্তমানে {date} পর্যন্ত ফিচার্ড",
+    "fr": "Cette annonce est actuellement mise en avant jusqu'au {date}"
+  },
+  "{n} يوم": {
+    "en": "{n} days",
+    "ur": "{n} دن",
+    "hi": "{n} दिन",
+    "bn": "{n} দিন",
+    "fr": "{n} jours"
+  },
+  "مكافأة دعوة مؤهلة": {
+    "en": "Qualified invite reward",
+    "ur": "اہل دعوت کا انعام",
+    "hi": "योग्य आमंत्रण पुरस्कार",
+    "bn": "যোগ্য আমন্ত্রণের পুরস্কার",
+    "fr": "Récompense d'invitation qualifiée"
+  },
+  "مكافأة قبول دعوة": {
+    "en": "Invite acceptance reward",
+    "ur": "دعوت قبول کرنے کا انعام",
+    "hi": "आमंत्रण स्वीकृति पुरस्कार",
+    "bn": "আমন্ত্রণ গ্রহণের পুরস্কার",
+    "fr": "Récompense d'acceptation d'invitation"
+  },
+  "تمييز إعلان بالعملات المكتسبة": {
+    "en": "Listing featuring with earned coins",
+    "ur": "کمائی ہوئی کوائنز سے اشتہار فیچرنگ",
+    "hi": "अर्जित कॉइन से लिस्टिंग फ़ीचरिंग",
+    "bn": "অর্জিত কয়েন দিয়ে লিস্টিং ফিচারিং",
+    "fr": "Mise en avant d'annonce avec des pièces gagnées"
+  },
+  "انتهاء صلاحية عملات مكتسبة": {
+    "en": "Earned coins expired",
+    "ur": "کمائی ہوئی کوائنز کی میعاد ختم",
+    "hi": "अर्जित कॉइन समाप्त",
+    "bn": "অর্জিত কয়েনের মেয়াদ শেষ",
+    "fr": "Pièces gagnées expirées"
+  },
+  "حركة عملات مكتسبة": {
+    "en": "Earned coins transaction",
+    "ur": "کمائی ہوئی کوائنز کا لین دین",
+    "hi": "अर्जित कॉइन लेन-देन",
+    "bn": "অর্জিত কয়েনের লেনদেন",
+    "fr": "Transaction de pièces gagnées"
+  },
+  "مراجعة الإحالات والعملات المكتسبة": {
+    "en": "Referrals & earned coins review",
+    "ur": "ریفرلز اور کمائی ہوئی کوائنز کا جائزہ",
+    "hi": "रेफरल और अर्जित कॉइन समीक्षा",
+    "bn": "রেফারেল ও অর্জিত কয়েন পর্যালোচনা",
+    "fr": "Revue des parrainages et pièces gagnées"
+  },
+  "مراجعة فقط — لا منح ولا تعديل من هنا": {
+    "en": "Review only — no granting or editing here",
+    "ur": "صرف جائزہ — یہاں سے کوئی عطیہ یا تبدیلی نہیں",
+    "hi": "केवल समीक्षा — यहाँ से कोई अनुदान या संपादन नहीं",
+    "bn": "শুধু পর্যালোচনা — এখান থেকে কোনো অনুদান বা সম্পাদনা নয়",
+    "fr": "Revue uniquement — aucun octroi ni modification ici"
+  },
+  "مكافأة العملات": {
+    "en": "Coins reward",
+    "ur": "کوائنز انعام",
+    "hi": "कॉइन पुरस्कार",
+    "bn": "কয়েন পুরস্কার",
+    "fr": "Récompense en pièces"
+  },
+  "مكافأ": {
+    "en": "Rewarded",
+    "ur": "انعام یافتہ",
+    "hi": "पुरस्कृत",
+    "bn": "পুরস্কৃত",
+    "fr": "Récompensé"
+  },
+  "العملات في العرض": {
+    "en": "Coins shown",
+    "ur": "دکھائی گئی کوائنز",
+    "hi": "दिखाए गए कॉइन",
+    "bn": "প্রদর্শিত কয়েন",
+    "fr": "Pièces affichées"
+  },
+  "كود الإحالة (اختياري)": {
+    "en": "Referral code (optional)",
+    "ur": "ریفرل کوڈ (اختیاری)",
+    "hi": "रेफरल कोड (वैकल्पिक)",
+    "bn": "রেফারেল কোড (ঐচ্ছিক)",
+    "fr": "Code de parrainage (facultatif)"
+  },
+  "سجّل دخولك لعرض عملاتك المكتسبة ودعواتك": {
+    "en": "Sign in to see your earned coins and invites",
+    "ur": "اپنی کمائی ہوئی کوائنز اور دعوتیں دیکھنے کے لیے سائن ان کریں",
+    "hi": "अपने अर्जित कॉइन और आमंत्रण देखने के लिए साइन इन करें",
+    "bn": "আপনার অর্জিত কয়েন ও আমন্ত্রণ দেখতে সাইন ইন করুন",
+    "fr": "Connectez-vous pour voir vos pièces gagnées et invitations"
+  },
+  "لا توجد باقات تمييز متاحة حالياً.": {
+    "en": "No featuring packages are available right now.",
+    "ur": "اس وقت کوئی فیچرنگ پیکج دستیاب نہیں۔",
+    "hi": "अभी कोई फ़ीचरिंग पैकेज उपलब्ध नहीं है।",
+    "bn": "এখন কোনো ফিচারিং প্যাকেজ उपलब्ध নেই।",
+    "fr": "Aucun forfait de mise en avant n'est disponible actuellement."
+  },
+  "ترقية الظهور": {
+    "en": "Visibility upgrade",
+    "ur": "مرئیت اپ گریڈ",
+    "hi": "दृश्यता अपग्रेड",
+    "bn": "দৃশ্যমানতা আপগ্রেড",
+    "fr": "Amélioration de visibilité"
   }
 }
