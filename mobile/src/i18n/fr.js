@@ -2456,4 +2456,10 @@ module.exports = {
     "تقييم البائع": "Note du vendeur",
     "إشعارات البريد الإلكتروني": "Notifications par e-mail",
     "تصل إلى بريدك الموثّق فقط، للعروض وحالة إعلاناتك والبحث المحفوظ.": "Envoyées uniquement à votre e-mail vérifié, pour les offres, le statut de vos annonces et les recherches enregistrées.",
+    "مسح كل الفلاتر": "Effacer tous les filtres",
+    "وسّع البحث": "Élargir la recherche",
+    "نبّهني عند توفر إعلان مطابق": "M'alerter quand une annonce correspondante apparaît",
+    "انشر طلب شراء": "Publier une demande d'achat",
+    "تصفح كل الإعلانات": "Parcourir toutes les annonces",
+    "جرّب توسيع البحث أو فعّل تنبيهًا ليصلك جديد الإعلانات المطابقة": "Essayez d'élargir votre recherche ou activez une alerte pour les nouvelles annonces correspondantes",
 };

@@ -25,6 +25,7 @@ import LocationPicker, { selectionIds, selectionPathLabel, leafNode } from "../c
 import TaxonomyFiltersMobile, { cfParams, activeFilterCount as cfActiveCount } from "../components/TaxonomyFiltersMobile";
 import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
 import { columnsForWidth, cardWidthFor } from "../responsive";
+import { zeroResultActionsMobile } from "../searchRecovery";
 // --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -83,7 +84,7 @@ const goNav = (navigation, route, params) => { // route whitelist + double-tap n
   try { navigation?.navigate?.(route, params); } catch {}
 };
 
-const NAV_ROUTES = ["ListingDetail"];
+const NAV_ROUTES = ["ListingDetail", "BuyRequests", "Login"];
 
 const safeColors = { bg: "#FFFFFF", background: "#FFFFFF", surface: "#FFFFFF",
   surfaceCard: "#FFFFFF", surfaceElevated: "#F3F4F6", border: "#E5E7EB",
@@ -648,7 +649,24 @@ export default function SearchScreen({
         opacity: 0.5
       }} />
                     <Text style={s.emptyTitle}>{t("لا توجد نتائج")}</Text>
-                    <Text style={s.emptySub}>{t("جرّب كلمات أخرى أو غيّر الفلاتر")}</Text>
+                    <Text style={s.emptySub}>{t("جرّب توسيع البحث أو فعّل تنبيهًا ليصلك جديد الإعلانات المطابقة")}</Text>
+                    <View style={s.recoveryRow} testID="zero-result-recovery">
+                      {zeroResultActionsMobile({ query: q, activeFilters: activeFiltersCount }).map((action) => {
+                        const label = action.id === "clear_filters" ? t("مسح كل الفلاتر")
+                          : action.id === "broaden" ? `${t("وسّع البحث")}: ${action.query}`
+                          : action.id === "save_alert" ? t("نبّهني عند توفر إعلان مطابق")
+                          : action.id === "buy_request" ? t("انشر طلب شراء")
+                          : t("تصفح كل الإعلانات");
+                        const onPress = () => {
+                          if (action.id === "clear_filters") { clearFilters(); runSearch(q); }
+                          else if (action.id === "broaden") { setQ(action.query); runSearch(action.query); }
+                          else if (action.id === "save_alert") { if (user) saveSearch(); else goNav(navigation, "Login"); }
+                          else if (action.id === "buy_request") { if (user) goNav(navigation, "BuyRequests", { prefillTitle: action.query }); else goNav(navigation, "Login"); }
+                          else { setQ(""); clearFilters(); runSearch(""); }
+                        };
+                        return <TouchableOpacity key={action.id} onPress={onPress} style={s.recoveryBtn} testID={`recovery-${action.id.replace("_", "-")}`} accessibilityRole="button" accessibilityLabel={label}><Text style={s.recoveryText}>{label}</Text></TouchableOpacity>;
+                      })}
+                    </View>
                 </View> : <FlatList key={`cols-${COLUMNS}`} data={results} keyExtractor={it => idOf(recOf(it).id)} numColumns={COLUMNS} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} removeClippedSubviews columnWrapperStyle={{
       gap: 10,
       paddingHorizontal: 12,
@@ -1062,6 +1080,27 @@ const s = StyleSheet.create({
     fontSize: 12,
     color: safeColors.textMuted,
     textAlign: "center"
+  },
+  recoveryRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 8
+  },
+  recoveryBtn: {
+    minHeight: 44,
+    justifyContent: "center",
+    backgroundColor: safeColors.surfaceCard,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    ...shadow.card
+  },
+  recoveryText: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: safeColors.text
   },
   // Modal
   modalBg: {

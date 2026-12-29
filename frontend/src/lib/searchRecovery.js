@@ -125,6 +125,23 @@ export function zeroResultRecovery(input = {}) {
     return actions;
 }
 
+// Demand-capture prefill: the zero-result CTAs link to
+// /saved-searches?q=... and /buy-requests?q=...; the target pages
+// parse the query back out with this so the user's words are never
+// lost between the dead end and the alert/wanted form. Malformed
+// input (non-string, huge, bad %-escapes) degrades to "".
+export function demandPrefillQuery(search) {
+    if (typeof search !== "string" || search.length > 4096) return "";
+    try {
+        const raw = new URLSearchParams(search).get("q") || "";
+        // URLSearchParams lossy-decodes bad %-escapes to U+FFFD;
+        // a mangled query must not prefill a form or an alert.
+        return raw.includes("\ufffd") ? "" : cleanQuery(raw);
+    } catch (_) {
+        return "";
+    }
+}
+
 // Recent searches are country-scoped by the caller (key includes the
 // country code) so isolation holds on a shared device.
 export function normalizeRecentSearches(raw) {

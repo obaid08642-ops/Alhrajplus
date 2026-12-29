@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { demandPrefillQuery } from "@/lib/searchRecovery";
 import api from "@/lib/api";
 import { useI18n } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
@@ -104,8 +106,12 @@ export default function WorkflowPage({ kind = "buy" }) {
   const { user } = useAuth();
   const [tab, setTab] = useState("board");
   const isBuy = kind === "buy";
+  const routerLocation = useLocation();
+  // Zero-result demand capture: /buy-requests?q=... arrives with the
+  // searched words; prefill title+keywords so nothing is retyped.
+  const prefillQ = isBuy ? demandPrefillQuery(routerLocation?.search) : "";
   const [rows, setRows] = useState([]);
-  const [form, setForm] = useState(isBuy ? { title: "", category: "", subcategory: "", keywords: "", condition: "any", alerts_enabled: true, description: "", budget_min: "", budget_max: "", city: "" } : { subject: "", message: "", category: "general", priority: "normal" });
+  const [form, setForm] = useState(isBuy ? { title: prefillQ, category: "", subcategory: "", keywords: prefillQ, condition: "any", alerts_enabled: true, description: "", budget_min: "", budget_max: "", city: "" } : { subject: "", message: "", category: "general", priority: "normal" });
   const [location, setLocation] = useState({});
   useEffect(() => { setLocation({}); }, [country]);
   const [busy, setBusy] = useState(false);

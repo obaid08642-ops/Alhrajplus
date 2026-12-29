@@ -9,6 +9,7 @@ import { MuteButton } from "@/components/listings/HideMuteButtons";
 import TrustBadge, { TRUST_TIER_LABELS, TRUST_CRITERION_LABELS } from "@/components/listings/TrustBadge";
 import { AppealBlock, QualitySummary, ReconfirmPrompt } from "@/components/seller/SellerOpsBits";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
+import { demandPrefillQuery } from "@/lib/searchRecovery";
 
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -152,6 +153,15 @@ export default function AccountCollectionPage() {
     }
     await api.patch(`/listing-offers/${offerId}`, { action, counter_amount, client_action_id: randomKey() });
   }, load); };
+  // Zero-result demand capture: /saved-searches?q=... offers a
+  // one-tap alert for exactly those words (country-scoped).
+  const prefillQ = config.key === "saved" ? demandPrefillQuery(location?.search) : "";
+  const savePrefillAlert = () => {
+    if (!prefillQ) return undefined;
+    return perform("save-prefill-alert", async () => {
+      await api.post("/search/save", { q: prefillQ, country_code: country });
+    }, load);
+  };
   const runSearch = (row) => { const rowId = safeId(row?.id); if (!rowId) return undefined;
     return perform(`run-${rowId}`, async () => {
     const res = await api.get(`/search/saved/${rowId}/run`, { params: { country_code: country } });
@@ -166,6 +176,7 @@ export default function AccountCollectionPage() {
     <div className="flex items-center justify-between gap-3 mb-5"><div className="flex items-center gap-3 min-w-0"><div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary)] flex items-center justify-center shrink-0"><Icon className="w-5 h-5" /></div><div className="min-w-0"><h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] truncate">{t(config.title)}</h1><p className="text-xs text-[var(--text-muted)] font-arabic-body">{t("البيانات مرتبطة بالدولة المختارة")}: {country}</p></div></div><button onClick={load} disabled={busy} className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] disabled:opacity-50" aria-label={t("تحديث")}><RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} /></button></div>
     {error && <div className="mb-4 rounded-2xl border border-red-300/50 bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-300 p-4 text-sm font-arabic-body flex justify-between gap-3"><span>{error}</span><button onClick={load} className="underline font-bold shrink-0">{t("إعادة المحاولة")}</button></div>}
     {config.key === "mine" && <MyTrustPanel t={t} />}
+    {prefillQ && !rows.some((r) => safeStr(r.q, 500).trim().toLowerCase() === prefillQ.toLowerCase()) && <div data-testid="saved-prefill-alert" className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-wrap items-center justify-between gap-3"><p className="font-arabic font-bold text-sm text-[var(--text)]">{t("نبّهني عند توفر إعلان مطابق")}: {prefillQ}</p><button disabled={actionBusy === "save-prefill-alert"} onClick={savePrefillAlert} className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)] disabled:opacity-50"><BellRing className="w-4 h-4" />{t("حفظ البحث")}</button></div>}
     {busy ? <div className="py-20 text-center text-[var(--text-muted)] font-arabic-body">{t("جاري التحميل...")}</div> : config.key === "following" ? <Following data={following} country={country} Action={Action} perform={perform} t={t} reload={load} /> : rows.length === 0 ? empty : <CollectionRows kind={config.key} rows={rows} Action={Action} perform={perform} decide={decide} runSearch={runSearch} country={country} t={t} reload={load} mutedSearches={mutedSearches} reconfirmDue={reconfirmDue} />}
     {runResult && <section className="mt-7"><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-black text-lg text-[var(--text)]">{t("نتائج البحث المحفوظ")}: {runResult.label}</h2><span className="text-xs text-[var(--text-muted)]">{runResult.total}</span></div>{runResult.items.length ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{runResult.items.map((item) => <ListingCard key={item.id} listing={item} />)}</div> : empty}</section>}
   </main>;

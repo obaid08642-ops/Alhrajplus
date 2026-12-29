@@ -669,3 +669,32 @@ test('country isolation triggers: cross-country rows cannot be written directly'
     "VALUES ('x3','EG','lst-sa-1','buyer-eg','seller-sa','2027-01-01','2027-01-02',2,100,200,'SAR','requested',?,?)",
   ).run(now, now), /country_isolation/);
 });
+
+test('buy-requests: exact duplicate open request returns existing, differing budget creates new', async () => {
+  const db = makeDb();
+  const env = makeEnv(db);
+  const buyer = await auth('buyer-eg', 'EG');
+  const payload = {
+    title: 'مطلوب كامري 2020', category: 'cars', condition: 'used',
+    budget_max: 900000, city_id: 'city-cairo',
+  };
+  const first = await bodyOf(await call(env, '/api/buy-requests',
+    jsonInit(buyer, payload)));
+  assert.equal(first.status, 201);
+  // Zero-result CTA re-tap (web or mobile, no client id): same words,
+  // same everything -> the existing open request, no twin row.
+  const again = await bodyOf(await call(env, '/api/buy-requests',
+    jsonInit(buyer, { ...payload, title: ' مطلوب كامري 2020 ' })));
+  assert.equal(again.status, 200);
+  assert.equal(again.body.id, first.body.id);
+  assert.equal(again.body.duplicate, true);
+  const rows = db.prepare(
+    "SELECT COUNT(*) AS n FROM buy_requests WHERE user_id = 'buyer-eg'",
+  ).get();
+  assert.equal(rows.n, 1);
+  // A differing budget is a genuinely different demand: new request.
+  const different = await bodyOf(await call(env, '/api/buy-requests',
+    jsonInit(buyer, { ...payload, budget_max: 700000 })));
+  assert.equal(different.status, 201);
+  assert.notEqual(different.body.id, first.body.id);
+});
