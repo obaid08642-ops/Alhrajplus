@@ -31,3 +31,34 @@
 # CRA hashed assets are content-addressed: cache forever (mirrors vercel.json).
 /static/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Root static assets are excluded from the Pages Function in
+# _routes.json so the CDN serves them directly (cache HIT) instead
+# of a function invocation per asset. They are not content-hashed,
+# so cache one day with stale-while-revalidate — a logo/og swap
+# (owner identity choice) propagates within a day, not forever.
+# sw.js must revalidate every load or clients pin a stale worker.
+/og-image.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/favicon.ico
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/favicon-32.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/favicon-192.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/favicon-512.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/apple-touch-icon.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/logo-haraj.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/logo-haraj-72.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/logo-haraj-320.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/logo-haraj-512.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/manifest.webmanifest
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+/sw.js
+  Cache-Control: no-cache

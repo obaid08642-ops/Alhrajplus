@@ -279,10 +279,14 @@ function seoMetaBare(pathname) {
       alternates: countryAlternates("/deals"),
     };
   }
-  // Country-prefixed auth (/{cc}/login, /{cc}/register): noindex,
-  // canonical is the unprefixed auth page (same screen, one URL).
+  // Country-prefixed auth/post (/{cc}/login, /{cc}/register,
+  // /{cc}/post): noindex, canonical is the unprefixed page (same
+  // screen, one URL). /{cc}/post previously fell through to the
+  // true-404 branch while /{cc}/login worked — a seller sharing a
+  // country-prefixed publish link hit a dead page.
   if (parts.length === 2 && COUNTRIES.has(parts[0]) &&
-      (parts[1] === "login" || parts[1] === "register")) {
+      (parts[1] === "login" || parts[1] === "register" ||
+       parts[1] === "post")) {
     return {
       status: 200,
       title: `${NOINDEX_TITLES[`/${parts[1]}`]} | ${BRAND}`,
@@ -418,7 +422,35 @@ function rewriteShell(html, meta) {
   return out;
 }
 
-export { proxyPath, seoMetaFor, rewriteShell };
+// Public seller/company deep links: existence is an API fact, so a
+// fabricated id must not answer 200 + index + self-canonical
+// (soft-404 that search engines index as a real storefront). Ask
+// the Worker once at the edge; only a definitive API 404 turns the
+// shell into a true 404. Any other outcome (200, 5xx, network
+// error, timeout) fails open with the normal shell so a real
+// seller page never breaks because the check did.
+async function profileExists(pathname) {
+  const m = /^\/(seller|company)\/([^/]+)$/.exec(pathname);
+  if (!m) return true;
+  const apiPath = m[1] === "seller"
+    ? `/api/sellers/${m[2]}`
+    : `/api/employers/${m[2]}`;
+  try {
+    const res = await fetch(new URL(apiPath, API_ORIGIN), {
+      method: "GET",
+      headers: { accept: "application/json" },
+      signal: typeof AbortSignal !== "undefined" &&
+        typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(2500)
+        : undefined,
+    });
+    return res.status !== 404;
+  } catch (_) {
+    return true;
+  }
+}
+
+export { proxyPath, seoMetaFor, rewriteShell, profileExists };
 
 // Cache honesty per route class: indexable public shells may be
 // shared-cached (revalidated every time, so a new deploy wins at
@@ -458,7 +490,19 @@ export async function onRequest(context) {
     return context.next();
   }
 
-  const meta = seoMetaFor(url.pathname);
+  let meta = seoMetaFor(url.pathname);
+  if (meta.status === 200 && /^\/(?:seller|company)\/[^/]+$/.test(url.pathname) &&
+      !(await profileExists(url.pathname))) {
+    meta = {
+      status: 404,
+      title: `الصفحة غير موجودة | ${BRAND}`,
+      description: HOME_DESCRIPTION,
+      canonicalPath: null,
+      robots: NOINDEX_ROBOTS,
+      locale: "ar_SA",
+      alternates: [],
+    };
+  }
   if (meta.redirect) {
     return Response.redirect(
       new URL(meta.redirect + url.search, url.origin).toString(),

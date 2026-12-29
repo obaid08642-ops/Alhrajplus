@@ -46,11 +46,11 @@ const toast = { error: (m) => { try { const f = get(rawToast, "error"); if (type
 const API_PATHS = ["/auth/providers", "/auth/google/start", "/auth/apple/start", "/auth/x/start", "/auth/snapchat/start", "/auth/forgot-password", "/auth/reset-password", "/meta/countries", "/referral/open"];
 async function apiCall(method, path, body) { if (!API_PATHS.includes(path)) throw new Error(""); const f = get(rawApi, method); if (typeof f !== "function") throw new Error(""); const res = method === "get" ? await f.call(rawApi, path) : await f.call(rawApi, path, body); return { data: get(res, "data") }; }
 const api = { get: (path) => apiCall("get", path), post: (path, body) => apiCall("post", path, body) };
-function useAuth() { let raw = null; try { raw = rawUseAuth(); } catch (_) { raw = null; } const wrap = (k) => { const f = get(raw, k); return async (...args) => { if (typeof f !== "function") throw new Error(""); return f.apply(raw, args); }; }; const mc = get(raw, "mfaChallenge"); return { login: wrap("login"), register: wrap("register"), requestEmailOtp: wrap("requestEmailOtp"), verifyEmailOtp: wrap("verifyEmailOtp"), verifyMfa: wrap("verifyMfa"), clearMfaChallenge: () => { try { const f = get(raw, "clearMfaChallenge"); if (typeof f === "function") f.call(raw); } catch (_) {} }, mfaChallenge: mc === true || isObj(mc) || (typeof mc === "string" && mc.length > 0) ? mc : null }; }
+function useAuth() { let raw = null; try { raw = rawUseAuth(); } catch (_) { raw = null; } const wrap = (k) => { const f = get(raw, k); return async (...args) => { if (typeof f !== "function") throw new Error(""); return f.apply(raw, args); }; }; const mc = get(raw, "mfaChallenge"); return { login: wrap("login"), register: wrap("register"), requestEmailOtp: wrap("requestEmailOtp"), verifyEmailOtp: wrap("verifyEmailOtp"), loginWithTelegram: wrap("loginWithTelegram"), verifyMfa: wrap("verifyMfa"), clearMfaChallenge: () => { try { const f = get(raw, "clearMfaChallenge"); if (typeof f === "function") f.call(raw); } catch (_) {} }, mfaChallenge: mc === true || isObj(mc) || (typeof mc === "string" && mc.length > 0) ? mc : null }; }
 function useI18n() { let raw = null; try { raw = rawUseI18n(); } catch (_) { raw = null; } const rawT = get(raw, "t"); return { lang: safeStr(get(raw, "lang"), 16), setLang: (l) => { try { const f = get(raw, "setLang"); if (LANGS.includes(l) && typeof f === "function") f.call(raw, l); } catch (_) {} }, available: get(raw, "available"), isAutoLanguage: get(raw, "isAutoLanguage") === true, t: (k) => { const key = safeStr(k, 64); try { const r = typeof rawT === "function" ? rawT.call(raw, key) : ""; return typeof r === "string" && r ? safeStr(r, 500) : key; } catch (_) { return key; } }, tr }; }
 function useSafeNavigate() { const raw = useNavigate(); return (to) => { const dest = safeInternalPath(to) || "/"; try { if (typeof raw === "function") raw(dest); } catch (_) {} }; }
 function useSafeSearchParams() { const raw = useSearchParams(); let params = null; try { params = Array.isArray(raw) ? raw[0] : null; } catch (_) { params = null; } const safeParams = { get: (k) => { if (!["returnTo", "ref", "token"].includes(k)) return null; try { const f = get(params, "get"); const v = typeof f === "function" ? f.call(params, k) : null; return typeof v === "string" ? safeStr(v, k === "token" ? 4096 : k === "ref" ? 64 : 2048) : null; } catch (_) { return null; } } }; return [safeParams, () => {}]; }
-function cleanProviders(raw) { const out = { google: false, apple: false, x: false, snapchat: false }; if (!isObj(raw)) return { google: false, apple: false, x: false, snapchat: false }; for (const k of Object.keys(out)) { try { const v = raw[k]; out[k] = v === true || v === 1 || (typeof v === "string" && ["true","yes","1"].includes(v.trim().toLowerCase())); } catch (_) { out[k] = false; } } return out; }
+function cleanProviders(raw) { const out = { google: false, apple: false, x: false, snapchat: false, telegram: false }; if (!isObj(raw)) return { google: false, apple: false, x: false, snapchat: false, telegram: false }; for (const k of Object.keys(out)) { try { const v = raw[k === "telegram" ? "telegram_otp" : k]; out[k] = v === true || v === 1 || (typeof v === "string" && ["true","yes","1"].includes(v.trim().toLowerCase())); } catch (_) { out[k] = false; } } return out; }
 const SUPPORTED_COUNTRIES = ["EG", "SA", "AE", "KW", "QA", "BH", "OM"];
 const COUNTRY_DIAL = { EG: "+20", SA: "+966", AE: "+971", KW: "+965", QA: "+974", BH: "+973", OM: "+968" }; // i18n-data: dial codes
 const COUNTRY_PHONE_LEN = { EG: 10, SA: 9, AE: 9, KW: 8, QA: 8, BH: 8, OM: 8 };
@@ -135,7 +135,7 @@ function SocialLoginButtons() {
     // confirms it is configured. Starting all-true showed Apple (and
     // others) while disabled on the server, and a failed fetch left
     // them shown forever.
-    const [providers, setProviders] = useState({ google: false, apple: false, x: false, snapchat: false });
+    const [providers, setProviders] = useState({ google: false, apple: false, x: false, snapchat: false, telegram: false });
     // A first-time social login creates the account in a home country;
     // without an explicit country the backend fails closed with
     // country_required. Send the detected/selected country (same
@@ -146,9 +146,9 @@ function SocialLoginButtons() {
     const [oauthBusy, setOauthBusy] = useState("");
     const oauthRef = useRef(false);
     const safeProviders = cleanProviders(providers);
-    const safeOauthBusy = hasOwn(OAUTH_PATHS, oauthBusy) ? oauthBusy : "";
+    const safeOauthBusy = hasOwn(OAUTH_PATHS, oauthBusy) || oauthBusy === "telegram" ? oauthBusy : "";
     useEffect(() => {
-        api.get("/auth/providers").then((res) => setProviders(cleanProviders(get(res, "data")))).catch(() => setProviders({ google: false, apple: false, x: false, snapchat: false }));
+        api.get("/auth/providers").then((res) => setProviders(cleanProviders(get(res, "data")))).catch(() => setProviders({ google: false, apple: false, x: false, snapchat: false, telegram: false }));
     }, []);
 
     // Direct OAuth — no third-party auth proxy.
@@ -197,9 +197,42 @@ function SocialLoginButtons() {
         tr("تعذر بدء تسجيل الدخول بـ X — تأكد من إعدادات Developer Portal"));
     const startSnap = () => startOAuth("snapchat", "/auth/snapchat/start",
         tr("تعذر بدء تسجيل الدخول بـ Snapchat. تأكد من إعدادات Snap Developer Portal."));
+    const { loginWithTelegram } = useAuth();
+    const nav = useSafeNavigate();
+    const [searchParams] = useSafeSearchParams();
+    // Telegram one-tap: open a blank tab synchronously (popup
+    // blockers kill window.open after an await), point it at the
+    // bot deep link once minted, then poll in AuthContext until
+    // the Start press approves — no code typed anywhere.
+    const startTelegram = async () => {
+        if (oauthRef.current || safeOauthBusy) return;
+        oauthRef.current = true;
+        setOauthBusy("telegram");
+        let tab = null;
+        try { tab = window.open("", "_blank"); } catch (_) { tab = null; }
+        try {
+            const result = await loginWithTelegram(startCountry, (botUrl) => {
+                const safe = safeUrl(botUrl);
+                let host = "";
+                try { host = new URL(safe).hostname.toLowerCase(); } catch (_) { host = ""; }
+                if (host !== "t.me") return;
+                if (tab) { try { tab.location.href = safe; } catch (_) {} }
+                else { try { window.open(safe, "_blank"); } catch (_) {} }
+            });
+            if (get(result, "mfaRequired") === true) { nav("/login"); return; }
+            const returnTo = sanitizeReturnTo(searchParams.get("returnTo")) || "/";
+            nav(postAuthDestination(returnTo, result));
+        } catch (e) {
+            if (tab) { try { tab.close(); } catch (_) {} }
+            toast.error(errMsg(e) || tr("تعذر بدء تسجيل الدخول بتيليجرام"));
+        } finally {
+            oauthRef.current = false;
+            setOauthBusy("");
+        }
+    };
     const startApple = () => startOAuth("apple", "/auth/apple/start",
         tr("Apple Sign In غير مُعد على الخادم. تواصل مع الدعم."), tr("تعذر بدء تسجيل الدخول بـ Apple"));
-    if (!safeProviders.google && !safeProviders.apple && !safeProviders.x && !safeProviders.snapchat) return null;
+    if (!safeProviders.google && !safeProviders.apple && !safeProviders.x && !safeProviders.snapchat && !safeProviders.telegram) return null;
     return (
         <div className="space-y-2">
             <div className="flex items-center gap-2 my-3">
@@ -260,6 +293,17 @@ function SocialLoginButtons() {
                     {safeOauthBusy === "snapchat" ? tr("جاري التحميل...") : "Snapchat"}
                 </button>
             </div>
+            <button
+                type="button"
+                data-testid="telegram-login-btn"
+                disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "telegram"}
+                onClick={startTelegram}
+                style={{ display: safeProviders.telegram ? undefined : "none" }}
+                className="w-full bg-[#229ED9] hover:bg-[#1b8ac0] text-white py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
+            >
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.4 19 19.1c-.2 1-.8 1.2-1.6.8l-4.5-3.3-2.2 2.1c-.2.2-.4.4-.9.4l.3-4.6 8.4-7.6c.4-.3-.1-.5-.6-.2L7.6 13.2 3.1 11.8c-1-.3-1-1 .2-1.4l17.5-6.8c.8-.3 1.5.2 1.1.8Z"/></svg>
+                {safeOauthBusy === "telegram" ? tr("افتح تيليجرام واضغط بدء…") : tr("متابعة بتيليجرام بضغطة واحدة")}
+            </button>
         </div>
     );
 }
