@@ -85,6 +85,7 @@ export default function NotificationsPanel() {
     const [status, setStatus] = useState("default");
     const [busy, setBusy] = useState(false);
     const [prefs, setPrefs] = useState(null);
+    const [emailOn, setEmailOn] = useState(false);
     const [msg, setMsg] = useState("");
     const [prefsState, setPrefsState] = useState("loading"); // loading | ready | error
     const busyRef = useRef(false);
@@ -121,7 +122,12 @@ export default function NotificationsPanel() {
             .then((res) => {
                 if (isCancelled?.()) return;
                 const next = normalizePrefs(res?.data);
-                if (next) { setPrefs(next); setPrefsState("ready"); }
+                if (next) {
+                    setPrefs(next); setPrefsState("ready");
+                    // Email channel is opt-in only (default off).
+                    setEmailOn(res?.data?.email_notifications === true
+                        || res?.data?.channels?.email === true);
+                }
                 else setPrefsState("error");
             })
             .catch(() => { if (!isCancelled?.()) setPrefsState("error"); });
@@ -201,6 +207,27 @@ export default function NotificationsPanel() {
         }
     };
 
+    const toggleEmail = async () => {
+        if (togglingRef.current.has("email")) return;
+        togglingRef.current.add("email");
+        const prevValue = emailOn;
+        const nextValue = !prevValue;
+        setEmailOn(nextValue);
+        try {
+            let pending;
+            try { pending = api.put("/push/preferences", { channels: { email: nextValue } }); }
+            catch (err) { pending = Promise.reject(err); }
+            await pending;
+        } catch (_) {
+            if (mountedRef.current) {
+                setEmailOn((cur) => (cur === nextValue ? prevValue : cur));
+                setMsg(tr("تعذر حفظ التفضيل — حاول مجدداً"));
+            }
+        } finally {
+            togglingRef.current.delete("email");
+        }
+    };
+
     return (
         <div data-testid="notifications-panel" className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 mb-3">
             <div className="flex items-center gap-2 mb-3">
@@ -276,6 +303,20 @@ export default function NotificationsPanel() {
                             </button>
                         </div>
                     ))}
+                    <div data-testid="pref-email_notifications" className="flex min-h-12 items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-[var(--surface-elevated)] cursor-pointer">
+                        <span className="font-arabic-body text-sm text-[var(--text)]">{tr("إشعارات البريد الإلكتروني")}</span>
+                        <button
+                            type="button"
+                            onClick={toggleEmail}
+                            data-testid="pref-toggle-email_notifications"
+                            role="switch" aria-checked={emailOn} aria-label={tr("إشعارات البريد الإلكتروني")} className="relative flex h-12 w-14 shrink-0 items-center justify-center rounded-full"
+                        >
+                            <span className={`relative block h-6 w-11 rounded-full transition-all ${emailOn ? "bg-[var(--primary)]" : "bg-[var(--border)]"}`}>
+                                <span className={`absolute top-0.5 ${emailOn ? "start-0.5" : "start-[22px]"} h-5 w-5 rounded-full bg-white shadow transition-all`}></span>
+                            </span>
+                        </button>
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)] font-arabic-body px-2.5">{tr("تصل إلى بريدك الموثّق فقط، للعروض وحالة إعلاناتك والبحث المحفوظ.")}</div>
                 </div>
             )}
         </div>

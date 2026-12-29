@@ -2454,4 +2454,6 @@ module.exports = {
     "الحد الأدنى لتقييم البائع": "Note minimale du vendeur",
     "أي تقييم": "Toute note",
     "تقييم البائع": "Note du vendeur",
+    "إشعارات البريد الإلكتروني": "Notifications par e-mail",
+    "تصل إلى بريدك الموثّق فقط، للعروض وحالة إعلاناتك والبحث المحفوظ.": "Envoyées uniquement à votre e-mail vérifié, pour les offres, le statut de vos annonces et les recherches enregistrées.",
 };
