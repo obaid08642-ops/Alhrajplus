@@ -134,6 +134,27 @@ export async function getWebPushStatus() {
     }
 }
 
+// After a VAPID rotation, an existing subscription is bound to the old
+// (compromised) key and will silently never receive pushes. Compare the
+// subscription's applicationServerKey with the server's current key.
+export function sameApplicationServerKey(sub, keyBytes) {
+    try {
+        const current = sub?.options?.applicationServerKey;
+        if (!current || !keyBytes) return false;
+        const bytes = current instanceof ArrayBuffer
+            ? new Uint8Array(current)
+            : ArrayBuffer.isView(current)
+                ? new Uint8Array(current.buffer, current.byteOffset, current.byteLength)
+                : null;
+        if (!bytes || bytes.length !== keyBytes.length) return false;
+        let diff = 0;
+        for (let i = 0; i < bytes.length; i++) diff |= bytes[i] ^ keyBytes[i];
+        return diff === 0;
+    } catch (_) {
+        return false;
+    }
+}
+
 export async function subscribeWebPush() {
     if (!isWebPushSupported()) return { ok: false, reason: "unsupported" };
     try {
@@ -146,17 +167,8 @@ export async function subscribeWebPush() {
         const reg = await navigator.serviceWorker.register("/sw.js");
         await navigator.serviceWorker.ready;
 
-        // 3. Existing subscription?
-        let sub = await reg.pushManager.getSubscription();
-        if (sub) {
-            await api.post("/push/web/subscribe", {
-                ...subToJSON(sub),
-                user_agent: boundedUserAgent(),
-            });
-            return { ok: true, alreadySubscribed: true };
-        }
-
-        // 4. Fetch VAPID public key
+        // 3. Fetch VAPID public key first, so an existing subscription
+        //    can be checked against the current (post-rotation) key.
         const { data } = await api.get("/push/web/vapid-public-key");
         const vapid = typeof data?.public_key === "string"
             ? data.public_key.trim() : "";
@@ -178,6 +190,24 @@ export async function subscribeWebPush() {
             return { ok: false, reason: "no_vapid_key" };
         }
 
+        // 4. Existing subscription? Keep it only if it is bound to the
+        //    current key; a stale-key subscription is dropped and
+        //    recreated so rotation actually reaches this browser.
+        let sub = await reg.pushManager.getSubscription();
+        let rotated = false;
+        if (sub && sameApplicationServerKey(sub, applicationServerKey)) {
+            await api.post("/push/web/subscribe", {
+                ...subToJSON(sub),
+                user_agent: boundedUserAgent(),
+            });
+            return { ok: true, alreadySubscribed: true };
+        }
+        if (sub) {
+            rotated = true;
+            try { await api.post("/push/web/unsubscribe", subToJSON(sub)); } catch (_) {}
+            try { await sub.unsubscribe(); } catch (_) {}
+        }
+
         sub = await reg.pushManager.subscribe({
             userVisibleOnly: true,
             applicationServerKey,
@@ -187,7 +217,7 @@ export async function subscribeWebPush() {
             ...subToJSON(sub),
             user_agent: boundedUserAgent(),
         });
-        return { ok: true, alreadySubscribed: false };
+        return { ok: true, alreadySubscribed: false, rotated };
     } catch (e) {
         // eslint-disable-next-line no-console
         console.error("[webpush] subscribe failed", e);

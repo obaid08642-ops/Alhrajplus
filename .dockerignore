@@ -13,3 +13,11 @@ scripts/translate_strings.py
 *.log
 .emergent
 memory
+# Secret-bearing / historical docs must never enter the build context
+CHAT_AND_NOTIFICATIONS_FINAL.md
+FINAL_ANSWER.md
+FINAL_PRODUCTION_CHECKLIST.md
+*.md
+.env
+.env.*
+!.env.example
