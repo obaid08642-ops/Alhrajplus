@@ -3478,6 +3478,13 @@ export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise
     if (!dbSane(db)) { entry.errors.push('db_malformed'); continue; }
     try {
       for (let i = 0; i < 20; i += 1) {
+        const rowsRes = await db.prepare(
+          'SELECT id, slug FROM listings WHERE country_code = ? ' +
+          "AND status = 'active' AND expires_at IS NOT NULL " +
+          'AND expires_at <= ? LIMIT 500',
+        ).bind(country, now).all<{ id: string; slug: string | null }>();
+        const expiring = rowsRes.results ?? [];
+        if (!expiring.length) break;
         const res = await db.prepare(
           "UPDATE listings SET status = 'expired', version = version + 1, updated_at = ? " +
           "WHERE id IN (SELECT id FROM listings WHERE country_code = ? AND status = 'active' " +
@@ -3485,6 +3492,16 @@ export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise
         ).bind(now, country, now).run();
         const changed = changesOf(res);
         entry.listings_expired += changed;
+        if (changed > 0) {
+          // Expired canonical URLs must leave the index, not linger
+          // stale in Bing/Yandex (bulk IndexNow family).
+          try {
+            const { submitListingsIndexNowBulk } =
+              await import('./phase7-seo.ts');
+            await submitListingsIndexNowBulk(env, db, country,
+              expiring.map((r) => ({ slug: r.slug, id: r.id })));
+          } catch { /* drain/cron remain the fallback */ }
+        }
         if (changed === 0) break;
       }
     } catch { entry.errors.push('listings_expire_failed'); }

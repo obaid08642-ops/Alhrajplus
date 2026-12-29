@@ -73,7 +73,7 @@ import {
   DEMAND_WINDOW_DAYS, aggregateDemandSignals, sellerDemandDigest,
 } from './demand-signal.mjs';
 import { runPriceDropDigest } from './price-drop-digest.mjs';
-import { handlePhase7Route, runPhase7Cron } from './phase7-seo.ts';
+import { handlePhase7Route, runPhase7Cron, submitListingsIndexNowBulk } from './phase7-seo.ts';
 import { handleQueueBatch } from './queue-consumer.ts';
 import { handleGapRoute } from './gap-routes.ts';
 import { rateLimitResponse } from './rate-limit.ts';
@@ -1247,8 +1247,48 @@ function logCron(fields: Record<string, unknown>): void {
   try { console.error(JSON.stringify(fields)); } catch { /* logging is best-effort */ }
 }
 
-async function cleanupDb(db: D1Database, now: number): Promise<void> {
+async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
   const day = 24 * 60 * 60 * 1000;
+  // Periodic listing expiry: flip active-but-past-24h rows in bounded
+  // batches and ping IndexNow per country so expired canonical URLs
+  // leave Bing/Yandex instead of staying indexed stale. A row renewed
+  // between select and update is guarded by the status/expiry
+  // predicate; pinging a still-live URL is a harmless recrawl.
+  try {
+    for (let batch = 0; batch < 20; batch += 1) {
+      const rowsRes: unknown = await db.prepare(
+        "SELECT id, slug, country_code FROM listings WHERE status = 'active' " +
+        'AND expires_at IS NOT NULL AND expires_at <= ? LIMIT 500',
+      ).bind(now).all();
+      const rows = isRecord(rowsRes) && Array.isArray(rowsRes.results)
+        ? rowsRes.results.filter(isRecord) : [];
+      if (!rows.length) break;
+      const ids = rows.map((r) => safeGet(r, 'id'))
+        .filter((v): v is string => typeof v === 'string' && v.length > 0);
+      if (!ids.length) break;
+      const ph = ids.map(() => '?').join(', ');
+      await db.prepare(
+        "UPDATE listings SET status = 'expired', version = version + 1, " +
+        `updated_at = ? WHERE id IN (${ph}) AND status = 'active' ` +
+        'AND expires_at IS NOT NULL AND expires_at <= ?',
+      ).bind(now, ...ids, now).run();
+      const byCountry = new Map<string, Array<{ slug?: unknown; id?: unknown }>>();
+      for (const r of rows) {
+        const cc = safeGet(r, 'country_code');
+        if (typeof cc !== 'string') continue;
+        const list = byCountry.get(cc) ?? [];
+        list.push({ slug: safeGet(r, 'slug'), id: safeGet(r, 'id') });
+        byCountry.set(cc, list);
+      }
+      for (const [cc, list] of byCountry) {
+        await submitListingsIndexNowBulk(env, db, cc, list)
+          .catch(() => undefined);
+      }
+      if (rows.length < 500) break;
+    }
+  } catch {
+    logCron({ event: 'cron.expiry_sweep_failed' });
+  }
   const statements: Array<[string, unknown[]]> = [
     ['DELETE FROM otp_challenges WHERE id IN (SELECT id FROM otp_challenges WHERE expires_at < ? LIMIT 500)', [now - day]],
     ['DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?) LIMIT 500)', [now, now - 30 * day]],
@@ -1262,7 +1302,6 @@ async function cleanupDb(db: D1Database, now: number): Promise<void> {
     // rows 30 days (10x the 3-day cooldown).
     ['DELETE FROM demand_events WHERE id IN (SELECT id FROM demand_events WHERE created_at < ? LIMIT 1000)', [now - 14 * day]],
     ['DELETE FROM demand_signal_sent WHERE (user_id, signal_key) IN (SELECT user_id, signal_key FROM demand_signal_sent WHERE created_at < ? LIMIT 1000)', [now - 30 * day]],
-    ["UPDATE listings SET status = 'expired', version = version + 1, updated_at = ? WHERE id IN (SELECT id FROM listings WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at <= ? LIMIT 500)", [now, now]],
     // boost_rank expiry (migration 0031): time passing is not a write,
     // so the sweep clears elapsed boosts in bounded batches; browse
     // ordering stays a plain index scan between sweeps.
@@ -1464,7 +1503,7 @@ export async function handleScheduled(
     seen.add(db);
     summary.dbs += 1;
     if (!minuteTick) {
-      await cleanupDb(db, now);
+      await cleanupDb(envWithDb(safe, db), db, now);
       try {
         await runDemandSweep(envWithDb(safe, db), db, now);
       } catch {

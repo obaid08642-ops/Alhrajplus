@@ -2073,6 +2073,20 @@ async function updateStorefront(
   return jsonNoStore({ success: true, ...storefrontView(row) });
 }
 
+// Bulk IndexNow ping for mass visibility transitions (vacation
+// pause/resume flips every active listing at once). Dynamic import
+// avoids a module cycle; never fails the transition itself.
+async function indexNowBulkHook(
+  env: Env, db: D1Database, country: string,
+  rows: Array<{ slug?: unknown; id?: unknown }>,
+): Promise<void> {
+  if (!rows.length) return;
+  try {
+    const { submitListingsIndexNowBulk } = await import('./phase7-seo.ts');
+    await submitListingsIndexNowBulk(env, db, country, rows);
+  } catch { /* queued rows/drain remain the fallback */ }
+}
+
 // --- Vacation ----------------------------------------------------------------
 
 const VACATION_COLUMNS =
@@ -2105,8 +2119,13 @@ async function loadVacation(actor: Actor): Promise<VacationRow | null> {
 
 /** Resume exactly the listings vacation paused (flag-owned), never
  *  hand-paused or expired ones. Returns the resumed count. */
-async function resumeVacation(actor: Actor, now: number): Promise<number> {
+async function resumeVacation(env: Env, actor: Actor, now: number): Promise<number> {
   const country = actor.user.country_code;
+  const resumedRows = await actor.db.prepare(
+    'SELECT id, slug FROM listings WHERE seller_id = ? ' +
+    "AND country_code = ? AND status = 'paused' AND vacation_paused = 1 " +
+    'AND (expires_at IS NULL OR expires_at > ?) LIMIT 1000',
+  ).bind(actor.user.id, country, now).all<{ id: string; slug: string }>();
   const resumed = await actor.db.prepare(
     "UPDATE listings SET status = 'active', vacation_paused = 0, " +
     'updated_at = ? WHERE seller_id = ? AND country_code = ? ' +
@@ -2122,6 +2141,8 @@ async function resumeVacation(actor: Actor, now: number): Promise<number> {
     'UPDATE user_vacation_modes SET active = 0, ended_at = ?, ' +
     'updated_at = ? WHERE user_id = ? AND country_code = ?',
   ).bind(now, now, actor.user.id, country).run();
+  await indexNowBulkHook(env, actor.db, country,
+    (resumedRows.results ?? []).map((r) => ({ slug: r.slug, id: r.id })));
   return changesOf(resumed);
 }
 
@@ -2135,7 +2156,7 @@ async function getVacation(
   let row = await loadVacation(actor);
   const now = Date.now();
   if (row && row.active === 1 && !vacationActive(row, now)) {
-    await resumeVacation(actor, now);
+    await resumeVacation(env, actor, now);
     row = await loadVacation(actor);
   }
   return jsonNoStore(vacationView(row, actor.user.country_code, now));
@@ -2171,6 +2192,12 @@ async function setVacation(
       "AND json_extract(attrs_json, '$.listing_format') = 'auction'",
     ).bind(actor.user.id, country).first<{ n: number }>();
     skippedAuctions = safeCount(skipped?.n);
+    const pausedRows = await actor.db.prepare(
+      'SELECT id, slug FROM listings WHERE seller_id = ? ' +
+      "AND country_code = ? AND status = 'active' AND deleted_at IS NULL " +
+      "AND COALESCE(json_extract(attrs_json, '$.listing_format'), '') " +
+      "<> 'auction' LIMIT 1000",
+    ).bind(actor.user.id, country).all<{ id: string; slug: string }>();
     const paused = await actor.db.prepare(
       "UPDATE listings SET status = 'paused', vacation_paused = 1, " +
       'updated_at = ? WHERE seller_id = ? AND country_code = ? ' +
@@ -2179,6 +2206,8 @@ async function setVacation(
       "<> 'auction'",
     ).bind(now, actor.user.id, country).run();
     pausedCount = changesOf(paused);
+    await indexNowBulkHook(env, actor.db, country,
+      (pausedRows.results ?? []).map((r) => ({ slug: r.slug, id: r.id })));
   }
   const row: VacationRow = {
     user_id: actor.user.id, country_code: country, active: 1,
@@ -2215,7 +2244,7 @@ async function endVacation(
   const mismatch = queryCountryMismatch(actor, url);
   if (mismatch) return mismatch;
   await loadVacation(actor);
-  const resumed = await resumeVacation(actor, Date.now());
+  const resumed = await resumeVacation(env, actor, Date.now());
   const row = await loadVacation(actor);
   return jsonNoStore({
     ...vacationView(row, actor.user.country_code),

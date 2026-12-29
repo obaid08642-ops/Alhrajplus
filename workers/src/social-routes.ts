@@ -809,6 +809,11 @@ async function deleteStory(
     )
     .bind(now, now, listingId, actor.user.country_code, actor.user.id)
     .run();
+  try {
+    const { submitListingIndexNow } = await import('./phase7-seo.ts');
+    await submitListingIndexNow(env, actor.db, actor.user.country_code,
+      { slug: row.slug, id: listingId });
+  } catch { /* never fails the delete itself */ }
   return jsonNoStore({ success: true, id: listingId, status: 'deleted' });
 }
 

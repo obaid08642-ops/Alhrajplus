@@ -809,6 +809,14 @@ async function reconfirmRoute(
     if (changesOf(result) <= 0) {
       return errorJson(409, 'listing_state_changed', 'listing_state_changed');
     }
+    try {
+      const slugRow = await actor.db.prepare(
+        'SELECT slug FROM listings WHERE id = ? AND country_code = ?',
+      ).bind(id, actor.user.country_code).first<{ slug: string | null }>();
+      const { submitListingIndexNow } = await import('./phase7-seo.ts');
+      await submitListingIndexNow(env, actor.db, actor.user.country_code,
+        { slug: slugRow?.slug, id });
+    } catch { /* never fails the reconfirm itself */ }
     return jsonNoStore({ ok: true, action: 'sold', sold_at: iso(now) });
   }
   if (!isPublic(row, now) || !await stampConfirmed(actor, id, now)) {

@@ -536,6 +536,7 @@ interface ResolvedBulkRow extends BulkRow {
   region_id: string | null;
   existing_listing_id: string | null;
   existing_status: string | null;
+  existing_slug: string | null;
   planned: string;
 }
 
@@ -584,12 +585,12 @@ async function prepareBulkRows(
     regionByCity.set(loc.id, loc.parent_level === 'adm1' ? loc.parent_id : null);
   }
   const externalIds = preview.rows.map((r) => r.external_id).filter(Boolean);
-  const existingByExternal = new Map<string, { id: string; status: string }>();
+  const existingByExternal = new Map<string, { id: string; status: string; slug: string | null }>();
   if (externalIds.length) {
     const placeholders = externalIds.map(() => '?').join(', ');
-    const results = rowsOf<{ id: string; status: string; bulk_external_id: string }>(
+    const results = rowsOf<{ id: string; status: string; slug: string | null; bulk_external_id: string }>(
       await actor.db.prepare(
-        'SELECT id, status, bulk_external_id FROM listings WHERE seller_id = ? ' +
+        'SELECT id, status, slug, bulk_external_id FROM listings WHERE seller_id = ? ' +
         `AND country_code = ? AND deleted_at IS NULL AND bulk_external_id IN (${placeholders})`,
       ).bind(actor.user.id, country, ...externalIds).all());
     if (!results || results.some((r) => !isRow(r) || !cleanId(r.id) ||
@@ -597,7 +598,7 @@ async function prepareBulkRows(
       return { error: internalError() };
     }
     for (const row of results) {
-      existingByExternal.set(row.bulk_external_id, { id: row.id, status: row.status });
+      existingByExternal.set(row.bulk_external_id, { id: row.id, status: row.status, slug: row.slug });
     }
   }
   const rows: ResolvedBulkRow[] = preview.rows.map((row) => {
@@ -629,6 +630,7 @@ async function prepareBulkRows(
       region_id: cityId ? (regionByCity.get(cityId) ?? null) : null,
       existing_listing_id: existing?.id ?? null,
       existing_status: existing?.status ?? null,
+      existing_slug: existing?.slug ?? null,
       planned: row.action === 'delete' ? 'delete' : existing ? 'update' : 'create',
     };
   });
@@ -686,6 +688,7 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
     return dbNotConfigured();
   }
   const results: Record<string, unknown>[] = [];
+  const visibilityRefs: Array<{ slug?: unknown; id?: unknown }> = [];
   for (const row of prepared.rows) {
     const entry: Record<string, unknown> = {
       external_id: row.external_id, action: row.action,
@@ -710,6 +713,11 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
           if (metaChanges(deleted) !== 1) throw new Error('row_write_unconfirmed');
           entry.status = 'deleted';
           entry.listing_id = row.existing_listing_id;
+          if (['active', 'paused', 'sold', 'expired']
+              .includes(row.existing_status ?? '')) {
+            visibilityRefs.push({ slug: row.existing_slug,
+              id: row.existing_listing_id });
+          }
         }
       } else if (row.existing_listing_id) {
         // Content edits of a live listing re-enter moderation
@@ -737,6 +745,12 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
         entry.status = 'updated';
         entry.listing_id = row.existing_listing_id;
         entry.moderation = nextStatus;
+        // A live listing edited back into moderation leaves public
+        // view; ping its canonical URL like the single-edit route.
+        if (row.existing_status === 'active' && nextStatus !== 'active') {
+          visibilityRefs.push({ slug: row.existing_slug,
+            id: row.existing_listing_id });
+        }
       } else {
         const id = crypto.randomUUID();
         const slugTokens = tokenize(row.title).slice(0, 8).join('-').slice(0, 60);
@@ -771,6 +785,12 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
       entry.error = 'row_rejected';
     }
     results.push(entry);
+  }
+  if (visibilityRefs.length) {
+    try {
+      const { submitListingsIndexNowBulk } = await import('./phase7-seo.ts');
+      await submitListingsIndexNowBulk(env, actor.db, country, visibilityRefs);
+    } catch { /* never fails the import itself */ }
   }
   const count = (status: string) => results.filter((r) => r.status === status).length;
   return jsonNoStore({

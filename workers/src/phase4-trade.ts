@@ -3151,10 +3151,20 @@ async function respondReservationRoute(
   }
   if (action === 'complete') {
     // The offline deal happened: the listing is sold (legacy parity).
-    await actor.db.prepare(
+    const sold = await actor.db.prepare(
       "UPDATE listings SET status = 'sold', sold_at = ?, updated_at = ? " +
       "WHERE id = ? AND country_code = ? AND status = 'active'",
     ).bind(now, now, row.listing_id, country).run();
+    if (changesOf(sold) > 0) {
+      try {
+        const slugRow = await actor.db.prepare(
+          'SELECT slug FROM listings WHERE id = ? AND country_code = ?',
+        ).bind(row.listing_id, country).first<{ slug: string | null }>();
+        const { submitListingIndexNow } = await import('./phase7-seo.ts');
+        await submitListingIndexNow(env, actor.db, country,
+          { slug: slugRow?.slug, id: row.listing_id });
+      } catch { /* never fails the reservation itself */ }
+    }
   }
   const updated: ReservationRow = {
     ...row, status: hit.status, expires_at: expiresAt,

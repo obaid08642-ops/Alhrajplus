@@ -44,7 +44,7 @@ interface UserRow {
   role: string; status: string; deleted_at: number | null;
   email_verified_at: number | null; phone_verified_at: number | null;
 }
-interface Actor { user: UserRow; db: D1Database; country: string }
+interface Actor { user: UserRow; db: D1Database; country: string; env: Env }
 interface ListingRow {
   id: string; country_code: string; seller_id: string; title: string;
   price_minor: number | null; currency_code: string; status: string;
@@ -471,7 +471,7 @@ async function requireActor(
   const actorDb: unknown = dbForCountry(env, user.country_code) ?? db;
   if (!dbShapeOk(actorDb)) return { error: internalError() };
   return { user: user as unknown as UserRow,
-    db: actorDb as D1Database, country: user.country_code };
+    db: actorDb as D1Database, country: user.country_code, env };
 }
 const isActor = (v: Actor | { error: Response }): v is Actor =>
   v !== null && typeof v === 'object' && !('error' in v);
@@ -2011,10 +2011,22 @@ async function loadDeal(actor: Actor, dealId: string): Promise<DealRow | null> {
   return lazyExpireDeal(actor, row);
 }
 async function markListingSold(actor: Actor, listingId: string, now: number): Promise<void> {
-  await actor.db.prepare(
+  const sold = await actor.db.prepare(
     "UPDATE listings SET status = 'sold', sold_at = ?, updated_at = ? " +
     "WHERE id = ? AND country_code = ? AND status IN ('active', 'paused')",
   ).bind(now, now, listingId, actor.country).run();
+  if (changesOf(sold) > 0) {
+    // Sold via deal confirmation/receipt leaves public view; ping
+    // IndexNow so the canonical URL is recrawled as sold.
+    try {
+      const row = await actor.db.prepare(
+        'SELECT slug FROM listings WHERE id = ? AND country_code = ?',
+      ).bind(listingId, actor.country).first<{ slug: string | null }>();
+      const { submitListingIndexNow } = await import('./phase7-seo.ts');
+      await submitListingIndexNow(actor.env, actor.db, actor.country,
+        { slug: row?.slug, id: listingId });
+    } catch { /* never fails the deal itself */ }
+  }
 }
 
 async function createDealConfirmation(actor: Actor, listingId: string,
