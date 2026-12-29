@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { handlePhase4Route } from '../src/chat-routes.ts';
 import { ChatDO, AuctionDO } from '../src/chat-do.ts';
-import { pushIncomingCall, BUILTIN_TEMPLATES } from '../src/phase6-notifications.ts';
+import { pushIncomingCall, notifyUser, BUILTIN_TEMPLATES } from '../src/phase6-notifications.ts';
 import { doName, normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 
@@ -190,4 +190,32 @@ test('search finds a message older than the newest 200', async () => {
   assert.ok(body.messages[0].text.includes('الفتيس'));
   assert.ok(body.scanned > 200, `scanned=${body.scanned}`);
   assert.equal(body.truncated, false);
+});
+
+test('normal Expo push rings: default channel + sound (not silent on iOS)', async () => {
+  const { db, now } = makeDb();
+  const env = makeEnv(db);
+  db.prepare('INSERT INTO push_subscriptions (id,user_id,country_code,platform,endpoint,created_at,last_seen_at) VALUES (?,?,?,?,?,?,?)')
+    .run('sub-2', 'seller-eg', 'EG', 'ios', 'ExponentPushToken[abcdefghijklmnopqrstuv]', now, now);
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url: String(url), body: JSON.parse(init.body) });
+    return { ok: true, status: 200, json: async () => ({ data: [{ status: 'ok' }] }) };
+  };
+  try {
+    const r = await notifyUser(env, env.DB, {
+      userId: 'seller-eg', country: 'EG', kind: 'listing_offer',
+      category: 'offer', deepLink: '/listing/lst-1',
+      dedupeKey: 'expo-sound-test-1', params: { from_user_id: 'buyer-eg' },
+    });
+    assert.equal(r.status, 'sent');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].body.priority, 'default');
+    assert.equal(sent[0].body.channelId, 'default');
+    assert.equal(sent[0].body.sound, 'default');
+    assert.equal(sent[0].body.data.type, 'listing_offer');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

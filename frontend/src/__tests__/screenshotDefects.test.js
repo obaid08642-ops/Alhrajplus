@@ -29,11 +29,11 @@ describe("social buttons fail closed", () => {
   const auth = read("../pages/Auth.js");
   test("providers start disabled and stay disabled on fetch failure", () => {
     expect(auth).toContain(
-      "useState({ google: false, apple: false, x: false, snapchat: false })"
+      "useState({ google: false, apple: false, x: false, snapchat: false, telegram: false })"
     );
     expect(auth).not.toContain("apple: true");
     expect(auth).toContain(
-      ".catch(() => setProviders({ google: false, apple: false, x: false, snapchat: false }))"
+      ".catch(() => setProviders({ google: false, apple: false, x: false, snapchat: false, telegram: false }))"
     );
   });
 });

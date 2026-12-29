@@ -999,7 +999,14 @@ export async function pushToUser(
             },
             body: JSON.stringify({ to: token, title: pushTitle, body: pushBody,
               priority: input?.priority === 'high' ? 'high' : 'default',
-              ...(input?.priority === 'high' ? { channelId: 'shaary_calls', ttl: 45, sound: 'default' } : {}),
+              // Non-call pushes must also ring: without sound iOS
+              // delivers silently, and without channelId Android
+              // falls back unpredictably instead of the app's MAX-
+              // importance 'default' channel (owner mandate: sound +
+              // closed-app delivery). Calls keep shaary_calls + ttl.
+              ...(input?.priority === 'high'
+                ? { channelId: 'shaary_calls', ttl: 45, sound: 'default' }
+                : { channelId: 'default', sound: 'default' }),
               data: { notification_id: nId, deep_link: validDeepLink(input?.deepLink),
                 type: cleanToken(input?.kind, 64) ?? 'notification',
                 call_id: cleanId(input?.params?.call_id),
