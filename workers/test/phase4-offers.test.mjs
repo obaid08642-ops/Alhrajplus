@@ -92,6 +92,9 @@ function makeDb() {
     '0011_phase2_groupc.sql', '0012_gap_review.sql', '0026_locations_completeness.sql', '0013_phase3_media.sql',
     '0014_phase4_chat_auctions_calls.sql',
     '0015_phase4_offers_viewings_deals.sql',
+    // Offers notify via the unified Phase 6 path (inbox + push),
+    // which needs the 0021 notification tables.
+    '0021_phase6_notifications.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }

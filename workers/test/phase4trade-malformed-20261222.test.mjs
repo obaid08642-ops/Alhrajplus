@@ -50,7 +50,7 @@ function makeDb() {
   currentDb = db;
   db.exec('PRAGMA foreign_keys = ON');
   const files = readdirSync(new URL('../migrations/', import.meta.url))
-    .filter((f) => f.endsWith('.sql') && f <= '0016_phase4_trade.sql')
+    .filter((f) => f.endsWith('.sql') && (f <= '0016_phase4_trade.sql' || f === '0021_phase6_notifications.sql'))
     .sort();
   for (const file of files) {
     db.exec(readFileSync(

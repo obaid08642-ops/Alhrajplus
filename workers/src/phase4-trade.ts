@@ -501,26 +501,34 @@ const appendHistory = (
 ): string => JSON.stringify(
   [...historyOf(raw), { action, by, at: iso(now) }]);
 
-/** Inbox notification (Phase 6 delivers); dedupe_key makes a
- *  retried transition notify once. Never blocks the main write. */
+/** Unified Phase 6 path: inbox + phone/web push with preferences,
+ *  mutes, quiet hours and delivery logging. Before this, trade
+ *  transitions (inspection, buy-request reply, bundle, rental,
+ *  reservation) wrote the inbox row directly, so the counterparty
+ *  never got a push unless they happened to open the app.
+ *  Category 'transactional' is cap-exempt (direct-party); dedupe_key
+ *  makes a retried transition notify once; from_user_id lets a
+ *  recipient mute the sender. Never blocks the main write.
+ *  Dynamic import: phase6 imports listings-routes (cycle guard,
+ *  same pattern as phase5-admin / groupa). */
 async function notify(
-  db: D1Database, recipientId: string, country: string, kind: string,
-  entity: string, entityId: string, action: string, actorId: string,
-  title: string, now: number,
+  env: Env, db: D1Database, recipientId: string, country: string,
+  kind: string, entity: string, entityId: string, action: string,
+  actorId: string, title: string, now: number,
 ): Promise<void> {
   try {
-    await db.prepare(
-      'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
-      'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).bind(
-      crypto.randomUUID(), recipientId, country, kind,
-      `notifications.${kind}.title`, `notifications.${kind}.body`,
-      JSON.stringify({ entity, entity_id: entityId, sender_id: actorId, title: stripInvisible(title).slice(0, 80) }),
-      '/adjacent', `${entity}:${entityId}:${action}:${recipientId}:${now}`,
-      now,
-    ).run();
-  } catch { /* inbox is best-effort; the row itself is the record */ }
+    const { notifyUser } = await import('./phase6-notifications.ts');
+    await notifyUser(env, db, {
+      userId: recipientId, country, kind, category: 'transactional',
+      params: {
+        entity, entity_id: entityId, sender_id: actorId,
+        from_user_id: actorId,
+        title: stripInvisible(title).slice(0, 80),
+      },
+      deepLink: '/adjacent',
+      dedupeKey: `${entity}:${entityId}:${action}:${recipientId}:${now}`,
+    });
+  } catch { /* inbox/push is best-effort; the row itself is the record */ }
 }
 
 async function blockedBetween(
@@ -999,7 +1007,7 @@ async function createInspectionRoute(
   } catch {
     return conflict('inspection_already_exists');
   }
-  await notify(actor.db, otherId, country, 'inspection_checklist',
+  await notify(env, actor.db, otherId, country, 'inspection_checklist',
     'inspection_checklist', row.id, 'create', actor.user.id, listing.title, now);
   return jsonNoStore(inspectionView(row, actor.user.id), 201);
 }
@@ -1092,7 +1100,7 @@ async function editInspectionRoute(
     updated_at: now,
   };
   const other = row.seller_id === actor.user.id ? row.buyer_id : row.seller_id;
-  await notify(actor.db, other, actor.user.country_code, 'inspection_checklist',
+  await notify(env, actor.db, other, actor.user.country_code, 'inspection_checklist',
     'inspection_checklist', id, 'edit', actor.user.id, row.listing_title, now);
   return jsonNoStore(inspectionView(updated, actor.user.id));
 }
@@ -1158,7 +1166,7 @@ async function respondInspectionRoute(
     version: row.version + 1, updated_at: now,
   };
   const other = row.seller_id === actor.user.id ? row.buyer_id : row.seller_id;
-  await notify(actor.db, other, actor.user.country_code, 'inspection_checklist',
+  await notify(env, actor.db, other, actor.user.country_code, 'inspection_checklist',
     'inspection_checklist', id, action, actor.user.id, row.listing_title, now);
   return jsonNoStore(inspectionView(updated, actor.user.id));
 }
@@ -1640,7 +1648,7 @@ async function respondBuyRequestRoute(
     // Unique (request_id, responder_id): one response per responder.
     return conflict('buy_request_already_responded');
   }
-  await notify(actor.db, req.user_id, country, 'buy_request_response',
+  await notify(env, actor.db, req.user_id, country, 'buy_request_response',
     'buy_request', id, 'respond', actor.user.id, req.title, now);
   return jsonNoStore({
     id: responseId, request_id: id, responder_id: actor.user.id,
@@ -2132,7 +2140,7 @@ async function createBundleRoute(
     // Partial-unique open_key: one open bundle on the same set.
     return conflict('bundle_already_open');
   }
-  await notify(actor.db, sellerId, country, 'bundle_offer', 'bundle_offer',
+  await notify(env, actor.db, sellerId, country, 'bundle_offer', 'bundle_offer',
     row.id, 'propose', actor.user.id, listings[0]?.title ?? '', now);
   return jsonNoStore(bundleView(row, actor.user.id), 201);
 }
@@ -2278,7 +2286,7 @@ async function respondBundleRoute(
   };
   const other = isBuyer ? row.seller_id : row.buyer_id;
   const firstItem = jsonArray(row.items_json).filter(isRecord)[0];
-  await notify(actor.db, other, country, 'bundle_update', 'bundle_offer',
+  await notify(env, actor.db, other, country, 'bundle_update', 'bundle_offer',
     id, action, actor.user.id, String(firstItem?.title ?? ''), now);
   return jsonNoStore(bundleView(updated, actor.user.id));
 }
@@ -2440,7 +2448,7 @@ async function respondSellerOfferRoute(
     ...row, status, history_json: history, updated_at: now,
   };
   const other = isSeller ? row.buyer_id : row.seller_id;
-  await notify(actor.db, other, country, 'seller_offer_update', 'seller_offer',
+  await notify(env, actor.db, other, country, 'seller_offer_update', 'seller_offer',
     id, action, actor.user.id, row.listing_title, now);
   return jsonNoStore(sellerOfferView(updated, actor.user.id));
 }
@@ -2775,7 +2783,7 @@ async function createRentalRoute(
   } catch {
     return conflict('rental_already_open');
   }
-  await notify(actor.db, listing.seller_id, country, 'rental_update',
+  await notify(env, actor.db, listing.seller_id, country, 'rental_update',
     'rental_request', row.id, 'request', actor.user.id, listing.title, now);
   return jsonNoStore(rentalView(row, actor.user.id), 201);
 }
@@ -2880,7 +2888,7 @@ async function respondRentalRoute(
     ...row, status, history_json: history, updated_at: now,
   };
   const other = row.renter_id === actor.user.id ? row.owner_id : row.renter_id;
-  await notify(actor.db, other, country, 'rental_update', 'rental_request',
+  await notify(env, actor.db, other, country, 'rental_update', 'rental_request',
     id, action, actor.user.id, row.listing_title, now);
   return jsonNoStore(rentalView(updated, actor.user.id));
 }
@@ -2992,7 +3000,7 @@ async function rentalPhotoStepRoute(
     [field]: JSON.stringify(confirmations),
   } as RentalRow;
   const other = row.renter_id === actor.user.id ? row.owner_id : row.renter_id;
-  await notify(actor.db, other, country, 'rental_update', 'rental_request',
+  await notify(env, actor.db, other, country, 'rental_update', 'rental_request',
     id, `${step}_confirm`, actor.user.id, row.listing_title, now);
   return jsonNoStore(rentalView(updated, actor.user.id));
 }
@@ -3171,7 +3179,7 @@ async function respondReservationRoute(
     history_json: history, responded_at: now, updated_at: now,
   };
   const other = isBuyer ? row.seller_id : row.buyer_id;
-  await notify(actor.db, other, country, 'reservation_update', 'reservation',
+  await notify(env, actor.db, other, country, 'reservation_update', 'reservation',
     id, action, actor.user.id, row.listing_title, now);
   return jsonNoStore(reservationView(updated, actor.user.id));
 }
