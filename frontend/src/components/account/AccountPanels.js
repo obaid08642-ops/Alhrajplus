@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { BellRing, MonitorSmartphone, Trophy, Phone, Store, MailCheck, Bot, Trash2, RefreshCw, Send } from "lucide-react";
+import { BellRing, MonitorSmartphone, Phone, Store, MailCheck, Bot, Trash2, RefreshCw, Send } from "lucide-react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
 // Phase 4 slice 4W-web: account surfaces for backend routes that had no
-// web UI (price alerts, sessions, referral leaderboard, voice-call
+// web UI (price alerts, sessions, voice-call
 // history, storefront settings, resend verification, AI history,
 // support-ticket thread). Every panel has honest loading / empty /
 // error states; a failed load never renders as empty data.
@@ -63,17 +63,6 @@ const normSessions=(data)=>{
         out.push({id,user_agent:safeText(x.user_agent,300),
             ip:safeText(x.ip,64),current:x.current===true,
             last_seen_at:safeDate(x.last_seen_at)});
-        if(out.length>=100)break;
-    }
-    return out;};
-const normReferrals=(data)=>{
-    if(!Array.isArray(data))return[];
-    const out=[];
-    for(const r of data.slice(0,200)){
-        if(!isRecord(r))continue;
-        out.push({name:safeText(r.name,100),city:safeText(r.city,100),
-            verified:r.verified===true,
-            invites:clampNum(r.invites,0,1000000000)??0});
         if(out.length>=100)break;
     }
     return out;};
@@ -237,35 +226,6 @@ export function SessionsPanel() {
                     </div>
                 ))}
             </div>
-        </section>
-    );
-}
-
-/* 8 ─ Referral leaderboard: GET /referral/leaderboard (public) */
-export function ReferralLeaderboard() {
-    const [rows, setRows] = useState(null);
-    const [error, setError] = useState("");
-    const seqRef = useRef(0);
-    const load = useCallback(async () => {
-        const seq = ++seqRef.current;
-        setError("");
-        try { const { data } = await api.get("/referral/leaderboard"); if (seqRef.current === seq) setRows(normReferrals(data)); }
-        catch (e) { if (seqRef.current === seq) { setRows(null); setError(errText(e, tr("تعذر تحميل البيانات"))); } }
-    }, []);
-    useEffect(() => { load(); }, [load]);
-    return (
-        <section className={card} data-testid="referral-leaderboard">
-            <div className={head}><Trophy className="w-5 h-5 text-amber-500" /><h3 className={title}>{tr("لوحة المتصدرين")}</h3></div>
-            <PanelState loading={rows === null && !error} error={error} empty={rows?.length === 0} emptyText={tr("لا توجد بيانات بعد")} onRetry={load} />
-            <ol className="space-y-2">
-                {(rows || []).map((r, i) => (
-                    <li key={`${r.name}-${i}`} className="flex items-center gap-3 rounded-2xl border border-[var(--border)] p-3">
-                        <span className="font-latin font-black text-[var(--primary)] w-6 text-center">{i + 1}</span>
-                        <span className="flex-1 min-w-0 font-arabic font-bold text-sm text-[var(--text)] truncate">{r.name}{r.verified ? ` · ${tr("موثّق")}` : ""}{r.city ? ` · ${r.city}` : ""}</span>
-                        <span className={muted}>{fmtNum(r.invites)} {tr("دعوات")}</span>
-                    </li>
-                ))}
-            </ol>
         </section>
     );
 }

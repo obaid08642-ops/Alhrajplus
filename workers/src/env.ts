@@ -124,10 +124,9 @@ export interface Env {
   TURN_MONTHLY_EGRESS_LIMIT_GB?: string; // plain var; default '995',
   // '0' disables the guard (no cap, Cloudflare bills past 1,000 GB)
   TURN_BILLING_CYCLE_START_DAY?: string; // plain var 1-28, default '1'
-  // Phase 5 coins/trust/admin/ops.
+  // Phase 5 trust/admin/ops (S06: no coin economy env).
   CRON_SECRET?: string; // secret
   AI_USAGE_PRICES_JSON?: string;
-  WELCOME_COINS_BONUS?: string;
   MONITORING_ALERT_EMAIL?: string;
   SENTRY_DSN?: string;
   SENTRY_TRACES_SAMPLE_RATE?: string;

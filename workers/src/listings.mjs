@@ -149,18 +149,16 @@ function b64urlDecode(text) {
 
 export function encodeCursor(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const { kind, country, sig, key, id, sort, boost } = input;
+  const { kind, country, sig, key, id, sort } = input;
   for (const v of [kind, country, sig]) {
     if (typeof v !== 'string' || v.length === 0 || v.length > 64) return null;
   }
   if (typeof key !== 'number' || !Number.isFinite(key) || Math.abs(key) > 1e15) return null;
   if (typeof id !== 'string' || id.length === 0 || id.length > 128) return null;
   if (sort !== undefined && (typeof sort !== 'number' || !Number.isFinite(sort))) return null;
-  if (boost !== undefined && boost !== 0 && boost !== 1) return null;
   const payload = { v: 1, kind, country, sig, key, id };
   if (typeof sort === 'number') payload.sort = sort;
-  // Boosted-first browse ordering: the flag is part of the keyset tuple.
-  if (boost === 0 || boost === 1) payload.boost = boost;
+  // S06: no boost flag in the keyset tuple — relevance/recency only.
   return b64urlEncode(JSON.stringify(payload));
 }
 
@@ -181,8 +179,10 @@ export function decodeCursor(raw, opts) {
   if (typeof parsed.key !== 'number' || !Number.isFinite(parsed.key) || Math.abs(parsed.key) > 1e15) return null;
   if (parsed.sort !== undefined &&
       (typeof parsed.sort !== 'number' || !Number.isFinite(parsed.sort))) return null;
-  if (parsed.boost !== undefined && parsed.boost !== 0 && parsed.boost !== 1) return null;
-  return parsed;
+  // Legacy cursors may carry a boost flag; it is stripped, never used
+  // for ordering (S06), so an in-flight page keeps working fairly.
+  const { boost: _legacyBoost, ...clean } = parsed;
+  return clean;
 }
 
 /** Short stable signature for a filter set (not a security MAC; the country
@@ -368,8 +368,10 @@ export function nextExpiryMs(nowMs) {
   return (typeof nowMs === 'number' && Number.isFinite(nowMs))
     ? nowMs + LISTING_TTL_MS : NaN;
 }
-// Renew gate (2026-12-29): the model is free listings renewed every
-// 24h, featured distinction bought only with earned coins. Renew /
+// Renew gate (2026-12-29, S06): the model is free listings renewed
+// every 24h for everyone equally — that equal, transparent recency
+// bump is the only visibility mechanism; there is no featured/boost
+// distinction, paid or earned. Renew /
 // resume / scheduled-renew used to restamp sort_at on EVERY call, so
 // a bot renewing (or pause/resume cycling, or scheduling renews
 // minutes apart) kept a listing pinned at the top for free forever.

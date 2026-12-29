@@ -148,6 +148,7 @@ import chat_upgrade as _chat_up
 import kyc_verification as _kyc
 import seller_filters as _seller_filters
 import coins_economy as _coins_eco
+import no_payments as _no_payments  # S06 gate
 import novel_features as _novel
 import novel2 as _novel2
 import novel3 as _novel3
@@ -1885,6 +1886,42 @@ app.add_middleware(_ServiceRoleMiddleware)
 app.add_middleware(_PerfMiddleware)
 
 
+class _NoPaymentsGateMiddleware:
+    """S06: explicit 410 for every removed economy surface.
+
+    Pure ASGI, registered LAST so it runs FIRST — before auth,
+    CSRF, rate limits and routing — for any method, guest or
+    member, exactly like workers/src/no-payments.ts. Legacy
+    handlers stay in the file (frozen data, audit) but are
+    unreachable over HTTP; internal choke points below also
+    refuse to mint/debit so no non-route flow can revive them.
+    The one carve-out is the admin meetup-stake dispute queue
+    (refund-only settlement of legacy stakes)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http" and \
+                _no_payments.is_removed_economy_path(
+                    scope.get("path", "")):
+            body = json.dumps(
+                _no_payments.REMOVED_PAYLOAD).encode()
+            await send({
+                "type": "http.response.start", "status": 410,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"cache-control", b"no-store"),
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"content-length", str(len(body)).encode())]})
+            await send({"type": "http.response.body", "body": body})
+            return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(_NoPaymentsGateMiddleware)
+
+
 # ============================================================
 # Health endpoints (used by Render keep-alive cron / Vercel health checks)
 # Both /health (root) and /api/health (api router) are exposed so any
@@ -2912,7 +2949,11 @@ async def _rotate_auth_session(user: dict, request: Request, session_id: str, ol
 # --- Smoke round 8 shared auth helpers ---
 _USER_SECRET_FIELDS = ("_id", "password_hash", "mfa_secret",
                        "mfa_recovery_hashes", "mfa_last_totp_counter",
-                       "coins_network_hash", "coins_device_hash")
+                       "coins_network_hash", "coins_device_hash",
+                       # S06: frozen economy fields never serialize.
+                       "coins_balance", "coins_level", "balance",
+                       "referral_code", "referral_points",
+                       "referred_by")
 
 
 def _public_user(user: dict) -> dict:
@@ -4308,18 +4349,9 @@ async def register(body: RegisterIn, request: Request, response: Response):
     if existing:
         raise HTTPException(400, "البريد أو رقم الجوال مسجل مسبقاً")
     uid = str(uuid.uuid4())
-    # Validate referral code if provided
+    # S06: referral/affiliate attribution removed — a referral_code
+    # in the payload attributes nobody and creates no reward event.
     referred_by = None
-    if body.referral_code:
-        rcode = body.referral_code.strip().upper()
-        ref_user = await db.users.find_one({"referral_code": rcode})
-        # Total country isolation (smoke round 5): a code from another
-        # market attributes nobody — otherwise an EG signup minted
-        # referral coins for an SA inviter across the market wall the
-        # leaderboard already refuses to cross.
-        if ref_user and country_code_or_default(
-                ref_user.get("country_code"), "SA") == body.country_code:
-            referred_by = rcode
     user = {
         "id": uid,
         "name": body.name.strip(),
@@ -4350,19 +4382,7 @@ async def register(body: RegisterIn, request: Request, response: Response):
     }
     await db.users.insert_one(user)
     await _analytics_event("signup_completed", user_id=uid,
-                           country_code=body.country_code,
-                           referral_code=referred_by)
-    if referred_by:
-        await _analytics_event("referral_registered", user_id=uid,
-                               country_code=body.country_code,
-                               referral_code=referred_by)
-        cfg = await _economy_config()
-        if cfg.get("referral_enabled", True):
-            await db.referral_events.update_one(
-                {"invitee_id": uid},
-                {"$setOnInsert": {"id": str(uuid.uuid4()), "inviter_code": referred_by, "invitee_id": uid, "status": "pending", "reward_points": int(cfg.get("referral_coins", 20)), "country_code": body.country_code, "qualification": "verified+approved_listing+7d", "created_at": datetime.now(timezone.utc).isoformat()}},
-                upsert=True,
-            )
+                           country_code=body.country_code)
     # Send verification email (non-blocking failure)
     try:
         verify_token = secrets.token_urlsafe(32)
@@ -4378,13 +4398,7 @@ async def register(body: RegisterIn, request: Request, response: Response):
 
     access, refresh, _ = await _create_auth_session(user, request, mfa_verified=False)
     set_auth_cookies(response, access, refresh)
-    user.pop("password_hash", None)
-    user.pop("_id", None)
-    user.pop("mfa_secret", None)
-    user.pop("mfa_recovery_hashes", None)
-    user.pop("coins_network_hash", None)
-    user.pop("coins_device_hash", None)
-    return {"user": user, "access_token": access, "refresh_token": refresh}
+    return {"user": _public_user(user), "access_token": access, "refresh_token": refresh}
 
 @api.post("/auth/login")
 async def login(body: LoginIn, request: Request, response: Response):
@@ -4419,10 +4433,7 @@ async def login(body: LoginIn, request: Request, response: Response):
     access, refresh, _ = await _create_auth_session(user, request, mfa_verified=False)
     await _analytics_event("login_completed", user_id=user["id"],
                            country_code=user.get("country_code"))
-    user.pop("password_hash", None)
-    user.pop("_id", None)
-    user.pop("mfa_secret", None)
-    user.pop("mfa_recovery_hashes", None)
+    user = _public_user(user)
     user["mfa_session_verified"] = False
     user["admin_mfa_required"] = _admin_mfa_required_for(user)
     set_auth_cookies(response, access, refresh)
@@ -7374,6 +7385,7 @@ def gen_referral_code(name: str) -> str:
 
 @api.get("/referral/me")
 async def get_my_referral(user: dict = Depends(get_current_user)):
+    raise HTTPException(410, "feature_removed")  # S06
     code = user.get("referral_code")
     if not code:
         code = gen_referral_code(user["name"])
@@ -7403,6 +7415,7 @@ async def get_my_referral(user: dict = Depends(get_current_user)):
 
 @api.get("/referral/leaderboard")
 async def referral_leaderboard(request: Request, country_code: Optional[str] = None, limit: int = 10):
+    raise HTTPException(410, "feature_removed")  # S06
     """Public, but never global: one marketplace per board. Explicit
     country_code wins; otherwise a signed-in caller gets their account
     country (clients call this bare), anonymous defaults to SA like
@@ -11967,6 +11980,7 @@ async def viewing_safety_tips(response: Response,
 async def viewing_stake_config(response: Response,
                                country_code: Optional[str] = None,
                                user: dict = Depends(get_current_user)):
+    raise HTTPException(410, "feature_removed")  # S06
     """Stake tiers/rules + this market's community-pool total."""
     _private_no_store(response)
     active_cc = _require_active_country(
@@ -12363,12 +12377,10 @@ def _stake_view(row: dict, viewer_id: str) -> Optional[dict]:
         "dispute_until": stake.get("dispute_until"),
         "dispute_status": dispute.get("status"),
         "my_dispute": dispute.get("by") == viewer_id,
-        "tiers": list(_novel.STAKE_TIERS),
+        # S06: legacy stake state only (refund transparency);
+        # no tiers to place and no burn destination exists.
         "checkin_grace_minutes": int(
             _novel.CHECKIN_GRACE.total_seconds() // 60),
-        "dispute_window_hours": int(
-            _novel.DISPUTE_WINDOW.total_seconds() // 3600),
-        "burn_destination": "community_pool",
     }
 
 
@@ -12408,59 +12420,29 @@ async def _stake_refund_party(row, role, now) -> bool:
 
 
 async def _stake_burn_party(row, role, now) -> bool:
-    """Burn a no-show stake to the community pool exactly once.
+    """S06: a legacy held stake is REFUNDED, never burned.
 
-    The pool ledger row (unique idempotency key) gates the counter
-    increment; the counterparty receives nothing, ever. The burn
-    also writes the seriousness record: the waiting party is added
-    to no_show_reported_by (the existing seriousness derivation),
-    or both parties when neither showed."""
+    The no-show seriousness record still lands (the waiting party
+    is added to no_show_reported_by), but no coins are destroyed
+    or pooled. Rows already burned before this policy stay frozen
+    exactly as they are. Refund idempotency lives in
+    _stake_refund_party's ledger key."""
     stake = row.get("stake") or {}
     party = stake.get(role) or {}
     amount = int(party.get("amount") or 0)
     user_id = row.get(f"{role}_id")
     if not amount or not user_id:
         return False
-    if party.get("status") == "burned":
+    if party.get("status") in ("burned", "refunded"):
         return True
-    key = f"meetup_stake_burn:{row['id']}:{user_id}"
-    already = await db.coins_community_pool_ledger.find_one(
-        {"idempotency_key": key}, {"_id": 0, "id": 1})
-    if already:
-        party["status"] = "burned"
-        await db.viewing_appointments.update_one(
-            {"id": row["id"]},
-            {"$set": {f"stake.{role}.status": "burned",
-                      "updated_at": now.isoformat()}})
-        return True
-    try:
-        await db.coins_community_pool_ledger.insert_one({
-            "id": str(uuid.uuid4()), "idempotency_key": key,
-            "viewing_id": row["id"], "user_id": user_id,
-            "country_code": row.get("country_code"),
-            "amount": amount, "created_at": now.isoformat()})
-        await db.coins_community_pool.update_one(
-            {"country_code": row.get("country_code")},
-            {"$inc": {"burned_total": amount},
-             "$set": {"updated_at": now.isoformat()},
-             "$setOnInsert": {"id": str(uuid.uuid4()),
-                              "country_code": row.get("country_code"),
-                              "created_at": now.isoformat()}},
-            upsert=True)
-    except DuplicateKeyError:
-        pass  # pool already counted this burn; just flip status
+    await _stake_refund_party(row, role, now)
     other = "seller" if role == "buyer" else "buyer"
     reporter = row.get(f"{other}_id")
-    patch = {f"stake.{role}.status": "burned",
-             f"stake.{role}.settled_at": now.isoformat(),
-             "updated_at": now.isoformat()}
-    update = {"$set": patch}
     if reporter and reporter != user_id:
-        update["$addToSet"] = {"no_show_reported_by": reporter}
-    await db.viewing_appointments.update_one({"id": row["id"]}, update)
-    party["status"] = "burned"
+        await db.viewing_appointments.update_one(
+            {"id": row["id"]},
+            {"$addToSet": {"no_show_reported_by": reporter}})
     return True
-
 
 async def _stake_maybe_settle(row, now) -> dict:
     """Run settlement for one viewing when due. Idempotent."""
@@ -12476,11 +12458,12 @@ async def _stake_maybe_settle(row, now) -> dict:
         if dispute_until and now >= dispute_until:
             for role in ("buyer", "seller"):
                 party = stake.get(role) or {}
-                if party.get("status") == "pending_burn":
+                if party.get("status") in ("pending_burn", "disputed"):
+                    # S06: refund (never burn), dispute or not.
                     await _stake_burn_party(row, role, now)
                     await _stake_notify(
                         row, row.get(f"{role}_id"),
-                        "stake_burned", party.get("amount"))
+                        "stake_refunded", party.get("amount"))
             remaining = [r for r in ("buyer", "seller")
                          if (stake.get(r) or {}).get("status")
                          in ("held", "checked_in", "pending_burn",
@@ -12523,25 +12506,22 @@ async def _stake_maybe_settle(row, now) -> dict:
             await _stake_refund_party(row, role, now)
             await _stake_notify(row, row.get(f"{role}_id"),
                                 "stake_refunded", party.get("amount"))
-    patch = {"updated_at": now.isoformat()}
+    # S06: no-show stakes refund immediately (seriousness record
+    # still lands via _stake_burn_party); there is no pending-burn
+    # or dispute-window state any more.
     for role in decision["pending_burn"]:
-        patch[f"stake.{role}.status"] = "pending_burn"
-        (stake.get(role) or {})["status"] = "pending_burn"
-    if decision["pending_burn"]:
-        patch["stake.status"] = "pending_settlement"
-        patch["stake.dispute_until"] = decision["dispute_until"]
-        stake["status"] = "pending_settlement"
-        stake["dispute_until"] = decision["dispute_until"]
-    else:
-        patch["stake.status"] = "settled"
-        patch["stake.settled_at"] = now.isoformat()
-        stake["status"] = "settled"
+        party = stake.get(role) or {}
+        if party.get("status") in ("held", "checked_in"):
+            await _stake_burn_party(row, role, now)
+            await _stake_notify(
+                row, row.get(f"{role}_id"), "stake_refunded",
+                party.get("amount"))
+    patch = {"updated_at": now.isoformat(),
+             "stake.status": "settled",
+             "stake.settled_at": now.isoformat()}
+    stake["status"] = "settled"
     await db.viewing_appointments.update_one(
         {"id": row["id"]}, {"$set": patch})
-    for role in decision["pending_burn"]:
-        await _stake_notify(
-            row, row.get(f"{role}_id"), "stake_pending_burn",
-            (stake.get(role) or {}).get("amount"))
     return row
 
 
@@ -12584,6 +12564,7 @@ async def stake_on_viewing(viewing_id: str, body: ViewingStakeIn,
 
     Optional for both parties; the second staker must match the
     first tier (equal commitment, no intimidation by wealth)."""
+    raise HTTPException(410, "feature_removed")  # S06: no new stakes
     _private_no_store(response)
     row = await _own_viewing_or_404(viewing_id, user)
     try:
@@ -12677,6 +12658,7 @@ async def stake_on_viewing(viewing_id: str, body: ViewingStakeIn,
 @api.post("/viewings/{viewing_id}/stake/code")
 async def regenerate_stake_code(viewing_id: str, response: Response,
                                 user: dict = Depends(get_current_user)):
+    raise HTTPException(410, "feature_removed")  # S06
     """Issue a fresh check-in code (invalidates the previous one)."""
     _private_no_store(response)
     row = await _own_viewing_or_404(viewing_id, user)
@@ -12758,6 +12740,7 @@ async def dispute_stake_burn(viewing_id: str,
                              body: ViewingStakeDisputeIn,
                              response: Response,
                              user: dict = Depends(get_current_user)):
+    raise HTTPException(410, "feature_removed")  # S06
     """Dispute a pending burn inside the dispute window. Freezes
     the burn for admin review; moves no coins by itself."""
     _private_no_store(response)
@@ -12836,6 +12819,9 @@ async def admin_decide_stake_dispute(
     role = (stake.get("dispute") or {}).get("role")
     if role not in ("buyer", "seller"):
         raise HTTPException(409, "stake_dispute_role_invalid")
+    # S06: this queue exists only to refund legacy stakes.
+    if body.decision != "refund":
+        raise HTTPException(422, "feature_removed")
     now = datetime.now(timezone.utc)
     # Claim the dispute first so two admins cannot decide twice;
     # the coin move itself is idempotent by ledger/pool key.
@@ -13584,11 +13570,6 @@ async def seller_dashboard(response: Response,
             reports_own["open"] += count
         elif public in reports_own:
             reports_own[public] += count
-    cfg = await _economy_config()
-    try:
-        level = max(1, int(user.get("coins_level") or 1))
-    except (TypeError, ValueError):
-        level = 1
     expiring_rows = await db.listings.find(
         {**own, "status": "active",
          "moderation": {"$in": ["approved", None]},
@@ -13629,7 +13610,6 @@ async def seller_dashboard(response: Response,
                 "unscored": max(0, int(agg.get("quality_eligible") or 0)
                                 - quality_count),
             },
-            "featured_active": int(agg.get("featured_active") or 0),
             "expiring_soon_count": int(agg.get("expiring_soon") or 0),
             "reconfirm_due_count": await db.listings.count_documents(
                 _reconfirm_due_count_query(user["id"], active_cc, now)),
@@ -13637,12 +13617,6 @@ async def seller_dashboard(response: Response,
         "offers": offers,
         "chats": {"conversations": int(chats.get("conversations") or 0),
                   "unread": int(chats.get("unread") or 0)},
-        "coins": {
-            "balance": _safe_int(user.get("coins_balance")),
-            "level": level,
-            "featured_active": int(agg.get("featured_active") or 0),
-            "featured_limit": _coins_eco.concurrent_limit(cfg, level),
-        },
         "reports_on_my_listings": reports_own,
         "appeals": {"pending": await db.listing_appeals.count_documents(
             {"user_id": user["id"], "country_code": active_cc,
@@ -14654,7 +14628,7 @@ CARD_PROJECTION = {
     "videos": {"$slice": 1}, "created_at": 1,
     "views": 1, "clicks": 1, "favorites": 1, "is_demo": 1,
     "demo_label": 1, "user_id": 1, "status": 1,
-    "listing_format": 1, "auction_end_at": 1, "is_boosted": 1,
+    "listing_format": 1, "auction_end_at": 1,
     # Final sweep A card facts: mode blocks are public; reservation
     # rides status/expiry ONLY (buyer identity never on a card).
     "listing_mode": 1, "barter": 1, "rental_terms": 1,
@@ -15277,6 +15251,7 @@ def _strip_auction_secrets(item):
                    "contact_phone_source", "show_phone",
                    "moderation_flags", "moderation",
                    "seo_localizations", "expiry_reminded_for",
+                   "is_boosted", "showcase_until",
                    "boost_until", "boost_product_id", "boost_strength",
                    "boost_country_code", "last_republished_at",
                    "republish_count", "client_draft_id",
@@ -15505,7 +15480,8 @@ def _encode_listing_cursor(item: dict) -> str:
     alone is unstable — ties skip/duplicate rows and boosted rows
     re-enter page 2 (documented leftover, smoke round 7)."""
     import base64 as _b64
-    raw = json.dumps([bool(item.get("is_boosted")),
+    # S06: first slot kept for cursor-format compat, always False.
+    raw = json.dumps([False,
                       item.get("created_at") or "",
                       item.get("id") or ""]).encode()
     return _b64.urlsafe_b64encode(raw).decode().rstrip("=")
@@ -15793,43 +15769,27 @@ async def list_listings(
             else:
                 query["created_at"] = {op: cursor}
         else:
+            # S06: sort is (created_at, id); the legacy boosted
+            # flag in old cursors is ignored, never a rank input.
             _b, _ca, _id = decoded
-            if sort == "oldest":
-                # Sort is (boosted desc, created_at asc, id asc):
-                # after a boosted row come later boosted rows, then
-                # every non-boosted row.
-                clause = {"$or": [
-                    {"is_boosted": True, "created_at": {"$gt": _ca}},
-                    {"is_boosted": True, "created_at": _ca,
-                     "id": {"$gt": _id}},
-                    {"is_boosted": {"$ne": True}},
-                ]} if _b else {"$or": [
-                    {"is_boosted": {"$ne": True}, "created_at": {"$gt": _ca}},
-                    {"is_boosted": {"$ne": True}, "created_at": _ca,
-                     "id": {"$gt": _id}},
-                ]}
-            else:
-                clause = {"$or": [
-                    {"is_boosted": {"$ne": True}},
-                    {"is_boosted": True, "created_at": {"$lt": _ca}},
-                    {"is_boosted": True, "created_at": _ca,
-                     "id": {"$lt": _id}},
-                ]} if _b else {"$or": [
-                    {"is_boosted": {"$ne": True}, "created_at": {"$lt": _ca}},
-                    {"is_boosted": {"$ne": True}, "created_at": _ca,
-                     "id": {"$lt": _id}},
-                ]}
+            _op = "$gt" if sort == "oldest" else "$lt"
+            clause = {"$or": [
+                {"created_at": {_op: _ca}},
+                {"created_at": _ca, "id": {_op: _id}},
+            ]}
             query.setdefault("$and", []).append(clause)
 
-    sort_field = [("is_boosted", -1), ("created_at", -1), ("id", -1)]
+    # S06: ordering is recency/price/views only — legacy boost
+    # markers never rank a listing above another.
+    sort_field = [("created_at", -1), ("id", -1)]
     if sort == "oldest":
-        sort_field = [("is_boosted", -1), ("created_at", 1), ("id", 1)]
+        sort_field = [("created_at", 1), ("id", 1)]
     elif sort == "price_asc":
-        sort_field = [("is_boosted", -1), ("price", 1)]
+        sort_field = [("price", 1), ("created_at", -1), ("id", -1)]
     elif sort == "price_desc":
-        sort_field = [("is_boosted", -1), ("price", -1)]
+        sort_field = [("price", -1), ("created_at", -1), ("id", -1)]
     elif sort == "popular":
-        sort_field = [("is_boosted", -1), ("views", -1)]
+        sort_field = [("views", -1), ("created_at", -1), ("id", -1)]
 
     # Slim projection — only the fields a listing card actually renders
     # (shared CARD_PROJECTION, Phase 4 slice 4D-3).
@@ -15917,7 +15877,7 @@ async def list_listings(
         # response-time endpoint remains the per-seller truth.
         pool = await _rdb.listings.find(
             query, projection).sort(
-            [("is_boosted", -1), ("created_at", -1)]).limit(
+            [("created_at", -1), ("id", -1)]).limit(
             500).to_list(length=500)
         _medians = await _seller_response_medians(
             [it.get("user_id") for it in pool],
@@ -16843,6 +16803,7 @@ async def _feature_quote(item: dict, user: dict, product: dict,
 @api.get("/listings/{listing_id}/boost/quote")
 async def boost_quote(listing_id: str, product_id: str = "feature_24h",
                       user: dict = Depends(get_current_user)):
+    raise HTTPException(410, "feature_removed")  # S06
     """Pre-charge disclosure: final price (incl. any scarcity markup),
     pool share/cap and the caller's concurrent-featured state. The
     client confirms by sending expected_cost=final_cost to POST boost;
@@ -16870,6 +16831,7 @@ async def boost_quote(listing_id: str, product_id: str = "feature_24h",
 
 @api.post("/listings/{listing_id}/boost")
 async def boost_listing(listing_id: str, user: dict = Depends(get_current_user), body: Optional[dict] = None):
+    raise HTTPException(410, "feature_removed")  # S06: no boosts
     item = await db.listings.find_one({"id": listing_id}, {"_id": 0, "user_id": 1, "is_boosted": 1, "boost_until": 1, "status": 1, "moderation": 1, "country_code": 1, "category": 1, "city": 1, "expires_at": 1, "is_demo": 1})
     if not item:
         raise HTTPException(404, "Listing not found")
@@ -17066,13 +17028,11 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
         await db.listings.update_one({"id": listing_id, "boost_until": boost_until}, {"$set": {"is_boosted": False}, "$unset": {"boost_until": ""}})
         raise
     _cache_invalidate()
-    await _analytics_event("boost_purchased", user_id=user["id"], country_code=_listing_cc, listing_id=listing_id, promotion_id=product_id)
-    if charged:
-        await _analytics_event("coins_spent", user_id=user["id"], country_code=_listing_cc, listing_id=listing_id, promotion_id=product_id)
     return {"ok": True, "is_boosted": True, "boost_until": boost_until, "product_id": product_id, "strength": strength, "charged_coins": charged, "balance": await _coins_balance(user["id"]), "quote": quote}
 
 @api.delete("/listings/{listing_id}/boost")
 async def unboost_listing(listing_id: str, user: dict = Depends(get_current_user)):
+    raise HTTPException(410, "feature_removed")  # S06
     item = await db.listings.find_one({"id": listing_id}, {"_id": 0, "user_id": 1})
     if not item:
         raise HTTPException(404, "Listing not found")
@@ -19327,10 +19287,6 @@ _OWNER_LISTING_CARD_PROJECTION = {
     "updated_at": 1,
     "views": 1,
     "favorites": 1,
-    "is_boosted": 1,
-    "boost_until": 1,
-    "boost_product_id": 1,
-    "boost_strength": 1,
     "auction_end_at": 1,
     "expires_at": 1,
     "renew_count": 1,
@@ -19416,10 +19372,6 @@ def _owner_listing_card(item: dict) -> dict:
         "updated_at": item.get("updated_at"),
         "views": int(item.get("views") or 0),
         "favorites": int(item.get("favorites") or 0),
-        "is_boosted": bool(item.get("is_boosted")),
-        "boost_until": item.get("boost_until"),
-        "boost_product_id": str(item.get("boost_product_id") or ""),
-        "boost_strength": int(item.get("boost_strength") or 0),
         "auction_end_at": item.get("auction_end_at"),
         "quality_score": item.get("quality_score"),
         "quality_grade": item.get("quality_grade"),
@@ -25525,6 +25477,7 @@ async def unit_groups(response: Response,
 async def missions_list(response: Response,
                         country_code: Optional[str] = None,
                         user: dict = Depends(get_current_user)):
+    raise HTTPException(410, "feature_removed")  # S06
     _private_no_store(response)
     active_cc = _require_active_country(
         user, country_code, action="مهام الجودة")
@@ -25547,6 +25500,7 @@ async def mission_claim(key: str, body: MissionClaimIn,
                         user: dict = Depends(get_current_user)):
     """Quality missions pay earned coins only, capped weekly,
     and only against verifiable evidence on this platform."""
+    raise HTTPException(410, "feature_removed")  # S06: no missions
     _private_no_store(response)
     active_cc = _require_active_country(
         user, body.country_code, action="مهام الجودة")
@@ -25930,6 +25884,7 @@ _AD_PUBLIC_FIELDS = ("id", "title", "image_url", "link_url", "placement",
 @api.get("/ads")
 async def public_ads(placement: Optional[str] = Query(default=None, max_length=60),
                      country_code: Optional[str] = Query(default=None, max_length=8)):
+    raise HTTPException(410, "feature_removed")  # S06
     # Smoke12 country isolation: absent country = default market
     # (was: every country's ads), explicit unsupported = 400
     # (was: global ads presented as that market; lowercase never
@@ -25985,10 +25940,12 @@ async def _ad_event(aid: str, field: str, request: Request) -> dict:
 
 @api.post("/ads/{aid}/impression")
 async def ad_impression(aid: str, request: Request):
+    raise HTTPException(410, "feature_removed")  # S06
     return await _ad_event(aid, "impressions", request)
 
 @api.post("/ads/{aid}/click")
 async def ad_click(aid: str, request: Request):
+    raise HTTPException(410, "feature_removed")  # S06
     return await _ad_event(aid, "clicks", request)
 
 
@@ -27815,7 +27772,7 @@ _ANALYTICS_EVENTS = {
     "listing_created", "listing_published", "favorite_added", "report_submitted",
     "signup_started", "signup_completed", "login_completed", "auction_bid",
     "session_start", "session_heartbeat", "session_end", "screen_view",
-    "referral_link_open", "referral_registered", "referral_qualified", "share_created", "share_opened", "share_qualified", "boost_purchased", "boost_expired", "coins_earned", "coins_spent",
+    "share_created", "share_opened",
     # Phase 3 (3H) posting funnel. Payload stays the existing doc fields
     # (category/country/path/source) — never listing content or precise
     # location.
@@ -27830,16 +27787,25 @@ _ANALYTICS_EVENTS = {
 # so old clients do not error-loop.
 _SERVER_ONLY_ANALYTICS_EVENTS = {
     "listing_published", "report_submitted", "signup_completed",
-    "login_completed", "auction_bid", "referral_link_open",
-    "referral_registered", "referral_qualified", "share_created",
-    "share_opened", "share_qualified", "boost_purchased",
-    "boost_expired", "coins_earned", "coins_spent",
+    "login_completed", "auction_bid", "share_created",
+    "share_opened",
+}
+
+# S06: economy events are refused (dropped, never stored) so old
+# clients do not error-loop; they are not in the allowlist above.
+_REMOVED_ANALYTICS_EVENTS = {
+    "referral_link_open", "referral_registered", "referral_qualified",
+    "share_qualified", "boost_purchased", "boost_expired",
+    "coins_earned", "coins_spent", "wallet_topup", "affiliate_click",
 }
 
 
 @api.post("/analytics/events")
 async def record_analytics_event(request: Request, body: dict):
     event = str(body.get("event") or "").strip().lower()
+    if event in _REMOVED_ANALYTICS_EVENTS:
+        return {"ok": True, "dropped": True,
+                "reason": "feature_removed"}
     if event in _SERVER_ONLY_ANALYTICS_EVENTS:
         return {"ok": True, "dropped": True}
     if event not in _ANALYTICS_EVENTS:
@@ -27876,8 +27842,9 @@ async def record_analytics_event(request: Request, body: dict):
         "country_code": str(body.get("country_code") or "").upper()[:3] or None,
         "listing_id": str(body.get("listing_id") or "")[:80] or None,
         "share_id": str(body.get("share_id") or "")[:80] or None,
-        "referral_code": str(body.get("referral_code") or "").upper()[:32] or None,
-        "promotion_id": str(body.get("promotion_id") or "")[:80] or None,
+        # S06: economy props are stripped, never stored.
+        "referral_code": None,
+        "promotion_id": None,
         "device_type": _safe_text("device_type", 24),
         "os": _safe_text("os", 40),
         "browser": _safe_text("browser", 40),
@@ -27938,12 +27905,6 @@ async def admin_overview():
     """Unified dashboard home: KPIs, 7-day trend, action queues, points
     economy, recent admin activity — one payload for the overview panel."""
     stats = await admin_stats()
-    since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
-    coins_agg = await db.coins_ledger.aggregate([
-        {"$match": {"created_at": {"$gte": since}}},
-        {"$group": {"_id": None, "issued": {"$sum": {"$cond": [{"$gt": ["$amount", 0]}, "$amount", 0]}}, "spent": {"$sum": {"$cond": [{"$lt": ["$amount", 0]}, {"$abs": "$amount"}, 0]}}}},
-    ]).to_list(length=1)
-    coins = coins_agg[0] if coins_agg else {"issued": 0, "spent": 0}
     pending = await db.listings.find(
         {"moderation": "pending"},
         {"_id": 0, "id": 1, "title": 1, "category": 1, "country_code": 1, "created_at": 1, "user_id": 1},
@@ -27965,8 +27926,6 @@ async def admin_overview():
             "messages_24h": stats["messages_24h"],
             "total_views": stats["total_views"],
             "total_clicks": stats["total_clicks"],
-            "coins_issued_7d": int(coins.get("issued") or 0),
-            "coins_spent_7d": int(coins.get("spent") or 0),
         },
         "daily_7d": stats["daily_7d"],
         "top_categories": stats["top_categories"],
@@ -28196,6 +28155,7 @@ async def admin_analytics_breakdown(days: int = 30, dimension: str = "device_typ
 
 @admin_router.get("/referrals")
 async def admin_referrals(status: str = "", limit: int = 200):
+    raise HTTPException(410, "feature_removed")  # S06
     limit = max(1, min(limit, 500))
     # Smoke12-B: an unknown status silently widened to "all" (the
     # contact-messages queue already rejects this); raw docs also
@@ -28213,6 +28173,7 @@ async def admin_referrals(status: str = "", limit: int = 200):
 
 @admin_router.get("/referrals/config")
 async def admin_referral_config():
+    raise HTTPException(410, "feature_removed")  # S06
     # Projection matches the PUT response: updated_by stays internal.
     cfg = await db.referral_config.find_one(
         {"id": "default"},
@@ -28222,6 +28183,7 @@ async def admin_referral_config():
 
 @admin_router.put("/referrals/config")
 async def update_admin_referral_config(body: dict, user: dict = Depends(require_admin)):
+    raise HTTPException(410, "feature_removed")  # S06
     # Smoke12-B: strict types — bool("false") ENABLED the programme,
     # int(True)==1 / int(1.9)==1 silently rewrote the reward, and
     # out-of-range values were clamped instead of refused. Unknown
@@ -29119,8 +29081,8 @@ _ADMIN_USER_FIELDS = (
     "phone_verified", "country_code", "city", "role", "banned",
     "verified", "identity_verified_at", "identity_expires_at",
     "identity_method", "mfa_enabled", "avatar_url", "bio", "language",
-    "created_at", "last_seen", "coins_balance", "referral_code",
-    "referral_points", "trust_score", "store_name", "store_logo",
+    "created_at", "last_seen",
+    "trust_score", "store_name", "store_logo",
     "store_cover", "is_store",
 )
 _ADMIN_USER_PROJECTION = {"_id": 0, **{f: 1 for f in _ADMIN_USER_FIELDS}}
@@ -29167,8 +29129,6 @@ async def admin_user_details(uid: str):
         pass
     offers_received = await db.listing_offers.count_documents({"seller_id": uid})
     offers_sent = await db.listing_offers.count_documents({"buyer_id": uid})
-    referrals_count = await db.referral_events.count_documents({"inviter_code": u.get("referral_code")}) if u.get("referral_code") else 0
-    referrals_qualified = await db.referral_events.count_documents({"inviter_code": u.get("referral_code"), "status": {"$in": ["qualified", "rewarded"]}}) if u.get("referral_code") else 0
     session_ids = await db.analytics_events.distinct("session_id", {"user_id": uid, "session_id": {"$nin": [None, ""]}})
     session_rows = await db.analytics_events.aggregate([
         {"$match": {"user_id": uid, "session_id": {"$nin": [None, ""]}}},
@@ -29187,9 +29147,6 @@ async def admin_user_details(uid: str):
             "reports_against": reports_against,
             "offers_received": offers_received,
             "offers_sent": offers_sent,
-            "referrals_count": referrals_count,
-            "referrals_qualified": referrals_qualified,
-            "referral_points": int(u.get("referral_points") or 0),
             "sessions_total": len(session_ids),
             "last_message_at": (last_message or {}).get("ts"),
         },
@@ -30490,6 +30447,7 @@ async def admin_set_theme(body: ThemeIn, user: dict = Depends(require_admin)):
 # Ads management
 @admin_router.get("/ads")
 async def admin_list_ads():
+    raise HTTPException(410, "feature_removed")  # S06
     ads = await db.ads.find({}, {"_id": 0}).sort("created_at", -1).to_list(length=200)
     # Compute CTR per ad. Safe-divide; missing counters = 0.
     for a in ads:
@@ -30733,6 +30691,7 @@ def _validated_ad_doc(body: AdIn) -> dict:
 
 @admin_router.post("/ads")
 async def admin_create_ad(body: AdIn, user: dict = Depends(require_admin)):
+    raise HTTPException(410, "feature_removed")  # S06
     aid = str(uuid.uuid4())
     doc = _validated_ad_doc(body)
     doc["id"] = aid
@@ -30746,6 +30705,7 @@ async def admin_create_ad(body: AdIn, user: dict = Depends(require_admin)):
 
 @admin_router.delete("/ads/{aid}")
 async def admin_delete_ad(aid: str, user: dict = Depends(require_admin)):
+    raise HTTPException(410, "feature_removed")  # S06
     r = await db.ads.delete_one({"id": aid})
     if not r.deleted_count:
         raise HTTPException(404, "الإعلان غير موجود")
@@ -30772,6 +30732,7 @@ class AdPatchIn(BaseModel):
 @admin_router.put("/ads/{aid}")
 async def admin_update_ad(aid: str, body: AdPatchIn,
                           user: dict = Depends(require_admin)):
+    raise HTTPException(410, "feature_removed")  # S06
     existing = await db.ads.find_one({"id": aid}, {"_id": 0})
     if not existing:
         raise HTTPException(404, "الإعلان غير موجود")
@@ -30915,6 +30876,7 @@ class BroadcastIn(BaseModel):
 # ============================================================
 @admin_router.get("/finance/summary")
 async def admin_finance_summary():
+    raise HTTPException(410, "feature_removed")  # S06
     """Finance overview. The platform holds no deal money and charges
     no commission (policy), so those figures are structural zeros —
     labelled as such instead of looking measured. Smoke12-B:
@@ -32705,28 +32667,25 @@ async def _process_due_schedules(now_iso: str) -> int:
 
 
 async def _process_boost_expiry(now_iso: str) -> int:
-    """Clear expired boosts once and emit boost_expired per listing.
+    """S06: clear EVERY legacy boost/showcase marker, elapsed or not.
 
-    The claim update (is_boosted True -> False) makes concurrent workers
-    safe: only the worker that flips the flag records the event.
+    Boosts/showcases are removed, so a still-"active" legacy marker
+    must not keep ranking or badging a listing. Listing rows and
+    frozen economy history are kept; only the visibility markers
+    (is_boosted/boost_until/showcase_until) are cleared. The claim
+    update (is_boosted True -> False) makes concurrent workers safe.
     """
     expired = 0
     cursor = db.listings.find(
-        {"is_boosted": True, "boost_until": {"$lte": now_iso}},
-        {"_id": 0, "id": 1, "user_id": 1, "country_code": 1,
-         "boost_product_id": 1}).limit(100)
+        {"is_boosted": True},
+        {"_id": 0, "id": 1}).limit(100)
     async for listing in cursor:
         claimed = await db.listings.update_one(
-            {"id": listing["id"], "is_boosted": True,
-             "boost_until": {"$lte": now_iso}},
-            {"$set": {"is_boosted": False}, "$unset": {"boost_until": ""}})
+            {"id": listing["id"], "is_boosted": True},
+            {"$set": {"is_boosted": False},
+             "$unset": {"boost_until": "", "showcase_until": ""}})
         if getattr(claimed, "modified_count", 0):
             expired += 1
-            await _analytics_event(
-                "boost_expired", user_id=listing.get("user_id"),
-                country_code=listing.get("country_code"),
-                listing_id=listing["id"],
-                promotion_id=listing.get("boost_product_id"))
     return expired
 
 
@@ -32982,9 +32941,6 @@ async def _process_listing_lifecycle(now: datetime) -> dict:
             continue
         if not _seller_ops.reconfirm_expire_due(item, now):
             continue
-        boost_until = _seller_ops.parse_dt(item.get("boost_until"))
-        if item.get("is_boosted") and boost_until and boost_until > now:
-            continue  # paid feature still running; next sweep decides
         if _lfmt.is_auction_listing(item):
             auction_end = _trust._parse_dt(item.get("auction_end_at"))
             if not auction_end or auction_end > now:
@@ -39986,6 +39942,13 @@ async def _coin_mutation(user_id: str, amount: int, tx_type: str, purpose: str, 
     Mongo deployments without replica-set transactions use a guarded balance update
     plus a unique idempotency ledger key and compensation on duplicate insertion.
     """
+    # S06: balances are frozen. The ONLY coin movement left is
+    # returning a legacy held meetup stake to its owner; every
+    # earn/spend/hold/expiry/clawback mutation is refused here so
+    # no internal flow (publish, share, mission, sweep, admin)
+    # can mint or debit behind the 410 route gate.
+    if purpose != "meetup_stake_refund":
+        raise HTTPException(410, "feature_removed")
     existing = await db.coins_ledger.find_one({"user_id": user_id, "idempotency_key": idempotency_key}, {"_id": 0})
     if existing:
         return existing, True
@@ -40080,6 +40043,10 @@ async def _coins_award(user_id: str, amount: int, tx_type: str,
     Ledger + idempotency reuse _coin_mutation; lot expiry is stamped
     by _coins_log. Returns {tx, awarded, capped, duplicate, ...}.
     """
+    # S06: earning is removed; award nothing, write nothing.
+    return {"tx": None, "awarded": 0, "capped": int(amount or 0),
+            "duplicate": False, "monthly_earn_cap": 0,
+            "feature_removed": True}
     amount = int(amount)
     cfg = await _economy_config()
     cap = int(cfg["monthly_earn_cap"])
@@ -40358,6 +40325,8 @@ async def _coins_on_listing_approved(
     """Publish earn on the approval transition only: 5 capped
     30/day + one-time milestones, pending 48h, duplicate
     fingerprint earns nothing. Idempotent per listing."""
+    # S06: publish earning removed; write no events/fingerprints.
+    return {"earned": 0, "reason": "feature_removed"}
     now = now or datetime.now(timezone.utc)
     listing = listing or {}
     listing_id, user_id = listing.get("id"), listing.get("user_id")
@@ -40491,6 +40460,9 @@ async def _coins_clawback_listing(
     """Delete/reject within 7 days claws the publish award back:
     pending is cancelled, released is deducted (balance may go
     negative so spent farmed coins offset future earning)."""
+    # S06: balances frozen; deleting/rejecting a listing never
+    # debits legacy coins and never deletes the frozen event row.
+    return {"clawed": 0, "reason": "feature_removed"}
     now = now or datetime.now(timezone.utc)
     event = await db.coins_publish_events.find_one(
         {"listing_id": listing_id}, {"_id": 0})
@@ -40613,10 +40585,6 @@ async def _release_publish_event(event: dict, now: datetime) -> dict:
                   "awarded_total": int(
                       event.get("awarded_total") or 0) + awarded,
                   "awards": awards}})
-    if awarded:
-        await _analytics_event(
-            "coins_earned", user_id=event["user_id"],
-            listing_id=listing_id)
     return {"released": awarded}
 
 
@@ -40626,6 +40594,8 @@ async def _coins_referral_award_inviter(
         metadata: dict, now: datetime) -> dict:
     """Inviter invite coins under the 200/month referral cap (and
     the same cap per network group); excess rolls to next month."""
+    # S06: referral/affiliate rewards removed.
+    return {"awarded": 0, "queued": 0, "reason": "feature_removed"}
     cfg = await _economy_config()
     month, _s, _e = _coins_eco.month_window(now)
     claim = await _claim_cap(
@@ -40666,6 +40636,8 @@ async def _coins_referral_check_invitee(
     """Qualified invite = verified + approved listing + account
     at least 7 days old. Pays inviter 20 + invitee 20 and inviter
     milestones once each."""
+    # S06: referral/affiliate rewards removed; rows stay frozen.
+    return {"qualified": False, "reason": "feature_removed"}
     now = now or datetime.now(timezone.utc)
     event = await db.referral_events.find_one(
         {"invitee_id": invitee_id, "status": "pending"}, {"_id": 0})
@@ -40748,12 +40720,6 @@ async def _coins_referral_check_invitee(
             "invitee_reward_coins": invitee_out.get("awarded", 0),
             "milestone_amount": milestone_total,
             "milestone_thresholds": thresholds}})
-    await _analytics_event(
-        "referral_qualified", user_id=inviter["id"],
-        referral_code=event["inviter_code"])
-    await _analytics_event(
-        "coins_earned", user_id=inviter["id"],
-        referral_code=event["inviter_code"])
     await _coins_recompute_level(inviter["id"])
     return {"qualified": True, "inviter_awarded":
             inviter_out["awarded"], "inviter_queued":
@@ -40770,6 +40736,8 @@ async def _coins_welcome_award(
     """Welcome 30 once on first verification (email/phone/
     identity), through _coins_award; group/monthly-cap excess
     rolls over instead of vanishing."""
+    # S06: welcome coins removed.
+    return {"awarded": 0, "queued": 0, "reason": "feature_removed"}
     now = now or datetime.now(timezone.utc)
     user = await db.users.find_one({"id": user_id}, {"_id": 0})
     if not user or not _coins_user_verified(user):
@@ -40823,6 +40791,8 @@ async def _coins_on_verified(user_id: str,
                              now: Optional[datetime] = None):
     """Verification transition: welcome once + invite check +
     level. Best-effort: never breaks the auth flow."""
+    # S06: no welcome/referral/level economy on verification.
+    return
     try:
         await _coins_welcome_award(user_id, now)
         await _coins_referral_check_invitee(user_id, now)
@@ -40899,6 +40869,9 @@ async def _process_coins_earn_sweep(
         user_id: Optional[str] = None) -> dict:
     """Release due publish holds + rollovers, qualify aged
     invites. Hourly in the worker; user-scoped from coins_me."""
+    # S06: pending awards/referrals stay frozen, never released.
+    return {"publish_released": 0, "publish_clawed": 0,
+            "rollover_released": 0, "referrals_qualified": 0}
     now = now or datetime.now(timezone.utc)
     counts = {"publish_released": 0, "publish_clawed": 0,
               "rollover_released": 0, "referrals_qualified": 0}
@@ -40968,6 +40941,8 @@ async def _process_coins_expiry(now: Optional[datetime] = None) -> dict:
     """Hourly sweep: warn 14d (config) before a lot expires, once per
     lot; deduct expired lots FIFO via the ledger (idempotent per lot).
     Grandfathered lots (no metadata.expires_at) never expire."""
+    # S06: legacy balances frozen — no expiry debit, no warnings.
+    return {"warned": 0, "expired_coins": 0}
     now = now or datetime.now(timezone.utc)
     cfg = await _economy_config()
     horizon = now + timedelta(days=int(cfg["coins_expiry_warning_days"]))
@@ -41030,12 +41005,14 @@ async def _process_coins_expiry(now: Optional[datetime] = None) -> dict:
 
 @api.get("/economy/config")
 async def economy_config():
+    raise HTTPException(410, "feature_removed")  # S06
     cfg = await _economy_config()
     return {k: cfg[k] for k in _coins_eco.ECONOMY_PUBLIC_KEYS}
 
 
 @api.put("/admin/economy/config")
 async def update_economy_config(body: EconomyConfigIn, user: dict = Depends(require_admin)):
+    raise HTTPException(410, "feature_removed")  # S06
     products = []
     if body.boost_products:
         # Durations are owner-fixed at 1h/2h/24h; prices are tunable.
@@ -41070,13 +41047,12 @@ async def update_economy_config(body: EconomyConfigIn, user: dict = Depends(requ
 
 @api.post("/referral/open")
 async def referral_open(body: ReferralOpenIn):
+    raise HTTPException(410, "feature_removed")  # S06
     code = body.code.upper().strip()
     owner = await db.users.find_one({"referral_code": code}, {"_id": 0, "id": 1, "country_code": 1})
     if not owner: raise HTTPException(404, "رمز الإحالة غير صالح")
     key = f"ref_open:{code}:{body.visitor_id}:{body.session_id}"
     opened = await db.referral_opens.update_one({"idempotency_key": key}, {"$setOnInsert": {"id": str(uuid.uuid4()), "code": code, "referrer_id": owner["id"], "visitor_id": body.visitor_id, "session_id": body.session_id, "platform": body.platform, "idempotency_key": key, "created_at": datetime.now(timezone.utc).isoformat()}}, upsert=True)
-    if opened.upserted_id:
-        await _analytics_event("referral_link_open", user_id=owner["id"], visitor_id=body.visitor_id, session_id=body.session_id, country_code=owner.get("country_code"), referral_code=code)
     return {"ok": True, "code": code}
 
 
@@ -41134,6 +41110,10 @@ async def qualify_listing_share_open(share_id: str, body: ShareOpenIn, request: 
     opened = await db.share_opens.update_one({"idempotency_key": key}, {"$setOnInsert": {"id": str(uuid.uuid4()), "share_id": share_id, "visitor_id": body.visitor_id, "session_id": body.session_id, "platform": body.platform, "idempotency_key": key, "created_at": datetime.now(timezone.utc).isoformat()}}, upsert=True)
     if not opened.upserted_id: return {"ok": True, "qualified": False, "reason": "duplicate_open"}
     await _analytics_event("share_opened", visitor_id=body.visitor_id, session_id=body.session_id, country_code=share.get("country_code"), listing_id=share.get("listing_id"), share_id=share_id)
+    # S06: sharing is free and unrewarded; the open above is the
+    # whole flow (no coins, no caps, no qualified-reward state).
+    return {"ok": True, "qualified": False,
+            "reason": "feature_removed", "reward": 0}
     cfg = await _economy_config(); reward = int(cfg.get("share_open_coins") or 0)
     if not cfg.get("share_rewards_enabled", True) or reward <= 0: return {"ok": True, "qualified": False, "reason": "reward_disabled"}
     if not await _claim_share_reward_slot(share["sharer_id"], int(cfg["share_daily_cap"])):
@@ -41169,14 +41149,12 @@ async def qualify_listing_share_open(share_id: str, body: ShareOpenIn, request: 
         if not duplicate:
             return {"ok": True, "qualified": False, "reason": "monthly_cap"}
     await db.listing_shares.update_one({"id": share_id}, {"$set": {"status": "rewarded", "rewarded_at": datetime.now(timezone.utc).isoformat()}})
-    if not duplicate:
-        await _analytics_event("share_qualified", user_id=share["sharer_id"], visitor_id=body.visitor_id, session_id=body.session_id, country_code=share.get("country_code"), listing_id=share["listing_id"], share_id=share_id)
-        await _analytics_event("coins_earned", user_id=share["sharer_id"], country_code=share.get("country_code"), listing_id=share["listing_id"], share_id=share_id)
     return {"ok": True, "qualified": not duplicate, "reward": int(out.get("awarded") or 0), "transaction": tx}
 
 
 @api.get("/coins/me")
 async def coins_me(user: dict = Depends(get_current_user)):
+    raise HTTPException(410, "feature_removed")  # S06
     # Opportunistic Slice B maintenance: welcome on verification
     # (catches OAuth/legacy verified accounts), due holds and
     # rollovers release, aged invite qualification.
@@ -41235,6 +41213,7 @@ async def coins_me(user: dict = Depends(get_current_user)):
 
 @api.get("/coins/ledger")
 async def coins_ledger(limit: int = 50, skip: int = 0, user: dict = Depends(get_current_user)):
+    raise HTTPException(410, "feature_removed")  # S06
     """Points-only history, newest first. Bare array (legacy shape);
     page with limit+skip. Balance lives on GET /coins/me."""
     limit = max(1, min(int(limit or 50), 200))
@@ -41252,6 +41231,7 @@ def _welcome_coins_amount() -> int:
 
 @api.post("/coins/claim-welcome-bonus")
 async def coins_claim_welcome_bonus(user: dict = Depends(get_current_user)):
+    raise HTTPException(410, "feature_removed")  # S06
     """Welcome Coins once on verification (Slice B: 30). Auto-
     awarded at the verification transition; this endpoint is the
     idempotent claim path for legacy/OAuth-verified accounts.
@@ -41279,6 +41259,7 @@ async def coins_claim_welcome_bonus(user: dict = Depends(get_current_user)):
 
 @api.post("/coins/spend")
 async def coins_spend(body: CoinsSpendIn, user: dict = Depends(get_current_user)):
+    raise HTTPException(410, "feature_removed")  # S06: frozen balances
     if body.idempotency_key:
         existing = await db.coins_ledger.find_one({"user_id": user["id"], "idempotency_key": body.idempotency_key}, {"_id": 0})
         if existing:
@@ -41307,6 +41288,7 @@ async def coins_spend(body: CoinsSpendIn, user: dict = Depends(get_current_user)
 # never register — this endpoint 404ed in production (smoke round 4).
 @api.post("/admin/coins/grant")
 async def coins_grant(body: CoinsGrantIn, user: dict = Depends(require_admin)):
+    raise HTTPException(410, "feature_removed")  # S06: no coin grants
     target = await db.users.find_one({"id": body.user_id}, {"_id": 0, "id": 1})
     if not target:
         raise HTTPException(404, "المستخدم غير موجود")
@@ -42313,8 +42295,10 @@ async def multi_location_search(locations: str = "",
     rows = await db.listings.find(
         query, {"_id": 0, "search_blob": 0, "search_tokens": 0,
                 "search_prefixes": 0, "seo_localizations": 0},
-    ).sort([("is_boosted", -1), ("created_at", -1)]).limit(
+    ).sort([("created_at", -1), ("id", -1)]).limit(
         limit).to_list(length=limit)
+    for _row in rows:
+        _strip_auction_secrets(_row)
     _record_impressions(rows, cc)
     return {"country_code": cc, "locations": places, "items": rows,
             "total": len(rows)}
@@ -42689,6 +42673,7 @@ class ShowcaseIn(BaseModel):
 @api.post("/seller/showcase")
 async def seller_showcase(body: ShowcaseIn,
                           user: dict = Depends(get_current_user)):
+    raise HTTPException(410, "feature_removed")  # S06: no showcase
     try:
         ids = _rg.validate_showcase(body.listing_ids)
     except ValueError as exc:

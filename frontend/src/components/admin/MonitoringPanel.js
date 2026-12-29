@@ -31,7 +31,7 @@ const safeHistory = (value) => {
     }
     return out;
 };
-function FinanceCard({ label, value }) {
+function StatCard({ label, value }) {
     return <div className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5"><div className="font-latin font-black text-xl text-[var(--primary)]">{safeCount(value).toLocaleString()}</div><div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{label}</div></div>;
 }
 
@@ -86,12 +86,12 @@ export default function MonitoringPanel() {
                 <div className="flex items-center gap-2"><span className={`px-3 py-1 rounded-full text-xs font-arabic font-bold ${statusStyles[latestStatus] || "bg-slate-500/10 text-slate-600"}`}>{statusLabel[latestStatus] || tr("بانتظار الفحص")}</span><button type="button" onClick={sendTestAlert} disabled={alertSending} data-testid="admin-monitoring-test-alert" className="min-h-[48px] px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] font-arabic font-bold text-sm disabled:opacity-50">{alertSending ? tr("جاري الإرسال...") : `${tr("إرسال")} ${tr("اختبار")}`}</button><button type="button" onClick={run} disabled={running} className="min-h-[48px] px-3 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">{running ? tr("جاري الفحص...") : tr("فحص الآن")}</button></div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                <FinanceCard label={tr("فحوص فاشلة")} value={latest?.failed_count} />
-                <FinanceCard label={tr("تحذيرات")} value={latest?.warning_count} />
-                <FinanceCard label={tr("P95 API (ms)")} value={data?.metrics?.latency_ms?.p95} />
-                <FinanceCard label={tr("أخطاء API")} value={data?.metrics?.errors_total} />
-                <FinanceCard label={tr("IndexNow بانتظار الإرسال")} value={indexnow.pending} />
-                <FinanceCard label={tr("IndexNow فشل نهائيًا")} value={indexnow.failed} />
+                <StatCard label={tr("فحوص فاشلة")} value={latest?.failed_count} />
+                <StatCard label={tr("تحذيرات")} value={latest?.warning_count} />
+                <StatCard label={tr("P95 API (ms)")} value={data?.metrics?.latency_ms?.p95} />
+                <StatCard label={tr("أخطاء API")} value={data?.metrics?.errors_total} />
+                <StatCard label={tr("IndexNow بانتظار الإرسال")} value={indexnow.pending} />
+                <StatCard label={tr("IndexNow فشل نهائيًا")} value={indexnow.failed} />
             </div>
             <p className="mt-4 text-xs text-[var(--text-muted)] font-arabic-body">{tr("آخر فحص:")} {formatWhen(latest?.checked_at)} · {data?.email_alerts_configured ? tr("تنبيه البريد مفعّل") : tr("تنبيه البريد يحتاج إعداد Resend والبريد الإداري")}</p>
             {alertResult && <p className="mt-3 text-xs font-arabic text-[var(--text)]" data-testid="admin-monitoring-test-alert-result" role="status">{alertResult}</p>}

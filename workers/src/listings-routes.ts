@@ -155,7 +155,6 @@ interface ListingJoinRow extends ListingDbRow {
   moderation_reason?: string | null;
   moderated_at?: number | null;
   rank?: number;
-  is_boosted?: number;
   sort_key?: number;
 }
 export interface Actor {
@@ -245,7 +244,7 @@ function listingRowSane(row: unknown): row is ListingJoinRow {
     [r.view_count, r.favorite_count, r.comment_count, r.click_count]
       .every((v) => v === null || v === undefined || safeCount(v) === v) &&
     flag01(r.contact_hidden) && flag01(r.show_phone) &&
-    flag01(r.seller_has_phone) && flag01(r.is_boosted) &&
+    flag01(r.seller_has_phone) &&
     [r.sort_at, r.published_at, r.renewed_at, r.expires_at, r.created_at,
       r.updated_at, r.deleted_at, r.sort_key, r.seller_deleted_at]
       .every(optFinite) &&
@@ -311,13 +310,12 @@ const safeEncodeCursor = (payload: Parameters<typeof encodeCursor>[0]): string |
     return typeof encoded === 'string' && encoded.length <= 1024 ? encoded : null;
   } catch { return null; }
 };
-interface SafeCursor { key: number; id: string; sort?: number; boost?: number }
+interface SafeCursor { key: number; id: string; sort?: number }
 const safeCursor = (raw: unknown): SafeCursor | null => {
   if (!isPlainObj(raw)) return null;
   const key = finiteNum(raw.key);
   if (key === null || cleanId(raw.id) === null) return null;
   if (raw.sort !== undefined && finiteNum(raw.sort) === null) return null;
-  if (raw.boost !== undefined && raw.boost !== 0 && raw.boost !== 1) return null;
   return raw as unknown as SafeCursor;
 };
 
@@ -526,15 +524,16 @@ function parsePriceBound(raw: string | null): number | null | 'invalid' {
 //   newest (legacy
 //   if/elif-else behaviour). With q and no explicit sort, relevance
 //   (bm25 rank) stays the primary key as before.
-// - is_boosted (boosted_until > now) is ALWAYS the first ordering key,
-//   DESC, in both paging modes and relevance mode.
+// - S06: no visibility economy — ordering is relevance (with q) or
+//   the chosen sort/recency only. Legacy boosted_until/boost_rank
+//   markers never affect order, badges or the cursor tuple.
 // - page/skip present => offset mode (legacy parity): page is 1-indexed,
 //   skip = (page - 1) * limit and overrides an explicit skip; skip alone
 //   is clamped >= 0; limit clamps to 20 in this mode only.
 // - otherwise cursor (keyset) mode as before, limit default 24 / max 60.
 //   The cursor signature binds the effective sort (+ lat/lng for
 //   nearest/farthest), and the keyset tuple is
-//   (is_boosted, primary key, sort_at, id) so changing sort mid-paging
+//   (primary key, sort_at, id) so changing sort mid-paging
 //   is a 400 invalid_cursor, never a silently mixed page.
 // - nearest/farthest need a valid lat/lng (lat|latitude, lng|longitude)
 //   or the answer is 422 lat_lng_required, before any DB work. Distance
@@ -881,16 +880,10 @@ async function browseListings(
   }
   const now = Date.now();
 
-  // Ordering tuple: (is_boosted DESC, primary, sort_at DESC, id).
-  // Primary expression + direction per sort; every expression is a
-  // repeatable SQL fragment with its own binds so the keyset predicate
-  // below can reuse it verbatim.
-  // boost_rank (migration 0031) materialises the boosted bit so the
-  // ordering tuple is index-served; a CASE over boosted_until vs now()
-  // forced a temp B-tree sort of the whole country slice per page.
-  // Triggers derive it from boosted_until on write and the minute cron
-  // sweep clears elapsed boosts (<=1 sweep interval of rank overrun).
-  const boostedExpr = 'l.boost_rank';
+  // Ordering tuple: (primary, sort_at DESC, id) — relevance first
+  // with q, otherwise the chosen sort/recency. S06 removed the
+  // boosted-first key: no coin, payment or legacy marker may move a
+  // listing ahead of a more relevant/newer one.
   let primaryExpr: string;
   let primaryDir: 'ASC' | 'DESC';
   const primaryBinds: unknown[] = [];
@@ -933,7 +926,7 @@ async function browseListings(
   const binds: unknown[] = [...primaryBinds];
   let sql: string;
   const selectCols =
-    `${LISTING_COLUMNS}, ${boostedExpr} AS is_boosted, ${primaryExpr} AS sort_key`;
+    `${LISTING_COLUMNS}, ${primaryExpr} AS sort_key`;
   if (fts === null) {
     sql =
       `SELECT ${selectCols} FROM listings l JOIN users u ON u.id = l.seller_id ` +
@@ -1093,7 +1086,6 @@ async function browseListings(
     // Keyset predicate over the full ordering tuple. Each fragment is
     // emitted with fresh binds in textual order.
     const tuple: { expr: string; dir: 'ASC' | 'DESC'; value: unknown; exprBinds: unknown[] }[] = [
-      { expr: boostedExpr, dir: 'DESC', value: cursor.boost ?? 0, exprBinds: [] },
       { expr: primaryExpr, dir: primaryDir, value: cursor.key, exprBinds: primaryBinds },
       ...(hasSortAtTiebreak
         ? [{ expr: 'l.sort_at', dir: 'DESC' as const, value: cursor.sort ?? 0, exprBinds: [] as unknown[] }]
@@ -1115,7 +1107,7 @@ async function browseListings(
     sql += ` AND (${terms.join(' OR ')})`;
   }
   sql +=
-    ` ORDER BY is_boosted DESC, sort_key ${primaryDir}` +
+    ` ORDER BY sort_key ${primaryDir}` +
     (hasSortAtTiebreak ? ', l.sort_at DESC' : '') +
     `, l.id ${idDir} LIMIT ?`;
   const fastest = sort === 'fastest_response';
@@ -1159,7 +1151,6 @@ async function browseListings(
           sig,
           key: finiteNum(last.sort_key) ?? 0,
           id: last.id,
-          boost: (last.is_boosted as unknown) === 1 || (last.is_boosted as unknown) === true ? 1 : 0,
           ...(hasSortAtTiebreak ? { sort: finiteNum(last.sort_at) ?? 0 } : {}),
         })
       : null;
@@ -1167,10 +1158,9 @@ async function browseListings(
     {
       items: pageRows.flatMap((row) => {
         try {
-          return [{
-            ...publicListing(row),
-            is_boosted: (row.is_boosted as unknown) === 1 || (row.is_boosted as unknown) === true,
-          }];
+          // No is_boosted/featured badge field: S06 deleted the
+          // paid/earned distinction instead of redefining it.
+          return [publicListing(row)];
         } catch { return []; }
       }),
       country,
@@ -3025,7 +3015,7 @@ export async function aiModerateListing(
 // immediately only when autoApproveDecision says every existing
 // signal is clean (env on + risk low + zero flags + AI pass ran
 // clean). Mirrors moderator approve side effects exactly
-// (published/expires/sort stamps, publish coins, IndexNow,
+// (published/expires/sort stamps, IndexNow,
 // saved-search dispatch) so an auto-approved listing is
 // indistinguishable from a human-approved one, except the
 // auto_approved flag records how it activated. The UPDATE is
@@ -3071,8 +3061,6 @@ export async function maybeAutoApprove(
     if (changesOf(updated) <= 0) return false;
     const row = await loadListing(db, input.id);
     if (row) {
-      await publishCoinHook(env, db, input.sellerId,
-        input.country, input.id);
       await indexNowHook(env, db, input.country, row);
       await dispatchIfActive(env, db, row);
     }
@@ -3549,32 +3537,8 @@ async function deleteListing(request: Request, env: Env, id: string): Promise<Re
   return jsonNoStore({ success: true, id, status: 'deleted' });
 }
 
-// Publish coin hook: first transition to active awards publish_coins once
-// per listing (idempotent in phase5-coins). Dynamic import avoids the
-// listings<->coins module cycle. Never fails the transition itself.
-async function publishCoinHook(
-  env: Env, db: D1Database, sellerId: string, country: string, listingId: string,
-): Promise<{ awarded: number; replayed: boolean; reason: string }> {
-  try {
-    const { awardPublishCoins } = await import('./phase5-coins.ts');
-    const result: unknown = await awardPublishCoins(db, env, { sellerId, country, listingId });
-    if (!isPlainObj(result)) return { awarded: 0, replayed: false, reason: 'unavailable' };
-    return {
-      awarded: safeCount(result.awarded),
-      replayed: result.replayed === true,
-      reason: typeof result.reason === 'string' ? result.reason.slice(0, 64) : 'ok',
-    };
-  } catch (err) {
-    console.error(JSON.stringify({
-      event: 'coins.publish_hook_failed', country, listing_id: listingId,
-      error: String((err as Error)?.message ?? err),
-    }));
-    return { awarded: 0, replayed: false, reason: 'unavailable' };
-  }
-}
-
 // Publish-time IndexNow hook (dynamic import avoids the listings<->
-// phase7 cycle, same pattern as publishCoinHook). Queues + submits the
+// phase7 cycle). Queues + submits the
 // canonical listing URL the moment it becomes active / changes / is
 // removed; never fails or meaningfully delays the transition itself.
 async function indexNowHook(
@@ -3673,11 +3637,9 @@ async function ownerAction(
   const row = await loadListing(actor.db, id);
   if (!row) return internalError();
   if (to === 'active' && (action === 'publish' || action === 'republish')) {
-    const coins = await publishCoinHook(
-      env, actor.db, actor.user.id, existing.country_code, id);
     await indexNowHook(env, actor.db, existing.country_code, row);
     await dispatchIfActive(env, actor.db, row);
-    return jsonNoStore({ ...publicListing(row), coins_awarded: coins.awarded });
+    return jsonNoStore(publicListing(row));
   }
   // Renew/resume back to active and sold/paused removals also move the
   // sitemap; notify IndexNow so Bing/Yandex recrawl the canonical URL.
@@ -3768,11 +3730,9 @@ async function moderateListing(
   const updated = await loadListing(actor.db, id);
   if (!updated) return internalError();
   if (to === 'active') {
-    const coins = await publishCoinHook(
-      env, actor.db, row.seller_id, row.country_code, id);
     await indexNowHook(env, actor.db, row.country_code, updated);
     await dispatchIfActive(env, actor.db, updated);
-    return jsonNoStore({ ...publicListing(updated), coins_awarded: coins.awarded });
+    return jsonNoStore(publicListing(updated));
   }
   // Hide/reject removes (or keeps removed) a possibly-indexed URL:
   // ping so Bing/Yandex recrawl and drop the stale listing page.

@@ -107,7 +107,7 @@ const api = axios.create({
 //   - any method carrying an explicit idempotency key the server already
 //     deduplicates on: an `Idempotency-Key` header, or an `idempotency_key`
 //     field in the body (object, JSON string, FormData/URLSearchParams) --
-//     e.g. draft publish, boost, wallet/coins, admin broadcast.
+//     e.g. draft publish, admin broadcast.
 // Unkeyed mutations (login, register, plain POST/PUT/DELETE, the 401
 // refresh call itself) are NEVER auto-retried: a replay could duplicate
 // the effect. Callers can opt out per request with `retry: false`.

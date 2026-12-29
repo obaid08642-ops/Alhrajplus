@@ -1,8 +1,5 @@
-// watch-1342-next (LOCAL ONLY): coins/me 8 legacy keys + price-badge
-// comparable law. Real SQLite + migrations 0001->0018 + D1 shim.
-// Backend sources: server.py coins_me/_coins_recompute_level/
-// _coins_spend_gate/_user_featured_count/price_badge and
-// coins_economy.py compute_level/concurrent_limit/level_discount_pct.
+// S06: coins/me is removed (410, no level/discount/gate); the free
+// price-badge comparable law below is unchanged.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -148,102 +145,17 @@ function seedListing(db, over = {}) {
   return row;
 }
 
-test('coins/me: level_state, discount, gate, concurrent, warning, pending', async () => {
-  const { db, now } = makeDb();
-  // 49 active + 1 sold = 50 approved; an exact repost collapses.
-  for (let i = 0; i < 49; i++) {
-    seedListing(db, {
-      id: `eg-a${i}`,
-      boosted_until: i < 2 ? now + DAY : (i === 2 ? now - DAY : null),
-    });
-  }
-  seedListing(db, { id: 'eg-sold', status: 'sold', boosted_until: now + DAY });
-  seedListing(db, { id: 'eg-dupe', title: 'listing eg-a0' });
-  for (const [buyer, stars] of [['buyer-eg', 5], ['buyer-eg2', 4], ['buyer-eg3', 4]]) {
-    db.prepare(
-      'INSERT INTO seller_ratings (id,country_code,seller_id,buyer_id,' +
-      'listing_id,stars,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
-    ).run(`rate-${buyer}`, 'EG', 'seller-eg', buyer, 'eg-a0', stars, now, now);
-  }
-  // Admin overrides merge over defaults (warning window, L3 discount/limit).
-  for (const [key, value] of [
-    ['coins_expiry_warning_days', 7],
-    ['level_discounts', { 3: 12 }],
-    ['level_concurrent_limits', { 3: 5 }],
-  ]) {
-    db.prepare(
-      'INSERT INTO economy_config (country_code,key,value_json,updated_at) ' +
-      'VALUES (?,?,?,?)',
-    ).run('EG', key, JSON.stringify(value), now);
-  }
-  let res = await callCoins(db, '/api/coins/me',
+test('coins/me removed: 410 for member and guest, no level surface', async () => {
+  const { db } = makeDb();
+  const member = await callCoins(db, '/api/coins/me',
     { headers: await auth('seller-eg', 'EG') });
-  assert.equal(res.status, 200);
-  let body = await bodyOf(res);
-  assert.equal(body.level, 3);
-  assert.deepEqual(body.level_state, {
-    level: 3, approved_listings: 50, qualified_invites: 0,
-    rating_avg: 4.33, rating_count: 3, open_reports: 0, verified: true,
-  });
-  assert.equal(body.level_discount_pct, 12);
-  assert.deepEqual(body.spend_gate, {
-    allowed: true, verified: true, approved_listings: 50, reasons: [],
-  });
-  assert.equal(body.concurrent_featured_limit, 5);
-  // 2 running boosts; the lapsed boost and the sold listing do not count.
-  assert.equal(body.concurrent_featured_current, 2);
-  assert.equal(body.warning_days, 7);
-  assert.deepEqual(body.pending_publish, []);
-  assert.deepEqual(body.pending_rollover, []);
-  assert.equal(body.pending_coins, 0);
-
-  // An open report breaks L3 (backend compute_level) -> L2, no discount.
-  db.prepare(
-    'INSERT INTO reports (id,country_code,reporter_id,target_type,target_id,' +
-    'reason,created_at) VALUES (?,?,?,?,?,?,?)',
-  ).run('rep-1', 'EG', 'buyer-eg', 'user', 'seller-eg', 'spam', now);
-  res = await callCoins(db, '/api/coins/me',
-    { headers: await auth('seller-eg', 'EG') });
-  body = await bodyOf(res);
-  assert.equal(body.level, 2);
-  assert.equal(body.level_state.open_reports, 1);
-  assert.equal(body.level_discount_pct, 0);
-  assert.equal(body.concurrent_featured_limit, 2);
-});
-
-test('coins/me: unverified newcomer gate + invites raise level', async () => {
-  const { db, now } = makeDb();
-  let res = await callCoins(db, '/api/coins/me',
-    { headers: await auth('buyer-eg', 'EG') });
-  assert.equal(res.status, 200);
-  let body = await bodyOf(res);
-  assert.equal(body.level, 1);
-  assert.equal(body.level_discount_pct, 0);
-  assert.equal(body.concurrent_featured_limit, 1);
-  assert.equal(body.concurrent_featured_current, 0);
-  assert.equal(body.warning_days, 14);
-  assert.deepEqual(body.spend_gate, {
-    allowed: false, verified: false, approved_listings: 0,
-    reasons: ['not_verified', 'no_approved_listing'],
-  });
-  assert.deepEqual(body.pending_publish, []);
-  assert.deepEqual(body.pending_rollover, []);
-
-  for (let i = 0; i < 5; i++) {
-    db.prepare(
-      'INSERT INTO referral_events (id,country_code,referrer_id,invitee_id,' +
-      'code,status,created_at,qualified_at) VALUES (?,?,?,?,?,?,?,?)',
-    ).run(`ref-${i}`, 'EG', 'buyer-eg', `inv-${i}`, 'CODE1234',
-      'qualified', now - DAY, now);
-  }
-  res = await callCoins(db, '/api/coins/me',
-    { headers: await auth('buyer-eg', 'EG') });
-  body = await bodyOf(res);
-  assert.equal(body.level, 2);
-  assert.equal(body.level_state.qualified_invites, 5);
-  assert.equal(body.concurrent_featured_limit, 2);
-  // Level does not open the spend gate: still unverified, no listing.
-  assert.equal(body.spend_gate.allowed, false);
+  assert.equal(member.status, 410);
+  const body = await bodyOf(member);
+  assert.equal(body.code, 'feature_removed');
+  assert.equal('level' in body, false);
+  assert.equal('balance' in body, false);
+  const guest = await callCoins(db, '/api/coins/me', { method: 'GET' });
+  assert.equal(guest.status, 410);
 });
 
 test('price-badge: legacy keys on pass, comparable law excludes junk', async () => {

@@ -259,19 +259,17 @@ def test_agreement_and_inbox(db):
     assert inbox["items"][0]["intent"] == "ready_to_meet"
 
 
+# S06: missions removed (410); follower offer + why-warn stay free.
 def test_mission_follower_offer_why_warn(db):
     seed(db, status="sold")
     resp = Response()
-    out = run(server.mission_claim(
-        "close_sold",
-        server.MissionClaimIn(evidence_ref="lst1"),
-        resp, user=SELLER))
-    assert out["coins_awarded"] == 5
-    with pytest.raises(HTTPException):  # same evidence twice
+    with pytest.raises(HTTPException) as exc:
         run(server.mission_claim(
             "close_sold",
             server.MissionClaimIn(evidence_ref="lst1"),
             resp, user=SELLER))
+    assert exc.value.status_code == 410
+    assert run(db.mission_claims.count_documents({})) == 0
     seed(db, lid="lst9")
     run(db.follows.insert_one(
         {"follower_id": "buyer1", "seller_id": "seller1",

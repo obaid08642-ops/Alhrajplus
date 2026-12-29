@@ -7,7 +7,7 @@ export const UTM_SOURCES = Object.freeze([
     "whatsapp", "telegram", "x", "facebook", "instagram",
     "snapchat", "tiktok", "copy", "admin",
 ]);
-export const UTM_MEDIUMS = Object.freeze(["social", "share", "referral", "qr"]);
+export const UTM_MEDIUMS = Object.freeze(["social", "share", "qr"]);
 
 // Caps (chars): a listing title/URL is short; anything beyond these is
 // malformed or hostile and must not be scanned, encoded and retained in

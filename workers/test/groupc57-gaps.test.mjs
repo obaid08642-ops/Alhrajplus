@@ -60,28 +60,26 @@ const ledger = (db, id, user, cc, delta, after, reason, key) =>
   db.prepare('INSERT INTO coins_ledger (id,user_id,country_code,delta,balance_after,reason,ref_type,ref_id,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .run(id, user, cc, delta, after, reason, 'test', id, key, Date.now());
 
-test('coin balance is per-country: EG ledger never funds SA account', async () => {
+test('legacy balance frozen: /api/coins/me is 410 for a member', async () => {
   const { db, env } = makeEnv();
-  // User earns in EG, then switches account country to SA.
   ledger(db, 'c1', 'u-EG', 'EG', 100, 100, 'welcome_bonus', 'k-eg-1');
   db.prepare("UPDATE users SET country_code='SA' WHERE id='u-EG'").run();
   ledger(db, 'c2', 'u-EG', 'SA', 7, 7, 'welcome_bonus', 'k-sa-1');
   const tok = await token(db, 'u-EG', 'SA');
-  const me = await (await call(env, '/api/coins/me', { headers: { authorization: `Bearer ${tok}` } })).json();
-  assert.equal(me.balance, 7);
-  assert.equal(me.country_code, 'SA');
+  const res = await call(env, '/api/coins/me',
+    { headers: { authorization: `Bearer ${tok}` } });
+  assert.equal(res.status, 410);
+  assert.equal((await res.json()).reason, 'no_payments_policy');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM coins_ledger').get().n, 2);
 });
 
-test('publish coin hook: once per listing, replay pays 0, balance country-scoped', async () => {
+test('publish hook awards nothing and writes no ledger row', async () => {
   const { db, env } = makeEnv();
-  const first = await awardPublishCoins(env.DB, env, { sellerId: 'u-EG', country: 'EG', listingId: 'l-EG' });
-  assert.ok(first.awarded > 0); assert.equal(first.reason, 'awarded');
-  const again = await awardPublishCoins(env.DB, env, { sellerId: 'u-EG', country: 'EG', listingId: 'l-EG' });
-  assert.equal(again.awarded, 0); assert.equal(again.replayed, true);
-  const rows = db.prepare("SELECT * FROM coins_ledger WHERE reason='publish_listing'").all();
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].country_code, 'EG');
-  assert.equal(rows[0].balance_after, first.awarded);
+  const out = await awardPublishCoins(env.DB, env,
+    { sellerId: 'u-EG', country: 'EG', listingId: 'l-EG' });
+  assert.deepEqual(out,
+    { awarded: 0, replayed: false, reason: 'feature_removed' });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM coins_ledger').get().n, 0);
 });
 
 test('session verify route: valid / invalid / unverifiable honest', async () => {
@@ -119,7 +117,7 @@ test('cron handleScheduled returns observable summary, minute tick skips phase7'
   assert.ok(logs.some((l) => l.includes('cron.completed')));
 });
 
-test('rate limit fixed window + 429 shape via coins-write scope', async () => {
+test('rate limit fixed window + 429 shape', async () => {
   const key = `unit:${crypto.randomUUID()}`;
   assert.equal(rateLimit(key, 2, 60000).allowed, true);
   assert.equal(rateLimit(key, 2, 60000).allowed, true);

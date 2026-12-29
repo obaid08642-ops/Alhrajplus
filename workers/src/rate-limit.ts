@@ -1,10 +1,9 @@
 // Best-effort per-isolate fixed-window rate limiter for abuse-prone
-// surfaces (session verify, MCP/agent search, share opens, coin spends,
-// IndexNow resubmit). Honest limits: Workers isolates are ephemeral and
+// surfaces (session verify, MCP/agent search, share opens, IndexNow
+// resubmit). Honest limits: Workers isolates are ephemeral and
 // per-colo, so this caps bursts from one source hitting one isolate; it
 // is NOT a global quota. Durable per-user caps already live in D1 where
-// money-like state moves (coins monthly cap, notification caps, OTP
-// cooldowns). Cloudflare WAF rate-limiting rules remain the owner-side
+// state moves (notification caps, OTP cooldowns). Cloudflare WAF rate-limiting rules remain the owner-side
 // global layer at cutover.
 //
 // Malformed-input hardening (2026-12-22 slice C verification): every
@@ -158,11 +157,9 @@ export function abuseRateLimitFor(
       || pathname === '/api/discovery/listings')) {
     return { scope: 'agent-search', limit: 120, windowMs: 60_000 };
   }
-  if (m === 'POST' && (
-    pathname.startsWith('/api/coins/') || pathname.startsWith('/api/wallet/')
-    || /^\/api\/missions\/[^/]+\/claim$/.test(pathname)
-    || pathname === '/api/seo/indexnow/resubmit-all'
-  )) return { scope: 'coins-write', limit: 30, windowMs: 60_000 };
+  if (m === 'POST' && pathname === '/api/seo/indexnow/resubmit-all') {
+    return { scope: 'indexnow-write', limit: 30, windowMs: 60_000 };
+  }
   if (m === 'POST' && pathname.startsWith('/api/ai/')) {
     return { scope: 'ai-write', limit: 30, windowMs: 60_000 };
   }
@@ -173,23 +170,18 @@ export function abuseRateLimitFor(
     || pathname === '/api/cloudinary/signature'
   )) return { scope: 'media-upload', limit: 60, windowMs: 60_000 };
   // Guest-writable ledger surfaces (2026-12-29 lane B audit): each POST
-  // inserts D1 rows (analytics batch of up to 20, ad impression/click
-  // counters, referral opens, guest search events) with no account and
-  // no durable per-user cap, so the generic write bucket (120/min)
-  // allowed ~2,400 analytics rows/min/IP/isolate and unbounded ad
-  // counter inflation. Burst caps only; honest clients batch/send far
+  // inserts D1 rows (analytics batch of up to 20, guest search events)
+  // with no account and no durable per-user cap, so the generic write
+  // bucket (120/min) allowed ~2,400 analytics rows/min/IP/isolate.
+  // Burst caps only; honest clients batch/send far
   // below these rates, and cron retention bounds the tables.
   if (m === 'POST' && pathname === '/api/analytics/events') {
     return { scope: 'analytics-write', limit: 30, windowMs: 60_000 };
   }
   if (m === 'POST' && (
-    /^\/api\/ads\/[^/]+\/(impression|click)$/.test(pathname)
-    || pathname === '/api/search/event'
+    pathname === '/api/search/event'
     || pathname === '/api/search/log'
   )) return { scope: 'public-write', limit: 60, windowMs: 60_000 };
-  if (m === 'POST' && pathname === '/api/referral/open') {
-    return { scope: 'referral-open', limit: 30, windowMs: 60_000 };
-  }
   return null;
 }
 

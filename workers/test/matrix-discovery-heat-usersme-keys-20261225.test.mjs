@@ -209,10 +209,11 @@ test('PUT /users/me backend parity keys from real tables', async () => {
   assert.equal(me.name, 'Seller Two');
   assert.equal(me.banned, false);
   assert.equal(me.bio, 'بائع موثوق');
-  assert.equal(me.coins_balance, 300);
-  assert.equal(me.coins_level, 2);
-  assert.equal(me.referral_code, 'SELLER1');
-  assert.equal(me.referred_by, 'FRIEND1');
+  // S06: legacy coin/referral rows exist but are never exposed.
+  for (const k of ['coins_balance', 'coins_level', 'referral_code',
+    'referred_by']) {
+    assert.equal(k in me, false, k);
+  }
   assert.equal(me.resume.file_name, 'cv.pdf');
   assert.equal(me.trust_score, 72);
   assert.equal(me.verified, true);

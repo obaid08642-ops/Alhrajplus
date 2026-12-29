@@ -1,0 +1,27 @@
+appId: com.harajplus.app
+---
+# Guest guides cards: guide-<slug> and price-guide-<path> cards
+# were never referenced by flows 01-136. The screen is public for
+# guests (GuidesScreen has no auth gate). Cards are data-dependent,
+# so asserted optional by id pattern and NEVER tapped: price-guide
+# cards open an external URL, guide cards fetch editorial content.
+# Route: Guides "guides" (App.js linking). Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: shaary://guides
+- extendedWaitUntil:
+    visible:
+      id: "guides-screen"
+    timeout: 60000
+- assertVisible:
+    id: "guide-.+"
+    optional: true
+- scroll
+- assertVisible:
+    id: "price-guide-.+"
+    optional: true
+- takeScreenshot: guest-guides-cards-138

@@ -68,6 +68,12 @@ def render_index_html(text, env):
                   rf"\g<1>{site}", text)
     text = re.sub(r'("publisher": \{ "@id": ")https://[^"/]+',
                   rf"\g<1>{site}", text)
+    # Apex-derived service subdomains in resource hints
+    # (api./media. preconnect + dns-prefetch) move with the apex;
+    # leaving them pinned the old domain in every synced page.
+    text = re.sub(r'(rel="(?:preconnect|dns-prefetch)" '
+                  r'href="https://(?:api|media)\.)[^"/]+',
+                  rf"\g<1>{cfg.apex_host(env)}", text)
     text = re.sub(r"Domain/name undecided \(S0\): [^ ]+ kept as placeholder\.",
                   f"Origin synced from SITE_URL by tools/sync_site_domain.py ({site}).",
                   text)

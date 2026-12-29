@@ -23,9 +23,6 @@ appId: com.harajplus.app
     id: "auth-header-home-btn"
 - assertVisible:
     id: "auth-header-lang-btn"
-- assertVisible:
-    id: "register-referral-input"
-    optional: true
 - takeScreenshot: guest-register-header-129
 - tapOn:
     id: "auth-header-home-btn"

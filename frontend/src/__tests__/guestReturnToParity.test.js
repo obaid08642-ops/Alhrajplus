@@ -13,7 +13,6 @@ describe("guest login keeps returnTo", () => {
   const cases = [
     ["../pages/AdjacentPage.js", 'encodeURIComponent("/adjacent")'],
     ["../pages/MyReportsPage.js", 'encodeURIComponent("/my-reports")'],
-    ["../pages/WalletPage.js", 'encodeURIComponent("/wallet")'],
     ["../pages/ProfilePage.js", 'encodeURIComponent("/profile")'],
     ["../pages/NotificationsPage.js", 'encodeURIComponent("/notifications")'],
   ];

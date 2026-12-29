@@ -1,5 +1,5 @@
 // Phase 2 remainder group C pure logic: seller auto-reply / bulk import /
-// showcase / scheduled renew / analytics series, response-time and
+// scheduled renew / analytics series, response-time and
 // price-badge statistics, deterministic AI-input validation, meta
 // catalogs + taxonomy legacy map + lifecycle, location views, search
 // helpers, real-estate unit grouping and car-report shaping.
@@ -17,9 +17,6 @@ export const AUTO_REPLY_MAX = 500;
 export const BULK_MAX_ROWS = 200;
 export const BULK_MAX_TEXT = 2_000_000;
 export const MAX_SEARCH_LOCATIONS = 10;
-export const SHOWCASE_MAX_LISTINGS = 10;
-export const SHOWCASE_DAYS = 7;
-export const SHOWCASE_COIN_COST = 150;
 export const LOCATE_MAX_KM = 150;
 
 
@@ -459,33 +456,7 @@ export function parseMultiLocations(raw) {
   } catch { return { error: 'locations_invalid' }; }
 }
 
-// --- Showcase / scheduled renew -----------------------------------------
-export function validateShowcase(body) {
-  try {
-    if (!isPlainObject(body)) return { error: 'body_invalid' };
-    if (!Array.isArray(body.listing_ids)) return { error: 'listing_ids_invalid' };
-    if (body.listing_ids.length > 100) return { error: 'too_many_listings' };
-    const ids = [];
-    const seen = new Set();
-    for (const raw of body.listing_ids) {
-      if (typeof raw !== 'string' || raw.trim() === '' || raw.length > 128 ||
-          HAS_INVISIBLE.test(raw.trim())) {
-        return { error: 'listing_ids_invalid' };
-      }
-      const id = raw.trim();
-      if (!seen.has(id)) { seen.add(id); ids.push(id); }
-    }
-    if (!ids.length) return { error: 'listing_ids_required' };
-    if (ids.length > SHOWCASE_MAX_LISTINGS) return { error: 'too_many_listings' };
-    const key = typeof body.idempotency_key === 'string'
-      ? body.idempotency_key.trim() : '';
-    if (key.length < 8 || key.length > 160 || HAS_INVISIBLE.test(key)) {
-      return { error: 'idempotency_key_invalid' };
-    }
-    return { value: { listingIds: ids, idempotencyKey: key } };
-  } catch { return { error: 'body_invalid' }; }
-}
-
+// --- Scheduled renew (free for everyone, S06) ---------------------------
 export function validateSchedule(runAt, nowMs = Date.now()) {
   if (typeof runAt !== 'string' || runAt.trim() === '' || runAt.length > 64 ||
       !Number.isFinite(nowMs)) {
@@ -1263,7 +1234,7 @@ export function lifecycleBody(country) {
     },
     default_lifetime_days: 45,
     reminder_days: 3,
-    renew_coins: 0,
+    renew_free: true,
     masked_numbers: {
       available: false, enabled: false, provider_configured: false,
       countries: [],

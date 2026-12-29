@@ -23,7 +23,7 @@ const SECTIONS = ["listing", "category", "city", "seller", "company", "model", "
 // forms are claimed only where the web canonical has them (deals).
 const EXACT_SECTIONS = [
   "deals", "auctions", "reels", "guides", "search", "map", "compare",
-  "trust", "trust-transparency", "terms", "privacy", "refunds", "about",
+  "trust", "trust-transparency", "terms", "privacy", "about",
   "contact", "safety", "verify-email",
 ];
 const COUNTRY_EXACT_SECTIONS = ["deals"];

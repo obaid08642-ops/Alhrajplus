@@ -123,14 +123,15 @@ def test_rank_fastest_measured_first_unknown_last():
     assert [i["id"] for i in out] == ["b", "a", "d", "c"]
 
 
-def test_rank_boosted_tier_first_and_bad_medians():
+# S06: legacy boost markers never affect ordering.
+def test_rank_boosted_marker_ignored_and_bad_medians():
     items = [
         {"id": "a", "user_id": "fast", "created_at": "2026-12-24T09:00"},
         {"id": "b", "user_id": "slow", "is_boosted": True,
          "created_at": "2026-12-24T08:00"},
     ]
     out = rr.rank_listings(items, {"fast": (10, 9), "slow": (900, 9)})
-    assert [i["id"] for i in out] == ["b", "a"]
+    assert [i["id"] for i in out] == ["a", "b"]
     assert rr.clean_median(float("nan"), 9) is None
     assert rr.clean_median(10, 2) is None
     assert rr.clean_median(True, 9) is None

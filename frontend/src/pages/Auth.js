@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { trackEvent as rawTrackEvent } from "@/lib/analytics";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Eye, EyeOff, Mail, Lock, User, Phone, Globe, MapPin, ArrowLeft, Gift, TriangleAlert } from "lucide-react";
+import { Eye, EyeOff, Mail, Lock, User, Phone, Globe, MapPin, ArrowLeft, TriangleAlert } from "lucide-react";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
@@ -23,8 +23,6 @@ function safeUrl(v) { try { const x = safeStr(v, 2048).trim(); if (!x || /[\s\\]
 function safeApiBase(v) { try { const x = safeStr(v, 2048).trim(); if (!x || /[\s\\]/.test(x)) return ""; const u = new URL(x); if ((u.protocol !== "https:" && u.protocol !== "http:") || !u.hostname || u.username || u.password || u.search || u.hash) return ""; return (u.origin + u.pathname).replace(/\/+$/, ""); } catch (_) { return ""; } }
 function safeEmail(v) { const x = safeStr(v, 254).trim(); return x.length <= 254 && /^[^\s@\u0000-\u001f]+@[^\s@\u0000-\u001f]+\.[^\s@\u0000-\u001f]+$/.test(x) ? x : ""; }
 function safeCode(v) { return safeStr(v, 128).replace(/[^A-Za-z0-9-]/g, "").slice(0, 64); }
-function safeRef(v) { const x = safeStr(v, 64).trim().toUpperCase(); return /^[A-Z0-9_-]{1,32}$/.test(x) ? x : ""; }
-function safeRefInput(v) { return safeStr(v, 64).toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 32); }
 function safeToken(v) { const x = typeof v === "string" ? v : ""; return /^[A-Za-z0-9._~-]{1,512}$/.test(x) ? x : ""; }
 function clampPhoneLen(v) { try { if (typeof v === "boolean" || v == null || typeof v === "object") return 9; const n = typeof v === "string" ? (/^\d{1,3}$/.test(v.trim()) ? Number(v.trim()) : NaN) : Number(v); return Number.isFinite(n) ? Math.max(6, Math.min(15, Math.floor(n))) : 9; } catch (_) { return 9; } }
 const LANGS = ["auto", "ar", "en", "ur", "hi", "bn", "fr"];
@@ -43,7 +41,7 @@ function resolvePendingAction(pending, user) { try { const r = rawResolvePending
 function markOAuthPending(provider) { try { if (hasOwn(OAUTH_PATHS, provider)) rawMarkOAuthPending(provider); } catch (_) {} }
 function storeOAuthBinder(provider, state, binder) { try { const st = safeStr(state, 512), bd = safeStr(binder, 512); if (hasOwn(OAUTH_PATHS, provider) && st && bd && !/[\s\\]/.test(st) && !/[\s\\]/.test(bd)) rawStoreOAuthBinder(provider, st, bd); } catch (_) {} }
 const toast = { error: (m) => { try { const f = get(rawToast, "error"); if (typeof f === "function") f.call(rawToast, safeStr(m, 500)); } catch (_) {} } };
-const API_PATHS = ["/auth/providers", "/auth/google/start", "/auth/apple/start", "/auth/x/start", "/auth/snapchat/start", "/auth/forgot-password", "/auth/reset-password", "/meta/countries", "/referral/open"];
+const API_PATHS = ["/auth/providers", "/auth/google/start", "/auth/apple/start", "/auth/x/start", "/auth/snapchat/start", "/auth/forgot-password", "/auth/reset-password", "/meta/countries"];
 async function apiCall(method, path, body) { if (!API_PATHS.includes(path)) throw new Error(""); const f = get(rawApi, method); if (typeof f !== "function") throw new Error(""); const res = method === "get" ? await f.call(rawApi, path) : await f.call(rawApi, path, body); return { data: get(res, "data") }; }
 const api = { get: (path) => apiCall("get", path), post: (path, body) => apiCall("post", path, body) };
 function useAuth() { let raw = null; try { raw = rawUseAuth(); } catch (_) { raw = null; } const wrap = (k) => { const f = get(raw, k); return async (...args) => { if (typeof f !== "function") throw new Error(""); return f.apply(raw, args); }; }; const mc = get(raw, "mfaChallenge"); return { login: wrap("login"), register: wrap("register"), requestEmailOtp: wrap("requestEmailOtp"), verifyEmailOtp: wrap("verifyEmailOtp"), loginWithTelegram: wrap("loginWithTelegram"), verifyMfa: wrap("verifyMfa"), clearMfaChallenge: () => { try { const f = get(raw, "clearMfaChallenge"); if (typeof f === "function") f.call(raw); } catch (_) {} }, mfaChallenge: mc === true || isObj(mc) || (typeof mc === "string" && mc.length > 0) ? mc : null }; }
@@ -64,7 +62,7 @@ function useContextCountry() {
     return SUPPORTED_COUNTRIES.includes(code) ? code : "";
 }
 function cleanCountries(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 300)) { try { if (!isObj(it)) continue; const code = safeStr(get(it, "code"), 8).trim().toUpperCase(); if (!/^[A-Z]{2}$/.test(code) || seen.has(code)) continue; seen.add(code); const pc = safeStr(get(it, "phone_code"), 8).trim(); const cities = [], cseen = new Set(); const rawCities = get(it, "cities"); if (Array.isArray(rawCities)) for (const ct of rawCities.slice(0, 500)) { try { const nm = safeStr(isObj(ct) ? get(ct, "name_ar") : ct, 100).trim(); if (nm && !cseen.has(nm)) { cseen.add(nm); cities.push({ name_ar: nm }); } } catch (_) {} } out.push({ code, phone_code: /^\+\d{1,5}$/.test(pc) ? pc : "", phone_length: clampPhoneLen(get(it, "phone_length")), cities, flag: safeStr(get(it, "flag"), 16), name_ar: safeStr(get(it, "name_ar"), 100) }); } catch (_) {} } return out; }
-function cleanFormState(raw) { const f = isObj(raw) ? raw : {}; const cc = safeStr(get(f, "country_code"), 8).trim().toUpperCase(); return { name: safeStr(get(f, "name"), 100), email: safeStr(get(f, "email"), 254), password: typeof get(f, "password") === "string" ? get(f, "password").slice(0, 1024) : "", phone: safeStr(get(f, "phone"), 32).replace(/\D/g, "").slice(0, 15), country_code: /^[A-Z]{2}$/.test(cc) ? cc : "SA", city: safeStr(get(f, "city"), 100), referral_code: safeRefInput(get(f, "referral_code")) }; }
+function cleanFormState(raw) { const f = isObj(raw) ? raw : {}; const cc = safeStr(get(f, "country_code"), 8).trim().toUpperCase(); return { name: safeStr(get(f, "name"), 100), email: safeStr(get(f, "email"), 254), password: typeof get(f, "password") === "string" ? get(f, "password").slice(0, 1024) : "", phone: safeStr(get(f, "phone"), 32).replace(/\D/g, "").slice(0, 15), country_code: /^[A-Z]{2}$/.test(cc) ? cc : "SA", city: safeStr(get(f, "city"), 100) }; }
 function storedIdOk(v, key) { return typeof v === "string" && v.length <= 160 && new RegExp("^" + key + "_[A-Za-z0-9_-]{8,140}$").test(v); }
 function makeStoredId(key) { let value = null; try { value = localStorage.getItem(key); } catch (_) {} if (storedIdOk(value, key)) return value; let suffix = ""; try { const c = typeof crypto !== "undefined" ? crypto : null; const u = c && typeof c.randomUUID === "function" ? c.randomUUID() : ""; if (typeof u === "string" && /^[A-Za-z0-9-]{8,64}$/.test(u)) suffix = u; } catch (_) {} if (!suffix) { try { suffix = Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 14); } catch (_) { suffix = "web_session_id"; } } value = key + "_" + suffix; try { localStorage.setItem(key, value); } catch (_) {} return value; }
 
@@ -468,11 +466,10 @@ export function RegisterPage() {
     const { t, tr } = useI18n();
     const nav = useSafeNavigate();
     const [searchParams] = useSafeSearchParams();
-    const refFromUrl = safeRef(searchParams.get("ref"));
     const returnTo = sanitizeReturnTo(searchParams.get("returnTo")) || "/";
     const contextCountry = useContextCountry();
     const [form, setForm] = useState({
-        name: "", email: "", password: "", phone: "", country_code: contextCountry || "SA", city: "", referral_code: refFromUrl,
+        name: "", email: "", password: "", phone: "", country_code: contextCountry || "SA", city: "",
     });
     const countryTouchedRef = useRef(false);
     // Detection/URL country may resolve after first paint: adopt it as
@@ -505,18 +502,6 @@ export function RegisterPage() {
             .catch(() => { setCountries([]); setErr(tr("تعذر تحميل الدول")); });
     }, [tr]);
 
-    useEffect(() => {
-        const code = safeRef(refFromUrl);
-        if (!code) return;
-        const visitorId = makeStoredId("alhraj_visitor");
-        const sessionId = makeStoredId("alhraj_session");
-        const dedupeKey = "referral_open:" + code + ":" + sessionId;
-        try {
-            if (sessionStorage.getItem(dedupeKey)) return;
-            sessionStorage.setItem(dedupeKey, "1");
-        } catch (_) {}
-        try { const pr = api.post("/referral/open", { code, visitor_id: visitorId, session_id: sessionId, platform: "web" }); if (pr && typeof pr.catch === "function") pr.catch(() => {}); } catch (_) {}
-    }, [refFromUrl]);
 
     const safeCountries = cleanCountries(countries);
     const safeFormBase = cleanFormState(form); const safeForm = (() => { const chosen = safeCountries.find((c) => c.code === safeFormBase.country_code); if (chosen && chosen.cities.length && safeFormBase.city && !chosen.cities.some((ct) => ct.name_ar === safeFormBase.city)) return { ...safeFormBase, city: "" }; return safeFormBase; })();
@@ -556,7 +541,7 @@ export function RegisterPage() {
             const countryCode = (safeCountries.some((c) => c.code === safeForm.country_code) || SUPPORTED_COUNTRIES.includes(safeForm.country_code)) ? safeForm.country_code : (contextCountry || "SA");
             const chosen = safeCountries.find((c) => c.code === countryCode);
             const cityNames = chosen && Array.isArray(chosen.cities) ? chosen.cities.map((ct) => ct.name_ar) : [];
-            const submitForm = { name: safeStr(safeForm.name, 100).trim(), email: safeStr(safeForm.email, 254).trim(), password: pw, phone: safeForm.phone.replace(/\D/g, "").slice(0, 15), country_code: countryCode, city: cityNames.includes(safeStr(safeForm.city, 100).trim()) ? safeStr(safeForm.city, 100).trim() : "", referral_code: safeRef(safeForm.referral_code) };
+            const submitForm = { name: safeStr(safeForm.name, 100).trim(), email: safeStr(safeForm.email, 254).trim(), password: pw, phone: safeForm.phone.replace(/\D/g, "").slice(0, 15), country_code: countryCode, city: cityNames.includes(safeStr(safeForm.city, 100).trim()) ? safeStr(safeForm.city, 100).trim() : "" };
             const signedIn = await register(submitForm);
             nav(postAuthDestination(returnTo, signedIn));
         } catch (e) {
@@ -611,7 +596,6 @@ export function RegisterPage() {
                         </select>
                     </div>
 
-                    <Field icon={Gift} placeholder={tr("كود الإحالة (اختياري)")} value={safeForm.referral_code} onChange={(v) => updForm({ referral_code: safeRefInput(v) })} testid="reg-referral" required={false} />
 
                     <button data-testid="reg-submit" disabled={safeBusy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
                         {safeBusy ? t("loading") : t("register")}

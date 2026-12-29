@@ -7,8 +7,9 @@
 //    naming/ touching another country gets the same 404 as a missing row.
 //  * Every mutation writes audit_log with actor + reason (sensitive actions
 //    require an explicit reason; others record the action as the reason).
-//  * Coins are earned-only: admin grant is audited + idempotent, finance is
-//    coins only, no money fields anywhere. Fraud never auto-bans.
+//  * S06 no-payments: no coin grants, economy/finance dashboards, ads/
+//    banners or referral boards — those routes answer 410 and legacy
+//    balances stay frozen. Fraud never auto-bans.
 //  * KYC flag OFF by default: verification endpoints record the review only;
 //    the badge stays invisible unless env KYC_ENABLED === 'true'.
 //  * Meta routes already owned by earlier groups return null (see
@@ -22,6 +23,7 @@ import { scoreGaps } from './market-gap.mjs';
 import { turnGuardStatus } from './turn.mjs';
 import { monitoringAlertStatus, sendMonitoringTestAlert } from './monitoring-alerts.mjs';
 import { eraseAccount, listPendingErasures } from './account-erasure.mjs';
+import { economyGate, removedEconomyResponse } from './no-payments.ts';
 
 // Already owned: listings-routes (countries, categories), groupc-routes
 // (car-models, car-trims, phone-models, phone-variants, lifecycle,
@@ -180,11 +182,6 @@ async function readBody(request: Request): Promise<Row | null> {
 function str(v: unknown, max = 1000): string | null {
   return typeof v === 'string' && v.trim().length > 0 && v.length <= max &&
     !CTRL_RE.test(v) ? v.trim() : null;
-}
-/** Free text (ad body) may carry newlines/tabs, never other controls. */
-function strText(v: unknown, max = 1000): string | null {
-  return typeof v === 'string' && v.trim().length > 0 && v.length <= max &&
-    !CTRL_RE.test(v.replace(/[\n\t]/g, '')) ? v.trim() : null;
 }
 function intIn(v: unknown, min: number, max: number): number | null {
   return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null;
@@ -394,9 +391,11 @@ async function putControl(ctx: Ctx, key: string, value: unknown): Promise<void> 
 }
 
 const DEFAULT_FLAGS: Record<string, boolean> = {
-  kyc: false, auctions: true, chat: true, coins: true, referrals: true,
-  meetup_stakes: true, ai_assist: true, ads: true,
+  kyc: false, auctions: true, chat: true, coins: false, referrals: false,
+  meetup_stakes: false, ai_assist: true, ads: false,
 };
+// S06: economy flags can never be turned back on by a stored control.
+const REMOVED_FLAGS = ['coins', 'referrals', 'meetup_stakes', 'ads'] as const;
 async function featureFlags(env: Env, db: D1Database, country: string): Promise<Record<string, boolean>> {
   const stored = await getControl(db, country, 'feature_flags');
   const flags = { ...DEFAULT_FLAGS };
@@ -407,6 +406,7 @@ async function featureFlags(env: Env, db: D1Database, country: string): Promise<
   }
   // KYC can only be turned on by the env flag, never by a stored control.
   flags.kyc = envFlag(env, 'KYC_ENABLED');
+  for (const k of REMOVED_FLAGS) flags[k] = false;
   return flags;
 }
 
@@ -422,7 +422,8 @@ async function featureFlags(env: Env, db: D1Database, country: string): Promise<
 const CLIENT_CONTRACT_VERSION = '2026.08.19.1';
 const ROLLOUT_FLAG_DEFAULTS: Record<string, boolean> = {
   image_search: true, voice_search: true, pwa_install: true,
-  premium_navigation: true,
+  // S06: no premium tier exists; navigation is the same free nav for all.
+  premium_navigation: false,
   // KYC identity-document badge: OFF pending owner legal sign-off.
   kyc_identity_verification: false,
 };
@@ -450,6 +451,7 @@ function rolloutFlags(env: Env, stored: unknown): Record<string, boolean> {
     const fromEnv = flagBool(envText(env, `FEATURE_FLAG_${name.toUpperCase()}`));
     if (fromEnv !== null) flags[name] = fromEnv;
   }
+  flags.premium_navigation = false; // S06: no premium tier, ever
   return flags;
 }
 function flagEnvOverrides(env: Env): string[] {
@@ -552,20 +554,19 @@ function healthParity(env: Env, checks: Row): Row {
 // Read-only aggregates
 // ---------------------------------------------------------------------------
 async function countryCounts(db: D1Database, country: string, now: number): Promise<Row> {
-  const [users, listings, active, pending, reportsOpen, coinsOut, questionsPending] =
+  const [users, listings, active, pending, reportsOpen, questionsPending] =
     await Promise.all([
       count(db, 'SELECT COUNT(*) n FROM users WHERE country_code = ? AND deleted_at IS NULL', country),
       count(db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL', country),
       count(db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL", country),
       count(db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'pending_review' AND deleted_at IS NULL", country),
       count(db, "SELECT COUNT(*) n FROM reports WHERE country_code = ? AND status IN ('open','reviewing')", country),
-      count(db, 'SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE country_code = ?', country),
       count(db, "SELECT COUNT(*) n FROM listing_questions WHERE country_code = ? AND moderation_state = 'pending'", country),
     ]);
   void now;
   return {
     country, users, listings, listings_active: active, listings_pending: pending,
-    reports_open: reportsOpen, coins_outstanding: coinsOut,
+    reports_open: reportsOpen,
     questions_pending: questionsPending,
   };
 }
@@ -586,14 +587,12 @@ async function overview(ctx: Ctx): Promise<Response> {
   const now = Date.now();
   const base = await countryCounts(ctx.db, ctx.country, now);
   const [newUsers24h, messages24h, openReports, totalViews, totalClicks,
-    coinsIssued7d, coinsSpent7d, indexCount, tableCount] = await Promise.all([
+    indexCount, tableCount] = await Promise.all([
     count(ctx.db, 'SELECT COUNT(*) n FROM users WHERE country_code = ? AND created_at > ?', ctx.country, now - DAY),
     count(ctx.db, 'SELECT COUNT(*) n FROM messages WHERE country_code = ? AND created_at > ?', ctx.country, now - DAY),
     count(ctx.db, "SELECT COUNT(*) n FROM reports WHERE country_code = ? AND status = 'open'", ctx.country),
     count(ctx.db, 'SELECT COALESCE(SUM(view_count),0) n FROM listings WHERE country_code = ? AND deleted_at IS NULL', ctx.country),
     count(ctx.db, 'SELECT COALESCE(SUM(click_count),0) n FROM listings WHERE country_code = ? AND deleted_at IS NULL', ctx.country),
-    count(ctx.db, 'SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE country_code = ? AND delta > 0 AND created_at >= ?', ctx.country, now - 7 * DAY),
-    count(ctx.db, 'SELECT COALESCE(SUM(-delta),0) n FROM coins_ledger WHERE country_code = ? AND delta < 0 AND created_at >= ?', ctx.country, now - 7 * DAY),
     count(ctx.db, "SELECT COUNT(*) n FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%'"),
     count(ctx.db, "SELECT COUNT(*) n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"),
   ]);
@@ -645,7 +644,6 @@ async function overview(ctx: Ctx): Promise<Response> {
       pending_moderation: base.listings_pending,
       open_reports: openReports, messages_24h: messages24h,
       total_views: totalViews, total_clicks: totalClicks,
-      coins_issued_7d: coinsIssued7d, coins_spent_7d: coinsSpent7d,
     },
     daily_7d: daily7d,
     top_categories: safeRows(topCats).filter((r) =>
@@ -913,41 +911,6 @@ async function analytics(ctx: Ctx, url: URL, kind: string): Promise<Response> {
   });
 }
 
-async function financeSummary(ctx: Ctx): Promise<Response> {
-  // Coins only — there is no money wallet, top-up or payment path to report.
-  const { results: byReason } = await ctx.db.prepare(
-    'SELECT reason, COUNT(*) entries, SUM(delta) net, ' +
-    'SUM(CASE WHEN delta > 0 THEN delta ELSE 0 END) issued, ' +
-    'SUM(CASE WHEN delta < 0 THEN -delta ELSE 0 END) spent ' +
-    'FROM coins_ledger WHERE country_code = ? GROUP BY reason ORDER BY entries DESC LIMIT 30',
-  ).bind(ctx.country).all<Row>();
-  const outstanding = await count(ctx.db,
-    'SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE country_code = ?', ctx.country);
-  const holders = await count(ctx.db,
-    'SELECT COUNT(*) n FROM (SELECT user_id FROM coins_ledger WHERE country_code = ? GROUP BY user_id HAVING SUM(delta) > 0)',
-    ctx.country);
-  // Backend admin_finance_summary parity (server.py 30665): the
-  // platform holds no deal money and charges no commission, so
-  // total_commission/total_wallets/pending_withdrawals/money_holding
-  // are the backend's structural 0/0/0/false, never measured-looking.
-  // Listings are free and coins earned-only in Workers (no paid flag
-  // exists in the D1 schema), so paid_listings_total/this_month_count
-  // are structural 0 too. total_listings is the real country count
-  // (backend platform-wide; soft-deleted rows excluded, as native).
-  // Native currency stays 'coins' (backend 'SAR' not echoed: there is
-  // no money currency to report).
-  const totalListings = await count(ctx.db,
-    'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL',
-    ctx.country);
-  return jsonNoStore({
-    country: ctx.country, currency: 'coins', money: null,
-    coins_outstanding: outstanding, coin_holders: holders, by_reason: safeRows(byReason),
-    total_commission: 0, this_month_count: 0, paid_listings_total: 0,
-    total_wallets: 0, pending_withdrawals: 0,
-    total_listings: totalListings, money_holding: false,
-  });
-}
-
 async function liveInfra(ctx: Ctx, env: Env): Promise<Response> {
   const present = (v: unknown): boolean => v !== undefined && v !== null && v !== '';
   const countryDbs: Record<string, boolean> = {};
@@ -1080,7 +1043,7 @@ async function monitoring(ctx: Ctx, env: Env, run: boolean): Promise<Response> {
 }
 
 // ---------------------------------------------------------------------------
-// Config: controls / feature flags / theme / AI / economy / referrals
+// Config: controls / feature flags / theme / AI (economy removed, S06)
 // ---------------------------------------------------------------------------
 // Backend get/update_ai_config parity (server.py 26083/26099): the flat
 // 9-key view over the stored ai_config control. Defaults are the
@@ -1179,6 +1142,9 @@ function aiConfigView(env: Env, stored: unknown): Row {
 }
 
 async function configGet(ctx: Ctx, env: Env, key: string): Promise<Response> {
+  if (key === 'economy_config' || key === 'referrals_config') {
+    return removedEconomyResponse();
+  }
   if (key === 'ai_config') {
     const stored = await getControl(ctx.db, ctx.country, key);
     const view = aiConfigView(env, stored);
@@ -1204,10 +1170,10 @@ async function configGet(ctx: Ctx, env: Env, key: string): Promise<Response> {
 async function configPut(
   ctx: Ctx, env: Env, key: string, body: Row, action: string,
 ): Promise<Response> {
+  if (key === 'economy_config' || key === 'referrals_config') {
+    return removedEconomyResponse();
+  }
   let value: unknown = body.value ?? body.config ?? body;
-  // Economy rows are written only after every value (incl. total size)
-  // validates, so malformed input never partially applies.
-  let economyWrites: [string, unknown][] = [];
   if (key === 'feature_flags') {
     const raw: unknown = body.feature_flags ?? body.flags ?? body.value ?? body;
     if (!isPlainObj(raw)) return bad('feature_flags_invalid');
@@ -1218,6 +1184,7 @@ async function configPut(
       flags[k] = v;
     }
     if (Object.keys(flags).length > 64) return bad('feature_flags_invalid');
+    for (const k of REMOVED_FLAGS) flags[k] = false;
     value = flags;
   } else if (key === 'ai_config') {
     const raw: unknown = body.config ?? body.value ?? body;
@@ -1280,101 +1247,6 @@ async function configPut(
       }
     }
     value = next;
-  } else if (key === 'economy_config' || key === 'referrals_config') {
-    // Written to the 0018 economy_config table the coins routes read, with
-    // the same key whitelist + ranges. Earned-only: no money knobs exist.
-    const ranges: Record<string, [number, number]> = {
-      welcome_coins: [0, 10000], publish_coins: [0, 1000],
-      referral_coins: [0, 10000], referral_invitee_coins: [0, 10000],
-      referral_qualify_days: [0, 365], monthly_earn_cap: [1, 1000000],
-      coins_expiry_days: [1, 3650],
-      // Rest of ECONOMY_PUBLIC_KEYS (backend/coins_economy.py
-      // _INT_BOUNDS): without these the public config keys above could
-      // never be tuned per country and stayed frozen at code defaults.
-      share_open_coins: [0, 10000], concurrent_featured_limit: [1, 50],
-      inventory_cap_pct: [1, 100], scarcity_threshold_pct: [0, 100],
-      scarcity_markup_pct: [0, 500], coins_expiry_warning_days: [0, 90],
-      publish_daily_cap: [0, 100000], publish_hold_hours: [0, 24 * 30],
-      publish_clawback_days: [0, 90], referral_monthly_cap: [0, 1000000],
-      share_daily_cap: [0, 10000], publish_network_daily_cap: [0, 1000000],
-      share_network_daily_cap: [0, 1000000],
-      share_visitor_daily_cap: [0, 10000],
-      referral_network_monthly_cap: [0, 1000000],
-      welcome_network_daily_cap: [0, 1000000],
-    };
-    const boolKeys = ['referral_enabled', 'share_rewards_enabled'];
-    // [keyMin, keyMax, valueMin, valueMax], as in phase5-coins.ts.
-    const dictRanges: Record<string, [number, number, number, number]> = {
-      level_concurrent_limits: [1, 10, 1, 50],
-      level_discounts: [1, 10, 0, 90],
-      publish_milestones: [1, 1000000, 0, 1000000],
-      referral_milestones: [1, 1000000, 0, 1000000],
-    };
-    const raw: unknown = body.config ?? body.value ?? body;
-    if (!isPlainObj(raw)) return bad('config_invalid');
-    const clean: Row = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (['reason', 'country', 'country_code', 'cc'].includes(k)) continue;
-      if (/(price|money|purchase|topup|payment|wallet)/.test(k)) {
-        return bad('config_money_forbidden', { key: k });
-      }
-      if (k === 'boost_products') {
-        // Same shape the coins routes accept; extra/money fields reject.
-        if (!Array.isArray(v) || v.length < 1 || v.length > 20) return bad('config_invalid');
-        const seen = new Set<string>();
-        const products: Row[] = [];
-        for (const item of v) {
-          if (!isPlainObj(item) ||
-              Object.keys(item).some((ik) =>
-                !['id', 'kind', 'cost', 'duration_hours', 'strength'].includes(ik)) ||
-              typeof item.id !== 'string' || !/^[a-z0-9_]{2,64}$/.test(item.id) ||
-              seen.has(item.id) ||
-              (item.kind !== 'boost' && item.kind !== 'feature') ||
-              intIn(item.cost, 1, 100000) === null ||
-              intIn(item.duration_hours, 1, 24 * 30) === null ||
-              (item.strength !== undefined && intIn(item.strength, 1, 10) === null)) {
-            return bad('config_invalid');
-          }
-          seen.add(item.id);
-          products.push({ id: item.id, kind: item.kind, cost: item.cost,
-            duration_hours: item.duration_hours,
-            strength: item.strength === undefined ? 1 : item.strength });
-        }
-        clean[k] = products;
-        continue;
-      }
-      if (boolKeys.includes(k)) {
-        if (typeof v !== 'boolean') return bad('config_invalid', { key: k });
-        clean[k] = v;
-        continue;
-      }
-      const dictRange = dictRanges[k];
-      if (dictRange) {
-        if (!isPlainObj(v)) return bad('config_invalid', { key: k });
-        const entries = Object.entries(v);
-        if (entries.length < 1 || entries.length > 64) {
-          return bad('config_invalid', { key: k });
-        }
-        const dict: Row = {};
-        for (const [dk, dv] of entries) {
-          if (!/^(0|[1-9]\d*)$/.test(dk) ||
-              intIn(Number(dk), dictRange[0], dictRange[1]) === null ||
-              intIn(dv, dictRange[2], dictRange[3]) === null) {
-            return bad('config_invalid', { key: k });
-          }
-          dict[String(Number(dk))] = dv;
-        }
-        clean[k] = dict;
-        continue;
-      }
-      const range = ranges[k];
-      if (!range || typeof v !== 'number' || !Number.isInteger(v) ||
-          v < range[0] || v > range[1]) return bad('config_invalid', { key: k });
-      clean[k] = v;
-    }
-    if (Object.keys(clean).length === 0) return bad('config_invalid');
-    value = clean;
-    economyWrites = Object.entries(clean);
   } else if (key === 'theme') {
     const raw: unknown = body.theme ?? body.value ?? body;
     if (!isPlainObj(raw)) return bad('theme_invalid');
@@ -1442,17 +1314,15 @@ async function configPut(
     if (raw.link_url !== undefined && raw.link_url !== null) {
       const link = validUrl(raw.link_url);
       if (link === 'invalid' || link === null) return bad('banner_invalid');
+      // Operational notice only: never an affiliate/payment banner.
+      if (/(affiliate|checkout|payment|wallet|coins?|boost|showcase)/i.test(link)) {
+        return bad('banner_invalid');
+      }
       clean.link_url = link;
     }
     value = clean;
   }
   if (JSON.stringify(value).length > 16_384) return bad('value_too_large');
-  for (const [k, v] of economyWrites) {
-    await ctx.db.prepare(
-      'INSERT INTO economy_config (country_code, key, value_json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?) ' +
-      'ON CONFLICT(country_code, key) DO UPDATE SET value_json = excluded.value_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at',
-    ).bind(ctx.country, k, JSON.stringify(v), ctx.actor.user.id, Date.now()).run();
-  }
   const previousFlags = key === 'feature_flags'
     ? await getControl(ctx.db, ctx.country, key) : null;
   await putControl(ctx, key, value);
@@ -1593,7 +1463,6 @@ async function aiUsage(ctx: Ctx, env: Env, url: URL): Promise<Response> {
 // ---------------------------------------------------------------------------
 // Ads + banned words
 // ---------------------------------------------------------------------------
-const PLACEMENTS = ['home', 'browse', 'listing', 'search', 'banner'];
 function validUrl(v: unknown): string | null | 'invalid' {
   if (v === undefined || v === null) return null;
   const s = str(v, 1000);
@@ -1603,90 +1472,6 @@ function validUrl(v: unknown): string | null | 'invalid' {
     const u = new URL(s);
     return u.protocol === 'https:' || u.protocol === 'http:' ? s : 'invalid';
   } catch { return 'invalid'; }
-}
-
-async function adsRoute(ctx: Ctx, request: Request, url: URL, aid: string | null): Promise<Response> {
-  const method = request.method.toUpperCase();
-  if (method === 'GET' && aid === null) {
-    return listRows(ctx, url,
-      'SELECT id, country_code, title, body, ad_type, image_url, link_url, placement, priority, is_active, starts_at, ends_at, impression_count, click_count, created_at, updated_at ' +
-      'FROM ads WHERE country_code = ? ORDER BY priority DESC, created_at DESC', [ctx.country]);
-  }
-  if (method === 'POST' && aid === null) {
-    const body = await readBody(request);
-    if (!body) return bad('body_invalid');
-    const countryError = bodyCountryError(ctx, url, body);
-    if (countryError) return countryError;
-    const title = str(body.title, 160);
-    const placement = typeof body.placement === 'string' ? body.placement : 'home';
-    const image = validUrl(body.image_url);
-    const link = validUrl(body.link_url);
-    if (!title || !PLACEMENTS.includes(placement) || image === 'invalid' || link === 'invalid' ||
-        (body.is_active !== undefined && typeof body.is_active !== 'boolean') ||
-        (body.body !== undefined && body.body !== null && strText(body.body, 1000) === null)) {
-      return bad('ad_invalid');
-    }
-    const starts = body.starts_at === undefined || body.starts_at === null ? null : intIn(body.starts_at, 0, 4_102_444_800_000);
-    const ends = body.ends_at === undefined || body.ends_at === null ? null : intIn(body.ends_at, 0, 4_102_444_800_000);
-    if ((body.starts_at != null && starts === null) || (body.ends_at != null && ends === null) ||
-        (starts !== null && ends !== null && ends <= starts)) return bad('ad_invalid');
-    const id = crypto.randomUUID();
-    const now = Date.now();
-    await ctx.db.prepare(
-      'INSERT INTO ads (id, country_code, title, body, image_url, link_url, placement, is_active, starts_at, ends_at, created_by, created_at, updated_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).bind(id, ctx.country, title, strText(body.body, 1000) ?? '', image ?? '', link ?? '', placement,
-      body.is_active === false ? 0 : 1, starts, ends, ctx.actor.user.id, now, now).run();
-    await audit(ctx, 'admin.ads.create', 'admin_ad', id, str(body.reason, 500) ?? 'admin.ads.create');
-    return jsonNoStore({ id, country: ctx.country, title, placement }, 201);
-  }
-  if (aid !== null && (method === 'PUT' || method === 'DELETE')) {
-    const existing: unknown = await ctx.db.prepare(
-      'SELECT id FROM ads WHERE id = ? AND country_code = ?',
-    ).bind(aid, ctx.country).first();
-    if (!isPlainObj(existing) || existing.id !== aid) return notFoundRow('ad_not_found');
-    if (method === 'DELETE') {
-      await ctx.db.prepare('DELETE FROM ads WHERE id = ? AND country_code = ?')
-        .bind(aid, ctx.country).run();
-      await audit(ctx, 'admin.ads.delete', 'admin_ad', aid, str(url.searchParams.get('reason'), 500) ?? 'admin.ads.delete');
-      return jsonNoStore({ id: aid, deleted: true });
-    }
-    const body = await readBody(request);
-    if (!body) return bad('body_invalid');
-    const countryError = bodyCountryError(ctx, url, body);
-    if (countryError) return countryError;
-    const sets: string[] = [];
-    const binds: unknown[] = [];
-    if (body.title !== undefined) {
-      const t = str(body.title, 160); if (!t) return bad('ad_invalid');
-      sets.push('title = ?'); binds.push(t);
-    }
-    if (body.body !== undefined) {
-      if (body.body !== null && strText(body.body, 1000) === null) return bad('ad_invalid');
-      sets.push('body = ?'); binds.push(strText(body.body, 1000) ?? '');
-    }
-    if (body.placement !== undefined) {
-      if (typeof body.placement !== 'string' || !PLACEMENTS.includes(body.placement)) return bad('ad_invalid');
-      sets.push('placement = ?'); binds.push(body.placement);
-    }
-    if (body.is_active !== undefined) {
-      if (typeof body.is_active !== 'boolean') return bad('ad_invalid');
-      sets.push('is_active = ?'); binds.push(body.is_active ? 1 : 0);
-    }
-    for (const k of ['image_url', 'link_url'] as const) {
-      if (body[k] !== undefined) {
-        const v = validUrl(body[k]); if (v === 'invalid') return bad('ad_invalid');
-        sets.push(`${k} = ?`); binds.push(v ?? '');
-      }
-    }
-    if (sets.length === 0) return bad('ad_invalid');
-    sets.push('updated_at = ?'); binds.push(Date.now(), aid, ctx.country);
-    await ctx.db.prepare(`UPDATE ads SET ${sets.join(', ')} WHERE id = ? AND country_code = ?`)
-      .bind(...binds).run();
-    await audit(ctx, 'admin.ads.update', 'admin_ad', aid, str(body.reason, 500) ?? 'admin.ads.update');
-    return jsonNoStore({ id: aid, updated: true });
-  }
-  return methodNotAllowed(aid === null ? ['GET', 'POST'] : ['PUT', 'DELETE']);
 }
 
 async function bannedWordsRoute(ctx: Ctx, request: Request, url: URL, wordPath: string | null): Promise<Response> {
@@ -1732,86 +1517,6 @@ async function bannedWordsRoute(ctx: Ctx, request: Request, url: URL, wordPath: 
   return methodNotAllowed(['GET', 'POST', 'DELETE']);
 }
 
-// ---------------------------------------------------------------------------
-// Coins grant (earned-economy admin grant: audited + idempotent)
-// ---------------------------------------------------------------------------
-async function coinsGrant(ctx: Ctx, request: Request, url: URL): Promise<Response> {
-  const body = await readBody(request);
-  if (!body) return bad('body_invalid');
-  const countryError = bodyCountryError(ctx, url, body);
-  if (countryError) return countryError;
-  const userId = cleanId(body.user_id ?? body.target_id);
-  const amount = intIn(body.amount, 1, 100_000);
-  const reason = str(body.reason, 500);
-  const rawIdem = body.idempotency_key !== undefined
-    ? body.idempotency_key : request.headers.get('idempotency-key');
-  const idem = typeof rawIdem === 'string' && rawIdem.length >= 1 &&
-    rawIdem.length <= 200 && !INVISIBLE_RE.test(rawIdem) ? rawIdem : null;
-  if (!userId || amount === null) return bad('grant_invalid');
-  if (!reason) return bad('reason_required');
-  if (!idem) return bad('idempotency_key_required');
-  const target: unknown = await ctx.db.prepare(
-    'SELECT id, country_code, status, deleted_at FROM users WHERE id = ?',
-  ).bind(userId).first();
-  if (!isPlainObj(target) || target.id !== userId ||
-      target.country_code !== ctx.country || target.deleted_at !== null) {
-    return notFoundRow('user_not_found');
-  }
-  const ledgerSane = (row: unknown): row is Row =>
-    isPlainObj(row) && cleanId(row.id) !== null && row.user_id === userId &&
-    row.delta === amount &&
-    (typeof row.balance_after === 'number' ||
-      typeof row.balance_after === 'bigint') &&
-    Number.isSafeInteger(Number(row.balance_after)) &&
-    typeof row.created_at === 'number' && Number.isFinite(row.created_at);
-  const ledgerView = (row: Row): Row => ({
-    id: row.id, user_id: row.user_id, delta: row.delta,
-    balance_after: Number(row.balance_after), created_at: row.created_at,
-  });
-  const existing: unknown = await ctx.db.prepare(
-    'SELECT id, user_id, delta, balance_after, created_at FROM coins_ledger WHERE idempotency_key = ?',
-  ).bind(`admin_grant:${idem}`).first();
-  if (existing !== null && existing !== undefined) {
-    if (!isPlainObj(existing) || existing.user_id !== userId ||
-        existing.delta !== amount) {
-      return errorJson(409, 'idempotency_conflict', 'idempotency_conflict');
-    }
-    if (!ledgerSane(existing)) return internalError();
-    return jsonNoStore({ ...ledgerView(existing), idempotent_replay: true });
-  }
-  const id = crypto.randomUUID();
-  const now = Date.now();
-  // Atomic balance chain: balance_after computed inside the INSERT so a
-  // concurrent grant cannot fork the ledger.
-  const res = await ctx.db.prepare(
-    'INSERT INTO coins_ledger (id, user_id, country_code, delta, balance_after, reason, ref_type, ref_id, idempotency_key, created_at) ' +
-    'SELECT ?, ?, ?, ?, COALESCE((SELECT SUM(delta) FROM coins_ledger WHERE user_id = ? AND country_code = ?), 0) + ?, ' +
-    "'admin_grant', 'admin', ?, ?, ? " +
-    'WHERE NOT EXISTS (SELECT 1 FROM coins_ledger WHERE idempotency_key = ?)',
-  ).bind(id, userId, ctx.country, amount, userId, ctx.country, amount, ctx.actor.user.id,
-    `admin_grant:${idem}`, now, `admin_grant:${idem}`).run();
-  if (changesOf(res) === 0) {
-    const replay: unknown = await ctx.db.prepare(
-      'SELECT id, user_id, delta, balance_after, created_at FROM coins_ledger WHERE idempotency_key = ?',
-    ).bind(`admin_grant:${idem}`).first();
-    if (!ledgerSane(replay)) return internalError();
-    return jsonNoStore({ ...ledgerView(replay), idempotent_replay: true });
-  }
-  const row: unknown = await ctx.db.prepare(
-    'SELECT id, user_id, delta, balance_after, created_at FROM coins_ledger WHERE id = ?',
-  ).bind(id).first();
-  if (!ledgerSane(row) || row.id !== id) return internalError();
-  await audit(ctx, 'admin.coins.grant', 'user', userId, reason, { amount, ledger_id: id });
-  await notifyDecision(ctx, {
-    userId, kind: 'coins_granted', params: { amount },
-    deepLink: '/profile', dedupeKey: `coins_grant:${id}`,
-  });
-  return jsonNoStore({ ...ledgerView(row), idempotent_replay: false }, 201);
-}
-
-// ---------------------------------------------------------------------------
-// Users / team / verification
-// ---------------------------------------------------------------------------
 function maskEmail(email: unknown): string | null {
   if (typeof email !== 'string' || email.length > 254 ||
       CTRL_RE.test(email) || email.includes(' ')) return null;
@@ -1879,14 +1584,13 @@ async function loadScopedUser(ctx: Ctx, uid: string): Promise<Row | null> {
 async function userGet(ctx: Ctx, uid: string): Promise<Response> {
   const user = await loadScopedUser(ctx, uid);
   if (!user) return notFoundRow('user_not_found');
-  const [listings, reportsAgainst, coinBalance] = await Promise.all([
+  const [listings, reportsAgainst] = await Promise.all([
     count(ctx.db, 'SELECT COUNT(*) n FROM listings WHERE seller_id = ? AND country_code = ? AND deleted_at IS NULL', uid, ctx.country),
     count(ctx.db, "SELECT COUNT(*) n FROM reports WHERE target_type = 'user' AND target_id = ? AND country_code = ?", uid, ctx.country),
-    count(ctx.db, 'SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE user_id = ? AND country_code = ?', uid, ctx.country),
   ]);
   const { deleted_at: _d, ...pub } = user;
   void _d;
-  return jsonNoStore({ ...pub, listings, reports_against: reportsAgainst, coin_balance: coinBalance });
+  return jsonNoStore({ ...pub, listings, reports_against: reportsAgainst });
 }
 
 async function userBan(ctx: Ctx, request: Request, url: URL, uid: string, ban: boolean): Promise<Response> {
@@ -2105,7 +1809,7 @@ async function teamRoute(ctx: Ctx, request: Request, url: URL, uid: string | nul
 // ---------------------------------------------------------------------------
 const LISTING_ADMIN_COLS =
   'id, slug, country_code, seller_id, category_id, city_id, title, price_minor, currency_code, ' +
-  'status, view_count, favorite_count, comment_count, click_count, boosted_until, is_demo, ' +
+  'status, view_count, favorite_count, comment_count, click_count, is_demo, ' +
   'published_at, expires_at, created_at, updated_at, version';
 
 // Backend admin_listings flag law (server.py): flagged=true
@@ -2286,9 +1990,8 @@ async function listingLifecycle(ctx: Ctx, url: URL): Promise<Response> {
   const { results: byStatus } = await ctx.db.prepare(
     'SELECT status, COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL GROUP BY status ORDER BY n DESC',
   ).bind(ctx.country).all<Row>();
-  const [expiring24h, boosted, demo] = await Promise.all([
+  const [expiring24h, demo] = await Promise.all([
     count(ctx.db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'active' AND expires_at IS NOT NULL AND expires_at > ? AND expires_at <= ?", ctx.country, now, now + DAY),
-    count(ctx.db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND boosted_until IS NOT NULL AND boosted_until > ?', ctx.country, now),
     count(ctx.db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND is_demo = 1 AND deleted_at IS NULL', ctx.country),
   ]);
   // Backend admin_listing_lifecycle parity (server.py 29409):
@@ -2531,7 +2234,7 @@ async function listingLifecycle(ctx: Ctx, url: URL): Promise<Response> {
     }));
   return jsonNoStore({
     country: ctx.country, by_status: safeRows(byStatus), expiring_24h: expiring24h,
-    boosted_active: boosted, demo_listings: demo,
+    demo_listings: demo,
     items, total, age_days: ageDays, status,
     country_code: ctx.country, limit, skip,
   });
@@ -2553,7 +2256,6 @@ async function loadScopedListing(ctx: Ctx, lid: string): Promise<Row | null> {
         'hidden', 'rejected', 'deleted'].includes(String(row.status)) ||
       !optFinite(row.view_count) || !optFinite(row.favorite_count) ||
       !optFinite(row.comment_count) || !optFinite(row.click_count) ||
-      !optFinite(row.boosted_until) ||
       !(row.is_demo === 0 || row.is_demo === 1 || row.is_demo === null ||
         row.is_demo === undefined) ||
       !optFinite(row.published_at) || !optFinite(row.expires_at) ||
@@ -3294,7 +2996,7 @@ async function reportsRoute(ctx: Ctx, request: Request, url: URL, sub: string | 
 }
 
 // ---------------------------------------------------------------------------
-// Fraud / appeals / trace / disputes / referrals
+// Fraud / appeals / trace / disputes
 // ---------------------------------------------------------------------------
 async function fraudAlerts(ctx: Ctx, url: URL): Promise<Response> {
   const page = paging(url);
@@ -3427,7 +3129,7 @@ async function fraudTrace(ctx: Ctx, url: URL, uid: string): Promise<Response> {
   const user = await loadScopedUser(ctx, uid);
   if (!user) return notFoundRow('user_not_found');
   // Metadata only: no email/phone, no message bodies, no bulk export.
-  const [listings, reportsBy, reportsAgainst, blocksBy, blocksAgainst, sessions, coinBalance, alerts] =
+  const [listings, reportsBy, reportsAgainst, blocksBy, blocksAgainst, sessions, alerts] =
     await Promise.all([
       count(ctx.db, 'SELECT COUNT(*) n FROM listings WHERE seller_id = ? AND country_code = ?', uid, ctx.country),
       count(ctx.db, 'SELECT COUNT(*) n FROM reports WHERE reporter_id = ? AND country_code = ?', uid, ctx.country),
@@ -3435,7 +3137,6 @@ async function fraudTrace(ctx: Ctx, url: URL, uid: string): Promise<Response> {
       count(ctx.db, 'SELECT COUNT(*) n FROM blocks WHERE blocker_id = ? AND country_code = ?', uid, ctx.country),
       count(ctx.db, 'SELECT COUNT(*) n FROM blocks WHERE blocked_id = ? AND country_code = ?', uid, ctx.country),
       count(ctx.db, 'SELECT COUNT(*) n FROM sessions WHERE user_id = ? AND revoked_at IS NULL', uid),
-      count(ctx.db, 'SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE user_id = ? AND country_code = ?', uid, ctx.country),
       count(ctx.db, 'SELECT COUNT(*) n FROM fraud_alerts WHERE user_id = ? AND country_code = ?', uid, ctx.country),
     ]);
   const { results: recentAudit } = await ctx.db.prepare(
@@ -3447,48 +3148,27 @@ async function fraudTrace(ctx: Ctx, url: URL, uid: string): Promise<Response> {
     created_at: user.created_at, last_seen_at: user.last_seen_at,
     listings, reports_by: reportsBy, reports_against: reportsAgainst,
     blocks_by: blocksBy, blocks_against: blocksAgainst,
-    active_sessions: sessions, coin_balance: coinBalance, fraud_alerts: alerts,
+    active_sessions: sessions, fraud_alerts: alerts,
     recent_admin_actions: safeRows(recentAudit),
   });
 }
 
-async function referrals(ctx: Ctx, url: URL): Promise<Response> {
-  const page = paging(url);
-  if ('error' in page) return page.error;
-  const { results } = await ctx.db.prepare(
-    'SELECT id, country_code, referrer_id, invitee_id, code, status, created_at, qualified_at ' +
-    'FROM referral_events WHERE country_code = ? ORDER BY created_at DESC LIMIT ? OFFSET ?',
-  ).bind(ctx.country, page.limit, page.offset).all<Row>();
-  const [profiles, qualified] = await Promise.all([
-    count(ctx.db, 'SELECT COUNT(*) n FROM referral_profiles WHERE country_code = ?', ctx.country),
-    count(ctx.db, "SELECT COUNT(*) n FROM referral_events WHERE country_code = ? AND status = 'qualified'", ctx.country),
-  ]);
-  return jsonNoStore({
-    items: safeRows(results, ctx.country), country: ctx.country, source: 'referral_events',
-    referral_profiles: profiles, qualified, limit: page.limit, offset: page.offset,
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Data integrity (dry-run default, country-scoped, audited, confirm to apply)
-// ---------------------------------------------------------------------------
 async function integrityFindings(db: D1Database, country: string, now: number): Promise<Row> {
-  const [expiredActive, staleBoosts, deletedSellerActive, counterDrift, coinChainMismatch, oldOpenReports] =
+  const [expiredActive, legacyBoostMarkers, deletedSellerActive, counterDrift, oldOpenReports] =
     await Promise.all([
       count(db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'active' AND expires_at IS NOT NULL AND expires_at <= ?", country, now),
-      count(db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND boosted_until IS NOT NULL AND boosted_until <= ?', country, now),
+      count(db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND (boosted_until IS NOT NULL OR boost_rank <> 0 OR showcase_until IS NOT NULL)', country),
       count(db, "SELECT COUNT(*) n FROM listings l JOIN users u ON u.id = l.seller_id WHERE l.country_code = ? AND l.status = 'active' AND (u.deleted_at IS NOT NULL OR u.status != 'active')", country),
       count(db, 'SELECT COUNT(*) n FROM listings l WHERE l.country_code = ? AND l.deleted_at IS NULL AND (' +
         'l.favorite_count != (SELECT COUNT(*) FROM favorites f WHERE f.listing_id = l.id) OR ' +
         "l.comment_count != (SELECT COUNT(*) FROM listing_comments c WHERE c.listing_id = l.id AND c.status = 'visible' AND c.deleted_at IS NULL))", country),
-      count(db, 'SELECT COUNT(*) n FROM (SELECT user_id FROM coins_ledger WHERE country_code = ? GROUP BY user_id ' +
-        'HAVING SUM(delta) != (SELECT balance_after FROM coins_ledger c2 WHERE c2.user_id = coins_ledger.user_id AND c2.country_code = coins_ledger.country_code ORDER BY created_at DESC, rowid DESC LIMIT 1))', country),
       count(db, "SELECT COUNT(*) n FROM reports WHERE country_code = ? AND status = 'open' AND created_at < ?", country, now - 30 * DAY),
     ]);
   return {
-    expired_active_listings: expiredActive, stale_boosts: staleBoosts,
+    expired_active_listings: expiredActive,
+    legacy_boost_markers: legacyBoostMarkers,
     active_listings_of_inactive_sellers: deletedSellerActive,
-    counter_drift_listings: counterDrift, coin_chain_mismatch_users: coinChainMismatch,
+    counter_drift_listings: counterDrift,
     open_reports_over_30d: oldOpenReports,
   };
 }
@@ -3658,44 +3338,16 @@ async function integrityRoute(ctx: Ctx, request: Request, url: URL, kind: 'fix' 
     applied.expired_ids = expiredIds;
     await indexNowBulkHook(ctx.env, ctx.db, ctx.country, flippedRows);
     const boostRes = await ctx.db.prepare(
-      'UPDATE listings SET boosted_until = NULL, updated_at = ? WHERE country_code = ? AND boosted_until IS NOT NULL AND boosted_until <= ?',
-    ).bind(now, ctx.country, now).run();
-    applied.boosts_cleared = changesOf(boostRes);
+      'UPDATE listings SET boosted_until = NULL, boost_rank = 0, showcase_until = NULL, updated_at = ? ' +
+      'WHERE country_code = ? AND (boosted_until IS NOT NULL OR boost_rank <> 0 OR showcase_until IS NOT NULL)',
+    ).bind(now, ctx.country).run();
+    applied.legacy_boost_markers_cleared = changesOf(boostRes);
     const counterRes = await ctx.db.prepare(
       'UPDATE listings SET favorite_count = (SELECT COUNT(*) FROM favorites f WHERE f.listing_id = listings.id), ' +
       "comment_count = (SELECT COUNT(*) FROM listing_comments c WHERE c.listing_id = listings.id AND c.status = 'visible' AND c.deleted_at IS NULL), " +
       'updated_at = ? WHERE country_code = ? AND deleted_at IS NULL',
     ).bind(now, ctx.country).run();
     applied.counters_reconciled_rows = changesOf(counterRes);
-    if (kind === 'repair') {
-      // Rebuild balance_after chains for mismatched users (bounded).
-      const { results: users } = await ctx.db.prepare(
-        'SELECT user_id FROM coins_ledger WHERE country_code = ? GROUP BY user_id ' +
-        'HAVING SUM(delta) != (SELECT balance_after FROM coins_ledger c2 WHERE c2.user_id = coins_ledger.user_id AND c2.country_code = coins_ledger.country_code ORDER BY created_at DESC, rowid DESC LIMIT 1) LIMIT 50',
-      ).bind(ctx.country).all<Row>();
-      let repaired = 0;
-      for (const u of safeRows(users)) {
-        if (cleanId(u.user_id) === null) continue;
-        const { results: entries } = await ctx.db.prepare(
-          'SELECT id, delta FROM coins_ledger WHERE user_id = ? AND country_code = ? ORDER BY created_at ASC, rowid ASC LIMIT 5000',
-        ).bind(u.user_id, ctx.country).all<Row>();
-        const rows = safeRows(entries);
-        // Validate the whole chain before writing any of it.
-        if (rows.length !== entries.length ||
-            rows.some((e) => cleanId(e.id) === null ||
-              typeof e.delta !== 'number' || !Number.isSafeInteger(e.delta))) {
-          continue;
-        }
-        let balance = 0;
-        for (const e of rows) {
-          balance += e.delta as number;
-          await ctx.db.prepare('UPDATE coins_ledger SET balance_after = ? WHERE id = ?')
-            .bind(Math.max(balance, 0), e.id).run();
-        }
-        repaired += 1;
-      }
-      applied.coin_chains_repaired = repaired;
-    }
   }
 
   const runId = crypto.randomUUID();
@@ -3712,55 +3364,17 @@ async function integrityRoute(ctx: Ctx, request: Request, url: URL, kind: 'fix' 
 }
 
 // ---------------------------------------------------------------------------
-// Cron: expire listings/boosts, coin expiry, counters flush, monitoring.
+// Cron: expire listings, clear legacy boost markers, counters, monitoring.
+// S06: legacy coin balances are frozen — no coin expiry ever deducts them.
 // Idempotent and country-looped; safe to run from Cron Triggers or the
 // secret-guarded /api/cron/* endpoints.
 // ---------------------------------------------------------------------------
 export interface Phase5CronSummary {
   now: number;
   countries: Record<string, {
-    listings_expired: number; boosts_cleared: number; coins_expired: number;
+    listings_expired: number; legacy_boost_markers_cleared: number;
     counters_flushed: number; monitoring_snapshot: boolean; errors: string[];
   }>;
-}
-
-async function expireCoins(db: D1Database, country: string, now: number): Promise<number> {
-  let days = 180;
-  try {
-    const row: unknown = await db.prepare(
-      "SELECT value_json FROM economy_config WHERE country_code = ? AND key = 'coins_expiry_days'",
-    ).bind(country).first();
-    const v = isPlainObj(row) && typeof row.value_json === 'string' &&
-      row.value_json.length <= 4096
-      ? JSON.parse(row.value_json) as unknown : null;
-    if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 3650) days = v;
-  } catch { /* economy_config not migrated yet: code default */ }
-  const cutoff = now - days * DAY;
-  const { results: candidates } = await db.prepare(
-    "SELECT id, user_id, delta FROM coins_ledger c WHERE c.country_code = ? AND c.delta > 0 AND c.reason != 'expiry' " +
-    'AND c.created_at < ? AND NOT EXISTS (SELECT 1 FROM coins_ledger e WHERE e.idempotency_key = \'expiry:\' || c.id) ' +
-    'ORDER BY c.created_at ASC LIMIT 200',
-  ).bind(country, cutoff).all<Row>();
-  let expired = 0;
-  for (const grant of safeRows(candidates)) {
-    if (cleanId(grant.id) === null || cleanId(grant.user_id) === null ||
-        typeof grant.delta !== 'number' ||
-        !Number.isSafeInteger(grant.delta) || grant.delta <= 0) continue;
-    const balance = await count(db,
-      'SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE user_id = ? AND country_code = ?',
-      grant.user_id, country);
-    const amount = Math.min(grant.delta, balance);
-    if (amount <= 0) continue;
-    const res = await db.prepare(
-      'INSERT INTO coins_ledger (id, user_id, country_code, delta, balance_after, reason, ref_type, ref_id, idempotency_key, created_at) ' +
-      'SELECT ?, ?, ?, ?, COALESCE((SELECT SUM(delta) FROM coins_ledger WHERE user_id = ? AND country_code = ?), 0) - ?, ' +
-      "'expiry', 'coins_ledger', ?, ?, ? " +
-      'WHERE NOT EXISTS (SELECT 1 FROM coins_ledger WHERE idempotency_key = ?)',
-    ).bind(crypto.randomUUID(), grant.user_id, country, -amount, grant.user_id, country, amount,
-      grant.id, `expiry:${grant.id}`, now, `expiry:${grant.id}`).run();
-    expired += changesOf(res);
-  }
-  return expired;
 }
 
 async function flushCounters(db: D1Database, country: string, now: number): Promise<number> {
@@ -3790,7 +3404,7 @@ export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise
   const summary: Phase5CronSummary = { now, countries: {} };
   for (const country of supportedList()) {
     const entry = {
-      listings_expired: 0, boosts_cleared: 0, coins_expired: 0,
+      listings_expired: 0, legacy_boost_markers_cleared: 0,
       counters_flushed: 0, monitoring_snapshot: false, errors: [] as string[],
     };
     summary.countries[country] = entry;
@@ -3829,13 +3443,11 @@ export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise
     } catch { entry.errors.push('listings_expire_failed'); }
     try {
       const res = await db.prepare(
-        'UPDATE listings SET boosted_until = NULL, updated_at = ? WHERE country_code = ? ' +
-        'AND boosted_until IS NOT NULL AND boosted_until <= ?',
-      ).bind(now, country, now).run();
-      entry.boosts_cleared = changesOf(res);
-    } catch { entry.errors.push('boosts_clear_failed'); }
-    try { entry.coins_expired = await expireCoins(db, country, now); }
-    catch { entry.errors.push('coin_expiry_failed'); }
+        'UPDATE listings SET boosted_until = NULL, boost_rank = 0, showcase_until = NULL, updated_at = ? ' +
+        'WHERE country_code = ? AND (boosted_until IS NOT NULL OR boost_rank <> 0 OR showcase_until IS NOT NULL)',
+      ).bind(now, country).run();
+      entry.legacy_boost_markers_cleared = changesOf(res);
+    } catch { entry.errors.push('legacy_boost_markers_clear_failed'); }
     try { entry.counters_flushed = await flushCounters(db, country, now); }
     catch { entry.errors.push('counters_flush_failed'); }
     try {
@@ -4154,7 +3766,7 @@ async function debugRoute(ctx: Ctx, env: Env, url: URL, kind: string): Promise<R
       status === 'pending_review' ? 'pending'
         : status === 'rejected' ? 'rejected' : 'approved';
     const [listingsTotal, listingsActive, listingsApproved,
-      usersTotal, messagesTotal, conversationsTotal, adsTotal,
+      usersTotal, messagesTotal, conversationsTotal,
       categoriesTotal, citiesTotal] = await Promise.all([
       scopedCount('listings'),
       scopedCount('listings', " AND status = 'active'"),
@@ -4163,7 +3775,6 @@ async function debugRoute(ctx: Ctx, env: Env, url: URL, kind: string): Promise<R
       scopedCount('users'),
       scopedCount('messages'),
       scopedCount('conversations'),
-      scopedCount('ads'),
       scopedCount('categories'),
       scopedCount('locations', " AND level IN ('adm2', 'city')"),
     ]);
@@ -4207,7 +3818,7 @@ async function debugRoute(ctx: Ctx, env: Env, url: URL, kind: string): Promise<R
       counts: {
         listings: listingsTotal, users: usersTotal,
         messages: messagesTotal, conversations: conversationsTotal,
-        ads: adsTotal, categories: categoriesTotal, cities: citiesTotal,
+        categories: categoriesTotal, cities: citiesTotal,
         meta_categories: -1,
       },
       filters: {
@@ -4241,7 +3852,8 @@ async function metaRoute(request: Request, env: Env, url: URL, pathname: string)
     return json({
       contract_version: 5,
       countries: supportedList(),
-      coins: { earned_only: true, money_wallet: false, topup: false },
+      payments: false, coins: false, wallet: false, boost: false,
+      showcase: false, affiliate: false, paid_banners: false,
       classifieds: { direct_only: true, payments: false, escrow: false, shipping: false },
       kyc_enabled: envFlag(env, 'KYC_ENABLED'),
       // server.py _client_contract() verbatim.
@@ -4472,11 +4084,13 @@ async function handlePhase5AdminRouteInner(
   // through so the router answers its capped 404 (or 414) instead of a
   // misleading 500 for an unknown route.
   if (pathname.length > 2048) return null;
+  const gate = economyGate(pathname);
+  if (gate) return gate;
   const method = rawMethod.toUpperCase() === 'HEAD' ? 'GET' : rawMethod.toUpperCase();
 
-  // Remaining contract routes (meetup-stake dispute decide, deal-post,
-  // admin verify, scheduled-renews cron, sold-prices, why-we-warn,
-  // OAuth callback-redirect, push/finance/contact/logs) live in
+  // Remaining contract routes (legacy meetup-stake refund decide,
+  // deal-post, admin verify, scheduled-renews cron, sold-prices,
+  // why-we-warn, OAuth callback-redirect, push/contact/logs) live in
   // remaining-routes.ts; this dispatcher sits before Phase 6/7/listings,
   // so the hook here avoids an index.ts edit while PR #405 edits it.
   const remaining = await handleRemainingRoute(request, env, url);
@@ -4572,7 +4186,6 @@ async function handlePhase5AdminRouteInner(
   if (get && p === 'stats') return stats(ctx);
   if (get && p === 'country-overview') return countryOverview(request, env, url);
   if (get && p === 'live-infra') return liveInfra(ctx, env);
-  if (get && p === 'finance/summary') return financeSummary(ctx);
   if (get && p === 'monitoring') return monitoring(ctx, env, false);
   if (method === 'POST' && p === 'monitoring/run') return monitoring(ctx, env, true);
   if (get && p.startsWith('analytics/')) {
@@ -4599,16 +4212,16 @@ async function handlePhase5AdminRouteInner(
       'SELECT vs.viewing_id, vs.role, vs.country_code, vs.user_id, vs.amount, vs.status, vs.placed_at, ' +
       'va.listing_id, va.buyer_id, va.seller_id, va.status AS viewing_status ' +
       'FROM viewing_stakes vs JOIN viewing_appointments va ON va.id = vs.viewing_id ' +
-      "WHERE vs.country_code = ? AND vs.status = 'disputed' ORDER BY vs.placed_at DESC",
+      // Legacy settlement queue only: every unrefunded stake (held,
+      // pending, disputed, even previously burned) is refunded.
+      "WHERE vs.country_code = ? AND vs.status <> 'refunded' ORDER BY vs.placed_at DESC",
       [ctx.country]);
   }
-  if (get && p === 'referrals') return referrals(ctx, url);
   if (get && p === 'data-integrity') return integrityRoute(ctx, request, url, null);
   if (method === 'POST' && ['data-integrity/fix', 'data-integrity/repair', 'data-integrity/rollback'].includes(p)) {
     return integrityRoute(ctx, request, url, parts[1] as 'fix' | 'repair' | 'rollback');
   }
   if (method === 'DELETE' && p === 'demo-listings') return demoListingsDelete(ctx, request, url);
-  if (method === 'POST' && p === 'coins/grant') return coinsGrant(ctx, request, url);
   if (method === 'POST' && p === 'theme') {
     const body = await readBody(request);
     if (!body) return bad('body_invalid');
@@ -4621,8 +4234,6 @@ async function handlePhase5AdminRouteInner(
   const configRoutes: Record<string, { key: string; methods: string[] }> = {
     'ai/config': { key: 'ai_config', methods: ['GET', 'PUT'] },
     'feature-flags': { key: 'feature_flags', methods: ['GET', 'PUT'] },
-    'economy/config': { key: 'economy_config', methods: ['PUT'] },
-    'referrals/config': { key: 'referrals_config', methods: ['GET', 'PUT'] },
   };
   if (configRoutes[p]) {
     const { key, methods } = configRoutes[p]!;
@@ -4648,9 +4259,6 @@ async function handlePhase5AdminRouteInner(
     return methodNotAllowed(['GET', 'PUT']);
   }
 
-  if (parts[0] === 'ads' && parts.length <= 2) {
-    return adsRoute(ctx, request, url, parts[1] ?? null);
-  }
   if (parts[0] === 'banned-words') {
     const wordPath = parts.length > 1 ? parts.slice(1).join('/') : null;
     return bannedWordsRoute(ctx, request, url, wordPath);

@@ -5,10 +5,9 @@ import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
 import { useFeatureFlag as rawUseFeatureFlag } from "@/contexts/FeatureFlagsContext";
-import { Heart, ListIcon, LogOut, Star, Edit3, Trash2, Gift, Copy, Award, Settings, Info, FileText, Mail, Shield, ChevronLeft, Wallet, Coins, Globe, Smartphone, Apple, Download as DownloadIcon, Tag, Bell, Package, CheckCircle2, CalendarDays, PhoneOff, Bookmark, User, Users, Sparkles, Car, EyeOff, LayoutDashboard, Flag, CalendarClock } from "lucide-react";
+import { Heart, ListIcon, LogOut, Star, Edit3, Trash2, Award, Settings, Info, FileText, Mail, Shield, ChevronLeft, Globe, Smartphone, Apple, Download as DownloadIcon, Tag, Bell, Package, CheckCircle2, CalendarDays, PhoneOff, Bookmark, User, Users, Sparkles, Car, EyeOff, LayoutDashboard, Flag, CalendarClock } from "lucide-react";
 import { detectPlatform as rawDetectPlatform, storeUrlFor as rawStoreUrlFor, STORE_URLS as RAW_STORE_URLS } from "@/lib/platform";
 import { adminMfaEnrollmentRequired as rawAdminMfaEnrollmentRequired, canAccessAdmin as rawCanAccessAdmin } from "@/lib/accessControl";
-import { fill as rawFill } from "@/lib/coinsEconomy";
 import { listingStatusLabelAr, listingStatusTone } from "@/lib/displayNameGate";
 import ListingCard from "@/components/listings/ListingCard";
 import LocationPicker from "@/components/LocationPicker";
@@ -17,9 +16,8 @@ import {
     fetchSelectionById as rawFetchSelectionById, resolveLegacySelection as rawResolveLegacySelection,
 } from "@/lib/locationSelection";
 import { toast } from "sonner";
-const FeatureBoostDialog = lazy(() => import("@/components/FeatureBoostDialog"));
 const KycPanel = lazy(() => import("@/components/account/KycPanel"));
-import { PriceAlertsPanel, ReferralLeaderboard, VoiceCallHistoryPanel, StorefrontSettingsForm, ResendVerificationButton, AiAssistantHistoryPanel } from "@/components/account/AccountPanels";
+import { PriceAlertsPanel, VoiceCallHistoryPanel, StorefrontSettingsForm, ResendVerificationButton, AiAssistantHistoryPanel } from "@/components/account/AccountPanels";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
@@ -51,7 +49,7 @@ function safeDays(v) { const s = typeof v === "number" ? String(v) : typeof v ==
 function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
 function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 20)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 10) break; } } return out; }
 function cleanSeller(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.id = safeId(raw.id); } catch (_) { out.id = null; } try { out.name = safeStr(raw.name, 200); } catch (_) { out.name = ""; } try { out.avatar_url = safeUrl(raw.avatar_url); } catch (_) { out.avatar_url = ""; } try { out.verified = raw.verified === true; } catch (_) { out.verified = false; } try { out.has_phone = raw.has_phone === true; } catch (_) { out.has_phone = false; } try { out.phone_reveal_available = raw.phone_reveal_available === true; } catch (_) { out.phone_reveal_available = false; } try { out.phone_full = safePhone(raw.phone_full); } catch (_) { out.phone_full = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } return out; }
-function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_boosted = raw.is_boosted === true; } catch (_) { out.is_boosted = false; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
+function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
 function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
 function itemsOf(data) { try { if (Array.isArray(data)) return data; if (isObj(data) && Array.isArray(data.items)) return data.items; return []; } catch (_) { return []; } }
 function cleanSubcategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.name = safeStr(raw.name, 200); } catch (_) {} try { out.name_ar = safeStr(raw.name_ar, 200); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 200); } catch (_) {} return out; }
@@ -69,7 +67,6 @@ function useFeatureFlag(name) { try { return rawUseFeatureFlag(safeKey(name)) ==
 function useNavigate() { let raw = null; try { raw = rawUseNavigate(); } catch (_) {} return (to, opts) => { const path = safeInternalPath(to); if (!path || typeof raw !== "function") return; try { raw(path, isObj(opts) ? { replace: opts.replace === true } : undefined); } catch (_) {} }; }
 function canAccessAdmin(user) { try { return rawCanAccessAdmin(cleanUser(user)) === true; } catch (_) { return false; } }
 function adminMfaEnrollmentRequired(user) { try { return rawAdminMfaEnrollmentRequired(cleanUser(user)) === true; } catch (_) { return false; } }
-function fill(template, vars) { const cleanVars = {}; try { if (isObj(vars)) for (const k of Object.keys(vars).slice(0, 20)) { const key = safeKey(k); if (!key) continue; const v = vars[k]; cleanVars[key] = typeof v === "number" && Number.isFinite(v) ? Math.max(-1e15, Math.min(v, 1e15)) : safeStr(v, 200); } } catch (_) {} try { return safeStr(rawFill(safeStr(template, 1000), cleanVars), 1000); } catch (_) { return safeStr(template, 1000); } }
 function selectionToIds(sel) { try { const r = rawSelectionToIds(cleanSelection(sel)); const out = {}; if (isObj(r)) for (const k of ["city_id","location_id","district_id","region_id","adm1_id","adm2_id","adm3_id"]) { try { out[k] = safeId(r[k]); } catch (_) { out[k] = null; } } return out; } catch (_) { return { city_id: null, location_id: null }; } }
 function selectionNames(sel) { try { const r = rawSelectionNames(cleanSelection(sel)); return { city: safeStr(r && r.city, 100), district: safeStr(r && r.district, 100) }; } catch (_) { return { city: "", district: "" }; } }
 function selectionPathLabel(sel, lang) { try { return safeStr(rawSelectionPathLabel(cleanSelection(sel), safeLang(lang)), 300); } catch (_) { return ""; } }
@@ -80,11 +77,8 @@ async function promptDialog(msg, initial) { try { const r = await rawPromptDialo
 function detectPlatform() { try { const v = rawDetectPlatform(); return ["ios","android","huawei","desktop","web"].includes(v) ? v : ""; } catch (_) { return ""; } }
 function storeUrlFor(platform) { try { return safeUrl(rawStoreUrlFor(safeKey(platform))); } catch (_) { return ""; } }
 const STORE_URLS = (() => { const out = { appstore: "", playstore: "", appgallery: "" }; try { if (isObj(RAW_STORE_URLS)) for (const k of Object.keys(out)) { try { out[k] = safeUrl(RAW_STORE_URLS[k]); } catch (_) {} } } catch (_) {} return out; })();
-function cleanReferral(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.code = /^[A-Za-z0-9_-]{1,64}$/.test(typeof raw.code === "string" ? raw.code : "") && raw.code !== "__proto__" ? raw.code : ""; } catch (_) { out.code = ""; } try { out.badge = safeStr(raw.badge, 100); } catch (_) { out.badge = ""; } try { out.invited_count = safeInt(raw.invited_count); } catch (_) { out.invited_count = 0; } try { out.next_milestone = safeInt(raw.next_milestone); } catch (_) { out.next_milestone = 0; } return out; }
-function cleanCoins(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; for (const k of ["balance","pending_coins","expiring_soon_amount"]) { try { out[k] = safeNum(raw[k]); } catch (_) { out[k] = 0; } } try { out.level = Math.min(4, Math.max(1, safeInt(raw.level, 4) || 1)); } catch (_) { out.level = 1; } return out; }
 function cleanStats(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; for (const k of ["total_listings","active_listings","favorites_count"]) { try { out[k] = safeInt(raw[k]); } catch (_) { out[k] = 0; } } try { out.joined_at = safeDateTime(raw.joined_at); } catch (_) { out.joined_at = null; } return out; }
 function cleanVerification(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.tier = ["identity","contact","none"].includes(raw.tier) ? raw.tier : ""; } catch (_) { out.tier = ""; } try { out.identity_expired = raw.identity_expired === true; } catch (_) { out.identity_expired = false; } try { out.identity_expires_at = safeDateTime(raw.identity_expires_at); } catch (_) { out.identity_expires_at = null; } return out; }
-function cleanBoostProduct(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id) || safeKey(raw.key); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) {} try { if ("cost" in raw) out.cost = safeNum(raw.cost); } catch (_) {} try { if ("coins" in raw) out.coins = safeNum(raw.coins); } catch (_) {} return out; }
 function cleanOffer(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.listing_id = safeId(raw.listing_id); } catch (_) { out.listing_id = null; } try { out.amount = safeNum(raw.amount); } catch (_) { out.amount = 0; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.status = ["pending","accepted","rejected","expired","countered"].includes(raw.status) ? raw.status : "pending"; } catch (_) { out.status = "pending"; } try { out.is_seller = raw.is_seller === true; } catch (_) { out.is_seller = false; } try { out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { out.listing = cleanListing(raw.listing); } catch (_) { out.listing = null; } if (out.listing && !out.listing_id) out.listing_id = out.listing.id; return out; }
 function cleanOffers(raw) { return cleanList(raw, cleanOffer, 200); }
 
@@ -220,28 +214,18 @@ export default function ProfilePage() {
     const [tab, setTab] = useState("listings");
     const [myListings, setMyListings] = useState([]);
     const [favorites, setFavorites] = useState([]);
-    const [referral, setReferral] = useState(null);
-    const [coins, setCoins] = useState(null);
     const [stats, setStats] = useState(null);
     const [verification, setVerification] = useState(null);
     const [offers, setOffers] = useState([]);
     const [offerBusy, setOfferBusy] = useState("");
-    const [boostProducts, setBoostProducts] = useState([]);
-    const [boostListing, setBoostListing] = useState(null);
-    const [boostMessage, setBoostMessage] = useState("");
     const isAdmin = canAccessAdmin(user);
     const adminMfaRequired = adminMfaEnrollmentRequired(user);
     const safeTab = ["listings","favorites","offers"].includes(tab) ? tab : "listings";
     const safeMyListings = cleanListings(myListings);
     const safeFavorites = cleanListings(favorites);
-    const safeReferral = cleanReferral(referral);
-    const safeCoins = cleanCoins(coins);
     const safeStats = cleanStats(stats);
     const safeVerification = cleanVerification(verification);
     const safeOffers = cleanOffers(offers);
-    const safeBoostProducts = cleanList(boostProducts, cleanBoostProduct, 50);
-    const safeBoostListing = cleanListing(boostListing);
-    const safeBoostMessage = safeStr(boostMessage, 300);
     const actionBusyRef = useRef(new Set());
     const claimAction = (key) => { if (actionBusyRef.current.has(key)) return false; actionBusyRef.current.add(key); return true; };
     const releaseAction = (key) => { actionBusyRef.current.delete(key); };
@@ -250,36 +234,10 @@ export default function ProfilePage() {
         if (!user) return;
         api.get("/listings/me/mine").then(({ data }) => setMyListings(cleanListings(itemsOf(data)))).catch(() => setMyListings([]));
         api.get("/favorites").then(({ data }) => setFavorites(cleanListings(itemsOf(data)))).catch(() => setFavorites([]));
-        api.get("/referral/me").then(({ data }) => setReferral(cleanReferral(data))).catch(() => setReferral(null));
-        api.get("/coins/me").then(({ data }) => setCoins(cleanCoins(data))).catch(() => setCoins(null));
-        api.get("/economy/config").then(({ data }) => { setBoostProducts(cleanList(isObj(data) ? data.boost_products : [], cleanBoostProduct, 50)); }).catch(() => setBoostProducts([]));
         api.get("/auth/me/stats").then(({ data }) => setStats(cleanStats(data))).catch(() => {});
         api.get("/users/me/verification").then(({ data }) => setVerification(cleanVerification(data))).catch(() => setVerification(null));
         api.get("/offers/mine").then(({ data }) => setOffers(cleanOffers(itemsOf(data)))).catch(() => setOffers([]));
     }, [user]);
-
-    // Feature flow: quote dialog discloses the final price (incl. any
-    // scarcity markup) and confirms with expected_cost before charging.
-    const handleBoostDone = async () => {
-        try {
-            const [listingResponse, coinsResponse] = await Promise.all([api.get("/listings/me/mine"), api.get("/coins/me")]);
-            setMyListings(cleanListings(itemsOf(listingResponse && listingResponse.data)));
-            setCoins(cleanCoins(coinsResponse && coinsResponse.data));
-        } catch (_) {}
-        setBoostMessage(tr("تم ترويج الإعلان بنجاح"));
-    };
-
-    const unboostListing = async (l) => {
-        const listing = cleanListing(l);
-        if (!listing || !claimAction(`unboost:${listing.id}`)) return;
-        try {
-            if (!await confirmDialog(tr("إلغاء الترويج"))) return;
-            await api.delete(`/listings/${listing.id}/boost`);
-            setMyListings((rows) => cleanListings(rows).map((x) => x.id === listing.id ? { ...x, is_boosted: false } : x));
-            setBoostMessage(tr("تم إلغاء الترويج"));
-        } catch (_) { setBoostMessage(tr("تعذر تنفيذ الإجراء")); }
-        finally { releaseAction(`unboost:${listing.id}`); }
-    };
 
     const togglePhoneVisibility = async () => {
         if (!user || !claimAction("phone-visibility")) return;
@@ -394,63 +352,14 @@ export default function ProfilePage() {
 
             <Suspense fallback={null}><KycPanel /></Suspense>
 
-            {/* Referral Card */}
-            {safeReferral && (
-                <div className="bg-gradient-to-br from-[var(--primary)]/10 to-[var(--accent)]/10 rounded-3xl p-5 border border-[var(--primary)]/30 mb-6">
-                    <div className="flex items-center gap-2 mb-3">
-                        <Gift className="w-5 h-5 text-[var(--primary)]" />
-                        <h3 className="font-arabic font-black text-base text-[var(--text)]">{t("referral_program")}</h3>
-                        {safeReferral.badge && <span className="ms-auto text-xs font-bold text-[var(--accent)] font-arabic">{safeReferral.badge}</span>}
-                    </div>
-                    <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-3">{tr("ادعُ أصدقاءك واحصل على شارات موثّقة مجاناً")}</p>
-                    <div className="flex items-center gap-2">
-                        <div className="flex-1 bg-[var(--surface)] rounded-xl px-3 py-2 border border-[var(--border)] flex items-center justify-between">
-                            <span className="font-mono font-black text-sm text-[var(--primary)]">{safeReferral.code}</span>
-                            <span className="text-xs text-[var(--text-muted)] font-arabic-body">{safeReferral.invited_count} {tr("مدعو")}</span>
-                        </div>
-                        <button data-testid="copy-referral-btn" onClick={async () => {
-                            const origin = typeof window !== "undefined" && window.location ? safeUrl(window.location.origin) : ""; const link = origin && safeReferral.code ? `${origin}/register?ref=${encodeURIComponent(safeReferral.code)}` : ""; if (!link) throw new Error("referral unavailable");
-                            try {
-                                if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
-                                await navigator.clipboard.writeText(link);
-                                toast.success(tr("تم نسخ رابط الدعوة ✅"));
-                            } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
-                        }} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs flex items-center gap-1">
-                            <Copy className="w-3.5 h-3.5" /> {t("copy_link")}
-                        </button>
-                    </div>
-                    {safeReferral.next_milestone > safeReferral.invited_count && (
-                        <div className="mt-3 text-[10px] text-[var(--text-muted)] font-arabic-body">
-                            {tr("بقي")} {safeReferral.next_milestone - safeReferral.invited_count} {tr("أصدقاء للوصول للمستوى التالي")}
-                        </div>
-                    )}
-                </div>
-            )}
-
-            {safeCoins && (
-                <div data-testid="profile-coins-card" className="bg-gradient-to-br from-amber-50 to-yellow-50 dark:from-amber-900/20 dark:to-yellow-900/20 rounded-3xl p-5 border-2 border-amber-300/40 mb-6">
-                    <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-2xl bg-amber-400/20 flex items-center justify-center"><Coins className="w-6 h-6 text-amber-600" /></div>
-                        <div className="flex-1"><h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("Coins")}</h3><p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("تستخدم Coins لترويج إعلاناتك")}</p></div>
-                        <strong className="font-latin text-xl text-amber-700 dark:text-amber-300">{safeCoins.balance.toLocaleString()}</strong>
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-arabic-body text-[var(--text-muted)]">
-                        <span className="font-bold text-amber-700 dark:text-amber-300">{fill(tr("المستوى {level} من 4"), { level: safeCoins.level })}</span>
-                        {safeCoins.pending_coins > 0 && <span>{fill(tr("Coins قيد الانتظار: {n}"), { n: safeCoins.pending_coins.toLocaleString() })}</span>}
-                        {safeCoins.expiring_soon_amount > 0 && <span className="text-amber-700 dark:text-amber-300 font-bold">{fill(tr("{amount} Coins تنتهي صلاحيتها قريباً"), { amount: safeCoins.expiring_soon_amount.toLocaleString() })}</span>}
-                        <Link to="/wallet" data-testid="profile-wallet-link" className="ms-auto font-arabic font-bold text-[var(--primary)]">{tr("عرض المحفظة وكيف تكسب Coins")}</Link>
-                    </div>
-                </div>
-            )}
-
             {/* Country switcher — bold card. The ONLY place to change country
                 besides initial signup. Per UX spec, removed from topbar + post screen. */}
             <CountryCard />
             <ProfileLocationCard />
 
-            {/* Premium locked notice */}
+            {/* Free platform notice */}
             <div className="bg-[var(--surface)] rounded-2xl p-3 border border-dashed border-[var(--border)] mb-4 text-center text-xs text-[var(--text-muted)] font-arabic-body">
-                {t("premium_locked")}
+                {tr("النشر مجاني وغير محدود")}
             </div>
 
             {/* Quick menu — Settings / About / Terms / Contact / Logout */}
@@ -475,11 +384,6 @@ export default function ProfilePage() {
                 <Link to="/verify-seller" data-testid="menu-verify-seller" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Shield className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("التحقق من البائع")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
                 <Link to="/compare" data-testid="menu-compare" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Info className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("مقارنة منصات الإعلانات المبوبة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
                 <Link to="/support" data-testid="menu-support" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Mail className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الدعم والمساعدة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
-                <Link to="/wallet" data-testid="menu-wallet" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors">
-                    <Coins className="w-5 h-5 text-[var(--accent)]" />
-                    <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("محفظتي")}</span>
-                    <ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" />
-                </Link>
                 <Link to="/notifications" data-testid="menu-notifications" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors">
                     <Bell className="w-5 h-5 text-[var(--primary)]" />
                     <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الإشعارات")}</span>
@@ -526,7 +430,7 @@ export default function ProfilePage() {
                 </Link>
                 <Link to="/contact" data-testid="menu-contact" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors">
                     <Mail className="w-5 h-5 text-[var(--primary)]" />
-                    <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("تواصل معنا / الإعلان")}</span>
+                    <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("تواصل معنا")}</span>
                     <ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" />
                 </Link>
                 <button data-testid="menu-logout" onClick={async () => { if (!claimAction("logout")) return; try { await logout(); nav("/"); } finally { releaseAction("logout"); } }} className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-red-600">
@@ -537,7 +441,6 @@ export default function ProfilePage() {
 
             <ResendVerificationButton />
             <PriceAlertsPanel />
-            <ReferralLeaderboard />
             <VoiceCallHistoryPanel />
             <StorefrontSettingsForm />
             <AiAssistantHistoryPanel />
@@ -557,8 +460,6 @@ export default function ProfilePage() {
                 </button>
             </div>
 
-            {safeBoostListing && <Suspense fallback={null}><FeatureBoostDialog listingId={safeBoostListing.id} products={safeBoostProducts} onClose={() => setBoostListing(null)} onDone={handleBoostDone} /></Suspense>}
-            {safeBoostMessage && <div role="status" className="mb-3 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs font-arabic-body text-[var(--text-muted)]">{safeBoostMessage}</div>}
             {safeTab === "listings" ? (
                 safeMyListings.length === 0 ? (
                     <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)]">
@@ -574,8 +475,8 @@ export default function ProfilePage() {
                                     <span className="truncate">{l.subcategory_label || l.category_label || tr("إعلان")}</span>
                                     <span className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${listingStatusTone(l.status) === "positive" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : listingStatusTone(l.status) === "negative" ? "bg-red-500/10 text-red-700 dark:text-red-300" : listingStatusTone(l.status) === "info" ? "bg-sky-500/10 text-sky-700 dark:text-sky-300" : "bg-amber-500/10 text-amber-700 dark:text-amber-300"}`}>{tr(listingStatusLabelAr(l.status, l.status_label))}</span>
                                 </div>
-                                {(l.status === "active" || l.is_boosted) && <div className="absolute inset-x-2 bottom-6 z-10 flex gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                                    {l.is_boosted ? <button data-testid={`unboost-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); unboostListing(l); }} className="flex-1 bg-amber-500 text-white px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Star className="w-3 h-3 fill-current" />{tr("مُروَّج")} · {tr("إلغاء الترويج")}</button> : <button data-testid={`boost-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBoostListing(cleanListing(l)); }} className="flex-1 bg-[var(--primary)] text-[var(--primary-fg)] px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold inline-flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />{tr("رَوِّج")}</button>}
+                                {l.status === "active" && <div className="absolute inset-x-2 bottom-6 z-10 flex gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                                    <span data-testid={`free-fair-exposure-${l.id}`} className="flex-1 bg-emerald-500/90 text-white px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />{tr("ظهور مجاني عادل")}</span>
                                 </div>}
                                 <button data-testid={`del-listing-${l.id}`} aria-label={tr("حذف الإعلان")} onClick={() => removeListing(l.id)} className="absolute top-2 left-2 z-20 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity">
                                     <Trash2 className="w-3.5 h-3.5" />

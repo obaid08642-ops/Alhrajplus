@@ -163,7 +163,7 @@ async function invokePublicMcpTool(name, argumentsValue) {
 const PUBLIC_TOOLS = [
     {
         name: "search_public_listings",
-        description: "Search public, approved Shaary marketplace listings. This tool is read-only and never accesses private accounts, messages, wallets, promotions, bids, or payments.",
+        description: "Search public, approved Shaary marketplace listings. This tool is read-only and never accesses private accounts or messages.",
         inputSchema: {
             type: "object",
             properties: {

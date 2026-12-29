@@ -162,7 +162,10 @@ def test_detail_seller_dedupe_and_icons():
     web = _read("frontend/src/pages/ListingDetail.js")
     assert web.count('renderSellerBlock("') == 1
     assert 'placement="listing_top"' not in web
-    assert "BadgeCheck" in web and "Rocket" in web
+    assert "BadgeCheck" in web
+    # S06 no-payments contract: no paid-boost (Rocket) affordance.
+    assert "Rocket" not in web
+    assert 'data-testid="boost-listing-detail-btn"' not in web
     assert "watch-price-btn" not in web  # single price-alert control
     mob = _read("mobile/src/screens/ListingDetailScreen.js")
     assert "BadgeCheck" in mob and "CalendarClock" in mob

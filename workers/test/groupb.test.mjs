@@ -244,8 +244,6 @@ test('guest gates 401; trending/position/vote reads are public + isolated', asyn
     ['POST', '/api/listings/quality-score'],
     ['GET', '/api/listings/reconfirm-due'],
     ['POST', '/api/listings/eg-hot/shares'],
-    ['GET', '/api/listings/eg-hot/boost/quote'],
-    ['POST', '/api/listings/eg-hot/boost'],
     ['POST', '/api/listings/eg-hot/price-vote'],
     ['POST', '/api/listings/eg-hot/translate'],
     ['POST', '/api/listings/eg-hot/reserve-request'],
@@ -254,6 +252,16 @@ test('guest gates 401; trending/position/vote reads are public + isolated', asyn
     const res = await call(db, path, { method });
     assert.equal(res.status, 401, `${method} ${path}`);
     assert.equal((await res.json()).code, 'auth_required');
+  }
+  // S06: boost is removed for guests too — explicit 410, never 401/501.
+  for (const [method, path] of [
+    ['GET', '/api/listings/eg-hot/boost/quote'],
+    ['POST', '/api/listings/eg-hot/boost'],
+    ['DELETE', '/api/listings/eg-hot/boost'],
+  ]) {
+    const gone = await call(db, path, { method });
+    assert.equal(gone.status, 410, `${method} ${path}`);
+    assert.equal((await gone.json()).code, 'feature_removed');
   }
   let res = await call(db, '/api/listings/trending?country=EG');
   assert.equal(res.status, 200);
@@ -357,7 +365,7 @@ test('reconfirm-due, confirm-availability, reconfirm sold + isolation', async ()
 
 // --- shares / boost ------------------------------------------------------------
 
-test('shares dedupe; boost state, 501 purchase, unboost, isolation', async () => {
+test('shares dedupe; boost removed (410), legacy marker inert', async () => {
   const db = makeDb();
   seedListing(db);
   seedSa(db);
@@ -383,31 +391,22 @@ test('shares dedupe; boost state, 501 purchase, unboost, isolation', async () =>
     await jsonInit('POST', 'buyer-eg', 'EG', { client_share_id: 'x' }));
   assert.equal(res.status, 422);
 
-  res = await call(db, '/api/listings/eg-1/boost/quote',
-    await jsonInit('GET', 'seller-eg', 'EG'));
-  body = await res.json();
-  assert.equal(body.quote, null, 'no invented quote price');
-  assert.equal(body.purchase.phase, 5);
-  assert.equal(body.is_boosted, false);
-  res = await call(db, '/api/listings/eg-1/boost',
-    await jsonInit('POST', 'seller-eg', 'EG', { product_id: 'feature_24h' }));
-  assert.equal(res.status, 501);
-  assert.equal((await res.json()).phase, 5);
+  // S06: no quote, no purchase, no unboost — every boost verb is 410
+  // and a legacy boosted_until marker is never set or cleared by API.
+  for (const [method, path, user, cc] of [
+    ['GET', '/api/listings/eg-1/boost/quote', 'seller-eg', 'EG'],
+    ['POST', '/api/listings/eg-1/boost', 'seller-eg', 'EG'],
+    ['DELETE', '/api/listings/eg-1/boost', 'seller-eg', 'EG'],
+    ['DELETE', '/api/listings/sa-1/boost', 'seller-eg', 'EG'],
+  ]) {
+    res = await call(db, path,
+      await jsonInit(method, user, cc, method === 'POST' ? {} : undefined));
+    assert.equal(res.status, 410, `${method} ${path}`);
+    assert.equal((await res.json()).reason, 'no_payments_policy');
+  }
   assert.equal(
     db.prepare('SELECT boosted_until FROM listings WHERE id=?')
-      .get('eg-1').boosted_until, null, 'no free boost granted');
-  db.prepare('UPDATE listings SET boosted_until = ? WHERE id = ?')
-    .run(Date.now() + DAY, 'eg-1');
-  res = await call(db, '/api/listings/eg-1/boost',
-    await jsonInit('POST', 'seller-eg', 'EG', {}));
-  assert.equal(res.status, 409);
-  assert.equal((await res.json()).code, 'already_featured');
-  res = await call(db, '/api/listings/sa-1/boost',
-    await jsonInit('DELETE', 'seller-eg', 'EG'));
-  assert.equal(res.status, 404);
-  res = await call(db, '/api/listings/eg-1/boost',
-    await jsonInit('DELETE', 'seller-eg', 'EG'));
-  assert.equal((await res.json()).is_boosted, false);
+      .get('eg-1').boosted_until, null, 'no boost granted');
 });
 
 // --- car timeline / moving / possession ---------------------------------------

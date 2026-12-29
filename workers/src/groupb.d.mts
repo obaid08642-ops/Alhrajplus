@@ -80,12 +80,6 @@ export declare function publicShare(row: ShareRow): {
   status: string; created_at: string | null;
 };
 
-export declare function boostState(
-  row: { boosted_until: number | null } | null,
-  nowMs: number,
-): { is_boosted: boolean; boost_until: string | null;
-  already_featured: boolean };
-
 export declare const CAR_TIMELINE_MAX_ENTRIES: number;
 export declare const CAR_TIMELINE_MAX_TOTAL: number;
 export interface CarTimelineEntry {

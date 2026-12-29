@@ -4,10 +4,9 @@ import api from "@/lib/api";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
-import { Plus, Sparkles, ChevronDown, Flame, Gavel, Clapperboard, Plane, MapPinned } from "lucide-react";
+import { Plus, Sparkles, ChevronDown, Flame, Gavel, Clapperboard, Search, MapPinned } from "lucide-react";
 import ListingCard from "@/components/listings/ListingCard";
 import PriceDisplay from "@/components/listings/PriceDisplay";
-import AdSlot, { safeAdUrl as rawSafeAdUrl } from "@/components/listings/AdSlot";
 import { StoryStrip, TrendingSection, RecommendedSection, RecentSection } from "@/components/discovery/HomeDiscovery";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { optimizeImage as rawOptimizeImage, buildSrcSet as rawBuildSrcSet } from "@/lib/imageOptimizer";
@@ -49,9 +48,6 @@ function nextListingPageParams(opts) { let raw = {}; try { raw = rawNextListingP
 function appendUniqueById(prev, next) { const base = cleanListings(prev); const incoming = cleanListings(next); let merged = null; try { merged = rawAppendUniqueById(base, incoming); } catch (_) { merged = null; } const cleaned = cleanListings(merged); if (cleaned.length) return cleaned.slice(0, 500); const seen = new Set(base.map((x) => x.id)); return [...base, ...incoming.filter((x) => !seen.has(x.id))].slice(0, 500); }
 
 function cleanCategories(raw) { return cleanList(raw, cleanCategory, 200); }
-function cleanAd(raw) { if (!isObj(raw)) return null; let image = "", link = "", title = ""; try { image = safeUrl(raw.image_url); } catch (_) {} if (!image) return null; try { link = safeUrl(raw.link_url); } catch (_) {} try { title = safeStr(raw.title, 300); } catch (_) {} const out = safeDeep(raw) || {}; out.image_url = image; out.link_url = link; out.title = title; out.id = safeId(raw.id) || image; return out; }
-function cleanAds(raw) { return cleanList(raw, cleanAd, 20); }
-function safeAdUrl(v) { try { const r = rawSafeAdUrl(v); return safeUrl(r); } catch (_) { return ""; } }
 function optimizeImage(v, opts) { const u = safeUrl(v); if (!u) return ""; try { const r = rawOptimizeImage(u, opts); return safeUrl(r) || u; } catch (_) { return u; } }
 function buildSrcSet(v, widths) { const u = safeUrl(v); if (!u) return undefined; try { const r = rawBuildSrcSet(u, Array.isArray(widths) ? widths.filter((w) => Number.isInteger(w) && w > 0 && w <= 4096).slice(0, 8) : []); if (typeof r !== "string" || r.length > 4096) return undefined; const parts = r.split(",").map((x) => x.trim()).filter(Boolean); if (!parts.length || parts.length > 8) return undefined; for (const part of parts) { const bits = part.split(/\s+/); if (!safeUrl(bits[0])) return undefined; if (bits[1] && !/^\d+w$/.test(bits[1])) return undefined; } return parts.join(", "); } catch (_) { return undefined; } }
 function safeStorage() { try { return typeof localStorage !== "undefined" ? localStorage : null; } catch (_) { return null; } }
@@ -109,7 +105,7 @@ export default function HomePage() {
             .catch(() => { if (!cancelled) setCategories([]); })
             .finally(() => { if (!cancelled) setCatsLoading(false); });
         return () => { cancelled = true; };
-    }, [lang, reloadKey]);
+    }, [country, lang, reloadKey]);
 
     useEffect(() => {
         let cancelled = false;
@@ -237,7 +233,7 @@ function QuickActions({ country = "" }) {
         { to: country ? `/${country}/deals` : "/deals", Icon: Flame, label: tr("صفقات اليوم"), color: "from-emerald-100 to-red-50 dark:from-emerald-900/20 dark:to-red-900/10" },
         { to: "/auctions", Icon: Gavel, label: tr("مزادات"), color: "from-amber-100 to-yellow-50 dark:from-amber-900/20 dark:to-yellow-900/10" },
         { to: "/reels", Icon: Clapperboard, label: tr("قصص فيديو"), color: "from-pink-100 to-rose-50 dark:from-pink-900/20 dark:to-rose-900/10" },
-        { to: "/flights", Icon: Plane, label: tr("حجز طيران"), color: "from-blue-100 to-sky-50 dark:from-blue-900/20 dark:to-sky-900/10" },
+        { to: "/search", Icon: Search, label: tr("بحث"), color: "from-blue-100 to-sky-50 dark:from-blue-900/20 dark:to-sky-900/10" },
         { to: "/map", Icon: MapPinned, label: tr("خريطة"), color: "from-emerald-100 to-green-50 dark:from-emerald-900/20 dark:to-green-900/10" },
     ];
     return (
@@ -364,19 +360,17 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
                 </div>
             ) : safeLayout === "wide" ? (
                 <div className="space-y-3">
-                    {safeListings.map((l, i) => (
+                    {safeListings.map((l) => (
                         <Fragment key={l.id}>
                             <WideListingCard listing={l} />
-                            {i === 4 && <AdSlotInline />}
                         </Fragment>
                     ))}
                 </div>
             ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                    {safeListings.map((l, i) => (
+                    {safeListings.map((l) => (
                         <Fragment key={l.id}>
                             <ListingCard listing={l} compact />
-                            {(i === 7 || i === 15) && <AdSlotInline />}
                         </Fragment>
                     ))}
                 </div>
@@ -398,38 +392,6 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
     );
 }
 
-function AdSlotInline() {
-    const i18n = (() => { try { const r = rawUseI18n(); return isObj(r) ? r : {}; } catch (_) { return {}; } })();
-    const t = (v) => { try { const r = typeof i18n.t === "function" ? i18n.t(v) : ""; return typeof r === "string" ? safeStr(r, 500) : safeStr(v, 500); } catch (_) { return safeStr(v, 500); } };
-    const [ads, setAds] = useState([]);
-    useEffect(() => { let cancelled = false; api.get("/ads", { params: { placement: "home_middle" } }).then(({ data }) => { if (!cancelled) setAds(cleanAds(data)); }).catch(() => {}); return () => { cancelled = true; }; }, []);
-    const ad = cleanAds(ads)[0];
-    if (!ad) return null;
-    const title = ad.title;
-    // No usable link: render a plain card, not href="#" target="_blank"
-    // (which opened a duplicate home tab). Unsafe schemes are dropped by
-    // safeAdUrl, matching AdSlot.
-    const linkUrl = safeAdUrl(ad.link_url);
-    const cardClass = "group bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] transition-all relative block";
-    const inner = (
-        <>
-            <div className="aspect-[4/3] overflow-hidden">
-                <img src={optimizeImage(ad.image_url, { w: 768 })} srcSet={buildSrcSet(ad.image_url, [320, 480, 768, 1024])} sizes="(max-width: 768px) 100vw, 768px" alt={title} loading="lazy" decoding="async" width={768} height={576} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-            </div>
-            <div className="p-2.5">
-                <div className="flex items-center gap-1 mb-1">
-                    <span className="bg-[var(--accent)]/15 text-[var(--accent)] text-[8px] font-bold px-1.5 py-0.5 rounded font-arabic">{t("ad_label")}</span>
-                </div>
-                <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2">{title}</h3>
-            </div>
-        </>
-    );
-    return linkUrl ? (
-        <a href={linkUrl} target="_blank" rel="noopener noreferrer" data-testid="ad-inline" className={cardClass}>{inner}</a>
-    ) : (
-        <div data-testid="ad-inline" className={cardClass}>{inner}</div>
-    );
-}
 
 function WideListingCard({ listing }) {
     const safeListing = cleanListing(listing);

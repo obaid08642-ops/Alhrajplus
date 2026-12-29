@@ -343,7 +343,7 @@ test('dashboard + analytics + trade-ins: own data only', async () => {
   assert.equal(res.status, 401);
 });
 
-test('scheduled-renew free + idempotent; showcase earned coins + gate + idempotent', async () => {
+test('scheduled-renew free + idempotent; showcase removed (410)', async () => {
   const db = makeDb();
   seedListing(db);
   const headers = await auth('seller-eg', 'EG');
@@ -352,7 +352,7 @@ test('scheduled-renew free + idempotent; showcase earned coins + gate + idempote
     jsonInit(headers, { listing_id: 'lst-eg-1', run_at: runAt }));
   let body = await res.json();
   assert.equal(res.status, 200);
-  assert.equal(body.charged_coins, 0);
+  assert.equal('charged_coins' in body, false);
   res = await call(db, '/api/seller/scheduled-renew',
     jsonInit(headers, { listing_id: 'lst-eg-1', run_at: runAt }));
   assert.equal((await res.json()).duplicate, true);
@@ -360,34 +360,22 @@ test('scheduled-renew free + idempotent; showcase earned coins + gate + idempote
     jsonInit(headers, { listing_id: 'lst-eg-1', run_at: '2020-01-01T00:00:00Z' }));
   assert.equal(res.status, 400);
 
-  // No coins yet -> insufficient, nothing charged.
-  res = await call(db, '/api/seller/showcase', jsonInit(headers, {
-    listing_ids: ['lst-eg-1'], idempotency_key: 'showcase-key-1',
-  }));
-  assert.equal(res.status, 409);
+  // S06: showcase is removed for everyone, rich or poor — 410, and
+  // a legacy balance is never debited.
   const now = Date.now();
   db.prepare(
     'INSERT INTO coins_ledger (id,user_id,country_code,delta,balance_after,reason,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,?)',
   ).run('c1', 'seller-eg', 'EG', 500, 500, 'welcome_bonus', 'welcome-seller-eg', now);
-  res = await call(db, '/api/seller/showcase', jsonInit(headers, {
-    listing_ids: ['lst-eg-1'], idempotency_key: 'showcase-key-1',
-  }));
-  body = await res.json();
-  assert.equal(res.status, 200);
-  assert.equal(body.charged_coins, 150);
-  assert.equal(body.balance, 350);
-  res = await call(db, '/api/seller/showcase', jsonInit(headers, {
-    listing_ids: ['lst-eg-1'], idempotency_key: 'showcase-key-1',
-  }));
-  body = await res.json();
-  assert.equal(body.duplicate, true);
-  assert.equal(body.charged_coins, 0);
-  // Unverified buyer cannot spend even with a listing-shaped request.
-  const buyerHeaders = await auth('buyer-eg', 'EG');
-  res = await call(db, '/api/seller/showcase', jsonInit(buyerHeaders, {
-    listing_ids: ['lst-eg-1'], idempotency_key: 'showcase-key-2',
-  }));
-  assert.equal(res.status, 400); // not own listing
+  for (const headers2 of [headers, await auth('buyer-eg', 'EG')]) {
+    res = await call(db, '/api/seller/showcase', jsonInit(headers2, {
+      listing_ids: ['lst-eg-1'], idempotency_key: 'showcase-key-1',
+    }));
+    assert.equal(res.status, 410);
+    assert.equal((await res.json()).code, 'feature_removed');
+  }
+  assert.equal(db.prepare(
+    'SELECT COALESCE(SUM(delta),0) AS b FROM coins_ledger WHERE user_id = ?',
+  ).get('seller-eg').b, 500, 'legacy balance frozen');
 });
 
 test('response-time: median from real chats, foreign seller 404, thin samples null', async () => {
@@ -505,7 +493,8 @@ test('meta: catalogs, car/phone cascade, lifecycle, legacy map, malformed', asyn
   assert.equal(res.status, 400);
   res = await call(db, '/api/meta/lifecycle?country_code=EG');
   body = await res.json();
-  assert.equal(body.renew_coins, 0);
+  assert.equal(body.renew_free, true);
+  assert.equal('renew_coins' in body, false);
   assert.equal(body.masked_numbers.available, false);
   res = await call(db, '/api/meta/lifecycle?country_code=XX');
   assert.equal(res.status, 400);

@@ -428,11 +428,6 @@ export function SettingsScreen({
                     <Text style={s.menuLabel}>{t("سياسة الخصوصية")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
-        key: "refunds"
-      })} testID="mobile-refunds-settings">
-                    <Text style={s.menuLabel}>{t("سياسة الاسترداد ونقاط Coins")}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "about"
       })}>
                     <Text style={s.menuLabel}>{t("عن التطبيق")}</Text>
@@ -583,10 +578,6 @@ const STATIC_FALLBACK_KEYS = {
   privacy: {
     title: "سياسة الخصوصية",
     body: "نحرص على حماية بياناتك، ولا نبيعها لأي طرف ثالث. نشارك البيانات فقط مع مزوّدي الخدمة اللازمين لتشغيل المنصة كما هو موضح في سياسة الخصوصية الكاملة على الموقع." // i18n-data
-  },
-  refunds: {
-    title: "سياسة الاسترداد ونقاط Coins", // i18n-data
-    body: "نقاط Coins نقاط ترويجية داخل المنصة فقط، بلا قيمة نقدية ولا يمكن شراؤها أو سحبها؛ تُكسب فقط من النشاط داخل المنصة وتنتهي صلاحيتها بعد 180 يوماً من كسبها مع تنبيه قبل انتهائها. تُعاد النقاط فقط عند خطأ تقني أو تمييز لم يُنفَّذ بسبب المنصة بعد مراجعة الإدارة." // i18n-data
   },
   about: {
     title: "عن التطبيق",

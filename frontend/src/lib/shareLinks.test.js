@@ -16,7 +16,7 @@ test("unknown source/medium and non-http targets are rejected", () => {
     expect(() => buildUtmUrl("https://example.test/x", { source: "myspace" }))
         .toThrow(/utm_source/);
     expect(() => buildUtmUrl("https://example.test/x",
-        { source: "x", medium: "banner" })).toThrow(/utm_medium/);
+        { source: "x", medium: "paid" })).toThrow(/utm_medium/);
     expect(() => buildUtmUrl("javascript:alert(1)", { source: "copy" }))
         .toThrow(/http/);
     expect(UTM_SOURCES).toContain("telegram");

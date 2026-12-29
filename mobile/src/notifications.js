@@ -250,7 +250,7 @@ export function routeFromUrl(rawUrl) {
     const explicitRoutes = [
         ["/my-listings", "MyListings"], ["/profile", "Main", { screen: "ProfileTab" }],
         ["/adjacent", "Adjacent"], ["/trust", "Trust"],
-        ["/wallet", "Wallet"], ["/favorites", "Favorites"],
+        ["/favorites", "Favorites"],
         ["/price-alerts", "PriceAlerts"], ["/seller-dashboard", "SellerDashboard"],
         ["/my-reports", "MyReports"], ["/calls", "CallHistory"],
         ["/support", "Support"], ["/settings/notifications", "NotifSettings"],

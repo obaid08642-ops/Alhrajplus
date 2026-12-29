@@ -1,6 +1,6 @@
 // Matrix parity (2026-12-25 watch-1812): scattered non-admin keys:
 // mfa enroll expires_in, mfa status recovery_codes_remaining,
-// chat presence last_seen, referral/me badge, listings/recent
+// chat presence last_seen, listings/recent (referral removed S06)
 // country_code. Native keys kept alongside.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -104,20 +104,11 @@ test('chat presence last_seen + listings/recent country_code', async () => {
   assert.equal(recent.json.country, 'EG');
 });
 
-test('referral/me badge tiers on qualified count', async () => {
-  const { db, env, tok, now } = await makeEnv();
+test('referral/me removed: 410, no badge tiers (S06)', async () => {
+  const { env, tok } = await makeEnv();
   const r0 = await call(env, 'GET', '/api/referral/me', tok);
-  assert.equal(r0.status, 200, r0.text);
-  assert.equal(r0.json.badge, null);
-  const ins = (sql, ...v) => db.prepare(sql).run(...v);
-  for (let i = 0; i < 5; i += 1) {
-    ins('INSERT INTO users (id,country_code,display_name,role,created_at,updated_at) VALUES (?,?,?,?,?,?)',
-      `inv-${i}`, 'EG', `inv-${i}`, 'user', now - 86400000 * 30, now);
-    ins('INSERT INTO referral_events (id,country_code,referrer_id,invitee_id,code,status,created_at,qualified_at) VALUES (?,?,?,?,?,?,?,?)',
-      `re-${i}`, 'EG', 'u-eg', `inv-${i}`, 'CODE1234', 'qualified', now, now);
-  }
-  const r1 = await call(env, 'GET', '/api/referral/me', tok);
-  assert.equal(r1.status, 200, r1.text);
-  assert.equal(r1.json.qualified_count, 5);
-  assert.ok(typeof r1.json.badge === 'string' && r1.json.badge.length > 0);
+  assert.equal(r0.status, 410, r0.text);
+  assert.equal(r0.json.code, 'feature_removed');
+  const guest = await call(env, 'GET', '/api/referral/me', null);
+  assert.equal(guest.status, 410);
 });

@@ -30,7 +30,7 @@ appId: com.harajplus.app
       id: "adjacent-screen"
     timeout: 60000
 - takeScreenshot: guest-adjacent
-# Public: compare, market report, verify seller, referral leaderboard
+# Public: compare, market report, verify seller
 - openLink: shaary://compare
 - extendedWaitUntil:
     visible:
@@ -47,11 +47,6 @@ appId: com.harajplus.app
 - extendedWaitUntil:
     visible:
       id: "verify-seller-check"
-    timeout: 60000
-- openLink: shaary://referral/leaderboard
-- extendedWaitUntil:
-    visible:
-      id: "referral-leaderboard-screen"
     timeout: 60000
 # Public forms render for guests (assert only, never submit)
 - openLink: shaary://support

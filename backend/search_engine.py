@@ -359,7 +359,9 @@ def encode_search_cursor(item: dict, source: str = "indexed") -> str:
     chain to the indexed or legacy-regex path so an exhausted indexed
     chain never leaks unindexed rows on a later page."""
     item = item if isinstance(item, dict) else {}
-    raw = json.dumps([bool(item.get("is_boosted")),
+    # S06: first slot kept for cursor-format compat, always False;
+    # legacy boost markers never affect ordering.
+    raw = json.dumps([False,
                       str(item.get("created_at") or ""),
                       str(item.get("id") or ""),
                       source if source == "legacy" else "indexed"]).encode()

@@ -89,16 +89,14 @@ async function mint(db, sub, role = 'user') {
 test('guest-write ledger surfaces carry burst caps', () => {
   assert.deepEqual(abuseRateLimitFor('POST', '/api/analytics/events'),
     { scope: 'analytics-write', limit: 30, windowMs: 60000 });
-  assert.deepEqual(abuseRateLimitFor('POST', '/api/ads/ad1/impression'),
-    { scope: 'public-write', limit: 60, windowMs: 60000 });
-  assert.deepEqual(abuseRateLimitFor('POST', '/api/ads/ad1/click'),
-    { scope: 'public-write', limit: 60, windowMs: 60000 });
+  // S06: ads/referral writes are 410-gated; no burst bucket needed.
+  assert.equal(abuseRateLimitFor('POST', '/api/ads/ad1/impression'), null);
+  assert.equal(abuseRateLimitFor('POST', '/api/ads/ad1/click'), null);
   assert.deepEqual(abuseRateLimitFor('POST', '/api/search/event'),
     { scope: 'public-write', limit: 60, windowMs: 60000 });
   assert.deepEqual(abuseRateLimitFor('POST', '/api/search/log'),
     { scope: 'public-write', limit: 60, windowMs: 60000 });
-  assert.deepEqual(abuseRateLimitFor('POST', '/api/referral/open'),
-    { scope: 'referral-open', limit: 30, windowMs: 60000 });
+  assert.equal(abuseRateLimitFor('POST', '/api/referral/open'), null);
   // Reads and unrelated writes stay uncapped here.
   assert.equal(abuseRateLimitFor('GET', '/api/analytics/events'), null);
   assert.equal(abuseRateLimitFor('POST', '/api/ads/ad1/view'), null);
@@ -198,7 +196,7 @@ test('locations admin: one grouped children query, literal LIKE, bounded input',
   assert.equal(res.status, 200);
 });
 
-test('self-referral open is refused without recording an open', async () => {
+test('referral open removed: 410 without recording an open (S06)', async () => {
   const db = makeDb();
   const now = Date.now();
   db.prepare(`INSERT INTO referral_profiles (user_id,country_code,code,created_at)
@@ -208,7 +206,7 @@ test('self-referral open is refused without recording an open', async () => {
     'https://api.invalid/api/referral/open',
     { method: 'POST', headers: h,
       body: JSON.stringify({ code: 'SELF12' }) }), envFor(db));
-  assert.equal(res.status, 422);
+  assert.equal(res.status, 410);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM referral_opens')
     .get().n, 0);
 });

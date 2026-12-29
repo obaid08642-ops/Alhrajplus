@@ -208,34 +208,49 @@ def _accepted_viewing(db, lid="lst1"):
     return view["id"]
 
 
+# S06 (2026-12-29): no new stakes; legacy stakes refund-only,
+# never burned/pooled. Placement assertions inverted to 410.
+def _legacy_stake(db, vid, tier=10, buyer_status="held",
+                  seller_status="held", stake_status="open",
+                  dispute=None):
+    """Seed a pre-S06 held stake: balances already deducted,
+    hold ledger rows present (refund idempotency source)."""
+    stake = {"tier": tier, "status": stake_status}
+    for role, status, uid in (("buyer", buyer_status, "buyer1"),
+                              ("seller", seller_status, "seller1")):
+        if status:
+            stake[role] = {
+                "amount": tier, "status": status,
+                "checkin_at": None, "mutual_confirmed": False,
+                "code_hash": novel.checkin_code_hash(
+                    vid, uid, f"code-{role}")}
+            run(db.users.update_one(
+                {"id": uid}, {"$inc": {"coins_balance": -tier}}))
+            run(db.coins_ledger.insert_one({
+                "id": f"hold-{vid}-{uid}", "user_id": uid,
+                "amount": -tier, "purpose": "meetup_stake_hold",
+                "idempotency_key":
+                    f"meetup_stake_hold:{vid}:{uid}"}))
+    if dispute:
+        stake["dispute"] = dispute
+    run(db.viewing_appointments.update_one(
+        {"id": vid}, {"$set": {"stake": stake}}))
+    return stake
+
+
 def test_stake_both_checkin_refunds(db):
     vid = _accepted_viewing(db)
-    staked = run(server.stake_on_viewing(
-        vid, server.ViewingStakeIn(tier=10), Response(), user=BUYER))
-    assert staked["stake"]["mine"]["amount"] == 10
-    assert staked["stake"]["my_checkin_code"]
-    assert balance(db, "buyer1") == 90
-    # Second staker must match the tier.
+    # New stake placement is removed for everyone.
     with pytest.raises(HTTPException) as exc:
-        run(server.stake_on_viewing(
-            vid, server.ViewingStakeIn(tier=20), Response(),
-            user=SELLER))
-    assert exc.value.status_code == 422
-    seller_staked = run(server.stake_on_viewing(
-        vid, server.ViewingStakeIn(tier=10), Response(), user=SELLER))
-    seller_code = seller_staked["stake"]["my_checkin_code"]
-    assert balance(db, "seller1") == 90
-    # Double stake refused; stranger cannot stake.
-    with pytest.raises(HTTPException):
         run(server.stake_on_viewing(
             vid, server.ViewingStakeIn(tier=10), Response(),
             user=BUYER))
-    with pytest.raises(HTTPException) as exc:
-        run(server.stake_on_viewing(
-            vid, server.ViewingStakeIn(tier=10), Response(),
-            user={"id": "stranger", "country_code": "SA"}))
-    assert exc.value.status_code == 404
-    # Move appointment to now; buyer mutual-confirms with seller code.
+    assert exc.value.status_code == 410
+    assert balance(db, "buyer1") == 100
+    # Legacy held stakes: mutual check-in refunds both exactly once.
+    _legacy_stake(db, vid, tier=10)
+    assert balance(db, "buyer1") == 90
+    assert balance(db, "seller1") == 90
     run(db.viewing_appointments.update_one(
         {"id": vid}, {"$set": {"proposed_at": NOW.isoformat()}}))
     with pytest.raises(HTTPException) as exc:
@@ -244,9 +259,11 @@ def test_stake_both_checkin_refunds(db):
             Response(), user=BUYER))
     assert exc.value.status_code == 422
     done = run(server.check_in_viewing(
-        vid, server.ViewingCheckInIn(code=seller_code),
+        vid, server.ViewingCheckInIn(code="code-seller"),
         Response(), user=BUYER))
     assert done["stake"]["status"] == "settled"
+    assert "tiers" not in done["stake"]
+    assert "burn_destination" not in done["stake"]
     assert balance(db, "buyer1") == 100
     assert balance(db, "seller1") == 100
     pool = run(db.coins_community_pool.find_one(
@@ -254,55 +271,11 @@ def test_stake_both_checkin_refunds(db):
     assert not pool or not pool.get("burned_total")
 
 
-def test_stake_no_show_burns_to_pool_not_counterparty(db):
+# S06 (2026-12-29): no new stakes; legacy stakes refund-only,
+# never burned/pooled. Placement assertions inverted to 410.
+def test_stake_no_show_refunds_never_burns(db):
     vid = _accepted_viewing(db)
-    run(server.stake_on_viewing(
-        vid, server.ViewingStakeIn(tier=10), Response(), user=BUYER))
-    run(server.stake_on_viewing(
-        vid, server.ViewingStakeIn(tier=10), Response(), user=SELLER))
-    # Appointment 30 min ago: buyer checks in, seller absent.
-    run(db.viewing_appointments.update_one(
-        {"id": vid},
-        {"$set": {"proposed_at":
-                  (NOW - timedelta(minutes=30)).isoformat()}}))
-    run(server.check_in_viewing(
-        vid, server.ViewingCheckInIn(), Response(), user=BUYER))
-    after_grace = NOW + timedelta(minutes=31)
-    run(server._process_stake_settlements(after_grace))
-    row = run(db.viewing_appointments.find_one(
-        {"id": vid}, {"_id": 0}))
-    assert row["stake"]["seller"]["status"] == "pending_burn"
-    assert balance(db, "buyer1") == 100  # refunded own stake only
-    assert balance(db, "seller1") == 90  # still held in dispute window
-    # Undisputed after the window: burn to pool, buyer gains nothing.
-    run(server._process_stake_settlements(
-        after_grace + novel.DISPUTE_WINDOW + timedelta(minutes=1)))
-    row = run(db.viewing_appointments.find_one(
-        {"id": vid}, {"_id": 0}))
-    assert row["stake"]["seller"]["status"] == "burned"
-    assert row["stake"]["status"] == "settled"
-    assert balance(db, "buyer1") == 100
-    assert balance(db, "seller1") == 90
-    pool = run(db.coins_community_pool.find_one(
-        {"country_code": "SA"}, {"_id": 0}))
-    assert pool["burned_total"] == 10
-    # Seriousness record: waiting buyer is the no-show reporter.
-    assert "buyer1" in row["no_show_reported_by"]
-    # Sweep again: no double burn / double refund.
-    run(server._process_stake_settlements(
-        after_grace + novel.DISPUTE_WINDOW + timedelta(hours=2)))
-    pool = run(db.coins_community_pool.find_one(
-        {"country_code": "SA"}, {"_id": 0}))
-    assert pool["burned_total"] == 10
-    assert balance(db, "buyer1") == 100
-
-
-def test_stake_dispute_admin_refund_and_cancel_refund(db):
-    vid = _accepted_viewing(db)
-    run(server.stake_on_viewing(
-        vid, server.ViewingStakeIn(tier=5), Response(), user=BUYER))
-    run(server.stake_on_viewing(
-        vid, server.ViewingStakeIn(tier=5), Response(), user=SELLER))
+    _legacy_stake(db, vid, tier=10)
     run(db.viewing_appointments.update_one(
         {"id": vid},
         {"$set": {"proposed_at":
@@ -310,50 +283,80 @@ def test_stake_dispute_admin_refund_and_cancel_refund(db):
     run(server.check_in_viewing(
         vid, server.ViewingCheckInIn(), Response(), user=BUYER))
     run(server._process_stake_settlements(NOW + timedelta(minutes=31)))
-    disputed = run(server.dispute_stake_burn(
-        vid, server.ViewingStakeDisputeIn(reason="حضرت لكن تأخرت"),
-        Response(), user=SELLER))
-    assert disputed["stake"]["dispute_status"] == "pending"
-    # Burn is frozen while disputed, even past the window.
-    run(server._process_stake_settlements(
-        NOW + novel.DISPUTE_WINDOW + timedelta(days=1)))
     row = run(db.viewing_appointments.find_one(
         {"id": vid}, {"_id": 0}))
-    assert row["stake"]["seller"]["status"] == "disputed"
-    listing = run(server.admin_list_stake_disputes(limit=50, offset=0, user=ADMIN))
+    # S06: no-show stake refunds immediately; nothing is burned
+    # or pooled and the counterparty gains nothing.
+    assert row["stake"]["seller"]["status"] == "refunded"
+    assert row["stake"]["status"] == "settled"
+    assert balance(db, "buyer1") == 100
+    assert balance(db, "seller1") == 100
+    pool = run(db.coins_community_pool.find_one(
+        {"country_code": "SA"}, {"_id": 0}))
+    assert not pool or not pool.get("burned_total")
+    # Seriousness record still lands.
+    assert "buyer1" in row["no_show_reported_by"]
+    # Sweep again: no double refund.
+    run(server._process_stake_settlements(
+        NOW + timedelta(days=2)))
+    assert balance(db, "buyer1") == 100
+    assert balance(db, "seller1") == 100
+
+
+# S06 (2026-12-29): no new stakes; legacy stakes refund-only,
+# never burned/pooled. Placement assertions inverted to 410.
+def test_stake_dispute_admin_refund_and_cancel_refund(db):
+    vid = _accepted_viewing(db)
+    # Legacy disputed stake awaiting admin settlement.
+    _legacy_stake(
+        db, vid, tier=5, buyer_status="refunded",
+        seller_status="disputed", stake_status="disputed",
+        dispute={"by": "seller1", "role": "seller",
+                 "reason": "حضرت لكن تأخرت", "status": "pending",
+                 "at": NOW.isoformat()})
+    # Buyer leg was already refunded pre-seed in this fixture:
+    # restore its balance so only the seller hold is outstanding.
+    run(db.users.update_one(
+        {"id": "buyer1"}, {"$inc": {"coins_balance": 5}}))
+    listing = run(server.admin_list_stake_disputes(
+        limit=50, offset=0, user=ADMIN))
     assert listing["total"] == 1
+    # Burn decisions are refused; the queue is refund-only.
+    with pytest.raises(HTTPException) as exc:
+        run(server.admin_decide_stake_dispute(
+            vid, server.StakeDisputeDecisionIn(decision="burn"),
+            user=ADMIN))
+    assert exc.value.status_code == 422
     run(server.admin_decide_stake_dispute(
         vid, server.StakeDisputeDecisionIn(decision="refund"),
         user=ADMIN))
     assert balance(db, "seller1") == 100
-    # Cancel before the appointment refunds held stakes.
+    # Disputing a burn is itself removed (nothing can burn).
+    with pytest.raises(HTTPException) as exc:
+        run(server.dispute_stake_burn(
+            vid, server.ViewingStakeDisputeIn(reason="حضرت"),
+            Response(), user=SELLER))
+    assert exc.value.status_code == 410
+    # Cancel before the appointment refunds legacy held stakes.
     vid2 = _accepted_viewing(db, lid="lst2")
-    run(server.stake_on_viewing(
-        vid2, server.ViewingStakeIn(tier=20), Response(), user=BUYER))
+    _legacy_stake(db, vid2, tier=20, seller_status=None)
     assert balance(db, "buyer1") == 80
     cancelled = run(server.cancel_viewing(vid2, Response(), user=BUYER))
     assert cancelled["stake"]["status"] == "settled"
     assert balance(db, "buyer1") == 100
 
 
-def test_stake_requires_verified_and_balance(db):
+# S06 (2026-12-29): no new stakes; legacy stakes refund-only,
+# never burned/pooled. Placement assertions inverted to 410.
+def test_stake_placement_removed_for_everyone(db):
     vid = _accepted_viewing(db)
-    run(db.users.update_one(
-        {"id": "buyer1"},
-        {"$set": {"email_verified": False, "coins_balance": 3}}))
-    unverified = {**BUYER, "email_verified": False}
-    with pytest.raises(HTTPException) as exc:
-        run(server.stake_on_viewing(
-            vid, server.ViewingStakeIn(tier=5), Response(),
-            user=unverified))
-    assert exc.value.status_code == 403
-    run(db.users.update_one(
-        {"id": "buyer1"}, {"$set": {"email_verified": True}}))
-    with pytest.raises(HTTPException) as exc:
-        run(server.stake_on_viewing(
-            vid, server.ViewingStakeIn(tier=5), Response(), user=BUYER))
-    assert exc.value.status_code == 402
-    assert balance(db, "buyer1") == 3  # claim rolled back, no charge
+    for user in (BUYER, {**BUYER, "email_verified": False}):
+        with pytest.raises(HTTPException) as exc:
+            run(server.stake_on_viewing(
+                vid, server.ViewingStakeIn(tier=5), Response(),
+                user=user))
+        assert exc.value.status_code == 410
+    assert balance(db, "buyer1") == 100  # never charged
     row = run(db.viewing_appointments.find_one(
         {"id": vid}, {"_id": 0}))
     assert not (row.get("stake") or {}).get("buyer")

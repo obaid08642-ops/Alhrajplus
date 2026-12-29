@@ -1,18 +1,14 @@
-// Phase 5 group A gate tests: coins/economy (19 routes). Real SQLite +
-// real migrations 0001->0018 + D1 shim (batch = transaction). Covers
-// earned-only rules (topup always refused, never credits), ledger
-// idempotency (replay = same row, different payload = 409), atomic
-// spend (balance never negative, boost extends), monthly earn cap,
-// missions from real progress, qualified referral crediting both
-// parties, country-scoped house ads with deduped counters, bounded
-// no-PII analytics with server-stamped country, guest 401s, total
-// country isolation (foreign = 404) and malformed/bool/huge inputs.
+// S06: the coins/wallet/missions/referral/ads economy is removed.
+// This suite pins the 410 contract for members and guests, frozen
+// legacy balances, and the one surviving route (analytics) with its
+// bounded/no-PII/server-stamped-country rules. Real SQLite + real
+// migrations + D1 shim.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import {
-  handlePhase5CoinsRoute, PHASE5_COINS_ROUTES,
+  handlePhase5CoinsRoute, PHASE5_COINS_ROUTES, awardPublishCoins,
 } from '../src/phase5-coins.ts';
 import { normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
@@ -144,377 +140,59 @@ function makeDb() {
   return { db, now };
 }
 
-function seedListing(db, over = {}) {
-  const now = Date.now();
-  const row = {
-    id: 'eg-1', country_code: 'EG', seller_id: 'seller-eg',
-    category_id: 'cat-eg-cars', city_id: 'city-cairo',
-    currency_code: 'EGP', status: 'active', published_at: now - DAY,
-    expires_at: now + 7 * DAY, boosted_until: null, ...over,
-  };
-  const title = `إعلان ${row.id}`;
-  db.prepare(
-    'INSERT INTO listings (id,country_code,seller_id,category_id,city_id,slug,' +
-    'title,description,title_norm,desc_norm,price_minor,currency_code,price_type,' +
-    'status,attrs_json,sort_at,published_at,expires_at,boosted_until,' +
-    'created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-  ).run(
-    row.id, row.country_code, row.seller_id, row.category_id, row.city_id,
-    row.id, title, 'وصف', normalizeArabic(title), 'وصف', 100000,
-    row.currency_code, 'fixed', row.status, '{}', now, row.published_at,
-    row.expires_at, row.boosted_until, now - DAY, now,
-  );
-  return row;
-}
-const seedSaListing = (db, over = {}) => seedListing(db, {
-  id: 'sa-1', country_code: 'SA', seller_id: 'seller-sa',
-  category_id: 'cat-sa-cars', city_id: 'city-riyadh',
-  currency_code: 'SAR', ...over,
+
+test('routes: analytics only owned; economy 410; unknown passes through', async () => {
+  const { db } = makeDb();
+  assert.deepEqual([...PHASE5_COINS_ROUTES], ['POST /api/analytics/events']);
+  const unknown = await call(db, '/api/listings', { method: 'GET' });
+  assert.equal(unknown, null);
+  const wrongMethod = await call(db, '/api/analytics/events', { method: 'GET' });
+  assert.equal(wrongMethod.status, 405);
 });
 
-test('routes: 19 owned, unknown passes through, wrong method 405', async () => {
+test('economy surfaces are 410 for guest and member alike', async () => {
   const { db } = makeDb();
-  assert.equal(PHASE5_COINS_ROUTES.length, 19);
-  assert.equal(await call(db, '/api/admin/coins/grant', { method: 'POST' }), null);
-  assert.equal(await call(db, '/api/coins/nope'), null);
-  const res = await call(db, '/api/coins/me', { method: 'DELETE' });
-  assert.equal(res.status, 405);
-});
-
-test('guest gates: private 401, economy public, topup refused for all', async () => {
-  const { db } = makeDb();
-  for (const path of ['/api/coins/me', '/api/wallet/me', '/api/coins/ledger',
-    '/api/missions', '/api/referral/me']) {
-    const res = await call(db, path);
-    assert.equal(res.status, 401, path);
-    assert.equal((await bodyOf(res)).code, 'auth_required');
+  const paths = [
+    ['GET', '/api/coins/me'], ['GET', '/api/coins/balance'],
+    ['POST', '/api/coins/claim-welcome-bonus'],
+    ['POST', '/api/coins/spend'], ['GET', '/api/wallet'],
+    ['POST', '/api/wallet/topup'], ['GET', '/api/economy/config'],
+    ['GET', '/api/missions'], ['POST', '/api/missions/daily/claim'],
+    ['GET', '/api/referral/me'], ['POST', '/api/referral/open'],
+    ['GET', '/api/ads'], ['POST', '/api/ads/ad-1/click'],
+  ];
+  for (const [method, path] of paths) {
+    const guest = await call(db, path, { method });
+    assert.equal(guest.status, 410, `guest ${method} ${path}`);
+    const member = await call(db, path,
+      await jsonInit(method, 'seller-eg', 'EG',
+        method === 'GET' ? undefined : { amount: 100 }));
+    assert.equal(member.status, 410, `member ${method} ${path}`);
+    const body = await bodyOf(member);
+    assert.equal(body.code, 'feature_removed');
+    assert.equal(body.reason, 'no_payments_policy');
+    assert.equal(body.free, true);
   }
-  for (const path of ['/api/coins/claim-welcome-bonus', '/api/coins/spend',
-    '/api/missions/publish_first_listing/claim']) {
-    const res = await call(db, path, guestJson({}));
-    assert.equal(res.status, 401, path);
-  }
-  const cfg = await call(db, '/api/economy/config');
-  assert.equal(cfg.status, 200);
-  const cfgBody = await bodyOf(cfg);
-  assert.equal(cfgBody.welcome_coins, 30);
-  assert.equal(cfgBody.purchasable, false);
-  assert.equal(cfgBody.coins, 'earned_only_never_money');
-  assert.ok(cfgBody.boost_products.length >= 2);
-  // Topup: guest and member alike, never credits.
-  for (const init of [guestJson({ amount: 100 }),
-    await jsonInit('POST', 'seller-eg', 'EG', { amount: 100 })]) {
-    const res = await call(db, '/api/wallet/topup', init);
-    assert.equal(res.status, 403);
-    assert.equal((await bodyOf(res)).code, 'coins_not_for_sale');
-  }
-  assert.equal(ledgerCount(db, 'seller-eg'), 0);
+  assert.equal(ledgerCount(db, 'seller-eg'), 0, 'no credit/debit ever');
 });
 
-test('welcome bonus: claim once, replay same row, wallet alias, audit', async () => {
-  const { db } = makeDb();
-  const first = await call(db, '/api/coins/claim-welcome-bonus',
-    await jsonInit('POST', 'seller-eg', 'EG', {}));
-  assert.equal(first.status, 200);
-  const firstBody = await bodyOf(first);
-  assert.equal(firstBody.amount, 30);
-  assert.equal(firstBody.balance, 30);
-  assert.equal(firstBody.already_claimed, false);
-  const replay = await call(db, '/api/wallet/claim-welcome-bonus',
-    await jsonInit('POST', 'seller-eg', 'EG', {}));
-  const replayBody = await bodyOf(replay);
-  assert.equal(replayBody.already_claimed, true);
-  assert.equal(replayBody.ledger.id, firstBody.ledger.id);
-  assert.equal(ledgerCount(db, 'seller-eg'), 1);
-  assert.equal(balance(db, 'seller-eg'), 30);
-  const audit = db.prepare(
-    "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'coins.welcome_bonus_claim'",
-  ).get().n;
-  assert.equal(audit, 1);
-  const me = await bodyOf(await call(db, '/api/wallet/me',
-    { headers: await auth('seller-eg', 'EG') }));
-  assert.equal(me.balance, 30);
-  assert.equal(me.welcome_claimed, true);
-  assert.equal(me.purchasable, false);
-});
-
-test('config overrides: table beats env beats default, invalid ignored', async () => {
-  const { db, now } = makeDb();
-  db.prepare(
-    'INSERT INTO economy_config (country_code,key,value_json,updated_at) VALUES (?,?,?,?)',
-  ).run('SA', 'welcome_coins', '50', now);
-  db.prepare(
-    'INSERT INTO economy_config (country_code,key,value_json,updated_at) VALUES (?,?,?,?)',
-  ).run('EG', 'welcome_coins', '"lots"', now);
-  const sa = await bodyOf(await call(db, '/api/economy/config?country=SA'));
-  assert.equal(sa.welcome_coins, 50);
-  assert.equal(sa.country_code, 'SA');
-  const eg = await bodyOf(await call(db, '/api/economy/config?country=EG',
-    undefined, { WELCOME_COINS_BONUS: '45' }));
-  assert.equal(eg.welcome_coins, 45, 'invalid override falls back to env');
-  const claim = await bodyOf(await call(db, '/api/coins/claim-welcome-bonus',
-    await jsonInit('POST', 'seller-sa', 'SA', {})));
-  assert.equal(claim.amount, 50);
-});
-
-test('spend: atomic debit + boost, replay, conflict, never negative', async () => {
-  const { db, now } = makeDb();
-  seedListing(db);
-  seedSaListing(db);
-  await call(db, '/api/coins/claim-welcome-bonus',
-    await jsonInit('POST', 'seller-eg', 'EG', {}));
-  const spend = async (body, sub = 'seller-eg', cc = 'EG') => call(
-    db, '/api/coins/spend', await jsonInit('POST', sub, cc, body));
-
-  // Validation gates.
-  assert.equal((await spend({ purpose: 'boost', listing_id: 'eg-1' })).status,
-    422, 'idempotency_key required');
-  assert.equal((await spend({
-    purpose: 'boost', listing_id: 'eg-1', idempotency_key: 'key-bool-1',
-    amount: true,
-  })).status, 422, 'bool amount rejected');
-  assert.equal((await spend({
-    purpose: 'boost', listing_id: 'eg-1', idempotency_key: 'key-huge-1',
-    amount: 1e15,
-  })).status, 422, 'huge amount rejected');
-  const mismatch = await spend({
-    purpose: 'boost', listing_id: 'eg-1', idempotency_key: 'key-mis-01',
-    amount: 1,
-  });
-  assert.equal(mismatch.status, 422);
-  assert.equal((await bodyOf(mismatch)).code, 'amount_mismatch');
-  assert.equal((await spend({
-    purpose: 'gift', listing_id: 'eg-1', idempotency_key: 'key-gift-1',
-  })).status, 422, 'only boost/feature purposes');
-  // Foreign-country and non-owner listings are indistinguishable 404s.
-  assert.equal((await spend({
-    purpose: 'boost', listing_id: 'sa-1', idempotency_key: 'key-sa-001',
-  })).status, 404);
-  assert.equal((await spend({
-    purpose: 'boost', listing_id: 'eg-1', idempotency_key: 'key-oth-01',
-  }, 'buyer-eg')).status, 404);
-  assert.equal(balance(db, 'seller-eg'), 30, 'no debit on rejected spends');
-
-  const ok = await spend({
-    product_id: 'boost_24h', listing_id: 'eg-1',
-    idempotency_key: 'spend-key-0001',
-  });
-  assert.equal(ok.status, 200);
-  const okBody = await bodyOf(ok);
-  assert.equal(okBody.amount, 10);
-  assert.equal(okBody.balance, 20);
-  assert.ok(okBody.boosted_until_ms >= now + DAY - 5000);
-  const listing = db.prepare(
-    'SELECT boosted_until FROM listings WHERE id = ?',
-  ).get('eg-1');
-  assert.equal(listing.boosted_until, okBody.boosted_until_ms);
-
-  // Replay same key+payload: same row, no second debit, no re-boost.
-  const replay = await bodyOf(await spend({
-    product_id: 'boost_24h', listing_id: 'eg-1',
-    idempotency_key: 'spend-key-0001',
-  }));
-  assert.equal(replay.replayed, true);
-  assert.equal(replay.ledger.id, okBody.ledger.id);
-  assert.equal(balance(db, 'seller-eg'), 20);
-  assert.equal(db.prepare('SELECT boosted_until FROM listings WHERE id = ?')
-    .get('eg-1').boosted_until, listing.boosted_until);
-  // Same key, different payload: 409.
-  const conflict = await spend({
-    product_id: 'feature_1h', listing_id: 'eg-1',
-    idempotency_key: 'spend-key-0001',
-  });
-  assert.equal(conflict.status, 409);
-  assert.equal((await bodyOf(conflict)).code, 'idempotency_conflict');
-  // Insufficient balance: refused, balance untouched, no boost change.
-  const poor = await spend({
-    product_id: 'feature_24h', listing_id: 'eg-1',
-    idempotency_key: 'spend-key-0002',
-  });
-  assert.equal(poor.status, 403);
-  assert.equal((await bodyOf(poor)).code, 'insufficient_coins');
-  assert.equal(balance(db, 'seller-eg'), 20);
-  const audit = db.prepare(
-    "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'coins.spend'",
-  ).get().n;
-  assert.equal(audit, 1);
-});
-
-test('spend on inactive listing 409; ledger paging + reason filter', async () => {
-  const { db } = makeDb();
-  seedListing(db, { id: 'eg-paused', status: 'paused' });
-  await call(db, '/api/coins/claim-welcome-bonus',
-    await jsonInit('POST', 'seller-eg', 'EG', {}));
-  const res = await call(db, '/api/wallet/spend',
-    await jsonInit('POST', 'seller-eg', 'EG', {
-      purpose: 'feature', listing_id: 'eg-paused',
-      idempotency_key: 'spend-paused-1',
-    }));
-  assert.equal(res.status, 409);
-  assert.equal(balance(db, 'seller-eg'), 30);
-  const page = await bodyOf(await call(
-    db, '/api/wallet/transactions?limit=1&offset=0&reason=welcome_bonus',
-    { headers: await auth('seller-eg', 'EG') }));
-  assert.equal(page.total, 1);
-  assert.equal(page.items[0].reason, 'welcome_bonus');
-  assert.equal(page.balance, 30);
-  const bad = await call(db, '/api/coins/ledger?limit=abc',
-    { headers: await auth('seller-eg', 'EG') });
-  assert.equal(bad.status, 422);
-  const badReason = await call(db, '/api/coins/ledger?reason=topup',
-    { headers: await auth('seller-eg', 'EG') });
-  assert.equal(badReason.status, 422, 'no topup reason exists');
-});
-
-test('monthly earn cap blocks credit without consuming the claim', async () => {
+test('legacy balances stay frozen; publish awards nothing', async () => {
   const { db, now } = makeDb();
   db.prepare(
     'INSERT INTO coins_ledger (id,user_id,country_code,delta,balance_after,' +
-    'reason,ref_type,ref_id,idempotency_key,created_at) ' +
-    'VALUES (?,?,?,?,?,?,?,?,?,?)',
-  ).run('seed-1', 'seller-eg', 'EG', 595, 595, 'publish_listing',
-    'listing', 'eg-x', 'seed:publish:1', now);
-  const res = await call(db, '/api/coins/claim-welcome-bonus',
-    await jsonInit('POST', 'seller-eg', 'EG', {}));
-  assert.equal(res.status, 403);
-  assert.equal((await bodyOf(res)).code, 'monthly_earn_cap_reached');
-  assert.equal(ledgerCount(db, 'seller-eg'), 1, 'no partial credit');
-});
-
-test('missions: real progress, claim once, incomplete 422, unknown 404', async () => {
-  const { db } = makeDb();
-  const before = await bodyOf(await call(db, '/api/missions',
-    { headers: await auth('seller-eg', 'EG') }));
-  const first = before.items.find((m) => m.key === 'publish_first_listing');
-  assert.equal(first.progress, 0);
-  assert.equal(first.available, false);
-  const early = await call(db, '/api/missions/publish_first_listing/claim',
-    await jsonInit('POST', 'seller-eg', 'EG', {}));
-  assert.equal(early.status, 422);
-  assert.equal((await call(db, '/api/missions/nope/claim',
-    await jsonInit('POST', 'seller-eg', 'EG', {}))).status, 404);
-
-  seedListing(db);
-  const claim = await bodyOf(await call(
-    db, '/api/missions/publish_first_listing/claim',
-    await jsonInit('POST', 'seller-eg', 'EG', {})));
-  assert.equal(claim.amount, 10);
-  assert.equal(claim.balance, 10);
-  const replay = await bodyOf(await call(
-    db, '/api/missions/publish_first_listing/claim',
-    await jsonInit('POST', 'seller-eg', 'EG', {})));
-  assert.equal(replay.already_claimed, true);
-  assert.equal(balance(db, 'seller-eg'), 10);
-  const after = await bodyOf(await call(db, '/api/missions',
-    { headers: await auth('seller-eg', 'EG') }));
-  assert.equal(
-    after.items.find((m) => m.key === 'publish_first_listing').claimed, true);
-  assert.equal(
-    after.items.find((m) => m.key === 'complete_profile').available, true);
-});
-
-test('referral: code, guest open dedupe, qualify credits both, isolation', async () => {
-  const { db } = makeDb();
-  const me = await bodyOf(await call(db, '/api/referral/me',
-    { headers: await auth('seller-eg', 'EG') }));
-  assert.match(me.code, /^[A-Z0-9]{8}$/);
-  const meAgain = await bodyOf(await call(db, '/api/referral/me',
-    { headers: await auth('seller-eg', 'EG') }));
-  assert.equal(meAgain.code, me.code, 'stable code');
-
-  const open1 = await bodyOf(await call(db, '/api/referral/open',
-    guestJson({ code: me.code, visitor_id: 'visitor-0001' })));
-  assert.equal(open1.recorded, true);
-  const open2 = await bodyOf(await call(db, '/api/referral/open',
-    guestJson({ code: me.code, visitor_id: 'visitor-0001' })));
-  assert.equal(open2.recorded, false, 'deduped open');
-  assert.equal((await call(db, '/api/referral/open',
-    guestJson({ code: me.code }))).status, 422, 'guest needs visitor_id');
-  assert.equal((await call(db, '/api/referral/open',
-    guestJson({ code: 'ZZZZZZZZ', visitor_id: 'visitor-0002' }))).status, 404);
-  // Self-referral and cross-country code are refused.
-  assert.equal((await call(db, '/api/referral/open',
-    await jsonInit('POST', 'seller-eg', 'EG', { code: me.code }))).status, 422);
-  assert.equal((await call(db, '/api/referral/open',
-    await jsonInit('POST', 'buyer-sa', 'SA', { code: me.code }))).status, 404);
-
-  // Invitee links (old account), publishes -> qualified on next read.
-  const link = await call(db, '/api/referral/open',
-    await jsonInit('POST', 'buyer-eg', 'EG', { code: me.code }));
-  assert.equal(link.status, 201);
-  assert.equal((await bodyOf(link)).status, 'pending');
-  assert.equal(balance(db, 'seller-eg'), 0, 'not qualified yet');
-  seedListing(db, { id: 'eg-buyer-1', seller_id: 'buyer-eg' });
-  const after = await bodyOf(await call(db, '/api/referral/me',
-    { headers: await auth('seller-eg', 'EG') }));
-  assert.equal(after.qualified_count, 1);
-  assert.equal(after.reward_coins, 20);
-  assert.equal(balance(db, 'seller-eg'), 20);
-  assert.equal(balance(db, 'buyer-eg'), 20, 'invitee credited too');
-  // Re-reading never double-credits.
-  await call(db, '/api/referral/me', { headers: await auth('seller-eg', 'EG') });
-  assert.equal(balance(db, 'seller-eg'), 20);
-  // Already referred by someone else -> 409.
-  const other = await bodyOf(await call(db, '/api/referral/me',
-    { headers: await auth('buyer-eg2', 'EG') }));
-  assert.equal((await call(db, '/api/referral/open',
-    await jsonInit('POST', 'buyer-eg', 'EG', { code: other.code }))).status, 409);
-
-  // Leaderboard is country-scoped: EG shows seller-eg, SA is empty.
-  const board = await bodyOf(await call(db, '/api/referral/leaderboard?country=EG'));
-  assert.equal(board.items.length, 1);
-  assert.equal(board.items[0].user_id, 'seller-eg');
-  assert.equal(board.items[0].qualified_count, 1);
-  const boardSa = await bodyOf(await call(
-    db, '/api/referral/leaderboard?country=SA'));
-  assert.equal(boardSa.items.length, 0);
-});
-
-test('ads: country-scoped list, deduped counters, foreign/inactive 404', async () => {
-  const { db, now } = makeDb();
-  const insAd = (id, cc, active = 1, placement = 'home') => db.prepare(
-    'INSERT INTO ads (id,country_code,title,ad_type,image_url,link_url,' +
-    'placement,is_active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-  ).run(id, cc, `ad ${id}`, 'image', 'https://example.invalid/a.jpg',
-    'https://example.invalid/', placement, active, now, now);
-  insAd('ad-eg-1', 'EG');
-  insAd('ad-eg-off', 'EG', 0);
-  insAd('ad-sa-1', 'SA');
-  insAd('ad-eg-search', 'EG', 1, 'search');
-
-  const list = await bodyOf(await call(db, '/api/ads?country=EG'));
-  assert.deepEqual(list.items.map((a) => a.id).sort(),
-    ['ad-eg-1', 'ad-eg-search']);
-  const search = await bodyOf(await call(
-    db, '/api/ads?country=EG&placement=search'));
-  assert.deepEqual(search.items.map((a) => a.id), ['ad-eg-search']);
-  const saList = await bodyOf(await call(db, '/api/ads',
-    { headers: await auth('seller-sa', 'SA') }));
-  assert.deepEqual(saList.items.map((a) => a.id), ['ad-sa-1'],
-    'signed-in defaults to account country');
-
-  const imp = (id, body, init) => call(
-    db, `/api/ads/${id}/impression`, init ?? guestJson(body));
-  const first = await bodyOf(await imp('ad-eg-1',
-    { client_event_id: 'evt-00000001', country: 'EG' }));
-  assert.equal(first.counted, true);
-  const replay = await bodyOf(await imp('ad-eg-1',
-    { client_event_id: 'evt-00000001', country: 'EG' }));
-  assert.equal(replay.counted, false);
-  assert.equal(replay.deduped, true);
-  assert.equal(db.prepare('SELECT impression_count FROM ads WHERE id = ?')
-    .get('ad-eg-1').impression_count, 1);
-  const click = await bodyOf(await call(db, '/api/ads/ad-eg-1/click',
-    guestJson({ client_event_id: 'evt-00000001', country: 'EG' })));
-  assert.equal(click.counted, true, 'click dedupes separately');
-  assert.equal(click.link_url, 'https://example.invalid/');
-  assert.equal((await imp('ad-sa-1',
-    { client_event_id: 'evt-00000002', country: 'EG' })).status, 404,
-  'foreign-country ad is 404');
-  assert.equal((await imp('ad-eg-off',
-    { client_event_id: 'evt-00000003', country: 'EG' })).status, 404);
-  assert.equal((await imp('ad-eg-1',
-    { client_event_id: true, country: 'EG' })).status, 422);
+    'reason,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,?)',
+  ).run('legacy-1', 'seller-eg', 'EG', 100, 100, 'welcome_bonus',
+    'welcome:seller-eg', now - 400 * DAY);
+  const env = envWith(db);
+  const award = await awardPublishCoins(env.DB, env,
+    { sellerId: 'seller-eg', country: 'EG', listingId: 'eg-1' });
+  assert.deepEqual(award,
+    { awarded: 0, replayed: false, reason: 'feature_removed' });
+  const spend = await call(db, '/api/coins/spend',
+    await jsonInit('POST', 'seller-eg', 'EG', { amount: 10 }));
+  assert.equal(spend.status, 410);
+  assert.equal(balance(db, 'seller-eg'), 100, 'frozen, never debited');
+  assert.equal(ledgerCount(db, 'seller-eg'), 1, 'row kept for audit');
 });
 
 test('analytics: bounded, no PII, country stamped server-side', async () => {
@@ -533,7 +211,7 @@ test('analytics: bounded, no PII, country stamped server-side', async () => {
   // Signed-in: account country wins over client input.
   const authed = await bodyOf(await call(db, '/api/analytics/events',
     await jsonInit('POST', 'seller-eg', 'EG', {
-      name: 'coins.view', country: 'SA', props: {},
+      name: 'listing.view', country: 'SA', props: {},
     })));
   assert.equal(authed.country_code, 'EG');
   const rows = db.prepare(
@@ -550,6 +228,8 @@ test('analytics: bounded, no PII, country stamped server-side', async () => {
     [{ name: true }, 'bool name'],
     [{ events: Array.from({ length: 21 }, () => ({ name: 'a.b' })) }, 'too many'],
     [{ events: [] }, 'empty batch'],
+    [{ name: 'coins.view', props: {} }, 'economy event name'],
+    [{ name: 'x.y', props: { coin_balance: 5 } }, 'economy prop'],
   ]) {
     const res = await call(db, '/api/analytics/events', guestJson(body));
     assert.equal(res.status, 422, label);
@@ -560,30 +240,30 @@ test('analytics: bounded, no PII, country stamped server-side', async () => {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      authorization: 'Bearer not-a-token',
+      authorization: 'Bearer not-a-real-token',
     },
     body: JSON.stringify({ name: 'a.b' }),
   });
   assert.equal(badToken.status, 401, 'invalid token never downgrades');
 });
 
-test('country mismatch 409/400 and malformed bodies rejected', async () => {
+test('malformed analytics bodies and country conflicts rejected', async () => {
   const { db } = makeDb();
-  const mismatch = await call(db, '/api/coins/me?country=SA',
-    { headers: await auth('seller-eg', 'EG') });
-  assert.equal(mismatch.status, 409);
-  assert.equal((await bodyOf(mismatch)).code, 'country_switch_required');
-  const unsupported = await call(db, '/api/coins/me?country=XX',
-    { headers: await auth('seller-eg', 'EG') });
-  assert.equal(unsupported.status, 400);
-  const malformed = await call(db, '/api/coins/spend', {
+  const conflict = await call(db, '/api/analytics/events',
+    guestJson({ name: 'app_open', country: 'SA', country_code: 'EG' }));
+  assert.equal(conflict.status, 400);
+  const malformed = await call(db, '/api/analytics/events', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{not json',
+  });
+  assert.equal(malformed.status, 400);
+  // Economy paths stay 410 even with malformed bodies/countries.
+  const economy = await call(db, '/api/coins/spend?country=XX', {
     method: 'POST',
     headers: await auth('seller-eg', 'EG'),
     body: '{not json',
   });
-  assert.equal(malformed.status, 400);
-  const unknown = await call(db, '/api/coins/claim-welcome-bonus',
-    await jsonInit('POST', 'seller-eg', 'EG', { amount: 9999 }));
-  assert.equal(unknown.status, 422, 'client cannot set bonus amount');
+  assert.equal(economy.status, 410);
   assert.equal(ledgerCount(db, 'seller-eg'), 0);
 });

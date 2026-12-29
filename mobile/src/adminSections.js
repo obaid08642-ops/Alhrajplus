@@ -1,5 +1,5 @@
 // Mobile admin parity index (audit gap: 8 stat cards on mobile vs
-// 35 tabs on web). This mirrors the web AdminPage tab keys/labels so
+// web tabs; payment-economy sections removed in S06, no mobile surface). This mirrors the web AdminPage tab keys/labels so
 // every section is at least discoverable on mobile. Sections with a
 // real mobile surface carry `route` (or `inScreen` for panels already
 // rendered in AdminDashboardScreen); the rest are honestly marked
@@ -11,8 +11,6 @@ export const ADMIN_SECTIONS = Object.freeze([
   { key: "stats", label: "الإحصائيات", inScreen: "stats" }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
   { key: "analytics", label: "تحليلات CRM", webOnly: true }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
   { key: "visitors", label: "الزوار المباشرون", webOnly: true }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
-  { key: "referrals", label: "الإحالات والنمو", route: "ReferralLeaderboard" }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
-  { key: "economy", label: "الاقتصاد والترويج", webOnly: true }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
   { key: "moderation", label: "مراجعة الإعلانات", webOnly: true }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
   { key: "appeals", label: "استئنافات الرفض", webOnly: true }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
   { key: "licences", label: "مراجعة توثيق التراخيص", webOnly: true }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
@@ -29,7 +27,6 @@ export const ADMIN_SECTIONS = Object.freeze([
   { key: "reports", label: "البلاغات", route: "MyReports" }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
   { key: "insights", label: "تقارير السوق", route: "MarketReport" }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
   { key: "reports_center", label: "مركز التقارير", webOnly: true }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
-  { key: "finance", label: "المالية", webOnly: true }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
   { key: "seo", label: "SEO", webOnly: true },
   { key: "monitoring", label: "المراقبة والتنبيهات", inScreen: "monitoring" }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))
   { key: "notifications", label: "الإشعارات", route: "Notifications" }, // i18n-data: t() key, translated at render (AdminDashboardScreen t(sec.label))

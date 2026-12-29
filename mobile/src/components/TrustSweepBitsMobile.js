@@ -9,7 +9,7 @@ import {
     ScrollView, ActivityIndicator, Alert, Image,
 } from "react-native";
 import {
-    BadgeCheck, Camera, HandCoins, ShieldCheck, X,
+    BadgeCheck, Camera, Tag, ShieldCheck, X,
 } from "lucide-react-native";
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
@@ -157,7 +157,7 @@ export function TrustDetailBlocksMobile({ listing }) {
             {minOffer && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
-                        <HandCoins size={16} color={safeColors.primary} />
+                        <Tag size={16} color={safeColors.primary} />
                         <Text style={s.title}>
                             {t("الحد الأدنى للعروض")}</Text>
                     </View>
@@ -338,7 +338,7 @@ export function OfferToInterestedActionMobile({ listing }) {
         <>
             <TouchableOpacity style={s.smallBtn}
                 onPress={() => setOpen(true)} accessibilityRole="button">
-                <HandCoins size={13} color={safeColors.primary} />
+                <Tag size={13} color={safeColors.primary} />
                 <Text style={s.smallBtnText}>
                     {t("عرض خاص للمهتمين")}</Text>
             </TouchableOpacity>

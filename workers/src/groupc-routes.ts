@@ -1,5 +1,5 @@
 // Phase 2 remainder group C routes (34): seller auto-reply (3),
-// bulk import (2), seller dashboard / scheduled-renew / showcase /
+// bulk import (2), seller dashboard / scheduled-renew /
 // trade-ins / analytics (5), seller response-time (1), AI helpers (5),
 // meta catalogs + lifecycle + legacy map (7), locations (4), search
 // empty / multi-location / log (3), real-estate unit groups (1), car
@@ -14,8 +14,8 @@
 // 409 country_switch_required, never a silent move. Every SQL statement
 // carries country_code = ?. Guest-first: browsing/meta/locations/search
 // need no account; seller/AI/write surfaces answer 401 auth_required.
-// Direct classifieds only: no payment/escrow/shipping anywhere; coins
-// are earned-only (showcase spends earned coins, renew is free).
+// Direct classifieds only: no payment/escrow/shipping/coins anywhere
+// (S06); renew and every other feature here are free for everyone.
 // External AI providers are not wired in Workers: transcribe/translate/
 // image-search validate input deterministically, then answer an honest
 // 501 provider_not_configured -- never fabricated AI output.
@@ -34,10 +34,9 @@ import {
 } from './logic.mjs';
 import { publicListing, statusAfterEdit, type ListingDbRow } from './listings.mjs';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
+import { economyGate } from './no-payments.ts';
 import {
   LOCATE_MAX_KM,
-  SHOWCASE_COIN_COST,
-  SHOWCASE_DAYS,
   bulkPreview,
   carModels,
   carReportView,
@@ -67,7 +66,6 @@ import {
   validateImageSearchInput,
   validateSchedule,
   validateSearchLog,
-  validateShowcase,
   validateSuggestCategoryInput,
   validateTranslateInput,
   type BulkRow,
@@ -285,7 +283,7 @@ async function requireActor(
   ).bind(claims.sub).first<UserRow>();
   // The row must be the claimed user with clean shapes: a mismatched or
   // garbage row must never act as another account, and a garbage
-  // verified-at must never count as verified (coins-spend gate).
+  // verified-at must never count as verified.
   if (!isRow(user) || user.id !== claims.sub ||
       !cleanNullableEpoch(user.deleted_at) || user.deleted_at !== null) {
     return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
@@ -834,18 +832,16 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     'COALESCE(SUM(view_count), 0) AS views_total, ' +
     "COALESCE(SUM(CASE WHEN status = 'active' AND (expires_at IS NULL OR expires_at > ?) THEN view_count ELSE 0 END), 0) AS views_active, " +
     "COALESCE(SUM(CASE WHEN status = 'active' AND (expires_at IS NULL OR expires_at > ?) THEN favorite_count ELSE 0 END), 0) AS favorites_active, " +
-    "SUM(CASE WHEN status = 'active' AND boosted_until IS NOT NULL AND boosted_until > ? " +
-    'AND (expires_at IS NULL OR expires_at > ?) THEN 1 ELSE 0 END) AS featured_active, ' +
     "SUM(CASE WHEN status = 'active' AND expires_at IS NOT NULL AND expires_at > ? AND expires_at <= ? THEN 1 ELSE 0 END) AS expiring_soon, " +
     "SUM(CASE WHEN status = 'active' AND (expires_at IS NULL OR expires_at > ?) AND sort_at < ? THEN 1 ELSE 0 END) AS reconfirm_due " +
     'FROM listings WHERE seller_id = ? AND country_code = ? AND deleted_at IS NULL',
-  ).bind(now, now, now, now, now, now, now, soon, now, now - 86400_000, actor.user.id, country)
+  ).bind(now, now, now, now, now, soon, now, now - 86400_000, actor.user.id, country)
     .first<Record<string, number | null>>();
   // Aggregate counts must be real non-negative integers; a garbage
   // aggregate (string/BigInt/NaN) is corrupt data, not a number to echo.
   const aggFields = ['total', 'active', 'pending', 'paused', 'sold', 'expired',
     'rejected', 'other', 'views_total', 'views_active', 'favorites_active',
-    'featured_active', 'expiring_soon', 'reconfirm_due'];
+    'expiring_soon', 'reconfirm_due'];
   if (agg !== null && agg !== undefined &&
       (!isRow(agg) || aggFields.some((f) =>
         !(agg[f] === null || agg[f] === undefined ||
@@ -959,15 +955,6 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     "SELECT COUNT(*) AS n FROM listing_appeals WHERE user_id = ? AND country_code = ? AND status = 'pending'",
     [actor.user.id, country]);
 
-  const coinsRow = await actor.db.prepare(
-    'SELECT COALESCE(SUM(delta), 0) AS balance FROM coins_ledger ' +
-    'WHERE user_id = ? AND country_code = ?',
-  ).bind(actor.user.id, country).first<{ balance: number }>();
-  if (coinsRow !== null && coinsRow !== undefined &&
-      (!isRow(coinsRow) || !cleanInt(coinsRow.balance, -1000000000000, 1000000000000))) {
-    return internalError();
-  }
-
   // Awaiting-reply queue (competitor gap 9 increment): unanswered
   // visible questions + top-level visible comments from other users
   // with no visible seller reply, on own non-deleted listings only.
@@ -1064,7 +1051,6 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
         unscored: 0,
         basis: 'listing_completeness',
       },
-      featured_active: num(agg?.featured_active),
       expiring_soon_count: num(agg?.expiring_soon),
       reconfirm_due_count: num(agg?.reconfirm_due),
     },
@@ -1081,12 +1067,6 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     chats: {
       conversations: chatAgg?.conversations ?? 0,
       unread: chatAgg?.unread ?? 0,
-    },
-    coins: {
-      balance: coinsRow?.balance ?? 0,
-      level: null,
-      featured_active: num(agg?.featured_active),
-      featured_limit: null,
     },
     awaiting_reply: {
       questions: awaitingCounts.questions,
@@ -1245,7 +1225,7 @@ async function sellerTradeIns(request: Request, env: Env, url: URL): Promise<Res
   });
 }
 
-// --- Scheduled renew (free) + showcase (earned coins) -----------------------
+// --- Scheduled renew (free for everyone) ----------------------------------
 async function scheduledRenew(request: Request, env: Env): Promise<Response> {
   const actor = await requireActor(
     request, env, 'publish', '/api/seller/scheduled-renew',
@@ -1301,158 +1281,11 @@ async function scheduledRenew(request: Request, env: Env): Promise<Response> {
     run_at: new Date(parsed.value).toISOString(),
     status: row.status,
     created_at: new Date(row.created_at).toISOString(),
-    charged_coins: 0,
     duplicate,
     note: 'التجديد مجاني دائمًا — الجدولة أتمتة مجانية له',
   });
 }
 
-async function sellerShowcase(request: Request, env: Env): Promise<Response> {
-  const actor = await requireActor(request, env, 'publish', '/api/seller/showcase');
-  if (!isActor(actor)) return actor.error;
-  const body = await readBody(request);
-  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
-  const guard = countryGuardBody(actor, body);
-  if (guard) return guard;
-  const parsed = validateShowcase(body);
-  if ('error' in parsed) return errorJson(400, parsed.error, parsed.error);
-  const { listingIds, idempotencyKey } = parsed.value;
-  if (listingIds.some((id) => !cleanId(id)) ||
-      CONTROL_OR_BIDI_RE.test(idempotencyKey)) {
-    return errorJson(400, 'listing_ids_invalid', 'listing_ids_invalid');
-  }
-  const country = actor.user.country_code;
-  const now = Date.now();
-  const placeholders = listingIds.map(() => '?').join(', ');
-  const rows = rowsOf<{ id: string; showcase_until: number | null }>(
-    await actor.db.prepare(
-      'SELECT id, showcase_until FROM listings WHERE id IN (' + placeholders + ') ' +
-      "AND seller_id = ? AND country_code = ? AND status = 'active' " +
-      'AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?)',
-    ).bind(...listingIds, actor.user.id, country, now).all());
-  if (!rows || rows.some((r) => !isRow(r) || !cleanId(r.id) ||
-      !listingIds.includes(r.id) || !cleanNullableEpoch(r.showcase_until))) {
-    return internalError();
-  }
-  if (rows.length !== listingIds.length) {
-    return errorJson(400, 'showcase_listings_invalid', 'showcase_listings_invalid');
-  }
-  // Earned-coins spend gate: verified account + an approved (active)
-  // listing. Admins bypass like legacy; nobody can buy coins.
-  if (actor.user.role !== 'admin') {
-    const reasons: string[] = [];
-    if (!actor.user.email_verified_at && !actor.user.phone_verified_at) {
-      reasons.push('not_verified');
-    }
-    if (!rows.length) reasons.push('no_approved_listing');
-    if (reasons.length) {
-      return errorJson(403, 'coins_spend_locked', 'coins_spend_locked', {
-        message: 'لا يمكن صرف الـCoins قبل توثيق الحساب ونشر إعلان معتمد',
-        reasons,
-      });
-    }
-  }
-  const refHash = (await sha256Hex(listingIds.join(','))).slice(0, 32);
-  const existing = await actor.db.prepare(
-    'SELECT id, user_id, country_code, ref_id, balance_after FROM coins_ledger ' +
-    'WHERE idempotency_key = ? AND user_id = ? AND country_code = ?',
-  ).bind(idempotencyKey, actor.user.id, country)
-    .first<{ id: string; user_id: string; country_code: string;
-      ref_id: string | null; balance_after: number }>();
-  if (existing !== null && existing !== undefined &&
-      (!isRow(existing) || existing.user_id !== actor.user.id ||
-       existing.country_code !== country ||
-       !cleanNullableText(existing.ref_id, 128) ||
-       !cleanInt(existing.balance_after, -1000000000000, 1000000000000))) {
-    return internalError();
-  }
-  const until = now + SHOWCASE_DAYS * 86400_000;
-  if (existing) {
-    if (existing.ref_id !== refHash) {
-      return errorJson(409, 'idempotency_key_reused', 'idempotency_key_reused');
-    }
-    const currentUntil = Math.max(
-      ...rows.map((r) => r.showcase_until ?? 0), 0,
-    );
-    return jsonNoStore({
-      ok: true, duplicate: true, charged_coins: 0,
-      showcase_until: currentUntil
-        ? new Date(currentUntil).toISOString() : new Date(until).toISOString(),
-      listing_ids: listingIds,
-      balance: existing.balance_after,
-      note: 'عملات مكتسبة فقط — لا تُشترى بالمال',
-    });
-  }
-  const balanceRow = await actor.db.prepare(
-    'SELECT COALESCE(SUM(delta), 0) AS balance FROM coins_ledger ' +
-    'WHERE user_id = ? AND country_code = ?',
-  ).bind(actor.user.id, country).first<{ balance: number }>();
-  if (balanceRow !== null && balanceRow !== undefined &&
-      (!isRow(balanceRow) ||
-       !cleanInt(balanceRow.balance, -1000000000000, 1000000000000))) {
-    return internalError();
-  }
-  const balance = balanceRow?.balance ?? 0;
-  if (balance < SHOWCASE_COIN_COST) {
-    return errorJson(409, 'insufficient_coins', 'insufficient_coins', {
-      balance, cost: SHOWCASE_COIN_COST,
-    });
-  }
-  const ledgerId = crypto.randomUUID();
-  let batchResults: unknown;
-  try {
-    batchResults = await actor.db.batch([
-      actor.db.prepare(
-        'INSERT INTO coins_ledger (id, user_id, country_code, delta, balance_after, ' +
-        'reason, ref_type, ref_id, idempotency_key, created_at) ' +
-        "VALUES (?, ?, ?, ?, ?, 'feature_spend', 'seller_showcase', ?, ?, ?)",
-      ).bind(
-        ledgerId, actor.user.id, country, -SHOWCASE_COIN_COST,
-        balance - SHOWCASE_COIN_COST, refHash, idempotencyKey, now,
-      ),
-      actor.db.prepare(
-        'UPDATE listings SET showcase_until = ?, ' +
-        'boosted_until = MAX(COALESCE(boosted_until, 0), ?), updated_at = ? ' +
-        'WHERE id IN (' + placeholders + ') AND seller_id = ? AND country_code = ?',
-      ).bind(until, until, now, ...listingIds, actor.user.id, country),
-    ]);
-  } catch {
-    // Unique idempotency race: the winner's row is the answer.
-    const winner = await actor.db.prepare(
-      'SELECT user_id, country_code, ref_id, balance_after FROM coins_ledger ' +
-      'WHERE idempotency_key = ? AND user_id = ? AND country_code = ?',
-    ).bind(idempotencyKey, actor.user.id, country)
-      .first<{ user_id: string; country_code: string;
-        ref_id: string | null; balance_after: number }>();
-    if (isRow(winner) && winner.user_id === actor.user.id &&
-        winner.country_code === country && winner.ref_id === refHash &&
-        cleanInt(winner.balance_after, -1000000000000, 1000000000000)) {
-      return jsonNoStore({
-        ok: true, duplicate: true, charged_coins: 0,
-        showcase_until: new Date(until).toISOString(),
-        listing_ids: listingIds, balance: winner.balance_after,
-        note: 'عملات مكتسبة فقط — لا تُشترى بالمال',
-      });
-    }
-    return errorJson(409, 'idempotency_key_reused', 'idempotency_key_reused');
-  }
-  // Both writes must be confirmed: an unconfirmed ledger/update is not
-  // a charged showcase (retry with the same key resolves via duplicate).
-  if (!Array.isArray(batchResults) || batchResults.length !== 2 ||
-      metaChanges(batchResults[0]) !== 1 ||
-      metaChanges(batchResults[1]) !== listingIds.length) {
-    return internalError();
-  }
-  return jsonNoStore({
-    ok: true, duplicate: false, charged_coins: SHOWCASE_COIN_COST,
-    showcase_until: new Date(until).toISOString(),
-    listing_ids: listingIds,
-    balance: balance - SHOWCASE_COIN_COST,
-    note: 'عملات مكتسبة فقط — لا تُشترى بالمال',
-  });
-}
-
-// --- Seller response time -----------------------------------------------------
 async function sellerResponseTime(
   request: Request, env: Env, url: URL, sellerId: string,
 ): Promise<Response> {
@@ -2231,9 +2064,12 @@ async function searchMultiLocation(
     sql += `AND l.id NOT IN (${hiddenIds.map(() => '?').join(', ')}) `;
     binds.push(...hiddenIds);
   }
-  sql += 'ORDER BY (CASE WHEN l.boosted_until IS NOT NULL AND l.boosted_until > ? ' +
-    'THEN 1 ELSE 0 END) DESC, l.created_at DESC, l.id DESC LIMIT ?';
-  binds.push(Date.now(), limit);
+  // S06: relevance first with q, recency otherwise — legacy boost
+  // markers never move a listing ahead of a better/newer match.
+  sql += fts
+    ? 'ORDER BY bm25(listings_fts, 0, 0, 10.0, 1.0), l.sort_at DESC, l.id DESC LIMIT ?'
+    : 'ORDER BY l.sort_at DESC, l.id DESC LIMIT ?';
+  binds.push(limit);
   const results = rowsOf<ListingDbRow & { country_code: string }>(
     await db.prepare(sql).bind(...binds).all());
   if (!results || results.some((r) => !validListingRow(r, country))) {
@@ -2684,6 +2520,8 @@ async function dispatchGroupCRoute(
   const rawMethod = request.method.toUpperCase();
   const method = rawMethod === 'HEAD' ? 'GET' : rawMethod;
 
+  const gated = economyGate(pathname);
+  if (gated) return gated;
   if (pathname === '/api/seller/auto-reply') {
     if (method === 'GET') return getAutoReply(request, env, url);
     if (method === 'PUT') return putAutoReply(request, env);
@@ -2708,10 +2546,6 @@ async function dispatchGroupCRoute(
   if (pathname === '/api/seller/scheduled-renew') {
     if (method !== 'POST') return methodNotAllowed(['POST']);
     return scheduledRenew(request, env);
-  }
-  if (pathname === '/api/seller/showcase') {
-    if (method !== 'POST') return methodNotAllowed(['POST']);
-    return sellerShowcase(request, env);
   }
   if (pathname === '/api/seller/trade-ins') {
     if (method !== 'GET') return methodNotAllowed(['GET']);

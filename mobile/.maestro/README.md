@@ -4,7 +4,7 @@ Free/open-source (Maestro CLI). Flows cover every screen reachable by tab,
 profile menu, or the deep-link map in `mobile/App.js`:
 home/browse, search/categories/city/map, listing detail, auth
 (login/register/forgot/social), post (pre-publish), profile/account
-collections, wallet + seller dashboard, auctions/deals/flights, reels/story,
+collections, seller dashboard, auctions/deals, reels/story,
 chat, seller/company/jobs, settings/security, static + AI.
 
 ## Prerequisites (owner/device side)
@@ -38,7 +38,7 @@ named `takeScreenshot` checkpoints.
 
 ## Safety
 Flows stop before irreversible writes (publish listing, send chat, place
-bid, claim coins). Enable those only against staging with disposable
+bid). Enable those only against staging with disposable
 accounts — the chat flow shows the commented send steps.
 
 ## Known coverage gaps

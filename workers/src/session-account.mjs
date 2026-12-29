@@ -547,10 +547,9 @@ function parseProfileJson(user) {
 
 /**
  * Legacy GET /api/auth/me shape (phase1 snapshot keys, all present).
- * Fields the core schema does not own yet (coins, trust, referral, city,
- * bio, avatar URL) come from `extras` supplied by their owning slices;
- * defaults are the honest empty/legacy-default values, never invented
- * balances. Additive keys (status, display_name, locale,
+ * Fields the core schema does not own yet (trust, city, bio, avatar
+ * URL) come from `extras` supplied by their owning slices. S06: no
+ * coin/referral fields exist in this shape at all. Additive keys (status, display_name, locale,
  * presence_visibility, linked_providers) may be ignored by old clients.
  */
 export function presentMe(user, extras = {}) {
@@ -597,12 +596,6 @@ export function presentMe(user, extras = {}) {
     email_verified: emailVerified,
     phone_verified: phoneVerified,
     banned: sget(row, 'status') === 'banned',
-    coins_balance: Math.floor(clampNumber(sget(extra, 'coins_balance'), 0, 0, 1e15)),
-    coins_level: Math.floor(clampNumber(sget(extra, 'coins_level'), 1, 1, 10000)), // legacy starting level
-    coins_device_hash: null, // device fingerprinting is not carried over
-    coins_network_hash: null,
-    referral_code: strOrNull(sget(extra, 'referral_code') ?? sget(profile, 'referral_code'), 64),
-    referred_by: strOrNull(sget(extra, 'referred_by') ?? sget(profile, 'referred_by'), 64),
     trust_score: clampNumber(sget(extra, 'trust_score'), 50, 0, 100), // legacy starting score
     admin_mfa_required: false,
     mfa_session_verified: false,

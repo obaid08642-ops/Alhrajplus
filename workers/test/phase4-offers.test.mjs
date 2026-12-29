@@ -1,7 +1,7 @@
 // Phase 4 group A gate tests: offers/haggle, viewings, deals/receipts/
 // stories (33 routes). Real SQLite + real migrations 0001->0014 + D1
 // shim. Adversarial EG+SA isolation, guest 401, client-id dedupe,
-// hidden haggle floor, earned-coin stake lifecycle, blind ratings.
+// hidden haggle floor, free viewings (S06: stake removed), blind ratings.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -135,7 +135,7 @@ function makeDb() {
     listing(`lst-eg-${n}`, 'EG', 'seller-eg', 'cat-eg', 'city-cairo', 'EGP');
   }
   listing('lst-sa-1', 'SA', 'seller-sa', 'cat-sa', 'city-riyadh', 'SAR');
-  // Earned coins for stake tests (never money).
+  // Legacy frozen balances: S06 must never move them.
   for (const [id, user] of [['coin-1', 'buyer-eg'], ['coin-2', 'seller-eg']]) {
     ins('INSERT INTO coins_ledger (id,user_id,country_code,delta,balance_after,reason,idempotency_key,created_at) VALUES (?,?,?,?,?,?,?,?)',
       id, user, 'EG', 100, 100, 'welcome_bonus', `welcome:${user}`, now);
@@ -153,8 +153,8 @@ const balance = (db, user) => db.prepare(
   'SELECT COALESCE(SUM(delta),0) AS b FROM coins_ledger WHERE user_id = ?',
 ).get(user).b;
 
-test('dispatcher owns exactly 36 routes, passes through neighbours', async () => {
-  assert.equal(PHASE4_OFFERS_ROUTE_COUNT, 36);
+test('dispatcher owns exactly 32 routes, passes through neighbours', async () => {
+  assert.equal(PHASE4_OFFERS_ROUTE_COUNT, 32);
   const env = makeEnv(makeDb());
   for (const path of ['/api/inspections/mine', '/api/chat/send',
     '/api/ai/assistant', '/api/seller/bundle-preset']) {
@@ -296,7 +296,7 @@ test('offer-to-interested + follower-offer notify same-country users only', asyn
   assert.equal(notes, 2);
 });
 
-test('viewings: propose/respond/stake/check-in mutual refund', async () => {
+test('viewings: propose/respond, stake 410, free check-in', async () => {
   const db = makeDb(); const env = makeEnv(db);
   const seller = await auth('seller-eg', 'EG');
   const buyer = await auth('buyer-eg', 'EG');
@@ -321,34 +321,31 @@ test('viewings: propose/respond/stake/check-in mutual refund', async () => {
   const accepted = await bodyOf(await call(env, `/api/viewings/${viewing.body.id}/respond`,
     jsonInit(seller, { action: 'accept' })));
   assert.equal(accepted.body.status, 'accepted');
-  // Both stake the same earned-coin tier.
-  const stakeBuyer = await bodyOf(await call(env, `/api/viewings/${viewing.body.id}/stake`,
-    jsonInit(buyer, { tier: 10 })));
-  assert.equal(stakeBuyer.status, 200, JSON.stringify(stakeBuyer.body));
-  assert.equal(stakeBuyer.body.stake.balance, 90);
-  const buyerCode = stakeBuyer.body.stake.my_checkin_code;
-  assert.match(buyerCode, /^\d{6}$/);
-  const mismatch = await bodyOf(await call(env, `/api/viewings/${viewing.body.id}/stake`,
-    jsonInit(seller, { tier: 20 })));
-  assert.equal(mismatch.status, 422);
-  const stakeSeller = await bodyOf(await call(env, `/api/viewings/${viewing.body.id}/stake`,
-    jsonInit(seller, { tier: 10 })));
-  assert.equal(stakeSeller.status, 200);
-  const sellerCode = stakeSeller.body.stake.my_checkin_code;
-  const regen = await bodyOf(await call(env, `/api/viewings/${viewing.body.id}/stake/code`,
-    jsonInit(seller, {})));
-  assert.match(regen.body.my_checkin_code, /^\d{6}$/);
-  // Move appointment into the check-in window; buyer enters seller code.
+  // S06: staking is removed for both parties; balances never move.
+  for (const [who, path, body] of [
+    [buyer, `/api/viewings/${viewing.body.id}/stake`, { tier: 10 }],
+    [seller, `/api/viewings/${viewing.body.id}/stake`, { tier: 10 }],
+    [seller, `/api/viewings/${viewing.body.id}/stake/code`, {}],
+    [buyer, `/api/viewings/${viewing.body.id}/stake/dispute`, { reason: 'x' }],
+  ]) {
+    const gone = await bodyOf(await call(env, path, jsonInit(who, body)));
+    assert.equal(gone.status, 410, path);
+    assert.equal(gone.body.code, 'feature_removed', path);
+  }
+  assert.equal(balance(db, 'buyer-eg'), 100);
+  assert.equal(balance(db, 'seller-eg'), 100);
+  // Free check-in: no code, no stake. A code is refused explicitly.
   db.prepare('UPDATE viewing_appointments SET proposed_at = ? WHERE id = ?')
     .run(Date.now() + 5 * 60_000, viewing.body.id);
-  const wrong = await bodyOf(await call(env, `/api/viewings/${viewing.body.id}/check-in`,
-    jsonInit(buyer, { code: sellerCode === '000000' ? '111111' : '000000' })));
-  assert.equal(wrong.status, 422); // regenerated code invalidated the old one
+  const coded = await bodyOf(await call(env, `/api/viewings/${viewing.body.id}/check-in`,
+    jsonInit(buyer, { code: '123456' })));
+  assert.equal(coded.status, 422);
   const checked = await bodyOf(await call(env, `/api/viewings/${viewing.body.id}/check-in`,
-    jsonInit(buyer, { code: regen.body.my_checkin_code })));
+    jsonInit(buyer, {})));
   assert.equal(checked.status, 200, JSON.stringify(checked.body));
-  assert.equal(checked.body.stake.status, 'settled');
-  assert.equal(balance(db, 'buyer-eg'), 100); // refunded in full
+  assert.equal(checked.body.stake, null);
+  assert.ok(checked.body.checkin.buyer_checked_in_at > 0);
+  assert.equal(balance(db, 'buyer-eg'), 100);
   assert.equal(balance(db, 'seller-eg'), 100);
   const mine = await bodyOf(await call(env, '/api/viewings/mine',
     { method: 'GET', headers: buyer }));
@@ -362,7 +359,7 @@ test('viewings: propose/respond/stake/check-in mutual refund', async () => {
   assert.equal(cross.status, 404);
 });
 
-test('viewings: cancel refunds stake; no-show + dispute + pool burn', async () => {
+test('viewings: cancel/no-show move no coins; nothing burns (S06)', async () => {
   const db = makeDb(); const env = makeEnv(db);
   const seller = await auth('seller-eg', 'EG');
   const buyer = await auth('buyer-eg', 'EG');
@@ -377,40 +374,27 @@ test('viewings: cancel refunds stake; no-show + dispute + pool burn', async () =
     return v.body.id;
   };
   const cancelId = await mk('lst-eg-3');
-  await call(env, `/api/viewings/${cancelId}/stake`, jsonInit(buyer, { tier: 5 }));
-  assert.equal(balance(db, 'buyer-eg'), 95);
   const cancelled = await bodyOf(await call(env, `/api/viewings/${cancelId}/cancel`,
     jsonInit(buyer, {})));
   assert.equal(cancelled.body.status, 'cancelled');
   assert.equal(balance(db, 'buyer-eg'), 100);
 
   const noShowId = await mk('lst-eg-4');
-  await call(env, `/api/viewings/${noShowId}/stake`, jsonInit(buyer, { tier: 5 }));
-  await call(env, `/api/viewings/${noShowId}/stake`, jsonInit(seller, { tier: 5 }));
   // Appointment + grace pass with nobody checked in.
   db.prepare('UPDATE viewing_appointments SET proposed_at = ? WHERE id = ?')
     .run(Date.now() - 2 * 3600_000, noShowId);
   const settled = await bodyOf(await call(env, `/api/viewings/${noShowId}`,
     { method: 'GET', headers: buyer }));
-  assert.equal(settled.body.stake.status, 'pending_settlement');
-  assert.equal(settled.body.stake.mine.status, 'pending_burn');
+  assert.equal(settled.body.stake, null);
   const report = await bodyOf(await call(env, `/api/viewings/${noShowId}/report-no-show`,
     jsonInit(buyer, { note: 'لم يحضر' })));
   assert.equal(report.body.status, 'no_show_reported');
   const dispute = await bodyOf(await call(env, `/api/viewings/${noShowId}/stake/dispute`,
     jsonInit(buyer, { reason: 'كنت موجودًا عند البوابة' })));
-  assert.equal(dispute.body.stake.status, 'disputed');
-  // Dispute window closes: undisputed seller stake burns to the pool,
-  // buyer stake stays frozen for the Phase 5 admin decision.
-  db.prepare('UPDATE viewing_appointments SET stake_dispute_until = ? WHERE id = ?')
-    .run(Date.now() - 1000, noShowId);
-  await call(env, `/api/viewings/${noShowId}`, { method: 'GET', headers: buyer });
-  const pool = db.prepare(
-    "SELECT burned_total FROM coins_community_pool WHERE country_code = 'EG'",
-  ).get();
-  assert.equal(pool.burned_total, 5);
-  assert.equal(balance(db, 'seller-eg'), 95); // burned, not paid to buyer
-  assert.equal(balance(db, 'buyer-eg'), 95); // still held pending admin
+  assert.equal(dispute.status, 410);
+  // No burn, no pool, no held balance — ever.
+  assert.equal(balance(db, 'seller-eg'), 100);
+  assert.equal(balance(db, 'buyer-eg'), 100);
   const complete = await bodyOf(await call(env, `/api/viewings/${noShowId}/complete`,
     jsonInit(seller, {})));
   assert.equal(complete.status, 409); // no_show_reported is terminal here
@@ -573,7 +557,7 @@ test('migration triggers reject cross-country rows directly', () => {
   assert.equal(db.prepare('PRAGMA foreign_key_check').all().length, 0);
 });
 
-test('safety-tips + stake-config: legacy payloads, auth, country switch', async () => {
+test('safety-tips payload + stake-config removed (410), auth, switch', async () => {
   const db = makeDb(); const env = makeEnv(db);
   const guest = await bodyOf(await call(env, '/api/viewings/safety-tips',
     { method: 'GET' }));
@@ -595,15 +579,8 @@ test('safety-tips + stake-config: legacy payloads, auth, country switch', async 
   assert.equal(switched.status, 409);
   const cfg = await bodyOf(await call(env, '/api/viewings/stake-config',
     { method: 'GET', headers: buyer }));
-  assert.equal(cfg.status, 200);
-  assert.deepEqual(cfg.body.tiers, [5, 10, 20]);
-  assert.equal(cfg.body.checkin_early_minutes, 30);
-  assert.equal(cfg.body.checkin_grace_minutes, 60);
-  assert.equal(cfg.body.dispute_window_hours, 48);
-  assert.equal(cfg.body.burn_destination, 'community_pool');
-  assert.equal(cfg.body.community_pool_burned_total, 0);
-  assert.equal(cfg.body.country_code, 'EG');
-  assert.equal(cfg.body.balance, 100);
+  assert.equal(cfg.status, 410);
+  assert.equal(cfg.body.code, 'feature_removed');
 });
 
 test('deals/today: public median deals, isolation, blocked, limit', async () => {
@@ -656,9 +633,11 @@ test('index wiring: offers/trade/assist before listings, one owner each', async 
   assert.equal((await hit('/api/deals/today?country_code=EG')).status, 200);
   // Private A/B routes answer 401 auth_required, proving ownership
   // before listings (listings would 404 these sub-resources).
+  // S06: stake-config is 410 even for guests.
+  const stakeCfg = await hit('/api/viewings/stake-config', {});
+  assert.equal(stakeCfg.status, 410);
   for (const [path, init] of [
     ['/api/viewings/safety-tips', {}],
-    ['/api/viewings/stake-config', {}],
     ['/api/listings/lst-eg-1/follower-offer',
       jsonInit({ 'content-type': 'application/json' }, {})],
     ['/api/listings/lst-eg-1/deal-receipt',

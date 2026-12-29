@@ -49,7 +49,3 @@ appId: com.harajplus.app
 - takeScreenshot: guest-login-fields
 - openLink: shaary://register
 - waitForAnimationToEnd
-- assertVisible:
-    id: "register-referral-input"
-    optional: true
-- takeScreenshot: guest-register-referral

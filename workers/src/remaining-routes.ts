@@ -26,10 +26,10 @@
 // into index.ts once #405 merges. Returns null for everything not owned.
 //
 // Semantics notes (reviewed against contracts/snapshots + schema):
-// - Meetup stake dispute: earned coins only. refund returns the held
-//   stake via the same idempotency key phase4-offers uses; burn moves it
-//   to the community pool and records the counterparty no-show, exactly
-//   like burnStake there. No money, no escrow, no guarantee.
+// - Meetup stake dispute (S06 legacy settlement only): the stake
+//   economy is removed; this queue exists solely to REFUND old stakes
+//   via the same idempotency key phase4-offers uses. A burn decision
+//   is refused — nothing is ever forfeited. No money/escrow/guarantee.
 // - Admin verify records an identity verification review (same table and
 //   KYC-flag badge rule as PUT identity-verification); it never invents a
 //   badge while KYC_ENABLED is off.
@@ -526,7 +526,8 @@ async function meetupDispute(
   if (!body) return bad('body_invalid');
   if (countryConflict(url, body, actor.country)) return bad('country_conflict', 409);
   const decision = body.decision;
-  if (decision !== 'refund' && decision !== 'burn') return bad('decision_invalid', 422);
+  // S06: refund is the only settlement; burn/forfeit is removed.
+  if (decision !== 'refund') return bad('decision_invalid', 422);
   const role = body.role;
   if (role !== undefined && role !== 'buyer' && role !== 'seller') {
     return bad('role_invalid', 422);
@@ -542,7 +543,7 @@ async function meetupDispute(
   }
   const stakeRes: unknown = await actor.db.prepare(
     "SELECT viewing_id, role, user_id, amount, status FROM viewing_stakes " +
-    "WHERE viewing_id = ? AND country_code = ? AND status = 'disputed'" +
+    "WHERE viewing_id = ? AND country_code = ? AND status <> 'refunded'" +
     (role ? ' AND role = ?' : ''),
   ).bind(...(role ? [viewingId, actor.country, role] : [viewingId, actor.country]))
     .all<Row>();
@@ -558,7 +559,7 @@ async function meetupDispute(
   for (const stake of stakes) {
     const userId = stake.user_id as string;
     const amount = stake.amount as number;
-    if (decision === 'refund') {
+    {
       const hold: unknown = await actor.db.prepare(
         'SELECT id FROM coins_ledger WHERE idempotency_key = ?',
       ).bind(`meetup_stake_hold:${viewingId}:${userId}`).first<Row>();
@@ -579,54 +580,14 @@ async function meetupDispute(
       }
       await actor.db.prepare(
         "UPDATE viewing_stakes SET status = 'refunded', settled_at = ? " +
-        "WHERE viewing_id = ? AND role = ? AND status = 'disputed'",
+        "WHERE viewing_id = ? AND role = ? AND status <> 'refunded'",
       ).bind(now, viewingId, stake.role).run();
-    } else {
-      const key = `meetup_stake_burn:${viewingId}:${userId}`;
-      const already: unknown = await actor.db.prepare(
-        'SELECT id FROM coins_community_pool_ledger WHERE idempotency_key = ?',
-      ).bind(key).first<Row>();
-      if (!isRow(already)) {
-        await actor.db.batch([
-          actor.db.prepare(
-            'INSERT INTO coins_community_pool_ledger (id, country_code, viewing_id, ' +
-            'user_id, amount, idempotency_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          ).bind(crypto.randomUUID(), actor.country, viewingId, userId, amount, key, now),
-          actor.db.prepare(
-            'INSERT INTO coins_community_pool (country_code, burned_total, created_at, ' +
-            'updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(country_code) DO UPDATE SET ' +
-            'burned_total = burned_total + excluded.burned_total, updated_at = excluded.updated_at',
-          ).bind(actor.country, amount, now, now),
-        ]);
-      }
-      const other = stake.role === 'buyer' ? viewing.seller_id : viewing.buyer_id;
-      let noShow: string[] = [];
-      try {
-        const parsed: unknown = JSON.parse(
-          typeof viewing.no_show_json === 'string' ? viewing.no_show_json : '[]');
-        if (Array.isArray(parsed)) {
-          noShow = parsed.filter((v): v is string => typeof v === 'string');
-        }
-      } catch { noShow = []; }
-      if (typeof other === 'string' && !noShow.includes(other)) noShow.push(other);
-      await actor.db.batch([
-        actor.db.prepare(
-          "UPDATE viewing_stakes SET status = 'burned', settled_at = ? " +
-          "WHERE viewing_id = ? AND role = ? AND status = 'disputed'",
-        ).bind(now, viewingId, stake.role),
-        actor.db.prepare(
-          'UPDATE viewing_appointments SET no_show_json = ?, updated_at = ? WHERE id = ?',
-        ).bind(JSON.stringify(noShow), now, viewingId),
-      ]);
     }
-    settled.push({
-      role: stake.role, user_id: userId, amount,
-      status: decision === 'refund' ? 'refunded' : 'burned',
-    });
+    settled.push({ role: stake.role, user_id: userId, amount, status: 'refunded' });
   }
   const remainRow: unknown = await actor.db.prepare(
     'SELECT COUNT(*) AS n FROM viewing_stakes WHERE viewing_id = ? ' +
-    "AND status IN ('placing','held','checked_in','pending_burn','disputed')",
+    "AND status <> 'refunded'",
   ).bind(viewingId).first<Row>();
   const remaining = isRow(remainRow) ? safeCount(remainRow.n) : 1;
   const stakeStatus = remaining === 0 ? 'settled' : 'disputed';

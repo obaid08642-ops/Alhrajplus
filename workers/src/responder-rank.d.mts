@@ -6,7 +6,7 @@ export declare function cleanMedian(
   value: unknown, samples: unknown,
 ): number | null;
 export declare function rankFastestResponse<T extends {
-  seller_id?: unknown; is_boosted?: unknown; sort_at?: unknown;
+  seller_id?: unknown; sort_at?: unknown; // S06: no boost input
   id?: unknown;
 }>(
   rows: T[],

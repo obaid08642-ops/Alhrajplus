@@ -19,7 +19,7 @@
 // share-pack, geo, honest AI helpers) and jobs (employer/entities,
 // applications, screening, resume, no-fee check), then the Phase 2
 // remainder groups A (users/me cars/drafts/vacation/storefront),
-// B (listing adjuncts: trending/quality/boost state/price-drop/
+// B (listing adjuncts: trending/quality/price-drop/
 // reserve/trade-in/translate) and C (seller/AI/meta/locations/search/
 // car report/short videos). Guest browse is an
 // honest empty stub until the DB binding is wired. Phase 1 auth routes
@@ -29,11 +29,12 @@
 // an Authorization header, until Phase 1 verifies sessions for real — no
 // fake data, no placeholder success. Phases land route groups per the migration
 // plan (1 auth, 2 listings/search, 3 media, 4 chat/auctions/calls,
-// 5 coins/trust/admin, 6 notifications, 7 SEO/snapshots). All 166
+// 5 trust/admin, 6 notifications, 7 SEO/snapshots). All 166
 // Phase 2 contract routes are wired (see ../README-RAISE.md for the
-// recount proof); honest boundaries remain inside some routes (boost
-// purchase is Phase 5 coins, AI/translate/OCR providers answer 501
-// until configured, cron sweepers are not enabled yet).
+// recount proof); honest boundaries remain inside some routes
+// (AI/translate/OCR providers answer 501 until configured, cron
+// sweepers are not enabled yet). S06: the coin/wallet/boost economy
+// is removed behind an explicit 410 gate; everything is free.
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
 import { classifyGuestGate } from './auth.mjs';
@@ -64,6 +65,7 @@ import { handlePhase4OffersRoute } from './phase4-offers.ts';
 import { handlePhase4TradeRoute } from './phase4-trade.ts';
 import { handlePhase4AssistRoute } from './phase4-assist.ts';
 import { handlePhase5CoinsRoute } from './phase5-coins.ts';
+import { economyGate } from './no-payments.ts';
 import { handlePhase5TrustRoute } from './phase5-trust.ts';
 import { handlePhase5AdminRoute, runPhase5Cron } from './phase5-admin.ts';
 import {
@@ -855,6 +857,12 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const { pathname } = url;
   const method = request.method.toUpperCase();
 
+  // S06 no-payments gate: every coin/wallet/boost/showcase/stake/
+  // affiliate/paid-banner surface (and admin economy) is an explicit
+  // 410 before any dispatcher, auth or rate-limit bucket sees it.
+  const gated = economyGate(pathname);
+  if (gated) return gated;
+
   // Backend root parity (GET/HEAD / and GET /api/): honest service
   // identity only, no-store so a pinned contract version never misleads.
   if (pathname === '/' || pathname === '/api/') {
@@ -1118,8 +1126,9 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const assistResponse = await dispatch(() => handlePhase4AssistRoute(request, env, url));
   if (assistResponse !== null) return assistResponse;
 
-  // Phase 5 (137 plan routes): coins earned-only/wallet aliases/missions/
-  // referral/ads/analytics, trust/fraud/reports/support/waitlist, and
+  // Phase 5: analytics only from the former coins module (S06 removed
+  // coins/wallet/missions/referral/ads behind the 410 gate above),
+  // trust/fraud/reports/support/waitlist, and
   // admin/cron/meta. Each returns null outside its routes; already-owned
   // meta/blocks/car-report paths fall through to their earlier owners.
   const phase5Coins = await dispatch(() => handlePhase5CoinsRoute(request, env, url));
@@ -1351,10 +1360,12 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
     ['DELETE FROM translation_cache WHERE cache_key IN (SELECT cache_key FROM translation_cache WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM haggle_events WHERE id IN (SELECT id FROM haggle_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
     ['DELETE FROM possession_challenges WHERE id IN (SELECT id FROM possession_challenges WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
-    // boost_rank expiry (migration 0031): time passing is not a write,
-    // so the sweep clears elapsed boosts in bounded batches; browse
-    // ordering stays a plain index scan between sweeps.
-    ['UPDATE listings SET boost_rank = 0 WHERE id IN (SELECT id FROM listings WHERE boost_rank = 1 AND (boosted_until IS NULL OR boosted_until <= ?) LIMIT 500)', [now]],
+    // S06 legacy boost/showcase deactivation: ordering and badges no
+    // longer read these markers at all; the sweep additionally clears
+    // every remaining marker (not only elapsed ones) in bounded
+    // batches so no stale visibility state survives in the data. Rows
+    // and history are kept — only the visibility markers are nulled.
+    ['UPDATE listings SET boost_rank = 0, boosted_until = NULL, showcase_until = NULL WHERE id IN (SELECT id FROM listings WHERE boost_rank = 1 OR boosted_until IS NOT NULL OR showcase_until IS NOT NULL LIMIT 500)', []],
   ];
   for (const [sql, binds] of statements) {
     try {

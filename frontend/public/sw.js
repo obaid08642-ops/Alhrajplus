@@ -109,7 +109,7 @@ self.addEventListener("notificationclick", (event) => {
 const SHELL_CACHE = "shaary-shell-v1";
 const SHELL_KEY = "/__offline-shell__";
 const PRIVATE_PREFIXES = [
-    "/admin", "/login", "/register", "/profile", "/chat", "/wallet",
+    "/admin", "/login", "/register", "/profile", "/chat",
     "/post", "/settings", "/notifications", "/favorites", "/my-",
     "/seller-dashboard", "/seller-tools", "/auth", "/verify",
     "/forgot-password", "/reset-password", "/offers", "/following",

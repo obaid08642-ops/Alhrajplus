@@ -26,7 +26,7 @@ import { thumbUrl } from "../imageUrl";
 // Card payloads arrive from list APIs: only plain records with usable
 // ids/text may render (null/string listing or images crashed .filter,
 // object title/city/facts rendered [object Object] or crashed Text,
-// string-false is_boosted/seller_trust.badge showed badges, unbounded
+// string-false seller_trust.badge showed badges, unbounded
 // image_count/facts rendered as-is, unencoded ids hit API paths).
 export function cardRecordOf(v) {
   return v && typeof v === "object" && !Array.isArray(v) ? v : {};
@@ -160,7 +160,6 @@ function ListingCard(props) {
   const userId = user ? cardIdOf(field(user, "id")) : null;
   const isOwner = userId !== null && userId === cardIdOf(listing.user_id);
   const status = listing.status;
-  const boosted = listing.is_boosted === true;
   useEffect(() => {
     let mounted = true;
     if (userId && listingId) {
@@ -266,10 +265,6 @@ function ListingCard(props) {
                     <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
                 </TouchableOpacity>
                 <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
-                {boosted && status !== "sold" && status !== "paused" && status !== "ended" && <View style={styles.boostBadge}>
-                        <Flame size={10} color="#fff" />
-                        <Text style={styles.boostText}>{t("مميز")}</Text>
-                    </View>}
                 {isOwner && status === "paused" && <View style={[styles.statusBadge, {
         backgroundColor: "#F59E0B"
       }]} testID={`badge-paused-${listing.id}`}>
@@ -372,23 +367,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.35)",
     alignItems: "center",
     justifyContent: "center"
-  },
-  boostBadge: {
-    position: "absolute",
-    top: 8,
-    start: 8,
-    backgroundColor: colorOf("accent", "#F59E0B"),
-    borderRadius: 999,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 3
-  },
-  boostText: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: colorOf("secondary", "#0F172A")
   },
   statusBadge: {
     position: "absolute",

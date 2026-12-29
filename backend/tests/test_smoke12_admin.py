@@ -276,42 +276,18 @@ def test_breakdown_path_strips_query_before_grouping(fake_db):
 
 
 # -------------------------------------------------------------- referrals
+# S06: economy surface removed — explicit 410, data frozen.
 def test_referrals_invalid_status_and_projection(fake_db):
-    fake_db.referral_events.rows = [{
-        "id": "r1", "inviter_code": "ABC", "invitee_id": "u2",
-        "status": "rewarded", "reward_points": 100, "reward_coins": 100,
-        "country_code": "SA", "created_at": "2026-01-01",
-        "reward_transaction_id": "tx-secret", "internal_note": "x"}]
-    raises(422, server.admin_referrals(status="bogus"))
-    rows = run(server.admin_referrals(status="rewarded"))
-    assert "reward_transaction_id" not in rows[0]
-    assert "internal_note" not in rows[0]
+    raises(410, server.admin_referrals(status="bogus"))
+    raises(410, server.admin_referrals(status="rewarded"))
 
 
+# S06: economy surface removed — explicit 410, data frozen.
 def test_referral_config_strict_types_and_audit(fake_db):
-    fake_db.referral_config.rows = [{
-        "id": "default", "reward_points": 100, "enabled": True,
-        "updated_by": "someone", "updated_at": "2026-01-01"}]
-    got = run(server.admin_referral_config())
-    assert "updated_by" not in got
-    raises(422, server.update_admin_referral_config(
-        {"enabled": "false"}, ADMIN))          # bool("false") trap
-    raises(422, server.update_admin_referral_config(
-        {"reward_points": True}, ADMIN))
-    raises(422, server.update_admin_referral_config(
-        {"reward_points": 1.9}, ADMIN))
-    raises(422, server.update_admin_referral_config(
-        {"reward_points": 100001}, ADMIN))     # refuse, don't clamp
-    raises(422, server.update_admin_referral_config({"bogus": 1}, ADMIN))
-    raises(422, server.update_admin_referral_config({}, ADMIN))
-    noop = run(server.update_admin_referral_config(
-        {"reward_points": 100, "enabled": True}, ADMIN))
-    assert noop["changed"] is False and fake_db.admin_logs.rows == []
-    out = run(server.update_admin_referral_config(
+    raises(410, server.admin_referral_config())
+    raises(410, server.update_admin_referral_config(
         {"enabled": False}, ADMIN))
-    assert out["changed"] is True and out["enabled"] is False
-    meta = fake_db.admin_logs.rows[0]["meta"]
-    assert meta["previous_enabled"] is True and meta["enabled"] is False
+    assert fake_db.admin_logs.rows == []
 
 
 # ----------------------------------------------------------- feature flags
@@ -468,18 +444,9 @@ def test_monitoring_projection_and_run_guard(fake_db, monkeypatch):
 
 
 # ------------------------------------------------------------------ finance
+# S06: economy surface removed — explicit 410, data frozen.
 def test_finance_this_month_is_not_all_time(fake_db):
-    from datetime import datetime, timezone
-    now = datetime.now(timezone.utc)
-    this_month = now.replace(day=1).isoformat()
-    fake_db.listings.rows = [
-        {"paid": True, "created_at": this_month},
-        {"paid": True, "created_at": "2020-01-01T00:00:00+00:00"},
-        {"paid": False, "created_at": this_month}]
-    out = run(server.admin_finance_summary())
-    assert out["this_month_count"] == 1
-    assert out["paid_listings_total"] == 2
-    assert out["money_holding"] is False
+    raises(410, server.admin_finance_summary())
 
 
 # ------------------------------------------------------------------- digest

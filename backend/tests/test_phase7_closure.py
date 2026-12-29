@@ -357,12 +357,13 @@ def test_legacy_admin_verify_sets_expiry(env):
     assert server.identity_verified_active(stored) is True
 
 
+# S06: economy surface removed — explicit 410, data frozen.
 def test_welcome_coins_rejects_expired_identity(env):
     user = {"id": "u1", "verified": True,
             "identity_expires_at": (NOW - timedelta(days=1)).isoformat()}
     with pytest.raises(HTTPException) as exc:
         asyncio.run(server.coins_claim_welcome_bonus(user=user))
-    assert exc.value.status_code == 403
+    assert exc.value.status_code == 410
 
 
 def test_verified_surfaces_use_central_helper():
@@ -573,10 +574,17 @@ def test_global_exception_handler_wired():
     assert handler is server._global_exception_handler
 
 
-def test_finance_panel_no_stale_stripe_copy():
-    src = (ROOT / "frontend/src/components/admin/FinancePanel.js") \
-        .read_text(encoding="utf-8")
-    assert "Stripe" not in src
+def test_finance_panel_removed_no_stripe_copy_in_admin():
+    # S06 no-payments contract: the finance panel is gone entirely,
+    # and no admin surface may carry stale payment-provider copy.
+    admin_dir = ROOT / "frontend/src/components/admin"
+    assert not (admin_dir / "FinancePanel.js").exists()
+    surfaces = [ROOT / "frontend/src/pages/AdminPage.js",
+                *sorted(admin_dir.glob("*.js"))]
+    for path in surfaces:
+        src = path.read_text(encoding="utf-8")
+        assert "FinancePanel" not in src, path.name
+        assert "Stripe" not in src, path.name
 
 
 def test_ai_panel_renders_truncation_and_partial():

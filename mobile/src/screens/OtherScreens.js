@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { View, Text, FlatList, StyleSheet, SafeAreaView, TouchableOpacity, ActivityIndicator, RefreshControl, Alert } from "react-native";
-import { Flame, Plane, Bell, Trash2, Star, Rocket } from "lucide-react-native";
+import { Flame, Bell, Trash2 } from "lucide-react-native";
 import api from "../api";
 import { theme } from "../theme";
 import { useCountry } from "../CountryContext";
@@ -8,7 +8,6 @@ import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
-import { promptFeatureBoost } from "../featureBoost";
 import { AppealBlockMobile, QualitySummaryMobile, ReconfirmPromptMobile } from "../components/SellerOpsBitsMobile";
 import { listingStatusLabelAr, listingStatusTone } from "../displayNameGate";
 
@@ -148,7 +147,6 @@ export function MyListingsScreen({
   
   const [items, setItems] = useState([]);
   const [reconfirmDue, setReconfirmDue] = useState({});
-  const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState("");
@@ -177,34 +175,11 @@ export function MyListingsScreen({
   useEffect(() => {
     if (!user) return;
     load();
-    let alive = true;
-    api.get("/economy/config").then(({ data }) => { if (alive) setProducts(rowsOf({ items: data?.boost_products })); }).catch(() => { if (alive) setProducts([]); });
-    return () => { alive = false; };
   }, [load, user]);
   const onRefresh = () => {
     setRefreshing(true);
     load(false);
   };
-  const toggleBoost = useCallback(async item => {
-    const itemId = safeIdOf(item?.id);
-    if (!itemId || busyRef.current) return;
-    try {
-      if (item.is_boosted) {
-        Alert.alert(t("إلغاء الترويج"), t("مُروَّج"), [
-          { text: t("إلغاء"), style: "cancel" },
-          { text: t("إلغاء الترويج"), style: "destructive", onPress: async () => {
-            if (busyRef.current) return; busyRef.current = itemId; setBusyId(itemId); try { await api.delete(`/listings/${encodeURIComponent(itemId)}/boost`); await load(false); }
-            catch (e) { Alert.alert(t("تعذر الترويج"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail.slice(0, 300) : t("تعذر تنفيذ الطلب.")); }
-            finally { busyRef.current = ""; setBusyId(""); }
-          } },
-        ]);
-        return;
-      }
-      promptFeatureBoost({ t, listingId: itemId, products, onDone: () => load(false) });
-    } catch (e) {
-      Alert.alert(t("تعذر الترويج"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail : t("تعذر تنفيذ الطلب."));
-    }
-  }, [load, products, t]);
   const listingAction = useCallback(async (item, kind) => {
     const itemId = safeIdOf(item?.id);
     if (!itemId || busyRef.current || !["confirm-availability", "renew"].includes(kind)) return;
@@ -224,17 +199,9 @@ export function MyListingsScreen({
               <Text numberOfLines={1} style={{ flex: 1, color: palette.textMuted, fontSize: 10, fontWeight: "600" }}>{safeTextOf(item.subcategory_label) || safeTextOf(item.category_label) || t("إعلان")}</Text>
               <Text style={{ color: listingStatusTone(item.status) === "positive" ? "#047857" : listingStatusTone(item.status) === "negative" ? "#B91C1C" : listingStatusTone(item.status) === "info" ? "#0369A1" : "#B45309", backgroundColor: listingStatusTone(item.status) === "positive" ? "#D1FAE5" : listingStatusTone(item.status) === "negative" ? "#FEE2E2" : listingStatusTone(item.status) === "info" ? "#E0F2FE" : "#FEF3C7", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 99, fontSize: 9, fontWeight: "800" }}>{t(listingStatusLabelAr(item.status, safeTextOf(item.status_label)))}</Text>
             </View>
-            {(item.status === "active" || item.is_boosted) && <TouchableOpacity onPress={() => toggleBoost(item)} disabled={busyId === String(item.id)} accessibilityRole="button" accessibilityLabel={item.is_boosted ? t("إلغاء الترويج") : t("رَوِّج")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id), selected: !!item.is_boosted }} style={[styles.boostBtn, item.is_boosted && styles.boostBtnActive]} testID={`boost-${item.id}`}>
-                {item.is_boosted ? <Star size={12} color="#fff" fill="#fff" /> : <Rocket size={12} color={theme.colors.primary} />}
-                <Text style={[styles.boostText, item.is_boosted && {
-        color: "#fff"
-      }]}>
-                    {item.is_boosted ? t("مُروَّج") : t("رَوِّج")}
-                </Text>
-            </TouchableOpacity>}
             {["active", "expired"].includes(item.status) && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6, paddingHorizontal: 2, alignItems: "center" }}>
-              {item.status === "active" && !reconfirmDue[item.id] && <TouchableOpacity testID={`avail-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تأكيد التوفر")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id) }} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "confirm-availability")} style={styles.boostBtn}><Text style={styles.boostText}>{t("تأكيد التوفر")}</Text></TouchableOpacity>}
-              <TouchableOpacity testID={`renew-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تجديد الإعلان")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id) }} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "renew")} style={styles.boostBtn}><Text style={styles.boostText}>{t("تجديد الإعلان")}</Text></TouchableOpacity>
+              {item.status === "active" && !reconfirmDue[item.id] && <TouchableOpacity testID={`avail-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تأكيد التوفر")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id) }} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "confirm-availability")} style={styles.actionBtn}><Text style={styles.actionText}>{t("تأكيد التوفر")}</Text></TouchableOpacity>}
+              <TouchableOpacity testID={`renew-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تجديد الإعلان")} accessibilityState={{ disabled: busyId === String(item.id), busy: busyId === String(item.id) }} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "renew")} style={styles.actionBtn}><Text style={styles.actionText}>{t("تجديد الإعلان")}</Text></TouchableOpacity>
               {Number.isFinite(item.days_left) && item.status === "active" && <Text testID={`expiry-${item.id}`} style={{ fontSize: 10, color: item.days_left <= 3 ? "#B45309" : palette.textMuted, fontWeight: item.days_left <= 3 ? "800" : "400" }}>{t("ينتهي خلال")} {item.days_left} {t("يوم")}</Text>}
               {item.status === "expired" && <Text style={{ fontSize: 10, color: "#DC2626", fontWeight: "800" }}>{t("انتهى — جدّده ليظهر مجددًا")}</Text>}
             </View>}
@@ -243,7 +210,7 @@ export function MyListingsScreen({
               <AppealBlockMobile listing={item} onDone={() => load(false)} />
               {!!reconfirmDue[item.id] && <ReconfirmPromptMobile item={reconfirmDue[item.id]} onDone={() => load(false)} />}
             </View>}
-        </View>, [toggleBoost, reconfirmDue, load, listingAction, busyId, palette, t]);
+        </View>, [reconfirmDue, load, listingAction, busyId, palette, t]);
   if (!user) return (<View testID="my-listings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
     <TouchableOpacity testID="my-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "MyListings")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
@@ -403,7 +370,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "900"
   },
-  boostBtn: {
+  actionBtn: {
     marginTop: 4,
     paddingVertical: 6,
     borderRadius: theme.radius.full,
@@ -415,11 +382,7 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.primary,
     backgroundColor: "rgba(137,207,240,0.1)"
   },
-  boostBtnActive: {
-    backgroundColor: "#F59E0B",
-    borderColor: "#F59E0B"
-  },
-  boostText: {
+  actionText: {
     color: theme.colors.primary,
     fontWeight: "900",
     fontSize: 11

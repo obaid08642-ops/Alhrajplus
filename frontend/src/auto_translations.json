@@ -69,13 +69,6 @@
     "bn": "সাইন ইন",
     "fr": "Connexion"
   },
-  "مكافأة الانضمام": {
-    "en": "Welcome Bonus",
-    "ur": "ویلکم بونس",
-    "hi": "स्वागत बोनस",
-    "bn": "স্বাগত বোনাস",
-    "fr": "Bonus de bienvenue"
-  },
   "احصل على 5 ر.س مجاناً لتجربة التعزيز": {
     "en": "Get 5 SAR free to try boosting",
     "ur": "بوسٹنگ آزمانے کے لیے مفت 5 SAR حاصل کریں",
@@ -89,20 +82,6 @@
     "hi": "प्राप्त करें",
     "bn": "নিন",
     "fr": "Réclamer"
-  },
-  "تم استلام مكافأتك! 🎉": {
-    "en": "Your bonus has been claimed! 🎉",
-    "ur": "آپ کا بونس وصول ہو گیا! 🎉",
-    "hi": "आपका बोनस प्राप्त हुआ! 🎉",
-    "bn": "আপনার বোনাস পেয়েছেন! 🎉",
-    "fr": "Votre bonus a été réclamé ! 🎉"
-  },
-  "تعذر استلام المكافأة": {
-    "en": "Could not claim the bonus",
-    "ur": "بونس وصول کرنے میں ناکامی",
-    "hi": "बोनस प्राप्त नहीं किया जा सका",
-    "bn": "বোনাস নেওয়া যায়নি",
-    "fr": "Impossible de réclamer le bonus"
   },
   "عزّز إعلاناً": {
     "en": "Boost a listing",
@@ -236,13 +215,6 @@
     "hi": "हराज प्लस खाड़ी देशों के लिए एक आधुनिक अरबी खरीद-बिक्री मंच है, जो खरीद और बिक्री की प्रक्रिया को तेज, स्मार्ट और अधिक सुरक्षित बनाने के लिए आर्टिफिशियल इंटेलिजेंस द्वारा संचालित है।",
     "bn": "শারি উপসাগরীয় দেশগুলির জন্য একটি আধুনিক আরবি কেনা-বেচার প্ল্যাটফর্ম, যা কৃত্রিম বুদ্ধিমত্তা দ্বারা চালিত যাতে কেনা-বেচার প্রক্রিয়া দ্রুত, স্মার্ট এবং আরও নিরাপদ হয়।",
     "fr": "Shaary est une plateforme arabe moderne d'achat et de vente pour les pays du Golfe, alimentée par l'intelligence artificielle pour rendre le processus d'achat et de vente plus rapide, plus intelligent et plus sûr."
-  },
-  "🤝 شاري وسيط فقط • النتائج والأسعار من المحركات أعلاه مباشرة • أكثر من 1,200 شركة طيران": {
-    "en": "🤝 Shaary is only an intermediary • Results and prices directly from the engines above • More than 1,200 airlines",
-    "ur": "🤝 شاري صرف ایک ثالث ہے • نتائج اور قیمتیں براہ راست اوپر دیے گئے انجنوں سے ہیں • 1,200 سے زیادہ ایئرلائنز",
-    "hi": "🤝 हराज प्लस केवल एक मध्यस्थ है • परिणाम और कीमतें सीधे ऊपर दिए गए इंजनों से हैं • 1,200 से अधिक एयरलाइंस",
-    "bn": "🤝 শারি শুধুমাত্র একজন মধ্যস্থতাকারী • ফলাফল এবং মূল্যগুলি সরাসরি উপরের ইঞ্জিনগুলি থেকে আসে • 1,200টিরও বেশি এয়ারলাইন",
-    "fr": "🤝 Shaary est un simple intermédiaire • Résultats et prix directement des moteurs ci-dessus • Plus de 1 200 compagnies aériennes"
   },
   "1. شاري منصة وسيطة فقط لربط البائعين بالمشترين، ولا نتلقى أي مدفوعات أو نضمن أي صفقة.": {
     "en": "1. Shaary is only an intermediary platform to connect sellers with buyers, and we do not receive any payments or guarantee any transaction.",
@@ -1315,13 +1287,6 @@
     "bn": "সব মাধ্যম ব্যবহার করে লাইভ চ্যাট",
     "fr": "Chat en direct multimédia"
   },
-  "كود الإحالة (اختياري)": {
-    "en": "Referral code (optional)",
-    "ur": "ریفرل کوڈ (اختیاری)",
-    "hi": "रेफरल कोड (वैकल्पिक)",
-    "bn": "রেফারেল কোড (ঐচ্ছিক)",
-    "fr": "Code de parrainage (facultatif)"
-  },
   "دور المنصة وعدم الاحتفاظ بالأموال": {
     "en": "Role of the platform and no holding of money",
     "ur": "پلیٹ فارم کا کردار اور رقم نہ رکھنا",
@@ -1398,13 +1363,6 @@
     "hi": "रिपोर्टर से विवरण:",
     "bn": "রিপোর্টারের বিস্তারিত বিবরণ:",
     "fr": "Détails du déclarant :"
-  },
-  "تم نسخ رابط الدعوة ✅": {
-    "en": "Invitation link copied ✅",
-    "ur": "دعوت نامہ کا لنک کاپی ہو گیا ✅",
-    "hi": "आमंत्रण लिंक कॉपी किया गया ✅",
-    "bn": "আমন্ত্রণ লিঙ্ক কপি করা হয়েছে ✅",
-    "fr": "Lien d'invitation copié ✅"
   },
   "تواصل معنا / الإعلان": {
     "en": "Contact Us / Advertise",
@@ -1587,13 +1545,6 @@
     "hi": "📍 स्थान साझा करें\n\n",
     "bn": "📍 অবস্থান শেয়ার করুন\n\n",
     "fr": "📍 Partager la localisation\n\n"
-  },
-  "إعلانات بنرات نشطة": {
-    "en": "Active banner ads",
-    "ur": "فعال بینر اشتہارات",
-    "hi": "सक्रिय बैनर विज्ञापन",
-    "bn": "সক্রিয় ব্যানার বিজ্ঞাপন",
-    "fr": "Annonces de bannières actives"
   },
   "اتركه فارغاً للسوم": {
     "en": "Leave it empty for bidding",
@@ -1909,13 +1860,6 @@
     "hi": "खरीदारों के प्रश्न और विक्रेताओं के उत्तर स्वीकृति की प्रतीक्षा में, सबसे पुराने पहले",
     "bn": "ক্রেতাদের প্রশ্ন ও বিক্রেতাদের উত্তর অনুমোদনের অপেক্ষায়, পুরনো আগে",
     "fr": "Questions des acheteurs et réponses des vendeurs en attente d'approbation, les plus anciennes d'abord"
-  },
-  "إضافة بنر إعلاني": {
-    "en": "Add ad banner",
-    "ur": "اشتہاری بینر شامل کریں",
-    "hi": "विज्ञापन बैनर जोड़ें",
-    "bn": "একটি ব্যানার বিজ্ঞাপন যোগ করুন",
-    "fr": "Ajouter une bannière publicitaire"
   },
   "عند توثيق رقم جوالك قد يُرسَل رقمك إلى خدمة Twilio Verify لإرسال رمز التحقق والتحقق منه. وتوثيق الهوية يتم خارج المنصة أو بمراجعة الإدارة؛ نسجّل نتيجة التوثيق وتاريخ انتهائه وطريقته، ولا نطلب إرسال صور وثائق الهوية عبر محادثات المنصة. وإن قدّمت وثيقة للإدارة لغرض التوثيق، تُستخدم لمراجعة التوثيق فقط وتُحفظ بقدر ما يلزم لذلك والامتثال للأنظمة.": {
     "en": "When you verify your mobile number, your number may be sent to Twilio Verify to send and check the verification code. Identity verification happens off-platform or through admin review; we record the verification outcome, its expiry date and method, and we do not ask you to send identity-document images through platform chats. If you provide a document to the administration for verification, it is used only to review that verification and kept only as long as needed for that purpose and for legal compliance.",
@@ -3086,13 +3030,6 @@
     "bn": "সব ডিভাইস থেকে লগ আউট করুন",
     "fr": "Se déconnecter de tous les appareils"
   },
-  "يُمنع نشر ما يخالف الأنظمة، أو السلع المسروقة أو المقلدة، أو ما يحظر بيعه في بلدك، كما يُمنع الاحتيال وانتحال الشخصية والإساءة إلى المستخدمين وإرسال الرسائل المزعجة ونشر بيانات شخصية للغير دون إذن والتحايل على أنظمة المنصة أو إساءة استخدام نقاط Coins.": {
-    "en": "It is prohibited to post anything that violates the law, stolen or counterfeit goods, or anything whose sale is prohibited in your country. Fraud, impersonation, abusing other users, spam, publishing other people's personal data without permission, circumventing platform systems, and abusing Coins points are also prohibited.",
-    "ur": "قانون کی خلاف ورزی کرنے والی کوئی چیز، چوری شدہ یا جعلی سامان، یا وہ چیز جس کی فروخت آپ کے ملک میں ممنوع ہو، شائع کرنا ممنوع ہے۔ دھوکہ دہی، کسی اور کی شناخت اختیار کرنا، دوسرے صارفین سے بدسلوکی، اسپام، اجازت کے بغیر دوسروں کا ذاتی ڈیٹا شائع کرنا، پلیٹ فارم کے نظام کو دھوکہ دینا اور Coins پوائنٹس کا غلط استعمال بھی ممنوع ہے۔",
-    "hi": "कानून का उल्लंघन करने वाली कोई भी चीज़, चोरी का या नकली सामान, या वह चीज़ जिसकी बिक्री आपके देश में निषिद्ध हो, पोस्ट करना मना है। धोखाधड़ी, किसी और की पहचान धारण करना, अन्य उपयोगकर्ताओं से दुर्व्यवहार, स्पैम, अनुमति के बिना दूसरों का व्यक्तिगत डेटा प्रकाशित करना, प्लेटफ़ॉर्म प्रणालियों को चकमा देना और Coins पॉइंट्स का दुरुपयोग भी मना है।",
-    "bn": "আইন লঙ্ঘনকারী কিছু, চোরাই বা নকল পণ্য, অথবা আপনার দেশে যার বিক্রি নিষিদ্ধ তা প্রকাশ করা নিষেধ। প্রতারণা, অন্যের পরিচয় ধারণ, অন্য ব্যবহারকারীদের হয়রানি, স্প্যাম, অনুমতি ছাড়া অন্যের ব্যক্তিগত তথ্য প্রকাশ, প্ল্যাটফর্মের ব্যবস্থা ফাঁকি দেওয়া এবং Coins পয়েন্টের অপব্যবহারও নিষেধ।",
-    "fr": "Il est interdit de publier tout ce qui enfreint la loi, des biens volés ou contrefaits, ou tout ce dont la vente est interdite dans votre pays. La fraude, l'usurpation d'identité, le harcèlement d'autres utilisateurs, le spam, la publication de données personnelles d'autrui sans autorisation, le contournement des systèmes de la plateforme et l'abus des points Coins sont également interdits."
-  },
   "جوال موثّق": {
     "en": "Verified phone",
     "ur": "تصدیق شدہ موبائل",
@@ -3316,13 +3253,6 @@
     "hi": "इस्लामाबाद",
     "bn": "ইসলামাবাদ",
     "fr": "Islamabad"
-  },
-  "احجز رحلتك": {
-    "en": "Book your trip",
-    "ur": "اپنی پرواز بک کریں",
-    "hi": "अपनी यात्रा बुक करें",
-    "bn": "আপনার ট্রিপ বুক করুন",
-    "fr": "Réservez votre vol"
   },
   "استخدم هذا": {
     "en": "Use this",
@@ -3751,26 +3681,12 @@
     "bn": "জোহানেসবার্গ",
     "fr": "Johannesbourg"
   },
-  "لوحة المتصدرين": {
-    "en": "Leaderboard",
-    "ur": "لیڈر بورڈ",
-    "hi": "लीडरबोर्ड",
-    "bn": "লিডারবোর্ড",
-    "fr": "Classement"
-  },
   "اختر سبب رفض الاستئناف": {
     "en": "Choose the appeal denial reason",
     "ur": "اپیل مسترد کرنے کی وجہ منتخب کریں",
     "hi": "अपील अस्वीकृति का कारण चुनें",
     "bn": "আপিল প্রত্যাখ্যানের কারণ বেছে নিন",
     "fr": "Choisissez le motif du refus de l'appel"
-  },
-  "حجز طيران": {
-    "en": "Book Flight",
-    "ur": "فلائٹ بکنگ",
-    "hi": "फ्लाइट बुक करें",
-    "bn": "বিমান বুকিং",
-    "fr": "Réserver un vol"
   },
   "زايد الآن": {
     "en": "Zayed Now",
@@ -3939,13 +3855,6 @@
     "hi": "एम्स्टर्डम",
     "bn": "আমস্টারডাম",
     "fr": "Amsterdam"
-  },
-  "دعوات": {
-    "en": "invites",
-    "ur": "دعوتیں",
-    "hi": "आमंत्रण",
-    "bn": "আমন্ত্রণ",
-    "fr": "invitations"
   },
   "إعلاناتي": {
     "en": "My Ads",
@@ -4800,13 +4709,6 @@
     "hi": "देश",
     "bn": "দেশ",
     "fr": "Le pays"
-  },
-  "المحفظة ونقاط Coins": {
-    "en": "Wallet and Coins points",
-    "ur": "والٹ اور Coins پوائنٹس",
-    "hi": "वॉलेट और Coins पॉइंट्स",
-    "bn": "ওয়ালেট ও Coins পয়েন্ট",
-    "fr": "Portefeuille et points Coins"
   },
   "اعتماد السؤال": {
     "en": "Approve question",
@@ -7027,13 +6929,6 @@
     "bn": "আপনার বিজ্ঞাপনের লেখা, ছবি ও ভিডিও Cloudinary সেবায় আপলোড ও সংরক্ষিত হয় এবং প্ল্যাটফর্ম দেখা সবার কাছে প্রকাশ্যে দেখানো হয়। চ্যাট বার্তা ও চ্যাটে পাঠানো মিডিয়া কথোপকথন পরিচালনার জন্য সংরক্ষিত হয়, এবং হয়রানির অভিযোগে বা আইন মানতে তা পর্যালোচনা করা হতে পারে।",
     "fr": "Le texte, les photos et les vidéos de vos annonces sont téléversés et stockés auprès du service Cloudinary et affichés publiquement à toute personne parcourant la plateforme. Les messages et médias envoyés dans les discussions sont stockés pour faire fonctionner la conversation et peuvent être examinés en cas de signalement d'abus ou pour respecter la loi."
   },
-  "المالية": {
-    "en": "Finance",
-    "ur": "مالیات",
-    "hi": "वित्तीय",
-    "bn": "আর্থিক",
-    "fr": "Finances"
-  },
   "المزيد": {
     "en": "More",
     "ur": "مزید",
@@ -7468,13 +7363,6 @@
     "bn": "পর্যন্ত",
     "fr": "au"
   },
-  "نقاط مصدرة (7 أيام)": {
-    "en": "Points issued (7d)",
-    "ur": "جاری کردہ پوائنٹس (7 دن)",
-    "hi": "जारी अंक (7 दिन)",
-    "bn": "ইস্যু করা পয়েন্ট (7 দিন)",
-    "fr": "Points émis (7 j)"
-  },
   "إعلان منتهٍ": {
     "en": "Expired listing",
     "ur": "ختم شدہ اشتہار",
@@ -7488,13 +7376,6 @@
     "hi": "कार फ़ाइल बन गई",
     "bn": "গাড়ির ফাইল তৈরি হয়েছে",
     "fr": "Dossier créé"
-  },
-  "نقاط منفقة (7 أيام)": {
-    "en": "Points spent (7d)",
-    "ur": "خرچ کردہ پوائنٹس (7 دن)",
-    "hi": "खर्च किए गए अंक (7 दिन)",
-    "bn": "ব্যয় করা পয়েন্ট (7 দিন)",
-    "fr": "Points dépensés (7 j)"
   },
   "تعذر تحميل نظرة عامة": {
     "en": "Could not load the overview",
@@ -7860,13 +7741,6 @@
     "bn": "প্রস্তাবিত",
     "fr": "Recommandé"
   },
-  "ادعُ أصدقاءك واحصل على شارات موثّقة مجاناً": {
-    "en": "Invite friends and earn verified badges for free",
-    "ur": "دوستوں کو مدعو کریں اور مفت تصدیق شدہ بیجز حاصل کریں",
-    "hi": "दोस्तों को आमंत्रित करें और मुफ्त सत्यापित बैज पाएं",
-    "bn": "বন্ধুদের আমন্ত্রণ জানান এবং বিনামূল্যে যাচাইকৃত ব্যাজ অর্জন করুন",
-    "fr": "Invitez vos amis et obtenez gratuitement des badges vérifiés"
-  },
   "بلاغاتي": {
     "en": "My reports",
     "ur": "میری رپورٹیں",
@@ -7908,13 +7782,6 @@
     "hi": "न्यूनतम वृद्धि",
     "bn": "ন্যূনতম বৃদ্ধি",
     "fr": "incrément minimum"
-  },
-  "شاري وسيط فقط • النتائج والأسعار من المحركات أعلاه مباشرة • أكثر من 1,200 شركة طيران": {
-    "en": "Shaary is only an intermediary • Results and prices come directly from the engines above • More than 1,200 airlines",
-    "ur": "شاری صرف ایک ثالث ہے • نتائج اور قیمتیں براہ راست اوپر دیے گئے انجنوں سے ہیں • 1,200 سے زیادہ ایئرلائنز",
-    "hi": "हराज प्लस केवल मध्यस्थ है • परिणाम और कीमतें सीधे ऊपर दिए गए इंजन से हैं • 1,200 से अधिक एयरलाइंस",
-    "bn": "শারি কেবল মধ্যস্থতাকারী • ফলাফল ও দাম সরাসরি উপরের ইঞ্জিন থেকে • ১,২০০টিরও বেশি এয়ারলাইন",
-    "fr": "Shaary est uniquement un intermédiaire • Résultats et prix directement issus des moteurs ci-dessus • Plus de 1 200 compagnies aériennes"
   },
   "إرسال الرد": {
     "en": "Send reply",
@@ -8497,13 +8364,6 @@
     "bn": "আরও দেখান",
     "fr": "Afficher plus"
   },
-  "إحالات مؤهلة": {
-    "en": "Eligible referrals",
-    "ur": "اہلیت یافتہ ریفرلز",
-    "hi": "योग्य रेफ़रल",
-    "bn": "যোগ্য রেফারেল",
-    "fr": "Parrainages éligibles"
-  },
   "نسجّل أحداث استخدام داخل المنصة، مثل مشاهدات الصفحات والإعلانات وعمليات البحث والجلسات، في سجلات تحليل خاصة بنا لقياس الأداء وتحسين الخدمة ومنع إساءة الاستخدام والاحتيال.": {
     "en": "We record usage events inside the platform, such as page and listing views, searches, and sessions, in our own analytics records to measure performance, improve the service, and prevent abuse and fraud.",
     "ur": "ہم پلیٹ فارم کے اندر استعمال کے واقعات، جیسے صفحات اور اشتہارات کے مشاہدات، تلاشیں اور سیشن، اپنے تجزیاتی ریکارڈ میں درج کرتے ہیں تاکہ کارکردگی ناپی جا سکے، خدمت بہتر ہو اور بدسلوکی و دھوکہ دہی روکی جا سکے۔",
@@ -8615,20 +8475,6 @@
     "hi": "AppGallery",
     "bn": "AppGallery",
     "fr": "AppGallery"
-  },
-  "Coins مصروفة": {
-    "en": "Coins spent",
-    "ur": "خرچ شدہ Coins",
-    "hi": "खर्च किए गए Coins",
-    "bn": "খরচ হওয়া Coins",
-    "fr": "Coins dépensés"
-  },
-  "Coins مكتسبة": {
-    "en": "Coins earned",
-    "ur": "حاصل شدہ Coins",
-    "hi": "अर्जित Coins",
-    "bn": "অর্জিত Coins",
-    "fr": "Coins gagnés"
   },
   "English name (optional)": {
     "en": "English name (optional)",
@@ -9127,13 +8973,6 @@
     "bn": "3D মডেল প্রতিস্থাপন করুন",
     "fr": "Remplacer le modèle 3D"
   },
-  "استلم Coins": {
-    "en": "Claim Coins",
-    "ur": "Coins حاصل کریں",
-    "hi": "Coins प्राप्त करें",
-    "bn": "Coins সংগ্রহ করুন",
-    "fr": "Recevoir les Coins"
-  },
   "اكتب ردك...": {
     "en": "Write your reply...",
     "ur": "اپنا جواب لکھیں...",
@@ -9168,13 +9007,6 @@
     "hi": "अभी विज्ञापन गुणवत्ता की गणना नहीं हो सकी — आप जारी रखकर सामान्य रूप से प्रकाशित कर सकते हैं।",
     "bn": "এখন বিজ্ঞাপনের মান হিসাব করা যায়নি — আপনি চালিয়ে গিয়ে স্বাভাবিকভাবে প্রকাশ করতে পারেন।",
     "fr": "Impossible de calculer la qualité maintenant — vous pouvez continuer et publier comme d'habitude."
-  },
-  "الاقتصاد والترويج": {
-    "en": "Economy & promotion",
-    "ur": "معیشت اور پروموشن",
-    "hi": "अर्थव्यवस्था और प्रमोशन",
-    "bn": "অর্থনীতি ও প্রচার",
-    "fr": "Économie et promotion"
   },
   "تواصل مع المعلن": {
     "en": "Contact the advertiser",
@@ -9288,13 +9120,6 @@
     "bn": "সাইন ইনে ফিরুন",
     "fr": "Retour à la connexion"
   },
-  "الـCoins مخصصة للترويج فقط؛ لا توجد مكافآت نقدية أو بوابة شحن.": {
-    "en": "Coins are for promotion only; there are no cash rewards or top-up gateway.",
-    "ur": "Coins صرف پروموشن کے لیے ہیں؛ کوئی نقد انعامات یا ٹاپ اپ گیٹ وے نہیں ہے۔",
-    "hi": "Coins केवल प्रमोशन के लिए हैं; कोई नकद पुरस्कार या टॉप-अप गेटवे नहीं है।",
-    "bn": "Coins শুধুমাত্র প্রচারের জন্য; কোনো নগদ পুরস্কার বা টপ-আপ গেটওয়ে নেই।",
-    "fr": "Les Coins servent uniquement à la promotion ; aucune récompense en espèces ni passerelle de recharge."
-  },
   "سعر أقل بكثير من السوق — تحقق جيدًا قبل أي تحويل": {
     "en": "Price far below the market — check carefully before any transfer",
     "ur": "قیمت مارکیٹ سے بہت کم — کسی منتقلی سے پہلے اچھی طرح چیک کریں",
@@ -9364,13 +9189,6 @@
     "hi": "एक वॉइस कॉल समाप्त हुई",
     "bn": "একটি ভয়েস কল শেষ হয়েছে",
     "fr": "Un appel vocal s'est terminé"
-  },
-  "باقة الترويج": {
-    "en": "Promotion package",
-    "ur": "پروموشن پیکیج",
-    "hi": "प्रमोशन पैकेज",
-    "bn": "প্রচার প্যাকেজ",
-    "fr": "Forfait de promotion"
   },
   "مقترحة لك": {
     "en": "Recommended for you",
@@ -9540,13 +9358,6 @@
     "bn": "সম্প্রতি দেখা",
     "fr": "Vus récemment"
   },
-  "تعذر استلام مكافأة الـCoins": {
-    "en": "Could not claim the Coins reward",
-    "ur": "Coins انعام حاصل نہیں ہو سکا",
-    "hi": "Coins पुरस्कार प्राप्त नहीं हो सका",
-    "bn": "Coins পুরস্কার সংগ্রহ করা যায়নি",
-    "fr": "Impossible de recevoir la récompense Coins"
-  },
   "معطّل": {
     "en": "Inactive",
     "ur": "غیر فعال",
@@ -9567,13 +9378,6 @@
     "hi": "अभी उपयोग डेटा नहीं है",
     "bn": "এখনো ব্যবহারের ডেটা নেই",
     "fr": "Aucune donnée d'utilisation pour le moment"
-  },
-  "تعذر الترويج؛ تحقق من رصيد Coins.": {
-    "en": "Could not promote; check your Coins balance.",
-    "ur": "پروموشن نہیں ہو سکی؛ اپنا Coins بیلنس چیک کریں۔",
-    "hi": "प्रमोशन नहीं हो सका; अपना Coins बैलेंस जाँचें।",
-    "bn": "প্রচার করা যায়নি; আপনার Coins ব্যালেন্স পরীক্ষা করুন।",
-    "fr": "Promotion impossible ; vérifiez votre solde Coins."
   },
   "تعذر التعرف على الصوت. حاول مرة أخرى.": {
     "en": "Could not recognize speech. Try again.",
@@ -9715,13 +9519,6 @@
     "bn": "এখন আপনার ব্যালেন্স লোড করা যায়নি। আপনার আসল ব্যালেন্স পরিবর্তন হয়নি — আবার চেষ্টা করুন।",
     "fr": "Impossible de charger votre solde pour le moment. Votre solde réel n'a pas changé — réessayez."
   },
-  "تعذر تحميل سجل Coins": {
-    "en": "Could not load the Coins ledger",
-    "ur": "Coins کھاتہ لوڈ نہیں ہو سکا",
-    "hi": "Coins खाता लोड नहीं हो सका",
-    "bn": "Coins খাতা লোড করা যায়নি",
-    "fr": "Impossible de charger l'historique Coins"
-  },
   "تعذر تحميل القصص": {
     "en": "Could not load stories",
     "ur": "اسٹوریز لوڈ نہیں ہو سکیں",
@@ -9827,13 +9624,6 @@
     "bn": "দ্বি-ধাপ যাচাইকরণ সক্রিয় করুন",
     "fr": "Activer l'authentification à deux facteurs"
   },
-  "تفعيل مكافآت الإحالة": {
-    "en": "Enable referral rewards",
-    "ur": "حوالہ انعامات فعال کریں",
-    "hi": "रेफ़रल पुरस्कार सक्षम करें",
-    "bn": "রেফারেল পুরস্কার সক্রিয় করুন",
-    "fr": "Activer les récompenses de parrainage"
-  },
   "تفعيل مكافآت فتح المشاركة": {
     "en": "Enable share-open rewards",
     "ur": "شیئر کھولنے کے انعامات فعال کریں",
@@ -9904,13 +9694,6 @@
     "bn": "এই বিজ্ঞাপনটি বিক্রি হয়ে গেছে",
     "fr": "Cette annonce est vendue"
   },
-  "تم استلام مكافأة الـCoins": {
-    "en": "Coins reward claimed",
-    "ur": "Coins انعام حاصل ہو گیا",
-    "hi": "Coins पुरस्कार प्राप्त हो गया",
-    "bn": "Coins পুরস্কার সংগৃহীত হয়েছে",
-    "fr": "Récompense Coins reçue"
-  },
   "تم الإصلاح": {
     "en": "Fixed",
     "ur": "درست ہو گیا",
@@ -9924,13 +9707,6 @@
     "hi": "वापस लिया गया",
     "bn": "ফিরিয়ে নেওয়া হয়েছে",
     "fr": "Annulé"
-  },
-  "تم ترويج الإعلان بنجاح": {
-    "en": "Listing promoted successfully",
-    "ur": "فہرست کامیابی سے پروموٹ ہو گئی",
-    "hi": "लिस्टिंग सफलतापूर्वक प्रमोट हुई",
-    "bn": "তালিকা সফলভাবে প্রচারিত হয়েছে",
-    "fr": "Annonce promue avec succès"
   },
   "سليم صحياً": {
     "en": "Healthy",
@@ -10058,13 +9834,6 @@
     "bn": "ভিডিও লোড হচ্ছে...",
     "fr": "Chargement des vidéos..."
   },
-  "جارٍ الترويج...": {
-    "en": "Promoting...",
-    "ur": "پروموشن ہو رہی ہے...",
-    "hi": "प्रमोशन हो रहा है...",
-    "bn": "প্রচার চলছে...",
-    "fr": "Promotion en cours..."
-  },
   "تم تحديث أعلام الميزات": {
     "en": "Feature flags updated",
     "ur": "فیچر فلیگز اپ ڈیٹ ہو گئے",
@@ -10149,13 +9918,6 @@
     "bn": "আমার বার্তা",
     "fr": "Mes messages"
   },
-  "رصيد Coins": {
-    "en": "Coins balance",
-    "ur": "Coins بیلنس",
-    "hi": "Coins बैलेंस",
-    "bn": "Coins ব্যালেন্স",
-    "fr": "Solde Coins"
-  },
   "رمز التحقق": {
     "en": "Verification code",
     "ur": "تصدیقی کوڈ",
@@ -10226,13 +9988,6 @@
     "bn": "তৈরি শেয়ার লিংক",
     "fr": "Liens de partage créés"
   },
-  "رَوِّج": {
-    "en": "Promote",
-    "ur": "پروموٹ کریں",
-    "hi": "प्रमोट करें",
-    "bn": "প্রচার করুন",
-    "fr": "Promouvoir"
-  },
   "سبب آخر": {
     "en": "Another reason",
     "ur": "کوئی اور وجہ",
@@ -10260,13 +10015,6 @@
     "hi": "त्रुटि",
     "bn": "ত্রুটি",
     "fr": "Erreur"
-  },
-  "سجل Coins": {
-    "en": "Coins ledger",
-    "ur": "Coins کھاتہ",
-    "hi": "Coins खाता",
-    "bn": "Coins খাতা",
-    "fr": "Historique Coins"
   },
   "سليم": {
     "en": "Healthy",
@@ -10345,20 +10093,6 @@
     "bn": "অনুসন্ধান",
     "fr": "Recherches"
   },
-  "عمليات الترويج": {
-    "en": "Promotions",
-    "ur": "پروموشنز",
-    "hi": "प्रमोशन",
-    "bn": "প্রচার",
-    "fr": "Promotions"
-  },
-  "عمليات ترويج": {
-    "en": "Promotion actions",
-    "ur": "پروموشن کارروائیاں",
-    "hi": "प्रमोशन कार्य",
-    "bn": "প্রচার কার্য",
-    "fr": "Actions de promotion"
-  },
   "أعلام تشغيل الميزات": {
     "en": "Feature flags",
     "ur": "فیچر فلیگز",
@@ -10380,26 +10114,12 @@
     "bn": "যাচাইকৃত নয়",
     "fr": "Non vérifié"
   },
-  "فتح الإحالات": {
-    "en": "Referral opens",
-    "ur": "حوالہ کھلنا",
-    "hi": "रेफ़रल खुलना",
-    "bn": "রেফারেল খোলা",
-    "fr": "Ouvertures de parrainage"
-  },
   "عاين السلعة وجرّبها جيدًا قبل دفع أي مبلغ": {
     "en": "Inspect and test the item well before paying any amount",
     "ur": "کوئی رقم ادا کرنے سے پہلے چیز اچھی طرح دیکھیں اور آزمائیں",
     "hi": "कोई राशि देने से पहले वस्तु अच्छी तरह जांचें और परखें",
     "bn": "কোনো টাকা দেওয়ার আগে জিনিসটি ভালো করে দেখুন ও পরীক্ষা করুন",
     "fr": "Inspectez et testez bien l'article avant de payer quoi que ce soit"
-  },
-  "فتح رابط الإحالة": {
-    "en": "Referral link opens",
-    "ur": "حوالہ لنک کھلنا",
-    "hi": "रेफ़रल लिंक खुलना",
-    "bn": "রেফারেল লিংক খোলা",
-    "fr": "Ouvertures du lien de parrainage"
   },
   "المشاركة وعدم بيع البيانات": {
     "en": "Sharing and no sale of data",
@@ -10492,26 +10212,12 @@
     "bn": "মিউট করুন",
     "fr": "Couper le son"
   },
-  "لا توجد باقات ترويج مفعّلة حالياً": {
-    "en": "No active promotion packages right now",
-    "ur": "اس وقت کوئی فعال پروموشن پیکیج نہیں",
-    "hi": "अभी कोई सक्रिय प्रमोशन पैकेज नहीं है",
-    "bn": "এখন কোনো সক্রিয় প্রচার প্যাকেজ নেই",
-    "fr": "Aucun forfait de promotion actif pour le moment"
-  },
   "الأعداد التفصيلية للمعروض حالياً فقط": {
     "en": "Breakdown counts cover currently shown items only",
     "ur": "تفصیلی تعداد صرف موجودہ دکھائے گئے آئٹمز کے لیے ہے",
     "hi": "विस्तृत गिनती केवल वर्तमान में दिखाए गए आइटमों की है",
     "bn": "বিস্তারিত সংখ্যা শুধু বর্তমানে দেখানো আইটেমের জন্য",
     "fr": "Le détail ne couvre que les éléments affichés"
-  },
-  "لا توجد حركات Coins بعد": {
-    "en": "No Coins activity yet",
-    "ur": "ابھی کوئی Coins سرگرمی نہیں",
-    "hi": "अभी कोई Coins गतिविधि नहीं है",
-    "bn": "এখনও কোনো Coins কার্যকলাপ নেই",
-    "fr": "Aucune activité Coins pour le moment"
   },
   "لا توجد منتجات؛ أضف منتجاً ثم احفظ.": {
     "en": "No products; add a product, then save.",
@@ -10779,20 +10485,6 @@
     "bn": "সাইন-ইন রক্ষার জন্য সক্রিয়",
     "fr": "Activé pour protéger la connexion"
   },
-  "مكافأة افتراضية اختيارية بعد توثيق الحساب؛ لا تضيف أي رصيد نقدي.": {
-    "en": "An optional virtual reward after account verification; it adds no cash balance.",
-    "ur": "اکاؤنٹ کی تصدیق کے بعد ایک اختیاری ورچوئل انعام؛ یہ کوئی نقد بیلنس نہیں بڑھاتا۔",
-    "hi": "खाता सत्यापन के बाद एक वैकल्पिक वर्चुअल पुरस्कार; यह कोई नकद बैलेंस नहीं जोड़ता।",
-    "bn": "অ্যাকাউন্ট যাচাইয়ের পরে একটি ঐচ্ছিক ভার্চুয়াল পুরস্কার; এটি কোনো নগদ ব্যালেন্স যোগ করে না।",
-    "fr": "Une récompense virtuelle optionnelle après vérification du compte ; elle n'ajoute aucun solde en espèces."
-  },
-  "مكافأة الترحيب بالـCoins": {
-    "en": "Coins welcome bonus",
-    "ur": "Coins خوش آمدید بونس",
-    "hi": "Coins स्वागत बोनस",
-    "bn": "Coins স্বাগত বোনাস",
-    "fr": "Bonus de bienvenue Coins"
-  },
   "مكالمة جارية": {
     "en": "Ongoing call",
     "ur": "جاری کال",
@@ -10870,33 +10562,12 @@
     "bn": "বৈধ",
     "fr": "Valide"
   },
-  "منتجات الترويج": {
-    "en": "Promotion products",
-    "ur": "پروموشن مصنوعات",
-    "hi": "प्रमोशन उत्पाद",
-    "bn": "প্রচার পণ্য",
-    "fr": "Produits de promotion"
-  },
-  "مُروَّج": {
-    "en": "Promoted",
-    "ur": "پروموٹ شدہ",
-    "hi": "प्रमोटेड",
-    "bn": "প্রচারিত",
-    "fr": "Promu"
-  },
   "الاحتفاظ بالبيانات وحذف الحساب": {
     "en": "Data retention and account deletion",
     "ur": "ڈیٹا رکھنا اور اکاؤنٹ حذف کرنا",
     "hi": "डेटा प्रतिधारण और खाता हटाना",
     "bn": "তথ্য সংরক্ষণ ও অ্যাকাউন্ট মোছা",
     "fr": "Conservation des données et suppression du compte"
-  },
-  "وثّق حسابك أولاً لإتاحة مكافأة الترحيب بالـCoins إن كانت مفعلة.": {
-    "en": "Verify your account first to unlock the Coins welcome bonus if it is enabled.",
-    "ur": "Coins خوش آمدید بونس فعال ہونے کی صورت میں اسے کھولنے کے لیے پہلے اپنا اکاؤنٹ تصدیق کریں۔",
-    "hi": "Coins स्वागत बोनस सक्षम होने पर उसे अनलॉक करने के लिए पहले अपना खाता सत्यापित करें।",
-    "bn": "Coins স্বাগত বোনাস সক্রিয় থাকলে তা আনলক করতে প্রথমে আপনার অ্যাকাউন্ট যাচাই করুন।",
-    "fr": "Vérifiez d'abord votre compte pour débloquer le bonus de bienvenue Coins s'il est activé."
   },
   "حذف المسودة": {
     "en": "Delete draft",
@@ -10953,13 +10624,6 @@
     "hi": "इस बैच को वापस लिया जा सकता है",
     "bn": "এই ব্যাচটি ফিরিয়ে নেওয়া যাবে",
     "fr": "Ce lot peut être annulé"
-  },
-  "يُخصم من رصيد Coins فقط": {
-    "en": "Deducted from the Coins balance only",
-    "ur": "صرف Coins بیلنس سے کٹوتی",
-    "hi": "केवल Coins बैलेंस से कटौती",
-    "bn": "শুধুমাত্র Coins ব্যালেন্স থেকে কাটা হয়",
-    "fr": "Déduit du solde Coins uniquement"
   },
   "أسعار التوكنات غير مضبوطة على الخادم؛ التكلفة غير محسوبة": {
     "en": "Token prices are not configured on the server; cost is not calculated",
@@ -11276,13 +10940,6 @@
     "bn": "রেজিউমে",
     "fr": "CV"
   },
-  "استخدام بنر Trip.com الافتراضي": {
-    "en": "Use Trip.com's default banner",
-    "ur": "Trip.com کے ڈیفالٹ بینر کا استعمال کریں",
-    "hi": "Trip.com का डिफ़ॉल्ट बैनर उपयोग करें",
-    "bn": "Trip.com-এর ডিফল্ট ব্যানার ব্যবহার করুন",
-    "fr": "Utiliser la bannière par défaut de Trip.com"
-  },
   "ينتهي في": {
     "en": "Ends on",
     "ur": "ختم ہوگا",
@@ -11584,13 +11241,6 @@
     "bn": "যোগ্য রেফারেলসমূহ",
     "fr": "Parrainages éligibles"
   },
-  "الإحالات والنمو": {
-    "en": "Referrals & growth",
-    "ur": "ریفرلز اور نمو",
-    "hi": "रेफ़रल्स और विकास",
-    "bn": "রেফারেল এবং বৃদ্ধি",
-    "fr": "Parrainages et croissance"
-  },
   "الإذن مرفوض — فعّلها من إعدادات المتصفح": {
     "en": "Permission denied — enable it from browser settings",
     "ur": "اجازت مسترد — براؤزر کی سیٹنگز میں فعال کریں",
@@ -11835,13 +11485,6 @@
     "hi": "कोई अनाथ आइटम नहीं",
     "bn": "কোনো অরফান আইটেম নেই",
     "fr": "Aucun élément orphelin"
-  },
-  "طبيعة نقاط Coins": {
-    "en": "Nature of Coins points",
-    "ur": "Coins پوائنٹس کی نوعیت",
-    "hi": "Coins पॉइंट्स की प्रकृति",
-    "bn": "Coins পয়েন্টের প্রকৃতি",
-    "fr": "Nature des points Coins"
   },
   "قد تُفعَّل خدمة Sentry اختيارياً في بيئة النشر لمراقبة أخطاء الخادم، فتتلقى تقارير الأخطاء وبيانات تقنية عن الجهاز والطلب دون إرسال بيانات شخصية افتراضياً. إن لم تُفعَّل الخدمة لا تُرسَل إليها بيانات.": {
     "en": "The Sentry service may optionally be enabled in the deployment to monitor server errors; it then receives error reports and technical data about the device and request, without personal data being sent by default. If the service is not enabled, no data is sent to it.",
@@ -12305,13 +11948,6 @@
     "bn": "দামের অ্যালার্ট তৈরি হয়েছে",
     "fr": "Alerte de prix créée"
   },
-  "كسب النقاط وإنفاقها": {
-    "en": "Earning and spending points",
-    "ur": "پوائنٹس کمانا اور خرچ کرنا",
-    "hi": "पॉइंट्स कमाना और खर्च करना",
-    "bn": "পয়েন্ট অর্জন ও ব্যয়",
-    "fr": "Gagner et dépenser des points"
-  },
   "الفولت / الجهد": {
     "en": "Volt / Voltage",
     "ur": "وولٹ / وولٹیج",
@@ -12564,13 +12200,6 @@
     "bn": "আকার",
     "fr": "Taille"
   },
-  "المكافأة لا تُحتسب إلا بعد التحقق بالبريد، مع سجل قابل للتدقيق": {
-    "en": "Reward is counted only after email verification, with an auditable record",
-    "ur": "انعام صرف ای میل کی تصدیق کے بعد شمار کیا جائے گا، قابلِ آڈٹ ریکارڈ کے ساتھ",
-    "hi": "इनाम केवल ई‑मेल सत्यापन के बाद मिलेगा, ऑडिट करने योग्य रिकॉर्ड के साथ",
-    "bn": "ইনাম শুধুমাত্র ইমেইল যাচাইয়ের পরে গণ্য হবে, অডিটযোগ্য রেকর্ড সহ",
-    "fr": "La récompense n'est comptabilisée qu'après vérification par e‑mail, avec un historique vérifiable"
-  },
   "الممشى (كم)": {
     "en": "Walkway (كم)",
     "ur": "پیدل راستہ (كم)",
@@ -12676,13 +12305,6 @@
     "bn": "ওডোমিটার",
     "fr": "Compteur"
   },
-  "النقاط في العرض": {
-    "en": "Points in offer",
-    "ur": "آفر میں پوائنٹس",
-    "hi": "ऑफ़र में पॉइंट्स",
-    "bn": "অফারে পয়েন্ট",
-    "fr": "Points dans l'offre"
-  },
   "الهدف": {
     "en": "Target",
     "ur": "ہدف",
@@ -12773,13 +12395,6 @@
     "hi": "अपने फोन के कैमरे से QR स्कैन करें या सीधे बटन दबाएँ",
     "bn": "আপনার ফোন ক্যামেরা দিয়ে QR স্ক্যান করুন বা সরাসরি বোতাম চাপুন",
     "fr": "Scannez le QR avec la caméra de votre téléphone ou appuyez directement sur le bouton"
-  },
-  "تنفيذ الترويج": {
-    "en": "Delivery of promotion",
-    "ur": "تشہیر کی فراہمی",
-    "hi": "प्रचार की डिलीवरी",
-    "bn": "প্রচার সরবরাহ",
-    "fr": "Exécution de la promotion"
   },
   "صورة أو كلمة واحدة تكفي للبدء": {
     "en": "One photo or one word is enough to start",
@@ -12878,13 +12493,6 @@
     "hi": "मूल देश",
     "bn": "উৎপত্তি দেশ",
     "fr": "Pays d'origine"
-  },
-  "بنر iframe (Trip.com)": {
-    "en": "iframe banner (Trip.com)",
-    "ur": "iframe بینر (Trip.com)",
-    "hi": "iframe बैनर (Trip.com)",
-    "bn": "iframe ব্যানার (Trip.com)",
-    "fr": "Bannière iframe (Trip.com)"
   },
   "بيانات مجمعة، بدون تخزين IP أو محتوى خاص": {
     "en": "Aggregated data, no IP or private content stored",
@@ -13236,13 +12844,6 @@
     "bn": "যোগ করা ব্যর্থ হলো",
     "fr": "Échec de l'ajout"
   },
-  "متى نعيد النقاط": {
-    "en": "When we re-credit points",
-    "ur": "ہم پوائنٹس کب واپس کرتے ہیں",
-    "hi": "हम पॉइंट्स कब वापस करते हैं",
-    "bn": "কখন আমরা পয়েন্ট ফেরত দিই",
-    "fr": "Quand nous recréditons les points"
-  },
   "تم إنشاء رموز استرداد جديدة": {
     "en": "New recovery codes created",
     "ur": "نئے ریکوری کوڈز بن گئے",
@@ -13480,13 +13081,6 @@
     "hi": "चयनित नहीं",
     "bn": "নির্বাচিত নয়",
     "fr": "Non retenu"
-  },
-  "إذا خُصمت نقاطك بسبب خطأ تقني أو خصم مكرر، أو لم يُنفَّذ الترويج بسبب المنصة، راسلنا وسنراجع الحالة؛ وبعد تحقق الإدارة نعيد النقاط المخصومة إلى رصيد Coins الخاص بك. الإعادة تكون نقاطاً لا نقداً. ولا تُعاد النقاط لمجرد عدم بيع السلعة أو تغيير الرأي بعد بدء ترويج نُفِّذ فعلاً.": {
-    "en": "If your points were deducted because of a technical error or a duplicate deduction, or the promotion was not delivered because of the platform, write to us and we will review the case; after the administration verifies it, we will re-credit the deducted points to your Coins balance. Re-credit is in points, not cash. Points are not re-credited merely because the item did not sell or you changed your mind after a promotion that was actually delivered had started.",
-    "ur": "اگر آپ کے پوائنٹس تکنیکی خرابی یا دہری کٹوتی کی وجہ سے کٹے ہوں، یا تشہیر پلیٹ فارم کی وجہ سے فراہم نہ ہوئی ہو، تو ہمیں لکھیں اور ہم معاملے کا جائزہ لیں گے؛ انتظامیہ کی تصدیق کے بعد ہم کٹے ہوئے پوائنٹس آپ کے Coins بیلنس میں واپس کر دیں گے۔ واپسی پوائنٹس میں ہوتی ہے نقد میں نہیں۔ صرف چیز نہ بکنے یا واقعی فراہم شدہ تشہیر شروع ہونے کے بعد رائے بدلنے پر پوائنٹس واپس نہیں ہوتے۔",
-    "hi": "यदि आपके पॉइंट्स तकनीकी त्रुटि या दोहरी कटौती के कारण कटे हों, या प्रचार प्लेटफ़ॉर्म के कारण न मिला हो, तो हमें लिखें और हम मामले की समीक्षा करेंगे; प्रशासन के सत्यापन के बाद हम कटे हुए पॉइंट्स आपके Coins शेष में वापस कर देंगे। वापसी पॉइंट्स में होती है नकद में नहीं। केवल वस्तु न बिकने या वास्तव में दिए गए प्रचार के शुरू होने के बाद मन बदलने पर पॉइंट्स वापस नहीं होते।",
-    "bn": "কারিগরি ত্রুটি বা দ্বিগুণ কাটার কারণে আপনার পয়েন্ট কাটা হলে, অথবা প্ল্যাটফর্মের কারণে প্রচার না পেলে, আমাদের লিখুন এবং আমরা বিষয়টি পর্যালোচনা করব; প্রশাসন যাচাই করার পর কাটা পয়েন্ট আপনার Coins ব্যালেন্সে ফেরত দেব। ফেরত পয়েন্টে হয়, নগদে নয়। শুধু পণ্য বিক্রি না হওয়া বা প্রকৃতপক্ষে দেওয়া প্রচার শুরু হওয়ার পর মত বদলানোর কারণে পয়েন্ট ফেরত হয় না।",
-    "fr": "Si vos points ont été déduits en raison d'une erreur technique ou d'une double déduction, ou si la promotion n'a pas été exécutée du fait de la plateforme, écrivez-nous et nous examinerons le cas ; après vérification par l'administration, nous recréditerons les points déduits sur votre solde Coins. Le recrédit se fait en points, pas en espèces. Les points ne sont pas recrédités au seul motif que l'article ne s'est pas vendu ou que vous avez changé d'avis après le début d'une promotion effectivement exécutée."
   },
   "لا يعمل": {
     "en": "Not working",
@@ -13866,13 +13460,6 @@
     "bn": "আপনার দেশে নির্ভরযোগ্য অনুমানের জন্য যথেষ্ট অনুরূপ বিজ্ঞাপন নেই",
     "fr": "Pas encore assez d'annonces similaires dans votre pays pour une estimation fiable"
   },
-  "رابط iframe الكامل (https://trip.com/...)": {
-    "en": "Full iframe link (https://trip.com/...)",
-    "ur": "مکمل iframe لنک (https://trip.com/...)",
-    "hi": "पूर्ण iframe लिंक (https://trip.com/...)",
-    "bn": "সম্পূর্ণ iframe লিঙ্ক (https://trip.com/...)",
-    "fr": "Lien iframe complet (https://trip.com/...)"
-  },
   "رابط الفتح (Deep Link)": {
     "en": "Open link (Deep Link)",
     "ur": "کھولنے کا لنک (Deep Link)",
@@ -14146,26 +13733,12 @@
     "bn": "আপনার শহর সংরক্ষিত হয়েছে",
     "fr": "Votre ville a été enregistrée"
   },
-  "صندوق بحث Trip.com المباشر": {
-    "en": "Trip.com live search box",
-    "ur": "Trip.com لائیو سرچ باکس",
-    "hi": "Trip.com लाइव सर्च बॉक्स",
-    "bn": "Trip.com লাইভ সার্চ বক্স",
-    "fr": "Boîte de recherche Trip.com en direct"
-  },
   "صورة (اختياري)": {
     "en": "Image (optional)",
     "ur": "تصویر (اختیاری)",
     "hi": "छवि (वैकल्पिक)",
     "bn": "ছবি (ঐচ্ছিক)",
     "fr": "Image (optionnelle)"
-  },
-  "صورة بنر": {
-    "en": "Banner image",
-    "ur": "بینر تصویر",
-    "hi": "बैनर छवि",
-    "bn": "ব্যানার ছবি",
-    "fr": "Image de bannière"
   },
   "طريقة التسعير": {
     "en": "Pricing method",
@@ -14201,13 +13774,6 @@
     "hi": "अभी आपकी फ़ाइल में कोई कार नहीं",
     "bn": "আপনার ফাইলে এখনো কোনো গাড়ি নেই",
     "fr": "Aucune voiture pour le moment"
-  },
-  "انتهاء صلاحية النقاط": {
-    "en": "Expiry of points",
-    "ur": "پوائنٹس کی میعاد ختم ہونا",
-    "hi": "पॉइंट्स की समाप्ति",
-    "bn": "পয়েন্টের মেয়াদ শেষ",
-    "fr": "Expiration des points"
   },
   "طلب تحويل بنكي / IBAN": {
     "en": "Request bank transfer / IBAN",
@@ -14895,13 +14461,6 @@
     "bn": "গড় সেশন সময়কাল",
     "fr": "Durée moyenne de session"
   },
-  "إنشاء حسابات وهمية أو إحالة النفس أو التلاعب بروابط المشاركة لكسب النقاط قد يؤدي إلى عكس النقاط المكتسبة بهذه الطرق وتعليق الحساب. كما قد تُصحَّح النقاط الممنوحة بخطأ واضح في الرصيد.": {
-    "en": "Creating fake accounts, referring yourself, or manipulating share links to earn points may lead to reversal of points earned in these ways and suspension of the account. Points granted by a clear balance error may also be corrected.",
-    "ur": "جعلی اکاؤنٹس بنانا، خود کو ریفر کرنا، یا پوائنٹس کمانے کے لیے شیئر لنکس میں ہیرا پھیری کرنا ان طریقوں سے کمائے گئے پوائنٹس کی واپسی اور اکاؤنٹ کی معطلی کا سبب بن سکتا ہے۔ واضح بیلنس خرابی سے دیے گئے پوائنٹس بھی درست کیے جا سکتے ہیں۔",
-    "hi": "नकली खाते बनाना, स्वयं को रेफ़र करना, या पॉइंट्स कमाने के लिए शेयर लिंक में हेरफेर करना इन तरीकों से कमाए पॉइंट्स की वापसी और खाते के निलंबन का कारण बन सकता है। स्पष्ट शेष त्रुटि से दिए गए पॉइंट्स भी सुधरे जा सकते हैं।",
-    "bn": "ভুয়া অ্যাকাউন্ট তৈরি, নিজেকে রেফার করা, বা পয়েন্ট অর্জনের জন্য শেয়ার লিংকে কারসাজি করলে এসব উপায়ে অর্জিত পয়েন্ট প্রত্যাহার ও অ্যাকাউন্ট স্থগিত হতে পারে। স্পষ্ট ব্যালেন্স ত্রুটিতে দেওয়া পয়েন্টও সংশোধন করা হতে পারে।",
-    "fr": "Créer de faux comptes, se parrainer soi-même ou manipuler les liens de partage pour gagner des points peut entraîner l'annulation des points gagnés de ces manières et la suspension du compte. Les points accordés par une erreur manifeste de solde peuvent également être corrigés."
-  },
   "متوقفة": {
     "en": "Paused",
     "ur": "معطل",
@@ -15147,13 +14706,6 @@
     "bn": "অবস্থান ফিল্টার মুছুন",
     "fr": "Effacer le filtre de localisation"
   },
-  "سياسة الاسترداد ونقاط Coins": {
-    "en": "Refunds and Coins Policy",
-    "ur": "ریفنڈ اور Coins پالیسی",
-    "hi": "रिफंड और Coins नीति",
-    "bn": "রিফান্ড ও Coins নীতি",
-    "fr": "Politique de remboursement et des Coins"
-  },
   "مشاهدة": {
     "en": "View",
     "ur": "دیکھیں",
@@ -15378,40 +14930,12 @@
     "bn": "বেতন সীমা",
     "fr": "Fourchette de salaire"
   },
-  "نقاط الإحالة": {
-    "en": "Referral points",
-    "ur": "حوالہ پوائنٹس",
-    "hi": "रिफरल पॉइंट्स",
-    "bn": "রেফারাল পয়েন্ট",
-    "fr": "Points de parrainage"
-  },
-  "نقاط الدعوة المؤهلة": {
-    "en": "Eligible invite points",
-    "ur": "اہلیت والے دعوتی پوائنٹس",
-    "hi": "योग्य आमंत्रण अंक",
-    "bn": "যোগ্য আমন্ত্রণ পয়েন্ট",
-    "fr": "Points d'invitation éligibles"
-  },
-  "توضح هذه السياسة طبيعة نقاط Coins وكيف تُكسب وتُنفق ومتى تُعاد إلى رصيدك.": {
-    "en": "This policy explains the nature of Coins points, how they are earned and spent, and when they are re-credited to your balance.",
-    "ur": "یہ پالیسی Coins پوائنٹس کی نوعیت، انہیں کمانے اور خرچ کرنے کا طریقہ، اور آپ کے بیلنس میں واپسی کا وقت واضح کرتی ہے۔",
-    "hi": "यह नीति Coins पॉइंट्स की प्रकृति, उन्हें कमाने और खर्च करने का तरीका, और आपके शेष में वापसी का समय स्पष्ट करती है।",
-    "bn": "এই নীতি Coins পয়েন্টের প্রকৃতি, কীভাবে অর্জন ও ব্যয় হয়, এবং কখন আপনার ব্যালেন্সে ফেরত দেওয়া হয় তা ব্যাখ্যা করে।",
-    "fr": "Cette politique explique la nature des points Coins, comment ils sont gagnés et dépensés, et quand ils sont recrédités sur votre solde."
-  },
   "شراء فوري": {
     "en": "Buy now",
     "ur": "فوری خریداری",
     "hi": "तुरंत खरीद",
     "bn": "তাৎক্ষণিক কেনা",
     "fr": "Achat immédiat"
-  },
-  "تكلفة التجديد بالنقاط (0 = مجاني)": {
-    "en": "Renewal cost in points (0 = free)",
-    "ur": "تجدید کی قیمت پوائنٹس میں (0 = مفت)",
-    "hi": "नवीनीकरण लागत अंकों में (0 = मुफ़्त)",
-    "bn": "নবায়নের খরচ পয়েন্টে (0 = ফ্রি)",
-    "fr": "Coût de renouvellement en points (0 = gratuit)"
   },
   "لتحسين إعلانك": {
     "en": "To improve your listing",
@@ -15846,13 +15370,6 @@
     "hi": "❌ अनुमति अस्वीकार कर दी गई — इसे ब्राउज़र सेटिंग्स में सक्षम करें",
     "bn": "❌ অনুমতি অস্বীকৃত — তা ব্রাউজারের সেটিংসে চালু করুন",
     "fr": "❌ Autorisation refusée — activez-la dans les paramètres du navigateur"
-  },
-  "💡 احصل على رابط البنر من لوحة Trip.com → Banner Creation → انسخ الـ src من iframe.": {
-    "en": "💡 Get the banner link from Trip.com panel → Banner Creation → copy the src from the iframe.",
-    "ur": "💡 بینر کا لنک Trip.com پینل سے حاصل کریں → Banner Creation → iframe سے src کو کاپی کریں.",
-    "hi": "💡 बैनर लिंक Trip.com पैनल से लें → Banner Creation → iframe से src कॉपी करें.",
-    "bn": "💡 ব্যানারের লিঙ্ক পান Trip.com প্যানেল থেকে → Banner Creation → iframe থেকে src কপি করুন.",
-    "fr": "💡 Obtenez le lien du banner depuis le panneau Trip.com → Banner Creation → copiez le src depuis l'iframe."
   },
   "من صفحة أي إعلان اختر «اقترح موعد معاينة» لمقابلة البائع في مكان عام.": {
     "en": "From any listing page, choose “Propose a viewing time” to meet the seller in a public place.",
@@ -16428,13 +15945,6 @@
     "bn": "রোটেশন অর্ডার",
     "fr": "Ordre de rotation"
   },
-  "تستخدم Coins لترويج إعلاناتك": {
-    "en": "Use Coins to boost your listings",
-    "ur": "اپنی فہرستوں کو فروغ دینے کے لیے Coins استعمال کریں",
-    "hi": "अपने विज्ञापनों को बढ़ावा देने के लिए Coins का उपयोग करें",
-    "bn": "আপনার বিজ্ঞাপন প্রচার করতে Coins ব্যবহার করুন",
-    "fr": "Utilisez les Coins pour booster vos annonces"
-  },
   "تشغيل الميكروفون": {
     "en": "Enable microphone",
     "ur": "مائیکروفون فعال کریں",
@@ -16735,13 +16245,6 @@
     "hi": "कॉन्फ़िगर किया गया",
     "bn": "কনফিগার করা হয়েছে",
     "fr": "Configuré"
-  },
-  "Coins": {
-    "en": "Coins",
-    "ur": "سکے",
-    "hi": "सिक्के",
-    "bn": "কয়েন",
-    "fr": "Pièces"
   },
   "تلقائي حسب الجهاز": {
     "en": "Automatic (device language)",
@@ -17099,34 +16602,6 @@
     "hi": "उपयोगकर्ता आईडी",
     "bn": "ব্যবহারকারীর আইডি",
     "fr": "ID utilisateur"
-  },
-  "عدد النقاط": {
-    "en": "Number of points",
-    "ur": "پوائنٹس کی تعداد",
-    "hi": "पॉइंट्स की संख्या",
-    "bn": "পয়েন্টের সংখ্যা",
-    "fr": "Nombre de points"
-  },
-  "منح النقاط": {
-    "en": "Grant points",
-    "ur": "پوائنٹس دیں",
-    "hi": "पॉइंट्स दें",
-    "bn": "পয়েন্ট দিন",
-    "fr": "Attribuer des points"
-  },
-  "تم منح النقاط بنجاح": {
-    "en": "Points granted successfully",
-    "ur": "پوائنٹس کامیابی سے دیے گئے",
-    "hi": "पॉइंट्स सफलतापूर्वक दिए गए",
-    "bn": "পয়েন্ট সফলভাবে দেওয়া হয়েছে",
-    "fr": "Points attribués avec succès"
-  },
-  "تعذر منح النقاط": {
-    "en": "Could not grant points",
-    "ur": "پوائنٹس نہیں دیے جا سکے",
-    "hi": "पॉइंट्स नहीं दिए जा सके",
-    "bn": "পয়েন্ট দেওয়া যায়নি",
-    "fr": "Impossible d'attribuer les points"
   },
   "يُحفظ مقنّعًا فقط (لا يُخزَّن الرقم الكامل) ويظهر للمشترين مقنّعًا مع وسم «غير موثّق من المنصة». يساعد على كشف إعادة استخدام الرقم في إعلانات أخرى.": {
     "en": "Stored masked only (the full number is never stored) and shown masked to buyers with a “not verified by the platform” label. It helps detect reuse of the number in other listings.",
@@ -18136,13 +17611,6 @@
     "bn": "সাধারণ প্রতারণার ধরন",
     "fr": "Schémas d'escroquerie courants"
   },
-  "مُروَّج الآن": {
-    "en": "Featured now",
-    "ur": "اب نمایاں ہے",
-    "hi": "अभी फ़ीचर्ड है",
-    "bn": "এখন ফিচার করা",
-    "fr": "Mis en avant actuellement"
-  },
   "احذر: رابط دفع أو توصيل خارج المنصة، طلب مسح رمز QR، طلب رمز التحقق الذي وصلك، طلب عربون أو تحويل قبل رؤية السلعة، الإصرار على الانتقال إلى واتساب من أول رسالة، وسعر أقل بكثير من السوق مع استعجال للدفع.": {
     "en": "Beware of: a payment or delivery link outside the platform, a request to scan a QR code, a request for the verification code sent to you, a deposit or transfer before seeing the item, insistence on moving to WhatsApp from the first message, and a price far below market with pressure to pay quickly.",
     "ur": "خبردار رہیں: پلیٹ فارم سے باہر ادائیگی یا ترسیل کا لنک، QR کوڈ اسکین کرنے کی درخواست، آپ کو بھیجا گیا تصدیقی کوڈ مانگنا، چیز دیکھنے سے پہلے بیعانہ یا رقم بھیجنے کی درخواست، پہلے پیغام سے واٹس ایپ پر جانے کا اصرار، اور جلد ادائیگی کے دباؤ کے ساتھ بازار سے بہت کم قیمت۔",
@@ -18346,48 +17814,6 @@
     "bn": "শ্রেণিবিন্যাস ঘোষিত সংকেত যেমন স্টোর ও বিজ্ঞাপনের সংখ্যার উপর ভিত্তি করে — এটি যাচাই নয়",
     "fr": "Classification basée sur des signaux déclarés tels qu'une boutique et le volume d'annonces — ce n'est pas une vérification"
   },
-  "Coins تُكسب فقط ولا تُشترى — النشر والتجديد مجانيان دائماً.": {
-    "en": "Coins are earned only, never bought — posting and renewing are always free.",
-    "ur": "Coins صرف کمائے جاتے ہیں، خریدے نہیں جاتے — پوسٹ کرنا اور تجدید ہمیشہ مفت ہے۔",
-    "hi": "Coins केवल कमाए जाते हैं, खरीदे नहीं जाते — पोस्ट करना और रिन्यू करना हमेशा मुफ़्त है।",
-    "bn": "Coins শুধু অর্জন করা যায়, কেনা যায় না — পোস্ট ও রিনিউ সবসময় ফ্রি।",
-    "fr": "Les Coins se gagnent uniquement, ils ne s'achètent pas — publier et renouveler sont toujours gratuits."
-  },
-  "Coins قيد الانتظار": {
-    "en": "Pending Coins",
-    "ur": "زیر التوا Coins",
-    "hi": "लंबित Coins",
-    "bn": "অপেক্ষমাণ Coins",
-    "fr": "Coins en attente"
-  },
-  "Coins قيد الانتظار: {n}": {
-    "en": "Pending Coins: {n}",
-    "ur": "زیر التوا Coins: {n}",
-    "hi": "लंबित Coins: {n}",
-    "bn": "অপেক্ষমাণ Coins: {n}",
-    "fr": "Coins en attente : {n}"
-  },
-  "Coins مكافآت افتراضية داخل المنصة وليست نقوداً، وتُستخدم لتمييز الإعلانات فقط.": {
-    "en": "Coins are virtual in-platform rewards, not money, and are used only to feature listings.",
-    "ur": "Coins پلیٹ فارم کے اندر کے ورچوئل انعامات ہیں، رقم نہیں، اور صرف اشتہارات کو نمایاں کرنے کے لیے استعمال ہوتے ہیں۔",
-    "hi": "Coins प्लेटफ़ॉर्म के भीतर के वर्चुअल इनाम हैं, पैसा नहीं, और केवल विज्ञापनों को फ़ीचर करने के लिए उपयोग होते हैं।",
-    "bn": "Coins প্ল্যাটফর্মের ভিতরের ভার্চুয়াল পুরস্কার, টাকা নয়, এবং শুধু বিজ্ঞাপন ফিচার করতে ব্যবহৃত হয়।",
-    "fr": "Les Coins sont des récompenses virtuelles internes, pas de l'argent, et servent uniquement à mettre en avant des annonces."
-  },
-  "{amount} Coins تنتهي صلاحيتها في {date} — استخدمها في تمييز إعلان قبل انتهائها.": {
-    "en": "{amount} Coins expire on {date} — use them to feature a listing before they expire.",
-    "ur": "{amount} Coins کی میعاد {date} کو ختم ہوگی — ختم ہونے سے پہلے انہیں اشتہار نمایاں کرنے میں استعمال کریں۔",
-    "hi": "{amount} Coins की अवधि {date} को समाप्त होगी — समाप्त होने से पहले उन्हें विज्ञापन फ़ीचर करने में उपयोग करें।",
-    "bn": "{amount} Coins-এর মেয়াদ {date}-এ শেষ হবে — শেষ হওয়ার আগে বিজ্ঞাপন ফিচার করতে ব্যবহার করুন।",
-    "fr": "{amount} Coins expirent le {date} — utilisez-les pour mettre en avant une annonce avant leur expiration."
-  },
-  "{amount} Coins تنتهي صلاحيتها قريباً": {
-    "en": "{amount} Coins expire soon",
-    "ur": "{amount} Coins کی میعاد جلد ختم ہوگی",
-    "hi": "{amount} Coins की अवधि जल्द समाप्त होगी",
-    "bn": "{amount} Coins-এর মেয়াদ শীঘ্রই শেষ হবে",
-    "fr": "{amount} Coins expirent bientôt"
-  },
   "{n} ساعة": {
     "en": "{n} hours",
     "ur": "{n} گھنٹے",
@@ -18408,13 +17834,6 @@
     "hi": "प्रकाशन से पहले दोषों के प्रश्न का उत्तर देना आवश्यक है",
     "bn": "প্রকাশের আগে ত্রুটির প্রশ্নের উত্তর দিতে হবে",
     "fr": "Vous devez répondre à la question des défauts avant de publier"
-  },
-  "أكّد التمييز مقابل {n} Coins": {
-    "en": "Confirm featuring for {n} Coins",
-    "ur": "{n} Coins کے بدلے نمایاں کرنا تصدیق کریں",
-    "hi": "{n} Coins में फ़ीचर करना पुष्टि करें",
-    "bn": "{n} Coins-এ ফিচার নিশ্চিত করুন",
-    "fr": "Confirmer la mise en avant pour {n} Coins"
   },
   "إعلانات معتمدة: {n}": {
     "en": "Approved listings: {n}",
@@ -18450,13 +17869,6 @@
     "hi": "दोस्तों को आमंत्रित करें और कमाएँ",
     "bn": "বন্ধুদের আমন্ত্রণ জানান ও অর্জন করুন",
     "fr": "Invitez vos amis et gagnez"
-  },
-  "ادعُ أصدقاءك: {n} Coins لك و{m} Coins لصديقك عند تأهّل الدعوة (حتى {cap} في الشهر).": {
-    "en": "Invite friends: {n} Coins for you and {m} Coins for your friend when the invite qualifies (up to {cap} per month).",
-    "ur": "دوستوں کو مدعو کریں: دعوت اہل ہونے پر آپ کو {n} Coins اور آپ کے دوست کو {m} Coins (ماہانہ {cap} تک)۔",
-    "hi": "दोस्तों को आमंत्रित करें: निमंत्रण योग्य होने पर आपको {n} Coins और आपके दोस्त को {m} Coins (प्रति माह {cap} तक)।",
-    "bn": "বন্ধুদের আমন্ত্রণ জানান: আমন্ত্রণ যোগ্য হলে আপনি {n} Coins ও আপনার বন্ধু {m} Coins পাবেন (মাসে {cap} পর্যন্ত)।",
-    "fr": "Invitez vos amis : {n} Coins pour vous et {m} Coins pour votre ami lorsque l'invitation est qualifiée (jusqu'à {cap} par mois)."
   },
   "وإلا انتهى الإعلان تلقائيًا": {
     "en": "or the listing expires automatically",
@@ -18507,20 +17919,6 @@
     "bn": "স্তর {level}",
     "fr": "Niveau {level}"
   },
-  "المستوى {level} من 4": {
-    "en": "Level {level} of 4",
-    "ur": "4 میں سے درجہ {level}",
-    "hi": "4 में से स्तर {level}",
-    "bn": "4-এর মধ্যে স্তর {level}",
-    "fr": "Niveau {level} sur 4"
-  },
-  "انشر إعلاناً: {n} Coins عن كل إعلان معتمد (حتى {cap} في اليوم)، تُضاف بعد {hours} ساعة.": {
-    "en": "Post a listing: {n} Coins per approved listing (up to {cap} per day), credited after {hours} hours.",
-    "ur": "اشتہار شائع کریں: ہر منظور شدہ اشتہار پر {n} Coins (روزانہ {cap} تک)، {hours} گھنٹے بعد شامل ہوں گے۔",
-    "hi": "विज्ञापन पोस्ट करें: प्रत्येक स्वीकृत विज्ञापन पर {n} Coins (प्रति दिन {cap} तक), {hours} घंटे बाद जुड़ेंगे।",
-    "bn": "বিজ্ঞাপন পোস্ট করুন: প্রতিটি অনুমোদিত বিজ্ঞাপনে {n} Coins (দিনে {cap} পর্যন্ত), {hours} ঘণ্টা পরে যোগ হবে।",
-    "fr": "Publiez une annonce : {n} Coins par annonce approuvée (jusqu'à {cap} par jour), ajoutés après {hours} heures."
-  },
   "تعذر تحميل سعر التمييز؛ حاول مرة أخرى.": {
     "en": "Could not load the featuring price; try again.",
     "ur": "نمایاں کرنے کی قیمت لوڈ نہیں ہو سکی؛ دوبارہ کوشش کریں۔",
@@ -18570,13 +17968,6 @@
     "bn": "যোগ্য আমন্ত্রণ: {n}",
     "fr": "Invitations qualifiées : {n}"
   },
-  "رصيد Coins غير كافٍ لهذا التمييز. Coins تُكسب فقط ولا تُشترى — انشر إعلانات أو ادعُ أصدقاءك لكسب المزيد.": {
-    "en": "Your Coins balance is not enough for this featuring. Coins are earned only, never bought — post listings or invite friends to earn more.",
-    "ur": "اس نمایاں کے لیے آپ کا Coins بیلنس کافی نہیں۔ Coins صرف کمائے جاتے ہیں، خریدے نہیں جاتے — مزید کمانے کے لیے اشتہارات شائع کریں یا دوستوں کو مدعو کریں۔",
-    "hi": "इस फ़ीचर के लिए आपका Coins बैलेंस पर्याप्त नहीं है। Coins केवल कमाए जाते हैं, खरीदे नहीं जाते — अधिक कमाने के लिए विज्ञापन पोस्ट करें या दोस्तों को आमंत्रित करें।",
-    "bn": "এই ফিচারের জন্য আপনার Coins ব্যালেন্স যথেষ্ট নয়। Coins শুধু অর্জন করা যায়, কেনা যায় না — আরও অর্জন করতে বিজ্ঞাপন পোস্ট করুন বা বন্ধুদের আমন্ত্রণ জানান।",
-    "fr": "Votre solde Coins est insuffisant pour cette mise en avant. Les Coins se gagnent uniquement, ils ne s'achètent pas — publiez des annonces ou invitez des amis pour en gagner davantage."
-  },
   "رصيدك": {
     "en": "Your balance",
     "ur": "آپ کا بیلنس",
@@ -18612,61 +18003,12 @@
     "bn": "সাধারণত একই দিনে উত্তর দেন",
     "fr": "Répond habituellement le jour même"
   },
-  "صرف Coins مقفل حتى توثّق حسابك وتنشر إعلاناً معتمداً.": {
-    "en": "Spending Coins is locked until you verify your account and post an approved listing.",
-    "ur": "Coins خرچ کرنا اس وقت تک بند ہے جب تک آپ اپنا اکاؤنٹ تصدیق نہ کریں اور منظور شدہ اشتہار شائع نہ کریں۔",
-    "hi": "Coins खर्च करना तब तक बंद है जब तक आप अपना खाता सत्यापित न करें और स्वीकृत विज्ञापन पोस्ट न करें।",
-    "bn": "আপনার অ্যাকাউন্ট যাচাই ও অনুমোদিত বিজ্ঞাপন পোস্ট না করা পর্যন্ত Coins খরচ বন্ধ আছে।",
-    "fr": "La dépense de Coins est verrouillée jusqu'à la vérification de votre compte et la publication d'une annonce approuvée."
-  },
   "ينتهي قريبًا": {
     "en": "Expiring soon",
     "ur": "جلد ختم ہو رہا ہے",
     "hi": "जल्द समाप्त हो रहा है",
     "bn": "শীঘ্রই মেয়াদ শেষ হচ্ছে",
     "fr": "Expire bientôt"
-  },
-  "صلاحية Coins: {days} يوماً من تاريخ كسبها، وننبّهك قبل انتهائها.": {
-    "en": "Coins are valid for {days} days from the day you earn them, and we warn you before they expire.",
-    "ur": "Coins کمانے کے دن سے {days} دن تک کارآمد ہیں، اور ہم ختم ہونے سے پہلے آپ کو خبردار کرتے ہیں۔",
-    "hi": "Coins कमाने के दिन से {days} दिनों तक मान्य हैं, और हम समाप्ति से पहले आपको चेतावनी देते हैं।",
-    "bn": "Coins অর্জনের দিন থেকে {days} দিন বৈধ, এবং শেষ হওয়ার আগে আমরা আপনাকে সতর্ক করি।",
-    "fr": "Les Coins sont valables {days} jours à compter du jour où vous les gagnez, et nous vous avertissons avant leur expiration."
-  },
-  "عرض المحفظة وكيف تكسب Coins": {
-    "en": "View wallet and how to earn Coins",
-    "ur": "والٹ اور Coins کمانے کا طریقہ دیکھیں",
-    "hi": "वॉलेट और Coins कमाने का तरीका देखें",
-    "bn": "ওয়ালেট ও Coins অর্জনের উপায় দেখুন",
-    "fr": "Voir le portefeuille et comment gagner des Coins"
-  },
-  "فتح روابط مشاركة إعلاناتك: {n} Coins حتى {cap} في اليوم.": {
-    "en": "Opens of your listing share links: {n} Coins, up to {cap} per day.",
-    "ur": "آپ کے اشتہارات کے شیئر لنکس کھلنا: {n} Coins، روزانہ {cap} تک۔",
-    "hi": "आपके विज्ञापन शेयर लिंक खुलना: {n} Coins, प्रति दिन {cap} तक।",
-    "bn": "আপনার বিজ্ঞাপনের শেয়ার লিঙ্ক খোলা: {n} Coins, দিনে {cap} পর্যন্ত।",
-    "fr": "Ouvertures des liens de partage de vos annonces : {n} Coins, jusqu'à {cap} par jour."
-  },
-  "كسبت هذا الشهر {earned} من {cap} Coins — المتبقي {remaining}": {
-    "en": "You earned {earned} of {cap} Coins this month — {remaining} remaining",
-    "ur": "آپ نے اس مہینے {cap} میں سے {earned} Coins کمائے — {remaining} باقی",
-    "hi": "आपने इस महीने {cap} में से {earned} Coins कमाए — {remaining} शेष",
-    "bn": "আপনি এই মাসে {cap}-এর মধ্যে {earned} Coins অর্জন করেছেন — {remaining} বাকি",
-    "fr": "Vous avez gagné {earned} Coins sur {cap} ce mois-ci — il en reste {remaining}"
-  },
-  "كيف تكسب Coins؟": {
-    "en": "How to earn Coins?",
-    "ur": "Coins کیسے کمائیں؟",
-    "hi": "Coins कैसे कमाएँ?",
-    "bn": "Coins কীভাবে অর্জন করবেন?",
-    "fr": "Comment gagner des Coins ?"
-  },
-  "لا توجد Coins قيد الانتظار حالياً": {
-    "en": "No pending Coins right now",
-    "ur": "اس وقت کوئی زیر التوا Coins نہیں",
-    "hi": "अभी कोई लंबित Coins नहीं",
-    "bn": "এখন কোনো অপেক্ষমাণ Coins নেই",
-    "fr": "Aucun Coin en attente pour le moment"
   },
   "للوصول إلى المستوى 3: {n} إعلان معتمد إضافي مع تقييم جيد وبدون بلاغات مفتوحة — أو {m} دعوة مؤهلة للوصول إلى المستوى 4": {
     "en": "To reach level 3: {n} more approved listings with a good rating and no open reports — or {m} qualified invites to reach level 4",
@@ -18710,13 +18052,6 @@
     "bn": "অপেক্ষমাণ পুরস্কার এখনো আপনার ব্যালেন্সে যোগ হয়নি; অপেক্ষার মেয়াদ শেষে যোগ হয়, যদি না ফেরত নেওয়া হয় — যেমন ফেরতের মেয়াদের মধ্যে বিজ্ঞাপন মুছে ফেলা বা প্রত্যাখ্যান হয় — অথবা মাসিক অর্জনের সীমা তা পিছিয়ে দেয়।",
     "fr": "Récompenses en attente pas encore dans votre solde ; elles sont ajoutées après la période d'attente sauf reprise — par exemple si l'annonce est supprimée ou rejetée pendant la période de reprise — ou report par le plafond mensuel de gains."
   },
-  "مكافأة ترحيب {n} Coins عند توثيق حسابك.": {
-    "en": "Welcome reward of {n} Coins when you verify your account.",
-    "ur": "اکاؤنٹ تصدیق کرنے پر {n} Coins کا خوش آمدید انعام۔",
-    "hi": "खाता सत्यापित करने पर {n} Coins का स्वागत इनाम।",
-    "bn": "অ্যাকাউন্ট যাচাই করলে {n} Coins স্বাগত পুরস্কার।",
-    "fr": "Récompense de bienvenue de {n} Coins à la vérification de votre compte."
-  },
   "مُضافة إلى الرصيد": {
     "en": "Credited to balance",
     "ur": "بیلنس میں شامل",
@@ -18738,34 +18073,6 @@
     "bn": "আপনি আপনার স্তরের একসঙ্গে ফিচারের সীমায় পৌঁছেছেন; চলমান ফিচার শেষ হওয়া পর্যন্ত অপেক্ষা করুন বা স্তর বাড়ান।",
     "fr": "Vous avez atteint la limite de mises en avant simultanées de votre niveau ; attendez la fin d'une mise en avant en cours ou augmentez votre niveau."
   },
-  "يُخصم من رصيد Coins فقط، ولن يُخصم أي مبلغ قبل تأكيدك السعر النهائي.": {
-    "en": "Charged from your Coins balance only; nothing is charged before you confirm the final price.",
-    "ur": "صرف آپ کے Coins بیلنس سے کٹے گا؛ حتمی قیمت کی تصدیق سے پہلے کچھ نہیں کٹے گا۔",
-    "hi": "केवल आपके Coins बैलेंस से कटेगा; अंतिम कीमत की पुष्टि से पहले कुछ नहीं कटेगा।",
-    "bn": "শুধু আপনার Coins ব্যালেন্স থেকে কাটা হবে; চূড়ান্ত দাম নিশ্চিত করার আগে কিছুই কাটা হবে না।",
-    "fr": "Débité uniquement de votre solde Coins ; rien n'est débité avant votre confirmation du prix final."
-  },
-  "مكافأة نشر إعلان معتمد": {
-    "en": "Approved listing reward",
-    "ur": "منظور شدہ اشتہار کا انعام",
-    "hi": "स्वीकृत विज्ञापन इनाम",
-    "bn": "অনুমোদিত বিজ্ঞাপনের পুরস্কার",
-    "fr": "Récompense d'annonce approuvée"
-  },
-  "مكافأة دعوة مؤهلة": {
-    "en": "Qualified invite reward",
-    "ur": "اہل دعوت کا انعام",
-    "hi": "योग्य निमंत्रण इनाम",
-    "bn": "যোগ্য আমন্ত্রণের পুরস্কার",
-    "fr": "Récompense d'invitation qualifiée"
-  },
-  "مكافأة قبول دعوة": {
-    "en": "Invite acceptance reward",
-    "ur": "دعوت قبول کرنے کا انعام",
-    "hi": "निमंत्रण स्वीकार करने का इनाम",
-    "bn": "আমন্ত্রণ গ্রহণের পুরস্কার",
-    "fr": "Récompense d'acceptation d'invitation"
-  },
   "اكتب وصف العيب الآخر": {
     "en": "Describe the other defect",
     "ur": "دیگر نقص کی تفصیل لکھیں",
@@ -18780,33 +18087,12 @@
     "bn": "সাধারণত দ্রুত বিক্রি হয়",
     "fr": "Se vend habituellement vite"
   },
-  "مكافأة فتح رابط مشاركة": {
-    "en": "Share link open reward",
-    "ur": "شیئر لنک کھلنے کا انعام",
-    "hi": "शेयर लिंक खुलने का इनाम",
-    "bn": "শেয়ার লিঙ্ক খোলার পুরস্কার",
-    "fr": "Récompense d'ouverture de lien partagé"
-  },
   "تمييز إعلان": {
     "en": "Listing featuring",
     "ur": "اشتہار نمایاں کرنا",
     "hi": "विज्ञापन फ़ीचर करना",
     "bn": "বিজ্ঞাপন ফিচার",
     "fr": "Mise en avant d'annonce"
-  },
-  "انتهاء صلاحية Coins": {
-    "en": "Coins expiry",
-    "ur": "Coins کی میعاد ختم",
-    "hi": "Coins अवधि समाप्ति",
-    "bn": "Coins-এর মেয়াদ শেষ",
-    "fr": "Expiration des Coins"
-  },
-  "استرجاع مكافأة نشر": {
-    "en": "Publish reward clawback",
-    "ur": "اشاعت انعام کی واپسی",
-    "hi": "प्रकाशन इनाम वापसी",
-    "bn": "প্রকাশের পুরস্কার ফেরত",
-    "fr": "Reprise de récompense de publication"
   },
   "منحة من الإدارة": {
     "en": "Admin grant",
@@ -18815,33 +18101,12 @@
     "bn": "প্রশাসনের অনুদান",
     "fr": "Octroi de l'administration"
   },
-  "مكافأة مؤجلة من الشهر الماضي": {
-    "en": "Deferred reward from last month",
-    "ur": "پچھلے مہینے کا مؤخر انعام",
-    "hi": "पिछले महीने का स्थगित इनाम",
-    "bn": "গত মাসের বিলম্বিত পুরস্কার",
-    "fr": "Récompense différée du mois dernier"
-  },
   "تنبيه": {
     "en": "Notice",
     "ur": "تنبیہ",
     "hi": "सूचना",
     "bn": "সতর্কতা",
     "fr": "Avis"
-  },
-  "تعذر الترويج": {
-    "en": "Could not feature",
-    "ur": "نمایاں نہیں ہو سکا",
-    "hi": "फ़ीचर नहीं हो सका",
-    "bn": "ফিচার করা যায়নি",
-    "fr": "Mise en avant impossible"
-  },
-  "تحقق من رصيد Coins ثم أعد المحاولة.": {
-    "en": "Check your Coins balance and try again.",
-    "ur": "اپنا Coins بیلنس دیکھیں اور دوبارہ کوشش کریں۔",
-    "hi": "अपना Coins बैलेंस देखें और फिर प्रयास करें।",
-    "bn": "আপনার Coins ব্যালেন্স দেখে আবার চেষ্টা করুন।",
-    "fr": "Vérifiez votre solde Coins et réessayez."
   },
   "تعذر تنفيذ الطلب.": {
     "en": "Could not complete the request.",
@@ -18857,68 +18122,12 @@
     "bn": "নতুন দাম দেখান",
     "fr": "Afficher le nouveau prix"
   },
-  "برنامج الإحالة": {
-    "en": "Referral program",
-    "ur": "ریفرل پروگرام",
-    "hi": "रेफ़रल कार्यक्रम",
-    "bn": "রেফারেল প্রোগ্রাম",
-    "fr": "Programme de parrainage"
-  },
   "دعوة الأصدقاء = مكافآت لك": {
     "en": "Inviting friends = rewards for you",
     "ur": "دوستوں کو مدعو کرنا = آپ کے لیے انعامات",
     "hi": "दोस्तों को आमंत्रित करना = आपके लिए इनाम",
     "bn": "বন্ধুদের আমন্ত্রণ = আপনার জন্য পুরস্কার",
     "fr": "Inviter des amis = des récompenses pour vous"
-  },
-  "نقاط Coins نقاط ترويجية داخل المنصة فقط، بلا قيمة نقدية ولا يمكن شراؤها أو سحبها؛ تُكسب فقط من النشاط داخل المنصة وتنتهي صلاحيتها بعد 180 يوماً من كسبها مع تنبيه قبل انتهائها. تُعاد النقاط فقط عند خطأ تقني أو تمييز لم يُنفَّذ بسبب المنصة بعد مراجعة الإدارة.": {
-    "en": "Coins are in-platform promotional points only, with no cash value; they cannot be bought or withdrawn. They are earned only from activity on the platform and expire 180 days after they are earned, with a warning before expiry. Points are returned only for a technical error or a featuring not delivered due to the platform, after admin review.",
-    "ur": "Coins صرف پلیٹ فارم کے اندر کے پروموشنل پوائنٹس ہیں، ان کی کوئی نقد قدر نہیں؛ انہیں خریدا یا نکالا نہیں جا سکتا۔ یہ صرف پلیٹ فارم کی سرگرمی سے کمائے جاتے ہیں اور کمانے کے 180 دن بعد ختم ہو جاتے ہیں، ختم ہونے سے پہلے انتباہ دیا جاتا ہے۔ پوائنٹس صرف تکنیکی خرابی یا پلیٹ فارم کی وجہ سے نمایاں نہ ہونے پر انتظامی جائزے کے بعد واپس ہوتے ہیں۔",
-    "hi": "Coins केवल प्लेटफ़ॉर्म के भीतर के प्रचार अंक हैं, इनका कोई नकद मूल्य नहीं; इन्हें खरीदा या निकाला नहीं जा सकता। ये केवल प्लेटफ़ॉर्म की गतिविधि से कमाए जाते हैं और कमाने के 180 दिनों बाद समाप्त हो जाते हैं, समाप्ति से पहले चेतावनी दी जाती है। अंक केवल तकनीकी त्रुटि या प्लेटफ़ॉर्म के कारण फ़ीचर न होने पर प्रशासनिक समीक्षा के बाद लौटाए जाते हैं।",
-    "bn": "Coins শুধু প্ল্যাটফর্মের ভিতরের প্রচারমূলক পয়েন্ট, এদের কোনো নগদ মূল্য নেই; কেনা বা তোলা যায় না। এগুলো শুধু প্ল্যাটফর্মের কার্যকলাপ থেকে অর্জিত হয় এবং অর্জনের 180 দিন পর মেয়াদ শেষ হয়, শেষের আগে সতর্ক করা হয়। পয়েন্ট শুধু প্রযুক্তিগত ত্রুটি বা প্ল্যাটফর্মের কারণে ফিচার না হলে প্রশাসনিক পর্যালোচনার পর ফেরত দেওয়া হয়।",
-    "fr": "Les Coins sont des points promotionnels internes uniquement, sans valeur en espèces ; ils ne peuvent être ni achetés ni retirés. Ils se gagnent uniquement par l'activité sur la plateforme et expirent 180 jours après avoir été gagnés, avec un avertissement avant expiration. Les points ne sont restitués qu'en cas d'erreur technique ou de mise en avant non livrée du fait de la plateforme, après examen de l'administration."
-  },
-  "المحفظة داخل المنصة للنقاط فقط: نقاط Coins ليست مالاً ولا رصيداً نقدياً، ولا يمكن شراؤها أو سحبها أو تحويلها إلى نقد؛ تُكسب فقط من النشاط داخل المنصة وتُنفق على تمييز الإعلانات، وتنتهي صلاحيتها بعد 180 يوماً من كسبها وفق سياسة الاسترداد ونقاط Coins. النشر والتجديد مجانيان دائماً.": {
-    "en": "The in-platform wallet is for points only: Coins are not money or a cash balance and cannot be bought, withdrawn or converted to cash; they are earned only from activity on the platform, spent on featuring listings, and expire 180 days after they are earned under the Refunds & Coins policy. Posting and renewing are always free.",
-    "ur": "پلیٹ فارم کا والٹ صرف پوائنٹس کے لیے ہے: Coins رقم یا نقد بیلنس نہیں اور انہیں خریدا، نکالا یا نقد میں تبدیل نہیں کیا جا سکتا؛ یہ صرف پلیٹ فارم کی سرگرمی سے کمائے جاتے ہیں، اشتہارات نمایاں کرنے پر خرچ ہوتے ہیں، اور ریفنڈ و Coins پالیسی کے مطابق کمانے کے 180 دن بعد ختم ہو جاتے ہیں۔ شائع کرنا اور تجدید ہمیشہ مفت ہے۔",
-    "hi": "प्लेटफ़ॉर्म वॉलेट केवल अंकों के लिए है: Coins पैसा या नकद बैलेंस नहीं हैं और इन्हें खरीदा, निकाला या नकद में बदला नहीं जा सकता; ये केवल प्लेटफ़ॉर्म की गतिविधि से कमाए जाते हैं, विज्ञापन फ़ीचर करने पर खर्च होते हैं, और रिफ़ंड व Coins नीति के अनुसार कमाने के 180 दिनों बाद समाप्त हो जाते हैं। पोस्ट करना और रिन्यू करना हमेशा मुफ़्त है।",
-    "bn": "প্ল্যাটফর্মের ওয়ালেট শুধু পয়েন্টের জন্য: Coins টাকা বা নগদ ব্যালেন্স নয় এবং কেনা, তোলা বা নগদে রূপান্তর করা যায় না; এগুলো শুধু প্ল্যাটফর্মের কার্যকলাপ থেকে অর্জিত হয়, বিজ্ঞাপন ফিচারে খরচ হয়, এবং রিফান্ড ও Coins নীতি অনুযায়ী অর্জনের 180 দিন পর মেয়াদ শেষ হয়। পোস্ট ও রিনিউ সবসময় ফ্রি।",
-    "fr": "Le portefeuille interne est réservé aux points : les Coins ne sont ni de l'argent ni un solde en espèces et ne peuvent être ni achetés, ni retirés, ni convertis en espèces ; ils se gagnent uniquement par l'activité sur la plateforme, se dépensent pour mettre en avant des annonces et expirent 180 jours après avoir été gagnés selon la politique de remboursement et Coins. Publier et renouveler sont toujours gratuits."
-  },
-  "نقاط Coins نقاط ترويجية داخل المنصة فقط: ليست عملة ولا مالاً ولا رصيداً نقدياً، ولا قيمة نقدية لها، ولا يمكن شراؤها من المنصة أو سحبها أو تحويلها إلى نقد أو إلى حساب بنكي، ولا بيعها أو نقلها مقابل مال، ولا تستحق عليها أي فوائد. لا توجد أي وسيلة دفع أو شحن لشراء النقاط.": {
-    "en": "Coins are in-platform promotional points only: they are not currency, money or a cash balance, have no cash value, and cannot be bought from the platform, withdrawn, converted to cash or to a bank account, sold or transferred for money, and earn no interest. There is no payment or top-up method to buy points.",
-    "ur": "Coins صرف پلیٹ فارم کے اندر کے پروموشنل پوائنٹس ہیں: یہ کرنسی، رقم یا نقد بیلنس نہیں، ان کی کوئی نقد قدر نہیں، اور انہیں پلیٹ فارم سے خریدا، نکالا، نقد یا بینک اکاؤنٹ میں تبدیل، بیچا یا رقم کے بدلے منتقل نہیں کیا جا سکتا، اور ان پر کوئی سود نہیں۔ پوائنٹس خریدنے کا کوئی ادائیگی یا ٹاپ اپ طریقہ موجود نہیں۔",
-    "hi": "Coins केवल प्लेटफ़ॉर्म के भीतर के प्रचार अंक हैं: ये मुद्रा, पैसा या नकद बैलेंस नहीं हैं, इनका कोई नकद मूल्य नहीं, और इन्हें प्लेटफ़ॉर्म से खरीदा, निकाला, नकद या बैंक खाते में बदला, बेचा या पैसे के बदले हस्तांतरित नहीं किया जा सकता, और इन पर कोई ब्याज नहीं मिलता। अंक खरीदने का कोई भुगतान या टॉप-अप तरीका मौजूद नहीं है।",
-    "bn": "Coins শুধু প্ল্যাটফর্মের ভিতরের প্রচারমূলক পয়েন্ট: এগুলো মুদ্রা, টাকা বা নগদ ব্যালেন্স নয়, এদের কোনো নগদ মূল্য নেই, এবং প্ল্যাটফর্ম থেকে কেনা, তোলা, নগদ বা ব্যাংক অ্যাকাউন্টে রূপান্তর, বিক্রি বা টাকার বিনিময়ে হস্তান্তর করা যায় না, এবং এতে কোনো সুদ নেই। পয়েন্ট কেনার কোনো পেমেন্ট বা টপ-আপ মাধ্যম নেই।",
-    "fr": "Les Coins sont des points promotionnels internes uniquement : ce ne sont ni une monnaie, ni de l'argent, ni un solde en espèces, ils n'ont aucune valeur en espèces et ne peuvent être ni achetés sur la plateforme, ni retirés, ni convertis en espèces ou vers un compte bancaire, ni vendus ou transférés contre de l'argent, et ne produisent aucun intérêt. Il n'existe aucun moyen de paiement ou de recharge pour acheter des points."
-  },
-  "تُكسب النقاط فقط من نشاطك: نشر إعلانات معتمدة، ودعوات مؤهلة، ومكافأة ترحيب عند توثيق الحساب، وفتح روابط مشاركة إعلاناتك، وفق القواعد والمبالغ المعروضة في محفظتك وقت الكسب، وقد تتغير هذه المبالغ والقواعد. بعض المكافآت تبقى قيد الانتظار فترة قبل إضافتها، ويوجد حد أقصى للكسب الشهري، وقد تُسترجع مكافأة نشر إذا حُذف الإعلان أو رُفض خلال فترة الاسترجاع المعلنة. وتُنفق النقاط على تمييز الإعلانات لمدة ساعة أو ساعتين أو 24 ساعة، ويُخصم الإنفاق من رصيد Coins فقط بعد تأكيدك السعر النهائي المعروض؛ وقد يرتفع سعر التمييز مؤقتاً عند ازدحام التمييز في قسمك ومدينتك، ويُعرض عليك السعر المرتفع قبل أي خصم ولا يُخصم دون تأكيدك. النشر والتجديد مجانيان دائماً ولا يتطلبان نقاطاً.": {
-    "en": "Points are earned only from your activity: posting approved listings, qualified invites, a welcome reward on account verification, and opens of your listing share links, under the rules and amounts shown in your wallet when earned; these amounts and rules may change. Some rewards stay pending for a period before being credited, there is a monthly earning cap, and a publish reward may be clawed back if the listing is deleted or rejected within the stated clawback period. Points are spent on featuring listings for 1, 2 or 24 hours, charged from your Coins balance only after you confirm the final price shown; the featuring price may rise temporarily when featuring is crowded in your section and city, and the higher price is shown to you before any charge and is never charged without your confirmation. Posting and renewing are always free and never require points.",
-    "ur": "پوائنٹس صرف آپ کی سرگرمی سے کمائے جاتے ہیں: منظور شدہ اشتہارات شائع کرنا، اہل دعوتیں، اکاؤنٹ تصدیق پر خوش آمدید انعام، اور آپ کے اشتہارات کے شیئر لنکس کھلنا، کمانے کے وقت والٹ میں دکھائے گئے قواعد اور رقوم کے مطابق؛ یہ رقوم اور قواعد بدل سکتے ہیں۔ کچھ انعامات شامل ہونے سے پہلے کچھ عرصہ زیر التوا رہتے ہیں، ماہانہ کمانے کی حد ہے، اور اگر اشتہار بیان کردہ واپسی مدت میں حذف یا مسترد ہو تو اشاعت انعام واپس لیا جا سکتا ہے۔ پوائنٹس اشتہارات کو 1، 2 یا 24 گھنٹے نمایاں کرنے پر خرچ ہوتے ہیں، اور صرف دکھائی گئی حتمی قیمت کی آپ کی تصدیق کے بعد Coins بیلنس سے کٹتے ہیں؛ آپ کے سیکشن اور شہر میں نمایاں کی بھیڑ ہو تو قیمت عارضی بڑھ سکتی ہے، اور بڑھی ہوئی قیمت کسی کٹوتی سے پہلے آپ کو دکھائی جاتی ہے اور آپ کی تصدیق کے بغیر کبھی نہیں کٹتی۔ شائع کرنا اور تجدید ہمیشہ مفت ہے اور پوائنٹس درکار نہیں۔",
-    "hi": "अंक केवल आपकी गतिविधि से कमाए जाते हैं: स्वीकृत विज्ञापन पोस्ट करना, योग्य निमंत्रण, खाता सत्यापन पर स्वागत इनाम, और आपके विज्ञापन शेयर लिंक खुलना, कमाने के समय वॉलेट में दिखाए गए नियमों और राशियों के अनुसार; ये राशियाँ और नियम बदल सकते हैं। कुछ इनाम जुड़ने से पहले कुछ समय लंबित रहते हैं, मासिक कमाई सीमा है, और यदि विज्ञापन बताई गई वापसी अवधि में हटाया या अस्वीकृत किया जाए तो प्रकाशन इनाम वापस लिया जा सकता है। अंक विज्ञापनों को 1, 2 या 24 घंटे फ़ीचर करने पर खर्च होते हैं, और दिखाए गए अंतिम मूल्य की आपकी पुष्टि के बाद ही Coins बैलेंस से कटते हैं; आपके अनुभाग और शहर में फ़ीचर भीड़ होने पर कीमत अस्थायी बढ़ सकती है, और बढ़ी हुई कीमत किसी कटौती से पहले आपको दिखाई जाती है और आपकी पुष्टि के बिना कभी नहीं कटती। पोस्ट करना और रिन्यू करना हमेशा मुफ़्त है और अंकों की आवश्यकता नहीं।",
-    "bn": "পয়েন্ট শুধু আপনার কার্যকলাপ থেকে অর্জিত হয়: অনুমোদিত বিজ্ঞাপন পোস্ট, যোগ্য আমন্ত্রণ, অ্যাকাউন্ট যাচাইয়ে স্বাগত পুরস্কার, এবং আপনার বিজ্ঞাপনের শেয়ার লিঙ্ক খোলা, অর্জনের সময় ওয়ালেটে দেখানো নিয়ম ও পরিমাণ অনুযায়ী; এই পরিমাণ ও নিয়ম বদলাতে পারে। কিছু পুরস্কার যোগ হওয়ার আগে কিছু সময় অপেক্ষমাণ থাকে, মাসিক অর্জনের সীমা আছে, এবং উল্লিখিত ফেরতের মেয়াদের মধ্যে বিজ্ঞাপন মুছে ফেলা বা প্রত্যাখ্যান হলে প্রকাশের পুরস্কার ফেরত নেওয়া হতে পারে। পয়েন্ট বিজ্ঞাপন 1, 2 বা 24 ঘণ্টা ফিচার করতে খরচ হয়, এবং দেখানো চূড়ান্ত দাম আপনার নিশ্চিতকরণের পরই Coins ব্যালেন্স থেকে কাটা হয়; আপনার বিভাগ ও শহরে ফিচারের ভিড় হলে দাম সাময়িক বাড়তে পারে, এবং বর্ধিত দাম কোনো কাটার আগে আপনাকে দেখানো হয় ও আপনার নিশ্চিতকরণ ছাড়া কখনো কাটা হয় না। পোস্ট ও রিনিউ সবসময় ফ্রি এবং পয়েন্ট লাগে না।",
-    "fr": "Les points se gagnent uniquement par votre activité : publication d'annonces approuvées, invitations qualifiées, récompense de bienvenue à la vérification du compte et ouvertures des liens de partage de vos annonces, selon les règles et montants affichés dans votre portefeuille au moment du gain ; ces montants et règles peuvent changer. Certaines récompenses restent en attente avant d'être ajoutées, un plafond mensuel de gains s'applique, et une récompense de publication peut être reprise si l'annonce est supprimée ou rejetée pendant la période de reprise indiquée. Les points se dépensent pour mettre en avant des annonces pendant 1, 2 ou 24 heures, débités de votre solde Coins uniquement après votre confirmation du prix final affiché ; le prix de mise en avant peut augmenter temporairement lorsque la demande est forte dans votre section et votre ville, et le prix majoré vous est montré avant tout débit et n'est jamais débité sans votre confirmation. Publier et renouveler sont toujours gratuits et ne requièrent jamais de points."
-  },
-  "يبدأ تمييز الإعلان بعد نجاح خصم النقاط، ويظهر الإعلان مميزاً للمدة التي اخترتها. ترتيب الظهور وعدد المشاهدات والرسائل يتأثر بعوامل أخرى، ولا نضمن بيع السلعة أو عدداً محدداً من المشاهدات أو الرسائل. يوجد حد لعدد الإعلانات المميزة في وقت واحد يرتفع مع مستواك، وحد لنسبة الإعلانات المميزة في كل قسم ومدينة.": {
-    "en": "Featuring starts after the points are successfully charged, and the listing appears featured for the duration you chose. Ranking, views and messages depend on other factors, and we do not guarantee a sale or any number of views or messages. There is a limit on how many listings you can feature at once, which rises with your level, and a cap on the featured share in each section and city.",
-    "ur": "نمایاں کرنا پوائنٹس کامیابی سے کٹنے کے بعد شروع ہوتا ہے، اور اشتہار آپ کی منتخب مدت کے لیے نمایاں دکھائی دیتا ہے۔ درجہ بندی، مشاہدات اور پیغامات دیگر عوامل پر منحصر ہیں، اور ہم فروخت یا مشاہدات و پیغامات کی کسی تعداد کی ضمانت نہیں دیتے۔ ایک وقت میں نمایاں اشتہارات کی حد ہے جو آپ کے درجے کے ساتھ بڑھتی ہے، اور ہر سیکشن و شہر میں نمایاں حصے کی حد ہے۔",
-    "hi": "फ़ीचर करना अंकों के सफलतापूर्वक कटने के बाद शुरू होता है, और विज्ञापन आपकी चुनी अवधि के लिए फ़ीचर दिखाई देता है। रैंकिंग, व्यू और संदेश अन्य कारकों पर निर्भर हैं, और हम बिक्री या व्यू व संदेशों की किसी संख्या की गारंटी नहीं देते। एक साथ फ़ीचर किए जा सकने वाले विज्ञापनों की सीमा है जो आपके स्तर के साथ बढ़ती है, और प्रत्येक अनुभाग व शहर में फ़ीचर हिस्से की सीमा है।",
-    "bn": "পয়েন্ট সফলভাবে কাটার পর ফিচার শুরু হয়, এবং বিজ্ঞাপন আপনার বেছে নেওয়া মেয়াদের জন্য ফিচার দেখায়। র‍্যাঙ্কিং, ভিউ ও বার্তা অন্যান্য বিষয়ের উপর নির্ভর করে, এবং আমরা বিক্রি বা ভিউ ও বার্তার কোনো সংখ্যার নিশ্চয়তা দিই না। একসঙ্গে ফিচার করা বিজ্ঞাপনের সীমা আছে যা আপনার স্তরের সঙ্গে বাড়ে, এবং প্রতিটি বিভাগ ও শহরে ফিচার অংশের সীমা আছে।",
-    "fr": "La mise en avant commence après le débit réussi des points, et l'annonce apparaît en avant pour la durée choisie. Le classement, les vues et les messages dépendent d'autres facteurs, et nous ne garantissons ni une vente ni un nombre de vues ou de messages. Le nombre d'annonces que vous pouvez mettre en avant simultanément est limité et augmente avec votre niveau, et la part d'annonces en avant est plafonnée dans chaque section et ville."
-  },
-  "تنتهي صلاحية نقاط Coins بعد 180 يوماً من تاريخ كسب كل دفعة منها، وتُخصم النقاط الأقرب إلى الانتهاء أولاً عند الإنفاق. ننبّهك داخل المنصة قبل انتهاء أي نقاط بأربعة عشر يوماً على الأقل، وتظهر النقاط التي تقترب من الانتهاء في محفظتك. النقاط المكتسبة قبل بدء تطبيق هذا الانتهاء لا تنتهي صلاحيتها. النقاط المنتهية لا تُعاد ولا تُعوَّض نقداً.": {
-    "en": "Coins expire 180 days after each batch is earned, and the points closest to expiry are spent first. We warn you in the platform at least fourteen days before any points expire, and points nearing expiry are shown in your wallet. Points earned before this expiry took effect do not expire. Expired points are not restored or compensated in cash.",
-    "ur": "Coins ہر قسط کمانے کے 180 دن بعد ختم ہو جاتے ہیں، اور خرچ کرتے وقت میعاد ختم ہونے کے قریب ترین پوائنٹس پہلے خرچ ہوتے ہیں۔ ہم کسی پوائنٹس کے ختم ہونے سے کم از کم چودہ دن پہلے پلیٹ فارم میں آپ کو خبردار کرتے ہیں، اور ختم ہونے کے قریب پوائنٹس آپ کے والٹ میں دکھائی دیتے ہیں۔ اس میعاد کے نفاذ سے پہلے کمائے گئے پوائنٹس ختم نہیں ہوتے۔ ختم شدہ پوائنٹس بحال یا نقد معاوضہ نہیں ہوتے۔",
-    "hi": "Coins प्रत्येक किस्त कमाने के 180 दिनों बाद समाप्त हो जाते हैं, और खर्च करते समय समाप्ति के सबसे निकट अंक पहले खर्च होते हैं। हम किसी अंकों की समाप्ति से कम से कम चौदह दिन पहले प्लेटफ़ॉर्म में आपको चेतावनी देते हैं, और समाप्ति के निकट अंक आपके वॉलेट में दिखते हैं। इस समाप्ति के लागू होने से पहले कमाए गए अंक समाप्त नहीं होते। समाप्त अंक बहाल या नकद मुआवज़ा नहीं होते।",
-    "bn": "Coins প্রতিটি কিস্তি অর্জনের 180 দিন পর মেয়াদ শেষ হয়, এবং খরচের সময় মেয়াদ শেষের নিকটতম পয়েন্ট আগে খরচ হয়। কোনো পয়েন্টের মেয়াদ শেষের অন্তত চৌদ্দ দিন আগে আমরা প্ল্যাটফর্মে আপনাকে সতর্ক করি, এবং মেয়াদ শেষের কাছাকাছি পয়েন্ট আপনার ওয়ালেটে দেখায়। এই মেয়াদ কার্যকর হওয়ার আগে অর্জিত পয়েন্টের মেয়াদ শেষ হয় না। মেয়াদ শেষ পয়েন্ট ফেরত বা নগদ ক্ষতিপূরণ হয় না।",
-    "fr": "Les Coins expirent 180 jours après le gain de chaque lot, et les points les plus proches de l'expiration sont dépensés en premier. Nous vous avertissons sur la plateforme au moins quatorze jours avant l'expiration de points, et les points proches de l'expiration s'affichent dans votre portefeuille. Les points gagnés avant l'entrée en vigueur de cette expiration n'expirent pas. Les points expirés ne sont ni restaurés ni compensés en espèces."
-  },
-  "نقاط فقط — لا يمكن تحويل Coins إلى نقد أو سحبها.": {
-    "en": "Points only — Coins cannot be converted to cash or withdrawn.",
-    "ur": "صرف پوائنٹس — Coins کو نقد میں تبدیل یا نکالا نہیں جا سکتا۔",
-    "hi": "केवल अंक — Coins को नकद में बदला या निकाला नहीं जा सकता।",
-    "bn": "শুধু পয়েন্ট — Coins নগদে রূপান্তর বা তোলা যায় না।",
-    "fr": "Points uniquement — les Coins ne peuvent être ni convertis en espèces ni retirés."
   },
   "فترة الانتظار والاسترجاع وتأهل الدعوة": {
     "en": "Waiting period, clawback and invite qualification",
@@ -18933,13 +18142,6 @@
     "hi": "सामान्य बिक्री समय",
     "bn": "স্বাভাবিক বিক্রির সময়",
     "fr": "Délai de vente habituel"
-  },
-  "تبقى مكافأة النشر قيد الانتظار 48 ساعة قبل إضافتها إلى رصيدك، ولا تُكسب مكافأة عن إعلان مكرر المحتوى، وتُسترجع مكافأة النشر كاملة إذا حُذف الإعلان أو رُفض خلال 7 أيام من اعتماده. وتتأهل الدعوة عندما يوثّق المدعو حسابه وينشر إعلاناً معتمداً ويمر 7 أيام على إنشاء حسابه.": {
-    "en": "A publish reward stays pending for 48 hours before it is credited to your balance, no reward is earned for a duplicate-content listing, and a publish reward is clawed back in full if the listing is deleted or rejected within 7 days of approval. An invite qualifies when the invitee verifies their account, posts an approved listing, and 7 days have passed since their account was created.",
-    "ur": "اشاعت انعام آپ کے بیلنس میں شامل ہونے سے پہلے 48 گھنٹے زیر التوا رہتا ہے، دہرائے گئے مواد والے اشتہار پر کوئی انعام نہیں ملتا، اور اگر اشتہار منظوری کے 7 دن کے اندر حذف یا مسترد ہو تو اشاعت انعام مکمل واپس لیا جاتا ہے۔ دعوت اس وقت اہل ہوتی ہے جب مدعو اپنا اکاؤنٹ تصدیق کرے، منظور شدہ اشتہار شائع کرے، اور اس کے اکاؤنٹ بنے 7 دن گزر جائیں۔",
-    "hi": "प्रकाशन इनाम आपके बैलेंस में जुड़ने से पहले 48 घंटे लंबित रहता है, दोहराई सामग्री वाले विज्ञापन पर कोई इनाम नहीं मिलता, और यदि विज्ञापन स्वीकृति के 7 दिनों के भीतर हटाया या अस्वीकृत किया जाए तो प्रकाशन इनाम पूरा वापस लिया जाता है। निमंत्रण तब योग्य होता है जब आमंत्रित व्यक्ति अपना खाता सत्यापित करे, स्वीकृत विज्ञापन पोस्ट करे, और उसके खाता बनाए 7 दिन बीत जाएँ।",
-    "bn": "প্রকাশের পুরস্কার আপনার ব্যালেন্সে যোগ হওয়ার আগে 48 ঘণ্টা অপেক্ষমাণ থাকে, পুনরাবৃত্ত বিষয়বস্তুর বিজ্ঞাপনে কোনো পুরস্কার মেলে না, এবং অনুমোদনের 7 দিনের মধ্যে বিজ্ঞাপন মুছে ফেলা বা প্রত্যাখ্যান হলে প্রকাশের পুরস্কার পুরোপুরি ফেরত নেওয়া হয়। আমন্ত্রণ তখন যোগ্য হয় যখন আমন্ত্রিত ব্যক্তি অ্যাকাউন্ট যাচাই করেন, অনুমোদিত বিজ্ঞাপন পোস্ট করেন, এবং অ্যাকাউন্ট তৈরির 7 দিন পার হয়।",
-    "fr": "Une récompense de publication reste en attente 48 heures avant d'être ajoutée à votre solde, aucune récompense n'est gagnée pour une annonce au contenu dupliqué, et une récompense de publication est reprise en totalité si l'annonce est supprimée ou rejetée dans les 7 jours suivant son approbation. Une invitation est qualifiée lorsque l'invité vérifie son compte, publie une annonce approuvée et que 7 jours se sont écoulés depuis la création de son compte."
   },
   "آخذ فرقًا نقديًا عند الحاجة": {
     "en": "I can take a cash difference if needed",
@@ -22294,41 +21496,6 @@
     "bn": "ট্রেড-ইন অনুরোধ",
     "fr": "Demandes de reprise"
   },
-  "رهان الجدية بالـCoins": {
-    "en": "Meetup stake in Coins",
-    "ur": "Coins کے ساتھ سنجیدگی کی ضمانت",
-    "hi": "Coins के साथ गंभीरता की गारंटी",
-    "bn": "Coins দিয়ে গুরুত্বের গ্যারান্টি",
-    "fr": "Gage de sérieux en Coins"
-  },
-  "احجز Coins مكتسبة لتأكيد حضورك؛ تُسترد كاملة عند تسجيل الحضور، وتُحرق لصالح صندوق المجتمع عند عدم الحضور بعد فترة السماح، مع مهلة اعتراض. لا تذهب أبدًا للطرف الآخر.": {
-    "en": "Stake earned Coins to confirm you will show up; fully refunded on check-in, burned to the community pool after the grace period if you no-show, with a dispute window. It never goes to the other party.",
-    "ur": "حاضری کی تصدیق کے لیے کمائے گئے Coins رکھیں؛ حاضری پر مکمل واپسی، عدم حاضری پر مہلت کے بعد کمیونٹی فنڈ میں جل جائیں گے، اعتراض کی مدت کے ساتھ۔ یہ کبھی دوسرے فریق کو نہیں جاتے۔",
-    "hi": "उपस्थिति की पुष्टि के लिए कमाए Coins लगाएं; उपस्थिति पर पूर्ण वापसी, अनुपस्थिति पर छूट अवधि के बाद सामुदायिक कोष में जलेंगे, आपत्ति अवधि के साथ। ये कभी दूसरे पक्ष को नहीं जाते।",
-    "bn": "উপস্থিতি নিশ্চিত করতে অর্জিত Coins রাখুন; উপস্থিতিতে সম্পূর্ণ ফেরত, অনুপস্থিতিতে ছাড়ের সময়ের পর কমিউনিটি তহবিলে পুড়বে, আপত্তির সময়সহ। এগুলো কখনো অন্য পক্ষের কাছে যায় না।",
-    "fr": "Déposez des Coins gagnés pour confirmer votre venue ; remboursés à l'arrivée, brûlés au profit du fonds communautaire après le délai de grâce en cas d'absence, avec possibilité de contestation. Ils ne vont jamais à l'autre partie."
-  },
-  "رهانك": {
-    "en": "Your stake",
-    "ur": "آپ کی ضمانت",
-    "hi": "आपकी गारंटी",
-    "bn": "আপনার গ্যারান্টি",
-    "fr": "Votre gage"
-  },
-  "رهان الطرف الآخر": {
-    "en": "Their stake",
-    "ur": "دوسرے فریق کی ضمانت",
-    "hi": "दूसरे पक्ष की गारंटी",
-    "bn": "অন্য পক্ষের গ্যারান্টি",
-    "fr": "Leur gage"
-  },
-  "لا رهان": {
-    "en": "No stake",
-    "ur": "کوئی ضمانت نہیں",
-    "hi": "कोई गारंटी नहीं",
-    "bn": "কোনো গ্যারান্টি নেই",
-    "fr": "Aucun gage"
-  },
   "الاعتراض حتى": {
     "en": "Dispute by",
     "ur": "اعتراض کی آخری تاریخ",
@@ -22384,20 +21551,6 @@
     "hi": "जलने पर आपत्ति करें",
     "bn": "পোড়ার বিরুদ্ধে আপত্তি করুন",
     "fr": "Contester la brûlure"
-  },
-  "سبب الاعتراض على حرق رهان الجدية": {
-    "en": "Reason for disputing the stake burn",
-    "ur": "ضمانت جلنے پر اعتراض کی وجہ",
-    "hi": "गारंटी जलने पर आपत्ति का कारण",
-    "bn": "গ্যারান্টি পোড়ার আপত্তির কারণ",
-    "fr": "Motif de contestation de la brûlure du gage"
-  },
-  "تم حجز رهان الجدية": {
-    "en": "Meetup stake placed",
-    "ur": "ضمانت رکھ دی گئی",
-    "hi": "गारंटी लगाई गई",
-    "bn": "গ্যারান্টি রাখা হয়েছে",
-    "fr": "Gage déposé"
   },
   "تم إنشاء رمز حضور جديد": {
     "en": "New check-in code created",
@@ -22615,27 +21768,6 @@
     "hi": "जब कोई विज्ञापन मेरी मांग से मेल खाए तो सूचित करें",
     "bn": "কোনো বিজ্ঞাপন আমার চাহিদার সাথে মিললে জানান",
     "fr": "Me prévenir quand une annonce correspond à ma demande"
-  },
-  "اعتراضات رهان الجدية": {
-    "en": "Meetup stake disputes",
-    "ur": "ملاقات ضمانت کے اعتراضات",
-    "hi": "मुलाकात गारंटी आपत्तियाँ",
-    "bn": "সাক্ষাৎ গ্যারান্টি আপত্তি",
-    "fr": "Contestations de gage de rencontre"
-  },
-  "استرداد الرهان": {
-    "en": "Refund the stake",
-    "ur": "ضمانت واپس کریں",
-    "hi": "गारंटी वापस करें",
-    "bn": "গ্যারান্টি ফেরত দিন",
-    "fr": "Rembourser le gage"
-  },
-  "حرق الرهان لصالح صندوق المجتمع": {
-    "en": "Burn stake to community pool",
-    "ur": "ضمانت کمیونٹی فنڈ میں جلائیں",
-    "hi": "गारंटी सामुदायिक कोष में जलाएं",
-    "bn": "গ্যারান্টি কমিউনিটি তহবিলে পোড়ান",
-    "fr": "Brûler le gage au profit du fonds communautaire"
   },
   "ابدأ بصورة أو فيديو": {
     "en": "Start with a photo or video",
@@ -23869,13 +23001,6 @@
     "bn": "আমার অপেক্ষা নথিভুক্ত করুন",
     "fr": "Enregistrer mon attente"
   },
-  "مهام جودة بالكوينز": {
-    "en": "Quality missions for coins",
-    "ur": "کوائنز کے لیے معیار مشن",
-    "hi": "सिक्कों के लिए गुणवत्ता मिशन",
-    "bn": "কয়েনের জন্য মানের মিশন",
-    "fr": "Missions qualité contre coins"
-  },
   "سجّل دخولك لاستخدام هذه الأدوات": {
     "en": "Sign in to use these tools",
     "ur": "ان اوزاروں کے لیے سائن ان کریں",
@@ -24372,13 +23497,6 @@
     "hi": "सबूत आईडी",
     "bn": "প্রমাণ আইডি",
     "fr": "ID de preuve"
-  },
-  "مطالبة بالكوينز": {
-    "en": "Claim coins",
-    "ur": "کوائنز کا دعویٰ کریں",
-    "hi": "कॉइन का दावा करें",
-    "bn": "কয়েন দাবি করুন",
-    "fr": "Réclamer les pièces"
   },
   "قائمة الانتظار": {
     "en": "Waitlist",
@@ -24912,20 +24030,6 @@
     "bn": "সবচেয়ে কাছেরটি প্রথমে",
     "fr": "Les plus proches d'abord"
   },
-  "إلغاء الترويج": {
-    "en": "Cancel featuring",
-    "ur": "فیچر منسوخ کریں",
-    "hi": "फ़ीचर रद्द करें",
-    "bn": "ফিচার বাতিল করুন",
-    "fr": "Annuler la mise en avant"
-  },
-  "تم إلغاء الترويج": {
-    "en": "Featuring cancelled",
-    "ur": "فیچر منسوخ ہو گیا",
-    "hi": "फ़ीचर रद्द हो गया",
-    "bn": "ফিচার বাতিল হয়েছে",
-    "fr": "Mise en avant annulée"
-  },
   "التقييمات": {
     "en": "Ratings",
     "ur": "درجہ بندیاں",
@@ -25163,13 +24267,6 @@
     "hi": "दो-चरण सत्यापन के बिना एडमिन — किसी भी संवेदनशील कार्रवाई से पहले इसे सक्षम करें।",
     "bn": "দুই ধাপ যাচাই ছাড়া অ্যাডমিন — যেকোনো সংবেদনশীল পদক্ষেপের আগে এটি চালু করুন।",
     "fr": "Admin sans vérification en deux étapes — activez-la avant toute action sensible."
-  },
-  "أصدقاء للوصول للمستوى التالي": {
-    "en": "friends to reach the next level",
-    "ur": "اگلے درجے تک پہنچنے کے لیے دوست",
-    "hi": "अगले स्तर तक पहुँचने के लिए मित्र",
-    "bn": "পরবর্তী স্তরে পৌঁছাতে বন্ধু",
-    "fr": "amis pour atteindre le niveau suivant"
   },
   "إلغاء التحديد": {
     "en": "Clear selection",
@@ -25822,27 +24919,6 @@
     "bn": "এই সময়ে ডিভাইসের বিজ্ঞপ্তি পিছিয়ে পরে আসে। ইনকামিং কল কখনো পিছানো হয় না।",
     "fr": "Les notifications de l’appareil sont reportées pendant ces heures et arrivent ensuite. Les appels entrants ne sont jamais reportés."
   },
-  "Coins الإحالة المؤهلة": {
-    "en": "Qualified referral Coins",
-    "ur": "اہل ریفرل Coins",
-    "hi": "योग्य रेफ़रल Coins",
-    "bn": "যোগ্য রেফারেল Coins",
-    "fr": "Coins de parrainage qualifié"
-  },
-  "Coins الترحيب": {
-    "en": "Welcome Coins",
-    "ur": "خوش آمدید Coins",
-    "hi": "स्वागत Coins",
-    "bn": "স্বাগত Coins",
-    "fr": "Coins de bienvenue"
-  },
-  "Coins فتح المشاركة": {
-    "en": "Share-open Coins",
-    "ur": "شیئر کھولنے کے Coins",
-    "hi": "शेयर खोलने के Coins",
-    "bn": "শেয়ার খোলার Coins",
-    "fr": "Coins d'ouverture de partage"
-  },
   "Schema الإعلان": {
     "en": "Listing schema",
     "ur": "اشتہار اسکیما",
@@ -26207,13 +25283,6 @@
     "bn": "আপনার বিজ্ঞাপন বিনামূল্যে পোস্ট করুন",
     "fr": "Publiez votre annonce gratuitement"
   },
-  "انضم لي على شاري واحصل على مكافأة!": {
-    "en": "Join me on Shaary and get a reward!",
-    "ur": "شاری پر میرے ساتھ شامل ہوں اور انعام حاصل کریں!",
-    "hi": "Shaary पर मेरे साथ जुड़ें और इनाम पाएँ!",
-    "bn": "Shaary-তে আমার সঙ্গে যোগ দিন আর পুরস্কার পান!",
-    "fr": "Rejoignez-moi sur Shaary et recevez une récompense !"
-  },
   "بانتظار الحرق": {
     "en": "Awaiting burn",
     "ur": "جلائے جانے کا منتظر",
@@ -26417,13 +25486,6 @@
     "bn": "সময়সূচির অবস্থা",
     "fr": "État de la planification"
   },
-  "حالة الرهان": {
-    "en": "Wager status",
-    "ur": "شرط کی حالت",
-    "hi": "शर्त की स्थिति",
-    "bn": "বাজির অবস্থা",
-    "fr": "État du pari"
-  },
   "حاول مجدداً": {
     "en": "Try again",
     "ur": "دوبارہ کوشش کریں",
@@ -26536,13 +25598,6 @@
     "bn": "Shaary গোপনীয়তা নীতি: আমরা কী সংগ্রহ করি, কীভাবে ব্যবহার ও রক্ষা করি",
     "fr": "Politique de confidentialité de Shaary : ce que nous collectons, comment nous l'utilisons et le protégeons"
   },
-  "سياسة نقاط Coins على شاري: الكسب والإنفاق ومتى تُعاد النقاط": {
-    "en": "Coins points policy on Shaary: earning, spending and when points are returned",
-    "ur": "شاری پر Coins پوائنٹس کی پالیسی: کمانا، خرچ کرنا اور پوائنٹس کب واپس ہوتے ہیں",
-    "hi": "Shaary पर Coins अंक नीति: कमाना, खर्च करना और अंक कब लौटाए जाते हैं",
-    "bn": "Shaary-তে Coins পয়েন্ট নীতি: উপার্জন, খরচ আর কখন পয়েন্ট ফেরত হয়",
-    "fr": "Politique des points Coins sur Shaary : gains, dépenses et retour des points"
-  },
   "سُجّل الترخيص كمُعلن — بانتظار التحقق": {
     "en": "Licence registered as advertised — awaiting verification",
     "ur": "لائسنس اشتہار کے مطابق درج ہوا — تصدیق کا انتظار",
@@ -26619,13 +25674,6 @@
     "hi": "ऑफ़र स्वीकार हो गया — भुगतान प्लेटफ़ॉर्म के बाहर",
     "bn": "অফার গৃহীত হয়েছে — পেমেন্ট প্ল্যাটফর্মের বাইরে",
     "fr": "Offre acceptée — paiement hors de la plateforme"
-  },
-  "كود الإحالة:": {
-    "en": "Referral code:",
-    "ur": "ریفرل کوڈ:",
-    "hi": "रेफ़रल कोड:",
-    "bn": "রেফারেল কোড:",
-    "fr": "Code de parrainage :"
   },
   "لا توجد إعلانات في هذه المنطقة": {
     "en": "No listings in this area",
@@ -26872,13 +25920,6 @@
     "bn": "📍 আমার অবস্থান",
     "fr": "📍 Ma position"
   },
-  "قارن أسعار الطيران من محركات بحث عالمية في ضغطة واحدة عبر شاري": {
-    "en": "Compare flight prices from global search engines in one tap via Shaary",
-    "ur": "شاری کے ذریعے ایک ٹیپ میں عالمی سرچ انجنوں سے پروازوں کی قیمتیں موازنہ کریں",
-    "hi": "Shaary के ज़रिए एक टैप में वैश्विक खोज इंजनों से उड़ानों के दाम तुलना करें",
-    "bn": "Shaary-র মাধ্যমে এক ট্যাপে বৈশ্বিক সার্চ ইঞ্জিন থেকে ফ্লাইটের দাম তুলনা করুন",
-    "fr": "Comparez les prix des vols des moteurs de recherche mondiaux en un toucher via Shaary"
-  },
   "تقليل عدد المسافرين": {
     "en": "Decrease number of travelers",
     "ur": "مسافروں کی تعداد کم کریں",
@@ -26970,13 +26011,6 @@
     "bn": "যোগ্য",
     "fr": "Qualifié"
   },
-  "مكافأ": {
-    "en": "Rewarded",
-    "ur": "انعام یافتہ",
-    "hi": "पुरस्कृत",
-    "bn": "পুরস্কৃত",
-    "fr": "Récompensé"
-  },
   "كل الأجهزة": {
     "en": "All devices",
     "ur": "تمام آلات",
@@ -27039,5 +26073,117 @@
     "hi": "आप अभी इस उपयोगकर्ता के साथ कॉल शुरू नहीं कर सकते।",
     "bn": "আপনি এখন এই ব্যবহারকারীর সঙ্গে কল শুরু করতে পারবেন না।",
     "fr": "Vous ne pouvez pas appeler cet utilisateur pour le moment."
+  },
+  "ظهور مجاني عادل — الترتيب بالصلة والحداثة": {
+    "en": "Free, fair exposure — ranked by relevance and recency",
+    "ur": "مفت اور منصفانہ نمائش — درجہ بندی مطابقت اور تازگی سے",
+    "hi": "मुफ़्त, निष्पक्ष प्रदर्शन — प्रासंगिकता और नवीनता के अनुसार क्रम",
+    "bn": "বিনামূল্যে, ন্যায্য প্রদর্শন — প্রাসঙ্গিকতা ও সাম্প্রতিকতা অনুযায়ী ক্রম",
+    "fr": "Visibilité gratuite et équitable — classement par pertinence et récence"
+  },
+  "ظهور مجاني عادل": {
+    "en": "Free, fair exposure",
+    "ur": "مفت اور منصفانہ نمائش",
+    "hi": "मुफ़्त, निष्पक्ष प्रदर्शन",
+    "bn": "বিনামূল্যে, ন্যায্য প্রদর্শন",
+    "fr": "Visibilité gratuite et équitable"
+  },
+  "سياسة المجانية وعدم الدفع": {
+    "en": "Free Platform & No-Payments Policy",
+    "ur": "مفت پلیٹ فارم اور عدم ادائیگی کی پالیسی",
+    "hi": "मुफ़्त प्लेटफ़ॉर्म और भुगतान-नहीं नीति",
+    "bn": "বিনামূল্যে প্ল্যাটফর্ম ও অর্থপ্রদান-নয় নীতি",
+    "fr": "Politique de gratuité et d'absence de paiement"
+  },
+  "سياسة المجانية وعدم الدفع على شاري: كل الميزات مجانية والظهور عادل": {
+    "en": "Shaary's free, no-payments policy: every feature is free and exposure is fair",
+    "ur": "شاری کی مفت، عدم ادائیگی پالیسی: ہر خصوصیت مفت اور نمائش منصفانہ ہے",
+    "hi": "शारी की मुफ़्त, भुगतान-नहीं नीति: हर सुविधा मुफ़्त और प्रदर्शन निष्पक्ष है",
+    "bn": "শারির বিনামূল্যে, অর্থপ্রদান-নয় নীতি: প্রতিটি ফিচার বিনামূল্যে এবং প্রদর্শন ন্যায্য",
+    "fr": "Politique de gratuité de Shaary : toutes les fonctions sont gratuites et la visibilité est équitable"
+  },
+  "توضح هذه السياسة أن كل ميزات شاري مجانية، وأن المنصة لا تستلم أموال الصفقات.": {
+    "en": "This policy explains that every Shaary feature is free and the platform never receives deal money.",
+    "ur": "یہ پالیسی واضح کرتی ہے کہ شاری کی ہر خصوصیت مفت ہے اور پلیٹ فارم سودے کی رقم کبھی وصول نہیں کرتا۔",
+    "hi": "यह नीति बताती है कि शारी की हर सुविधा मुफ़्त है और प्लेटफ़ॉर्म सौदे का पैसा कभी नहीं लेता।",
+    "bn": "এই নীতি ব্যাখ্যা করে যে শারির প্রতিটি ফিচার বিনামূল্যে এবং প্ল্যাটফর্ম কখনো চুক্তির টাকা নেয় না।",
+    "fr": "Cette politique explique que toutes les fonctions de Shaary sont gratuites et que la plateforme ne reçoit jamais l'argent des transactions."
+  },
+  "كل الميزات مجانية": {
+    "en": "Every feature is free",
+    "ur": "ہر خصوصیت مفت ہے",
+    "hi": "हर सुविधा मुफ़्त है",
+    "bn": "প্রতিটি ফিচার বিনামূল্যে",
+    "fr": "Toutes les fonctions sont gratuites"
+  },
+  "النشر والتجديد والتواصل وكل أدوات البائع مجانية دائماً. لا توجد اشتراكات ولا رسوم ظهور ولا إعلانات مدفوعة داخل المنصة.": {
+    "en": "Posting, renewing, messaging and every seller tool are always free. There are no subscriptions, exposure fees or paid ads on the platform.",
+    "ur": "پوسٹ کرنا، تجدید، رابطہ اور بیچنے والے کے تمام اوزار ہمیشہ مفت ہیں۔ پلیٹ فارم پر کوئی رکنیت، نمائش فیس یا ادا شدہ اشتہار نہیں۔",
+    "hi": "पोस्ट करना, रिन्यू, संपर्क और विक्रेता के सभी टूल हमेशा मुफ़्त हैं। प्लेटफ़ॉर्म पर कोई सदस्यता, प्रदर्शन शुल्क या भुगतान विज्ञापन नहीं है।",
+    "bn": "পোস্ট, নবায়ন, যোগাযোগ ও বিক্রেতার সব টুল সবসময় বিনামূল্যে। প্ল্যাটফর্মে কোনো সাবস্ক্রিপশন, প্রদর্শন ফি বা অর্থপ্রদত্ত বিজ্ঞাপন নেই।",
+    "fr": "La publication, le renouvellement, la messagerie et tous les outils vendeur sont toujours gratuits. Aucun abonnement, frais de visibilité ni publicité payante sur la plateforme."
+  },
+  "ظهور عادل بلا شراء": {
+    "en": "Fair exposure, never bought",
+    "ur": "منصفانہ نمائش، کبھی خریدی نہیں جاتی",
+    "hi": "निष्पक्ष प्रदर्शन, कभी खरीदा नहीं जाता",
+    "bn": "ন্যায্য প্রদর্শন, কখনো কেনা যায় না",
+    "fr": "Visibilité équitable, jamais achetée"
+  },
+  "ترتيب الإعلانات يعتمد على الصلة ببحثك وحداثة النشر وجودة الإعلان، ولا يمكن شراء أولوية في الترتيب أو تمييز مدفوع.": {
+    "en": "Listings are ranked by relevance to your search, recency and listing quality; ranking priority or paid featuring cannot be bought.",
+    "ur": "اشتہارات کی درجہ بندی آپ کی تلاش سے مطابقت، تازگی اور اشتہار کے معیار سے ہوتی ہے؛ درجہ بندی کی ترجیح یا ادا شدہ نمایاں مقام خریدا نہیں جا سکتا۔",
+    "hi": "विज्ञापनों का क्रम आपकी खोज से प्रासंगिकता, नवीनता और विज्ञापन गुणवत्ता पर आधारित है; क्रम प्राथमिकता या भुगतान विशेषता नहीं खरीदी जा सकती।",
+    "bn": "বিজ্ঞাপনের ক্রম আপনার অনুসন্ধানের প্রাসঙ্গিকতা, সাম্প্রতিকতা ও বিজ্ঞাপনের মানের উপর ভিত্তি করে; ক্রমের অগ্রাধিকার বা অর্থপ্রদত্ত ফিচারিং কেনা যায় না।",
+    "fr": "Les annonces sont classées par pertinence, récence et qualité ; la priorité de classement ou la mise en avant payante ne peuvent pas être achetées."
+  },
+  "صفقات مباشرة بين الطرفين": {
+    "en": "Deals are direct between the parties",
+    "ur": "سودے فریقین کے درمیان براہ راست ہوتے ہیں",
+    "hi": "सौदे पक्षों के बीच सीधे होते हैं",
+    "bn": "চুক্তি পক্ষগুলোর মধ্যে সরাসরি হয়",
+    "fr": "Les transactions sont directes entre les parties"
+  },
+  "المنصة لا تستلم ثمن السلع ولا تحتفظ به ولا تحجزه، لذلك لا تستطيع رد ثمن أي صفقة بين مستخدمين. أي اتفاق على رد ثمن سلعة يكون مباشرة بين البائع والمشتري، ويمكنك إبلاغنا عن أي احتيال مشتبه به لمراجعته من جهة الإشراف.": {
+    "en": "The platform never receives, holds or escrows the price of goods, so it cannot refund any deal between users. Any agreement to return an item's price is made directly between buyer and seller; you can report suspected fraud to us for moderation review.",
+    "ur": "پلیٹ فارم اشیا کی قیمت کبھی وصول، محفوظ یا روک کر نہیں رکھتا، اس لیے صارفین کے درمیان کسی سودے کی رقم واپس نہیں کر سکتا۔ قیمت واپسی کا کوئی بھی اتفاق خریدار اور بیچنے والے کے درمیان براہ راست ہوتا ہے؛ مشتبہ دھوکہ دہی کی اطلاع ہمیں دے سکتے ہیں۔",
+    "hi": "प्लेटफ़ॉर्म सामान की कीमत कभी प्राप्त, रखता या रोकता नहीं है, इसलिए उपयोगकर्ताओं के बीच किसी सौदे का रिफंड नहीं कर सकता। कीमत वापसी का कोई भी समझौता खरीदार और विक्रेता के बीच सीधे होता है; संदिग्ध धोखाधड़ी की रिपोर्ट हमें कर सकते हैं।",
+    "bn": "প্ল্যাটফর্ম পণ্যের মূল্য কখনো গ্রহণ, সংরক্ষণ বা আটকে রাখে না, তাই ব্যবহারকারীদের মধ্যে কোনো চুক্তির টাকা ফেরত দিতে পারে না। মূল্য ফেরতের যেকোনো চুক্তি ক্রেতা ও বিক্রেতার মধ্যে সরাসরি হয়; সন্দেহজনক প্রতারণা আমাদের জানাতে পারেন।",
+    "fr": "La plateforme ne reçoit, ne détient ni ne bloque jamais le prix des biens ; elle ne peut donc rembourser aucune transaction entre utilisateurs. Tout accord de remboursement se fait directement entre acheteur et vendeur ; vous pouvez nous signaler toute fraude suspectée."
+  },
+  "احذر طلبات الدفع المقدم": {
+    "en": "Beware advance-payment requests",
+    "ur": "پیشگی ادائیگی کی درخواستوں سے ہوشیار رہیں",
+    "hi": "अग्रिम भुगतान अनुरोधों से सावधान रहें",
+    "bn": "অগ্রিম অর্থপ্রদানের অনুরোধ থেকে সতর্ক থাকুন",
+    "fr": "Méfiez-vous des demandes de paiement à l'avance"
+  },
+  "لن تطلب منك المنصة تحويل مال أو شراء بطاقات أو دفع رسوم لفتح ميزة. أبلغ عن أي حساب يطلب ذلك عبر صفحة الدعم.": {
+    "en": "The platform will never ask you to transfer money, buy cards or pay a fee to unlock a feature. Report any account that asks via the support page.",
+    "ur": "پلیٹ فارم آپ سے کبھی رقم منتقل کرنے، کارڈ خریدنے یا خصوصیت کھولنے کی فیس مانگے گا نہیں۔ ایسا مانگنے والے اکاؤنٹ کی اطلاع سپورٹ صفحے سے دیں۔",
+    "hi": "प्लेटफ़ॉर्म आपसे कभी पैसे भेजने, कार्ड खरीदने या सुविधा खोलने की फीस नहीं मांगेगा। ऐसा मांगने वाले खाते की रिपोर्ट सहायता पेज से करें।",
+    "bn": "প্ল্যাটফর্ম কখনো আপনাকে টাকা পাঠাতে, কার্ড কিনতে বা ফিচার খুলতে ফি দিতে বলবে না। এমন অ্যাকাউন্টের বিরুদ্ধে সহায়তা পেজ থেকে রিপোর্ট করুন।",
+    "fr": "La plateforme ne vous demandera jamais de transférer de l'argent, d'acheter des cartes ou de payer pour débloquer une fonction. Signalez tout compte qui le demande via la page d'assistance."
+  },
+  "تواصل مع فريق شاري للدعم والاستفسارات": {
+    "en": "Contact the Shaary team for support and questions",
+    "ur": "سپورٹ اور سوالات کے لیے شاری ٹیم سے رابطہ کریں",
+    "hi": "सहायता और प्रश्नों के लिए शारी टीम से संपर्क करें",
+    "bn": "সহায়তা ও প্রশ্নের জন্য শারি টিমের সাথে যোগাযোগ করুন",
+    "fr": "Contactez l'équipe Shaary pour l'assistance et vos questions"
+  },
+  "يظهر إعلانك في قسم صفقات اليوم بسعر منافس — مجاناً وبنفس قواعد الظهور العادل.": {
+    "en": "Your listing appears in Today's Deals at a competitive price — free, under the same fair-exposure rules.",
+    "ur": "آپ کا اشتہار مسابقتی قیمت پر آج کے سودوں میں ظاہر ہوتا ہے — مفت، انہی منصفانہ نمائش قواعد کے تحت۔",
+    "hi": "आपका विज्ञापन प्रतिस्पर्धी कीमत पर आज के सौदों में दिखता है — मुफ़्त, उन्हीं निष्पक्ष प्रदर्शन नियमों के तहत।",
+    "bn": "আপনার বিজ্ঞাপন প্রতিযোগিতামূলক দামে আজকের ডিলে দেখায় — বিনামূল্যে, একই ন্যায্য প্রদর্শন নিয়মে।",
+    "fr": "Votre annonce apparaît dans les offres du jour à prix compétitif — gratuitement, selon les mêmes règles de visibilité équitable."
+  },
+  "يُمنع نشر ما يخالف الأنظمة، أو السلع المسروقة أو المقلدة، أو ما يحظر بيعه في بلدك، كما يُمنع الاحتيال وانتحال الشخصية والإساءة إلى المستخدمين وإرسال الرسائل المزعجة ونشر بيانات شخصية للغير دون إذن والتحايل على أنظمة المنصة.": {
+    "en": "It is prohibited to post anything that violates the law, stolen or counterfeit goods, or anything whose sale is prohibited in your country. Fraud, impersonation, abusing other users, spam, publishing other people's personal data without permission, circumventing platform systems are also prohibited.",
+    "ur": "قانون کی خلاف ورزی کرنے والی کوئی چیز، چوری شدہ یا جعلی سامان، یا وہ چیز جس کی فروخت آپ کے ملک میں ممنوع ہو، شائع کرنا ممنوع ہے۔ دھوکہ دہی، کسی اور کی شناخت اختیار کرنا، دوسرے صارفین سے بدسلوکی، اسپام، اجازت کے بغیر دوسروں کا ذاتی ڈیٹا شائع کرنا، پلیٹ فارم کے نظام کو دھوکہ دینا بھی ممنوع ہے۔",
+    "hi": "कानून का उल्लंघन करने वाली कोई भी चीज़, चोरी का या नकली सामान, या वह चीज़ जिसकी बिक्री आपके देश में निषिद्ध हो, पोस्ट करना मना है। धोखाधड़ी, किसी और की पहचान धारण करना, अन्य उपयोगकर्ताओं से दुर्व्यवहार, स्पैम, अनुमति के बिना दूसरों का व्यक्तिगत डेटा प्रकाशित करना, प्लेटफ़ॉर्म प्रणालियों को चकमा देना भी मना है।",
+    "bn": "আইন লঙ্ঘনকারী কিছু, চোরাই বা নকল পণ্য, অথবা আপনার দেশে যার বিক্রি নিষিদ্ধ তা প্রকাশ করা নিষেধ। প্রতারণা, অন্যের পরিচয় ধারণ, অন্য ব্যবহারকারীদের হয়রানি, স্প্যাম, অনুমতি ছাড়া অন্যের ব্যক্তিগত তথ্য প্রকাশ, প্ল্যাটফর্মের ব্যবস্থা ফাঁকি দেওয়াও নিষেধ।",
+    "fr": "Il est interdit de publier tout ce qui enfreint la loi, des biens volés ou contrefaits, ou tout ce dont la vente est interdite dans votre pays. La fraude, l'usurpation d'identité, le harcèlement d'autres utilisateurs, le spam, la publication de données personnelles d'autrui sans autorisation, le contournement des systèmes de la plateforme sont également interdits."
   }
 }

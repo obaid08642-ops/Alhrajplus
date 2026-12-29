@@ -214,7 +214,7 @@ test('valid offer counter/accept flow still works', async () => {
   assert.equal((await res.json()).status, 'accepted');
 });
 
-test('valid viewing + earned-coin stake still works', async () => {
+test('valid viewing works; stake removed (410) (S06)', async () => {
   const env = envWith(makeDb());
   const buyer = await authHeaders();
   let res = await call(env, '/api/viewings', jsonInit(buyer, {
@@ -229,10 +229,9 @@ test('valid viewing + earned-coin stake still works', async () => {
   assert.equal(res.status, 200);
   res = await call(env, `/api/viewings/${viewing.id}/stake`,
     jsonInit(buyer, { tier: 10 }));
-  assert.equal(res.status, 200);
+  assert.equal(res.status, 410);
   const body = await res.json();
-  assert.equal(body.stake.coins, 'earned_only_never_money');
-  assert.ok(body.stake.my_checkin_code);
+  assert.equal(body.code, 'feature_removed');
 });
 
 test('spoof consent keys never make a deal public', async () => {

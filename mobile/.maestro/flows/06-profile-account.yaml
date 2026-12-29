@@ -6,9 +6,6 @@ appId: com.harajplus.app
 - tapOn:
     id: "tab-ProfileTab"
 - waitForAnimationToEnd
-- assertVisible:
-    id: "profile-coins-card"
-    optional: true
 - scroll
 - takeScreenshot: profile
 - openLink: shaary://favorites

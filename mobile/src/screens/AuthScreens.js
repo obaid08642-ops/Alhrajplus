@@ -175,7 +175,7 @@ async function resumeOrHome(navigation, user, routeParams) {
   const RETURN_TO_SCREENS = ["Post", "Offers", "Trust", "TrustTransparency",
     "BuyRequests", "Support", "Favorites", "Watchlist", "MyListings",
     "SellerDashboard", "MyReports", "Viewings", "Adjacent", "SellerTools",
-    "HiddenListings", "VerifySeller", "Wallet", "Notifications",
+    "HiddenListings", "VerifySeller", "Notifications",
     "SavedSearches", "Following", "PriceAlerts", "MyApplications",
     "MyCars", "ListingDetail", "Chat", "Settings", "Main",
     "PhoneVerification", "MfaSecurity", "NotifSettings", "Sessions",
@@ -589,14 +589,12 @@ export function RegisterScreen(props) {
   const userId = idOf(field(user, "id"));
   const register = field(auth, "register");
   const refresh = field(auth, "refresh");
-  const initialRefCode = textOf(field(routeParams, "ref"), 32).trim().toUpperCase();
   const [form, setForm] = useState({
     name: "",
     email: "",
     password: "",
     phone: "",
     country_code: "SA",
-    referral_code: initialRefCode
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -617,16 +615,6 @@ export function RegisterScreen(props) {
   useEffect(() => {
     try { callOf(trackEvent, "signup_started", { path: "/register" }); } catch (_) {}
   }, []);
-  useEffect(() => {
-    const code = initialRefCode;
-    if (!code) return;
-    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
-    try {
-      const request = api.post("/referral/open", { code, visitor_id: `mobile_${suffix}`, session_id: `mobile_${suffix}`, platform: "mobile" });
-      if (request && typeof request.catch === "function") request.catch(() => {});
-    } catch (_) {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const phoneExample = (() => {
     try {
       return textOf(typeof phoneExampleFor === "function"
@@ -641,7 +629,6 @@ export function RegisterScreen(props) {
       password: textOf(field(form, "password"), 256),
       phone: textOf(field(form, "phone"), 20),
       country_code: textOf(field(form, "country_code"), 10) || "SA",
-      referral_code: textOf(field(form, "referral_code"), 32).trim().toUpperCase(),
     };
     busyRef.current = true;
     setErr("");
@@ -684,8 +671,6 @@ export function RegisterScreen(props) {
                     <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={safeThemeColors.textMuted} value={form.email} maxLength={254} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), email: textOf(v, 254) }))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} />
                     <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={safeThemeColors.textMuted} value={form.password} maxLength={256} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), password: textOf(v, 256) }))} secureTextEntry autoComplete="new-password" textContentType="newPassword" accessibilityLabel={t("كلمة المرور")} style={styles.input} />
                     <TextInput placeholder={t("رقم الجوال") + (phoneExample ? ` (${phoneExample})` : "")} placeholderTextColor={safeThemeColors.textMuted} value={form.phone} maxLength={20} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), phone: (() => { try { return textOf(typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 40)) : textOf(v, 40), 40).replace(/\D/g, "").slice(0, 20); } catch (_) { return textOf(v, 40).replace(/\D/g, "").slice(0, 20); } })() }))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال")} style={styles.input} testID="register-phone-input" />
-
-                    <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={safeThemeColors.textMuted} value={form.referral_code} maxLength={32} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), referral_code: textOf(v, 32).toUpperCase() }))} autoCapitalize="characters" accessibilityLabel={t("كود الإحالة (اختياري)")} style={styles.input} testID="register-referral-input" />
 
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]}>
                         <Text style={styles.btnText}>{busy ? "..." : t("إنشاء حساب")}</Text>

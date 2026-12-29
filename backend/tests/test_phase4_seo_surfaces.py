@@ -262,20 +262,25 @@ def test_controls_enforcement_wired_in_create_and_categories():
 
 
 # ---- analytics emission points -----------------------------------------
+# S06: free events stay wired; economy events are never emitted.
 def test_analytics_emission_points_wired():
     source = pathlib.Path(server.__file__).read_text(encoding="utf-8")
     import re
     for event in ("search", "contact_seller", "listing_created",
                   "listing_published", "favorite_added", "report_submitted",
                   "signup_completed", "login_completed", "auction_bid",
-                  "referral_registered", "boost_expired"):
+                  "share_created", "share_opened"):
         assert re.search(rf'_analytics_event\(\s*"{event}"', source), event
+    for event in ("referral_registered", "referral_qualified",
+                  "boost_purchased", "boost_expired", "coins_earned",
+                  "coins_spent", "share_qualified"):
+        assert not re.search(
+            rf'_analytics_event\(\s*"{event}"', source), event
     # client-emitted events stay client-side (no double counting)
     assert '_analytics_event("listing_view"' not in source
     assert '_analytics_event("chat_started"' not in source
 
 
-# ---- notification localization -----------------------------------------
 def test_templates_cover_all_languages():
     for template_id, entry in ni.TEMPLATES.items():
         assert set(entry) == set(ni.LANGUAGES), template_id

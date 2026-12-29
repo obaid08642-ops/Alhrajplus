@@ -69,7 +69,12 @@ def test_owner_listing_card_hides_internal_document_fields_and_exposes_display_l
     assert "user_id" not in payload
 
 
-def test_detail_promotion_controls_exist_in_web_and_mobile_and_use_backend_endpoint():
+def test_detail_promotion_controls_removed_and_boost_endpoint_tombstoned():
+    # S06 no-payments contract: paid promotion is gone from both
+    # clients and the backend boost routes answer 410 before any
+    # coin deduction can run.
+    import re
+
     root = Path(__file__).resolve().parents[2]
     web = (root / "frontend" / "src" / "pages" / "ListingDetail.js").read_text(encoding="utf-8")
     mobile = (root / "mobile" / "src" / "screens" / "ListingDetailScreen.js").read_text(encoding="utf-8")
@@ -77,17 +82,25 @@ def test_detail_promotion_controls_exist_in_web_and_mobile_and_use_backend_endpo
     profile = (root / "frontend" / "src" / "pages" / "ProfilePage.js").read_text(encoding="utf-8")
     mobile_my_listings = (root / "mobile" / "src" / "screens" / "OtherScreens.js").read_text(encoding="utf-8")
 
-    assert 'data-testid="boost-listing-detail-btn"' in web
-    # Boost POST lives in the shared dialog/feature modules now.
-    web_dialog = (root / "frontend" / "src" / "components"
-                  / "FeatureBoostDialog.js").read_text(encoding="utf-8")
-    assert 'api.post(`/listings/${encodeURIComponent(listingId)}/boost`' in web_dialog
-    assert 'testID="owner-boost-btn"' in mobile
-    mobile_boost = (root / "mobile" / "src" / "featureBoost.js"
-                    ).read_text(encoding="utf-8")
-    assert 'api.post(`/listings/${listing}/boost`' in mobile_boost
-    assert '@api.post("/listings/{listing_id}/boost")' in server
-    assert '"coins_balance": {"$gte": cost}' in server
+    assert 'data-testid="boost-listing-detail-btn"' not in web
+    assert not (root / "frontend" / "src" / "components"
+                / "FeatureBoostDialog.js").exists()
+    assert "/boost`" not in web and "/boost\"" not in web
+    assert 'testID="owner-boost-btn"' not in mobile
+    assert not (root / "mobile" / "src" / "featureBoost.js").exists()
+    assert "/boost`" not in mobile and "/boost\"" not in mobile
+    # Every boost route (quote/post/delete) is a 410 tombstone whose
+    # raise precedes any coins_balance deduction in the handler.
+    routes = list(re.finditer(
+        r'@api\.(?:get|post|delete)\("/listings/\{listing_id\}/boost'
+        r'(?:/quote)?"\)', server))
+    assert len(routes) == 3
+    for route in routes:
+        handler = server[route.end():route.end() + 4000]
+        tombstone = handler.index(
+            'raise HTTPException(410, "feature_removed")')
+        deduction = handler.find('"coins_balance": {"$gte": cost}')
+        assert deduction == -1 or tombstone < deduction
     assert "_OWNER_LISTING_CARD_PROJECTION" in server
     assert 'data-testid={`my-listing-meta-${l.id}`}' in profile
     assert 'testID={`my-listing-meta-${item.id}`}' in mobile_my_listings

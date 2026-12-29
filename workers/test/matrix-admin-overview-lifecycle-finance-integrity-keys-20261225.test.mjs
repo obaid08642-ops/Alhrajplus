@@ -129,8 +129,10 @@ test('overview parity 7 keys + native kept', async () => {
     users: 2, new_users_24h: 2, active_listings: 2,
     pending_moderation: 1, open_reports: 2, messages_24h: 1,
     total_views: 35, total_clicks: 5,
-    coins_issued_7d: 50, coins_spent_7d: 20,
   });
+  // S06: no economy KPIs on the admin overview.
+  assert.equal('coins_issued_7d' in json.kpis, false);
+  assert.equal('coins_spent_7d' in json.kpis, false);
   assert.equal(json.daily_7d.length, 7);
   assert.equal(json.daily_7d[6].users, 2);
   assert.deepEqual(json.top_categories, [{ category: 'cat-eg', count: 2 }]);
@@ -210,21 +212,13 @@ test('listings/lifecycle parity 7 keys + native kept', async () => {
   assert.equal(page.json.total, 4);
 });
 
-test('finance/summary parity 7 keys + native kept, structural zeros', async () => {
+test('finance/summary removed: admin economy board is 410 (S06)', async () => {
   const db = makeDb();
   const tok = await adminTok();
   const { status, json } = await call(db, '/api/admin/finance/summary', tok);
-  assert.equal(status, 200);
-  assert.equal(json.currency, 'coins'); // native kept, not SAR
-  assert.equal(json.money, null); // native
-  assert.equal(json.coins_outstanding, 1029);
-  assert.equal(json.total_commission, 0);
-  assert.equal(json.this_month_count, 0);
-  assert.equal(json.paid_listings_total, 0);
-  assert.equal(json.total_wallets, 0);
-  assert.equal(json.pending_withdrawals, 0);
-  assert.equal(json.total_listings, 4);
-  assert.equal(json.money_holding, false);
+  assert.equal(status, 410);
+  assert.equal(json.code, 'feature_removed');
+  assert.equal(json.reason, 'no_payments_policy');
 });
 
 test('data-integrity parity 7 keys + native kept', async () => {

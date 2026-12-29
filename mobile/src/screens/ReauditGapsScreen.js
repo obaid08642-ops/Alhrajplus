@@ -1,7 +1,7 @@
 // Reaudit 2026-12-12 gaps hub (mobile mirror of web ReauditGapsPage):
 // illustrative finance calculator, price trends, seller analytics,
 // auto-reply, bundle preset, bulk CSV import (paste), shared
-// collections, trade-ins, showcase/scheduled renew, multi-location
+// collections, trade-ins, scheduled renew, multi-location
 // search, share-pack and entity lookup — full mirror of the web hub
 // (Axis D parity; same endpoints, same labels).
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -257,15 +257,6 @@ export function ReauditGapsScreen() {
             if (aliveRef.current) setNotice(t("طلبات الاستبدال"));
         } catch (e) { fail(e); }
     };
-    const showcase = async () => {
-        setError("");
-        try {
-            const targetId = idOf(listingId);
-            if (!targetId) { if (aliveRef.current) setError(t("اختر إعلانًا أولاً")); return; }
-            await api.post("/seller/showcase", { listing_ids: [targetId], idempotency_key: `showcase-${targetId}-${Date.now()}` });
-            if (aliveRef.current) setNotice(t("أدوات البائع والبحث"));
-        } catch (e) { fail(e); }
-    };
     const scheduleRenew = async () => {
         setError("");
         try {
@@ -413,7 +404,6 @@ export function ReauditGapsScreen() {
                 <MyListingPickerMobile value={listingId} onChange={(v) => setListingId(idOf(v))} countryCode={country} />
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel="QR" style={s.btn} onPress={() => once("loadSharePack", loadSharePack)}><Text style={s.btnText}>QR</Text></TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("طلبات الاستبدال")} style={s.btn} onPress={() => once("tradeIn", tradeIn)}><Text style={s.btnText}>{t("طلبات الاستبدال")}</Text></TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Showcase" style={s.btn} onPress={() => once("showcase", showcase)}><Text style={s.btnText}>Showcase</Text></TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={() => once("scheduleRenew", scheduleRenew)}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
                 {sharePack ? <Text style={s.body}>{textOf(field(plainCopyOf(sharePack), "qr_payload"), 2000)}</Text> : null}
                 <TextInput accessibilityLabel={t("مجموعات مشتركة")} style={s.input} value={entityName} onChangeText={(v) => setEntityName(textOf(v, 200))} />

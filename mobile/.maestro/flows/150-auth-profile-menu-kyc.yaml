@@ -1,12 +1,12 @@
 appId: com.harajplus.app
 ---
-# Auth profile: hero switcher, verification/referral cards, KYC panel
+# Auth profile: hero switcher, verification card, KYC panel
 # chrome and every unconditional authed menu row (ProfileScreen.js)
 # that no flow 01-149 referenced. Assert-only: NO row is tapped, so
 # nothing navigates, toggles, resends or logs out. Conditional ids
-# (verification data, referral code, unverified email, admin role,
-# KYC flag) are optional:true. KYC fields are asserted, never filled
-# or submitted. Needs staging secrets E2E_EMAIL/E2E_PASSWORD.
+# (verification data, unverified email, admin role, KYC flag) are
+# optional:true. KYC fields are asserted, never filled or submitted.
+# Needs staging secrets E2E_EMAIL/E2E_PASSWORD.
 # tags: auth
 - runFlow: ../subflows/login.yaml
 - tapOn:
@@ -50,12 +50,6 @@ appId: com.harajplus.app
     direction: DOWN
     centerElement: true
     timeout: 60000
-- assertVisible:
-    id: "profile-copy-referral"
-    optional: true
-- assertVisible:
-    id: "profile-referral-leaderboard"
-    optional: true
 - scrollUntilVisible:
     element:
       id: "menu-my-reports"
@@ -172,12 +166,6 @@ appId: com.harajplus.app
     timeout: 60000
 - scrollUntilVisible:
     element:
-      id: "profile-leaderboard"
-    direction: DOWN
-    centerElement: true
-    timeout: 60000
-- scrollUntilVisible:
-    element:
       id: "profile-storefront"
     direction: DOWN
     centerElement: true
@@ -208,12 +196,6 @@ appId: com.harajplus.app
 - scrollUntilVisible:
     element:
       id: "profile-safety"
-    direction: DOWN
-    centerElement: true
-    timeout: 60000
-- scrollUntilVisible:
-    element:
-      id: "profile-refunds"
     direction: DOWN
     centerElement: true
     timeout: 60000

@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Coins, TrendingDown, Target } from "lucide-react";
+import { TrendingDown, Target } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
 
-// Novel features UI: coin-stake meetup commitment (viewings),
-// smart price-drop schedule (listing detail), wanted-ads matches
-// (buy requests). Coins are earned-only points; a burned stake
-// goes to the community pool, never to the counterparty.
+// Novel features UI: smart price-drop schedule (listing detail)
+// and wanted-ads matches (buy requests). All features are free.
 
 const btn = "min-h-[48px] px-3 py-1.5 rounded-full text-xs font-arabic font-bold border transition-colors disabled:opacity-50";
 const primaryBtn = `${btn} bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]`;
@@ -40,35 +38,6 @@ const errText = (e, fallback) => {
             ? formatApiError(e?.response?.data?.detail) : "", 300) || fallback;
     } catch (_) { return fallback; }
 };
-const safeCode = (v) => safeText(v, 32).replace(/[^0-9]/g, "").slice(0, 6);
-function normTiers(raw, useDefault) {
-    if (!Array.isArray(raw)) return useDefault ? [5, 10, 20] : [];
-    const seen = new Set(); const out = [];
-    for (const t of raw) {
-        const tier = safeInt(t, 1, 10000);
-        if (tier === null || seen.has(tier)) continue;
-        seen.add(tier); out.push(tier);
-        if (out.length >= 10) break;
-    }
-    return out;
-}
-function normStakeSide(raw) {
-    if (!isRecord(raw)) return { staked: false, amount: null, status: "" };
-    const amount = safeAmount(raw.amount);
-    return {
-        staked: raw.staked === true && amount !== null,
-        amount, status: safeText(raw.status, 64),
-    };
-}
-function normStake(raw) {
-    if (!isRecord(raw)) return null;
-    return {
-        mine: normStakeSide(raw.mine), theirs: normStakeSide(raw.theirs),
-        tier: safeInt(raw.tier, 1, 10000),
-        tiers: normTiers(raw.tiers, false),
-        disputeUntil: safeDate(raw.dispute_until),
-    };
-}
 function normSchedule(raw) {
     if (!isRecord(raw)) return null;
     const pct = safeInt(raw.pct, 1, 100);
@@ -117,146 +86,6 @@ function normMatches(data) {
 
 function fail(e) {
     toast.error(errText(e, tr("تعذر تنفيذ الإجراء")));
-}
-
-export function StakePanel({ viewing, onChanged }) {
-    const [busy, setBusy] = useState(false);
-    const [myCode, setMyCode] = useState("");
-    const [otherCode, setOtherCode] = useState("");
-    const busyRef = useRef(false);
-    const rec = isRecord(viewing) ? viewing : {};
-    const viewingId = safeId(rec.id);
-    const status = safeText(rec.status, 32);
-    const stake = normStake(rec.stake);
-    useEffect(() => {
-        busyRef.current = false; setBusy(false);
-        setMyCode(""); setOtherCode("");
-    }, [viewingId]);
-    if (!viewingId || (status !== "accepted" && !stake)) return null;
-    const proposed = safeDate(rec.proposed_at);
-    const past = !!proposed && proposed.getTime() <= Date.now();
-    const eid = encodeURIComponent(viewingId);
-    const act = async (path, body, successKey) => {
-        if (busyRef.current) return null;
-        busyRef.current = true; setBusy(true);
-        try {
-            const { data } = await api.post(path, isRecord(body) ? body : {});
-            const code = safeText(data?.stake?.my_checkin_code, 32)
-                || safeText(data?.my_checkin_code, 32);
-            if (code) setMyCode(code);
-            toast.success(tr(safeText(successKey, 200)));
-            if (typeof onChanged === "function") onChanged();
-            return data;
-        } catch (e) { fail(e); return null; }
-        finally { busyRef.current = false; setBusy(false); }
-    };
-    const dispute = async () => {
-        if (busyRef.current) return;
-        busyRef.current = true; setBusy(true);
-        try {
-            const reason = safeText(await promptDialog(
-                tr("سبب الاعتراض على حرق رهان الجدية")), 1000);
-            if (!reason) return;
-            await api.post(`/viewings/${eid}/stake/dispute`, { reason });
-            toast.success(tr("تم إرسال الاعتراض"));
-            if (typeof onChanged === "function") onChanged();
-        } catch (e) { fail(e); }
-        finally { busyRef.current = false; setBusy(false); }
-    };
-    return (
-        <div data-testid={`stake-${viewingId}`}
-            className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3 space-y-2">
-            <p className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1.5">
-                <Coins className="w-4 h-4 text-[var(--primary)]" />
-                {tr("رهان الجدية بالـCoins")}
-            </p>
-            <p className="text-xs font-arabic-body text-[var(--text-muted)]">
-                {tr("احجز Coins مكتسبة لتأكيد حضورك؛ تُسترد كاملة عند تسجيل الحضور، وتُحرق لصالح صندوق المجتمع عند عدم الحضور بعد فترة السماح، مع مهلة اعتراض. لا تذهب أبدًا للطرف الآخر.")}
-            </p>
-            {stake && (
-                <p className="text-xs font-arabic-body text-[var(--text)]">
-                    {tr("رهانك")}: {stake.mine.staked
-                        ? `${stake.mine.amount} Coins · ${stake.mine.status}`
-                        : tr("لا رهان")}
-                    {" · "}{tr("رهان الطرف الآخر")}: {stake.theirs.staked
-                        ? `${stake.theirs.amount} Coins · ${stake.theirs.status}`
-                        : tr("لا رهان")}
-                    {stake.disputeUntil && stake.mine.status === "pending_burn" && (
-                        <>{" · "}{tr("الاعتراض حتى")}{" "}
-                            {stake.disputeUntil.toLocaleString()}</>
-                    )}
-                </p>
-            )}
-            {myCode && (
-                <p className="text-sm font-arabic font-black text-[var(--text)]">
-                    {tr("رمز حضورك")}: <span dir="ltr">{myCode}</span>
-                    <span className="block text-xs font-arabic-body font-normal text-[var(--text-muted)]">
-                        {tr("أظهره للطرف الآخر عند المقابلة ليؤكد حضوركما معًا")}
-                    </span>
-                </p>
-            )}
-            <div className="flex flex-wrap items-center gap-1.5">
-                {!past && status === "accepted"
-                    && !stake?.mine?.staked
-                    && (stake ? stake.tiers : normTiers(null, true))
-                        .filter((tier) => !stake || tier === stake.tier)
-                        .map((tier) => (
-                            <button key={tier} type="button" disabled={busy}
-                                data-testid={`stake-place-${viewingId}-${tier}`}
-                                className={primaryBtn}
-                                onClick={() => act(`/viewings/${eid}/stake`, { tier },
-                                    "تم حجز رهان الجدية")}> // i18n-data: tr() key
-                                {tr("احجز")} {tier} Coins
-                            </button>
-                        ))}
-                {stake?.mine?.staked && !past && (
-                    <button type="button" disabled={busy}
-                        className={ghostBtn}
-                        onClick={async () => {
-                            if (busyRef.current) return;
-                            busyRef.current = true; setBusy(true);
-                            try {
-                                const { data } = await api.post(
-                                    `/viewings/${eid}/stake/code`, {});
-                                const code = safeText(
-                                    data?.my_checkin_code, 32);
-                                if (code) setMyCode(code);
-                                toast.success(tr("تم إنشاء رمز حضور جديد"));
-                            } catch (e) { fail(e); }
-                            finally { busyRef.current = false; setBusy(false); }
-                        }}>
-                        {tr("إظهار رمز حضوري")}
-                    </button>
-                )}
-                {stake && status === "accepted" && (
-                    <>
-                        <input value={otherCode}
-                            onChange={(e) => setOtherCode(
-                                safeCode(e?.target?.value))}
-                            inputMode="numeric" maxLength={6}
-                            aria-label={tr("رمز حضور الطرف الآخر")}
-                            placeholder={tr("رمز حضور الطرف الآخر")}
-                            className={`${field} max-w-44`} />
-                        <button type="button" disabled={busy}
-                            data-testid={`stake-checkin-${viewingId}`}
-                            className={primaryBtn}
-                            onClick={() => act(`/viewings/${eid}/check-in`,
-                                otherCode ? { code: otherCode } : {},
-                                "تم تسجيل حضورك")}> // i18n-data: tr() key
-                            {tr("سجّل حضوري")}
-                        </button>
-                    </>
-                )}
-                {stake?.mine?.status === "pending_burn" && (
-                    <button type="button" disabled={busy}
-                        data-testid={`stake-dispute-${viewingId}`}
-                        className={dangerBtn} onClick={dispute}>
-                        {tr("اعترض على الحرق")}
-                    </button>
-                )}
-            </div>
-        </div>
-    );
 }
 
 export function PriceDropLabel({ listing }) {

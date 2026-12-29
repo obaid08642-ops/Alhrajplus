@@ -1,5 +1,5 @@
 // Phase 2 group B pure logic: listing adjuncts (quality score,
-// reconfirmation freshness, shares, boost state, car timeline,
+// reconfirmation freshness, shares, car timeline,
 // moving mode, possession challenge, price-drop schedule, price
 // position, price votes, reserve requests, trade-ins, translation
 // languages). No DB, no network: routes own auth + country isolation.
@@ -8,13 +8,8 @@
 // - Quality/position/vote scores are computed ONLY from supplied or
 //   stored real inputs; below the sample gates the answer is an
 //   explicit unavailable/null, never an invented number.
-// - Boost PURCHASE is Phase 5 coins economy: this module only reads
-//   boost state (boosted_until drives browse ordering in
-//   listings-routes). No price/cost is invented here.
-// - Translation needs a real provider; only the language allowlist
-//   lives here. Routes answer 501 when no provider is configured.
-// - Direct classifieds only: reserve/trade-in record intent between
-//   buyer and seller; no payment, escrow, shipping or guarantee.
+// - S06: no boost/featured state exists; visibility is relevance/
+//   recency only and boost routes answer 410 (no-payments.ts).
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -406,21 +401,6 @@ function publicShareImpl(row) {
     client_share_id: scalar(row.client_share_id),
     status: scalar(row.status),
     created_at: iso(row.created_at),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Boost state only. Purchase/quote pricing is Phase 5 coins economy;
-// routes return an honest 501 for purchase and never invent a cost.
-// ---------------------------------------------------------------------------
-function boostStateImpl(row, nowMs) {
-  const until = isObj(row) ? ts(row.boosted_until) : null;
-  const now = ts(nowMs);
-  const active = until !== null && now !== null && until > now;
-  return {
-    is_boosted: active,
-    boost_until: active ? iso(until) : null,
-    already_featured: active,
   };
 }
 
@@ -985,9 +965,6 @@ export const reconfirmDue = guard(reconfirmDueImpl,
   () => ({ due: false, reason: null, due_at: null }));
 export const validateShareInput = guard(validateShareInputImpl, badBody);
 export const publicShare = guard(publicShareImpl, () => null);
-export const boostState = guard(boostStateImpl, () => ({
-  is_boosted: false, boost_until: null, already_featured: false,
-}));
 export const validateCarTimelineInput = guard(
   validateCarTimelineInputImpl,
   () => ({ ok: false, errors: ['entries'], value: { entries: [] } }));

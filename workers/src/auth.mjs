@@ -403,15 +403,15 @@ export function bearerToken(authorizationHeader) {
 const AUTH_GATE_RULES = [
   // Sign-in management + personal data (before public auth endpoints below).
   ['*', /^\/api\/auth\/(me|sessions|mfa|logout|request-account-deletion|phone-verification)\b/, 'personal'],
-  ['*', /^\/api\/(users\/me|favorites|hidden-listings|following|notifications|coins|reports|blocks|watches|price-alerts|push|collections\/mine|seller|deal-confirmations|deal-ratings|deal-receipts|inspections|rental-requests|reservations)\b/, 'personal'],
+  ['*', /^\/api\/(users\/me|favorites|hidden-listings|following|notifications|reports|blocks|watches|price-alerts|push|collections\/mine|seller|deal-confirmations|deal-ratings|deal-receipts|inspections|rental-requests|reservations)\b/, 'personal'],
   ['*', /^\/api\/admin\b/, 'personal'],
   // Publish / manage own listings.
   ['POST', /^\/api\/listings\/?$/, 'publish'],
   ['PUT', /^\/api\/listings\/[^/]+\/?$/, 'publish'],
   ['DELETE', /^\/api\/listings\/[^/]+\/?$/, 'publish'],
-  ['POST', /^\/api\/listings\/[^/]+\/(renew|republish|pause|resume|mark-sold|boost|confirm-availability|possession-challenge|price-drop-schedule|screening-questions|car-timeline|moving-mode|trade-in|follower-offer|offer-to-interested|haggle-rule|deal-confirmation|deal-receipt|applications|quality-score|risk-preview|suggest-price)\b/, 'publish'],
+  ['POST', /^\/api\/listings\/[^/]+\/(renew|republish|pause|resume|mark-sold|confirm-availability|possession-challenge|price-drop-schedule|screening-questions|car-timeline|moving-mode|trade-in|follower-offer|offer-to-interested|haggle-rule|deal-confirmation|deal-receipt|applications|quality-score|risk-preview|suggest-price)\b/, 'publish'],
   ['PUT', /^\/api\/listings\/[^/]+\/(price-drop-schedule|screening-questions|car-timeline|moving-mode|haggle-rule)\b/, 'publish'],
-  ['DELETE', /^\/api\/listings\/[^/]+\/(boost|possession-challenge|price-drop-schedule|moving-mode|haggle-rule)\b/, 'publish'],
+  ['DELETE', /^\/api\/listings\/[^/]+\/(possession-challenge|price-drop-schedule|moving-mode|haggle-rule)\b/, 'publish'],
   ['POST', /^\/api\/listings\/(quality-score|risk-preview|suggest-price)\/?$/, 'publish'],
   ['*', /^\/api\/listings\/me\b/, 'personal'],
   ['POST', /^\/api\/ai\/listing-autofill\b/, 'publish'],
@@ -431,12 +431,12 @@ const AUTH_GATE_RULES = [
   ['POST', /^\/api\/listings\/[^/]+\/offers\/?$/, 'offers'],
   ['GET', /^\/api\/listings\/[^/]+\/offers\/?$/, 'offers'],
   ['*', /^\/api\/(listing-offers|bundle-offers|seller-offers|offers)\b/, 'offers'],
-  // Viewings / inspections scheduling (safety-tips + stake-config are
-  // public reads, carved out in PUBLIC_GATE_RULES but checked after auth
-  // rules, so they are excluded here by exact-shape patterns).
+  // Viewings / inspections scheduling (safety-tips is a public read,
+  // carved out in PUBLIC_GATE_RULES but checked after auth rules, so
+  // it is excluded here by exact-shape patterns).
   ['POST', /^\/api\/viewings\/?$/, 'viewings'],
   ['GET', /^\/api\/viewings\/mine\/?$/, 'viewings'],
-  ['POST', /^\/api\/viewings\/[^/]+\/(cancel|check-in|complete|report-no-show|respond|stake)\b/, 'viewings'],
+  ['POST', /^\/api\/viewings\/[^/]+\/(cancel|check-in|complete|report-no-show|respond)\b/, 'viewings'],
   ['POST', /^\/api\/listings\/[^/]+\/inspections\/?$/, 'viewings'],
   ['POST', /^\/api\/listings\/[^/]+\/reserve-request\/?$/, 'viewings'],
   ['POST', /^\/api\/listings\/[^/]+\/rental-requests\/?$/, 'viewings'],
@@ -462,13 +462,13 @@ const PUBLIC_GATE_RULES = [
   ['*', /^\/api\/auth\/(otp|google|apple|snapchat|x|login|register|forgot-password|reset-password|resend-verification|verify-email|refresh)\b/, null],
   ['GET', /^\/api\/listings(\/[^/]+)?\/?$/, null], // browse + detail
   ['GET', /^\/api\/listings\/(recent|recommended|trending|stories|by-slug\/[^/]+|map\/nearby)\/?$/, null],
-  ['GET', /^\/api\/listings\/[^/]+\/(comments|questions|similar|neighbors|share-pack|price-position|valuation|why-we-warn|car-timeline|moving-mode|price-vote|boost\/quote|inspection-template)\/?$/, null],
+  ['GET', /^\/api\/listings\/[^/]+\/(comments|questions|similar|neighbors|share-pack|price-position|valuation|why-we-warn|car-timeline|moving-mode|price-vote|inspection-template)\/?$/, null],
   ['GET', /^\/api\/search\/(suggest|trending|multi-location)\/?$/, null],
   ['POST', /^\/api\/search\/empty\/?$/, null],
   ['GET', /^\/api\/(meta|categories|locations|entities|employers|geo|sold-prices|real-estate|barter|deals|deal-stories)\b/, null],
   ['GET', /^\/api\/sellers\/[^/]+(\/(listings|ratings|response-time|seriousness|follow-status|bundle-preset))?\/?$/, null],
   ['GET', /^\/api\/auctions\/(active|[^/]+\/(state|bids|room))\/?$/, null],
-  ['GET', /^\/api\/viewings\/(safety-tips|stake-config)\/?$/, null],
+  ['GET', /^\/api\/viewings\/safety-tips\/?$/, null],
   ['POST', /^\/api\/(valuation|tools\/finance-calculator)\/?$/, null],
   ['GET', /^\/api\/ai\/(providers\/status|price-badge\/[^/]+)\/?$/, null],
 ];

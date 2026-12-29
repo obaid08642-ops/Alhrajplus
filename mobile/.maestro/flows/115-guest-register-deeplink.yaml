@@ -1,0 +1,17 @@
+appId: com.harajplus.app
+---
+# Guest register deep link carrying a legacy ref param
+# (shaary://register?ref=...): the form must render with the
+# phone input only (S06: no reward-code field). Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: shaary://register?ref=guest115
+- extendedWaitUntil:
+    visible:
+      id: "register-phone-input"
+    timeout: 60000
+- takeScreenshot: guest-register-deeplink-115

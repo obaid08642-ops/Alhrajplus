@@ -80,8 +80,6 @@ const getWatchlistScreen = () => require("./src/screens/OtherScreens").Watchlist
 const getMyListingsScreen = () => require("./src/screens/OtherScreens").MyListingsScreen;
 const getDealsScreen = () => require("./src/screens/OtherScreens").DealsScreen;
 const getAuctionsScreen = () => require("./src/screens/AuctionsScreen").default;
-const getFlightsScreen = () => require("./src/screens/FlightsScreen").default;
-const getWalletScreen = () => require("./src/screens/WalletScreen").default;
 const getAIAssistantScreen = () => require("./src/screens/AIAssistantScreen").default;
 const getBuyRequestsScreen = () => require("./src/screens/WorkflowScreens").BuyRequestsScreen;
 const getSupportTicketsScreen = () => require("./src/screens/WorkflowScreens").SupportTicketsScreen;
@@ -103,7 +101,6 @@ const getTrustSweepScreen = () => require("./src/screens/TrustSweepScreens").Tru
 const getPriceAlertsScreen = () => require("./src/screens/JourneyScreens").PriceAlertsScreen;
 const getSessionsScreen = () => require("./src/screens/JourneyScreens").SessionsScreen;
 const getSupportTicketDetailScreen = () => require("./src/screens/JourneyScreens").SupportTicketDetailScreen;
-const getReferralLeaderboardScreen = () => require("./src/screens/JourneyScreens").ReferralLeaderboardScreen;
 const getCallHistoryScreen = () => require("./src/screens/JourneyScreens").CallHistoryScreen;
 const getStorefrontSettingsScreen = () => require("./src/screens/JourneyScreens").StorefrontSettingsScreen;
 import { theme, colors } from "./src/theme";
@@ -247,10 +244,8 @@ function Navigation() {
                 Categories: "categories",
                 Search: "search",
                 Map: "map",
-                Wallet: "wallet",
                 Notifications: "notifications",
                 Auctions: "auctions",
-                Flights: "flights",
                 Deals: "deals",
                 MyListings: "my-listings",
                 SellerDashboard: "seller-dashboard",
@@ -281,7 +276,6 @@ function Navigation() {
                 Sessions: "settings/sessions",
                 PriceAlerts: "price-alerts",
                 SupportTicketDetail: "support/:ticketId",
-                ReferralLeaderboard: "referral/leaderboard",
                 CallHistory: "calls",
                 StorefrontSettings: "settings/storefront",
                 NotifSettings: "settings/notifications",
@@ -290,7 +284,6 @@ function Navigation() {
                 StaticPage: "page/:slug",
                 Terms: "terms",
                 Privacy: "privacy",
-                Refunds: "refunds",
                 About: "about",
                 Contact: "contact",
                 Safety: "safety",
@@ -361,15 +354,12 @@ function Navigation() {
                 <Stack.Screen name="Map" getComponent={getMapScreen} options={{ title: t("الخريطة") }} />
                 <Stack.Screen name="Deals" getComponent={getDealsScreen} options={{ title: t("صفقات اليوم") }} />
                 <Stack.Screen name="Auctions" getComponent={getAuctionsScreen} options={{ title: t("المزادات") }} />
-                <Stack.Screen name="Flights" getComponent={getFlightsScreen} options={{ title: t("حجز الطيران") }} />
-                <Stack.Screen name="Wallet" getComponent={getWalletScreen} options={{ title: t("محفظتي") }} />
                 <Stack.Screen name="AIAssistant" getComponent={getAIAssistantScreen} options={{ title: t("المساعد الذكي") }} />
                 <Stack.Screen name="BuyRequests" getComponent={getBuyRequestsScreen} options={{ title: t("طلبات الشراء") }} />
                 <Stack.Screen name="Support" getComponent={getSupportTicketsScreen} options={{ title: t("الدعم والمساعدة") }} />
                 <Stack.Screen name="SupportTicketDetail" getComponent={getSupportTicketDetailScreen} options={{ title: t("تفاصيل تذكرة الدعم") }} />
                 <Stack.Screen name="PriceAlerts" getComponent={getPriceAlertsScreen} options={{ title: t("تنبيهات الأسعار") }} />
                 <Stack.Screen name="Sessions" getComponent={getSessionsScreen} options={{ title: t("جلسات تسجيل الدخول") }} />
-                <Stack.Screen name="ReferralLeaderboard" getComponent={getReferralLeaderboardScreen} options={{ title: t("لوحة صدارة الإحالات") }} />
                 <Stack.Screen name="CallHistory" getComponent={getCallHistoryScreen} options={{ title: t("سجل المكالمات الصوتية") }} />
                 <Stack.Screen name="StorefrontSettings" getComponent={getStorefrontSettingsScreen} options={{ title: t("إعدادات واجهة المتجر") }} />
                 <Stack.Screen name="MyApplications" getComponent={getMyApplicationsScreen} options={{ title: t("تقديماتي") }} />
@@ -388,7 +378,6 @@ function Navigation() {
                 <Stack.Screen name="VerifyEmail" getComponent={getVerifyEmailScreen} options={{ title: t("تأكيد البريد الإلكتروني") }} />
                 <Stack.Screen name="Terms" getComponent={getStaticPageScreen} initialParams={{ slug: "terms" }} options={{ title: t("الشروط والأحكام") }} />
                 <Stack.Screen name="Privacy" getComponent={getStaticPageScreen} initialParams={{ slug: "privacy" }} options={{ title: t("سياسة الخصوصية") }} />
-                <Stack.Screen name="Refunds" getComponent={getStaticPageScreen} initialParams={{ slug: "refunds" }} options={{ title: t("سياسة الاسترداد ونقاط Coins") }} />
                 <Stack.Screen name="About" getComponent={getStaticPageScreen} initialParams={{ slug: "about" }} options={{ title: t("عن التطبيق") }} />
                 <Stack.Screen name="Contact" getComponent={getStaticPageScreen} initialParams={{ slug: "contact" }} options={{ title: t("تواصل معنا") }} />
                 <Stack.Screen name="Safety" getComponent={getStaticPageScreen} initialParams={{ slug: "safety" }} options={{ title: t("مركز السلامة") }} />

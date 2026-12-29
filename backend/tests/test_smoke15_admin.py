@@ -218,30 +218,19 @@ def test_meta_countries_excludes_disabled(db):
 
 # ---------------- ad PUT partial merge ----------------
 
+# S06: economy surface removed — explicit 410, data frozen.
 def test_ad_put_partial_merge(db):
     async def go():
         await db.ads.insert_one({
-            "id": "ad1", "title": "Ad", "image_url": "https://x.example/a.png",
-            "link_url": "/listing/1", "placement": "home", "active": False,
-            "country_code": "SA", "ad_type": "image", "iframe_url": "",
-            "iframe_width": 728, "iframe_height": 90, "impressions": 5})
-        out = await server.admin_update_ad(
-            "ad1", server.AdPatchIn(active=True), user=ADMIN)
-        assert out["changed"] is True
-        row = await db.ads.find_one({"id": "ad1"})
-        assert row["active"] is True
-        assert row["image_url"] == "https://x.example/a.png"
-        assert row["iframe_width"] == 728 and row["impressions"] == 5
-        out = await server.admin_update_ad(
-            "ad1", server.AdPatchIn(), user=ADMIN)
-        assert out == {"updated": 0, "changed": False}
-        with pytest.raises(HTTPException):
-            await server.admin_update_ad(
-                "ad1", server.AdPatchIn(ad_type="iframe"), user=ADMIN)
+            "id": "ad1", "title": "Ad", "active": False,
+            "country_code": "SA", "impressions": 5})
         with pytest.raises(HTTPException) as exc:
             await server.admin_update_ad(
-                "nope", server.AdPatchIn(active=True), user=ADMIN)
-        assert exc.value.status_code == 404
+                "ad1", server.AdPatchIn(active=True), user=ADMIN)
+        assert exc.value.status_code == 410
+        row = await db.ads.find_one({"id": "ad1"})
+        assert row["active"] is False  # frozen legacy ad row
+        assert row["impressions"] == 5
     run(go())
 
 

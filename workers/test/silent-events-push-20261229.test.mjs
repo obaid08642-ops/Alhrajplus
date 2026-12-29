@@ -6,7 +6,7 @@
 //    including moderator release of a pending comment/question.
 // 2. Admin decisions were silent: bulk-delete (single delete
 //    already notified), appeal decide, report resolve, question
-//    moderation, verification decision, coins grant, unban.
+//    moderation, verification decision, unban. (S06: coins grant removed.)
 // Real SQLite, all real migrations, real routes, Expo stubbed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,7 +28,7 @@ const NEW_KINDS = [
   'listing_comment', 'comment_reply', 'comment_rejected',
   'appeal_approved', 'appeal_rejected', 'report_resolved',
   'verification_approved', 'verification_rejected',
-  'coins_granted', 'account_unbanned',
+  'account_unbanned',
 ];
 
 test('every silent-event kind has a specific template in all locales', () => {
@@ -47,9 +47,8 @@ test('every silent-event kind has a specific template in all locales', () => {
         `${kind}/${loc} leaves a raw placeholder`);
     }
   }
-  assert.match(renderNotificationText(
-    'coins_granted', 'notifications.coins_granted.title',
-    { amount: 50 }, 'en').body, /50/);
+  // S06: no coin template exists; legacy rows render generic text.
+  assert.equal(BUILTIN_TEMPLATES.coins_granted, undefined);
 });
 
 function d1Shim(db) {
@@ -241,7 +240,7 @@ test('pending comment/question stay silent until moderator release; reject reach
   });
 });
 
-test('admin decisions notify: bulk-delete, appeal, report, verification, coins, unban', async () => {
+test('admin decisions notify: bulk-delete, appeal, report, verification, unban; coins grant 410', async () => {
   const db = makeDb();
   const now = Date.now();
   const admin = await token('admin-eg', 'admin');
@@ -276,14 +275,11 @@ test('admin decisions notify: bulk-delete, appeal, report, verification, coins, 
     await call(db, '/api/admin/users/buyer-eg/identity-verification',
       admin, { status: 'approved', reason: 'docs' }, 'PUT', true);
 
+    // S06: coin grants are removed — 410 and no notification.
     const grant = await call(db, '/api/admin/coins/grant', admin,
       { user_id: 'buyer-eg', amount: 50, reason: 'promo',
         idempotency_key: 'grant-1' }, 'POST', true);
-    assert.equal(grant.status, 201, JSON.stringify(grant.json));
-    const replay = await call(db, '/api/admin/coins/grant', admin,
-      { user_id: 'buyer-eg', amount: 50, reason: 'promo',
-        idempotency_key: 'grant-1' }, 'POST', true);
-    assert.equal(replay.json.idempotent_replay, true);
+    assert.equal(grant.status, 410, JSON.stringify(grant.json));
 
     const bulk = await call(db, '/api/admin/listings/bulk-delete',
       admin, { ids: ['lst-eg-1'], reason: 'wave', confirm: true },
@@ -302,7 +298,7 @@ test('admin decisions notify: bulk-delete, appeal, report, verification, coins, 
   assert.deepEqual(kindsFor(db, 'seller-eg'),
     ['appeal_rejected', 'listing_removed']);
   assert.deepEqual(kindsFor(db, 'buyer-eg'),
-    ['coins_granted', 'report_resolved', 'verification_approved']);
+    ['report_resolved', 'verification_approved']);
   assert.deepEqual(kindsFor(db, 'buyer2-eg'), ['account_unbanned']);
   const removed = notesFor(db, 'seller-eg')
     .find((n) => n.kind === 'listing_removed');
