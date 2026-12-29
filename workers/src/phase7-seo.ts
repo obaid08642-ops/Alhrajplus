@@ -1681,6 +1681,21 @@ export async function submitListingIndexNow(
     if (slugOk(String(listing.citySlug ?? '')) && slugOk(String(listing.categorySlug ?? ''))) {
       urls.push(`${base}/${cc}/city/${encodeURIComponent(String(listing.citySlug))}/${encodeURIComponent(String(listing.categorySlug))}`);
     }
+    return await submitUrlsIndexNow(env, db, country, base, urls);
+  } catch {
+    return none;
+  }
+}
+
+// Shared queue+submit core: one indexnow_submissions row per URL
+// (upsert re-arms a previously submitted URL), then immediate
+// submission in bounded chunks. Never throws; failures stay
+// queued/failed for the cron/queue drain.
+async function submitUrlsIndexNow(
+  env: Env, db: D1Database, country: string, base: string, urls: string[],
+): Promise<{ configured: boolean; queued: number; submitted: number }> {
+  const none = { configured: false, queued: 0, submitted: 0 };
+  try {
     const keyRaw = envStr(env.INDEXNOW_KEY).trim();
     const key = /^[A-Za-z0-9-]{8,128}$/.test(keyRaw) ? keyRaw : '';
     for (const u of urls) {
@@ -1691,29 +1706,67 @@ export async function submitListingIndexNow(
     }
     if (!key) return { configured: false, queued: urls.length, submitted: 0 };
     let submitted = 0; let lastError: string | null = null;
-    try {
-      const res = await fetch('https://api.indexnow.org/indexnow', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ host: new URL(base).host, key,
-          keyLocation: `${base}/api/seo/indexnow/key`, urlList: urls }),
-        signal: AbortSignal.timeout(2500),
-      });
-      if (res.ok || res.status === 202) submitted = urls.length;
-      else lastError = `http_${res.status}`;
-    } catch { lastError = 'network_error'; }
-    for (const u of urls) {
-      await db.prepare('UPDATE indexnow_submissions SET status = ?, attempts = attempts + 1, ' +
-        'last_error = ?, submitted_at = ? WHERE country_code = ? AND url_hash = ?')
-        .bind(submitted ? 'submitted' : 'failed', lastError,
-          submitted ? Date.now() : null, country, await sha256(u)).run();
+    for (let i = 0; i < urls.length; i += 1000) {
+      const chunk = urls.slice(i, i + 1000);
+      let ok = false;
+      try {
+        const res = await fetch('https://api.indexnow.org/indexnow', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ host: new URL(base).host, key,
+            keyLocation: `${base}/api/seo/indexnow/key`, urlList: chunk }),
+          signal: AbortSignal.timeout(5000),
+        });
+        ok = res.ok || res.status === 202;
+        if (!ok) lastError = `http_${res.status}`;
+      } catch { lastError = 'network_error'; }
+      if (ok) submitted += chunk.length;
+      for (const u of chunk) {
+        await db.prepare('UPDATE indexnow_submissions SET status = ?, attempts = attempts + 1, ' +
+          'last_error = ?, submitted_at = ? WHERE country_code = ? AND url_hash = ?')
+          .bind(ok ? 'submitted' : 'failed', ok ? null : lastError,
+            ok ? Date.now() : null, country, await sha256(u)).run();
+      }
     }
     if (submitted < urls.length) {
-      // Rows stay 'failed' in D1; wake the queue consumer for a
-      // delayed retry instead of waiting for the hourly cron drain.
       await enqueueJobWake(env, 'indexnow_drain', country,
         { delaySeconds: 120 });
     }
     return { configured: true, queued: urls.length, submitted };
+  } catch {
+    return none;
+  }
+}
+
+// Bulk variant for mass visibility transitions (cron expiry sweep,
+// bulk-import delete/update, vacation pause/resume): canonical
+// listing URLs only, deduped and capped, one queue row each.
+// Category/city landings are deliberately skipped here -- a mass
+// removal does not change landing content enough to re-ping them,
+// and the sitemap already drops the listings.
+export async function submitListingsIndexNowBulk(
+  env: Env, db: D1Database, country: string,
+  listings: Array<{ slug?: unknown; id?: unknown }>,
+): Promise<{ configured: boolean; queued: number; submitted: number }> {
+  const none = { configured: false, queued: 0, submitted: 0 };
+  try {
+    if (!isSupportedCountry(country) || !db || typeof db.prepare !== 'function' ||
+        !Array.isArray(listings)) return none;
+    const base = validBase(env.PUBLIC_SITE_URL);
+    if (!base) return none;
+    const cc = country.toLowerCase();
+    const seen = new Set<string>();
+    const urls: string[] = [];
+    for (const listing of listings.slice(0, 2000)) {
+      if (!listing || typeof listing !== 'object') continue;
+      const ref = refOk(listing.slug) ? listing.slug
+        : (refOk(listing.id) ? listing.id : null);
+      if (!ref || seen.has(ref)) continue;
+      seen.add(ref);
+      urls.push(`${base}/${cc}/listing/${encodeURIComponent(ref)}`);
+      if (urls.length >= 1000) break;
+    }
+    if (!urls.length) return none;
+    return await submitUrlsIndexNow(env, db, country, base, urls);
   } catch {
     return none;
   }
