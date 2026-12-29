@@ -3,8 +3,8 @@ import {
 } from "./sellerRatings";
 
 const row = {
-    id: "r1", seller_id: "s1", listing_id: "l1", stars: 4, body: "تعامل راقٍ",
-    status: "visible", buyer: { id: "b1", display_name: "أحمد" },
+    id: "r1", seller_id: "s1", listing_id: "l1", stars: 4, body: "Great dealing",
+    status: "visible", buyer: { id: "b1", display_name: "Ahmed" },
     created_at: 1767000000000, updated_at: 1767000000000,
 };
 
@@ -16,8 +16,8 @@ test("real backend page shape normalizes (items/body/buyer/aggregate)", () => {
     });
     expect(page.items).toHaveLength(1);
     expect(page.items[0]).toMatchObject({
-        id: "r1", stars: 4, body: "تعامل راقٍ",
-        buyer: { id: "b1", display_name: "أحمد" },
+        id: "r1", stars: 4, body: "Great dealing",
+        buyer: { id: "b1", display_name: "Ahmed" },
     });
     expect(page.aggregate).toEqual({
         count: 3, average: 4.33,
@@ -51,8 +51,8 @@ test("malformed rows dropped, never crash or invent stars", () => {
 });
 
 test("payload requires listing context and valid stars/body", () => {
-    expect(ratingPayload({ listingId: "l1", stars: 5, body: " ممتاز " }))
-        .toEqual({ listing_id: "l1", stars: 5, body: "ممتاز" });
+    expect(ratingPayload({ listingId: "l1", stars: 5, body: " excellent " }))
+        .toEqual({ listing_id: "l1", stars: 5, body: "excellent" });
     expect(ratingPayload({ stars: 5, body: "x" })).toBeNull();
     expect(ratingPayload({ listingId: "l1", stars: 0 })).toBeNull();
     expect(ratingPayload({ listingId: "l1", stars: 3.5 })).toBeNull();
