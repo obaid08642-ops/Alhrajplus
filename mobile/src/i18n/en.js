@@ -2465,4 +2465,10 @@ module.exports = {
     "تقييم البائع": "Seller rating",
     "إشعارات البريد الإلكتروني": "Email notifications",
     "تصل إلى بريدك الموثّق فقط، للعروض وحالة إعلاناتك والبحث المحفوظ.": "Sent only to your verified email, for offers, your listing status and saved searches.",
+    "مسح كل الفلاتر": "Clear all filters",
+    "وسّع البحث": "Widen search",
+    "نبّهني عند توفر إعلان مطابق": "Alert me when a matching listing appears",
+    "انشر طلب شراء": "Post a buy request",
+    "تصفح كل الإعلانات": "Browse all listings",
+    "جرّب توسيع البحث أو فعّل تنبيهًا ليصلك جديد الإعلانات المطابقة": "Try widening your search or enable an alert for new matching listings",
 };

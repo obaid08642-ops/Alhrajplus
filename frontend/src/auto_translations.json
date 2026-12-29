@@ -25619,5 +25619,12 @@
     "hi": "केवल आपके सत्यापित ईमेल पर, ऑफ़र, आपके विज्ञापनों की स्थिति और सहेजी खोजों के लिए।",
     "bn": "শুধু আপনার যাচাই করা ইমেইলে, অফার, আপনার বিজ্ঞাপনের অবস্থা ও সংরক্ষিত অনুসন্ধানের জন্য।",
     "fr": "Envoyées uniquement à votre e-mail vérifié, pour les offres, le statut de vos annonces et les recherches enregistrées."
+  },
+  "حفظ البحث": {
+    "en": "Save search",
+    "ur": "تلاش محفوظ کریں",
+    "hi": "खोज सहेजें",
+    "bn": "অনুসন্ধান সংরক্ষণ করুন",
+    "fr": "Enregistrer la recherche"
   }
 }

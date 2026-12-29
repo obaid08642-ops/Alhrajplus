@@ -1418,6 +1418,33 @@ async function createBuyRequestRoute(
       });
     }
   }
+  // Demand-capture dedupe: the zero-result CTAs (web + mobile) make
+  // re-tapping "post a buy request" for the same words easy, and a
+  // second identical open request only splits seller responses and
+  // alerts. An exact match (title/category/subcategory/condition/
+  // city/budget) returns the existing open request instead of
+  // creating a twin; any differing field still creates a new one.
+  const duplicate = await actor.db.prepare(
+    'SELECT * FROM buy_requests WHERE user_id = ? AND country_code = ? ' +
+    "AND status = 'open' AND expires_at > ? " +
+    'AND LOWER(TRIM(title)) = LOWER(TRIM(?)) AND category_slug = ? ' +
+    'AND subcategory_slug IS ? AND condition = ? ' +
+    'AND COALESCE(city_name, \'\') = ? ' +
+    'AND budget_min_minor IS ? AND budget_max_minor IS ? ' +
+    'ORDER BY created_at ASC, id ASC LIMIT 1',
+  ).bind(
+    actor.user.id, country, now, title, categorySlug, subcategorySlug,
+    condition, cityName, budgetMin, budgetMax,
+  ).first<BuyRequestRow>();
+  if (duplicate) {
+    if (!buyRowSane(duplicate) || duplicate.user_id !== actor.user.id ||
+        duplicate.country_code !== country) {
+      return conflict('buy_request_duplicate_conflict');
+    }
+    return jsonNoStore({
+      ...buyRequestView(duplicate, actor.user.id, now), duplicate: true,
+    });
+  }
   const open = await actor.db.prepare(
     'SELECT COUNT(*) AS n FROM buy_requests WHERE user_id = ? ' +
     "AND country_code = ? AND status = 'open' AND expires_at > ?",

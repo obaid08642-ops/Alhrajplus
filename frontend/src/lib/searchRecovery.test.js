@@ -1,4 +1,4 @@
-import { broadenQuery, zeroResultRecovery, normalizeRecentSearches, pushRecentSearch } from "./searchRecovery";
+import { broadenQuery, zeroResultRecovery, normalizeRecentSearches, pushRecentSearch, demandPrefillQuery } from "./searchRecovery";
 
 test("broadens by dropping the most specific token, then by prefix", () => {
     expect(broadenQuery("كامري 2020 فل كامل")).toBe("كامري 2020 فل"); // i18n-data: test fixture
@@ -28,4 +28,14 @@ test("recent searches dedupe case-insensitively, cap, and survive poisoned stora
     const many = Array.from({ length: 20 }, (_, i) => `q${i}`);
     expect(pushRecentSearch(many, "جديد")).toHaveLength(8); // i18n-data: test fixture
     expect(pushRecentSearch(["a"], "x")).toEqual(["a"]);
+});
+
+test("demand prefill round-trips the zero-result query and rejects junk", () => {
+    const href = zeroResultRecovery({ query: "كامري 2020" }) // i18n-data: test fixture
+        .find((a) => a.id === "buy_request").href;
+    expect(demandPrefillQuery(href.slice(href.indexOf("?")))).toBe("كامري 2020"); // i18n-data: test fixture
+    expect(demandPrefillQuery("?q=%E0%A4%A")).toBe("");
+    expect(demandPrefillQuery("")).toBe("");
+    expect(demandPrefillQuery(null)).toBe("");
+    expect(demandPrefillQuery("?q=" + "x".repeat(5000))).toBe("");
 });
