@@ -1,0 +1,25 @@
+appId: com.harajplus.app
+---
+# Guest support-ticket detail gate + following guest gate render.
+# Read-only: no follow tap (that would POST /follow/category), no
+# ticket reply, no login submit. Routes: support/:ticketId, following.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: shaary://support/guest-probe
+- extendedWaitUntil:
+    visible:
+      id: "support-detail-guest"
+    timeout: 60000
+- takeScreenshot: guest-support-detail-gate
+- openLink: shaary://following
+- extendedWaitUntil:
+    visible:
+      id: "following-guest"
+    timeout: 60000
+- assertVisible:
+    id: "following-guest-login-btn"
+- takeScreenshot: guest-following-gate

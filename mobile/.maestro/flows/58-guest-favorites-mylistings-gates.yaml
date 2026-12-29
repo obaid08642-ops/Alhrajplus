@@ -1,7 +1,7 @@
 appId: com.harajplus.app
 ---
 # Guest favorites + my-listings gates: unlike watchlist,
-# hidden-listings, my-cars (flow 19) and wallet (flow 57),
+# hidden-listings and my-cars (flow 19),
 # FavoritesScreen and MyListingsScreen had NO guest gate —
 # a guest deep link rendered the authed screen (empty list,
 # mylistings-add-btn visible) and fired authed API calls

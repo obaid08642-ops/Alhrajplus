@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-    Coins, Eye, Flag, Gauge, Heart, LayoutDashboard, MessageCircle,
+    Eye, Flag, Gauge, Heart, LayoutDashboard, MessageCircle,
     MessagesSquare, RefreshCw, Star, Tag, Users,
 } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
@@ -143,8 +143,6 @@ const cleanDashboard = (d) => {
                 unscored: strictCount(field(qualityRaw, "unscored")) } },
         offers: countFields(field(d, "offers"), ["actionable", "pending"]),
         chats: countFields(field(d, "chats"), ["unread", "conversations"]),
-        coins: countFields(field(d, "coins"),
-            ["balance", "level", "featured_active", "featured_limit"]),
         reports_on_my_listings: countFields(field(d, "reports_on_my_listings"),
             ["open", "action_taken", "no_violation"]),
         appeals: countFields(field(d, "appeals"), ["pending"]),
@@ -221,7 +219,6 @@ export default function SellerDashboardPage() {
     const quality = listings.quality || {};
     const offers = data?.offers || {};
     const chats = data?.chats || {};
-    const coins = data?.coins || {};
     const reports = data?.reports_on_my_listings || {};
     const awaiting = data?.awaiting_reply || {};
     const rating = data?.rating || {};
@@ -276,9 +273,6 @@ export default function SellerDashboardPage() {
                         <Stat icon={MessageCircle} label={tr("المحادثات")} value={num(chats.unread)}
                             sub={`${tr("رسائل غير مقروءة")} · ${num(chats.conversations)} ${tr("محادثة")}`}
                             to="/chat" />
-                        <Stat icon={Coins} label={tr("النقاط")} value={num(coins.balance)}
-                            sub={`${tr("المستوى")} ${num(coins.level)} · ${tr("مُروَّج الآن")} ${num(coins.featured_active)}/${num(coins.featured_limit)}`}
-                            to="/wallet" />
                         <Stat icon={Flag} label={tr("بلاغات على إعلاناتي")} value={num(reports.open)}
                             sub={`${tr("مفتوحة")} · ${tr("تم اتخاذ إجراء")} ${num(reports.action_taken)} · ${tr("لا مخالفة")} ${num(reports.no_violation)}`} />
                         <Stat icon={MessagesSquare} label={tr("ردود منتظرة")} value={num(awaiting.total)}

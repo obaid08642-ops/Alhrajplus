@@ -1,7 +1,7 @@
 // Novel completion hub (mobile mirror of web Novel3Bits):
 // swap chains, moving mode, trust circle, possession renewal,
 // smart season, chat guardian, no-fee jobs, waitlist, intent
-// inbox, car timeline, deal stories, unit groups, missions.
+// inbox, car timeline, deal stories, unit groups.
 // No payments/escrow/shipping — meet in public.
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -159,7 +159,6 @@ export function Novel3Hub(props) {
     const [listingIdRaw, setListingIdRaw] = useState("");
     const [outRaw, setOutRaw] = useState(null);
     const [seasonRaw, setSeasonRaw] = useState(null);
-    const [missionsRaw, setMissionsRaw] = useState([]);
     const [renewalsRaw, setRenewalsRaw] = useState([]);
     const [guardTextRaw, setGuardTextRaw] = useState("");
     const [guardRaw, setGuardRaw] = useState(null);
@@ -173,7 +172,6 @@ export function Novel3Hub(props) {
     const [hoursRaw, setHoursRaw] = useState("24");
     const [kmRaw, setKmRaw] = useState("");
     const [dealIdRaw, setDealIdRaw] = useState("");
-    const [evidenceRaw, setEvidenceRaw] = useState("");
     const listingId = strOf(listingIdRaw, 128);
     const setListingId = boundedSetter(setListingIdRaw, 128);
     const out = outRaw && typeof outRaw === "object" ? outRaw : null;
@@ -181,7 +179,6 @@ export function Novel3Hub(props) {
     const season = seasonRaw && typeof seasonRaw === "object"
         && !safeIsArray(seasonRaw) ? seasonRaw : null;
     const setSeason = (v) => safeSet(setSeasonRaw, v);
-    const setMissions = (v) => safeSet(setMissionsRaw, v);
     const setRenewals = (v) => safeSet(setRenewalsRaw, v);
     const guardText = strOf(guardTextRaw, 5000);
     const setGuardText = boundedSetter(setGuardTextRaw, 5000);
@@ -208,8 +205,6 @@ export function Novel3Hub(props) {
     const setKm = boundedSetter(setKmRaw, 32);
     const dealId = strOf(dealIdRaw, 128);
     const setDealId = boundedSetter(setDealIdRaw, 128);
-    const evidence = strOf(evidenceRaw, 256);
-    const setEvidence = boundedSetter(setEvidenceRaw, 256);
     const busyRef = useRef({});
     const once = (key, fn) => async () => {
         const bag = busyRef.current instanceof Map
@@ -232,10 +227,6 @@ export function Novel3Hub(props) {
                 setSeason(d && typeof d === "object" && !safeIsArray(d)
                     ? d : null);
             }).catch(() => {});
-        reqOf("get", "/missions")
-            .then((res) => setMissions(
-                safeGet(safeGet(res, "data"), "items")))
-            .catch(() => {});
         reqOf("get", "/users/me/possession-renewals")
             .then((res) => setRenewals(
                 safeGet(safeGet(res, "data"), "items")))
@@ -420,22 +411,6 @@ export function Novel3Hub(props) {
             { note: "", consent_public: true })),
          dealId.trim()],
     ];
-    const missionsTitle = t("مهام جودة بالكوينز");
-    const evidenceLabel = t("معرّف الدليل");
-    const claimLabel = t("مطالبة بالكوينز");
-    const missions = rowsOf(missionsRaw, 200, 20, (m) => {
-        const key = strOf(safeGet(m, "key"), 128);
-        if (!key) return null;
-        return { key,
-            label_ar: strOf(safeGet(m, "label_ar"), 300),
-            coins: clampOf(safeGet(m, "coins"), 0, 1000000, 0),
-            done_this_week: clampOf(safeGet(m, "done_this_week"), 0, 1000000, 0),
-            weekly_cap: clampOf(safeGet(m, "weekly_cap"), 0, 1000000, 0),
-            available: safeGet(m, "available") === true };
-    });
-    const claimOf = (key) => show("claim-" + key, () => reqOf("post",
-        `/missions/${enc(key)}/claim`,
-        { evidence_ref: evidence.trim() }));
     const renewalPress = (id) => () =>
         navOf(navigation, "navigate", "ListingDetail", { id });
     return (
@@ -675,37 +650,7 @@ export function Novel3Hub(props) {
                     ))}
                 </View>
             </View>
-            <View style={s.card}>
-                <Text style={s.cardTitle} accessibilityRole="header"
-                    accessibilityLabel={missionsTitle}>{missionsTitle}</Text>
-                <TextInput style={s.input} value={evidence}
-                    onChangeText={setEvidence}
-                    accessibilityLabel={evidenceLabel}
-                    placeholder={evidenceLabel} />
-                {missions.map((m) => (
-                    <View key={m.key} style={s.actionsRow}>
-                        <Text style={s.body} accessibilityRole="text"
-                            accessibilityLabel={m.label_ar}>
-                            {t(m.label_ar)} · {m.coins} ·{" "}
-                            {m.done_this_week}/{m.weekly_cap}
-                        </Text>
-                        <TouchableOpacity
-                            disabled={!evidence.trim() || !m.available}
-                            accessibilityRole="button"
-                            accessibilityLabel={claimLabel}
-                            accessibilityState={{
-                                disabled: !evidence.trim() || !m.available }}
-                            onPress={claimOf(m.key)}
-                            style={[s.btn, (!evidence.trim()
-                                || !m.available) && s.disabled]}>
-                            <Text style={s.btnText} accessibilityRole="text"
-                                accessibilityLabel={claimLabel}>
-                                {claimLabel}</Text>
-                        </TouchableOpacity>
-                    </View>
-                ))}
-            </View>
-        </View>
+</View>
     );
 }
 

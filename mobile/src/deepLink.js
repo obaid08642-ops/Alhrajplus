@@ -37,16 +37,16 @@ export const SUPPORTED_COUNTRIES = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"];
 export const DEEP_LINK_SECTIONS = [
   "listing", "category", "city", "verify-email", "market", "model", "jobs",
   "seller", "company", "deals", "post", "login", "register",
-  "forgot-password", "reset-password", "search", "map", "wallet",
-  "notifications", "auctions", "flights", "reels", "chat", "chat-thread",
+  "forgot-password", "reset-password", "search", "map",
+  "notifications", "auctions", "reels", "chat", "chat-thread",
   "profile", "categories", "guides", "compare", "trust",
-  "trust-transparency", "terms", "privacy", "refunds", "about", "contact",
+  "trust-transparency", "terms", "privacy", "about", "contact",
   "safety", "favorites", "watchlist", "my-listings", "seller-dashboard",
   "my-reports", "viewings", "adjacent", "seller-tools", "hidden-listings",
   "verify-seller", "offers", "buy-requests", "support", "my-cars",
   "my-applications", "car-report", "market-report", "settings",
   "price-alerts", "saved-searches", "following", "phone-verification",
-  "referral", "calls", "ai", "page",
+  "calls", "ai", "page",
 ];
 
 const REF_RE = /^[^\s/?#<>"'`:\\]{1,128}$/;

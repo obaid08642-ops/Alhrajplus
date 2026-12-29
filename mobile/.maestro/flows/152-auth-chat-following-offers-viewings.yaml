@@ -122,9 +122,6 @@ appId: com.harajplus.app
 - assertVisible:
     id: "renew-.+"
     optional: true
-- assertVisible:
-    id: "boost-.+"
-    optional: true
 - openLink: shaary://my-cars
 - extendedWaitUntil:
     visible:

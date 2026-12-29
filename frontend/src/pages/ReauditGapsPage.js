@@ -53,8 +53,8 @@ function cleanAnalytics(raw) {
 
 // Reaudit 2026-12-12 gaps hub: bulk dealer import, illustrative
 // finance calculator, price trends, seller analytics, auto-reply,
-// bundle preset, showcase/scheduled renew, shared collections,
-// trade-ins. Owner model: no payments/escrow, coins earn-only,
+// bundle preset, scheduled renew, shared collections,
+// trade-ins. Owner model: no payments/escrow, everything free,
 // every derived number labelled.
 
 function Section({ title, children, testId }) {
@@ -124,17 +124,6 @@ export default function ReauditGapsPage() {
             });
             setNotice(tr("طلبات الاستبدال"));
         } catch (e) { fail(e); } finally { end("trade"); }
-    };
-    const showcase = async () => {
-        if (!lid || !begin("showcase")) return;
-        setError("");
-        try {
-            await api.post("/seller/showcase", {
-                listing_ids: [lid],
-                idempotency_key: `showcase-${lid}-${Date.now()}`,
-            });
-            setNotice(tr("أدوات البائع والبحث"));
-        } catch (e) { fail(e); } finally { end("showcase"); }
     };
     const scheduleRenew = async () => {
         if (!lid || !begin("renew")) return;
@@ -389,7 +378,6 @@ export default function ReauditGapsPage() {
                 <div className="flex flex-wrap gap-2">
                     <button type="button" className={btnCls} onClick={loadSharePack}>QR</button>
                     <button type="button" className={btnCls} onClick={tradeIn}>{tr("طلبات الاستبدال")}</button>
-                    <button type="button" className={btnCls} onClick={showcase}>Showcase</button>
                     <button type="button" className={btnCls} onClick={scheduleRenew}>{tr("معاينة")}</button>
                     <button type="button" className={btnCls} onClick={previewReply}>{tr("معاينة")}</button>
                 </div>

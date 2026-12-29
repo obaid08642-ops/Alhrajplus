@@ -6,7 +6,7 @@ appId: com.harajplus.app
 # mobile-storefront-settings / mobile-call-history-settings /
 # mobile-support-settings render unconditionally for guests
 # (only resend-verification/delete-account are user-gated, flow
-# 65 covers those + safety/refunds rows at the bottom). No flow
+# 65 covers those + safety row at the bottom). No flow
 # referenced these 7 rows. Asserted only, NEVER tapped: each row
 # navigates to an account screen whose guest gate is already
 # covered elsewhere. Read-only, nothing submitted.

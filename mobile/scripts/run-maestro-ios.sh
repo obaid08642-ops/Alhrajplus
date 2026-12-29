@@ -23,7 +23,7 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/02-search-category.yaml
   mobile/.maestro/flows/03-listing-detail.yaml
   mobile/.maestro/flows/04-auth.yaml
-  mobile/.maestro/flows/08-auction-deals-flights.yaml
+  mobile/.maestro/flows/08-auction-deals.yaml
   mobile/.maestro/flows/09-reels-story.yaml
   mobile/.maestro/flows/13-static-ai.yaml
   mobile/.maestro/flows/15-guest-gates.yaml
@@ -37,8 +37,8 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/23-guest-buy-support-carreport.yaml
   mobile/.maestro/flows/24-guest-interactions.yaml
   mobile/.maestro/flows/25-guest-ai-market-interactions.yaml
-  mobile/.maestro/flows/26-guest-home-flights-ai.yaml
-  mobile/.maestro/flows/27-guest-bell-settings-flights.yaml
+  mobile/.maestro/flows/26-guest-home-ai.yaml
+  mobile/.maestro/flows/27-guest-bell-settings.yaml
   mobile/.maestro/flows/28-guest-home-search-auth-fields.yaml
   mobile/.maestro/flows/29-guest-listing-panels.yaml
   mobile/.maestro/flows/30-guest-guides-search-filters.yaml
@@ -51,7 +51,7 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/37-guest-ai-fab-hide-restore.yaml
   mobile/.maestro/flows/38-guest-location-picker-sheet.yaml
   mobile/.maestro/flows/39-guest-static-body-ai-history-settings-switchers.yaml
-  mobile/.maestro/flows/40-guest-support-detail-following-leaderboard.yaml
+  mobile/.maestro/flows/40-guest-support-detail-following.yaml
   mobile/.maestro/flows/41-guest-map-fab-post-gate.yaml
   mobile/.maestro/flows/42-guest-auctions-create-viewings-empty.yaml
   mobile/.maestro/flows/43-guest-verify-seller-phone.yaml
@@ -68,7 +68,6 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/54-guest-filters-brand-picker.yaml
   mobile/.maestro/flows/55-guest-filters-active-chip-clear-all.yaml
   mobile/.maestro/flows/56-guest-seller-tools-sections.yaml
-  mobile/.maestro/flows/57-guest-wallet-gate.yaml
   mobile/.maestro/flows/58-guest-favorites-mylistings-gates.yaml
   mobile/.maestro/flows/59-guest-applications-savedsearches-gates.yaml
   mobile/.maestro/flows/60-guest-notifications-mfa-gates.yaml
@@ -92,7 +91,7 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/78-guest-chat-deeplink-gate.yaml
   mobile/.maestro/flows/79-guest-ai-empty-history.yaml
   mobile/.maestro/flows/80-guest-login-fields.yaml
-  mobile/.maestro/flows/81-guest-register-referral.yaml
+  mobile/.maestro/flows/81-guest-register-phone.yaml
   mobile/.maestro/flows/82-guest-phone-verification-gate.yaml
   mobile/.maestro/flows/83-guest-forgot-fields.yaml
   mobile/.maestro/flows/84-guest-reset-fields.yaml
@@ -105,7 +104,6 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/92-guest-city-category-deeplink.yaml
   mobile/.maestro/flows/93-guest-company-notfound.yaml
   mobile/.maestro/flows/94-guest-listing-notfound-retry.yaml
-  mobile/.maestro/flows/95-guest-flights-providers.yaml
   mobile/.maestro/flows/96-guest-adjacent-tabs-gates.yaml
   mobile/.maestro/flows/97-guest-filters-location-subcategory.yaml
   mobile/.maestro/flows/98-guest-settings-menu-rows.yaml
@@ -113,7 +111,7 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/100-guest-map-standalone-tabs.yaml
   mobile/.maestro/flows/101-guest-categories-card-tap.yaml
   mobile/.maestro/flows/102-guest-settings-language-sheet.yaml
-  mobile/.maestro/flows/103-guest-static-about-contact-refunds.yaml
+  mobile/.maestro/flows/103-guest-static-about-contact.yaml
   mobile/.maestro/flows/104-guest-static-safety-unknown.yaml
   mobile/.maestro/flows/105-guest-invalid-category-city.yaml
   mobile/.maestro/flows/106-guest-home-quick-ai.yaml
@@ -125,10 +123,9 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/112-guest-filters-price-range.yaml
   mobile/.maestro/flows/113-guest-search-special-query.yaml
   mobile/.maestro/flows/114-guest-city-unknown-category.yaml
-  mobile/.maestro/flows/115-guest-register-ref-param.yaml
+  mobile/.maestro/flows/115-guest-register-deeplink.yaml
   mobile/.maestro/flows/116-guest-ai-history-empty-input.yaml
   mobile/.maestro/flows/117-guest-market-report-run.yaml
-  mobile/.maestro/flows/118-guest-flights-airport-picker.yaml
   mobile/.maestro/flows/119-guest-tab-cycle.yaml
   mobile/.maestro/flows/120-guest-search-type-erase.yaml
   mobile/.maestro/flows/121-guest-home-scroll.yaml
@@ -148,7 +145,7 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/135-guest-seller-dashboard-admin-login-btn.yaml
   mobile/.maestro/flows/136-guest-my-applications-login-btn.yaml
   mobile/.maestro/flows/137-guest-home-tab-icons-discovery-states.yaml
-  mobile/.maestro/flows/138-guest-guides-leaderboard-cards.yaml
+  mobile/.maestro/flows/138-guest-guides-cards.yaml
   mobile/.maestro/flows/139-guest-location-picker-pick-clear.yaml
   mobile/.maestro/flows/140-guest-listing-detail-data-panels.yaml
   mobile/.maestro/flows/141-guest-listing-job-auction-price-vote.yaml

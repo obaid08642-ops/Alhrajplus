@@ -52,8 +52,6 @@ appId: com.harajplus.app
 - assertVisible:
     id: "home-quick-ReelsTab"
 - assertVisible:
-    id: "home-quick-Flights"
-- assertVisible:
     id: "home-quick-Map"
 - takeScreenshot: guest-home-quick-actions
 - tapOn:
