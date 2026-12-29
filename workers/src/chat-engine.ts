@@ -20,6 +20,7 @@
 // the two parties; no payment, escrow, shipping or guarantee is
 // added or implied.
 import { errorBody } from './logic.mjs';
+import type { Env } from './env.ts';
 import { mediaPublicUrl } from './media.mjs';
 import {
   CALL_RING_TIMEOUT_MS,
@@ -60,6 +61,10 @@ export interface ChatCtx {
   // Public R2 base (media.shaary.net) used to render chat media URLs
   // in message views; null/absent = url:null, never fabricated.
   mediaBaseUrl?: string | null;
+  // Worker env for the unified Phase 6 notification path (inbox +
+  // phone/web push). Absent in direct-engine tests: inbox-only
+  // fallback below preserves the old durable row.
+  env?: Env;
 }
 export interface AuctionCtx {
   db: D1Database;
@@ -68,6 +73,46 @@ export interface AuctionCtx {
   listingId: string;
   now: number;
   allowedHosts: string[];
+  env?: Env;
+}
+
+// missed_call / auction_outbid used to INSERT the inbox row directly
+// inside the engine batch, so neither ever produced a phone/web push
+// and both ignored preferences, mutes, quiet hours and delivery
+// logging (chat_message already pushes via ChatDO pushChatMessage).
+// Route them through phase6 notifyUser like offers/trade; dynamic
+// import mirrors phase4/phase5 cycle guards. Best-effort: a
+// notification failure never fails the call sweep or the bid after
+// its main write landed. Without env (direct-engine tests) keep the
+// old durable inbox insert so the row is never lost.
+async function notifyChatEvent(
+  env: Env | undefined, db: D1Database,
+  input: { userId: string; country: string; kind: string; category: string;
+    params: Record<string, unknown>; deepLink: string; dedupeKey: string;
+    now: number },
+): Promise<void> {
+  try {
+    if (env) {
+      const { notifyUser } = await import('./phase6-notifications.ts');
+      await notifyUser(env, db, {
+        userId: input.userId, country: input.country, kind: input.kind,
+        category: input.category, params: input.params,
+        deepLink: input.deepLink, dedupeKey: input.dedupeKey,
+      });
+      return;
+    }
+    await db.prepare(
+      'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
+      'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).bind(
+      crypto.randomUUID(), input.userId, input.country, input.kind,
+      `notifications.${input.kind}.title`,
+      `notifications.${input.kind}.body`,
+      JSON.stringify(input.params), input.deepLink, input.dedupeKey,
+      input.now,
+    ).run();
+  } catch { /* best-effort; main write already landed */ }
 }
 
 const ok = (body: Record<string, unknown>, events: EngineEvent[] = [], status = 200): EngineResult =>
@@ -1459,7 +1504,7 @@ function safeAuctionRow(raw: unknown): AuctionRow {
  *  Returns the (possibly updated) row; inserts the missed-call inbox
  *  notification once (dedupe_key). */
 export async function sweepCall(
-  db: D1Database, call: CallRow, now: number,
+  db: D1Database, call: CallRow, now: number, env?: Env,
 ): Promise<CallRow> {
   try {
     if (!callOk(call) || !tsOk(now) || !dbShapeOk(db)) return safeCallRow(call);
@@ -1469,22 +1514,23 @@ export async function sweepCall(
       return call;
     }
   } catch { return safeCallRow(call); }
-  await db.batch([
-    db.prepare(
-      "UPDATE calls SET state = 'missed', ended_at = ?, end_reason = 'ring_timeout' " +
-      "WHERE id = ? AND state = 'ringing'",
-    ).bind(now, call.id),
-    db.prepare(
-      'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
-      'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).bind(
-      crypto.randomUUID(), call.callee_id, call.country_code, 'missed_call',
-      'notifications.missed_call.title', 'notifications.missed_call.body',
-      JSON.stringify({ call_id: call.id, caller_id: call.caller_id, kind: call.kind }),
-      `/chat/${call.conversation_id}`, `call:${call.id}:missed`, now,
-    ),
-  ]);
+  const swept = await db.prepare(
+    "UPDATE calls SET state = 'missed', ended_at = ?, end_reason = 'ring_timeout' " +
+    "WHERE id = ? AND state = 'ringing'",
+  ).bind(now, call.id).run();
+  // Only the sweep that actually flipped ringing->missed notifies;
+  // dedupe_key is the backstop against a racing second sweep.
+  const changes = (swept as { meta?: { changes?: unknown } })?.meta?.changes;
+  if (changes === 1) {
+    await notifyChatEvent(env, db, {
+      userId: call.callee_id, country: call.country_code,
+      kind: 'missed_call', category: 'call',
+      params: { call_id: call.id, caller_id: call.caller_id,
+        from_user_id: call.caller_id, kind: call.kind },
+      deepLink: `/chat/${call.conversation_id}`,
+      dedupeKey: `call:${call.id}:missed`, now,
+    });
+  }
   const updated = await db.prepare('SELECT * FROM calls WHERE id = ?')
     .bind(call.id).first<CallRow>();
   return updated && callOk(updated) && updated.id === call.id
@@ -1523,7 +1569,7 @@ async function startCallImpl(
       || deduped.country_code !== ctx.country || deduped.kind !== input.kind) {
       return err(409, 'client_call_id_conflict');
     }
-    const swept = await sweepCall(ctx.db, deduped, ctx.now);
+    const swept = await sweepCall(ctx.db, deduped, ctx.now, ctx.env);
     return ok({ call: callView(swept, ctx.actorId), deduped: true });
   }
 
@@ -1537,7 +1583,7 @@ async function startCallImpl(
   if (ringing && callOk(ringing)
     && ringing.conversation_id === ctx.conversationId
     && ringing.country_code === ctx.country) {
-    const swept = await sweepCall(ctx.db, ringing, ctx.now);
+    const swept = await sweepCall(ctx.db, ringing, ctx.now, ctx.env);
     if (swept.state === 'ringing') {
       return err(409, 'call_already_ringing', { call_id: swept.id });
     }
@@ -1577,7 +1623,7 @@ async function loadCallForActor(
     || (call.caller_id !== ctx.actorId && call.callee_id !== ctx.actorId)) {
     return { error: notFound('call') };
   }
-  return { call: await sweepCall(ctx.db, call, ctx.now) };
+  return { call: await sweepCall(ctx.db, call, ctx.now, ctx.env) };
 }
 
 async function respondCallImpl(
@@ -1787,19 +1833,17 @@ async function recordBid(
       isBuyNow ? 'sold' : auction.status, ctx.now, auction.id, ctx.country,
     ),
   ];
-  if (previousWinner && previousWinner !== ctx.actorId) {
-    statements.push(ctx.db.prepare(
-      'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
-      'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).bind(
-      crypto.randomUUID(), previousWinner, ctx.country, 'auction_outbid',
-      'notifications.auction_outbid.title', 'notifications.auction_outbid.body',
-      JSON.stringify({ listing_id: ctx.listingId, amount_minor: input.amountMinor }),
-      `/listing/${ctx.listingId}`, `bid:${bidId}:outbid`, ctx.now,
-    ));
-  }
   await ctx.db.batch(statements);
+  if (previousWinner && previousWinner !== ctx.actorId) {
+    await notifyChatEvent(ctx.env, ctx.db, {
+      userId: previousWinner, country: ctx.country,
+      kind: 'auction_outbid', category: 'offer',
+      params: { listing_id: ctx.listingId,
+        amount_minor: input.amountMinor, from_user_id: ctx.actorId },
+      deepLink: `/listing/${ctx.listingId}`,
+      dedupeKey: `bid:${bidId}:outbid`, now: ctx.now,
+    });
+  }
   const updated = await loadAuction(ctx);
   if (!updated) return internalError();
   const view = auctionView(updated, ctx.now);

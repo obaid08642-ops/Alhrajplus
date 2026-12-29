@@ -498,6 +498,7 @@ export class ChatDO extends SerializedRoom {
       now: Date.now(), allowedHosts: base.allowedHosts,
       mediaBaseUrl: publicBaseUrl(
         this.env as unknown as Record<string, unknown>),
+      env: this.env,
     };
 
     if (url.pathname === '/__ws') {
@@ -911,6 +912,7 @@ export class ChatDO extends SerializedRoom {
       allowedHosts: meta.allowedHosts,
       mediaBaseUrl: publicBaseUrl(
         this.env as unknown as Record<string, unknown>),
+      env: this.env,
     };
     const opBody = parsed;
     let result: EngineResult;
@@ -1005,7 +1007,7 @@ export class AuctionDO extends SerializedRoom {
     }
     const ctx: AuctionCtx = {
       db, country: base.country, actorId: base.actorId, listingId,
-      now: Date.now(), allowedHosts: base.allowedHosts,
+      now: Date.now(), allowedHosts: base.allowedHosts, env: this.env,
     };
     return this.runExclusive(async () => {
       ctx.now = Date.now();
