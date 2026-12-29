@@ -439,6 +439,19 @@ function _safeSet(key, value) {
 }
 function _safeRemove(key) { try { localStorage.removeItem(key); } catch (_) {} }
 
+// Mirror the language choice to cookies so the service worker's
+// offline fallback page can honour it: a worker cannot read
+// localStorage, but the navigation request carries cookies.
+// Language code + manual flag only, nothing identifying.
+function _mirrorLangCookies(lang, manual) {
+    try {
+        const secure = window.location.protocol === "https:" ? "; Secure" : "";
+        const attrs = "; Path=/; Max-Age=31536000; SameSite=Lax" + secure;
+        document.cookie = "hp_lang=" + lang + attrs;
+        document.cookie = "hp_lang_manual=" + (manual ? "1" : "0") + attrs;
+    } catch (_) { /* blocked cookies only cost the offline page its stored language */ }
+}
+
 const _storedLang = typeof window !== "undefined" ? _normalizeLang(_safeGet("hp_lang")) : "";
 const _manualLang = typeof window !== "undefined" && _safeGet("hp_lang_manual") === "1" && !!_storedLang;
 // Only a supported language may seed module state; anything else in
@@ -562,6 +575,7 @@ export function I18nProvider({ children }) {
         _safeSet("hp_lang", lang);
         _currentLang = lang;
     }, [lang]);
+    useEffect(() => { _mirrorLangCookies(lang, manualLanguage); }, [lang, manualLanguage]);
     useEffect(() => {
         const syncDeviceLanguage = () => {
             // A manual choice made in this tab wins even when storage is
@@ -632,12 +646,14 @@ function _fallbackSetLang(next) {
     if (next.trim().toLowerCase() === "auto") {
         _safeRemove("hp_lang_manual");
         _currentLang = detectDeviceLanguage();
+        _mirrorLangCookies(_currentLang, false);
     } else {
         const normalized = _normalizeLang(next);
         if (!normalized) return;
         _safeSet("hp_lang_manual", "1");
         _safeSet("hp_lang", normalized);
         _currentLang = normalized;
+        _mirrorLangCookies(normalized, true);
     }
     loadAutoTranslations(_currentLang);
     syncProfileLanguage(_currentLang);

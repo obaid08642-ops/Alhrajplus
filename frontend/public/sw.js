@@ -105,6 +105,72 @@ function isPrivatePath(pathname) {
     const p = stripCountry(pathname);
     return PRIVATE_PREFIXES.some((pre) => p === pre || p.startsWith(pre + "/") || (pre.endsWith("-") && p.startsWith(pre)));
 }
+
+/* Offline fallback copy in every supported UI language (ar/en/ur/
+ * hi/bn/fr, same allowlist as I18nContext). The worker cannot read
+ * localStorage, so language resolution mirrors the app mechanism
+ * with what a navigation request carries: a stored manual choice
+ * (hp_lang + hp_lang_manual cookies mirrored by I18nProvider) wins,
+ * otherwise the device language from Accept-Language, otherwise
+ * Arabic. Anything unsupported/poisoned falls through, never
+ * renders. Copy is static literals only — request data is never
+ * interpolated into the page. */
+const OFFLINE_COPY = {
+    ar: { dir: "rtl", title: "شاري", heading: "لا يوجد اتصال", body: "تحقق من الإنترنت ثم أعد المحاولة." },
+    en: { dir: "ltr", title: "Shaary", heading: "No connection", body: "Check your internet connection, then try again." },
+    ur: { dir: "rtl", title: "شاری", heading: "کوئی کنکشن نہیں ہے", body: "اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔" },
+    hi: { dir: "ltr", title: "Shaary", heading: "कोई कनेक्शन नहीं है", body: "अपना इंटरनेट कनेक्शन जाँचें और फिर कोशिश करें।" },
+    bn: { dir: "ltr", title: "Shaary", heading: "কোনো সংযোগ নেই", body: "আপনার ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।" },
+    fr: { dir: "ltr", title: "Shaary", heading: "Pas de connexion", body: "Vérifiez votre connexion Internet, puis réessayez." },
+};
+function normalizeOfflineLang(value) {
+    if (typeof value !== "string" || value.length > 35) return "";
+    const base = value.trim().toLowerCase().split(/[-_]/)[0];
+    return Object.prototype.hasOwnProperty.call(OFFLINE_COPY, base) ? base : "";
+}
+function offlineLang(req) {
+    try {
+        const headers = req && req.headers;
+        const cookie = headers && typeof headers.get === "function"
+            ? headers.get("cookie") : null;
+        if (typeof cookie === "string" && cookie.length <= 4096) {
+            const jar = {};
+            for (const part of cookie.split(";")) {
+                const eq = part.indexOf("=");
+                if (eq > 0) jar[part.slice(0, eq).trim()] = part.slice(eq + 1).trim();
+            }
+            if (jar.hp_lang_manual === "1") {
+                const stored = normalizeOfflineLang(jar.hp_lang);
+                if (stored) return stored;
+            }
+        }
+        const accept = headers && typeof headers.get === "function"
+            ? headers.get("accept-language") : null;
+        if (typeof accept === "string" && accept.length <= 512) {
+            const ranked = accept.split(",").slice(0, 32).map((entry, i) => {
+                const [tag, ...params] = entry.split(";");
+                let q = 1;
+                for (const param of params) {
+                    const m = /^\s*q\s*=\s*(0(?:\.\d{1,3})?|1(?:\.0{1,3})?)\s*$/.exec(param);
+                    if (m) q = Number(m[1]);
+                }
+                return { lang: normalizeOfflineLang(tag), q, i };
+            }).filter((x) => x.lang && x.q > 0)
+                .sort((a, b) => (b.q - a.q) || (a.i - b.i));
+            if (ranked.length) return ranked[0].lang;
+        }
+    } catch (_) { /* fall through to the Arabic default */ }
+    return "ar";
+}
+function offlineResponse(req) {
+    const lang = offlineLang(req);
+    const copy = OFFLINE_COPY[lang];
+    return new Response(
+        "<!doctype html><html lang=\"" + lang + "\" dir=\"" + copy.dir + "\"><meta charset=\"utf-8\">" +
+        "<title>" + copy.title + "</title><body style=\"font-family:sans-serif;text-align:center;padding:3rem 1rem\">" +
+        "<h1>" + copy.heading + "</h1><p>" + copy.body + "</p></body></html>",
+        { status: 503, headers: { "content-type": "text/html; charset=utf-8", "content-language": lang } });
+}
 self.addEventListener("activate", (event) => {
     event.waitUntil((async () => {
         const keys = await caches.keys();
@@ -158,11 +224,7 @@ self.addEventListener("fetch", (event) => {
                 const cache = await caches.open(SHELL_CACHE);
                 const shell = await cache.match(SHELL_KEY);
                 if (shell) return shell;
-                return new Response(
-                    "<!doctype html><html lang=\"ar\" dir=\"rtl\"><meta charset=\"utf-8\">" +
-                    "<title>شاري</title><body style=\"font-family:sans-serif;text-align:center;padding:3rem 1rem\">" +
-                    "<h1>لا يوجد اتصال</h1><p>تحقق من الإنترنت ثم أعد المحاولة.</p></body></html>",
-                    { status: 503, headers: { "content-type": "text/html; charset=utf-8" } });
+                return offlineResponse(req);
             }
         })());
     }

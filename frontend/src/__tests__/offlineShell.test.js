@@ -98,6 +98,60 @@ test("offline with no cached shell returns honest Arabic 503, not a blank", asyn
     expect(await res.text()).toContain("لا يوجد اتصال"); // i18n-data: assertion on the Arabic offline fallback copy in sw.js, not UI copy
 });
 
+const navWith = (headers) => ({
+    url: "https://www.shaary.net/eg", method: "GET", mode: "navigate",
+    headers: { get: (n) => headers[n.toLowerCase()] ?? null },
+});
+
+test("offline fallback follows device language for every supported locale", async () => {
+    const cases = [
+        ["ar-EG,ar;q=0.9", 'lang="ar"', "rtl"],
+        ["en-US,en;q=0.9", 'lang="en"', "ltr"],
+        ["ur-PK,ur;q=0.9", 'lang="ur"', "rtl"],
+        ["hi-IN,hi;q=0.9", 'lang="hi"', "ltr"],
+        ["bn-BD,bn;q=0.9", 'lang="bn"', "ltr"],
+        ["fr-FR,fr;q=0.9", 'lang="fr"', "ltr"],
+    ];
+    for (const [accept, langAttr, dir] of cases) {
+        const { handlers } = loadWorker(async () => { throw new Error("offline"); });
+        const res = await dispatchFetch(handlers,
+            navWith({ "accept-language": accept }));
+        expect(res.status).toBe(503);
+        const text = await res.text();
+        expect(text).toContain(langAttr);
+        expect(text).toContain(`dir="${dir}"`);
+    }
+    const { handlers } = loadWorker(async () => { throw new Error("offline"); });
+    const en = await dispatchFetch(handlers,
+        navWith({ "accept-language": "de-DE,de;q=0.9,en;q=0.8" }));
+    expect(await en.text()).toContain("No connection");
+});
+
+test("stored manual language beats device language; poisoned values fall through", async () => {
+    const { handlers } = loadWorker(async () => { throw new Error("offline"); });
+    const fr = await dispatchFetch(handlers, navWith({
+        cookie: "hp_lang=fr; hp_lang_manual=1",
+        "accept-language": "en-US,en;q=0.9",
+    }));
+    expect(await fr.text()).toContain("Pas de connexion");
+
+    // Auto (non-manual) stored value must not pin the page: device wins.
+    const auto = await dispatchFetch(handlers, navWith({
+        cookie: "hp_lang=fr; hp_lang_manual=0",
+        "accept-language": "en-US,en;q=0.9",
+    }));
+    expect(await auto.text()).toContain("No connection");
+
+    // Unsupported/poisoned cookie + header values never render.
+    const poisoned = await dispatchFetch(handlers, navWith({
+        cookie: "hp_lang=<script>; hp_lang_manual=1",
+        "accept-language": "__proto__,constructor;q=0.9",
+    }));
+    const text = await poisoned.text();
+    expect(text).not.toContain("<script>");
+    expect(text).toContain('lang="ar"');
+});
+
 test("cross-origin and non-GET requests are left untouched", async () => {
     const { handlers } = loadWorker(async () => makeResponse("x"));
     expect(await dispatchFetch(handlers, get("https://api.shaary.net/api/listings"))).toBeNull();
