@@ -657,7 +657,9 @@ function ChatThread({
   const enqueueNativeCallSignal = useCallback((event) => {
     if (!event?.call_id || !event?.type) return;
     const key = `${event.type}:${event.call_id}:${JSON.stringify(event.data || {})}`;
-    setNativeCallSignals(previous => previous.some(item => `${item.type}:${item.call_id}:${JSON.stringify(item.data || {})}` === key) ? previous : [...previous, event].slice(-64));
+    // Toggle signals repeat identical payloads; never dedupe them.
+    const toggle = event.type === "call_mute" || event.type === "call_video_toggle";
+    setNativeCallSignals(previous => !toggle && previous.some(item => `${item.type}:${item.call_id}:${JSON.stringify(item.data || {})}` === key) ? previous : [...previous, event].slice(-64));
   }, []);
   const incomingRingtone = useAudioPlayer(require("../../assets/audio/alhrajplus-call-ringtone.mp3"));
   const isSystemCallId = useCallback((value) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || ""), []);
@@ -885,7 +887,7 @@ function ChatThread({
         setActiveCallSignal(recovered);
         setNativeCallSignals((Array.isArray(data?.signals) ? data.signals : [])
           .filter((sig) => sig && sig.from_user_id !== user?.id)
-          .map((sig) => ({ type: { offer: "call_offer", answer: "call_answer", ice: "call_ice", hangup: "call_hangup" }[sig.type] || sig.type,
+          .map((sig) => ({ type: { offer: "call_offer", answer: "call_answer", ice: "call_ice", hangup: "call_hangup", mute: "call_mute", video_toggle: "call_video_toggle", renegotiate: "call_renegotiate" }[sig.type] || sig.type,
             from: sig.from_user_id, convo_id: convoId, call_id: incomingCallId,
             data: recOf(sig.payload).data || recOf(sig.payload) })));
         if (isSystemCallId(incomingCallId)) {
@@ -949,6 +951,15 @@ function ChatThread({
         enqueueNativeCallSignal(event);
       }
     });
+    const offMute = subscribe("call_mute", event => {
+      if (event?.convo_id === convoId && event.from === other.id) enqueueNativeCallSignal(event);
+    });
+    const offVideoToggle = subscribe("call_video_toggle", event => {
+      if (event?.convo_id === convoId && event.from === other.id) enqueueNativeCallSignal(event);
+    });
+    const offRenegotiate = subscribe("call_renegotiate", event => {
+      if (event?.convo_id === convoId && event.from === other.id) enqueueNativeCallSignal(event);
+    });
     const offHangup = subscribe("call_hangup", event => {
       if (event?.convo_id === convoId && event.from === other.id) {
         setIncomingCallAccepted(false);
@@ -965,7 +976,7 @@ function ChatThread({
         Alert.alert(t("المكالمة مرفوضة"), t("قام المستخدم برفض المكالمة"));
       }
     });
-    return () => { offInvite?.(); offOffer?.(); offAnswer?.(); offIce?.(); offHangup?.(); offReject?.(); };
+    return () => { offInvite?.(); offOffer?.(); offAnswer?.(); offIce?.(); offMute?.(); offVideoToggle?.(); offRenegotiate?.(); offHangup?.(); offReject?.(); };
   }, [convoId, enqueueNativeCallSignal, incomingRingtone, isSystemCallId, nativeCallLabels, other.id, outgoingCall?.call_id, subscribe, t, wsSend]);
 
   // Bridge CallKit / Android ConnectionService actions back to the secured

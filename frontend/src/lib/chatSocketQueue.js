@@ -8,6 +8,7 @@
 
 const REPLAYABLE_TYPES = [
     "read", "call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup",
+    "call_mute", "call_video_toggle", "call_renegotiate",
 ];
 
 export const REPLAYABLE_SOCKET_EVENTS = new Set(REPLAYABLE_TYPES);

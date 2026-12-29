@@ -3,6 +3,7 @@
 // queued events expire: call_* after 45s, read receipts after 5min.
 export const REPLAYABLE_SOCKET_EVENTS = new Set([
   "read", "call_invite", "call_offer", "call_answer", "call_ice", "call_reject", "call_hangup",
+  "call_mute", "call_video_toggle", "call_renegotiate",
 ]);
 // Private copy for the policy below: mutating the exported set must
 // never make a non-replayable event (e.g. a message body) replayable.

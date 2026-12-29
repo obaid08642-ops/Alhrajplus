@@ -165,6 +165,8 @@ export default function NativeVoiceCall({
   const [relayConfigured, setRelayConfigured] = useState(null);
   const [quality, setQuality] = useState("good");
   const [cameraOn, setCameraOn] = useState(true);
+  const [peerMuted, setPeerMuted] = useState(false);
+  const [peerCameraOn, setPeerCameraOn] = useState(true);
   const [facing, setFacing] = useState("user");
   const [localStreamUrl, setLocalStreamUrl] = useState(null);
   const [remoteStreamUrl, setRemoteStreamUrl] = useState(null);
@@ -185,7 +187,8 @@ export default function NativeVoiceCall({
   const emit = useCallback((type, data = {}) => {
     if (!to || !convoId || !callId) return;
     if (!["call_invite", "call_offer", "call_answer", "call_ice",
-      "call_hangup", "call_reject"].includes(type)) return; // signal whitelist
+      "call_hangup", "call_reject", "call_mute", "call_video_toggle",
+      "call_renegotiate"].includes(type)) return; // signal whitelist
     onSignal(signalPayload(type, to, convoId, callId, recOf(data)));
   }, [callId, convoId, onSignal, to]);
 
@@ -228,10 +231,13 @@ export default function NativeVoiceCall({
     }
   }, []);
 
-  const acceptOffer = useCallback(async (offer) => {
+  const acceptOffer = useCallback(async (offer, renegotiate = false) => {
     const peer = peerRef.current;
     offer = recOf(offer);
-    if (!peer || typeof offer.sdp !== "string" || !offer.sdp || role !== "receiver") return;
+    // Initial offer: receiver only. Renegotiate (ICE restart / media
+    // change) may come from either side once a peer exists.
+    if (!peer || typeof offer.sdp !== "string" || !offer.sdp
+        || (role !== "receiver" && !renegotiate)) return;
     // ICE-restart renegotiation arrives with a remoteDescription already
     // set; only a stable-state duplicate offer is ignored.
     if (peer.remoteDescription && peer.signalingState === "stable"
@@ -252,11 +258,20 @@ export default function NativeVoiceCall({
     event = recOf(event);
     if (!event.call_id || event.call_id !== callId) return false;
     if (!["call_offer", "call_answer", "call_ice", "call_reject",
-      "call_hangup", "call_invite"].includes(event.type)) return true; // unknown signal dropped
+      "call_hangup", "call_invite", "call_mute", "call_video_toggle",
+      "call_renegotiate"].includes(event.type)) return true; // unknown signal dropped
+    if (event.type === "call_mute") {
+      setPeerMuted(recOf(event.data).muted === true);
+      return true;
+    }
+    if (event.type === "call_video_toggle") {
+      setPeerCameraOn(recOf(event.data).camera_on !== false);
+      return true;
+    }
     const peer = peerRef.current;
     if (!peer) return false;
-    if (event.type === "call_offer") {
-      await acceptOffer(event.data);
+    if (event.type === "call_offer" || event.type === "call_renegotiate") {
+      await acceptOffer(event.data, event.type === "call_renegotiate");
       return true;
     }
     if (event.type === "call_answer" && role === "caller"
@@ -293,9 +308,11 @@ export default function NativeVoiceCall({
     if (!visible || !peerReady) return undefined;
     let cancelled = false;
     (async () => {
-      for (const event of signalingEvents) {
+      for (const [index, event] of signalingEvents.entries()) {
         if (cancelled || !event || event.call_id !== callId) continue;
-        const key = textOf(event._nativeSignalId, 128) || textOf(`${event.type}:${event.call_id}:${JSON.stringify(recOf(event.data))}`, 2000);
+        // Index in the key: mute/camera toggles repeat identical
+        // payloads (true -> false -> true) and must each apply.
+        const key = textOf(event._nativeSignalId, 128) || textOf(`${event.type}:${event.call_id}:${index}:${JSON.stringify(recOf(event.data))}`, 2000);
         if (processedSignalsRef.current.has(key)) continue;
         const consumed = await consumeSignal(event);
         if (consumed) processedSignalsRef.current.add(key);
@@ -323,7 +340,9 @@ export default function NativeVoiceCall({
             afterSeq = Math.max(afterSeq, sig.seq);
           }
           const mapped = { offer: "call_offer", answer: "call_answer",
-            ice: "call_ice", hangup: "call_hangup" }[sig?.type];
+            ice: "call_ice", hangup: "call_hangup", mute: "call_mute",
+            video_toggle: "call_video_toggle",
+            renegotiate: "call_renegotiate" }[sig?.type];
           if (mapped && sig.from_user_id && sig.from_user_id !== to) {
             // Own signals echo back in the persisted log; skip by
             // checking the peer id is the sender.
@@ -354,6 +373,9 @@ export default function NativeVoiceCall({
     startedCallIdRef.current = callId;
     endedRef.current = false;
     setMuted(false);
+    setCameraOn(true);
+    setPeerMuted(false);
+    setPeerCameraOn(true);
     setSpeakerEnabled(true);
     setElapsedSeconds(0);
     setState("preparing");
@@ -488,6 +510,7 @@ export default function NativeVoiceCall({
     streamRef.current?.getAudioTracks?.().forEach(track => { track.enabled = !nextMuted; });
     setNativeCallMuted(callId, nextMuted);
     setMuted(nextMuted);
+    emit("call_mute", { muted: nextMuted });
   };
 
   const toggleCamera = () => {
@@ -495,6 +518,7 @@ export default function NativeVoiceCall({
     const next = !cameraOn;
     streamRef.current?.getVideoTracks?.().forEach(track => { track.enabled = next; });
     setCameraOn(next);
+    emit("call_video_toggle", { camera_on: next });
   };
 
   const switchCamera = () => {
@@ -558,6 +582,10 @@ export default function NativeVoiceCall({
             <Text style={styles.minimizedText}>{name || t("مكالمة فيديو")} · {status}</Text>
           </TouchableOpacity>
         )}
+        {(peerMuted || !peerCameraOn) && <View style={styles.peerBadge} testID="peer-call-state">
+          {peerMuted && <Text style={styles.peerBadgeText}>{t("كتم الميكروفون")}</Text>}
+          {!peerCameraOn && <Text style={styles.peerBadgeText}>{t("إيقاف الكاميرا")}</Text>}
+        </View>}
         {relayConfigured === false && <Text style={styles.warning}>{t("قد تمنع بعض الشبكات الاتصال المباشر. يلزم TURN لاتصال موثوق على جميع الشبكات.")}</Text>}
       </View>
     </Modal>;
@@ -571,6 +599,7 @@ export default function NativeVoiceCall({
       </View>
       <Text style={styles.name} numberOfLines={2}>{name || t("مكالمة صوتية")}</Text>
       <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text>
+      {peerMuted && (state === "connected" || state === "reconnecting") && <View style={styles.badge} testID="peer-muted"><MicOff size={13} color="#D6E6F4" /><Text style={styles.badgeText}>{t("كتم الميكروفون")}</Text></View>}
       {!isIncomingPending && (state === "connected" || state === "reconnecting") && <View style={styles.badge}><View style={[styles.dot, { backgroundColor: quality === "poor" ? "#F87171" : quality === "fair" ? "#FBBF24" : "#35E39E" }]} /><Text style={styles.badgeText}>{t("اتصال محمي")} · {quality === "poor" ? t("جودة الاتصال ضعيفة") : quality === "fair" ? t("جودة الاتصال متوسطة") : t("جودة الاتصال جيدة")}</Text></View>}
       {isIncomingPending ? <View style={styles.incomingControls}>
         <TouchableOpacity onPress={acceptOnce} style={[styles.incomingControl, styles.acceptControl]} accessibilityRole="button" accessibilityLabel={t("قبول")}>
@@ -601,6 +630,8 @@ export default function NativeVoiceCall({
 }
 
 const styles = StyleSheet.create({
+  peerBadge: { position: "absolute", top: 64, alignSelf: "center", zIndex: 30, flexDirection: "row", gap: 10, borderRadius: 99, backgroundColor: "rgba(0,0,0,0.55)", paddingHorizontal: 14, paddingVertical: 7 },
+  peerBadgeText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
   minimizedBar: { position: "absolute", left: 16, right: 16, bottom: 110, zIndex: 30, borderRadius: 16, backgroundColor: "rgba(11,31,66,0.95)", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", paddingHorizontal: 14, paddingVertical: 10 },
   minimizedText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   page: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, backgroundColor: "#07152F" },
