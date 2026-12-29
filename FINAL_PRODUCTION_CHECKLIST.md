@@ -1,3 +1,5 @@
+> **SUPERSEDED / منسوخ (2026-12-29):** هذه الوثيقة تاريخية ولا تصلح دليل نشر. كانت تحتوي مفتاح VAPID خاصًا منشورًا؛ أُزيلت القيمة من الشجرة الحالية، ويجب تدوير المفتاح في الإنتاج وتطهير تاريخ Git قبل اعتبار الحادث مغلقًا. لا تنسخ أي قيمة من هذه الوثيقة.
+
 # 🚀 FINAL PRODUCTION CHECKLIST — Shaary
 
 تاريخ آخر تحديث: فبراير 2026 (Session 20)
@@ -42,8 +44,8 @@ FRONTEND_URL=https://shaary.net
 BACKEND_PUBLIC_URL=https://alhrajplus.onrender.com
 
 # ===== Web Push VAPID (مولّدة — انسخها كما هي) =====
-VAPID_PUBLIC_KEY=BE0k4B5LlV4bF1_XNmhH1Fa38mA8vwxHkXb_OsyBif8fcYYzJRthC-3g1F5EXTQUAoIgx272LCGq398EbJWHa5w
-VAPID_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgMsijg7urmatzJhgI\nYUw/HS1xPxIz05zZuMpP1ZwAiQ2hRANCAARNJOAeS5VeGxdf1zZoR9RWt/JgPL8M\nR5F2/zrMgYn/H3GGMyUbYQvt4NReRF00FAKCIMdu9iwhqt/fBGyVh2uc\n-----END PRIVATE KEY-----
+VAPID_PUBLIC_KEY=<rotated-value-planted-by-owner-only>
+VAPID_PRIVATE_KEY=<REDACTED-rotate-immediately-never-commit>
 VAPID_CLAIM_EMAIL=mailto:admin@shaary.net
 
 # ===== Google OAuth =====

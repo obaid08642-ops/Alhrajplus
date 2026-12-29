@@ -38,6 +38,25 @@ self.addEventListener("push", (event) => {
     event.waitUntil(self.registration.showNotification(title, options));
 });
 
+// Browser rotated/expired the push subscription: recreate it with the
+// same options and tell open pages to re-register it with the server
+// (auth lives in the page, not the worker). VAPID key rotation itself
+// is handled page-side in webPush.js by key comparison.
+self.addEventListener("pushsubscriptionchange", (event) => {
+    event.waitUntil((async () => {
+        try {
+            const options = event.oldSubscription?.options;
+            if (options) {
+                await self.registration.pushManager.subscribe(options);
+            }
+        } catch (_) { /* page-side subscribe will repair on next visit */ }
+        const allClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+        for (const client of allClients) {
+            try { client.postMessage({ type: "shaary:push-subscription-changed" }); } catch (_) {}
+        }
+    })());
+});
+
 self.addEventListener("notificationclick", (event) => {
     event.notification.close();
     let url = (event.notification.data && event.notification.data.url) || "/";
